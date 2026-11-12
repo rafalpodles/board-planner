@@ -1,5 +1,6 @@
 import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
+import { withoutHttpCredentials } from "@/lib/project-setup";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { entitlementRefusal, withProjectPermission, withProjectAccessOrWorker } from "@/lib/middleware";
@@ -276,6 +277,7 @@ export const PUT = withProjectPermission("project.read", async (request, { param
       { status: 400 }
     );
   }
+  if (typeof updates.repositoryUrl === "string") updates.repositoryUrl = withoutHttpCredentials(updates.repositoryUrl.trim());
 
   if (body.worker !== undefined) {
     // withProjectPermission has already required the project-admin grant: the owner, or an instance
