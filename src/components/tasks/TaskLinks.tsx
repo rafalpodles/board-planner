@@ -382,16 +382,17 @@ function LinkRow({ taskKey, title, archived, category, categories, status, onOpe
       >
         {taskKey}
       </button>
-      <span className={`min-w-0 flex-1 truncate ${archived ? "text-text-muted" : ""}`}>{title}</span>
-      {category && (
-        <TaskType
-          category={category}
-          categories={categories}
-          className="max-w-[8rem] shrink-0 text-[11px] text-text-muted"
-          nameClassName="sr-only sm:not-sr-only sm:truncate"
-          data-testid="link-type"
-        />
-      )}
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
+        <span className={`min-w-0 truncate sm:flex-1 ${archived ? "text-text-muted" : ""}`}>{title}</span>
+        {category && (
+          <TaskType
+            category={category}
+            categories={categories}
+            className="text-[11px] text-text-muted sm:max-w-[8rem] sm:shrink-0"
+            data-testid="link-type"
+          />
+        )}
+      </span>
       {archived && (
         <span
           data-testid="link-archived"
