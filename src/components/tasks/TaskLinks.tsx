@@ -388,6 +388,7 @@ function LinkRow({ taskKey, title, archived, category, categories, status, onOpe
           category={category}
           categories={categories}
           className="max-w-[8rem] shrink-0 text-[11px] text-text-muted"
+          nameClassName="sr-only sm:not-sr-only sm:truncate"
           data-testid="link-type"
         />
       )}

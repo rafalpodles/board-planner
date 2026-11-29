@@ -216,6 +216,15 @@ describe("an epic's progress on the task page", () => {
   });
 });
 
+const PALETTE = [
+  { _id: "c1", name: "bug", color: "#100001" },
+  { _id: "c2", name: "doc", color: "#100002" },
+  { _id: "c3", name: "Spike", color: "#100003" },
+  { _id: "c4", name: "user-story", color: "#100004" },
+  { _id: "c5", name: "idea", color: "#100005" },
+  { _id: "c6", name: "epic", color: "#100006" },
+];
+
 describe("the type of each linked task", () => {
   it("names the category on every kind of row, in the project's colour", () => {
     const withCategory = (id: string, n: number, category: string): ApiTaskLink => ({
@@ -240,7 +249,7 @@ describe("the type of each linked task", () => {
         projectId="p1"
         projectKey="TP"
         task={task}
-        categories={[{ _id: "c1", name: "Spike", color: "#123456" }]}
+        categories={PALETTE}
         onChanged={() => {}}
       />
     );
@@ -255,8 +264,12 @@ describe("the type of each linked task", () => {
       "bug",
       "epic",
     ]);
-    const spikeDot = types[2].querySelector("[aria-hidden]") as HTMLElement;
-    expect(spikeDot.style.backgroundColor).toBe("#123456");
+    const dots = types.map((t) => (t.querySelector("[aria-hidden]") as HTMLElement).style.backgroundColor);
+    expect(dots).toEqual(
+      ["bug", "doc", "Spike", "user-story", "idea", "bug", "epic"].map(
+        (name) => PALETTE.find((c) => c.name === name)!.color
+      )
+    );
   });
 
   it("shows no type on a row whose task carries none", () => {

@@ -4839,6 +4839,11 @@ describe("what a task is populated with before it is answered", () => {
     expect(path("relations.task")?.select).toMatch(/\barchivedAt\b/);
   });
 
+  it("asks every linked task for its category, so a Linked work row can name its type", () => {
+    expect(path("blockedBy")?.select).toMatch(/\bcategory\b/);
+    expect(path("relations.task")?.select).toMatch(/\bcategory\b/);
+  });
+
   it("still names everyone else a task detail renders", () => {
     expect(taskPopulateFields.map((f) => f.path)).toEqual([
       "assignee",
