@@ -215,3 +215,53 @@ describe("an epic's progress on the task page", () => {
     expect(badges[0].closest("div")?.textContent).toContain("Dropped slice");
   });
 });
+
+describe("the type of each linked task", () => {
+  it("names the category on every kind of row, in the project's colour", () => {
+    const withCategory = (id: string, n: number, category: string): ApiTaskLink => ({
+      ...linked(id, n),
+      category,
+    });
+    const task = baseTask({
+      blockedBy: [withCategory("a", 2, "bug")],
+      blocking: [withCategory("b", 3, "doc")],
+      relations: [
+        { task: withCategory("c", 4, "Spike"), type: "relates" },
+        { task: withCategory("d", 5, "user-story"), type: "duplicates" },
+        { task: withCategory("e", 6, "bug"), type: "parent_of" },
+      ],
+      relatedFrom: [
+        { task: withCategory("f", 7, "idea"), type: "duplicates" },
+        { task: withCategory("g", 8, "epic"), type: "parent_of" },
+      ],
+    });
+    render(
+      <TaskLinks
+        projectId="p1"
+        projectKey="TP"
+        task={task}
+        categories={[{ _id: "c1", name: "Spike", color: "#123456" }]}
+        onChanged={() => {}}
+      />
+    );
+
+    const types = screen.getAllByTestId("link-type");
+    expect(types.map((t) => t.textContent)).toEqual([
+      "bug",
+      "doc",
+      "Spike",
+      "user-story",
+      "idea",
+      "bug",
+      "epic",
+    ]);
+    const spikeDot = types[2].querySelector("[aria-hidden]") as HTMLElement;
+    expect(spikeDot.style.backgroundColor).toBe("#123456");
+  });
+
+  it("shows no type on a row whose task carries none", () => {
+    const task = baseTask({ blockedBy: [linked("a", 2)] });
+    render(<TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} />);
+    expect(screen.queryByTestId("link-type")).toBeNull();
+  });
+});

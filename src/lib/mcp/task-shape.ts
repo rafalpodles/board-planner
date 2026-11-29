@@ -1,7 +1,14 @@
 import { taskKeyOf } from "@/lib/task-key";
 import type { DependencyType } from "@/types";
 
-type Linked = { _id?: unknown; taskNumber?: number; title?: string; status?: string; archivedAt?: unknown };
+type Linked = {
+  _id?: unknown;
+  taskNumber?: number;
+  title?: string;
+  status?: string;
+  category?: string;
+  archivedAt?: unknown;
+};
 type Relation = { type?: string; task?: Linked | null };
 
 type TaskLike = {
@@ -35,6 +42,7 @@ const brief = (projectKey: string, task: Linked | null | undefined) =>
         key: taskKeyOf(projectKey, task.taskNumber),
         title: task.title,
         status: task.status,
+        ...(task.category ? { category: task.category } : {}),
         ...(task.archivedAt ? { archived: true } : {}),
       }
     : null;

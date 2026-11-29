@@ -28,7 +28,7 @@ export async function parentsOf(
   // the crossover are in the PR.
   const parents = await db.Task.find(
     { project: projectId, "relations.type": "parent_of" },
-    "taskNumber title status relations"
+    "taskNumber title status category relations"
   ).lean();
 
   const wanted = new Set(taskIds);
@@ -53,6 +53,7 @@ export async function parentsOf(
         taskNumber: parent.taskNumber,
         title: parent.title,
         status: parent.status as TaskStatus,
+        category: parent.category,
       });
     }
   }

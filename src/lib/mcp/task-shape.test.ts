@@ -76,6 +76,19 @@ describe("withTaskKeys", () => {
     ]);
   });
 
+  it("names the category of the parent and of each child", () => {
+    const keyed = withTaskKeys(
+      {
+        relations: [{ type: "parent_of", task: { _id: "k1", taskNumber: 8, title: "Fix", status: "todo", category: "bug" } }],
+        relatedFrom: [{ type: "parent_of", task: { _id: "k0", taskNumber: 1, title: "Top", status: "todo", category: "epic" } }],
+      },
+      "BP"
+    );
+
+    expect(keyed.parent).toEqual({ key: "BP-1", title: "Top", status: "todo", category: "epic" });
+    expect(keyed.children).toEqual([{ key: "BP-8", title: "Fix", status: "todo", category: "bug" }]);
+  });
+
   it("has no parent and no children when nothing is linked", () => {
     const keyed = withTaskKeys({ title: "Lone" }, "BP");
 

@@ -674,6 +674,7 @@ function TaskDetailView({
               projectKey={project.key}
               task={task}
               columns={columns}
+              categories={project.categories || []}
               onChanged={() => {
                 wroteHistory();
                 onReload();

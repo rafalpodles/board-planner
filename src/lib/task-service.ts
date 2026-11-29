@@ -181,8 +181,8 @@ export const taskPopulateFields = [
   // `/api/agents` withholds other people's personal agents, so without the name here the picker
   // cannot resolve the id and renders "No agent" over a task that is carrying one.
   { path: "agent", select: "name" },
-  { path: "blockedBy", select: "taskNumber title status" },
-  { path: "relations.task", select: "taskNumber title status archivedAt" },
+  { path: "blockedBy", select: "taskNumber title status category" },
+  { path: "relations.task", select: "taskNumber title status category archivedAt" },
 ];
 
 /** The id behind a ref that may or may not have been populated. Guarded first: typeof null is "object". */

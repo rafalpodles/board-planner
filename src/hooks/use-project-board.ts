@@ -93,6 +93,7 @@ function withIncomingRelations(tasks: ApiTask[]): ApiTask[] {
           taskNumber: task.taskNumber,
           title: task.title,
           status: task.status,
+          category: task.category,
         },
       };
       incoming.set(targetId, [...(incoming.get(targetId) || []), entry]);

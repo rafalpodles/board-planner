@@ -49,10 +49,10 @@ export const GET = withProjectAccess(async (_request, { params, user, db }) => {
 
   // Reverse lookups: who points at this task
   const [blocking, incoming] = await Promise.all([
-    db.Task.find({ blockedBy: taskId, project: projectId }, "taskNumber title status"),
+    db.Task.find({ blockedBy: taskId, project: projectId }, "taskNumber title status category"),
     db.Task.find(
       { "relations.task": taskId, project: projectId },
-      "taskNumber title status relations"
+      "taskNumber title status category relations"
     ),
   ]);
 
@@ -64,7 +64,13 @@ export const GET = withProjectAccess(async (_request, { params, user, db }) => {
       .filter((r) => String(r.task) === String(taskId))
       .map((r) => ({
         type: r.type,
-        task: { _id: t._id, taskNumber: t.taskNumber, title: t.title, status: t.status },
+        task: {
+          _id: t._id,
+          taskNumber: t.taskNumber,
+          title: t.title,
+          status: t.status,
+          category: t.category,
+        },
       }))
   );
 
