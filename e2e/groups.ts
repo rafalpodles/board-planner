@@ -28,6 +28,7 @@ export const GROUPS = {
     "task-write-refusal-echo.spec.ts",
     "picker-stays-open.spec.ts",
     "task-detail-remainder.spec.ts",
+    "linked-work-shows-type.spec.ts",
     "handover-readiness.spec.ts",
     "setup-guide.spec.ts",
     "setup-guide-walkthrough.spec.ts",
