@@ -49,6 +49,7 @@ function renderSection(over: Partial<React.ComponentProps<typeof LinkedWork>> = 
       projectKey="BP"
       task={task()}
       columns={[]}
+      categories={[]}
       onChanged={onChanged}
       onAddChild={() => {}}
       {...over}

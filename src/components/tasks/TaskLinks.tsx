@@ -2,12 +2,13 @@
 
 import { useState, useEffect, type CSSProperties, type ReactNode } from "react";
 import { useApi } from "@/hooks/use-api";
-import { ApiTask, ApiTaskLink, DependencyType } from "@/types";
+import { ApiProjectCategory, ApiTask, ApiTaskLink, DependencyType } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { taskPath } from "@/lib/urls";
 import { useOpenTask } from "@/hooks/use-open-task";
 import { EpicProgress } from "@/components/tasks/EpicProgress";
+import { TaskType } from "@/components/tasks/TaskType";
 
 const DEPENDENCY_LABELS: { value: DependencyType; label: string }[] = [
   { value: "blocked_by", label: "Blocked by" },
@@ -29,6 +30,7 @@ interface TaskLinksProps {
   onChanged: () => void;
   /** The project's columns, so a linked task's status reads as its board label */
   columns?: Column[];
+  categories?: ApiProjectCategory[];
   /** Rendered beside "Add dependency" */
   actions?: ReactNode;
 }
@@ -39,6 +41,7 @@ export function TaskLinks({
   task,
   onChanged,
   columns = [],
+  categories = [],
   actions,
 }: TaskLinksProps) {
   const api = useApi();
@@ -211,6 +214,8 @@ export function TaskLinks({
                 key={t._id}
                 taskKey={`${projectKey}-${t.taskNumber}`}
                 title={t.title}
+                category={t.category}
+                categories={categories}
                 status={statusChip(t.status)}
                 onOpen={() => navigateToTask(t.taskNumber)}
                 onRemove={() =>
@@ -233,6 +238,8 @@ export function TaskLinks({
                 key={t._id}
                 taskKey={`${projectKey}-${t.taskNumber}`}
                 title={t.title}
+                category={t.category}
+                categories={categories}
                 status={statusChip(t.status)}
                 onOpen={() => navigateToTask(t.taskNumber)}
               />
@@ -260,7 +267,9 @@ export function TaskLinks({
                   key={`${section.heading}-${r.task._id}`}
                   taskKey={`${projectKey}-${r.task.taskNumber}`}
                   title={r.task.title}
-                  archived={!!(r.task as { archivedAt?: string | null }).archivedAt}
+                  archived={!!r.task.archivedAt}
+                  category={r.task.category}
+                  categories={categories}
                   status={statusChip(r.task.status)}
                   onOpen={() => navigateToTask(r.task.taskNumber)}
                   onRemove={
@@ -356,12 +365,14 @@ interface LinkRowProps {
   taskKey: string;
   title: string;
   archived?: boolean;
+  category?: string;
+  categories: ApiProjectCategory[];
   status: ReactNode;
   onOpen: () => void;
   onRemove?: () => void;
 }
 
-function LinkRow({ taskKey, title, archived, status, onOpen, onRemove }: LinkRowProps) {
+function LinkRow({ taskKey, title, archived, category, categories, status, onOpen, onRemove }: LinkRowProps) {
   return (
     <div className="group flex items-center gap-3 rounded-lg border border-border bg-bg-input/40 px-3 py-2.5 text-sm">
       <button
@@ -371,7 +382,17 @@ function LinkRow({ taskKey, title, archived, status, onOpen, onRemove }: LinkRow
       >
         {taskKey}
       </button>
-      <span className={`min-w-0 flex-1 truncate ${archived ? "text-text-muted" : ""}`}>{title}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
+        <span className={`min-w-0 truncate sm:flex-1 ${archived ? "text-text-muted" : ""}`}>{title}</span>
+        {category && (
+          <TaskType
+            category={category}
+            categories={categories}
+            className="text-[11px] text-text-muted sm:max-w-[8rem] sm:shrink-0"
+            data-testid="link-type"
+          />
+        )}
+      </span>
       {archived && (
         <span
           data-testid="link-archived"

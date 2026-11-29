@@ -84,7 +84,7 @@ describe("parentsOf", () => {
 
     expect(find).toHaveBeenCalledWith(
       { project: "p1", "relations.type": "parent_of", organisation: DEFAULT_ORGANISATION_ID },
-      "taskNumber title status relations"
+      "taskNumber title status category relations"
     );
   });
 

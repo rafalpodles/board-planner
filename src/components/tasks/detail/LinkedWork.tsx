@@ -3,7 +3,7 @@
 import { useState, type CSSProperties } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
-import { ApiTask } from "@/types";
+import { ApiProjectCategory, ApiTask } from "@/types";
 import { TaskLinks } from "@/components/tasks/TaskLinks";
 import { PullRequestState } from "@/components/tasks/PullRequestBadge";
 import { SectionLabel } from "./atoms";
@@ -13,6 +13,7 @@ interface LinkedWorkProps {
   projectKey: string;
   task: ApiTask;
   columns: { id: string; label: string; color: string }[];
+  categories: ApiProjectCategory[];
   onChanged: () => void;
   onAddChild: () => void;
 }
@@ -22,6 +23,7 @@ export function LinkedWork({
   projectKey,
   task,
   columns,
+  categories,
   onChanged,
   onAddChild,
 }: LinkedWorkProps) {
@@ -122,6 +124,7 @@ export function LinkedWork({
         projectKey={projectKey}
         task={task}
         columns={columns}
+        categories={categories}
         onChanged={onChanged}
         actions={
           <button

@@ -221,8 +221,8 @@ export const PM_TOOLS: Record<string, PmTool> = {
       if ("error" in resolved) return { result: { error: resolved.error } };
       const t = await db.Task.findById(resolved.task._id)
         .populate("assignee", "username fullName")
-        .populate("blockedBy", "taskNumber title status")
-        .populate("relations.task", "taskNumber title status archivedAt");
+        .populate("blockedBy", "taskNumber title status category")
+        .populate("relations.task", "taskNumber title status category archivedAt");
       if (!t) return { result: { error: "Task not found" } };
       const progress = (await epicProgressFor(db, ctx.projectId, [String(t._id)])).get(String(t._id));
       return {
@@ -235,7 +235,7 @@ export const PM_TOOLS: Record<string, PmTool> = {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           blockedBy: (t.blockedBy || []).map((b: any) =>
             b && typeof b === "object" && b.taskNumber
-              ? { key: `${ctx.projectKey}-${b.taskNumber}`, title: b.title, status: b.status }
+              ? { key: `${ctx.projectKey}-${b.taskNumber}`, title: b.title, status: b.status, category: b.category }
               : null
           ).filter(Boolean),
           recurrence: t.recurrence,
@@ -249,6 +249,7 @@ export const PM_TOOLS: Record<string, PmTool> = {
                           key: `${ctx.projectKey}-${r.task.taskNumber}`,
                           title: r.task.title,
                           status: r.task.status,
+                          category: r.task.category,
                           ...(r.task.archivedAt ? { archived: true } : {}),
                         },
                       ]

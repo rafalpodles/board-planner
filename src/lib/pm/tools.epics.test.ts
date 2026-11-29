@@ -164,6 +164,39 @@ describe("the PM agent's get_task on an epic", () => {
     expect(asked.find(([path]) => path === "relations.task")?.[1]).toMatch(/archivedAt/);
   });
 
+  it("names the category of each child and each blocker", async () => {
+    epicProgressFor.mockResolvedValue(new Map([["e", { total: 1, done: 0, byStatus: {} }]]));
+    const asked: unknown[][] = [];
+    const task = {
+      _id: "e",
+      taskNumber: 1,
+      title: "Epic",
+      status: "todo",
+      priority: "medium",
+      description: "",
+      checklist: [],
+      blockedBy: [{ taskNumber: 4, title: "Blocker", status: "todo", category: "idea" }],
+      relations: [{ type: "parent_of", task: { taskNumber: 8, title: "A", status: "todo", category: "bug" } }],
+    };
+    const populated = {
+      populate: (...args: unknown[]) => {
+        asked.push(args);
+        return populated;
+      },
+      then: (resolve: (t: unknown) => void) => resolve(task),
+    };
+    const db = { Task: { findOne: async () => task, findById: () => populated } } as never;
+
+    const { result } = await PM_TOOLS.get_task.execute(db, { taskKey: "BP-1" }, ctx);
+
+    expect(result).toMatchObject({
+      blockedBy: [{ key: "BP-4", category: "idea" }],
+      children: [{ key: "BP-8", category: "bug" }],
+    });
+    expect(asked.find(([path]) => path === "blockedBy")?.[1]).toMatch(/\bcategory\b/);
+    expect(asked.find(([path]) => path === "relations.task")?.[1]).toMatch(/\bcategory\b/);
+  });
+
   it("leaves both out for a task with no children", async () => {
     const { result } = await PM_TOOLS.get_task.execute(getDb([]), { taskKey: "BP-1" }, ctx);
 

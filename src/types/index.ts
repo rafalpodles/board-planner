@@ -1536,6 +1536,7 @@ export interface ApiTaskLink {
   taskNumber: number;
   title: string;
   status: TaskStatus;
+  category?: Category;
   archivedAt?: string | null;
 }
 

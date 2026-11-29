@@ -215,3 +215,66 @@ describe("an epic's progress on the task page", () => {
     expect(badges[0].closest("div")?.textContent).toContain("Dropped slice");
   });
 });
+
+const PALETTE = [
+  { _id: "c1", name: "bug", color: "#100001" },
+  { _id: "c2", name: "doc", color: "#100002" },
+  { _id: "c3", name: "Spike", color: "#100003" },
+  { _id: "c4", name: "user-story", color: "#100004" },
+  { _id: "c5", name: "idea", color: "#100005" },
+  { _id: "c6", name: "epic", color: "#100006" },
+];
+
+describe("the type of each linked task", () => {
+  it("names the category on every kind of row, in the project's colour", () => {
+    const withCategory = (id: string, n: number, category: string): ApiTaskLink => ({
+      ...linked(id, n),
+      category,
+    });
+    const task = baseTask({
+      blockedBy: [withCategory("a", 2, "bug")],
+      blocking: [withCategory("b", 3, "doc")],
+      relations: [
+        { task: withCategory("c", 4, "Spike"), type: "relates" },
+        { task: withCategory("d", 5, "user-story"), type: "duplicates" },
+        { task: withCategory("e", 6, "bug"), type: "parent_of" },
+      ],
+      relatedFrom: [
+        { task: withCategory("f", 7, "idea"), type: "duplicates" },
+        { task: withCategory("g", 8, "epic"), type: "parent_of" },
+      ],
+    });
+    render(
+      <TaskLinks
+        projectId="p1"
+        projectKey="TP"
+        task={task}
+        categories={PALETTE}
+        onChanged={() => {}}
+      />
+    );
+
+    const types = screen.getAllByTestId("link-type");
+    expect(types.map((t) => t.textContent)).toEqual([
+      "bug",
+      "doc",
+      "Spike",
+      "user-story",
+      "idea",
+      "bug",
+      "epic",
+    ]);
+    const dots = types.map((t) => (t.querySelector("[aria-hidden]") as HTMLElement).style.backgroundColor);
+    expect(dots).toEqual(
+      ["bug", "doc", "Spike", "user-story", "idea", "bug", "epic"].map(
+        (name) => PALETTE.find((c) => c.name === name)!.color
+      )
+    );
+  });
+
+  it("shows no type on a row whose task carries none", () => {
+    const task = baseTask({ blockedBy: [linked("a", 2)] });
+    render(<TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} />);
+    expect(screen.queryByTestId("link-type")).toBeNull();
+  });
+});

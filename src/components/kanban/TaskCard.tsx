@@ -3,7 +3,6 @@
 import { useRef, type CSSProperties } from "react";
 import { ApiTask, ApiCustomField, ApiProjectCategory, PRIORITY_LABELS } from "@/types";
 import { ageAt, QUIET_MS, runLook } from "@/lib/run-state";
-import { categoryAccent } from "@/components/ui/Badge";
 import { PriorityBars } from "@/components/tasks/detail/atoms";
 import { categoryColor, categoryTint } from "@/lib/category-colors";
 import { cardBadges } from "@/lib/custom-fields";
@@ -12,6 +11,7 @@ import { dateOnlyKey, dueDateClass, formatDateOnly } from "@/lib/date-only";
 import { CopyTaskLink } from "@/components/tasks/CopyTaskLink";
 import { PullRequestState } from "@/components/tasks/PullRequestBadge";
 import { EpicProgress } from "@/components/tasks/EpicProgress";
+import { TaskType } from "@/components/tasks/TaskType";
 import { avatarStyle } from "@/lib/avatar-color";
 
 // A card is a summary; past a few badges it stops being one
@@ -274,14 +274,7 @@ export function TaskCard({
 
       <div className="flex items-center gap-2 text-[11px] text-text-muted">
         {task.category && (
-          <span className="flex min-w-0 items-center gap-1.5" data-testid="task-card-type">
-            <span
-              aria-hidden
-              className="h-2 w-2 shrink-0 rounded-full"
-              style={{ backgroundColor: catColor ?? categoryAccent(task.category) ?? "var(--color-text-muted)" }}
-            />
-            <span className="truncate">{task.category}</span>
-          </span>
+          <TaskType category={task.category} categories={projectCategories} data-testid="task-card-type" />
         )}
         <span className="ml-auto flex shrink-0 items-center gap-1">
           {task.dueDate && dateOnlyKey(task.dueDate) && (
