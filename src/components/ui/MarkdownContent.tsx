@@ -4,6 +4,8 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Component, useEffect, useMemo, type ReactNode } from "react";
 import { remarkTaskReferences, type ReferenceScope } from "@/lib/task-references";
+import { useOpenTask } from "@/hooks/use-open-task";
+import { isTaskPath } from "@/lib/urls";
 import { remarkMentions, type MentionablePerson } from "@/lib/remark-mentions";
 import { tooCostlyToParse } from "@/lib/markdown-cost";
 import { listenForPillCopies } from "@/lib/mention-copy";
@@ -17,22 +19,36 @@ function isInternalHref(href: string | undefined): href is string {
   return true;
 }
 
+function TaskLink({ href, children }: { href: string; children: React.ReactNode }) {
+  const openTask = useOpenTask();
+  return (
+    <a
+      href={href}
+      className="text-primary hover:underline"
+      onClick={(event) => {
+        const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+        if (event.defaultPrevented || event.button !== 0 || modified) return;
+        event.preventDefault();
+        openTask(href);
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
 const components = {
-  // Internal task references route through the client without a full page load; anything else a
-  // person pasted stays an ordinary anchor and opens where they expect
-  // A plain anchor even for an internal address, so this is a real navigation rather than a soft
-  // one. `/projects/x/tasks/n` is an intercepted route: soft-navigating to it from a task page
-  // wakes the modal interceptor, which draws the task on top of the page the reader is already on
-  // — two tasks stacked, the one underneath still the old one. The reader asked to go to a task,
-  // not to open it over the one they were reading.
-  //
   // `node` is react-markdown's mdast node and must not be spread onto an element; the rest is
   // dropped with it because nothing else here needs forwarding.
   a: ({ href, children }: React.AnchorHTMLAttributes<HTMLAnchorElement>) =>
     isInternalHref(href) ? (
-      <a href={href} className="text-primary hover:underline">
-        {children}
-      </a>
+      isTaskPath(href) ? (
+        <TaskLink href={href}>{children}</TaskLink>
+      ) : (
+        <a href={href} className="text-primary hover:underline">
+          {children}
+        </a>
+      )
     ) : (
       <a href={href} target="_blank" rel="noopener noreferrer">
         {children}

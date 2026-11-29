@@ -53,8 +53,7 @@ export function useDeclareTaskPage(): void {
  * `router.push` is the right thing everywhere except the task page, where it is intercepted into
  * `@modal` while the page underneath re-renders for the new param — the same task drawn twice
  * (BP-521). Hiding that modal is not a fix: a soft navigation keeps an unmatched slot's state, so
- * the task waits there and reappears over whatever is opened next. A document load never arms it,
- * and is how a task key written in prose has always reached its task.
+ * the task waits there and reappears over whatever is opened next. A document load never arms it.
  *
  * A task on *another* board is a document load too, whatever page the reader is on. The
  * intercepting route lives under `projects/[projectId]`, so it would draw that task inside the
