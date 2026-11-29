@@ -103,9 +103,11 @@ test("a key written in a description links to that task, and reaches it", async 
 });
 
 // The path the report came from: the task opened as a modal over the board, which is what the
-// board's own cards do. Clicking a reference there soft-navigates, and the interceptor draws the
-// destination as another modal over the one already open — two tasks stacked.
-test("a reference clicked inside the task modal does not stack another one", async ({ page }) => {
+// board's own cards do. A reference there opens the destination the way Linked work does — in the
+// modal, replacing the task being read, with the board still underneath and no page load.
+test("a reference clicked inside the task modal opens that task in the modal, not stacked", async ({
+  page,
+}) => {
   const handle = await db();
   await handle
     .collection("tasks")
@@ -120,22 +122,63 @@ test("a reference clicked inside the task modal does not stack another one", asy
   // Open it the way a person does, so the modal route is the one rendering
   await page.getByText(HELD_TASK_TITLE).first().click();
   await expect(page).toHaveURL(/\/tasks\/1$/);
-  await expect(page.getByText(HELD_TASK_TITLE).first()).toBeVisible();
 
-  // Wait for the description to be on screen before reaching into it: the modal is still settling
-  // right after it opens, and the link is present in the DOM before it is stable enough to click
-  // Scoped to the modal: the board underneath has its own card for that task, so an unscoped
-  // locator finds two — which is itself the shape of the bug being tested
   const modal = page.getByRole("dialog");
   await expect(modal.getByText("Duplicate of")).toBeVisible();
   const reference = modal.getByRole("link", { name: `${PROJECT_KEY}-${SIBLING_TASK_NUMBER}` });
   await expect(reference).toBeVisible();
+
+  // A document load would clear this; a soft navigation keeps it
+  await page.evaluate(() => {
+    (window as unknown as { __stayedOnPage: boolean }).__stayedOnPage = true;
+  });
   await reference.click();
 
   await expect(page).toHaveURL(new RegExp(`${TASK_URL}$`));
-  await expect(page.getByText(SIBLING_TASK_TITLE).first()).toBeVisible();
-  // The task the reader came from must not still be underneath
-  await expect(page.getByText(HELD_TASK_TITLE)).toHaveCount(0);
+  await expect(modal).toHaveCount(1);
+  await expect(modal.getByText(SIBLING_TASK_TITLE).first()).toBeVisible();
+  await expect(modal.getByText(HELD_TASK_TITLE)).toHaveCount(0);
+  expect(
+    await page.evaluate(() => (window as unknown as { __stayedOnPage?: boolean }).__stayedOnPage)
+  ).toBe(true);
+
+  // Back returns to the task the reader came from, in the modal
+  await page.goBack();
+  await expect(page).toHaveURL(/\/tasks\/1$/);
+  await expect(modal).toHaveCount(1);
+  await expect(modal.getByText("Duplicate of")).toBeVisible();
+});
+
+// What the click must not take away: a new tab for a reader who asked for one
+test("a reference clicked with the new-tab modifier opens a tab and leaves the modal alone", async ({
+  page,
+  context,
+}) => {
+  const handle = await db();
+  await handle
+    .collection("tasks")
+    .updateOne(
+      { _id: HELD_TASK_ID },
+      { $set: { description: `Duplicate of ${PROJECT_KEY}-${SIBLING_TASK_NUMBER}.` } }
+    );
+
+  await signIn(page);
+  await page.goto(`/projects/${PROJECT_KEY}`);
+  await page.getByText(HELD_TASK_TITLE).first().click();
+
+  const modal = page.getByRole("dialog");
+  const reference = modal.getByRole("link", { name: `${PROJECT_KEY}-${SIBLING_TASK_NUMBER}` });
+  await expect(reference).toBeVisible();
+
+  const [tab] = await Promise.all([
+    context.waitForEvent("page"),
+    reference.click({ modifiers: ["ControlOrMeta"] }),
+  ]);
+  await tab.waitForLoadState();
+
+  expect(new URL(tab.url()).pathname).toBe(TASK_URL);
+  await expect(page).toHaveURL(/\/tasks\/1$/);
+  await expect(modal.getByText("Duplicate of")).toBeVisible();
 });
 
 test("a key from before the board was renamed still reaches the task", async ({ page }) => {
