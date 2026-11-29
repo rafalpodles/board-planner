@@ -142,11 +142,17 @@ test("a reference clicked inside the task modal opens that task in the modal, no
     await page.evaluate(() => (window as unknown as { __stayedOnPage?: boolean }).__stayedOnPage)
   ).toBe(true);
 
-  // Back returns to the task the reader came from, in the modal
-  await page.goBack();
+  // Closing returns to the task the reader came from, still in the modal, and closing that one
+  // leaves nothing parked over the board (a soft navigation keeps an unmatched slot's state)
+  await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/tasks\/1$/);
   await expect(modal).toHaveCount(1);
   await expect(modal.getByText("Duplicate of")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_KEY}$`));
+  await expect(modal).toHaveCount(0);
+  await expect(page.getByText(HELD_TASK_TITLE).first()).toBeVisible();
 });
 
 // What the click must not take away: a new tab for a reader who asked for one
@@ -174,9 +180,7 @@ test("a reference clicked with the new-tab modifier opens a tab and leaves the m
     context.waitForEvent("page"),
     reference.click({ modifiers: ["ControlOrMeta"] }),
   ]);
-  await tab.waitForLoadState();
-
-  expect(new URL(tab.url()).pathname).toBe(TASK_URL);
+  await expect(tab).toHaveURL(new RegExp(`${TASK_URL}$`));
   await expect(page).toHaveURL(/\/tasks\/1$/);
   await expect(modal.getByText("Duplicate of")).toBeVisible();
 });

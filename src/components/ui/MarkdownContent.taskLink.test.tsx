@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MarkdownContent } from "./MarkdownContent";
 import { useDeclareTaskPage } from "@/hooks/use-open-task";
+import { useLeaveGuard } from "@/hooks/use-leave-guard";
 
 const push = vi.fn();
 let pathname = "/projects/TP";
@@ -85,6 +86,77 @@ describe("a task link in markdown", () => {
     fireEvent.click(screen.getByRole("link", { name: "TP-5" }));
 
     expect(push).toHaveBeenCalledWith("/projects/TP/tasks/5");
+  });
+});
+
+describe("a task link with an address of its own shape", () => {
+  it("keeps the hash and the query it was written with", () => {
+    render(<MarkdownContent>{"[see](/projects/TP/tasks/5?tab=history#comment-3)"}</MarkdownContent>);
+
+    fireEvent.click(screen.getByRole("link", { name: "see" }));
+
+    expect(push).toHaveBeenCalledWith("/projects/TP/tasks/5?tab=history#comment-3");
+  });
+
+  it("is left alone when something above already handled the click", () => {
+    render(
+      <div onClickCapture={(event) => event.preventDefault()}>
+        <MarkdownContent>{"[see](/projects/TP/tasks/5)"}</MarkdownContent>
+      </div>
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: "see" }));
+
+    expect(push).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+  });
+});
+
+function Unsaved() {
+  useLeaveGuard(true, "Leave without saving?");
+  return null;
+}
+
+describe("a task link with unsaved work on screen", () => {
+  let clock = Date.parse("2026-09-21T10:00:00Z");
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    clock += 60_000;
+    vi.setSystemTime(clock);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("stays on the page when the reader says no, and the click goes nowhere", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(
+      <>
+        <Unsaved />
+        <MarkdownContent>{"[see](/projects/TP/tasks/5)"}</MarkdownContent>
+      </>
+    );
+
+    const proceeded = fireEvent.click(screen.getByRole("link", { name: "see" }));
+
+    expect(confirm).toHaveBeenCalled();
+    expect(proceeded).toBe(false);
+    expect(push).not.toHaveBeenCalled();
+    expect(assign).not.toHaveBeenCalled();
+    confirm.mockRestore();
+  });
+
+  it("goes when the reader says yes", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    render(
+      <>
+        <Unsaved />
+        <MarkdownContent>{"[see](/projects/TP/tasks/5)"}</MarkdownContent>
+      </>
+    );
+
+    fireEvent.click(screen.getByRole("link", { name: "see" }));
+
+    expect(push).toHaveBeenCalledWith("/projects/TP/tasks/5");
+    confirm.mockRestore();
   });
 });
 
