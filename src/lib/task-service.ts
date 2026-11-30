@@ -1987,8 +1987,8 @@ export async function claimNextTask(
   // Who the claim's History row is written as: the machine's own identity, which is who its status
   // changes and comments are already authored by (BP-1045)
   actorId?: string | null,
-  // Agents this machine cannot run (agentsBeyond) or holds (agentsStillHeld): a task naming one is
-  // not offered to it
+  // Agents this machine cannot run (agentsBeyond), whose gates its checkout cannot run
+  // (agentsWithGates) or holds (agentsStillHeld): a task naming one is not offered to it
   excludedAgents: string[] = []
   // A document, not a plain ITask: the caller has to know, because spreading one silently yields
   // Mongoose internals with every real field a level down.

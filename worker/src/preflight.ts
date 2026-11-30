@@ -112,9 +112,14 @@ async function resolve(deps: Pick<PreflightDeps, "runner" | "env" | "isExecutabl
 
 function missing(tool: ToolName): PreflightCheck {
   // A project that names its own gate commands runs no npm, so this is a fact about some projects
-  // and not about the machine: `gateChecks` refuses the ones that need it
+  // and not about the machine: `gateChecks` keeps the build and test gates off the ones that need it
   if (tool === "npm") {
-    return { name: tool, ok: true, warn: true, detail: "npm could not be found on this machine, so a project on the npm gates is not claimed from" };
+    return {
+      name: tool,
+      ok: true,
+      warn: true,
+      detail: "npm could not be found on this machine, so on a project on the npm gates a task whose agent has a build or test gate is not claimed",
+    };
   }
   return {
     name: tool,
@@ -773,8 +778,8 @@ function declaresWorkspaces(manifest: string | null): boolean {
   }
 }
 
-// `npm ci` and `npm run build` are unconditional in the gates, so a repository without a lockfile
-// or without those scripts fails every task forever with nothing saying why. Checked per bound
+// The build gate runs `npm ci` and `npm run build`, and the test gate `npm test`, so a repository
+// without a lockfile or those scripts fails every task that has one of them. Checked per bound
 // repository, because a worker can serve several.
 /**
  * What a checkout needs of the machine that runs its gates. `node` is the Node those gates would run
@@ -823,7 +828,7 @@ export function checkRepo(
       ok,
       detail: ok
         ? `npm run ${script} is defined`
-        : `${packageRoot} has no ${script} script, and the ${script} gate runs on every task`,
+        : `${packageRoot} has no ${script} script, which the ${script} gate runs`,
     });
   }
 
@@ -832,6 +837,34 @@ export function checkRepo(
   }
 
   return checks;
+}
+
+const NPM_FILES = ["package-lock.json", "build script", "test script"];
+
+function either(names: string[]): string {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+}
+
+/**
+ * What the gates' checks found wrong with one checkout, as one row named for it. A failure there
+ * keeps the build and test gates off this project rather than the project off this machine: an
+ * agent without them never runs a command in the checkout, so an Xcode project or a pnpm monorepo
+ * is still claimed from for those (BP-1164).
+ */
+export function commandGatesRow(label: string, repoPath: string, failing: PreflightCheck[], workingDirectory = ""): PreflightCheck {
+  const files = NPM_FILES.filter((name) => failing.some((check) => check.name === name));
+  const where = workingDirectory ? ` in ${workingDirectory}` : "";
+  const others = failing
+    .filter((check) => !NPM_FILES.includes(check.name))
+    .map((check) => check.detail.split(repoPath).join(label));
+  const reasons = [...(files.length ? [`no ${either(files)}${where}`] : []), ...others];
+  return {
+    // Named after the checkout, last: "checkout quarantined" is another row's name
+    name: `${label} checkout`,
+    ok: true,
+    warn: true,
+    detail: `${reasons.join("; ")}. A task whose agent has a build or test gate is not claimed here`,
+  };
 }
 
 export const NODE_ENGINE_CHECK = "node";

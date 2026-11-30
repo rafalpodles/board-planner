@@ -13,8 +13,8 @@ import {
   writeFileSync,
 } from "fs";
 import { hostname } from "os";
-import { dirname, isAbsolute, join } from "path";
-import { ApiClient, createApiClient } from "./api.js";
+import { basename, dirname, isAbsolute, join } from "path";
+import { ApiClient, COMMAND_GATES, createApiClient } from "./api.js";
 import { createCommandHandlers, createRunGuard, SHUTDOWN_SIGNAL } from "./commands.js";
 import {
   applyPolicy,
@@ -69,6 +69,7 @@ import {
   checkGateCommands,
   checkRepo,
   CLAUDE_LOGIN_REFUSED,
+  commandGatesRow,
   CLAUDE_MISSING,
   npmMissingForProject,
   pathWithTools,
@@ -305,15 +306,22 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   // The gates' own requirements, which only exist relative to a bound repository, so they are
   // recomputed on every rebind rather than once at startup
   let repoChecks: PreflightCheck[] = [];
-  // Projects whose bound checkout already fails checkRepo, with the reason. The machine knows this
-  // before a task is claimed — checkRepo runs at every rebind — and spending an agent's run to
-  // rediscover it at the build gate is the cost this map exists to stop (BP-379).
+  // Projects whose bound checkout already fails the gates' checks, with the reason. The machine knows
+  // this before a task is claimed — the checks run at every rebind — and spending an agent's run to
+  // rediscover it at the build gate is the cost this map exists to stop (BP-379). Only an agent with
+  // a build or test gate runs anything there, so the claim steps over those and no other (BP-1164).
   const unusable = new Map<string, string>();
   // What was last said about each unusable project. Survives rebind, unlike `unusable`, because
   // that map is rebuilt from scratch every refresh and cannot remember what has already been
   // reported. An entry is dropped once the project binds cleanly, so a reason that comes back is
   // said again.
   const reportedUnusable = new Map<string, string>();
+  // Boards whose claim answer did not say they stepped over the gates: older than BP-1164, they hand
+  // out an agent with a build or test gate regardless, so such a project is not claimed from at all,
+  // as before, until this worker restarts
+  const boardsIgnoringGates = new Set<string>();
+  const COMMAND_GATE_AGENTS = "Every agent with a build or test gate";
+  const COMMAND_GATES_LIFT = "It lifts once the checkout is fixed, without a restart; the project's other tasks are still taken.";
   // What was last said about a broken repos.json — said once per reason rather than once per
   // refresh, the same shape as reportedUnusable above (BP-688).
   let lastInventoryError = "";
@@ -663,7 +671,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
 
     bound = nextBound;
     // Kept per project as well as flat: the flat list is what the fleet console renders, and the
-    // per-project one is what decides whether that project may be claimed from at all.
+    // per-project one is what decides which gates a claim on that project steps over.
     unusable.clear();
     const gateNode = await resolveGateNode(deps);
     repoChecks = [...bound.entries()].flatMap(([projectId, project]) => {
@@ -672,15 +680,20 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
         repository,
         checks: gateChecks(project.config, repository.path, gateNode),
       }));
-      // One failing checkout makes the project unusable, since a run needs every one of them; the
-      // reason names the repository once there is more than one to tell apart.
+      // One failing checkout keeps the gates off the project, since a run needs every one of them;
+      // the reason names the repository once there is more than one to tell apart.
       const failing = checked.flatMap(({ repository, checks }) =>
         checks
           .filter((check) => !check.ok)
           .map((check) => (several ? `${repository.remote}: ${check.detail}` : check.detail))
       );
       if (failing.length) unusable.set(projectId, failing.join("; "));
-      return checked.flatMap(({ checks }) => checks);
+      return checked.flatMap(({ repository, checks }) => {
+        const failed = checks.filter((check) => !check.ok);
+        if (!failed.length) return checks;
+        const label = basename(repository.path);
+        return [...checks.filter((check) => check.ok), commandGatesRow(label, repository.path, failed, gateCommandsOf(project.config).workingDirectory)];
+      });
     });
 
     // Said once per reason rather than once per poll: a machine sitting next to a repository the
@@ -689,7 +702,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       if (reportedUnusable.get(projectId) === reason) continue;
       reportedUnusable.set(projectId, reason);
       deps.logError(
-        `not claiming for project ${projectId}: its checkout cannot pass the gates — ${reason}`
+        `not claiming tasks with a build or test gate for project ${projectId}: its checkout cannot pass them — ${reason}`
       );
     }
     for (const projectId of [...reportedUnusable.keys()]) {
@@ -1008,6 +1021,11 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     };
   }
 
+  function oldBoardReason(projectId: string): string | null {
+    if (!unusable.has(projectId) || !boardsIgnoringGates.has(projectId)) return null;
+    return `its checkout cannot pass the build or test gate (${unusable.get(projectId)}), and the board does not step over agents that have one; upgrade it and restart this worker`;
+  }
+
   function standingHolds(projectId: string) {
     const settings = gateSettingsOf(projectId);
     return settings ? settingsHolds.standing(projectId, settings) : [];
@@ -1132,16 +1150,35 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
 
   const loop = createLoop({
     pollIntervalMs: () => policy.pollIntervalMs,
-    // A project whose checkout cannot pass the gates is not claimed from. The refusal would arrive
-    // anyway — at the build gate, after the agent has worked — with the reason this already has.
     assignments: () =>
       [...bound.keys()].filter(
-        (projectId) => !unusable.has(projectId) && !quarantineReasonFor(projectId)
+        (projectId) => !quarantineReasonFor(projectId) && !(unusable.has(projectId) && boardsIgnoringGates.has(projectId))
       ),
     api: {
       ...api,
-      claim: (projectId, runId, heldAgents) =>
-        api.claim(projectId, runId, heldAgents, (agentIds) => settingsHolds.keepOnly(projectId, agentIds)),
+      claim: async (projectId, runId, heldAgents) => {
+        const unrunnable = unusable.has(projectId)
+          ? {
+              gates: COMMAND_GATES,
+              ignored: () => {
+                if (boardsIgnoringGates.has(projectId)) return;
+                boardsIgnoringGates.add(projectId);
+                deps.logError(
+                  `not claiming for project ${projectId}: its checkout cannot pass the build or test gate, and the board does not step over agents that have one; upgrade it and restart this worker`
+                );
+              },
+            }
+          : undefined;
+        const task = await api.claim(projectId, runId, heldAgents, (agentIds) => settingsHolds.keepOnly(projectId, agentIds), unrunnable);
+        const runsCommands = task?.agent.sequence.some((entry) => entry.kind === "gate" && COMMAND_GATES.includes(entry.gateKind ?? ""));
+        if (!task || !runsCommands || !boardsIgnoringGates.has(projectId) || !unusable.has(projectId)) return task;
+        // Refunded: nothing ran, and while the checkout still fails the project is not claimed from
+        // again, so this cannot loop
+        await api.release(projectId, task.taskId, { refund: true }).catch((error) =>
+          deps.logError(`could not hand ${task.taskKey} back: ${String(error)}; it is held until its lease runs out`)
+        );
+        return null;
+      },
     },
     execute: executeHolding,
     heldAgents: (projectId) => {
@@ -1234,19 +1271,25 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
         name: repo.name,
         // Empty when the project is claimable. Non-empty is the answer to "why is this machine
         // sitting on a project and doing nothing", which otherwise has no answer anywhere — a
-        // poisoned checkout, the checkout failing the gates' own checks, or the board refusing the
-        // claim outright. Quarantine first because it is the one that needs a person at this
-        // machine, and the only one of the three a rebind does not lift. The board's refusal is
-        // still true when it is outranked here — nothing on this machine repairs that board's
-        // columns — it is just not the thing to go and do first.
-        // The machine-wide one outranks all three: a worker that cannot confine the agent is not
+        // poisoned checkout, or the board refusing the claim outright. Quarantine first because it
+        // is the one that needs a person at this machine, and the only one a rebind does not lift.
+        // The board's refusal is still true when it is outranked here — nothing on this machine
+        // repairs that board's columns — it is just not the thing to go and do first.
+        // The machine-wide one outranks both: a worker that cannot confine the agent is not
         // sitting on this project for a reason this project can fix, and showing a per-project
         // answer would send the operator to the wrong place.
         blocked:
           claimBlocked() ||
-          (quarantineReasonFor(project) ?? unusable.get(project) ?? loop.unclaimable(project)),
-        // Not in `blocked`: the project is still claimed from, for every agent but these
-        held: standingHolds(project).map(({ agentName, reason }) => ({ agent: agentName, reason })),
+          (quarantineReasonFor(project) ?? oldBoardReason(project) ?? loop.unclaimable(project)),
+        // Not in `blocked`: the project is still claimed from, for every agent but these. The menubar
+        // says "<agent> is held: <reason>", and it is the only place a machine's owner who is not an
+        // instance admin reads why a checkout keeps the build and test gates off (BP-1164)
+        held: [
+          ...standingHolds(project).map(({ agentName, reason }) => ({ agent: agentName, reason })),
+          ...(unusable.has(project) && !boardsIgnoringGates.has(project)
+            ? [{ agent: COMMAND_GATE_AGENTS, reason: unusable.get(project) ?? "", lifts: COMMAND_GATES_LIFT }]
+            : []),
+        ],
         baseBranch: repo.config.baseBranch,
         model: repo.config.model,
         reviewModel: repo.config.reviewModel,

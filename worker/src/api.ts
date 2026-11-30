@@ -40,6 +40,27 @@ function agentIdsIn(header: string | null): string[] | null {
   }
 }
 
+// The gates that run the project's own commands in the checkout (BP-1164)
+export const COMMAND_GATES = ["build", "test-run"];
+const GATES_STEPPED_OVER_HEADER = "x-gates-stepped-over";
+
+// A board that names fewer gates than were sent does not know the rest, and hands their agents out
+function steppedOverAll(header: string | null, gates: string[]): boolean {
+  if (header === null) return false;
+  try {
+    const named: unknown = JSON.parse(header);
+    return Array.isArray(named) && gates.every((gate) => named.includes(gate));
+  } catch {
+    return false;
+  }
+}
+
+/** Gates this machine's checkout cannot run, and what to do when the board's answer shows it did not step over them. */
+export interface UnrunnableGates {
+  gates: string[];
+  ignored: () => void;
+}
+
 export interface HeldAgent {
   agentId: string;
   gates: string[];
@@ -51,7 +72,8 @@ export interface ApiClient {
     projectId: string,
     runId: string,
     heldAgents?: HeldAgent[],
-    onStillHeld?: (agentIds: string[]) => void
+    onStillHeld?: (agentIds: string[]) => void,
+    unrunnable?: UnrunnableGates
   ): Promise<ClaimedTask | null>;
   setStatus(projectId: string, taskId: string, status: string, options?: { refundAttempt?: boolean; from?: string; fromRun?: string }): Promise<void>;
   comment(projectId: string, taskId: string, body: string): Promise<void>;
@@ -384,10 +406,14 @@ export function createApiClient(
   }
 
   return {
-    async claim(projectId, runId, heldAgents, onStillHeld) {
+    async claim(projectId, runId, heldAgents, onStillHeld, unrunnable) {
       let response: Response;
       try {
-        response = await send(projectId, "/tasks/claim", "POST", heldAgents?.length ? { runId, heldAgents } : { runId });
+        response = await send(projectId, "/tasks/claim", "POST", {
+          runId,
+          ...(heldAgents?.length ? { heldAgents } : {}),
+          ...(unrunnable?.gates.length ? { cannotRunGates: unrunnable.gates } : {}),
+        });
       } catch (error) {
         // 409 is the server saying the BOARD cannot claim — no column to take from or move into —
         // which is neither an empty queue nor this machine failing (BP-512)
@@ -398,6 +424,9 @@ export function createApiClient(
       }
       const stillHeld = heldAgents?.length ? agentIdsIn(response.headers?.get(AGENTS_HELD_HEADER) ?? null) : null;
       if (stillHeld) onStillHeld?.(stillHeld);
+      if (unrunnable?.gates.length && !steppedOverAll(response.headers?.get(GATES_STEPPED_OVER_HEADER) ?? null, unrunnable.gates)) {
+        unrunnable.ignored();
+      }
       if (response.status === 204) return null;
 
       const raw = (await response.json()) as RawTask;

@@ -51,6 +51,8 @@ vi.mock("@/lib/agent-snapshot", () => ({ snapshotFor }));
 // Which agents a machine cannot run is agent-providers.test.ts's subject; here it is what the claim is told
 const agentsBeyond = vi.fn(async (..._args: unknown[]): Promise<string[]> => []);
 vi.mock("@/lib/agent-providers", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/agent-providers")>()), agentsBeyond }));
+const agentsWithGates = vi.fn(async (..._args: unknown[]): Promise<string[]> => []);
+vi.mock("@/lib/command-gates", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/command-gates")>()), agentsWithGates }));
 vi.mock("@/lib/middleware", async () => {
   const { scopedToDefaultOrganisation } = await vi.importActual<typeof import("@/lib/db-scope")>("@/lib/db-scope");
   return {
@@ -131,6 +133,7 @@ beforeEach(() => {
   agentRunFindOne.mockResolvedValue(null);
   claimingMachineIds.mockResolvedValue(null);
   agentsBeyond.mockResolvedValue([]);
+  agentsWithGates.mockResolvedValue([]);
 });
 
 // BP-989
@@ -677,5 +680,67 @@ describe("claiming a task whose agent runs on a coding CLI", () => {
 
     expect((await claim()).status).toBe(204);
     expect((await claim({ "x-cp-capabilities": "agent-codex" })).status).toBe(200);
+  });
+});
+
+// BP-1164
+describe("claiming for a checkout that cannot run the command gates", () => {
+  const claimWithout = (cannotRunGates: unknown) =>
+    POST(request(authed, { runId: "run-1", cannotRunGates }), { params: Promise.resolve({ projectId: "CP" }) });
+  const buildGate = { key: "build", kind: "gate", name: "Builds", gateKind: "build", params: {} };
+
+  it("steps over the agents carrying those gates, beside those the machine cannot run", async () => {
+    agentsBeyond.mockResolvedValue(["agent-on-codex"]);
+    agentsWithGates.mockResolvedValue(["agent-with-build"]);
+
+    await claimWithout(["build", "test-run"]);
+
+    expect(agentsWithGates).toHaveBeenCalledWith(scopedToDefaultOrganisation(), ["build", "test-run"]);
+    expect(claimNextTask.mock.calls[0][6]).toEqual(["agent-on-codex", "agent-with-build"]);
+  });
+
+  it("asks about no gate for a machine that sent none", async () => {
+    await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
+
+    expect(agentsWithGates).toHaveBeenCalledWith(scopedToDefaultOrganisation(), []);
+  });
+
+  it("hands back, refunded, a task whose agent was edited onto such a gate after the filter", async () => {
+    snapshotFor.mockResolvedValue({ agentId: "a1", name: "Edited", sequence: [buildGate] });
+
+    const response = await claimWithout(["build", "test-run"]);
+
+    expect(response.status).toBe(204);
+    expect(releaseTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, "t1", expect.objectContaining({ refund: true }));
+  });
+
+  it("runs that task on a machine whose checkout can", async () => {
+    snapshotFor.mockResolvedValue({ agentId: "a1", name: "Edited", sequence: [buildGate] });
+
+    expect((await claimWithout([])).status).toBe(200);
+    expect(releaseTask).not.toHaveBeenCalled();
+  });
+
+  it("says it stepped over them, with the queue empty or not, and says nothing to a machine that named none", async () => {
+    const claimed = await claimWithout(["build", "test-run", "review"]);
+    claimNextTask.mockResolvedValueOnce(null);
+    const empty = await claimWithout(["build", "test-run"]);
+    const silent = await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
+
+    expect(claimed.headers.get("x-gates-stepped-over")).toBe(JSON.stringify(["build", "test-run"]));
+    expect(empty.status).toBe(204);
+    expect(empty.headers.get("x-gates-stepped-over")).toBe(JSON.stringify(["build", "test-run"]));
+    expect(silent.headers.get("x-gates-stepped-over")).toBeNull();
+  });
+
+  it("says it knows the field even when it kept none of the gates named, so a machine can tell what it skipped", async () => {
+    expect((await claimWithout(["lint"])).headers.get("x-gates-stepped-over")).toBe("[]");
+  });
+
+  it("refuses a value it cannot read, and claims nothing", async () => {
+    const response = await claimWithout("build");
+
+    expect(response.status).toBe(400);
+    expect(claimNextTask).not.toHaveBeenCalled();
   });
 });
