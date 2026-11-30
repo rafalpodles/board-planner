@@ -316,6 +316,10 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   // reported. An entry is dropped once the project binds cleanly, so a reason that comes back is
   // said again.
   const reportedUnusable = new Map<string, string>();
+  // Boards whose claim answer did not say they stepped over the gates: older than BP-1164, they hand
+  // out an agent with a build or test gate regardless, so such a project is not claimed from at all,
+  // as before, until this worker restarts
+  const boardsIgnoringGates = new Set<string>();
   // What was last said about a broken repos.json — said once per reason rather than once per
   // refresh, the same shape as reportedUnusable above (BP-688).
   let lastInventoryError = "";
@@ -665,7 +669,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
 
     bound = nextBound;
     // Kept per project as well as flat: the flat list is what the fleet console renders, and the
-    // per-project one is what decides whether that project may be claimed from at all.
+    // per-project one is what decides which gates a claim on that project steps over.
     unusable.clear();
     const gateNode = await resolveGateNode(deps);
     repoChecks = [...bound.entries()].flatMap(([projectId, project]) => {
@@ -685,7 +689,8 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       return checked.flatMap(({ repository, checks }) => {
         const failed = checks.filter((check) => !check.ok);
         if (!failed.length) return checks;
-        return [...checks.filter((check) => check.ok), commandGatesRow(basename(repository.path), repository.path, failed)];
+        const label = basename(repository.path);
+        return [...checks.filter((check) => check.ok), commandGatesRow(label, repository.path, failed, gateCommandsOf(project.config).workingDirectory)];
       });
     });
 
@@ -1138,17 +1143,32 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
 
   const loop = createLoop({
     pollIntervalMs: () => policy.pollIntervalMs,
-    assignments: () => [...bound.keys()].filter((projectId) => !quarantineReasonFor(projectId)),
+    assignments: () =>
+      [...bound.keys()].filter(
+        (projectId) => !quarantineReasonFor(projectId) && !(unusable.has(projectId) && boardsIgnoringGates.has(projectId))
+      ),
     api: {
       ...api,
-      claim: (projectId, runId, heldAgents) =>
-        api.claim(
-          projectId,
-          runId,
-          heldAgents,
-          (agentIds) => settingsHolds.keepOnly(projectId, agentIds),
-          unusable.has(projectId) ? COMMAND_GATES : undefined
-        ),
+      claim: async (projectId, runId, heldAgents) => {
+        const unrunnable = unusable.has(projectId)
+          ? {
+              gates: COMMAND_GATES,
+              ignored: () => {
+                if (boardsIgnoringGates.has(projectId)) return;
+                boardsIgnoringGates.add(projectId);
+                deps.logError(
+                  `not claiming for project ${projectId}: its checkout cannot pass the build or test gate, and the board does not step over agents that have one; upgrade it and restart this worker`
+                );
+              },
+            }
+          : undefined;
+        const task = await api.claim(projectId, runId, heldAgents, (agentIds) => settingsHolds.keepOnly(projectId, agentIds), unrunnable);
+        const runsCommands = task?.agent.sequence.some((entry) => entry.kind === "gate" && COMMAND_GATES.includes(entry.gateKind ?? ""));
+        if (!task || !runsCommands || !boardsIgnoringGates.has(projectId)) return task;
+        // Refunded: nothing ran, and the project is not claimed from again, so this cannot loop
+        await api.release(projectId, task.taskId, { refund: true }).catch(() => {});
+        return null;
+      },
     },
     execute: executeHolding,
     heldAgents: (projectId) => {

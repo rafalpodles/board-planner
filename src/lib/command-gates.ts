@@ -9,6 +9,10 @@ import { agentsNamingAny } from "./agent-providers";
  */
 export const COMMAND_GATES = ["build", "test-run"] as const;
 
+// The answer to a claim that named them, so the machine knows the board stepped over them: a board
+// older than this hands such an agent out regardless
+export const GATES_STEPPED_OVER_HEADER = "x-gates-stepped-over";
+
 export function commandGatesFrom(value: unknown): string[] | null {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.some((kind) => typeof kind !== "string")) return null;

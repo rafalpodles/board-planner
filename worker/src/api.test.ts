@@ -328,14 +328,28 @@ describe("createApiClient", () => {
 
   // BP-1164
   it("says which gates its checkout of the project cannot run, and nothing when it can run them all", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204, headers: new Headers({ "x-gates-stepped-over": "[]" }) });
     const api = createApiClient(config, fetchMock as never, identityStore);
 
-    await api.claim("CP", "run-1", undefined, undefined, ["build", "test-run"]);
-    await api.claim("CP", "run-2", undefined, undefined, []);
+    await api.claim("CP", "run-1", undefined, undefined, { gates: ["build", "test-run"], ignored: () => {} });
+    await api.claim("CP", "run-2", undefined, undefined, { gates: [], ignored: () => {} });
 
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ runId: "run-1", cannotRunGates: ["build", "test-run"] });
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ runId: "run-2" });
+  });
+
+  it("hears when a board answers without stepping over them, and only when it was asked to", async () => {
+    const answered = (headers: Record<string, string>) =>
+      vi.fn().mockResolvedValue({ ok: true, status: 204, headers: new Headers(headers) });
+    let ignored = 0;
+    const unrunnable = { gates: ["build", "test-run"], ignored: () => ignored++ };
+
+    await createApiClient(config, answered({ "x-gates-stepped-over": '["build","test-run"]' }) as never, identityStore).claim("CP", "run-1", undefined, undefined, unrunnable);
+    expect(ignored).toBe(0);
+    await createApiClient(config, answered({}) as never, identityStore).claim("CP", "run-2", undefined, undefined, unrunnable);
+    expect(ignored).toBe(1);
+    await createApiClient(config, answered({}) as never, identityStore).claim("CP", "run-3", undefined, undefined, { gates: [], ignored: () => ignored++ });
+    expect(ignored).toBe(1);
   });
 
   it("passes on which of its holds the board still steps over, and nothing from a board that does not say", async () => {

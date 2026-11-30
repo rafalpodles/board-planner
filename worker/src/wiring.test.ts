@@ -568,6 +568,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       tasks?: ClaimedTask[];
       // What the board answers a claim naming held agents, as x-agents-held
       boardStillHolds?: string[];
+      boardIgnoresGates?: boolean;
       // The board refusing the claim outright, in the server's words (BP-512). A string refuses
       // every project; a map refuses only the projects it names, which is what it takes to put one
       // project's board refusal next to a sibling's quarantine.
@@ -662,11 +663,12 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     let localConfig: (() => LocalConfigView) | undefined;
 
     const api = {
-      claim: vi.fn<ApiClient["claim"]>(async (projectId, _runId, heldAgents, onStillHeld) => {
+      claim: vi.fn<ApiClient["claim"]>(async (projectId, _runId, heldAgents, onStillHeld, unrunnable) => {
         const refusal =
           typeof opts.claimRefusal === "string" ? opts.claimRefusal : opts.claimRefusal?.[projectId];
         if (refusal) throw new ClaimRefused(refusal);
         if (opts.boardStillHolds && heldAgents?.length) onStillHeld?.(opts.boardStillHolds);
+        if (opts.boardIgnoresGates && unrunnable?.gates.length) unrunnable.ignored();
         return queue[claims++] ?? null;
       }),
       setStatus: vi.fn<ApiClient["setStatus"]>().mockResolvedValue(undefined),
@@ -1300,7 +1302,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     const { api, logError } = await runOneTask(undefined, undefined, { unresolvedTools: ["npm"], tasks: [] });
 
     expect(api.claim).toHaveBeenCalled();
-    expect(api.claim.mock.calls.every((call) => JSON.stringify(call[4]) === JSON.stringify(["build", "test-run"]))).toBe(true);
+    expect(api.claim.mock.calls.every((call) => JSON.stringify(call[4]?.gates) === JSON.stringify(["build", "test-run"]))).toBe(true);
     expect(logError).toHaveBeenCalledWith(expect.stringContaining("not claiming tasks with a build or test gate for project p1"));
     expect(logError).toHaveBeenCalledWith(expect.stringContaining("npm could not be found on this machine"));
   });
@@ -1324,7 +1326,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         tasks: [],
       });
 
-      expect(api.claim.mock.calls[0][4]).toEqual(["build", "test-run"]);
+      expect(api.claim.mock.calls[0][4]?.gates).toEqual(["build", "test-run"]);
       expect(logError).toHaveBeenCalledWith(expect.stringContaining("no-such-tool-bp985 is not on this worker's PATH"));
     });
   });
@@ -1478,7 +1480,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       tasks: [],
     });
 
-    const gatesOff = (project: string) => run.api.claim.mock.calls.filter(([id]) => id === project).map((call) => call[4]);
+    const gatesOff = (project: string) => run.api.claim.mock.calls.filter(([id]) => id === project).map((call) => call[4]?.gates);
     expect(gatesOff("p1").length).toBeGreaterThan(0);
     expect(gatesOff("p1").every((gates) => JSON.stringify(gates) === JSON.stringify(["build", "test-run"]))).toBe(true);
     expect(gatesOff("p2").length).toBeGreaterThan(0);
@@ -2371,10 +2373,10 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       const refusal = run.logError.mock.calls.map(([line]) => String(line)).find((line) => line.includes("for project p1"));
       expect(refusal).toContain(`${OTHER_REMOTE}:`);
       expect(refusal).not.toContain(`${REMOTE}:`);
-      const rows = run.heartbeatDeps?.preflight?.()?.checks.filter((c) => c.name.startsWith("checkout ")) ?? [];
-      expect(rows.map((c) => c.name)).toEqual(["checkout other"]);
-      expect(rows[0].detail).toMatch(/^no build script: /);
-      expect(run.api.claim.mock.calls[0][4]).toEqual(["build", "test-run"]);
+      const rows = run.heartbeatDeps?.preflight?.()?.checks.filter((c) => c.name.endsWith(" checkout")) ?? [];
+      expect(rows.map((c) => c.name)).toEqual(["other checkout"]);
+      expect(rows[0].detail).toMatch(/^no build script\. /);
+      expect(run.api.claim.mock.calls[0][4]?.gates).toEqual(["build", "test-run"]);
     });
 
     // BP-1101: the gates run npm on whatever node is first on the PATH they are given
@@ -2391,10 +2393,10 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
           tasks: [],
         });
 
-        const row = run.heartbeatDeps?.preflight?.()?.checks.find((c) => c.name === "checkout demo");
+        const row = run.heartbeatDeps?.preflight?.()?.checks.find((c) => c.name === "demo checkout");
         expect(row?.detail).toMatch(/demo needs Node >=26.*22\.22\.1 \(\/nvm\/22\/bin\/node\)/);
         expect(row?.detail).not.toContain(REPO);
-        expect(run.api.claim.mock.calls[0][4]).toEqual(["build", "test-run"]);
+        expect(run.api.claim.mock.calls[0][4]?.gates).toEqual(["build", "test-run"]);
       });
 
       it("claims when the node the gates would run on satisfies it", async () => {
@@ -2482,11 +2484,11 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(report?.checks.filter((c) => c.name === "package-lock.json" || c.name.endsWith(" script"))).toEqual([
         expect.objectContaining({ name: "test script", ok: true }),
       ]);
-      expect(report?.checks.find((c) => c.name === "checkout demo")).toEqual({
-        name: "checkout demo",
+      expect(report?.checks.find((c) => c.name === "demo checkout")).toEqual({
+        name: "demo checkout",
         ok: true,
         warn: true,
-        detail: "no package-lock.json or build script: a task whose agent has a build or test gate is not claimed here",
+        detail: "no package-lock.json or build script. A task whose agent has a build or test gate is not claimed here",
       });
     });
 
@@ -2501,13 +2503,45 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       });
 
       expect(run.api.claim).toHaveBeenCalled();
-      expect(run.api.claim.mock.calls[0][4]).toEqual(["build", "test-run"]);
+      expect(run.api.claim.mock.calls[0][4]?.gates).toEqual(["build", "test-run"]);
     });
 
     it("tells the board nothing about gates for a repository that passes its checks", async () => {
       const run = await runOneTask(undefined, undefined, { tasks: [] });
 
       expect(run.api.claim.mock.calls[0][4]).toBeUndefined();
+    });
+
+    // A board older than BP-1164 ignores the field and hands out an agent with a build gate anyway
+    describe("on a board that does not step over the gates", () => {
+      const lint = (path: string) => (path.endsWith("package.json") ? JSON.stringify({ scripts: { lint: "eslint" } }) : null);
+
+      it("hands back, refunded, a task whose agent has one, runs nothing, and stops claiming from the project", async () => {
+        const run = await runOneTask(undefined, undefined, { readFile: lint, boardIgnoresGates: true, tasks: [CLAIMED, CLAIMED], passes: 3, clockJumpOnSleepMs: 60_000 });
+
+        expect(run.api.release).toHaveBeenCalledTimes(1);
+        expect(run.api.release).toHaveBeenCalledWith("p1", CLAIMED.taskId, { refund: true });
+        expect(run.claudeArgs).toEqual([]);
+        expect(run.api.claim).toHaveBeenCalledTimes(1);
+        expect(run.logError).toHaveBeenCalledWith(expect.stringContaining("the board does not step over agents that have one"));
+      });
+
+      it("still runs a task whose agent has neither gate", async () => {
+        const plain = { ...CLAIMED, agent: { ...CLAIMED.agent, sequence: CLAIMED.agent.sequence.filter((entry) => entry.gateKind !== "build" && entry.gateKind !== "test-run") } };
+
+        const run = await runOneTask(undefined, undefined, { readFile: lint, boardIgnoresGates: true, tasks: [plain] });
+
+        expect(run.api.release).not.toHaveBeenCalledWith("p1", CLAIMED.taskId, { refund: true });
+        expect(run.claudeArgs.length).toBeGreaterThan(0);
+      });
+
+      // The control: the same task, from a board that does step over them, is never handed back
+      it("keeps claiming from a board that does", async () => {
+        const run = await runOneTask(undefined, undefined, { readFile: lint, tasks: [], passes: 3, clockJumpOnSleepMs: 60_000 });
+
+        expect(run.api.claim.mock.calls.length).toBeGreaterThan(1);
+        expect(run.api.release).not.toHaveBeenCalled();
+      });
     });
 
     it("says which project it is refusing, and why, rather than idling silently", async () => {

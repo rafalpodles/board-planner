@@ -22,7 +22,7 @@ describe("commandGatesFrom", () => {
 });
 
 describe("gateAmong", () => {
-  it("names the first gate of those kinds, and nothing for a step that shares the name", () => {
+  it("names the first gate of those kinds, and nothing when there is none", () => {
     expect(gateAmong([step, gate("review"), gate("test-run")], ["build", "test-run"])).toBe("test-run");
     expect(gateAmong([step, gate("review")], ["build", "test-run"])).toBeNull();
     expect(gateAmong([gate("build")], [])).toBeNull();

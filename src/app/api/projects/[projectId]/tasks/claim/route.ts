@@ -7,7 +7,7 @@ import { ownerReachableProjectIds, verdictFor } from "@/lib/worker-service";
 import { capabilitiesOf } from "@/lib/worker-capabilities";
 import { snapshotFor } from "@/lib/agent-snapshot";
 import { agentsBeyond, lackedBy } from "@/lib/agent-providers";
-import { agentsWithGates, commandGatesFrom, gateAmong } from "@/lib/command-gates";
+import { agentsWithGates, commandGatesFrom, gateAmong, GATES_STEPPED_OVER_HEADER } from "@/lib/command-gates";
 import { AGENTS_HELD_HEADER, agentsStillHeld, heldAgentsFrom } from "@/lib/held-agents";
 import { releaseTask } from "@/lib/task-service";
 import { claimingMachineIds, HELD_BY_PLAN_ON_THE_MACHINE, isHeldByPlan } from "@/lib/machine-limit";
@@ -93,6 +93,7 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   // empty value a proxy may drop
   const answer = (response: NextResponse) => {
     if (held.length > 0) response.headers.set(AGENTS_HELD_HEADER, JSON.stringify(stillHeld));
+    if (cannotRunGates !== undefined) response.headers.set(GATES_STEPPED_OVER_HEADER, JSON.stringify(unrunnableGates));
     return response;
   };
 
@@ -165,8 +166,8 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   }
 
   // The filter above judged the agent as it stood a moment ago. An agent edited in that window can
-  // need a coding CLI this machine does not have, and the run would be refused on the machine, so it
-  // goes back now. Refunded, because nothing ran: and it cannot loop, since the next claim filters it.
+  // need a coding CLI this machine does not have, or a gate its checkout cannot run, and the run
+  // would be refused on the machine, so it goes back now. Refunded, because nothing ran: and it cannot loop, since the next claim filters it.
   const lacking = lackedBy(agent.sequence, capabilities) ?? gateAmong(agent.sequence, unrunnableGates);
   if (lacking) {
     await releaseTask(db, projectId, String(task._id), {

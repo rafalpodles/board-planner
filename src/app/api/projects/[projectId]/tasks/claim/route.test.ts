@@ -721,6 +721,18 @@ describe("claiming for a checkout that cannot run the command gates", () => {
     expect(releaseTask).not.toHaveBeenCalled();
   });
 
+  it("says it stepped over them, with the queue empty or not, and says nothing to a machine that named none", async () => {
+    const claimed = await claimWithout(["build", "test-run", "review"]);
+    claimNextTask.mockResolvedValueOnce(null);
+    const empty = await claimWithout(["build", "test-run"]);
+    const silent = await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
+
+    expect(claimed.headers.get("x-gates-stepped-over")).toBe(JSON.stringify(["build", "test-run"]));
+    expect(empty.status).toBe(204);
+    expect(empty.headers.get("x-gates-stepped-over")).toBe(JSON.stringify(["build", "test-run"]));
+    expect(silent.headers.get("x-gates-stepped-over")).toBeNull();
+  });
+
   it("refuses a value it cannot read, and claims nothing", async () => {
     const response = await claimWithout("build");
 

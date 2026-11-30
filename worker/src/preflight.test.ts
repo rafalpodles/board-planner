@@ -231,7 +231,7 @@ describe("runPreflight", () => {
     const report = await runPreflight(depsFor(m));
 
     expect(check(report, "npm")).toMatchObject({ ok: true, warn: true });
-    expect(check(report, "npm").detail).toMatch(/npm gates is not claimed from/);
+    expect(check(report, "npm").detail).toMatch(/a task whose agent has a build or test gate is not claimed/);
     expect(report.paths.npm).toBeUndefined();
   });
 
@@ -960,11 +960,15 @@ describe("commandGatesRow", () => {
     const row = commandGatesRow("FNV", REPO, [failed("package-lock.json"), failed("build script"), failed("test script")]);
 
     expect(row).toEqual({
-      name: "checkout FNV",
+      name: "FNV checkout",
       ok: true,
       warn: true,
-      detail: "no package-lock.json, build script or test script: a task whose agent has a build or test gate is not claimed here",
+      detail: "no package-lock.json, build script or test script. A task whose agent has a build or test gate is not claimed here",
     });
+  });
+
+  it("names the working directory the npm files were looked for in", () => {
+    expect(commandGatesRow("MP", "/w/MP", [failed("build script")], "apps/web").detail).toMatch(/^no build script in apps\/web\. /);
   });
 
   it("keeps any other reason whole, with the checkout's name in place of its path", () => {
@@ -974,7 +978,7 @@ describe("commandGatesRow", () => {
     ]);
 
     expect(row.detail).toBe(
-      "no test script; FNV/apps/web needs Node >=26, and the node the gates would run on is 22.22.1 (/nvm/22/bin/node): a task whose agent has a build or test gate is not claimed here"
+      "no test script; FNV/apps/web needs Node >=26, and the node the gates would run on is 22.22.1 (/nvm/22/bin/node). A task whose agent has a build or test gate is not claimed here"
     );
     expect(row.detail).not.toContain("/Users/someone");
   });

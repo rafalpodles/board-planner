@@ -42,6 +42,13 @@ function agentIdsIn(header: string | null): string[] | null {
 
 // The gates that run the project's own commands in the checkout (BP-1164)
 export const COMMAND_GATES = ["build", "test-run"];
+const GATES_STEPPED_OVER_HEADER = "x-gates-stepped-over";
+
+/** Gates this machine's checkout cannot run, and what to do when the board's answer shows it did not step over them. */
+export interface UnrunnableGates {
+  gates: string[];
+  ignored: () => void;
+}
 
 export interface HeldAgent {
   agentId: string;
@@ -55,7 +62,7 @@ export interface ApiClient {
     runId: string,
     heldAgents?: HeldAgent[],
     onStillHeld?: (agentIds: string[]) => void,
-    cannotRunGates?: string[]
+    unrunnable?: UnrunnableGates
   ): Promise<ClaimedTask | null>;
   setStatus(projectId: string, taskId: string, status: string, options?: { refundAttempt?: boolean; from?: string; fromRun?: string }): Promise<void>;
   comment(projectId: string, taskId: string, body: string): Promise<void>;
@@ -388,13 +395,13 @@ export function createApiClient(
   }
 
   return {
-    async claim(projectId, runId, heldAgents, onStillHeld, cannotRunGates) {
+    async claim(projectId, runId, heldAgents, onStillHeld, unrunnable) {
       let response: Response;
       try {
         response = await send(projectId, "/tasks/claim", "POST", {
           runId,
           ...(heldAgents?.length ? { heldAgents } : {}),
-          ...(cannotRunGates?.length ? { cannotRunGates } : {}),
+          ...(unrunnable?.gates.length ? { cannotRunGates: unrunnable.gates } : {}),
         });
       } catch (error) {
         // 409 is the server saying the BOARD cannot claim — no column to take from or move into —
@@ -406,6 +413,7 @@ export function createApiClient(
       }
       const stillHeld = heldAgents?.length ? agentIdsIn(response.headers?.get(AGENTS_HELD_HEADER) ?? null) : null;
       if (stillHeld) onStillHeld?.(stillHeld);
+      if (unrunnable?.gates.length && (response.headers?.get(GATES_STEPPED_OVER_HEADER) ?? null) === null) unrunnable.ignored();
       if (response.status === 204) return null;
 
       const raw = (await response.json()) as RawTask;

@@ -110,6 +110,7 @@ test.describe("a checkout that cannot run the build or test gate", () => {
     const taken = await claim(request, CANNOT);
     expect(taken.status(), await taken.text()).toBe(200);
     expect((await taken.json())._id).toBe(String(plain));
+    expect(taken.headers()["x-gates-stepped-over"]).toBe(JSON.stringify(CANNOT));
 
     expect((await claim(request, CANNOT)).status()).toBe(204);
     for (const _id of [builds, tests]) {
@@ -127,6 +128,7 @@ test.describe("a checkout that cannot run the build or test gate", () => {
     const taken = await claim(request);
     expect(taken.status(), await taken.text()).toBe(200);
     expect((await taken.json())._id).toBe(String(builds));
+    expect(taken.headers()["x-gates-stepped-over"]).toBeUndefined();
   });
 
   test("a value that is not a list of gates is refused, and takes no task", async ({ request }) => {
