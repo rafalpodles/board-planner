@@ -350,6 +350,10 @@ describe("createApiClient", () => {
     expect(ignored).toBe(1);
     await createApiClient(config, answered({}) as never, identityStore).claim("CP", "run-3", undefined, undefined, { gates: [], ignored: () => ignored++ });
     expect(ignored).toBe(1);
+    await createApiClient(config, answered({ "x-gates-stepped-over": '["build"]' }) as never, identityStore).claim("CP", "run-4", undefined, undefined, unrunnable);
+    expect(ignored).toBe(2);
+    await createApiClient(config, answered({ "x-gates-stepped-over": "not json" }) as never, identityStore).claim("CP", "run-5", undefined, undefined, unrunnable);
+    expect(ignored).toBe(3);
   });
 
   it("passes on which of its holds the board still steps over, and nothing from a board that does not say", async () => {

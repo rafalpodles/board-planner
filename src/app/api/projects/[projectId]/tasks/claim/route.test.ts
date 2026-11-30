@@ -733,6 +733,10 @@ describe("claiming for a checkout that cannot run the command gates", () => {
     expect(silent.headers.get("x-gates-stepped-over")).toBeNull();
   });
 
+  it("says it knows the field even when it kept none of the gates named, so a machine can tell what it skipped", async () => {
+    expect((await claimWithout(["lint"])).headers.get("x-gates-stepped-over")).toBe("[]");
+  });
+
   it("refuses a value it cannot read, and claims nothing", async () => {
     const response = await claimWithout("build");
 

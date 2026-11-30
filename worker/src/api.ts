@@ -44,6 +44,17 @@ function agentIdsIn(header: string | null): string[] | null {
 export const COMMAND_GATES = ["build", "test-run"];
 const GATES_STEPPED_OVER_HEADER = "x-gates-stepped-over";
 
+// A board that names fewer gates than were sent does not know the rest, and hands their agents out
+function steppedOverAll(header: string | null, gates: string[]): boolean {
+  if (header === null) return false;
+  try {
+    const named: unknown = JSON.parse(header);
+    return Array.isArray(named) && gates.every((gate) => named.includes(gate));
+  } catch {
+    return false;
+  }
+}
+
 /** Gates this machine's checkout cannot run, and what to do when the board's answer shows it did not step over them. */
 export interface UnrunnableGates {
   gates: string[];
@@ -413,7 +424,9 @@ export function createApiClient(
       }
       const stillHeld = heldAgents?.length ? agentIdsIn(response.headers?.get(AGENTS_HELD_HEADER) ?? null) : null;
       if (stillHeld) onStillHeld?.(stillHeld);
-      if (unrunnable?.gates.length && (response.headers?.get(GATES_STEPPED_OVER_HEADER) ?? null) === null) unrunnable.ignored();
+      if (unrunnable?.gates.length && !steppedOverAll(response.headers?.get(GATES_STEPPED_OVER_HEADER) ?? null, unrunnable.gates)) {
+        unrunnable.ignored();
+      }
       if (response.status === 204) return null;
 
       const raw = (await response.json()) as RawTask;

@@ -167,7 +167,8 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
 
   // The filter above judged the agent as it stood a moment ago. An agent edited in that window can
   // need a coding CLI this machine does not have, or a gate its checkout cannot run, and the run
-  // would be refused on the machine, so it goes back now. Refunded, because nothing ran: and it cannot loop, since the next claim filters it.
+  // would be refused on the machine, so it goes back now. Refunded, because nothing ran: and it
+  // cannot loop, since the next claim filters it.
   const lacking = lackedBy(agent.sequence, capabilities) ?? gateAmong(agent.sequence, unrunnableGates);
   if (lacking) {
     await releaseTask(db, projectId, String(task._id), {
