@@ -48,6 +48,8 @@ public struct ProjectConfig: Decodable, Sendable {
 public struct HeldAgent: Decodable, Sendable, Equatable {
     public let agent: String
     public let reason: String
+    // What lifts a hold that is not a settings fault (BP-1164); absent on those and from older workers
+    public var lifts: String? = nil
 }
 
 public enum ClaimState: Equatable, Sendable {

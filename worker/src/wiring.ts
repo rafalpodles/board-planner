@@ -321,6 +321,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   // as before, until this worker restarts
   const boardsIgnoringGates = new Set<string>();
   const COMMAND_GATE_AGENTS = "Every agent with a build or test gate";
+  const COMMAND_GATES_LIFT = "It lifts once the checkout is fixed, without a restart; the project's other tasks are still taken.";
   // What was last said about a broken repos.json — said once per reason rather than once per
   // refresh, the same shape as reportedUnusable above (BP-688).
   let lastInventoryError = "";
@@ -1286,7 +1287,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
         held: [
           ...standingHolds(project).map(({ agentName, reason }) => ({ agent: agentName, reason })),
           ...(unusable.has(project) && !boardsIgnoringGates.has(project)
-            ? [{ agent: COMMAND_GATE_AGENTS, reason: unusable.get(project) ?? "" }]
+            ? [{ agent: COMMAND_GATE_AGENTS, reason: unusable.get(project) ?? "", lifts: COMMAND_GATES_LIFT }]
             : []),
         ],
         baseBranch: repo.config.baseBranch,

@@ -462,13 +462,15 @@ private struct ProjectRow: View {
                         HStack(alignment: .firstTextBaseline, spacing: 5) {
                             Image(systemName: "pause.circle.fill").font(.caption2).foregroundStyle(.yellow)
                                 .accessibilityHidden(true)
-                            Text("\(held.agent) is held: \(held.reason).").font(.caption).foregroundStyle(.secondary)
+                            Text("\(held.agent) is held: \(held.reason).\(held.lifts.map { " \($0)" } ?? "")").font(.caption).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    Text("A held agent's tasks wait in their column until the project's commands, repositories or base branch change, or the agent's gates do; a day at most, or until the worker restarts.")
-                        .font(.caption2).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if project.heldAgents.contains(where: { $0.lifts == nil }) {
+                        Text("A held agent's tasks wait in their column until the project's commands, repositories or base branch change, or the agent's gates do; a day at most, or until the worker restarts.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .padding(.top, 4)
             }

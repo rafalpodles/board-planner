@@ -2757,7 +2757,11 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       const [project] = run.localConfig?.().projects ?? [];
       expect(project.blocked).toBe("");
       expect(project.held).toEqual([
-        { agent: "Every agent with a build or test gate", reason: expect.stringContaining("has no package-lock.json") },
+        {
+          agent: "Every agent with a build or test gate",
+          reason: expect.stringContaining("has no package-lock.json"),
+          lifts: expect.stringContaining("once the checkout is fixed"),
+        },
       ]);
     });
 

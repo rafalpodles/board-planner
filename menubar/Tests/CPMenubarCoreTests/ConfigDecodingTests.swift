@@ -124,6 +124,19 @@ private let SERVED = """
     #expect(project.claimState == .holding)
 }
 
+// BP-1164: a checkout that cannot run the build or test gate says what lifts it, unlike a settings fault
+@Test func readsWhatLiftsAHoldThatIsNotASettingsFault() throws {
+    let holding = SERVED.replacingOccurrences(
+        of: "\"blocked\": \"\",",
+        with: "\"blocked\": \"\", \"held\": [{ \"agent\": \"Every agent with a build or test gate\", \"reason\": \"no package-lock.json\", \"lifts\": \"It lifts once the checkout is fixed.\" }],"
+    )
+
+    let project = try #require(try JSONDecoder().decode(ConfigResponse.self, from: Data(holding.utf8)).projects.first)
+
+    #expect(project.heldAgents.first?.lifts == "It lifts once the checkout is fixed.")
+    #expect(project.claimState == .holding)
+}
+
 @Test func decodesAProjectRowWithoutHeld() throws {
     let project = try #require(try JSONDecoder().decode(ConfigResponse.self, from: Data(SERVED.utf8)).projects.first)
 
