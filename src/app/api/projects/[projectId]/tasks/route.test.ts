@@ -153,6 +153,79 @@ describe("GET /api/projects/:projectId/tasks — archived tasks", () => {
   });
 });
 
+describe("GET /api/projects/:projectId/tasks — done tasks on the board (BP-1163)", () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const board = (doneWindowDays?: number) => ({
+    lean: async () => ({
+      columns: [
+        { id: "todo", label: "To Do", color: "#000", role: "approved", order: 0 },
+        { id: "shipped", label: "Shipped", color: "#000", role: "done", order: 1 },
+      ],
+      ...(doneWindowDays === undefined ? {} : { doneWindowDays }),
+    }),
+  });
+  const clauses = (filter: unknown) => ((filter as { $and?: unknown[] }).$and ?? []) as Record<string, unknown>[];
+
+  beforeEach(() => {
+    taskCount.mockResolvedValue(12);
+  });
+
+  it("leaves done tasks older than the board's window out, and counts them", async () => {
+    projectFindOne.mockReturnValue(board(14));
+    listed = [{ _id: "a", taskNumber: 1 }];
+
+    const body = await (await GET(request("?doneWindow=board"), ctx())).json();
+
+    expect(body).toMatchObject({ olderDone: 12, doneWindowDays: 14, tasks: [{ taskNumber: 1 }] });
+    const kept = clauses(filterUsed()).find((c) => "$or" in c) as {
+      $or: [{ status: { $nin: string[] } }, { updatedAt: { $gte: Date } }];
+    };
+    expect(kept.$or[0]).toEqual({ status: { $nin: ["shipped"] } });
+    expect(Math.abs(kept.$or[1].updatedAt.$gte.getTime() - (Date.now() - 14 * DAY_MS))).toBeLessThan(60_000);
+
+    const counted = clauses(taskCount.mock.calls[0][0]).find((c) => "updatedAt" in c) as {
+      status: unknown;
+      updatedAt: { $lt: Date };
+    };
+    expect(counted.status).toEqual({ $in: ["shipped"] });
+    expect(counted.updatedAt.$lt.getTime()).toBe(kept.$or[1].updatedAt.$gte.getTime());
+  });
+
+  it("falls back to 30 days for a board saved before the setting existed", async () => {
+    projectFindOne.mockReturnValue(board());
+
+    const body = await (await GET(request("?doneWindow=board"), ctx())).json();
+
+    expect(body.doneWindowDays).toBe(30);
+  });
+
+  it("hides nothing when the board shows every done task", async () => {
+    projectFindOne.mockReturnValue(board(0));
+
+    const body = await (await GET(request("?doneWindow=board"), ctx())).json();
+
+    expect(body).toMatchObject({ olderDone: 0, doneWindowDays: 0 });
+    expect(clauses(filterUsed()).some((c) => "$or" in c)).toBe(false);
+    expect(taskCount).not.toHaveBeenCalled();
+  });
+
+  it("keeps every done task for a caller that does not ask for the window — the list, search and MCP", async () => {
+    projectFindOne.mockReturnValue(board(14));
+
+    const body = await (await GET(request(), ctx())).json();
+
+    expect(Array.isArray(body)).toBe(true);
+    expect(clauses(filterUsed()).some((c) => "$or" in c)).toBe(false);
+  });
+
+  it("refuses a value it does not have, without reading anything", async () => {
+    const response = await GET(request("?doneWindow=week"), ctx());
+
+    expect(response.status).toBe(400);
+    expect(taskFind).not.toHaveBeenCalled();
+  });
+});
+
 /**
  * BP-906. A listing a model reads has to fit in its context: paging and a short view, and filters
  * that run in the database rather than over a board already loaded.

@@ -1108,6 +1108,7 @@ export interface IProject {
   githubToken: string;
   deploymentEnvironment: string;
   triageMode: TriageMode;
+  doneWindowDays?: number;
   deploymentSync: { syncedThrough: Date | null; blockedUntil: Date | null; lastError?: string };
   githubConnection?: RepositoryConnection;
   gitlabConnection?: RepositoryConnection;
@@ -1423,6 +1424,7 @@ export interface ApiProject {
   gitlabConnection?: ApiRepositoryConnection;
   deploymentEnvironment?: string;
   triageMode?: TriageMode;
+  doneWindowDays?: number;
   gitlabHost?: string;
   gitlabTokenSet?: boolean;
   codaHost?: string;

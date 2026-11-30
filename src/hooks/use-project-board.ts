@@ -10,6 +10,7 @@ import { subscribeBoardRefresh } from "@/lib/board-refresh";
 import { duplicatePayload } from "@/lib/task-duplicate";
 import { LaneRef, laneChangeFor, laneKeyOf } from "@/lib/task-grouping";
 import { useToast } from "@/components/ui/Toast";
+import { DoneWindowNotice, doneWindowDaysOf } from "@/lib/done-window";
 
 export interface ProjectBoard {
   project: ApiProject | null;
@@ -75,6 +76,9 @@ export interface ProjectBoard {
   handleRowSprintChange: (taskId: string, sprintId: string | null) => Promise<void>;
   handleContextDuplicate: (taskId: string) => Promise<void>;
   handleContextDelete: (taskId: string) => Promise<void>;
+  /** Null when the board shows every done task, or has not heard how many it hides yet */
+  doneWindow?: DoneWindowNotice | null;
+  toggleOlderDone?: () => void;
 }
 
 // "relates" is symmetric and "duplicates" has a readable inverse, so a card should
@@ -104,7 +108,11 @@ function withIncomingRelations(tasks: ApiTask[]): ApiTask[] {
 
 // A null scope means the caller cannot say yet which sprint it wants — the project and the
 // sprint list still load, the tasks request is skipped rather than fired at an unresolved id.
-export function useProjectBoard(projectId: string, scope: string | null): ProjectBoard {
+export function useProjectBoard(
+  projectId: string,
+  scope: string | null,
+  { windowDone = false }: { windowDone?: boolean } = {}
+): ProjectBoard {
   const api = useApi();
   const { toast } = useToast();
 
@@ -183,6 +191,8 @@ export function useProjectBoard(projectId: string, scope: string | null): Projec
   const [deleting, setDeleting] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [heldArchive, setHeldArchive] = useState<ProjectBoard["heldArchive"]>(null);
+  const [showOlderDone, setShowOlderDone] = useState(false);
+  const [olderDone, setOlderDone] = useState<{ hidden: number; days: number } | null>(null);
 
   const [viewMode, setViewModeState] = useState<"board" | "list">(() => {
     if (typeof window === "undefined") return "board";
@@ -205,10 +215,12 @@ export function useProjectBoard(projectId: string, scope: string | null): Projec
     // The scope this request was issued for, so what lands is never labelled with a scope
     // chosen after it left
     const requestScope = scope;
+    const windowed = windowDone && requestScope === "all" && viewMode === "board" && !showOlderDone;
     try {
       const query = [
         requestScope && requestScope !== "all" ? `sprint=${requestScope}` : "",
         showArchived ? "archived=include" : "",
+        windowed ? "doneWindow=board" : "",
       ].filter(Boolean);
       const sprintParam = query.length ? `?${query.join("&")}` : "";
       const [proj, taskList, sprintList] = await Promise.all([
@@ -223,10 +235,15 @@ export function useProjectBoard(projectId: string, scope: string | null): Projec
       if (seq !== loadSeq.current) return;
       setProject(proj);
       if (requestScope !== null) {
-        setTasks(withIncomingRelations(taskList));
+        const windowedList = !Array.isArray(taskList) && taskList && Array.isArray(taskList.tasks);
+        setTasks(withIncomingRelations(windowedList ? taskList.tasks : taskList));
+        setOlderDone(
+          windowedList ? { hidden: Number(taskList.olderDone) || 0, days: Number(taskList.doneWindowDays) || 0 } : null
+        );
         setLoadedScope(requestScope);
       } else {
         setTasks([]);
+        setOlderDone(null);
       }
       setSprints(sprintList);
       setLoadFailure(null);
@@ -245,7 +262,7 @@ export function useProjectBoard(projectId: string, scope: string | null): Projec
       if (seq === loadSeq.current) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, scope, showArchived]);
+  }, [projectId, scope, showArchived, windowDone, viewMode, showOlderDone]);
 
   // Once, not on the board poll: the roster does not change while you work
   useEffect(() => {
@@ -802,6 +819,17 @@ export function useProjectBoard(projectId: string, scope: string | null): Projec
     [tasks, showArchived]
   );
 
+  const configuredDays = doneWindowDaysOf(project);
+  const doneWindow: DoneWindowNotice | null =
+    !windowDone || scope !== "all" || viewMode !== "board" || configuredDays === 0
+      ? null
+      : showOlderDone
+        ? { days: configuredDays, hidden: 0, showingAll: true }
+        : olderDone && olderDone.days > 0
+          ? { days: olderDone.days, hidden: olderDone.hidden, showingAll: false }
+          : null;
+  const toggleOlderDone = useCallback(() => setShowOlderDone((on) => !on), []);
+
   return {
     project,
     tasks: visibleTasks,
@@ -855,5 +883,7 @@ export function useProjectBoard(projectId: string, scope: string | null): Projec
     handleRowSprintChange,
     handleContextDuplicate,
     handleContextDelete,
+    doneWindow,
+    toggleOlderDone,
   };
 }

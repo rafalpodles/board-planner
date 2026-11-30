@@ -43,7 +43,7 @@ export default function KanbanPage() {
   // filters stay in localStorage
   const rawScope = searchParams.get("sprint");
   const scope = sprintScopeFromParam(rawScope);
-  const board = useProjectBoard(projectId, scope);
+  const board = useProjectBoard(projectId, scope, { windowDone: true });
 
   useEffect(() => {
     // A stale bookmark or a link to a deleted sprint falls back to the unscoped board;

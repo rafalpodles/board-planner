@@ -21,6 +21,7 @@ import { isAllowedMcpServerUrl } from "@/lib/url-validation";
 import { validatePmConfig, pmAvailability, mergeMcpServerTokens, sanitizeMcpServers } from "@/lib/pm/config";
 import { sanitizeProjectSecrets } from "@/lib/project-secrets";
 import { PROJECT_ICONS, TRIAGE_MODES, type IPmMcpServer } from "@/types";
+import { DONE_WINDOW_DAYS, isDoneWindowDays } from "@/lib/done-window";
 import {
   projectRepositories,
   planRepositories,
@@ -249,6 +250,15 @@ export const PUT = withProjectOwner(async (request, { params, user, db }) => {
   }
   if (updates.name !== undefined && !String(updates.name).trim()) {
     return NextResponse.json({ error: "A project needs a name" }, { status: 400 });
+  }
+  if (body.doneWindowDays !== undefined) {
+    if (!isDoneWindowDays(body.doneWindowDays)) {
+      return NextResponse.json(
+        { error: `doneWindowDays must be one of ${DONE_WINDOW_DAYS.join(", ")} (0 shows every done task)` },
+        { status: 400 }
+      );
+    }
+    updates.doneWindowDays = body.doneWindowDays;
   }
   if (typeof updates.repositoryUrl === "string" && updates.repositoryUrl.trim().length > MAX_REPOSITORY_URL_LENGTH) {
     return NextResponse.json(

@@ -10,7 +10,8 @@ import { noBoardAccess } from "@/lib/assignee-refusal";
 import { withApiExecutions } from "@/lib/task-execution-view";
 import { parentsOf } from "@/lib/task-parents";
 import { epicClauses, epicProgressFor } from "@/lib/epics";
-import { getColumnIds } from "@/lib/columns";
+import { columnIdsWithRole, getColumnIds } from "@/lib/columns";
+import { doneWindowCutoff, doneWindowDaysOf } from "@/lib/done-window";
 import { labelSearchClauses, normalizeOptions } from "@/lib/custom-fields";
 import { archivedFilter, archivedScopeOf } from "@/lib/task-archive";
 
@@ -282,6 +283,31 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
   }
   if (clauses.length) filter.$and = clauses;
 
+  const doneWindowParam = url.searchParams.get("doneWindow");
+  if (doneWindowParam !== null && doneWindowParam !== "board") {
+    return refuse(`Invalid doneWindow "${doneWindowParam.slice(0, 64)}" — board`);
+  }
+  let doneWindow: { days: number; olderDone: number } | null = null;
+  if (doneWindowParam === "board") {
+    const project = await db.Project.findById(projectId, "columns doneWindowDays").lean();
+    const days = doneWindowDaysOf(project);
+    const doneStatuses = columnIdsWithRole(project, "done");
+    let olderDone = 0;
+    if (days > 0 && doneStatuses.length > 0) {
+      const cutoff = doneWindowCutoff(days);
+      const existing = (filter.$and as Record<string, unknown>[] | undefined) ?? [];
+      olderDone = await db.Task.countDocuments({
+        ...filter,
+        $and: [...existing, { status: { $in: doneStatuses }, updatedAt: { $lt: cutoff } }],
+      });
+      filter.$and = [
+        ...existing,
+        { $or: [{ status: { $nin: doneStatuses } }, { updatedAt: { $gte: cutoff } }] },
+      ];
+    }
+    doneWindow = { days, olderDone };
+  }
+
   const view = url.searchParams.get("view");
   if (view && view !== "summary") return refuse(`Invalid view "${view.slice(0, 64)}" — summary`);
 
@@ -331,6 +357,14 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
     const counted = progress.get(String(task._id));
     return { ...task, parent: parents.get(String(task._id)) ?? null, ...(counted ? { progress: counted } : {}) };
   });
+  if (doneWindow) {
+    return NextResponse.json({
+      tasks: listed,
+      ...(paged ? { total, limit, offset } : {}),
+      olderDone: doneWindow.olderDone,
+      doneWindowDays: doneWindow.days,
+    });
+  }
   return NextResponse.json(paged ? { tasks: listed, total, limit, offset } : listed);
 });
 

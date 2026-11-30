@@ -321,6 +321,8 @@ export function ProjectBoardView({
 
   if (!project) return null;
 
+  const hasContent = tasks.length > 0 || (viewMode === "board" && (board.doneWindow?.hidden ?? 0) > 0);
+
   return (
     <>
       <BoardFilters
@@ -396,7 +398,7 @@ export function ProjectBoardView({
         </div>
       ) : (
         <>
-          {tasks.length === 0 &&
+          {!hasContent &&
             (emptyState !== undefined ? (
               emptyState
             ) : (
@@ -416,7 +418,7 @@ export function ProjectBoardView({
 
           {/* Without this the empty state sits above a strip of zero-count columns.
               ListView already returns null when it has no tasks; Board did not. */}
-          {tasks.length > 0 && (
+          {hasContent && (
           <div className={`lg:flex-1 lg:min-h-0 ${viewMode === "board" ? "lg:overflow-hidden" : "lg:overflow-y-auto"}`}>
           {viewMode === "board" ? (
             <Board
@@ -432,6 +434,8 @@ export function ProjectBoardView({
               laneGroupBy={rowsBy}
               collapsedLanes={collapsedGroups}
               onToggleLane={toggleGroup}
+              doneWindow={board.doneWindow}
+              onToggleDoneWindow={board.toggleOlderDone}
               onStatusChange={readOnly ? undefined : handleStatusChange}
               onTaskDrop={readOnly ? undefined : handleTaskDrop}
               onTaskClick={openTask}

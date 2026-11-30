@@ -790,6 +790,18 @@ describe("PUT /api/projects/[projectId] and Coda on a free instance", () => {
     expect((await PUT(putRequest({ triageMode: "auto" }), ctx())).status).toBe(200);
     expect(projectFindOneAndUpdate.mock.calls.at(-1)?.[1]).toMatchObject({ triageMode: "auto" });
   });
+
+  // BP-1163
+  it("saves how long done tasks stay on the board, and refuses a window it does not offer", async () => {
+    expect((await PUT(putRequest({ doneWindowDays: 45 }), ctx())).status).toBe(400);
+    expect((await PUT(putRequest({ doneWindowDays: "14" }), ctx())).status).toBe(400);
+    expect(projectFindOneAndUpdate).not.toHaveBeenCalled();
+
+    expect((await PUT(putRequest({ doneWindowDays: 14 }), ctx())).status).toBe(200);
+    expect(projectFindOneAndUpdate.mock.calls.at(-1)?.[1]).toMatchObject({ doneWindowDays: 14 });
+    expect((await PUT(putRequest({ doneWindowDays: 0 }), ctx())).status).toBe(200);
+    expect(projectFindOneAndUpdate.mock.calls.at(-1)?.[1]).toMatchObject({ doneWindowDays: 0 });
+  });
 });
 
 /**
