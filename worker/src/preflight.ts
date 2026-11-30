@@ -834,6 +834,32 @@ export function checkRepo(
   return checks;
 }
 
+const NPM_FILES = ["package-lock.json", "build script", "test script"];
+
+function either(names: string[]): string {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+}
+
+/**
+ * What the gates' checks found wrong with one checkout, as one row named for it. A failure there
+ * keeps the build and test gates off this project rather than the project off this machine: an
+ * agent without them never runs a command in the checkout, so an Xcode project or a pnpm monorepo
+ * is still claimed from for those (BP-1164).
+ */
+export function commandGatesRow(label: string, repoPath: string, failing: PreflightCheck[]): PreflightCheck {
+  const files = NPM_FILES.filter((name) => failing.some((check) => check.name === name));
+  const others = failing
+    .filter((check) => !NPM_FILES.includes(check.name))
+    .map((check) => check.detail.split(repoPath).join(label));
+  const reasons = [...(files.length ? [`no ${either(files)}`] : []), ...others];
+  return {
+    name: `checkout ${label}`,
+    ok: true,
+    warn: true,
+    detail: `${reasons.join("; ")}: a task whose agent has a build or test gate is not claimed here`,
+  };
+}
+
 export const NODE_ENGINE_CHECK = "node";
 
 // The gates run npm, and npm runs whatever `node` is first on the PATH they are given — which is

@@ -1295,13 +1295,13 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     });
   });
 
-  it("claims nothing from a project on the npm gates when preflight found no npm", async () => {
-    const { claims, claimed, logError, claudeArgs } = await runOneTask(undefined, undefined, { unresolvedTools: ["npm"] });
+  // BP-1164: only a build or test gate runs npm, so an agent without one is still claimed for
+  it("claims from a project on the npm gates with no npm only for agents with no build or test gate", async () => {
+    const { api, logError } = await runOneTask(undefined, undefined, { unresolvedTools: ["npm"], tasks: [] });
 
-    expect(claims).toBe(0);
-    expect(claimed).toBe(false);
-    expect(claudeArgs).toEqual([]);
-    expect(logError).toHaveBeenCalledWith(expect.stringContaining("not claiming for project p1"));
+    expect(api.claim).toHaveBeenCalled();
+    expect(api.claim.mock.calls.every((call) => JSON.stringify(call[4]) === JSON.stringify(["build", "test-run"]))).toBe(true);
+    expect(logError).toHaveBeenCalledWith(expect.stringContaining("not claiming tasks with a build or test gate for project p1"));
     expect(logError).toHaveBeenCalledWith(expect.stringContaining("npm could not be found on this machine"));
   });
 
@@ -1316,14 +1316,15 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(claims).toBeGreaterThan(0);
     });
 
-    it("is not claimed from when a program its commands name is not on this machine, saying which", async () => {
-      const { claims, logError } = await runOneTask(undefined, undefined, {
+    it("is claimed from for agents with no build or test gate when a program its commands name is not on this machine, saying which", async () => {
+      const { api, logError } = await runOneTask(undefined, undefined, {
         assignments: [{ ...OWN, policy: { testCommand: "no-such-tool-bp985 run" } }],
         readFile: noPackageFiles,
         path: "/usr/bin:/bin",
+        tasks: [],
       });
 
-      expect(claims).toBe(0);
+      expect(api.claim.mock.calls[0][4]).toEqual(["build", "test-run"]);
       expect(logError).toHaveBeenCalledWith(expect.stringContaining("no-such-tool-bp985 is not on this worker's PATH"));
     });
   });
@@ -1474,12 +1475,14 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         { project: "p1", remote: REMOTE, policy: { testCommand: "no-such-tool-bp985 run" } },
         { project: "p2", remote: OTHER_REMOTE },
       ],
+      tasks: [],
     });
 
-    const blocked = Object.fromEntries((run.localConfig?.().projects ?? []).map((project) => [project.project, project.blocked]));
-    expect(blocked.p1).toContain("no-such-tool-bp985");
-    expect(Object.keys(blocked).sort()).toEqual(["p1", "p2"]);
-    expect(blocked.p2 ?? "").not.toContain("no-such-tool-bp985");
+    const gatesOff = (project: string) => run.api.claim.mock.calls.filter(([id]) => id === project).map((call) => call[4]);
+    expect(gatesOff("p1").length).toBeGreaterThan(0);
+    expect(gatesOff("p1").every((gates) => JSON.stringify(gates) === JSON.stringify(["build", "test-run"]))).toBe(true);
+    expect(gatesOff("p2").length).toBeGreaterThan(0);
+    expect(gatesOff("p2").every((gates) => gates === undefined)).toBe(true);
   });
 
   it("reads the npm requirements from the working directory of a project that names one", async () => {
@@ -2350,8 +2353,8 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(run.localConfig?.().projects).toEqual([]);
     });
 
-    // checkRepo judges each checkout, and one that cannot pass the gates makes the project unusable
-    it("is unusable when any one checkout fails the gates, saying which", async () => {
+    // checkRepo judges each checkout, and one that cannot pass the gates keeps them off the project
+    it("keeps the gates off the project when any one checkout fails them, saying which", async () => {
       const run = await runOneTask(undefined, undefined, {
         repos: [REPO, OTHER_REPO],
         assignments: several(),
@@ -2365,9 +2368,13 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
                 : null,
       });
 
-      const [project] = run.localConfig?.().projects ?? [];
-      expect(project.blocked).toContain(`${OTHER_REMOTE}:`);
-      expect(project.blocked).not.toContain(`${REMOTE}:`);
+      const refusal = run.logError.mock.calls.map(([line]) => String(line)).find((line) => line.includes("for project p1"));
+      expect(refusal).toContain(`${OTHER_REMOTE}:`);
+      expect(refusal).not.toContain(`${REMOTE}:`);
+      const rows = run.heartbeatDeps?.preflight?.()?.checks.filter((c) => c.name.startsWith("checkout ")) ?? [];
+      expect(rows.map((c) => c.name)).toEqual(["checkout other"]);
+      expect(rows[0].detail).toMatch(/^no build script: /);
+      expect(run.api.claim.mock.calls[0][4]).toEqual(["build", "test-run"]);
     });
 
     // BP-1101: the gates run npm on whatever node is first on the PATH they are given
@@ -2377,15 +2384,17 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       const files = (engines?: { node: string }) => (path: string) =>
         path.endsWith("package.json") ? manifest(engines) : path.endsWith("package-lock.json") ? "{}" : null;
 
-      it("does not claim from a project whose checkout needs a newer Node than the gates would have", async () => {
+      it("claims no agent with a build or test gate from a checkout that needs a newer Node than the gates would have", async () => {
         const run = await runOneTask(undefined, undefined, {
           readFile: files({ node: ">=26" }),
           gateNode: { path: "/nvm/22/bin/node", version: "22.22.1" },
+          tasks: [],
         });
 
-        const [project] = run.localConfig?.().projects ?? [];
-        expect(project.blocked).toMatch(/needs Node >=26.*22\.22\.1 \(\/nvm\/22\/bin\/node\)/);
-        expect(run.claimed).toBe(false);
+        const row = run.heartbeatDeps?.preflight?.()?.checks.find((c) => c.name === "checkout demo");
+        expect(row?.detail).toMatch(/demo needs Node >=26.*22\.22\.1 \(\/nvm\/22\/bin\/node\)/);
+        expect(row?.detail).not.toContain(REPO);
+        expect(run.api.claim.mock.calls[0][4]).toEqual(["build", "test-run"]);
       });
 
       it("claims when the node the gates would run on satisfies it", async () => {
@@ -2466,25 +2475,39 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
           path.endsWith("package.json") ? JSON.stringify({ scripts: { test: "vitest" } }) : null,
       });
 
+      // One warning named for the checkout, not a failure per file: the machine still claims, and
+      // the fleet page prints every row as a sentence (BP-1164)
       const report = run.heartbeatDeps?.preflight?.();
-      expect(report?.ok).toBe(false);
-      expect(report?.checks.filter((c) => !c.ok).map((c) => c.name)).toEqual(
-        expect.arrayContaining(["package-lock.json", "build script"])
-      );
-      expect(report?.checks.find((c) => c.name === "package-lock.json")?.detail).toContain(REPO);
+      expect(report?.ok).toBe(true);
+      expect(report?.checks.filter((c) => c.name === "package-lock.json" || c.name.endsWith(" script"))).toEqual([
+        expect.objectContaining({ name: "test script", ok: true }),
+      ]);
+      expect(report?.checks.find((c) => c.name === "checkout demo")).toEqual({
+        name: "checkout demo",
+        ok: true,
+        warn: true,
+        detail: "no package-lock.json or build script: a task whose agent has a build or test gate is not claimed here",
+      });
     });
 
     // BP-379. Found by running it: MP-75 was claimed from a repository with no lockfile and no
     // test script, an agent worked for sixteen minutes, and the run died at a gate whose reason
     // checkRepo had already reported at binding time.
-    it("does not claim from a repository its own checks already failed", async () => {
+    it("claims no agent with a build or test gate from a repository its own checks already failed", async () => {
       const run = await runOneTask(undefined, undefined, {
         readFile: (path) =>
           path.endsWith("package.json") ? JSON.stringify({ scripts: { lint: "eslint" } }) : null,
+        tasks: [],
       });
 
-      expect(run.claimed).toBe(false);
-      expect(run.api.claim).not.toHaveBeenCalled();
+      expect(run.api.claim).toHaveBeenCalled();
+      expect(run.api.claim.mock.calls[0][4]).toEqual(["build", "test-run"]);
+    });
+
+    it("tells the board nothing about gates for a repository that passes its checks", async () => {
+      const run = await runOneTask(undefined, undefined, { tasks: [] });
+
+      expect(run.api.claim.mock.calls[0][4]).toBeUndefined();
     });
 
     it("says which project it is refusing, and why, rather than idling silently", async () => {
@@ -2494,7 +2517,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       });
 
       expect(run.logError).toHaveBeenCalledWith(
-        expect.stringContaining("not claiming for project p1")
+        expect.stringContaining("not claiming tasks with a build or test gate for project p1")
       );
       expect(run.logError).toHaveBeenCalledWith(expect.stringContaining("package-lock.json"));
     });
@@ -2512,7 +2535,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       });
 
       const refusals = run.logError.mock.calls.filter(
-        ([line]) => typeof line === "string" && line.includes("not claiming for project p1")
+        ([line]) => typeof line === "string" && line.includes("not claiming tasks with a build or test gate for project p1")
       );
       expect(refusals).toHaveLength(1);
     });
@@ -2662,15 +2685,15 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(failures).toHaveLength(2);
     });
 
-    // "Why is this machine sitting on a project and doing nothing" has to be answerable from the
-    // cockpit, not only from a log line that scrolled past.
-    it("says on the socket why the project is not being worked on", async () => {
+    // `blocked` answers "why is this machine sitting on a project and doing nothing", and a checkout
+    // that cannot run the gates no longer stops the project (BP-1164)
+    it("does not call the project blocked on the socket, since it is still claimed from", async () => {
       const run = await runOneTask(undefined, undefined, {
         readFile: (path) =>
           path.endsWith("package.json") ? JSON.stringify({ scripts: { lint: "eslint" } }) : null,
       });
 
-      expect(run.localConfig?.().projects[0].blocked).toContain("package-lock.json");
+      expect(run.localConfig?.().projects[0].blocked).toBe("");
     });
 
     /**
@@ -2879,23 +2902,6 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
 
         const report = run.heartbeatDeps?.preflight?.();
         expect(report?.checks.some((c) => c.name === "checkout quarantined")).toBe(false);
-      });
-
-      /**
-       * The one thing here no test pins, said rather than left for a mutation to find: which of the
-       * two reasons `blocked` shows when a project is BOTH gate-unusable and quarantined. A project
-       * that fails its own checks is never claimed from (BP-379), so it never reaches the run that
-       * quarantines — the state is unreachable today, and a test for it would have to build a
-       * machine that cannot exist. The order in `wiring.ts` is what it should say if a later change
-       * makes it reachable, not a behaviour this suite guarantees.
-       */
-      it("shows the gate requirement when that is the only reason, which is the reachable half", async () => {
-        const run = await runOneTask(undefined, undefined, {
-          readFile: (path) =>
-            path.endsWith("package.json") ? JSON.stringify({ scripts: { lint: "eslint" } }) : null,
-        });
-
-        expect(run.localConfig?.().projects[0].blocked).toContain("package-lock.json");
       });
 
       it("says on the socket why the project is not being worked on", async () => {

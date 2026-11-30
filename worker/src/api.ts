@@ -40,6 +40,9 @@ function agentIdsIn(header: string | null): string[] | null {
   }
 }
 
+// The gates that run the project's own commands in the checkout (BP-1164)
+export const COMMAND_GATES = ["build", "test-run"];
+
 export interface HeldAgent {
   agentId: string;
   gates: string[];
@@ -51,7 +54,8 @@ export interface ApiClient {
     projectId: string,
     runId: string,
     heldAgents?: HeldAgent[],
-    onStillHeld?: (agentIds: string[]) => void
+    onStillHeld?: (agentIds: string[]) => void,
+    cannotRunGates?: string[]
   ): Promise<ClaimedTask | null>;
   setStatus(projectId: string, taskId: string, status: string, options?: { refundAttempt?: boolean; from?: string; fromRun?: string }): Promise<void>;
   comment(projectId: string, taskId: string, body: string): Promise<void>;
@@ -384,10 +388,14 @@ export function createApiClient(
   }
 
   return {
-    async claim(projectId, runId, heldAgents, onStillHeld) {
+    async claim(projectId, runId, heldAgents, onStillHeld, cannotRunGates) {
       let response: Response;
       try {
-        response = await send(projectId, "/tasks/claim", "POST", heldAgents?.length ? { runId, heldAgents } : { runId });
+        response = await send(projectId, "/tasks/claim", "POST", {
+          runId,
+          ...(heldAgents?.length ? { heldAgents } : {}),
+          ...(cannotRunGates?.length ? { cannotRunGates } : {}),
+        });
       } catch (error) {
         // 409 is the server saying the BOARD cannot claim — no column to take from or move into —
         // which is neither an empty queue nor this machine failing (BP-512)

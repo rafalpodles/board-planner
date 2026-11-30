@@ -326,6 +326,18 @@ describe("createApiClient", () => {
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ runId: "run-2" });
   });
 
+  // BP-1164
+  it("says which gates its checkout of the project cannot run, and nothing when it can run them all", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
+    const api = createApiClient(config, fetchMock as never, identityStore);
+
+    await api.claim("CP", "run-1", undefined, undefined, ["build", "test-run"]);
+    await api.claim("CP", "run-2", undefined, undefined, []);
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ runId: "run-1", cannotRunGates: ["build", "test-run"] });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ runId: "run-2" });
+  });
+
   it("passes on which of its holds the board still steps over, and nothing from a board that does not say", async () => {
     const answered = (header: string | null) =>
       vi.fn().mockResolvedValue({ ok: true, status: 204, headers: new Headers(header === null ? {} : { "x-agents-held": header }) });

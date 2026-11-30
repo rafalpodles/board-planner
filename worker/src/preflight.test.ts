@@ -12,6 +12,7 @@ import {
   CLAUDE_MISSING,
   checkGateCommands,
   checkRepo,
+  commandGatesRow,
   npmCacheCheck,
   pathWithTools,
   PreflightReport,
@@ -950,6 +951,35 @@ describe("the identity commits are authored as", () => {
 
 // BP-804: the Build gate refuses a cache that is a symlink, which reads as a machine fault at the
 // first Build gate unless it is said here first
+// BP-1164
+describe("commandGatesRow", () => {
+  const REPO = "/Users/someone/Projects/FNV";
+  const failed = (name: string, detail = `${REPO} has no ${name}`) => ({ name, ok: false, detail });
+
+  it("says once, by the checkout's name, which npm files are missing", () => {
+    const row = commandGatesRow("FNV", REPO, [failed("package-lock.json"), failed("build script"), failed("test script")]);
+
+    expect(row).toEqual({
+      name: "checkout FNV",
+      ok: true,
+      warn: true,
+      detail: "no package-lock.json, build script or test script: a task whose agent has a build or test gate is not claimed here",
+    });
+  });
+
+  it("keeps any other reason whole, with the checkout's name in place of its path", () => {
+    const row = commandGatesRow("FNV", REPO, [
+      failed("test script"),
+      failed("node", `${REPO}/apps/web needs Node >=26, and the node the gates would run on is 22.22.1 (/nvm/22/bin/node)`),
+    ]);
+
+    expect(row.detail).toBe(
+      "no test script; FNV/apps/web needs Node >=26, and the node the gates would run on is 22.22.1 (/nvm/22/bin/node): a task whose agent has a build or test gate is not claimed here"
+    );
+    expect(row.detail).not.toContain("/Users/someone");
+  });
+});
+
 describe("checkRepo with a working directory", () => {
   const files = (present: Record<string, string>) => (path: string) => present[path] ?? null;
   const manifest = JSON.stringify({ scripts: { build: "tsc", test: "vitest" } });
