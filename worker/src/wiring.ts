@@ -1164,9 +1164,12 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
           : undefined;
         const task = await api.claim(projectId, runId, heldAgents, (agentIds) => settingsHolds.keepOnly(projectId, agentIds), unrunnable);
         const runsCommands = task?.agent.sequence.some((entry) => entry.kind === "gate" && COMMAND_GATES.includes(entry.gateKind ?? ""));
-        if (!task || !runsCommands || !boardsIgnoringGates.has(projectId)) return task;
-        // Refunded: nothing ran, and the project is not claimed from again, so this cannot loop
-        await api.release(projectId, task.taskId, { refund: true }).catch(() => {});
+        if (!task || !runsCommands || !boardsIgnoringGates.has(projectId) || !unusable.has(projectId)) return task;
+        // Refunded: nothing ran, and while the checkout still fails the project is not claimed from
+        // again, so this cannot loop
+        await api.release(projectId, task.taskId, { refund: true }).catch((error) =>
+          deps.logError(`could not hand ${task.taskKey} back: ${String(error)}; it is held until its lease runs out`)
+        );
         return null;
       },
     },

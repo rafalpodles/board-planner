@@ -2535,6 +2535,30 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         expect(run.claudeArgs.length).toBeGreaterThan(0);
       });
 
+      it("runs such a task once the checkout is fixed, without a restart, rather than handing it back every poll", async () => {
+        let fixed = false;
+        const read = (path: string) =>
+          path.endsWith("package-lock.json")
+            ? fixed ? "{}" : null
+            : path.endsWith("package.json")
+              ? JSON.stringify({ scripts: fixed ? { build: "tsc", test: "vitest" } : { lint: "eslint" } })
+              : existsSync(path) ? readFileSync(path, "utf8") : null;
+
+        const run = await runOneTask(undefined, undefined, {
+          readFile: read,
+          boardIgnoresGates: true,
+          tasks: [CLAIMED, CLAIMED],
+          passes: 3,
+          clockJumpOnSleepMs: 60_000,
+          onSleep: () => {
+            fixed = true;
+          },
+        });
+
+        expect(run.api.release).toHaveBeenCalledTimes(1);
+        expect(run.claudeArgs.length).toBeGreaterThan(0);
+      });
+
       // The control: the same task, from a board that does step over them, is never handed back
       it("keeps claiming from a board that does", async () => {
         const run = await runOneTask(undefined, undefined, { readFile: lint, tasks: [], passes: 3, clockJumpOnSleepMs: 60_000 });
