@@ -2524,6 +2524,9 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         expect(run.claudeArgs).toEqual([]);
         expect(run.api.claim).toHaveBeenCalledTimes(1);
         expect(run.logError).toHaveBeenCalledWith(expect.stringContaining("the board does not step over agents that have one"));
+        const [project] = run.localConfig?.().projects ?? [];
+        expect(project.blocked).toMatch(/has no package-lock\.json.*the board does not step over agents that have one; upgrade it and restart this worker/);
+        expect(project.held).toEqual([]);
       });
 
       it("still runs a task whose agent has neither gate", async () => {
@@ -2745,13 +2748,23 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
 
     // `blocked` answers "why is this machine sitting on a project and doing nothing", and a checkout
     // that cannot run the gates no longer stops the project (BP-1164)
-    it("does not call the project blocked on the socket, since it is still claimed from", async () => {
+    it("does not call the project blocked on the socket, since it is still claimed from, and says which agents it skips and why", async () => {
       const run = await runOneTask(undefined, undefined, {
         readFile: (path) =>
           path.endsWith("package.json") ? JSON.stringify({ scripts: { lint: "eslint" } }) : null,
       });
 
-      expect(run.localConfig?.().projects[0].blocked).toBe("");
+      const [project] = run.localConfig?.().projects ?? [];
+      expect(project.blocked).toBe("");
+      expect(project.held).toEqual([
+        { agent: "Every agent with a build or test gate", reason: expect.stringContaining("has no package-lock.json") },
+      ]);
+    });
+
+    it("says nothing of the gates on the socket for a checkout that passes", async () => {
+      const run = await runOneTask(undefined, undefined, {});
+
+      expect(run.localConfig?.().projects[0].held).toEqual([]);
     });
 
     /**

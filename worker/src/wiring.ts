@@ -320,6 +320,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   // out an agent with a build or test gate regardless, so such a project is not claimed from at all,
   // as before, until this worker restarts
   const boardsIgnoringGates = new Set<string>();
+  const COMMAND_GATE_AGENTS = "Every agent with a build or test gate";
   // What was last said about a broken repos.json — said once per reason rather than once per
   // refresh, the same shape as reportedUnusable above (BP-688).
   let lastInventoryError = "";
@@ -1019,6 +1020,11 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     };
   }
 
+  function oldBoardReason(projectId: string): string | null {
+    if (!unusable.has(projectId) || !boardsIgnoringGates.has(projectId)) return null;
+    return `its checkout cannot pass the build or test gate (${unusable.get(projectId)}), and the board does not step over agents that have one; upgrade it and restart this worker`;
+  }
+
   function standingHolds(projectId: string) {
     const settings = gateSettingsOf(projectId);
     return settings ? settingsHolds.standing(projectId, settings) : [];
@@ -1273,9 +1279,16 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
         // answer would send the operator to the wrong place.
         blocked:
           claimBlocked() ||
-          (quarantineReasonFor(project) ?? loop.unclaimable(project)),
-        // Not in `blocked`: the project is still claimed from, for every agent but these
-        held: standingHolds(project).map(({ agentName, reason }) => ({ agent: agentName, reason })),
+          (quarantineReasonFor(project) ?? oldBoardReason(project) ?? loop.unclaimable(project)),
+        // Not in `blocked`: the project is still claimed from, for every agent but these. The menubar
+        // says "<agent> is held: <reason>", and it is the only place a machine's owner who is not an
+        // instance admin reads why a checkout keeps the build and test gates off (BP-1164)
+        held: [
+          ...standingHolds(project).map(({ agentName, reason }) => ({ agent: agentName, reason })),
+          ...(unusable.has(project) && !boardsIgnoringGates.has(project)
+            ? [{ agent: COMMAND_GATE_AGENTS, reason: unusable.get(project) ?? "" }]
+            : []),
+        ],
         baseBranch: repo.config.baseBranch,
         model: repo.config.model,
         reviewModel: repo.config.reviewModel,

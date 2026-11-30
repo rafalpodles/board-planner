@@ -828,7 +828,7 @@ export function checkRepo(
       ok,
       detail: ok
         ? `npm run ${script} is defined`
-        : `${packageRoot} has no ${script} script, and the ${script} gate runs on every task`,
+        : `${packageRoot} has no ${script} script, which the ${script} gate runs`,
     });
   }
 
