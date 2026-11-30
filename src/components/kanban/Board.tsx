@@ -14,6 +14,7 @@ import {
 } from "@/lib/board-swipe";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { Column } from "./Column";
+import type { DoneWindowNotice } from "@/lib/done-window";
 
 interface BoardProps {
   tasks: ApiTask[];
@@ -29,6 +30,8 @@ interface BoardProps {
   laneGroupBy?: LaneGroupBy | "";
   collapsedLanes?: ReadonlySet<string>;
   onToggleLane?: (key: string) => void;
+  doneWindow?: DoneWindowNotice | null;
+  onToggleDoneWindow?: () => void;
   onStatusChange?: (taskId: string, status: string) => void;
   onTaskDrop?: (taskId: string, status: string, dropIndex: number, lane?: LaneRef) => void;
   onTaskClick: (taskId: string) => void;
@@ -50,6 +53,8 @@ export function Board({
   laneGroupBy = "",
   collapsedLanes,
   onToggleLane,
+  doneWindow,
+  onToggleDoneWindow,
   onStatusChange,
   onTaskDrop,
   onTaskClick,
@@ -58,6 +63,7 @@ export function Board({
   readOnly = false,
 }: BoardProps) {
   const boardColumns = useMemo(() => effectiveColumns(columns), [columns]);
+  const firstDoneColumnId = boardColumns.find((c) => c.role === "done")?.id;
   const grouped = useMemo(
     () =>
       boardColumns.reduce(
@@ -96,7 +102,7 @@ export function Board({
   const collapsed = boardColumns.map((column) =>
     !paged &&
     isColumnCollapsed(
-      grouped[column.id].length,
+      grouped[column.id].length + (column.id === firstDoneColumnId && doneWindow?.hidden ? 1 : 0),
       pinnedColumns.has(column.id),
       dragOverColumn === column.id,
       collapseEmptyColumns
@@ -314,6 +320,12 @@ export function Board({
                       column={column}
                       lane={ref}
                       tasks={lane ? laneCells.get(lane.key)![column.id] : grouped[column.id]}
+                      doneWindow={
+                        column.id === firstDoneColumnId && (!lane || lane.key === laneRows?.[0]?.key)
+                          ? doneWindow ?? undefined
+                          : undefined
+                      }
+                      onToggleDoneWindow={onToggleDoneWindow}
                       projectKey={projectKey}
                       customFields={customFields}
                       projectCategories={projectCategories}

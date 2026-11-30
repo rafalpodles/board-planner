@@ -5,6 +5,7 @@ import { ApiTask, ApiCustomField, ApiProjectCategory } from "@/types";
 import { AnyColumn } from "@/lib/columns";
 import type { LaneRef } from "@/lib/task-grouping";
 import { TaskCard } from "./TaskCard";
+import type { DoneWindowNotice } from "@/lib/done-window";
 
 interface ColumnProps {
   column: AnyColumn;
@@ -24,6 +25,8 @@ interface ColumnProps {
   onTaskSelect?: (taskId: string) => void;
   onTaskContextMenu?: (taskId: string, x: number, y: number) => void;
   readOnly?: boolean;
+  doneWindow?: DoneWindowNotice;
+  onToggleDoneWindow?: () => void;
 }
 
 export function Column({
@@ -44,6 +47,8 @@ export function Column({
   onTaskSelect,
   onTaskContextMenu,
   readOnly = false,
+  doneWindow,
+  onToggleDoneWindow,
 }: ColumnProps) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
@@ -197,6 +202,28 @@ export function Column({
           )}
         </div>
       </div>
+
+      {doneWindow && (doneWindow.showingAll || doneWindow.hidden > 0) && (
+        <div
+          data-testid="done-window-notice"
+          className="mx-3 mb-1 flex flex-wrap items-center gap-x-1.5 text-xs text-text-muted"
+        >
+          <span>
+            {doneWindow.showingAll
+              ? "Showing every done task"
+              : `Showing last ${doneWindow.days} days · ${doneWindow.hidden} older ${doneWindow.hidden === 1 ? "task" : "tasks"} hidden`}
+          </span>
+          {onToggleDoneWindow && (
+            <button
+              type="button"
+              onClick={onToggleDoneWindow}
+              className="focus-ring rounded text-primary-on-tint hover:underline"
+            >
+              {doneWindow.showingAll ? `Show last ${doneWindow.days} days` : "Show all"}
+            </button>
+          )}
+        </div>
+      )}
 
       <div
         data-column-body

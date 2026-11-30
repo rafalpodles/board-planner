@@ -134,6 +134,8 @@ const BOARD_READ_SAFE_PROPS = new Set([
   "laneGroupBy",
   "collapsedLanes",
   "onToggleLane",
+  "doneWindow",
+  "onToggleDoneWindow",
   "onTaskClick",
   "readOnly",
 ]);

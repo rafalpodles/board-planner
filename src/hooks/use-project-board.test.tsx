@@ -916,3 +916,55 @@ describe("a drop into another row of the board", () => {
     expect(sent()).toEqual({ order: 4, status: "todo", priority: "urgent", force: true });
   });
 });
+
+describe("done tasks held back from the board (BP-1163)", () => {
+  let windowed: ReturnType<typeof useProjectBoard>;
+
+  function WindowedProbe() {
+    windowed = useProjectBoard("p1", "all", { windowDone: true });
+    return null;
+  }
+
+  beforeEach(() => {
+    localStorage.removeItem("view-mode:p1");
+    api.get.mockImplementation((path: string) => {
+      if (path.includes("/tasks?doneWindow=board")) {
+        return Promise.resolve({ tasks: [task("t1", 0)], olderDone: 37, doneWindowDays: 14 });
+      }
+      if (path.includes("/tasks")) return Promise.resolve([task("t1", 0), task("t2", 1, "done")]);
+      if (path.endsWith("/sprints")) return Promise.resolve([]);
+      return Promise.resolve({ ...PROJECT, doneWindowDays: 14 });
+    });
+  });
+
+  it("asks the server for the board's window, and says how many done tasks it left out", async () => {
+    render(<WindowedProbe />);
+
+    await waitFor(() => expect(windowed.doneWindow).toEqual({ days: 14, hidden: 37, showingAll: false }));
+    expect(api.get).toHaveBeenCalledWith("/api/projects/p1/tasks?doneWindow=board");
+    expect(windowed.tasks.map((t) => t._id)).toEqual(["t1"]);
+  });
+
+  it("loads every done task once asked to, and offers the window back", async () => {
+    render(<WindowedProbe />);
+    await waitFor(() => expect(windowed.doneWindow?.hidden).toBe(37));
+
+    act(() => windowed.toggleOlderDone!());
+    await act(async () => {
+      await windowed.reload();
+    });
+
+    expect(api.get).toHaveBeenCalledWith("/api/projects/p1/tasks");
+    expect(windowed.tasks.map((t) => t._id)).toEqual(["t1", "t2"]);
+    expect(windowed.doneWindow).toEqual({ days: 14, hidden: 0, showingAll: true });
+  });
+
+  it("asks for every task in the list view", async () => {
+    localStorage.setItem("view-mode:p1", "list");
+    render(<WindowedProbe />);
+
+    await waitFor(() => expect(windowed.tasks).toHaveLength(2));
+    expect(api.get).not.toHaveBeenCalledWith(expect.stringContaining("doneWindow"));
+    expect(windowed.doneWindow).toBeNull();
+  });
+});

@@ -2,6 +2,7 @@ import mongoose, { Schema, Model } from "mongoose";
 import { IProject, DEFAULT_PROJECT_CATEGORIES, DEFAULT_PROJECT_COLUMNS, COLUMN_ROLES, GRANT_RELATIONS, WEBHOOK_EVENTS, NOTIFICATION_CHANNEL_TYPES, CUSTOM_FIELD_TYPES, TRIAGE_MODES } from "@/types";
 import { withOrganisation } from "@/lib/organisation-field";
 import { MAX_REPOSITORY_URL_LENGTH, REPOSITORY_NAME_MAX_LENGTH } from "@/lib/repositories";
+import { DEFAULT_DONE_WINDOW_DAYS } from "@/lib/done-window";
 
 const categorySchema = new Schema(
   {
@@ -287,6 +288,7 @@ const projectSchema = new Schema<IProject>(
       trim: true,
     },
     triageMode: { type: String, enum: TRIAGE_MODES, default: "off" },
+    doneWindowDays: { type: Number, default: DEFAULT_DONE_WINDOW_DAYS },
     deploymentSync: {
       type: {
         syncedThrough: { type: Date, default: null },

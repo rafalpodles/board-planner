@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useDraft } from "@/hooks/use-draft";
 import { useToast } from "@/components/ui/Toast";
-import { COLUMN_ROLES, ColumnRole, ROLE_LABELS } from "@/types";
+import { ApiProject, COLUMN_ROLES, ColumnRole, ROLE_LABELS } from "@/types";
+import { DONE_WINDOW_DAYS, doneWindowDaysOf, doneWindowLabel } from "@/lib/done-window";
 import { effectiveColumns } from "@/lib/columns";
 import { escalationColumnId, flaggedColumnIds, withEscalationColumn } from "@/lib/escalation";
 import { Input } from "@/components/ui/Input";
@@ -39,6 +40,7 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
   const { toast } = useToast();
 
   const draft = useDraft({ columns: toDrafts(project.columns) });
+  const windowDraft = useDraft({ doneWindowDays: doneWindowDaysOf(project) as number });
   const [newLabel, setNewLabel] = useState("");
   const taskCounts = stats?.statusBreakdown ?? {};
   const dragIndex = useRef<number | null>(null);
@@ -100,6 +102,25 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
         }
       },
       discard: draft.discard,
+    }
+  );
+
+  useDirtyGroup(
+    { id: "board-done-window", section: "board", label: "Board · Done tasks", count: windowDraft.dirtyKeys.length },
+    {
+      save: async () => {
+        try {
+          const saved: ApiProject = await api.put(`/api/projects/${projectId}`, {
+            doneWindowDays: windowDraft.value.doneWindowDays,
+          });
+          const days = doneWindowDaysOf(saved);
+          patchProject({ doneWindowDays: days });
+          windowDraft.commit({ doneWindowDays: days });
+        } catch (err) {
+          toast(err instanceof Error ? err.message : "Failed to save done task visibility", "error");
+        }
+      },
+      discard: windowDraft.discard,
     }
   );
 
@@ -327,6 +348,26 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
           </p>
         </div>
       )}
+    </SettingsCard>
+
+    <SettingsCard
+      title="Done tasks on the board"
+      description="Older done tasks stay in the list view, search and their own links."
+    >
+      <SettingRow label="Show done tasks" hint="By the last time they changed">
+        <select
+          value={windowDraft.value.doneWindowDays}
+          aria-label="Show done tasks"
+          onChange={(e) => windowDraft.set("doneWindowDays", Number(e.target.value))}
+          className="focus-ring w-full rounded-lg border border-border bg-bg-input min-h-11 px-3 py-2 text-sm sm:min-h-0"
+        >
+          {DONE_WINDOW_DAYS.map((days) => (
+            <option key={days} value={days}>
+              {doneWindowLabel(days)}
+            </option>
+          ))}
+        </select>
+      </SettingRow>
     </SettingsCard>
     </>
   );

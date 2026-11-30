@@ -18,6 +18,7 @@ const LABELS: Record<string, string> = {
   repositoryUrl: "Repository",
   deploymentEnvironment: "Deployment environment",
   triageMode: "AI triage",
+  doneWindowDays: "Done tasks on the board (days, 0 is all)",
   gitlabHost: "GitLab host",
   codaHost: "Coda host",
   codaDocId: "Coda doc",
