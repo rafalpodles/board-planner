@@ -272,6 +272,7 @@ export const GROUPS = {
     "multi-repository-claim.spec.ts",
     "agent-provider.spec.ts",
     "settings-fault-hold.spec.ts",
+    "command-gates-claim.spec.ts",
     "in-app-notifications.spec.ts",
     "board-feed-notifications.spec.ts",
     "notification-grid-delivery.spec.ts",
