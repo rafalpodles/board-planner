@@ -7,6 +7,7 @@ import { ownerReachableProjectIds, verdictFor } from "@/lib/worker-service";
 import { capabilitiesOf } from "@/lib/worker-capabilities";
 import { snapshotFor } from "@/lib/agent-snapshot";
 import { agentsBeyond, lackedBy } from "@/lib/agent-providers";
+import { agentsWithGates, commandGatesFrom, gateAmong } from "@/lib/command-gates";
 import { AGENTS_HELD_HEADER, agentsStillHeld, heldAgentsFrom } from "@/lib/held-agents";
 import { releaseTask } from "@/lib/task-service";
 import { claimingMachineIds, HELD_BY_PLAN_ON_THE_MACHINE, isHeldByPlan } from "@/lib/machine-limit";
@@ -61,7 +62,7 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
     return NextResponse.json({ error: HELD_BY_PLAN_ON_THE_MACHINE }, { status: 409 });
   }
 
-  const { runId, heldAgents } = (await request.json().catch(() => ({}))) ?? {};
+  const { runId, heldAgents, cannotRunGates } = (await request.json().catch(() => ({}))) ?? {};
   if (typeof runId !== "string" || !runId.trim()) {
     return NextResponse.json({ error: "runId is required" }, { status: 400 });
   }
@@ -77,6 +78,10 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   const held = heldAgentsFrom(heldAgents);
   if (!held) {
     return NextResponse.json({ error: "heldAgents must list agent ids with their gates" }, { status: 400 });
+  }
+  const unrunnableGates = commandGatesFrom(cannotRunGates);
+  if (!unrunnableGates) {
+    return NextResponse.json({ error: "cannotRunGates must list gate kinds" }, { status: 400 });
   }
 
   const machineOwnerId = ownerIdOf(worker.owner);
@@ -102,7 +107,7 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
       identityOf(worker),
       // What this machine says it can run, read from this request and never from a stored heartbeat,
       // and what a project's own commands stopped it running
-      [...(await agentsBeyond(db, capabilities)), ...stillHeld]
+      [...(await agentsBeyond(db, capabilities)), ...(await agentsWithGates(db, unrunnableGates)), ...stillHeld]
     );
   } catch (error) {
     // 409 with the reason, never 204: 204 is what an empty queue answers, and a board with no
@@ -162,14 +167,14 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   // The filter above judged the agent as it stood a moment ago. An agent edited in that window can
   // need a coding CLI this machine does not have, and the run would be refused on the machine, so it
   // goes back now. Refunded, because nothing ran: and it cannot loop, since the next claim filters it.
-  const lacking = lackedBy(agent.sequence, capabilities);
+  const lacking = lackedBy(agent.sequence, capabilities) ?? gateAmong(agent.sequence, unrunnableGates);
   if (lacking) {
     await releaseTask(db, projectId, String(task._id), {
       refund: true,
       workerId: String(worker._id),
       actorId: identityOf(worker),
     }).catch(() => {});
-    console.error(`Claim released: ${projectId}/${String(task._id)} needs ${lacking}, which this machine does not report`);
+    console.error(`Claim released: ${projectId}/${String(task._id)} needs ${lacking}, which this machine cannot run here`);
     return answer(new NextResponse(null, { status: 204 }));
   }
 
