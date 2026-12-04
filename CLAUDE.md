@@ -333,8 +333,8 @@ DEAD_ORGANISATION_DAYS=   # Optional — an organisation with no plan, whose pla
                           # notice. Default 60 with ORGANISATION_DOMAIN set, nothing without; 0 is off, anything
                           # under 30 is refused (src/lib/dead-organisations.ts, BP-674)
 SETUP_GUIDE=              # Optional — on (default) or off. Off: the sidebar's setup guide is shown to nobody on
-                          # the instance (GET /api/projects/:id/setup-guide answers {show: false, steps: []}); Hide guide
-                          # still records, so turning it back on keeps what people hid. Any other value stops
+                          # the instance (GET /api/projects/:id/setup-guide answers {show: false, steps: []}); a guide
+                          # somebody hid before stays hidden when it is turned back on. Any other value stops
                           # the app at startup (BP-1166)
 APP_ORIGIN=               # Comma-separated origins allowed to write — the CSRF allowlist, together
                           # with PUBLIC_ORIGIN, whenever a request carries no Sec-Fetch-Site (BP-361)
