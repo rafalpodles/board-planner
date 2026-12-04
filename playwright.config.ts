@@ -413,6 +413,8 @@ export default defineConfig({
               // What docker-compose.yml passes, so compose-cookie.spec.ts signs in the way a
               // plain-HTTP compose deployment does (BP-773)
               COOKIE_ALLOW_INSECURE: "auto",
+              // setup-guide-off.spec.ts (BP-1166); no other spec on this server opens a board
+              SETUP_GUIDE: "off",
               APP_ORIGIN: PROXIED_BASE_URL,
               NEXT_DIST_DIR: ".next-proxied",
             },
