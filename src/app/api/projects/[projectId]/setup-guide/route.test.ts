@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 
 const getAuthUser = vi.fn();
@@ -144,6 +144,32 @@ describe("GET setup guide", () => {
     const ids = body.steps.map((s: { id: string }) => s.id);
     expect(ids).not.toContain("sso");
     expect(ids).not.toContain("plan");
+  });
+
+  describe("with SETUP_GUIDE=off", () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it("answers nothing to an instance admin who owns the board, and reads nothing", async () => {
+      vi.stubEnv("SETUP_GUIDE", "off");
+      getAuthUser.mockResolvedValue({ _id: READER, role: "admin" });
+
+      const { status, body } = await read();
+
+      expect(status).toBe(200);
+      expect(body).toEqual({ show: false, steps: [] });
+      expect(check).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), PROJECT, "admin");
+      expect(userLean).not.toHaveBeenCalled();
+      expect(projectLean).not.toHaveBeenCalled();
+    });
+
+    it("still records Hide guide, so turning it back on keeps what people hid", async () => {
+      vi.stubEnv("SETUP_GUIDE", "off");
+
+      const res = await PUT(new Request("http://x", { method: "PUT" }), { params });
+
+      expect(res.status).toBe(200);
+      expect(userUpdate).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("is hidden for a person who hid it, and reads nothing of the board for it", async () => {

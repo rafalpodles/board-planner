@@ -1,9 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { DEFAULT_PROJECT_CATEGORIES, DEFAULT_PROJECT_COLUMNS } from "@/types";
 import {
   columnsCustomised,
   fieldsCustomised,
+  assertSetupGuideConfig,
   setupGuideComplete,
+  setupGuideEnabled,
   setupGuideSteps,
   type SetupGuideFacts,
 } from "./setup-guide";
@@ -221,5 +223,26 @@ describe("fieldsCustomised", () => {
     expect(fieldsCustomised([{ name: "Difficulty" }, { name: "Customer" }], categories)).toBe(true);
     expect(fieldsCustomised([], [...categories, { name: "support" }])).toBe(true);
     expect(fieldsCustomised([], categories.map((c, i) => (i === 0 ? { ...c, name: "defect" } : c)))).toBe(true);
+  });
+});
+
+describe("SETUP_GUIDE", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([undefined, "", "on", " ON "])("keeps the guide for %j", (value) => {
+    vi.stubEnv("SETUP_GUIDE", value);
+    expect(setupGuideEnabled()).toBe(true);
+    expect(() => assertSetupGuideConfig()).not.toThrow();
+  });
+
+  it.each(["off", " Off "])("turns the guide off for %j", (value) => {
+    vi.stubEnv("SETUP_GUIDE", value);
+    expect(setupGuideEnabled()).toBe(false);
+    expect(() => assertSetupGuideConfig()).not.toThrow();
+  });
+
+  it.each(["false", "0", "no", "disabled"])("refuses %j at startup, naming the variable", (value) => {
+    vi.stubEnv("SETUP_GUIDE", value);
+    expect(() => assertSetupGuideConfig()).toThrow(`SETUP_GUIDE must be "on" or "off", not "${value}"`);
   });
 });

@@ -219,6 +219,7 @@ export const GROUPS = {
     "proxied-login-throttle.spec.ts",
     "search-engines-stay-out.spec.ts",
     "compose-cookie.spec.ts",
+    "setup-guide-off.spec.ts",
     "admin-sets-password.spec.ts",
     "reset-by-email.spec.ts",
     "invitations.spec.ts",
