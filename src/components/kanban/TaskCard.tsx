@@ -163,6 +163,22 @@ export function TaskCard({
         )}
       </div>
 
+      {task.parent && (
+        <p
+          data-testid="card-parent"
+          title={`Parent: ${projectKey}-${task.parent.taskNumber} ${task.parent.title}`}
+          className="mb-0.5 flex min-w-0 items-center gap-1 text-[11px] text-text-muted"
+        >
+          <svg aria-hidden className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
+            <path d="M15 10l5 5-5 5M4 4v7a4 4 0 004 4h12" />
+          </svg>
+          <span className="sr-only">Parent </span>
+          <span className="shrink-0 font-mono tabular-nums">{projectKey}-{task.parent.taskNumber}</span>
+          <span aria-hidden className="shrink-0">·</span>
+          <span className="min-w-0 truncate">{task.parent.title}</span>
+        </p>
+      )}
+
       <h3 className={`text-sm font-medium leading-5 mb-3 line-clamp-2 ${task.archivedAt ? "text-text-muted" : ""}`}>{task.title}</h3>
 
       {shownBadges.length > 0 && (
@@ -189,20 +205,9 @@ export function TaskCard({
         const allRelations = [...(task.relations || []), ...(task.relatedFrom || [])];
         const relates = allRelations.filter((r) => r.type === "relates").length;
         const duplicates = allRelations.filter((r) => r.type === "duplicates").length;
-        const parent = task.parent;
-        if (!parent && blocked + relates + duplicates === 0) return null;
+        if (blocked + relates + duplicates === 0) return null;
         return (
           <div className="mb-2 flex flex-wrap gap-1">
-            {parent && (
-              // Named rather than counted, unlike its neighbours: a task has one parent, and the
-              // useful thing about it is which one — a card reading "Parent (1)" would say nothing
-              <span
-                title={`Parent: ${parent.title}`}
-                className={`${TAG} whitespace-nowrap`}
-              >
-                Parent {projectKey}-{parent.taskNumber}
-              </span>
-            )}
             {blocked > 0 && (
               <span className={TAG}>
                 <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-warning" />

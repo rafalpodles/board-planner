@@ -388,17 +388,28 @@ describe("TaskCard context menu", () => {
 describe("the parent a card belongs to", () => {
   const parent = { _id: "p1", taskNumber: 644, title: "Epic: Phase 1", status: "todo" } as const;
 
-  it("names the parent by key rather than counting it", () => {
+  it("names the parent by key and title, above the card's own title", () => {
     renderCard({ task: { ...task, parent } as ApiTask });
 
-    const chip = screen.getByTitle("Parent: Epic: Phase 1");
-    expect(chip.textContent).toBe("Parent TP-644");
+    const crumb = screen.getByTestId("card-parent");
+    expect(crumb.textContent).toBe("Parent TP-644·Epic: Phase 1");
+    expect(crumb.getAttribute("title")).toBe("Parent: TP-644 Epic: Phase 1");
+    const heading = screen.getByRole("heading", { level: 3 });
+    expect(crumb.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("keeps the parent's title to one line however long it is", () => {
+    renderCard({ task: { ...task, parent: { ...parent, title: "x".repeat(300) } } as ApiTask });
+
+    const title = screen.getByText("x".repeat(300));
+    expect(title.className).toContain("truncate");
+    expect(title.className).toContain("min-w-0");
   });
 
   it("takes the key from the board it is rendered on, not from the parent", () => {
     renderCard({ task: { ...task, parent } as ApiTask, projectKey: "IB" });
 
-    expect(screen.getByTitle("Parent: Epic: Phase 1").textContent).toBe("Parent IB-644");
+    expect(screen.getByTestId("card-parent").getAttribute("title")).toBe("Parent: IB-644 Epic: Phase 1");
   });
 
   it("says nothing when the task has no parent, and draws no empty row", () => {
@@ -406,14 +417,21 @@ describe("the parent a card belongs to", () => {
       <TaskCard task={task} projectKey="TP" onClick={() => {}} />
     );
 
-    expect(screen.queryByText(/^Parent /)).toBeNull();
+    expect(screen.queryByTestId("card-parent")).toBeNull();
     expect(screen.queryByText(/^Blocked \(/)).toBeNull();
     expect(screen.queryByText(/^Relates \(/)).toBeNull();
-    // And nothing is drawn empty: the row is shared with Blocked and Relates, so an early return
-    // that stopped covering the no-links case would leave a childless div carrying its own margin.
-    // The card has other rows of this shape, hence "none of them is empty" rather than "no row".
     const rows = [...container.querySelectorAll("div.mb-2.flex.flex-wrap.gap-1")];
     expect(rows.filter((row) => row.children.length === 0)).toEqual([]);
+  });
+
+  it("leaves the relations row out when the parent is the only link", () => {
+    const { container } = render(
+      <TaskCard task={{ ...task, parent } as ApiTask} projectKey="TP" onClick={() => {}} />
+    );
+
+    const rows = [...container.querySelectorAll("div.mb-2.flex.flex-wrap.gap-1")];
+    expect(rows.filter((row) => row.children.length === 0)).toEqual([]);
+    expect(screen.queryByText(/^Parent TP-/)).toBeNull();
   });
 
   it("stands beside the counted chips rather than replacing them", () => {
@@ -428,7 +446,7 @@ describe("the parent a card belongs to", () => {
       } as ApiTask,
     });
 
-    expect(screen.getByText("Parent TP-644")).toBeTruthy();
+    expect(screen.getByTestId("card-parent")).toBeTruthy();
     expect(screen.getByText("Blocked (1)")).toBeTruthy();
     expect(screen.getByText("Relates (1)")).toBeTruthy();
   });
