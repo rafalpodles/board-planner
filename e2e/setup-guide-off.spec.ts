@@ -42,7 +42,7 @@ test("with SETUP_GUIDE=off the instance admin is shown no guide on the board", a
   const guide = await openBoardAt(page, PROXIED_BASE_URL);
 
   expect(guide).toEqual({ show: false, steps: [] });
-  await expect(page.getByRole("link", { name: "Settings" }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Settings", exact: true }).first()).toBeVisible();
   await expect(page.getByTestId("setup-guide-card")).toHaveCount(0);
 });
 
