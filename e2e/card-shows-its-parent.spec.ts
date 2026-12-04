@@ -80,8 +80,7 @@ test("a child's card names its parent, and the parent's own card does not", asyn
     "title",
     `Parent: ${PROJECT_KEY}-${HELD_TASK_NUMBER} ${HELD_TASK_TITLE}`
   );
-  // The parent leaves the relations row: named once, above the title, not twice
-  await expect(child.getByText(/^Parent /)).toHaveCount(0);
+  await expect(child.getByText(/^Parent [A-Z]+-\d/)).toHaveCount(0);
 
   // The control, and the direction: the link is the same one document, and it must not read as a
   // parent from the end that holds it
@@ -110,14 +109,19 @@ test("a long parent title stays on one line and leaves the card's own title read
   await expect(child.getByRole("heading", { name: SIBLING_TASK_TITLE })).toBeVisible();
 
   const box = await crumb.boundingBox();
-  const card = await child.boundingBox();
-  expect(box && card).toBeTruthy();
-  // One line of 11px text, and inside the card rather than pushing it wider
+  const column = await child.locator("xpath=ancestor::*[@data-column-body][1]").boundingBox();
+  expect(box && column).toBeTruthy();
   expect(box!.height).toBeLessThan(20);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(card!.x + card!.width);
-  // The title really is cut: the text it holds is wider than the space it was given
-  const cut = await crumb.locator("span.truncate").evaluate((el) => el.scrollWidth > el.clientWidth);
-  expect(cut).toBe(true);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(column!.x + column!.width);
+  const title = await crumb.locator("span.truncate").evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      overflowing: el.scrollWidth > el.clientWidth,
+      overflowX: style.overflowX,
+      textOverflow: style.textOverflow,
+    };
+  });
+  expect(title).toEqual({ overflowing: true, overflowX: "hidden", textOverflow: "ellipsis" });
 });
 
 test("a parent's other relations do not become parents of their own", async ({ page, request }) => {

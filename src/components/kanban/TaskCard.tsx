@@ -167,7 +167,7 @@ export function TaskCard({
         <p
           data-testid="card-parent"
           title={`Parent: ${projectKey}-${task.parent.taskNumber} ${task.parent.title}`}
-          className="mb-0.5 flex min-w-0 items-center gap-1 text-[11px] text-text-muted"
+          className="mb-0.5 flex items-center gap-1 text-[11px] text-text-muted"
         >
           <svg aria-hidden className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
             <path d="M15 10l5 5-5 5M4 4v7a4 4 0 004 4h12" />

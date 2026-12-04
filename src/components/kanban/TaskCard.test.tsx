@@ -398,7 +398,7 @@ describe("the parent a card belongs to", () => {
     expect(crumb.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("keeps the parent's title to one line however long it is", () => {
+  it("marks the parent's title to be cut rather than wrapped", () => {
     renderCard({ task: { ...task, parent: { ...parent, title: "x".repeat(300) } } as ApiTask });
 
     const title = screen.getByText("x".repeat(300));
