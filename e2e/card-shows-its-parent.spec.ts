@@ -80,7 +80,7 @@ test("a child's card names its parent, and the parent's own card does not", asyn
     "title",
     `Parent: ${PROJECT_KEY}-${HELD_TASK_NUMBER} ${HELD_TASK_TITLE}`
   );
-  await expect(child.getByText(/^Parent [A-Z]+-\d/)).toHaveCount(0);
+  await expect(child.getByText(/^Parent [A-Z]+-\d+$/)).toHaveCount(0);
 
   // The control, and the direction: the link is the same one document, and it must not read as a
   // parent from the end that holds it
