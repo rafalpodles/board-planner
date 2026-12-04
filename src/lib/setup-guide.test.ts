@@ -230,8 +230,7 @@ describe("SETUP_GUIDE", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it.each([undefined, "", "on", " ON "])("keeps the guide for %j", (value) => {
-    if (value === undefined) delete process.env.SETUP_GUIDE;
-    else vi.stubEnv("SETUP_GUIDE", value);
+    vi.stubEnv("SETUP_GUIDE", value);
     expect(setupGuideEnabled()).toBe(true);
     expect(() => assertSetupGuideConfig()).not.toThrow();
   });
