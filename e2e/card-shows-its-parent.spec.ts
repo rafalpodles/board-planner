@@ -5,6 +5,7 @@ import {
   FINISHED_TASK_NUMBER,
   PLANNING_BACKLOG_TASK_ID,
   PLANNING_BACKLOG_TASK_NUMBER,
+  PLANNING_BACKLOG_TASK_TITLE,
   PLANNING_SPRINT_ID,
   PLANNING_SPRINT_TASK_ID,
   PLANNING_SPRINT_TASK_NUMBER,
@@ -17,6 +18,7 @@ import {
   PROJECT_KEY,
   SIBLING_TASK_ID,
   SIBLING_TASK_NUMBER,
+  SIBLING_TASK_TITLE,
   seed,
 } from "./seed";
 import { signIn } from "./session";
@@ -28,7 +30,8 @@ import { signIn } from "./session";
  * project instead, which is what these tests drive.
  *
  * The parent is named rather than counted: "Parent (1)" would be true of every child and useful to
- * nobody. So the assertion is on the key, on the child's card, on the board.
+ * nobody. A key alone does not say what the epic is about either, so the card carries the parent's
+ * title in a line above its own, and the assertion is on both, on the child's card, on the board.
  */
 
 test.beforeEach(seed);
@@ -41,6 +44,9 @@ const boardUrl = `/projects/${PROJECT_KEY}`;
 // bodies are where those are rendered. A link to it elsewhere on the page would not disprove that.
 const cardFor = (taskNumber: number) =>
   `[data-column-body] a[href="/projects/${PROJECT_KEY}/tasks/${taskNumber}"]`;
+
+const LONG_TITLE =
+  "An epic whose title runs well past the width of any board column, so the card has to cut it to a single line";
 
 async function link(
   request: APIRequestContext,
@@ -67,16 +73,55 @@ test("a child's card names its parent, and the parent's own card does not", asyn
 
   const child = page.locator(cardFor(SIBLING_TASK_NUMBER));
   await expect(child).toBeVisible();
-  await expect(child.getByText(`Parent ${PROJECT_KEY}-${HELD_TASK_NUMBER}`)).toBeVisible();
-
-  // Hovering it gives the title, because a key alone does not say what the epic is
-  await expect(child.getByTitle(`Parent: ${HELD_TASK_TITLE}`)).toBeVisible();
+  const crumb = child.getByTestId("card-parent");
+  await expect(crumb).toContainText(`${PROJECT_KEY}-${HELD_TASK_NUMBER}`);
+  await expect(crumb).toContainText(HELD_TASK_TITLE);
+  await expect(crumb).toHaveAttribute(
+    "title",
+    `Parent: ${PROJECT_KEY}-${HELD_TASK_NUMBER} ${HELD_TASK_TITLE}`
+  );
+  await expect(child.getByText(/^Parent [A-Z]+-\d+$/)).toHaveCount(0);
 
   // The control, and the direction: the link is the same one document, and it must not read as a
   // parent from the end that holds it
   const parent = page.locator(cardFor(HELD_TASK_NUMBER));
   await expect(parent).toBeVisible();
-  await expect(parent.getByText(/^Parent /)).toHaveCount(0);
+  await expect(parent.getByTestId("card-parent")).toHaveCount(0);
+});
+
+test("a long parent title stays on one line and leaves the card's own title readable", async ({
+  page,
+  request,
+}) => {
+  await link(request, HELD_TASK_ID.toString(), SIBLING_TASK_ID.toString(), "parent_of");
+  const renamed = await request.put(`/api/projects/${PROJECT_KEY}/tasks/${HELD_TASK_ID}`, {
+    headers: ADMIN_AUTH,
+    data: { title: LONG_TITLE },
+  });
+  expect(renamed.status(), await renamed.text()).toBe(200);
+
+  await signIn(page);
+  await page.goto(boardUrl);
+
+  const child = page.locator(cardFor(SIBLING_TASK_NUMBER));
+  const crumb = child.getByTestId("card-parent");
+  await expect(crumb).toHaveAttribute("title", `Parent: ${PROJECT_KEY}-${HELD_TASK_NUMBER} ${LONG_TITLE}`);
+  await expect(child.getByRole("heading", { name: SIBLING_TASK_TITLE })).toBeVisible();
+
+  const box = await crumb.boundingBox();
+  const column = await child.locator("xpath=ancestor::*[@data-column-body][1]").boundingBox();
+  expect(box && column).toBeTruthy();
+  expect(box!.height).toBeLessThan(20);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(column!.x + column!.width);
+  const title = await crumb.locator("span.truncate").evaluate((el) => {
+    const style = getComputedStyle(el);
+    return {
+      overflowing: el.scrollWidth > el.clientWidth,
+      overflowX: style.overflowX,
+      textOverflow: style.textOverflow,
+    };
+  });
+  expect(title).toEqual({ overflowing: true, overflowX: "hidden", textOverflow: "ellipsis" });
 });
 
 test("a parent's other relations do not become parents of their own", async ({ page, request }) => {
@@ -92,13 +137,13 @@ test("a parent's other relations do not become parents of their own", async ({ p
 
   // The one that really is a child
   const child = page.locator(cardFor(SIBLING_TASK_NUMBER));
-  await expect(child.getByText(`Parent ${PROJECT_KEY}-${HELD_TASK_NUMBER}`)).toBeVisible();
+  await expect(child.getByTestId("card-parent")).toContainText(`${PROJECT_KEY}-${HELD_TASK_NUMBER}`);
 
   // The one that is merely related. The positive first — the relation that WAS stored — so a board
   // that failed to load cannot satisfy the absence on its own.
   const related = page.locator(cardFor(FINISHED_TASK_NUMBER));
   await expect(related.getByText("Relates (1)")).toBeVisible();
-  await expect(related.getByText(/^Parent /)).toHaveCount(0);
+  await expect(related.getByTestId("card-parent")).toHaveCount(0);
 });
 
 /**
@@ -123,9 +168,9 @@ test("a child in a sprint names the epic that is not in it", async ({ page, requ
 
   const child = page.locator(cardFor(PLANNING_SPRINT_TASK_NUMBER));
   await expect(child.getByText(PLANNING_SPRINT_TASK_TITLE)).toBeVisible();
-  await expect(
-    child.getByText(`Parent ${PROJECT_KEY}-${PLANNING_BACKLOG_TASK_NUMBER}`)
-  ).toBeVisible();
+  const crumb = child.getByTestId("card-parent");
+  await expect(crumb).toContainText(`${PROJECT_KEY}-${PLANNING_BACKLOG_TASK_NUMBER}`);
+  await expect(crumb).toContainText(PLANNING_BACKLOG_TASK_TITLE);
 
   // The parent really is absent from this view — otherwise the browser could have derived it and
   // the test would prove nothing about the server
