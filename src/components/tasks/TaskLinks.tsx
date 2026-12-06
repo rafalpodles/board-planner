@@ -78,7 +78,6 @@ export function TaskLinks({
 
   async function addLink(targetTaskId: string) {
     try {
-      // The parent holds a parent_of link, so "Child of" is that link written from the other end
       if (pickerType === "child_of") {
         await api.post(`/api/projects/${projectId}/tasks/${targetTaskId}/links`, {
           taskId: task._id,
@@ -171,11 +170,12 @@ export function TaskLinks({
     // not folded in here: A-duplicates-B and B-duplicates-A are different claims about which side
     // is the original, so both existing independently is not the bug this guards against (BP-691).
     ...relatedFrom.filter((r) => r.type === "relates").map((r) => r.task._id),
-    ...parents.map((r) => r.task._id),
   ]);
+  const parentIds = new Set(parents.map((r) => r.task._id));
 
   const filteredTasks = allTasks.filter((t) => {
     if (linkedIds.has(t._id)) return false;
+    if ((pickerType === "child_of" || pickerType === "parent_of") && parentIds.has(t._id)) return false;
     if (!search) return true;
     const q = search.toLowerCase();
     return (

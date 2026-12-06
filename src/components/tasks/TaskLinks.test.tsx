@@ -309,7 +309,7 @@ describe("a child's parent", () => {
     });
   });
 
-  it("is not offered again in the picker", async () => {
+  it("is not offered again as a parent or a child, but still as a blocker", async () => {
     const parent = linked("parent", 7, "Current parent");
     api.get.mockResolvedValue([
       { _id: "parent", taskNumber: 7, title: "Current parent", status: "todo" },
@@ -319,8 +319,15 @@ describe("a child's parent", () => {
     render(<TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} />);
     fireEvent.click(screen.getByRole("button", { name: "+ Add dependency" }));
 
+    fireEvent.change(screen.getByRole("combobox", { name: "Link type" }), { target: { value: "child_of" } });
     await screen.findByRole("button", { name: /some other task/i });
     expect(screen.queryByRole("button", { name: /current parent/i })).toBeNull();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Link type" }), { target: { value: "parent_of" } });
+    expect(screen.queryByRole("button", { name: /current parent/i })).toBeNull();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Link type" }), { target: { value: "blocked_by" } });
+    expect(screen.getByRole("button", { name: /current parent/i })).toBeTruthy();
   });
 });
 
