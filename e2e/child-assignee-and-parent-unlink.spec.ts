@@ -36,6 +36,10 @@ async function link(request: APIRequestContext, from: Made, to: Made, type = "pa
 const section = (page: Page, heading: string) =>
   page.locator("h4", { hasText: new RegExp(`^${heading}$`) }).locator("..");
 
+const reloadOf = (task: Made) => (response: { url(): string; request(): { method(): string } }) =>
+  response.request().method() === "GET" &&
+  new RegExp(`/tasks/(${task._id}|${task.taskNumber})$`).test(new URL(response.url()).pathname);
+
 const linksOf = (task: Made, method: string) => (response: { url(): string; request(): { method(): string } }) =>
   response.url().endsWith(`/tasks/${task._id}/links`) && response.request().method() === method;
 
@@ -51,7 +55,7 @@ test("each linked row names who has the other task, and says so when nobody does
   await page.goto(`/projects/${PROJECT_KEY}/tasks/${epic.taskNumber}`);
 
   const children = section(page, "Children");
-  await expect(children.getByText("Assigned child")).toBeVisible();
+  await expect(children.getByText("Assigned child", { exact: true })).toBeVisible();
   const cells = children.getByTestId("link-assignee");
   await expect(cells).toHaveCount(2);
   await expect(cells.nth(0)).toHaveAttribute("title", MEMBER_FULL_NAME);
@@ -80,9 +84,11 @@ test("a child drops its parent from its own page, and chooses it again with Chil
   await expect(parent.getByText("The epic")).toBeVisible();
 
   const removed = page.waitForResponse(linksOf(epic, "DELETE"));
+  const reloadedAfterRemoval = page.waitForResponse(reloadOf(child));
   await parent.hover();
   await page.getByRole("button", { name: `Unlink ${PROJECT_KEY}-${epic.taskNumber}` }).click();
   expect((await removed).status()).toBe(200);
+  await reloadedAfterRemoval;
   await expect(section(page, "Parent")).toHaveCount(0, { timeout: 1_000 });
 
   const afterRemoval = await request.get(`/api/projects/${PROJECT_ID}/tasks/${epic._id}`, { headers: ADMIN_AUTH });
@@ -92,8 +98,10 @@ test("a child drops its parent from its own page, and chooses it again with Chil
   await page.getByRole("combobox", { name: "Link type" }).selectOption("child_of");
   await page.getByRole("textbox", { name: /search tasks to link/i }).fill("The epic");
   const added = page.waitForResponse(linksOf(epic, "POST"));
+  const reloadedAfterAdd = page.waitForResponse(reloadOf(child));
   await page.getByRole("button", { name: /The epic/ }).click();
   expect((await added).status()).toBe(200);
+  await reloadedAfterAdd;
 
   await expect(section(page, "Parent").getByText("The epic")).toBeVisible({ timeout: 1_000 });
   const afterAdd = await request.get(`/api/projects/${PROJECT_ID}/tasks/${epic._id}`, { headers: ADMIN_AUTH });
