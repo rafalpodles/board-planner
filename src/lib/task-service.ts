@@ -167,12 +167,12 @@ async function assigneeRefusal(
   return { ok: false, error: named ? `${user.username} is deactivated` : noAccessToAssign(user.username), status: 400 };
 }
 
+export const LINKED_TASK_ASSIGNEE = { path: "assignee", select: "username fullName" };
+
 // The one list, used by task-service's own writes and by both task routes. It was three copies
 // until BP-358's review: `assignedBy` had to be added to each, and dropping it from any one left
 // that route answering with a bare ObjectId — so the Agent row's "Krzysiek assigned it" degraded
 // to "Somebody else assigned it" with nothing failing anywhere.
-export const LINKED_TASK_ASSIGNEE = { path: "assignee", select: "username fullName" };
-
 export const taskPopulateFields = [
   { path: "assignee", select: "username fullName" },
   // Named, not left as an id: this is what the agent picker reads to say why nothing will run a
