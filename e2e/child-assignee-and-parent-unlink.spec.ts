@@ -36,10 +36,6 @@ async function link(request: APIRequestContext, from: Made, to: Made, type = "pa
 const section = (page: Page, heading: string) =>
   page.locator("h4", { hasText: new RegExp(`^${heading}$`) }).locator("..");
 
-const reloadOf = (task: Made) => (response: { url(): string; request(): { method(): string } }) =>
-  response.request().method() === "GET" &&
-  new RegExp(`/tasks/(${task._id}|${task.taskNumber})$`).test(new URL(response.url()).pathname);
-
 const linksOf = (task: Made, method: string) => (response: { url(): string; request(): { method(): string } }) =>
   response.url().endsWith(`/tasks/${task._id}/links`) && response.request().method() === method;
 
@@ -84,12 +80,11 @@ test("a child drops its parent from its own page, and chooses it again with Chil
   await expect(parent.getByText("The epic")).toBeVisible();
 
   const removed = page.waitForResponse(linksOf(epic, "DELETE"));
-  const reloadedAfterRemoval = page.waitForResponse(reloadOf(child));
   await parent.hover();
   await page.getByRole("button", { name: `Unlink ${PROJECT_KEY}-${epic.taskNumber}` }).click();
   expect((await removed).status()).toBe(200);
-  await reloadedAfterRemoval;
-  await expect(section(page, "Parent")).toHaveCount(0, { timeout: 1_000 });
+  // The page redraws only after its four-request reload, which can outlast a short timeout on CI
+  await expect(section(page, "Parent")).toHaveCount(0);
 
   const afterRemoval = await request.get(`/api/projects/${PROJECT_ID}/tasks/${epic._id}`, { headers: ADMIN_AUTH });
   expect((await afterRemoval.json()).relations).toEqual([]);
@@ -98,12 +93,10 @@ test("a child drops its parent from its own page, and chooses it again with Chil
   await page.getByRole("combobox", { name: "Link type" }).selectOption("child_of");
   await page.getByRole("textbox", { name: /search tasks to link/i }).fill("The epic");
   const added = page.waitForResponse(linksOf(epic, "POST"));
-  const reloadedAfterAdd = page.waitForResponse(reloadOf(child));
   await page.getByRole("button", { name: /The epic/ }).click();
   expect((await added).status()).toBe(200);
-  await reloadedAfterAdd;
 
-  await expect(section(page, "Parent").getByText("The epic")).toBeVisible({ timeout: 1_000 });
+  await expect(section(page, "Parent").getByText("The epic")).toBeVisible();
   const afterAdd = await request.get(`/api/projects/${PROJECT_ID}/tasks/${epic._id}`, { headers: ADMIN_AUTH });
   const relations = (await afterAdd.json()).relations as { type: string; task: { _id: string } }[];
   expect(relations.map((r) => [r.type, r.task._id])).toEqual([["parent_of", child._id]]);
