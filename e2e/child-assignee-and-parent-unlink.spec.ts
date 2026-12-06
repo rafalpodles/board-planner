@@ -55,7 +55,6 @@ test("each child row names who has the child, and says so when nobody does", asy
   await expect(cells).toHaveCount(2);
   await expect(cells.nth(0)).toHaveAttribute("title", MEMBER_FULL_NAME);
   await expect(cells.nth(1)).toHaveAttribute("title", "Unassigned");
-  await expect(children.getByText(MEMBER_FULL_NAME, { exact: true }).last()).toBeVisible();
 });
 
 test("a child drops its parent from its own page, and chooses it again with Child of", async ({ page, request }) => {

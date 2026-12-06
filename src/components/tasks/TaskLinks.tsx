@@ -396,7 +396,7 @@ function LinkAssignee({ user }: { user: ApiTaskLink["assignee"] }) {
       <Avatar name={user?.fullName || user?.username} username={user?.username} size={20} />
       <span className="sr-only">{name}</span>
       {user && (
-        <span aria-hidden className="hidden max-w-32 truncate text-xs text-text-muted sm:inline">
+        <span aria-hidden className="hidden max-w-32 truncate text-xs text-text-muted @lg:inline">
           {name}
         </span>
       )}
@@ -416,7 +416,7 @@ function LinkRow({
   onRemove,
 }: LinkRowProps) {
   return (
-    <div className="group flex items-center gap-3 rounded-lg border border-border bg-bg-input/40 px-3 py-2.5 text-sm">
+    <div className="@container group flex items-center gap-3 rounded-lg border border-border bg-bg-input/40 px-3 py-2.5 text-sm">
       <button
         type="button"
         onClick={onOpen}
@@ -450,7 +450,7 @@ function LinkRow({
           type="button"
           onClick={onRemove}
           aria-label={`Unlink ${taskKey}`}
-          className="focus-ring shrink-0 rounded px-1 text-text-muted opacity-0 transition-opacity hover:text-danger group-hover:opacity-100"
+          className="focus-ring shrink-0 rounded px-1 text-text-muted transition-opacity hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
         >
           &times;
         </button>
