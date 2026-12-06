@@ -51,8 +51,8 @@ private struct ConnectionTab: View {
                         Button("Change…") { confirming = true }
                     }
                 }
-                LabeledContent("This machine", value: model.config?.workerName ?? "—")
-                LabeledContent("Projects", value: model.config.map { "\($0.projectCount)" } ?? "—")
+                LabeledContent("This machine", value: model.config?.workerName ?? "-")
+                LabeledContent("Projects", value: model.config.map { "\($0.projectCount)" } ?? "-")
             }
             Section("GitHub identity") {
                 GithubAccountRow(accounts: model.config?.githubAccounts ?? [], onboarding: onboarding)
@@ -102,7 +102,7 @@ private struct GithubAccountRow: View {
     var body: some View {
         Group {
             if accounts.isEmpty {
-                LabeledContent("GitHub", value: "—")
+                LabeledContent("GitHub", value: "-")
             } else {
                 Picker("GitHub", selection: binding) {
                     Text("Whichever gh has active").tag("")
@@ -208,12 +208,12 @@ private struct CheckoutsSection: View {
                 case .added(let project, let path):
                     Text("Set up \(project) in \(path)").font(.caption2).foregroundStyle(.secondary)
                 case .removed(let project, let path):
-                    Text("Removed \(project) — deleted \(path)").font(.caption2).foregroundStyle(.secondary)
+                    Text("Removed \(project): deleted \(path)").font(.caption2).foregroundStyle(.secondary)
                 case .forgotten(let project, let path):
-                    Text("Dropped \(project) — \(path) was already gone")
+                    Text("Dropped \(project): \(path) was already gone")
                         .font(.caption2).foregroundStyle(.secondary)
                 case .linkedWorktreeDropped(let project, let path):
-                    Text("Dropped \(project) — \(path) is not a repository of its own, so nothing on disk was touched")
+                    Text("Dropped \(project): \(path) is not a repository of its own, so nothing on disk was touched")
                         .font(.caption2).foregroundStyle(.secondary)
                 case .refused(let project, let reason):
                     Text("Left \(project) alone: \(reason)").font(.caption2).foregroundStyle(.orange)
@@ -221,12 +221,12 @@ private struct CheckoutsSection: View {
                     // Not orange: nothing went wrong and there is nothing to fix. The unticking
                     // still stands, so say it will ask again rather than leave it reading as a
                     // wish that was quietly dropped.
-                    Text("Kept \(project) — you chose not to delete \(paths.joined(separator: ", ")). It will ask again.")
+                    Text("Kept \(project): you chose not to delete \(paths.joined(separator: ", ")). It will ask again.")
                         .font(.caption2).foregroundStyle(.secondary)
                 case .partiallyRemoved(let project, let removed, let reason):
                     // Named in full: this is the one message that reports destruction the operator
                     // did not ask about and cannot undo.
-                    Text("\(project): stopped after deleting \(removed.joined(separator: ", ")) — \(reason)")
+                    Text("\(project): stopped after deleting \(removed.joined(separator: ", ")): \(reason)")
                         .font(.caption2).foregroundStyle(.red)
                 case .failed(let project, let reason):
                     Text("\(project): \(reason)").font(.caption2).foregroundStyle(.red)
@@ -248,7 +248,7 @@ private struct CheckoutsSection: View {
                 offers.isEmpty
                     // The empty menu is the question "where is my project" waiting to happen, so it
                     // answers it in the place where the answer would be
-                    ? "The worker only ever binds a repository listed here. A project joins this list once workers are enabled on it and it names a repository — and drops off it again once this machine has its checkout."
+                    ? "The worker only ever binds a repository listed here. A project joins this list once workers are enabled on it and it names a repository, and drops off it again once this machine has its checkout."
                     : "The worker only ever binds a repository listed here."
             )
             .font(.caption)
@@ -398,7 +398,7 @@ private struct ProjectsTab: View {
                     }
                     // One row per bound project: these settings describe a repository, so a machine
                     // serving two projects genuinely has two answers.
-                    Text("Policy comes from each project's own settings — Settings → Workers on that project.")
+                    Text("Policy comes from each project's own settings: Settings → Workers on that project.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -419,7 +419,7 @@ private struct ProjectRow: View {
         VStack(alignment: .leading, spacing: 0) {
             Button { expanded.toggle() } label: {
                 HStack(spacing: 10) {
-                    Text(project.key ?? "—")
+                    Text(project.key ?? "-")
                         .font(.caption.weight(.medium))
                         .frame(minWidth: 34)
                         .padding(.horizontal, 6).padding(.vertical, 2)
@@ -516,7 +516,7 @@ private struct AdvancedTab: View {
                     Text(loginItemNote).font(.caption).foregroundStyle(.secondary)
                 }
                 LabeledContent("Task timeout",
-                               value: model.config?.projects.first.map { "\($0.taskTimeoutMs / 1000)s" } ?? "—")
+                               value: model.config?.projects.first.map { "\($0.taskTimeoutMs / 1000)s" } ?? "-")
             }
 
             Section("Files") {
@@ -531,7 +531,7 @@ private struct AdvancedTab: View {
             }
 
             Text("Where the worker keeps its socket. Launched from Finder or a login item this app "
-                 + "inherits no environment, so CP_STATE_DIR is not visible to it — set it here.")
+                 + "inherits no environment, so CP_STATE_DIR is not visible to it; set it here.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
