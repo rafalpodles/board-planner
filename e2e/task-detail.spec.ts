@@ -995,7 +995,7 @@ test("an invisible title is refused, and one past the cap never reaches the data
 function saveStatus(page: Page): Locator {
   return page
     .locator("#main-content [aria-live='polite']")
-    .filter({ hasText: /All changes saved|Saving|retry/ });
+    .filter({ hasText: /All changes saved|Saving|Retry/ });
 }
 
 /**
