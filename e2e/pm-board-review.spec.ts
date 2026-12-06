@@ -74,7 +74,7 @@ test("an owner runs the review now, and its report lands in the chat as a schedu
   await signIn(page);
 
   expect((await runReviewNow(page)).status()).toBe(202);
-  await expect(page.getByText("Review started — its report will appear in the PM chat")).toBeVisible();
+  await expect(page.getByText("Review started: its report will appear in the PM chat")).toBeVisible();
 
   // Waited for as words, not as a message: the turn stores an empty answer before its first call,
   // and that empty message already carries the mark
@@ -86,7 +86,7 @@ test("an owner runs the review now, and its report lands in the chat as a schedu
   const mark = page.getByText("Scheduled review", { exact: true });
   const bubbleWith = (text: string | RegExp) =>
     page.locator("div.rounded-lg").filter({ has: page.getByText(text, { exact: typeof text === "string" }) }).filter({ has: mark });
-  await expect(bubbleWith(/Scheduled board review — \d+ open tasks; .*possible duplicate/)).toHaveCount(1);
+  await expect(bubbleWith(/Scheduled board review: \d+ open tasks; .*possible duplicate/)).toHaveCount(1);
   await expect(bubbleWith("Done.")).toHaveCount(1);
 });
 
@@ -109,8 +109,8 @@ test("the review is built from the board and cannot move, create or assign tasks
   // The digest names what it was built to find: the gap, the task stuck in its column, the pair
   const prompt = sent.contents.filter((m) => m.role === "user").map((m) => m.text).join("\n");
   const [stuck, twin] = REVIEW_TASK_NUMBERS.map((n) => `${PROJECT_KEY}-${n}`);
-  expect(prompt).toMatch(new RegExp(`- ${stuck} \\[In Progress\\] "${REVIEW_DUPLICATE_TITLES[0]}" — no acceptance criteria and description`));
-  expect(prompt).toMatch(new RegExp(`- ${stuck} \\[In Progress\\] "${REVIEW_DUPLICATE_TITLES[0]}" — \\d+ days`));
+  expect(prompt).toMatch(new RegExp(`- ${stuck} \\[In Progress\\] "${REVIEW_DUPLICATE_TITLES[0]}": no acceptance criteria and description`));
+  expect(prompt).toMatch(new RegExp(`- ${stuck} \\[In Progress\\] "${REVIEW_DUPLICATE_TITLES[0]}": \\d+ days`));
   expect(prompt).toContain(`${twin} "${REVIEW_DUPLICATE_TITLES[1]}"`);
 
   // Asked anyway, the move is refused at dispatch, not only left out of the list

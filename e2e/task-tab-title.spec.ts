@@ -18,8 +18,8 @@ import { APP_NAME } from "../src/lib/brand";
 test.beforeEach(seed);
 
 const BOARD = `/projects/${PROJECT_KEY}`;
-const TASK_TAB = `${SIBLING_TASK_KEY} ${SIBLING_TASK_TITLE} — ${APP_NAME}`;
-const BOARD_TAB = new RegExp(`^${PROJECT_NAME}( \\(.+\\))? — ${APP_NAME}$`);
+const TASK_TAB = `${SIBLING_TASK_KEY} ${SIBLING_TASK_TITLE} | ${APP_NAME}`;
+const BOARD_TAB = new RegExp(`^${PROJECT_NAME}( \\(.+\\))? | ${APP_NAME}$`);
 
 test("a task opened directly names its tab after the task", async ({ page }) => {
   await signIn(page);
@@ -30,7 +30,7 @@ test("a task opened directly names its tab after the task", async ({ page }) => 
 
   const title = page.getByLabel("Task title");
   await title.fill("Renamed in place");
-  await expect(page).toHaveTitle(`${SIBLING_TASK_KEY} Renamed in place — ${APP_NAME}`);
+  await expect(page).toHaveTitle(`${SIBLING_TASK_KEY} Renamed in place | ${APP_NAME}`);
 });
 
 test("leaving the task page for the board gives the tab to the board", async ({ page }) => {

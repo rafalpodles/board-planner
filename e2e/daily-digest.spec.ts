@@ -149,7 +149,7 @@ const linesOf = (body: string) => body.split(/\r?\n/);
 const row = (line: string) => new RegExp(`^${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
 
 /** Every line of the text part that is a digest row: a task key, or an unresolved row's dash. */
-const rowsIn = (lines: string[]) => lines.filter((l) => /^([A-Z]+-\d+|—): /.test(l));
+const rowsIn = (lines: string[]) => lines.filter((l) => /^([A-Z]+-\d+|-): /.test(l));
 
 test.beforeEach(async () => {
   await seed();
@@ -366,7 +366,7 @@ test("every kind of row reaches the morning message as a line of its own", async
       "A task you follow gains or loses a dependency",
       "Anybody creates a task on a board",
     ]) {
-      await admin.getByRole("checkbox", { name: `${label} — E-mail` }).check();
+      await admin.getByRole("checkbox", { name: `${label}: E-mail` }).check();
     }
     const written = saved(admin);
     await admin.getByRole("button", { name: "Save" }).click();
@@ -453,7 +453,7 @@ test("every kind of row reaches the morning message as a line of its own", async
     `${key}: New comment`,
     `${key}: ${MEMBER_FULL_NAME} mentioned you`,
     `${key}: ${MEMBER_FULL_NAME} linked this task to ${other}`,
-    `—: ${unresolved}`,
+    `-: ${unresolved}`,
   ];
 
   // Each dispatch is fire-and-forget; the rows are what the digest is built from

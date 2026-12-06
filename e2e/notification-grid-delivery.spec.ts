@@ -86,7 +86,7 @@ test("a ticked e-mail cell delivers, an unticked one does not, and unticking sto
   await test.step("the bystander leaves the same cell alone", async () => {
     await bystander.goto("/settings/notifications");
     await expect(
-      bystander.getByRole("checkbox", { name: `${ASSIGNED_ROW} — E-mail` })
+      bystander.getByRole("checkbox", { name: `${ASSIGNED_ROW}: E-mail` })
     ).not.toBeChecked();
   });
 
@@ -218,7 +218,7 @@ test("a project override mutes one board, and turning it off gives the global gr
     // as soon as the section is open, and the override is seeded from whatever that grid holds at
     // the moment it is turned on. Ticking it while the read was still in flight seeded the board
     // from an empty matrix — a mute this test would then have credited to its own click.
-    const beforehand = member.getByRole("checkbox", { name: `${ASSIGNED_ROW} — E-mail` });
+    const beforehand = member.getByRole("checkbox", { name: `${ASSIGNED_ROW}: E-mail` });
     await expect(beforehand).toBeChecked();
     await expect(beforehand).toBeDisabled();
 
@@ -230,7 +230,7 @@ test("a project override mutes one board, and turning it off gives the global gr
 
     // Seeded from the global grid, so it arrives ticked and enabled — this is the click that
     // mutes the board
-    const cell = member.getByRole("checkbox", { name: `${ASSIGNED_ROW} — E-mail` });
+    const cell = member.getByRole("checkbox", { name: `${ASSIGNED_ROW}: E-mail` });
     await expect(cell).toBeEnabled();
     await expect(cell).toBeChecked();
     await cell.uncheck();
@@ -341,7 +341,7 @@ test("a personal chat connection is saved through its own form and survives the 
   await page.goto("/settings/notifications");
 
   // A tick with nothing connected delivers nowhere, so the column is held shut until there is one
-  await expect(page.getByRole("checkbox", { name: `${ASSIGNED_ROW} — Chat` })).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name: `${ASSIGNED_ROW}: Chat` })).toBeDisabled();
 
   await test.step("the member connects Slack", async () => {
     await page.getByRole("button", { name: "slack" }).click();
@@ -361,24 +361,24 @@ test("a personal chat connection is saved through its own form and survives the 
   await test.step("the screen says there is one, without ever showing it back", async () => {
     await page.reload();
     await expect(
-      page.getByPlaceholder("A webhook is stored — type a new one to replace it")
+      page.getByPlaceholder("A webhook is stored. Type a new one to replace it")
     ).toHaveValue("");
-    await expect(page.getByRole("checkbox", { name: `${ASSIGNED_ROW} — Chat` })).toBeEnabled();
+    await expect(page.getByRole("checkbox", { name: `${ASSIGNED_ROW}: Chat` })).toBeEnabled();
   });
 
   // The `"__kept__"` sentinel. The stored address never travels back to this screen, so a save
   // that carries a blank field has to mean "leave it alone" — reading it as "delete it" loses a
   // credential nobody can recover.
   await test.step("an unrelated save leaves the stored address alone", async () => {
-    await page.getByRole("checkbox", { name: `${ASSIGNED_ROW} — Chat` }).check();
+    await page.getByRole("checkbox", { name: `${ASSIGNED_ROW}: Chat` }).check();
     const written = saved(page);
     await page.getByRole("button", { name: "Save" }).click();
     await written;
 
     await page.reload();
-    await expect(page.getByRole("checkbox", { name: `${ASSIGNED_ROW} — Chat` })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: `${ASSIGNED_ROW}: Chat` })).toBeChecked();
     await expect(
-      page.getByPlaceholder("A webhook is stored — type a new one to replace it")
+      page.getByPlaceholder("A webhook is stored. Type a new one to replace it")
     ).toBeVisible();
   });
 
@@ -417,19 +417,19 @@ test("the e-mail column is open to an account with an address, and closed to one
 
   await test.step("a reader with a mailbox can tick it", async () => {
     await member.goto("/settings/notifications");
-    await expect(member.getByRole("checkbox", { name: `${ASSIGNED_ROW} — In app` })).toBeEnabled();
-    await expect(member.getByRole("checkbox", { name: `${ASSIGNED_ROW} — E-mail` })).toBeEnabled();
+    await expect(member.getByRole("checkbox", { name: `${ASSIGNED_ROW}: In app` })).toBeEnabled();
+    await expect(member.getByRole("checkbox", { name: `${ASSIGNED_ROW}: E-mail` })).toBeEnabled();
     await expect(member.getByLabel(DIGEST_BOX)).toBeEnabled();
     await expect(member.getByText(NO_ADDRESS)).toHaveCount(0);
   });
 
   await test.step("a reader with none cannot, and is told why", async () => {
     await admin.goto("/settings/notifications");
-    await expect(admin.getByRole("checkbox", { name: `${ASSIGNED_ROW} — In app` })).toBeEnabled();
-    await expect(admin.getByRole("checkbox", { name: `${ASSIGNED_ROW} — E-mail` })).toBeDisabled();
+    await expect(admin.getByRole("checkbox", { name: `${ASSIGNED_ROW}: In app` })).toBeEnabled();
+    await expect(admin.getByRole("checkbox", { name: `${ASSIGNED_ROW}: E-mail` })).toBeDisabled();
     await expect(admin.getByLabel(DIGEST_BOX)).toBeDisabled();
     await expect(admin.getByText(NO_ADDRESS)).toHaveCount(1);
-    await expect(admin.getByRole("checkbox", { name: `${ASSIGNED_ROW} — E-mail` })).toHaveAccessibleDescription(NO_ADDRESS);
+    await expect(admin.getByRole("checkbox", { name: `${ASSIGNED_ROW}: E-mail` })).toHaveAccessibleDescription(NO_ADDRESS);
     await expect(admin.getByLabel(DIGEST_BOX)).toHaveAccessibleDescription(NO_ADDRESS);
     await expect(admin.getByRole("link", { name: "your profile" })).toHaveAttribute("href", "/settings/profile");
   });
@@ -443,15 +443,15 @@ test("the e-mail column is open to an account with an address, and closed to one
     await admin.getByLabel("Use my own settings for this project").check();
     await override;
 
-    await expect(admin.getByRole("checkbox", { name: `${ASSIGNED_ROW} — In app` })).toBeEnabled();
-    await expect(admin.getByRole("checkbox", { name: `${ASSIGNED_ROW} — E-mail` })).toBeDisabled();
+    await expect(admin.getByRole("checkbox", { name: `${ASSIGNED_ROW}: In app` })).toBeEnabled();
+    await expect(admin.getByRole("checkbox", { name: `${ASSIGNED_ROW}: E-mail` })).toBeDisabled();
     await expect(admin.getByText(NO_ADDRESS)).toBeVisible();
   });
 
   await test.step("and the column opens once the reader has an address", async () => {
     await giveThemMailboxes({ [ADMIN_USERNAME]: "admin@e2e.invalid" });
     await admin.goto("/settings/notifications");
-    await expect(admin.getByRole("checkbox", { name: `${ASSIGNED_ROW} — E-mail` })).toBeEnabled();
+    await expect(admin.getByRole("checkbox", { name: `${ASSIGNED_ROW}: E-mail` })).toBeEnabled();
     await expect(admin.getByLabel(DIGEST_BOX)).toBeEnabled();
     await expect(admin.getByText(NO_ADDRESS)).toHaveCount(0);
   });

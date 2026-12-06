@@ -242,7 +242,7 @@ test.describe("list view, desktop", () => {
     // A project dropdown field
     {
       const combo = page.getByRole("combobox", { name: `${LIST_DROPDOWN_FIELD_NAME} for ${rowLabel}` });
-      await expect(combo).toHaveText("—");
+      await expect(combo).toHaveText("-");
       await combo.click();
       const listbox = page.getByRole("listbox", {
         name: `${LIST_DROPDOWN_FIELD_NAME} for ${rowLabel}`,

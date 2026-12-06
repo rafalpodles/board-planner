@@ -75,13 +75,13 @@ test("the lock on a project's row holds its agent off, whatever the project's ow
 test("a model typed into the row is stored and shown again after a reload, and the row has no turn cap", async ({ page }) => {
   await signIn(page);
   await openAgents(page);
-  const model = page.getByLabel(`PM model for ${PROJECT_KEY} — ${PROJECT_NAME}`);
+  const model = page.getByLabel(`PM model for ${PROJECT_KEY}: ${PROJECT_NAME}`);
 
   await model.fill("e2e/governed-model");
   await model.blur();
 
   await expect.poll(async () => storedPm()).toMatchObject({ model: "e2e/governed-model" });
   await page.reload();
-  await expect(page.getByLabel(`PM model for ${PROJECT_KEY} — ${PROJECT_NAME}`)).toHaveValue("e2e/governed-model");
+  await expect(page.getByLabel(`PM model for ${PROJECT_KEY}: ${PROJECT_NAME}`)).toHaveValue("e2e/governed-model");
   await expect(page.getByLabel(`Daily turn cap for ${PROJECT_KEY} — ${PROJECT_NAME}`)).toHaveCount(0);
 });

@@ -182,7 +182,7 @@ test.describe("choosing an MCP server's tools", () => {
     await expect(page.getByLabel("list_wide_thing_0 for wide")).toBeVisible();
     await expect(page.getByLabel("list_narrow_alpha for wide")).toHaveCount(0);
     await expect(testButton(page, "wide")).toBeEnabled();
-    await expect(page.getByText(/Connected — 3 tools offered/)).toHaveCount(0);
+    await expect(page.getByText(/Connected: 3 tools offered/)).toHaveCount(0);
   });
 
   /**

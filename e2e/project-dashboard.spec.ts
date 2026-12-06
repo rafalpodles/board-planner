@@ -534,25 +534,25 @@ test.describe("a project with nothing on it", () => {
     await openDashboard(page, SECOND_PROJECT_KEY, SECOND_PROJECT_NAME);
 
     await expect(
-      page.getByText("No tasks on the board yet — every task counts towards its column here.")
+      page.getByText("No tasks on the board yet. Every task counts towards its column here.")
     ).toBeVisible();
     await expect(
       page.getByText(
-        "No tasks completed in the last 8 weeks — each week a task reaches Done adds a bar."
+        "No tasks completed in the last 8 weeks. Each week a task reaches Done adds a bar."
       )
     ).toBeVisible();
     await expect(
-      page.getByText("No tasks yet — categories appear as soon as the board has tasks.")
+      page.getByText("No tasks yet. Categories appear as soon as the board has tasks.")
     ).toBeVisible();
     await expect(
-      page.getByText("Nobody is assigned yet — assign a task to see the split per person.")
+      page.getByText("Nobody is assigned yet. Assign a task to see the split per person.")
     ).toBeVisible();
     await expect(
-      page.getByText("No tasks yet — the S/M/L/XL split shows up once tasks exist.")
+      page.getByText("No tasks yet. The S/M/L/XL split shows up once tasks exist.")
     ).toBeVisible();
     await expect(
       page.getByText(
-        "Nothing created or completed in the last 8 weeks — new and finished tasks show up here."
+        "Nothing created or completed in the last 8 weeks. New and finished tasks show up here."
       )
     ).toBeVisible();
 

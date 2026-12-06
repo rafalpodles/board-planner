@@ -104,13 +104,13 @@ async function connectPersonalChat(
   await written;
 
   await page.reload();
-  const cell = page.getByRole("checkbox", { name: `${ASSIGNED_ROW} — Chat` });
+  const cell = page.getByRole("checkbox", { name: `${ASSIGNED_ROW}: Chat` });
   await expect(cell).toBeEnabled();
 }
 
 async function setChatCell(page: Page, on: boolean) {
   await page.goto("/settings/notifications");
-  const cell = page.getByRole("checkbox", { name: `${ASSIGNED_ROW} — Chat` });
+  const cell = page.getByRole("checkbox", { name: `${ASSIGNED_ROW}: Chat` });
   await expect(cell).toBeEnabled();
   if (on) await cell.check();
   else await cell.uncheck();
@@ -237,7 +237,7 @@ test("a stored webhook the rule refuses is reported blocked on its row, not left
   await expect(async () => {
     await openConnection(page, /^Webhooks/);
     await expect(
-      page.getByText(/^Last delivery failed .* — Blocked destination$/),
+      page.getByText(/^Last delivery failed .*: Blocked destination$/),
     ).toBeVisible({
       timeout: 2_000,
     });

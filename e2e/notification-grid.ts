@@ -60,7 +60,7 @@ export function saved(page: Page) {
 /** Sets one cell of the reader's own global grid, through the screen. */
 export async function setGlobalCell(page: Page, row: string, column: string, on: boolean) {
   await page.goto("/settings/notifications");
-  const cell = page.getByRole("checkbox", { name: `${row} — ${column}` });
+  const cell = page.getByRole("checkbox", { name: `${row}: ${column}` });
   await expect(cell).toBeVisible();
   if (on) await cell.check();
   else await cell.uncheck();

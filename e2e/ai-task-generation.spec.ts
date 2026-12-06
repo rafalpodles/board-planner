@@ -134,7 +134,7 @@ test("a generated task fills the form, is stored with the project's own option i
     // The acceptance criteria arrive as one markdown checklist and become checklist rows
     await expect(modal.locator('input[value="The toggle is reachable from the header"]')).toBeVisible();
     await expect(modal.locator('input[value="The choice survives a reload"]')).toBeVisible();
-    await expectToast(page, "Fields filled by AI — review and save");
+    await expectToast(page, "Fields filled by AI. Review and save");
   });
 
   await test.step("what it noticed about the rest of the board is shown", async () => {
@@ -206,7 +206,7 @@ test("a category the project does not have falls back rather than being stored",
     .getByPlaceholder("Describe what you need")
     .fill(scripted({ ...GENERATED, category: "epic", fields: {}, duplicateOf: null }));
   await modal.getByRole("button", { name: "Generate" }).click();
-  await expectToast(page, "Fields filled by AI — review and save");
+  await expectToast(page, "Fields filled by AI. Review and save");
 
   await expect(category).toHaveValue("user-story");
 

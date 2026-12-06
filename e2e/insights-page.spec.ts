@@ -158,7 +158,7 @@ test("a new board says nothing has finished, and a board with no Done column say
 
   await page.goto("/projects/NEW/insights");
   await expect(page.getByTestId("insights-empty")).toContainText("No task finished in this window yet");
-  await expect(page.getByTestId("insights-tiles")).toContainText("Cycle time (median)—");
+  await expect(page.getByTestId("insights-tiles")).toContainText("Cycle time (median)-");
   await expect(page.getByTestId("insights-no-done-column")).toHaveCount(0);
 
   await (await db()).collection("projects").updateOne(
@@ -174,6 +174,6 @@ test("a new board says nothing has finished, and a board with no Done column say
   );
   await page.reload();
   await expect(page.getByTestId("insights-no-done-column")).toContainText("no column meaning Done");
-  await expect(page.getByTestId("insights-tiles")).toContainText("Throughput—No Done column");
+  await expect(page.getByTestId("insights-tiles")).toContainText("Throughput-No Done column");
   await expect(page.getByTestId("insights-empty")).toHaveCount(0);
 });

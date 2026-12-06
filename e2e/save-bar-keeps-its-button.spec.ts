@@ -183,7 +183,7 @@ test("the click at that edge saves, and does not open the chat", async ({ page }
   await saveButton(page).click({ position: { x: (box?.width ?? 10) - 4, y: (box?.height ?? 10) / 2 } });
   await saved;
 
-  await expect(page.getByText(/^🤖 PM — /)).toHaveCount(0);
+  await expect(page.getByText(/^🤖 PM: /)).toHaveCount(0);
 });
 
 // The control: with nothing to save the bar is collapsed, and the launcher stays where it was

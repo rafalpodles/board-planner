@@ -235,7 +235,7 @@ test.describe("a stream that dies mid-turn", () => {
     await chatBox(page).fill("Say something.");
     await sendButton(page).click();
 
-    await expect(page.getByText("Connection lost — recovering the answer…")).toBeVisible();
+    await expect(page.getByText("Connection lost, recovering the answer…")).toBeVisible();
     // The control: while it is still inside the blocking window the box stays shut, which is
     // correct — the complaint was that it never stopped.
     await expect(chatBox(page)).toBeDisabled();
@@ -783,7 +783,7 @@ test.describe("attaching a screenshot", () => {
       }))
     );
 
-    await expect(page.getByText("Attached 4 of 6 — 4 images per message.")).toBeVisible();
+    await expect(page.getByText("Attached 4 of 6: 4 images per message.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
   });
 
@@ -902,7 +902,7 @@ test.describe("attaching a screenshot", () => {
       }))
     );
 
-    await expect(page.getByText("Attached 4 of 6 — 4 images per message.")).toBeVisible();
+    await expect(page.getByText("Attached 4 of 6: 4 images per message.")).toBeVisible();
     await expect(page.getByAltText("Attachment preview")).toHaveCount(4);
   });
 
@@ -932,7 +932,7 @@ test.describe("attaching a screenshot", () => {
     );
 
     await expect(
-      page.getByText("Attached 1 of 2 — 4 images per message, and 3 already attached.")
+      page.getByText("Attached 1 of 2: 4 images per message, and 3 already attached.")
     ).toBeVisible();
     await expect(page.getByAltText("Attachment preview")).toHaveCount(4);
   });
@@ -960,7 +960,7 @@ test.describe("attaching a screenshot", () => {
     });
 
     await expect(
-      page.getByText("Attached 0 of 1 — 4 images per message, and 4 already attached.")
+      page.getByText("Attached 0 of 1: 4 images per message, and 4 already attached.")
     ).toBeVisible();
     await expect(page.getByAltText("Attachment preview")).toHaveCount(4);
   });

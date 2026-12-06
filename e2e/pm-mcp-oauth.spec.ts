@@ -161,7 +161,7 @@ test("Connect registers a client, signs in through the provider, and the token r
   expect(JSON.stringify(oauth)).not.toContain(exchange.refreshToken!);
 
   await testConnection(page);
-  await expect(page.getByText("✓ Connected — 1 tools offered. Tick the ones the agent should get.")).toBeVisible();
+  await expect(page.getByText("✓ Connected: 1 tools offered. Tick the ones the agent should get.")).toBeVisible();
 
   await request.post(`${PM_STUB_URL}/reset`);
   await page.goto(PM_URL);
@@ -298,7 +298,7 @@ test("a token that expires is refreshed; once the refresh is refused the panel s
   const before = await storedOauth();
   await expireStoredToken();
   await testConnection(page);
-  await expect(page.getByText("✓ Connected — 1 tools offered. Tick the ones the agent should get.")).toBeVisible();
+  await expect(page.getByText("✓ Connected: 1 tools offered. Tick the ones the agent should get.")).toBeVisible();
   const refreshed = await storedOauth();
   expect(refreshed.status).toBe("connected");
   expect(refreshed.accessToken).not.toBe(before.accessToken);
@@ -310,7 +310,7 @@ test("a token that expires is refreshed; once the refresh is refused the panel s
   await request.post(`${MCP_SERVER_STUB_URL}/_control/oauth/${organisation}/revoke`);
   await expireStoredToken();
   await testConnection(page);
-  await expect(page.getByText("✗ OAuth connection not established — click Connect first")).toBeVisible();
+  await expect(page.getByText("✗ OAuth connection not established; click Connect first")).toBeVisible();
   expect(tokenRequests(await stubLog(request, organisation)).map((e) => [e.grantType, e.outcome])).toEqual([
     ["authorization_code", "issued"],
     ["refresh_token", "issued"],
@@ -325,7 +325,7 @@ test("a token that expires is refreshed; once the refresh is refused the panel s
   await connect(page, organisation);
   expect((await storedOauth()).status).toBe("connected");
   await testConnection(page);
-  await expect(page.getByText("✓ Connected — 1 tools offered. Tick the ones the agent should get.")).toBeVisible();
+  await expect(page.getByText("✓ Connected: 1 tools offered. Tick the ones the agent should get.")).toBeVisible();
 });
 
 // BP-750. A stored expiry that still looks fresh is a local guess, not the provider's word — this
@@ -391,5 +391,5 @@ test("Disconnect deletes the stored tokens, not only the badge", async ({ page }
   });
 
   await testConnection(page);
-  await expect(page.getByText("✗ OAuth connection not established — click Connect first")).toBeVisible();
+  await expect(page.getByText("✗ OAuth connection not established; click Connect first")).toBeVisible();
 });

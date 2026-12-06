@@ -108,7 +108,7 @@ test.describe("a sprint, west of UTC", () => {
     await signIn(page);
     await page.goto(`${BOARD}/sprints?sprint=${sprintId}`);
     await expect(page.getByTestId("sprint-name")).toHaveText("Autumn sprint");
-    await expect(page.getByText("Oct 1 — Oct 15, 2026")).toBeVisible();
+    await expect(page.getByText("Oct 1 - Oct 15, 2026")).toBeVisible();
     await expect(page.getByText("ends today")).toBeVisible();
     await expect(page.getByText(/day over/)).toHaveCount(0);
 

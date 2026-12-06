@@ -147,7 +147,7 @@ test("only the project request failing still draws the charts", async ({ page })
    * Summing them answers 0 — a wrong number in a row of right ones, which is the failure this
    * assertion exists for. Total and Completed come from the server and stay correct.
    */
-  await expect(inProgressCard(page)).toContainText("—");
+  await expect(inProgressCard(page)).toContainText("-");
   await expect(inProgressCard(page)).not.toContainText("0");
 });
 
@@ -201,7 +201,7 @@ test("a board with no In-progress column says the count is impossible, rather th
     // A different sentence from the one a failed settings load gets: the settings loaded fine
     await expect(page.getByTestId("dashboard-settings-warning")).toHaveCount(0);
 
-    await expect(inProgressCard(page)).toContainText("—");
+    await expect(inProgressCard(page)).toContainText("-");
     await expect(inProgressCard(page)).not.toContainText("0");
   });
 });
