@@ -25,10 +25,10 @@ async function create(request: APIRequestContext, title: string, assignee?: stri
   return response.json();
 }
 
-async function link(request: APIRequestContext, from: Made, to: Made) {
+async function link(request: APIRequestContext, from: Made, to: Made, type = "parent_of") {
   const response = await request.post(`/api/projects/${PROJECT_ID}/tasks/${from._id}/links`, {
     headers: ADMIN_AUTH,
-    data: { taskId: to._id, type: "parent_of" },
+    data: { taskId: to._id, type },
   });
   expect(response.status(), await response.text()).toBe(200);
 }
@@ -39,12 +39,13 @@ const section = (page: Page, heading: string) =>
 const linksOf = (task: Made, method: string) => (response: { url(): string; request(): { method(): string } }) =>
   response.url().endsWith(`/tasks/${task._id}/links`) && response.request().method() === method;
 
-test("each child row names who has the child, and says so when nobody does", async ({ page, request }) => {
-  const epic = await create(request, "The epic");
+test("each linked row names who has the other task, and says so when nobody does", async ({ page, request }) => {
+  const epic = await create(request, "The epic", MEMBER_USERNAME);
   const assigned = await create(request, "Assigned child", MEMBER_USERNAME);
   const unassigned = await create(request, "Unassigned child");
   await link(request, epic, assigned);
   await link(request, epic, unassigned);
+  await link(request, assigned, epic, "blocked_by");
 
   await signIn(page);
   await page.goto(`/projects/${PROJECT_KEY}/tasks/${epic.taskNumber}`);
@@ -55,6 +56,16 @@ test("each child row names who has the child, and says so when nobody does", asy
   await expect(cells).toHaveCount(2);
   await expect(cells.nth(0)).toHaveAttribute("title", MEMBER_FULL_NAME);
   await expect(cells.nth(1)).toHaveAttribute("title", "Unassigned");
+
+  await page.goto(`/projects/${PROJECT_KEY}/tasks/${unassigned.taskNumber}`);
+  await expect(section(page, "Parent").getByText("The epic")).toBeVisible();
+  await expect(section(page, "Parent").getByTestId("link-assignee")).toHaveAttribute("title", MEMBER_FULL_NAME);
+
+  await page.goto(`/projects/${PROJECT_KEY}/tasks/${assigned.taskNumber}`);
+  await expect(section(page, "Blocked by").getByTestId("link-assignee")).toHaveAttribute("title", MEMBER_FULL_NAME);
+
+  await page.goto(`/projects/${PROJECT_KEY}/tasks/${epic.taskNumber}`);
+  await expect(section(page, "Is blocking").getByTestId("link-assignee")).toHaveAttribute("title", MEMBER_FULL_NAME);
 });
 
 test("a child drops its parent from its own page, and chooses it again with Child of", async ({ page, request }) => {
