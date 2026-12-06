@@ -32,6 +32,8 @@ export async function bootNode(): Promise<void> {
     // Passwords off with no provider is an instance nobody can sign in to (BP-830)
     const { assertSignInConfig } = await import("@/lib/password-sign-in");
     assertSignInConfig();
+    const { assertSetupGuideConfig } = await import("@/lib/setup-guide");
+    assertSetupGuideConfig();
     const { assertOrganisationDomainConfig } = await import("@/lib/organisation-host");
     assertOrganisationDomainConfig();
     const { assertLicencePullConfig } = await import("@/lib/licence-pull");

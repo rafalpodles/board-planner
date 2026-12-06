@@ -195,6 +195,21 @@ describe("register", () => {
     expect(logged).toHaveBeenCalledWith(expect.stringContaining("PASSWORD_SIGN_IN=off needs a sign-in provider"));
   });
 
+  it("exits on a SETUP_GUIDE that is neither on nor off (BP-1166)", async () => {
+    process.env.NEXT_RUNTIME = "nodejs";
+    delete process.env.ENCRYPTION_KEY;
+    process.env.SETUP_GUIDE = "false";
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+      throw new Error(`exit:${code}`);
+    }) as never);
+    const { register } = await import("./instrumentation");
+
+    await expect(register()).rejects.toThrow("exit:1");
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('SETUP_GUIDE must be "on" or "off", not "false"'));
+  });
+
   it("exits on a ORGANISATION_DOMAIN that is not a bare domain (BP-666)", async () => {
     process.env.NEXT_RUNTIME = "nodejs";
     delete process.env.ENCRYPTION_KEY;

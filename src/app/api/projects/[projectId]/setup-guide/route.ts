@@ -14,6 +14,7 @@ import {
   fieldsCustomised,
   MAX_DISMISSED_SETUP_GUIDES,
   setupGuideComplete,
+  setupGuideEnabled,
   setupGuideSteps,
 } from "@/lib/setup-guide";
 import type { ApiSetupGuide } from "@/types";
@@ -27,6 +28,7 @@ const NOTHING: ApiSetupGuide = { show: false, steps: [] };
  * steps are an instance admin's alone.
  */
 export const GET = withProjectAccess(async (_request, { params, user, db }) => {
+  if (!setupGuideEnabled()) return NextResponse.json(NOTHING);
   const { projectId } = await params;
   await connectDB();
 
