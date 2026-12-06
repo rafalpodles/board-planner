@@ -517,7 +517,7 @@ function schemaValuesOrRefusal(values: Body): TaskServiceResult | null {
   if ("priority" in values && !PRIORITIES.includes(values.priority)) {
     return {
       ok: false,
-      error: `Invalid priority "${String(values.priority).slice(0, 64)}" — must be one of: ${PRIORITIES.join(", ")}`,
+      error: `Invalid priority "${String(values.priority).slice(0, 64)}"; must be one of: ${PRIORITIES.join(", ")}`,
       status: 400,
     };
   }
@@ -603,7 +603,7 @@ export async function createTask(
   if (categoryNames.length > 0 && !categoryNames.includes(category)) {
     return {
       ok: false,
-      error: `Invalid category "${String(category).slice(0, 64)}" — project categories: ${categoryNames.join(", ")}`,
+      error: `Invalid category "${String(category).slice(0, 64)}"; project categories: ${categoryNames.join(", ")}`,
       status: 400,
     };
   }
@@ -613,7 +613,7 @@ export async function createTask(
   if (!columnIds.includes(status)) {
     return {
       ok: false,
-      error: `Invalid status "${String(status).slice(0, 64)}" — project columns: ${columnIds.join(", ")}`,
+      error: `Invalid status "${String(status).slice(0, 64)}"; project columns: ${columnIds.join(", ")}`,
       status: 400,
     };
   }
@@ -1096,7 +1096,7 @@ export async function updateTask(
       if (names.length > 0 && !names.includes(String(updates.category))) {
         return {
           ok: false,
-          error: `Invalid category "${String(updates.category).slice(0, 64)}" — project categories: ${names.join(", ")}`,
+          error: `Invalid category "${String(updates.category).slice(0, 64)}"; project categories: ${names.join(", ")}`,
           status: 400,
         };
       }
@@ -1106,7 +1106,7 @@ export async function updateTask(
       if (!columnIds.includes(String(updates.status))) {
         return {
           ok: false,
-          error: `Invalid status "${String(updates.status).slice(0, 64)}" — project columns: ${columnIds.join(", ")}`,
+          error: `Invalid status "${String(updates.status).slice(0, 64)}"; project columns: ${columnIds.join(", ")}`,
           status: 400,
         };
       }
@@ -1464,7 +1464,7 @@ export async function updateTask(
       projectId,
       actorId,
       title: waitsForAccept
-        ? `${taskKey} handed to you — accept it to run it on your machine`
+        ? `${taskKey} handed to you; accept it to run it on your machine`
         : `${taskKey} assigned to you`,
       digestTitle: waitsForAccept ? "handed to you, waiting for you to accept it" : "assigned to you",
       body: task.title,
@@ -1919,8 +1919,8 @@ async function announceAbandonedRuns(
       taskId: String(task._id),
       projectId,
       actorId: String(actor._id),
-      title: `${taskKey} needs a human — the run was abandoned`,
-      digestTitle: "needs a human — the run was abandoned",
+      title: `${taskKey} needs a human: the run was abandoned`,
+      digestTitle: "needs a human: the run was abandoned",
       body: task.title,
       recipientIds: recipients,
       email: {

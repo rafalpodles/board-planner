@@ -8,7 +8,7 @@ import { LIST_REFRESH_FAILED } from "./list-refresh";
  */
 describe("the message a failed list refresh shows", () => {
   it("says what failed and what to do", () => {
-    expect(LIST_REFRESH_FAILED).toBe("The list could not be refreshed — reload the page to see it");
+    expect(LIST_REFRESH_FAILED).toBe("The list could not be refreshed; reload the page to see it");
   });
 
   // Its own case, because an assertion after a full equality check can never be the one that fails.

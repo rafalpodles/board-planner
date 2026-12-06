@@ -45,7 +45,7 @@ describe("Connect your Mac", () => {
 
     await act(async () => screen.getByRole("button", { name: "Copy commands" }).click());
 
-    expect(toast).toHaveBeenCalledWith("Copy failed — select the commands and copy them manually", "error");
+    expect(toast).toHaveBeenCalledWith("Copy failed; select the commands and copy them manually", "error");
   });
 
   it("offers the download for a Mac without Homebrew", () => {

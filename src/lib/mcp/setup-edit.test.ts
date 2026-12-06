@@ -22,7 +22,7 @@ describe("findBlock", () => {
   });
 
   it("refuses a name two blocks share, naming their keys", () => {
-    expect(() => findBlock("size", BLOCKS)).toThrow(/2 blocks are named "size" — pass the key of one: diff-size, size-2/);
+    expect(() => findBlock("size", BLOCKS)).toThrow(/2 blocks are named "size"; pass the key of one: diff-size, size-2/);
   });
 
   it("says where to look for one that does not exist", () => {

@@ -80,7 +80,7 @@ export function NotFoundExperience({
   actionLabel?: string;
 }) {
   const content = copy[kind];
-  useDocumentTitle(`${kind === "suspended" ? "Organisation suspended" : kind === "organisation" ? "Organisation not found" : "Page not found"} — ${APP_NAME}`);
+  useDocumentTitle(`${kind === "suspended" ? "Organisation suspended" : kind === "organisation" ? "Organisation not found" : "Page not found"} | ${APP_NAME}`);
   const href = actionHref ?? (kind === "page" ? "/projects" : signIn ? `${signIn}/?switch` : "/?switch");
   const action = actionLabel ?? content.action;
 

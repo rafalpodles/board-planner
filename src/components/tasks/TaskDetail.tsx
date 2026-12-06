@@ -321,7 +321,7 @@ function TaskDetailView({
   const scope = { key: project.key, formerKeys: project.formerKeys };
   const triggers = useEditorTriggers(projectId, project.key, users);
   const taskKey = `${project.key}-${task.taskNumber}`;
-  useDocumentTitle(`${taskKey} ${draft.title.trim() || task.title} — ${APP_NAME}`);
+  useDocumentTitle(`${taskKey} ${draft.title.trim() || task.title} | ${APP_NAME}`);
   // Not a plain lookup in the roster: that holds only people who reach the board, so a task
   // assigned before somebody lost access resolved to nothing and the mobile chip printed
   // "Unassigned" over it. Same rule the rail's picker uses, so the two cannot disagree.
@@ -614,7 +614,7 @@ function TaskDetailView({
                       onClick={retry}
                       className="focus-ring rounded text-danger hover:underline"
                     >
-                      ⚠ {autoSaveError || "Save failed"} — retry
+                      ⚠ {autoSaveError || "Save failed"}. Retry
                     </button>
                   ) : autoSaveState === "saving" ? (
                     "Saving…"

@@ -149,7 +149,7 @@ async function deliverLink(
       ],
       footer: [
         `Sent because a reset was requested for ${user.username}.`,
-        "This is the only email in this thread — we won't send a reminder.",
+        "This is the only email in this thread; we won't send a reminder.",
       ],
     });
     const sent = await sendEmail({

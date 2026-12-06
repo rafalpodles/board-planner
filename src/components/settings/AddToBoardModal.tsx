@@ -89,8 +89,8 @@ export function AddToBoardModal({
             value={relation}
             onChange={(e) => setRelation(e.target.value as GrantRelation)}
             options={[
-              { value: "member", label: "Member — works on tasks and sprints" },
-              { value: "owner", label: "Owner — can also change the board's settings" },
+              { value: "member", label: "Member: works on tasks and sprints" },
+              { value: "owner", label: "Owner: can also change the board's settings" },
             ]}
           />
           {error && <p className="text-sm text-danger">{error}</p>}

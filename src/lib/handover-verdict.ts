@@ -93,11 +93,11 @@ function whyThisProblem({ reason, blockers }: HandoverProblem, key: string, assi
   const who = assignee === "its assignee" ? assignee : `@${assignee}`;
   switch (reason) {
     case "attempts-exhausted":
-      return "machines have already tried it as many times as they may, so none will take it again — a person has to finish it";
+      return "machines have already tried it as many times as they may, so none will take it again; a person has to finish it";
     case "blocked":
       return `it waits on unfinished blockers (${(blockers ?? []).map((n) => `${key}-${n}`).join(", ")})`;
     case "no-agent":
-      return "no agent is named on it, so nothing will run it — a task naming none is one a person is doing";
+      return "no agent is named on it, so nothing will run it; a task naming none is one a person is doing";
     case "not-approved-yet":
       return "it is not in a column a machine claims from, so nothing will run it yet";
     case "unassigned":
@@ -105,7 +105,7 @@ function whyThisProblem({ reason, blockers }: HandoverProblem, key: string, assi
     case "assigner-unrecorded":
       return `the board has no record of who handed it over, so it waits for ${who} to accept it in the app`;
     case "assigned-by-someone-else":
-      return `it waits for ${who} to accept it in the app — a machine runs work somebody else handed over only once its owner accepts it`;
+      return `it waits for ${who} to accept it in the app; a machine runs work somebody else handed over only once its owner accepts it`;
     case "pm-assigned-for-someone-else":
       return `it was handed over on somebody else's instruction, so it waits for ${who} to accept it in the app`;
   }

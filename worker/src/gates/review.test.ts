@@ -402,7 +402,7 @@ describe("reviewGate", () => {
 
     expect(result).toMatchObject({
       ok: false,
-      reason: "no absolute claude path was resolved — refusing to run claude by name on PATH",
+      reason: "no absolute claude path was resolved; refusing to run claude by name on PATH",
       machineFault: true,
     });
     expect(run.mock.calls.filter(([command]) => command !== gitPath)).toEqual([]);

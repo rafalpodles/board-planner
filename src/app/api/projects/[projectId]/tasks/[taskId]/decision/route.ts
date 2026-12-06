@@ -111,7 +111,7 @@ export const POST = withProjectAccess(async (request, { params, user, db }) => {
     return NextResponse.json(
       {
         error:
-          "only the machine holding this work — its owner — or an admin can answer a refused change",
+          "only the machine holding this work, its owner, or an admin can answer a refused change",
       },
       { status: 403 }
     );
@@ -150,7 +150,7 @@ export const POST = withProjectAccess(async (request, { params, user, db }) => {
     // The true count, not the length of the list the route bounded for rendering: this row is the
     // durable record of what somebody consented to, and a 700-file change audited as "500 file(s)"
     // is the wrong number in the one place it cannot be corrected later.
-    detail: `${decision.taskKey || `task ${task.taskNumber}`} at ${decision.commit.slice(0, 12)} — ${
+    detail: `${decision.taskKey || `task ${task.taskNumber}`} at ${decision.commit.slice(0, 12)}: ${
       decision.gate
     } gate, ${decision.fileCount || decision.files.length} file(s)`,
   });

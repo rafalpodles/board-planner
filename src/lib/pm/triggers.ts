@@ -92,8 +92,8 @@ async function notifyWatchers(
     taskId: String(trigger.task),
     projectId: String(trigger.project),
     actorId: pmUserId,
-    title: `PM reviewed ${trigger.taskKey} — needs your call`,
-    digestTitle: "PM reviewed this task — needs your call",
+    title: `PM reviewed ${trigger.taskKey}: needs your call`,
+    digestTitle: "PM reviewed this task: needs your call",
     body: summary.slice(0, 120),
     recipientIds: collectRecipients(task),
     email: {

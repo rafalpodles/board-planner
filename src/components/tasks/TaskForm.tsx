@@ -186,7 +186,7 @@ export function TaskForm({
       // and a line telling somebody to review fields they cannot see is worse than silence. The
       // failure below is deliberately not held back the same way: a request that failed is worth
       // hearing about wherever the reader ended up.
-      if (mounted.current) toast("Fields filled by AI — review and save", "success");
+      if (mounted.current) toast("Fields filled by AI. Review and save", "success");
     } catch (err) {
       // The server's words: a prompt that is too long or a day's budget spent is something to act on
       toast(err instanceof Error && err.message ? err.message : "AI generation failed", "error");
@@ -551,7 +551,7 @@ export function TaskForm({
         onChange={setDescription}
         onFileUpload={handleFileUpload}
         previewFirst
-        placeholder="Markdown supported — use the toolbar, or Cmd/Ctrl+B and Cmd/Ctrl+I"
+        placeholder="Markdown supported. Use the toolbar, or Cmd/Ctrl+B and Cmd/Ctrl+I"
       />
 
       <div>

@@ -474,7 +474,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     sweepRunHomes(undefined, deps.logError);
 
     for (const check of preflight.checks) {
-      if (!check.ok) deps.logError(`preflight: ${check.name} — ${check.detail}`);
+      if (!check.ok) deps.logError(`preflight: ${check.name}: ${check.detail}`);
     }
   }
 
@@ -702,7 +702,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       if (reportedUnusable.get(projectId) === reason) continue;
       reportedUnusable.set(projectId, reason);
       deps.logError(
-        `not claiming tasks with a build or test gate for project ${projectId}: its checkout cannot pass them — ${reason}`
+        `not claiming tasks with a build or test gate for project ${projectId}: its checkout cannot pass them: ${reason}`
       );
     }
     for (const projectId of [...reportedUnusable.keys()]) {
@@ -851,7 +851,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     if (currentRun !== run || lostRun === run) return;
     lostRun = run;
     deps.logError(
-      `task ${run.taskId}: the server no longer has run ${run.runId} holding it — stopping the run`
+      `task ${run.taskId}: the server no longer has run ${run.runId} holding it; stopping the run`
     );
     runs.abort();
   });
@@ -876,7 +876,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       // Loud, and then out of the way: falling back to gh's active account is what happens next,
       // and a run that pushes as the wrong name is the thing this message has to make findable.
       deps.logError(
-        `could not resolve a token for the pinned GitHub account ${account} — delivery falls back to whichever account gh has active`
+        `could not resolve a token for the pinned GitHub account ${account}; delivery falls back to whichever account gh has active`
       );
     }
     return token;
@@ -897,7 +897,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     );
     if (!identity) {
       deps.logError(
-        `could not read the pinned GitHub account ${account}'s name from GitHub — commits fall back to this machine's git config`
+        `could not read the pinned GitHub account ${account}'s name from GitHub; commits fall back to this machine's git config`
       );
     }
     return identity ?? undefined;

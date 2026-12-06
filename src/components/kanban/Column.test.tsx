@@ -77,7 +77,7 @@ describe("Column, collapsed to a rail", () => {
   it("explains itself on hover", () => {
     const { container } = renderColumn({ collapsed: true });
     expect(container.firstElementChild!.getAttribute("title")).toBe(
-      "Needs Human Review — 0 tasks. Click to expand."
+      "Needs Human Review: 0 tasks. Click to expand."
     );
   });
 

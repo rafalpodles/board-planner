@@ -27,7 +27,7 @@ export function WebhookSigningSecret({ projectId }: { projectId: string }) {
     setRotating(true);
     try {
       setSigning(await api.post(`/api/projects/${projectId}/webhooks/signing-secret`, {}));
-      toast("New signing secret — give it to every receiver", "success");
+      toast("New signing secret: give it to every receiver", "success");
     } catch (error) {
       toast(error instanceof Error ? error.message : "Could not rotate the signing secret", "error");
     } finally {
@@ -42,7 +42,7 @@ export function WebhookSigningSecret({ projectId }: { projectId: string }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast("Copy failed — select the secret and copy it manually", "error");
+      toast("Copy failed; select the secret and copy it manually", "error");
     }
   }
 

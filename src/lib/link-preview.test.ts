@@ -3,8 +3,8 @@ import { taskLinkPreviewTitle } from "./link-preview";
 
 describe("taskLinkPreviewTitle", () => {
   it("names the task by the key its URL spells, upper-cased as the board shows it", () => {
-    expect(taskLinkPreviewTitle("CRA", "164")).toBe("CRA-164 — Board Planner");
-    expect(taskLinkPreviewTitle("cra", "164")).toBe("CRA-164 — Board Planner");
+    expect(taskLinkPreviewTitle("CRA", "164")).toBe("CRA-164 | Board Planner");
+    expect(taskLinkPreviewTitle("cra", "164")).toBe("CRA-164 | Board Planner");
   });
 
   it("names nothing for a URL that addresses the task by id, since an id is not a key", () => {

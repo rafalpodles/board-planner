@@ -25,7 +25,7 @@ function describeState(machine: ApiMyMachine): { text: string; tone: string } {
         : { text: "Running, no checkouts yet", tone: "text-text-muted" };
     case "failing":
       return {
-        text: "Not taking work: a check is failing — the menubar app or the worker's log says what to fix",
+        text: "Not taking work: a check is failing; the menubar app or the worker's log says what to fix",
         tone: "text-danger",
       };
     case "stale":
@@ -80,8 +80,8 @@ export default function MachinesPage() {
         <div className="min-w-0 grow basis-48">
           <h2 className="mb-1 text-lg font-semibold">Machines</h2>
           <p className="text-sm text-text-muted">
-            The machines you connected. A machine takes only tasks you assigned to yourself — or asked
-            the PM agent to assign to you — that name an agent, in projects you can reach.
+            The machines you connected. A machine takes only tasks you assigned to yourself (or asked
+            the PM agent to assign to you) that name an agent, in projects you can reach.
           </p>
         </div>
       </div>
@@ -125,7 +125,7 @@ export default function MachinesPage() {
                   <p className="break-words font-medium">{machine.name}</p>
                   <p className="break-words text-xs text-text-muted">
                     {[
-                      machine.host || "—",
+                      machine.host || "-",
                       machine.version && `worker ${machine.version}`,
                       machine.checkouts > 0 &&
                         `${machine.checkouts} checkout${machine.checkouts === 1 ? "" : "s"}`,

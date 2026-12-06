@@ -232,7 +232,7 @@ export function mergeMcpServerTokens(
     if (server.authType === "bearer" && !authToken) {
       return {
         valid: false,
-        error: `MCP server "${server.name}" uses bearer auth but has no token — provide one (renaming a server, or changing its URL, requires re-entering its token)`,
+        error: `MCP server "${server.name}" uses bearer auth but has no token; provide one (renaming a server, or changing its URL, requires re-entering its token)`,
       };
     }
 

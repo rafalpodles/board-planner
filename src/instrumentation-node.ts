@@ -10,8 +10,8 @@ export async function bootNode(): Promise<void> {
   const hops = trustedProxyHops();
   console.log(
     hops === 0
-      ? "TRUSTED_PROXY_HOPS=0 — X-Forwarded-For is ignored, so sign-in attempts share one throttle bucket and other anonymous routes are not counted per caller"
-      : `TRUSTED_PROXY_HOPS=${hops} — the client address is taken ${hops} entries from the right of X-Forwarded-For`
+      ? "TRUSTED_PROXY_HOPS=0: X-Forwarded-For is ignored, so sign-in attempts share one throttle bucket and other anonymous routes are not counted per caller"
+      : `TRUSTED_PROXY_HOPS=${hops}: the client address is taken ${hops} entries from the right of X-Forwarded-For`
   );
 
   // Above the try for the same reason the hops are: a fumbled value has to be one startup
@@ -95,7 +95,7 @@ async function bootWhenDatabaseIsReady(): Promise<void> {
   } catch (err) {
     if (err instanceof DatabaseUnavailableError) {
       console.error(
-        `Startup MongoDB connection failed — retrying in ${BOOT_DB_RETRY_MS}ms:`,
+        `Startup MongoDB connection failed, retrying in ${BOOT_DB_RETRY_MS}ms:`,
         err.message
       );
       setTimeout(() => {
@@ -234,7 +234,7 @@ async function bootWhenDatabaseIsReady(): Promise<void> {
     const githubSync = startGithubSyncScheduler();
     console.log(
       githubSync.started
-        ? `GitHub pull-request sync started — every ${githubSync.tickMs}ms`
+        ? `GitHub pull-request sync started, every ${githubSync.tickMs}ms`
         : githubSync.reason === "off"
           ? "GitHub pull-request sync is off (GITHUB_SYNC_TICK_MS=0)"
           : "GitHub pull-request sync was already running"
@@ -247,7 +247,7 @@ async function bootWhenDatabaseIsReady(): Promise<void> {
     const digest = startDigestScheduler();
     console.log(
       digest.started
-        ? `Digest scheduler started — ${digestHour()}:00 ${digestTimezone()}, every ${digest.tickMs}ms`
+        ? `Digest scheduler started: ${digestHour()}:00 ${digestTimezone()}, every ${digest.tickMs}ms`
         : digest.reason === "no mail server"
           ? "Digest scheduler is off (no SMTP server configured)"
           : "Digest scheduler was already running"
@@ -257,7 +257,7 @@ async function bootWhenDatabaseIsReady(): Promise<void> {
     const tokenExpiry = startTokenExpiryScheduler();
     console.log(
       tokenExpiry.started
-        ? `Token expiry notices started — every ${tokenExpiry.tickMs}ms`
+        ? `Token expiry notices started, every ${tokenExpiry.tickMs}ms`
         : tokenExpiry.reason === "off"
           ? "Token expiry notices are off (TOKEN_EXPIRY_TICK_MS=0)"
           : "Token expiry notices were already running"

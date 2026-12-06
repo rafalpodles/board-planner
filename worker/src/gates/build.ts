@@ -45,7 +45,7 @@ export function buildGate(runner: Runner, npmPath: string, timeoutMs: number, co
       if (remainingMs <= 0) {
         return {
           ok: false,
-          reason: `the dependency install consumed the whole ${timeoutMs}ms budget — the build never started`,
+          reason: `the dependency install consumed the whole ${timeoutMs}ms budget; the build never started`,
         };
       }
 

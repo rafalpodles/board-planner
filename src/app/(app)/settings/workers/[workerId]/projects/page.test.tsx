@@ -296,7 +296,7 @@ describe("saving the machine's projects", () => {
 
     expect(
       await screen.findByText(
-        "Saved. BP is locked off by an admin — the machine will leave it alone until somebody does."
+        "Saved. BP is locked off by an admin; the machine will leave it alone until somebody does."
       )
     ).toBeTruthy();
   });

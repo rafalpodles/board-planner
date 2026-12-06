@@ -113,7 +113,7 @@ describe("the fleet's run history", () => {
     const row = await screen.findByTestId("fleet-run");
     const cells = Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent);
     expect(cells).toEqual(
-      expect.arrayContaining(["ProjectBoard Planner", "Agent—", "Machine—", "Took4 min", "Cost$0.42"])
+      expect.arrayContaining(["ProjectBoard Planner", "Agent-", "Machine-", "Took4 min", "Cost$0.42"])
     );
   });
 

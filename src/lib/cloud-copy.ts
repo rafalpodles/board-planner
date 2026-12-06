@@ -18,13 +18,13 @@ export const signUpNeedsProvider = (cloud: boolean) =>
 export const invitationNoMail = (cloud: boolean, email: string) =>
   cloud
     ? `No email was sent. Send this link to ${email} yourself.`
-    : `No email was sent — this instance has no mail server. Send this link to ${email} yourself.`;
+    : `No email was sent: this instance has no mail server. Send this link to ${email} yourself.`;
 
 export const mailOff = (cloud: boolean, withDigest: boolean) => {
   const what = withDigest ? "e-mail and the daily digest are" : "e-mail is";
   return cloud
     ? `Mail is not available right now, so ${what} off.`
-    : `This instance has no mail server, so ${what} off — ask an administrator.`;
+    : `This instance has no mail server, so ${what} off. Ask an administrator.`;
 };
 
 export const noPasswordNoMail = (cloud: boolean) =>

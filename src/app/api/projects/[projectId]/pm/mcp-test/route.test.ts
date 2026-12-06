@@ -146,7 +146,7 @@ describe("a stored credential that cannot be used (BP-1085)", () => {
     const response = await POST(request({ name: "notion", authType: "oauth" }), ctx());
 
     expect(response.status).toBe(400);
-    expect((await response.json()).error).toBe("OAuth connection not established — click Connect first");
+    expect((await response.json()).error).toBe("OAuth connection not established; click Connect first");
     expect(McpClientMock).not.toHaveBeenCalled();
   });
 

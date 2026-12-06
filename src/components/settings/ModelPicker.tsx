@@ -57,7 +57,7 @@ export function ModelPicker({ value, onChange, onCommit, catalogue, label, ariaL
           className={`focus-ring w-full min-h-[44px] rounded-lg border border-border bg-bg-input px-2 py-2 text-sm text-text ${className}`}
         >
           {emptyLabel !== undefined && <option value="">{emptyLabel}</option>}
-          {value && !listed && <option value={value}>{value} — not available on our key</option>}
+          {value && !listed && <option value={value}>{value} (not available on our key)</option>}
           {[...groups].map(([provider, rows]) => (
             <optgroup key={provider} label={providers?.find((p) => p.id === provider)?.label ?? provider}>
               {rows.map((m) => (

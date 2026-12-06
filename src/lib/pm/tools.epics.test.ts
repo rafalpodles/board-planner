@@ -58,12 +58,12 @@ describe("the PM agent's list_tasks and an epic", () => {
   });
 
   it("says what is wrong rather than listing the whole board", async () => {
-    epicClauses.mockResolvedValue({ error: "Invalid parent — no such task on this board" });
+    epicClauses.mockResolvedValue({ error: "Invalid parent; no such task on this board" });
     const { db, find } = listDb([]);
 
     const outcome = await PM_TOOLS.list_tasks.execute(db, { parent: "BP-7" }, ctx);
 
-    expect(outcome.result).toEqual({ error: "Invalid parent — no such task on this board" });
+    expect(outcome.result).toEqual({ error: "Invalid parent; no such task on this board" });
     expect(find).not.toHaveBeenCalled();
   });
 

@@ -71,7 +71,7 @@ function OwnerCell({
   if (!worker.owner) {
     return (
       <span className="text-xs text-danger" data-testid="worker-no-owner">
-        no owner — claims nothing
+        no owner, claims nothing
       </span>
     );
   }
@@ -107,7 +107,7 @@ function PreflightCell({ preflight }: { preflight: ApiWorkerPreflight | null }) 
   // admin reading this screen is not the person who accepted that (BP-606).
   const warned = preflight.checks.filter((c) => c.ok && c.warn);
   const detail = preflight.checks
-    .map((c) => `${c.ok ? (c.warn ? "WARN" : "ok") : "FAILED"}  ${c.name} — ${c.detail}`)
+    .map((c) => `${c.ok ? (c.warn ? "WARN" : "ok") : "FAILED"}  ${c.name}: ${c.detail}`)
     .join("\n");
 
   if (failed.length === 0) {
@@ -131,7 +131,7 @@ function PreflightCell({ preflight }: { preflight: ApiWorkerPreflight | null }) 
 
   return (
     <span className="text-xs text-danger block truncate" title={detail}>
-      {failed.map((c) => c.name).join(", ")} — {failed[0].detail}
+      {failed.map((c) => c.name).join(", ")}: {failed[0].detail}
     </span>
   );
 }
@@ -260,7 +260,7 @@ function MachineLines({
   const checks = preflight?.checks ?? [];
   const failed = checks.filter((c) => !c.ok);
   const warned = checks.filter((c) => c.ok && c.warn);
-  const describe = (list: typeof checks) => list.map((c) => `${c.name} — ${c.detail}`).join(" · ");
+  const describe = (list: typeof checks) => list.map((c) => `${c.name}: ${c.detail}`).join(" · ");
 
   return (
     <>
@@ -416,7 +416,7 @@ export default function AdminWorkersPage() {
         open={!!releasing}
         onClose={() => setReleasing(null)}
         title={`Release ${releasing?.name ?? ""}?`}
-        message={`${releasing?.owner?.fullName || releasing?.owner?.username || "Its owner"} will stop being the owner of this machine, and it will claim nothing until somebody enrols it again — which has to be done from the machine itself, by whoever sits at it. Nothing here can undo it.`}
+        message={`${releasing?.owner?.fullName || releasing?.owner?.username || "Its owner"} will stop being the owner of this machine, and it will claim nothing until somebody enrols it again, which has to be done from the machine itself, by whoever sits at it. Nothing here can undo it.`}
         confirmLabel="Release"
         loading={savingId === releasing?._id}
         onConfirm={() => {
@@ -506,9 +506,9 @@ export default function AdminWorkersPage() {
                       )}
                       {worker.condition?.state === "held" && <span className="sr-only">{HELD_BY_PLAN}</span>}
                     </td>
-                    <td className="px-3 py-2 text-text-muted whitespace-nowrap">{worker.host || "—"}</td>
+                    <td className="px-3 py-2 text-text-muted whitespace-nowrap">{worker.host || "-"}</td>
                     <td className="px-3 py-2 text-text-muted font-mono text-xs whitespace-nowrap">
-                      {worker.version || "—"}
+                      {worker.version || "-"}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
                       {/* The count was the whole answer here, and the question it left was "so how
@@ -544,7 +544,7 @@ export default function AdminWorkersPage() {
                           )}
                         </div>
                       ) : (
-                        <span className="text-text-muted">—</span>
+                        <span className="text-text-muted">-</span>
                       )}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
@@ -589,8 +589,8 @@ export default function AdminWorkersPage() {
                             tone={worker.enabled ? "neutral" : "danger"}
                             title={
                               worker.enabled
-                                ? "Enabled — this worker may claim tasks. Switch it off to stop it."
-                                : "Disabled — this worker takes no work until it is switched back on"
+                                ? "Enabled. This worker may claim tasks. Switch it off to stop it."
+                                : "Disabled. This worker takes no work until it is switched back on"
                             }
                           >
                             {worker.enabled ? "On" : "Off"}
@@ -601,7 +601,7 @@ export default function AdminWorkersPage() {
                             title={
                               worker.stale
                                 ? "Delete this worker"
-                                : "Seen in the last five minutes — switch it off and stop it first"
+                                : "Seen in the last five minutes; switch it off and stop it first"
                             }
                             disabled={savingId === worker._id || !worker.stale}
                             onClick={() => setDeleting(worker)}

@@ -52,14 +52,14 @@ export function findColumn<C extends AnyColumn>(ref: string, stored: C[] | null 
           ? "rename one of the two in the app"
           : `name ${byId.id} by its label "${echo(byId.label)}", or rename one of the two in the app`;
       throw new Error(
-        `"${echo(ref.trim())}" is the id of column ${byId.id} and the label of column ${other.id} — nothing was changed; ${way}.`
+        `"${echo(ref.trim())}" is the id of column ${byId.id} and the label of column ${other.id}. Nothing was changed; ${way}.`
       );
     }
     return byId;
   }
   if (labelled.length > 1) {
     throw new Error(
-      `${labelled.length} columns are labelled "${echo(ref.trim())}" — pass the id of one: ${labelled.map((c) => c.id).join(", ")}`
+      `${labelled.length} columns are labelled "${echo(ref.trim())}"; pass the id of one: ${labelled.map((c) => c.id).join(", ")}`
     );
   }
   if (!labelled[0]) {

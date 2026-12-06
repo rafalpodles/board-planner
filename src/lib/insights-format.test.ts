@@ -6,9 +6,9 @@ const DAY = 24 * HOUR;
 
 describe("formatDuration", () => {
   it("says nothing is known with a dash, never 0", () => {
-    expect(formatDuration(null)).toBe("—");
-    expect(formatDuration(undefined)).toBe("—");
-    expect(formatDuration(NaN)).toBe("—");
+    expect(formatDuration(null)).toBe("-");
+    expect(formatDuration(undefined)).toBe("-");
+    expect(formatDuration(NaN)).toBe("-");
   });
 
   it("reads hours under a day and days above it, one decimal below ten", () => {

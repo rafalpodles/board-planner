@@ -95,7 +95,7 @@ async function chat(request: Request, params: Promise<Record<string, string>>, u
   }
   if (message.length > 10_000) {
     return NextResponse.json(
-      { error: "That message is too long — 10,000 characters at most." },
+      { error: "That message is too long: 10,000 characters at most." },
       { status: 400 }
     );
   }
@@ -163,7 +163,7 @@ async function chat(request: Request, params: Promise<Record<string, string>>, u
   const abort = acquireTurnLock(projectId, triggeredByUserId);
   if (!abort) {
     return NextResponse.json(
-      { error: "Someone is already talking to the PM agent on this project — try again in a moment" },
+      { error: "Someone is already talking to the PM agent on this project; try again in a moment" },
       { status: 409 }
     );
   }

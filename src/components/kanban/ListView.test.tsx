@@ -467,7 +467,7 @@ describe("ListView, a task a worker is running", () => {
     });
     const dot = screen.getByTestId("row-run-live");
     expect(dot).toBeTruthy();
-    expect(dot.getAttribute("title")).toBe("Being executed — mac-mini · agent");
+    expect(dot.getAttribute("title")).toBe("Being executed: mac-mini · agent");
   });
 
   it("stops calling it live once the worker goes quiet", () => {

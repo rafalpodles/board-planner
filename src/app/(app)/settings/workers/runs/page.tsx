@@ -185,7 +185,7 @@ function NameCell({
     <td className="flex w-full min-w-0 text-text-muted @5xl:table-cell @5xl:w-auto @5xl:px-2 @5xl:py-2">
       <span className="w-16 shrink-0 text-xs leading-5 text-text-muted @5xl:hidden">{label}</span>
       <span className="min-w-0 [overflow-wrap:anywhere] @5xl:[overflow-wrap:break-word]">
-        {children ?? (value || "—")}
+        {children ?? (value || "-")}
       </span>
     </td>
   );

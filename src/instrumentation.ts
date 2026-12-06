@@ -22,7 +22,7 @@ export async function register() {
  */
 export const onRequestError: Instrumentation.onRequestError = (error, request, context) => {
   if (clientHungUp(error)) {
-    console.warn(`Client closed the connection mid-request — ${request.method} ${request.path.split("?")[0]}`);
+    console.warn(`Client closed the connection mid-request: ${request.method} ${request.path.split("?")[0]}`);
     return;
   }
   console.error(describeRequestError(error, request, context));

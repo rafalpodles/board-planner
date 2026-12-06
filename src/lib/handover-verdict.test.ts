@@ -37,7 +37,7 @@ describe("handoverVerdict", () => {
   it("names the assignee who has to accept a colleague's hand-over", async () => {
     expect(await verdict({ assignedBy: ANIA })).toEqual({
       willRun: false,
-      why: "it waits for @bartek to accept it in the app — a machine runs work somebody else handed over only once its owner accepts it",
+      why: "it waits for @bartek to accept it in the app; a machine runs work somebody else handed over only once its owner accepts it",
     });
   });
 

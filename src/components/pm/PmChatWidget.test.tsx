@@ -80,7 +80,7 @@ describe("where the PM launcher is painted", () => {
 
     fireEvent.click(launcher()!);
 
-    const panel = screen.getByText(/^🤖 PM — /).closest("div")?.parentElement;
+    const panel = screen.getByText(/^🤖 PM: /).closest("div")?.parentElement;
     const overlay = document.querySelector(".fixed.inset-0");
     expect(zOf(panel)).toBeLessThan(zOf(overlay));
   });

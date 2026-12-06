@@ -267,11 +267,11 @@ export function staleEntries(
 export function blockedBecause(finding: Finding, accepted: AcceptedAdvisory[], tree: string): string {
   const entry = accepted.find((a) => a.id === finding.id && a.trees.includes(tree));
   if (entry) {
-    return "npm reports a fix short of a major, so this cannot be accepted — bump it";
+    return "npm reports a fix short of a major, so this cannot be accepted; bump it";
   }
   const elsewhere = accepted.find((a) => a.id === finding.id);
   if (elsewhere) {
-    return `accepted, but only for ${elsewhere.trees.join(", ")} — this is ${tree}`;
+    return `accepted, but only for ${elsewhere.trees.join(", ")}; this is ${tree}`;
   }
   return "not accepted in src/lib/audit-policy.ts";
 }

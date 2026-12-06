@@ -194,7 +194,7 @@ export function protectedPathsGate(commands: GateCommands = NPM_GATES): Gate {
       if (diff.gitlinks.length > 0) {
         return {
           ok: false,
-          reason: `the change moves a submodule pointer (${diff.gitlinks.join(", ")}). The whole of that change is two object ids, in a repository these gates never fetch, so nothing here — and nothing in the pull request — can say what it now brings in. A human has to look at this.`,
+          reason: `the change moves a submodule pointer (${diff.gitlinks.join(", ")}). The whole of that change is two object ids, in a repository these gates never fetch, so nothing here, and nothing in the pull request, can say what it now brings in. A human has to look at this.`,
         };
       }
 
@@ -206,7 +206,7 @@ export function protectedPathsGate(commands: GateCommands = NPM_GATES): Gate {
             .map(({ path, target }) => `${path} → ${target}`)
             .join(
               ", ",
-            )}). Every rule this gate applies is about paths, and a symlink is one path that stands for another — so a later step reading inside the tree would be reading whatever that names. A human has to look at this.`,
+            )}). Every rule this gate applies is about paths, and a symlink is one path that stands for another, so a later step reading inside the tree would be reading whatever that names. A human has to look at this.`,
         };
       }
 
@@ -215,7 +215,7 @@ export function protectedPathsGate(commands: GateCommands = NPM_GATES): Gate {
 
       return {
         ok: false,
-        reason: `the change touches files that later steps execute or load as their own instructions (${hits.join(", ")}). A lifecycle script or an agent instruction added here would run before any reviewer could read it, so a human has to review this — not an agent, and not a gate running inside the same tree.`,
+        reason: `the change touches files that later steps execute or load as their own instructions (${hits.join(", ")}). A lifecycle script or an agent instruction added here would run before any reviewer could read it, so a human has to review this, not an agent, and not a gate running inside the same tree.`,
       };
     },
   };

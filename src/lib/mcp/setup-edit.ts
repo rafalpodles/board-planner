@@ -23,7 +23,7 @@ export function findBlock(ref: string, blocks: ApiAgentBlock[]): ApiAgentBlock {
   const named = blocks.filter((b) => b.name.trim().toLowerCase() === wanted);
   if (named.length === 1) return named[0];
   if (named.length > 1) {
-    throw new Error(`${named.length} blocks are named "${echo(ref.trim())}" — pass the key of one: ${named.map((b) => b.key).join(", ")}`);
+    throw new Error(`${named.length} blocks are named "${echo(ref.trim())}"; pass the key of one: ${named.map((b) => b.key).join(", ")}`);
   }
   throw new Error(
     `No step or gate "${echo(ref.trim())}", by key or name. list_agent_blocks lists them.`
@@ -51,7 +51,7 @@ export function findAgent(name: string, agents: AgentRow[], projectId?: string):
   if (candidates.length === 1) return candidates[0];
   if (candidates.length > 1) {
     const where = candidates.map((a) => (a.scope === "project" ? `project ${a.projectName ?? a.projectId}` : a.scope)).join(", ");
-    throw new Error(`${candidates.length} agents are named "${echo(name.trim())}" (${where}) — name the project to pick one.`);
+    throw new Error(`${candidates.length} agents are named "${echo(name.trim())}" (${where}); name the project to pick one.`);
   }
   throw new Error(
     named.length > 0

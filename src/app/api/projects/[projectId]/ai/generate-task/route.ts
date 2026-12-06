@@ -100,7 +100,7 @@ export const POST = withProjectAccess(async (request, { params, user, db }) => {
   }
   if (prompt.trim().length > MAX_PROMPT_LENGTH) {
     return NextResponse.json(
-      { error: `That prompt is too long — ${MAX_PROMPT_LENGTH.toLocaleString("en-US")} characters at most.` },
+      { error: `That prompt is too long: ${MAX_PROMPT_LENGTH.toLocaleString("en-US")} characters at most.` },
       { status: 400 }
     );
   }

@@ -138,7 +138,7 @@ export function TaskCard({
         {running && (
           <span
             data-testid={quiet ? "card-run-quiet" : "card-run-live"}
-            title={`${quiet ? "No sign of life" : "Being executed"} — ${runLabel}`}
+            title={`${quiet ? "No sign of life" : "Being executed"}: ${runLabel}`}
             className={`inline-flex items-center gap-1 text-[10px] font-medium ${look.text}`}
           >
             <span

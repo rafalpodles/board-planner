@@ -384,7 +384,7 @@ function builtFromThisSource(helper: string): string {
   } catch (error) {
     return `cannot read the process reaper at ${helper}: ${String(error)}`;
   }
-  return `the process reaper at ${helper} was built from other source than this worker's — rebuild it with build-reaper.sh`;
+  return `the process reaper at ${helper} was built from other source than this worker's; rebuild it with build-reaper.sh`;
 }
 
 /** The com.apple.quarantine value, `flags;timestamp;agent;uuid`, or null when there is none. */

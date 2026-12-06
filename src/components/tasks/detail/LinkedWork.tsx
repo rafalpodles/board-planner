@@ -56,10 +56,10 @@ export function LinkedWork({
       // anywhere since the last look — not merely nothing on this task.
       toast(
         result?.autoTransitioned
-          ? "Pull requests refreshed — this task moved to Ready to Test"
+          ? "Pull requests refreshed; this task moved to Ready to Test"
           : result?.tasksWritten
             ? "Pull requests refreshed"
-            : "Pull requests refreshed — nothing has changed since the last check",
+            : "Pull requests refreshed; nothing has changed since the last check",
         "success"
       );
     } catch (err) {

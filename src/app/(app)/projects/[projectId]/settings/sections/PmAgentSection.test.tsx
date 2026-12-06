@@ -116,7 +116,7 @@ describe("PmAgentSection MCP connections — owner (not admin)", () => {
     renderSection(false);
 
     expect(screen.queryByPlaceholderText("https://mcp.example.com/mcp")).toBeNull();
-    expect(screen.queryByPlaceholderText("Token set — leave empty to keep")).toBeNull();
+    expect(screen.queryByPlaceholderText("Token set. Leave empty to keep")).toBeNull();
     expect(screen.queryByPlaceholderText("Tool allowlist, comma-separated (empty = all)")).toBeNull();
     expect(screen.queryByLabelText("Enabled")).toBeNull();
     expect(screen.queryByLabelText("Allow writes")).toBeNull();
@@ -133,7 +133,7 @@ describe("PmAgentSection MCP connections — admin", () => {
 
     expect(screen.getByDisplayValue("jira")).toBeTruthy();
     expect(screen.getByDisplayValue("https://mcp.jira.example/mcp")).toBeTruthy();
-    expect(screen.getByPlaceholderText("Token set — leave empty to keep")).toBeTruthy();
+    expect(screen.getByPlaceholderText("Token set. Leave empty to keep")).toBeTruthy();
     expect(screen.getAllByPlaceholderText("Tool allowlist, comma-separated (empty = all)")).toHaveLength(2);
     expect(screen.getAllByLabelText("Enabled")).toHaveLength(2);
     expect(screen.getAllByLabelText("Allow writes")).toHaveLength(2);

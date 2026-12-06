@@ -93,7 +93,7 @@ describe("NotificationsSection across a change of project", () => {
 
 // BP-735. The same closing on a board's own grid, which the reader can only tick while overriding.
 describe("the e-mail column on a board's own grid", () => {
-  const CELL = "A task is assigned to you — E-mail";
+  const CELL = "A task is assigned to you: E-mail";
   const overriding = (email: { server: boolean; address: boolean }) =>
     api.get.mockResolvedValue({ ...prefs("a", grid(false)), email });
 

@@ -33,7 +33,7 @@ export function normaliseRecurrence(raw: unknown): RecurrenceResult {
   // exclude null on its own — it only looks like it does. The early return above happens to have
   // caught it, which makes the safety depend on line order rather than on this line.
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return { ok: false, error: "Invalid recurrence — expected frequency and interval" };
+    return { ok: false, error: "Invalid recurrence: expected frequency and interval" };
   }
 
   const { frequency, interval, endDate } = raw as Record<string, unknown>;
@@ -41,7 +41,7 @@ export function normaliseRecurrence(raw: unknown): RecurrenceResult {
   if (!RECURRENCE_FREQUENCIES.includes(frequency as RecurrenceFrequency)) {
     return {
       ok: false,
-      error: `Invalid recurrence frequency "${String(frequency)}" — one of: ${RECURRENCE_FREQUENCIES.join(", ")}`,
+      error: `Invalid recurrence frequency "${String(frequency)}"; one of: ${RECURRENCE_FREQUENCIES.join(", ")}`,
     };
   }
 
@@ -53,7 +53,7 @@ export function normaliseRecurrence(raw: unknown): RecurrenceResult {
   if (!Number.isInteger(every) || every < 1 || every > MAX_RECURRENCE_INTERVAL) {
     return {
       ok: false,
-      error: `Invalid recurrence interval "${String(interval)}" — a whole number between 1 and ${MAX_RECURRENCE_INTERVAL}`,
+      error: `Invalid recurrence interval "${String(interval)}": a whole number between 1 and ${MAX_RECURRENCE_INTERVAL}`,
     };
   }
 
@@ -66,7 +66,7 @@ export function normaliseRecurrence(raw: unknown): RecurrenceResult {
     if (Number.isNaN(parsed.getTime())) {
       return {
         ok: false,
-        error: `Invalid recurrence endDate "${String(endDate)}" — a date the series stops after, or null for a series with no end`,
+        error: `Invalid recurrence endDate "${String(endDate)}": a date the series stops after, or null for a series with no end`,
       };
     }
     ends = parsed;

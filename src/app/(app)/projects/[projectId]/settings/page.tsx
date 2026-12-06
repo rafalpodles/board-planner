@@ -78,7 +78,7 @@ const SECTIONS: SectionMeta[] = [
     label: "Board",
     title: "Board",
     blurb:
-      "Columns on the Kanban board. Automation — Claude Code, the PM agent, webhooks — follows the role you map a column to, not its name.",
+      "Columns on the Kanban board. Automation (Claude Code, the PM agent, webhooks) follows the role you map a column to, not its name.",
     keywords:
       "columns status role backlog approved active review blocked done order",
     access: "projectAdmin",
@@ -102,7 +102,7 @@ const SECTIONS: SectionMeta[] = [
     label: "Notifications",
     title: "My notifications",
     blurb:
-      "What this project sends to you. Personal — each member has their own, and it overrides the global grid for this board only.",
+      "What this project sends to you. Personal: each member has their own, and it overrides the global grid for this board only.",
     keywords: "notifications email in-app slack discord mute per project personal grid matrix",
     // Deliberately not projectAdmin: this is the reader's own preference, so every member has one
     access: "member",
@@ -115,7 +115,7 @@ const SECTIONS: SectionMeta[] = [
     label: "Integrations",
     title: "Integrations",
     blurb:
-      "Connect the board to the places work actually happens — code hosting and the team's shared chat channel.",
+      "Connect the board to the places work actually happens: code hosting and the team's shared chat channel.",
     keywords:
       "github gitlab token webhook slack discord notifications pull request merge sync repo",
     access: "projectAdmin",

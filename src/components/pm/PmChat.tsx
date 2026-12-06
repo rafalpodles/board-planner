@@ -243,7 +243,7 @@ export function PmChat({
       setStopping(false);
       setWorkingStatus("");
       setErrorState(
-        "The connection dropped. The turn may still be running — the answer will appear here if it lands."
+        "The connection dropped. The turn may still be running; the answer will appear here if it lands."
       );
     }
   }, [loadMessages, refreshTaskMap]);
@@ -301,14 +301,14 @@ export function PmChat({
     // `pending` is read from this closure while the uploads below append to it one at a time, so a
     // second call landing mid-batch would compute its room against a count still growing.
     if (uploading) {
-      setErrorState("Still attaching — try that again in a moment.");
+      setErrorState("Still attaching; try that again in a moment.");
       return;
     }
 
     const room = MAX_ATTACHMENTS - pending.length;
     if (room <= 0) {
       setErrorState(
-        `Attached 0 of ${images.length} — ${MAX_ATTACHMENTS} images per message, and ${pending.length} already attached.`
+        `Attached 0 of ${images.length}: ${MAX_ATTACHMENTS} images per message, and ${pending.length} already attached.`
       );
       return;
     }
@@ -317,7 +317,7 @@ export function PmChat({
     setUploading(true);
     setErrorState(
       taking.length < images.length
-        ? `Attached ${taking.length} of ${images.length} — ${MAX_ATTACHMENTS} images per message${
+        ? `Attached ${taking.length} of ${images.length}: ${MAX_ATTACHMENTS} images per message${
             pending.length ? `, and ${pending.length} already attached` : ""
           }.`
         : ""
@@ -510,7 +510,7 @@ export function PmChat({
       if (!finished) {
         // Stream ended without done/error — recover via polling
         setRecovering(true);
-        setWorkingStatus("Connection lost — recovering the answer…");
+        setWorkingStatus("Connection lost, recovering the answer…");
         return;
       }
 
@@ -523,7 +523,7 @@ export function PmChat({
       setLiveActions([]);
     } catch {
       setRecovering(true);
-      setWorkingStatus("Connection lost — recovering the answer…");
+      setWorkingStatus("Connection lost, recovering the answer…");
     }
   }
 
@@ -647,8 +647,8 @@ export function PmChat({
           {!project?.pmAvailable
             ? pmUnavailable(cloud)
             : locked
-              ? `${pmDisabledReason(project?.pm)} — it cannot be re-enabled from project settings.`
-              : "The PM agent is disabled for this project — enable it in settings."}
+              ? `${pmDisabledReason(project?.pm)}; it cannot be re-enabled from project settings.`
+              : "The PM agent is disabled for this project; enable it in settings."}
         </p>
         {/* Project settings cannot clear an instance lock, so sending someone there is a dead end */}
         {!locked && (
@@ -663,7 +663,7 @@ export function PmChat({
   return (
     <div className="flex flex-col h-full min-h-0 px-3">
       {showTitle && (
-        <h1 className="font-bold text-lg py-2 border-b border-border">PM — {project.name}</h1>
+        <h1 className="font-bold text-lg py-2 border-b border-border">PM: {project.name}</h1>
       )}
       <div
         className="flex-1 overflow-y-auto py-4 space-y-4 min-h-0"

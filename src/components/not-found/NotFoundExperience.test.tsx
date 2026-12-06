@@ -16,7 +16,7 @@ describe("Lost card missing-page experience (BP-262)", () => {
     rerender(<BoardLoadFailed reason={{ status: 403 }} onRetry={vi.fn()} />);
     expect(screen.getByRole("alert").textContent).toBe(missing);
     expect(screen.getByRole("heading", { name: "This one slipped off the board." })).toBeTruthy();
-    expect(document.title).toBe("Page not found — Board Planner");
+    expect(document.title).toBe("Page not found | Board Planner");
   });
 
   it("lets someone recover an unknown organisation through the platform sign-in", () => {

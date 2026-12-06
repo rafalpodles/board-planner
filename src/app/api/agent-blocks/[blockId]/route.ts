@@ -180,7 +180,7 @@ export const DELETE = withAuth(async (_request, { params, user, db }) => {
   if (!block) return NextResponse.json({ error: "No such block" }, { status: 404 });
   if (block.builtIn) {
     return NextResponse.json(
-      { error: "A built-in block cannot be deleted — the worker implements it" },
+      { error: "A built-in block cannot be deleted; the worker implements it" },
       { status: 400 }
     );
   }

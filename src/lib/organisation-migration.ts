@@ -102,7 +102,7 @@ export async function dropGlobalUniques(
         JSON.stringify(index.partialFilterExpression ?? null) === JSON.stringify(partial ?? null)
     );
     if (!hasTwin) {
-      throw new Error(`${collection}.${name}: its per-organisation twin ${JSON.stringify(twin)} is not built yet — start the app once so it builds it, then run this again. Nothing was dropped.`);
+      throw new Error(`${collection}.${name}: its per-organisation twin ${JSON.stringify(twin)} is not built yet; start the app once so it builds it, then run this again. Nothing was dropped.`);
     }
     present.push({ collection, name });
   }

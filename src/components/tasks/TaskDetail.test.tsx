@@ -966,7 +966,7 @@ describe("TaskDetail, the Agent row's handover notice", () => {
 
     const notice = within(screen.getByRole("complementary")).getByTestId("handover-notice");
     expect(notice.dataset.reason).toBe("no-repository");
-    expect(notice.textContent).toContain("— the board's owner can add one");
+    expect(notice.textContent).toContain("; the board's owner can add one");
   });
 
   it("names it in the mobile sheet too", async () => {
@@ -1577,14 +1577,14 @@ describe("TaskDetail, the browser tab's title", () => {
   it("names the task by its key and title once it has loaded", async () => {
     renderDetail();
     await loaded();
-    await waitFor(() => expect(document.title).toBe(`TP-6 Recurring one — ${APP_NAME}`));
+    await waitFor(() => expect(document.title).toBe(`TP-6 Recurring one | ${APP_NAME}`));
   });
 
   it("follows the title as it is edited", async () => {
     renderDetail();
     await loaded();
     fireEvent.change(screen.getByLabelText("Task title"), { target: { value: "Renamed on the page" } });
-    await waitFor(() => expect(document.title).toBe(`TP-6 Renamed on the page — ${APP_NAME}`));
+    await waitFor(() => expect(document.title).toBe(`TP-6 Renamed on the page | ${APP_NAME}`));
   });
 
   it("uses the neutral missing-page title for a task that could not be read", async () => {
@@ -1597,21 +1597,21 @@ describe("TaskDetail, the browser tab's title", () => {
     });
     renderDetail();
     await screen.findByText("We couldn’t find this page. The link may have changed, or this page may not be available to you.");
-    await waitFor(() => expect(document.title).toBe(`Page not found — ${APP_NAME}`));
+    await waitFor(() => expect(document.title).toBe(`Page not found | ${APP_NAME}`));
   });
 
   it("gives the tab back to the board beneath it when it closes", async () => {
     function Board() {
-      useDocumentTitle(`Test Project (1 todo) — ${APP_NAME}`);
+      useDocumentTitle(`Test Project (1 todo) | ${APP_NAME}`);
       return null;
     }
     const view = render(<Board />);
     const detail = renderDetail();
     await loaded();
-    await waitFor(() => expect(document.title).toBe(`TP-6 Recurring one — ${APP_NAME}`));
+    await waitFor(() => expect(document.title).toBe(`TP-6 Recurring one | ${APP_NAME}`));
 
     detail.unmount();
-    expect(document.title).toBe(`Test Project (1 todo) — ${APP_NAME}`);
+    expect(document.title).toBe(`Test Project (1 todo) | ${APP_NAME}`);
 
     view.unmount();
     expect(document.title).toBe(APP_NAME);

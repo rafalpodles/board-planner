@@ -251,13 +251,13 @@ describe("lineFor", () => {
     const line = lineFor(
       {
         type: "status_changed",
-        title: "TP-2 needs a human — the run was abandoned",
+        title: "TP-2 needs a human: the run was abandoned",
         task: { taskNumber: 2 },
         project: PROJECT_REF,
       },
       origin
     );
-    expect(line.title).toBe("needs a human — the run was abandoned");
+    expect(line.title).toBe("needs a human: the run was abandoned");
   });
 
   it("strips a trailing key (comment)", () => {
@@ -399,7 +399,7 @@ describe("lineFor", () => {
         },
         origin
       );
-      expect(line).toEqual({ key: "—", title: "New task TP-5 in Board Planner", url: undefined });
+      expect(line).toEqual({ key: "-", title: "New task TP-5 in Board Planner", url: undefined });
     });
   });
 
@@ -428,12 +428,12 @@ describe("lineFor", () => {
       },
       origin
     );
-    expect(line).toEqual({ key: "—", title: "#42 assigned to you", url: undefined });
+    expect(line).toEqual({ key: "-", title: "#42 assigned to you", url: undefined });
   });
 
   it("leaves the title untouched when the project cannot be resolved", () => {
     const line = lineFor({ title: "New comment on #42", task: { taskNumber: 42 }, project: null }, origin);
-    expect(line).toEqual({ key: "—", title: "New comment on #42", url: undefined });
+    expect(line).toEqual({ key: "-", title: "New comment on #42", url: undefined });
   });
 });
 

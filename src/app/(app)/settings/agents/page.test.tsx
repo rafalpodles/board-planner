@@ -80,7 +80,7 @@ describe("the page's read", () => {
         <AdminAgentsPage />
       </StrictMode>
     );
-    await screen.findByLabelText("PM model for BP — Board");
+    await screen.findByLabelText("PM model for BP: Board");
 
     const reads = (url: string) => api.get.mock.calls.filter(([called]) => called === url).length;
     expect(reads("/api/admin/agents")).toBe(1);
@@ -94,7 +94,7 @@ describe("a governance row while one field's save is in flight", () => {
     let answerLock!: (row: unknown) => void;
     api.patch.mockImplementationOnce(() => new Promise((resolve) => (answerLock = resolve)));
     render(<AdminAgentsPage />);
-    const model = (await screen.findByLabelText("PM model for BP — Board")) as HTMLInputElement;
+    const model = (await screen.findByLabelText("PM model for BP: Board")) as HTMLInputElement;
 
     fireEvent.click(screen.getByRole("button", { name: "Lock" }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
@@ -123,7 +123,7 @@ describe("the instance model", () => {
   it("is what a project that names no model of its own will run", async () => {
     render(<AdminAgentsPage />);
 
-    expect(((await screen.findByLabelText("PM model for BP — Board")) as HTMLInputElement).placeholder).toBe("openai/one-model");
+    expect(((await screen.findByLabelText("PM model for BP: Board")) as HTMLInputElement).placeholder).toBe("openai/one-model");
   });
 
   // On the platform's key only the allowed providers' models run, so a project picks from them
@@ -142,17 +142,17 @@ describe("the instance model", () => {
     it("is a list of those models, led by the default, and not a field to type in", async () => {
       render(<AdminAgentsPage />);
 
-      const select = (await screen.findByLabelText("PM model for BP — Board")) as HTMLSelectElement;
+      const select = (await screen.findByLabelText("PM model for BP: Board")) as HTMLSelectElement;
 
       expect(select.tagName).toBe("SELECT");
-      expect(Array.from(select.options).map((o) => o.textContent)).toEqual(["Default — openai/one-model", "OpenAI: GPT-4o", "OpenAI: GPT-6 Luna"]);
+      expect(Array.from(select.options).map((o) => o.textContent)).toEqual(["Default: openai/one-model", "OpenAI: GPT-4o", "OpenAI: GPT-6 Luna"]);
       expect(within(select).getByRole("group", { name: "OpenAI" })).toBeTruthy();
     });
 
     it("saves the model at once when one is picked, and clears it when the default is", async () => {
       api.patch.mockResolvedValue({ ...ROW, model: "openai/gpt-4o" });
       render(<AdminAgentsPage />);
-      const select = await screen.findByLabelText("PM model for BP — Board");
+      const select = await screen.findByLabelText("PM model for BP: Board");
 
       fireEvent.change(select, { target: { value: "openai/gpt-4o" } });
       await waitFor(() => expect(api.patch).toHaveBeenCalledWith("/api/admin/agents/p1", { model: "openai/gpt-4o" }));
@@ -168,7 +168,7 @@ describe("the instance model", () => {
       );
       render(<AdminAgentsPage />);
 
-      const select = (await screen.findByLabelText("PM model for BP — Board")) as HTMLSelectElement;
+      const select = (await screen.findByLabelText("PM model for BP: Board")) as HTMLSelectElement;
 
       expect(select.value).toBe("openai/gpt-4o");
       expect(select.selectedOptions[0].textContent).toBe("OpenAI: GPT-4o");
@@ -180,10 +180,10 @@ describe("the instance model", () => {
       );
       render(<AdminAgentsPage />);
 
-      const select = (await screen.findByLabelText("PM model for BP — Board")) as HTMLSelectElement;
+      const select = (await screen.findByLabelText("PM model for BP: Board")) as HTMLSelectElement;
 
       expect(select.value).toBe("anthropic/claude-haiku-5.5");
-      expect(select.selectedOptions[0].textContent).toBe("anthropic/claude-haiku-5.5 — not available on our key");
+      expect(select.selectedOptions[0].textContent).toBe("anthropic/claude-haiku-5.5 (not available on our key)");
     });
   });
 
@@ -195,7 +195,7 @@ describe("the instance model", () => {
     );
     render(<AdminAgentsPage />);
 
-    const field = (await screen.findByLabelText("PM model for BP — Board")) as HTMLInputElement;
+    const field = (await screen.findByLabelText("PM model for BP: Board")) as HTMLInputElement;
 
     expect(field.tagName).toBe("INPUT");
     expect(document.querySelector(`datalist#${CSS.escape(field.getAttribute("list") ?? "")} option`)?.getAttribute("value")).toBe("anthropic/claude-haiku-5.5");
@@ -208,13 +208,13 @@ describe("the instance model", () => {
     });
     render(<AdminAgentsPage />);
 
-    expect(((await screen.findByLabelText("PM model for BP — Board")) as HTMLInputElement).tagName).toBe("INPUT");
+    expect(((await screen.findByLabelText("PM model for BP: Board")) as HTMLInputElement).tagName).toBe("INPUT");
   });
 
   it("sends nothing when a project's model is left as it was saved, or typed and put back", async () => {
     api.get.mockImplementation(async () => ({ pmAvailable: true, defaults: { aiModel: "openai/one-model" }, projects: [{ ...ROW, model: "x/saved" }] }));
     render(<AdminAgentsPage />);
-    const model = await screen.findByLabelText("PM model for BP — Board");
+    const model = await screen.findByLabelText("PM model for BP: Board");
 
     fireEvent.blur(model);
     fireEvent.change(model, { target: { value: "x/other" } });
@@ -229,13 +229,13 @@ describe("the instance model", () => {
     api.get.mockImplementation(async () => ({ pmAvailable: true, defaults: { aiModel: "gpt-4o-mini" }, projects: [ROW] }));
     render(<AdminAgentsPage />);
 
-    expect(((await screen.findByLabelText("PM model for BP — Board")) as HTMLInputElement).placeholder).toBe("openai/gpt-4o-mini");
+    expect(((await screen.findByLabelText("PM model for BP: Board")) as HTMLInputElement).placeholder).toBe("openai/gpt-4o-mini");
   });
 
   it("saves a project's own model when it is typed, and clears it when it is emptied", async () => {
     api.patch.mockResolvedValue({ ...ROW, model: "x/own" });
     render(<AdminAgentsPage />);
-    const model = await screen.findByLabelText("PM model for BP — Board");
+    const model = await screen.findByLabelText("PM model for BP: Board");
 
     fireEvent.change(model, { target: { value: "x/own" } });
     fireEvent.blur(model);

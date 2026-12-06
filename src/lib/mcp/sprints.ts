@@ -28,7 +28,7 @@ export function findSprint(ref: string, sprints: SprintRow[]): SprintRow {
   const named = sprints.filter((s) => s.name.trim().toLowerCase() === wanted.toLowerCase());
   if (named.length > 1) {
     throw new Error(
-      `${named.length} sprints are named "${echo(wanted)}" — pass the id of one: ${named.map((s) => `${s._id} (${s.status ?? "unknown"})`).join(", ")}`
+      `${named.length} sprints are named "${echo(wanted)}"; pass the id of one: ${named.map((s) => `${s._id} (${s.status ?? "unknown"})`).join(", ")}`
     );
   }
   if (!named[0]) {
@@ -63,10 +63,10 @@ export function incompleteDestination(
   if (ref.trim().toLowerCase() === "backlog") return { moveIncompleteToBacklog: true };
   const destination = findSprint(ref, sprints);
   if (destination._id === completing._id) {
-    throw new Error(`"${echo(completing.name)}" cannot be its own destination — unfinished tasks have to go somewhere else`);
+    throw new Error(`"${echo(completing.name)}" cannot be its own destination; unfinished tasks have to go somewhere else`);
   }
   if (destination.status === "completed") {
-    throw new Error(`Sprint "${echo(destination.name)}" is completed — unfinished tasks cannot be moved into it`);
+    throw new Error(`Sprint "${echo(destination.name)}" is completed; unfinished tasks cannot be moved into it`);
   }
   return { moveIncompleteToSprint: destination._id };
 }

@@ -24,8 +24,8 @@ describe("the e-mail column", () => {
   it("is open when mail can be sent", () => {
     render(<NotificationMatrixEditor value={grid} onChange={vi.fn()} />);
 
-    expect(column("— E-mail").every((box) => !box.disabled)).toBe(true);
-    expect(column("— E-mail").every((box) => !box.hasAttribute("aria-describedby"))).toBe(true);
+    expect(column(": E-mail").every((box) => !box.disabled)).toBe(true);
+    expect(column(": E-mail").every((box) => !box.hasAttribute("aria-describedby"))).toBe(true);
     expect(screen.queryByText("unavailable")).toBeNull();
   });
 
@@ -34,13 +34,13 @@ describe("the e-mail column", () => {
 
     const hint = screen.getByText(/no mail server/);
     expect(hint.textContent).toBe(
-      "This instance has no mail server, so e-mail and the daily digest are off — ask an administrator."
+      "This instance has no mail server, so e-mail and the daily digest are off. Ask an administrator."
     );
-    expect(column("— E-mail").every((box) => box.disabled)).toBe(true);
+    expect(column(": E-mail").every((box) => box.disabled)).toBe(true);
     // What was ticked stays on screen: the stored grid is not rewritten by being unreachable
-    expect(column("— E-mail").every((box) => box.checked)).toBe(true);
-    expect(column("— E-mail").every((box) => box.getAttribute("aria-describedby") === hint.id)).toBe(true);
-    expect(column("— In app").every((box) => !box.disabled)).toBe(true);
+    expect(column(": E-mail").every((box) => box.checked)).toBe(true);
+    expect(column(": E-mail").every((box) => box.getAttribute("aria-describedby") === hint.id)).toBe(true);
+    expect(column(": In app").every((box) => !box.disabled)).toBe(true);
     expect(screen.getByText("unavailable")).toBeTruthy();
   });
 
@@ -75,7 +75,7 @@ describe("the e-mail column", () => {
       <NotificationMatrixEditor value={grid} onChange={vi.fn()} emailUnavailable="server" scope="project" />
     );
     expect(screen.getByText(/no mail server/).textContent).toBe(
-      "This instance has no mail server, so e-mail is off — ask an administrator."
+      "This instance has no mail server, so e-mail is off. Ask an administrator."
     );
 
     rerender(
@@ -97,7 +97,7 @@ describe("the e-mail column", () => {
     );
 
     expect(screen.getByText(/no mail server/).id).toBe("digest-reason");
-    expect(column("— E-mail")[0].getAttribute("aria-describedby")).toBe("digest-reason");
+    expect(column(": E-mail")[0].getAttribute("aria-describedby")).toBe("digest-reason");
   });
 });
 
@@ -108,7 +108,7 @@ describe("the chat column's reason", () => {
     );
 
     const hint = screen.getByText("Connect first.");
-    expect(column("— Chat").every((box) => box.getAttribute("aria-describedby") === hint.id)).toBe(true);
+    expect(column(": Chat").every((box) => box.getAttribute("aria-describedby") === hint.id)).toBe(true);
   });
 });
 

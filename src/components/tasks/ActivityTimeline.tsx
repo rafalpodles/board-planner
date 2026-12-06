@@ -162,7 +162,7 @@ function describeAction(log: ApiActivityLog, people: ReadonlyMap<string, Mention
       // createNextRecurrence writes a sentence into newValue rather than a before/after pair,
       // so reading it as one would claim the recurrence config had been edited
       if (log.field === "recurrence" && !log.oldValue && log.newValue) {
-        return `${userName} — ${log.newValue}`;
+        return `${userName}: ${log.newValue}`;
       }
       if (log.field === "description" && !log.customField) {
         if (!log.oldValue) return `${userName} added a description`;
@@ -323,7 +323,7 @@ export function ActivityTimeline({
 
       {!failed && !reading && logs.length === 0 && (
         <p className="text-sm text-text-muted">
-          No history yet — changes to this task will be recorded here.
+          No history yet. Changes to this task will be recorded here.
         </p>
       )}
 

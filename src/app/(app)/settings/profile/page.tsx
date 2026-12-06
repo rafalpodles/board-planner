@@ -270,7 +270,7 @@ export default function ProfilePage() {
           <Link href="/settings/notifications" className="underline">
             Notifications
           </Link>{" "}
-          page — one switch for e-mail could not say &quot;mentions yes, status changes no&quot;.
+          page: one switch for e-mail could not say &quot;mentions yes, status changes no&quot;.
         </p>
 
         <Button

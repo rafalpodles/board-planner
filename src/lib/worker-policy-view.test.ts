@@ -77,10 +77,10 @@ describe("policyRows", () => {
     );
   });
 
-  it("shows an em dash rather than an empty cell for a missing value", () => {
+  it("shows a dash rather than an empty cell for a missing value", () => {
     const rows = view({ policy: { model: "" }, policyOverrides: ["model"] });
 
-    expect(row(rows, "model").value).toBe("—");
+    expect(row(rows, "model").value).toBe("-");
   });
 });
 

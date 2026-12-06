@@ -56,7 +56,7 @@ function acceptWarning(machine: string): string {
    */
   return [
     "Accepting pushes this commit and opens a pull request.",
-    `The push goes out as whichever GitHub account ${machine} pushes as — not necessarily yours.`,
+    `The push goes out as whichever GitHub account ${machine} pushes as, not necessarily yours.`,
     "It runs this repository's CI on the change, and does not merge it.",
   ].join(" ");
 }
@@ -86,7 +86,7 @@ function abandonWarning(state: TaskDecisionState, machine: string): string {
   const sentenceStart = machine === FALLBACK_MACHINE ? "That machine" : machine;
   const after = `The task stops waiting. ${sentenceStart} removes the worktree on its next poll, so if it is really gone the worktree stays on that machine until somebody removes it.`;
   if (state === "accepted") {
-    return `This change was accepted and ${machine} may be pushing it right now. Giving up does not undo a push that has already landed — check for a pull request before you do. ${after}`;
+    return `This change was accepted and ${machine} may be pushing it right now. Giving up does not undo a push that has already landed; check for a pull request before you do. ${after}`;
   }
   if (state === "declined") {
     return `This change was declined and ${machine} is removing it. Giving up stops waiting for it to confirm. ${after}`;
@@ -97,13 +97,13 @@ function abandonWarning(state: TaskDecisionState, machine: string): string {
   if (state === "refused" || state === "failed") {
     return `This change was accepted and the push did not go through. Giving up abandons the retry rather than the question. ${after}`;
   }
-  return `Nobody has answered this change, and giving up is not an answer — it withdraws the question. ${after}`;
+  return `Nobody has answered this change, and giving up is not an answer; it withdraws the question. ${after}`;
 }
 
 const HEADLINE: Record<TaskDecisionState, string> = {
   pending: "A change is waiting for you",
-  accepted: "Accepted — waiting for the machine to push it",
-  declined: "Declined — waiting for the machine to remove it",
+  accepted: "Accepted, waiting for the machine to push it",
+  declined: "Declined, waiting for the machine to remove it",
   abandoned: "Given up on",
   delivered: "Pushed, and a pull request is open",
   refused: "The machine could not push it",
@@ -398,7 +398,7 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered }: Decis
           <div className="text-sm text-text-muted" data-testid="decision-file-count">
             {/* Named for the button that is actually on screen: in the retry states it says
                 "Try again", and "Accepting pushes…" points at a verb nothing offers. */}
-            {state === "pending" ? "Accepting" : "Trying again"} pushes the whole commit —{" "}
+            {state === "pending" ? "Accepting" : "Trying again"} pushes the whole commit:{" "}
             {decision.fileCount} {decision.fileCount === 1 ? "file" : "files"}.
           </div>
         )}

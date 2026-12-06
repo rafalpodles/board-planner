@@ -50,7 +50,7 @@ export async function pmDayUsage(db: ScopedDb, projectId: string, pm: { autonomy
   if (cachedTokens > promptTokens) {
     console.warn(
       `[pm] project ${projectId}: ${cachedTokens} cached tokens reported against ${promptTokens} prompt ` +
-        `tokens — the provider is counting cache reads outside its prompt total, so the day's spend is understated`
+        `tokens; the provider is counting cache reads outside its prompt total, so the day's spend is understated`
     );
   }
   return {

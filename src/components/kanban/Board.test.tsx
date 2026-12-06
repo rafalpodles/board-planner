@@ -95,7 +95,7 @@ describe("Board empty-column rail", () => {
   }
 
   const rail = (container: HTMLElement) =>
-    container.querySelector('[title="Done — 0 tasks. Click to expand."]') as HTMLElement | null;
+    container.querySelector('[title="Done: 0 tasks. Click to expand."]') as HTMLElement | null;
 
   it("starts the empty column as a rail and the populated one open", () => {
     const { container } = renderTwoColumnBoard();

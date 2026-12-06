@@ -422,7 +422,7 @@ describe("addTaskLink", () => {
 
     expect(await addTaskLink(db, P, "a", "b", "blocked_by", ACTOR)).toEqual({
       ok: false,
-      error: "Task not found — it is no longer on this board",
+      error: "Task not found; it is no longer on this board",
       status: 404,
     });
     expect(rows()).toEqual([]);
@@ -573,7 +573,7 @@ describe("the task goes away mid-request", () => {
 
     expect(await addTaskLink(db, P, "new", "child", "parent_of", ACTOR)).toEqual({
       ok: false,
-      error: "Task not found — it is no longer on this board",
+      error: "Task not found; it is no longer on this board",
       status: 404,
     });
 
@@ -673,7 +673,7 @@ describe("a relation replaced by another", () => {
 
     expect(await addTaskLink(db, P, "a", "b", "duplicates", ACTOR)).toEqual({
       ok: false,
-      error: "Task not found — it is no longer on this board",
+      error: "Task not found; it is no longer on this board",
       status: 404,
     });
     // Nothing was removed and nothing was added, so nothing is owed a row

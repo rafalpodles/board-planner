@@ -22,7 +22,7 @@ export function describeHold(project: string, hold: StandingHold): string {
   const name = hold.agentName.length > NAME_LIMIT ? `${hold.agentName.slice(0, NAME_LIMIT - 1)}…` : hold.agentName;
   return (
     `${project}: agent "${name}" is held, its tasks left in their column until the project's commands, repositories ` +
-    `or base branch change, or the agent's gates do; a day at most, or until this worker restarts — ${hold.reason}`
+    `or base branch change, or the agent's gates do; a day at most, or until this worker restarts: ${hold.reason}`
   );
 }
 

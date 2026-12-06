@@ -65,7 +65,7 @@ describe("what the badge decides to show", () => {
 describe("the sentence it carries", () => {
   it("names the check that decided the state", () => {
     expect(pullRequestSummary(pr({ ci: "failure", ciLabel: "e2e" }))).toBe(
-      "#12 Keep the header visible — e2e failed"
+      "#12 Keep the header visible · e2e failed"
     );
     expect(pullRequestSummary(pr({ ci: "success", ciLabel: "e2e" }))).toContain("e2e passed");
     expect(pullRequestSummary(pr({ ci: "running", ciLabel: "e2e" }))).toContain("e2e running");

@@ -2,7 +2,7 @@ const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
 export function formatDuration(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined || !Number.isFinite(ms)) return "—";
+  if (ms === null || ms === undefined || !Number.isFinite(ms)) return "-";
   if (ms < HOUR_MS) return "under 1 h";
   if (Math.round(ms / HOUR_MS) < 24) return `${Math.round(ms / HOUR_MS)} h`;
   const days = ms / DAY_MS;

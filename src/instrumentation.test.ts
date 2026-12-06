@@ -101,7 +101,7 @@ describe("onRequestError", () => {
     );
 
     expect(logged).not.toHaveBeenCalled();
-    expect(warned).toHaveBeenCalledWith("Client closed the connection mid-request — PUT /api/projects/TP/tasks/t1");
+    expect(warned).toHaveBeenCalledWith("Client closed the connection mid-request: PUT /api/projects/TP/tasks/t1");
   });
 
   it("still reports an ordinary error named aborted as unhandled", () => {

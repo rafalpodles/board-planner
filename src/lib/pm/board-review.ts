@@ -180,7 +180,7 @@ export function digestHeadline(digest: BoardDigest): string {
     digest.duplicates.length &&
       `${digest.duplicates.length} possible duplicate${digest.duplicates.length === 1 ? "" : "s"}`,
   ].filter(Boolean);
-  return `Scheduled board review — ${digest.openTotal} open tasks; ${
+  return `Scheduled board review: ${digest.openTotal} open tasks; ${
     findings.length ? findings.join(", ") : "nothing flagged"
   }.`;
 }
@@ -193,13 +193,13 @@ export function renderBoardDigest(digest: BoardDigest): string {
 
   lines.push(``, `Missing acceptance criteria or description (${digest.gaps.length}):`);
   for (const gap of digest.gaps) {
-    lines.push(`- ${gap.key} [${gap.status}] "${gap.title}" — no ${gap.missing}`);
+    lines.push(`- ${gap.key} [${gap.status}] "${gap.title}": no ${gap.missing}`);
   }
   if (digest.gaps.length === 0) lines.push(`- none`);
 
   lines.push(``, `Sitting in the same column for a long time (${digest.stale.length}):`);
   for (const item of digest.stale) {
-    lines.push(`- ${item.key} [${item.status}] "${item.title}" — ${item.days} days`);
+    lines.push(`- ${item.key} [${item.status}] "${item.title}": ${item.days} days`);
   }
   if (digest.stale.length === 0) lines.push(`- none`);
 

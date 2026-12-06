@@ -136,7 +136,7 @@ export async function addTaskLink(
     if (!blocked) {
       return {
         ok: false,
-        error: "Task not found — it is no longer on this board",
+        error: "Task not found; it is no longer on this board",
         status: 404,
       };
     }
@@ -211,7 +211,7 @@ export async function addTaskLink(
     // establishes — the filter stopped matching — rather than asserting a deletion it cannot see.
     return {
       ok: false,
-      error: "Task not found — it is no longer on this board",
+      error: "Task not found; it is no longer on this board",
       status: 404,
     };
   }
@@ -355,7 +355,7 @@ async function wouldCycle(
     if (current === targetTaskId) {
       return {
         ok: false,
-        error: "Circular dependency detected — this link would create a cycle",
+        error: "Circular dependency detected: this link would create a cycle",
         status: 400,
       };
     }

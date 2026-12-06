@@ -173,7 +173,7 @@ export default function NotificationsPage() {
       <h3 className="mt-10 mb-1 text-sm font-semibold">Your chat connection</h3>
       <p className="mb-4 text-xs text-text-muted">
         A webhook of your own, for the messages addressed to you. A project can also post to a
-        shared team channel — that is set up in the project&apos;s Integrations page and is not
+        shared team channel; that is set up in the project&apos;s Integrations page and is not
         affected by anything here.
       </p>
 
@@ -209,7 +209,7 @@ export default function NotificationsPage() {
             onChange={(e) => setWebhookUrl(e.target.value)}
             placeholder={
               chatConfigured
-                ? "A webhook is stored — type a new one to replace it"
+                ? "A webhook is stored. Type a new one to replace it"
                 : chatKind === "slack"
                   ? "https://hooks.slack.com/services/..."
                   : "https://discord.com/api/webhooks/..."

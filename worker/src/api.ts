@@ -8,7 +8,7 @@ import { AgentSnapshot, ClaimedTask, SnapshotEntry } from "./types.js";
 
 type Fetch = typeof globalThis.fetch;
 
-const NOT_REGISTERED_MESSAGE = "this worker is not registered — see worker/README.md";
+const NOT_REGISTERED_MESSAGE = "this worker is not registered; see worker/README.md";
 
 export interface StatusIds {
   approved: string;

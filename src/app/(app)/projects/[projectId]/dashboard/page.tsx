@@ -200,7 +200,7 @@ function HorizontalBars({
 function CreatedVsCompletedChart({ data }: { data: Stats["createdOverTime"] }) {
   if (!data.some((d) => d.created > 0 || d.completed > 0)) {
     return (
-      <EmptyChart message="Nothing created or completed in the last 8 weeks — new and finished tasks show up here." />
+      <EmptyChart message="Nothing created or completed in the last 8 weeks. New and finished tasks show up here." />
     );
   }
 
@@ -402,7 +402,7 @@ export default function DashboardPage() {
         </div>
         <div className="bg-bg-card border border-border rounded-lg p-4">
           <p className="text-sm text-text-muted">In Progress</p>
-          <p className="text-2xl font-bold text-status-in-progress">{inFlight ?? "—"}</p>
+          <p className="text-2xl font-bold text-status-in-progress">{inFlight ?? "-"}</p>
         </div>
         <div className="bg-bg-card border border-border rounded-lg p-4">
           <p className="text-sm text-text-muted">Completion</p>
@@ -418,7 +418,7 @@ export default function DashboardPage() {
             data={stats.statusBreakdown}
             colors={columnColors}
             labels={columnLabels}
-            emptyMessage="No tasks on the board yet — every task counts towards its column here."
+            emptyMessage="No tasks on the board yet. Every task counts towards its column here."
           />
         </div>
 
@@ -427,7 +427,7 @@ export default function DashboardPage() {
           <BarChart
             data={stats.velocity.map((v) => ({ label: v.week, value: v.count }))}
             label="Last 8 weeks"
-            emptyMessage="No tasks completed in the last 8 weeks — each week a task reaches Done adds a bar."
+            emptyMessage="No tasks completed in the last 8 weeks. Each week a task reaches Done adds a bar."
           />
         </div>
 
@@ -436,7 +436,7 @@ export default function DashboardPage() {
           <HorizontalBars
             data={stats.categoryBreakdown}
             colors={categoryColors}
-            emptyMessage="No tasks yet — categories appear as soon as the board has tasks."
+            emptyMessage="No tasks yet. Categories appear as soon as the board has tasks."
           />
         </div>
 
@@ -444,7 +444,7 @@ export default function DashboardPage() {
           <h2 className="font-semibold mb-4">By Assignee</h2>
           <HorizontalBars
             data={stats.assigneeBreakdown}
-            emptyMessage="Nobody is assigned yet — assign a task to see the split per person."
+            emptyMessage="Nobody is assigned yet. Assign a task to see the split per person."
           />
         </div>
 
@@ -452,7 +452,7 @@ export default function DashboardPage() {
           <h2 className="font-semibold mb-4">By Difficulty</h2>
           <HorizontalBars
             data={stats.difficultyBreakdown}
-            emptyMessage="No tasks yet — the S/M/L/XL split shows up once tasks exist."
+            emptyMessage="No tasks yet. The S/M/L/XL split shows up once tasks exist."
           />
         </div>
 

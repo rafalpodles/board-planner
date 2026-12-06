@@ -6,7 +6,7 @@ import { requireToolPath } from "./tool-path.js";
 describe("requireToolPath", () => {
   it("refuses an unresolved path rather than falling back to the name", () => {
     expect(() => requireToolPath("gh", "")).toThrow(
-      "no absolute gh path was resolved — refusing to run gh by name on PATH",
+      "no absolute gh path was resolved; refusing to run gh by name on PATH",
     );
   });
 

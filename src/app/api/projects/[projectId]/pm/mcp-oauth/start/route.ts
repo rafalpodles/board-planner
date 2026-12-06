@@ -32,7 +32,7 @@ export const POST = withProjectOwner(async (request, { params, user, db }) => {
   }
   const server = typeof name === "string" ? serverNamed(project.pm?.mcpServers, name) : undefined;
   if (!server) {
-    return NextResponse.json({ error: `No MCP server named "${name}" — save the connection first` }, { status: 404 });
+    return NextResponse.json({ error: `No MCP server named "${name}"; save the connection first` }, { status: 404 });
   }
   if (server.authType !== "oauth") {
     return NextResponse.json({ error: `Server "${name}" does not use OAuth auth` }, { status: 400 });
@@ -87,7 +87,7 @@ export const POST = withProjectOwner(async (request, { params, user, db }) => {
       await writeServerOauth(db, projectId, server, { redirectUri });
       return NextResponse.json(
         {
-          error: `This connection's callback address changed to ${redirectUri}. Make sure this client is registered with that address on the provider, then Connect again — a client id this app did not register itself is never replaced automatically.`,
+          error: `This connection's callback address changed to ${redirectUri}. Make sure this client is registered with that address on the provider, then Connect again. A client id this app did not register itself is never replaced automatically.`,
         },
         { status: 400 }
       );
@@ -107,7 +107,7 @@ export const POST = withProjectOwner(async (request, { params, user, db }) => {
     if (!oauth.clientId) {
       if (!oauth.registrationEndpoint) {
         return NextResponse.json(
-          { error: "The authorization server does not support dynamic registration — set the client ID (and secret) manually on the connection and save" },
+          { error: "The authorization server does not support dynamic registration; set the client ID (and secret) manually on the connection and save" },
           { status: 400 }
         );
       }

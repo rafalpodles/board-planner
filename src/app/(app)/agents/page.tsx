@@ -183,7 +183,7 @@ export default function AgentsPage() {
       >
         <Section
           title="Gates"
-          hint="Checks that can stop a change. A gate never edits anything — it only says yes or no."
+          hint="Checks that can stop a change. A gate never edits anything: it only says yes or no."
         >
           <BlockList
             rows={store.allGates}

@@ -198,7 +198,7 @@ export function createOutbox(store: Store, log: Log = (m) => console.error(m)): 
           if (permanent(error)) {
             dropped += 1;
             log(
-              `outbox: dropping ${entry.op.kind} for task ${task} — the board refused it and will refuse it again: ${String(error)}`
+              `outbox: dropping ${entry.op.kind} for task ${task}; the board refused it and will refuse it again: ${String(error)}`
             );
             continue;
           }

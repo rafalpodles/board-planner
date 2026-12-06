@@ -170,7 +170,7 @@ export function startHeartbeat(deps: HeartbeatDeps): Heartbeat {
           .json()
           .then((body: { error?: unknown }) => (typeof body?.error === "string" ? body.error : ""))
           .catch(() => "");
-        log(`worker registration failed: ${response.status}${reason ? ` — ${reason}` : ""}`);
+        log(`worker registration failed: ${response.status}${reason ? `, ${reason}` : ""}`);
         return null;
       }
       const body = (await response.json()) as {

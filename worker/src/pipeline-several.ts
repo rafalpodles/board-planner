@@ -751,7 +751,7 @@ export async function runTaskInRepositories(
       // the worktrees, and the patch is in this comment.
       const repeats = task.previousRejectionReason !== "" && verdict.reason === task.previousRejectionReason;
       const reason = repeats
-        ? `A previous attempt at this task was already rejected for this same reason, which was in this attempt's brief — it made no difference:\n\n${verdict.reason}`
+        ? `A previous attempt at this task was already rejected for this same reason, which was in this attempt's brief; it made no difference:\n\n${verdict.reason}`
         : verdict.reason;
       return done({
         outcome: "gateRejected",

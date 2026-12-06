@@ -566,7 +566,7 @@ export function IntegrationsSection({
               }
             : undefined
         }
-        description="One URL, whoever hosts it. Pull-request linking parses it, a worker is told to fetch it — and pasting a GitHub or GitLab address is what adds that connection below."
+        description="One URL, whoever hosts it. Pull-request linking parses it, a worker is told to fetch it, and pasting a GitHub or GitLab address is what adds that connection below."
       >
         <SettingRow
           label="Repository URL"
@@ -693,7 +693,7 @@ export function IntegrationsSection({
                         }
                         placeholder={
                           project.githubTokenSet
-                            ? "Set — enter a new token to replace"
+                            ? "Set. Enter a new token to replace"
                             : "github_pat_... or ghp_..."
                         }
                       />
@@ -774,7 +774,7 @@ export function IntegrationsSection({
                       "https://gitlab.com"
                     ) && (
                       <p className="text-sm text-warning">
-                        The stored token was issued for the old host. Saving a new host clears it —
+                        The stored token was issued for the old host. Saving a new host clears it:
                         enter the token for the new host below, or it will have to be re-entered
                         before the next sync.
                       </p>
@@ -787,7 +787,7 @@ export function IntegrationsSection({
                     onChange={(e) => gitlab.set("gitlabToken", e.target.value)}
                     placeholder={
                       project.gitlabTokenSet
-                        ? "Set — enter a new token to replace"
+                        ? "Set. Enter a new token to replace"
                         : "glpat-... (needs read_api scope)"
                     }
                   />
@@ -852,7 +852,7 @@ export function IntegrationsSection({
                 <>
                   <p className="text-sm text-text-muted">
                     Posts a formatted message to a shared channel when something happens on the
-                    board — the same message for everyone, regardless of who watches what. For the
+                    board, the same message for everyone, regardless of who watches what. For the
                     notifications addressed to you, see My notifications.
                   </p>
                   <div className="space-y-3">

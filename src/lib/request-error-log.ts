@@ -73,7 +73,7 @@ export function describeRequestError(
     `${name}: ${message}`,
   ].filter(Boolean);
 
-  return `Unhandled error — ${parts.join(" ")}`;
+  return `Unhandled error: ${parts.join(" ")}`;
 }
 
 /** What Node throws into a body read when the client closed the connection before sending it all. */

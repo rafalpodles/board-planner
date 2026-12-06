@@ -91,7 +91,7 @@ export const UNCONFINED_REASON =
  * against the e2e that asserts them (unconfined-reason.contract.test.ts).
  */
 export const UNCONFINED_ACCEPTED_DETAIL =
-  `${UNCONFINED_ESCAPE_HATCH} is set — the agent runs with nothing confining its writes and can reach anything this user can`;
+  `${UNCONFINED_ESCAPE_HATCH} is set; the agent runs with nothing confining its writes and can reach anything this user can`;
 
 /**
  * No `confined` flag. Nothing at run time consumes one, and a field that exists so a log line can

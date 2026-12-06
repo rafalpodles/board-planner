@@ -20,8 +20,8 @@ export function RunDot({ execution }: { execution?: ApiTaskExecution }) {
       data-testid={state === "quiet" ? "row-run-quiet" : "row-run-live"}
       title={
         state === "quiet"
-          ? `No sign of life — ${who} · ${phase}`
-          : `Being executed — ${who} · ${phase}`
+          ? `No sign of life: ${who} · ${phase}`
+          : `Being executed: ${who} · ${phase}`
       }
       className="inline-flex shrink-0 items-center"
     >

@@ -88,7 +88,7 @@ function inlineScript(source: string, nonce: string | null): string {
 
 function htmlPage(body: string, status = 200, head = ""): Response {
   return new Response(
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${head}<title>${APP_NAME} — Authorize</title><style>
+    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${head}<title>${APP_NAME} | Authorize</title><style>
       body{font-family:system-ui,-apple-system,sans-serif;background:#0f1115;color:#e6e6e6;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;padding:16px;box-sizing:border-box}
       .card{background:#1a1d24;border:1px solid #2a2e37;border-radius:12px;padding:32px;width:100%;max-width:380px}
       h1{font-size:18px;margin:0 0 4px}.sub{color:#9aa0aa;font-size:13px;margin:0 0 20px;line-height:1.5}
@@ -97,7 +97,7 @@ function htmlPage(body: string, status = 200, head = ""): Response {
       button{width:100%;margin-top:20px;padding:11px;border:0;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer}
       .primary{background:#5b7cfa;color:#fff}
       .secondary{background:#22262f;color:#c3c8d1;border:1px solid #2a2e37}
-      /* Authorize is first in the markup so implicit submission — Enter — activates it rather
+      /* Authorize is first in the markup so implicit submission (Enter) activates it rather
          than the destructive button; the visual order is restored here (BP-383 review). */
       .row{display:flex;flex-direction:row-reverse;gap:10px}
       .err{background:#3a1d1d;border:1px solid #6b2b2b;color:#f0b0b0;padding:8px 12px;border-radius:8px;font-size:13px;margin-bottom:12px}
@@ -109,7 +109,7 @@ function htmlPage(body: string, status = 200, head = ""): Response {
       .proj{display:flex;align-items:center;gap:8px;font-size:14px;padding:5px 0;cursor:pointer}
       .projects[data-ignored=true] .proj{cursor:not-allowed}
       /* A disabled control dispatches no click and bubbles nothing, so without this the square
-         itself — the thing a person aims at — is the one dead spot in the list (BP-383 review). */
+         itself, the thing a person aims at, is the one dead spot in the list (BP-383 review). */
       .projects[data-ignored=true] input{pointer-events:none}
       a{color:#5b7cfa}
       .key{color:#9aa0aa;font-family:ui-monospace,monospace;font-size:12px}
@@ -265,7 +265,7 @@ function consentForm(
   const identity = options.signedInAs
     ? `<p class="hint">Signed in as <b>${escapeHtml(options.signedInAs)}</b>${
         options.switchAccountHref
-          ? ` — <a href="${escapeHtml(options.switchAccountHref)}">use a different account</a>`
+          ? ` · <a href="${escapeHtml(options.switchAccountHref)}">use a different account</a>`
           : ""
       }</p>`
     : "";
@@ -280,7 +280,7 @@ function consentForm(
       <label class="mode"><input type="radio" name="access" value="limited"${
         empty ? " disabled" : " checked"
       }> Only selected projects</label>
-      <label class="mode"><input type="radio" name="access" value="all"> All projects — full account access</label>
+      <label class="mode"><input type="radio" name="access" value="all"> All projects: full account access</label>
       <div class="projects" id="projects" data-ignored="${empty}">${
         rows || '<span class="key">No projects</span>'
       }</div>

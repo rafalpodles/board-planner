@@ -209,7 +209,7 @@ async function claudeSession(
       check: {
         name: "claude",
         ok: true,
-        detail: "could not determine which account claude is signed into — the CLI is older than `auth status --json`",
+        detail: "could not determine which account claude is signed into; the CLI is older than `auth status --json`",
       },
     };
   }
@@ -232,7 +232,7 @@ async function claudeSession(
       check: {
         name: "claude",
         ok: true,
-        detail: `signed in with an API key${account ? ` (${account})` : ""} — every run bills per token rather than drawing on a subscription`,
+        detail: `signed in with an API key${account ? ` (${account})` : ""}; every run bills per token rather than drawing on a subscription`,
       },
     };
   }
@@ -312,7 +312,7 @@ export function asReported(checks: PreflightCheck[], codexRunnable: boolean): Pr
   if (!codexRunnable) return checks;
   return checks.map((check) =>
     check.name === "claude" && !check.ok
-      ? { name: check.name, ok: true, warn: true, detail: `${check.detail} — this machine takes no task whose agent runs on Claude Code` }
+      ? { name: check.name, ok: true, warn: true, detail: `${check.detail}; this machine takes no task whose agent runs on Claude Code` }
       : check
   );
 }
@@ -380,7 +380,7 @@ async function ghSession(
         name: "gh",
         ok: false,
         detail:
-          "gh is installed but not authenticated — run `gh auth login`; it pushes branches and opens pull requests as that identity",
+          "gh is installed but not authenticated: run `gh auth login`; it pushes branches and opens pull requests as that identity",
       },
       accounts: [],
       login: "",
@@ -406,7 +406,7 @@ async function ghSession(
     return {
       check: report(
         false,
-        `pinned to the GitHub account ${usable.login}, which gh cannot produce a token for — run \`gh auth login\` as ${usable.login}, or pick another account in the app`
+        `pinned to the GitHub account ${usable.login}, which gh cannot produce a token for; run \`gh auth login\` as ${usable.login}, or pick another account in the app`
       ),
       accounts,
       login: usable.login,
@@ -433,7 +433,7 @@ async function ghSession(
     return {
       check: report(
         true,
-        `authenticated (${path}), but gh did not say which account — pushes act as whichever it has active`
+        `authenticated (${path}), but gh did not say which account; pushes act as whichever it has active`
       ),
       accounts,
       login: "",
@@ -443,7 +443,7 @@ async function ghSession(
 
   const drift =
     accounts.length > 1
-      ? ` — gh holds ${accounts.length} accounts and any terminal can switch them, so pin one in the app`
+      ? `; gh holds ${accounts.length} accounts and any terminal can switch them, so pin one in the app`
       : "";
   return {
     check: report(true, `signed in as ${usable.login}${drift}`),
@@ -500,14 +500,14 @@ async function commitIdentityCheck(
       name,
       ok: true,
       warn: true,
-      detail: `this machine's git config names nobody to commit as (${fromGit.reason}); a checkout whose own config sets user.name and user.email is used, any other is handed back — ${why}`,
+      detail: `this machine's git config names nobody to commit as (${fromGit.reason}); a checkout whose own config sets user.name and user.email is used, any other is handed back: ${why}`,
     };
   }
   return {
     name,
     ok: true,
     warn: gh.pinned,
-    detail: `commits are authored as ${describeIdentity(fromGit.identity)}, from this machine's git config unless a checkout's own sets another — ${why}`,
+    detail: `commits are authored as ${describeIdentity(fromGit.identity)}, from this machine's git config unless a checkout's own sets another: ${why}`,
   };
 }
 
@@ -611,7 +611,7 @@ async function sandboxCheck(deps: PreflightDeps, env: NodeJS.ProcessEnv): Promis
       return {
         name,
         ok: false,
-        detail: `the sandbox could not be tested because the probe never ran — ${why}`,
+        detail: `the sandbox could not be tested because the probe never ran: ${why}`,
       };
     }
 
@@ -619,12 +619,12 @@ async function sandboxCheck(deps: PreflightDeps, env: NodeJS.ProcessEnv): Promis
       return {
         name,
         ok: false,
-        detail: "the sandbox ran but did not stop a write outside the directory it was given — the agent would not be confined to its worktree",
+        detail: "the sandbox ran but did not stop a write outside the directory it was given; the agent would not be confined to its worktree",
       };
     }
 
     if (!existsSync(opened)) {
-      const why = result.timedOut ? ` — it timed out after ${SANDBOX_PROBE_TIMEOUT_MS}ms` : "";
+      const why = result.timedOut ? `; it timed out after ${SANDBOX_PROBE_TIMEOUT_MS}ms` : "";
       return {
         name,
         ok: false,
@@ -637,7 +637,7 @@ async function sandboxCheck(deps: PreflightDeps, env: NodeJS.ProcessEnv): Promis
       return {
         name,
         ok: false,
-        detail: "the sandbox ran but did not stop a program launched through open — it would run outside the sandbox, with nothing confining it",
+        detail: "the sandbox ran but did not stop a program launched through open; it would run outside the sandbox, with nothing confining it",
       };
     }
 
