@@ -230,6 +230,7 @@ export function TaskLinks({
                 category={t.category}
                 categories={categories}
                 status={statusChip(t.status)}
+                assignee={<LinkAssignee user={t.assignee} />}
                 onOpen={() => navigateToTask(t.taskNumber)}
                 onRemove={() =>
                   removeLink([{ holderId: task._id, targetId: t._id }], "blocked_by")
@@ -254,6 +255,7 @@ export function TaskLinks({
                 category={t.category}
                 categories={categories}
                 status={statusChip(t.status)}
+                assignee={<LinkAssignee user={t.assignee} />}
                 onOpen={() => navigateToTask(t.taskNumber)}
               />
             ))}
@@ -284,9 +286,7 @@ export function TaskLinks({
                   category={r.task.category}
                   categories={categories}
                   status={statusChip(r.task.status)}
-                  assignee={
-                    section.heading === "Children" ? <LinkAssignee user={r.task.assignee} /> : undefined
-                  }
+                  assignee={<LinkAssignee user={r.task.assignee} />}
                   onOpen={() => navigateToTask(r.task.taskNumber)}
                   onRemove={
                     section.removable ? () => removeLink(r.links, section.type) : undefined

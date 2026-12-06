@@ -171,6 +171,8 @@ async function assigneeRefusal(
 // until BP-358's review: `assignedBy` had to be added to each, and dropping it from any one left
 // that route answering with a bare ObjectId — so the Agent row's "Krzysiek assigned it" degraded
 // to "Somebody else assigned it" with nothing failing anywhere.
+export const LINKED_TASK_ASSIGNEE = { path: "assignee", select: "username fullName" };
+
 export const taskPopulateFields = [
   { path: "assignee", select: "username fullName" },
   // Named, not left as an id: this is what the agent picker reads to say why nothing will run a
@@ -181,11 +183,11 @@ export const taskPopulateFields = [
   // `/api/agents` withholds other people's personal agents, so without the name here the picker
   // cannot resolve the id and renders "No agent" over a task that is carrying one.
   { path: "agent", select: "name" },
-  { path: "blockedBy", select: "taskNumber title status category" },
+  { path: "blockedBy", select: "taskNumber title status category assignee", populate: LINKED_TASK_ASSIGNEE },
   {
     path: "relations.task",
     select: "taskNumber title status category archivedAt assignee",
-    populate: { path: "assignee", select: "username fullName" },
+    populate: LINKED_TASK_ASSIGNEE,
   },
 ];
 

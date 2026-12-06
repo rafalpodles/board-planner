@@ -4845,6 +4845,12 @@ describe("what a task is populated with before it is answered", () => {
     expect(relations?.populate).toEqual({ path: "assignee", select: "username fullName" });
   });
 
+  it("names a blocker's assignee, so a Blocked by row can say who has it", () => {
+    const blockers = path("blockedBy") as { select?: string; populate?: unknown } | undefined;
+    expect(blockers?.select).toMatch(/\bassignee\b/);
+    expect(blockers?.populate).toEqual({ path: "assignee", select: "username fullName" });
+  });
+
   it("asks every linked task for its category, so a Linked work row can name its type", () => {
     expect(path("blockedBy")?.select).toMatch(/\bcategory\b/);
     expect(path("relations.task")?.select).toMatch(/\bcategory\b/);

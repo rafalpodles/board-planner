@@ -331,7 +331,7 @@ describe("a child's parent", () => {
   });
 });
 
-describe("the assignee of each child", () => {
+describe("the assignee of each linked task", () => {
   it("is named on a child row, and an unassigned child says so", () => {
     const assigned = { ...linked("a", 2, "Assigned child"), assignee: { _id: "u2", username: "ola", fullName: "Ola Nowak" } };
     const unassigned = { ...linked("b", 3, "Unassigned child"), assignee: null };
@@ -348,14 +348,25 @@ describe("the assignee of each child", () => {
     expect(cells[0].textContent).toContain("ON");
   });
 
-  it("is not drawn on rows other than Children", () => {
-    const other = { ...linked("a", 2), assignee: { _id: "u2", username: "ola", fullName: "Ola Nowak" } };
+  it("is named on every other kind of row too", () => {
+    const ola = { _id: "u2", username: "ola", fullName: "Ola Nowak" };
+    const at = (id: string, n: number) => ({ ...linked(id, n), assignee: ola });
     const task = baseTask({
-      blockedBy: [other],
-      relations: [{ task: other, type: "relates" }],
-      relatedFrom: [{ task: { ...other, _id: "p" }, type: "parent_of" }],
+      blockedBy: [at("b1", 2)],
+      blocking: [at("b2", 3)],
+      relations: [
+        { task: at("r1", 4), type: "relates" },
+        { task: at("r2", 5), type: "duplicates" },
+      ],
+      relatedFrom: [
+        { task: at("f1", 6), type: "duplicates" },
+        { task: at("f2", 7), type: "parent_of" },
+      ],
     });
     render(<TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} />);
-    expect(screen.queryByTestId("link-assignee")).toBeNull();
+
+    const cells = screen.getAllByTestId("link-assignee");
+    expect(cells).toHaveLength(6);
+    expect(cells.every((c) => c.getAttribute("title") === "Ola Nowak")).toBe(true);
   });
 });

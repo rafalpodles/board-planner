@@ -10,6 +10,7 @@ import {
   toApiExecution,
   updateTask,
   taskPopulateFields,
+  LINKED_TASK_ASSIGNEE,
   heldRunRefusal,
   MAX_EXECUTION_ATTEMPTS,
 } from "@/lib/task-service";
@@ -49,11 +50,13 @@ export const GET = withProjectAccess(async (_request, { params, user, db }) => {
 
   // Reverse lookups: who points at this task
   const [blocking, incoming] = await Promise.all([
-    db.Task.find({ blockedBy: taskId, project: projectId }, "taskNumber title status category"),
+    db.Task.find({ blockedBy: taskId, project: projectId }, "taskNumber title status category assignee").populate(
+      LINKED_TASK_ASSIGNEE
+    ),
     db.Task.find(
       { "relations.task": taskId, project: projectId },
-      "taskNumber title status category relations"
-    ),
+      "taskNumber title status category assignee relations"
+    ).populate(LINKED_TASK_ASSIGNEE),
   ]);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -70,6 +73,7 @@ export const GET = withProjectAccess(async (_request, { params, user, db }) => {
           title: t.title,
           status: t.status,
           category: t.category,
+          assignee: t.assignee,
         },
       }))
   );
