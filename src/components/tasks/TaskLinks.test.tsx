@@ -50,6 +50,8 @@ beforeEach(() => {
   api.get.mockReset();
   api.del.mockReset();
   api.del.mockResolvedValue({});
+  api.post.mockReset();
+  api.post.mockResolvedValue({});
 });
 
 afterEach(cleanup);
@@ -276,5 +278,95 @@ describe("the type of each linked task", () => {
     const task = baseTask({ blockedBy: [linked("a", 2)] });
     render(<TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} />);
     expect(screen.queryByTestId("link-type")).toBeNull();
+  });
+});
+
+describe("a child's parent", () => {
+  it("can be unlinked from the child, addressed to the parent that holds the link", () => {
+    const parent = linked("parent", 7, "The epic");
+    const task = baseTask({ relatedFrom: [{ task: parent, type: "parent_of" }] });
+    render(<TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /unlink tp-7/i }));
+
+    expect(api.del).toHaveBeenCalledWith("/api/projects/p1/tasks/parent/links", {
+      taskId: "self",
+      type: "parent_of",
+    });
+  });
+
+  it("can be chosen from the child with Child of, written on the parent", async () => {
+    api.get.mockResolvedValue([{ _id: "epic", taskNumber: 9, title: "Pick me as parent", status: "todo" }]);
+    render(<TaskLinks projectId="p1" projectKey="TP" task={baseTask()} onChanged={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "+ Add dependency" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Link type" }), { target: { value: "child_of" } });
+
+    fireEvent.click(await screen.findByRole("button", { name: /pick me as parent/i }));
+
+    expect(api.post).toHaveBeenCalledWith("/api/projects/p1/tasks/epic/links", {
+      taskId: "self",
+      type: "parent_of",
+    });
+  });
+
+  it("is not offered again as a parent or a child, but still as a blocker", async () => {
+    const parent = linked("parent", 7, "Current parent");
+    api.get.mockResolvedValue([
+      { _id: "parent", taskNumber: 7, title: "Current parent", status: "todo" },
+      { _id: "other", taskNumber: 8, title: "Some other task", status: "todo" },
+    ]);
+    const task = baseTask({ relatedFrom: [{ task: parent, type: "parent_of" }] });
+    render(<TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "+ Add dependency" }));
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Link type" }), { target: { value: "child_of" } });
+    await screen.findByRole("button", { name: /some other task/i });
+    expect(screen.queryByRole("button", { name: /current parent/i })).toBeNull();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Link type" }), { target: { value: "parent_of" } });
+    expect(screen.queryByRole("button", { name: /current parent/i })).toBeNull();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Link type" }), { target: { value: "blocked_by" } });
+    expect(screen.getByRole("button", { name: /current parent/i })).toBeTruthy();
+  });
+});
+
+describe("the assignee of each linked task", () => {
+  it("is named on a child row, and an unassigned child says so", () => {
+    const assigned = { ...linked("a", 2, "Assigned child"), assignee: { _id: "u2", username: "ola", fullName: "Ola Nowak" } };
+    const unassigned = { ...linked("b", 3, "Unassigned child"), assignee: null };
+    const task = baseTask({
+      relations: [
+        { task: assigned, type: "parent_of" },
+        { task: unassigned, type: "parent_of" },
+      ],
+    });
+    render(<TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} />);
+
+    const cells = screen.getAllByTestId("link-assignee");
+    expect(cells.map((c) => c.getAttribute("title"))).toEqual(["Ola Nowak", "Unassigned"]);
+    expect(cells[0].textContent).toContain("ON");
+  });
+
+  it("is named on every other kind of row too", () => {
+    const ola = { _id: "u2", username: "ola", fullName: "Ola Nowak" };
+    const at = (id: string, n: number) => ({ ...linked(id, n), assignee: ola });
+    const task = baseTask({
+      blockedBy: [at("b1", 2)],
+      blocking: [at("b2", 3)],
+      relations: [
+        { task: at("r1", 4), type: "relates" },
+        { task: at("r2", 5), type: "duplicates" },
+      ],
+      relatedFrom: [
+        { task: at("f1", 6), type: "duplicates" },
+        { task: at("f2", 7), type: "parent_of" },
+      ],
+    });
+    render(<TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} />);
+
+    const cells = screen.getAllByTestId("link-assignee");
+    expect(cells).toHaveLength(6);
+    expect(cells.every((c) => c.getAttribute("title") === "Ola Nowak")).toBe(true);
   });
 });

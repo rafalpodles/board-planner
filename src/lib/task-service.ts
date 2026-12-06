@@ -167,6 +167,8 @@ async function assigneeRefusal(
   return { ok: false, error: named ? `${user.username} is deactivated` : noAccessToAssign(user.username), status: 400 };
 }
 
+export const LINKED_TASK_ASSIGNEE = { path: "assignee", select: "username fullName" };
+
 // The one list, used by task-service's own writes and by both task routes. It was three copies
 // until BP-358's review: `assignedBy` had to be added to each, and dropping it from any one left
 // that route answering with a bare ObjectId — so the Agent row's "Krzysiek assigned it" degraded
@@ -181,8 +183,12 @@ export const taskPopulateFields = [
   // `/api/agents` withholds other people's personal agents, so without the name here the picker
   // cannot resolve the id and renders "No agent" over a task that is carrying one.
   { path: "agent", select: "name" },
-  { path: "blockedBy", select: "taskNumber title status category" },
-  { path: "relations.task", select: "taskNumber title status category archivedAt" },
+  { path: "blockedBy", select: "taskNumber title status category assignee", populate: LINKED_TASK_ASSIGNEE },
+  {
+    path: "relations.task",
+    select: "taskNumber title status category archivedAt assignee",
+    populate: LINKED_TASK_ASSIGNEE,
+  },
 ];
 
 /** The id behind a ref that may or may not have been populated. Guarded first: typeof null is "object". */

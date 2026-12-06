@@ -195,7 +195,7 @@ test.describe("dependency types beyond blocked_by", () => {
     ).toBeVisible();
   });
 
-  test("parent_of shows forward as Children and reverse as Parent, and removal only affects the removable side", async ({
+  test("parent_of shows forward as Children and reverse as Parent, and both sides can remove it", async ({
     page,
   }) => {
     await openTask(page, SIBLING_TASK_NUMBER, "admin");
@@ -203,14 +203,12 @@ test.describe("dependency types beyond blocked_by", () => {
 
     const childrenSection = page.locator("h4", { hasText: "Children" }).locator("..");
     await expect(childrenSection.getByText("Already in review")).toBeVisible();
-    // The forward side is removable; the reverse ("Parent") is not — asserted as a control next
-    // to the removal, not assumed.
-    await expect(childrenSection.getByLabel(/Unlink/)).toBeVisible();
+    await expect(childrenSection.getByLabel(/Unlink/)).toHaveCount(1);
 
     await page.goto(taskUrl(DECOY_TASK_NUMBER));
     const parentSection = page.locator("h4", { hasText: "Parent" }).locator("..");
     await expect(parentSection.getByText("Free to move")).toBeVisible();
-    await expect(parentSection.getByLabel(/Unlink/)).toHaveCount(0);
+    await expect(parentSection.getByLabel(/Unlink/)).toHaveCount(1);
   });
 
   test("a dependency can be removed from the removable side", async ({ page }) => {

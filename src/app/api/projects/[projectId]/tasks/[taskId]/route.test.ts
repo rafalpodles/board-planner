@@ -4,7 +4,7 @@ import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 const updateTask = vi.fn();
 const heldRunRefusal = vi.fn();
 const taskFindOne = vi.fn();
-const taskFind = vi.fn(() => Promise.resolve([]));
+const taskFind = vi.fn(() => ({ populate: () => Promise.resolve([]) }));
 const workerFindOne = vi.fn();
 const mayDecide = vi.fn(async () => true);
 const taskDeleteOne = vi.fn();
@@ -26,6 +26,7 @@ vi.mock("@/lib/task-service", () => ({
   heldRunRefusal,
   toApiExecution: (e: unknown) => e,
   taskPopulateFields: [],
+  LINKED_TASK_ASSIGNEE: { path: "assignee", select: "username fullName" },
   MAX_EXECUTION_ATTEMPTS: 3,
 }));
 // The severance itself — what it reads, pulls, and announces — is task-links.test.ts's job; this
@@ -492,6 +493,43 @@ describe("GET: a child's parent", () => {
     const body = await served(new Map());
 
     expect(body.parent).toBeNull();
+  });
+});
+
+describe("GET: who has each task linked to this one from the other end", () => {
+  it("asks both reverse lookups for the assignee, and serves it on every incoming link", async () => {
+    const task = { _id: TASK, decision: null, relations: [], toObject: () => ({ taskNumber: 7 }) };
+    taskFindOne.mockReturnValue({
+      select: () => ({ populate: () => ({ populate: () => Promise.resolve(task) }) }),
+    });
+    workerFindOne.mockReturnValue({ select: () => ({ lean: async () => null }) });
+    const ola = { _id: "u2", username: "ola", fullName: "Ola Nowak" };
+    const blocked = { _id: "t-b", taskNumber: 3, title: "Waits on this", status: "todo", assignee: ola };
+    const holder = {
+      _id: "t-p",
+      taskNumber: 1,
+      title: "The epic",
+      status: "todo",
+      assignee: ola,
+      relations: [{ task: TASK, type: "parent_of" }],
+    };
+    const populate = vi.fn();
+    populate.mockResolvedValueOnce([blocked]).mockResolvedValueOnce([holder]);
+    taskFind.mockReturnValueOnce({ populate }).mockReturnValueOnce({ populate });
+
+    const res = await GET(new Request(`https://app.example.com/api/projects/p1/tasks/${TASK}`), ctx());
+    const body = await res.json();
+
+    expect(taskFind.mock.calls.map((call) => (call as unknown[])[1])).toEqual([
+      expect.stringMatching(/\bassignee\b/),
+      expect.stringMatching(/\bassignee\b/),
+    ]);
+    expect(populate.mock.calls).toEqual([
+      [{ path: "assignee", select: "username fullName" }],
+      [{ path: "assignee", select: "username fullName" }],
+    ]);
+    expect(body.blocking[0].assignee).toEqual(ola);
+    expect(body.relatedFrom).toEqual([{ type: "parent_of", task: expect.objectContaining({ assignee: ola }) }]);
   });
 });
 

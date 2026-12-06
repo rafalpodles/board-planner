@@ -29,6 +29,7 @@ export const GROUPS = {
     "picker-stays-open.spec.ts",
     "task-detail-remainder.spec.ts",
     "linked-work-shows-type.spec.ts",
+    "child-assignee-and-parent-unlink.spec.ts",
     "handover-readiness.spec.ts",
     "setup-guide.spec.ts",
     "setup-guide-walkthrough.spec.ts",
