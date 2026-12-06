@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.16.0](https://github.com/rafalpodles/board-planner/compare/v1.15.0...v1.16.0) (2026-12-06)
+
+
+### Features
+
+* a board card names its parent by title above its own (BP-1168) ([#812](https://github.com/rafalpodles/board-planner/issues/812)) ([78e3068](https://github.com/rafalpodles/board-planner/commit/78e30684e55563816c7ccbf6425866b04aeef50c))
+* Linked work rows name the assignee, and a child can choose or drop its parent (BP-1170) ([#814](https://github.com/rafalpodles/board-planner/issues/814)) ([2ad524d](https://github.com/rafalpodles/board-planner/commit/2ad524d6fe020f813f01e5d123804c9b731ec4a9))
+
+
+### Bug Fixes
+
+* a task link in markdown opens the task the way Linked work does (BP-1162) ([#806](https://github.com/rafalpodles/board-planner/issues/806)) ([760ad2d](https://github.com/rafalpodles/board-planner/commit/760ad2d4e8b2716479fef10335342de1631ce54a))
+* **deps:** bump mongoose, cross-spawn and ws past new advisories (BP-1167) ([#811](https://github.com/rafalpodles/board-planner/issues/811)) ([d6cb629](https://github.com/rafalpodles/board-planner/commit/d6cb629f48bf25d4a3543119a45034601e2b55bd))
+* no em dash in any text the app shows (BP-1169) ([#813](https://github.com/rafalpodles/board-planner/issues/813)) ([8140e49](https://github.com/rafalpodles/board-planner/commit/8140e49e13ff1af19aa51996ac861ccb9afc326f))
+* **worker:** a checkout without npm scripts keeps the build and test gates off its board, not the board off the machine (BP-1164) ([#809](https://github.com/rafalpodles/board-planner/issues/809)) ([b78fc41](https://github.com/rafalpodles/board-planner/commit/b78fc41856015dc7682e24712c5d12b170984a77))
+
 ## [1.15.0](https://github.com/rafalpodles/board-planner/compare/v1.14.0...v1.15.0) (2026-11-29)
 
 
