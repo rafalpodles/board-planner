@@ -271,7 +271,7 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
                 ) : offering.length === 0 ? (
                   <p className="text-sm text-text-muted">
                     None yet. A machine appears here once its worker reports a checkout of{" "}
-                    <code className="text-text">{project.repositoryUrl}</code> —
+                    <code className="text-text">{project.repositoryUrl}</code>,
                     granted locally in <code className="text-text">repos.json</code> on that machine,
                     never set from here.
                   </p>
@@ -423,7 +423,7 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
 
       <SettingsCard
         title="Agent"
-        description="Offered first when somebody picks the agent for a task here. It runs nothing by itself — a task with no agent chosen is one a person is doing."
+        description="Offered first when somebody picks the agent for a task here. It runs nothing by itself; a task with no agent chosen is one a person is doing."
       >
         <div className="max-w-md">
           <label
@@ -445,11 +445,11 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
               defaultAgent.count > 0 ? "border-warning/60" : "border-border"
             }`}
           >
-            <option value="">No default — the task picker starts empty</option>
+            <option value="">No default: the task picker starts empty</option>
             {chosenAgentUnlisted && (
               <option value={defaultAgent.value.agentId}>
                 {store.failed
-                  ? "An agent — the list could not be loaded"
+                  ? "An agent: the list could not be loaded"
                   : store.loading
                     ? "Loading…"
                     : "An agent this board no longer offers"}
@@ -499,7 +499,7 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
                   {runs.map((run) => (
                     <tr key={run._id} className="border-b border-border last:border-0">
                       <td className="px-3 py-2">{run.taskKey}</td>
-                      <td className="px-3 py-2 text-text-muted">{run.agentName || "—"}</td>
+                      <td className="px-3 py-2 text-text-muted">{run.agentName || "-"}</td>
                       <td
                         className={`px-3 py-2 ${endedBadly(run) ? "text-danger" : "text-success"}`}
                       >

@@ -332,7 +332,7 @@ describe("the program inside the wrapper", () => {
       env: {},
     });
 
-    expect(result).toEqual({ refusal: "no absolute npm path was resolved — refusing to run npm by name on PATH" });
+    expect(result).toEqual({ refusal: "no absolute npm path was resolved; refusing to run npm by name on PATH" });
   });
 
   it("wraps the resolved path when there is one", () => {

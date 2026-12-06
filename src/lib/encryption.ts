@@ -64,14 +64,14 @@ export function assertEncryptionConfig(): void {
 
   if (raw && !parseKeyMaterial(raw)) {
     throw new Error(
-      `ENCRYPTION_KEY is set but is not 32 bytes of hex or base64. base64url, a passphrase, or a value with spaces or quotes inside is refused. If secrets were already saved with this value, keep the same bytes rather than generating a new key — ${CONVERT_TO_HEX} prints them as hex to set instead.`
+      `ENCRYPTION_KEY is set but is not 32 bytes of hex or base64. base64url, a passphrase, or a value with spaces or quotes inside is refused. If secrets were already saved with this value, keep the same bytes rather than generating a new key; ${CONVERT_TO_HEX} prints them as hex to set instead.`
     );
   }
 
   const badRetired = retiredRaw().filter((k) => !parseKeyMaterial(k));
   if (badRetired.length > 0) {
     throw new Error(
-      `ENCRYPTION_KEYS_OLD contains ${badRetired.length} value(s) that are not 32 bytes of hex or base64. Every retired key must parse, or a secret it wrote can no longer be read — convert each to hex the way the ENCRYPTION_KEY message describes.`
+      `ENCRYPTION_KEYS_OLD contains ${badRetired.length} value(s) that are not 32 bytes of hex or base64. Every retired key must parse, or a secret it wrote can no longer be read; convert each to hex the way the ENCRYPTION_KEY message describes.`
     );
   }
 
@@ -82,7 +82,7 @@ export function assertEncryptionConfig(): void {
       );
     }
     console.warn(
-      "ENCRYPTION_KEY is not configured — integration tokens (GitHub, GitLab, Coda, MCP) and chat webhook URLs (a project's team channels, and each person's own) cannot be stored. Set it to 32 bytes of hex or base64: openssl rand -hex 32"
+      "ENCRYPTION_KEY is not configured: integration tokens (GitHub, GitLab, Coda, MCP) and chat webhook URLs (a project's team channels, and each person's own) cannot be stored. Set it to 32 bytes of hex or base64: openssl rand -hex 32"
     );
   }
 }

@@ -66,7 +66,7 @@ async function subscribeToTheBoard(page: Page) {
   await page.goto(SETTINGS);
   await page.getByRole("button", { name: "Notifications", exact: true }).first().click();
 
-  const cell = page.getByRole("checkbox", { name: `${PROJECT_ROW} — In app` });
+  const cell = page.getByRole("checkbox", { name: `${PROJECT_ROW}: In app` });
   await expect(cell).toBeVisible();
   // Disabled until the reader takes this board off the global grid, which is what the switch means
   await expect(cell).toBeDisabled();
@@ -159,7 +159,7 @@ test("the board feed reaches the member who ticked the row and nobody else", asy
   await test.step("the row is on the global screen too, worded for a reader with many boards", async () => {
     await member.goto("/settings/notifications");
     await expect(
-      member.getByRole("checkbox", { name: `${GLOBAL_ROW} — In app` })
+      member.getByRole("checkbox", { name: `${GLOBAL_ROW}: In app` })
     ).toBeVisible();
   });
 

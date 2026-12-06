@@ -162,7 +162,7 @@ function Enrol({ params }: { params: Promise<{ userCode: string }> }) {
             className="mt-6 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm text-text"
           >
             This machine already has a worker registered. Connecting replaces its credential, which
-            stops the one running there now — it will need restarting from the app.
+            stops the one running there now; it will need restarting from the app.
           </div>
         )}
 
@@ -181,14 +181,14 @@ function Enrol({ params }: { params: Promise<{ userCode: string }> }) {
           {/* Where a scope list would be, so it is read as one: this pick is a first checkout, and
               the machine's reach is this account's, whatever is ticked here. */}
           <p className="mt-1 text-sm text-text-muted">
-            Not a limit on what it may work on — the machine acts under your account and reaches
+            Not a limit on what it may work on: the machine acts under your account and reaches
             every project you can.
           </p>
           <div className="mt-3 space-y-2">
             {usable.length === 0 && (
               <p className="text-sm text-text-muted">
                 No project names a repository yet. Set one under a project&apos;s Integrations
-                settings first — a machine is told which repository to fetch.
+                settings first; a machine is told which repository to fetch.
               </p>
             )}
             {usable.map((p) => (

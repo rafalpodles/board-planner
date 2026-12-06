@@ -153,8 +153,8 @@ export default function SecurityPage() {
               This account has no password. To add one, use{" "}
               <Link href="/forgot" className="underline">
                 Forgot your password
-              </Link>{" "}
-              — the link goes to your address.
+              </Link>
+              ; the link goes to your address.
             </>
           )}{" "}
           Setting a password unlinks your providers; link them again here afterwards.

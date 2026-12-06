@@ -11,7 +11,7 @@ import { findSprint, type SprintRow } from "./sprints";
 
 export const ASK_PM_WAIT_MS = 45_000;
 const PROJECT_PARAM = z.string().describe("Project key (e.g. 'CP')");
-const SPRINT_PARAM = z.string().describe("A sprint, by name or id — list_sprints lists them");
+const SPRINT_PARAM = z.string().describe("A sprint, by name or id; list_sprints lists them");
 
 async function sprintId(client: PlannerClient, projectId: string, sprint: string): Promise<string> {
   return String(findSprint(sprint, (await client.listSprints(projectId)) as SprintRow[])._id);
@@ -66,7 +66,7 @@ export function registerAssistTools(registerTool: RegisterTool): void {
     "find_duplicates",
     {
       description:
-        "Ask the AI which tasks on a board already cover a title and description — before filing one, or for an " +
+        "Ask the AI which tasks on a board already cover a title and description, before filing one, or for an " +
         "existing task by its key. Spends the organisation's AI allowance; a person may run 30 checks per 15 minutes.",
       inputSchema: strictInput({
         project: PROJECT_PARAM,
@@ -105,7 +105,7 @@ export function registerAssistTools(registerTool: RegisterTool): void {
     "release_notes",
     {
       description:
-        "Write release notes, as markdown, from what reached a done column and the pull requests merged — over a sprint " +
+        "Write release notes, as markdown, from what reached a done column and the pull requests merged, over a sprint " +
         "or between two days. tone: changelog (for the team) or customer. Spends the organisation's AI allowance.",
       inputSchema: strictInput({
         project: PROJECT_PARAM,
@@ -194,7 +194,7 @@ export function registerAssistTools(registerTool: RegisterTool): void {
     "ask_pm",
     {
       description:
-        "Send the board's PM agent one message and wait for its answer, with the actions it took — the same as the PM " +
+        "Send the board's PM agent one message and wait for its answer, with the actions it took, the same as the PM " +
         "chat in the app. It acts as the pm account and may change tasks. One conversation at a time per board. A turn " +
         `still running after ${ASK_PM_WAIT_MS / 1000} seconds keeps running: the answer says so, and pm_messages reads ` +
         "it once it is done. Counted in the organisation's AI allowance.",

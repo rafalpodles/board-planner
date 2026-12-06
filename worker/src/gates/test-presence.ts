@@ -75,7 +75,7 @@ export function testPresenceGate(commands: GateCommands = NPM_GATES): Gate {
       if (!diff.truncated && !addsTestLines(diff.patch, testFile)) {
         return {
           ok: false,
-          reason: `no test lines were added — ${testFiles.join(", ")} only lost lines`,
+          reason: `no test lines were added; ${testFiles.join(", ")} only lost lines`,
         };
       }
       return { ok: true, reason: "" };

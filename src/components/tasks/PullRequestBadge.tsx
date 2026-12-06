@@ -64,7 +64,7 @@ export function pullRequestStatusText(
 export function pullRequestSummary(
   pr: Pick<ApiLinkedPR, "number" | "title" | "state" | "ci" | "ciLabel">
 ): string {
-  return `#${pr.number} ${pr.title} — ${pullRequestStatusText(pr)}`;
+  return `#${pr.number} ${pr.title} · ${pullRequestStatusText(pr)}`;
 }
 
 // Shape as well as colour, every time. Red against green on a badge this size is the pair that

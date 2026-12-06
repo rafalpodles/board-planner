@@ -174,7 +174,7 @@ public struct CheckoutDeletion: Sendable {
         if !appeared.isEmpty { parts.append("\(appeared.joined(separator: ", ")) appeared") }
         if !vanished.isEmpty { parts.append("\(vanished.joined(separator: ", ")) went") }
         let what = parts.isEmpty ? "what is on disk changed" : parts.joined(separator: " and ")
-        return "\(what) while the question was on screen — nothing was deleted, and it will ask again"
+        return "\(what) while the question was on screen; nothing was deleted, and it will ask again"
     }
 
     // Not public: the comment above argues for one entry point, and `internal` is what makes

@@ -32,7 +32,7 @@ export function InvitationLink({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast("Copy failed — select the link and copy it manually", "error");
+      toast("Copy failed; select the link and copy it manually", "error");
     }
   }
 

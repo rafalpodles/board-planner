@@ -111,7 +111,7 @@ final class SurfaceSnapshots: XCTestCase {
         let checkedAfterFailure = OnboardingModel(
             previewState: Fixtures.onboarding(step: .starting),
             preflight: Fixtures.preflight(claudeSignedIn: false),
-            message: "Could not reach https://app.board-planner.com — The Internet connection appears to be offline.")
+            message: "Could not reach https://app.board-planner.com: The Internet connection appears to be offline.")
         Snapshot.render(FirstRunView(onboarding: checkedAfterFailure), name: "connect-setting-up-checked", width: 380)
 
         let interrupted = OnboardingModel(previewState: Fixtures.onboarding(step: .starting))

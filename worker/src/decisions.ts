@@ -206,7 +206,7 @@ export function acceptability(
       unacceptableReason:
         `the change edits what CI itself does (${workflows.join(", ")}). For a push event GitHub ` +
         `runs the workflow from the pushed ref, so accepting would run the agent's own version of ` +
-        `it — and a workflow diff is the hardest thing on this list to read for safety. This one ` +
+        `it, and a workflow diff is the hardest thing on this list to read for safety. This one ` +
         `is a person's own commit to make.`,
     };
   }
@@ -229,7 +229,7 @@ export function acceptability(
       // alone is most of 200 — so an unbounded list would be cut mid-path and take the sentence
       // that explains the missing button with it.
       unacceptableReason:
-        `git does not show what changed in ${nameAFew(diff.suppressedDiffs)} — the patch below ` +
+        `git does not show what changed in ${nameAFew(diff.suppressedDiffs)}; the patch below ` +
         "lists it and not its contents. Nobody can accept a change they have not been shown.",
     };
   }

@@ -47,7 +47,7 @@ const prefs = (matrix: NotificationMatrix) => ({
 const answerFor = (path: string, matrix: NotificationMatrix) =>
   path === "/api/users/me/notifications" ? prefs(matrix) : { emailDigest: false };
 
-const ASSIGNED_EMAIL = "A task is assigned to you — E-mail";
+const ASSIGNED_EMAIL = "A task is assigned to you: E-mail";
 
 beforeEach(() => {
   vi.clearAllMocks();

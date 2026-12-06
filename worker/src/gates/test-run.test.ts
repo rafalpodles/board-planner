@@ -228,7 +228,7 @@ describe("testRunGate", () => {
 
     expect(result).toMatchObject({
       ok: false,
-      reason: "no absolute npm path was resolved — refusing to run npm by name on PATH",
+      reason: "no absolute npm path was resolved; refusing to run npm by name on PATH",
       machineFault: true,
     });
     expect(run).not.toHaveBeenCalled();

@@ -119,7 +119,7 @@ export const PATCH = withAuth(async (request, { params, user, db }) => {
   if ("owner" in body) {
     if (body.owner !== null) {
       return NextResponse.json(
-        { error: "owner can only be cleared here — a machine is claimed by enrolling it" },
+        { error: "owner can only be cleared here; a machine is claimed by enrolling it" },
         { status: 400 }
       );
     }
@@ -301,7 +301,7 @@ function auditEntries(
     entries.push({
       action: "worker_released",
       target,
-      detail: "Owner cleared — it claims nothing until somebody enrols it again",
+      detail: "Owner cleared; it claims nothing until somebody enrols it again",
     });
   }
 

@@ -129,12 +129,12 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
   const who = whoFixes(ctx.canAdmin);
   switch (blocker.reason) {
     case "not-approved-yet":
-      return <>A machine only looks at the column work is approved in — move it there when it is ready.</>;
+      return <>A machine only looks at the column work is approved in; move it there when it is ready.</>;
     case "unassigned":
-      return <>A machine takes only work its owner assigned to themselves — assign it to yourself.</>;
+      return <>A machine takes only work its owner assigned to themselves; assign it to yourself.</>;
     case "assigner-unrecorded":
       return ctx.viewerIsAssignee ? (
-        <>The board has no record of who handed this to you — accept it to run it on your machine.</>
+        <>The board has no record of who handed this to you; accept it to run it on your machine.</>
       ) : (
         <>
           It was assigned before the board recorded who hands work over; waiting for{" "}
@@ -144,7 +144,7 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
     case "pm-assigned-for-someone-else":
       return ctx.viewerIsAssignee ? (
         <>
-          The PM handed this to you on somebody else&apos;s instruction — accept it to run it on
+          The PM handed this to you on somebody else&apos;s instruction; accept it to run it on
           your machine.
         </>
       ) : (
@@ -156,9 +156,9 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
     case "assigned-by-someone-else": {
       const by = ("by" in blocker && blocker.by) || "Somebody else";
       return ctx.viewerIsAssignee ? (
-        <>{by} handed this to you — accept it to run it on your machine.</>
+        <>{by} handed this to you; accept it to run it on your machine.</>
       ) : (
-        <>Waiting for {ctx.assigneeName} to accept it — their machine won&apos;t run it until they do.</>
+        <>Waiting for {ctx.assigneeName} to accept it; their machine won&apos;t run it until they do.</>
       );
     }
     case "blocked": {
@@ -168,7 +168,7 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
       return (
         <>
           It waits on {keys.length === 1 ? "an unfinished blocker" : "unfinished blockers"},{" "}
-          {keys.join(", ")} — a machine takes it once {keys.length === 1 ? "that is" : "they are"}{" "}
+          {keys.join(", ")}; a machine takes it once {keys.length === 1 ? "that is" : "they are"}{" "}
           done.
         </>
       );
@@ -176,26 +176,26 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
     case "no-repository":
       return (
         <>
-          This board names no repository, so no machine can match it — {who} can add one in
+          This board names no repository, so no machine can match it; {who} can add one in
           Project settings → Integrations.
         </>
       );
     case "runs-off":
       return ctx.locked ? (
         <>
-          Agent runs are also off — once the lock is lifted, {who} can switch them on in Project
+          Agent runs are also off; once the lock is lifted, {who} can switch them on in Project
           settings → Workers.
         </>
       ) : (
         <>
-          Agent runs are off for this board — {who} can switch them on in Project settings →
+          Agent runs are off for this board; {who} can switch them on in Project settings →
           Workers.
         </>
       );
     case "runs-locked":
       return (
         <>
-          An admin has locked agent runs off for this board —{" "}
+          An admin has locked agent runs off for this board;{" "}
           {ctx.viewerIsInstanceAdmin ? "you" : "an admin"} can lift the lock in Project
           settings → Workers.
         </>
@@ -204,7 +204,7 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
       return (
         <>
           This board has no {missingRolesText(ctx.columns)} column, so no machine can run work on
-          it — {who} can give a column that role in Project settings → Board.
+          it; {who} can give a column that role in Project settings → Board.
         </>
       );
     case "no-machine":
@@ -228,7 +228,7 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
           <a href="/settings/workers" className="underline">
             Settings → Workers
           </a>
-          , so it takes no work — switch it back on there.
+          , so it takes no work; switch it back on there.
         </>
       ) : (
         <>
@@ -336,7 +336,7 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
     case "attempts-exhausted":
       return (
         <>
-          Machines have already tried it as many times as they may, so none will take it again — a
+          Machines have already tried it as many times as they may, so none will take it again; a
           person has to finish it.
         </>
       );
@@ -369,7 +369,7 @@ function AcceptHandover({ onAccept }: { onAccept: () => Promise<void> }) {
         }
       }}
     >
-      {accepting ? "Accepting…" : "Accept — run it on my machine"}
+      {accepting ? "Accepting…" : "Accept and run it on my machine"}
     </Button>
   );
 }
@@ -499,7 +499,7 @@ function HandoverRules() {
           only while agent runs are on for the board.
         </li>
         <li>
-          An agent with a Merge step merges its own pull request — no person looks before it lands.
+          An agent with a Merge step merges its own pull request; no person looks before it lands.
         </li>
       </ol>
       <a
@@ -724,7 +724,7 @@ export function PropertyRail({
                 description: a.description || undefined,
                 marker: mergesWithoutAPerson(a.composition) ? "Merges without a person" : undefined,
               }))}
-            emptyOption="No agent — a person does it"
+            emptyOption="No agent: a person does it"
             onChange={(id) => set("agent", id || null)}
           >
             {(selected) =>
@@ -760,14 +760,14 @@ export function PropertyRail({
 
         {notOffered && (
           <p data-testid="agent-not-offered-reason" className="mt-1 text-xs text-muted">
-            Not yours to choose — a personal agent is only offered to the person who composed it. It
+            Not yours to choose: a personal agent is only offered to the person who composed it. It
             stays on this task until the task changes hands.
           </p>
         )}
 
         {personalAgentsWithheld && (
           <p data-testid="personal-agents-withheld" className="mt-1 text-xs text-muted">
-            Your own agents are not offered here — a personal agent only runs on a task you have
+            Your own agents are not offered here: a personal agent only runs on a task you have
             assigned to yourself.
           </p>
         )}

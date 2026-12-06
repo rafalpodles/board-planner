@@ -21,7 +21,7 @@ export function ConnectYourMac() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast("Copy failed — select the commands and copy them manually", "error");
+      toast("Copy failed; select the commands and copy them manually", "error");
     }
   }
 

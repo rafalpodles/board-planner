@@ -49,7 +49,7 @@ function leftDisabledMessage(left: string[], rows: CatalogueRow[]): string {
       `${locked.join(", ")} ${locked.length === 1 ? "is" : "are"} locked off by an admin`
     );
   }
-  return `Saved. ${parts.join("; ")} — the machine will leave ${them} alone until somebody does.`;
+  return `Saved. ${parts.join("; ")}; the machine will leave ${them} alone until somebody does.`;
 }
 
 export default function MachineProjectsPage() {
@@ -173,7 +173,7 @@ export default function MachineProjectsPage() {
         the app offers to remove the checkout, asking on the machine first.
       </p>
       <p data-testid="without-the-app" className="mt-2 text-sm text-text-muted">
-        A machine run without the app — a Linux box, a container, a worker started by hand — gets no
+        A machine run without the app (a Linux box, a container, a worker started by hand) gets no
         checkout from ticking a project here: clone the repository there yourself and list it in
         repos.json.
       </p>
@@ -207,14 +207,14 @@ export default function MachineProjectsPage() {
                 )}
               </span>
               <span className="block truncate font-mono text-xs text-text-muted">
-                {row.repositoryUrl || "no repository set — add one under the project's Integrations settings"}
+                {row.repositoryUrl || "no repository set; add one under the project's Integrations settings"}
               </span>
               {row.available && !row.workersEnabled && (
                 <span className="block text-xs text-warning">
                   {row.locked
                     ? "an admin has locked machines off for this project"
                     : row.canEnable
-                      ? "does not run machines yet — ticking it turns that on"
+                      ? "does not run machines yet; ticking it turns that on"
                       : "does not run machines yet, and you cannot turn that on"}
                 </span>
               )}

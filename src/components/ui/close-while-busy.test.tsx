@@ -437,7 +437,7 @@ describe("a dialog with a request in flight refuses Escape", () => {
       screen.getByRole("button", { name: "Generate" }).click();
     });
 
-    expect(toast).toHaveBeenCalledWith("Fields filled by AI — review and save", "success");
+    expect(toast).toHaveBeenCalledWith("Fields filled by AI. Review and save", "success");
   });
 
 });

@@ -210,7 +210,7 @@ describe("startHeartbeat", () => {
   it("logs the server's reason for refusing the registration, and only the status when it gives none", async () => {
     const refused = depsWith({ stored: null, registerStatus: 402, registerError: "The Free plan connects one machine." });
     await startHeartbeat(refused).tick();
-    expect(refused.log).toHaveBeenCalledWith("worker registration failed: 402 — The Free plan connects one machine.");
+    expect(refused.log).toHaveBeenCalledWith("worker registration failed: 402 (The Free plan connects one machine.)");
 
     const bare = depsWith({ stored: null, registerStatus: 401, registerError: { not: "a sentence" } });
     await startHeartbeat(bare).tick();
@@ -593,12 +593,12 @@ describe("startHeartbeat", () => {
     const deps = depsWith();
     const heartbeat = startHeartbeat(deps);
 
-    heartbeat.reportBindingError("p1: not approved on this machine — add it to repos.json");
+    heartbeat.reportBindingError("p1: not approved on this machine; add it to repos.json");
     await heartbeat.tick();
 
     const [, init] = calls(deps)[0];
     expect(JSON.parse(init.body).bindingError).toBe(
-      "p1: not approved on this machine — add it to repos.json"
+      "p1: not approved on this machine; add it to repos.json"
     );
   });
 

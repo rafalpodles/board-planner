@@ -182,7 +182,7 @@ export default function EmailSettingsPage() {
             <Link href="/settings/profile" className="underline">
               your profile
             </Link>{" "}
-            first — the test goes there and nowhere else.
+            first; the test goes there and nowhere else.
           </>
         )}
       </p>

@@ -56,7 +56,7 @@ const COMPOSITION_PARAM = z
   .strict()
   .describe(
     `What the agent runs, in order, bucket by bucket (${AGENT_BUCKETS.join(", ")}). Each entry is a step or gate by ` +
-      "key or name — list_agent_blocks lists them — or { block, params } to set a gate's parameters here."
+      "key or name (list_agent_blocks lists them) or { block, params } to set a gate's parameters here."
   );
 
 const GATE_GUIDE = GATE_KINDS.map(
@@ -301,7 +301,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
       inputSchema: strictInput(
         {
           project: PROJECT_PARAM,
-          username: z.string().describe("The person's username — find_people searches for one"),
+          username: z.string().describe("The person's username; find_people searches for one"),
           relation: z.enum(GRANT_RELATIONS),
         },
         { writes: true, hints: { email: "the app: Settings → Members invites by address" } }
@@ -409,7 +409,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
         "refused. Only what is named changes; composition replaces the whole sequence.",
       inputSchema: strictInput(
         {
-          agent: z.string().describe("The agent, by name — list_agents lists them"),
+          agent: z.string().describe("The agent, by name; list_agents lists them"),
           project: PROJECT_PARAM.optional().describe("The board, when two agents share the name"),
           name: z.string().optional().describe("The new name"),
           description: z.string().optional(),
@@ -500,7 +500,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     {
       description:
         "Remove a step or gate from the catalog. Needs an instance admin. A built-in one, or one an agent still names, " +
-        "is refused — take it out of those agents first.",
+        "is refused; take it out of those agents first.",
       inputSchema: strictInput({ block: z.string().describe("The step or gate, by key or name") }, { writes: true }),
     },
     async ({ block }, extra) => {
@@ -557,7 +557,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     {
       description:
         "Remove a column from a board. Needs the project owner. Refused while any task, archived ones included, is in " +
-        "it — move them first — and when it is the board's last column with the active or done role.",
+        "it (move them first), and when it is the board's last column with the active or done role.",
       inputSchema: strictInput({ project: PROJECT_PARAM, column: z.string().describe("The column, by id or label") }, { writes: true }),
     },
     async ({ project, column }, extra) => {

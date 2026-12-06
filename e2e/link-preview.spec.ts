@@ -28,7 +28,7 @@ async function head(request: APIRequestContext, path: string) {
 test("a task link unfurls with its key and the branded image, without a session", async ({ request, baseURL }) => {
   const { page, meta, count } = await head(request, TASK);
 
-  expect(meta("og:title")).toBe(`${SIBLING_TASK_KEY} — ${APP_NAME}`);
+  expect(meta("og:title")).toBe(`${SIBLING_TASK_KEY} | ${APP_NAME}`);
   expect(meta("twitter:card")).toBe("summary_large_image");
   expect(page).not.toContain(SIBLING_TASK_TITLE);
 

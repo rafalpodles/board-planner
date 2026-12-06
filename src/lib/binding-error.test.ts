@@ -38,7 +38,7 @@ describe("describeBindingError", () => {
   });
 
   it("names repos.json for a checkout the machine never granted", () => {
-    expect(describeBindingError("/Users/a/x is not approved on this machine — add it to repos.json")).toMatch(
+    expect(describeBindingError("/Users/a/x is not approved on this machine; add it to repos.json")).toMatch(
       /not listed in repos\.json/
     );
     expect(describeBindingError("no checkout of https://github.com/a/b on this machine")).toMatch(

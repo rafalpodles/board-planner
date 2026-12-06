@@ -153,8 +153,8 @@ export function assertSessionConfig(): void {
 
   console.warn(
     process.env.COOKIE_ALLOW_INSECURE === "auto"
-      ? "COOKIE_ALLOW_INSECURE=auto and this instance's origins are plain http:// — a sign-in that does not arrive over https gets a session cookie without Secure and without the __Host- prefix. Set PUBLIC_ORIGIN and APP_ORIGIN to the https:// address once the instance is behind TLS."
-      : "COOKIE_ALLOW_INSECURE=1 — session cookies are issued without Secure and without the __Host- prefix. Set it to 0 once this instance is behind TLS."
+      ? "COOKIE_ALLOW_INSECURE=auto and this instance's origins are plain http://; a sign-in that does not arrive over https gets a session cookie without Secure and without the __Host- prefix. Set PUBLIC_ORIGIN and APP_ORIGIN to the https:// address once the instance is behind TLS."
+      : "COOKIE_ALLOW_INSECURE=1: session cookies are issued without Secure and without the __Host- prefix. Set it to 0 once this instance is behind TLS."
   );
 }
 

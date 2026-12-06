@@ -58,7 +58,7 @@ public struct CheckoutRemoval: Sendable {
         // worker holds files open in there — a run whose worktree vanishes fails in ways that read
         // as anything but "somebody deleted it".
         if workerIsBusy {
-            return .refused(reason: "the worker is running a task — stop it, or wait for it to finish")
+            return .refused(reason: "the worker is running a task; stop it, or wait for it to finish")
         }
 
         // Already gone. The allowlist entry still has to go, and there is nothing to delete —
@@ -68,7 +68,7 @@ public struct CheckoutRemoval: Sendable {
         let toplevel = run(["-C", path, "rev-parse", "--show-toplevel"], path)
         guard toplevel.code == 0 else {
             return .refused(
-                reason: "\(path) is not a git checkout, or git could not read it — refusing to delete a directory this app cannot examine")
+                reason: "\(path) is not a git checkout, or git could not read it; refusing to delete a directory this app cannot examine")
         }
         // The allowlist entry is a path, and a path can be a subdirectory of a checkout. Deleting
         // one of those takes part of a repository rather than the repository.
@@ -86,10 +86,10 @@ public struct CheckoutRemoval: Sendable {
         switch LinkedWorktreeCheck.kind(of: path, run: { run($0, path) }) {
         case .linkedWorktree:
             return .linkedWorktree(
-                reason: "\(path) is a linked worktree, not a repository — this removes a repository together with its worktrees, and cannot remove a worktree from the repository it belongs to.")
+                reason: "\(path) is a linked worktree, not a repository; this removes a repository together with its worktrees, and cannot remove a worktree from the repository it belongs to.")
         case .submodule:
             return .linkedWorktree(
-                reason: "\(path) is a submodule's working directory, not a repository of its own — removing it would leave the superproject's gitlink pointing at a directory that is gone.")
+                reason: "\(path) is a submodule's working directory, not a repository of its own; removing it would leave the superproject's gitlink pointing at a directory that is gone.")
         case nil:
             return .refused(
                 reason: "could not tell whether \(path) is a repository or one of its worktrees")
@@ -274,7 +274,7 @@ public struct CheckoutRemoval: Sendable {
                     // yet, which is the ordinary case for an operator who made this by hand and
                     // never had the worker make one. Left as a plain instruction instead of a
                     // command that would fail in the case this message is actually shown for.
-                    reason: "the worktree at \(entry.path) is not one the worker made — leaving worktrees of your own alone. Remove it yourself, or move it under cp-worktrees yourself and it goes with the checkout, before this checkout can be removed.")
+                    reason: "the worktree at \(entry.path) is not one the worker made, and worktrees of your own are left alone. Remove it yourself, or move it under cp-worktrees yourself and it goes with the checkout, before this checkout can be removed.")
             }
         }
 

@@ -283,7 +283,7 @@ test.describe("GitLab", () => {
     await configureGitlab(page, GITLAB_STUB_URL, "glpat-e2e");
     await expect(page.getByLabel("Access token")).toHaveAttribute(
       "placeholder",
-      "Set — enter a new token to replace"
+      "Set. Enter a new token to replace"
     );
 
     // The warning is a pure read of the draft, before any save

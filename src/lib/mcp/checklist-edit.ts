@@ -17,7 +17,7 @@ export function findItem(items: Criterion[], ref: string): number {
   const named = items.flatMap((item, at) => (item.text.trim().toLowerCase() === wanted.toLowerCase() ? [at] : []));
   if (named.length > 1) {
     throw new Error(
-      `${named.length} criteria read "${echo(wanted)}" — pass the id of one: ${named.map((at) => items[at]._id).join(", ")}`
+      `${named.length} criteria read "${echo(wanted)}"; pass the id of one: ${named.map((at) => items[at]._id).join(", ")}`
     );
   }
   if (named.length === 0) {

@@ -124,7 +124,7 @@ describe("the PM says every reason its hand-over will not run", () => {
     board({ repositoryUrl: "", worker: { enabled: false } });
 
     expect((await assign({ execution: { attempts: 3 } })).result).toMatchObject({
-      note: "Assigned, but machines have already tried it as many times as they may, so none will take it again — a person has to finish it.",
+      note: "Assigned, but machines have already tried it as many times as they may, so none will take it again; a person has to finish it.",
     });
   });
 

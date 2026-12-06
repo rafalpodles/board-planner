@@ -1213,8 +1213,8 @@ describe("releaseExpiredTasks", () => {
       await releaseExpiredTasks(db, "p1", now);
 
       const [, notification] = createNotificationsMock.mock.calls.at(-1) ?? [];
-      expect(notification.title).toBe("TP-9 needs a human — the run was abandoned");
-      expect(notification.digestTitle).toBe("needs a human — the run was abandoned");
+      expect(notification.title).toBe("TP-9 needs a human: the run was abandoned");
+      expect(notification.digestTitle).toBe("needs a human: the run was abandoned");
       expect(notification.recipientIds).toEqual([WATCHER]);
       expect(notification.email.kicker).toBe("Run abandoned");
       expect(notification.email.taskPills).toEqual([{ label: "Escalated", tone: "review" }]);
@@ -5183,7 +5183,7 @@ describe("what a rewritten updateTask still tells the assignee", () => {
     await updateTask(db, "p1", "t1", { assignee: "kuba" }, "actor");
 
     const [, notification] = createNotificationsMock.mock.calls.at(-1) ?? [];
-    expect(notification.title).toBe("TP-4 handed to you — accept it to run it on your machine");
+    expect(notification.title).toBe("TP-4 handed to you; accept it to run it on your machine");
     expect(notification.digestTitle).toBe("handed to you, waiting for you to accept it");
     expect(notification.email.kicker).toBe("Handed to you");
     expect(notification.email.taskMeta).toBe(
@@ -5213,7 +5213,7 @@ describe("what a rewritten updateTask still tells the assignee", () => {
 
       const [, notification] = createNotificationsMock.mock.calls.at(-1) ?? [];
       expect(notification.recipientIds).toEqual(["u2"]);
-      expect(notification.title).toBe("TP-4 handed to you — accept it to run it on your machine");
+      expect(notification.title).toBe("TP-4 handed to you; accept it to run it on your machine");
       // Whoever chose the agent did not necessarily make the assignment
       expect(notification.email.taskMeta).toBe(
         "Test Project · agent chosen by Ada Actor · accept it on the task to run it on your machine"

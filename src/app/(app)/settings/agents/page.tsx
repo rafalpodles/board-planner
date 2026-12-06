@@ -222,7 +222,7 @@ export default function AdminAgentsPage() {
                         }`}
                         title={
                           row.lockedByInstance
-                            ? "Locked off — the project cannot turn this agent on"
+                            ? "Locked off: the project cannot turn this agent on"
                             : "Lock this agent off for the project"
                         }
                       >
@@ -232,10 +232,10 @@ export default function AdminAgentsPage() {
                   </td>
                   <td className="px-3 py-2">
                     <ModelPicker
-                      ariaLabel={`PM model for ${row.key} — ${row.name}`}
+                      ariaLabel={`PM model for ${row.key}: ${row.name}`}
                       value={row.model}
                       catalogue={catalogue}
-                      emptyLabel={`Default — ${openrouterModel(data.defaults.aiModel)}`}
+                      emptyLabel={`Default: ${openrouterModel(data.defaults.aiModel)}`}
                       placeholder={openrouterModel(data.defaults.aiModel)}
                       className="min-w-[12rem] text-xs"
                       onChange={(model) =>

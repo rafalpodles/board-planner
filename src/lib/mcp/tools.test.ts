@@ -450,7 +450,7 @@ describe("link_tasks and unlink_tasks", () => {
 
     expect(refusal.success).toBe(false);
     expect(refusal.error!.issues[0].message).toContain(
-      '"blockedBy" — use the link_tasks tool, or the blockedBy of an item in create_tasks'
+      '"blockedBy": use the link_tasks tool, or the blockedBy of an item in create_tasks'
     );
   });
 });
@@ -529,7 +529,7 @@ describe("reorder_tasks", () => {
     const refusal = schema.safeParse({ taskKey: "BP-1", order: 3 });
 
     expect(refusal.success).toBe(false);
-    expect(refusal.error!.issues[0].message).toContain('"order" — use the reorder_tasks tool');
+    expect(refusal.error!.issues[0].message).toContain('"order": use the reorder_tasks tool');
   });
 });
 

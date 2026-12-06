@@ -1026,7 +1026,7 @@ export async function runTask(
           const repeatsLastRejection =
             task.previousRejectionReason !== "" && verdict.reason === task.previousRejectionReason;
           const reasonForPerson = repeatsLastRejection
-            ? `A previous attempt at this task was already rejected for this same reason, which was in this attempt's brief — it made no difference:\n\n${verdict.reason}`
+            ? `A previous attempt at this task was already rejected for this same reason, which was in this attempt's brief; it made no difference:\n\n${verdict.reason}`
             : verdict.reason;
 
           settle("gateRejected", gate.name, verdict.reason);
@@ -1038,7 +1038,7 @@ export async function runTask(
                   opensDecision ? "what it carries is exactly what this gate refused." : withheldAtPush
                 } The work is in the worktree at \`${worktree.path}\` on the worker host.`
               : pushFailed
-                ? `${reasonForPerson}\n\n**The branch was not pushed**: ${pushFailed}. \`${branch}\` is not on the remote — this work exists only in the worktree at \`${worktree.path}\` on the worker host.`
+                ? `${reasonForPerson}\n\n**The branch was not pushed**: ${pushFailed}. \`${branch}\` is not on the remote; this work exists only in the worktree at \`${worktree.path}\` on the worker host.`
                 : reasonForPerson,
             // Neither refusal reached the remote, so neither may promise a branch there — the
             // pushFailed message already says as much, and repeating it as "pushed for inspection"

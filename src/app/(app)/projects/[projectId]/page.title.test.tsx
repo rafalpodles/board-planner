@@ -170,17 +170,17 @@ describe("the browser tab's title", () => {
       task("t6", "shipped"),
     ]);
 
-    await expectTitle(`Test Project (1 in progress, 2 todo) — ${APP_NAME}`);
+    await expectTitle(`Test Project (1 in progress, 2 todo) | ${APP_NAME}`);
   });
 
   it("leaves out a count that is zero rather than printing it", async () => {
     renderBoard(project(), [task("t1", "queued")]);
-    await expectTitle(`Test Project (1 todo) — ${APP_NAME}`);
+    await expectTitle(`Test Project (1 todo) | ${APP_NAME}`);
   });
 
   it("gives an empty board its plain name, with no empty parentheses", async () => {
     renderBoard(project(), [task("t4", "icebox"), task("t5", "shipped")]);
-    await expectTitle(`Test Project — ${APP_NAME}`);
+    await expectTitle(`Test Project | ${APP_NAME}`);
     expect(document.title).not.toContain("(");
   });
 
@@ -191,12 +191,12 @@ describe("the browser tab's title", () => {
       { ...task("t3", "doing"), archivedAt: "2026-09-01T00:00:00Z" },
     ]);
 
-    await expectTitle(`Test Project (1 todo) — ${APP_NAME}`);
+    await expectTitle(`Test Project (1 todo) | ${APP_NAME}`);
   });
 
   it("puts the plain app name back on the way out", async () => {
     const view = renderBoard(project(), [task("t3", "doing")]);
-    await expectTitle(`Test Project (1 in progress) — ${APP_NAME}`);
+    await expectTitle(`Test Project (1 in progress) | ${APP_NAME}`);
 
     view.unmount();
 
@@ -214,33 +214,33 @@ describe("the browser tab's title", () => {
     // measured, that is exactly what the first version of this test did
     const sameProject = project();
     const view = renderBoard(sameProject, [task("t1", "queued")]);
-    await expectTitle(`Test Project (1 todo) — ${APP_NAME}`);
+    await expectTitle(`Test Project (1 todo) | ${APP_NAME}`);
 
     boardOverride.current = board(sameProject, [task("t1", "doing")]);
     view.rerender(<KanbanPage />);
 
-    await expectTitle(`Test Project (1 in progress) — ${APP_NAME}`);
+    await expectTitle(`Test Project (1 in progress) | ${APP_NAME}`);
   });
 
   // BP-746: a task opened over the board holds the tab while the board's counts move beneath it
   it("leaves the tab to a task opened over it, and takes it back with the counts it has by then", async () => {
     function TaskOnTop() {
-      useDocumentTitle(`TP-1 Task t1 — ${APP_NAME}`);
+      useDocumentTitle(`TP-1 Task t1 | ${APP_NAME}`);
       return null;
     }
     const sameProject = project();
     const view = renderBoard(sameProject, [task("t1", "queued")]);
-    await expectTitle(`Test Project (1 todo) — ${APP_NAME}`);
+    await expectTitle(`Test Project (1 todo) | ${APP_NAME}`);
 
     const onTop = render(<TaskOnTop />);
-    await expectTitle(`TP-1 Task t1 — ${APP_NAME}`);
+    await expectTitle(`TP-1 Task t1 | ${APP_NAME}`);
 
     boardOverride.current = board(sameProject, [task("t1", "doing")]);
     view.rerender(<KanbanPage />);
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(document.title).toBe(`TP-1 Task t1 — ${APP_NAME}`);
+    expect(document.title).toBe(`TP-1 Task t1 | ${APP_NAME}`);
 
     onTop.unmount();
-    expect(document.title).toBe(`Test Project (1 in progress) — ${APP_NAME}`);
+    expect(document.title).toBe(`Test Project (1 in progress) | ${APP_NAME}`);
   });
 });

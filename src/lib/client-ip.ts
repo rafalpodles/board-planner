@@ -30,7 +30,7 @@ export function trustedProxyHops(): number {
   // see that it did not take. `Number()` alone would read "0x1" as 1 and "1e2" as 100.
   if (!/^\d+$/.test(raw)) {
     throw new Error(
-      `${TRUSTED_PROXY_HOPS_VAR} must be a non-negative integer — it is the number of proxies that append to X-Forwarded-For in front of this app, and 0 means none`
+      `${TRUSTED_PROXY_HOPS_VAR} must be a non-negative integer; it is the number of proxies that append to X-Forwarded-For in front of this app, and 0 means none`
     );
   }
   return Number(raw);

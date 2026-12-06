@@ -67,7 +67,7 @@ export const PUT = withProjectAccess(async (request, { user, params, db }) => {
     );
   }
   return NextResponse.json(
-    { error: "Somebody else saved this at the same moment — reload and try again" },
+    { error: "Somebody else saved this at the same moment; reload and try again" },
     { status: 409 }
   );
 });

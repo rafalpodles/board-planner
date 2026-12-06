@@ -111,7 +111,7 @@ final class SyncPassTests: XCTestCase {
                 .added(project: "NEW", path: root + "/new"),
                 .refused(
                     project: "OLD",
-                    reason: "the worker is running a task — stop it, or wait for it to finish"),
+                    reason: "the worker is running a task; stop it, or wait for it to finish"),
             ])
         XCTAssertTrue(
             FileManager.default.fileExists(atPath: path),
@@ -153,7 +153,7 @@ final class SyncPassTests: XCTestCase {
             steps.last,
             .refused(
                 project: "TWO",
-                reason: "the worker is running a task — stop it, or wait for it to finish"))
+                reason: "the worker is running a task; stop it, or wait for it to finish"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: first), "the first one went")
         XCTAssertTrue(FileManager.default.fileExists(atPath: second), "the second one stayed")
     }
@@ -257,7 +257,7 @@ final class SyncPassTests: XCTestCase {
             [
                 .refused(
                     project: "OLD",
-                    reason: "the worker is running a task — stop it, or wait for it to finish")
+                    reason: "the worker is running a task; stop it, or wait for it to finish")
             ])
         XCTAssertTrue(FileManager.default.fileExists(atPath: path))
     }

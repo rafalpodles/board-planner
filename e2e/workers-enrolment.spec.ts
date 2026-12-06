@@ -457,7 +457,7 @@ test("releasing a machine leaves it claiming nothing, and says so on the row", a
   await row.getByTestId("worker-release").click();
   await page.getByRole("button", { name: "Release", exact: true }).click();
 
-  await expect(row.getByTestId("worker-no-owner")).toHaveText("no owner — claims nothing");
+  await expect(row.getByTestId("worker-no-owner")).toHaveText("no owner, claims nothing");
   expect((await workerRow(MACHINE.name))?.owner ?? null).toBeNull();
 
   // The credential still answers — releasing is about whose work it may take, not about killing the

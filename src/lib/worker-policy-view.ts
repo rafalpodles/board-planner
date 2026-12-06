@@ -16,7 +16,7 @@ const MILLISECOND_FIELDS: ReadonlySet<string> = new Set(["pollIntervalMs", "task
 
 function format(field: string, value: unknown): string {
   if (typeof value === "boolean") return value ? "on" : "off";
-  if (value === undefined || value === null || value === "") return "—";
+  if (value === undefined || value === null || value === "") return "-";
   if (MILLISECOND_FIELDS.has(field)) return `${Math.round(Number(value) / 1000)}s`;
   return String(value);
 }

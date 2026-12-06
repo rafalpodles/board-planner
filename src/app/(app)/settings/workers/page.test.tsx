@@ -126,7 +126,7 @@ describe("the fleet console's owner column", () => {
     expect(under("Version")).toBe("1.0.0");
     expect(under("Checkouts")).toBe("none reported");
     expect(under("Owner")).toContain("Owner Name");
-    expect(under("Running")).toBe("—");
+    expect(under("Running")).toBe("-");
     expect(under("Last seen")).toBe("5m ago");
     expect(under("Preflight")).toBe("not reported");
     expect(under("Binding error")).toBe("");
@@ -257,7 +257,7 @@ describe("a check that passed at a cost", () => {
   });
 
   const UNCONFINED =
-    "CP_ALLOW_UNCONFINED_AGENT is set — the agent runs with nothing confining its writes";
+    "CP_ALLOW_UNCONFINED_AGENT is set; the agent runs with nothing confining its writes";
 
   it("says it where the table does not have to be scrolled to reach it", async () => {
     api.get.mockResolvedValue([
@@ -376,7 +376,7 @@ describe("what the rightmost columns hold, said under the row", () => {
     render(<WorkersPage />);
 
     const line = await screen.findByTestId("preflight-failure");
-    expect(line.textContent).toBe("Failed: gh — not signed in: run gh auth login");
+    expect(line.textContent).toBe("Failed: gh (not signed in: run gh auth login)");
     expect(line.className).toContain("text-danger");
     expect(spansTheTable(line)).toBe(true);
     expect(screen.queryByTestId("binding-error-line")).toBeNull();
@@ -401,10 +401,10 @@ describe("what the rightmost columns hold, said under the row", () => {
 
     render(<WorkersPage />);
 
-    expect((await screen.findByTestId("preflight-failure")).textContent).toContain("gh — not signed in");
+    expect((await screen.findByTestId("preflight-failure")).textContent).toContain("gh (not signed in");
     expect(screen.getByTestId("binding-error-line").textContent).toContain("/private/tmp/bp");
     const warning = screen.getByTestId("preflight-warning");
-    expect(warning.textContent).toBe("Warning: sandbox — CP_ALLOW_UNCONFINED_AGENT is set");
+    expect(warning.textContent).toBe("Warning: sandbox (CP_ALLOW_UNCONFINED_AGENT is set)");
     expect(warning.className).toContain("text-warning");
     expect(warning.textContent).not.toContain("gh");
   });

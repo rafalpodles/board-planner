@@ -13,7 +13,7 @@ export const SPRINT_PARAM = z
   .string()
   .optional()
   .describe(
-    "The sprint this task belongs to, by name or id — one of this board's sprints, which list_sprints " +
+    "The sprint this task belongs to, by name or id: one of this board's sprints, which list_sprints " +
       "shows. \"backlog\" or an empty string takes it out of its sprint."
   );
 
@@ -45,7 +45,7 @@ function isDay(value: string): boolean {
 /** null clears; a day passes; anything else is refused with the day it was asked in. */
 export function dueDateValue(value: string): string | null {
   if (value === "") return null;
-  if (!isDay(value)) throw new Error(`Invalid dueDate "${echo(value)}" — a day, YYYY-MM-DD`);
+  if (!isDay(value)) throw new Error(`Invalid dueDate "${echo(value)}": a day, YYYY-MM-DD`);
   return value;
 }
 
@@ -55,7 +55,7 @@ export function recurrenceValue(
   if (value === null) return null;
   const { frequency, interval, endDate } = value;
   if (endDate !== undefined && endDate !== null && endDate !== "" && !isDay(endDate)) {
-    throw new Error(`Invalid recurrence endDate "${echo(endDate)}" — a day, YYYY-MM-DD`);
+    throw new Error(`Invalid recurrence endDate "${echo(endDate)}": a day, YYYY-MM-DD`);
   }
   return { frequency, interval, ...(endDate ? { endDate } : {}) };
 }
@@ -71,7 +71,7 @@ export function sprintForWrite(ref: string, sprints: SprintRow[]): string | null
   if (sprintClears(ref)) return null;
   const sprint = findSprint(ref, sprints);
   if (sprint.status === "completed") {
-    throw new Error(`Sprint "${echo(sprint.name)}" is completed — a task cannot be added to it. Sprints are listed by list_sprints.`);
+    throw new Error(`Sprint "${echo(sprint.name)}" is completed; a task cannot be added to it. Sprints are listed by list_sprints.`);
   }
   return sprint._id;
 }

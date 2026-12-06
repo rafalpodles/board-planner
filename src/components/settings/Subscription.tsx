@@ -92,7 +92,7 @@ function Details({ subscription, members, memberPrice, upcoming }: { subscriptio
         )}
       </Row>
       <Row label={subscription.cancelAtPeriodEnd ? "Ends" : "Renews"} testId="subscription-period">
-        {end ?? "—"}
+        {end ?? "-"}
       </Row>
       {upcoming && end && !subscription.cancelAtPeriodEnd && (
         <Row label="Next invoice" testId="subscription-next-invoice">

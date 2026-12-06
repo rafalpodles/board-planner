@@ -973,7 +973,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     expect(claims).toBe(0);
     expect(claimed).toBe(false);
     expect(logError).toHaveBeenCalledWith(`not claiming any work: ${leftovers.answer}`);
-    expect(logError).toHaveBeenCalledWith(`preflight: sandbox — ${leftovers.answer}`);
+    expect(logError).toHaveBeenCalledWith(`preflight: sandbox: ${leftovers.answer}`);
   });
 
   it("says it is the leftovers that block it, even when preflight itself could not run", async () => {
@@ -1001,7 +1001,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     const { claimed, log, logError } = await runOneTask(undefined, undefined, { leftovers });
 
     expect(leftovers.calls).toHaveLength(2);
-    expect(logError).toHaveBeenCalledWith(`preflight: sandbox — ${failure}`);
+    expect(logError).toHaveBeenCalledWith(`preflight: sandbox: ${failure}`);
     expect(log).toHaveBeenCalledWith("what an earlier run of this worker left behind is gone; claiming again");
     expect(claimed).toBe(true);
   });
@@ -1071,7 +1071,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         name: "claude",
         ok: true,
         warn: true,
-        detail: `${CLAUDE_MISSING} — this machine takes no task whose agent runs on Claude Code`,
+        detail: `${CLAUDE_MISSING}; this machine takes no task whose agent runs on Claude Code`,
       });
     });
 
@@ -1143,7 +1143,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         name: "claude",
         ok: true,
         warn: true,
-        detail: `${CLAUDE_LOGIN_REFUSED} — this machine takes no task whose agent runs on Claude Code`,
+        detail: `${CLAUDE_LOGIN_REFUSED}; this machine takes no task whose agent runs on Claude Code`,
       });
     });
 
@@ -1396,7 +1396,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
           name: "agent held",
           ok: true,
           warn: true,
-          detail: expect.stringMatching(/^p1: agent "Default" is held, its tasks left in their column until .*until this worker restarts — this project names its own gate commands but no test command/),
+          detail: expect.stringMatching(/^p1: agent "Default" is held, its tasks left in their column until .*until this worker restarts: this project names its own gate commands but no test command/),
         },
       ]);
       // Every other agent's tasks are still claimed, so the machine is not failing

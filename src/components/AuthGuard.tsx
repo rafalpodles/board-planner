@@ -104,7 +104,7 @@ export function AuthGuard({ children, bannersInShell = false }: { children: Reac
           <h1 className="text-lg font-semibold mb-2">Board Planner is having trouble</h1>
           <p className="text-sm text-text mb-6">
             It cannot reach its database, or is restarting, so it cannot tell who you are. You have
-            not been signed out — this page will keep trying, and come back on its own.
+            not been signed out; this page will keep trying, and come back on its own.
           </p>
           <Button variant="secondary" onClick={() => void refreshUser()}>
             Try again now

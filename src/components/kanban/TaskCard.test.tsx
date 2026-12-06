@@ -286,7 +286,7 @@ describe("TaskCard execution state", () => {
   it("names the worker and phase without opening the task", () => {
     renderCard({ task: running });
     expect(screen.getByTestId("card-run-live").getAttribute("title")).toBe(
-      "Being executed — mac-mini · agent"
+      "Being executed: mac-mini · agent"
     );
   });
 
@@ -314,7 +314,7 @@ describe("TaskCard execution state", () => {
     expect(screen.getByTestId("card-run-quiet")).toBeTruthy();
     expect(card.className).toContain("run-quiet");
     expect(screen.getByTestId("card-run-quiet").getAttribute("title")).toBe(
-      "No sign of life — mac-mini · agent"
+      "No sign of life: mac-mini · agent"
     );
   });
 

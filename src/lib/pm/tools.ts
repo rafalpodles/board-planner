@@ -151,9 +151,9 @@ export const PM_TOOLS: Record<string, PmTool> = {
       parameters: {
         type: "object",
         properties: {
-          status: { type: "string", description: "Optional status filter — a column id of this project (see the system prompt)" },
+          status: { type: "string", description: "Optional status filter: a column id of this project (see the system prompt)" },
           limit: { type: "number", description: "Max results, default 50, cap 100" },
-          parent: { type: "string", description: "Optional: only the children of this task, by key (e.g. CP-12) — an epic's key lists the epic's tasks" },
+          parent: { type: "string", description: "Optional: only the children of this task, by key (e.g. CP-12); an epic's key lists the epic's tasks" },
           hasChildren: { type: "boolean", description: "Optional: true lists only tasks that have children (the epics); false only tasks that have none" },
           offset: { type: "number", description: "Skip N results (pagination)" },
         },
@@ -183,7 +183,7 @@ export const PM_TOOLS: Record<string, PmTool> = {
         if (!columnIds.includes(String(args.status))) {
           return {
             result: {
-              error: `Invalid status "${String(args.status).slice(0, 64)}" — project columns: ${columnIds.join(", ")}`,
+              error: `Invalid status "${String(args.status).slice(0, 64)}"; project columns: ${columnIds.join(", ")}`,
             },
           };
         }
@@ -286,7 +286,7 @@ export const PM_TOOLS: Record<string, PmTool> = {
     definition: {
       name: "get_board_digest",
       description:
-        "Scan the open board for tasks missing acceptance criteria or a description, tasks sitting in the same column for a long time, and likely duplicates by title. Heuristic — confirm with get_task before acting.",
+        "Scan the open board for tasks missing acceptance criteria or a description, tasks sitting in the same column for a long time, and likely duplicates by title. Heuristic; confirm with get_task before acting.",
       parameters: { type: "object", properties: {}, additionalProperties: false },
     },
     async execute(db, _args, ctx) {
@@ -342,7 +342,7 @@ export const PM_TOOLS: Record<string, PmTool> = {
           description: { type: "string" },
           priority: { type: "string", enum: [...PRIORITIES], description: "Default: medium" },
           category: { type: "string", description: "One of the project's configured categories (see the project context; defaults: bug, doc, user-story, idea)" },
-          fields: { type: "object", description: "Project fields keyed by name, e.g. { \"Difficulty\": \"M\", \"Component\": \"ui\" } — see the project context for the field list" },
+          fields: { type: "object", description: "Project fields keyed by name, e.g. { \"Difficulty\": \"M\", \"Component\": \"ui\" }; see the project context for the field list" },
           acceptanceCriteria: { type: "string", description: "Markdown checklist, e.g. '- [ ] item'" },
           assignee: { type: "string", description: "Username, optional" },
         },

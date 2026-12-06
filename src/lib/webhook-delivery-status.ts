@@ -23,7 +23,7 @@ export function webhookDeliveryStatus(webhook: WebhookAttempt): WebhookDeliveryS
     return {
       tone: "failed",
       text: `Last delivery failed ${timeAgo(webhook.lastAttemptAt)}${
-        webhook.lastError ? ` — ${webhook.lastError}` : ""
+        webhook.lastError ? `: ${webhook.lastError}` : ""
       }`,
     };
   }

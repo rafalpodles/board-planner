@@ -78,7 +78,7 @@ export function lineFor(notification: any, origin: string | null): DigestLine {
     return { key: project.key, title, url: origin ? `${origin}${projectPath(project.key)}/settings?section=integrations` : undefined };
   }
   return {
-    key: key || "—",
+    key: key || "-",
     title,
     url: origin && hasRef ? `${origin}${taskPath(project.key, task.taskNumber)}` : undefined,
   };

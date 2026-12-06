@@ -949,7 +949,7 @@ test("an invisible title is refused, and one past the cap never reaches the data
   });
 
   await test.step("and the blank one is reported in the server's own words", async () => {
-    await expect(saveStatus(page).getByRole("button")).toHaveText("⚠ Title is required — retry");
+    await expect(saveStatus(page).getByRole("button")).toHaveText("⚠ Title is required. Retry");
   });
 
   await test.step("the title on the server is untouched", async () => {
@@ -995,7 +995,7 @@ test("an invisible title is refused, and one past the cap never reaches the data
 function saveStatus(page: Page): Locator {
   return page
     .locator("#main-content [aria-live='polite']")
-    .filter({ hasText: /All changes saved|Saving|retry/ });
+    .filter({ hasText: /All changes saved|Saving|Retry/ });
 }
 
 /**
@@ -1016,7 +1016,7 @@ test("a refused autosave says what the server refused, and keeps saying it", asy
     await field.fill("");
     expect((await refused).status()).toBe(400);
 
-    await expect(saveStatus(page).getByRole("button")).toHaveText("⚠ Title is required — retry");
+    await expect(saveStatus(page).getByRole("button")).toHaveText("⚠ Title is required. Retry");
   });
 
   await test.step("and so is the next edit, which the refused title takes down with it", async () => {
@@ -1028,7 +1028,7 @@ test("a refused autosave says what the server refused, and keeps saying it", asy
       .click();
     expect((await refused).status()).toBe(400);
 
-    await expect(saveStatus(page).getByRole("button")).toHaveText("⚠ Title is required — retry");
+    await expect(saveStatus(page).getByRole("button")).toHaveText("⚠ Title is required. Retry");
   });
 
   // The control. Without it, a line that always reads "Title is required" would pass every

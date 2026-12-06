@@ -166,8 +166,8 @@ function CodaOnFree({ project, disconnect }: { project: ApiProject; disconnect: 
           <p className="text-sm text-text-muted">These settings are kept for when this instance has Pro.</p>
           <dl className="divide-y divide-border rounded-lg border border-border text-sm" data-testid="coda-kept">
             {[
-              ["Doc ID", project.codaDocId || "—"],
-              ["Table", project.codaTableId || "—"],
+              ["Doc ID", project.codaDocId || "-"],
+              ["Table", project.codaTableId || "-"],
               ["Host", project.codaHost || DEFAULT_HOST],
               ["API token", project.codaTokenSet ? "Set" : "Not set"],
             ].map(([label, value]) => (
@@ -229,7 +229,7 @@ function CodaForm({
       {project.codaTokenSet &&
         clearsStoredToken(draft.value.codaHost, draft.baseline.codaHost, draft.value.codaToken, DEFAULT_HOST) && (
           <p className="text-sm text-warning">
-            The stored token was issued for the old host. Saving a new host clears it — enter the token for the new
+            The stored token was issued for the old host. Saving a new host clears it: enter the token for the new
             host below, or it will have to be re-entered before the next sync.
           </p>
         )}
@@ -239,7 +239,7 @@ function CodaForm({
         value={draft.value.codaToken}
         dirty={draft.isDirty("codaToken")}
         onChange={(e) => draft.set("codaToken", e.target.value)}
-        placeholder={project.codaTokenSet ? "Set — enter a new token to replace" : "Coda API token"}
+        placeholder={project.codaTokenSet ? "Set. Enter a new token to replace" : "Coda API token"}
       />
       <p className="text-xs text-text-muted">
         The table must already have these columns: {CODA_COLUMNS.join(", ")}. Rows are matched on {CODA_KEY_COLUMN}, so
@@ -258,7 +258,7 @@ function CodaForm({
                 toast(
                   result.allApplied
                     ? `Synced ${result.tasksPushed} tasks to Coda`
-                    : `Sent ${result.tasksPushed} tasks — Coda is still applying them`,
+                    : `Sent ${result.tasksPushed} tasks; Coda is still applying them`,
                   result.allApplied ? "success" : "info"
                 );
               } catch (err) {

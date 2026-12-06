@@ -100,7 +100,7 @@ export function verdictFor(
   // Ownership first, because it is the answer to both questions: an ownerless machine reaches
   // nothing, and saying so beats saying it cannot reach this particular project.
   if (!worker.owner) {
-    return { ok: false, reason: "this machine has no owner — enrol it again from the machine" };
+    return { ok: false, reason: "this machine has no owner; enrol it again from the machine" };
   }
   // The repos a worker reports are self-asserted and a remote is public information, so they can
   // only narrow what its owner can already reach — never stand in for it (BP-305)
@@ -108,7 +108,7 @@ export function verdictFor(
     return { ok: false, reason: "this machine's owner cannot reach this project" };
   }
   if (namesGateCommands(project) && !capabilities.includes(GATE_COMMANDS)) {
-    return { ok: false, reason: "this project names its own gate commands and this worker cannot run them yet — update the worker" };
+    return { ok: false, reason: "this project names its own gate commands and this worker cannot run them yet; update the worker" };
   }
   const usable = usableRepos(worker as unknown as CheckoutClaimant, others, now);
   // A project that lists several repositories is one run in several working trees, so the machine has
@@ -118,7 +118,7 @@ export function verdictFor(
     if (!capabilities.includes(MULTI_REPOSITORY)) {
       return {
         ok: false,
-        reason: "this project lists several repositories and this worker cannot run more than one yet — update the worker",
+        reason: "this project lists several repositories and this worker cannot run more than one yet; update the worker",
       };
     }
     const { missing } = repositoryCoverage(project, usable);

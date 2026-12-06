@@ -137,7 +137,7 @@ export function Column({
             }
           : undefined
       }
-      title={collapsed ? `${column.label} — 0 tasks. Click to expand.` : undefined}
+      title={collapsed ? `${column.label}: 0 tasks. Click to expand.` : undefined}
       // Addressable by id rather than by its heading text: an e2e test otherwise has to find the
       // label and walk back up the tree, which breaks on any markup change
       data-testid={`column-${column.id}`}

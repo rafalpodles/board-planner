@@ -62,7 +62,7 @@ export async function epicClauses(
   if (parent) {
     if (!isValidObjectId(parent)) return { error: "Invalid parent id" };
     const parentTask = await db.Task.findOne({ _id: parent, project: projectId }, "relations").lean();
-    if (!parentTask) return { error: "Invalid parent — no such task on this board" };
+    if (!parentTask) return { error: "Invalid parent; no such task on this board" };
     clauses.push({ _id: { $in: childIdsOf(parentTask as WithRelations) } });
   }
 

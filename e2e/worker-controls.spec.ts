@@ -650,7 +650,7 @@ test("a run out of attempts is parked for a person, off the machine, and the wat
     await page.goto("/notifications");
     const rows = page.locator("#main-content").locator(`a[href="${cardHref}"]`);
     await expect(rows).toHaveCount(1, { timeout: 3_000 });
-    await expect(rows).toContainText(`${HELD_TASK_KEY} needs a human — the run was abandoned`);
+    await expect(rows).toContainText(`${HELD_TASK_KEY} needs a human: the run was abandoned`);
   }).toPass({ timeout: 30_000 });
 
   // And the fleet console no longer shows the machine running it. The machine's own row is waited
@@ -802,7 +802,7 @@ test("the checkout picker: what a machine has, what it is given, and what saving
   const tp = pickerRow(page, PROJECT_NAME);
   await expect(tp.getByRole("checkbox")).toBeDisabled();
   await expect(
-    tp.getByText("no repository set — add one under the project's Integrations settings")
+    tp.getByText("no repository set; add one under the project's Integrations settings")
   ).toBeVisible();
 
   // Once it does, and the machine reports a checkout of it, the row is connected and ticked: with
@@ -816,7 +816,7 @@ test("the checkout picker: what a machine has, what it is given, and what saving
 
   const ib = pickerRow(page, SECOND_PROJECT_NAME);
   await expect(ib.getByRole("checkbox")).not.toBeChecked();
-  await expect(ib.getByText("does not run machines yet — ticking it turns that on")).toBeVisible();
+  await expect(ib.getByText("does not run machines yet; ticking it turns that on")).toBeVisible();
 
   await ib.getByRole("checkbox").check();
   await expect(
@@ -926,7 +926,7 @@ test("a member picks for their own machine; what they cannot switch on is said, 
   expect(saved.leftDisabled).toEqual([SECOND_PROJECT_KEY]);
   await expect(
     page.getByText(
-      `Saved. ${SECOND_PROJECT_KEY} does not run machines yet, and you cannot turn that on — the machine will leave it alone until somebody does.`
+      `Saved. ${SECOND_PROJECT_KEY} does not run machines yet, and you cannot turn that on; the machine will leave it alone until somebody does.`
     )
   ).toBeVisible();
   // The wish is recorded and the switch is not thrown
@@ -1054,7 +1054,7 @@ test("the run history reads a finished run's project, agent, machine, outcome, d
   await expect(merged).toHaveCount(1);
   await expect(merged).toContainText("20 min");
   await expect(merged).toContainText("$0.50");
-  await expect(merged.getByText("—", { exact: true })).toHaveCount(2);
+  await expect(merged.getByText("-", { exact: true })).toHaveCount(2);
   await expect(page.getByTestId("run-detail-empty")).toHaveText(
     "Nothing was recorded about how this run ended."
   );
@@ -1148,7 +1148,7 @@ test("a machine holding an agent after a settings fault names it on the fleet sc
           warn: true,
           detail:
             `TP: agent "Runs the tests" is held, its tasks left in their column until the project's commands, repositories ` +
-            `or base branch change, or the agent's gates do; a day at most, or until this worker restarts — ${FAULT}`,
+            `or base branch change, or the agent's gates do; a day at most, or until this worker restarts: ${FAULT}`,
         },
       ],
     },
@@ -1158,7 +1158,7 @@ test("a machine holding an agent after a settings fault names it on the fleet sc
   await page.goto("/settings/workers");
   await expect(fleetRow(page, WORKER_NAME).getByText(/^ready/)).toBeVisible();
   const warning = page.getByTestId("preflight-warning");
-  await expect(warning).toContainText('agent held — TP: agent "Runs the tests" is held');
+  await expect(warning).toContainText('agent held (TP: agent "Runs the tests" is held');
   await expect(warning).toContainText("until this worker restarts");
   await expect(warning).toContainText("take that gate out of the agent");
 
@@ -1226,7 +1226,7 @@ test("the fleet screen says whether a machine confines the agent it runs", async
   await expect(row).toContainText("seatbelt is macOS only");
   // The cell is one truncated line, so the order is the readable part: what to do has to come
   // before the explanation, or the operator reads only the explanation (BP-606).
-  await expect(row).toContainText("sandbox — set CP_ALLOW_UNCONFINED_AGENT=1");
+  await expect(row).toContainText("sandbox (set CP_ALLOW_UNCONFINED_AGENT=1");
   await expect(row.getByText(/^ready/), "the machine still reads ready").toHaveCount(0);
 
   // And the accepted state, which BP-606 answered: the row still reads `ready`, because it is and
@@ -1242,7 +1242,7 @@ test("the fleet screen says whether a machine confines the agent it runs", async
           ok: true,
           warn: true,
           detail:
-            "CP_ALLOW_UNCONFINED_AGENT is set — the agent runs with nothing confining its writes and can reach anything this user can",
+            "CP_ALLOW_UNCONFINED_AGENT is set; the agent runs with nothing confining its writes and can reach anything this user can",
         },
       ],
     },
@@ -1372,15 +1372,15 @@ test("a machine whose preflight could not run says why on the fleet screen, not 
   });
   await page.reload();
   const row = fleetRow(page, WORKER_NAME);
-  await expect(row).toContainText(`sandbox — ${REASON}`);
-  await expect(page.getByTestId("preflight-failure")).toHaveText(`Failed: sandbox — ${REASON}`);
+  await expect(row).toContainText(`sandbox (${REASON})`);
+  await expect(page.getByTestId("preflight-failure")).toHaveText(`Failed: sandbox (${REASON})`);
   await expect(row.getByText(/^ready/), "the machine still reads ready").toHaveCount(0);
 
   // The old-worker rule still holds: a heartbeat carrying no report keeps the one stored, and here
   // that is the failure, not a return to green
   await heartbeat(request, {});
   await page.reload();
-  await expect(page.getByTestId("preflight-failure")).toHaveText(`Failed: sandbox — ${REASON}`);
+  await expect(page.getByTestId("preflight-failure")).toHaveText(`Failed: sandbox (${REASON})`);
 
   // Preflight ran on a later poll: its report replaces the failure
   await heartbeat(request, { preflight: GREEN });
@@ -1418,7 +1418,7 @@ test("a failed check and a binding error are read under the row without scrollin
 
   const failure = page.getByTestId("preflight-failure");
   const binding = page.getByTestId("binding-error-line");
-  await expect(failure).toHaveText("Failed: gh — not signed in: run gh auth login");
+  await expect(failure).toHaveText("Failed: gh (not signed in: run gh auth login)");
   await expect(binding).toHaveText(`Binding error: ${refusal}`);
   await expect(failure).toHaveClass(/text-danger/);
   await expect(binding).toHaveClass(/text-danger/);
@@ -1435,7 +1435,7 @@ test("a failed check and a binding error are read under the row without scrollin
   }
 
   // The control: the cells that used to be the only place saying this are off the right edge here
-  const cell = fleetRow(page, WORKER_NAME).getByText(/gh — not signed in/);
+  const cell = fleetRow(page, WORKER_NAME).getByText(/gh \(not signed in/);
   const cellBox = await cell.boundingBox();
   expect(cellBox!.x + cellBox!.width, "the Preflight cell is on screen, so this test proves nothing").toBeGreaterThan(width);
 });

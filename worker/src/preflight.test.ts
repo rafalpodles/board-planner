@@ -738,7 +738,7 @@ describe("the sandbox check", () => {
 
     const report = await runPreflight({ ...depsFor(m), runner });
 
-    expect(check(report, "sandbox").detail).toMatch(/never answered — it timed out after \d+ms/);
+    expect(check(report, "sandbox").detail).toMatch(/never answered; it timed out after \d+ms/);
   });
 
   // The hole this row was opened with: `createRunner` settles a spawn that never happened as
@@ -1149,7 +1149,7 @@ describe("asReported", () => {
 
   it("turns a failing claude row into a warning naming what the machine will not take, while Codex can run", () => {
     expect(asReported([signedOut, sandbox], true)).toEqual([
-      { name: "claude", ok: true, warn: true, detail: `${CLAUDE_SIGNED_OUT} — this machine takes no task whose agent runs on Claude Code` },
+      { name: "claude", ok: true, warn: true, detail: `${CLAUDE_SIGNED_OUT}; this machine takes no task whose agent runs on Claude Code` },
       sandbox,
     ]);
   });

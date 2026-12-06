@@ -291,7 +291,7 @@ export async function bindRepository(
   if (!allowlist.includes(proposedPath)) {
     return {
       ok: false,
-      reason: `${proposedPath} is not approved on this machine — add it to repos.json`,
+      reason: `${proposedPath} is not approved on this machine; add it to repos.json`,
     };
   }
 
@@ -304,7 +304,7 @@ export async function bindRepository(
   if (resolved !== proposedPath) {
     return {
       ok: false,
-      reason: `${proposedPath} resolves to ${resolved} — allowlist entries may not be symlinks`,
+      reason: `${proposedPath} resolves to ${resolved}; allowlist entries may not be symlinks`,
     };
   }
 

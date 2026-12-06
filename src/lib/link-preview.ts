@@ -8,7 +8,7 @@ const TASK_NUMBER_PATTERN = /^[1-9]\d{0,9}$/;
 
 export function taskLinkPreviewTitle(projectRef: string, taskRef: string): string | null {
   if (!PROJECT_KEY_PATTERN.test(projectRef) || !TASK_NUMBER_PATTERN.test(taskRef)) return null;
-  return `${projectRef.toUpperCase()}-${taskRef} — ${APP_NAME}`;
+  return `${projectRef.toUpperCase()}-${taskRef} | ${APP_NAME}`;
 }
 
 // Next merges openGraph and twitter whole, not field by field, so a segment naming its title restates the rest

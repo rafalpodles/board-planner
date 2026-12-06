@@ -49,7 +49,7 @@ function statusBadge(status: SprintStatus) {
 
 function dateRange(sprint: ApiSprint): string | null {
   if (!sprint.startDate || !sprint.endDate) return null;
-  return `${formatDateOnly(sprint.startDate, { month: "short", day: "numeric" })} — ${formatDateOnly(
+  return `${formatDateOnly(sprint.startDate, { month: "short", day: "numeric" })} - ${formatDateOnly(
     sprint.endDate,
     { month: "short", day: "numeric", year: "numeric" }
   )}`;
@@ -245,7 +245,7 @@ export function SprintHeader({
           // 0/N here would be a statement about the sprint. It is a statement about the board: no
           // column carries the Done role, so nothing can ever count as finished (BP-311).
           <span data-testid="sprint-progress-unmeasurable" className="text-warning">
-            no Done column — progress cannot be measured
+            no Done column; progress cannot be measured
           </span>
         )}
         {/* Gated on the same answer: `estimateDone` filters by the same empty done ids, so this

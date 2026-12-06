@@ -88,7 +88,7 @@ describe("CodaPanel", () => {
     render(<Panel project={{ codaTokenSet: true } as unknown as ApiProject} />);
 
     expect(keptRow("API token")).toBe("Set");
-    expect(keptRow("Doc ID")).toBe("—");
+    expect(keptRow("Doc ID")).toBe("-");
   });
 
   it("does not list settings a free board never had, nor offer to disconnect them", () => {

@@ -164,7 +164,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
     setReviewStarting(true);
     try {
       await api.post(`/api/projects/${projectId}/pm/review`, {});
-      toast("Review started — its report will appear in the PM chat", "success");
+      toast("Review started: its report will appear in the PM chat", "success");
     } catch (err) {
       toast(err instanceof Error && err.message ? err.message : "The review could not start", "error");
     } finally {
@@ -200,7 +200,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
       ? ""
       : typedTimezone
         ? `Not a timezone this server knows: ${typedTimezone}`
-        : "A review has to run somewhere — name a timezone, for example Europe/Warsaw.";
+        : "A review has to run somewhere. Name a timezone, for example Europe/Warsaw.";
   // What the project already has, which is by definition something the server accepted
   // The rule the SERVER uses, not a truthiness check: `day-usage.ts` falls back when the stored
   // zone is unreadable, so a legacy row holding "Warsaw" would otherwise be announced here while
@@ -403,7 +403,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
       setTransientAt(key, {
         testing: false,
         catalog: res.tools || [],
-        testResult: `✓ Connected — ${res.count} tools offered. Tick the ones the agent should get.`,
+        testResult: `✓ Connected: ${res.count} tools offered. Tick the ones the agent should get.`,
       });
     } catch (err) {
       setTransientAt(key, {
@@ -544,7 +544,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                   <>
                     {" "}
                     {usage.stepLimitHits} turn{usage.stepLimitHits === 1 ? "" : "s"} ran out of steps
-                    rather than finishing — those cost the most.
+                    rather than finishing; those cost the most.
                   </>
                 )}
               </p>
@@ -735,7 +735,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
           checked={draft.value.handleNhr}
           onChange={(v) => draft.set("handleNhr", v)}
           label={'Review tasks that land in "Needs human review"'}
-          hint="Queued as they arrive, one turn each. It answers in a comment — it never moves or assigns the task."
+          hint="Queued as they arrive, one turn each. It answers in a comment; it never moves or assigns the task."
         />
       </SettingsCard>
 
@@ -745,7 +745,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
           description={
             isAdmin
               ? "External MCP servers the agent may read at the start of a turn. Writing is off unless you allow it per server."
-              : "External MCP servers the agent may read at the start of a turn. The admin manages which servers exist — you can connect, disconnect and test what's already set up."
+              : "External MCP servers the agent may read at the start of a turn. The admin manages which servers exist; you can connect, disconnect and test what's already set up."
           }
         >
           {isAdmin && budgetWarning && (
@@ -816,7 +816,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                       aria-label={`Token for ${rowName}`}
                       value={server.authToken}
                       onChange={(e) => updateServer(i, { authToken: e.target.value })}
-                      placeholder={server.hasAuthToken ? "Token set — leave empty to keep" : "Token"}
+                      placeholder={server.hasAuthToken ? "Token set. Leave empty to keep" : "Token"}
                     />
                   )}
                   {server.authType === "oauth" && (
@@ -876,7 +876,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                       aria-label={`Client ID for ${rowName}`}
                       value={server.oauthClientId}
                       onChange={(e) => updateServer(i, { oauthClientId: e.target.value })}
-                      placeholder="Client ID (optional — auto-registered when supported)"
+                      placeholder="Client ID (optional, auto-registered when supported)"
                     />
                     <Input
                       type="password"

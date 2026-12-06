@@ -70,7 +70,7 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
         if (!orphaned) {
           return NextResponse.json(
             {
-              error: `Invalid status "${statusParam.slice(0, 64)}" — project columns: ${columnIds.join(", ")}`,
+              error: `Invalid status "${statusParam.slice(0, 64)}"; project columns: ${columnIds.join(", ")}`,
             },
             { status: 400 }
           );
@@ -112,7 +112,7 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
     } else {
       // Refused rather than answered with an empty list, so a typo is distinguishable from
       // "nothing is assigned to them" — the two look identical to a reader otherwise.
-      return NextResponse.json({ error: `${noBoardAccess(assignee)} — this filter takes a username.` }, { status: 400 });
+      return NextResponse.json({ error: `${noBoardAccess(assignee)}; this filter takes a username.` }, { status: 400 });
     }
   }
 
@@ -123,7 +123,7 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
     const names = (board?.categories || []).map((c: { name: string }) => c.name);
     if (names.length > 0 && !names.includes(category)) {
       return NextResponse.json(
-        { error: `Invalid category "${category.slice(0, 64)}" — project categories: ${names.join(", ")}` },
+        { error: `Invalid category "${category.slice(0, 64)}"; project categories: ${names.join(", ")}` },
         { status: 400 }
       );
     }
@@ -136,7 +136,7 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
     // typo answered as a fact
     if (!PRIORITIES.includes(priority as (typeof PRIORITIES)[number])) {
       return NextResponse.json(
-        { error: `Invalid priority "${priority.slice(0, 64)}" — one of: ${PRIORITIES.join(", ")}` },
+        { error: `Invalid priority "${priority.slice(0, 64)}"; one of: ${PRIORITIES.join(", ")}` },
         { status: 400 }
       );
     }
@@ -168,7 +168,7 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
     if (!valid) {
       return NextResponse.json(
         {
-          error: `Invalid taskNumber "${taskNumberParam.slice(0, 64)}" — positive whole numbers, comma-separated, at most ${MAX_TASK_NUMBERS}`,
+          error: `Invalid taskNumber "${taskNumberParam.slice(0, 64)}": positive whole numbers, comma-separated, at most ${MAX_TASK_NUMBERS}`,
         },
         { status: 400 }
       );
@@ -191,7 +191,7 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
 
   const archived = archivedScopeOf(url.searchParams.get("archived"));
   if (!archived) {
-    return refuse(`Invalid archived "${String(url.searchParams.get("archived")).slice(0, 64)}" — only or include; left out, archived tasks are not listed`);
+    return refuse(`Invalid archived "${String(url.searchParams.get("archived")).slice(0, 64)}": only or include; left out, archived tasks are not listed`);
   }
   Object.assign(filter, archivedFilter(archived));
 
@@ -203,7 +203,7 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
   ] as const) {
     if (!value) continue;
     if (!isCalendarDay(value)) {
-      return refuse(`Invalid ${name} "${value.slice(0, 64)}" — a day, YYYY-MM-DD`);
+      return refuse(`Invalid ${name} "${value.slice(0, 64)}": a day, YYYY-MM-DD`);
     }
     // A due date is a day: "before the 10th" includes the 10th
     clauses.push({
@@ -214,7 +214,7 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
   const updatedSince = url.searchParams.get("updatedSince");
   if (updatedSince) {
     if (!isCalendarDay(updatedSince.slice(0, 10)) || Number.isNaN(Date.parse(updatedSince))) {
-      return refuse(`Invalid updatedSince "${updatedSince.slice(0, 64)}" — a day or an ISO timestamp`);
+      return refuse(`Invalid updatedSince "${updatedSince.slice(0, 64)}": a day or an ISO timestamp`);
     }
     clauses.push({ updatedAt: { $gte: new Date(updatedSince) } });
   }
@@ -222,7 +222,7 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
   const blocked = url.searchParams.get("blocked");
   if (blocked) {
     if (blocked !== "true" && blocked !== "false") {
-      return refuse(`Invalid blocked "${blocked.slice(0, 64)}" — true or false`);
+      return refuse(`Invalid blocked "${blocked.slice(0, 64)}": true or false`);
     }
     clauses.push(
       blocked === "true"
@@ -234,7 +234,7 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
   // parent_of lives on the parent's document, so both are read from there
   const hasChildren = url.searchParams.get("hasChildren");
   if (hasChildren && hasChildren !== "true" && hasChildren !== "false") {
-    return refuse(`Invalid hasChildren "${hasChildren.slice(0, 64)}" — true or false`);
+    return refuse(`Invalid hasChildren "${hasChildren.slice(0, 64)}": true or false`);
   }
   const epic = await epicClauses(db, projectId, {
     parent: url.searchParams.get("parent") ?? undefined,
@@ -253,7 +253,7 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
     const def = (board?.customFields ?? []).find(
       (f: { _id: { toString(): string }; archived?: boolean }) => !f.archived && String(f._id) === fieldId
     );
-    if (!def) return refuse(`Invalid field "${raw.slice(0, 64)}" — expected <fieldId>:<value> for one of this board's fields`);
+    if (!def) return refuse(`Invalid field "${raw.slice(0, 64)}": expected <fieldId>:<value> for one of this board's fields`);
 
     let wanted: unknown = value;
     if (def.fieldType === "dropdown" || def.fieldType === "multiselect") {
@@ -267,7 +267,7 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
       wanted = Number(value);
     } else if (def.fieldType === "checkbox") {
       if (value !== "true" && value !== "false") {
-        return refuse(`Invalid value "${value.slice(0, 64)}" for field "${String(def.name).slice(0, 64)}" — true or false`);
+        return refuse(`Invalid value "${value.slice(0, 64)}" for field "${String(def.name).slice(0, 64)}": true or false`);
       }
       wanted = value === "true";
     } else if (def.fieldType === "text") {
@@ -285,7 +285,7 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
 
   const doneWindowParam = url.searchParams.get("doneWindow");
   if (doneWindowParam !== null && doneWindowParam !== "board") {
-    return refuse(`Invalid doneWindow "${doneWindowParam.slice(0, 64)}" — board`);
+    return refuse(`Invalid doneWindow "${doneWindowParam.slice(0, 64)}": board`);
   }
   let doneWindow: { days: number; olderDone: number } | null = null;
   if (doneWindowParam === "board") {
@@ -309,7 +309,7 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
   }
 
   const view = url.searchParams.get("view");
-  if (view && view !== "summary") return refuse(`Invalid view "${view.slice(0, 64)}" — summary`);
+  if (view && view !== "summary") return refuse(`Invalid view "${view.slice(0, 64)}": summary`);
 
   const limitParam = url.searchParams.get("limit");
   const offsetParam = url.searchParams.get("offset");
@@ -318,10 +318,10 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
   const offset = offsetParam === null ? 0 : Number(offsetParam);
   if (paged) {
     if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE) {
-      return refuse(`Invalid limit "${String(limitParam).slice(0, 64)}" — a whole number from 1 to ${MAX_PAGE}`);
+      return refuse(`Invalid limit "${String(limitParam).slice(0, 64)}": a whole number from 1 to ${MAX_PAGE}`);
     }
     if (!Number.isInteger(offset) || offset < 0) {
-      return refuse(`Invalid offset "${String(offsetParam).slice(0, 64)}" — a whole number, 0 or more`);
+      return refuse(`Invalid offset "${String(offsetParam).slice(0, 64)}": a whole number, 0 or more`);
     }
   }
 

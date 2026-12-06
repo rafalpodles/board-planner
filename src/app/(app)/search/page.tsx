@@ -126,7 +126,7 @@ function SearchContent() {
 
       {!loading && !active && trimmed.length > 0 && (
         <p className="py-8 text-center text-text-muted">
-          Keep typing — {MIN_QUERY} characters at least
+          Keep typing: {MIN_QUERY} characters at least
         </p>
       )}
 

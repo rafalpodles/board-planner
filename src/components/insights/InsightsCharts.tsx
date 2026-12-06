@@ -139,7 +139,7 @@ export function StatTiles({ insights, noDoneColumn }: { insights: Insights; noDo
       {tile("Lead time (median)", formatDuration(summary.leadTime?.medianMs), spreadNote(summary.leadTime))}
       {tile(
         "Throughput",
-        noDoneColumn ? "—" : String(summary.throughput),
+        noDoneColumn ? "-" : String(summary.throughput),
         noDoneColumn ? "No Done column" : `finished in ${window.weeks} ${window.weeks === 1 ? "week" : "weeks"}`
       )}
       {tile(
@@ -470,7 +470,7 @@ export function DeploymentsPanel({ dora }: { dora: Dora | null }) {
       <div className="mb-3 grid grid-cols-2 gap-2" data-testid="insights-dora-figures">
         {figure(
           "Deployment frequency",
-          dora.deploymentsPerWeek === null ? "—" : `${dora.deploymentsPerWeek} / week`,
+          dora.deploymentsPerWeek === null ? "-" : `${dora.deploymentsPerWeek} / week`,
           `${dora.successes} succeeded of ${dora.deployments} finished`
         )}
         {figure(
@@ -482,7 +482,7 @@ export function DeploymentsPanel({ dora }: { dora: Dora | null }) {
         )}
         {figure(
           "Change failure rate",
-          dora.changeFailureRate === null ? "—" : `${Math.round(dora.changeFailureRate * 100)}%`,
+          dora.changeFailureRate === null ? "-" : `${Math.round(dora.changeFailureRate * 100)}%`,
           `${dora.deployments - dora.successes} of ${dora.deployments} finished deployments failed`
         )}
         {figure(

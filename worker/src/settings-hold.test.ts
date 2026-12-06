@@ -121,7 +121,7 @@ describe("what a settings fault holds", () => {
   it("says which agent, on which project, what lifts it, and why", () => {
     expect(describeHold("BP", { agentId: "a1", agentName: "Ship it", reason: FAULT })).toBe(
       `BP: agent "Ship it" is held, its tasks left in their column until the project's commands, repositories ` +
-        `or base branch change, or the agent's gates do; a day at most, or until this worker restarts — ${FAULT}`
+        `or base branch change, or the agent's gates do; a day at most, or until this worker restarts: ${FAULT}`
     );
   });
 

@@ -16,7 +16,7 @@ export type RequestLimit = { scope: RequestLimitScope; until: Date };
 export type LoginResult = { ok: true } | { ok: false; reason: string };
 
 const UNREACHABLE =
-  "Cannot reach the server right now. Your account is fine — try again in a moment.";
+  "Cannot reach the server right now. Your account is fine; try again in a moment.";
 
 // mongoose connects with the driver's default server-selection timeout of 30 s, so an outage would
 // otherwise leave the first load spinning that long with nothing said — the very "it looks broken"

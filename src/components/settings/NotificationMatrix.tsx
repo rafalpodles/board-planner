@@ -137,7 +137,7 @@ export function NotificationMatrixEditor({
                   <td key={c.key} className="py-2.5 text-center">
                     <input
                       type="checkbox"
-                      aria-label={`${labelOf(type)} — ${c.label}`}
+                      aria-label={`${labelOf(type)}: ${c.label}`}
                       checked={!!value[type]?.[c.key]}
                       disabled={off}
                       aria-describedby={describedBy}

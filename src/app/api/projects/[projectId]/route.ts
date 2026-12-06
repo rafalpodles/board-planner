@@ -301,7 +301,7 @@ export const PUT = withProjectOwner(async (request, { params, user, db }) => {
     if (blockFields.length > 0 && !isInstanceAdmin) {
       return NextResponse.json(
         {
-          error: `Only an admin can set ${blockFields.join(", ")} — they belong to the agent's steps and gates now`,
+          error: `Only an admin can set ${blockFields.join(", ")}; they belong to the agent's steps and gates now`,
         },
         { status: 403 }
       );
@@ -554,7 +554,7 @@ export const PUT = withProjectOwner(async (request, { params, user, db }) => {
       projectId,
       user._id,
       "settings_updated",
-      `Integration host changed — stored ${clearedByHostChange.join(" and ")} token cleared, must be re-entered`
+      `Integration host changed: stored ${clearedByHostChange.join(" and ")} token cleared, must be re-entered`
     );
   }
 

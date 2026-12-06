@@ -51,7 +51,7 @@ export default function InstanceAuditPage() {
         <p className="text-sm text-text-muted">
           Organisation-wide actions: stopping a machine, enrolling one, committing a project to
           workers, an account created, made an administrator or deleted, and anything that changes
-          how an account is signed into — a password set for somebody, a reset by email, or an
+          how an account is signed into: a password set for somebody, a reset by email, or an
           address moved, whether by an administrator or by the account itself. Each project keeps
           its own log of its own settings, under that project.
         </p>

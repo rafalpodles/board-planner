@@ -69,7 +69,7 @@ export function EnrolWorkerModal({ open, onClose, title = "Enrol a worker" }: En
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast("Copy failed — select the token and copy it manually", "error");
+      toast("Copy failed; select the token and copy it manually", "error");
     }
   }
 
@@ -130,7 +130,7 @@ export function EnrolWorkerModal({ open, onClose, title = "Enrol a worker" }: En
           )}
           <div className="bg-warning/10 border border-warning/30 rounded-lg p-4">
             <p className="text-sm font-medium text-warning mb-2">
-              Copy this token now — it is shown once and cannot be retrieved again. Only its hash is
+              Copy this token now. It is shown once and cannot be retrieved again. Only its hash is
               stored, and the first worker that registers with it spends it.
             </p>
             <div className="flex gap-2">
@@ -151,12 +151,12 @@ export function EnrolWorkerModal({ open, onClose, title = "Enrol a worker" }: En
             <p className="font-medium">On the worker machine</p>
             <ol className="list-decimal pl-5 space-y-2 text-text-muted">
               <li>
-                Install the worker from the latest release — see <GettingTheSoftware />.
+                Install the worker from the latest release: see <GettingTheSoftware />.
               </li>
               <li>
                 Write the token to a file, make it readable only by you with{" "}
                 <code className="text-text">chmod 600</code>, and point{" "}
-                <code className="text-text">CP_ENROLMENT_TOKEN_FILE</code> at it — the worker refuses
+                <code className="text-text">CP_ENROLMENT_TOKEN_FILE</code> at it; the worker refuses
                 a file anyone else can read. It deletes that file once it has registered, and never
                 needs it again.
               </li>

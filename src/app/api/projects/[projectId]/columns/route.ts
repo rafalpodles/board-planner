@@ -108,7 +108,7 @@ export const POST = withProjectOwner(async (request, { params, user, db }) => {
   }
 
   return NextResponse.json(
-    { error: "The board's columns changed while this was being added — nothing was written, try again" },
+    { error: "The board's columns changed while this was being added; nothing was written, try again" },
     { status: 409 }
   );
 });

@@ -22,7 +22,7 @@ export function unknownParameterMessage(
     .map((key) =>
       // Own keys only: "__proto__", "constructor" and "toString" are stray keys a confused
       // client really sends, and an inherited hit renders Object.prototype into the message
-      Object.hasOwn(hints, key) ? `"${echo(key)}" — use ${hints[key]}` : `"${echo(key)}"`
+      Object.hasOwn(hints, key) ? `"${echo(key)}": use ${hints[key]}` : `"${echo(key)}"`
     )
     .join("; ")}.${writes ? " Nothing was written." : ""}`;
 }
@@ -78,7 +78,7 @@ export const CREATE_TASK_HINTS: Record<string, string> = {
 export const UPDATE_TASK_HINTS: Record<string, string> = {
   ...TASK_FIELD_HINTS,
   status: "the change_task_status tool",
-  force: "the app: taking a task off a running machine needs a person, so a machine credential — which every MCP token is — is refused",
+  force: "the app: taking a task off a running machine needs a person, so a machine credential, which every MCP token is, is refused",
 };
 
 export const CHANGE_STATUS_HINTS: Record<string, string> = {

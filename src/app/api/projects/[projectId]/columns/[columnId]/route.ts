@@ -41,7 +41,7 @@ export const PATCH = withProjectOwner(async (request, { params, user, db }) => {
     ).lean();
     if (!before) {
       return NextResponse.json(
-        { error: "The board's columns changed while this was being renamed — nothing was written, try again" },
+        { error: "The board's columns changed while this was being renamed; nothing was written, try again" },
         { status: 409 }
       );
     }

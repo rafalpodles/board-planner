@@ -116,7 +116,7 @@ export function PmChatWidget() {
             data-corner-panel-header
             className="flex items-center justify-between px-4 py-3 border-b border-border bg-bg-card shrink-0"
           >
-            <p id="pm-chat-panel-title" className="font-semibold text-sm">🤖 PM — {project.name}</p>
+            <p id="pm-chat-panel-title" className="font-semibold text-sm">🤖 PM: {project.name}</p>
             <div className="flex items-center gap-3">
               <Link
                 href={`/projects/${projectId}/pm`}

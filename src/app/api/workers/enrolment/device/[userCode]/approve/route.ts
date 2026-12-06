@@ -63,7 +63,7 @@ export const POST = withAuth(async (request, { params, user, db }) => {
   // give it. Caught here rather than as an unreadable binding error after the first task.
   if (!projectRepositoryUrl(project)) {
     return NextResponse.json(
-      { error: "That project does not name a repository yet — set one under Integrations first" },
+      { error: "That project does not name a repository yet; set one under Integrations first" },
       { status: 400 }
     );
   }

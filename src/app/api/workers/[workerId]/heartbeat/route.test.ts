@@ -402,7 +402,7 @@ describe("the preflight report a worker sends", () => {
             name: "sandbox",
             ok: true,
             detail:
-              "CP_ALLOW_UNCONFINED_AGENT is set — the agent runs with nothing confining its writes",
+              "CP_ALLOW_UNCONFINED_AGENT is set; the agent runs with nothing confining its writes",
           },
         ],
       },

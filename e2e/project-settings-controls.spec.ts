@@ -256,7 +256,7 @@ test.describe("Workers · Default agent", () => {
     await expect(page.getByLabel("Default agent")).toHaveValue(defaultId);
 
     written = agentWrite();
-    await page.getByLabel("Default agent").selectOption({ label: "No default — the task picker starts empty" });
+    await page.getByLabel("Default agent").selectOption({ label: "No default: the task picker starts empty" });
     await save.click();
     expect((await written).status()).toBe(200);
     expect((await storedProject())?.worker?.agent ?? null).toBeNull();

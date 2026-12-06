@@ -92,7 +92,7 @@ test.describe("a member's own task, as the board changes under it", () => {
     await expect(notice(page)).toHaveAttribute("data-reason", "no-repository");
     await expect(problems(page)).toHaveCount(0);
     await expect(notice(page)).toHaveText(
-      "Nothing will run this yet. This board names no repository, so no machine can match it — the board's owner can add one in Project settings → Integrations."
+      "Nothing will run this yet. This board names no repository, so no machine can match it; the board's owner can add one in Project settings → Integrations."
     );
     await expect(notice(page)).not.toContainText("E2E Owner");
     expect(readiness).not.toHaveProperty("owners");
@@ -105,7 +105,7 @@ test.describe("a member's own task, as the board changes under it", () => {
     const readiness = await openAs(page, "admin");
 
     await expect(notice(page)).toHaveAttribute("data-reason", "no-repository");
-    await expect(notice(page)).toContainText("— you can add one in Project settings → Integrations.");
+    await expect(notice(page)).toContainText("; you can add one in Project settings → Integrations.");
     expect(readiness).toMatchObject({ canAdmin: true });
     expect(readiness).not.toHaveProperty("owners");
     expect(JSON.stringify(readiness)).not.toContain("E2E Owner");
@@ -121,7 +121,7 @@ test.describe("a member's own task, as the board changes under it", () => {
     await expect(notice(page)).toHaveAttribute("data-reason", "runs-off");
     await expect(problems(page)).toHaveCount(0);
     await expect(notice(page)).toHaveText(
-      "Nothing will run this yet. Agent runs are off for this board — the board's owner can switch them on in Project settings → Workers."
+      "Nothing will run this yet. Agent runs are off for this board; the board's owner can switch them on in Project settings → Workers."
     );
   });
 
@@ -138,7 +138,7 @@ test.describe("a member's own task, as the board changes under it", () => {
 
     await expect(notice(page)).toHaveAttribute("data-reason", "runs-locked");
     await expect(notice(page)).toHaveText(
-      "Nothing will run this yet. An admin has locked agent runs off for this board — an admin can lift the lock in Project settings → Workers."
+      "Nothing will run this yet. An admin has locked agent runs off for this board; an admin can lift the lock in Project settings → Workers."
     );
     await expect(waiting(page)).toHaveCount(0);
   });
@@ -152,7 +152,7 @@ test.describe("a member's own task, as the board changes under it", () => {
     await openAs(page, "admin");
 
     await expect(notice(page)).toHaveAttribute("data-reason", "runs-locked");
-    await expect(notice(page)).toContainText("— you can lift the lock");
+    await expect(notice(page)).toContainText("; you can lift the lock");
   });
 
   test("with everything in place, the rail says it is waiting for the member's machine", async ({
@@ -324,7 +324,7 @@ test.describe("a member's own task, as the board changes under it", () => {
 
     await expect(notice(page)).toHaveAttribute("data-reason", "runs-locked runs-off");
     await expect(problems(page).nth(1)).toHaveText(
-      "Agent runs are also off — once the lock is lifted, the board's owner can switch them on in Project settings → Workers."
+      "Agent runs are also off; once the lock is lifted, the board's owner can switch them on in Project settings → Workers."
     );
   });
 

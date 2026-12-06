@@ -270,7 +270,7 @@ export async function connectDB(): Promise<typeof mongoose> {
     if (cached.reportedAt === null || Date.now() - cached.reportedAt >= OUTAGE_LOG_INTERVAL_MS) {
       cached.reportedAt = Date.now();
       outsideOrganisation(() =>
-        console.error("MongoDB is unreachable — requests needing it will answer 503 until it returns:", detail)
+        console.error("MongoDB is unreachable; requests needing it will answer 503 until it returns:", detail)
       );
     }
     // Drop the rejected promise, or it is the answer to every request from here on. The reset above

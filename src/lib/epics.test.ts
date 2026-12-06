@@ -176,7 +176,7 @@ describe("epicClauses", () => {
   it("refuses a parent that is not an id, and one that is not on the board", async () => {
     expect(await epicClauses(dbWith(null), "p1", { parent: "nope" })).toEqual({ error: "Invalid parent id" });
     expect(await epicClauses(dbWith(null), "p1", { parent: EPIC })).toEqual({
-      error: "Invalid parent — no such task on this board",
+      error: "Invalid parent; no such task on this board",
     });
   });
 

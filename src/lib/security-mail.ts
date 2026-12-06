@@ -61,7 +61,7 @@ export async function notifyPasswordChanged(n: PasswordChangedNotice): Promise<v
     heading: `The password for ${n.username} was changed`,
     intro: byAdmin
       ? [
-          `An administrator${n.actor ? ` (${n.actor})` : ""} set a new password for this account. The password itself is not sent by email — they will pass it to you directly.`,
+          `An administrator${n.actor ? ` (${n.actor})` : ""} set a new password for this account. The password itself is not sent by email; they will pass it to you directly.`,
           "Every session was signed out, and every API token, connected app and enrolled machine was revoked, so you will be asked to sign in and set those up again.",
         ]
       : [
@@ -73,7 +73,7 @@ export async function notifyPasswordChanged(n: PasswordChangedNotice): Promise<v
           tone: "warning",
           lines: [
             "If this wasn't you, whoever did it can sign in as you right now.",
-            "Ask an administrator to set a password on the account — that is the only step that locks them out.",
+            "Ask an administrator to set a password on the account; that is the only step that locks them out.",
           ],
         },
     rows: [
@@ -116,7 +116,7 @@ export async function notifyAddressChanged(n: AddressChangedNotice): Promise<voi
       tone: "warning",
       lines: [
         "If this wasn't you, whoever made the change can now request a reset link to their own inbox.",
-        "Ask an administrator to set a password on the account — that is the only step that locks them out.",
+        "Ask an administrator to set a password on the account; that is the only step that locks them out.",
       ],
     },
     rows: [
@@ -161,7 +161,7 @@ export async function notifyCredentialCreated(n: CredentialCreatedNotice): Promi
       { label: "Created", value: new Date().toUTCString() },
       { label: "Account", value: n.username },
     ],
-    outro: ["If you didn't do this, delete it — it works as you until you do."],
+    outro: ["If you didn't do this, delete it; it works as you until you do."],
     button: await buttonTo(n.organisation, "Review your tokens", "/settings/tokens"),
     footer: [
       "Sent because a credential was created on this account. This notice cannot be turned off.",
@@ -185,7 +185,7 @@ export async function notifyIdentityLinked(n: IdentityLinkedNotice): Promise<voi
     heading,
     rows: [
       { label: "Provider", value: n.provider },
-      { label: "Signed in as", value: n.providerEmail || "—" },
+      { label: "Signed in as", value: n.providerEmail || "-" },
       { label: "Linked", value: new Date().toUTCString() },
       { label: "Account", value: n.username },
     ],

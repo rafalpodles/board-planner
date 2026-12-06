@@ -48,7 +48,7 @@ export async function compositionRefusal(
     if (block?.kind !== "gate" || !entry.params) continue;
     const own = block.params?.provider || DEFAULT_PROVIDER;
     if ("provider" in entry.params && (entry.params.provider || DEFAULT_PROVIDER) !== own) {
-      const message = `${block.name}: a position cannot change what a gate runs on — that is set on the gate itself, by an admin`;
+      const message = `${block.name}: a position cannot change what a gate runs on; that is set on the gate itself, by an admin`;
       return { error: message, problems: [message] };
     }
     const refusal = gateParams(block.gateKind, { ...block.params, ...entry.params }).refusal;

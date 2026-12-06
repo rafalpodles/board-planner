@@ -169,7 +169,7 @@ test("AI Assist and a PM agent that names no model of its own run on the one mod
   await page.getByRole("button", { name: "Save model" }).click();
   expect((await saved).status()).toBe(200);
   await page.goto(`${originOf(GLOBEX)}/settings/agents`);
-  await expect(page.getByLabel(`PM model for ${SHARED_KEY}`, { exact: false }).locator("option").first()).toHaveText("Default — openai/gpt-4o-mini");
+  await expect(page.getByLabel(`PM model for ${SHARED_KEY}`, { exact: false }).locator("option").first()).toHaveText("Default: openai/gpt-4o-mini");
 
   expect((await generateOnScreen(page).then((r) => r.response)).status()).toBe(200);
   expect((await stub("/last-assist-request")).model).toBe("openai/gpt-4o-mini");
@@ -207,7 +207,7 @@ test("on the platform's key the Model card lists only what that key runs, and a 
 
   // The model saved before is off the list: it stays the choice shown, and is marked
   await expect(model.locator("option")).toHaveText([
-    `${ASSIST_MODEL} — not available on our key`,
+    `${ASSIST_MODEL} (not available on our key)`,
     "Anthropic: Claude Haiku",
     "Anthropic: Claude Haiku 5.5",
     "E2E: Marking provider",

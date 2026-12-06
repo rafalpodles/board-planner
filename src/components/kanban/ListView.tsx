@@ -531,7 +531,7 @@ export function ListView({
               const assigneeName =
                 task.assignee && typeof task.assignee === "object"
                   ? task.assignee.fullName
-                  : "—";
+                  : "-";
               const assigneeUsername =
                 task.assignee && typeof task.assignee === "object"
                   ? task.assignee.username
@@ -700,7 +700,7 @@ export function ListView({
                           />
                         ))}
                         {(task.linkedPRs ?? []).length === 0 && (
-                          <span className="text-text-muted">—</span>
+                          <span className="text-text-muted">-</span>
                         )}
                       </span>
                     </td>
@@ -719,7 +719,7 @@ export function ListView({
                         />
                       ) : (
                         <AssigneeAvatar
-                          fullName={assigneeName === "—" ? "" : assigneeName}
+                          fullName={assigneeName === "-" ? "" : assigneeName}
                           username={assigneeUsername}
                         />
                       )}
@@ -762,7 +762,7 @@ export function ListView({
                           ? sprintById.get(task.sprint)
                           : undefined;
                         if (!sprint)
-                          return <span className="text-text-muted">—</span>;
+                          return <span className="text-text-muted">-</span>;
                         const timing = sprintTiming(sprint);
                         const inner = (
                           <span
@@ -831,7 +831,7 @@ export function ListView({
                       className={`px-2 py-2 text-xs max-w-24 ${dueDateInfo?.color || "text-text-muted"}`}
                     >
                       <div className="truncate">
-                        {dueDateInfo?.formatted || "—"}
+                        {dueDateInfo?.formatted || "-"}
                       </div>
                     </td>
                   )}
@@ -857,7 +857,7 @@ export function ListView({
                     const choices =
                       field.fieldType === "dropdown"
                         ? [
-                            { value: "", label: "—" },
+                            { value: "", label: "-" },
                             ...options.map((o) => ({
                               value: o.id,
                               label: o.value,
@@ -909,7 +909,7 @@ export function ListView({
                               ))}
                             </span>
                           ) : (
-                            <div className="truncate">{text || "—"}</div>
+                            <div className="truncate">{text || "-"}</div>
                           )}
                         </EnumCell>
                         </MultiEnumCell>

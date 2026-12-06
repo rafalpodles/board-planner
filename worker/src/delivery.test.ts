@@ -751,7 +751,7 @@ describe("the gh that carries the token", () => {
     const delivery = createDelivery({ run }, gitPath, "", "main", PINNED);
 
     await expect(delivery.openPr("/wt", task, "summary")).rejects.toThrow(
-      "no absolute gh path was resolved — refusing to run gh by name on PATH",
+      "no absolute gh path was resolved; refusing to run gh by name on PATH",
     );
     await expect(delivery.merge("/wt", "https://github.com/x/y/pull/9", COMMIT)).rejects.toThrow(
       "no absolute gh path was resolved",

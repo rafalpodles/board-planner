@@ -909,7 +909,7 @@ describe("the agent is confined to its worktree", () => {
     expect(run).not.toHaveBeenCalled();
     expect(outcome).toEqual({
       kind: "machine_fault",
-      message: "no absolute claude path was resolved — refusing to run claude by name on PATH",
+      message: "no absolute claude path was resolved; refusing to run claude by name on PATH",
     });
   });
 

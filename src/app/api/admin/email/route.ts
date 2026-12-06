@@ -39,7 +39,7 @@ export const POST = withAdmin(async (_request, { user, db }) => {
   const to = admin?.email;
   if (!to) {
     return NextResponse.json(
-      { error: "Add an address to your own profile first — the test goes there and nowhere else" },
+      { error: "Add an address to your own profile first; the test goes there and nowhere else" },
       { status: 400 }
     );
   }

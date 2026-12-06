@@ -250,27 +250,27 @@ export function entitlementsFromLicence(
 }
 
 export function describeLicenceAtStartup(check: LicenceCheck | null): string {
-  if (!check) return "LICENCE_KEY is not set — Free plan";
+  if (!check) return "LICENCE_KEY is not set; Free plan";
   switch (check.verdict) {
     case "valid":
       return `LICENCE_KEY: ${check.payload.plan} plan for ${check.payload.customer}, expires ${check.payload.expiresAt}`;
     case "grace":
       return `LICENCE_KEY expired ${check.payload.expiresAt} and stays in force until ${new Date(
         Date.parse(check.payload.expiresAt) + ENTITLEMENT_GRACE_MS
-      ).toISOString()} — renew it before then`;
+      ).toISOString()}; renew it before then`;
     case "expired":
       return check.payload.trial
-        ? `LICENCE_KEY is a trial that ended ${check.payload.expiresAt} — Free plan`
+        ? `LICENCE_KEY is a trial that ended ${check.payload.expiresAt}; Free plan`
         : check.payload.subscription === "ending"
-          ? `LICENCE_KEY is a cancelled subscription that ended ${check.payload.expiresAt} — Free plan`
-          : `LICENCE_KEY expired ${check.payload.expiresAt}, past its grace period — Free plan`;
+          ? `LICENCE_KEY is a cancelled subscription that ended ${check.payload.expiresAt}; Free plan`
+          : `LICENCE_KEY expired ${check.payload.expiresAt}, past its grace period; Free plan`;
     case "unknown_key":
-      return "LICENCE_KEY was signed by a key this build does not know — Free plan";
+      return "LICENCE_KEY was signed by a key this build does not know; Free plan";
     case "invalid_signature":
-      return "LICENCE_KEY has a signature that does not match its contents — Free plan";
+      return "LICENCE_KEY has a signature that does not match its contents; Free plan";
     case "malformed":
-      return "LICENCE_KEY is not a licence key (truncated or mistyped?) — Free plan";
+      return "LICENCE_KEY is not a licence key (truncated or mistyped?); Free plan";
     case "wrong_organisation":
-      return "LICENCE_KEY was issued for another organisation — Free plan";
+      return "LICENCE_KEY was issued for another organisation; Free plan";
   }
 }

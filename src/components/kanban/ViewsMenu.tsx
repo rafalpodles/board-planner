@@ -141,7 +141,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, snapshot, onApply }
       await navigator.clipboard.writeText(link);
       toast("Link copied", "success");
     } catch {
-      toast("Copy failed — the link is " + link, "error");
+      toast("Copy failed: the link is " + link, "error");
     }
   }
 

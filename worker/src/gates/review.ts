@@ -151,7 +151,7 @@ async function reviewCheckout(
   const planted = await plantedConfig(runner, gitPath, worktreePath);
   if (planted) {
     return {
-      refusal: `the checkout's git config carries ${planted}, which git would run while checking the change out for review — a human has to look at this`,
+      refusal: `the checkout's git config carries ${planted}, which git would run while checking the change out for review; a human has to look at this`,
     };
   }
 
@@ -238,7 +238,7 @@ export function reviewGate(
       if (instructionFiles.length > 0) {
         return {
           ok: false,
-          reason: `the change edits the agent's own instructions or configuration (${instructionFiles.join(", ")}), which the reviewer would load from the worktree as instructions — a human has to review this, not an agent running inside it`,
+          reason: `the change edits the agent's own instructions or configuration (${instructionFiles.join(", ")}), which the reviewer would load from the worktree as instructions; a human has to review this, not an agent running inside it`,
         };
       }
 
@@ -247,7 +247,7 @@ export function reviewGate(
       if (context.diff.truncated) {
         return {
           ok: false,
-          reason: "the diff was too large to review in full — it needs a human",
+          reason: "the diff was too large to review in full; it needs a human",
         };
       }
       if (!context.diff.patch.trim()) {

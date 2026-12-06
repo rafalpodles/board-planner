@@ -31,7 +31,7 @@ export async function assertPublicDestination(
   }
 
   if (url.protocol !== "https:" && url.protocol !== "http:") {
-    throw new BlockedDestinationError(`Refusing ${url.protocol} — only http(s) is fetched`);
+    throw new BlockedDestinationError(`Refusing ${url.protocol}; only http(s) is fetched`);
   }
 
   const host = unbracket(url.hostname);

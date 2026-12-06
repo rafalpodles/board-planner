@@ -27,7 +27,7 @@ export const POST = withProjectOwner(async (request, { params, db }) => {
     }
     const server = (project.pm?.mcpServers ?? []).find((s) => s.name === body.name);
     if (!server) {
-      return NextResponse.json({ error: `No MCP server named "${body.name}" — provide a token` }, { status: 404 });
+      return NextResponse.json({ error: `No MCP server named "${body.name}"; provide a token` }, { status: 404 });
     }
     let unreadable: string | undefined;
     try {
@@ -36,7 +36,7 @@ export const POST = withProjectOwner(async (request, { params, db }) => {
       unreadable = err instanceof Error ? err.message : String(err);
     }
     if (server.authType === "oauth" && !token) {
-      return NextResponse.json({ error: "OAuth connection not established — click Connect first" }, { status: 400 });
+      return NextResponse.json({ error: "OAuth connection not established; click Connect first" }, { status: 400 });
     }
     if (unreadable) {
       return NextResponse.json({ error: unreadable }, { status: 400 });

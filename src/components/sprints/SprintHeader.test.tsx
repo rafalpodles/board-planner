@@ -252,7 +252,7 @@ describe("the countdown", () => {
         endDate: "2026-01-15T00:00:00.000Z",
       }),
     });
-    expect(text).toContain("Jan 1 — Jan 15, 2026");
+    expect(text).toContain("Jan 1 - Jan 15, 2026");
   });
 
   /**

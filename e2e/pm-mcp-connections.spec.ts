@@ -110,7 +110,7 @@ test("a server added through the form is stored, survives a reload and connects"
   await expect(page.getByLabel("URL for stubby")).toHaveValue(`${MCP_SERVER_STUB_URL}/narrow`);
 
   await page.getByRole("button", { name: "Test connection for stubby" }).click();
-  await expect(page.getByText("✓ Connected — 3 tools offered. Tick the ones the agent should get.")).toBeVisible();
+  await expect(page.getByText("✓ Connected: 3 tools offered. Tick the ones the agent should get.")).toBeVisible();
 });
 
 test("each way of signing in shows its own fields, and a bearer token is kept without being shown", async ({ page }) => {
@@ -140,7 +140,7 @@ test("each way of signing in shows its own fields, and a bearer token is kept wi
 
   await page.reload();
   await expect(page.getByLabel("Token for stubby")).toHaveValue("");
-  await expect(page.getByLabel("Token for stubby")).toHaveAttribute("placeholder", "Token set — leave empty to keep");
+  await expect(page.getByLabel("Token for stubby")).toHaveAttribute("placeholder", "Token set. Leave empty to keep");
 });
 
 test("a connection that cannot be reached says so", async ({ page }) => {
@@ -189,7 +189,7 @@ test("an OAuth connection shows whether it is connected or needs signing in agai
   page.on("response", (r) => {
     if (r.url().endsWith(`/api/projects/${PROJECT_KEY}/pm/mcp-test`)) mcpTestStatuses.push(r.status());
   });
-  const connectFirst = page.getByText("✗ OAuth connection not established — click Connect first", { exact: true });
+  const connectFirst = page.getByText("✗ OAuth connection not established; click Connect first", { exact: true });
 
   await seedServer({ authType: "oauth", oauth: { status: "needs_reauth" } });
   await signIn(page, "admin");

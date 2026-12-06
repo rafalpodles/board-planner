@@ -309,7 +309,7 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
             }
             className="focus-ring w-full rounded-lg border border-border bg-bg-input min-h-11 px-3 py-2 text-sm sm:min-h-0"
           >
-            <option value="">— none —</option>
+            <option value="">None</option>
             {reviewColumns.map((c) => (
               <option key={c.id ?? c.label} value={c.id}>
                 {c.label}
@@ -317,8 +317,8 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
             ))}
           </select>
           <p className="mt-1.5 text-xs text-text-muted">
-            A task whose worker run fails or times out is moved here, and — if PM autonomy is
-            on — arriving here queues a PM turn.
+            A task whose worker run fails or times out is moved here, and, if PM autonomy is
+            on, arriving here queues a PM turn.
           </p>
           {reviewColumns.length === 0 && (
             <p className="mt-1.5 text-xs text-text-muted">
@@ -328,7 +328,7 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
           )}
           {!explicit && escalation && (
             <p className="mt-1.5 text-xs text-text-muted">
-              Nothing is chosen, so automation falls back to the first review column —{" "}
+              Nothing is chosen, so automation falls back to the first review column:{" "}
               <strong>{columns.find((c) => c.id === escalation)?.label}</strong>.
             </p>
           )}

@@ -139,7 +139,7 @@ export function CustomFieldForm({
         >
           {CUSTOM_FIELD_TYPES.map((t) => (
             <option key={t} value={t}>
-              {FIELD_TYPE_LABELS[t].label} — {FIELD_TYPE_LABELS[t].hint}
+              {FIELD_TYPE_LABELS[t].label}: {FIELD_TYPE_LABELS[t].hint}
             </option>
           ))}
         </select>
@@ -238,7 +238,7 @@ export function CustomFieldForm({
           checked={draft.showInList}
           onChange={(v) => set("showInList", v)}
           label="In the list"
-          hint="Available as a list column — switch it on in the list's own column picker"
+          hint="Available as a list column: switch it on in the list's own column picker"
         />
         <Switch
           checked={draft.filterable}

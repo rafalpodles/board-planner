@@ -37,7 +37,7 @@ export function BuildVersion() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast("Copy failed — select the version and copy it manually", "error");
+      toast("Copy failed; select the version and copy it manually", "error");
     }
   }
 

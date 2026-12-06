@@ -868,7 +868,7 @@ describe("the agent picker says when nothing will run the task", () => {
 
     const notice = screen.getByTestId("handover-notice");
     expect(notice.dataset.reason).toBe("assigner-unrecorded");
-    expect(notice.textContent).toMatch(/no record of who handed this to you — accept it to run it on your machine/i);
+    expect(notice.textContent).toMatch(/no record of who handed this to you; accept it to run it on your machine/i);
     expect(screen.getByTestId("accept-handover")).toBeTruthy();
   });
 
@@ -877,8 +877,8 @@ describe("the agent picker says when nothing will run the task", () => {
 
     const notice = screen.getByTestId("handover-notice");
     expect(notice.dataset.reason).toBe("assigned-by-someone-else");
-    expect(notice.textContent).toMatch(/Krzysiek handed this to you — accept it to run it on your machine/i);
-    expect(screen.getByTestId("accept-handover").textContent).toBe("Accept — run it on my machine");
+    expect(notice.textContent).toMatch(/Krzysiek handed this to you; accept it to run it on your machine/i);
+    expect(screen.getByTestId("accept-handover").textContent).toBe("Accept and run it on my machine");
   });
 
   // The fallback nothing asserted: an assignedBy the server answered as a bare id has no name to
@@ -903,7 +903,7 @@ describe("the agent picker says when nothing will run the task", () => {
   // BP-420. Only the assignee can accept, so everybody else — the person who handed it over
   // included — is told who it waits for, and offered nothing to press
   it.each([
-    ["assigned-by-someone-else", { assignedBy: { _id: "u2", username: "kmk", fullName: "Krzysiek" } }, /Waiting for Owner Name to accept it — their machine won't run it until they do/],
+    ["assigned-by-someone-else", { assignedBy: { _id: "u2", username: "kmk", fullName: "Krzysiek" } }, /Waiting for Owner Name to accept it; their machine won't run it until they do/],
     ["pm-assigned-for-someone-else", { assignedBy: { _id: "pm", username: "pm", fullName: "PM" }, pmAssignedFor: "u2" }, /The PM handed it over on somebody else's instruction; waiting for Owner Name to accept it/],
     ["assigner-unrecorded", { assignedBy: undefined }, /waiting for Owner Name to accept it/],
   ] as const)("tells anybody else that %s waits for the assignee, with no Accept", (reason, stored, said) => {
@@ -1025,7 +1025,7 @@ describe("the hand-over notice, with the board judged too", () => {
 
     expect(notice().dataset.reason).toBe("no-repository");
     expect(notice().textContent).toContain(
-      "This board names no repository, so no machine can match it — the board's owner can add one in Project settings → Integrations."
+      "This board names no repository, so no machine can match it; the board's owner can add one in Project settings → Integrations."
     );
   });
 
@@ -1034,7 +1034,7 @@ describe("the hand-over notice, with the board judged too", () => {
 
     expect(notice().dataset.reason).toBe("runs-off");
     expect(notice().textContent).toContain(
-      "Agent runs are off for this board — the board's owner can switch them on in Project settings → Workers."
+      "Agent runs are off for this board; the board's owner can switch them on in Project settings → Workers."
     );
   });
 
@@ -1044,8 +1044,8 @@ describe("the hand-over notice, with the board judged too", () => {
 
     expect(notice().textContent).not.toContain("Marta");
     expect(screen.getAllByTestId("handover-problem").map((li) => li.textContent)).toEqual([
-      expect.stringContaining("— the board's owner can add one"),
-      expect.stringContaining("— the board's owner can switch them on"),
+      expect.stringContaining("; the board's owner can add one"),
+      expect.stringContaining("; the board's owner can switch them on"),
     ]);
   });
 
@@ -1055,7 +1055,7 @@ describe("the hand-over notice, with the board judged too", () => {
 
     expect(notice().dataset.reason).toBe("runs-locked");
     expect(notice().textContent).toBe(
-      "Nothing will run this yet. An admin has locked agent runs off for this board — an admin can lift the lock in Project settings → Workers."
+      "Nothing will run this yet. An admin has locked agent runs off for this board; an admin can lift the lock in Project settings → Workers."
     );
     expect(notice().textContent).not.toContain("owner");
     expect(screen.queryByTestId("handover-waiting")).toBeNull();
@@ -1064,7 +1064,7 @@ describe("the hand-over notice, with the board judged too", () => {
   it("tells an owner the lock is not theirs to lift", () => {
     withBoard({ lockedByInstance: true, canAdmin: true });
 
-    expect(notice().textContent).toContain("— an admin can lift the lock");
+    expect(notice().textContent).toContain("; an admin can lift the lock");
   });
 
   // Off and locked: both said, the lock first, and the owners' switch only after the lock
@@ -1073,14 +1073,14 @@ describe("the hand-over notice, with the board judged too", () => {
 
     expect(problems()).toEqual(["runs-locked", "runs-off"]);
     expect(screen.getAllByTestId("handover-problem")[1].textContent).toBe(
-      "Agent runs are also off — once the lock is lifted, the board's owner can switch them on in Project settings → Workers."
+      "Agent runs are also off; once the lock is lifted, the board's owner can switch them on in Project settings → Workers."
     );
   });
 
   it("tells an admin they can lift the lock", () => {
     withBoard({ lockedByInstance: true }, {}, { viewerIsInstanceAdmin: true });
 
-    expect(notice().textContent).toContain("— you can lift the lock");
+    expect(notice().textContent).toContain("; you can lift the lock");
   });
 
   // Owners and instance admins alike may change the board's settings
@@ -1088,8 +1088,8 @@ describe("the hand-over notice, with the board judged too", () => {
     withBoard({ repositoryUrl: "", workerEnabled: false, canAdmin: true });
 
     expect(screen.getAllByTestId("handover-problem").map((li) => li.textContent)).toEqual([
-      expect.stringContaining("— you can add one"),
-      expect.stringContaining("— you can switch them on"),
+      expect.stringContaining("; you can add one"),
+      expect.stringContaining("; you can switch them on"),
     ]);
   });
 
@@ -1183,7 +1183,7 @@ describe("the hand-over notice, with the board judged too", () => {
     withBoard({ machine: "disabled" }, {}, { viewerIsInstanceAdmin: true });
 
     expect(notice().textContent).toBe(
-      "Nothing will run this yet. Your machine is switched off in Settings → Workers, so it takes no work — switch it back on there."
+      "Nothing will run this yet. Your machine is switched off in Settings → Workers, so it takes no work; switch it back on there."
     );
     expect(screen.getByRole("link", { name: "Settings → Workers" }).getAttribute("href")).toBe(
       "/settings/workers"
@@ -1238,7 +1238,7 @@ describe("the hand-over notice, with the board judged too", () => {
 
     expect(notice().dataset.reason).toBe("missing-columns");
     expect(notice().textContent).toContain(
-      "This board has no Awaiting review or Done column, so no machine can run work on it — the board's owner can give a column that role in Project settings → Board."
+      "This board has no Awaiting review or Done column, so no machine can run work on it; the board's owner can give a column that role in Project settings → Board."
     );
   });
 
@@ -1260,7 +1260,7 @@ describe("the hand-over notice, with the board judged too", () => {
     withBoard(READY, { attemptsExhausted: true });
 
     expect(notice().dataset.reason).toBe("attempts-exhausted");
-    expect(notice().textContent).toContain("so none will take it again — a person has to finish it");
+    expect(notice().textContent).toContain("so none will take it again; a person has to finish it");
     expect(screen.queryByTestId("handover-waiting")).toBeNull();
   });
 
@@ -1286,7 +1286,7 @@ describe("the hand-over notice, with the board judged too", () => {
 
     expect(notice().dataset.reason).toBe("blocked");
     expect(notice().textContent).toContain(
-      "It waits on an unfinished blocker, TP-3 — a machine takes it once that is done."
+      "It waits on an unfinished blocker, TP-3; a machine takes it once that is done."
     );
     expect(screen.queryByTestId("handover-waiting")).toBeNull();
   });

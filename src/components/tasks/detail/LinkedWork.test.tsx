@@ -132,7 +132,7 @@ describe("refreshing", () => {
     await clickRefresh();
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
-        "Pull requests refreshed — nothing has changed since the last check",
+        "Pull requests refreshed; nothing has changed since the last check",
         "success"
       )
     );
@@ -141,7 +141,7 @@ describe("refreshing", () => {
     await clickRefresh();
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
-        "Pull requests refreshed — this task moved to Ready to Test",
+        "Pull requests refreshed; this task moved to Ready to Test",
         "success"
       )
     );

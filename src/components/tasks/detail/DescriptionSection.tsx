@@ -53,7 +53,7 @@ export function DescriptionSection({
           onChange={onChange}
           onFileUpload={onFileUpload}
           triggers={triggers}
-          placeholder="Markdown supported — use the toolbar, or Cmd/Ctrl+B and Cmd/Ctrl+I"
+          placeholder="Markdown supported. Use the toolbar, or Cmd/Ctrl+B and Cmd/Ctrl+I"
         />
       ) : value.trim() ? (
         <>

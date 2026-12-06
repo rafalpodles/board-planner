@@ -110,7 +110,7 @@ test.describe("the badge on the board", () => {
 
     await expect(state(page)).toHaveAttribute("data-look", "failure");
     await expect(state(page)).toContainText("#41");
-    await expect(page.getByText("#41 Keep the header visible — e2e failed")).toBeAttached();
+    await expect(page.getByText("#41 Keep the header visible · e2e failed")).toBeAttached();
   });
 
   test("says passing and running apart", async ({ page, request }) => {
@@ -227,7 +227,7 @@ test.describe("the badge on the board", () => {
     await page.goto(`/projects/${PROJECT_KEY}`);
 
     await expect(state(page)).toHaveAttribute("data-look", "merged");
-    await expect(state(page).getByText(/— merged$/)).toBeAttached();
+    await expect(state(page).getByText(/· merged$/)).toBeAttached();
   });
 
   /**
@@ -344,7 +344,7 @@ test("a pull request nothing has run against reads as open", async ({ page, requ
   await page.goto(`/projects/${PROJECT_KEY}`);
 
   await expect(state(page)).toHaveAttribute("data-look", "open");
-  await expect(state(page).getByText(/— open$/)).toBeAttached();
+  await expect(state(page).getByText(/· open$/)).toBeAttached();
 });
 
 test("the sync reaches the stub and not the real GitHub", async ({ request }) => {

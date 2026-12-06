@@ -21,7 +21,7 @@ test("the sign-in page is named, described and asks not to be indexed", async ({
   await page.goto("/login");
   await expect(page.getByLabel("Password")).toBeVisible();
 
-  await expect(page).toHaveTitle(`Sign in — ${APP_NAME}`);
+  await expect(page).toHaveTitle(`Sign in | ${APP_NAME}`);
   await expect(page.locator('head meta[name="description"]')).toHaveAttribute("content", new RegExp(`^Sign in to ${APP_NAME}`));
   await expect(page.locator('head meta[name="robots"]')).toHaveAttribute("content", /^noindex, nofollow$/);
 });

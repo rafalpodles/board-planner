@@ -132,7 +132,7 @@ export function registerPlannerTools(server: McpServer): void {
         relations: z
           .boolean()
           .optional()
-          .describe("Also say what each holds — owner, member, or nothing of their own (an instance admin) — for the project owner"),
+          .describe("Also say what each holds: owner, member, or nothing of their own (an instance admin), for the project owner"),
       }),
     },
     async ({ project, relations }, extra) => {
@@ -193,7 +193,7 @@ export function registerPlannerTools(server: McpServer): void {
     {
       description:
         "The agents update_task can hand a task to on this board, by name: the board's own, the caller's personal " +
-        "ones and the global ones. `steps` is how many steps each runs — an agent with none is refused, and a " +
+        "ones and the global ones. `steps` is how many steps each runs; an agent with none is refused, and a " +
         "personal agent only runs a task assigned to its owner.",
       inputSchema: strictInput({ project: z.string().describe("Project key (e.g. 'CP')") }),
     },
@@ -284,7 +284,7 @@ export function registerPlannerTools(server: McpServer): void {
     "mark_notifications_read",
     {
       description:
-        "Mark one notification read by its id, or — with no id — every notification the list shows: a connection " +
+        "Mark one notification read by its id, or, with no id, every notification the list shows: a connection " +
         "limited to some boards clears only those boards'. Anything else about a notification is left alone.",
       inputSchema: strictInput(
         { id: z.string().optional().describe("A notification's id, from list_notifications; leave out for all") },
@@ -305,8 +305,8 @@ export function registerPlannerTools(server: McpServer): void {
       description:
         `List tasks in a project with optional filters, one page at a time (default ${DEFAULT_LIST_LIMIT}, at most ` +
         `${MAX_LIST_LIMIT}). The answer says the total the filters match and the offset of the next page; ` +
-        "follow nextOffset until it is null to read the rest. Each task is a short line — key, title, status, " +
-        "priority, assignee, dueDate, sprint name and parent key, and for an epic how many of its children are done — " +
+        "follow nextOffset until it is null to read the rest. Each task is a short line: key, title, status, " +
+        "priority, assignee, dueDate, sprint name and parent key, and for an epic how many of its children are done, " +
         "unless detail is \"full\"; get_task reads one in full.",
       inputSchema: strictInput({
         project: z.string().describe("Project key (e.g. 'CP')"),
@@ -317,7 +317,7 @@ export function registerPlannerTools(server: McpServer): void {
           .string()
           .optional()
           .describe(
-            "Filter by status (comma-separated): the project's column ids — get_project lists them (defaults: planned, todo, in_progress, in_review, needs_human_review, ready_to_test, done)"
+            "Filter by status (comma-separated): the project's column ids; get_project lists them (defaults: planned, todo, in_progress, in_review, needs_human_review, ready_to_test, done)"
           ),
         assignee: z.string().optional().describe("Filter by assignee username"),
         // Project-defined, and since BP-502 an unknown one is refused rather than silently matched
@@ -336,7 +336,7 @@ export function registerPlannerTools(server: McpServer): void {
         parent: z
           .string()
           .optional()
-          .describe("Only the children of this task (its parent_of links), by key — the epic's key lists the epic's tasks"),
+          .describe("Only the children of this task (its parent_of links), by key; the epic's key lists the epic's tasks"),
         dueBefore: z.string().optional().describe("Due on or before this day (YYYY-MM-DD); tasks with no due date are left out"),
         dueAfter: z.string().optional().describe("Due on or after this day (YYYY-MM-DD); tasks with no due date are left out"),
         updatedSince: z.string().optional().describe("Changed since this day or ISO timestamp"),
@@ -347,12 +347,12 @@ export function registerPlannerTools(server: McpServer): void {
         hasChildren: z
           .boolean()
           .optional()
-          .describe("true: only tasks that have children — the epics, each with how many of its children are done; false: only tasks with none"),
+          .describe("true: only tasks that have children, the epics, each with how many of its children are done; false: only tasks with none"),
         fields: z
           .record(z.string(), z.any())
           .optional()
           .describe(
-            "Filter by project-defined fields, keyed by field name, e.g. { \"Difficulty\": \"L\" } — all must match. " +
+            "Filter by project-defined fields, keyed by field name, e.g. { \"Difficulty\": \"L\" }; all must match. " +
               "Dropdown, multiselect, text (containing, any case), number and checkbox fields; get_project lists them. " +
               "A multiselect given several options needs all of them."
           ),
@@ -440,7 +440,7 @@ export function registerPlannerTools(server: McpServer): void {
     "get_task",
     {
       description:
-        "Get full task details by task key (e.g. 'CP-1'). An epic — a task with children — also answers children " +
+        "Get full task details by task key (e.g. 'CP-1'). An epic (a task with children) also answers children " +
         "(key, title, status) and progress: how many of them are done (total, done, byStatus), done being the board's done column.",
       inputSchema: strictInput({ taskKey: z.string().describe("Task key (e.g. 'CP-1')") }),
     },
@@ -527,15 +527,15 @@ export function registerPlannerTools(server: McpServer): void {
         title: z.string().describe("Task title"),
         description: z.string().optional().describe("Task description"),
         priority: z.string().optional().describe("Priority: low, medium, high, or urgent (default: medium)"),
-        category: z.string().optional().describe("Category — one of the project's configured categories (defaults: bug, doc, user-story, idea)"),
+        category: z.string().optional().describe("Category: one of the project's configured categories (defaults: bug, doc, user-story, idea)"),
         assignee: z
           .string()
           .optional()
           .describe(
-            "Assignee username. A new task never names an agent — hand it to a machine with " +
+            "Assignee username. A new task never names an agent; hand it to a machine with " +
               "update_task once it exists."
           ),
-        status: z.string().optional().describe("Initial status — one of the project's column ids, get_project lists them (default: the board's first backlog column)"),
+        status: z.string().optional().describe("Initial status: one of the project's column ids, get_project lists them (default: the board's first backlog column)"),
         acceptanceCriteria: z
           .string()
           .optional()
@@ -612,9 +612,9 @@ export function registerPlannerTools(server: McpServer): void {
           .describe(
             "Which agent runs this task on a machine, by name. Choosing one is the hand-over: the " +
               "machine belonging to the task's assignee takes it and runs that agent, and only when " +
-              "that person assigned it to themselves or accepted it in the app — work somebody else " +
+              "that person assigned it to themselves or accepted it in the app; work somebody else " +
               "hands over waits for its assignee there, and the answer's `handover` says what is in " +
-              "the way. Empty string means nobody — the default, and " +
+              "the way. Empty string means nobody, the default, and " +
               "what a task somebody is doing by hand looks like. A project agent may be chosen by " +
               "anyone who can edit the task; a personal agent only by its owner, and only onto their " +
               "own task (refused otherwise, dropped again when the task is handed on); a global " +
@@ -726,7 +726,7 @@ export function registerPlannerTools(server: McpServer): void {
           if (!match) {
             throw new Error(
               named.length > 0
-                ? `Agent "${agent}" exists on another project — only this project's own agents can be assigned here.`
+                ? `Agent "${agent}" exists on another project; only this project's own agents can be assigned here.`
                 : `Agent "${echo(agent)}" not found`
             );
           }
@@ -792,7 +792,7 @@ export function registerPlannerTools(server: McpServer): void {
     "add_checklist_item",
     {
       description:
-        "Add one acceptance criterion to the end of a task's checklist, in one update that leaves the others alone — " +
+        "Add one acceptance criterion to the end of a task's checklist, in one update that leaves the others alone; " +
         "update_task's acceptanceCriteria rewrites the whole list. Answers with the checklist and each item's id.",
       inputSchema: strictInput(
         {
@@ -858,7 +858,7 @@ export function registerPlannerTools(server: McpServer): void {
   registerTool(
     "change_task_status",
     {
-      description: "Change the status of a task. Statuses are the project's column ids (defaults: planned, todo, in_progress, in_review, needs_human_review, ready_to_test, done — see get_project for the actual list with roles)",
+      description: "Change the status of a task. Statuses are the project's column ids (defaults: planned, todo, in_progress, in_review, needs_human_review, ready_to_test, done; see get_project for the actual list with roles)",
       inputSchema: strictInput({
         taskKey: z.string().describe("Task key (e.g. 'CP-1')"),
         status: z.string().describe("New status"),
@@ -880,7 +880,7 @@ export function registerPlannerTools(server: McpServer): void {
         "Put tasks in the order given, the way dragging cards on the board does. The listed tasks " +
         "take, in the order listed, the positions they already hold among the project's tasks; " +
         "every task not listed keeps its place, and no status changes. Listing a column's cards top " +
-        "to bottom orders that column. Each key at most once, all from this project — an unknown " +
+        "to bottom orders that column. Each key at most once, all from this project; an unknown " +
         "key or one from another board refuses the whole call and nothing is reordered.",
       inputSchema: strictInput({
         project: z.string().describe("Project key (e.g. 'CP')"),
@@ -947,11 +947,11 @@ export function registerPlannerTools(server: McpServer): void {
     "`type` reads from taskKey's side: blocked_by means taskKey is blocked by targetTaskKey; " +
     "parent_of means taskKey is the parent and targetTaskKey the child, which is how an epic gets " +
     "sub-tasks instead of a checklist; duplicates means taskKey is the duplicate of targetTaskKey, " +
-    "and the two ends read differently — the far task's page says Duplicated by and offers no way " +
+    "and the two ends read differently: the far task's page says Duplicated by and offers no way " +
     "to remove it. Only relates means the same read either way, and even that is stored on one " +
     "end, so which task you name decides which end unlink_tasks can take it off again.";
 
-  const LINK_TYPE_PARAM = "Which kind of link, read from taskKey's side — see the description.";
+  const LINK_TYPE_PARAM = "Which kind of link, read from taskKey's side; see the description.";
 
   register(
     "link_tasks",
@@ -988,9 +988,9 @@ export function registerPlannerTools(server: McpServer): void {
         "Remove a link between two tasks. " +
         LINK_DIRECTION +
         " It removes the link stored on taskKey's side, so the " +
-        "arguments have to name the end that holds it and the type it holds — get_task lists " +
+        "arguments have to name the end that holds it and the type it holds; get_task lists " +
         "both. A call that names a link this end does not hold is refused rather than answered " +
-        "as a removal, and says which end holds it instead — so removing the same link twice " +
+        "as a removal, and says which end holds it instead, so removing the same link twice " +
         "refuses the second time rather than passing quietly.",
       inputSchema: strictInput({
         taskKey: z.string().describe("Task key (e.g. 'CP-1')"),
@@ -1039,7 +1039,7 @@ export function registerPlannerTools(server: McpServer): void {
     "create_tasks",
     {
       description:
-        `Create up to ${BATCH_LIMIT} tasks on one board in one call, in order, each exactly as create_task would — ` +
+        `Create up to ${BATCH_LIMIT} tasks on one board in one call, in order, each exactly as create_task would, ` +
         "and answer with one line per item: its key, or why it failed. One failing item does not stop the others, " +
         "and a batch is not atomic: nothing already made is undone. An item can name its `parent` and what it is " +
         "`blockedBy`, each either the key of a task that exists or `#3`, the third item of this same call (which has " +
@@ -1314,7 +1314,7 @@ export function registerPlannerTools(server: McpServer): void {
           .string()
           .optional()
           .describe(
-            "With status completed: where the tasks not in a done column go — \"backlog\", or another sprint " +
+            "With status completed: where the tasks not in a done column go, either \"backlog\" or another sprint " +
               "of this board that is not completed, by name or id"
           ),
       }, { writes: true }),
@@ -1329,7 +1329,7 @@ export function registerPlannerTools(server: McpServer): void {
       if (name !== undefined && name.trim() === "") throw new Error("A sprint needs a name. Nothing was written.");
       for (const [label, day] of [["startDate", startDate], ["endDate", endDate]] as const) {
         if (day !== undefined && Number.isNaN(Date.parse(day))) {
-          throw new Error(`Invalid ${label} "${echo(day)}" — a day, YYYY-MM-DD. Nothing was written.`);
+          throw new Error(`Invalid ${label} "${echo(day)}": a day, YYYY-MM-DD. Nothing was written.`);
         }
       }
       if (moveIncomplete !== undefined && status !== "completed") {
@@ -1402,7 +1402,7 @@ export function registerPlannerTools(server: McpServer): void {
     "edit_comment",
     {
       description:
-        "Change the text of a comment — only the person who wrote it may, which for a connection is the account it " +
+        "Change the text of a comment; only the person who wrote it may, which for a connection is the account it " +
         "acts as (whoami). Take the id from list_comments.",
       inputSchema: strictInput(
         {
@@ -1425,7 +1425,7 @@ export function registerPlannerTools(server: McpServer): void {
     "delete_comment",
     {
       description:
-        "Delete a comment for good — only the person who wrote it may, which for a connection is the account it acts " +
+        "Delete a comment for good; only the person who wrote it may, which for a connection is the account it acts " +
         "as (whoami). Take the id from list_comments.",
       inputSchema: strictInput(
         {
@@ -1504,7 +1504,7 @@ export function registerPlannerTools(server: McpServer): void {
         throw new Error(`A ${fieldType} field needs at least one option. Nothing was written.`);
       }
       if (!hasOptions && options !== undefined) {
-        throw new Error(`A ${fieldType} field has no options — leave options out. Nothing was written.`);
+        throw new Error(`A ${fieldType} field has no options; leave options out. Nothing was written.`);
       }
       const client = clientFrom(extra);
       const proj = await client.getProjectByKey(project);
@@ -1531,7 +1531,7 @@ export function registerPlannerTools(server: McpServer): void {
       inputSchema: strictInput(
         {
           project: z.string().describe("Project key (e.g. 'CP')"),
-          field: z.string().describe("The field, by name or id — get_project lists them"),
+          field: z.string().describe("The field, by name or id; get_project lists them"),
           option: z.string().describe("The new option's text, which the field does not already offer (any case)"),
           color: COLOUR_PARAM.describe("The option's colour, #rrggbb (default: grey)"),
         },
@@ -1586,7 +1586,7 @@ export function registerPlannerTools(server: McpServer): void {
     {
       description:
         "Add one column to the end of a board, in one update that leaves the others alone. Needs the project owner, as " +
-        "the Board settings do. The role is what automation follows — never the name: " +
+        "the Board settings do. The role is what automation follows, never the name: " +
         `${roleGuide} The id comes from the label and is what change_task_status takes. The column does not ask the ` +
         "PM agent for a review until update_column says so; reorder_columns moves it and remove_column removes it. " +
         "Answers with the new column and the board's columns.",
@@ -1628,7 +1628,7 @@ export function registerPlannerTools(server: McpServer): void {
       inputSchema: strictInput(
         {
           project: z.string().describe("Project key (e.g. 'CP')"),
-          column: z.string().describe("The column, by id or label — get_project lists them"),
+          column: z.string().describe("The column, by id or label; get_project lists them"),
           label: z.string().describe("The new label, at most 40 characters"),
         },
         {

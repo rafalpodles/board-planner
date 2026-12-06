@@ -29,7 +29,7 @@ function boardDocumentTitle(project: ApiProject | null, tasks: ApiTask[]): strin
   if (inProgressCount > 0) parts.push(`${inProgressCount} in progress`);
   if (todoCount > 0) parts.push(`${todoCount} todo`);
   const suffix = parts.length > 0 ? ` (${parts.join(", ")})` : "";
-  return `${project.name}${suffix} — ${APP_NAME}`;
+  return `${project.name}${suffix} | ${APP_NAME}`;
 }
 
 export default function KanbanPage() {
