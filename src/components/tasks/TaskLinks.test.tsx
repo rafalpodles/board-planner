@@ -50,6 +50,8 @@ beforeEach(() => {
   api.get.mockReset();
   api.del.mockReset();
   api.del.mockResolvedValue({});
+  api.post.mockReset();
+  api.post.mockResolvedValue({});
 });
 
 afterEach(cleanup);
@@ -276,5 +278,77 @@ describe("the type of each linked task", () => {
     const task = baseTask({ blockedBy: [linked("a", 2)] });
     render(<TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} />);
     expect(screen.queryByTestId("link-type")).toBeNull();
+  });
+});
+
+describe("a child's parent", () => {
+  it("can be unlinked from the child, addressed to the parent that holds the link", () => {
+    const parent = linked("parent", 7, "The epic");
+    const task = baseTask({ relatedFrom: [{ task: parent, type: "parent_of" }] });
+    render(<TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /unlink tp-7/i }));
+
+    expect(api.del).toHaveBeenCalledWith("/api/projects/p1/tasks/parent/links", {
+      taskId: "self",
+      type: "parent_of",
+    });
+  });
+
+  it("can be chosen from the child with Child of, written on the parent", async () => {
+    api.get.mockResolvedValue([{ _id: "epic", taskNumber: 9, title: "Pick me as parent", status: "todo" }]);
+    render(<TaskLinks projectId="p1" projectKey="TP" task={baseTask()} onChanged={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "+ Add dependency" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Link type" }), { target: { value: "child_of" } });
+
+    fireEvent.click(await screen.findByRole("button", { name: /pick me as parent/i }));
+
+    expect(api.post).toHaveBeenCalledWith("/api/projects/p1/tasks/epic/links", {
+      taskId: "self",
+      type: "parent_of",
+    });
+  });
+
+  it("is not offered again in the picker", async () => {
+    const parent = linked("parent", 7, "Current parent");
+    api.get.mockResolvedValue([
+      { _id: "parent", taskNumber: 7, title: "Current parent", status: "todo" },
+      { _id: "other", taskNumber: 8, title: "Some other task", status: "todo" },
+    ]);
+    const task = baseTask({ relatedFrom: [{ task: parent, type: "parent_of" }] });
+    render(<TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "+ Add dependency" }));
+
+    await screen.findByRole("button", { name: /some other task/i });
+    expect(screen.queryByRole("button", { name: /current parent/i })).toBeNull();
+  });
+});
+
+describe("the assignee of each child", () => {
+  it("is named on a child row, and an unassigned child says so", () => {
+    const assigned = { ...linked("a", 2, "Assigned child"), assignee: { _id: "u2", username: "ola", fullName: "Ola Nowak" } };
+    const unassigned = { ...linked("b", 3, "Unassigned child"), assignee: null };
+    const task = baseTask({
+      relations: [
+        { task: assigned, type: "parent_of" },
+        { task: unassigned, type: "parent_of" },
+      ],
+    });
+    render(<TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} />);
+
+    const cells = screen.getAllByTestId("link-assignee");
+    expect(cells.map((c) => c.getAttribute("title"))).toEqual(["Ola Nowak", "Unassigned"]);
+    expect(cells[0].textContent).toContain("ON");
+  });
+
+  it("is not drawn on rows other than Children", () => {
+    const other = { ...linked("a", 2), assignee: { _id: "u2", username: "ola", fullName: "Ola Nowak" } };
+    const task = baseTask({
+      blockedBy: [other],
+      relations: [{ task: other, type: "relates" }],
+      relatedFrom: [{ task: { ...other, _id: "p" }, type: "parent_of" }],
+    });
+    render(<TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} />);
+    expect(screen.queryByTestId("link-assignee")).toBeNull();
   });
 });

@@ -1540,6 +1540,7 @@ export interface ApiTaskLink {
   status: TaskStatus;
   category?: Category;
   archivedAt?: string | null;
+  assignee?: { _id: string; username: string; fullName: string } | null;
 }
 
 /** Children of an epic, counted on the server; `done` is the board's done column role, not an id */

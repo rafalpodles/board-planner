@@ -182,7 +182,11 @@ export const taskPopulateFields = [
   // cannot resolve the id and renders "No agent" over a task that is carrying one.
   { path: "agent", select: "name" },
   { path: "blockedBy", select: "taskNumber title status category" },
-  { path: "relations.task", select: "taskNumber title status category archivedAt" },
+  {
+    path: "relations.task",
+    select: "taskNumber title status category archivedAt assignee",
+    populate: { path: "assignee", select: "username fullName" },
+  },
 ];
 
 /** The id behind a ref that may or may not have been populated. Guarded first: typeof null is "object". */

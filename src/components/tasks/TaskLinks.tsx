@@ -9,12 +9,16 @@ import { taskPath } from "@/lib/urls";
 import { useOpenTask } from "@/hooks/use-open-task";
 import { EpicProgress } from "@/components/tasks/EpicProgress";
 import { TaskType } from "@/components/tasks/TaskType";
+import { Avatar } from "@/components/tasks/detail/atoms";
 
-const DEPENDENCY_LABELS: { value: DependencyType; label: string }[] = [
+type PickerType = DependencyType | "child_of";
+
+const DEPENDENCY_LABELS: { value: PickerType; label: string }[] = [
   { value: "blocked_by", label: "Blocked by" },
   { value: "relates", label: "Relates to" },
   { value: "duplicates", label: "Duplicates" },
   { value: "parent_of", label: "Parent of" },
+  { value: "child_of", label: "Child of" },
 ];
 
 interface Column {
@@ -50,7 +54,7 @@ export function TaskLinks({
   const [allTasks, setAllTasks] = useState<ApiTaskLink[]>([]);
   const [showPicker, setShowPicker] = useState(false);
   const [search, setSearch] = useState("");
-  const [pickerType, setPickerType] = useState<DependencyType>("blocked_by");
+  const [pickerType, setPickerType] = useState<PickerType>("blocked_by");
 
   useEffect(() => {
     if (!showPicker) return;
@@ -74,10 +78,18 @@ export function TaskLinks({
 
   async function addLink(targetTaskId: string) {
     try {
-      await api.post(`/api/projects/${projectId}/tasks/${task._id}/links`, {
-        taskId: targetTaskId,
-        type: pickerType,
-      });
+      // The parent holds a parent_of link, so "Child of" is that link written from the other end
+      if (pickerType === "child_of") {
+        await api.post(`/api/projects/${projectId}/tasks/${targetTaskId}/links`, {
+          taskId: task._id,
+          type: "parent_of",
+        });
+      } else {
+        await api.post(`/api/projects/${projectId}/tasks/${task._id}/links`, {
+          taskId: targetTaskId,
+          type: pickerType,
+        });
+      }
       toast("Dependency added", "success");
       setShowPicker(false);
       setSearch("");
@@ -159,6 +171,7 @@ export function TaskLinks({
     // not folded in here: A-duplicates-B and B-duplicates-A are different claims about which side
     // is the original, so both existing independently is not the bug this guards against (BP-691).
     ...relatedFrom.filter((r) => r.type === "relates").map((r) => r.task._id),
+    ...parents.map((r) => r.task._id),
   ]);
 
   const filteredTasks = allTasks.filter((t) => {
@@ -253,7 +266,7 @@ export function TaskLinks({
         { heading: "Duplicates", items: duplicates, removable: true, type: "duplicates" as DependencyType },
         { heading: "Duplicated by", items: duplicatedBy, removable: false, type: "duplicates" as DependencyType },
         { heading: "Children", items: children, removable: true, type: "parent_of" as DependencyType },
-        { heading: "Parent", items: parents, removable: false, type: "parent_of" as DependencyType },
+        { heading: "Parent", items: parents, removable: true, type: "parent_of" as DependencyType },
       ] as const).map((section) =>
         section.items.length === 0 ? null : (
           <div key={section.heading}>
@@ -271,6 +284,9 @@ export function TaskLinks({
                   category={r.task.category}
                   categories={categories}
                   status={statusChip(r.task.status)}
+                  assignee={
+                    section.heading === "Children" ? <LinkAssignee user={r.task.assignee} /> : undefined
+                  }
                   onOpen={() => navigateToTask(r.task.taskNumber)}
                   onRemove={
                     section.removable ? () => removeLink(r.links, section.type) : undefined
@@ -287,7 +303,7 @@ export function TaskLinks({
           <select
             aria-label="Link type"
             value={pickerType}
-            onChange={(e) => setPickerType(e.target.value as DependencyType)}
+            onChange={(e) => setPickerType(e.target.value as PickerType)}
             className="focus-ring w-full bg-bg-input border border-border rounded px-2 py-1 text-sm cursor-pointer"
           >
             {DEPENDENCY_LABELS.map((d) => (
@@ -367,12 +383,38 @@ interface LinkRowProps {
   archived?: boolean;
   category?: string;
   categories: ApiProjectCategory[];
+  assignee?: ReactNode;
   status: ReactNode;
   onOpen: () => void;
   onRemove?: () => void;
 }
 
-function LinkRow({ taskKey, title, archived, category, categories, status, onOpen, onRemove }: LinkRowProps) {
+function LinkAssignee({ user }: { user: ApiTaskLink["assignee"] }) {
+  const name = user ? user.fullName || user.username : "Unassigned";
+  return (
+    <span data-testid="link-assignee" title={name} className="flex shrink-0 items-center gap-1.5">
+      <Avatar name={user?.fullName || user?.username} username={user?.username} size={20} />
+      <span className="sr-only">{name}</span>
+      {user && (
+        <span aria-hidden className="hidden max-w-32 truncate text-xs text-text-muted sm:inline">
+          {name}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function LinkRow({
+  taskKey,
+  title,
+  archived,
+  category,
+  categories,
+  status,
+  assignee,
+  onOpen,
+  onRemove,
+}: LinkRowProps) {
   return (
     <div className="group flex items-center gap-3 rounded-lg border border-border bg-bg-input/40 px-3 py-2.5 text-sm">
       <button
@@ -401,6 +443,7 @@ function LinkRow({ taskKey, title, archived, category, categories, status, onOpe
           Archived
         </span>
       )}
+      {assignee}
       {status}
       {onRemove && (
         <button
