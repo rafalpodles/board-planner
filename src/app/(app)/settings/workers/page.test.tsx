@@ -376,7 +376,7 @@ describe("what the rightmost columns hold, said under the row", () => {
     render(<WorkersPage />);
 
     const line = await screen.findByTestId("preflight-failure");
-    expect(line.textContent).toBe("Failed: gh: not signed in: run gh auth login");
+    expect(line.textContent).toBe("Failed: gh (not signed in: run gh auth login)");
     expect(line.className).toContain("text-danger");
     expect(spansTheTable(line)).toBe(true);
     expect(screen.queryByTestId("binding-error-line")).toBeNull();
@@ -401,10 +401,10 @@ describe("what the rightmost columns hold, said under the row", () => {
 
     render(<WorkersPage />);
 
-    expect((await screen.findByTestId("preflight-failure")).textContent).toContain("gh: not signed in");
+    expect((await screen.findByTestId("preflight-failure")).textContent).toContain("gh (not signed in");
     expect(screen.getByTestId("binding-error-line").textContent).toContain("/private/tmp/bp");
     const warning = screen.getByTestId("preflight-warning");
-    expect(warning.textContent).toBe("Warning: sandbox: CP_ALLOW_UNCONFINED_AGENT is set");
+    expect(warning.textContent).toBe("Warning: sandbox (CP_ALLOW_UNCONFINED_AGENT is set)");
     expect(warning.className).toContain("text-warning");
     expect(warning.textContent).not.toContain("gh");
   });

@@ -19,7 +19,7 @@ test.beforeEach(seed);
 
 const BOARD = `/projects/${PROJECT_KEY}`;
 const TASK_TAB = `${SIBLING_TASK_KEY} ${SIBLING_TASK_TITLE} | ${APP_NAME}`;
-const BOARD_TAB = new RegExp(`^${PROJECT_NAME}( \\(.+\\))? | ${APP_NAME}$`);
+const BOARD_TAB = new RegExp(`^${PROJECT_NAME}( \\(.+\\))? \\| ${APP_NAME}$`);
 
 test("a task opened directly names its tab after the task", async ({ page }) => {
   await signIn(page);

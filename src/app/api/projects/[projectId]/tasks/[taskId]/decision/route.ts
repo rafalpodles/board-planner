@@ -111,7 +111,7 @@ export const POST = withProjectAccess(async (request, { params, user, db }) => {
     return NextResponse.json(
       {
         error:
-          "only the machine holding this work, its owner, or an admin can answer a refused change",
+          "only the owner of the machine holding this work, or an admin, can answer a refused change",
       },
       { status: 403 }
     );

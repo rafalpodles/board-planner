@@ -83,5 +83,5 @@ test("a model typed into the row is stored and shown again after a reload, and t
   await expect.poll(async () => storedPm()).toMatchObject({ model: "e2e/governed-model" });
   await page.reload();
   await expect(page.getByLabel(`PM model for ${PROJECT_KEY}: ${PROJECT_NAME}`)).toHaveValue("e2e/governed-model");
-  await expect(page.getByLabel(`Daily turn cap for ${PROJECT_KEY} — ${PROJECT_NAME}`)).toHaveCount(0);
+  await expect(page.getByLabel(`Daily turn cap for ${PROJECT_KEY}: ${PROJECT_NAME}`)).toHaveCount(0);
 });

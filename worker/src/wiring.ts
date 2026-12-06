@@ -702,7 +702,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       if (reportedUnusable.get(projectId) === reason) continue;
       reportedUnusable.set(projectId, reason);
       deps.logError(
-        `not claiming tasks with a build or test gate for project ${projectId}: its checkout cannot pass them: ${reason}`
+        `not claiming tasks with a build or test gate for project ${projectId}: its checkout cannot pass them (${reason})`
       );
     }
     for (const projectId of [...reportedUnusable.keys()]) {

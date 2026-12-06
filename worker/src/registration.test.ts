@@ -210,7 +210,7 @@ describe("startHeartbeat", () => {
   it("logs the server's reason for refusing the registration, and only the status when it gives none", async () => {
     const refused = depsWith({ stored: null, registerStatus: 402, registerError: "The Free plan connects one machine." });
     await startHeartbeat(refused).tick();
-    expect(refused.log).toHaveBeenCalledWith("worker registration failed: 402, The Free plan connects one machine.");
+    expect(refused.log).toHaveBeenCalledWith("worker registration failed: 402 (The Free plan connects one machine.)");
 
     const bare = depsWith({ stored: null, registerStatus: 401, registerError: { not: "a sentence" } });
     await startHeartbeat(bare).tick();

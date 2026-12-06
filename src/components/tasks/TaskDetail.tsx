@@ -614,7 +614,7 @@ function TaskDetailView({
                       onClick={retry}
                       className="focus-ring rounded text-danger hover:underline"
                     >
-                      ⚠ {autoSaveError || "Save failed"}. Retry
+                      ⚠ {(autoSaveError || "Save failed").replace(/\.$/, "")}. Retry
                     </button>
                   ) : autoSaveState === "saving" ? (
                     "Saving…"

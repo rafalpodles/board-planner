@@ -131,7 +131,7 @@ function PreflightCell({ preflight }: { preflight: ApiWorkerPreflight | null }) 
 
   return (
     <span className="text-xs text-danger block truncate" title={detail}>
-      {failed.map((c) => c.name).join(", ")}: {failed[0].detail}
+      {failed.map((c) => c.name).join(", ")} ({failed[0].detail})
     </span>
   );
 }
@@ -260,7 +260,7 @@ function MachineLines({
   const checks = preflight?.checks ?? [];
   const failed = checks.filter((c) => !c.ok);
   const warned = checks.filter((c) => c.ok && c.warn);
-  const describe = (list: typeof checks) => list.map((c) => `${c.name}: ${c.detail}`).join(" · ");
+  const describe = (list: typeof checks) => list.map((c) => `${c.name} (${c.detail})`).join(" · ");
 
   return (
     <>

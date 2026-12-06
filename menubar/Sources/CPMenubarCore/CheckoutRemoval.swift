@@ -274,7 +274,7 @@ public struct CheckoutRemoval: Sendable {
                     // yet, which is the ordinary case for an operator who made this by hand and
                     // never had the worker make one. Left as a plain instruction instead of a
                     // command that would fail in the case this message is actually shown for.
-                    reason: "the worktree at \(entry.path) is not one the worker made, so worktrees of your own alone. Remove it yourself, or move it under cp-worktrees yourself and it goes with the checkout, before this checkout can be removed.")
+                    reason: "the worktree at \(entry.path) is not one the worker made, and worktrees of your own are left alone. Remove it yourself, or move it under cp-worktrees yourself and it goes with the checkout, before this checkout can be removed.")
             }
         }
 

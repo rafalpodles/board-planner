@@ -1158,7 +1158,7 @@ test("a machine holding an agent after a settings fault names it on the fleet sc
   await page.goto("/settings/workers");
   await expect(fleetRow(page, WORKER_NAME).getByText(/^ready/)).toBeVisible();
   const warning = page.getByTestId("preflight-warning");
-  await expect(warning).toContainText('agent held: TP: agent "Runs the tests" is held');
+  await expect(warning).toContainText('agent held (TP: agent "Runs the tests" is held');
   await expect(warning).toContainText("until this worker restarts");
   await expect(warning).toContainText("take that gate out of the agent");
 
@@ -1226,7 +1226,7 @@ test("the fleet screen says whether a machine confines the agent it runs", async
   await expect(row).toContainText("seatbelt is macOS only");
   // The cell is one truncated line, so the order is the readable part: what to do has to come
   // before the explanation, or the operator reads only the explanation (BP-606).
-  await expect(row).toContainText("sandbox: set CP_ALLOW_UNCONFINED_AGENT=1");
+  await expect(row).toContainText("sandbox (set CP_ALLOW_UNCONFINED_AGENT=1");
   await expect(row.getByText(/^ready/), "the machine still reads ready").toHaveCount(0);
 
   // And the accepted state, which BP-606 answered: the row still reads `ready`, because it is and
@@ -1372,15 +1372,15 @@ test("a machine whose preflight could not run says why on the fleet screen, not 
   });
   await page.reload();
   const row = fleetRow(page, WORKER_NAME);
-  await expect(row).toContainText(`sandbox: ${REASON}`);
-  await expect(page.getByTestId("preflight-failure")).toHaveText(`Failed: sandbox: ${REASON}`);
+  await expect(row).toContainText(`sandbox (${REASON})`);
+  await expect(page.getByTestId("preflight-failure")).toHaveText(`Failed: sandbox (${REASON})`);
   await expect(row.getByText(/^ready/), "the machine still reads ready").toHaveCount(0);
 
   // The old-worker rule still holds: a heartbeat carrying no report keeps the one stored, and here
   // that is the failure, not a return to green
   await heartbeat(request, {});
   await page.reload();
-  await expect(page.getByTestId("preflight-failure")).toHaveText(`Failed: sandbox: ${REASON}`);
+  await expect(page.getByTestId("preflight-failure")).toHaveText(`Failed: sandbox (${REASON})`);
 
   // Preflight ran on a later poll: its report replaces the failure
   await heartbeat(request, { preflight: GREEN });
@@ -1418,7 +1418,7 @@ test("a failed check and a binding error are read under the row without scrollin
 
   const failure = page.getByTestId("preflight-failure");
   const binding = page.getByTestId("binding-error-line");
-  await expect(failure).toHaveText("Failed: gh: not signed in: run gh auth login");
+  await expect(failure).toHaveText("Failed: gh (not signed in: run gh auth login)");
   await expect(binding).toHaveText(`Binding error: ${refusal}`);
   await expect(failure).toHaveClass(/text-danger/);
   await expect(binding).toHaveClass(/text-danger/);
@@ -1435,7 +1435,7 @@ test("a failed check and a binding error are read under the row without scrollin
   }
 
   // The control: the cells that used to be the only place saying this are off the right edge here
-  const cell = fleetRow(page, WORKER_NAME).getByText(/gh: not signed in/);
+  const cell = fleetRow(page, WORKER_NAME).getByText(/gh \(not signed in/);
   const cellBox = await cell.boundingBox();
   expect(cellBox!.x + cellBox!.width, "the Preflight cell is on screen, so this test proves nothing").toBeGreaterThan(width);
 });
