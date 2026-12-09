@@ -19,6 +19,7 @@ function firstLine(err: unknown): string {
 function spokeForGitHub(err: unknown): boolean {
   if (err instanceof GitHubRefused || err instanceof GitHubRateLimited || err instanceof BlockedDestinationError) return true;
   if (err instanceof TypeError && err.message === "fetch failed") return true;
+  if (err instanceof SyntaxError) return true;
   return err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
 }
 
@@ -43,9 +44,10 @@ export const POST = withProjectAccess(async (request, { params, user, db }) => {
   // nothing, because a column change with an invented author is a history row nobody can explain.
   // Caught here rather than left to escape. `fetchPullRequests` throws on every non-ok answer from
   // GitHub — a wrong token, a rate limit, a renamed repository, a timeout — and an uncaught throw
-  // is a 500 whose body is not JSON. Only GitHub's own failures answer 502, which the client hears
-  // as a third party's word; the database going away escapes to the middleware's 503. The client then falls back to `res.statusText`, which under
+  // is a 500 whose body is not JSON. The client then falls back to `res.statusText`, which under
   // HTTP/2 is empty by definition: on Railway that is a red toast with no words in it.
+  // Only GitHub's own failures answer 502, which the client hears as a third party's word; the
+  // database going away escapes to the middleware's 503.
   let result: Awaited<ReturnType<typeof syncGithubPullRequests>>;
   try {
     result = await syncGithubPullRequests(db, project, String(user._id), transitionOnly);

@@ -2,7 +2,8 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { replaceProviderLinks } from "@/lib/pr-links";
 import { scopedToDefaultOrganisation } from "@/lib/db-scope";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
-import { GitHubRefused } from "@/lib/github";
+import { GitHubRateLimited, GitHubRefused } from "@/lib/github";
+import { BlockedDestinationError } from "@/lib/safe-fetch";
 
 /**
  * BP-429. This route is unchanged by that ticket; the tests are what it was missing. Its
@@ -404,6 +405,20 @@ describe("POST .../github/sync", () => {
     it("answers 502 when GitHub does not answer in time", async () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       fetchPullRequests.mockRejectedValue(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+
+      const res = await POST(request(), ctx());
+
+      expect(res.status).toBe(502);
+    });
+
+    it.each([
+      ["a rate limit", new GitHubRateLimited("GitHub's rate limit was reached", new Date())],
+      ["a connection that failed", new TypeError("fetch failed")],
+      ["an answer cut short", new SyntaxError("Unexpected end of JSON input")],
+      ["a host that would not resolve", new BlockedDestinationError("Could not resolve api.github.com")],
+    ])("answers 502 for %s", async (_what, err) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      fetchPullRequests.mockRejectedValue(err);
 
       const res = await POST(request(), ctx());
 
