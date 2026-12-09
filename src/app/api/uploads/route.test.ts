@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import mongoose from "mongoose";
 
 const getAuthUser = vi.fn();
-const permissionsIn = vi.fn();
+let held: string[] = [];
+const check = vi.fn(async (_db: unknown, _user: unknown, _project: unknown, permission: string) => held.includes(permission));
 const resolveProjectId = vi.fn();
 const openUploadStream = vi.fn();
 const aggregate = vi.fn();
@@ -14,7 +15,7 @@ vi.mock("@/lib/auth", () => ({
   getAuthUser,
   RateLimitError: class RateLimitError extends Error {},
 }));
-vi.mock("@/lib/grants", () => ({ permissionsIn }));
+vi.mock("@/lib/grants", () => ({ check }));
 vi.mock("@/lib/organisation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/organisation")>()),
   getOrganisation,
@@ -54,7 +55,7 @@ function uploadedMetadata() {
 beforeEach(() => {
   vi.clearAllMocks();
   getAuthUser.mockResolvedValue(USER);
-  permissionsIn.mockResolvedValue(["project.read", "task.edit", "task.comment"]);
+  held = ["project.read", "task.edit", "task.comment"];
   resolveProjectId.mockResolvedValue(PROJECT);
 
   // The upload stream is a writable that finishes as soon as it is piped into
@@ -87,7 +88,7 @@ describe("POST /api/uploads", () => {
     const response = await POST(request(form({ file: png(), projectId: "BP" })), ctx());
 
     expect(response.status).toBe(200);
-    expect(permissionsIn).toHaveBeenCalledWith(scopedToDefaultOrganisation(), USER, PROJECT);
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), USER, PROJECT, "task.edit");
     expect(uploadedMetadata().project).toBe(PROJECT);
     expect(uploadedMetadata().uploadedBy).toBe("u1");
     expect(String(uploadedMetadata().organisation)).toBe(String(scopedToDefaultOrganisation().organisation));
@@ -102,7 +103,7 @@ describe("POST /api/uploads", () => {
   });
 
   it("takes a commenter's attachment, which a comment carries", async () => {
-    permissionsIn.mockResolvedValue(["project.read", "task.comment", "task.watch"]);
+    held = ["project.read", "task.comment", "task.watch"];
 
     const response = await POST(request(form({ file: png(), projectId: "BP" })), ctx());
 
@@ -110,7 +111,7 @@ describe("POST /api/uploads", () => {
   });
 
   it("refuses a viewer, who may neither edit a task nor comment", async () => {
-    permissionsIn.mockResolvedValue(["project.read"]);
+    held = ["project.read"];
 
     const response = await POST(request(form({ file: png(), projectId: "BP" })), ctx());
 
@@ -119,7 +120,7 @@ describe("POST /api/uploads", () => {
   });
 
   it("refuses an upload to a project the caller cannot reach", async () => {
-    permissionsIn.mockResolvedValue([]);
+    held = [];
 
     const response = await POST(request(form({ file: png(), projectId: "BP" })), ctx());
 

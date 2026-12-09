@@ -47,7 +47,7 @@ for (const role of ["viewer", "commenter"] as const) {
     await expect(page.getByTestId("status-read-only")).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Status" })).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "Task title" })).not.toBeEditable();
-    await expect(page.getByRole("button", { name: "Duplicate" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Duplicate", exact: true })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Archive task" })).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "Add criterion" })).toHaveCount(0);
     await expect(page.getByRole("combobox", { name: "Assignee" }).first()).toBeDisabled();
@@ -98,7 +98,7 @@ test("a member, the control, is offered every one of those controls", async ({ p
   await openTask(page);
   await expect(page.getByRole("combobox", { name: "Status" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Task title" })).toBeEditable();
-  await expect(page.getByRole("button", { name: "Duplicate" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Duplicate", exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Assignee" }).first()).toBeEnabled();
 
   await page.goto(`/projects/${PROJECT_KEY}/sprints`);
