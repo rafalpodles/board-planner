@@ -97,8 +97,9 @@ describe("what the panel leaves out", () => {
     expect(screen.queryByTestId("triage-panel")).toBeNull();
   });
 
-  it("keeps an auto-applied suggestion with its Undo", () => {
-    panel({ triage: { ...withOutcome("a1", "applied"), mode: "auto" }, task: { ...UNSET, assignee: "member" } });
+  it("keeps a suggestion triage applied, with its Undo", () => {
+    const triage = withOutcome("a1", "applied");
+    panel({ triage: { ...triage, suggestions: triage.suggestions.map((s) => ({ ...s, appliedBy: "triage" as const })) }, task: { ...UNSET, assignee: "member" } });
     expect(screen.getByRole("button", { name: "Undo Assignee: member" })).toBeTruthy();
   });
 });

@@ -59,6 +59,7 @@ export type TriageState = (typeof TRIAGE_STATES)[number];
 export const TRIAGE_OUTCOMES = ["open", "applied", "dismissed", "undone"] as const;
 export type TriageOutcome = (typeof TRIAGE_OUTCOMES)[number];
 export type TriageField = "assignee" | "category" | "custom";
+export type TriageApplier = "triage" | "person";
 
 export interface ITriageSuggestion {
   _id: Types.ObjectId;
@@ -69,6 +70,7 @@ export interface ITriageSuggestion {
   outcome: TriageOutcome;
   // What the field held before triage applied it, for the undo
   previous?: string | null;
+  appliedBy?: TriageApplier;
 }
 
 export interface ITaskTriage {
@@ -90,6 +92,7 @@ export interface ApiTriageSuggestion {
   reason: string;
   outcome: TriageOutcome;
   previous?: string | null;
+  appliedBy?: TriageApplier;
 }
 
 export interface ApiTaskTriage {

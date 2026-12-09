@@ -18,6 +18,8 @@ function settled(s: ApiTriageSuggestion, task: TriageTaskState): boolean {
 export function visibleSuggestions(triage: ApiTaskTriage, task: TriageTaskState): ApiTriageSuggestion[] {
   return triage.suggestions.filter((s) => {
     if (s.outcome === "open") return !settled(s, task);
-    return s.outcome === "applied" && triage.mode === "auto";
+    if (s.outcome !== "applied") return false;
+    // Rows applied before appliedBy was stored say who only through the board's mode
+    return s.appliedBy ? s.appliedBy === "triage" : triage.mode === "auto";
   });
 }

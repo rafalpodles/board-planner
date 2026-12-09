@@ -35,9 +35,20 @@ describe("visibleSuggestions", () => {
     expect(ids(triage([{ ...assignee, outcome: "dismissed" }, { ...category, outcome: "undone" }]))).toEqual([]);
   });
 
-  it("shows an applied suggestion only on an auto board, where it carries the Undo", () => {
+  it("shows an applied suggestion only when triage applied it, whatever the board's mode", () => {
+    const byTriage = { ...assignee, outcome: "applied" as const, appliedBy: "triage" as const };
+    const byPerson = { ...assignee, outcome: "applied" as const, appliedBy: "person" as const };
+    const set = { ...unset, assignee: "member" };
+    expect(ids(triage([byTriage], "auto"), set)).toEqual(["a"]);
+    expect(ids(triage([byTriage], "suggest"), set)).toEqual(["a"]);
+    expect(ids(triage([byPerson], "auto"), set)).toEqual([]);
+    expect(ids(triage([byPerson], "suggest"), set)).toEqual([]);
+  });
+
+  it("reads an applied row stored without appliedBy by the board's mode", () => {
     const applied = { ...assignee, outcome: "applied" as const };
-    expect(ids(triage([applied], "suggest"), { ...unset, assignee: "member" })).toEqual([]);
-    expect(ids(triage([applied], "auto"), { ...unset, assignee: "member" })).toEqual(["a"]);
+    const set = { ...unset, assignee: "member" };
+    expect(ids(triage([applied], "auto"), set)).toEqual(["a"]);
+    expect(ids(triage([applied], "suggest"), set)).toEqual([]);
   });
 });

@@ -124,7 +124,7 @@ test("a read of the task that was under way when a suggestion was dismissed does
 
   release.resolve();
   await page.waitForTimeout(1_000);
-  await expect(page.getByText("Category: bug")).toHaveCount(0, { timeout: 1_000 });
+  await expect(panel.getByText("Category: bug")).toHaveCount(0, { timeout: 1_000 });
 });
 
 test("suggest mode shows what the board offers to apply or dismiss, and drops what it does not", async ({ page, request }) => {
@@ -199,10 +199,15 @@ test("auto mode applies as AI triage in the history, and undoes", async ({ page,
   await signIn(page, "owner");
   await setMode(page, "auto");
 
-  const taskNumber = await createTask(page, "Crash on save", `stub-assignee: ${MEMBER_USERNAME}\nstub-field: Difficulty=S`);
+  // The form always sends a category, so auto mode leaves that one to a person
+  const taskNumber = await createTask(page, "Crash on save", `stub-assignee: ${MEMBER_USERNAME}\nstub-category: bug\nstub-field: Difficulty=S`);
   const panel = await openTask(page, taskNumber);
   await expect(panel.getByText(`Assignee: ${MEMBER_USERNAME} · applied`)).toBeVisible();
   await expect(panel.getByText("Difficulty: S · applied")).toBeVisible();
+  await panel.getByRole("button", { name: "Apply Category: bug" }).click();
+  await expect(panel.getByText("Category: bug")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: `Undo Assignee: ${MEMBER_USERNAME}` })).toBeVisible();
+  await expect.poll(async () => (await storedTask(taskNumber))?.category).toBe("bug");
   expect((await storedTask(taskNumber))?.customFieldValues?.[String(FIELDS.difficulty._id)]).toBe("zz-small");
 
   await page.getByRole("tab", { name: /^History/ }).click();

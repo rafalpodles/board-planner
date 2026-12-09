@@ -82,7 +82,7 @@ interface FakeTask {
     mode: string;
     explicit: string[];
     attempts: number;
-    suggestions: { _id: Types.ObjectId; field: string; fieldId?: string; value: string; reason: string; outcome: string; previous?: string | null }[];
+    suggestions: { _id: Types.ObjectId; field: string; fieldId?: string; value: string; reason: string; outcome: string; previous?: string | null; appliedBy?: string }[];
   };
 }
 
@@ -167,10 +167,10 @@ describe("runTriage", () => {
       [{ customFieldValues: { [FIELD]: "s" } }, "pm"],
     ]);
     expect(m.provenance).toEqual(["ai-triage", "ai-triage", "ai-triage"]);
-    expect(task.triage.suggestions.map((s) => [s.outcome, s.previous])).toEqual([
-      ["applied", ""],
-      ["applied", "user-story"],
-      ["applied", ""],
+    expect(task.triage.suggestions.map((s) => [s.outcome, s.previous, s.appliedBy])).toEqual([
+      ["applied", "", "triage"],
+      ["applied", "user-story", "triage"],
+      ["applied", "", "triage"],
     ]);
   });
 
@@ -237,6 +237,7 @@ describe("applyOne", () => {
     expect(m.updateTask.mock.calls[0].slice(3)).toEqual([{ category: "bug" }, "u2"]);
     expect(m.provenance).not.toContain("ai-triage");
     expect(task.triage.suggestions[0].outcome).toBe("applied");
+    expect(task.triage.suggestions[0].appliedBy).toBe("person");
   });
 
   it("undoes to what the field held, but not over a change made since", async () => {
