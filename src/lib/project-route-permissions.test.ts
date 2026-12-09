@@ -10,6 +10,7 @@ const PROJECT_ROUTE_FACTORIES = ["src/lib/task-comment-route.ts", "src/lib/check
 const METHOD_EXPORT =
   /^export\s+(?:const|let|var|async\s+function\*?|function\*?)\s*(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\b(.*)$/gm;
 const NAMED_GUARD = /^ = (?:withProjectPermission|withProjectAccessOrWorker)\((["'])([^"']+)\1/;
+const METHOD_BINDING = /(?<!["'.\w$])(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\s*(?:=(?!=)|\()/g;
 const UNREADABLE_EXPORT = /^export(?! (?:(?:const|async function|function) [A-Za-z_$]|type |interface |enum |class ))/m;
 
 // Each one guards itself, and the second element is how it does
@@ -45,6 +46,14 @@ describe("every project route names the permission it needs (BP-1179)", () => {
 
   it("finds no export it cannot read a method from", () => {
     expect(files.filter((file) => UNREADABLE_EXPORT.test(readFileSync(join(ROOT, file), "utf8")))).toEqual([]);
+  });
+
+  it("reads every method a file binds, however the statement is written", () => {
+    const missed = files.filter((file) => {
+      const source = readFileSync(join(ROOT, file), "utf8");
+      return (source.match(METHOD_BINDING) ?? []).length !== methods.filter((m) => m.key.startsWith(`${file} `)).length;
+    });
+    expect(missed).toEqual([]);
   });
 
   it("wraps each method in a guard naming a catalogue permission, or is on the short list that guards itself", () => {
