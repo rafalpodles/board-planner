@@ -10,6 +10,7 @@ import { handleOauth } from "./mcp-oauth-stub.mjs";
  * offers a lot of them. `wide` offers more than the budget, `narrow` offers three.
  *
  * `/oauth/<organisation>/mcp` is the same server behind an authorization server — see mcp-oauth-stub.mjs.
+ * `/refusing` answers every request 401.
  */
 
 const PORT = Number(process.env.MCP_SERVER_STUB_PORT ?? 3993);
@@ -75,6 +76,12 @@ serve({
     }
 
     if (await handleOauth(req, res, ORIGIN, answerRpc)) return;
+
+    // A saved server whose credential has gone bad, as Figma's did on production (BP-1176)
+    if (req.url?.startsWith("/refusing")) {
+      res.writeHead(401, { "Content-Type": "application/json" }).end(JSON.stringify({ error: "unauthorized" }));
+      return;
+    }
 
     const which = req.url?.startsWith("/narrow") ? "narrow" : "wide";
     await answerRpc(req, res, CATALOGUES[which], `stub-${which}`);

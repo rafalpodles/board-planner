@@ -290,6 +290,7 @@ export const GROUPS = {
     "pm-mcp-connections.spec.ts",
     "pm-what-a-turn-costs.spec.ts",
     "pm-mcp-tool-picker.spec.ts",
+    "third-party-refusal-is-not-an-outage.spec.ts",
     "pm-mcp-oauth.spec.ts",
     "pm-settings-and-history.spec.ts",
     "stub-survives-a-throw.spec.ts",
