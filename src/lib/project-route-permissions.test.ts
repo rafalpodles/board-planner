@@ -24,7 +24,7 @@ function routeFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return routeFiles(path);
-    return name === "route.ts" ? [path] : [];
+    return /^route\.(?:ts|tsx|js|mjs)$/.test(name) ? [path] : [];
   });
 }
 
