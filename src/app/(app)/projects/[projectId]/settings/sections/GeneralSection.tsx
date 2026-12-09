@@ -407,12 +407,12 @@ export function GeneralSection({
                     }`}
                     aria-label={`Access for ${m.username}`}
                   >
-                    <option value="none">No access</option>
                     {roleOptions().map((role) => (
                       <option key={role.value} value={role.value}>
                         {role.label}
                       </option>
                     ))}
+                    <option value="none">No access</option>
                   </select>
                 )}
               </ListRow>

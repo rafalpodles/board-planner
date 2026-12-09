@@ -375,6 +375,48 @@ describe("TaskDetail", () => {
       expect(screen.queryByRole("button", { name: "Duplicate" })).toBeNull();
     });
 
+    it("offers Find duplicates only to a role that may spend the AI allowance", async () => {
+      serveAs([...PRESET_ROLES.member].filter((p) => p !== "ai.use"));
+      renderDetail();
+      await loaded();
+      expect(screen.queryByTestId("duplicates-check")).toBeNull();
+      cleanup();
+
+      serveAs([...PRESET_ROLES.member]);
+      renderDetail();
+      await loaded();
+      expect(screen.getByTestId("duplicates-check")).toBeTruthy();
+    });
+
+    it("tells a viewer why a refused change waiting for an answer cannot be answered by them", async () => {
+      const decision = {
+        gate: "protected-paths", fileCount: 1, protectedFiles: ["package.json"], protectedFileCount: 1,
+        patch: "", patchTruncated: false, commit: "a1b2c3d4", workerId: "w1", workerName: "mac",
+        workerLastSeenAt: new Date().toISOString(), taskKey: "TP-1", title: "t", acceptable: true,
+        unacceptableReason: "", canDecide: true, state: "pending", decidedBy: null, decidedAt: null,
+        prUrl: "", prUrlNamesRepo: true, error: "", createdAt: new Date().toISOString(),
+      };
+      const withDecision = (permissions: readonly string[]) => {
+        serveAs(permissions);
+        const served = api.get.getMockImplementation()!;
+        api.get.mockImplementation((url: string) =>
+          url.includes("/tasks/") && !url.endsWith("/decision") ? Promise.resolve({ ...task, decision }) : served(url)
+        );
+      };
+
+      withDecision([...PRESET_ROLES.viewer]);
+      renderDetail();
+      await loaded();
+      expect(screen.getByTestId("decision-not-yours")).toBeTruthy();
+      cleanup();
+
+      withDecision([...PRESET_ROLES.member]);
+      renderDetail();
+      await loaded();
+      expect(screen.getByTestId("decision-panel")).toBeTruthy();
+      expect(screen.queryByTestId("decision-not-yours")).toBeNull();
+    });
+
     it("leaves every control to a member", async () => {
       serveAs([...PRESET_ROLES.member]);
       renderDetail();

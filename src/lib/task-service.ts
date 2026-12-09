@@ -166,7 +166,7 @@ async function assigneeRefusal(
   const named = user.deactivatedAt && (await db.Task.exists({ project: projectId, assignee: user._id }));
   if (named) return { ok: false, error: `${user.username} is deactivated`, status: 400 };
   if ((await recipientsWithAccess(db, [String(user._id)], projectId)).length > 0) {
-    return { ok: false, error: `@${user.username} only reads this board, so the task cannot be assigned to them. A board owner can change their role in the project's Members settings.`, status: 400 };
+    return { ok: false, error: `@${user.username}'s role on this board cannot be given work, so the task cannot be assigned to them. A board owner can change their role under the project's Settings → General.`, status: 400 };
   }
   return { ok: false, error: noAccessToAssign(user.username), status: 400 };
 }

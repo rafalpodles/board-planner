@@ -18,7 +18,7 @@ const GUARDED_BY_HAND: Record<string, RegExp> = {
   "src/app/api/projects/[projectId]/tasks/claim/route.ts POST": /^export const POST = withWorker\(/m,
 };
 
-type Method = { key: string; permission: string | null; source: string };
+type Method = { key: string; permission: string | null; source: string; body: string };
 
 function routeFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -60,8 +60,8 @@ function read(file: string): { methods: Method[]; unreadable: string[] } {
   const methods: Method[] = [];
   const unreadable: string[] = [];
   const guards = guardsImportedBy(tree);
-  const method = (name: string, permission: string | null) =>
-    methods.push({ key: `${file} ${name}`, permission, source });
+  const method = (name: string, permission: string | null, body: string) =>
+    methods.push({ key: `${file} ${name}`, permission, source, body });
 
   for (const statement of tree.statements) {
     if (ts.isExportDeclaration(statement) || ts.isExportAssignment(statement)) {
@@ -75,11 +75,11 @@ function read(file: string): { methods: Method[]; unreadable: string[] } {
         if (!ts.isIdentifier(declaration.name)) {
           unreadable.push(`${file}: ${declaration.name.getText(tree)}`);
         } else if (HTTP_METHODS.has(declaration.name.text)) {
-          method(declaration.name.text, permissionNamedBy(declaration.initializer, guards));
+          method(declaration.name.text, permissionNamedBy(declaration.initializer, guards), declaration.initializer?.getText(tree) ?? "");
         }
       }
     } else if (ts.isFunctionDeclaration(statement) && isExported(statement) && statement.name) {
-      if (HTTP_METHODS.has(statement.name.text)) method(statement.name.text, null);
+      if (HTTP_METHODS.has(statement.name.text)) method(statement.name.text, null, statement.getText(tree));
     }
   }
   return { methods, unreadable };
@@ -113,5 +113,30 @@ describe("every project route names the permission it needs (BP-1179)", () => {
       expect(method!.permission, key).toBeNull();
       expect(method!.source, key).toMatch(guard);
     }
+  });
+});
+
+const SPENDS_THE_AI_ALLOWANCE = /\b(?:writeSummary|writeReleaseNotes|findDuplicates|generateTask|gatewayAssist|gatewayChat|gatewayWrite|openGate)\(/;
+const MAY_SPEND = new Set(["ai.use", "pm.chat", "pm.manage"]);
+
+describe("a project route that spends the organisation's AI allowance asks for a permission that includes it (BP-1180)", () => {
+  const spenders = methods.filter((m) => SPENDS_THE_AI_ALLOWANCE.test(m.body));
+
+  it("finds the routes that spend it", () => {
+    expect(spenders.map((m) => m.key)).toEqual(
+      expect.arrayContaining([
+        "src/app/api/projects/[projectId]/summaries/route.ts POST",
+        "src/app/api/projects/[projectId]/release-notes/route.ts POST",
+        "src/app/api/projects/[projectId]/duplicates/route.ts POST",
+        "src/app/api/projects/[projectId]/ai/generate-task/route.ts POST",
+      ])
+    );
+  });
+
+  it("never lets project.read alone spend it", () => {
+    const tooWeak = spenders
+      .filter((m) => !(m.permission === null ? m.key in GUARDED_BY_HAND : MAY_SPEND.has(m.permission)))
+      .map((m) => `${m.key}: ${m.permission}`);
+    expect(tooWeak).toEqual([]);
   });
 });

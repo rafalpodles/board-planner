@@ -246,12 +246,14 @@ export default function SprintsPage() {
                 Create Task
               </Button>
             )}
-            <Button size="sm" variant="secondary" onClick={() => setShowReleaseNotes(true)} aria-label="Release notes" title="Release notes">
-              <svg aria-hidden className="h-4 w-4 @md:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 4h7l4 4v12H7zM14 4v4h4M10 13h5M10 17h5" />
-              </svg>
-              <span className="hidden @md:inline">Release notes</span>
-            </Button>
+            {holds(board.project, "ai.use") && (
+              <Button size="sm" variant="secondary" onClick={() => setShowReleaseNotes(true)} aria-label="Release notes" title="Release notes">
+                <svg aria-hidden className="h-4 w-4 @md:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 4h7l4 4v12H7zM14 4v4h4M10 13h5M10 17h5" />
+                </svg>
+                <span className="hidden @md:inline">Release notes</span>
+              </Button>
+            )}
             {canShowVelocity && (
               <Button size="sm" variant="secondary" onClick={() => setShowVelocity(true)}>
                 Velocity
@@ -299,7 +301,7 @@ export default function SprintsPage() {
                   onActivate={maySprint ? () => handleActivate(selected._id) : undefined}
                   onComplete={maySprint ? () => setCompleting(selected) : undefined}
                   onEdit={maySprint ? () => openForm(selected) : undefined}
-                  onSummary={() => setShowSummary(true)}
+                  onSummary={holds(board.project, "ai.use") ? () => setShowSummary(true) : undefined}
                   onDelete={holds(board.project, "sprint.delete") ? () => setConfirmDelete(selected) : undefined}
                   onSelectSprint={(id) => router.push(sprintUrl(id, view))}
                 />

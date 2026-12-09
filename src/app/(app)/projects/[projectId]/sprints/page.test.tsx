@@ -558,7 +558,7 @@ describe("Sprint lifecycle from the header", () => {
       });
 
       expect(screen.getAllByText("Sprint 12").length).toBeGreaterThan(0);
-      for (const name of ["Edit", "New Sprint", "Planning", "Activate", "Complete", "Create Task"]) {
+      for (const name of ["Edit", "New Sprint", "Planning", "Activate", "Complete", "Create Task", "Release notes", "Sprint summary"]) {
         expect(screen.queryByRole("button", { name }), name).toBeNull();
       }
       expect(screen.queryByRole("button", { name: /Delete sprint/ })).toBeNull();
@@ -570,6 +570,8 @@ describe("Sprint lifecycle from the header", () => {
 
     expect(screen.getByRole("button", { name: "Planning" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "New Sprint" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Release notes" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sprint summary" })).toBeTruthy();
   });
 
   it("opens the edit form on the selected sprint", async () => {

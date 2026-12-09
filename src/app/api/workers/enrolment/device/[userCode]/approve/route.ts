@@ -49,10 +49,10 @@ export const POST = withAuth(async (request, { params, user, db }) => {
   }
 
   // The project is what the machine is told to clone, so naming one the confirming person cannot
-  // reach would hand a repository address to somebody with no claim on it. The machine's own reach
+  // run work on would hand a repository address to somebody with no claim on it. The machine's own reach
   // is resolved from its owner on every call and would refuse the project anyway; refusing here is
   // what stops the address travelling in the first place.
-  if (!(await check(db, user, projectId, "project.read"))) {
+  if (!(await check(db, user, projectId, "run.manage"))) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 

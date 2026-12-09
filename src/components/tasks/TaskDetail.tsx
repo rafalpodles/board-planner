@@ -674,6 +674,7 @@ function TaskDetailView({
                 taskId={task._id}
                 decision={task.decision}
                 onAnswered={onReload}
+                canAnswer={may.edit}
               />
             </fieldset>
 
@@ -708,7 +709,7 @@ function TaskDetailView({
               canSync={holds(project, "repository.sync")}
             />
 
-            {may.edit && (
+            {may.edit && holds(project, "ai.use") && (
             <DuplicatesCheck
               projectId={projectId}
               projectKey={project.key}

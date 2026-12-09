@@ -13,6 +13,7 @@ interface DecisionPanelProps {
   taskId: string;
   decision?: ApiTaskDecision;
   onAnswered: () => void;
+  canAnswer?: boolean;
 }
 
 /** What the panel calls a machine the fleet no longer names. */
@@ -171,7 +172,7 @@ function waitsForTheMachine(state: TaskDecisionState, acceptable: boolean): stri
 
 type Asking = "accept" | "abandon" | null;
 
-export function DecisionPanel({ projectId, taskId, decision, onAnswered }: DecisionPanelProps) {
+export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnswer = true }: DecisionPanelProps) {
   const api = useApi();
   const { toast } = useToast();
   const [busy, setBusy] = useState<"accept" | "decline" | "abandon" | null>(null);
@@ -430,6 +431,12 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered }: Decis
           >
             {decision.patch}
           </pre>
+        )}
+
+        {!canAnswer && ANSWERABLE.includes(state) && (
+          <p className="text-sm text-text-muted" data-testid="decision-not-yours">
+            Your role on this board cannot answer this; someone who works on the board can.
+          </p>
         )}
 
         {!decision.acceptable && ANSWERABLE.includes(state) && (

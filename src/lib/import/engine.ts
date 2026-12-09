@@ -258,7 +258,9 @@ function resolveTask(
   if (task.assignee) {
     assignee = assignees.get(task.assignee) ?? null;
     const leftUnassigned = mapping.users?.[task.assignee] === null && Object.hasOwn(mapping.users, task.assignee);
-    if (!assignee && !leftUnassigned) noteUnmapped(report.unmapped.users, task.assignee);
+    if (!assignee && users.get(task.assignee)) {
+      report.dropped.push({ id: task.id, field: "assignee", value: shown(task.assignee), reason: "their role on this board cannot be given work" });
+    } else if (!assignee && !leftUnassigned) noteUnmapped(report.unmapped.users, task.assignee);
   }
 
   const createdAt = instant(report, task.id, "createdAt", task.createdAt);

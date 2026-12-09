@@ -771,6 +771,23 @@ describe("ProjectBoardView and the reader's role (BP-1180)", () => {
     expect(setShowNewTask).not.toHaveBeenCalled();
   });
 
+  it("tells a reader who will fill an empty board rather than asking them to", () => {
+    render(<ProjectBoardView board={as([...PRESET_ROLES.viewer], { tasks: [] })} />);
+    expect(screen.queryByText("Create your first task to get started")).toBeNull();
+    expect(screen.getByText("Tasks will appear here once someone adds them")).toBeTruthy();
+  });
+
+  it.each([
+    ["viewer", PRESET_ROLES.viewer, false],
+    ["member", PRESET_ROLES.member, true],
+  ] as const)("offers a %s the Views menu, with Save view only where the role may save one", async (_role, permissions, saves) => {
+    api.get.mockResolvedValue([]);
+    render(<ProjectBoardView board={as([...permissions], { tasks })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Views" }));
+    await screen.findByRole("dialog", { name: "Views" });
+    expect(!!screen.queryByRole("button", { name: "Save view" })).toBe(saves);
+  });
+
   it("offers a member every one of them", () => {
     const setShowNewTask = vi.fn();
     render(<ProjectBoardView board={as([...PRESET_ROLES.member], { tasks, setShowNewTask })} />);

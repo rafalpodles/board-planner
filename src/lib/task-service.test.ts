@@ -3696,7 +3696,7 @@ describe("assigning somebody who cannot reach the board", () => {
 
     const result = await updateTask(db, "p1", "t1", { assignee: "kuba" }, "actor");
 
-    expect(result).toMatchObject({ status: 400, error: expect.stringMatching(/@kuba only reads this board/) });
+    expect(result).toMatchObject({ status: 400, error: expect.stringMatching(/@kuba's role on this board cannot be given work/) });
   });
 
   it("writes nothing at all when it refuses", async () => {

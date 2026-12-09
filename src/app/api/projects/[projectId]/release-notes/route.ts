@@ -19,7 +19,7 @@ function day(value: unknown, end: boolean): Date | null {
   return Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== value ? null : at;
 }
 
-export const POST = withProjectPermission("project.read", 
+export const POST = withProjectPermission("ai.use", 
   requireEntitlement("ai.release_notes", async (request, { params, user, db }) => {
     const { projectId } = await params;
     const read = await readJsonBody<{ sprintId?: unknown; from?: unknown; to?: unknown; tone?: unknown }>(request);

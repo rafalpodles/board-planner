@@ -7,5 +7,5 @@ export function noBoardAccess(name: string): string {
 }
 
 export function noAccessToAssign(name: string): string {
-  return `${noBoardAccess(name)}, so the task cannot be assigned to them. Check the username; a board owner can add people in the project's Members settings.`;
+  return `${noBoardAccess(name)}, so the task cannot be assigned to them. Check the username; a board owner can add people under the project's Settings → General.`;
 }

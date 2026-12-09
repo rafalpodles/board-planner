@@ -78,3 +78,22 @@ describe("the due date", () => {
     expect(screen.getByLabelText("Due Date").getAttribute("type")).toBe("date");
   });
 });
+
+describe("the assignee", () => {
+  it("offers nobody whose role on the board cannot be given work (BP-1180)", async () => {
+    api.get.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.endsWith("/assignable-users")
+          ? [
+              { _id: "u1", username: "ada", fullName: "Ada", assignable: true },
+              { _id: "u2", username: "vic", fullName: "Vic", assignable: false },
+            ]
+          : []
+      )
+    );
+    render(<TaskForm projectId="p1" onSaved={() => {}} onCancel={() => {}} />);
+
+    await screen.findByRole("option", { name: "Ada (ada)" });
+    expect(screen.queryByRole("option", { name: "Vic (vic)" })).toBeNull();
+  });
+});

@@ -618,8 +618,8 @@ export function PmChat({
       <div className="px-4 py-10 text-center space-y-3">
         <h1 className="text-xl font-bold">PM Agent</h1>
         <p className="text-sm text-text-muted">
-          Your role on this board does not include the PM agent. A board owner can change it in the
-          project&apos;s Members settings.
+          Your role on this board does not include the PM agent. A board owner can change it under the
+          project&apos;s Settings → General.
         </p>
       </div>
     );

@@ -503,3 +503,15 @@ describe("Archiving from the board", () => {
     await waitFor(() => expect(screen.queryByTestId("card-archived")).toBeNull());
   });
 });
+
+describe("the board header and the reader's role (BP-1180)", () => {
+  it.each([
+    ["viewer", PRESET_ROLES.viewer, false],
+    ["commenter", PRESET_ROLES.commenter, false],
+    ["member", PRESET_ROLES.member, true],
+  ] as const)("offers a %s the AI summary only where the role may spend the allowance", async (_role, permissions, offered) => {
+    await renderBoard({ ...project, canAdmin: false, permissions: [...permissions] } as ApiProject);
+
+    expect(!!screen.queryByRole("button", { name: "Summary" })).toBe(offered);
+  });
+});

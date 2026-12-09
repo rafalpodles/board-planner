@@ -27,7 +27,7 @@ export function sealSummary(projectId: string, note: string | null, facts: Facts
   return encryptSecret(JSON.stringify(sealed), organisation);
 }
 
-export const POST = withProjectPermission("project.read", 
+export const POST = withProjectPermission("ai.use", 
   requireEntitlement("ai.digest", async (request, { params, user, db }) => {
     const { projectId } = await params;
     const read = await readJsonBody<{ kind?: unknown; sprintId?: unknown }>(request);

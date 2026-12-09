@@ -1330,6 +1330,15 @@ describe("people and agents", () => {
     expect(roster).toHaveBeenCalledWith("p1");
   });
 
+  it("list_members leaves out a commenter or viewer, who reads the board but cannot be handed work (BP-1180)", async () => {
+    vi.spyOn(PlannerClient.prototype, "listAssignableUsers").mockResolvedValue([
+      { _id: "u1", username: "rafal", fullName: "Rafal", assignable: true },
+      { _id: "u2", username: "vic", fullName: "Vic", assignable: false },
+    ]);
+
+    expect(parse(await run("list_members", { project: "bp" }))).toEqual([{ username: "rafal", fullName: "Rafal" }]);
+  });
+
   it("whoami says who the connection is, without the address the account route also carries", async () => {
     vi.spyOn(PlannerClient.prototype, "getMe").mockResolvedValue({
       _id: "u1",

@@ -85,7 +85,7 @@ export default function KanbanPage() {
         onViewModeChange={board.setViewMode}
         onRefresh={board.reload}
         onNewTask={holds(board.project, "task.create") ? () => board.setShowNewTask(true) : undefined}
-        onSummary={() => setShowSummary(true)}
+        onSummary={holds(board.project, "ai.use") ? () => setShowSummary(true) : undefined}
         summaryOnPhone={summaryEntitlement.entitled}
       />
       <TokenRejectedBanner project={board.project} />

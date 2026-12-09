@@ -175,6 +175,15 @@ describe("POST /api/workers/enrolment/device/:userCode/approve", () => {
     expect(registerWorker).not.toHaveBeenCalled();
   });
 
+  it("refuses a board where the person only reads, since the machine could never run its work (BP-1180)", async () => {
+    check.mockImplementation(async (_db: unknown, _user: unknown, _id: string, need: string) => need === "project.read");
+
+    const response = await POST(request({ projectId: PROJECT_ID }), ctx());
+
+    expect(response.status).toBe(404);
+    expect(registerWorker).not.toHaveBeenCalled();
+  });
+
   describe("committing the project to machines", () => {
     // A project-admin decision with its own audit row: a member connecting their laptop does not
     // make it on the project's behalf.

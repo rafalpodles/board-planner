@@ -278,7 +278,8 @@ describe("runImport", () => {
     const { db, writes } = fakeDb();
     const report = await run(db, [{ id: "1", title: "a", assignee: "maya", comments: [{ id: "c", author: "maya", body: "hi" }] }]);
     expect(writes.tasks[0].assignee).toBeNull();
-    expect(report.unmapped.users).toEqual(["maya"]);
+    expect(report.unmapped.users).toEqual([]);
+    expect(report.dropped).toEqual([expect.objectContaining({ field: "assignee", value: "maya", reason: "their role on this board cannot be given work" })]);
     expect(writes.comments.map((c) => c.author)).toEqual([MEMBER]);
   });
 

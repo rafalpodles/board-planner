@@ -73,6 +73,15 @@ describe("what the panel shows", () => {
     expect(screen.queryByTestId("decision-panel")).toBeNull();
   });
 
+  it("says why the answers do nothing for a role that cannot edit the task, and says nothing for one that can (BP-1180)", () => {
+    render(<DecisionPanel projectId="p1" taskId="t1" decision={decision()} onAnswered={vi.fn()} canAnswer={false} />);
+    expect(screen.getByTestId("decision-not-yours").textContent).toMatch(/Your role on this board cannot answer this/);
+    cleanup();
+
+    panel();
+    expect(screen.queryByTestId("decision-not-yours")).toBeNull();
+  });
+
   it("names the gate, the commit and the machine holding the work", () => {
     panel();
 
