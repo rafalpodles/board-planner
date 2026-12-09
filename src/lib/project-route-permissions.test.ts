@@ -10,6 +10,7 @@ const PROJECT_ROUTE_FACTORIES = ["src/lib/task-comment-route.ts", "src/lib/check
 
 const HTTP_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
 const GUARDS = new Set(["withProjectPermission", "withProjectAccessOrWorker"]);
+const MIDDLEWARE = new Set(["@/lib/middleware", "./middleware"]);
 
 // Each one guards itself, and the second element is how it does
 const GUARDED_BY_HAND: Record<string, RegExp> = {
@@ -31,11 +32,25 @@ function isExported(node: ts.Node): boolean {
   return ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
 }
 
-function permissionNamedBy(initializer: ts.Expression | undefined): string | null {
+function guardsImportedBy(tree: ts.SourceFile): Set<string> {
+  const imported = new Set<string>();
+  for (const statement of tree.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (!MIDDLEWARE.has(statement.moduleSpecifier.text)) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    for (const element of bindings.elements) {
+      if (!element.propertyName && GUARDS.has(element.name.text)) imported.add(element.name.text);
+    }
+  }
+  return imported;
+}
+
+function permissionNamedBy(initializer: ts.Expression | undefined, guards: Set<string>): string | null {
   if (!initializer || !ts.isCallExpression(initializer)) return null;
   const callee = initializer.expression;
   const [first] = initializer.arguments;
-  if (!ts.isIdentifier(callee) || !GUARDS.has(callee.text)) return null;
+  if (!ts.isIdentifier(callee) || !guards.has(callee.text)) return null;
   return first && ts.isStringLiteral(first) ? first.text : null;
 }
 
@@ -44,6 +59,7 @@ function read(file: string): { methods: Method[]; unreadable: string[] } {
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const methods: Method[] = [];
   const unreadable: string[] = [];
+  const guards = guardsImportedBy(tree);
   const method = (name: string, permission: string | null) =>
     methods.push({ key: `${file} ${name}`, permission, source });
 
@@ -51,11 +67,15 @@ function read(file: string): { methods: Method[]; unreadable: string[] } {
     if (ts.isExportDeclaration(statement) || ts.isExportAssignment(statement)) {
       unreadable.push(`${file}: ${statement.getText(tree).slice(0, 60)}`);
     } else if (ts.isVariableStatement(statement) && isExported(statement)) {
+      if (!(statement.declarationList.flags & ts.NodeFlags.Const)) {
+        unreadable.push(`${file}: an exported let or var, which can be reassigned`);
+        continue;
+      }
       for (const declaration of statement.declarationList.declarations) {
         if (!ts.isIdentifier(declaration.name)) {
           unreadable.push(`${file}: ${declaration.name.getText(tree)}`);
         } else if (HTTP_METHODS.has(declaration.name.text)) {
-          method(declaration.name.text, permissionNamedBy(declaration.initializer));
+          method(declaration.name.text, permissionNamedBy(declaration.initializer, guards));
         }
       }
     } else if (ts.isFunctionDeclaration(statement) && isExported(statement) && statement.name) {
