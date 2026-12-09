@@ -90,10 +90,10 @@ describe("Settings → Roles (BP-1181)", () => {
     expect([...moveTo.options].map((o) => o.value)).not.toContain(TRIAGER.value);
     // Never the role it started from, which may give more than it did: the broadest built-in role within it
     expect(moveTo.value).toBe("viewer");
-    fireEvent.change(moveTo, { target: { value: "viewer" } });
+    fireEvent.change(moveTo, { target: { value: "commenter" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete role" }));
 
-    await waitFor(() => expect(api.del).toHaveBeenCalledWith(`/api/roles/${TRIAGER.value}?moveTo=viewer`));
+    await waitFor(() => expect(api.del).toHaveBeenCalledWith(`/api/roles/${TRIAGER.value}?moveTo=commenter`));
   });
 
   it("deletes a role nobody holds without asking where they go", async () => {

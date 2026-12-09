@@ -139,6 +139,26 @@ describe("PUT /api/roles/:id (BP-1181)", () => {
     expect(res.status).toBe(409);
     expect((await res.json()).boards).toEqual(STRANDED);
     expect(putBack).toHaveBeenCalledWith(expect.anything(), { $set: { permissions: LEAD.permissions } });
+    expect(putBack).toHaveBeenCalledWith(expect.anything(), { $set: { name: "Lead", nameKey: "lead" } });
+  });
+
+  it("does not hide a failure of the name restore other than a name taken meanwhile", async () => {
+    boardsManagedOnlyThrough.mockResolvedValueOnce([]).mockResolvedValueOnce(STRANDED);
+    vi.spyOn(Role, "updateOne").mockImplementation((async (_filter: unknown, update: { $set: Record<string, unknown> }) => {
+      if ("name" in update.$set) throw new Error("connection reset");
+      return {};
+    }) as never);
+
+    await expect(call(PUT, "PUT", LEAD._id, { body: { name: "Coordinator", permissions: ["task.edit"] } })).rejects.toThrow("connection reset");
+  });
+
+  it("restores nothing but the permissions when the request resent the role's own name", async () => {
+    boardsManagedOnlyThrough.mockResolvedValueOnce([]).mockResolvedValueOnce(STRANDED);
+    const putBack = vi.spyOn(Role, "updateOne").mockResolvedValue({} as never);
+
+    await call(PUT, "PUT", LEAD._id, { body: { name: "Lead", permissions: ["task.edit"] } });
+
+    expect(putBack).toHaveBeenCalledTimes(1);
   });
 
   it("does not touch the name when the request did not rename", async () => {
