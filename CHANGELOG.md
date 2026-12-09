@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.17.0](https://github.com/rafalpodles/board-planner/compare/v1.16.0...v1.17.0) (2026-12-09)
+
+
+### Features
+
+* custom project roles built from permissions, on Pro (BP-1181) ([#822](https://github.com/rafalpodles/board-planner/issues/822)) ([d1581e6](https://github.com/rafalpodles/board-planner/commit/d1581e663291ca257ad9e2139384d36463adf102))
+* viewer and commenter project roles, every control gated on its permission (BP-1180) ([#821](https://github.com/rafalpodles/board-planner/issues/821)) ([92cc1cf](https://github.com/rafalpodles/board-planner/commit/92cc1cfcc485d7c09441eea1c8a7776df8971dfb))
+
+
+### Bug Fixes
+
+* a third party's refusal is not reported as this instance's database outage (BP-1176) ([#818](https://github.com/rafalpodles/board-planner/issues/818)) ([e0f1913](https://github.com/rafalpodles/board-planner/commit/e0f191321e2389fd1a29cefcb1e02f6c38269f55))
+* AI triage hides a settled or applied suggestion (BP-1171) ([#816](https://github.com/rafalpodles/board-planner/issues/816)) ([9323ff5](https://github.com/rafalpodles/board-planner/commit/9323ff5f6b0bcfe7b690b4ceee85403fdb0ec1ce))
+
 ## [1.16.0](https://github.com/rafalpodles/board-planner/compare/v1.15.0...v1.16.0) (2026-12-06)
 
 
