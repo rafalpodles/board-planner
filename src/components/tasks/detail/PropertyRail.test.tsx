@@ -985,7 +985,7 @@ describe("the hand-over notice, with the board judged too", () => {
     repositoryUrl: "https://github.com/acme/orbit",
     workerEnabled: true,
     lockedByInstance: false,
-    canAdmin: false,
+    permissions: [],
     columns: BOARD.map((c) => ({ role: c.role })),
     machine: "live",
     bindingError: "",
@@ -1075,7 +1075,7 @@ describe("the hand-over notice, with the board judged too", () => {
   });
 
   it("tells an owner the lock is not theirs to lift", () => {
-    withBoard({ lockedByInstance: true, canAdmin: true });
+    withBoard({ lockedByInstance: true, permissions: ["worker.manage"] });
 
     expect(notice().textContent).toContain("; an admin can lift the lock");
   });
@@ -1098,11 +1098,21 @@ describe("the hand-over notice, with the board judged too", () => {
 
   // Owners and instance admins alike may change the board's settings
   it("tells a reader who may change the board that they can fix it themselves", () => {
-    withBoard({ repositoryUrl: "", workerEnabled: false, canAdmin: true });
+    withBoard({ repositoryUrl: "", workerEnabled: false, permissions: ["integration.manage", "worker.manage"] });
 
     expect(screen.getAllByTestId("handover-problem").map((li) => li.textContent)).toEqual([
       expect.stringContaining("; you can add one"),
       expect.stringContaining("; you can switch them on"),
+    ]);
+  });
+
+  // BP-1181. Each fix is its own permission: a role may hold one and not the other
+  it("says who fixes each problem by the permission that fix needs", () => {
+    withBoard({ repositoryUrl: "", workerEnabled: false, permissions: ["integration.manage"] });
+
+    expect(screen.getAllByTestId("handover-problem").map((li) => li.textContent)).toEqual([
+      expect.stringContaining("; you can add one"),
+      expect.stringContaining("; the board's owner can switch them on"),
     ]);
   });
 
@@ -1648,7 +1658,7 @@ describe("a board that lists several repositories", () => {
     repositoryUrl: "https://github.com/acme/app",
     workerEnabled: true,
     lockedByInstance: false,
-    canAdmin: false,
+    permissions: [],
     columns: BOARD.map((c) => ({ role: c.role })),
     machine: "live" as const,
     bindingError: "",
@@ -1709,7 +1719,7 @@ describe("an agent none of the reader's machines can run", () => {
     repositoryUrl: "https://github.com/acme/app",
     workerEnabled: true,
     lockedByInstance: false,
-    canAdmin: false,
+    permissions: [],
     columns: BOARD.map((c) => ({ role: c.role })),
     machine: "live" as const,
     bindingError: "",

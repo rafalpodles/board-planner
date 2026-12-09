@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PERMISSIONS, WORK_PERMISSIONS } from "@/lib/permissions";
 import { useState } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render as rtlRender, screen, cleanup, fireEvent, waitFor, act } from "@testing-library/react";
@@ -90,7 +91,7 @@ const project = {
   name: "Test Project",
   description: "",
   icon: "",
-  canAdmin: true,
+  canAdmin: true, permissions: [...PERMISSIONS],
   estimateFieldId: "",
   categories: [],
   taskTemplates: [],
@@ -519,16 +520,36 @@ describe("TaskFieldsSection estimate field", () => {
   });
 
   it("disables the row for somebody who does not own the project, and greys it out", () => {
-    render(<TaskFieldsSection {...props} project={{ ...project, canAdmin: false }} />);
+    render(<TaskFieldsSection {...props} project={{ ...project, canAdmin: false, permissions: [...WORK_PERMISSIONS] }} />);
     const select = screen.getByLabelText("Estimate field") as HTMLSelectElement;
     expect(select.disabled).toBe(true);
     expect(select.className).toContain("disabled:opacity-50");
+  });
+
+  // BP-1181. Each card is its own permission: a role that edits templates alone sees templates alone
+  it("shows only the cards the reader's role may edit", () => {
+    render(<TaskFieldsSection {...props} project={{ ...project, canAdmin: false, permissions: ["project.read", "template.edit"] }} />);
+
+    expect(screen.getByText("Task templates")).toBeTruthy();
+    for (const card of ["Categories", "Custom fields", "Sprint estimates"]) expect(screen.queryByText(card), card).toBeNull();
   });
 
   it("offers to create a field when the project has no numeric one", () => {
     render(<TaskFieldsSection {...props} project={{ ...project, customFields: noNumericFields }} />);
     expect(screen.queryByLabelText("Estimate field")).toBeNull();
     expect(screen.getByRole("button", { name: /Create .Story points./ })).toBeTruthy();
+  });
+
+  it("does not offer to create the field to a role that may choose it but not create fields", () => {
+    render(
+      <TaskFieldsSection
+        {...props}
+        project={{ ...project, canAdmin: true, customFields: noNumericFields, permissions: ["project.read", "project.settings", "category.edit"] }}
+      />
+    );
+
+    expect((screen.getByRole("button", { name: /Create .Story points./ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Your role on this board cannot create one/)).toBeTruthy();
   });
 
   it("creates the field and designates it in one action", async () => {

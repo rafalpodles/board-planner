@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { connectDB } from "./db";
 import { IInvitation, IInvitationBoard } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
+import { permissionsOfRelations } from "@/lib/roles";
 
 export interface AuthorityAtAcceptance {
   role: "admin" | "member";
@@ -28,11 +29,10 @@ export async function authorityAtAcceptance(
     db.Project.find({ _id: { $in: projectIds } }).select("_id").lean(),
     db.Grant.find({
       objectType: "project",
-      relation: "owner",
       subject: { $in: peopleIds },
       object: { $in: projectIds },
     })
-      .select("subject object")
+      .select("subject object relation")
       .lean(),
   ]);
 
@@ -41,7 +41,14 @@ export async function authorityAtAcceptance(
     people.filter((p) => p.role === "admin" && p.kind !== "machine").map((p) => id(p._id))
   );
   const existing = new Set(projects.map((p) => id(p._id)));
-  const owns = new Set(ownerships.map((g) => `${id(g.subject)}:${id(g.object)}`));
+  const held = await permissionsOfRelations(db, [...ownerships.map((g) => g.relation), ...invitation.boards.map((b) => b.relation)]);
+  const holdingOf = new Map(ownerships.map((g) => [`${id(g.subject)}:${id(g.object)}`, held.get(g.relation)]));
+  // Still able to manage the board's members, and still holding everything the role they offered gives (BP-1181)
+  const backs = (b: IInvitationBoard) => {
+    const mine = holdingOf.get(`${id(b.addedBy)}:${id(b.project)}`);
+    const offered = held.get(b.relation);
+    return !!mine && !!offered && mine.has("member.manage") && [...offered].every((p) => mine.has(p));
+  };
 
   const inviterIsAdmin = admins.has(id(invitation.invitedBy));
   if (invitation.role === "admin" && !inviterIsAdmin) return null;
@@ -50,7 +57,8 @@ export async function authorityAtAcceptance(
     (b) =>
       existing.has(id(b.project)) &&
       living.has(id(b.addedBy)) &&
-      (admins.has(id(b.addedBy)) || owns.has(`${id(b.addedBy)}:${id(b.project)}`))
+      held.has(b.relation) &&
+      (admins.has(id(b.addedBy)) || backs(b))
   );
   if (!inviterIsAdmin && boards.length === 0) return null;
 

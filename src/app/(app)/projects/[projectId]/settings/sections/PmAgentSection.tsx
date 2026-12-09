@@ -1,5 +1,6 @@
 "use client";
 
+import { holds } from "@/lib/permissions";
 import { useOrganisation } from "@/hooks/use-organisation";
 import { pmNeedsKey } from "@/lib/cloud-copy";
 import { useEffect, useRef, useState } from "react";
@@ -739,7 +740,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
         />
       </SettingsCard>
 
-      {project.canAdmin && (
+      {holds(project, "pm.manage") && (
         <SettingsCard
           title="MCP connections"
           description={
@@ -836,7 +837,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                             ? "Needs re-auth"
                             : "Not connected"}
                       </span>
-                      {project.canAdmin && (
+                      {holds(project, "pm.manage") && (
                         <Button
                           variant="secondary"
                           size="sm"
@@ -857,7 +858,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                               : "Connect"}
                         </Button>
                       )}
-                      {project.canAdmin && server.oauthStatus === "connected" && (
+                      {holds(project, "pm.manage") && server.oauthStatus === "connected" && (
                         <Button
                           variant="secondary"
                           size="sm"
@@ -915,7 +916,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                       label="Allow writes"
                     />
                   )}
-                  {project.canAdmin && (
+                  {holds(project, "pm.manage") && (
                     <Button
                       variant="secondary"
                       size="sm"

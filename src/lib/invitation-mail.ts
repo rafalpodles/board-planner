@@ -1,4 +1,3 @@
-import type { GrantRelation } from "@/types";
 import { passwordSignInEnabled } from "@/lib/password-sign-in";
 import { APP_NAME } from "@/lib/brand";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
@@ -22,7 +21,7 @@ export interface InvitationMail {
   origin: string;
   inviterName: string;
   role: "admin" | "member";
-  boards: { name: string; relation: GrantRelation }[];
+  boards: { name: string; relation: string }[];
 }
 
 export async function deliverInvitation(mail: InvitationMail): Promise<InvitationDelivery> {
@@ -72,7 +71,8 @@ export function deliverTo(
   inviter: Pick<IUser, "username" | "fullName">,
   role: "admin" | "member",
   boards: InvitationBoardInput[],
-  projects: { _id: unknown; name: string }[]
+  projects: { _id: unknown; name: string }[],
+  labels: ReadonlyMap<string, string>
 ): Promise<InvitationDelivery> {
   const nameOf = new Map(projects.map((p) => [String(p._id), p.name]));
   return deliverInvitation({
@@ -84,7 +84,7 @@ export function deliverTo(
     role,
     boards: boards.map((b) => ({
       name: nameOf.get(String(b.project)) ?? "a board",
-      relation: b.relation,
+      relation: labels.get(b.relation) ?? "a role since deleted",
     })),
   });
 }

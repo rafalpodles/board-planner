@@ -1,6 +1,7 @@
 "use client";
 
-import { roleOptions, roleWithArticle } from "@/lib/permissions";
+import { roleWithArticle } from "@/lib/permissions";
+import { useRoles } from "@/hooks/use-roles";
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useApi } from "@/hooks/use-api";
@@ -10,7 +11,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
 import { LoadFailed } from "@/components/ui/LoadFailed";
-import { GrantRelation } from "@/types";
+import { ProjectRole } from "@/types";
 
 export function AddToBoardModal({
   person,
@@ -23,7 +24,8 @@ export function AddToBoardModal({
   const { toast } = useToast();
   const { projects, loadFailed, retrying, reload } = useProjects();
   const [projectId, setProjectId] = useState("");
-  const [relation, setRelation] = useState<GrantRelation>("member");
+  const roles = useRoles();
+  const [relation, setRelation] = useState<ProjectRole>("member");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -54,7 +56,7 @@ export function AddToBoardModal({
     setSaving(false);
     const board = projects.find((p) => p._id === projectId)?.name ?? "the board";
     toast(
-      `${person.fullName} is now ${roleWithArticle(relation)} of ${board}`,
+      `${person.fullName} is now ${roleWithArticle(relation, roles.labelOf(relation))} of ${board}`,
       "success"
     );
     onClose();
@@ -88,8 +90,8 @@ export function AddToBoardModal({
           <Select
             label="Role"
             value={relation}
-            onChange={(e) => setRelation(e.target.value as GrantRelation)}
-            options={roleOptions(true)}
+            onChange={(e) => setRelation(e.target.value)}
+            options={roles.options(relation, true)}
           />
           {error && <p className="text-sm text-danger">{error}</p>}
           <div className="flex justify-end gap-3">

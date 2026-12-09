@@ -5,6 +5,7 @@ import type { ScopedDb } from "@/lib/db-scope";
 import { entitlementRefusal, withProjectPermission, withProjectAccessOrWorker } from "@/lib/middleware";
 import { CODA_SETTINGS_FIELDS, onlyClearsCoda } from "@/ee/connectors/coda/client";
 import { permissionsIn } from "@/lib/grants";
+import { permissionForProjectField } from "@/lib/project-field-permissions";
 import { parseProjectWorkerConfig } from "@/lib/project-worker-config";
 import { isWorkerLockedByInstance, WORKERS_LOCKED_MESSAGE } from "@/lib/worker-gate";
 import { PROJECT_POLICY_FIELDS_MOVED_TO_BLOCKS } from "@/lib/worker-policy";
@@ -174,12 +175,20 @@ async function writeProjectSettings(
   }
 }
 
-export const PUT = withProjectPermission("project.settings", async (request, { params, user, db }) => {
+export const PUT = withProjectPermission("project.read", async (request, { params, user, db }) => {
   await connectDB();
   const { projectId } = await params;
   const read = await readAuthenticatedJsonBody(request);
   if (!read.ok) return read.response;
   const body = read.value;
+
+  const held = new Set(await permissionsIn(db, user, projectId));
+  const named = Object.keys(body).filter((f) => body[f] !== undefined);
+  const needed = named.length > 0 ? named.map(permissionForProjectField) : ["project.settings" as const];
+  const missing = [...new Set(needed)].filter((p) => !held.has(p));
+  if (missing.length > 0) {
+    return NextResponse.json({ error: "Your role on this board does not let you change these settings", permissions: missing }, { status: 403 });
+  }
 
   const allowed = ["name", "description", "icon", "estimateFieldId", "repositoryUrl", "githubToken", "deploymentEnvironment", "gitlabHost", "gitlabToken", "codaHost", "codaDocId", "codaTableId", "codaToken"];
   const updates: Record<string, unknown> = {};

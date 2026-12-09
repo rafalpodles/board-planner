@@ -39,7 +39,7 @@ test("a non-last owner's own removal waits for Remove myself", async ({ page, re
   await ownAccess(page).selectOption("none");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("immediately lose access");
-  await expect(dialog).toContainText("Only another owner or an admin can add you back");
+  await expect(dialog).toContainText("Only somebody who manages this board's members, or an admin, can add you back");
   await expect(ownAccess(page)).toHaveValue("owner");
 
   await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -68,7 +68,7 @@ test("the last owner's own removal is refused and the row stays owner", async ({
   await page.getByRole("button", { name: "Save changes" }).click();
   expect((await refused).status()).toBe(409);
 
-  await expect(page.getByText("A board must keep at least one owner")).toBeVisible();
+  await expect(page.getByText("A board must keep at least one person who can manage its members")).toBeVisible();
   await expect(ownAccess(page)).toHaveValue("owner");
   await expect(page).toHaveURL(/\/settings/);
 

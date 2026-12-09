@@ -13,6 +13,7 @@ export const FEATURE_KEYS = [
   "identity.sso",
   "reports.insights",
   "email.smtp",
+  "roles.custom",
 ] as const;
 
 export type FeatureKey = (typeof FEATURE_KEYS)[number];

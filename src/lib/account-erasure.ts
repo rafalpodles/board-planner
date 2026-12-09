@@ -181,6 +181,7 @@ export async function eraseReferencesTo(db: ScopedDb, userId: Id): Promise<void>
   await removePersonalAgentsOf(db, userId, quiet);
   // Blocks are the organisation's catalogue and who may edit one is the role, never this field
   await db.AgentBlock.updateMany({ createdBy: userId }, { $set: { createdBy: null } }, quiet);
+  await db.Role.updateMany({ createdBy: userId }, { $set: { createdBy: null } }, quiet);
 }
 
 /**
@@ -225,6 +226,7 @@ export const ORPHAN_SOURCES = [
   ["Worker", "owner"],
   ["Agent", "owner"],
   ["AgentBlock", "createdBy"],
+  ["Role", "createdBy"],
 ] as const;
 
 export interface OrphanReferences {

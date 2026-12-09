@@ -2,25 +2,28 @@ import { roleWithArticle } from "@/lib/permissions";
 import type { ScopedDb } from "@/lib/db-scope";
 import { createNotifications } from "@/lib/in-app-notifications";
 import { logProjectAudit } from "@/lib/projectAudit";
-import type { GrantRelation } from "@/types";
+import { relationLabel } from "@/lib/roles";
+import type { ProjectRole } from "@/types";
 
 export function auditAccess(
   db: ScopedDb,
   projectId: string,
   actorId: unknown,
   username: string,
-  from: GrantRelation | undefined,
-  to: GrantRelation | undefined,
+  from: ProjectRole | undefined,
+  to: ProjectRole | undefined,
   takenOver = false
 ): void {
   const action = !from ? "member_added" : !to ? "member_removed" : "member_role_changed";
-  void logProjectAudit(
-    db,
-    projectId,
-    String(actorId),
-    action,
-    `${username}: ${from ?? "no access"} → ${to ?? "no access"}${takenOver ? " (set by hand; the identity provider's group had set it)" : ""}`
-  );
+  const named = async (role: ProjectRole | undefined) => (role ? (await relationLabel(db, role)).toLowerCase() : "no access");
+  void (async () => {
+    try {
+      const change = `${await named(from)} → ${await named(to)}`;
+      await logProjectAudit(db, projectId, String(actorId), action, `${username}: ${change}${takenOver ? " (set by hand; the identity provider's group had set it)" : ""}`);
+    } catch (err) {
+      console.error("Failed to record a board access change:", err);
+    }
+  })();
 }
 
 export async function announceAccess(db: ScopedDb, change: {
@@ -28,13 +31,13 @@ export async function announceAccess(db: ScopedDb, change: {
   recipientId: string;
   actorId: string;
   actorName: string;
-  relation: GrantRelation;
+  relation: ProjectRole;
   added: boolean;
 }): Promise<void> {
   try {
     const project = await db.Project.findById(change.projectId).select("name key").lean();
     const board = project?.name ?? "a board";
-    const role = roleWithArticle(change.relation);
+    const role = roleWithArticle(change.relation, await relationLabel(db, change.relation));
     await createNotifications(db, {
       type: "board_access",
       projectId: change.projectId,

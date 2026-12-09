@@ -28,6 +28,7 @@ import { AiBudget } from "@/models/aiBudget";
 import { AiUsage } from "@/models/aiUsage";
 import { Project } from "@/models/project";
 import { ProjectAuditLog } from "@/models/projectAuditLog";
+import { Role } from "@/models/role";
 import { Session } from "@/models/session";
 import { Settings } from "@/models/settings";
 import { Sprint } from "@/models/sprint";
@@ -68,6 +69,7 @@ export const SCOPED_MODELS = {
   PmTrigger: () => PmTrigger,
   Project: () => Project,
   ProjectAuditLog: () => ProjectAuditLog,
+  Role: () => Role,
   Session: () => Session,
   Settings: () => Settings,
   Sprint: () => Sprint,

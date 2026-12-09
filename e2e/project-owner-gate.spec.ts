@@ -88,10 +88,6 @@ const RECIPES: Record<string, Recipe> = {
     send: (request, path) => request.delete(path, { headers: SAME_ORIGIN }),
     handled: { status: 200, body: /Project deleted/ },
   },
-  "PUT /api/projects/[projectId]": {
-    send: withBody("put", { icon: "not-a-project-icon" }),
-    handled: { status: 400, body: /icon must be empty or one of the supported project icons/ },
-  },
   "GET /api/projects/[projectId]/audit": { send: get, handled: { status: 200, body: JSON_ARRAY } },
   "GET /api/projects/[projectId]/audit/export": { send: get, handled: { status: 200, body: /^createdAt,actor,action,detail\r\n/ } },
   "POST /api/projects/[projectId]/import": { send: withBody("post", {}), handled: { status: 400, body: /The bundle must be an object/ } },
@@ -145,7 +141,7 @@ const RECIPES: Record<string, Recipe> = {
   },
   "PUT /api/projects/[projectId]/members": {
     send: withBody("put", {}),
-    handled: { status: 400, body: /userId and a relation of owner, member, commenter or viewer are required/ },
+    handled: { status: 400, body: /userId and a relation are required/ },
   },
   "DELETE /api/projects/[projectId]/members": {
     send: (request, path) => request.delete(path, { headers: SAME_ORIGIN }),
@@ -380,7 +376,6 @@ async function enrolmentFor(request: APIRequestContext, who: Who): Promise<strin
   return (await started.json()).userCode;
 }
 
-const FORBIDDEN = /^\{"error":"Forbidden"\}$/;
 const NO = /^false$/;
 const YES = /^true$/;
 
@@ -472,10 +467,17 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
     owner: { status: 200, body: /^\[true,true,true\]$/ },
   },
   "PUT /api/projects/[projectId]": {
-    // The wrapper refuses the member, so only the owner half reaches the inline check
+    // An empty body asks for the board's settings, which the member lacks
     send: withBody("put", {}),
     read: field((project: Listed) => project.canAdmin),
-    member: { status: 403, body: FORBIDDEN },
+    member: { status: 403, body: /^\{"error":"Your role on this board does not let you change these settings","permissions":\["project\.settings"\]\}$/ },
+    owner: { status: 200, body: YES },
+  },
+  "PUT /api/projects/[projectId] #2": {
+    // The second inline check: the answer names the permissions the reader holds; an integration field is what asks for integration.manage
+    send: withBody("put", { deploymentEnvironment: "production" }),
+    read: field((project: Listed) => project.permissions?.includes("integration.manage")),
+    member: { status: 403, body: /^\{"error":"Your role on this board does not let you change these settings","permissions":\["integration\.manage"\]\}$/ },
     owner: { status: 200, body: YES },
   },
   "PUT /api/projects/[projectId]/agent": {
@@ -510,7 +512,7 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
   },
   "GET /api/projects/[projectId]/handover": {
     send: get,
-    read: field((readiness: Listed) => readiness.canAdmin),
+    read: field((readiness: Listed) => readiness.permissions?.includes("project.settings") ?? false),
     member: { status: 200, body: NO },
     owner: { status: 200, body: YES },
   },

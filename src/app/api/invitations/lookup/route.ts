@@ -62,7 +62,7 @@ export async function POST(request: Request) {
     address: origin ? new URL(origin).host : null,
     email: view.email,
     role: view.role,
-    boards: view.boards.map(({ name, relation }) => ({ name, relation })),
+    boards: view.boards.map(({ name, relation, roleName }) => ({ name, relation, roleName })),
     invitedBy: view.invitedBy ? view.invitedBy.fullName || view.invitedBy.username : null,
     expiresAt: view.expiresAt,
   });

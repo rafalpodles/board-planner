@@ -133,7 +133,7 @@ test.describe("the administration screens", () => {
     await signIn(page, "admin");
     await page.goto("/settings/profile");
     await expect(nav(page).getByRole("heading", { name: "Administration" })).toBeVisible();
-    for (const label of ["Users", "Email", "PM Agents", "AI key", "Workers", "Audit log", "Overview"]) {
+    for (const label of ["Users", "Roles", "Email", "PM Agents", "AI key", "Workers", "Audit log", "Overview"]) {
       await expect(nav(page).getByRole("link", { name: label, exact: true })).toBeVisible();
     }
 
@@ -148,7 +148,7 @@ test.describe("the administration screens", () => {
     await expect(nav(memberPage).getByRole("link", { name: "Security" })).toBeVisible();
     await expect(nav(memberPage).getByRole("link", { name: "Overview", exact: true })).toBeVisible();
     await expect(nav(memberPage).getByRole("heading", { name: "Administration" })).toHaveCount(0);
-    for (const label of ["Users", "Email", "PM Agents", "AI key", "Workers", "Audit log"]) {
+    for (const label of ["Users", "Roles", "Email", "PM Agents", "AI key", "Workers", "Audit log"]) {
       await expect(nav(memberPage).getByRole("link", { name: label, exact: true })).toHaveCount(0);
     }
 

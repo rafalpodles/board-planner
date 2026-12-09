@@ -285,10 +285,10 @@ test("a member is refused what only an owner may do, and writes what the app let
 
   const column = await member.callTool("add_column", { project: PROJECT_KEY, label: "Sneaky", role: "done" });
   refused(column);
-  expect(column.text).toContain("Only a project owner can add a column on TP, as in the app. Nothing was changed.");
+  expect(column.text).toContain("Your role on TP does not let you add a column, as in the app. Nothing was changed.");
   const rename = await member.callTool("rename_column", { project: PROJECT_KEY, column: "done", label: "Sneaky" });
   refused(rename);
-  expect(rename.text).toContain("Only a project owner can rename a column");
+  expect(rename.text).toContain("Your role on TP does not let you rename a column");
 
   await test.step("the server refuses it too, whatever the tool says", async () => {
     const post = await request.post(`/api/projects/${PROJECT_ID}/columns`, {

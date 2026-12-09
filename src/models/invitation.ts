@@ -1,5 +1,6 @@
 import mongoose, { Schema, Model } from "mongoose";
-import { GRANT_RELATIONS, IInvitation, INVITATION_STATUSES } from "@/types";
+import { IInvitation, INVITATION_STATUSES } from "@/types";
+import { STORED_RELATION } from "@/lib/permissions";
 import { withOrganisation } from "@/lib/organisation-field";
 
 const invitationSchema = new Schema<IInvitation>(
@@ -10,7 +11,7 @@ const invitationSchema = new Schema<IInvitation>(
       type: [
         {
           project: { type: Schema.Types.ObjectId, ref: "Project", required: true },
-          relation: { type: String, enum: GRANT_RELATIONS, required: true },
+          relation: { type: String, validate: STORED_RELATION, required: true },
           addedBy: { type: Schema.Types.ObjectId, ref: "User", required: true },
         },
       ],

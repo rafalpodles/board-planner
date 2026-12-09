@@ -106,7 +106,7 @@ test.describe("a member's own task, as the board changes under it", () => {
 
     await expect(notice(page)).toHaveAttribute("data-reason", "no-repository");
     await expect(notice(page)).toContainText("; you can add one in Project settings → Integrations.");
-    expect(readiness).toMatchObject({ canAdmin: true });
+    expect(readiness.permissions).toContain("integration.manage");
     expect(readiness).not.toHaveProperty("owners");
     expect(JSON.stringify(readiness)).not.toContain("E2E Owner");
   });

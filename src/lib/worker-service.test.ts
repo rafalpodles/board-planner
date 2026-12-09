@@ -10,6 +10,15 @@ const ensureWorkerUser = vi.fn();
 const userFindOne = vi.fn();
 const grantFind = vi.fn();
 
+const roleFindLean = vi.fn(async (): Promise<unknown[]> => []);
+const roleFindOneLean = vi.fn(async (): Promise<unknown> => null);
+vi.mock("@/models/role", () => ({
+  Role: {
+    find: () => ({ select: () => ({ lean: roleFindLean, sort: () => ({ lean: roleFindLean }) }) }),
+    findById: () => ({ select: () => ({ lean: roleFindOneLean }) }),
+    findOne: () => ({ select: () => ({ lean: roleFindOneLean }) }),
+  },
+}));
 vi.mock("./db", () => ({ connectDB: vi.fn() }));
 const workerFindOne = vi.fn();
 vi.mock("@/models/worker", () => ({

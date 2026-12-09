@@ -15,7 +15,7 @@ import { cancelEmailChange } from "@/lib/email-change";
 import { clearAccountAttempts } from "@/lib/rate-limit";
 import { duplicateKeyField } from "@/lib/mongo-errors";
 import { withAdmin } from "@/lib/middleware";
-import { boardsLeftWithoutOwner, boardsOnlyOwnedBy } from "@/lib/grants";
+import { boardsLeftWithoutManager, boardsOnlyManagedBy } from "@/lib/grants";
 import { removeAccount } from "@/lib/account-removal";
 import { revokeUserCredentials, revokeUserSessions } from "@/lib/session";
 import { IUser } from "@/types";
@@ -426,7 +426,7 @@ async function accountAction(
     }
     // The rule deleting an account keeps: a board owned only by somebody who can do nothing is a
     // board nobody can manage
-    const soleOwned = await boardsOnlyOwnedBy(db, String(target._id));
+    const soleOwned = await boardsOnlyManagedBy(db, String(target._id));
     if (soleOwned.length > 0) {
       const names = soleOwned.map((b) => `${b.name} (${b.key})`).join(", ");
       return NextResponse.json(
@@ -442,7 +442,7 @@ async function accountAction(
     // Two administrators, or two co-owners, deactivating each other at once each counted the other
     // as still active; one of them yields rather than leave nobody to run the instance or a board
     const lastAdminGone = target.role === "admin" && (await db.User.countDocuments(ACTIVE_ADMINS)) === 0;
-    const ownerless = lastAdminGone ? [] : await boardsLeftWithoutOwner(db, String(target._id));
+    const ownerless = lastAdminGone ? [] : await boardsLeftWithoutManager(db, String(target._id));
     if (lastAdminGone || ownerless.length > 0) {
       target.deactivatedAt = null;
       await target.save();

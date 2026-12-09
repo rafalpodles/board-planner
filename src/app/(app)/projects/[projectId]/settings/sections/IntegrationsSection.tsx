@@ -6,6 +6,7 @@ import { webhookDeliveryStatus } from "@/lib/webhook-delivery-status";
 import { useDraft } from "@/hooks/use-draft";
 import { clearsStoredToken } from "@/lib/host-bound-secrets";
 import { repositoryProvider } from "@/lib/repository";
+import { holds } from "@/lib/permissions";
 import { MAX_ADDITIONAL_REPOSITORIES } from "@/lib/repository-limits";
 import { useToast } from "@/components/ui/Toast";
 import {
@@ -97,6 +98,7 @@ export function IntegrationsSection({
     webhooks.value.webhooks.map((wh, i) => wh.urlMasked || `Webhook ${i + 1}`)
   );
 
+  const maySync = holds(project, "repository.sync");
   const [githubSyncing, setGithubSyncing] = useState(false);
   const [gitlabSyncing, setGitlabSyncing] = useState(false);
   const [newWebhookUrl, setNewWebhookUrl] = useState("");
@@ -365,7 +367,9 @@ export function IntegrationsSection({
     }
     github.set("githubToken", "");
     github.rebase((prev) => ({ ...prev, githubToken: "" }));
-    await syncGithub();
+    if (maySync) return syncGithub();
+    toast("GitHub token saved", "success");
+    setGithubSyncing(false);
   }
 
   async function syncGitlab() {
@@ -405,7 +409,9 @@ export function IntegrationsSection({
       return;
     }
     gitlab.commit({ gitlabHost: updated.gitlabHost || "https://gitlab.com", gitlabToken: "" });
-    await syncGitlab();
+    if (maySync) return syncGitlab();
+    toast("GitLab token saved", "success");
+    setGitlabSyncing(false);
   }
 
   function addWebhook() {
@@ -730,14 +736,14 @@ export function IntegrationsSection({
                     {githubTokenTyped ? (
                       <>
                         <Button size="sm" disabled={githubSyncing} onClick={saveGithubTokenAndSync}>
-                          {githubSyncing ? "Saving..." : "Save token and sync"}
+                          {githubSyncing ? "Saving..." : maySync ? "Save token and sync" : "Save token"}
                         </Button>
                         <span className="text-xs text-text-muted">
                           Checks the token with GitHub before it is stored.
                         </span>
                       </>
                     ) : (
-                      project.githubTokenSet && (
+                      project.githubTokenSet && maySync && (
                         <Button size="sm" variant="secondary" disabled={githubSyncing} onClick={syncGithub}>
                           {githubSyncing ? "Syncing..." : "Sync pull requests now"}
                         </Button>
@@ -795,7 +801,7 @@ export function IntegrationsSection({
                     {gitlab.value.gitlabToken.trim() && project.repositoryProvider === "gitlab" ? (
                       <>
                         <Button size="sm" disabled={gitlabSyncing} onClick={saveGitlabTokenAndSync}>
-                          {gitlabSyncing ? "Saving..." : "Save token and sync"}
+                          {gitlabSyncing ? "Saving..." : maySync ? "Save token and sync" : "Save token"}
                         </Button>
                         <span className="self-center text-xs text-text-muted">
                           Checks the token with GitLab before it is stored.
@@ -803,6 +809,7 @@ export function IntegrationsSection({
                       </>
                     ) : (
                       project.gitlabTokenSet &&
+                      maySync &&
                       project.repositoryProvider === "gitlab" && (
                         <Button size="sm" variant="secondary" disabled={gitlabSyncing} onClick={syncGitlab}>
                           {gitlabSyncing ? "Syncing..." : "Sync merge requests now"}

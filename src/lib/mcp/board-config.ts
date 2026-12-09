@@ -1,3 +1,4 @@
+import type { Permission } from "@/lib/permissions";
 import { z } from "zod";
 import { echo } from "@/lib/echo";
 import { normalizeOptions } from "@/lib/custom-fields";
@@ -13,10 +14,11 @@ export const COLOUR_PARAM = z
 const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 
 /** The board's own owners and admins, as the Board settings screen has it; the route enforces the same */
-export function requireOwner(project: McpProject, projectKey: string, what: string): void {
-  if (!project.canAdmin) {
+/** The same permission the route asks for, refused before any write with the app's reason (BP-1181) */
+export function requireOwner(project: McpProject, projectKey: string, what: string, permission: Permission): void {
+  if (!project.permissions?.includes(permission)) {
     throw new Error(
-      `Only a project owner can ${what} on ${echo(projectKey.toUpperCase())}, as in the app. Nothing was changed.`
+      `Your role on ${echo(projectKey.toUpperCase())} does not let you ${what}, as in the app. Nothing was changed.`
     );
   }
 }

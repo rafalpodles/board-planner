@@ -6,6 +6,7 @@ const findOne = vi.fn();
 const updateOne = vi.fn();
 const updateMany = vi.fn();
 const create = vi.fn();
+const exists = vi.fn(async (..._a: unknown[]): Promise<unknown> => null);
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 const authorityAtAcceptance = vi.fn();
@@ -21,7 +22,7 @@ vi.mock("@/models/user", () => ({
   },
 }));
 vi.mock("@/models/invitation", () => ({
-  Invitation: { findOneAndUpdate, findOne, updateOne, updateMany, create },
+  Invitation: { findOneAndUpdate, findOne, updateOne, updateMany, create, exists },
 }));
 
 const {
@@ -351,7 +352,7 @@ describe("revoking because nothing backs it any more", () => {
 });
 
 describe("a board owner inviting", () => {
-  const INVITE = { email: "ada@example.com", project: "p1", relation: "owner" as const, invitedBy: "o1" };
+  const INVITE = { email: "ada@example.com", project: "p1", relation: "owner" as const, judged: null, invitedBy: "o1" };
   const JOINABLE = { $or: [{ deliveredAs: "email" }, { invitedBy: "o1" }] };
 
   beforeEach(() => {
@@ -379,13 +380,13 @@ describe("a board owner inviting", () => {
   // Somebody else's invitation: an owner may only add their board, never touch its role, its
   // link or how long it lives
   it("only adds this board to an invitation already pending, and changes nothing else", async () => {
-    findOneAndUpdate.mockResolvedValueOnce(null).mockResolvedValueOnce({ _id: "inv-admin", role: "admin" });
+    findOneAndUpdate.mockResolvedValueOnce({ _id: "inv-admin", role: "admin" });
 
     const outcome = await inviteToBoard(scopedToDefaultOrganisation(), INVITE);
 
     expect(outcome.kind).toBe("added");
     expect(create).not.toHaveBeenCalled();
-    const [filter, update] = findOneAndUpdate.mock.calls[1];
+    const [filter, update] = findOneAndUpdate.mock.calls[0];
     expect(filter).toMatchObject({
       email: "ada@example.com",
       status: "pending",
@@ -399,12 +400,48 @@ describe("a board owner inviting", () => {
   it("re-relates this board's entry when it is already on the invitation, and says so", async () => {
     findOneAndUpdate.mockResolvedValueOnce({ _id: "inv-1" });
 
-    const outcome = await inviteToBoard(scopedToDefaultOrganisation(), INVITE);
+    const outcome = await inviteToBoard(scopedToDefaultOrganisation(), { ...INVITE, judged: "member" });
 
     expect(outcome.kind).toBe("updated");
     const [filter, update] = findOneAndUpdate.mock.calls[0];
-    expect(filter).toMatchObject({ email: "ada@example.com", status: "pending", "boards.project": "p1", ...JOINABLE });
+    expect(filter).toMatchObject({ email: "ada@example.com", status: "pending", boards: { $elemMatch: { project: "p1", relation: "member" } }, ...JOINABLE });
     expect(update).toEqual({ $set: { "boards.$.relation": "owner", "boards.$.addedBy": "o1" } });
+  });
+
+  // BP-1181. The caller judged the entry's role before this; a role changed meanwhile was never judged
+  it("changes nothing when the board's entry no longer holds the role the caller judged", async () => {
+    exists.mockResolvedValueOnce({ _id: "inv-1" });
+
+    const outcome = await inviteToBoard(scopedToDefaultOrganisation(), { ...INVITE, judged: "member" });
+
+    expect(outcome).toEqual({ kind: "changed" });
+    expect(exists.mock.calls[0][0]).toMatchObject(JOINABLE);
+    expect(findOneAndUpdate).toHaveBeenCalledTimes(1);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("does not send a fresh invitation when the one whose role it judged was withdrawn or accepted meanwhile", async () => {
+    const outcome = await inviteToBoard(scopedToDefaultOrganisation(), { ...INVITE, judged: "member" });
+
+    expect(outcome).toEqual({ kind: "changed" });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("says who holds the address when the role it judged came from an invitation this board cannot join", async () => {
+    stored({ invitedBy: "a1", expiresAt: new Date(Date.now() + 60_000) });
+
+    const outcome = await inviteToBoard(scopedToDefaultOrganisation(), { ...INVITE, judged: "member" });
+
+    expect(outcome).toEqual({ kind: "held", invitedBy: "a1", expired: false });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("changes nothing when the board was put on the invitation after the caller looked", async () => {
+    exists.mockResolvedValueOnce({ _id: "inv-1" });
+
+    expect(await inviteToBoard(scopedToDefaultOrganisation(), INVITE)).toEqual({ kind: "changed" });
+    expect(exists.mock.calls[0][0]).toMatchObject({ "boards.project": "p1", ...JOINABLE });
+    expect(create).not.toHaveBeenCalled();
   });
 
   // A link handed to a person could be in anybody's hands; this board would go with it
@@ -436,11 +473,7 @@ describe("a board owner inviting", () => {
 
   it("joins the invitation somebody else created a moment earlier", async () => {
     create.mockRejectedValueOnce(duplicate);
-    findOneAndUpdate
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ _id: "inv-race" });
+    findOneAndUpdate.mockResolvedValueOnce(null).mockResolvedValueOnce({ _id: "inv-race" });
 
     const outcome = await inviteToBoard(scopedToDefaultOrganisation(), INVITE);
 
@@ -480,10 +513,10 @@ describe("withdrawing a board from an invitation", () => {
   it("pulls only that board, only from a pending invitation that has it", async () => {
     findOneAndUpdate.mockResolvedValueOnce({ _id: "inv-1", boards: [] });
 
-    await removeBoardFromInvitation(scopedToDefaultOrganisation(), "inv-1", "p1");
+    await removeBoardFromInvitation(scopedToDefaultOrganisation(), "inv-1", "p1", "member");
 
     expect(findOneAndUpdate.mock.calls.at(-1)!.slice(0, 2)).toEqual([
-      { _id: "inv-1", status: "pending", "boards.project": "p1", organisation: DEFAULT_ORGANISATION_ID },
+      { _id: "inv-1", status: "pending", boards: { $elemMatch: { project: "p1", relation: "member" } }, organisation: DEFAULT_ORGANISATION_ID },
       { $pull: { boards: { project: "p1" } } },
     ]);
   });

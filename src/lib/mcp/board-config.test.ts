@@ -73,13 +73,16 @@ describe("findColumn", () => {
 });
 
 describe("requireOwner", () => {
-  it("lets an owner through", () => {
-    expect(() => requireOwner({ _id: "p", canAdmin: true }, "bp", "add a column")).not.toThrow();
+  it("lets through a role holding the permission, whatever it is called", () => {
+    expect(() => requireOwner({ _id: "p", canAdmin: false, permissions: ["project.read", "column.manage"] }, "bp", "add a column", "column.manage")).not.toThrow();
   });
 
-  it.each([false, undefined])("refuses canAdmin %s, saying nothing was changed", (canAdmin) => {
-    expect(() => requireOwner({ _id: "p", canAdmin }, "bp", "add a column")).toThrow(
-      "Only a project owner can add a column on BP, as in the app. Nothing was changed."
+  it.each([
+    ["a role without it", ["project.read", "project.settings"]],
+    ["no permissions listed", undefined],
+  ])("refuses %s, saying nothing was changed", (_case, permissions) => {
+    expect(() => requireOwner({ _id: "p", canAdmin: true, permissions }, "bp", "add a column", "column.manage")).toThrow(
+      "Your role on BP does not let you add a column, as in the app. Nothing was changed."
     );
   });
 });

@@ -467,6 +467,13 @@
   "src/app/api/projects/setup/route.ts": [
     "project"
   ],
+  "src/app/api/roles/[roleId]/route.ts": [
+    "project"
+  ],
+  "src/app/api/roles/route.ts": [
+    "project",
+    "people"
+  ],
   "src/app/api/search/route.ts": [
     "board",
     "project",

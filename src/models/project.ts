@@ -1,5 +1,6 @@
 import mongoose, { Schema, Model } from "mongoose";
-import { IProject, DEFAULT_PROJECT_CATEGORIES, DEFAULT_PROJECT_COLUMNS, COLUMN_ROLES, GRANT_RELATIONS, WEBHOOK_EVENTS, NOTIFICATION_CHANNEL_TYPES, CUSTOM_FIELD_TYPES, TRIAGE_MODES } from "@/types";
+import { IProject, DEFAULT_PROJECT_CATEGORIES, DEFAULT_PROJECT_COLUMNS, COLUMN_ROLES, WEBHOOK_EVENTS, NOTIFICATION_CHANNEL_TYPES, CUSTOM_FIELD_TYPES, TRIAGE_MODES } from "@/types";
+import { STORED_RELATION } from "@/lib/permissions";
 import { withOrganisation } from "@/lib/organisation-field";
 import { MAX_REPOSITORY_URL_LENGTH, REPOSITORY_NAME_MAX_LENGTH } from "@/lib/repositories";
 import { DEFAULT_DONE_WINDOW_DAYS } from "@/lib/done-window";
@@ -349,7 +350,7 @@ const projectSchema = new Schema<IProject>(
     },
     // Which identity provider groups give which role on the board, reconciled at sign-in (BP-862)
     groupRoleMap: {
-      type: [new Schema({ group: { type: String, required: true, maxlength: 200 }, role: { type: String, enum: GRANT_RELATIONS, required: true } }, { _id: false })],
+      type: [new Schema({ group: { type: String, required: true, maxlength: 200 }, role: { type: String, validate: STORED_RELATION, required: true } }, { _id: false })],
       default: [],
     },
   },

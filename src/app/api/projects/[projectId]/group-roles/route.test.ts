@@ -7,7 +7,22 @@ const getOrganisation = vi.fn();
 const providersFor = vi.fn();
 let row: { groupRoleMap?: { group: string; role: string }[] } | null = null;
 const updateOne = vi.fn();
+const projectExists = vi.fn();
 
+const roleFindLean = vi.fn(async (): Promise<unknown[]> => []);
+const roleFindOneLean = vi.fn(async (): Promise<unknown> => null);
+const permissionsBeyond = vi.fn(async (..._a: unknown[]): Promise<string[]> => []);
+vi.mock("@/lib/role-grant", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/role-grant")>()),
+  permissionsBeyond: (...a: unknown[]) => permissionsBeyond(...a),
+}));
+vi.mock("@/models/role", () => ({
+  Role: {
+    find: () => ({ select: () => ({ lean: roleFindLean, sort: () => ({ lean: roleFindLean }) }) }),
+    findById: () => ({ select: () => ({ lean: roleFindOneLean }) }),
+    findOne: () => ({ select: () => ({ lean: roleFindOneLean }) }),
+  },
+}));
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUser, RateLimitError: class RateLimitError extends Error {} }));
 vi.mock("@/lib/grants", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/grants")>()), check, accessibleProjectIds: vi.fn() }));
@@ -26,6 +41,7 @@ vi.mock("@/models/project", () => ({
     findById: () => ({ select: () => ({ lean: async () => row }) }),
     findOne: () => ({ select: () => ({ lean: async () => row }) }),
     updateOne: (...a: unknown[]) => updateOne(...a),
+    exists: (...a: unknown[]) => projectExists(...a),
   },
 }));
 
@@ -43,6 +59,7 @@ beforeEach(() => {
   check.mockResolvedValue(true);
   providersFor.mockResolvedValue([{ id: "oidc" }]);
   updateOne.mockResolvedValue({ matchedCount: 1 });
+  projectExists.mockResolvedValue({ _id: PROJECT });
   plan();
   process.env.ORGANISATION_REQUESTS_PER_MINUTE = "0";
 });
@@ -73,7 +90,10 @@ describe("PUT /api/projects/:id/group-roles (BP-862)", () => {
     const res = await put({ map: [{ group: "staff", role: "member" }, { group: "leads", role: "owner" }] });
 
     expect(res.status).toBe(200);
-    expect(updateOne).toHaveBeenCalledWith({ _id: PROJECT, organisation: expect.anything() }, { $set: { groupRoleMap: [{ group: "staff", role: "member" }, { group: "leads", role: "owner" }] } });
+    expect(updateOne).toHaveBeenCalledWith(
+      { _id: PROJECT, $or: [{ groupRoleMap: { $size: 0 } }, { groupRoleMap: { $exists: false } }], organisation: expect.anything() },
+      { $set: { groupRoleMap: [{ group: "staff", role: "member" }, { group: "leads", role: "owner" }] } }
+    );
     expect(logProjectAudit).toHaveBeenCalledWith(expect.anything(), PROJECT, "o1", "settings_updated", "Group roles: staff → member, leads → owner");
   });
 
@@ -120,7 +140,62 @@ describe("PUT /api/projects/:id/group-roles (BP-862)", () => {
 
   it("404s for a project that is gone", async () => {
     updateOne.mockResolvedValue({ matchedCount: 0 });
+    projectExists.mockResolvedValue(null);
 
     expect((await put({ map: [] })).status).toBe(404);
+  });
+
+  it("writes only over the mapping it judged, and answers 409 when somebody changed it meanwhile", async () => {
+    row = { groupRoleMap: [{ group: "admins", role: "owner" }, { group: "eng", role: "member" }] };
+    updateOne.mockResolvedValue({ matchedCount: 0 });
+
+    const res = await put({ map: [{ group: "admins", role: "owner" }, { group: "eng", role: "viewer" }] });
+
+    expect(res.status).toBe(409);
+    expect(updateOne.mock.calls[0][0]).toMatchObject({ groupRoleMap: [{ group: "admins", role: "owner" }, { group: "eng", role: "member" }] });
+    expect(logProjectAudit).not.toHaveBeenCalled();
+  });
+});
+
+describe("PUT /api/projects/:id/group-roles with roles of one's own (BP-1181)", () => {
+  const TRIAGER = "64b000000000000000000001";
+  const ownerOnly = async (_db: unknown, _u: unknown, _p: unknown, roles: unknown) =>
+    (roles as string[]).includes("owner") ? ["project.delete"] : [];
+
+  it("judges only the mappings added, changed or removed, so an owner row left alone does not block the rest", async () => {
+    permissionsBeyond.mockImplementation(ownerOnly);
+    row = { groupRoleMap: [{ group: "leads", role: "owner" }] };
+
+    const res = await put({ map: [{ group: "leads", role: "owner" }, { group: "qa", role: "commenter" }] });
+
+    expect(res.status).toBe(200);
+    expect(permissionsBeyond.mock.calls[0][3]).toEqual(["commenter"]);
+  });
+
+  it.each([
+    ["removing", [{ group: "qa", role: "viewer" }]],
+    ["changing", [{ group: "leads", role: "member" }]],
+    ["adding", [{ group: "leads", role: "member" }, { group: "admins", role: "owner" }]],
+  ])("refuses %s a mapping to a role the reader does not hold in full", async (_what, map) => {
+    permissionsBeyond.mockImplementation(ownerOnly);
+    row = { groupRoleMap: [{ group: "leads", role: _what === "adding" ? "member" : "owner" }] };
+
+    const res = await put({ map });
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: expect.stringMatching(/every permission you hold/), permissions: ["project.delete"] });
+    expect(updateOne).not.toHaveBeenCalled();
+  });
+
+  it("asks for the plan before mapping a group to a role of one's own, and not to keep one already mapped", async () => {
+    roleFindOneLean.mockResolvedValue({ _id: TRIAGER });
+    plan({ plan: "free" });
+
+    const added = await put({ map: [{ group: "qa", role: TRIAGER }] });
+    expect(added.status).toBe(402);
+    expect(updateOne).not.toHaveBeenCalled();
+
+    row = { groupRoleMap: [{ group: "qa", role: TRIAGER }] };
+    expect((await put({ map: [{ group: "qa", role: TRIAGER }, { group: "all", role: "viewer" }] })).status).toBe(200);
   });
 });

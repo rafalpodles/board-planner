@@ -29,7 +29,11 @@ const applyGroupRoles = vi.fn();
 vi.mock("@/lib/oidc/admin-group", () => ({ applyAdminGroup }));
 vi.mock("@/lib/oidc/group-roles", () => ({ applyGroupRoles }));
 vi.mock("@/lib/projectAudit", () => ({ logProjectAudit: vi.fn() }));
+vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/models/grant", () => ({ Grant: { findOneAndUpdate: vi.fn() } }));
+vi.mock("@/models/role", () => ({
+  Role: { findOne: () => ({ select: () => ({ lean: async () => ({ name: "Triager" }) }) }) },
+}));
 vi.mock("@/models/identity", () => ({ Identity: { create: identityCreate, deleteMany: identityDeleteMany } }));
 vi.mock("@/models/user", () => ({ User: { create: userCreate, deleteOne: userDeleteOne } }));
 
@@ -58,6 +62,21 @@ beforeEach(() => {
   userDeleteOne.mockResolvedValue({});
   releaseInvitation.mockResolvedValue(undefined);
   createSession.mockResolvedValue({ token: "cps_new", absoluteExpiresAt: new Date() });
+});
+
+describe("the board access an acceptance gives (BP-1181)", () => {
+  it("names a role of the organisation's own by its name in the board's audit, not by its id", async () => {
+    const { logProjectAudit } = await import("@/lib/projectAudit");
+    authorityAtAcceptance.mockResolvedValue({
+      role: "member",
+      boards: [{ project: "p1", relation: "64b0000000000000000000aa", addedBy: "o1" }],
+    });
+
+    await accept(IDENTITY);
+
+    await vi.waitFor(() => expect(logProjectAudit).toHaveBeenCalled());
+    expect(logProjectAudit).toHaveBeenCalledWith(expect.anything(), "p1", "o1", "member_added", "ada: no access → triager");
+  });
 });
 
 // BP-843. A claim tied to nothing yet must not be left holding the link

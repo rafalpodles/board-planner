@@ -37,7 +37,7 @@ interface SectionMeta {
   title: string;
   blurb: string;
   keywords: string;
-  access: Permission;
+  access: Permission | readonly Permission[];
   icon: React.ReactNode;
 }
 
@@ -68,8 +68,8 @@ const SECTIONS: SectionMeta[] = [
     title: "General",
     blurb:
       "What this project is called, who can change its settings, how to take a copy out and how to remove it.",
-    keywords: "name key icon description owner admins access delete rename export download backup copy",
-    access: "project.settings",
+    keywords: "name key icon description owner admins access role roles delete rename export download backup copy",
+    access: ["project.settings", "member.manage", "project.export", "project.delete"],
     icon: <Icon d="M4 6h16M4 12h16M4 18h10" />,
   },
   {
@@ -91,7 +91,7 @@ const SECTIONS: SectionMeta[] = [
       "The vocabulary tasks are described with: what they are, what part of the product they touch, and any extra fields you need.",
     keywords:
       "categories custom fields templates tags dropdown required estimate velocity story points size sprint",
-    access: "field.edit",
+    access: ["field.edit", "category.edit", "template.edit"],
     icon: (
       <Icon d="M20.6 13.4L12 22l-9-9V3h10l7.6 7.6a2 2 0 010 2.8zM7.5 7.5h.01" />
     ),
@@ -262,7 +262,7 @@ export default function ProjectSettingsPage() {
   const visible = useMemo(() => {
     if (!project) return [];
     return SECTIONS.filter((s) => {
-      return holds(project, s.access);
+      return (typeof s.access === "string" ? [s.access] : s.access).some((p) => holds(project, p));
     });
   }, [project, isAdmin]);
 
@@ -385,9 +385,9 @@ export default function ProjectSettingsPage() {
             </p>
           )}
 
-          {!project.canAdmin && (
+          {visible.length < SECTIONS.length && (
             <p className="mt-4 px-2.5 text-[11.5px] leading-snug text-text-muted">
-              The rest of this project&apos;s settings need admin access.
+              The rest of this project&apos;s settings need a role that can change them.
             </p>
           )}
         </>

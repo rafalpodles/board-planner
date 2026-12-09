@@ -34,7 +34,7 @@ function fakeDb(opts: {
   const grantFind = vi.fn((filter: Record<string, unknown>) => ({
     select: () => ({
       lean: async () =>
-        grants.filter((g) => g.relation === filter.relation && g.objectType === filter.objectType && (g.object === filter.object || filter.object === "p2")),
+        grants.filter((g) => (filter.relation as { $in: string[] }).$in.includes(g.relation) && g.objectType === filter.objectType && (g.object === filter.object || filter.object === "p2")),
     }),
   }));
   const userFind = vi.fn((filter: { _id: { $in: string[] }; deactivatedAt?: null }) => ({
@@ -42,7 +42,12 @@ function fakeDb(opts: {
       lean: async () => users.filter((u) => filter._id.$in.includes(u._id) && (!("deactivatedAt" in filter) || u.deactivatedAt === null)),
     }),
   }));
-  const db = { Project: { find, updateOne }, Grant: { find: grantFind }, User: { find: userFind } };
+  const db = {
+    Project: { find, updateOne },
+    Grant: { find: grantFind },
+    User: { find: userFind },
+    Role: { find: () => ({ select: () => ({ lean: async () => [] }) }) },
+  };
   return { db: db as never, find, updateOne };
 }
 

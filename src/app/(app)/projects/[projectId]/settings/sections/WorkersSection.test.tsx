@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PERMISSIONS, WORK_PERMISSIONS } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, waitFor, fireEvent, within } from "@testing-library/react";
 import { WorkersSection } from "./WorkersSection";
@@ -29,7 +30,7 @@ function project(over: Partial<ApiProject> = {}): ApiProject {
     name: "Test Project",
     description: "",
     icon: "",
-    canAdmin: true,
+    canAdmin: true, permissions: [...PERMISSIONS],
     repositoryUrl: "git@github.com:owner/board-planner.git",
     worker: {
       enabled: false,
@@ -530,7 +531,7 @@ describe("WorkersSection for a project owner who is not an admin", () => {
   });
 
   it("keeps every control read-only for somebody who cannot administer the project", () => {
-    renderWith(false, { canAdmin: false });
+    renderWith(false, { canAdmin: false, permissions: [...WORK_PERMISSIONS] });
 
     expect(enableSwitch().disabled).toBe(true);
     expect((screen.getByLabelText("Base branch") as HTMLInputElement).disabled).toBe(true);

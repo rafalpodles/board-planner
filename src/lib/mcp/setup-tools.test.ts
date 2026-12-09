@@ -1,3 +1,4 @@
+import { PERMISSIONS, WORK_PERMISSIONS } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerPlannerTools } from "./tools";
@@ -31,11 +32,14 @@ const FIELD = {
 };
 
 function board({ owner = true, ...rest }: { owner?: boolean } & Record<string, unknown> = {}) {
-  spy("getProjectByKey").mockResolvedValue({ _id: "p1", key: "BP", canAdmin: owner } as never);
-  spy("getProject").mockResolvedValue({ _id: "p1", key: "BP", canAdmin: owner, columns: COLUMNS, customFields: [FIELD], ...rest } as never);
+  spy("getProjectByKey").mockResolvedValue({ _id: "p1", key: "BP", canAdmin: owner, permissions: owner ? [...PERMISSIONS] : [...WORK_PERMISSIONS] } as never);
+  spy("getProject").mockResolvedValue({ _id: "p1", key: "BP", canAdmin: owner, permissions: owner ? [...PERMISSIONS] : [...WORK_PERMISSIONS], columns: COLUMNS, customFields: [FIELD], ...rest } as never);
 }
 
-beforeEach(() => vi.restoreAllMocks());
+beforeEach(() => {
+  vi.restoreAllMocks();
+  spy("listRoles").mockResolvedValue([]);
+});
 
 describe("create_project", () => {
   it("sends what was named, the PM switch as the route takes it, and answers the board's link", async () => {
@@ -54,7 +58,22 @@ describe("update_project", () => {
     board({ owner: false });
     const update = spy("updateProject");
 
-    await expect(run("update_project", { project: "BP", name: "X" })).rejects.toThrow(/Only a project owner can change the board's settings/);
+    await expect(run("update_project", { project: "BP", name: "X" })).rejects.toThrow(/Your role on BP does not let you change these settings of the board/);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  // BP-1181. As the route does: each setting asks for its own permission, not the board's settings
+  it("lets a role that manages the PM but not the board's settings change the PM, and nothing else", async () => {
+    board();
+    spy("getProjectByKey").mockResolvedValue({ _id: "p1", key: "BP", permissions: ["project.read", "pm.manage"] } as never);
+    const update = spy("updateProject").mockResolvedValue({});
+
+    await run("update_project", { project: "BP", pm: { enabled: true } });
+    expect(update).toHaveBeenCalledWith("p1", { pm: { enabled: true } });
+
+    update.mockClear();
+    await expect(run("update_project", { project: "BP", pm: { enabled: true }, name: "X" })).rejects.toThrow(/does not let you/);
+    await expect(run("update_project", { project: "BP", defaultAgent: "" })).rejects.toThrow(/does not let you/);
     expect(update).not.toHaveBeenCalled();
   });
 
@@ -154,7 +173,7 @@ describe("tools that need the project owner", () => {
     board({ owner: false });
     const write = spy(method as keyof PlannerClient);
 
-    await expect(run(tool, args)).rejects.toThrow(/Only a project owner/);
+    await expect(run(tool, args)).rejects.toThrow(/Your role on BP does not let you/);
     expect(write).not.toHaveBeenCalled();
   });
 });
@@ -192,6 +211,25 @@ describe("group_roles and find_people", () => {
 
     expect(read).toHaveBeenCalledWith("p1");
     expect(write).toHaveBeenCalledWith("p1", [{ group: "eng", role: "member" }]);
+  });
+
+  it("names a mapping's role of the organisation's own by its name, and a deleted one as such", async () => {
+    board();
+    spy("listRoles").mockResolvedValue([{ value: "64b0000000000000000000aa", label: "Triager", preset: false }]);
+    spy("getGroupRoles").mockResolvedValue({
+      map: [
+        { group: "qa", role: "64b0000000000000000000aa" },
+        { group: "old", role: "64b0000000000000000000ff" },
+        { group: "eng", role: "member" },
+      ],
+      hasProvider: true,
+    });
+
+    expect((await run("group_roles", { project: "BP" })).map).toEqual([
+      { group: "qa", role: "Triager" },
+      { group: "old", role: "a deleted role" },
+      { group: "eng", role: "member" },
+    ]);
   });
 
   it("find_people answers names only, never an id", async () => {
@@ -277,7 +315,7 @@ describe("list_members with relations", () => {
 
   it("is refused to a member", async () => {
     board({ owner: false });
-    await expect(run("list_members", { project: "BP", relations: true })).rejects.toThrow(/Only a project owner/);
+    await expect(run("list_members", { project: "BP", relations: true })).rejects.toThrow(/Your role on BP does not let you/);
   });
 });
 
@@ -364,7 +402,7 @@ describe("column tools", () => {
   it("are refused to a member without a request", async () => {
     board({ owner: false });
     const replace = spy("replaceColumns");
-    await expect(run("remove_column", { project: "BP", column: "todo" })).rejects.toThrow(/Only a project owner/);
+    await expect(run("remove_column", { project: "BP", column: "todo" })).rejects.toThrow(/Your role on BP does not let you/);
     expect(replace).not.toHaveBeenCalled();
   });
 });

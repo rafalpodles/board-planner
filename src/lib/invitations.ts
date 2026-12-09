@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { connectDB } from "./db";
 import { authorityAtAcceptance } from "./invitation-authority";
 import { randomToken, sha256 } from "./oauth";
-import { GrantRelation, IInvitation, IInvitationBoard } from "@/types";
+import { IInvitation, IInvitationBoard, ProjectRole } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
 
 export const INVITATION_TOKEN_PREFIX = "cpi_";
@@ -10,7 +10,7 @@ export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface InvitationBoardInput {
   project: Types.ObjectId | string;
-  relation: GrantRelation;
+  relation: ProjectRole;
 }
 
 export interface IssueInvitation {
@@ -246,7 +246,8 @@ export async function recordDelivery(
 export type BoardInvitation =
   | { kind: "created"; invitation: IInvitation; token: string }
   | { kind: "added" | "updated"; invitation: IInvitation }
-  | { kind: "held"; invitedBy: Types.ObjectId; expired: boolean };
+  | { kind: "held"; invitedBy: Types.ObjectId; expired: boolean }
+  | { kind: "changed" };
 
 /**
  * A board owner's invitation. An invitation already pending for the address only gains (or
@@ -259,11 +260,13 @@ export type BoardInvitation =
 export async function inviteToBoard(db: ScopedDb, input: {
   email: string;
   project: Types.ObjectId | string;
-  relation: GrantRelation;
+  relation: ProjectRole;
+  /** The role this board's entry held when the caller judged the change; null when it had none */
+  judged: ProjectRole | null;
   invitedBy: Types.ObjectId | string;
 }): Promise<BoardInvitation> {
   await connectDB();
-  const { email, project, relation, invitedBy } = input;
+  const { email, project, relation, judged, invitedBy } = input;
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const now = new Date();
@@ -276,23 +279,29 @@ export async function inviteToBoard(db: ScopedDb, input: {
     const live: Record<string, unknown> = { email, status: "pending", expiresAt: { $gt: now } };
     const joinable: Record<string, unknown> = { ...live, $or: [{ deliveredAs: "email" }, { invitedBy }] };
 
-    const updated = await db.Invitation.findOneAndUpdate(
-      { ...joinable, "boards.project": project },
-      { $set: { "boards.$.relation": relation, "boards.$.addedBy": invitedBy } },
-      { returnDocument: "after" }
-    );
-    if (updated) return { kind: "updated", invitation: updated };
-    const added = await db.Invitation.findOneAndUpdate(
-      { ...joinable, "boards.project": { $ne: project } },
-      { $push: { boards: { project, relation, addedBy: invitedBy } } },
-      { returnDocument: "after" }
-    );
-    if (added) return { kind: "added", invitation: added };
+    if (judged !== null) {
+      const updated = await db.Invitation.findOneAndUpdate(
+        { ...joinable, boards: { $elemMatch: { project, relation: judged } } },
+        { $set: { "boards.$.relation": relation, "boards.$.addedBy": invitedBy } },
+        { returnDocument: "after" }
+      );
+      if (updated) return { kind: "updated", invitation: updated };
+      if (await db.Invitation.exists(joinable)) return { kind: "changed" };
+    } else {
+      const added = await db.Invitation.findOneAndUpdate(
+        { ...joinable, "boards.project": { $ne: project } },
+        { $push: { boards: { project, relation, addedBy: invitedBy } } },
+        { returnDocument: "after" }
+      );
+      if (added) return { kind: "added", invitation: added };
+      if (await db.Invitation.exists({ ...joinable, "boards.project": project })) return { kind: "changed" };
+    }
 
     const held = await db.Invitation.findOne({ email, status: "pending" })
       .select("invitedBy expiresAt")
       .lean<{ invitedBy: Types.ObjectId; expiresAt: Date }>();
     if (held) return { kind: "held", invitedBy: held.invitedBy, expired: held.expiresAt <= now };
+    if (judged !== null) return { kind: "changed" };
 
     const { token, tokenHash, expiresAt } = freshSecret();
     try {
@@ -314,15 +323,16 @@ export async function inviteToBoard(db: ScopedDb, input: {
   throw new Error("could not settle an invitation for that address");
 }
 
-/** Removes one board from a pending invitation. Null when it was not on one. */
+/** Removes one board from a pending invitation, if its entry still offers the role the caller judged. Null otherwise. */
 export async function removeBoardFromInvitation(
   db: ScopedDb,
   id: Types.ObjectId | string,
-  project: Types.ObjectId | string
+  project: Types.ObjectId | string,
+  judged: ProjectRole
 ): Promise<IInvitation | null> {
   await connectDB();
   return db.Invitation.findOneAndUpdate(
-    { _id: id, status: "pending", "boards.project": project },
+    { _id: id, status: "pending", boards: { $elemMatch: { project, relation: judged } } },
     { $pull: { boards: { project } } },
     { returnDocument: "after" }
   );

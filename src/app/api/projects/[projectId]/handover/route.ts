@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { withProjectPermission } from "@/lib/middleware";
-import { check } from "@/lib/grants";
+import { permissionsIn } from "@/lib/grants";
 import { getProjectColumns } from "@/lib/columns";
 import { projectRepositoryUrl } from "@/lib/repository";
 import { isWorkerLockedByInstance } from "@/lib/worker-gate";
@@ -22,13 +22,13 @@ export const GET = withProjectPermission("project.read", async (_request, { para
   const { projectId } = await params;
   await connectDB();
 
-  const [project, workers, canAdmin, claiming] = await Promise.all([
+  const [project, workers, permissions, claiming] = await Promise.all([
     db.Project.findById(projectId, "repositoryUrl repositories githubRepo gitlabRepo worker columns").lean(),
     db.Worker.find(
       { owner: user._id },
       "enabled owner lastSeenAt repos capabilities preflight command commandIssuedAt commandAckedAt bindingError halt"
     ).lean(),
-    check(db, user, projectId, "worker.manage"),
+    permissionsIn(db, user, projectId),
     claimingMachineIds(db),
   ]);
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
@@ -43,7 +43,7 @@ export const GET = withProjectPermission("project.read", async (_request, { para
     { projectId: project._id, userId: user._id }
   );
   const body: ApiHandoverReadiness = {
-    canAdmin,
+    permissions,
     repositoryUrl: projectRepositoryUrl(project),
     workerEnabled: !!project.worker?.enabled,
     lockedByInstance: isWorkerLockedByInstance(project.worker),

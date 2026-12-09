@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PERMISSIONS, WORK_PERMISSIONS } from "@/lib/permissions";
 import { StrictMode } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, act } from "@testing-library/react";
@@ -7,13 +8,21 @@ import { SettingsProvider } from "@/components/settings/settings-context";
 import { ApiProject, ApiProjectMember } from "@/types";
 import { LIST_REFRESH_FAILED } from "@/lib/list-refresh";
 
-const { api, toast, routerReplace, reloadProjects } = vi.hoisted(() => ({
+const { api, toast, routerReplace, reloadProjects, customRoles } = vi.hoisted(() => ({
+  customRoles: { list: [] as unknown[], available: true },
   api: { get: vi.fn(), put: vi.fn(), del: vi.fn() },
   toast: vi.fn(),
   routerReplace: vi.fn(),
   reloadProjects: vi.fn(),
 }));
 
+vi.mock("@/hooks/use-roles", async (original) => {
+  const actual = await original<typeof import("@/hooks/use-roles")>();
+  return {
+    ...actual,
+    useRoles: () => actual.rolesState([...actual.PRESET_CHOICES, ...(customRoles.list as typeof actual.PRESET_CHOICES)], { available: customRoles.available }),
+  };
+});
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
 vi.mock("@/hooks/use-projects", () => ({ useProjects: () => ({ reload: reloadProjects }) }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast }) }));
@@ -29,7 +38,7 @@ function project(over: Partial<ApiProject> = {}): ApiProject {
     name: "Test Project",
     description: "",
     icon: "",
-    canAdmin: true,
+    canAdmin: true, permissions: [...PERMISSIONS],
     ...over,
   } as ApiProject;
 }
@@ -53,12 +62,12 @@ async function save() {
 
 const replaceProject = vi.fn();
 
-function renderSection(as: { currentUserId?: string; isAdmin?: boolean } = {}) {
+function renderSection(as: { currentUserId?: string; isAdmin?: boolean; project?: Partial<ApiProject> } = {}) {
   return render(
     <SettingsProvider register={register} unregister={vi.fn()}>
       <GeneralSection
         projectId="p1"
-        project={project()}
+        project={project(as.project)}
         patchProject={vi.fn()}
         replaceProject={replaceProject}
         isAdmin={as.isAdmin ?? false}
@@ -70,6 +79,8 @@ function renderSection(as: { currentUserId?: string; isAdmin?: boolean } = {}) {
 }
 
 beforeEach(() => {
+  customRoles.list = [];
+  customRoles.available = true;
   register.mockReset();
   replaceProject.mockReset();
   routerReplace.mockReset();
@@ -86,6 +97,34 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("GeneralSection member access", () => {
+  // BP-1181. The route refuses a role beyond the reader's own permissions; the picker does not offer it
+  it("offers a reader who manages members only the roles they hold, and locks the rows they cannot change", async () => {
+    const memberPlusManage = [...WORK_PERMISSIONS, "member.manage" as const];
+    api.get.mockResolvedValue([
+      { _id: "u1", username: "alice", fullName: "Alice A", relation: "owner", instanceAdmin: false },
+      { _id: "u2", username: "bob", fullName: "Bob B", relation: "commenter", instanceAdmin: false },
+    ]);
+    renderSection({ project: { permissions: memberPlusManage } });
+
+    const alice = (await screen.findByLabelText("Access for alice")) as HTMLSelectElement;
+    const bob = screen.getByLabelText("Access for bob") as HTMLSelectElement;
+    expect(alice.disabled).toBe(true);
+    expect(bob.disabled).toBe(false);
+    expect([...bob.options].map((o) => o.value)).not.toContain("owner");
+  });
+
+  it("after a downgrade still lets the board's owner move somebody off a role of the organisation's own", async () => {
+    const triager = { value: "64b000000000000000000001", label: "Triager", preset: false, basedOn: "commenter", permissions: ["project.read", "task.move"] };
+    customRoles.list = [triager];
+    customRoles.available = false;
+    api.get.mockResolvedValue([{ _id: "u2", username: "bob", fullName: "Bob B", relation: triager.value, instanceAdmin: false }]);
+    renderSection({ project: { permissions: [...PERMISSIONS] } });
+
+    const bob = (await screen.findByLabelText("Access for bob")) as HTMLSelectElement;
+    expect(bob.disabled).toBe(false);
+    expect([...bob.options].map((o) => o.value)).toEqual(["owner", "member", "commenter", "viewer", triager.value, "none"]);
+  });
+
   it("shows each member's current relation, defaulting an ungranted member to No access", async () => {
     renderSection();
 
@@ -354,7 +393,7 @@ describe("GeneralSection member access", () => {
 
     beforeEach(() => {
       api.get.mockImplementation(async (url: string) =>
-        url.endsWith("/members") ? board : { ...project(), canAdmin: false }
+        url.endsWith("/members") ? board : { ...project(), canAdmin: false, permissions: [...WORK_PERMISSIONS] }
       );
     });
 
@@ -405,7 +444,7 @@ describe("GeneralSection member access", () => {
       await save();
 
       expect(api.get).toHaveBeenLastCalledWith("/api/projects/p1");
-      expect(replaceProject).toHaveBeenCalledWith(expect.objectContaining({ canAdmin: false }));
+      expect(replaceProject).toHaveBeenCalledWith(expect.objectContaining({ canAdmin: false, permissions: [...WORK_PERMISSIONS] }));
       expect(toast).not.toHaveBeenCalledWith(LIST_REFRESH_FAILED, "error");
     });
 
@@ -431,7 +470,7 @@ describe("GeneralSection member access", () => {
 
       const dialog = await screen.findByRole("dialog");
       expect(dialog.textContent).toContain("immediately lose access to Test Project");
-      expect(dialog.textContent).toContain("Only another owner or an admin can add you back");
+      expect(dialog.textContent).toContain("Only somebody who manages this board's members, or an admin, can add you back");
       expect(select).toHaveProperty("value", "owner");
       expect(accessGroup()?.count ?? 0).toBe(0);
 

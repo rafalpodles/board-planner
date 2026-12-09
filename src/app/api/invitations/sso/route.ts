@@ -33,7 +33,7 @@ export async function GET(request: Request) {
   return NextResponse.json({
     email: view.email,
     role: view.role,
-    boards: view.boards.map(({ name, relation }) => ({ name, relation })),
+    boards: view.boards.map(({ name, relation, roleName }) => ({ name, relation, roleName })),
     invitedBy: view.invitedBy ? view.invitedBy.fullName || view.invitedBy.username : null,
     provider: (await providerFor(db, held.provider))?.label ?? held.provider,
   });

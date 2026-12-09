@@ -1,11 +1,12 @@
 import mongoose, { Schema, Model } from "mongoose";
-import { IGrant, GRANT_RELATIONS, GRANT_SOURCES } from "@/types";
+import { IGrant, GRANT_SOURCES } from "@/types";
+import { STORED_RELATION } from "@/lib/permissions";
 import { withOrganisation } from "@/lib/organisation-field";
 
 const grantSchema = new Schema<IGrant>(
   {
     subject: { type: Schema.Types.ObjectId, ref: "User", required: true },
-    relation: { type: String, enum: GRANT_RELATIONS, required: true },
+    relation: { type: String, validate: STORED_RELATION, required: true },
     objectType: { type: String, enum: ["project"], required: true, default: "project" },
     object: { type: Schema.Types.ObjectId, required: true },
     createdBy: { type: Schema.Types.ObjectId, ref: "User", default: null },

@@ -53,8 +53,8 @@ export function freshConnection(identity: { login: string; expiresAt: Date | nul
 }
 
 /** Whose GitHub account the token is and when it lapses is for whoever can change it. */
-export function hideConnectionIdentity(project: { canAdmin?: boolean; githubConnection?: unknown; gitlabConnection?: unknown }) {
-  if (project.canAdmin) return;
+export function hideConnectionIdentity(project: { permissions?: readonly string[]; githubConnection?: unknown; gitlabConnection?: unknown }) {
+  if (project.permissions?.includes("integration.manage")) return;
   for (const key of ["githubConnection", "gitlabConnection"] as const) {
     const connection = project[key] as { login?: string; expiresAt?: unknown } | undefined;
     if (connection) project[key] = { ...connection, login: "", expiresAt: null };

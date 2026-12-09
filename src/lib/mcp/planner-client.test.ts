@@ -373,3 +373,14 @@ describe("PlannerClient says it is the MCP server", () => {
     expect(headers.Authorization).toBe("Bearer cp_token");
   });
 });
+
+describe("PlannerClient group roles (BP-1181)", () => {
+  it("replaces the mapping with the body the route reads", async () => {
+    await new PlannerClient("https://board.example.com", "cp_token").setGroupRoles(PROJECT, [{ group: "eng", role: "member" }]);
+
+    const [url, init] = fetchMock.mock.calls.at(-1)! as [string, RequestInit];
+    expect(url).toBe(`https://board.example.com/api/projects/${PROJECT}/group-roles`);
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(String(init.body))).toEqual({ map: [{ group: "eng", role: "member" }] });
+  });
+});

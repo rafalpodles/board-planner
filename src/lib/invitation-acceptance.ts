@@ -13,6 +13,7 @@ import { logInstanceAudit } from "@/lib/instanceAudit";
 import { applyAdminGroup } from "@/lib/oidc/admin-group";
 import { applyGroupRoles } from "@/lib/oidc/group-roles";
 import { logProjectAudit } from "@/lib/projectAudit";
+import { relationLabel } from "@/lib/roles";
 import { IInvitation } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
 import { organisationOf } from "@/lib/db-scope";
@@ -125,13 +126,11 @@ export async function completeAcceptance(
         { $set: { relation: board.relation }, $setOnInsert: { createdBy: board.addedBy } },
         { upsert: true }
       );
-      void logProjectAudit(
-        db,
-        String(board.project),
-        String(board.addedBy),
-        "member_added",
-        `${user.username}: no access → ${board.relation}`
-      );
+      void relationLabel(db, board.relation)
+        .then((label) =>
+          logProjectAudit(db, String(board.project), String(board.addedBy), "member_added", `${user.username}: no access → ${label.toLowerCase()}`)
+        )
+        .catch((err) => console.error("Failed to audit an invited board:", err));
       granted.push(String(board.project));
     } catch (err) {
       console.error("Failed to grant an invited board:", err);

@@ -5,6 +5,7 @@ import { removeBoardFromInvitation, revokeIfEmpty } from "@/lib/invitations";
 import { INTERACTIVE_ONLY } from "@/lib/invitation-mail";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import { logProjectAudit } from "@/lib/projectAudit";
+import { refuseRoleChange } from "@/lib/role-grant";
 
 export const DELETE = withProjectPermission("member.manage", async (_request, { params, user, db }) => {
   if (user.viaMachineCredential) {
@@ -14,8 +15,18 @@ export const DELETE = withProjectPermission("member.manage", async (_request, { 
   if (!isValidObjectId(invitationId)) {
     return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
   }
-  const updated = await removeBoardFromInvitation(db, invitationId, projectId);
-  if (!updated) return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
+  const pending = await db.Invitation.findById(invitationId).select("boards").lean();
+  const offered = pending?.boards.find((b) => String(b.project) === String(projectId))?.relation;
+  const refused = await refuseRoleChange(db, user, projectId, offered, null);
+  if (refused) return refused;
+  if (!offered) return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
+  const updated = await removeBoardFromInvitation(db, invitationId, projectId, offered);
+  if (!updated) {
+    if (await db.Invitation.exists({ _id: invitationId, status: "pending", "boards.project": projectId })) {
+      return NextResponse.json({ error: "That invitation changed while you were saving. Reload the page and try again." }, { status: 409 });
+    }
+    return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
+  }
 
   void logProjectAudit(
     db,

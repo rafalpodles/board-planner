@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PERMISSIONS, WORK_PERMISSIONS } from "@/lib/permissions";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { TokenRejectedBanner } from "./TokenRejectedBanner";
@@ -8,7 +9,7 @@ afterEach(cleanup);
 
 const rejected = { rejectedAt: `${new Date().getFullYear()}-10-18T12:00:00Z`, login: "", expiresAt: null, lastSyncAt: null, lastSyncLinked: 0, lastSyncTasks: 0, expiryNotifiedFor: null };
 const project = (over: Partial<ApiProject> = {}) =>
-  ({ key: "BP", canAdmin: true, githubTokenSet: true, githubConnection: rejected, ...over }) as ApiProject;
+  ({ key: "BP", canAdmin: true, permissions: [...PERMISSIONS], githubTokenSet: true, githubConnection: rejected, ...over }) as ApiProject;
 
 describe("the board's notice that its token was rejected (BP-1108)", () => {
   it("tells whoever can fix it, and links to the setting", () => {
@@ -19,7 +20,7 @@ describe("the board's notice that its token was rejected (BP-1108)", () => {
   });
 
   it("says nothing to a member who cannot change the token", () => {
-    render(<TokenRejectedBanner project={project({ canAdmin: false })} />);
+    render(<TokenRejectedBanner project={project({ canAdmin: false, permissions: [...WORK_PERMISSIONS] })} />);
     expect(screen.queryByRole("status")).toBeNull();
   });
 

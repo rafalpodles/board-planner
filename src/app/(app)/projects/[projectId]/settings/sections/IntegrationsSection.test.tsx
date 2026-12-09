@@ -4,6 +4,7 @@ import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/re
 import { deploymentsNote, IntegrationsSection, repositoriesNote } from "./IntegrationsSection";
 import { SettingsProvider } from "@/components/settings/settings-context";
 import { ApiProject } from "@/types";
+import { PERMISSIONS } from "@/lib/permissions";
 
 const { api, toast } = vi.hoisted(() => ({
   api: { get: vi.fn(), put: vi.fn(), post: vi.fn(), del: vi.fn() },
@@ -28,6 +29,7 @@ function renderSection(over: Partial<ApiProject> = {}) {
     notificationChannels: [],
     webhooks: [],
     canAdmin: true,
+    permissions: [...PERMISSIONS],
     ...over,
   } as ApiProject;
   return render(
@@ -354,6 +356,50 @@ describe("IntegrationsSection and the GitHub token's state (BP-1108)", () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith("GitHub accepted this token, but it cannot read o/r. Nothing was saved.", "error"));
     expect(api.post).not.toHaveBeenCalled();
     expect((screen.getByLabelText(/Access token/) as HTMLInputElement).value).toBe("github_pat_blind");
+  });
+});
+
+describe("IntegrationsSection for a role that manages integrations but cannot sync (BP-1181)", () => {
+  const github = () =>
+    renderSection({
+      repositoryUrl: "https://github.com/o/r",
+      repositoryProvider: "github",
+      githubTokenSet: true,
+      permissions: ["project.read", "integration.manage"],
+    });
+
+  it("offers to save a token, never to sync on it, and syncs nothing", async () => {
+    github();
+    fireEvent.click(screen.getByRole("button", { name: "Configure GitHub" }));
+    api.put.mockResolvedValue({ _id: "p1", githubTokenSet: true });
+
+    expect(screen.queryByRole("button", { name: "Sync pull requests now" })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Access token/), { target: { value: "github_pat_new" } });
+    expect(screen.queryByRole("button", { name: "Save token and sync" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save token" }));
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("GitHub token saved", "success"));
+    expect(api.put).toHaveBeenCalledWith("/api/projects/p1", { githubToken: "github_pat_new" });
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("does the same for GitLab", async () => {
+    renderSection({
+      repositoryUrl: "https://gitlab.com/g/r",
+      repositoryProvider: "gitlab",
+      gitlabTokenSet: true,
+      permissions: ["project.read", "integration.manage"],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Configure GitLab" }));
+    api.put.mockResolvedValue({ _id: "p1", gitlabTokenSet: true, gitlabHost: "https://gitlab.com" });
+
+    expect(screen.queryByRole("button", { name: "Sync merge requests now" })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Access token/), { target: { value: "glpat-new" } });
+    expect(screen.queryByRole("button", { name: "Save token and sync" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save token" }));
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("GitLab token saved", "success"));
+    expect(api.post).not.toHaveBeenCalled();
   });
 });
 

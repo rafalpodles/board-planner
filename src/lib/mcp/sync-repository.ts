@@ -13,7 +13,7 @@ export function syncProvider(project: McpProject, projectKey: string): "github" 
   const board = echo(projectKey.toUpperCase());
   if (!project.repositoryUrl) {
     throw new Error(
-      `${board} has no repository. A project owner sets one, and a token, under Settings → Integrations in the app. Nothing was synced.`
+      `${board} has no repository. Somebody whose role on the board manages its integrations sets one, and a token, under Settings → Integrations in the app. Nothing was synced.`
     );
   }
   const provider = project.repositoryProvider;
@@ -25,7 +25,7 @@ export function syncProvider(project: McpProject, projectKey: string): "github" 
   const hasToken = provider === "github" ? project.githubTokenSet : project.gitlabTokenSet;
   if (!hasToken) {
     throw new Error(
-      `${board} has no ${PROVIDER_NAMES[provider]} token stored, which reading its ${provider === "github" ? "pull requests" : "merge requests"} needs. A project owner adds one under Settings → Integrations in the app. Nothing was synced.`
+      `${board} has no ${PROVIDER_NAMES[provider]} token stored, which reading its ${provider === "github" ? "pull requests" : "merge requests"} needs. Somebody whose role on the board manages its integrations adds one under Settings → Integrations in the app. Nothing was synced.`
     );
   }
   return provider;

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PERMISSIONS, WORK_PERMISSIONS } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { PmAgentSection } from "./PmAgentSection";
@@ -30,7 +31,7 @@ function project(over: Partial<ApiProject> = {}): ApiProject {
     name: "Test Project",
     description: "",
     icon: "",
-    canAdmin: true,
+    canAdmin: true, permissions: [...PERMISSIONS],
     pmAvailable: true,
     pm: {
       enabled: true,
@@ -159,7 +160,7 @@ describe("PmAgentSection MCP connections — admin", () => {
 
 describe("PmAgentSection MCP connections — plain member (neither owner nor admin)", () => {
   it("renders nothing, since project.canAdmin gates the whole card", () => {
-    renderSection(false, { canAdmin: false });
+    renderSection(false, { canAdmin: false, permissions: [...WORK_PERMISSIONS] });
 
     expect(screen.queryByText("MCP connections")).toBeNull();
   });
@@ -438,7 +439,7 @@ describe("the rows moving under a disconnect", () => {
       _id: "p1",
       key: "TP",
       name: "Test Project",
-      canAdmin: true,
+      canAdmin: true, permissions: [...PERMISSIONS],
       pmAvailable: true,
       pm: { enabled: true, model: "", contextNotes: "saved text", links: [], mcpServers: [] },
     });

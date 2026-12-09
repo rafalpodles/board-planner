@@ -281,6 +281,10 @@ describe("what a person authored for the machines", () => {
         { _id: "b2", key: "theirs", createdBy: OLA },
         { _id: "b3", key: "builtin", createdBy: null },
       ],
+      Role: [
+        { _id: "ro1", name: "Triager", createdBy: JAN },
+        { _id: "ro2", name: "Lead", createdBy: OLA },
+      ],
     });
 
   it("deletes the person's personal agents and keeps every other agent", async () => {
@@ -315,6 +319,15 @@ describe("what a person authored for the machines", () => {
       ["mine", null],
       ["theirs", OLA],
       ["builtin", null],
+    ]);
+  });
+
+  it("keeps a custom role the person created, created by nobody (BP-1181)", async () => {
+    const { db, rows } = seed();
+    await eraseAccountTraces(db, USER);
+    expect(rows("Role").map((r) => [r.name, r.createdBy])).toEqual([
+      ["Triager", null],
+      ["Lead", OLA],
     ]);
   });
 
@@ -543,6 +556,7 @@ describe("references an earlier deletion left behind", () => {
         "Notification.recipient",
         "OAuthConsent.user",
         "PmMessage.triggeredBy",
+        "Role.createdBy",
         "Task.assignedBy",
         "Task.assignee",
         "Task.pmAssignedFor",

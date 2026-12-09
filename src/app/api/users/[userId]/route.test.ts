@@ -29,10 +29,10 @@ vi.mock("@/lib/auth", () => ({
   PASSWORD_COST_FACTOR: 10,
   MIN_PASSWORD_LENGTH: 8,
 }));
-const boardsOnlyOwnedBy = vi.fn();
+const boardsOnlyManagedBy = vi.fn();
 const grantDeleteMany = vi.fn();
-const boardsLeftWithoutOwner = vi.fn(async (_id?: string) => [] as string[]);
-vi.mock("@/lib/grants", () => ({ check, accessibleProjectIds: vi.fn(), boardsOnlyOwnedBy, boardsLeftWithoutOwner }));
+const boardsLeftWithoutManager = vi.fn(async (_id?: string) => [] as string[]);
+vi.mock("@/lib/grants", () => ({ check, accessibleProjectIds: vi.fn(), boardsOnlyManagedBy, boardsLeftWithoutManager }));
 vi.mock("@/models/grant", () => ({ Grant: { deleteMany: grantDeleteMany } }));
 const ERASED_LABEL = "deleted-label";
 const eraseAccountTraces = vi.fn(async (..._args: unknown[]) => ERASED_LABEL);
@@ -553,7 +553,7 @@ describe("DELETE /api/users/:id", () => {
     getAuthUser.mockResolvedValue({ ...ADMIN_DOC, viaMachineCredential: false });
     userCountDocuments.mockResolvedValue(2);
     userFindOneAndDelete.mockResolvedValue(person());
-    boardsOnlyOwnedBy.mockResolvedValue([]);
+    boardsOnlyManagedBy.mockResolvedValue([]);
   });
 
   // BP-841. A delete cannot be undone, so the account stops counting first and both rules are
@@ -597,12 +597,12 @@ describe("DELETE /api/users/:id", () => {
 
     it("refuses, deleting nothing, when a board it owns would have no active owner", async () => {
       found(person());
-      boardsLeftWithoutOwner.mockResolvedValueOnce(["p1"]);
+      boardsLeftWithoutManager.mockResolvedValueOnce(["p1"]);
 
       const res = await DELETE(...del(TARGET_HEX));
 
       expect(res.status).toBe(409);
-      expect(boardsLeftWithoutOwner).toHaveBeenCalledWith(scopedToDefaultOrganisation(), TARGET_HEX);
+      expect(boardsLeftWithoutManager).toHaveBeenCalledWith(scopedToDefaultOrganisation(), TARGET_HEX);
       expect(userUpdateOne).toHaveBeenLastCalledWith(
         {
           _id: TARGET_HEX,
@@ -620,7 +620,7 @@ describe("DELETE /api/users/:id", () => {
 
       expect((await DELETE(...del(TARGET_HEX))).status).toBe(200);
       expect(userUpdateOne).not.toHaveBeenCalled();
-      expect(boardsLeftWithoutOwner).not.toHaveBeenCalled();
+      expect(boardsLeftWithoutManager).not.toHaveBeenCalled();
     });
   });
 
@@ -635,7 +635,7 @@ describe("DELETE /api/users/:id", () => {
 
   it("refuses the only owner of a board, naming every such board", async () => {
     found(person());
-    boardsOnlyOwnedBy.mockResolvedValue([
+    boardsOnlyManagedBy.mockResolvedValue([
       { _id: "p1", name: "Alpha", key: "AL" },
       { _id: "p2", name: "Beta", key: "BE" },
     ]);
@@ -648,7 +648,7 @@ describe("DELETE /api/users/:id", () => {
       "target is the only owner of Alpha (AL), Beta (BE). Make someone else an owner there before deleting this account."
     );
     expect(body.boards).toHaveLength(2);
-    expect(boardsOnlyOwnedBy).toHaveBeenCalledWith(scopedToDefaultOrganisation(), TARGET_HEX);
+    expect(boardsOnlyManagedBy).toHaveBeenCalledWith(scopedToDefaultOrganisation(), TARGET_HEX);
     expect(userFindOneAndDelete).not.toHaveBeenCalled();
     expect(grantDeleteMany).not.toHaveBeenCalled();
     expect(revokeUserCredentials).not.toHaveBeenCalled();
@@ -1231,7 +1231,7 @@ describe("PUT /api/users/:id — deactivating and reactivating", () => {
   it("takes it back when a board it owned is left with no active owner", async () => {
     const target = targetDoc({ role: "member", deactivatedAt: null });
     found(target);
-    boardsLeftWithoutOwner.mockResolvedValueOnce(["p1"]);
+    boardsLeftWithoutManager.mockResolvedValueOnce(["p1"]);
 
     const res = await PUT(put({ deactivate: true }), ctx());
 
@@ -1310,7 +1310,7 @@ describe("PUT /api/users/:id — deactivated administrators and board owners (BP
   it("refuses to deactivate the only owner of a board, naming it", async () => {
     const target = targetDoc({ role: "member" });
     found(target);
-    boardsOnlyOwnedBy.mockResolvedValue([{ _id: "p1", name: "Alpha", key: "AL" }]);
+    boardsOnlyManagedBy.mockResolvedValue([{ _id: "p1", name: "Alpha", key: "AL" }]);
 
     const res = await PUT(put({ deactivate: true }), ctx());
 

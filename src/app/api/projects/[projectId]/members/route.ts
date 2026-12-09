@@ -2,9 +2,20 @@ import { NextResponse } from "next/server";
 import { Types, isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { withProjectPermission } from "@/lib/middleware";
-import { audienceFilterFrom, ownerCount, recipientsWithAccess } from "@/lib/grants";
+import { audienceFilterFrom, managerCount, recipientsWithAccess } from "@/lib/grants";
 import { auditAccess, announceAccess } from "@/lib/board-access";
-import { GRANT_RELATIONS, GrantRelation, GrantSource } from "@/types";
+import { permissionsOfRelations, resolveRoleInput } from "@/lib/roles";
+import { refuseRoleChange } from "@/lib/role-grant";
+import type { ScopedDb } from "@/lib/db-scope";
+import type { GrantSource, ProjectRole } from "@/types";
+
+const LAST_MANAGER = "A board must keep at least one person who can manage its members";
+const CHANGED_MEANWHILE = "Their access changed while you were saving. Reload the page and try again.";
+
+async function managing(db: ScopedDb, ...roles: (ProjectRole | null | undefined)[]): Promise<(role: ProjectRole | null | undefined) => boolean> {
+  const held = await permissionsOfRelations(db, roles);
+  return (role) => !!role && !!held.get(role)?.has("member.manage");
+}
 
 export const GET = withProjectPermission("member.manage", async (_request, { params, db }) => {
   await connectDB();
@@ -44,19 +55,19 @@ export const GET = withProjectPermission("member.manage", async (_request, { par
 export const PUT = withProjectPermission("member.manage", async (request, { params, user, db }) => {
   const { projectId } = await params;
   const body = (await request.json().catch(() => null)) ?? {};
-  const { userId: rawUserId, relation } = body as { userId?: string; relation?: GrantRelation };
+  const { userId: rawUserId, relation: rawRelation } = body as { userId?: string; relation?: unknown };
 
-  if (typeof rawUserId !== "string" || !isValidObjectId(rawUserId) || !relation || !GRANT_RELATIONS.includes(relation)) {
-    return NextResponse.json(
-      { error: "userId and a relation of owner, member, commenter or viewer are required" },
-      { status: 400 }
-    );
+  if (typeof rawUserId !== "string" || !isValidObjectId(rawUserId)) {
+    return NextResponse.json({ error: "userId and a relation are required" }, { status: 400 });
   }
+  await connectDB();
+  const resolved = await resolveRoleInput(db, rawRelation);
+  if (!resolved.ok) return NextResponse.json({ error: resolved.error }, { status: 400 });
+  const relation = resolved.relation;
   // Normalised for the same reason as DELETE: an upper-case id is the same row to BSON and a
   // different string to everything downstream that compares ids as strings
   const userId = new Types.ObjectId(rawUserId).toString();
 
-  await connectDB();
   const target = await db.User.findById(userId).select("_id role kind username deactivatedAt");
   if (!target || target.kind === "machine") {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
@@ -69,44 +80,50 @@ export const PUT = withProjectPermission("member.manage", async (request, { para
   const current = await db.Grant.findOne({ subject: userId, objectType: "project", object: projectId })
     .select("relation")
     .lean();
-  if (relation !== "owner") {
-    if (current?.relation === "owner" && (await ownerCount(db, projectId)) <= 1) {
-      return NextResponse.json(
-        { error: "A board must keep at least one owner" },
-        { status: 409 }
-      );
-    }
+  const refused = await refuseRoleChange(db, user, projectId, current?.relation, relation);
+  if (refused) return refused;
+  const manages = await managing(db, current?.relation, relation);
+  if (manages(current?.relation) && !manages(relation) && (await managerCount(db, projectId)) <= 1) {
+    return NextResponse.json({ error: LAST_MANAGER }, { status: 409 });
   }
 
-  let before: { relation: GrantRelation; source?: GrantSource } | null;
+  let before: { relation: ProjectRole; source?: GrantSource } | null;
+  let lostTheInsert = false;
   try {
     // A person's decision wins over a group mapping: the grant is theirs from here on, and the next sign-in does not undo it
+    // Only over the relation the checks above judged: one changed meanwhile was never judged
     before = await db.Grant.findOneAndUpdate(
-      { subject: userId, objectType: "project", object: projectId },
+      { subject: userId, objectType: "project", object: projectId, relation: current ? current.relation : { $exists: false } },
       { $set: { relation, source: "manual" }, $setOnInsert: { createdBy: user._id } },
-      { upsert: true, returnDocument: "before" }
+      { upsert: !current, returnDocument: "before" }
     )
       .select("relation source")
       .lean();
   } catch (e) {
-    // Two concurrent grants of the same pair race the unique index; the row exists either way,
-    // holding whatever the other request wrote, so there is no change of ours to announce
     if ((e as { code?: number }).code !== 11000) throw e;
-    return NextResponse.json({ ok: true });
+    before = null;
+    lostTheInsert = true;
+  }
+  if (lostTheInsert || (current && !before)) {
+    // Somebody else's write landed first: theirs if it already says what this one asked, else unjudged
+    const now = await db.Grant.findOne({ subject: userId, objectType: "project", object: projectId }).select("relation").lean();
+    if (now?.relation === relation) return NextResponse.json({ ok: true, relation });
+    return NextResponse.json({ error: CHANGED_MEANWHILE }, { status: 409 });
   }
 
   // Counted again after the write: another owner stepping down, removed or deactivated at the same
   // moment counted this one as still an owner, as this one counted them (BP-841)
-  if (before?.relation === "owner" && relation !== "owner" && (await ownerCount(db, projectId)) === 0) {
+  const managedBefore = before ? (await managing(db, before.relation))(before.relation) : false;
+  if (before && managedBefore && !manages(relation) && (await managerCount(db, projectId)) === 0) {
     // An upsert, since a concurrent removal may have taken the row this would put back
     const restored = await db.Grant.updateOne(
       { subject: userId, objectType: "project", object: projectId },
-      { $set: { relation: "owner", source: before.source ?? "manual" }, $setOnInsert: { createdBy: user._id } },
+      { $set: { relation: before.relation, source: before.source ?? "manual" }, $setOnInsert: { createdBy: user._id } },
       { upsert: true }
     );
-    // Re-created after somebody else removed it: an owner's access granted, so it is recorded
-    if (restored.upsertedCount > 0) auditAccess(db, projectId, user._id, target.username, undefined, "owner");
-    return NextResponse.json({ error: "A board must keep at least one owner" }, { status: 409 });
+    // Re-created after somebody else removed it: a manager's access granted, so it is recorded
+    if (restored.upsertedCount > 0) auditAccess(db, projectId, user._id, target.username, undefined, before.relation);
+    return NextResponse.json({ error: LAST_MANAGER }, { status: 409 });
   }
 
   const takenOver = before?.source === "idp";
@@ -123,7 +140,7 @@ export const PUT = withProjectPermission("member.manage", async (request, { para
     });
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, relation });
 });
 
 export const DELETE = withProjectPermission("member.manage", async (request, { params, user, db }) => {
@@ -144,44 +161,43 @@ export const DELETE = withProjectPermission("member.manage", async (request, { p
   const subject = new Types.ObjectId(userId).toString();
 
   await connectDB();
+  const held = await db.Grant.findOne({ subject, objectType: "project", object: projectId }).select("relation").lean();
+  const refused = await refuseRoleChange(db, user, projectId, held?.relation, null);
+  if (refused) return refused;
+  const manages = await managing(db, held?.relation);
   // A deactivated owner is not one of those counted as keeping the board run, so taking them off
   // can never leave it with fewer (BP-832)
   const subjectActive = !!(await db.User.exists({ _id: subject, deactivatedAt: null }));
-  if (subjectActive && (await ownerCount(db, projectId)) <= 1) {
-    const remaining = await db.Grant.find({ objectType: "project", object: projectId })
-      .select("subject relation")
-      .lean();
-    const isLastOwner = remaining.some(
-      (g) => String(g.subject) === subject && g.relation === "owner"
-    );
-    if (isLastOwner) {
-      return NextResponse.json(
-        { error: "A board must keep at least one owner" },
-        { status: 409 }
-      );
-    }
+  if (subjectActive && manages(held?.relation) && (await managerCount(db, projectId)) <= 1) {
+    return NextResponse.json({ error: LAST_MANAGER }, { status: 409 });
   }
 
   // Read before the delete: nothing after it may turn into a failed response
   const person = await db.User.findById(subject).select("username");
-  const removed = await db.Grant.findOneAndDelete({ subject, objectType: "project", object: projectId })
+  const removed = await db.Grant.findOneAndDelete({
+    subject,
+    objectType: "project",
+    object: projectId,
+    relation: held ? held.relation : { $exists: false },
+  })
     .select("relation createdBy source")
     .lean();
+  if (held && !removed) return NextResponse.json({ error: CHANGED_MEANWHILE }, { status: 409 });
   // Put back if a concurrent removal or deactivation left the board with no active owner (BP-841)
-  if (removed?.relation === "owner" && subjectActive && (await ownerCount(db, projectId)) === 0) {
+  if (removed && (await managing(db, removed.relation))(removed.relation) && subjectActive && (await managerCount(db, projectId)) === 0) {
     await db.Grant.updateOne(
       { subject, objectType: "project", object: projectId },
-      { $setOnInsert: { relation: "owner", createdBy: removed.createdBy, source: removed.source ?? "manual" } },
+      { $setOnInsert: { relation: removed.relation, createdBy: removed.createdBy, source: removed.source ?? "manual" } },
       { upsert: true }
     );
-    // Somebody re-added them as a member meanwhile, so the insert did nothing: they are made owner
-    // again rather than leave the board with none
-    if ((await ownerCount(db, projectId)) === 0) {
-      await db.Grant.updateOne({ subject, objectType: "project", object: projectId }, { $set: { relation: "owner" } });
+    // Somebody re-added them in another role meanwhile, so the insert did nothing: they are given
+    // back the role they had rather than leave the board with nobody to manage it
+    if ((await managerCount(db, projectId)) === 0) {
+      const now = await db.Grant.findOneAndUpdate({ subject, objectType: "project", object: projectId }, { $set: { relation: removed.relation } }).select("relation").lean();
       const who = await db.User.findById(subject).select("username");
-      auditAccess(db, projectId, user._id, who?.username ?? "a deleted user", "member", "owner");
+      auditAccess(db, projectId, user._id, who?.username ?? "a deleted user", now?.relation ?? "member", removed.relation);
     }
-    return NextResponse.json({ error: "A board must keep at least one owner" }, { status: 409 });
+    return NextResponse.json({ error: LAST_MANAGER }, { status: 409 });
   }
   if (removed) {
     auditAccess(db, projectId, user._id, person?.username ?? "a deleted user", removed.relation, undefined);

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isValidObjectId, Types } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { readJsonBody } from "@/lib/request-body";
-import { withAdmin } from "@/lib/middleware";
+import { entitlementRefusal, withAdmin } from "@/lib/middleware";
 import { isValidEmail, normaliseEmail } from "@/lib/email";
 import { originFor } from "@/lib/organisation-host";
 import { issueInvitation, InvitationBoardInput, recordDelivery } from "@/lib/invitations";
@@ -12,7 +12,10 @@ import { deliverWithinBudget, invitationRefusal, tooManyInvitations } from "@/li
 import { deliverTo, INTERACTIVE_ONLY, NO_ORIGIN_ERROR } from "@/lib/invitation-mail";
 import { describeInvitation, toApiInvitations } from "@/lib/invitation-view";
 import { logInstanceAudit } from "@/lib/instanceAudit";
-import { GRANT_RELATIONS, GrantRelation } from "@/types";
+import { isPresetRelation } from "@/lib/permissions";
+import { resolveRoleInput, roleLabelMap } from "@/lib/roles";
+import type { ScopedDb } from "@/lib/db-scope";
+import type { ProjectRole } from "@/types";
 
 const MAX_BOARDS = 100;
 // An administrator's own budget, as an owner's is on a board: the organisation and the address have theirs
@@ -35,21 +38,20 @@ export const GET = withAdmin(async (_request, { user, db }) => {
 
 type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
-function parseBoards(raw: unknown): Parsed<InvitationBoardInput[]> {
+async function parseBoards(db: ScopedDb, raw: unknown): Promise<Parsed<InvitationBoardInput[]>> {
   if (raw === undefined) return { ok: true, value: [] };
   if (!Array.isArray(raw) || raw.length > MAX_BOARDS) {
     return { ok: false, error: `boards must be a list of at most ${MAX_BOARDS}` };
   }
-  const byProject = new Map<string, GrantRelation>();
+  const byProject = new Map<string, ProjectRole>();
   for (const entry of raw) {
     const { project, relation } = (entry ?? {}) as { project?: unknown; relation?: unknown };
     if (typeof project !== "string" || !isValidObjectId(project)) {
       return { ok: false, error: "Every board needs a project id" };
     }
-    if (typeof relation !== "string" || !GRANT_RELATIONS.includes(relation as GrantRelation)) {
-      return { ok: false, error: "A board's relation is owner, member, commenter or viewer" };
-    }
-    byProject.set(new Types.ObjectId(project).toString(), relation as GrantRelation);
+    const role = await resolveRoleInput(db, relation);
+    if (!role.ok) return { ok: false, error: role.error };
+    byProject.set(new Types.ObjectId(project).toString(), role.relation);
   }
   return {
     ok: true,
@@ -79,8 +81,13 @@ export const POST = withAdmin(async (request, { user, db }) => {
   if (role !== "admin" && role !== "member") {
     return NextResponse.json({ error: "Invalid role" }, { status: 400 });
   }
-  const boards = parseBoards(body.boards);
+  await connectDB();
+  const boards = await parseBoards(db, body.boards);
   if (!boards.ok) return NextResponse.json({ error: boards.error }, { status: 400 });
+  if (boards.value.some((b) => !isPresetRelation(b.relation))) {
+    const refusal = await entitlementRefusal(db, "roles.custom");
+    if (refusal) return refusal;
+  }
 
   const origin = await originFor(db);
   if (!origin) return NextResponse.json({ error: NO_ORIGIN_ERROR }, { status: 500 });
@@ -106,6 +113,7 @@ export const POST = withAdmin(async (request, { user, db }) => {
     return NextResponse.json({ error: "One of those boards does not exist" }, { status: 400 });
   }
 
+  const labels = await roleLabelMap(db);
   const { invitation, token } = await issueInvitation(db, {
     email,
     role,
@@ -113,7 +121,7 @@ export const POST = withAdmin(async (request, { user, db }) => {
     invitedBy: user._id,
   });
   const delivery = await deliverWithinBudget(db, email, origin, token, () =>
-    deliverTo(db.organisation, invitation.email, token, origin, user, role, boards.value, projects)
+    deliverTo(db.organisation, invitation.email, token, origin, user, role, boards.value, projects, labels)
   );
   await recordDelivery(db, invitation._id, token, delivery.delivery);
 
@@ -122,7 +130,7 @@ export const POST = withAdmin(async (request, { user, db }) => {
     user: user._id,
     actorUsername: user.username,
     target: email,
-    detail: describeInvitation(role, boards.value, projects, delivery.delivery),
+    detail: describeInvitation(role, boards.value, projects, delivery.delivery, labels),
   });
 
   const [view] = await toApiInvitations(db, [invitation]);

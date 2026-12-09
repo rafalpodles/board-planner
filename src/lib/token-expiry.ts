@@ -1,3 +1,4 @@
+import { relationsHolding } from "@/lib/roles";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { createNotifications } from "@/lib/in-app-notifications";
@@ -80,7 +81,7 @@ export async function notifyExpiringTokens(db: ScopedDb, now = new Date()): Prom
 }
 
 async function livingOwners(db: ScopedDb, projectId: string): Promise<string[]> {
-  const grants = await db.Grant.find({ objectType: "project", relation: "owner", object: projectId }).select("subject").lean();
+  const grants = await db.Grant.find({ objectType: "project", relation: { $in: await relationsHolding(db, "integration.manage") }, object: projectId }).select("subject").lean();
   const living = await db.User.find({ _id: { $in: grants.map((g) => g.subject) }, deactivatedAt: null }).select("_id").lean();
   return living.map((user) => String(user._id));
 }
