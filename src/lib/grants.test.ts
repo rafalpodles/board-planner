@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { decide, Principal, principalOf } from "./grants";
+import { ADMINISTRATION_PERMISSIONS, PERMISSIONS, WORK_PERMISSIONS } from "./permissions";
 import { IUser } from "@/types";
 import { Types } from "mongoose";
 
@@ -86,6 +87,25 @@ describe("decide", () => {
   });
 });
 
+describe("decide, permission by permission (BP-1179)", () => {
+  it("gives an owner every permission and a member only the work", () => {
+    for (const permission of PERMISSIONS) {
+      expect(decide(principal(), "owner", permission, HERE), `owner: ${permission}`).toBe(true);
+      expect(decide(principal(), "member", permission, HERE), `member: ${permission}`).toBe(
+        (WORK_PERMISSIONS as readonly string[]).includes(permission)
+      );
+      expect(decide(principal(), null, permission, HERE), `nobody: ${permission}`).toBe(false);
+    }
+  });
+
+  it("refuses a scoped token every administration permission and no work one, even an admin's", () => {
+    for (const p of [principal({ tokenScoped: true, tokenScope: [P] }), principal({ tokenScoped: true, tokenScope: [P], instanceAdminBeforeScope: true })]) {
+      expect(ADMINISTRATION_PERMISSIONS.filter((permission) => decide(p, "owner", permission, HERE))).toEqual([]);
+      expect(WORK_PERMISSIONS.filter((permission) => !decide(p, "owner", permission, HERE))).toEqual([]);
+    }
+  });
+});
+
 describe("decide across organisations (BP-664)", () => {
   it("refuses a project of another organisation before anything else, even to an admin or an owner", () => {
     const elsewhere = { id: P, organisation: ELSEWHERE };
@@ -168,6 +188,7 @@ vi.mock("@/models/project", () => ({
 
 const {
   check,
+  permissionsIn,
   accessibleProjectIds,
   projectIdsPermitting,
   recipientsWithAccess,
@@ -259,6 +280,38 @@ describe("check", () => {
     const user = { _id: "u1", role: "member", tokenScoped: true, tokenScope: [OTHER] } as never;
     expect(await check(scopedToDefaultOrganisation(), user, P, "project.read")).toBe(false);
     expect(findOne).not.toHaveBeenCalled();
+  });
+});
+
+describe("permissionsIn (BP-1179)", () => {
+  beforeEach(() => {
+    findOne.mockReset();
+  });
+
+  it("lists what an owner, a member and nobody hold, in catalogue order, from one grant read", async () => {
+    const user = { _id: "u1", role: "member" } as never;
+    findOne.mockReturnValue(lean({ relation: "owner" }));
+    expect(await permissionsIn(scopedToDefaultOrganisation(), user, P)).toEqual([...PERMISSIONS]);
+    findOne.mockReturnValue(lean({ relation: "member" }));
+    expect(await permissionsIn(scopedToDefaultOrganisation(), user, P)).toEqual([...WORK_PERMISSIONS]);
+    findOne.mockReturnValue(lean(null));
+    expect(await permissionsIn(scopedToDefaultOrganisation(), user, P)).toEqual([]);
+    expect(findOne).toHaveBeenCalledTimes(3);
+  });
+
+  it("lists everything for an instance admin without reading a grant", async () => {
+    const admin = { _id: "a1", role: "admin" } as never;
+    expect(await permissionsIn(scopedToDefaultOrganisation(), admin, P)).toEqual([...PERMISSIONS]);
+    expect(findOne).not.toHaveBeenCalled();
+  });
+
+  it("agrees with check() on every permission", async () => {
+    const user = { _id: "u1", role: "member" } as never;
+    findOne.mockReturnValue(lean({ relation: "member" }));
+    const listed = await permissionsIn(scopedToDefaultOrganisation(), user, P);
+    for (const permission of PERMISSIONS) {
+      expect(await check(scopedToDefaultOrganisation(), user, P, permission), permission).toBe(listed.includes(permission));
+    }
   });
 });
 

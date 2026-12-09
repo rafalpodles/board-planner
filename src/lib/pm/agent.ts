@@ -5,7 +5,8 @@ import { getPmUser, PM_USERNAME } from "./pm-user";
 import { OrChatMessage } from "./openrouter";
 import { pmSessionId } from "./prompt-cache";
 import { isPmRunnable, pmDisabledReason, resolvePmModel } from "./availability";
-import { PM_TOOLS, pmToolDefinitions, PmToolContext, refuseUndeclaredArgs } from "./tools";
+import { PM_TOOLS, pmToolDefinitions, pmToolsWithheldFrom, PmToolContext, refuseUndeclaredArgs } from "./tools";
+import { permissionsIn, type IdentifiedSubject } from "@/lib/grants";
 import { pmAgentMark, writtenBy } from "@/lib/ai-generated";
 import { discoverMcpTools, callMcpTool, McpRuntime, MAX_MCP_CALLS_PER_TURN } from "./mcp-tools";
 import { ACTION_RECORD_LABEL } from "./labels";
@@ -172,6 +173,8 @@ export async function runPmTurn(db: ScopedDb, opts: {
   storedMessage?: string;
   attachments?: PmAttachment[];
   triggeredByUserId: string;
+  /** The person driving this turn, who is lent only what they may do themselves; null when nobody is */
+  driver: IdentifiedSubject | null;
   trigger?: PmMessageTrigger;
   disallowedTools?: string[];
   /**
@@ -241,7 +244,10 @@ export async function runPmTurn(db: ScopedDb, opts: {
     triggeredByUserId: opts.triggeredByUserId,
   };
 
-  const disallowedTools = opts.disallowedTools ?? [];
+  const withheldFromDriver = opts.driver
+    ? pmToolsWithheldFrom(await permissionsIn(db, opts.driver, String(project._id)))
+    : [];
+  const disallowedTools = [...new Set([...(opts.disallowedTools ?? []), ...withheldFromDriver])];
   const blocked = new Set(disallowedTools);
   const mcp = await discoverMcpTools(db, String(project._id), project.pm.mcpServers ?? []);
   // Added to the same set the built-in withholding uses, so an unattended turn refuses these at

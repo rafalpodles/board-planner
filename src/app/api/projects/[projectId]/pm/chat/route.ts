@@ -200,6 +200,7 @@ async function chat(request: Request, params: Promise<Record<string, string>>, u
             userMessage,
             attachments: parsedAttachments,
             triggeredByUserId,
+            driver: user,
             onEvent: (event) => sendEvent("action", event),
             onStream: ({ type, ...data }) => sendEvent(type, data),
             signal: abort.signal,

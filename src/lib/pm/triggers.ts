@@ -153,6 +153,7 @@ export async function runPmTrigger(db: ScopedDb, trigger: IPmTrigger): Promise<P
       projectId,
       userMessage: buildNeedsHumanReviewPrompt(trigger.taskKey),
       triggeredByUserId: String(pmUser._id),
+      driver: null,
       trigger: { type: "needs_human_review", taskKey: trigger.taskKey },
       disallowedTools: NEEDS_HUMAN_REVIEW_DISALLOWED_TOOLS,
       signal: abort.signal,
