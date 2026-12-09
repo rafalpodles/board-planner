@@ -343,16 +343,19 @@ export async function managerCount(db: ScopedDb, projectId: string): Promise<num
 /** Boards that would have nobody left to manage their members if this relation stopped managing them (BP-1181). */
 export async function boardsManagedOnlyThrough(db: ScopedDb, relation: string): Promise<OwnedBoard[]> {
   await connectDB();
-  const through = await db.Grant.find({ objectType: "project", relation }).select("object").lean();
-  const ids = [...new Set(through.map((g) => String(g.object)))];
-  if (ids.length === 0) return [];
+  const through = await db.Grant.find({ objectType: "project", relation }).select("subject object").lean();
   const others = (await managingRelations(db)).filter((r) => r !== relation);
-  const remaining = await db.Grant.find({ objectType: "project", relation: { $in: others }, object: { $in: ids } })
-    .select("subject object")
-    .lean();
+  const remaining = through.length
+    ? await db.Grant.find({ objectType: "project", relation: { $in: others }, object: { $in: [...new Set(through.map((g) => g.object))] } })
+        .select("subject object")
+        .lean()
+    : [];
+  const subjects = [...through, ...remaining].map((g) => g.subject);
   const living = new Set(
-    (await db.User.find({ _id: { $in: remaining.map((g) => g.subject) }, deactivatedAt: null }).select("_id").lean()).map((u) => String(u._id))
+    (await db.User.find({ _id: { $in: subjects }, deactivatedAt: null }).select("_id").lean()).map((u) => String(u._id))
   );
+  const ids = [...new Set(through.filter((g) => living.has(String(g.subject))).map((g) => String(g.object)))];
+  if (ids.length === 0) return [];
   const kept = new Set(remaining.filter((g) => living.has(String(g.subject))).map((g) => String(g.object)));
   const lost = ids.filter((id) => !kept.has(id));
   if (lost.length === 0) return [];

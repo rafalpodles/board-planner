@@ -8,7 +8,6 @@ import { readJsonBody } from "@/lib/request-body";
 import { parseRoleDraft, roleUse, type RoleDraft } from "@/lib/role-admin";
 import { roleOptions } from "@/lib/roles";
 
-/** Every role a board can grant here: the presets, then the organisation's own. Anyone signed in reads it, to name a grant. */
 export const GET = withAuth(async (_request, { user, db }) => {
   await connectDB();
   const [roles, organisation] = await Promise.all([roleOptions(db), getOrganisation(db.organisation)]);

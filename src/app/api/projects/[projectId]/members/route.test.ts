@@ -314,6 +314,37 @@ describe("PUT members", () => {
   });
 });
 
+describe("members and the escalation guard (BP-1181)", () => {
+  it("hands the role held and the role asked for to the guard, and answers its refusal without writing", async () => {
+    grantFindOneLean.mockResolvedValue({ relation: "member" });
+    refuseRoleChange.mockResolvedValueOnce(new Response(JSON.stringify({ error: "no" }), { status: 403 }));
+
+    const res = await PUT(put({ userId: U2, relation: "owner" }), { params });
+
+    expect(res.status).toBe(403);
+    expect(refuseRoleChange).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ _id: "o1" }), PROJECT, "member", "owner");
+    expect(grantUpsert).not.toHaveBeenCalled();
+  });
+
+  it("asks the guard before removing somebody, with the role they hold", async () => {
+    grantFindOneLean.mockResolvedValue({ relation: "viewer" });
+    refuseRoleChange.mockResolvedValueOnce(new Response(JSON.stringify({ error: "no" }), { status: 403 }));
+
+    const res = await DELETE(new Request(`http://x/api/projects/${PROJECT}/members?userId=${U2}`, { method: "DELETE" }), { params });
+
+    expect(res.status).toBe(403);
+    expect(refuseRoleChange).toHaveBeenCalledWith(expect.anything(), expect.anything(), PROJECT, "viewer", null);
+    expect(grantDelete).not.toHaveBeenCalled();
+  });
+
+  it("refuses a role this organisation does not have", async () => {
+    const res = await PUT(put({ userId: U2, relation: "Auditor" }), { params });
+
+    expect(res.status).toBe(400);
+    expect(grantUpsert).not.toHaveBeenCalled();
+  });
+});
+
 describe("DELETE members", () => {
   // BP-841
   it("puts an owner's grant back when its removal left the board with no active owner", async () => {

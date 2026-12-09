@@ -205,6 +205,7 @@ const {
   managerCounts,
   boardsOnlyManagedBy,
   boardsLeftWithoutManager,
+  boardsManagedOnlyThrough,
   findOrphanGrants,
   deleteOrphanGrants,
 } = await import("./grants");
@@ -725,6 +726,58 @@ describe("owner counting", () => {
     ];
     expect(await boardsOnlyManagedBy(scopedToDefaultOrganisation(), ALICE)).toEqual([]);
     expect(projectFind).not.toHaveBeenCalled();
+  });
+});
+
+describe("boards a custom role alone lets anybody manage (BP-1181)", () => {
+  const ROLE = "64b0000000000000000000aa";
+  const ALICE = "507f1f77bcf86cd799439011";
+  const BOB = "507f1f77bcf86cd799439012";
+  let rows: { subject: string; object: string; relation: string }[];
+  let deactivated: string[];
+
+  beforeEach(() => {
+    find.mockReset();
+    userFind.mockReset();
+    projectFind.mockReset();
+    deactivated = [];
+    find.mockImplementation((filter: { relation: string | { $in: string[] }; object?: { $in: string[] } }) =>
+      lean(
+        rows.filter(
+          (g) =>
+            (typeof filter.relation === "string" ? g.relation === filter.relation : filter.relation.$in.includes(g.relation)) &&
+            (!filter.object || filter.object.$in.includes(g.object))
+        )
+      )
+    );
+    userFind.mockImplementation((filter: { _id: { $in: string[] } }) =>
+      lean(filter._id.$in.filter((id) => !deactivated.includes(id)).map((id) => ({ _id: id })))
+    );
+    projectFind.mockImplementation((filter: { _id: { $in: string[] } }) => ({
+      select: () => ({ sort: () => ({ lean: async () => filter._id.$in.map((id) => ({ _id: id, name: `Board ${id}`, key: "K" })) }) }),
+    }));
+  });
+
+  it("names a board whose only manager holds it through the role", async () => {
+    rows = [
+      { subject: ALICE, object: "p1", relation: ROLE },
+      { subject: BOB, object: "p1", relation: "member" },
+    ];
+    expect((await boardsManagedOnlyThrough(scopedToDefaultOrganisation(), ROLE)).map((b) => b._id)).toEqual(["p1"]);
+  });
+
+  it("leaves out a board an owner still manages", async () => {
+    rows = [
+      { subject: ALICE, object: "p1", relation: ROLE },
+      { subject: BOB, object: "p1", relation: "owner" },
+    ];
+    expect(await boardsManagedOnlyThrough(scopedToDefaultOrganisation(), ROLE)).toEqual([]);
+  });
+
+  it("leaves out a board where only a deactivated account holds the role, since it loses no manager", async () => {
+    rows = [{ subject: ALICE, object: "p1", relation: ROLE }];
+    deactivated = [ALICE];
+    expect(await boardsManagedOnlyThrough(scopedToDefaultOrganisation(), ROLE)).toEqual([]);
   });
 });
 

@@ -65,7 +65,6 @@ export const PUT = withAdmin(async (request, { params, user, db }) => {
   }
 });
 
-/** A role nobody holds goes at once; one in use needs `moveTo`, where its holders, invitations and group mappings go. */
 export const DELETE = withAdmin(async (request, { params, user, db }) => {
   const { roleId } = await params;
   if (!isValidObjectId(roleId)) return NOT_FOUND();
@@ -97,7 +96,7 @@ export const DELETE = withAdmin(async (request, { params, user, db }) => {
   }
 
   await db.Role.deleteOne({ _id: roleId });
-  // A grant made to it between the move and the delete would point at nothing, which grants nothing; moved too
+  // Race: a grant made between the move and the delete would point at a deleted role
   if (moveTo) await moveRoleHolders(db, roleId, moveTo);
 
   void logInstanceAudit(db, {

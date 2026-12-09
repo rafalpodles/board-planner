@@ -6,6 +6,7 @@ const logProjectAudit = vi.fn();
 const logInstanceAudit = vi.fn();
 const providerFor = vi.fn();
 vi.mock("@/lib/grants", () => ({ managerCount }));
+vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/projectAudit", () => ({ logProjectAudit }));
 vi.mock("@/lib/instanceAudit", () => ({ logInstanceAudit }));
 vi.mock("@/lib/oidc/providers", () => ({ providerFor }));
@@ -34,9 +35,18 @@ const db = {
     updateOne,
     deleteOne,
   },
+  Role: {
+    find: (filter: { _id: { $in: string[] } }) => ({
+      select: () => ({ lean: async () => customRoles.filter((r) => filter._id.$in.includes(r._id)) }),
+    }),
+    findById: (id: string) => ({ select: () => ({ lean: async () => customRoles.find((r) => r._id === id) ?? null }) }),
+  },
 } as never as Parameters<typeof applyGroupRoles>[0];
+const RELEASE = "64b0000000000000000000aa";
+const GONE = "64b0000000000000000000ff";
+let customRoles: { _id: string; name: string; permissions: string[] }[] = [];
 
-const mapped = (...rows: [string, "owner" | "member" | "commenter" | "viewer"][]) => ({ _id: BOARD, key: "TP", groupRoleMap: rows.map(([group, role]) => ({ group, role })) });
+const mapped = (...rows: [string, string][]) => ({ _id: BOARD, key: "TP", groupRoleMap: rows.map(([group, role]) => ({ group, role })) });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -52,6 +62,32 @@ afterEach(() => {
 });
 
 const run = (groups: string[], known = true, providerId = "oidc", user = USER) => applyGroupRoles(db, user, providerId, groups, known);
+
+describe("a group mapped to a custom role (BP-1181)", () => {
+  beforeEach(() => {
+    customRoles = [{ _id: RELEASE, name: "Release", permissions: ["project.read", "task.edit", "task.create", "column.manage", "task.comment", "task.archive", "task.move", "label.manage", "sprint.manage"] }];
+  });
+
+  it("picks, of the roles a person's groups map to, the one holding the most permissions", async () => {
+    boards = [mapped(["staff", "viewer"], ["release", RELEASE])];
+
+    await run(["staff", "release"]);
+
+    expect(updateOne).toHaveBeenCalledWith(
+      { subject: USER._id, objectType: "project", object: BOARD },
+      { $setOnInsert: { relation: RELEASE, source: "idp", createdBy: null } },
+      { upsert: true }
+    );
+  });
+
+  it("gives nothing through a mapping to a role that has since been deleted", async () => {
+    boards = [mapped(["staff", "viewer"], ["release", GONE])];
+
+    await run(["release"]);
+
+    expect(updateOne).not.toHaveBeenCalled();
+  });
+});
 
 describe("the group mapping of a board, applied at sign-in (BP-862)", () => {
   it("only looks at boards that map something", async () => {

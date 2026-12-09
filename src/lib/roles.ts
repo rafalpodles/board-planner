@@ -26,7 +26,6 @@ const NONE: ReadonlySet<Permission> = new Set();
 const customIds = (relations: Iterable<string | null | undefined>) =>
   [...new Set([...relations].filter((r): r is string => !!r && !isPresetRelation(r) && isValidObjectId(r)))];
 
-/** Every relation's permissions: presets from the catalogue, custom roles from this organisation's documents. */
 export async function permissionsOfRelations(
   db: ScopedDb,
   relations: Iterable<string | null | undefined>
@@ -48,7 +47,6 @@ export async function permissionsOfRelationIn(db: ScopedDb, relation: string | n
   return (await permissionsOfRelations(db, [relation])).get(relation) ?? NONE;
 }
 
-/** The relations, presets and this organisation's custom roles, that hold a permission: a grant query's `$in`. */
 export async function relationsHolding(db: ScopedDb, permission: Permission): Promise<string[]> {
   await connectDB();
   const custom = await db.Role.find({ permissions: permission }).select("_id").lean();
@@ -76,7 +74,6 @@ export async function roleOptions(db: ScopedDb): Promise<RoleOption[]> {
   ];
 }
 
-/** Every relation this organisation can grant, by its name in prose: "owner", "qa lead" */
 export async function roleLabelMap(db: ScopedDb): Promise<Map<string, string>> {
   return new Map((await roleOptions(db)).map((o) => [o.value, o.preset ? o.value : o.label]));
 }
@@ -94,7 +91,6 @@ export type RoleInput = { ok: true; relation: ProjectRole; custom: boolean } | {
 
 export const ROLE_INPUT_ERROR = "A role must be owner, member, commenter, viewer or the name of one of your organisation's roles";
 
-/** A preset key, a custom role's id, or a custom role's name in any case, as the relation to store. */
 export async function resolveRoleInput(db: ScopedDb, value: unknown): Promise<RoleInput> {
   if (typeof value !== "string" || !value.trim()) return { ok: false, error: ROLE_INPUT_ERROR };
   const wanted = value.trim();

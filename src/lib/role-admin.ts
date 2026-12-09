@@ -13,7 +13,6 @@ type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
 const PRESET_NAMES = new Set(GRANT_RELATIONS.map((r) => ROLE_LABELS[r].toLowerCase()));
 
-/** A role's name, permissions and preset, each optional when `partial`; project.read is always held. */
 export function parseRoleDraft(body: unknown, partial = false): Parsed<Partial<RoleDraft>> {
   const raw = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
   const value: Partial<RoleDraft> = {};
@@ -62,7 +61,6 @@ export async function roleUse(db: ScopedDb, relation: string): Promise<RoleUse> 
 
 export const inUse = (use: RoleUse) => use.grants + use.invitations + use.mappings > 0;
 
-/** Every holder of one role, pending invitation and group mapping moved to another. */
 export async function moveRoleHolders(db: ScopedDb, from: string, to: ProjectRole): Promise<void> {
   await connectDB();
   await db.Grant.updateMany({ objectType: "project", relation: from }, { $set: { relation: to } });

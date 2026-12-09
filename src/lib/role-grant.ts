@@ -8,7 +8,6 @@ import type { ProjectRole } from "@/types";
 
 export const ESCALATION_ERROR = "You can only give or take away a role whose every permission you hold on this board yourself";
 
-/** Permissions of these roles that the person does not hold on this project; empty is a yes. */
 export async function permissionsBeyond(
   db: ScopedDb,
   user: IdentifiedSubject,
@@ -24,10 +23,6 @@ export async function permissionsBeyond(
   return [...beyond];
 }
 
-/**
- * Who may move a person from one role to another on a board (BP-1181): a custom role is given only on a plan with
- * custom roles, and nobody gives or takes away a role holding a permission they do not hold themselves.
- */
 export async function refuseRoleChange(
   db: ScopedDb,
   user: IdentifiedSubject,
