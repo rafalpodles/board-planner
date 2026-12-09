@@ -163,7 +163,7 @@ describe("DELETE /api/projects/:id/invitations/:invitationId", () => {
 
     expect(res.status).toBe(409);
     expect((await res.json()).error).toMatch(/changed while you were saving/);
-    expect(invitationExists.mock.calls[0][0]).toMatchObject({ status: "pending", "boards.project": expect.anything() });
+    expect(invitationExists.mock.calls[0][0]).toMatchObject({ _id: ID, status: "pending", "boards.project": "p1" });
     expect(logProjectAudit).not.toHaveBeenCalled();
   });
 

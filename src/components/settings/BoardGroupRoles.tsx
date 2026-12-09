@@ -80,6 +80,7 @@ export function BoardGroupRoles({ projectId, held }: { projectId: string; held: 
               label="Group"
               value={row.group}
               disabled={locked(row)}
+              className="disabled:cursor-not-allowed disabled:opacity-50"
               onChange={(e) => setRows(rows.map((r, j) => (j === i ? { ...r, group: e.target.value } : r)))}
               maxLength={200}
               spellCheck={false}

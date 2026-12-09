@@ -83,7 +83,7 @@ function world() {
       { _id: id(), objectType: "project", object: other, subject: stranger, relation: String(theirRole) },
     ],
     Role: [
-      { _id: triager, name: "Triager", permissions: ["project.read", "task.move"], basedOn: "commenter" },
+      { _id: triager, name: "Triager", permissions: ["project.read", "task.move"], basedOn: "commenter", createdBy: stranger },
       { _id: mapped, name: "Mapped", permissions: ["project.read"], basedOn: "viewer" },
       { _id: theirRole, name: "Their role", permissions: ["project.read"], basedOn: "viewer" },
     ],

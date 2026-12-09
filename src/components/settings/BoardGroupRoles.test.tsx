@@ -3,15 +3,24 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, act } from "@testing-library/react";
 import { BoardGroupRoles } from "./BoardGroupRoles";
 
-const { api, toast } = vi.hoisted(() => ({ api: { get: vi.fn(), put: vi.fn() }, toast: vi.fn() }));
+const { api, toast, customRoles } = vi.hoisted(() => ({
+  api: { get: vi.fn(), put: vi.fn() },
+  toast: vi.fn(),
+  customRoles: { list: [] as unknown[], available: true },
+}));
 vi.mock("@/hooks/use-roles", async (original) => {
   const actual = await original<typeof import("@/hooks/use-roles")>();
-  return { ...actual, useRoles: () => actual.rolesState(actual.PRESET_CHOICES) };
+  return {
+    ...actual,
+    useRoles: () => actual.rolesState([...actual.PRESET_CHOICES, ...(customRoles.list as typeof actual.PRESET_CHOICES)], { available: customRoles.available }),
+  };
 });
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast, dismiss: vi.fn() }) }));
 
 beforeEach(() => {
+  customRoles.list = [];
+  customRoles.available = true;
   vi.clearAllMocks();
   api.get.mockResolvedValue({ map: [], hasProvider: true });
 });
@@ -89,5 +98,22 @@ describe("Roles from identity provider groups (BP-862)", () => {
     expect(await screen.findByTestId("group-roles-error")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /try again|retry/i }));
     expect(await screen.findByRole("button", { name: "Add a group" })).toBeTruthy();
+  });
+});
+
+describe("a group mapped to a role of the organisation's own (BP-1181)", () => {
+  const TRIAGER = { value: "64b000000000000000000001", label: "Triager", preset: false, basedOn: "commenter", permissions: ["project.read", "task.move"] };
+
+  it("after a downgrade can still be taken off by whoever holds the role's permissions, and by nobody else", async () => {
+    customRoles.list = [TRIAGER];
+    customRoles.available = false;
+    api.get.mockResolvedValue({ map: [{ group: "triage", role: TRIAGER.value }], hasProvider: true });
+    const { unmount } = render(<BoardGroupRoles projectId="p1" held={["project.read", "task.move", "member.manage"]} />);
+
+    expect(((await screen.findByRole("button", { name: "Remove triage" })) as HTMLButtonElement).disabled).toBe(false);
+    unmount();
+
+    render(<BoardGroupRoles projectId="p1" held={["project.read", "member.manage"]} />);
+    expect(((await screen.findByRole("button", { name: "Remove triage" })) as HTMLButtonElement).disabled).toBe(true);
   });
 });

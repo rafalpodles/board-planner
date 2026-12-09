@@ -474,7 +474,7 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
     owner: { status: 200, body: YES },
   },
   "PUT /api/projects/[projectId] #2": {
-    // An integration field asks for integration.manage, not the board's settings
+    // The second inline check: the answer names the permissions the reader holds; an integration field is what asks for integration.manage
     send: withBody("put", { deploymentEnvironment: "production" }),
     read: field((project: Listed) => project.permissions?.includes("integration.manage")),
     member: { status: 403, body: /^\{"error":"Your role on this board does not let you change these settings","permissions":\["integration\.manage"\]\}$/ },

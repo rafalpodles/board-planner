@@ -13,6 +13,7 @@ import { SettingsCard, EmptyState } from "@/components/settings/SettingsCard";
 import {
   ADMINISTRATION_PERMISSIONS,
   PERMISSION_LABELS,
+  largestPresetWithin,
   PRESET_ROLES,
   ROLE_LABELS,
   ROLE_NAME_MAX,
@@ -176,7 +177,7 @@ function DeleteRole({
 }) {
   const api = useApi();
   const { toast } = useToast();
-  const [moveTo, setMoveTo] = useState<string>(role.basedOn);
+  const [moveTo, setMoveTo] = useState<string>(largestPresetWithin(role.permissions));
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   const [use, setUse] = useState(role.use);

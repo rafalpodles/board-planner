@@ -301,6 +301,7 @@ export async function inviteToBoard(db: ScopedDb, input: {
       .select("invitedBy expiresAt")
       .lean<{ invitedBy: Types.ObjectId; expiresAt: Date }>();
     if (held) return { kind: "held", invitedBy: held.invitedBy, expired: held.expiresAt <= now };
+    if (judged !== null) return { kind: "changed" };
 
     const { token, tokenHash, expiresAt } = freshSecret();
     try {

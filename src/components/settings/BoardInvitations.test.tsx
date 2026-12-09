@@ -2,9 +2,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const hosted = vi.hoisted(() => ({ cloud: false }));
+const customRoles = vi.hoisted(() => ({ list: [] as unknown[], available: true }));
 vi.mock("@/hooks/use-roles", async (original) => {
   const actual = await original<typeof import("@/hooks/use-roles")>();
-  return { ...actual, useRoles: () => actual.rolesState(actual.PRESET_CHOICES) };
+  return {
+    ...actual,
+    useRoles: () => actual.rolesState([...actual.PRESET_CHOICES, ...(customRoles.list as typeof actual.PRESET_CHOICES)], { available: customRoles.available }),
+  };
 });
 vi.mock("@/hooks/use-organisation", () => ({ useOrganisation: () => ({ organisation: { cloud: hosted.cloud } }) }));
 import { render, screen, cleanup, act, waitFor } from "@testing-library/react";
@@ -49,6 +53,8 @@ async function invite(email: string) {
 const LINK = "https://planner.example/invite?token=cpi_abc";
 
 beforeEach(() => {
+  customRoles.list = [];
+  customRoles.available = true;
   vi.clearAllMocks();
   api.get.mockResolvedValue([]);
   passwordSignIn.value = true;
@@ -164,5 +170,23 @@ describe("reading the board's invitations", () => {
     await act(async () => releaseFirst([row("ada@example.com")]));
 
     expect(screen.getByText("new@example.com")).toBeTruthy();
+  });
+});
+
+describe("withdrawing an invitation to a role of the organisation's own (BP-1181)", () => {
+  const TRIAGER = { value: "64b000000000000000000001", label: "Triager", preset: false, basedOn: "commenter", permissions: ["project.read", "task.move"] };
+
+  it("after a downgrade still lets whoever holds the role's permissions withdraw it, and nobody else", async () => {
+    customRoles.list = [TRIAGER];
+    customRoles.available = false;
+    api.get.mockResolvedValue([row("ada@example.com", { relation: TRIAGER.value })]);
+    const { unmount } = render(<BoardInvitations projectId="p1" held={["project.read", "task.move", "member.manage"]} />);
+
+    const withdraw = (await screen.findByRole("button", { name: "Withdraw the invitation for ada@example.com" })) as HTMLButtonElement;
+    expect(withdraw.disabled).toBe(false);
+    unmount();
+
+    render(<BoardInvitations projectId="p1" held={["project.read", "member.manage"]} />);
+    expect(((await screen.findByRole("button", { name: "Withdraw the invitation for ada@example.com" })) as HTMLButtonElement).disabled).toBe(true);
   });
 });

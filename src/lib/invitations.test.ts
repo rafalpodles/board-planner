@@ -420,6 +420,13 @@ describe("a board owner inviting", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
+  it("does not send a fresh invitation when the one whose role it judged was withdrawn or accepted meanwhile", async () => {
+    const outcome = await inviteToBoard(scopedToDefaultOrganisation(), { ...INVITE, judged: "member" });
+
+    expect(outcome).toEqual({ kind: "changed" });
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it("says who holds the address when the role it judged came from an invitation this board cannot join", async () => {
     stored({ invitedBy: "a1", expiresAt: new Date(Date.now() + 60_000) });
 

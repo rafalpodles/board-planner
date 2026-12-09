@@ -404,8 +404,8 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     "create_agent",
     {
       description:
-        "Compose an agent out of existing steps and gates. With project, it is that board's agent (needs the project " +
-        "owner); without, a personal one only its owner can hand their own tasks to. An agent with no steps is a draft " +
+        "Compose an agent out of existing steps and gates. With project, it is that board's agent (needs a role on the " +
+        "board that allows it); without, a personal one only its owner can hand their own tasks to. An agent with no steps is a draft " +
         "that cannot run. A sequence that runs something before the gate meant to vet it is refused.",
       inputSchema: strictInput(
         {
@@ -710,8 +710,8 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     "remove_field_option",
     {
       description:
-        "Remove one option from a dropdown or multiselect field; tasks holding it lose that value. Needs the project " +
-        "owner. It saves the field's whole option list, so do not run it alongside another option change on the same field.",
+        "Remove one option from a dropdown or multiselect field; tasks holding it lose that value. Needs a role " +
+        "on the board that allows it. It saves the field's whole option list, so do not run it alongside another option change on the same field.",
       inputSchema: strictInput(
         {
           project: PROJECT_PARAM,

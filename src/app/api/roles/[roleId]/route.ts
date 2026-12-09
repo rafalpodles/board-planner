@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
+import type { ScopedDb } from "@/lib/db-scope";
 import { boardsManagedOnlyThrough, managerCounts } from "@/lib/grants";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import { entitlementRefusal, withAdmin } from "@/lib/middleware";
@@ -19,6 +20,14 @@ function lastManager(boards: { name: string }[]) {
     },
     { status: 409 }
   );
+}
+
+async function restoreName(db: ScopedDb, roleId: string, renamedKey: string, role: { name: string; nameKey: string }) {
+  try {
+    await db.Role.updateOne({ _id: roleId, nameKey: renamedKey }, { $set: { name: role.name, nameKey: role.nameKey } });
+  } catch (e) {
+    if ((e as { code?: number }).code !== 11000) throw e;
+  }
 }
 
 export const PUT = withAdmin(async (request, { params, user, db }) => {
@@ -52,10 +61,8 @@ export const PUT = withAdmin(async (request, { params, user, db }) => {
     if (stopsManaging) {
       const stranded = await boardsManagedOnlyThrough(db, roleId);
       if (stranded.length > 0) {
-        await db.Role.updateOne(
-          { _id: roleId, permissions: updated.permissions },
-          { $set: { permissions: role.permissions, name: role.name, nameKey: role.nameKey } }
-        );
+        await db.Role.updateOne({ _id: roleId, permissions: updated.permissions }, { $set: { permissions: role.permissions } });
+        if (name && name !== role.name) await restoreName(db, roleId, updated.nameKey, role);
         return lastManager(stranded);
       }
     }

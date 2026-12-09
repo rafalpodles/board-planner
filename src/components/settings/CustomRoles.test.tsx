@@ -88,7 +88,8 @@ describe("Settings → Roles (BP-1181)", () => {
     const dialog = await screen.findByRole("dialog");
     const moveTo = within(dialog).getByLabelText("Move them to") as HTMLSelectElement;
     expect([...moveTo.options].map((o) => o.value)).not.toContain(TRIAGER.value);
-    expect(moveTo.value).toBe(TRIAGER.basedOn);
+    // Never the role it started from, which may give more than it did: the broadest built-in role within it
+    expect(moveTo.value).toBe("viewer");
     fireEvent.change(moveTo, { target: { value: "viewer" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete role" }));
 
@@ -109,7 +110,7 @@ describe("Settings → Roles (BP-1181)", () => {
   });
 
   it("asks where the holders go when the role was given to somebody after the list was read", async () => {
-    answer([...PRESET_CHOICES, { ...TRIAGER, basedOn: "commenter", use: { grants: 0, invitations: 0, mappings: 0 } }]);
+    answer([...PRESET_CHOICES, { ...TRIAGER, basedOn: "owner", permissions: [...TRIAGER.permissions, "task.watch"], use: { grants: 0, invitations: 0, mappings: 0 } }]);
     api.del
       .mockRejectedValueOnce(Object.assign(new Error("Triager is in use. Choose the role its holders move to."), { status: 409, body: { use: { grants: 1, invitations: 0, mappings: 0 } } }))
       .mockResolvedValueOnce({});

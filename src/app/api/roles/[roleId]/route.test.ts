@@ -120,9 +120,34 @@ describe("PUT /api/roles/:id (BP-1181)", () => {
     expect(res.status).toBe(409);
     expect(putBack).toHaveBeenCalledWith(
       expect.objectContaining({ _id: LEAD._id, permissions: ["project.read", "task.edit"] }),
-      { $set: { permissions: LEAD.permissions, name: "Lead", nameKey: "lead" } }
+      { $set: { permissions: LEAD.permissions } }
     );
+    expect(putBack).toHaveBeenCalledWith(expect.objectContaining({ _id: LEAD._id, nameKey: "coordinator" }), { $set: { name: "Lead", nameKey: "lead" } });
     expect(logInstanceAudit).not.toHaveBeenCalled();
+  });
+
+  // Another admin may have taken the old name meanwhile: the permissions still go back, and the 409 still names the boards
+  it("puts member management back even when the old name was taken in between", async () => {
+    boardsManagedOnlyThrough.mockResolvedValueOnce([]).mockResolvedValueOnce(STRANDED);
+    const putBack = vi.spyOn(Role, "updateOne").mockImplementation((async (_filter: unknown, update: { $set: Record<string, unknown> }) => {
+      if ("name" in update.$set) throw Object.assign(new Error("E11000"), { code: 11000 });
+      return {};
+    }) as never);
+
+    const res = await call(PUT, "PUT", LEAD._id, { body: { name: "Coordinator", permissions: ["task.edit"] } });
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).boards).toEqual(STRANDED);
+    expect(putBack).toHaveBeenCalledWith(expect.anything(), { $set: { permissions: LEAD.permissions } });
+  });
+
+  it("does not touch the name when the request did not rename", async () => {
+    boardsManagedOnlyThrough.mockResolvedValueOnce([]).mockResolvedValueOnce(STRANDED);
+    const putBack = vi.spyOn(Role, "updateOne").mockResolvedValue({} as never);
+
+    await call(PUT, "PUT", LEAD._id, { body: { permissions: ["task.edit"] } });
+
+    expect(putBack).toHaveBeenCalledTimes(1);
   });
 
   it("does not ask about managers when member management stays", async () => {
@@ -231,6 +256,11 @@ describe("DELETE /api/roles/:id (BP-1181)", () => {
     expect(Invitation.updateMany).not.toHaveBeenCalled();
     expect(Project.updateMany).not.toHaveBeenCalled();
     expect(roleDelete).not.toHaveBeenCalled();
+    // Counted before the move and again after it, or the two would always agree
+    const [countedBefore, countedAfter] = managerCounts.mock.invocationCallOrder;
+    const moved = grantMoves.mock.invocationCallOrder[0];
+    expect(countedBefore).toBeLessThan(moved);
+    expect(countedAfter).toBeGreaterThan(moved);
   });
 
   it("does not hold a board that had no living manager before the move against the delete", async () => {
