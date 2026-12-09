@@ -67,6 +67,7 @@ export const POST = withAuth(async (request, { user, db }) => {
   if (!project) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
+  // Two check() calls, not permissionsIn(): e2e/owner-gated-routes.ts reads every permissionsIn() as an owner gate
   if (!(await check(db, user, project, "task.edit")) && !(await check(db, user, project, "task.comment"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
