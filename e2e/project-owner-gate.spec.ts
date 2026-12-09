@@ -335,7 +335,7 @@ const field =
   async (response: APIResponse): Promise<string> =>
     response.ok() ? JSON.stringify(pick(await response.json())) : response.text();
 
-type Listed = { key?: string; project?: string; canEnable?: boolean; canAdmin?: boolean };
+type Listed = { key?: string; project?: string; canEnable?: boolean; canAdmin?: boolean; permissions?: string[] };
 const onTheBoard = (list: Listed[]) => list.find((p) => p.key === PROJECT_KEY);
 
 const OAUTH_STATE: Record<Who, string> = { member: "gate-state-member", owner: "gate-state-owner" };
@@ -460,10 +460,15 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
     owner: { status: 200, body: YES },
   },
   "GET /api/projects/[projectId]": {
+    // canAdmin, then whether the permissions it lists hold administration and work (BP-1179)
     send: get,
-    read: field((project: Listed) => project.canAdmin),
-    member: { status: 200, body: NO },
-    owner: { status: 200, body: YES },
+    read: field((project: Listed) => [
+      project.canAdmin,
+      project.permissions?.includes("member.manage"),
+      project.permissions?.includes("task.create"),
+    ]),
+    member: { status: 200, body: /^\[false,false,true\]$/ },
+    owner: { status: 200, body: /^\[true,true,true\]$/ },
   },
   "PUT /api/projects/[projectId]": {
     // The wrapper refuses the member, so only the owner half reaches the inline check
