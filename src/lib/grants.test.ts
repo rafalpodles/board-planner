@@ -349,6 +349,18 @@ describe("accessibleProjectIds", () => {
     expect(find).toHaveBeenCalledWith({ subject: "u1", objectType: "project", organisation: DEFAULT_ORGANISATION_ID });
   });
 
+  it("asks only for the relations that hold a narrower permission (BP-1180)", async () => {
+    find.mockReturnValue(lean([{ object: P }]));
+    const user = { _id: "u1", role: "member" } as never;
+    expect(await accessibleProjectIds(scopedToDefaultOrganisation(), user, "run.manage")).toEqual([P]);
+    expect(find).toHaveBeenCalledWith({
+      subject: "u1",
+      objectType: "project",
+      relation: { $in: ["owner", "member"] },
+      organisation: DEFAULT_ORGANISATION_ID,
+    });
+  });
+
   it("intersects grants with a token scope", async () => {
     find.mockReturnValue(lean([{ object: P }, { object: OTHER }]));
     const user = { _id: "u1", role: "member", tokenScoped: true, tokenScope: [OTHER] } as never;
@@ -522,6 +534,12 @@ describe("recipientsWithAccess", () => {
 
     it("refuses somebody with no grant on it", async () => {
       expect(await canBeAssigned(scopedToDefaultOrganisation(), REMOVED, P)).toBe(false);
+    });
+
+    it.each(["viewer", "commenter"])("refuses a %s, who reads the board and is told about it (BP-1180)", async (relation) => {
+      grant(MEMBER, relation);
+      expect(await canBeAssigned(scopedToDefaultOrganisation(), MEMBER, P)).toBe(false);
+      expect(await recipientsWithAccess(scopedToDefaultOrganisation(), [MEMBER], P)).toEqual([MEMBER]);
     });
 
     it("refuses a grant held on some other board", async () => {
