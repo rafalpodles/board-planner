@@ -116,11 +116,15 @@ describe("the inline owner-check scan", () => {
       "export const POST = withAuth(async () => {",
       "  const held = await permissionsIn(user, projectId);",
       "});",
+      "export const PATCH = withAuth(async () => {",
+      "  const each = await permissionsInEach(db, user, ids);",
+      "});",
     ].join("\n");
     expect(inlineOwnerChecks(source)).toEqual({
       sites: [
         { method: "PUT", line: 5 },
         { method: "POST", line: 8 },
+        { method: "PATCH", line: 11 },
       ],
       unread: [],
     });
