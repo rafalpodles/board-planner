@@ -336,7 +336,7 @@ describe("IntegrationsSection and the GitHub token's state (BP-1108)", () => {
     expect(screen.queryByRole("button", { name: "Sync pull requests now" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save token and sync" }));
 
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/projects/p1/github/sync", {}));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/projects/p1/github/sync", {}, { relayed: true }));
     expect(api.put).toHaveBeenCalledWith("/api/projects/p1", { githubToken: "github_pat_new" });
     expect(api.put.mock.invocationCallOrder[0]).toBeLessThan(api.post.mock.invocationCallOrder[0]);
     await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/projects/p1"));
@@ -380,5 +380,22 @@ describe("repositoriesNote", () => {
         { repository: "https://github.com/acme/docs", error: "no answer" },
       ])
     ).toBe("; could not read https://github.com/acme/api (GitHub answered 404), https://github.com/acme/docs (no answer)");
+  });
+});
+
+// BP-1176. The sync answers 502 for GitLab's refusal, which is not this instance's outage.
+describe("IntegrationsSection syncing GitLab", () => {
+  it("marks the sync as relayed", async () => {
+    renderSection({
+      repositoryUrl: "https://gitlab.com/g/r",
+      repositoryProvider: "gitlab",
+      gitlabTokenSet: true,
+    });
+    api.post.mockResolvedValue({ prsLinked: 0, tasksLinked: 0, prsUnlinked: 0, autoTransitioned: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "Configure GitLab" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Sync merge requests now" }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/projects/p1/gitlab/sync", {}, { relayed: true }));
   });
 });

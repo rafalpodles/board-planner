@@ -147,6 +147,18 @@ describe("useApi during an outage", () => {
     expect(noteApiStatus).toHaveBeenLastCalledWith(502, { relayed: false });
   });
 
+  // BP-1176. A GET can speak for a third party too: a task's GitLab activity answers 502 for GitLab.
+  it("marks a relayed GET the same way", async () => {
+    vi.mocked(fetch).mockResolvedValue(response(502, "Bad Gateway", { error: "GitLab answered 401" }));
+    const { result } = renderHook(() => useApi());
+
+    await expect(result.current.get("/api/projects/p/tasks/t/gitlab-activity", { relayed: true })).rejects.toThrow();
+    expect(noteApiStatus).toHaveBeenCalledWith(502, { relayed: true });
+
+    await expect(result.current.get("/api/projects")).rejects.toThrow();
+    expect(noteApiStatus).toHaveBeenLastCalledWith(502, { relayed: false });
+  });
+
   // The endpoint is marked, the status is not: the middleware answers 503 from this same route
   // when the database is unreachable, and that is this instance's own voice.
   it("keeps a relayed endpoint's 503 as an outage, because that one is ours", async () => {

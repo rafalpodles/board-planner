@@ -32,7 +32,7 @@ async function renderSettled(answer: () => Promise<unknown>) {
   await act(async () => {
     await settled.catch(() => {});
   });
-  expect(api.get).toHaveBeenCalledWith("/api/projects/TP/tasks/t1/gitlab-activity");
+  expect(api.get).toHaveBeenCalledWith("/api/projects/TP/tasks/t1/gitlab-activity", { relayed: true });
   return view;
 }
 

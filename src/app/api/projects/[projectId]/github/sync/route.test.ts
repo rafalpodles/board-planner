@@ -389,6 +389,17 @@ describe("POST .../github/sync", () => {
       expect(String(body.error).length).toBeGreaterThan(10);
     });
 
+    // BP-1176. The client hears this route's 502 as a third party's word, so a database that went
+    // away mid-sync must reach the middleware, which answers 503 for this instance.
+    it("lets a database that went away reach the middleware instead of blaming GitHub", async () => {
+      const gone = Object.assign(new Error("Server selection timed out after 30000 ms"), {
+        name: "MongoServerSelectionError",
+      });
+      fetchPullRequests.mockRejectedValue(gone);
+
+      await expect(POST(request(), ctx())).rejects.toBe(gone);
+    });
+
     it("writes nothing when it could not read anything", async () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       fetchPullRequests.mockRejectedValue(new Error("GitHub answered 403"));

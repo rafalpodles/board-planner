@@ -113,7 +113,7 @@ describe("refreshing", () => {
 
     await clickRefresh();
 
-    expect(api.post).toHaveBeenCalledWith("/api/projects/p1/github/sync", { taskNumber: 5 });
+    expect(api.post).toHaveBeenCalledWith("/api/projects/p1/github/sync", { taskNumber: 5 }, { relayed: true });
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });
 

@@ -628,3 +628,50 @@ describe("PmAgentSection — what today's tokens actually cost", () => {
     expect(screen.queryByTestId("pm-usage-cache")).toBeNull();
   });
 });
+
+/**
+ * BP-1176. These routes answer 502 when the MCP server refuses, and a 502 the shell is not told is
+ * relayed reads as this instance's outage: a saved server answering 401 put the database banner up
+ * every time an admin opened Settings.
+ */
+describe("an MCP server's refusal is not this instance's outage", () => {
+  it("marks the probe an admin's visit sends as relayed", async () => {
+    api.post.mockResolvedValue({ tools: [] });
+    renderSection(true);
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        "/api/projects/p1/pm/mcp-test",
+        { name: "jira", url: "https://mcp.jira.example/mcp", authType: "bearer" },
+        { relayed: true }
+      )
+    );
+  });
+
+  it("marks Test connection as relayed", async () => {
+    api.post.mockResolvedValue({ count: 0, tools: [] });
+    renderSection(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Test connection for jira" }));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        "/api/projects/p1/pm/mcp-test",
+        expect.objectContaining({ name: "jira" }),
+        { relayed: true }
+      )
+    );
+  });
+
+  it("marks the start of an OAuth connection as relayed", async () => {
+    api.put.mockResolvedValue(project());
+    api.post.mockResolvedValue({ authorizationUrl: "#authorize" });
+    renderSection(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect notion" }));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith("/api/projects/p1/pm/mcp-oauth/start", { name: "notion" }, { relayed: true })
+    );
+  });
+});
