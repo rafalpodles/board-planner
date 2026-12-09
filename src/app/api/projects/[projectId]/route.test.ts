@@ -309,6 +309,45 @@ describe("PUT /api/projects/[projectId] key immutability", () => {
   });
 });
 
+describe("PUT /api/projects/[projectId] asks each setting's own permission (BP-1181)", () => {
+  const holding = (...permissions: string[]) =>
+    check.mockImplementation(async (_db: unknown, _user: unknown, _id: string, need: string) => permissions.includes(need));
+
+  it("lets a role that manages workers but not the board's settings change the workers", async () => {
+    holding("project.read", "worker.manage");
+    projectFindOne.mockReturnValue({ select: () => Promise.resolve({ key: "TP", worker: { policyOverrides: [] } }), populate: saved });
+    projectFindOneAndUpdate.mockReturnValue({ lean: () => Promise.resolve({ _id: PROJECT_ID, key: "TP" }) });
+
+    const res = await PUT(putRequest({ worker: { enabled: true } }), ctx());
+
+    expect(res.status).toBe(200);
+  });
+
+  it("refuses that role the board's name, naming the permission it lacks, and writes nothing", async () => {
+    holding("project.read", "worker.manage");
+
+    const res = await PUT(putRequest({ name: "Renamed", worker: { enabled: true } }), ctx());
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).permissions).toEqual(["project.settings"]);
+    expect(projectFindOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["githubToken", "integration.manage"],
+    ["pm", "pm.manage"],
+    ["doneWindowDays", "column.manage"],
+    ["triageMode", "project.settings"],
+  ])("asks for %s the %s permission", async (field, permission) => {
+    holding("project.read");
+
+    const res = await PUT(putRequest({ [field]: "x" }), ctx());
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).permissions).toEqual([permission]);
+  });
+});
+
 describe("PUT /api/projects/[projectId] deploymentEnvironment", () => {
   beforeEach(() => {
     check.mockResolvedValue(true);
@@ -1624,5 +1663,22 @@ describe("the project answer leaves out the group mapping", () => {
 
     expect(body.name).toBe("Test Project");
     expect(body).not.toHaveProperty("groupRoleMap");
+  });
+});
+
+describe("whose token the board's GitHub connection is (BP-1181)", () => {
+  const doc = { _id: PROJECT_ID, name: "Test Project", githubConnection: { login: "octo", expiresAt: "2027-01-01T00:00:00.000Z" } };
+  const read = async (...permissions: string[]) => {
+    check.mockImplementation(async (_db: unknown, _user: unknown, _id: string, need: string) => permissions.includes(need));
+    projectFindOne.mockReturnValue({ toObject: () => ({ ...doc }), populate: () => Promise.resolve({ _id: PROJECT_ID, toObject: () => ({ ...doc }) }) });
+    return (await (await GET(new Request("http://localhost/api/projects/p1"), ctx())).json()).githubConnection;
+  };
+
+  it("is shown to a role that manages integrations, even without the board's settings", async () => {
+    expect((await read("project.read", "integration.manage")).login).toBe("octo");
+  });
+
+  it("is hidden from one that does not", async () => {
+    expect(await read("project.read", "project.settings")).toMatchObject({ login: "", expiresAt: null });
   });
 });
