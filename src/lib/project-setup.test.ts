@@ -177,7 +177,7 @@ describe("parseProjectSetup", () => {
 
     it.each([
       ["an id that is not an ObjectId", [{ userId: "anna", relation: "member" }]],
-      ["a role that is not offered", [{ userId: ID, relation: "viewer" }]],
+      ["a role that is not offered", [{ userId: ID, relation: "guest" }]],
       ["the same person in two roles", [{ userId: ID, relation: "member" }, { userId: ID.toUpperCase().replace("64B", "64b"), relation: "owner" }]],
     ])("refuses %s", (_label, access) => {
       expect(refusal({ access })).not.toBe("");

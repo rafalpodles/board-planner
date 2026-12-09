@@ -50,7 +50,7 @@ export async function ownerReachableProjectIds(
   // person's whole reach rather than the reach of whatever credential they happened to hold at
   // enrolment. That is the right answer: enrolling always goes through an interactive session, and
   // a machine credential is refused there, so there is no narrowed principal to inherit.
-  return accessibleProjectIds(db, owner);
+  return accessibleProjectIds(db, owner, "run.manage");
 }
 
 export function canServe(reachable: string[] | null, projectId: string): boolean {

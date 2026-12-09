@@ -145,7 +145,7 @@ const RECIPES: Record<string, Recipe> = {
   },
   "PUT /api/projects/[projectId]/members": {
     send: withBody("put", {}),
-    handled: { status: 400, body: /userId and a relation of owner or member are required/ },
+    handled: { status: 400, body: /userId and a relation of owner, member, commenter or viewer are required/ },
   },
   "DELETE /api/projects/[projectId]/members": {
     send: (request, path) => request.delete(path, { headers: SAME_ORIGIN }),

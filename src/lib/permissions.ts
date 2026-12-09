@@ -53,12 +53,45 @@ export function isAdministration(permission: string): boolean {
 export const PRESET_ROLES: Record<GrantRelation, ReadonlySet<Permission>> = {
   owner: new Set<Permission>(PERMISSIONS),
   member: new Set<Permission>(WORK_PERMISSIONS),
+  commenter: new Set<Permission>(["project.read", "task.comment", "task.watch"]),
+  viewer: new Set<Permission>(["project.read"]),
 };
 
 const NONE: ReadonlySet<Permission> = new Set();
 
 export function permissionsOfRelation(relation: GrantRelation | null): ReadonlySet<Permission> {
   return relation && Object.prototype.hasOwnProperty.call(PRESET_ROLES, relation) ? PRESET_ROLES[relation] : NONE;
+}
+
+export const ROLE_ORDER: readonly GrantRelation[] = ["owner", "member", "commenter", "viewer"];
+
+export const ROLE_LABELS: Record<GrantRelation, string> = {
+  owner: "Owner",
+  member: "Member",
+  commenter: "Commenter",
+  viewer: "Viewer",
+};
+
+const ROLE_SUMMARIES: Record<GrantRelation, string> = {
+  owner: "can also change the board's settings",
+  member: "works on tasks and sprints",
+  commenter: "reads the board and comments",
+  viewer: "reads the board",
+};
+
+export function roleOptions(described = false): { value: GrantRelation; label: string }[] {
+  return ROLE_ORDER.map((role) => ({
+    value: role,
+    label: described ? `${ROLE_LABELS[role]}: ${ROLE_SUMMARIES[role]}` : ROLE_LABELS[role],
+  }));
+}
+
+export function roleWithArticle(role: GrantRelation): string {
+  return `${role === "owner" ? "an" : "a"} ${role}`;
+}
+
+export function relationsPermitting(permission: Permission): GrantRelation[] {
+  return (Object.keys(PRESET_ROLES) as GrantRelation[]).filter((relation) => PRESET_ROLES[relation].has(permission));
 }
 
 export function isPermission(value: unknown): value is Permission {

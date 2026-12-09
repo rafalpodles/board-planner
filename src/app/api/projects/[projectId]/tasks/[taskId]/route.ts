@@ -119,6 +119,18 @@ async function workerNamesFor(db: ScopedDb, executions: (ITaskExecution | undefi
   return new Map(workers.map((w) => [String(w._id), w.name as string]));
 }
 
+async function movesTheTask(
+  db: ScopedDb,
+  projectId: string,
+  taskId: string,
+  updates: Record<string, unknown>
+): Promise<boolean> {
+  if (updates.order !== undefined) return true;
+  if (updates.status === undefined) return false;
+  const current = await db.Task.findOne({ _id: taskId, project: projectId }).select("status").lean();
+  return !current || String(current.status) !== String(updates.status);
+}
+
 export const PUT = withProjectPermission("task.edit", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   if (!isValidObjectId(taskId)) {
@@ -138,6 +150,10 @@ export const PUT = withProjectPermission("task.edit", async (request, { params, 
   // The status route refuses this; this route reaches the identical code path and did not (BP-320)
   if (machineMayNotForce(user, force)) {
     return NextResponse.json({ error: MACHINE_FORCE_REFUSAL }, { status: 403 });
+  }
+
+  if ((await movesTheTask(db, projectId, taskId, updates)) && !(await check(db, user, projectId, "task.move"))) {
+    return NextResponse.json({ error: "Your role on this board does not let you move tasks." }, { status: 403 });
   }
 
   const result = await updateTask(db, projectId, taskId, updates, String(user._id), force === true);

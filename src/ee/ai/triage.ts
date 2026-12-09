@@ -4,7 +4,7 @@ import type { ICustomField, ITask, ITriageSuggestion } from "@/types";
 import { gatewayWrite } from "@/lib/ai-gateway";
 import { resolveAiModel } from "@/lib/pm/availability";
 import { getPmUser } from "@/lib/pm/pm-user";
-import { projectAudienceFilter } from "@/lib/grants";
+import { assignableFilter } from "@/lib/grants";
 import { getOrganisation } from "@/lib/organisation";
 import { can } from "@/lib/entitlements";
 import { stillServed } from "@/lib/organisation-jobs";
@@ -57,7 +57,7 @@ export async function triageMaterial(db: ScopedDb, task: ITask): Promise<TriageM
   if (!ask.assignee && !ask.category && ask.fieldIds.length === 0) return null;
 
   const people = ask.assignee
-    ? await db.User.find({ ...(await projectAudienceFilter(db, String(task.project))), kind: { $ne: "machine" }, deactivatedAt: null }, "username fullName")
+    ? await db.User.find({ ...(await assignableFilter(db, String(task.project))), kind: { $ne: "machine" }, deactivatedAt: null }, "username fullName")
         .sort({ username: 1 })
         .limit(MAX_PEOPLE)
         .lean()

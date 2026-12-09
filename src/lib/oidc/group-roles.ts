@@ -7,7 +7,7 @@ import { organisationDomain } from "@/lib/organisation-host";
 import { logProjectAudit } from "@/lib/projectAudit";
 import type { GrantRelation, GroupRole, IUser } from "@/types";
 
-const RANK: Record<GrantRelation, number> = { member: 1, owner: 2 };
+const RANK: Record<GrantRelation, number> = { viewer: 1, commenter: 2, member: 3, owner: 4 };
 
 function wanted(map: GroupRole[], groups: string[]): GrantRelation | null {
   let best: GrantRelation | null = null;

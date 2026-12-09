@@ -650,7 +650,8 @@ describe("the grant is re-derived on every call", () => {
 
     expect(accessibleProjectIds).toHaveBeenCalledWith(
       scopedToDefaultOrganisation(),
-      expect.objectContaining({ _id: OWNER_ID, username: "owner" })
+      expect.objectContaining({ _id: OWNER_ID, username: "owner" }),
+      "run.manage"
     );
   });
 });

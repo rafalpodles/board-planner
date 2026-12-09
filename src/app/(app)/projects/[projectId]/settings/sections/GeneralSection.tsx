@@ -1,5 +1,6 @@
 "use client";
 
+import { roleOptions } from "@/lib/permissions";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApi } from "@/hooks/use-api";
@@ -30,8 +31,8 @@ type Access = GrantRelation | "none";
 // Grants before removals, so handing ownership over never leaves the board without an owner in
 // between — the server refuses that step. The reader's own change goes after all of them: once it
 // lands they may own the board no more, and everything sent after it would be refused.
-const APPLY_ORDER: Record<Access, number> = { owner: 0, member: 1, none: 2 };
-const OWN_CHANGE = 3;
+const APPLY_ORDER: Record<Access, number> = { owner: 0, member: 1, commenter: 2, viewer: 3, none: 4 };
+const OWN_CHANGE = 5;
 
 function withAccessApplied(
   rows: ApiProjectMember[],
@@ -407,8 +408,11 @@ export function GeneralSection({
                     aria-label={`Access for ${m.username}`}
                   >
                     <option value="none">No access</option>
-                    <option value="member">Member</option>
-                    <option value="owner">Owner</option>
+                    {roleOptions().map((role) => (
+                      <option key={role.value} value={role.value}>
+                        {role.label}
+                      </option>
+                    ))}
                   </select>
                 )}
               </ListRow>

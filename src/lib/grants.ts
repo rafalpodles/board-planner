@@ -2,7 +2,7 @@ import { Types, isValidObjectId } from "mongoose";
 import { IUser, GrantRelation } from "@/types";
 import { connectDB } from "./db";
 import { organisationOf, type ScopedDb } from "@/lib/db-scope";
-import { PERMISSIONS, isAdministration, permissionsOfRelation, type Permission } from "@/lib/permissions";
+import { PERMISSIONS, isAdministration, permissionsOfRelation, relationsPermitting, type Permission, type WorkPermission } from "@/lib/permissions";
 
 /**
  * The parts of a user an access decision actually reads.
@@ -138,14 +138,22 @@ export async function projectIdsPermitting(
   );
 }
 
-export async function accessibleProjectIds(db: ScopedDb, user: IdentifiedSubject): Promise<string[] | null> {
+export async function accessibleProjectIds(
+  db: ScopedDb,
+  user: IdentifiedSubject,
+  permission: WorkPermission = "project.read"
+): Promise<string[] | null> {
   const principal = principalOf(user);
   if (principal.instanceAdmin || principal.instanceAdminBeforeScope) {
     return principal.tokenScope;
   }
 
   await connectDB();
-  const grants = await db.Grant.find({ subject: user._id, objectType: "project" })
+  const grants = await db.Grant.find({
+    subject: user._id,
+    objectType: "project",
+    ...(permission === "project.read" ? {} : { relation: { $in: relationsPermitting(permission) } }),
+  })
     .select("object")
     .lean();
 
@@ -170,6 +178,16 @@ export async function recipientsWithAccess(
   db: ScopedDb,
   subjectIds: string[],
   projectId: string
+): Promise<string[]> {
+  return recipientsPermitted(db, subjectIds, projectId, "project.read");
+}
+
+/** recipientsWithAccess for any permission: which of these people hold it here, by their stored fields. */
+export async function recipientsPermitted(
+  db: ScopedDb,
+  subjectIds: string[],
+  projectId: string,
+  permission: Permission
 ): Promise<string[]> {
   if (subjectIds.length === 0) return [];
 
@@ -196,7 +214,7 @@ export async function recipientsWithAccess(
     if (!role) return false;
     // Only the stored fields: tokenScoped and its siblings are attached at request time by
     // applyTokenScope and can never be on a recipient loaded from the database.
-    return decide(principalOf({ role, organisation: db.organisation }), relationOf.get(id) ?? null, "project.read", project);
+    return decide(principalOf({ role, organisation: db.organisation }), relationOf.get(id) ?? null, permission, project);
   });
 }
 
@@ -206,8 +224,8 @@ export async function recipientsWithAccess(
  *
  * Only the stored halves of the rule are expressible here, and only those exist on a user loaded
  * from the database: tokenScoped and its siblings are attached at request time by applyTokenScope
- * and can never be on somebody read out of the collection. Both grant relations pass, because
- * `access` is what a member has too.
+ * and can never be on somebody read out of the collection. Every grant relation reads the
+ * board, so every grant row is in the audience.
  *
  * It narrows, it does not decide. recipientsWithAccess still runs over whatever this returns, so
  * a rule added to decide() is enforced whether or not it was mirrored here.
@@ -252,7 +270,20 @@ export function audienceFilterFrom(subjects: unknown[]): Record<string, unknown>
  * about it and could not open it.
  */
 export async function canBeAssigned(db: ScopedDb, userId: string, projectId: string): Promise<boolean> {
-  return (await recipientsWithAccess(db, [String(userId)], projectId)).length > 0;
+  return (await recipientsPermitted(db, [String(userId)], projectId, "task.edit")).length > 0;
+}
+
+/** projectAudienceFilter narrowed to the people canBeAssigned would accept. */
+export async function assignableFilter(db: ScopedDb, projectId: string): Promise<Record<string, unknown>> {
+  await connectDB();
+  const grants = await db.Grant.find({
+    objectType: "project",
+    object: projectId,
+    relation: { $in: relationsPermitting("task.edit") },
+  })
+    .select("subject")
+    .lean();
+  return audienceFilterFrom(grants.map((g) => g.subject));
 }
 
 export async function ownerCounts(db: ScopedDb, projectIds: string[]): Promise<Map<string, number>> {

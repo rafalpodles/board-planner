@@ -3,7 +3,7 @@ import { readFormBody } from "@/lib/request-body";
 import { Readable } from "stream";
 import { connectDB } from "@/lib/db";
 import { withAuth, resolveProjectId } from "@/lib/middleware";
-import { check } from "@/lib/grants";
+import { permissionsIn } from "@/lib/grants";
 import { organisationUploads } from "@/lib/upload-ownership";
 import { storageLimitOf, storageLimitRefusal } from "@/lib/organisation-limits";
 
@@ -67,7 +67,8 @@ export const POST = withAuth(async (request, { user, db }) => {
   if (!project) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
-  if (!(await check(db, user, project, "task.edit"))) {
+  const held = await permissionsIn(db, user, project);
+  if (!held.includes("task.edit") && !held.includes("task.comment")) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

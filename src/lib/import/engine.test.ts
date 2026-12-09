@@ -5,7 +5,7 @@ const recipientsWithAccess = vi.fn();
 const logActivities = vi.fn();
 const logProjectAudit = vi.fn();
 
-vi.mock("@/lib/grants", () => ({ recipientsWithAccess: (...a: unknown[]) => recipientsWithAccess(...a) }));
+vi.mock("@/lib/grants", () => ({ recipientsPermitted: (...a: unknown[]) => recipientsWithAccess(...a) }));
 vi.mock("@/lib/activity", () => ({ logActivities: (...a: unknown[]) => logActivities(...a) }));
 vi.mock("@/lib/projectAudit", () => ({ logProjectAudit: (...a: unknown[]) => logProjectAudit(...a) }));
 

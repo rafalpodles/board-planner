@@ -2,9 +2,11 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 
 const getAuthUser = vi.fn();
+const grantFind = vi.fn();
 const grantFindLean = vi.fn();
 const userFind = vi.fn();
 const userFindLean = vi.fn();
+const assignableLean = vi.fn();
 const check = vi.fn();
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
@@ -19,11 +21,11 @@ vi.mock("@/lib/grants", async (importOriginal) => {
   return { ...actual, check, accessibleProjectIds: vi.fn() };
 });
 vi.mock("@/models/grant", () => ({
-  Grant: { find: () => ({ select: () => ({ lean: grantFindLean }) }) },
+  Grant: { find: (...a: unknown[]) => (grantFind(...a), { select: () => ({ lean: grantFindLean }) }) },
 }));
 vi.mock("@/models/user", () => ({
   User: {
-    find: (...a: unknown[]) => (userFind(...a), { sort: () => ({ lean: userFindLean }) }),
+    find: (...a: unknown[]) => (userFind(...a), { sort: () => ({ lean: userFindLean }), lean: assignableLean }),
   },
 }));
 vi.mock("@/models/project", () => ({ Project: { findOne: vi.fn() } }));
@@ -41,6 +43,7 @@ beforeEach(() => {
   check.mockResolvedValue(true);
   grantFindLean.mockResolvedValue([]);
   userFindLean.mockResolvedValue([]);
+  assignableLean.mockResolvedValue([]);
 });
 
 /**
@@ -81,6 +84,25 @@ describe("GET assignable-users", () => {
     await GET(new Request("http://x"), { params });
 
     expect(userFind.mock.calls[0][1]).toBe("username fullName");
+  });
+
+  it("marks as assignable only the people whose role lets them edit a task", async () => {
+    const U2 = "507f1f77bcf86cd799439012";
+    userFindLean.mockResolvedValue([
+      { _id: U1, username: "ada", fullName: "Ada" },
+      { _id: U2, username: "vic", fullName: "Vic" },
+    ]);
+    assignableLean.mockResolvedValue([{ _id: U1 }]);
+
+    const body = await (await GET(new Request("http://x"), { params })).json();
+
+    expect(grantFind).toHaveBeenCalledWith(
+      expect.objectContaining({ object: PROJECT, relation: { $in: ["owner", "member"] } })
+    );
+    expect(body).toEqual([
+      { _id: U1, username: "ada", fullName: "Ada", assignable: true },
+      { _id: U2, username: "vic", fullName: "Vic", assignable: false },
+    ]);
   });
 
   it("refuses a reader who cannot reach the board", async () => {

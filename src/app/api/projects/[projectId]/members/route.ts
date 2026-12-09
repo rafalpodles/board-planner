@@ -48,7 +48,7 @@ export const PUT = withProjectPermission("member.manage", async (request, { para
 
   if (typeof rawUserId !== "string" || !isValidObjectId(rawUserId) || !relation || !GRANT_RELATIONS.includes(relation)) {
     return NextResponse.json(
-      { error: "userId and a relation of owner or member are required" },
+      { error: "userId and a relation of owner, member, commenter or viewer are required" },
       { status: 400 }
     );
   }

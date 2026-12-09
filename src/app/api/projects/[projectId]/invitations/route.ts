@@ -79,7 +79,7 @@ export const POST = withProjectPermission("member.manage", async (request, { par
     return NextResponse.json({ error: "That does not look like an email address" }, { status: 400 });
   }
   if (typeof relation !== "string" || !GRANT_RELATIONS.includes(relation as GrantRelation)) {
-    return NextResponse.json({ error: "A board's relation is owner or member" }, { status: 400 });
+    return NextResponse.json({ error: "A board's relation is owner, member, commenter or viewer" }, { status: 400 });
   }
 
   const origin = await originFor(db);

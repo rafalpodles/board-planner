@@ -48,7 +48,7 @@ import {
 import { normaliseRecurrence, nextOccurrence, keptAnchor } from "@/lib/recurrence";
 import type { NormalisedRecurrence } from "@/lib/recurrence";
 import { onTaskStatusChanged } from "@/lib/pm/triggers";
-import { canBeAssigned, onBoard } from "@/lib/grants";
+import { canBeAssigned, onBoard, recipientsWithAccess } from "@/lib/grants";
 import { noAccessToAssign } from "@/lib/assignee-refusal";
 import { workerUsername } from "@/lib/worker-user";
 import { EXECUTION_LEASE_MS } from "@/lib/execution-lease";
@@ -164,7 +164,11 @@ async function assigneeRefusal(
   projectId: string
 ): Promise<TaskServiceResult> {
   const named = user.deactivatedAt && (await db.Task.exists({ project: projectId, assignee: user._id }));
-  return { ok: false, error: named ? `${user.username} is deactivated` : noAccessToAssign(user.username), status: 400 };
+  if (named) return { ok: false, error: `${user.username} is deactivated`, status: 400 };
+  if ((await recipientsWithAccess(db, [String(user._id)], projectId)).length > 0) {
+    return { ok: false, error: `@${user.username} only reads this board, so the task cannot be assigned to them. A board owner can change their role in the project's Members settings.`, status: 400 };
+  }
+  return { ok: false, error: noAccessToAssign(user.username), status: 400 };
 }
 
 export const LINKED_TASK_ASSIGNEE = { path: "assignee", select: "username fullName" };

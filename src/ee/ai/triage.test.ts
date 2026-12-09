@@ -11,7 +11,7 @@ const m = vi.hoisted(() => ({
 vi.mock("@/lib/ai-gateway", () => ({ gatewayWrite: m.gatewayWrite }));
 vi.mock("@/lib/pm/availability", () => ({ resolveAiModel: async () => "openai/gpt-6-luna" }));
 vi.mock("@/lib/pm/pm-user", () => ({ getPmUser: async () => ({ _id: "pm" }) }));
-vi.mock("@/lib/grants", () => ({ projectAudienceFilter: async () => ({}) }));
+vi.mock("@/lib/grants", () => ({ assignableFilter: async () => ({}) }));
 vi.mock("@/lib/organisation", () => ({ getOrganisation: async () => ({}) }));
 vi.mock("@/lib/entitlements", () => ({ can: m.can }));
 vi.mock("@/lib/organisation-jobs", () => ({ stillServed: async () => true }));

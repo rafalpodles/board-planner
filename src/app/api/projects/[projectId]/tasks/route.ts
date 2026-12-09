@@ -5,7 +5,7 @@ import { connectDB } from "@/lib/db";
 import { withProjectPermission } from "@/lib/middleware";
 import { DEFAULT_PRIORITY, PRIORITIES } from "@/types";
 import { createTask, taskPopulateFields } from "@/lib/task-service";
-import { canBeAssigned } from "@/lib/grants";
+import { recipientsWithAccess } from "@/lib/grants";
 import { noBoardAccess } from "@/lib/assignee-refusal";
 import { withApiExecutions } from "@/lib/task-execution-view";
 import { parentsOf } from "@/lib/task-parents";
@@ -95,7 +95,7 @@ export const GET = withProjectPermission("project.read", async (request, { param
      * such a name would otherwise be looked up as an id and answered with the silent empty list
      * this whole change exists to remove.
      *
-     * A name answers when it can be assigned here or already holds a task here. The second clause
+     * A name answers when it can read this board or already holds a task here. The second clause
      * keeps a task assigned to somebody before they lost access findable, and tells the caller
      * nothing: that task names its assignee. Any other name is refused as a stranger is, so this
      * filter cannot be asked whether an account exists (BP-513).
@@ -103,7 +103,7 @@ export const GET = withProjectPermission("project.read", async (request, { param
     const user = await db.User.findOne({ username: assignee.trim().toLowerCase() }, "_id").lean();
     if (
       user &&
-      ((await canBeAssigned(db, String(user._id), projectId)) ||
+      ((await recipientsWithAccess(db, [String(user._id)], projectId)).length > 0 ||
         (await db.Task.exists({ project: projectId, assignee: user._id })))
     ) {
       filter.assignee = user._id;

@@ -1,3 +1,4 @@
+import type { GrantRelation } from "@/types";
 import { passwordSignInEnabled } from "@/lib/password-sign-in";
 import { APP_NAME } from "@/lib/brand";
 import { isEmailConfigured, sendEmail } from "@/lib/email";
@@ -21,7 +22,7 @@ export interface InvitationMail {
   origin: string;
   inviterName: string;
   role: "admin" | "member";
-  boards: { name: string; relation: "owner" | "member" }[];
+  boards: { name: string; relation: GrantRelation }[];
 }
 
 export async function deliverInvitation(mail: InvitationMail): Promise<InvitationDelivery> {
@@ -42,7 +43,7 @@ export async function deliverInvitation(mail: InvitationMail): Promise<Invitatio
     ],
     rows: mail.boards.map((b) => ({
       label: b.name,
-      value: b.relation === "owner" ? "owner" : "member",
+      value: b.relation,
     })),
     proseRows: true,
     button: { label: "Accept the invitation", url: link },

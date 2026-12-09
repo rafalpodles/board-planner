@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import mongoose from "mongoose";
 
 const getAuthUser = vi.fn();
-const check = vi.fn();
+const permissionsIn = vi.fn();
 const resolveProjectId = vi.fn();
 const openUploadStream = vi.fn();
 const aggregate = vi.fn();
@@ -14,7 +14,7 @@ vi.mock("@/lib/auth", () => ({
   getAuthUser,
   RateLimitError: class RateLimitError extends Error {},
 }));
-vi.mock("@/lib/grants", () => ({ check }));
+vi.mock("@/lib/grants", () => ({ permissionsIn }));
 vi.mock("@/lib/organisation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/organisation")>()),
   getOrganisation,
@@ -54,7 +54,7 @@ function uploadedMetadata() {
 beforeEach(() => {
   vi.clearAllMocks();
   getAuthUser.mockResolvedValue(USER);
-  check.mockResolvedValue(true);
+  permissionsIn.mockResolvedValue(["project.read", "task.edit", "task.comment"]);
   resolveProjectId.mockResolvedValue(PROJECT);
 
   // The upload stream is a writable that finishes as soon as it is piped into
@@ -87,7 +87,7 @@ describe("POST /api/uploads", () => {
     const response = await POST(request(form({ file: png(), projectId: "BP" })), ctx());
 
     expect(response.status).toBe(200);
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), USER, PROJECT, "task.edit");
+    expect(permissionsIn).toHaveBeenCalledWith(scopedToDefaultOrganisation(), USER, PROJECT);
     expect(uploadedMetadata().project).toBe(PROJECT);
     expect(uploadedMetadata().uploadedBy).toBe("u1");
     expect(String(uploadedMetadata().organisation)).toBe(String(scopedToDefaultOrganisation().organisation));
@@ -101,8 +101,25 @@ describe("POST /api/uploads", () => {
     expect(openUploadStream).not.toHaveBeenCalled();
   });
 
+  it("takes a commenter's attachment, which a comment carries", async () => {
+    permissionsIn.mockResolvedValue(["project.read", "task.comment", "task.watch"]);
+
+    const response = await POST(request(form({ file: png(), projectId: "BP" })), ctx());
+
+    expect(response.status).toBe(200);
+  });
+
+  it("refuses a viewer, who may neither edit a task nor comment", async () => {
+    permissionsIn.mockResolvedValue(["project.read"]);
+
+    const response = await POST(request(form({ file: png(), projectId: "BP" })), ctx());
+
+    expect(response.status).toBe(403);
+    expect(openUploadStream).not.toHaveBeenCalled();
+  });
+
   it("refuses an upload to a project the caller cannot reach", async () => {
-    check.mockResolvedValue(false);
+    permissionsIn.mockResolvedValue([]);
 
     const response = await POST(request(form({ file: png(), projectId: "BP" })), ctx());
 
