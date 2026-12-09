@@ -68,7 +68,7 @@ test("the last owner's own removal is refused and the row stays owner", async ({
   await page.getByRole("button", { name: "Save changes" }).click();
   expect((await refused).status()).toBe(409);
 
-  await expect(page.getByText("A board must keep at least one owner")).toBeVisible();
+  await expect(page.getByText("A board must keep at least one person who can manage its members")).toBeVisible();
   await expect(ownAccess(page)).toHaveValue("owner");
   await expect(page).toHaveURL(/\/settings/);
 

@@ -183,7 +183,9 @@ export const PUT = withProjectPermission("project.read", async (request, { param
   const body = read.value;
 
   const held = new Set(await permissionsIn(db, user, projectId));
-  const missing = [...new Set(Object.keys(body).filter((f) => body[f] !== undefined).map(permissionForProjectField))].filter((p) => !held.has(p));
+  const named = Object.keys(body).filter((f) => body[f] !== undefined);
+  const needed = named.length > 0 ? named.map(permissionForProjectField) : ["project.settings" as const];
+  const missing = [...new Set(needed)].filter((p) => !held.has(p));
   if (missing.length > 0) {
     return NextResponse.json({ error: "Your role on this board does not let you change these settings", permissions: missing }, { status: 403 });
   }

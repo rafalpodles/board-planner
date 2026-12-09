@@ -1,4 +1,5 @@
 import { isPresetRelation, type Permission } from "@/lib/permissions";
+import { permissionForProjectField } from "@/lib/project-field-permissions";
 import { z } from "zod";
 import { echo } from "@/lib/echo";
 import { PROJECT_KEY_RULE } from "@/lib/identifiers";
@@ -192,7 +193,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     {
       description:
         "Change a board's settings: name, description, icon, AI triage, repositories, the estimate field, the default " +
-        "agent and the PM agent's notes and schedule. Needs the project owner. Only what is named changes. Switching the " +
+        "agent and the PM agent's notes and schedule. Needs a role on the board that allows it. Only what is named changes. Switching the " +
         "PM agent on or off needs an instance admin; workers and integration tokens are set in the app.",
       inputSchema: strictInput(
         {
@@ -240,10 +241,19 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     async (args, extra) => {
       const { project, defaultAgent, estimateField, pm, ...plain } = args;
       const client = clientFrom(extra);
-      const proj = await ownedProject(client, project, "change the board's settings", "project.settings");
       const named = Object.entries(plain).filter(([, v]) => v !== undefined);
       if (named.length === 0 && defaultAgent === undefined && estimateField === undefined && pm === undefined) {
         throw new Error(`update_project ${NOTHING_TO_CHANGE}`);
+      }
+      const proj = await client.getProjectByKey(project);
+      const written = [
+        ...named.map(([field]) => field),
+        ...(estimateField !== undefined ? ["estimateFieldId"] : []),
+        ...(defaultAgent !== undefined ? ["defaultAgent"] : []),
+        ...(pm !== undefined ? ["pm"] : []),
+      ];
+      for (const permission of new Set(written.map(permissionForProjectField))) {
+        requireOwner(proj, project, "change these settings of the board", permission);
       }
 
       const agentId =
@@ -290,7 +300,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     {
       description:
         "Search the organisation's people who are not yet on a board, by username or name (at least 2 characters), to " +
-        "add with set_member. Needs the project owner. Somebody with no account yet is invited in the app.",
+        "add with set_member. Needs a role on the board that manages its members. Somebody with no account yet is invited in the app.",
       inputSchema: strictInput({ project: PROJECT_PARAM, query: z.string().min(2) }),
     },
     async ({ project, query }, extra) => {
@@ -337,7 +347,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     "remove_member",
     {
       description:
-        "Take a person's access to a board away. Needs the project owner; the last owner cannot be removed. An instance " +
+        "Take a person's access to a board away. Needs a role that manages the board's members; the last person who can manage them cannot be removed. An instance " +
         "admin keeps reaching every board whatever their access here.",
       inputSchema: strictInput({ project: PROJECT_PARAM, username: z.string() }, { writes: true }),
     },
@@ -576,7 +586,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     "remove_column",
     {
       description:
-        "Remove a column from a board. Needs the project owner. Refused while any task, archived ones included, is in " +
+        "Remove a column from a board. Needs a role on the board that allows it. Refused while any task, archived ones included, is in " +
         "it (move them first), and when it is the board's last column with the active or done role.",
       inputSchema: strictInput({ project: PROJECT_PARAM, column: z.string().describe("The column, by id or label") }, { writes: true }),
     },
@@ -591,7 +601,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
   registerTool(
     "reorder_columns",
     {
-      description: "Put a board's columns in a new order, left to right. Needs the project owner. Name every column, by id or label.",
+      description: "Put a board's columns in a new order, left to right. Needs a role on the board that allows it. Name every column, by id or label.",
       inputSchema: strictInput(
         { project: PROJECT_PARAM, columns: z.array(z.string()).min(1).describe("Every column, in the new order") },
         { writes: true }
@@ -645,7 +655,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     {
       description:
         "Delete a project-defined field and the value every task holds in it. This cannot be undone; " +
-        "update_custom_field with archived: true hides a field and keeps its values. Needs the project owner. " +
+        "update_custom_field with archived: true hides a field and keeps its values. Needs a role on the board that allows it. " +
         "confirmName has to repeat the field's name.",
       inputSchema: strictInput(
         {
@@ -752,7 +762,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     "delete_category",
     {
       description:
-        "Delete a category no task is filed under. Needs the project owner; a board keeps at least one category.",
+        "Delete a category no task is filed under. Needs a role on the board that allows it; a board keeps at least one category.",
       inputSchema: strictInput({ project: PROJECT_PARAM, category: z.string() }, { writes: true }),
     },
     async ({ project, category }, extra) => {
@@ -804,7 +814,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
   registerTool(
     "delete_template",
     {
-      description: "Delete a task template. Needs the project owner. Tasks made from it are not touched.",
+      description: "Delete a task template. Needs a role on the board that allows it. Tasks made from it are not touched.",
       inputSchema: strictInput({ project: PROJECT_PARAM, name: z.string() }, { writes: true }),
     },
     async ({ project, name }, extra) => {

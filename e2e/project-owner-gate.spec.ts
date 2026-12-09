@@ -380,7 +380,6 @@ async function enrolmentFor(request: APIRequestContext, who: Who): Promise<strin
   return (await started.json()).userCode;
 }
 
-const FORBIDDEN = /^\{"error":"Forbidden"\}$/;
 const NO = /^false$/;
 const YES = /^true$/;
 
@@ -472,10 +471,10 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
     owner: { status: 200, body: /^\[true,true,true\]$/ },
   },
   "PUT /api/projects/[projectId]": {
-    // The wrapper refuses the member, so only the owner half reaches the inline check
+    // An empty body asks for the board's settings, which the member lacks
     send: withBody("put", {}),
     read: field((project: Listed) => project.canAdmin),
-    member: { status: 403, body: FORBIDDEN },
+    member: { status: 403, body: /^\{"error":"Your role on this board does not let you change these settings","permissions":\["project\.settings"\]\}$/ },
     owner: { status: 200, body: YES },
   },
   "PUT /api/projects/[projectId]/agent": {
@@ -510,7 +509,7 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
   },
   "GET /api/projects/[projectId]/handover": {
     send: get,
-    read: field((readiness: Listed) => readiness.canAdmin),
+    read: field((readiness: Listed) => readiness.permissions?.includes("project.settings") ?? false),
     member: { status: 200, body: NO },
     owner: { status: 200, body: YES },
   },

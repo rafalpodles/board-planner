@@ -58,7 +58,22 @@ describe("update_project", () => {
     board({ owner: false });
     const update = spy("updateProject");
 
-    await expect(run("update_project", { project: "BP", name: "X" })).rejects.toThrow(/Your role on BP does not let you change the board's settings/);
+    await expect(run("update_project", { project: "BP", name: "X" })).rejects.toThrow(/Your role on BP does not let you change these settings of the board/);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  // BP-1181. As the route does: each setting asks for its own permission, not the board's settings
+  it("lets a role that manages the PM but not the board's settings change the PM, and nothing else", async () => {
+    board();
+    spy("getProjectByKey").mockResolvedValue({ _id: "p1", key: "BP", permissions: ["project.read", "pm.manage"] } as never);
+    const update = spy("updateProject").mockResolvedValue({});
+
+    await run("update_project", { project: "BP", pm: { enabled: true } });
+    expect(update).toHaveBeenCalledWith("p1", { pm: { enabled: true } });
+
+    update.mockClear();
+    await expect(run("update_project", { project: "BP", pm: { enabled: true }, name: "X" })).rejects.toThrow(/does not let you/);
+    await expect(run("update_project", { project: "BP", defaultAgent: "" })).rejects.toThrow(/does not let you/);
     expect(update).not.toHaveBeenCalled();
   });
 

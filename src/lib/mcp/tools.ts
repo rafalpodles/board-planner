@@ -496,8 +496,8 @@ export function registerPlannerTools(server: McpServer): void {
     {
       description:
         "Delete a task for good, with its comments, history and notifications. It cannot be undone, so unless the " +
-        "task is truly unwanted use archive_task. Only the board's owner may delete; a member who is not the owner " +
-        "can only archive. confirmKey has to repeat taskKey, which guards against a slip of the hand, not against naming the wrong task: both come from the caller. " +
+        "task is truly unwanted use archive_task. Only a role whose permissions include deleting tasks may delete; " +
+        "anybody else who can edit it can only archive. confirmKey has to repeat taskKey, which guards against a slip of the hand, not against naming the wrong task: both come from the caller. " +
         "Refused, and never forced, while a worker is running the task.",
       inputSchema: strictInput(
         {
@@ -1589,7 +1589,7 @@ export function registerPlannerTools(server: McpServer): void {
     "add_column",
     {
       description:
-        "Add one column to the end of a board, in one update that leaves the others alone. Needs the project owner, as " +
+        "Add one column to the end of a board, in one update that leaves the others alone. Needs a role on the board that allows it, as " +
         "the Board settings do. The role is what automation follows, never the name: " +
         `${roleGuide} The id comes from the label and is what change_task_status takes. The column does not ask the ` +
         "PM agent for a review until update_column says so; reorder_columns moves it and remove_column removes it. " +
@@ -1626,7 +1626,7 @@ export function registerPlannerTools(server: McpServer): void {
     "rename_column",
     {
       description:
-        "Change one column's label, in one update that leaves the rest of the board alone. Needs the project owner. " +
+        "Change one column's label, in one update that leaves the rest of the board alone. Needs a role on the board that allows it. " +
         "The column's id, role and tasks do not change, so nothing that points at it breaks. update_column changes its " +
         "role and colour, reorder_columns its position. Answers with the board's columns.",
       inputSchema: strictInput(

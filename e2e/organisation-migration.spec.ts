@@ -253,7 +253,7 @@ const insertOutcome = (promise: Promise<unknown>) =>
     (err) => ({ refused: duplicateKeyField(err) })
   );
 
-test("nine per-organisation uniques are declared, seven of them beside a global one that was retired, so none can drop out of the checks below", () => {
+test("ten per-organisation uniques are declared, seven of them beside a global one that was retired, so none can drop out of the checks below", () => {
   expect(declaredPerOrganisationUniques).toHaveLength(10);
   expect(uniquesWithGlobalTwin).toHaveLength(7);
 });

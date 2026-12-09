@@ -40,11 +40,13 @@ export async function* projectExport(db: ScopedDb, project: Types.ObjectId): Asy
     organisation: db.organisation,
     project,
     exportedAt: new Date(),
-    collections: [...PROJECT_COLLECTIONS, "User", `${UPLOAD_BUCKET}.files`, `${UPLOAD_BUCKET}.chunks`],
+    collections: [...PROJECT_COLLECTIONS, "Role", "User", `${UPLOAD_BUCKET}.files`, `${UPLOAD_BUCKET}.chunks`],
     reduced: { User: PEOPLE_FIELDS },
   });
 
   const named = new Set<string>();
+  // A grant or group mapping names a role of the organisation's own by its id, as a string
+  const roles = new Set<string>();
   const taskIds: Types.ObjectId[] = [];
   const filters: Record<(typeof PROJECT_COLLECTIONS)[number], Record<string, unknown> | null> = {
     Project: { _id: project },
@@ -63,6 +65,8 @@ export async function* projectExport(db: ScopedDb, project: Types.ObjectId): Asy
     await stillThereProject();
     const remember = (document: Record<string, unknown>) => {
       if (name === "Task") taskIds.push(document._id as Types.ObjectId);
+      if (name === "Grant") roles.add(String(document.relation));
+      if (name === "Project") for (const entry of (document.groupRoleMap as { role?: unknown }[] | undefined) ?? []) roles.add(String(entry.role));
       for (const [key, value] of Object.entries(document)) if (key !== "_id") idsIn(value, named);
     };
     const filter = filters[name];
@@ -73,6 +77,14 @@ export async function* projectExport(db: ScopedDb, project: Types.ObjectId): Asy
     for (let at = 0; at < taskIds.length; at += TASKS_PER_QUERY) {
       yield* exportedRows(db, name, { task: { $in: taskIds.slice(at, at + TASKS_PER_QUERY) } }, remember);
     }
+  }
+
+  const custom = [...roles].filter((relation) => /^[0-9a-f]{24}$/i.test(relation));
+  if (custom.length > 0) {
+    await stillThereProject();
+    yield* exportedRows(db, "Role", { _id: { $in: custom.map((relation) => new Types.ObjectId(relation)) } }, (document) => {
+      for (const [key, value] of Object.entries(document)) if (key !== "_id") idsIn(value, named);
+    });
   }
 
   await stillThereProject();

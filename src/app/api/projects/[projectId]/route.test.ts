@@ -333,6 +333,15 @@ describe("PUT /api/projects/[projectId] asks each setting's own permission (BP-1
     expect(projectFindOneAndUpdate).not.toHaveBeenCalled();
   });
 
+  it("asks an empty body for the board's settings, rather than answering it 200 for anybody who can read", async () => {
+    holding("project.read");
+
+    const res = await PUT(putRequest({}), ctx());
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).permissions).toEqual(["project.settings"]);
+  });
+
   it.each([
     ["githubToken", "integration.manage"],
     ["pm", "pm.manage"],

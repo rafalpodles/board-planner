@@ -249,7 +249,7 @@ export function registerAssistTools(registerTool: RegisterTool): void {
     {
       description:
         "Start a board review by the PM agent now, rather than at its scheduled hour: it reads the board and comments " +
-        "on what needs attention, without moving or creating tasks. Needs the project owner and the PM agent on. " +
+        "on what needs attention, without moving or creating tasks. Needs a role on the board that allows it and the PM agent on. " +
         "Answers at once; the review's comments arrive on the board.",
       inputSchema: strictInput({ project: PROJECT_PARAM }, { writes: true }),
     },
@@ -264,7 +264,7 @@ export function registerAssistTools(registerTool: RegisterTool): void {
   registerTool(
     "pm_usage",
     {
-      description: "What the board's PM agent has used today: turns, model calls and tokens. Needs the project owner.",
+      description: "What the board's PM agent has used today: turns, model calls and tokens. Needs a role on the board that allows it.",
       inputSchema: strictInput({ project: PROJECT_PARAM }),
     },
     async ({ project }, extra) => {

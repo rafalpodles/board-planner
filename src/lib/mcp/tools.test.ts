@@ -2138,10 +2138,10 @@ describe("board setup", () => {
     expect(said.get("add_custom_field")).toMatch(/update_custom_field renames or archives it, delete_custom_field deletes it/);
     expect(said.get("add_field_option")).toMatch(/update_field_option renames or recolours one, remove_field_option removes one/);
     expect(said.get("add_category")).toMatch(/update_category renames or recolours one, delete_category deletes one/);
-    expect(said.get("add_column")).toMatch(/Needs the project owner/);
+    expect(said.get("add_column")).toMatch(/Needs a role on the board that allows it/);
     expect(said.get("add_column")).toMatch(/reorder_columns moves it and remove_column removes it/);
     expect(said.get("add_column")).toContain("approved (Ready to pick up");
-    expect(said.get("rename_column")).toMatch(/Needs the project owner/);
+    expect(said.get("rename_column")).toMatch(/Needs a role on the board that allows it/);
     expect(said.get("rename_column")).toMatch(/update_column changes its role and colour, reorder_columns its position/);
     for (const name of [...said.keys()]) expect(said.get(name), name).not.toMatch(/only ever adds/);
     expect(said.get("sync_repository")).toMatch(/no repository or no stored token is refused/);
@@ -2242,7 +2242,7 @@ describe("archiving and deleting a task", () => {
     it("says who may, that it is for good and that a worker's run is never forced", () => {
       const said = descriptions().get("delete_task")!;
 
-      expect(said).toMatch(/Only the board's owner/);
+      expect(said).toMatch(/Only a role whose permissions include deleting tasks may delete/);
       expect(said).toMatch(/archive_task/);
       expect(said).toMatch(/cannot be undone/);
       expect(said).toMatch(/never forced/);

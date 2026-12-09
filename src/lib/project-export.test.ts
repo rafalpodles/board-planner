@@ -37,9 +37,12 @@ function world() {
   const stranger = id();
   const myTask = id();
   const otherTask = id();
+  const triager = id();
+  const mapped = id();
+  const theirRole = id();
   const store: Record<string, Row[]> = {
     Project: [
-      { _id: mine, key: "MINE", name: "Mine", owner: alice, githubToken: "enc:v3:k:aaa", webhooks: [{ name: "zap", url: "https://hooks/secret" }] },
+      { _id: mine, key: "MINE", name: "Mine", owner: alice, githubToken: "enc:v3:k:aaa", webhooks: [{ name: "zap", url: "https://hooks/secret" }], groupRoleMap: [{ group: "qa", role: String(mapped) }, { group: "devs", role: "member" }] },
       { _id: other, key: "OTHER", name: "Other", owner: stranger },
     ],
     Task: [
@@ -76,8 +79,13 @@ function world() {
       { _id: id(), project: other, role: "user", content: "theirs" },
     ],
     Grant: [
-      { _id: id(), objectType: "project", object: mine, subject: bob, createdBy: alice },
-      { _id: id(), objectType: "project", object: other, subject: stranger },
+      { _id: id(), objectType: "project", object: mine, subject: bob, createdBy: alice, relation: "member" },
+      { _id: id(), objectType: "project", object: other, subject: stranger, relation: String(theirRole) },
+    ],
+    Role: [
+      { _id: triager, name: "Triager", permissions: ["project.read", "task.move"], basedOn: "commenter" },
+      { _id: mapped, name: "Mapped", permissions: ["project.read"], basedOn: "viewer" },
+      { _id: theirRole, name: "Their role", permissions: ["project.read"], basedOn: "viewer" },
     ],
     User: [
       { _id: alice, username: "alice", fullName: "Alice A", email: "alice@example.com", password: "x" },
@@ -109,6 +117,7 @@ function world() {
     exists: async (filter: Row) => ((store[name] ?? []).find((row) => matches(row, filter)) ? { _id: 1 } : null),
   });
   const db = new Proxy({ organisation }, { get: (target, key) => (key in target ? target[key as "organisation"] : model(String(key))) }) as unknown as ScopedDb;
+  store.Grant.push({ _id: id(), objectType: "project", object: mine, subject: alice, relation: String(triager) });
   return { db, store, asked, mine, other, myTask, otherTask, alice, bob, stranger };
 }
 
@@ -132,7 +141,8 @@ describe("exporting one project (BP-1011)", () => {
     expect(header).toMatchObject({ format: PROJECT_EXPORT_FORMAT, version: 1 });
     const by = (collection: string) => rows.filter((row) => row.collection === collection).map((row) => row.document);
     expect(by("Project")).toHaveLength(1);
-    for (const collection of ["Task", "Comment", "ActivityLog", "Sprint", "ProjectAuditLog", "Agent", "AgentRun", "PmMessage", "Grant"]) {
+    expect(by("Grant")).toHaveLength(2);
+    for (const collection of ["Task", "Comment", "ActivityLog", "Sprint", "ProjectAuditLog", "Agent", "AgentRun", "PmMessage"]) {
       expect(by(collection), collection).toHaveLength(1);
     }
     expect(by("Agent")[0].name).toBe("Mine agent");
@@ -151,6 +161,15 @@ describe("exporting one project (BP-1011)", () => {
     expect(filterOf("Grant")).toEqual([{ objectType: "project", object: mine }]);
     for (const model of ["Comment", "ActivityLog"]) expect(filterOf(model), model).toEqual([{ task: { $in: [myTask] } }]);
     expect(uploadRows).toHaveBeenCalledWith(mine);
+  });
+
+  // BP-1181. A grant of a role of the organisation's own is only an id without it
+  it("carries the organisation's own roles the board's grants and group mappings name, and no other", async () => {
+    const { db, mine } = world();
+    const { header, rows } = await exported(db, mine);
+
+    expect(header.collections).toContain("Role");
+    expect(rows.filter((row) => row.collection === "Role").map((row) => row.document.name).sort()).toEqual(["Mapped", "Triager"]);
   });
 
   it("keeps secrets out of the rows, as the organisation export does", async () => {

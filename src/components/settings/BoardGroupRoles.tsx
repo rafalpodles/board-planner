@@ -67,7 +67,7 @@ export function BoardGroupRoles({ projectId }: { projectId: string }) {
   return (
     <SettingsCard
       title="Roles from identity provider groups"
-      description="At each sign-in through your identity provider, a person in a group below gets that role on this board. Leaving the group removes only what the group gave: a role set by hand is never touched, and the last owner is never removed. It is read at sign-in only."
+      description="At each sign-in through your identity provider, a person in a group below gets that role on this board. Leaving the group removes only what the group gave: a role set by hand is never touched, and the last person who can manage the board's members is never removed. It is read at sign-in only."
     >
       <div className="space-y-2" data-testid="group-roles">
         {rows.map((row, i) => (
