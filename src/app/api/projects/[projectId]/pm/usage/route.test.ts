@@ -47,8 +47,8 @@ beforeEach(() => {
 
 /**
  * BP-562. Same shape as BP-549: the settings screen only offers PM usage inside its
- * `projectAdmin` section (`project.canAdmin`, i.e. `check(user, projectId, "pm.manage")`), so the
- * route has to ask for the same thing or a member reads via the API what the screen withholds.
+ * `projectAdmin` section (`project.canAdmin`, i.e. `project.settings`), and the route asks for
+ * `pm.manage`. Both are owner permissions, or a member reads via the API what the screen withholds.
  */
 describe("GET pm/usage", () => {
   it("checks admin-level access, not mere board access", async () => {

@@ -9,7 +9,7 @@ const PROJECT_ROUTE_FACTORIES = ["src/lib/task-comment-route.ts", "src/lib/check
 
 const METHOD_EXPORT = /^export (?:const|async function|function) (GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\b(.*)$/gm;
 const NAMED_GUARD = /^ = (?:withProjectPermission|withProjectAccessOrWorker)\((["'])([^"']+)\1/;
-const UNREADABLE_EXPORT = /^export\s*(?:\*|\{|const\s*\{|default\b)/m;
+const UNREADABLE_EXPORT = /^export\s*(?:\*|\{|const\s*\{|default\b|let\b|var\b|const\s{2,})/m;
 
 // Each one guards itself, and the second element is how it does
 const GUARDED_BY_HAND: Record<string, RegExp> = {

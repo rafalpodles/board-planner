@@ -40,9 +40,9 @@ beforeEach(() => {
 });
 
 /**
- * BP-549. The settings screen only offers this section at `project.canAdmin`
- * (`check(user, projectId, "audit.read")`) — the route has to ask grants for the same thing, or a
- * member reads via the API exactly what the screen withholds from them.
+ * BP-549. The settings screen only offers this section at `project.canAdmin` (`project.settings`),
+ * and the route asks for `audit.read`. Both are owner permissions, and they have to stay that way
+ * together, or a member reads via the API exactly what the screen withholds from them.
  */
 describe("GET audit", () => {
   it("checks admin-level access, not mere board access", async () => {

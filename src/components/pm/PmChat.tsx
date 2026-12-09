@@ -265,8 +265,8 @@ export function PmChat({
     try {
       await api.post(`/api/projects/${projectId}/pm/interrupt`, {});
     } catch (error) {
-      // Keyed on what the route said, not on the status: withProjectPermission answers 404 for a
-      // project it cannot resolve, and reading that as "the turn finished" leaves Stop dead.
+      // Keyed on what the route said, not on the status: withProjectPermission answers 404 to an
+      // instance admin for a project it cannot resolve, and reading that as "the turn finished" leaves Stop dead.
       const { status, body } = error as { status?: number; body?: { error?: string } };
       const noTurn = status === 404 && body?.error === "No PM turn is running for this project";
       if (noTurn) {
