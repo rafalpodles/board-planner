@@ -91,7 +91,7 @@ export function BoardGroupRoles({ projectId, held }: { projectId: string; held: 
               value={row.role}
               disabled={locked(row)}
               onChange={(e) => setRows(rows.map((r, j) => (j === i ? { ...r, role: e.target.value } : r)))}
-              className="focus-ring rounded-lg border border-border bg-bg-input min-h-11 px-2 py-1.5 text-sm sm:min-h-0"
+              className="focus-ring rounded-lg border border-border bg-bg-input min-h-11 px-2 py-1.5 text-sm sm:min-h-0 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {roles.options(row.role, false, held).map((role) => (
                 <option key={role.value} value={role.value}>
