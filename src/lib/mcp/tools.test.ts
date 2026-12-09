@@ -1,3 +1,4 @@
+import { PERMISSIONS, WORK_PERMISSIONS } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach, type MockInstance } from "vitest";
 import { z } from "zod";
 import { registerPlannerTools } from "./tools";
@@ -1471,11 +1472,11 @@ describe("looking around", () => {
   const run = (name: string, args: Record<string, unknown> = {}) => registered().get(name)!.handler(args, extra);
 
   beforeEach(() => {
-    vi.spyOn(PlannerClient.prototype, "getProjectByKey").mockResolvedValue({ _id: "p1", canAdmin: true } as never);
+    vi.spyOn(PlannerClient.prototype, "getProjectByKey").mockResolvedValue({ _id: "p1", canAdmin: true, permissions: [...PERMISSIONS] } as never);
   });
 
   it("list_runs is for a board's admins, as the app is, and reads nothing for anybody else", async () => {
-    vi.spyOn(PlannerClient.prototype, "getProjectByKey").mockResolvedValue({ _id: "p1", canAdmin: false } as never);
+    vi.spyOn(PlannerClient.prototype, "getProjectByKey").mockResolvedValue({ _id: "p1", canAdmin: false, permissions: [...WORK_PERMISSIONS] } as never);
     const runs = vi.spyOn(PlannerClient.prototype, "listRuns").mockResolvedValue([]);
 
     await expect(run("list_runs", { project: "bp" })).rejects.toThrow(/Run history is for the admins of BP/);
@@ -1819,6 +1820,7 @@ describe("board setup", () => {
     vi.spyOn(PlannerClient.prototype, "getProjectByKey").mockResolvedValue({
       _id: "p1",
       canAdmin,
+      permissions: canAdmin ? [...PERMISSIONS] : [...WORK_PERMISSIONS],
       customFields: [difficulty, notes],
       columns,
     } as never);
@@ -1998,7 +2000,7 @@ describe("board setup", () => {
       const add = vi.spyOn(PlannerClient.prototype, "addColumn");
 
       await expect(run("add_column", { label: "QA", role: "review" })).rejects.toThrow(
-        "Only a project owner can add a column on BP, as in the app. Nothing was changed."
+        "Your role on BP does not let you add a column, as in the app. Nothing was changed."
       );
       expect(add).not.toHaveBeenCalled();
     });
@@ -2035,7 +2037,7 @@ describe("board setup", () => {
     });
 
     it("renames a column of a board stored with no columns, which the app shows as the seven defaults", async () => {
-      vi.spyOn(PlannerClient.prototype, "getProjectByKey").mockResolvedValue({ _id: "p1", canAdmin: true, columns: [] } as never);
+      vi.spyOn(PlannerClient.prototype, "getProjectByKey").mockResolvedValue({ _id: "p1", canAdmin: true, permissions: [...PERMISSIONS], columns: [] } as never);
       const rename = vi.spyOn(PlannerClient.prototype, "renameColumn").mockResolvedValue([
         { id: "in_progress", label: "Under way", role: "active", color: "#f59e0b", order: 2 },
       ] as never);
@@ -2050,7 +2052,7 @@ describe("board setup", () => {
       const rename = vi.spyOn(PlannerClient.prototype, "renameColumn");
 
       asOwner(false);
-      await expect(run("rename_column", { column: "doing", label: "X" })).rejects.toThrow(/Only a project owner can rename a column on BP/);
+      await expect(run("rename_column", { column: "doing", label: "X" })).rejects.toThrow(/Your role on BP does not let you rename a column/);
 
       asOwner(true);
       await expect(run("rename_column", { column: "nope", label: "X" })).rejects.toThrow(/No column "nope".*To Do \(todo\)/);
@@ -2195,7 +2197,7 @@ describe("archiving and deleting a task", () => {
 
   describe("delete_task", () => {
     beforeEach(() => {
-      vi.spyOn(PlannerClient.prototype, "getProject").mockResolvedValue({ _id: "p1", canAdmin: true });
+      vi.spyOn(PlannerClient.prototype, "getProject").mockResolvedValue({ _id: "p1", canAdmin: true, permissions: [...PERMISSIONS] });
     });
 
     it("deletes for the owner when the key is repeated, whatever the case of the prefix", async () => {
@@ -2226,10 +2228,10 @@ describe("archiving and deleting a task", () => {
     });
 
     it("refuses a member who is not the owner, pointing at archive_task, and deletes nothing", async () => {
-      vi.spyOn(PlannerClient.prototype, "getProject").mockResolvedValue({ _id: "p1", canAdmin: false });
+      vi.spyOn(PlannerClient.prototype, "getProject").mockResolvedValue({ _id: "p1", canAdmin: false, permissions: [...WORK_PERMISSIONS] });
       const del = vi.spyOn(PlannerClient.prototype, "deleteTask").mockResolvedValue({});
 
-      await expect(run("delete_task", { taskKey: "BP-7", confirmKey: "BP-7" })).rejects.toThrow(/only the board's owner[\s\S]*archive_task[\s\S]*BP-7/);
+      await expect(run("delete_task", { taskKey: "BP-7", confirmKey: "BP-7" })).rejects.toThrow(/your role on this board does not let you delete a task[\s\S]*archive_task[\s\S]*BP-7/);
       expect(del).not.toHaveBeenCalled();
     });
 

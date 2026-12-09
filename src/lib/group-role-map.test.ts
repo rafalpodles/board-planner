@@ -20,7 +20,7 @@ describe("parseGroupRoleMap (BP-862)", () => {
     ["a blank group", { map: [{ group: "  ", role: "member" }] }],
     ["a group that is too long", { map: [{ group: "g".repeat(201), role: "member" }] }],
     ["a group with a control character", { map: [{ group: "a\nb", role: "member" }] }],
-    ["a role that is not owner or member", { map: [{ group: "staff", role: "admin" }] }],
+    ["a group with no role", { map: [{ group: "staff", role: " " }] }],
     ["a row that is not an object", { map: ["staff"] }],
     ["a group mapped twice", { map: [{ group: "staff", role: "member" }, { group: "staff", role: "owner" }] }],
     ["more than fifty rows", { map: Array.from({ length: 51 }, (_, i) => ({ group: `g${i}`, role: "member" })) }],

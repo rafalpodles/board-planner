@@ -5,6 +5,7 @@ import { removeBoardFromInvitation, revokeIfEmpty } from "@/lib/invitations";
 import { INTERACTIVE_ONLY } from "@/lib/invitation-mail";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import { logProjectAudit } from "@/lib/projectAudit";
+import { refuseRoleChange } from "@/lib/role-grant";
 
 export const DELETE = withProjectPermission("member.manage", async (_request, { params, user, db }) => {
   if (user.viaMachineCredential) {
@@ -14,6 +15,10 @@ export const DELETE = withProjectPermission("member.manage", async (_request, { 
   if (!isValidObjectId(invitationId)) {
     return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
   }
+  const pending = await db.Invitation.findById(invitationId).select("boards").lean();
+  const offered = pending?.boards.find((b) => String(b.project) === String(projectId))?.relation;
+  const refused = await refuseRoleChange(db, user, projectId, offered, null);
+  if (refused) return refused;
   const updated = await removeBoardFromInvitation(db, invitationId, projectId);
   if (!updated) return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
 

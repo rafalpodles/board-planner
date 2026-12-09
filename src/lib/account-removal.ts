@@ -1,7 +1,7 @@
 import type { HydratedDocument } from "mongoose";
 import type { ScopedDb } from "@/lib/db-scope";
 import { eraseAccountTraces } from "@/lib/account-erasure";
-import { boardsLeftWithoutOwner, boardsOnlyOwnedBy } from "@/lib/grants";
+import { boardsLeftWithoutManager, boardsOnlyManagedBy } from "@/lib/grants";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import { warnIfAdminsLockedOut } from "@/lib/password-sign-in";
 import { revokeUserCredentials } from "@/lib/session";
@@ -44,7 +44,7 @@ export async function removeAccount(
     }
   }
 
-  const soleOwned = await boardsOnlyOwnedBy(db, String(user._id));
+  const soleOwned = await boardsOnlyManagedBy(db, String(user._id));
   if (soleOwned.length > 0) {
     const names = soleOwned.map((b) => `${b.name} (${b.key})`).join(", ");
     return {
@@ -65,7 +65,7 @@ export async function removeAccount(
     if (marked.modifiedCount > 0) {
       markedAt = mark;
       const lastAdminGone = user.role === "admin" && (await db.User.countDocuments(ACTIVE_ADMINS)) === 0;
-      const ownerless = lastAdminGone ? [] : await boardsLeftWithoutOwner(db, String(user._id));
+      const ownerless = lastAdminGone ? [] : await boardsLeftWithoutManager(db, String(user._id));
       if (lastAdminGone || ownerless.length > 0) {
         await unmark(db, user, mark);
         return {

@@ -6,8 +6,8 @@ const signedInRecently = vi.fn();
 const revokeUserCredentials = vi.fn();
 const eraseAccountTraces = vi.fn(async (..._args: unknown[]) => "deleted-label");
 const logInstanceAudit = vi.fn();
-const boardsOnlyOwnedBy = vi.fn();
-const boardsLeftWithoutOwner = vi.fn(async (_id?: string) => [] as string[]);
+const boardsOnlyManagedBy = vi.fn();
+const boardsLeftWithoutManager = vi.fn(async (_id?: string) => [] as string[]);
 const userFindById = vi.fn();
 const userUpdateOne = vi.fn();
 const userCountDocuments = vi.fn();
@@ -34,7 +34,7 @@ vi.mock("@/lib/session", () => ({
 }));
 vi.mock("@/lib/account-erasure", () => ({ eraseAccountTraces }));
 vi.mock("@/lib/instanceAudit", () => ({ logInstanceAudit }));
-vi.mock("@/lib/grants", () => ({ check: vi.fn(), accessibleProjectIds: vi.fn(), boardsOnlyOwnedBy, boardsLeftWithoutOwner }));
+vi.mock("@/lib/grants", () => ({ check: vi.fn(), accessibleProjectIds: vi.fn(), boardsOnlyManagedBy, boardsLeftWithoutManager }));
 vi.mock("@/models/grant", () => ({ Grant: { deleteMany: grantDeleteMany } }));
 vi.mock("@/lib/password-sign-in", async (original) => ({
   ...(await original<typeof import("@/lib/password-sign-in")>()),
@@ -79,7 +79,7 @@ beforeEach(async () => {
   accountRecord();
   userUpdateOne.mockResolvedValue({ modifiedCount: 1 });
   userCountDocuments.mockResolvedValue(2);
-  boardsOnlyOwnedBy.mockResolvedValue([]);
+  boardsOnlyManagedBy.mockResolvedValue([]);
   compare.mockResolvedValue(true);
   signedInRecently.mockResolvedValue(true);
 });
@@ -160,7 +160,7 @@ describe("DELETE /api/users/me — a person deletes their own account", () => {
   });
 
   it("tells a sole board owner which board to hand over", async () => {
-    boardsOnlyOwnedBy.mockResolvedValue([{ name: "Alpha", key: "AL" }]);
+    boardsOnlyManagedBy.mockResolvedValue([{ name: "Alpha", key: "AL" }]);
 
     const res = await DELETE(request({ currentPassword: "correct horse" }), context);
 
@@ -223,7 +223,7 @@ describe("DELETE /api/users/me — a person deletes their own account", () => {
   });
 
   it("gives back its deactivation mark when a board would be left ownerless by a racing change", async () => {
-    boardsLeftWithoutOwner.mockResolvedValueOnce(["p1"]);
+    boardsLeftWithoutManager.mockResolvedValueOnce(["p1"]);
 
     const res = await DELETE(request({ currentPassword: "correct horse" }), context);
 

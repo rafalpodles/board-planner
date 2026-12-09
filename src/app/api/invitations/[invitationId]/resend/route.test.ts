@@ -13,6 +13,15 @@ const ORGANISATION = DEFAULT_ORGANISATION_ID.toHexString();
 const memberLimitRefusal = vi.fn();
 let caller: Record<string, unknown>;
 
+const roleFindLean = vi.fn(async (): Promise<unknown[]> => []);
+const roleFindOneLean = vi.fn(async (): Promise<unknown> => null);
+vi.mock("@/models/role", () => ({
+  Role: {
+    find: () => ({ select: () => ({ lean: roleFindLean, sort: () => ({ lean: roleFindLean }) }) }),
+    findById: () => ({ select: () => ({ lean: roleFindOneLean }) }),
+    findOne: () => ({ select: () => ({ lean: roleFindOneLean }) }),
+  },
+}));
 vi.mock("@/lib/middleware", async () => {
   const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
 const { resetRateLimits, recordFailedAttempt } = await import("@/lib/rate-limit");

@@ -12,7 +12,7 @@ const grantDelete = vi.fn();
 const grantDeleteLean = vi.fn();
 const grantUpdateOne = vi.fn(async (..._a: unknown[]) => ({}));
 const logProjectAudit = vi.fn();
-const ownerCount = vi.fn();
+const managerCount = vi.fn();
 const userFind = vi.fn();
 const userFindLean = vi.fn();
 const userFindOne = vi.fn();
@@ -23,6 +23,20 @@ const notificationDeleteMany = vi.fn(async (_filter?: unknown) => ({ deletedCoun
 const createNotifications = vi.fn(async (_db: unknown, _params: unknown) => {});
 const projectFindOneLean = vi.fn();
 
+const roleFindLean = vi.fn(async (): Promise<unknown[]> => []);
+const roleFindOneLean = vi.fn(async (): Promise<unknown> => null);
+vi.mock("@/models/role", () => ({
+  Role: {
+    find: () => ({ select: () => ({ lean: roleFindLean, sort: () => ({ lean: roleFindLean }) }) }),
+    findById: () => ({ select: () => ({ lean: roleFindOneLean }) }),
+    findOne: () => ({ select: () => ({ lean: roleFindOneLean }) }),
+  },
+}));
+const refuseRoleChange = vi.fn(async (..._a: unknown[]): Promise<unknown> => null);
+vi.mock("@/lib/role-grant", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/role-grant")>()),
+  refuseRoleChange: (...a: unknown[]) => refuseRoleChange(...a),
+}));
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/auth", () => ({
   getAuthUser,
@@ -30,7 +44,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/lib/grants", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/grants")>();
-  return { ...actual, check, accessibleProjectIds: vi.fn(), recipientsWithAccess, ownerCount };
+  return { ...actual, check, accessibleProjectIds: vi.fn(), recipientsWithAccess, managerCount };
 });
 vi.mock("@/models/grant", () => ({
   Grant: {
@@ -93,7 +107,7 @@ beforeEach(() => {
   grantFindOneLean.mockResolvedValue(null);
   userFindLean.mockResolvedValue([]);
   userFindOneSelect.mockResolvedValue({ _id: "u1", role: "member", kind: "human", username: "uma" });
-  ownerCount.mockResolvedValue(2);
+  managerCount.mockResolvedValue(2);
   recipientsWithAccess.mockResolvedValue([]);
   grantUpsertLean.mockResolvedValue(null);
   grantDeleteLean.mockResolvedValue({ relation: "member" });
@@ -196,7 +210,7 @@ describe("PUT members", () => {
 
   it("allows granting member to someone who was never an owner, even with only one owner on the board", async () => {
     grantFindOneLean.mockResolvedValue(null);
-    ownerCount.mockResolvedValue(1);
+    managerCount.mockResolvedValue(1);
     const res = await PUT(put({ userId: U2, relation: "member" }), { params });
     expect(res.status).toBe(200);
     expect(grantUpsert).toHaveBeenCalledWith(
@@ -208,7 +222,7 @@ describe("PUT members", () => {
 
   it("refuses to demote the last owner", async () => {
     grantFindOneLean.mockResolvedValue({ relation: "owner" });
-    ownerCount.mockResolvedValue(1);
+    managerCount.mockResolvedValue(1);
     const res = await PUT(put({ userId: U1, relation: "member" }), { params });
     expect(res.status).toBe(409);
     expect(grantFindOne).toHaveBeenCalledWith({ subject: U1, objectType: "project", object: PROJECT, organisation: DEFAULT_ORGANISATION_ID });
@@ -217,7 +231,7 @@ describe("PUT members", () => {
 
   it("lets one owner demote another, leaving the board with one owner", async () => {
     grantFindOneLean.mockResolvedValue({ relation: "owner" });
-    ownerCount.mockResolvedValue(2);
+    managerCount.mockResolvedValue(2);
     const res = await PUT(put({ userId: U2, relation: "member" }), { params });
     expect(res.status).toBe(200);
     expect(grantUpsert).toHaveBeenCalledWith(
@@ -231,7 +245,7 @@ describe("PUT members", () => {
   it("puts an owner back when its demotion left the board with no active owner", async () => {
     grantFindOneLean.mockResolvedValue({ relation: "owner" });
     grantUpsertLean.mockResolvedValue({ relation: "owner" });
-    ownerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
+    managerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
 
     const res = await PUT(put({ userId: U2, relation: "member" }), { params });
 
@@ -249,7 +263,7 @@ describe("PUT members", () => {
   it("puts a group-made owner back as a group-made one", async () => {
     grantFindOneLean.mockResolvedValue({ relation: "owner" });
     grantUpsertLean.mockResolvedValue({ relation: "owner", source: "idp" });
-    ownerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
+    managerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
 
     await PUT(put({ userId: U2, relation: "member" }), { params });
 
@@ -259,7 +273,7 @@ describe("PUT members", () => {
   it("records an owner re-created after somebody else removed them meanwhile", async () => {
     grantFindOneLean.mockResolvedValue({ relation: "owner" });
     grantUpsertLean.mockResolvedValue({ relation: "owner" });
-    ownerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
+    managerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
     grantUpdateOne.mockResolvedValueOnce({ upsertedCount: 1 } as never);
     userFindOneSelect.mockResolvedValue({ _id: U2, role: "member", kind: "human", username: "uma" });
 
@@ -270,8 +284,8 @@ describe("PUT members", () => {
   it("keeps an owner's demotion while another active owner remains after the write", async () => {
     grantFindOneLean.mockResolvedValue({ relation: "owner" });
     grantUpsertLean.mockResolvedValue({ relation: "owner" });
-    ownerCount.mockResolvedValue(1);
-    ownerCount.mockResolvedValueOnce(2);
+    managerCount.mockResolvedValue(1);
+    managerCount.mockResolvedValueOnce(2);
 
     expect((await PUT(put({ userId: U2, relation: "member" }), { params })).status).toBe(200);
     expect(grantUpdateOne).not.toHaveBeenCalled();
@@ -303,8 +317,9 @@ describe("PUT members", () => {
 describe("DELETE members", () => {
   // BP-841
   it("puts an owner's grant back when its removal left the board with no active owner", async () => {
+    grantFindOneLean.mockResolvedValue({ relation: "owner" });
     grantDeleteLean.mockResolvedValue({ relation: "owner", createdBy: "o0" });
-    ownerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
+    managerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
     const url = `http://x/api/projects/${PROJECT}/members?userId=${U2}`;
 
     const res = await DELETE(new Request(url, { method: "DELETE" }), { params });
@@ -319,8 +334,9 @@ describe("DELETE members", () => {
   });
 
   it("puts a group-made owner's grant back as a group-made one", async () => {
+    grantFindOneLean.mockResolvedValue({ relation: "owner" });
     grantDeleteLean.mockResolvedValue({ relation: "owner", createdBy: "o0", source: "idp" });
-    ownerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
+    managerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
 
     await DELETE(new Request(`http://x/api/projects/${PROJECT}/members?userId=${U2}`, { method: "DELETE" }), { params });
 
@@ -328,23 +344,27 @@ describe("DELETE members", () => {
   });
 
   it("makes them owner again when a concurrent write re-added them as a member meanwhile", async () => {
+    grantFindOneLean.mockResolvedValue({ relation: "owner" });
     grantDeleteLean.mockResolvedValue({ relation: "owner", createdBy: "o0" });
-    ownerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0).mockResolvedValueOnce(0);
+    grantUpsertLean.mockResolvedValue({ relation: "member" });
+    managerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0).mockResolvedValueOnce(0);
     const url = `http://x/api/projects/${PROJECT}/members?userId=${U2}`;
 
     expect((await DELETE(new Request(url, { method: "DELETE" }), { params })).status).toBe(409);
-    expect(grantUpdateOne).toHaveBeenLastCalledWith(
+    expect(grantUpsert).toHaveBeenLastCalledWith(
       { subject: U2, objectType: "project", object: PROJECT, organisation: DEFAULT_ORGANISATION_ID },
       { $set: { relation: "owner" } }
     );
     // Another request's member grant made owner again: an owner's access granted, so recorded
+    await vi.waitFor(() => expect(logProjectAudit).toHaveBeenCalled());
     expect(logProjectAudit).toHaveBeenCalledWith(scopedToDefaultOrganisation(), PROJECT, "o1", "member_role_changed", "uma: member → owner");
   });
 
   it("keeps an owner's removal while another active owner remains after it", async () => {
+    grantFindOneLean.mockResolvedValue({ relation: "owner" });
     grantDeleteLean.mockResolvedValue({ relation: "owner", createdBy: "o0" });
-    ownerCount.mockResolvedValue(1);
-    ownerCount.mockResolvedValueOnce(2);
+    managerCount.mockResolvedValue(1);
+    managerCount.mockResolvedValueOnce(2);
     const url = `http://x/api/projects/${PROJECT}/members?userId=${U2}`;
 
     expect((await DELETE(new Request(url, { method: "DELETE" }), { params })).status).toBe(200);
@@ -368,8 +388,8 @@ describe("DELETE members", () => {
   // shouted skipped the 409 — and `Grant.findOneAndDelete` cast it back and removed the row, leaving a
   // board with no owner at all.
   it("refuses to remove the last owner however the id is spelled", async () => {
-    ownerCount.mockResolvedValue(1);
-    grantFindLean.mockResolvedValue([{ subject: U2, relation: "owner" }]);
+    managerCount.mockResolvedValue(1);
+    grantFindOneLean.mockResolvedValue({ relation: "owner" });
     const url = `http://x/api/projects/${PROJECT}/members?userId=${U2.toUpperCase()}`;
     const res = await DELETE(new Request(url, { method: "DELETE" }), { params });
     expect(res.status).toBe(409);
@@ -377,8 +397,8 @@ describe("DELETE members", () => {
   });
 
   it("refuses to remove the last owner", async () => {
-    ownerCount.mockResolvedValue(1);
-    grantFindLean.mockResolvedValue([{ subject: U2, relation: "owner" }]);
+    managerCount.mockResolvedValue(1);
+    grantFindOneLean.mockResolvedValue({ relation: "owner" });
     const url = `http://x/api/projects/${PROJECT}/members?userId=${U2}`;
     const res = await DELETE(new Request(url, { method: "DELETE" }), { params });
     expect(res.status).toBe(409);
@@ -388,8 +408,8 @@ describe("DELETE members", () => {
   // BP-832. A deactivated owner is not one of those keeping the board run, and removal is the only
   // way to clear them off it, since giving them a grant is refused
   it("removes a deactivated co-owner beside the one active owner", async () => {
-    ownerCount.mockResolvedValue(1);
-    grantFindLean.mockResolvedValue([{ subject: U2, relation: "owner" }]);
+    managerCount.mockResolvedValue(1);
+    grantFindOneLean.mockResolvedValue({ relation: "owner" });
     userExists.mockResolvedValueOnce(null);
     const url = `http://x/api/projects/${PROJECT}/members?userId=${U2}`;
 
@@ -458,8 +478,8 @@ describe("DELETE members", () => {
   });
 
   it("clears nothing when the removal itself was refused", async () => {
-    ownerCount.mockResolvedValue(1);
-    grantFindLean.mockResolvedValue([{ subject: U2, relation: "owner" }]);
+    managerCount.mockResolvedValue(1);
+    grantFindOneLean.mockResolvedValue({ relation: "owner" });
     const url = `http://x/api/projects/${PROJECT}/members?userId=${U2}`;
     await DELETE(new Request(url, { method: "DELETE" }), { params });
 
@@ -595,7 +615,7 @@ describe("PUT members tells the person", () => {
 
   it("nothing when the change was refused", async () => {
     grantFindOneLean.mockResolvedValue({ relation: "owner" });
-    ownerCount.mockResolvedValue(1);
+    managerCount.mockResolvedValue(1);
 
     const res = await PUT(put({ userId: U1, relation: "member" }), { params });
     await settle();
@@ -667,6 +687,7 @@ describe("the audit trail of board access", () => {
   it("records a grant to somebody who had none", async () => {
     await PUT(put({ userId: U2, relation: "member" }), { params });
 
+    await vi.waitFor(() => expect(logProjectAudit).toHaveBeenCalled());
     expect(logProjectAudit).toHaveBeenCalledWith(scopedToDefaultOrganisation(), PROJECT, "o1", "member_added", "uma: no access → member");
   });
 
@@ -675,6 +696,7 @@ describe("the audit trail of board access", () => {
 
     await PUT(put({ userId: U2, relation: "owner" }), { params });
 
+    await vi.waitFor(() => expect(logProjectAudit).toHaveBeenCalled());
     expect(logProjectAudit).toHaveBeenCalledWith(
       scopedToDefaultOrganisation(),
       PROJECT,
@@ -707,6 +729,7 @@ describe("the audit trail of board access", () => {
 
     await DELETE(new Request(url, { method: "DELETE" }), { params });
 
+    await vi.waitFor(() => expect(logProjectAudit).toHaveBeenCalled());
     expect(logProjectAudit).toHaveBeenCalledWith(
       scopedToDefaultOrganisation(),
       PROJECT,

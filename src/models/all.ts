@@ -30,6 +30,7 @@ import "./pmTrigger";
 import "./project";
 import "./projectAuditLog";
 import "./rateLimit";
+import "./role";
 import "./session";
 import "./settings";
 import "./sprint";

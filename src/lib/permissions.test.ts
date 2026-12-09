@@ -84,6 +84,6 @@ describe("viewer and commenter (BP-1180)", () => {
   });
 
   it("puts the right article before a role", () => {
-    expect(GRANT_RELATIONS.map(roleWithArticle)).toEqual(["an owner", "a member", "a commenter", "a viewer"]);
+    expect(GRANT_RELATIONS.map((role) => roleWithArticle(role))).toEqual(["an owner", "a member", "a commenter", "a viewer"]);
   });
 });

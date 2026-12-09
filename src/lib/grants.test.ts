@@ -161,6 +161,15 @@ const find = vi.fn();
 const grantDeleteMany = vi.fn();
 const userFind = vi.fn();
 const userDistinct = vi.fn();
+const roleFindLean = vi.fn(async (): Promise<unknown[]> => []);
+const roleFindOneLean = vi.fn(async (): Promise<unknown> => null);
+vi.mock("@/models/role", () => ({
+  Role: {
+    find: () => ({ select: () => ({ lean: roleFindLean, sort: () => ({ lean: roleFindLean }) }) }),
+    findById: () => ({ select: () => ({ lean: roleFindOneLean }) }),
+    findOne: () => ({ select: () => ({ lean: roleFindOneLean }) }),
+  },
+}));
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/models/grant", () => ({
   Grant: {
@@ -193,9 +202,9 @@ const {
   projectIdsPermitting,
   recipientsWithAccess,
   canBeAssigned,
-  ownerCounts,
-  boardsOnlyOwnedBy,
-  boardsLeftWithoutOwner,
+  managerCounts,
+  boardsOnlyManagedBy,
+  boardsLeftWithoutManager,
   findOrphanGrants,
   deleteOrphanGrants,
 } = await import("./grants");
@@ -647,10 +656,10 @@ describe("owner counting", () => {
       { subject: ALICE, object: P },
       { subject: BOB, object: P },
     ];
-    const counts = await ownerCounts(scopedToDefaultOrganisation(), [P, OTHER]);
+    const counts = await managerCounts(scopedToDefaultOrganisation(), [P, OTHER]);
     expect(counts.get(P)).toBe(2);
     expect(counts.get(OTHER)).toBe(0);
-    expect(find).toHaveBeenCalledWith(expect.objectContaining({ relation: "owner", objectType: "project" }));
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ relation: { $in: ["owner"] }, objectType: "project" }));
   });
 
   it("does not count an owner row whose account is gone", async () => {
@@ -658,7 +667,7 @@ describe("owner counting", () => {
       { subject: ALICE, object: P },
       { subject: GONE, object: P },
     ];
-    expect((await ownerCounts(scopedToDefaultOrganisation(), [P])).get(P)).toBe(1);
+    expect((await managerCounts(scopedToDefaultOrganisation(), [P])).get(P)).toBe(1);
   });
 
   // BP-832. Never counted as an owner, so deleting them leaves every board the owners it has
@@ -666,7 +675,7 @@ describe("owner counting", () => {
     ownerRows = [{ subject: ALICE, object: P }];
     userExists.mockResolvedValueOnce({ _id: ALICE });
 
-    expect(await boardsOnlyOwnedBy(scopedToDefaultOrganisation(), ALICE)).toEqual([]);
+    expect(await boardsOnlyManagedBy(scopedToDefaultOrganisation(), ALICE)).toEqual([]);
     expect(userExists).toHaveBeenCalledWith({ _id: ALICE, deactivatedAt: { $ne: null }, organisation: DEFAULT_ORGANISATION_ID });
   });
 
@@ -678,7 +687,7 @@ describe("owner counting", () => {
     ];
     deactivatedAccounts = [ALICE];
 
-    expect(await boardsLeftWithoutOwner(scopedToDefaultOrganisation(), ALICE)).toEqual([P]);
+    expect(await boardsLeftWithoutManager(scopedToDefaultOrganisation(), ALICE)).toEqual([P]);
   });
 
   // BP-832. A deactivated owner can manage nothing, so they keep no board run
@@ -689,7 +698,7 @@ describe("owner counting", () => {
     ];
     deactivatedAccounts = [BOB];
 
-    expect((await ownerCounts(scopedToDefaultOrganisation(), [P])).get(P)).toBe(1);
+    expect((await managerCounts(scopedToDefaultOrganisation(), [P])).get(P)).toBe(1);
   });
 
   it("names the boards the person owns alone, and not the ones they share", async () => {
@@ -698,7 +707,7 @@ describe("owner counting", () => {
       { subject: ALICE, object: OTHER },
       { subject: BOB, object: OTHER },
     ];
-    expect(await boardsOnlyOwnedBy(scopedToDefaultOrganisation(), ALICE)).toEqual([{ _id: P, name: `Board ${P}`, key: "K" }]);
+    expect(await boardsOnlyManagedBy(scopedToDefaultOrganisation(), ALICE)).toEqual([{ _id: P, name: `Board ${P}`, key: "K" }]);
   });
 
   it("treats a co-owner who was deleted as no co-owner at all", async () => {
@@ -706,7 +715,7 @@ describe("owner counting", () => {
       { subject: ALICE, object: P },
       { subject: GONE, object: P },
     ];
-    expect((await boardsOnlyOwnedBy(scopedToDefaultOrganisation(), ALICE)).map((b) => b._id)).toEqual([P]);
+    expect((await boardsOnlyManagedBy(scopedToDefaultOrganisation(), ALICE)).map((b) => b._id)).toEqual([P]);
   });
 
   it("names nothing, and loads no board, for somebody who shares every board they own", async () => {
@@ -714,7 +723,7 @@ describe("owner counting", () => {
       { subject: ALICE, object: P },
       { subject: BOB, object: P },
     ];
-    expect(await boardsOnlyOwnedBy(scopedToDefaultOrganisation(), ALICE)).toEqual([]);
+    expect(await boardsOnlyManagedBy(scopedToDefaultOrganisation(), ALICE)).toEqual([]);
     expect(projectFind).not.toHaveBeenCalled();
   });
 });

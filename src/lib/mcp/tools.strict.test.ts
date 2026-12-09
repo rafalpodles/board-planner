@@ -1,3 +1,4 @@
+import { PERMISSIONS, WORK_PERMISSIONS } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -294,7 +295,7 @@ describe("the fields MCP now sets are accepted, and the one it cannot is pointed
 // BP-914: the configuration a tool does not change is named, and pointed at the app
 describe("the board setup tools refuse what they cannot do, naming where it is done", () => {
   const owner = () =>
-    vi.spyOn(PlannerClient.prototype, "getProjectByKey").mockResolvedValue({ _id: "p1", canAdmin: true, columns: [] } as never);
+    vi.spyOn(PlannerClient.prototype, "getProjectByKey").mockResolvedValue({ _id: "p1", canAdmin: true, permissions: [...PERMISSIONS], columns: [] } as never);
 
   it.each([
     ["add_custom_field", { project: "BP", name: "N", fieldType: "text", archived: true }, "archived", "update_custom_field"],

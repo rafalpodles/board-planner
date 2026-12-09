@@ -44,11 +44,12 @@ export function describeInvitation(
   role: "admin" | "member",
   boards: InvitationBoardInput[],
   projects: { _id: unknown; key: string }[],
-  delivery: "email" | "link"
+  delivery: "email" | "link",
+  labels: ReadonlyMap<string, string>
 ): string {
   const keyOf = new Map(projects.map((p) => [String(p._id), p.key]));
   const onBoards = boards.length
-    ? boards.map((b) => `${keyOf.get(String(b.project)) ?? "?"} (${b.relation})`).join(", ")
+    ? boards.map((b) => `${keyOf.get(String(b.project)) ?? "?"} (${labels.get(b.relation) ?? "a role since deleted"})`).join(", ")
     : "no boards";
   const as = role === "admin" ? "an administrator" : "a member";
   return `as ${as}, ${onBoards}, ${delivery === "email" ? "by email" : "as a link"}`;

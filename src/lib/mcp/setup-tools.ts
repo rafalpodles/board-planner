@@ -1,3 +1,4 @@
+import { isPresetRelation, type Permission } from "@/lib/permissions";
 import { z } from "zod";
 import { echo } from "@/lib/echo";
 import { PROJECT_KEY_RULE } from "@/lib/identifiers";
@@ -7,7 +8,6 @@ import { GATE_KINDS, PROVIDER_IDS } from "@/lib/agent-kinds";
 import {
   AGENT_BUCKETS,
   COLUMN_ROLES,
-  GRANT_RELATIONS,
   PROJECT_ICONS,
   STEP_CAPABILITIES,
   TRIAGE_MODES,
@@ -112,10 +112,20 @@ function defaultAgentId(name: string, agents: AgentRow[], projectId: string): st
   return found._id;
 }
 
-async function ownedProject(client: PlannerClient, project: string, what: string): Promise<McpProject> {
+async function ownedProject(client: PlannerClient, project: string, what: string, permission: Permission): Promise<McpProject> {
   const proj = await client.getProjectByKey(project);
-  requireOwner(proj, project, what);
+  requireOwner(proj, project, what, permission);
   return proj;
+}
+
+/** A relation as a person reads it: the preset's key, or the custom role's name */
+async function roleNames(client: PlannerClient): Promise<(relation: string | null) => string | null> {
+  const roles = await client.listRoles();
+  const name = new Map(roles.map((r) => [r.value, r.label]));
+  return (relation) => {
+    if (!relation) return null;
+    return isPresetRelation(relation) ? relation : (name.get(relation) ?? "a deleted role");
+  };
 }
 
 async function personOnBoard(client: PlannerClient, projectId: string, username: string) {
@@ -230,7 +240,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     async (args, extra) => {
       const { project, defaultAgent, estimateField, pm, ...plain } = args;
       const client = clientFrom(extra);
-      const proj = await ownedProject(client, project, "change the board's settings");
+      const proj = await ownedProject(client, project, "change the board's settings", "project.settings");
       const named = Object.entries(plain).filter(([, v]) => v !== undefined);
       if (named.length === 0 && defaultAgent === undefined && estimateField === undefined && pm === undefined) {
         throw new Error(`update_project ${NOTHING_TO_CHANGE}`);
@@ -285,7 +295,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     },
     async ({ project, query }, extra) => {
       const client = clientFrom(extra);
-      const proj = await ownedProject(client, project, "look for people to add");
+      const proj = await ownedProject(client, project, "look for people to add", "member.manage");
       const people = await client.findMemberCandidates(proj._id, query.trim());
       return json(people.map((p) => ({ username: p.username, fullName: p.fullName ?? "" })));
     }
@@ -296,23 +306,30 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     {
       description:
         "Give an existing account access to a board, or change what it holds there: owner (manages the board), " +
-        "member (works on tasks), commenter (reads and comments) or viewer (reads). Needs the project owner. A board keeps at least one owner. Inviting somebody who has no account yet is " +
+        "member (works on tasks), commenter (reads and comments), viewer (reads), or one of the organisation's own roles " +
+        "by its name. Needs a role that manages the board's members, and holding every permission of the role given or taken " +
+        "away. A board keeps at least one person who can manage its members. Inviting somebody who has no account yet is " +
         "done in the app.",
       inputSchema: strictInput(
         {
           project: PROJECT_PARAM,
           username: z.string().describe("The person's username; find_people searches for one"),
-          relation: z.enum(GRANT_RELATIONS),
+          relation: z.string().describe("owner, member, commenter, viewer, or a custom role's name"),
         },
         { writes: true, hints: { email: "the app: Settings → Members invites by address" } }
       ),
     },
     async ({ project, username, relation }, extra) => {
       const client = clientFrom(extra);
-      const proj = await ownedProject(client, project, "change who is on the board");
+      const proj = await ownedProject(client, project, "change who is on the board", "member.manage");
       const person = await personOnBoard(client, proj._id, username);
-      await client.setMember(proj._id, person._id, relation);
-      return json({ username: person.username, relation, before: person.relation });
+      const stored = (await client.setMember(proj._id, person._id, relation)) as { relation?: string };
+      const named = await roleNames(client);
+      return json({
+        username: person.username,
+        relation: stored.relation ? named(stored.relation) : relation,
+        before: named(person.relation ?? null),
+      });
     }
   );
 
@@ -326,12 +343,12 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     },
     async ({ project, username }, extra) => {
       const client = clientFrom(extra);
-      const proj = await ownedProject(client, project, "remove somebody from the board");
+      const proj = await ownedProject(client, project, "remove somebody from the board", "member.manage");
       const wanted = username.trim().toLowerCase();
       const member = (await client.listProjectMembers(proj._id)).find((m) => m.username.toLowerCase() === wanted && m.relation);
       if (!member) throw new Error(`${echo(username.trim())} has no access of their own to ${echo(project.toUpperCase())}. Nothing was changed.`);
       await client.removeMember(proj._id, member._id);
-      return json({ removed: member.username, was: member.relation });
+      return json({ removed: member.username, was: (await roleNames(client))(member.relation) });
     }
   );
 
@@ -340,20 +357,23 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     {
       description:
         "Read or replace which identity-provider groups give which role on a board: at each single sign-on, a person " +
-        "in a group is given that access. Needs the project owner and an OpenID Connect provider. Without map, reads; " +
-        "with map, replaces the whole list ([] removes every mapping).",
+        "in a group is given that access. A role is a preset or the name of one of the organisation's own roles. Needs a " +
+        "role that manages the board's members and an OpenID Connect provider. Without map, reads; with map, replaces " +
+        "the whole list ([] removes every mapping).",
       inputSchema: strictInput({
         project: PROJECT_PARAM,
         map: z
-          .array(z.object({ group: z.string(), role: z.enum(GRANT_RELATIONS) }).strict())
+          .array(z.object({ group: z.string(), role: z.string() }).strict())
           .optional()
           .describe("The whole mapping"),
       }, { writes: true }),
     },
     async ({ project, map }, extra) => {
       const client = clientFrom(extra);
-      const proj = await ownedProject(client, project, "map groups to roles");
-      return json(map === undefined ? await client.getGroupRoles(proj._id) : await client.setGroupRoles(proj._id, map));
+      const proj = await ownedProject(client, project, "map groups to roles", "member.manage");
+      const answer = map === undefined ? await client.getGroupRoles(proj._id) : await client.setGroupRoles(proj._id, map);
+      const named = await roleNames(client);
+      return json({ ...answer, map: answer.map.map(({ group, role }) => ({ group, role: named(role) })) });
     }
   );
 
@@ -541,7 +561,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
         throw new Error(`update_column ${NOTHING_TO_CHANGE}`);
       }
       const client = clientFrom(extra);
-      const proj = await ownedProject(client, project, "change a column");
+      const proj = await ownedProject(client, project, "change a column", "column.manage");
       const full = await client.getProject(proj._id);
       const change = {
         ...(role !== undefined ? { role } : {}),
@@ -562,7 +582,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     },
     async ({ project, column }, extra) => {
       const client = clientFrom(extra);
-      const proj = await ownedProject(client, project, "remove a column");
+      const proj = await ownedProject(client, project, "remove a column", "column.manage");
       const full = await client.getProject(proj._id);
       return json(columnsAnswer(await client.replaceColumns(proj._id, columnsWithout(full.columns, column))));
     }
@@ -579,7 +599,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     },
     async ({ project, columns }, extra) => {
       const client = clientFrom(extra);
-      const proj = await ownedProject(client, project, "reorder the columns");
+      const proj = await ownedProject(client, project, "reorder the columns", "column.manage");
       const full = await client.getProject(proj._id);
       return json(columnsAnswer(await client.replaceColumns(proj._id, columnsInOrder(full.columns, columns))));
     }
@@ -638,7 +658,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     },
     async ({ project, field, confirmName }, extra) => {
       const client = clientFrom(extra);
-      const proj = await ownedProject(client, project, "delete a field");
+      const proj = await ownedProject(client, project, "delete a field", "field.delete");
       const found = findField(field, (await client.getProject(proj._id)).customFields ?? []);
       if (found.name.trim().toLowerCase() !== confirmName.trim().toLowerCase()) {
         throw new Error(`Not deleted: confirmName "${echo(confirmName)}" is not the field's name, "${echo(found.name)}". Nothing was written.`);
@@ -693,7 +713,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     },
     async ({ project, field, option }, extra) => {
       const client = clientFrom(extra);
-      const proj = await ownedProject(client, project, "remove an option");
+      const proj = await ownedProject(client, project, "remove an option", "field.delete");
       const found = findField(field, (await client.getProject(proj._id)).customFields ?? []);
       const options = optionsWithout(found, option);
       return json(fieldAnswer(await client.updateCustomField(proj._id, String(found._id), { options }), String(found._id)));
@@ -737,7 +757,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     },
     async ({ project, category }, extra) => {
       const client = clientFrom(extra);
-      const proj = await ownedProject(client, project, "delete a category");
+      const proj = await ownedProject(client, project, "delete a category", "category.delete");
       const categories = await client.deleteCategory(
         proj._id,
         storedCategory(category, (await client.getProject(proj._id)).categories ?? [])
@@ -789,7 +809,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     },
     async ({ project, name }, extra) => {
       const client = clientFrom(extra);
-      const proj = await ownedProject(client, project, "delete a template");
+      const proj = await ownedProject(client, project, "delete a template", "template.delete");
       const templates = ((await client.getProject(proj._id)) as { taskTemplates?: ApiTaskTemplate[] }).taskTemplates ?? [];
       const existing = templates.find((t) => t.name.trim().toLowerCase() === name.trim().toLowerCase());
       if (!existing) throw new Error(`No template "${echo(name.trim())}". Templates: ${templates.map((t) => t.name).join(", ") || "none"}`);

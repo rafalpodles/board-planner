@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { connectDB } from "./db";
 import { authorityAtAcceptance } from "./invitation-authority";
 import { randomToken, sha256 } from "./oauth";
-import { GrantRelation, IInvitation, IInvitationBoard } from "@/types";
+import { IInvitation, IInvitationBoard, ProjectRole } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
 
 export const INVITATION_TOKEN_PREFIX = "cpi_";
@@ -10,7 +10,7 @@ export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface InvitationBoardInput {
   project: Types.ObjectId | string;
-  relation: GrantRelation;
+  relation: ProjectRole;
 }
 
 export interface IssueInvitation {
@@ -259,7 +259,7 @@ export type BoardInvitation =
 export async function inviteToBoard(db: ScopedDb, input: {
   email: string;
   project: Types.ObjectId | string;
-  relation: GrantRelation;
+  relation: ProjectRole;
   invitedBy: Types.ObjectId | string;
 }): Promise<BoardInvitation> {
   await connectDB();

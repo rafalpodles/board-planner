@@ -15,6 +15,20 @@ const selfOrigin = vi.fn();
 let caller: Record<string, unknown>;
 const OTHER_ORGANISATION = "0000000000000000000000b2";
 
+const roleFindLean = vi.fn(async (): Promise<unknown[]> => []);
+const roleFindOneLean = vi.fn(async (): Promise<unknown> => null);
+vi.mock("@/models/role", () => ({
+  Role: {
+    find: () => ({ select: () => ({ lean: roleFindLean, sort: () => ({ lean: roleFindLean }) }) }),
+    findById: () => ({ select: () => ({ lean: roleFindOneLean }) }),
+    findOne: () => ({ select: () => ({ lean: roleFindOneLean }) }),
+  },
+}));
+const refuseRoleChange = vi.fn(async (..._a: unknown[]): Promise<unknown> => null);
+vi.mock("@/lib/role-grant", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/role-grant")>()),
+  refuseRoleChange: (...a: unknown[]) => refuseRoleChange(...a),
+}));
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/models/rateLimit", async () => {
   const { inMemoryRateLimitModel } = await import("@/lib/rate-limit-test-store");
@@ -39,7 +53,9 @@ vi.mock("@/lib/instanceAudit", () => ({ logInstanceAudit }));
 vi.mock("@/lib/projectAudit", () => ({ logProjectAudit }));
 vi.mock("@/models/user", () => ({ User: { exists: userExists, find: userFind, findOne: userFindOne } }));
 vi.mock("@/models/project", () => ({ Project: { findOne: projectFindOne } }));
-vi.mock("@/models/invitation", () => ({ Invitation: { find: invitationFind } }));
+vi.mock("@/models/invitation", () => ({
+  Invitation: { find: invitationFind, findOne: () => ({ select: () => ({ lean: async () => null }) }) },
+}));
 
 const { GET, POST } = await import("./route");
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");

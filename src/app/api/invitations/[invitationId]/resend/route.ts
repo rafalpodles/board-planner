@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { roleLabelMap } from "@/lib/roles";
 import { isValidObjectId } from "mongoose";
 import { withAdmin } from "@/lib/middleware";
 import { originFor } from "@/lib/organisation-host";
@@ -50,10 +51,11 @@ export const POST = withAdmin(async (request, { params, user, db }) => {
   const projects = await db.Project.find({ _id: { $in: invitation.boards.map((b) => b.project) } })
     .select("key name")
     .lean();
+  const labels = await roleLabelMap(db);
   const delivery: InvitationDelivery = linkOnly
     ? { delivery: "link", link: invitationLink(origin, token), reason: "requested" }
     : await deliverWithinBudget(db, invitation.email, origin, token, () =>
-        deliverTo(db.organisation, invitation.email, token, origin, user, invitation.role, invitation.boards, projects)
+        deliverTo(db.organisation, invitation.email, token, origin, user, invitation.role, invitation.boards, projects, labels)
       );
   await recordDelivery(db, invitation._id, token, delivery.delivery);
 
@@ -62,7 +64,7 @@ export const POST = withAdmin(async (request, { params, user, db }) => {
     user: user._id,
     actorUsername: user.username,
     target: invitation.email,
-    detail: describeInvitation(invitation.role, invitation.boards, projects, delivery.delivery),
+    detail: describeInvitation(invitation.role, invitation.boards, projects, delivery.delivery, labels),
   });
 
   const [view] = await toApiInvitations(db, [invitation]);

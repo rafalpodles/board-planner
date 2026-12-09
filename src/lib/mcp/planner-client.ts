@@ -14,8 +14,10 @@ import { MCP_CLIENT_HEADER, MCP_CLIENT_VALUE } from "@/lib/activity-source";
 /** Only what the tools read: the id, and the field definitions the `fields` parameter resolves against */
 export interface McpProject {
   _id: string;
-  /** Whether the caller administers the board: what the app gates run history on */
+  /** Whether the caller administers the board */
   canAdmin?: boolean;
+  /** What the caller's role holds here, the same list the app gates on */
+  permissions?: string[];
   customFields?: ApiCustomField[];
   categories?: ApiProjectCategory[];
   columns?: ApiProjectColumn[];
@@ -481,7 +483,11 @@ export class PlannerClient {
   }
 
   async setGroupRoles(projectId: string, map: { group: string; role: string }[]): Promise<GroupRoles> {
-    return (await this.request("PUT", `/api/projects/${seg(projectId)}/group-roles`, map)) as GroupRoles;
+    return (await this.request("PUT", `/api/projects/${seg(projectId)}/group-roles`, { map })) as GroupRoles;
+  }
+
+  async listRoles(): Promise<{ value: string; label: string; preset: boolean }[]> {
+    return ((await this.request("GET", "/api/roles")) as { roles: { value: string; label: string; preset: boolean }[] }).roles;
   }
 
   async createAgent(data: Record<string, unknown>): Promise<ApiAgent> {

@@ -7,6 +7,20 @@ const logProjectAudit = vi.fn();
 const logInstanceAudit = vi.fn();
 let caller: Record<string, unknown> = {};
 
+const roleFindLean = vi.fn(async (): Promise<unknown[]> => []);
+const roleFindOneLean = vi.fn(async (): Promise<unknown> => null);
+vi.mock("@/models/role", () => ({
+  Role: {
+    find: () => ({ select: () => ({ lean: roleFindLean, sort: () => ({ lean: roleFindLean }) }) }),
+    findById: () => ({ select: () => ({ lean: roleFindOneLean }) }),
+    findOne: () => ({ select: () => ({ lean: roleFindOneLean }) }),
+  },
+}));
+const refuseRoleChange = vi.fn(async (..._a: unknown[]): Promise<unknown> => null);
+vi.mock("@/lib/role-grant", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/role-grant")>()),
+  refuseRoleChange: (...a: unknown[]) => refuseRoleChange(...a),
+}));
 vi.mock("@/lib/middleware", async () => {
   const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
   return {
@@ -20,6 +34,7 @@ vi.mock("@/lib/invitations", () => ({ removeBoardFromInvitation, revokeIfEmpty }
 vi.mock("@/lib/projectAudit", () => ({ logProjectAudit }));
 vi.mock("@/lib/instanceAudit", () => ({ logInstanceAudit }));
 vi.mock("@/models/user", () => ({ User: { findOne: userFindOne } }));
+vi.mock("@/models/invitation", () => ({ Invitation: { findOne: () => ({ select: () => ({ lean: async () => null }) }) } }));
 
 const { DELETE } = await import("./route");
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");

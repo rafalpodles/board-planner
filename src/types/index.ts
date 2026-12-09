@@ -294,6 +294,8 @@ export interface IApiToken {
 
 export const GRANT_RELATIONS = ["owner", "member", "commenter", "viewer"] as const;
 export type GrantRelation = (typeof GRANT_RELATIONS)[number];
+/** What a grant holds: a preset key, or the id of one of the organisation's custom roles (BP-1181) */
+export type ProjectRole = GrantRelation | (string & {});
 
 /** Who made a grant: a person (every grant before this field existed), or the identity provider's group mapping. */
 export const GRANT_SOURCES = ["manual", "idp"] as const;
@@ -337,7 +339,7 @@ export type InvitationStatus = (typeof INVITATION_STATUSES)[number];
 
 export interface IInvitationBoard {
   project: Types.ObjectId;
-  relation: GrantRelation;
+  relation: ProjectRole;
   addedBy: Types.ObjectId;
 }
 
@@ -361,7 +363,7 @@ export interface ApiInvitation {
   _id: string;
   email: string;
   role: "admin" | "member";
-  boards: { project: string; key: string; name: string; relation: GrantRelation }[];
+  boards: { project: string; key: string; name: string; relation: ProjectRole }[];
   invitedBy: { _id: string; username: string; fullName: string } | null;
   expiresAt: string;
   expired: boolean;
@@ -371,7 +373,7 @@ export interface ApiInvitation {
 export interface ApiBoardInvitation {
   _id: string;
   email: string;
-  relation: GrantRelation;
+  relation: ProjectRole;
   addedBy: string | null;
   expiresAt: string;
   expired: boolean;
@@ -386,7 +388,7 @@ export type InvitationDelivery =
 export interface IGrant {
   _id: Types.ObjectId;
   subject: Types.ObjectId;
-  relation: GrantRelation;
+  relation: ProjectRole;
   objectType: "project";
   object: Types.ObjectId;
   createdBy: Types.ObjectId | null;
@@ -1063,7 +1065,7 @@ export interface ApiTaskDecision {
 
 export interface GroupRole {
   group: string;
-  role: GrantRelation;
+  role: ProjectRole;
 }
 
 /** What the board knows about a provider token's health; never the token itself (BP-1108). */
@@ -1461,7 +1463,7 @@ export interface ApiProjectMember {
   _id: string;
   username: string;
   fullName: string;
-  relation: GrantRelation | null;
+  relation: ProjectRole | null;
   /** Set by the identity provider's group mapping, until somebody changes it by hand. */
   source?: GrantSource;
   instanceAdmin: boolean;
@@ -1892,6 +1894,9 @@ export const INSTANCE_AUDIT_ACTIONS = [
   "organisation_renamed",
   "user_email_confirmed_self",
   "upload_deleted",
+  "role_created",
+  "role_updated",
+  "role_deleted",
 ] as const;
 
 export type InstanceAuditAction = (typeof INSTANCE_AUDIT_ACTIONS)[number];

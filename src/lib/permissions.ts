@@ -59,9 +59,23 @@ export const PRESET_ROLES: Record<GrantRelation, ReadonlySet<Permission>> = {
 
 const NONE: ReadonlySet<Permission> = new Set();
 
-export function permissionsOfRelation(relation: GrantRelation | null): ReadonlySet<Permission> {
-  return relation && Object.prototype.hasOwnProperty.call(PRESET_ROLES, relation) ? PRESET_ROLES[relation] : NONE;
+export function isPresetRelation(value: unknown): value is GrantRelation {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(PRESET_ROLES, value);
 }
+
+/** What a stored grant may hold: a preset key, or a custom role's id (BP-1181) */
+export function isStorableRelation(value: unknown): boolean {
+  return isPresetRelation(value) || (typeof value === "string" && /^[0-9a-f]{24}$/.test(value));
+}
+
+export const STORED_RELATION = { validator: isStorableRelation, message: "A role is a preset or a custom role's id" };
+
+/** A preset's permissions; a custom role's are read from its document (src/lib/roles.ts). */
+export function permissionsOfRelation(relation: string | null): ReadonlySet<Permission> {
+  return isPresetRelation(relation) ? PRESET_ROLES[relation] : NONE;
+}
+
+export const ROLE_NAME_MAX = 60;
 
 export const ROLE_ORDER: readonly GrantRelation[] = ["owner", "member", "commenter", "viewer"];
 
@@ -86,8 +100,10 @@ export function roleOptions(described = false): { value: GrantRelation; label: s
   }));
 }
 
-export function roleWithArticle(role: GrantRelation): string {
-  return `${role === "owner" ? "an" : "a"} ${role}`;
+/** "an owner", "a viewer", or a custom role by its name: "the QA lead role" */
+export function roleWithArticle(role: string, label?: string): string {
+  if (isPresetRelation(role)) return `${role === "owner" ? "an" : "a"} ${role}`;
+  return `the ${label ?? "custom"} role`;
 }
 
 export function relationsPermitting(permission: Permission): GrantRelation[] {

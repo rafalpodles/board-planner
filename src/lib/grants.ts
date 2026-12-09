@@ -1,8 +1,9 @@
 import { Types, isValidObjectId } from "mongoose";
-import { IUser, GrantRelation } from "@/types";
+import { IUser, ProjectRole } from "@/types";
 import { connectDB } from "./db";
 import { organisationOf, type ScopedDb } from "@/lib/db-scope";
-import { PERMISSIONS, isAdministration, permissionsOfRelation, relationsPermitting, type Permission, type WorkPermission } from "@/lib/permissions";
+import { PERMISSIONS, isAdministration, permissionsOfRelation, type Permission, type WorkPermission } from "@/lib/permissions";
+import { permissionsOfRelationIn, permissionsOfRelations, relationsHolding } from "@/lib/roles";
 
 /**
  * The parts of a user an access decision actually reads.
@@ -36,7 +37,7 @@ export interface ProjectRef {
 
 export function decide(
   principal: Principal,
-  grant: GrantRelation | null,
+  grant: ReadonlySet<Permission> | string | null,
   permission: Permission,
   project: ProjectRef
 ): boolean {
@@ -45,7 +46,8 @@ export function decide(
   if (principal.tokenScope && !principal.tokenScope.includes(projectId)) return false;
   if (isAdministration(permission) && principal.tokenScoped) return false;
   if (principal.instanceAdmin || principal.instanceAdminBeforeScope) return true;
-  return permissionsOfRelation(grant).has(permission);
+  const held = grant === null || typeof grant === "string" ? permissionsOfRelation(grant) : grant;
+  return held.has(permission);
 }
 
 export function principalOf(user: AccessSubject): Principal {
@@ -102,8 +104,8 @@ export async function permissionsIn(db: ScopedDb, user: IdentifiedSubject, proje
         .select("relation")
         .lean();
 
-  const relation = grant?.relation ?? null;
-  return PERMISSIONS.filter((permission) => decide(principal, relation, permission, project));
+  const held = await permissionsOfRelationIn(db, grant?.relation);
+  return PERMISSIONS.filter((permission) => decide(principal, held, permission, project));
 }
 
 /**
@@ -131,7 +133,7 @@ export async function permissionsInEach(
   if (!db.organisation.equals(principal.organisation)) return new Map(ids.map((id) => [id, []]));
   const inOrganisation = await projectsInOrganisation(db, ids);
   const withoutGrant = principal.instanceAdmin || principal.instanceAdminBeforeScope;
-  let relationOf = new Map<string, GrantRelation>();
+  let relationOf = new Map<string, ProjectRole>();
   if (!withoutGrant && ids.length > 0) {
     await connectDB();
     const grants = await db.Grant.find({
@@ -143,11 +145,12 @@ export async function permissionsInEach(
       .lean();
     relationOf = new Map(grants.map((g) => [String(g.object), g.relation]));
   }
+  const heldBy = await permissionsOfRelations(db, relationOf.values());
   return new Map(
     ids.map((id) => {
       const project = refOf(db, inOrganisation, id);
-      const relation = relationOf.get(id) ?? null;
-      return [id, PERMISSIONS.filter((permission) => decide(principal, relation, permission, project))];
+      const held = heldBy.get(relationOf.get(id) ?? "") ?? null;
+      return [id, PERMISSIONS.filter((permission) => decide(principal, held, permission, project))];
     })
   );
 }
@@ -166,7 +169,7 @@ export async function accessibleProjectIds(
   const grants = await db.Grant.find({
     subject: user._id,
     objectType: "project",
-    ...(permission === "project.read" ? {} : { relation: { $in: relationsPermitting(permission) } }),
+    ...(permission === "project.read" ? {} : { relation: { $in: await relationsHolding(db, permission) } }),
   })
     .select("object")
     .lean();
@@ -217,6 +220,7 @@ export async function recipientsPermitted(
   const project = refOf(db, inOrganisation, String(projectId));
 
   const relationOf = new Map(grants.map((g) => [String(g.subject), g.relation]));
+  const heldBy = await permissionsOfRelations(db, relationOf.values());
   const roleOf = new Map(users.map((u) => [String(u._id), u.role]));
 
   // Stringified on both sides, the way the maps are keyed: a caller handing over ObjectIds would
@@ -228,7 +232,7 @@ export async function recipientsPermitted(
     if (!role) return false;
     // Only the stored fields: tokenScoped and its siblings are attached at request time by
     // applyTokenScope and can never be on a recipient loaded from the database.
-    return decide(principalOf({ role, organisation: db.organisation }), relationOf.get(id) ?? null, permission, project);
+    return decide(principalOf({ role, organisation: db.organisation }), heldBy.get(relationOf.get(id) ?? "") ?? null, permission, project);
   });
 }
 
@@ -293,21 +297,26 @@ export async function assignableFilter(db: ScopedDb, projectId: string): Promise
   const grants = await db.Grant.find({
     objectType: "project",
     object: projectId,
-    relation: { $in: relationsPermitting("task.edit") },
+    relation: { $in: await relationsHolding(db, "task.edit") },
   })
     .select("subject")
     .lean();
   return audienceFilterFrom(grants.map((g) => g.subject));
 }
 
-export async function ownerCounts(db: ScopedDb, projectIds: string[]): Promise<Map<string, number>> {
+/** Who keeps a board run: a role holding member.manage, a preset or a custom one (BP-1181). */
+export async function managingRelations(db: ScopedDb): Promise<string[]> {
+  return relationsHolding(db, "member.manage");
+}
+
+export async function managerCounts(db: ScopedDb, projectIds: string[]): Promise<Map<string, number>> {
   const counts = new Map(projectIds.map((id) => [String(id), 0]));
   if (projectIds.length === 0) return counts;
 
   await connectDB();
   const owners = await db.Grant.find({
     objectType: "project",
-    relation: "owner",
+    relation: { $in: await managingRelations(db) },
     object: { $in: projectIds },
   })
     .select("subject object")
@@ -327,8 +336,28 @@ export async function ownerCounts(db: ScopedDb, projectIds: string[]): Promise<M
   return counts;
 }
 
-export async function ownerCount(db: ScopedDb, projectId: string): Promise<number> {
-  return (await ownerCounts(db, [projectId])).get(String(projectId)) ?? 0;
+export async function managerCount(db: ScopedDb, projectId: string): Promise<number> {
+  return (await managerCounts(db, [projectId])).get(String(projectId)) ?? 0;
+}
+
+/** Boards that would have nobody left to manage their members if this relation stopped managing them (BP-1181). */
+export async function boardsManagedOnlyThrough(db: ScopedDb, relation: string): Promise<OwnedBoard[]> {
+  await connectDB();
+  const through = await db.Grant.find({ objectType: "project", relation }).select("object").lean();
+  const ids = [...new Set(through.map((g) => String(g.object)))];
+  if (ids.length === 0) return [];
+  const others = (await managingRelations(db)).filter((r) => r !== relation);
+  const remaining = await db.Grant.find({ objectType: "project", relation: { $in: others }, object: { $in: ids } })
+    .select("subject object")
+    .lean();
+  const living = new Set(
+    (await db.User.find({ _id: { $in: remaining.map((g) => g.subject) }, deactivatedAt: null }).select("_id").lean()).map((u) => String(u._id))
+  );
+  const kept = new Set(remaining.filter((g) => living.has(String(g.subject))).map((g) => String(g.object)));
+  const lost = ids.filter((id) => !kept.has(id));
+  if (lost.length === 0) return [];
+  const boards = await db.Project.find({ _id: { $in: lost } }).select("name key").sort({ name: 1 }).lean();
+  return boards.map((b) => ({ _id: String(b._id), name: b.name, key: b.key }));
 }
 
 export interface OwnedBoard {
@@ -337,14 +366,14 @@ export interface OwnedBoard {
   key: string;
 }
 
-export async function boardsOnlyOwnedBy(db: ScopedDb, userId: string): Promise<OwnedBoard[]> {
+export async function boardsOnlyManagedBy(db: ScopedDb, userId: string): Promise<OwnedBoard[]> {
   await connectDB();
   // Never counted as an owner, so whatever they hold, the board keeps the owners it has (BP-832)
   if (await db.User.exists({ _id: userId, deactivatedAt: { $ne: null } })) return [];
-  const owned = await db.Grant.find({ subject: userId, objectType: "project", relation: "owner" })
+  const owned = await db.Grant.find({ subject: userId, objectType: "project", relation: { $in: await managingRelations(db) } })
     .select("object")
     .lean();
-  const counts = await ownerCounts(db, owned.map((g) => String(g.object)));
+  const counts = await managerCounts(db, owned.map((g) => String(g.object)));
   const sole = [...counts].filter(([, owners]) => owners <= 1).map(([id]) => id);
   if (sole.length === 0) return [];
 
@@ -356,12 +385,12 @@ export async function boardsOnlyOwnedBy(db: ScopedDb, userId: string): Promise<O
 }
 
 /** Boards this person owns that have no active owner left, read after a deactivation (BP-832). */
-export async function boardsLeftWithoutOwner(db: ScopedDb, userId: string): Promise<string[]> {
+export async function boardsLeftWithoutManager(db: ScopedDb, userId: string): Promise<string[]> {
   await connectDB();
-  const owned = await db.Grant.find({ subject: userId, objectType: "project", relation: "owner" })
+  const owned = await db.Grant.find({ subject: userId, objectType: "project", relation: { $in: await managingRelations(db) } })
     .select("object")
     .lean();
-  const counts = await ownerCounts(db, owned.map((g) => String(g.object)));
+  const counts = await managerCounts(db, owned.map((g) => String(g.object)));
   return [...counts].filter(([, owners]) => owners === 0).map(([id]) => id);
 }
 
@@ -369,7 +398,7 @@ export interface OrphanGrant {
   _id: string;
   subject: string;
   object: string;
-  relation: GrantRelation;
+  relation: ProjectRole;
 }
 
 export interface OrphanGrants {
@@ -380,7 +409,7 @@ export interface OrphanGrants {
   userCount: number;
 }
 
-type StoredGrant = { _id: unknown; subject: unknown; object: unknown; relation: GrantRelation };
+type StoredGrant = { _id: unknown; subject: unknown; object: unknown; relation: ProjectRole };
 
 function asOrphan(g: StoredGrant): OrphanGrant {
   return { _id: String(g._id), subject: String(g.subject), object: String(g.object), relation: g.relation };

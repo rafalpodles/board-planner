@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Types } from "mongoose";
 
-const ownerCount = vi.fn();
+const managerCount = vi.fn();
 const logProjectAudit = vi.fn();
 const logInstanceAudit = vi.fn();
 const providerFor = vi.fn();
-vi.mock("@/lib/grants", () => ({ ownerCount }));
+vi.mock("@/lib/grants", () => ({ managerCount }));
 vi.mock("@/lib/projectAudit", () => ({ logProjectAudit }));
 vi.mock("@/lib/instanceAudit", () => ({ logInstanceAudit }));
 vi.mock("@/lib/oidc/providers", () => ({ providerFor }));
@@ -44,7 +44,7 @@ beforeEach(() => {
   grants = new Map([[String(BOARD), null]]);
   updateOne.mockResolvedValue({ upsertedCount: 1, modifiedCount: 1 });
   deleteOne.mockResolvedValue({ deletedCount: 1 });
-  ownerCount.mockResolvedValue(2);
+  managerCount.mockResolvedValue(2);
 });
 afterEach(() => {
   delete process.env.ORGANISATION_DOMAIN;
@@ -153,7 +153,7 @@ describe("the group mapping of a board, applied at sign-in (BP-862)", () => {
 
   it("never removes or demotes the last owner", async () => {
     grants.set(String(BOARD), { relation: "owner", source: "idp" });
-    ownerCount.mockResolvedValue(1);
+    managerCount.mockResolvedValue(1);
     await run(["other"]);
     await run(["staff"]);
 
@@ -171,7 +171,7 @@ describe("the group mapping of a board, applied at sign-in (BP-862)", () => {
 
   it("puts an owner back when a racing sign-in left the board with none, and records no change", async () => {
     grants.set(String(BOARD), { relation: "owner", source: "idp" });
-    ownerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
+    managerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
 
     await run(["other"]);
 
@@ -185,7 +185,7 @@ describe("the group mapping of a board, applied at sign-in (BP-862)", () => {
 
   it("puts a demoted owner back only where the row is still the mapping's, never over a grant made by hand meanwhile", async () => {
     grants.set(String(BOARD), { relation: "owner", source: "idp" });
-    ownerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
+    managerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
 
     await run(["staff"]);
 
@@ -195,7 +195,7 @@ describe("the group mapping of a board, applied at sign-in (BP-862)", () => {
 
   it("records the change when the restore found a grant made by hand in the row's place, which it leaves alone", async () => {
     grants.set(String(BOARD), { relation: "owner", source: "idp" });
-    ownerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
+    managerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
     deleteOne.mockResolvedValue({ deletedCount: 1 });
     updateOne.mockResolvedValue({ upsertedCount: 0, modifiedCount: 0 });
 
@@ -204,7 +204,7 @@ describe("the group mapping of a board, applied at sign-in (BP-862)", () => {
 
     logProjectAudit.mockClear();
     grants.set(String(BOARD), { relation: "owner", source: "idp" });
-    ownerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
+    managerCount.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
     updateOne.mockResolvedValueOnce({ upsertedCount: 0, modifiedCount: 1 }).mockResolvedValueOnce({ upsertedCount: 0, modifiedCount: 0 });
     await run(["staff"]);
     expect(logProjectAudit).toHaveBeenCalledWith(db, String(BOARD), USER._id, "member_role_changed", expect.stringContaining("owner → member"));

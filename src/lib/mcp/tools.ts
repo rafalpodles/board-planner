@@ -1,3 +1,4 @@
+import { isPresetRelation } from "@/lib/permissions";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { plannerAppRegistration } from "./apps";
 import { z } from "zod";
@@ -132,19 +133,21 @@ export function registerPlannerTools(server: McpServer): void {
         relations: z
           .boolean()
           .optional()
-          .describe("Also say what each holds: owner, member, commenter, viewer, or nothing of their own (an instance admin), for the project owner"),
+          .describe("Also say what each holds: owner, member, commenter, viewer, a custom role's name, or nothing of their own (an instance admin), for whoever manages the board's members"),
       }),
     },
     async ({ project, relations }, extra) => {
       const client = clientFrom(extra);
       const proj = await client.getProjectByKey(project);
       if (relations) {
-        requireOwner(proj, project, "read who holds what");
+        requireOwner(proj, project, "read who holds what", "member.manage");
+        const roles = await client.listRoles();
+        const named = new Map(roles.map((r) => [r.value, r.label]));
         return json(
           (await client.listProjectMembers(proj._id)).map((m) => ({
             username: m.username,
             fullName: m.fullName ?? "",
-            relation: m.relation,
+            relation: !m.relation || isPresetRelation(m.relation) ? (m.relation ?? null) : (named.get(m.relation) ?? "a deleted role"),
             ...(m.source === "idp" ? { fromGroup: true } : {}),
             ...(m.instanceAdmin ? { instanceAdmin: true } : {}),
             ...(m.deactivated ? { deactivated: true } : {}),
@@ -251,8 +254,8 @@ export function registerPlannerTools(server: McpServer): void {
     async ({ project, limit }, extra) => {
       const client = clientFrom(extra);
       const proj = await client.getProjectByKey(project);
-      // The app shows run history only to a board's admins (Settings → Workers); the route would answer any member
-      if (!proj.canAdmin) {
+      // The app shows run history only to those who manage the board's workers (Settings → Workers); the route would answer any member
+      if (!proj.permissions?.includes("worker.manage")) {
         throw new Error(`Run history is for the admins of ${echo(project.toUpperCase())}, as in the app. Nothing was read.`);
       }
       return json(runLines((await client.listRuns(proj._id, limit ?? 20)) as Parameters<typeof runLines>[0]));
@@ -512,9 +515,9 @@ export function registerPlannerTools(server: McpServer): void {
       }
       const client = clientFrom(extra);
       const { projectId, taskId } = await client.resolveTaskKey(taskKey);
-      if (!(await client.getProject(projectId)).canAdmin) {
+      if (!(await client.getProject(projectId)).permissions?.includes("task.delete")) {
         throw new Error(
-          `Not deleted: only the board's owner may delete a task, and this connection is not the owner's. ` +
+          `Not deleted: your role on this board does not let you delete a task. ` +
             `Use archive_task for ${echo(taskKey.toUpperCase())} instead. Nothing was written.`
         );
       }
@@ -1610,7 +1613,7 @@ export function registerPlannerTools(server: McpServer): void {
     async ({ project, label, role, color }, extra) => {
       const client = clientFrom(extra);
       const proj = await client.getProjectByKey(project);
-      requireOwner(proj, project, "add a column");
+      requireOwner(proj, project, "add a column", "column.manage");
       const before = new Set(effectiveColumns(proj.columns).map((c) => c.id));
       const columns = await client.addColumn(proj._id, { label, role, ...(color ? { color } : {}) });
       const fresh = columns.filter((c) => !before.has(c.id));
@@ -1641,7 +1644,7 @@ export function registerPlannerTools(server: McpServer): void {
     async ({ project, column, label }, extra) => {
       const client = clientFrom(extra);
       const proj = await client.getProjectByKey(project);
-      requireOwner(proj, project, "rename a column");
+      requireOwner(proj, project, "rename a column", "column.manage");
       const found = findColumn(column, proj.columns);
       const columns = await client.renameColumn(proj._id, found.id, label);
       return json({ renamed: columnSummary(columns.find((c) => c.id === found.id) ?? found), columns: columns.map(columnSummary) });

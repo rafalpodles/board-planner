@@ -1169,7 +1169,7 @@ async function seedBoard(withSessions: boolean) {
     }),
   ]);
 
-  // Before this grant, the board had no "owner" relation at all, so `ownerCount` (members/route.ts)
+  // Before this grant, the board had no "owner" relation at all, so `managerCount` (members/route.ts)
   // was 0 and the "a board must keep at least one owner" refusal was unreachable on this fixture.
   // It is now — a spec that promotes then demotes a grant will behave differently than on `main`.
   await db.collection("grants").insertMany([
