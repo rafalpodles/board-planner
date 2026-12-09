@@ -116,7 +116,10 @@ export function useApi() {
     [onUnauthorized, noteApiStatus]
   );
 
-  const get = useCallback((url: string) => request("GET", url), [request]);
+  const get = useCallback(
+    (url: string, opts?: { relayed?: boolean }) => request("GET", url, { relayed: opts?.relayed }),
+    [request]
+  );
   const post = useCallback(
     (url: string, body: unknown, opts?: { relayed?: boolean }) =>
       request("POST", url, { body, relayed: opts?.relayed }),

@@ -5,6 +5,7 @@ import { withProjectAccess } from "@/lib/middleware";
 import { syncGithubDeployments } from "@/lib/github-deployments";
 import { getOrganisation } from "@/lib/organisation";
 import { can } from "@/lib/entitlements";
+import { isDatabaseUnreachable } from "@/lib/db-errors";
 
 // The library already keeps GitHub's own body out of the message (see `refusal`); this is the
 // last cap before it reaches a toast.
@@ -40,6 +41,7 @@ export const POST = withProjectAccess(async (request, { params, user, db }) => {
   try {
     result = await syncGithubPullRequests(db, project, String(user._id), transitionOnly);
   } catch (err) {
+    if (isDatabaseUnreachable(err)) throw err;
     if (err instanceof GitHubTokenRejected) {
       return NextResponse.json(
         { error: "GitHub rejected this project's token: it has expired or was revoked. Paste a new one." },

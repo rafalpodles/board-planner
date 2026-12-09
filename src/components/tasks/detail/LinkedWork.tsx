@@ -47,7 +47,8 @@ export function LinkedWork({
     try {
       const result: { tasksWritten?: number; autoTransitioned?: number } = await api.post(
         `/api/projects/${projectId}/github/sync`,
-        { taskNumber: task.taskNumber }
+        { taskNumber: task.taskNumber },
+        { relayed: true }
       );
       onChanged();
       // Said rather than left to be inferred, and saying which of the three it was: a refresh that
