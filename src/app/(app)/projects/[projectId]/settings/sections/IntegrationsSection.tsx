@@ -334,7 +334,7 @@ export function IntegrationsSection({
   async function syncGithub() {
     setGithubSyncing(true);
     try {
-      const result = await api.post(`/api/projects/${projectId}/github/sync`, {});
+      const result = await api.post(`/api/projects/${projectId}/github/sync`, {}, { relayed: true });
       toast(
         `Synced: ${result.prsLinked} PRs linked to ${result.tasksLinked} tasks${
           result.prsUnlinked > 0
@@ -371,7 +371,7 @@ export function IntegrationsSection({
   async function syncGitlab() {
     setGitlabSyncing(true);
     try {
-      const result = await api.post(`/api/projects/${projectId}/gitlab/sync`, {});
+      const result = await api.post(`/api/projects/${projectId}/gitlab/sync`, {}, { relayed: true });
       toast(
         `Synced: ${result.prsLinked} MRs linked to ${result.tasksLinked} tasks${
           result.prsUnlinked > 0

@@ -64,7 +64,7 @@ export function SummaryModal({
     setSummary(null);
     setPosted(false);
     try {
-      const answer: Summary = await api.post(`/api/projects/${projectId}/summaries`, kind === "sprint" ? { kind, sprintId } : { kind });
+      const answer: Summary = await api.post(`/api/projects/${projectId}/summaries`, kind === "sprint" ? { kind, sprintId } : { kind }, { relayed: true });
       if (mine === asked.current) setSummary(answer);
     } catch (e) {
       if (mine === asked.current) setError(e instanceof Error ? e.message : "The summary could not be written");

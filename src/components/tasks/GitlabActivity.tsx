@@ -27,7 +27,7 @@ export function GitlabActivity({ projectId, taskId }: { projectId: string; taskI
 
   useEffect(() => {
     api
-      .get(`/api/projects/${projectId}/tasks/${taskId}/gitlab-activity`)
+      .get(`/api/projects/${projectId}/tasks/${taskId}/gitlab-activity`, { relayed: true })
       .then((res) => {
         setConfigured(res.configured);
         setBranches(res.branches || []);

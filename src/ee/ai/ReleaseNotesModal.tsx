@@ -57,7 +57,7 @@ export function ReleaseNotesModal({
     setCopied(false);
     try {
       const body = covering === DATES ? { from, to, tone } : { sprintId: covering, tone };
-      const answer: Notes = await api.post(`/api/projects/${projectId}/release-notes`, body);
+      const answer: Notes = await api.post(`/api/projects/${projectId}/release-notes`, body, { relayed: true });
       if (mine === asked.current) setNotes(answer);
     } catch (e) {
       if (mine === asked.current) setError(e instanceof Error ? e.message : "The notes could not be written");
