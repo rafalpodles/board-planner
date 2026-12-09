@@ -37,12 +37,16 @@ export const PUT = withProjectPermission("member.manage", async (request, { para
     map.push({ group, role: resolved.relation });
   }
   const before = (await db.Project.findById(projectId).select("groupRoleMap").lean())?.groupRoleMap ?? [];
-  const kept = new Set(before.map((m) => m.role));
-  if (map.some((m) => !isPresetRelation(m.role) && !kept.has(m.role))) {
+  const mappedRoles = new Set(before.map((m) => m.role));
+  if (map.some((m) => !isPresetRelation(m.role) && !mappedRoles.has(m.role))) {
     const refusal = await entitlementRefusal(db, "roles.custom");
     if (refusal) return refusal;
   }
-  const beyond = await permissionsBeyond(db, user, projectId, [...before, ...map].map((m) => m.role));
+  const pair = (m: GroupRole) => `${m.group}\u0000${m.role}`;
+  const kept = new Set(before.map(pair));
+  const after = new Set(map.map(pair));
+  const changed = [...before.filter((m) => !after.has(pair(m))), ...map.filter((m) => !kept.has(pair(m)))];
+  const beyond = await permissionsBeyond(db, user, projectId, changed.map((m) => m.role));
   if (beyond.length > 0) return NextResponse.json({ error: ESCALATION_ERROR, permissions: beyond }, { status: 403 });
 
   // In the cloud the groups come from the organisation's own provider, which is part of Pro

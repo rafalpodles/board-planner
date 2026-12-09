@@ -34,7 +34,8 @@ vi.mock("@/lib/invitations", () => ({ removeBoardFromInvitation, revokeIfEmpty }
 vi.mock("@/lib/projectAudit", () => ({ logProjectAudit }));
 vi.mock("@/lib/instanceAudit", () => ({ logInstanceAudit }));
 vi.mock("@/models/user", () => ({ User: { findOne: userFindOne } }));
-vi.mock("@/models/invitation", () => ({ Invitation: { findOne: () => ({ select: () => ({ lean: async () => null }) }) } }));
+const pendingLean = vi.fn(async (): Promise<unknown> => null);
+vi.mock("@/models/invitation", () => ({ Invitation: { findOne: () => ({ select: () => ({ lean: pendingLean }) }) } }));
 
 const { DELETE } = await import("./route");
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
@@ -54,6 +55,26 @@ beforeEach(() => {
   caller = { _id: "o1", username: "owner" };
   inviter({ role: "member", kind: "human" });
   revokeIfEmpty.mockResolvedValue(true);
+  pendingLean.mockResolvedValue({ boards: [{ project: "p2", relation: "owner" }, { project: "p1", relation: "member" }] });
+});
+
+describe("DELETE /api/projects/:id/invitations/:invitationId and the role it withdraws (BP-1181)", () => {
+  it("judges the role this board's entry offers, and withdraws nothing when that is refused", async () => {
+    refuseRoleChange.mockResolvedValueOnce(new Response(JSON.stringify({ error: "no" }), { status: 403 }));
+
+    const res = await del();
+
+    expect(res.status).toBe(403);
+    expect(refuseRoleChange).toHaveBeenCalledWith(scopedToDefaultOrganisation(), caller, "p1", "member", null);
+    expect(removeBoardFromInvitation).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 for an invitation that does not offer this board", async () => {
+    pendingLean.mockResolvedValue({ boards: [{ project: "p2", relation: "owner" }] });
+
+    expect((await del()).status).toBe(404);
+    expect(removeBoardFromInvitation).not.toHaveBeenCalled();
+  });
 });
 
 describe("DELETE /api/projects/:id/invitations/:invitationId", () => {
@@ -63,7 +84,7 @@ describe("DELETE /api/projects/:id/invitations/:invitationId", () => {
     const res = await del();
 
     expect(res.status).toBe(200);
-    expect(removeBoardFromInvitation).toHaveBeenCalledWith(scopedToDefaultOrganisation(), ID, "p1");
+    expect(removeBoardFromInvitation).toHaveBeenCalledWith(scopedToDefaultOrganisation(), ID, "p1", "member");
     expect(revokeIfEmpty).not.toHaveBeenCalled();
     expect(logProjectAudit).toHaveBeenCalledWith(
       scopedToDefaultOrganisation(),

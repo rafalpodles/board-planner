@@ -49,7 +49,7 @@ vi.mock("@/lib/grants", async (importOriginal) => {
 vi.mock("@/models/grant", () => ({
   Grant: {
     find: (...a: unknown[]) => (grantFind(...a), { select: () => ({ lean: grantFindLean }) }),
-    findOne: (...a: unknown[]) => (grantFindOne(...a), { select: () => ({ lean: grantFindOneLean }) }),
+    findOne: (filter: unknown, ...a: unknown[]) => (grantFindOne(filter, ...a), { select: () => ({ lean: () => grantFindOneLean(filter) }) }),
     findOneAndUpdate: (...a: unknown[]) => (
       grantUpsert(...a), { select: () => ({ lean: grantUpsertLean }) }
     ),
@@ -95,6 +95,16 @@ function put(body: unknown) {
   return new Request(`http://x/api/projects/${PROJECT}/members`, {
     method: "PUT",
     body: JSON.stringify(body),
+  });
+}
+
+// The target's own grant, read before the write and again after a write that found it changed
+function targetReads(subject: string, ...relations: (string | null)[]) {
+  const queue = [...relations];
+  grantFindOneLean.mockImplementation(async (filter?: { subject?: string }) => {
+    if (filter?.subject !== subject) return null;
+    const relation = queue.length > 1 ? queue.shift() : queue[0];
+    return relation === null ? null : { relation };
   });
 }
 
@@ -165,7 +175,7 @@ describe("PUT members", () => {
     const res = await PUT(put({ userId: U1, relation: "owner" }), { params });
     expect(res.status).toBe(200);
     expect(grantUpsert).toHaveBeenCalledWith(
-      { subject: U1, objectType: "project", object: PROJECT, organisation: DEFAULT_ORGANISATION_ID },
+      { subject: U1, objectType: "project", object: PROJECT, relation: { $exists: false }, organisation: DEFAULT_ORGANISATION_ID },
       { $set: { relation: "owner", source: "manual" }, $setOnInsert: { createdBy: "o1" } },
       { upsert: true, returnDocument: "before" }
     );
@@ -214,7 +224,7 @@ describe("PUT members", () => {
     const res = await PUT(put({ userId: U2, relation: "member" }), { params });
     expect(res.status).toBe(200);
     expect(grantUpsert).toHaveBeenCalledWith(
-      { subject: U2, objectType: "project", object: PROJECT, organisation: DEFAULT_ORGANISATION_ID },
+      { subject: U2, objectType: "project", object: PROJECT, relation: { $exists: false }, organisation: DEFAULT_ORGANISATION_ID },
       { $set: { relation: "member", source: "manual" }, $setOnInsert: { createdBy: "o1" } },
       { upsert: true, returnDocument: "before" }
     );
@@ -231,14 +241,39 @@ describe("PUT members", () => {
 
   it("lets one owner demote another, leaving the board with one owner", async () => {
     grantFindOneLean.mockResolvedValue({ relation: "owner" });
+    grantUpsertLean.mockResolvedValue({ relation: "owner" });
     managerCount.mockResolvedValue(2);
     const res = await PUT(put({ userId: U2, relation: "member" }), { params });
     expect(res.status).toBe(200);
     expect(grantUpsert).toHaveBeenCalledWith(
-      { subject: U2, objectType: "project", object: PROJECT, organisation: DEFAULT_ORGANISATION_ID },
+      { subject: U2, objectType: "project", object: PROJECT, relation: "owner", organisation: DEFAULT_ORGANISATION_ID },
       { $set: { relation: "member", source: "manual" }, $setOnInsert: { createdBy: "o1" } },
-      { upsert: true, returnDocument: "before" }
+      { upsert: false, returnDocument: "before" }
     );
+  });
+
+  // BP-1181. The checks judged the relation read first; a write over another one would be unjudged
+  it("writes nothing over a role that changed after it was read, and says so", async () => {
+    targetReads(U2, "member", "owner");
+    grantUpsertLean.mockResolvedValue(null);
+
+    const res = await PUT(put({ userId: U2, relation: "viewer" }), { params });
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/changed while you were saving/);
+    expect(grantUpsert.mock.calls[0][0]).toMatchObject({ relation: "member" });
+    expect(grantUpsert.mock.calls[0][2]).toMatchObject({ upsert: false });
+    expect(logProjectAudit).not.toHaveBeenCalled();
+  });
+
+  it("refuses a grant made meanwhile to somebody who had none, unless it already says the same", async () => {
+    grantUpsertLean.mockRejectedValue(Object.assign(new Error("dup"), { code: 11000 }));
+    targetReads(U2, null, "owner");
+
+    expect((await PUT(put({ userId: U2, relation: "member" }), { params })).status).toBe(409);
+
+    targetReads(U2, null, "member");
+    expect((await PUT(put({ userId: U2, relation: "member" }), { params })).status).toBe(200);
   });
 
   // BP-841. Another owner stepped down, was removed or deactivated by a request that counted this one
@@ -293,6 +328,7 @@ describe("PUT members", () => {
 
   it("survives a concurrent double submit", async () => {
     grantUpsertLean.mockRejectedValueOnce(Object.assign(new Error("dup"), { code: 11000 }));
+    targetReads(U1, null, "owner");
     const res = await PUT(put({ userId: U1, relation: "owner" }), { params });
     expect(res.status).toBe(200);
   });
@@ -410,8 +446,20 @@ describe("DELETE members", () => {
       subject: U2,
       objectType: "project",
       object: PROJECT,
+      relation: { $exists: false },
       organisation: DEFAULT_ORGANISATION_ID,
     });
+  });
+
+  it("removes only the role it judged, and says so when that changed meanwhile (BP-1181)", async () => {
+    grantFindOneLean.mockResolvedValue({ relation: "member" });
+    grantDeleteLean.mockResolvedValue(null);
+    const url = `http://x/api/projects/${PROJECT}/members?userId=${U2}`;
+
+    const res = await DELETE(new Request(url, { method: "DELETE" }), { params });
+
+    expect(res.status).toBe(409);
+    expect(grantDelete.mock.calls[0][0]).toMatchObject({ relation: "member" });
   });
 
   // BP-546's shape, one route over and found by the review of that fix: the last-owner check
@@ -552,6 +600,7 @@ describe("who made a grant (BP-861)", () => {
   });
 
   it("audits taking a group's grant over by hand, with the role it changed to", async () => {
+    grantFindOneLean.mockResolvedValue({ relation: "member" });
     grantUpsertLean.mockResolvedValue({ relation: "member", source: "idp" });
 
     await PUT(put({ userId: U1, relation: "owner" }), { params });
@@ -560,6 +609,7 @@ describe("who made a grant (BP-861)", () => {
   });
 
   it("audits taking it over even when the role stays the same, and tells the person nothing since nothing changed for them", async () => {
+    grantFindOneLean.mockResolvedValue({ relation: "member" });
     grantUpsertLean.mockResolvedValue({ relation: "member", source: "idp" });
 
     await PUT(put({ userId: U1, relation: "member" }), { params });
@@ -611,7 +661,7 @@ describe("PUT members tells the person", () => {
   });
 
   it("that their role changed, judged by what the write replaced", async () => {
-    grantFindOneLean.mockResolvedValue(null);
+    grantFindOneLean.mockResolvedValue({ relation: "member" });
     grantUpsertLean.mockResolvedValue({ relation: "member" });
 
     await PUT(put({ userId: U1, relation: "owner" }), { params });
@@ -622,9 +672,9 @@ describe("PUT members tells the person", () => {
     });
   });
 
-  it("nothing when the write replaced the role it wrote, whatever was read before it", async () => {
-    grantFindOneLean.mockResolvedValue(null);
-    grantUpsertLean.mockResolvedValue({ relation: "member" });
+  it("nothing when somebody else's write already gave them the role it asked for", async () => {
+    targetReads(U1, null, "member");
+    grantUpsertLean.mockRejectedValueOnce(Object.assign(new Error("dup"), { code: 11000 }));
 
     const res = await PUT(put({ userId: U1, relation: "member" }), { params });
     await settle();
@@ -636,6 +686,7 @@ describe("PUT members tells the person", () => {
 
   it("nothing when a concurrent grant of the same pair won the insert", async () => {
     grantUpsertLean.mockRejectedValueOnce(Object.assign(new Error("dup"), { code: 11000 }));
+    targetReads(U1, null, "owner");
 
     const res = await PUT(put({ userId: U1, relation: "owner" }), { params });
     await settle();
@@ -723,6 +774,7 @@ describe("the audit trail of board access", () => {
   });
 
   it("records a promotion with where it came from", async () => {
+    grantFindOneLean.mockResolvedValue({ relation: "member" });
     grantUpsertLean.mockResolvedValue({ relation: "member" });
 
     await PUT(put({ userId: U2, relation: "owner" }), { params });
@@ -748,6 +800,7 @@ describe("the audit trail of board access", () => {
 
   it("records nothing for the losing side of a concurrent double submit", async () => {
     grantUpsertLean.mockRejectedValue(Object.assign(new Error("dup"), { code: 11000 }));
+    targetReads(U2, null, "member");
 
     const res = await PUT(put({ userId: U2, relation: "member" }), { params });
 

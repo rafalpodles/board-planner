@@ -84,7 +84,9 @@ export const POST = withProjectPermission("member.manage", async (request, { par
   const resolved = await resolveRoleInput(db, rawRelation);
   if (!resolved.ok) return NextResponse.json({ error: resolved.error }, { status: 400 });
   const relation = resolved.relation;
-  const pending = await db.Invitation.findOne({ email, status: "pending", "boards.project": projectId }).select("boards").lean();
+  const pending = await db.Invitation.findOne({ email, status: "pending", expiresAt: { $gt: new Date() }, "boards.project": projectId })
+    .select("boards")
+    .lean();
   const before = pending?.boards.find((b) => String(b.project) === String(projectId))?.relation;
   const roleRefusal = await refuseRoleChange(db, user, projectId, before, relation);
   if (roleRefusal) return roleRefusal;
@@ -117,8 +119,12 @@ export const POST = withProjectPermission("member.manage", async (request, { par
     email,
     project: projectId,
     relation,
+    judged: before ?? null,
     invitedBy: user._id,
   });
+  if (outcome.kind === "changed") {
+    return NextResponse.json({ error: "That invitation changed while you were saving. Reload the page and try again." }, { status: 409 });
+  }
 
   if (outcome.kind === "held") {
     const inviter = await db.User.findById(outcome.invitedBy).select("username deactivatedAt").lean();

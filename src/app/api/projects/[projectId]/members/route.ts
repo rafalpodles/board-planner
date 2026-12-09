@@ -10,6 +10,7 @@ import type { ScopedDb } from "@/lib/db-scope";
 import type { GrantSource, ProjectRole } from "@/types";
 
 const LAST_MANAGER = "A board must keep at least one person who can manage its members";
+const CHANGED_MEANWHILE = "Their access changed while you were saving. Reload the page and try again.";
 
 async function managing(db: ScopedDb, ...roles: (ProjectRole | null | undefined)[]): Promise<(role: ProjectRole | null | undefined) => boolean> {
   const held = await permissionsOfRelations(db, roles);
@@ -87,20 +88,27 @@ export const PUT = withProjectPermission("member.manage", async (request, { para
   }
 
   let before: { relation: ProjectRole; source?: GrantSource } | null;
+  let lostTheInsert = false;
   try {
     // A person's decision wins over a group mapping: the grant is theirs from here on, and the next sign-in does not undo it
+    // Only over the relation the checks above judged: one changed meanwhile was never judged
     before = await db.Grant.findOneAndUpdate(
-      { subject: userId, objectType: "project", object: projectId },
+      { subject: userId, objectType: "project", object: projectId, relation: current ? current.relation : { $exists: false } },
       { $set: { relation, source: "manual" }, $setOnInsert: { createdBy: user._id } },
-      { upsert: true, returnDocument: "before" }
+      { upsert: !current, returnDocument: "before" }
     )
       .select("relation source")
       .lean();
   } catch (e) {
-    // Two concurrent grants of the same pair race the unique index; the row exists either way,
-    // holding whatever the other request wrote, so there is no change of ours to announce
     if ((e as { code?: number }).code !== 11000) throw e;
-    return NextResponse.json({ ok: true });
+    before = null;
+    lostTheInsert = true;
+  }
+  if (lostTheInsert || (current && !before)) {
+    // Somebody else's write landed first: theirs if it already says what this one asked, else unjudged
+    const now = await db.Grant.findOne({ subject: userId, objectType: "project", object: projectId }).select("relation").lean();
+    if (now?.relation === relation) return NextResponse.json({ ok: true, relation });
+    return NextResponse.json({ error: CHANGED_MEANWHILE }, { status: 409 });
   }
 
   // Counted again after the write: another owner stepping down, removed or deactivated at the same
@@ -166,9 +174,15 @@ export const DELETE = withProjectPermission("member.manage", async (request, { p
 
   // Read before the delete: nothing after it may turn into a failed response
   const person = await db.User.findById(subject).select("username");
-  const removed = await db.Grant.findOneAndDelete({ subject, objectType: "project", object: projectId })
+  const removed = await db.Grant.findOneAndDelete({
+    subject,
+    objectType: "project",
+    object: projectId,
+    relation: held ? held.relation : { $exists: false },
+  })
     .select("relation createdBy source")
     .lean();
+  if (held && !removed) return NextResponse.json({ error: CHANGED_MEANWHILE }, { status: 409 });
   // Put back if a concurrent removal or deactivation left the board with no active owner (BP-841)
   if (removed && (await managing(db, removed.relation))(removed.relation) && subjectActive && (await managerCount(db, projectId)) === 0) {
     await db.Grant.updateOne(

@@ -19,7 +19,8 @@ export const DELETE = withProjectPermission("member.manage", async (_request, { 
   const offered = pending?.boards.find((b) => String(b.project) === String(projectId))?.relation;
   const refused = await refuseRoleChange(db, user, projectId, offered, null);
   if (refused) return refused;
-  const updated = await removeBoardFromInvitation(db, invitationId, projectId);
+  if (!offered) return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
+  const updated = await removeBoardFromInvitation(db, invitationId, projectId, offered);
   if (!updated) return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
 
   void logProjectAudit(

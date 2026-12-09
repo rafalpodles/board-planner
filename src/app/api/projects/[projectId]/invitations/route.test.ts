@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 
@@ -24,6 +25,8 @@ vi.mock("@/models/role", () => ({
     findOne: () => ({ select: () => ({ lean: roleFindOneLean }) }),
   },
 }));
+const invitationFindOne = vi.fn();
+const invitationFindOneLean = vi.fn(async (): Promise<unknown> => null);
 const refuseRoleChange = vi.fn(async (..._a: unknown[]): Promise<unknown> => null);
 vi.mock("@/lib/role-grant", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/role-grant")>()),
@@ -54,7 +57,7 @@ vi.mock("@/lib/projectAudit", () => ({ logProjectAudit }));
 vi.mock("@/models/user", () => ({ User: { exists: userExists, find: userFind, findOne: userFindOne } }));
 vi.mock("@/models/project", () => ({ Project: { findOne: projectFindOne } }));
 vi.mock("@/models/invitation", () => ({
-  Invitation: { find: invitationFind, findOne: () => ({ select: () => ({ lean: async () => null }) }) },
+  Invitation: { find: invitationFind, findOne: (...a: unknown[]) => (invitationFindOne(...a), { select: () => ({ lean: invitationFindOneLean }) }) },
 }));
 
 const { GET, POST } = await import("./route");
@@ -90,6 +93,7 @@ describe("POST /api/projects/:id/invitations", () => {
       email: "ada@example.com",
       project: "p1",
       relation: "owner",
+      judged: null,
       invitedBy: "o1",
     });
     const [organisation, , token, , inviter, role, boards] = deliverTo.mock.calls[0];
@@ -282,6 +286,30 @@ describe("POST /api/projects/:id/invitations", () => {
     for (let i = 0; i < 40; i++) await post({ email: "nope" });
 
     expect((await post({ email: "ada@example.com" })).status).toBe(201);
+  });
+});
+
+describe("POST /api/projects/:id/invitations and the role it gives (BP-1181)", () => {
+  it("judges the role already on a pending invitation and the new one, and stops on a refusal", async () => {
+    invitationFindOneLean.mockResolvedValue({ boards: [{ project: "p9", relation: "viewer" }, { project: "p1", relation: "owner" }] });
+    refuseRoleChange.mockResolvedValueOnce(NextResponse.json({ error: "no" }, { status: 403 }));
+
+    const res = await post({ email: "ada@example.com", relation: "commenter" });
+
+    expect(res.status).toBe(403);
+    expect(refuseRoleChange).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.objectContaining({ _id: "o1" }), "p1", "owner", "commenter");
+    expect(invitationFindOne.mock.calls[0][0]).toMatchObject({ email: "ada@example.com", status: "pending", expiresAt: { $gt: expect.any(Date) }, "boards.project": "p1" });
+    expect(inviteToBoard).not.toHaveBeenCalled();
+  });
+
+  it("writes only over the role it judged, and says so when that changed meanwhile", async () => {
+    invitationFindOneLean.mockResolvedValue({ boards: [{ project: "p1", relation: "member" }] });
+    inviteToBoard.mockResolvedValue({ kind: "changed" });
+
+    const res = await post({ email: "ada@example.com", relation: "viewer" });
+
+    expect(res.status).toBe(409);
+    expect(inviteToBoard.mock.calls[0][1]).toMatchObject({ relation: "viewer", judged: "member" });
   });
 });
 

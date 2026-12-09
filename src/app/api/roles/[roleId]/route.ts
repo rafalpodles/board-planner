@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { boardsManagedOnlyThrough } from "@/lib/grants";
+import { boardsManagedOnlyThrough, managerCounts } from "@/lib/grants";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import { entitlementRefusal, withAdmin } from "@/lib/middleware";
 import { isPresetRelation } from "@/lib/permissions";
@@ -35,7 +35,8 @@ export const PUT = withAdmin(async (request, { params, user, db }) => {
 
   const role = await db.Role.findById(roleId).lean();
   if (!role) return NOT_FOUND();
-  if (permissions && role.permissions.includes("member.manage") && !permissions.includes("member.manage")) {
+  const stopsManaging = !!permissions && role.permissions.includes("member.manage") && !permissions.includes("member.manage");
+  if (stopsManaging) {
     const stranded = await boardsManagedOnlyThrough(db, roleId);
     if (stranded.length > 0) return lastManager(stranded);
   }
@@ -47,6 +48,14 @@ export const PUT = withAdmin(async (request, { params, user, db }) => {
       { returnDocument: "after" }
     ).lean();
     if (!updated) return NOT_FOUND();
+    // BP-841: another board's last other manager may have gone between the check and this write
+    if (stopsManaging) {
+      const stranded = await boardsManagedOnlyThrough(db, roleId);
+      if (stranded.length > 0) {
+        await db.Role.updateOne({ _id: roleId, permissions: updated.permissions }, { $set: { permissions: role.permissions } });
+        return lastManager(stranded);
+      }
+    }
     void logInstanceAudit(db, {
       action: "role_updated",
       user: user._id,
@@ -88,16 +97,28 @@ export const DELETE = withAdmin(async (request, { params, user, db }) => {
       if (refusal) return refusal;
     }
     moveTo = target.relation;
-    if (role.permissions.includes("member.manage") && !(await permissionsOfRelationIn(db, moveTo)).has("member.manage")) {
+    const stopsManaging = role.permissions.includes("member.manage") && !(await permissionsOfRelationIn(db, moveTo)).has("member.manage");
+    if (stopsManaging) {
       const stranded = await boardsManagedOnlyThrough(db, roleId);
       if (stranded.length > 0) return lastManager(stranded);
     }
+    const held = stopsManaging ? await db.Grant.find({ objectType: "project", relation: roleId }).select("_id object").lean() : [];
     await moveRoleHolders(db, roleId, moveTo);
+    // BP-841: a board's last other manager may have gone between the check and the move
+    if (held.length > 0) {
+      const counts = await managerCounts(db, [...new Set(held.map((g) => String(g.object)))]);
+      const lost = [...counts].filter(([, n]) => n === 0).map(([id]) => id);
+      if (lost.length > 0) {
+        await db.Grant.updateMany({ _id: { $in: held.map((g) => g._id) }, relation: moveTo }, { $set: { relation: roleId } });
+        const boards = await db.Project.find({ _id: { $in: lost } }).select("name").sort({ name: 1 }).lean();
+        return lastManager(boards.map((b) => ({ name: b.name })));
+      }
+    }
   }
 
   await db.Role.deleteOne({ _id: roleId });
-  // Race: a grant made between the move and the delete would point at a deleted role
-  if (moveTo) await moveRoleHolders(db, roleId, moveTo);
+  // Anything given the role after it was counted, moved or not, goes where its holders went, or to the role it started from
+  await moveRoleHolders(db, roleId, moveTo ?? role.basedOn);
 
   void logInstanceAudit(db, {
     action: "role_deleted",

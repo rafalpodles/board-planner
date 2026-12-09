@@ -138,3 +138,46 @@ describe("PUT /api/projects/:id/group-roles (BP-862)", () => {
     expect((await put({ map: [] })).status).toBe(404);
   });
 });
+
+describe("PUT /api/projects/:id/group-roles with roles of one's own (BP-1181)", () => {
+  const TRIAGER = "64b000000000000000000001";
+  const ownerOnly = async (_db: unknown, _u: unknown, _p: unknown, roles: unknown) =>
+    (roles as string[]).includes("owner") ? ["project.delete"] : [];
+
+  it("judges only the mappings added, changed or removed, so an owner row left alone does not block the rest", async () => {
+    permissionsBeyond.mockImplementation(ownerOnly);
+    row = { groupRoleMap: [{ group: "leads", role: "owner" }] };
+
+    const res = await put({ map: [{ group: "leads", role: "owner" }, { group: "qa", role: "commenter" }] });
+
+    expect(res.status).toBe(200);
+    expect(permissionsBeyond.mock.calls[0][3]).toEqual(["commenter"]);
+  });
+
+  it.each([
+    ["removing", [{ group: "qa", role: "viewer" }]],
+    ["changing", [{ group: "leads", role: "member" }]],
+    ["adding", [{ group: "leads", role: "member" }, { group: "admins", role: "owner" }]],
+  ])("refuses %s a mapping to a role the reader does not hold in full", async (_what, map) => {
+    permissionsBeyond.mockImplementation(ownerOnly);
+    row = { groupRoleMap: [{ group: "leads", role: _what === "adding" ? "member" : "owner" }] };
+
+    const res = await put({ map });
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: expect.stringMatching(/every permission you hold/), permissions: ["project.delete"] });
+    expect(updateOne).not.toHaveBeenCalled();
+  });
+
+  it("asks for the plan before mapping a group to a role of one's own, and not to keep one already mapped", async () => {
+    roleFindOneLean.mockResolvedValue({ _id: TRIAGER });
+    plan({ plan: "free" });
+
+    const added = await put({ map: [{ group: "qa", role: TRIAGER }] });
+    expect(added.status).toBe(402);
+    expect(updateOne).not.toHaveBeenCalled();
+
+    row = { groupRoleMap: [{ group: "qa", role: TRIAGER }] };
+    expect((await put({ map: [{ group: "qa", role: TRIAGER }, { group: "all", role: "viewer" }] })).status).toBe(200);
+  });
+});

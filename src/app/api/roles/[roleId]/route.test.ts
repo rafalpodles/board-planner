@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { getAuthUser, logInstanceAudit, getOrganisation, boardsManagedOnlyThrough } = vi.hoisted(() => ({
+const { getAuthUser, logInstanceAudit, getOrganisation, boardsManagedOnlyThrough, managerCounts } = vi.hoisted(() => ({
+  managerCounts: vi.fn(),
   getAuthUser: vi.fn(),
   logInstanceAudit: vi.fn(),
   getOrganisation: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock("@/lib/organisation", async (original) => ({
 vi.mock("@/lib/grants", async (original) => ({
   ...(await original<typeof import("@/lib/grants")>()),
   boardsManagedOnlyThrough,
+  managerCounts,
 }));
 
 const { PUT, DELETE } = await import("./route");
@@ -61,6 +63,9 @@ beforeEach(() => {
   plan("pro");
   getAuthUser.mockResolvedValue(ADMIN);
   boardsManagedOnlyThrough.mockResolvedValue([]);
+  managerCounts.mockImplementation(async (ids: string[]) => new Map(ids.map((id) => [id, 1])));
+  vi.spyOn(Grant, "find").mockReturnValue({ select: () => ({ lean: async () => [{ _id: "g1", object: "p1" }] }) } as never);
+  vi.spyOn(Project, "find").mockReturnValue({ select: () => ({ sort: () => ({ lean: async () => [{ _id: "p1", name: "Orbit" }] }) }) } as never);
   grantUse = 0;
   vi.spyOn(Role, "findOne").mockImplementation(matching([LEAD, QA]) as never);
   vi.spyOn(Grant, "countDocuments").mockImplementation((async () => grantUse) as never);
@@ -99,6 +104,19 @@ describe("PUT /api/roles/:id (BP-1181)", () => {
     expect(roleUpdate).not.toHaveBeenCalled();
   });
 
+  it("gives member management back when a board lost its other managers while the role was being saved", async () => {
+    boardsManagedOnlyThrough.mockResolvedValueOnce([]).mockResolvedValueOnce(STRANDED);
+    const putBack = vi.spyOn(Role, "updateOne").mockResolvedValue({} as never);
+
+    const res = await call(PUT, "PUT", LEAD._id, { body: { permissions: ["task.edit"] } });
+
+    expect(res.status).toBe(409);
+    expect(putBack).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: LEAD._id, permissions: ["project.read", "task.edit"] }),
+      { $set: { permissions: LEAD.permissions } }
+    );
+  });
+
   it("does not ask about managers when member management stays", async () => {
     boardsManagedOnlyThrough.mockResolvedValue(STRANDED);
 
@@ -123,7 +141,30 @@ describe("DELETE /api/roles/:id (BP-1181)", () => {
 
     expect(res.status).toBe(200);
     expect(roleDelete).toHaveBeenCalledWith(expect.objectContaining({ _id: QA._id }));
-    expect(grantMoves).not.toHaveBeenCalled();
+    expect(grantMoves).toHaveBeenCalledTimes(1);
+    expect(grantMoves.mock.calls[0].slice(0, 2)).toEqual([
+      expect.objectContaining({ relation: QA._id }),
+      { $set: { relation: "member" } },
+    ]);
+  });
+
+  // Counted at nobody, given meanwhile: the grant would point at a role that no longer exists
+  it("moves what was given the role after it was counted to the role it started from", async () => {
+    await call(DELETE, "DELETE", LEAD._id);
+
+    expect(grantMoves.mock.calls.at(-1)![1]).toEqual({ $set: { relation: "owner" } });
+  });
+
+  it("counts an invitation an acceptance has claimed but not yet spent as holding the role", async () => {
+    const counted = vi.spyOn(Invitation, "countDocuments").mockResolvedValue(1 as never);
+
+    const res = await call(DELETE, "DELETE", QA._id);
+
+    expect(res.status).toBe(409);
+    expect(counted.mock.calls[0][0]).toMatchObject({
+      $or: [{ status: "pending" }, { status: "accepted", acceptedBy: null }],
+      "boards.relation": QA._id,
+    });
   });
 
   it("refuses to delete a role in use without saying where its holders go", async () => {
@@ -162,6 +203,21 @@ describe("DELETE /api/roles/:id (BP-1181)", () => {
 
     expect(res.status).toBe(409);
     expect(grantMoves).not.toHaveBeenCalled();
+    expect(roleDelete).not.toHaveBeenCalled();
+  });
+
+  it("moves its holders back, and keeps the role, when a board lost its other managers during the move", async () => {
+    grantUse = 1;
+    managerCounts.mockResolvedValue(new Map([["p1", 0]]));
+
+    const res = await call(DELETE, "DELETE", LEAD._id, { query: "?moveTo=member" });
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("Orbit");
+    expect(grantMoves.mock.calls.at(-1)!.slice(0, 2)).toEqual([
+      expect.objectContaining({ _id: { $in: ["g1"] }, relation: "member" }),
+      { $set: { relation: LEAD._id } },
+    ]);
     expect(roleDelete).not.toHaveBeenCalled();
   });
 
