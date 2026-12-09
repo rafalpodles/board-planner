@@ -5,7 +5,9 @@ import {
   E2E_MONGODB_URI,
   GRANT_ID,
   MEMBER_USERNAME,
+  OWNER_ID,
   OWNER_USERNAME,
+  PROJECT_ID,
   PROJECT_KEY,
   SIBLING_TASK_NUMBER,
   seed,
@@ -35,7 +37,7 @@ async function memberRelation(): Promise<string> {
 async function createRole(page: Page, name: string, from: string, tick: string[]) {
   await page.getByRole("button", { name: "New role" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByRole("textbox", { name: "Name" }).fill(name);
   await dialog.getByLabel("Start from").selectOption({ label: from });
   for (const label of tick) await dialog.getByLabel(label).check();
   const created = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/roles" && r.request().method() === "POST");
@@ -129,12 +131,23 @@ test("a member manager on a custom role cannot take an owner's role away, and a 
   await memberPage.goto(BOARD_GENERAL);
   const ownerAccess = memberPage.getByLabel(`Access for ${OWNER_USERNAME}`);
   await expect(ownerAccess).toHaveValue("owner");
+  await expect(ownerAccess).toBeDisabled();
   await expect(memberPage.getByLabel("Project name")).toHaveCount(0);
-  await ownerAccess.selectOption("viewer");
-  const refused = memberPage.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/members") && r.request().method() === "PUT");
-  await memberPage.getByRole("button", { name: "Save changes" }).click();
-  expect((await refused).status()).toBe(403);
-  await expect(memberPage.getByText(/You can only give or take away a role whose every permission you hold/)).toBeVisible();
+  const ownAccess = memberPage.getByLabel(`Access for ${MEMBER_USERNAME}`);
+  await expect(ownAccess).toBeEnabled();
+  await expect(ownAccess.locator("option")).toContainText(["Member", "Commenter", "Viewer", "Gatekeeper"]);
+  await expect(ownAccess.locator("option", { hasText: /^Owner$/ })).toHaveCount(0);
+
+  // The picker no longer offers it; the server refuses it whatever sends it
+  const refused = await memberPage.evaluate(
+    async ({ url, userId }) => {
+      const res = await fetch(url, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ userId, relation: "viewer" }) });
+      return { status: res.status, error: ((await res.json()) as { error?: string }).error };
+    },
+    { url: `/api/projects/${PROJECT_ID}/members`, userId: String(OWNER_ID) }
+  );
+  expect(refused.status).toBe(403);
+  expect(refused.error).toMatch(/You can only give or take away a role whose every permission you hold/);
   await memberPage.reload();
   await expect(memberPage.getByLabel(`Access for ${OWNER_USERNAME}`)).toHaveValue("owner");
   await memberContext.close();

@@ -88,10 +88,6 @@ const RECIPES: Record<string, Recipe> = {
     send: (request, path) => request.delete(path, { headers: SAME_ORIGIN }),
     handled: { status: 200, body: /Project deleted/ },
   },
-  "PUT /api/projects/[projectId]": {
-    send: withBody("put", { icon: "not-a-project-icon" }),
-    handled: { status: 400, body: /icon must be empty or one of the supported project icons/ },
-  },
   "GET /api/projects/[projectId]/audit": { send: get, handled: { status: 200, body: JSON_ARRAY } },
   "GET /api/projects/[projectId]/audit/export": { send: get, handled: { status: 200, body: /^createdAt,actor,action,detail\r\n/ } },
   "POST /api/projects/[projectId]/import": { send: withBody("post", {}), handled: { status: 400, body: /The bundle must be an object/ } },
@@ -145,7 +141,7 @@ const RECIPES: Record<string, Recipe> = {
   },
   "PUT /api/projects/[projectId]/members": {
     send: withBody("put", {}),
-    handled: { status: 400, body: /userId and a relation of owner, member, commenter or viewer are required/ },
+    handled: { status: 400, body: /userId and a relation are required/ },
   },
   "DELETE /api/projects/[projectId]/members": {
     send: (request, path) => request.delete(path, { headers: SAME_ORIGIN }),
@@ -475,6 +471,13 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
     send: withBody("put", {}),
     read: field((project: Listed) => project.canAdmin),
     member: { status: 403, body: /^\{"error":"Your role on this board does not let you change these settings","permissions":\["project\.settings"\]\}$/ },
+    owner: { status: 200, body: YES },
+  },
+  "PUT /api/projects/[projectId] #2": {
+    // An integration field asks for integration.manage, not the board's settings
+    send: withBody("put", { deploymentEnvironment: "production" }),
+    read: field((project: Listed) => project.permissions?.includes("integration.manage")),
+    member: { status: 403, body: /^\{"error":"Your role on this board does not let you change these settings","permissions":\["integration\.manage"\]\}$/ },
     owner: { status: 200, body: YES },
   },
   "PUT /api/projects/[projectId]/agent": {
