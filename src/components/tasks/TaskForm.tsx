@@ -1,5 +1,6 @@
 "use client";
 
+import { assigneeOptions } from "@/components/tasks/detail/assignee-display";
 import { useState, useCallback, useRef, FormEvent, useEffect, useId, type CSSProperties } from "react";
 import { useApi } from "@/hooks/use-api";
 import { Input } from "@/components/ui/Input";
@@ -401,7 +402,7 @@ export function TaskForm({
           label="Assignee"
           value={assignee}
           onChange={(e) => setAssignee(e.target.value)}
-          options={users.map((u) => ({
+          options={assigneeOptions(users, assignee).map((u) => ({
             value: u.username,
             label: `${u.fullName} (${u.username})`,
           }))}

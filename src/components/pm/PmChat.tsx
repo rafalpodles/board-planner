@@ -1,5 +1,6 @@
 "use client";
 
+import { holds } from "@/lib/permissions";
 import { useOrganisation } from "@/hooks/use-organisation";
 import { pmUnavailable } from "@/lib/cloud-copy";
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, KeyboardEvent, type RefObject } from "react";
@@ -609,6 +610,18 @@ export function PmChat({
           setLoadAttempt((n) => n + 1);
         }}
       />
+    );
+  }
+
+  if (project && !holds(project, "pm.chat")) {
+    return (
+      <div className="px-4 py-10 text-center space-y-3">
+        <h1 className="text-xl font-bold">PM Agent</h1>
+        <p className="text-sm text-text-muted">
+          Your role on this board does not include the PM agent. A board owner can change it in the
+          project&apos;s Members settings.
+        </p>
+      </div>
     );
   }
 

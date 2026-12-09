@@ -6,6 +6,7 @@
 // know the list in advance: it captures every prop ProjectBoardView actually passes and
 // requires each one to be named on a small read-safe allowlist, or be undefined under
 // readOnly. An unlisted write prop fails loudly instead of shipping quietly.
+import { PRESET_ROLES } from "@/lib/permissions";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, cleanup } from "@testing-library/react";
 import { ProjectBoardView } from "./ProjectBoardView";
@@ -45,6 +46,7 @@ const project = {
   _id: "p1",
   key: "TP",
   name: "Test Project",
+  permissions: [...PRESET_ROLES.member],
   columns: [{ id: "todo", label: "To Do", color: "#3b82f6", role: "approved", order: 0 }],
   categories: [],
   customFields: [],
@@ -203,3 +205,25 @@ describe("ProjectBoardView's read-only contract with ListView", () => {
     }
   });
 });
+
+describe("ProjectBoardView for a role that may only read or comment (BP-1180)", () => {
+  const as = (permissions: Iterable<string>) =>
+    makeBoard({ project: { ...project, permissions: [...permissions] } as ApiProject });
+
+  for (const role of ["viewer", "commenter"] as const) {
+    it(`withholds every write prop from Board and ListView for a ${role}, with no readOnly passed`, () => {
+      render(<ProjectBoardView board={as(PRESET_ROLES[role])} pinViewMode="board" />);
+      for (const [key, value] of Object.entries(boardProps!)) {
+        if (BOARD_READ_SAFE_PROPS.has(key)) continue;
+        expect(value, `Board prop "${key}" must be withheld from a ${role}`).toBeUndefined();
+      }
+      cleanup();
+      render(<ProjectBoardView board={as(PRESET_ROLES[role])} pinViewMode="list" />);
+      for (const [key, value] of Object.entries(listProps!)) {
+        if (LIST_READ_SAFE_PROPS.has(key)) continue;
+        expect(value, `ListView prop "${key}" must be withheld from a ${role}`).toBeUndefined();
+      }
+    });
+  }
+});
+

@@ -37,6 +37,7 @@ interface TaskLinksProps {
   categories?: ApiProjectCategory[];
   /** Rendered beside "Add dependency" */
   actions?: ReactNode;
+  readOnly?: boolean;
 }
 
 export function TaskLinks({
@@ -47,6 +48,7 @@ export function TaskLinks({
   columns = [],
   categories = [],
   actions,
+  readOnly = false,
 }: TaskLinksProps) {
   const api = useApi();
   const openTask = useOpenTask();
@@ -205,6 +207,8 @@ export function TaskLinks({
     );
   }
 
+  if (isEmpty && readOnly) return null;
+
   if (isEmpty && !showPicker) {
     return (
       <div className="flex flex-wrap items-center gap-4">
@@ -232,8 +236,10 @@ export function TaskLinks({
                 status={statusChip(t.status)}
                 assignee={<LinkAssignee user={t.assignee} />}
                 onOpen={() => navigateToTask(t.taskNumber)}
-                onRemove={() =>
-                  removeLink([{ holderId: task._id, targetId: t._id }], "blocked_by")
+                onRemove={
+                  readOnly
+                    ? undefined
+                    : () => removeLink([{ holderId: task._id, targetId: t._id }], "blocked_by")
                 }
               />
             ))}
@@ -289,7 +295,7 @@ export function TaskLinks({
                   assignee={<LinkAssignee user={r.task.assignee} />}
                   onOpen={() => navigateToTask(r.task.taskNumber)}
                   onRemove={
-                    section.removable ? () => removeLink(r.links, section.type) : undefined
+                    section.removable && !readOnly ? () => removeLink(r.links, section.type) : undefined
                   }
                 />
               ))}
@@ -298,7 +304,7 @@ export function TaskLinks({
         )
       )}
 
-      {showPicker ? (
+      {readOnly ? null : showPicker ? (
         <div className="border border-border rounded-lg p-2 space-y-2">
           <select
             aria-label="Link type"

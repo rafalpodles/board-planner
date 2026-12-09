@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PRESET_ROLES } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, waitFor, act, within, fireEvent } from "@testing-library/react";
 import { TaskDetail } from "./TaskDetail";
@@ -30,8 +31,8 @@ vi.mock("@/components/tasks/detail/MobileCommentBar", () => ({
 
 // The self-fetching panels are stubbed; this spec is about the assembly
 vi.mock("./TaskActivityPanel", () => ({
-  TaskActivityPanel: ({ historyRefreshKey }: { historyRefreshKey?: number }) => (
-    <div data-testid="activity-panel" data-history-key={historyRefreshKey} />
+  TaskActivityPanel: ({ historyRefreshKey, canComment }: { historyRefreshKey?: number; canComment?: boolean }) => (
+    <div data-testid="activity-panel" data-history-key={historyRefreshKey} data-can-comment={String(canComment)} />
   ),
 }));
 vi.mock("./TaskLinks", () => ({ TaskLinks: () => <div data-testid="task-links" /> }));
@@ -85,6 +86,7 @@ const project = {
   key: "TP",
   name: "Test Project",
   canAdmin: true,
+  permissions: [...PRESET_ROLES.owner],
   components: [],
   categories: [{ name: "idea" }],
   columns: [],
@@ -325,6 +327,64 @@ describe("TaskDetail", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
+  describe("a role that reads the board (BP-1180)", () => {
+    function serveAs(permissions: readonly string[]) {
+      api.get.mockImplementation((url: string) => {
+        if (url === "/api/projects/TP/assignable-users") return Promise.resolve([]);
+        if (url.startsWith("/api/agent")) return Promise.resolve([]);
+        if (url.includes("/tasks/")) return Promise.resolve(task);
+        if (url.includes("/sprints")) return Promise.resolve([]);
+        return Promise.resolve({ ...project, canAdmin: false, permissions: [...permissions] });
+      });
+    }
+
+    it("shows a viewer the task and no control that changes it", async () => {
+      serveAs([...PRESET_ROLES.viewer]);
+      renderDetail();
+      await loaded();
+
+      expect(screen.getByTestId("status-read-only")).toBeTruthy();
+      expect(screen.queryByRole("combobox", { name: "Status" })).toBeNull();
+      expect((screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement).readOnly).toBe(true);
+      expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+      expect(screen.queryByRole("textbox", { name: "Add criterion" })).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Watch/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Duplicate" })).toBeNull();
+      expect(screen.queryAllByRole("button", { name: "Archive task" })).toHaveLength(0);
+      expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+      expect(screen.queryByText("stub: post from the phone bar")).toBeNull();
+      expect(screen.getByTestId("activity-panel").dataset.canComment).toBe("false");
+      const fieldsets = [...document.querySelectorAll("fieldset")];
+      expect(fieldsets.length).toBeGreaterThan(0);
+      expect(fieldsets.every((f) => f.disabled)).toBe(true);
+      expect(screen.getByRole("combobox", { name: "Assignee" }).closest("fieldset")?.disabled).toBe(true);
+    });
+
+    it("lets a commenter comment and watch, and still not edit or move the task", async () => {
+      serveAs([...PRESET_ROLES.commenter]);
+      renderDetail();
+      await loaded();
+
+      expect(screen.getByTestId("activity-panel").dataset.canComment).toBe("true");
+      expect(screen.getByText("stub: post from the phone bar")).toBeTruthy();
+      expect(screen.getByRole("button", { name: /^Watch/ })).toBeTruthy();
+      expect(screen.getByTestId("status-read-only")).toBeTruthy();
+      expect((screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement).readOnly).toBe(true);
+      expect(screen.queryByRole("button", { name: "Duplicate" })).toBeNull();
+    });
+
+    it("leaves every control to a member", async () => {
+      serveAs([...PRESET_ROLES.member]);
+      renderDetail();
+      await loaded();
+
+      expect(screen.queryByTestId("status-read-only")).toBeNull();
+      expect((screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement).readOnly).toBe(false);
+      expect(screen.getByRole("button", { name: "Duplicate" })).toBeTruthy();
+      expect(screen.getByTestId("activity-panel").dataset.canComment).toBe("true");
+    });
+  });
+
   describe("archiving and deleting (BP-915)", () => {
     function serve(over: { project?: Record<string, unknown>; task?: Record<string, unknown> }) {
       api.get.mockImplementation((url: string) => {
@@ -342,7 +402,7 @@ describe("TaskDetail", () => {
     };
 
     it("does not render Delete for a member who is not the owner, in the rail or the overflow menu", async () => {
-      serve({ project: { canAdmin: false } });
+      serve({ project: { canAdmin: false, permissions: [...PRESET_ROLES.member] } });
       renderDetail();
       await loaded();
 

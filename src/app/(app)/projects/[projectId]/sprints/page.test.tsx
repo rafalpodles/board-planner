@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PRESET_ROLES } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, within, act, fireEvent, waitFor } from "@testing-library/react";
 import SprintsPage from "./page";
@@ -69,6 +70,7 @@ const project = {
   customFields: [],
   taskTemplates: [],
   canAdmin: true,
+  permissions: [...PRESET_ROLES.owner],
 } as unknown as ApiProject;
 
 // doneCount/taskCount disagree with the task list on purpose: they are what the sprint
@@ -542,10 +544,32 @@ describe("Sprint lifecycle from the header", () => {
   });
 
   it("offers a member Edit but no Delete, since deleting a sprint is the board owner's", async () => {
-    await renderSprints(sprints, { project: { ...project, canAdmin: false } });
+    await renderSprints(sprints, { project: { ...project, canAdmin: false, permissions: [...PRESET_ROLES.member] } });
 
     expect(screen.getByRole("button", { name: "Edit" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Delete sprint/ })).toBeNull();
+  });
+
+  it.each(["viewer", "commenter"] as const)(
+    "offers a %s the sprint to read and nothing to change it with (BP-1180)",
+    async (role) => {
+      await renderSprints(sprints, {
+        project: { ...project, canAdmin: false, permissions: [...PRESET_ROLES[role]] } as ApiProject,
+      });
+
+      expect(screen.getAllByText("Sprint 12").length).toBeGreaterThan(0);
+      for (const name of ["Edit", "New Sprint", "Planning", "Activate", "Complete", "Create Task"]) {
+        expect(screen.queryByRole("button", { name }), name).toBeNull();
+      }
+      expect(screen.queryByRole("button", { name: /Delete sprint/ })).toBeNull();
+    }
+  );
+
+  it("offers a member Planning and New Sprint, so the role test above can fail", async () => {
+    await renderSprints(sprints, { project: { ...project, canAdmin: false, permissions: [...PRESET_ROLES.member] } });
+
+    expect(screen.getByRole("button", { name: "Planning" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "New Sprint" })).toBeTruthy();
   });
 
   it("opens the edit form on the selected sprint", async () => {

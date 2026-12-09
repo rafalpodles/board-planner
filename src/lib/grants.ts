@@ -116,9 +116,19 @@ export async function projectIdsPermitting(
   projectIds: string[],
   permission: Permission
 ): Promise<Set<string>> {
+  const held = await permissionsInEach(db, user, projectIds);
+  return new Set([...held].filter(([, permissions]) => permissions.includes(permission)).map(([id]) => id));
+}
+
+/** permissionsIn() for a list of projects, from one grant query. */
+export async function permissionsInEach(
+  db: ScopedDb,
+  user: IdentifiedSubject,
+  projectIds: string[]
+): Promise<Map<string, Permission[]>> {
   const ids = projectIds.map(String);
   const principal = principalOf(user);
-  if (!db.organisation.equals(principal.organisation)) return new Set();
+  if (!db.organisation.equals(principal.organisation)) return new Map(ids.map((id) => [id, []]));
   const inOrganisation = await projectsInOrganisation(db, ids);
   const withoutGrant = principal.instanceAdmin || principal.instanceAdminBeforeScope;
   let relationOf = new Map<string, GrantRelation>();
@@ -133,8 +143,12 @@ export async function projectIdsPermitting(
       .lean();
     relationOf = new Map(grants.map((g) => [String(g.object), g.relation]));
   }
-  return new Set(
-    ids.filter((id) => decide(principal, relationOf.get(id) ?? null, permission, refOf(db, inOrganisation, id)))
+  return new Map(
+    ids.map((id) => {
+      const project = refOf(db, inOrganisation, id);
+      const relation = relationOf.get(id) ?? null;
+      return [id, PERMISSIONS.filter((permission) => decide(principal, relation, permission, project))];
+    })
   );
 }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { assigneeOptions } from "@/components/tasks/detail/assignee-display";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -947,10 +948,11 @@ function AssigneeCell({
 
   // Someone assigned before they lost access is still this task's assignee, and a
   // select whose value is absent from its options silently shows the wrong person
+  const pickable = assigneeOptions(users, current);
   const options =
-    !current || users.some((u) => u.username === current)
-      ? users
-      : [...users, { _id: current, username: current, fullName: current }];
+    !current || pickable.some((u) => u.username === current)
+      ? pickable
+      : [...pickable, { _id: current, username: current, fullName: current }];
 
   const fullName =
     task.assignee && typeof task.assignee === "object" ? task.assignee.fullName : "";

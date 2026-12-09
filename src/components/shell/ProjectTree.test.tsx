@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PRESET_ROLES } from "@/lib/permissions";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, act, fireEvent } from "@testing-library/react";
 import { ProjectTree } from "./ProjectTree";
@@ -10,6 +11,7 @@ function project(over: Partial<ApiProject> & { _id: string; key: string }): ApiP
     icon: "📋",
     taskCount: 0,
     hasActiveSprint: false,
+    permissions: [...PRESET_ROLES.member],
     ...over,
   } as ApiProject;
 }
@@ -120,6 +122,21 @@ describe("ProjectTree", () => {
       ],
     });
     expect(screen.getByText("PM agent")).toBeTruthy();
+  });
+
+  it.each(["viewer", "commenter"] as const)("leaves PM agent out for a %s, whose role has no PM chat (BP-1180)", (role) => {
+    renderTree({
+      projects: [
+        project({
+          _id: "1",
+          key: "TP",
+          pm: { enabled: true, lockedByInstance: false },
+          permissions: [...PRESET_ROLES[role]],
+        } as Partial<ApiProject> & { _id: string; key: string }),
+      ],
+    });
+    expect(screen.getByText("Board")).toBeTruthy();
+    expect(screen.queryByText("PM agent")).toBeNull();
   });
 
   /**

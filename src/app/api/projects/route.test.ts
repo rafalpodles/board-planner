@@ -4,7 +4,7 @@ import { PROJECT_ICONS } from "@/types";
 
 const getAuthUser = vi.fn();
 const accessibleProjectIds = vi.fn();
-const projectIdsPermitting = vi.fn();
+const permissionsInEach = vi.fn();
 const projectFind = vi.fn();
 const projectCreate = vi.fn();
 const projectDeleteOne = vi.fn();
@@ -23,7 +23,7 @@ vi.mock("@/lib/auth", () => ({
   getAuthUser,
   RateLimitError: class RateLimitError extends Error {},
 }));
-vi.mock("@/lib/grants", () => ({ accessibleProjectIds, projectIdsPermitting }));
+vi.mock("@/lib/grants", () => ({ accessibleProjectIds, permissionsInEach }));
 vi.mock("@/models/project", () => ({
   Project: { find: projectFind, create: projectCreate, deleteOne: projectDeleteOne },
 }));
@@ -64,7 +64,7 @@ const ctx = () => ({ params: Promise.resolve({}) });
 beforeEach(() => {
   vi.clearAllMocks();
   getAuthUser.mockResolvedValue(MEMBER);
-  projectIdsPermitting.mockResolvedValue(new Set());
+  permissionsInEach.mockResolvedValue(new Map());
   projectFind.mockReturnValue({
     populate: () => ({ sort: () => Promise.resolve([projectDoc("p1")]) }),
   });
@@ -118,15 +118,25 @@ describe("GET /api/projects", () => {
 
   // canAdmin gates every project-admin section of the settings page, so it has to be the grant
   // layer's answer and not a constant
-  it("reports canAdmin from the grant layer, for the whole list in one call", async () => {
+  it("reports canAdmin and the permissions from the grant layer, for the whole list in one call", async () => {
     accessibleProjectIds.mockResolvedValue(["p1"]);
-    projectIdsPermitting.mockResolvedValue(new Set(["p1"]));
+    permissionsInEach.mockResolvedValue(new Map([["p1", ["project.read", "project.settings"]]]));
 
     const body = await (await GET(request(), ctx())).json();
 
-    expect(projectIdsPermitting).toHaveBeenCalledTimes(1);
-    expect(projectIdsPermitting).toHaveBeenCalledWith(scopedToDefaultOrganisation(), MEMBER, ["p1"], "project.settings");
+    expect(permissionsInEach).toHaveBeenCalledTimes(1);
+    expect(permissionsInEach).toHaveBeenCalledWith(scopedToDefaultOrganisation(), MEMBER, ["p1"]);
     expect(body[0].canAdmin).toBe(true);
+    expect(body[0].permissions).toEqual(["project.read", "project.settings"]);
+  });
+
+  it("serves a viewer's one permission, and no canAdmin (BP-1180)", async () => {
+    accessibleProjectIds.mockResolvedValue(["p1"]);
+    permissionsInEach.mockResolvedValue(new Map([["p1", ["project.read"]]]));
+
+    const body = await (await GET(request(), ctx())).json();
+
+    expect(body[0]).toMatchObject({ canAdmin: false, permissions: ["project.read"] });
   });
 
   it("reports canAdmin false for a project the grant layer leaves out", async () => {

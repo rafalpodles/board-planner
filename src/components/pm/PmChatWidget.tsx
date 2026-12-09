@@ -1,5 +1,6 @@
 "use client";
 
+import { holds } from "@/lib/permissions";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -78,7 +79,7 @@ export function PmChatWidget() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId]);
 
-  if (!projectId || onPmPage || !project?.pmAvailable || !isPmRunnable(project?.pm)) {
+  if (!projectId || onPmPage || !project?.pmAvailable || !isPmRunnable(project?.pm) || !holds(project, "pm.chat")) {
     return null;
   }
 

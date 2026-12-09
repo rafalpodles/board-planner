@@ -15,6 +15,7 @@ interface CriteriaSectionProps {
   triggers?: Trigger[];
   /** The board, so a key written in a criterion renders as a link to that task */
   scope?: ReferenceScope | null;
+  readOnly?: boolean;
 }
 
 // Stable identity, so a criteria list without triggers does not rebuild them every render
@@ -22,11 +23,13 @@ const EMPTY: Trigger[] = [];
 
 let lastClientKey = 0;
 
-export function CriteriaSection({ items, onChange, triggers, scope }: CriteriaSectionProps) {
+export function CriteriaSection({ items, onChange, triggers, scope, readOnly = false }: CriteriaSectionProps) {
   // One at a time: a criterion shows its rendered text until somebody asks to change it
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState("");
   const done = items.filter((i) => i.done).length;
+
+  if (readOnly && items.length === 0) return null;
 
   function add() {
     if (!draft.trim()) return;
@@ -59,6 +62,8 @@ export function CriteriaSection({ items, onChange, triggers, scope }: CriteriaSe
               role="checkbox"
               aria-checked={item.done}
               aria-label={item.text}
+              aria-readonly={readOnly || undefined}
+              disabled={readOnly}
               onClick={() =>
                 onChange(items.map((it, idx) => (idx === i ? { ...it, done: !it.done } : it)))
               }
@@ -71,7 +76,7 @@ export function CriteriaSection({ items, onChange, triggers, scope }: CriteriaSe
             >
               {item.done ? "✓" : ""}
             </button>
-            {editing === i ? (
+            {editing === i && !readOnly ? (
               <AutocompleteTextarea
                 value={item.text}
                 triggers={triggers ?? EMPTY}
@@ -92,6 +97,17 @@ export function CriteriaSection({ items, onChange, triggers, scope }: CriteriaSe
               // Rendered, so a task key written here is a link like it is everywhere else. A
               // textarea can only ever show it as text, which is what made this the one place the
               // reference did not work.
+              readOnly ? (
+                <div
+                  className={`min-w-0 flex-1 whitespace-pre-wrap text-sm leading-snug ${
+                    item.done ? "text-text-muted line-through" : "text-text"
+                  }`}
+                >
+                  <MarkdownContent inline scope={scope}>
+                    {item.text}
+                  </MarkdownContent>
+                </div>
+              ) : (
               <div
                 role="button"
                 tabIndex={0}
@@ -115,7 +131,9 @@ export function CriteriaSection({ items, onChange, triggers, scope }: CriteriaSe
                   {item.text}
                 </MarkdownContent>
               </div>
+              )
             )}
+            {!readOnly && (
             <button
               type="button"
               aria-label={`Remove criterion ${i + 1}`}
@@ -124,9 +142,11 @@ export function CriteriaSection({ items, onChange, triggers, scope }: CriteriaSe
             >
               &times;
             </button>
+            )}
           </div>
         ))}
 
+        {!readOnly && (
         <div className="-mx-2.5 flex items-center gap-3 rounded-lg px-2.5 py-2">
           <span aria-hidden className="w-4 text-center text-text-muted">
             +
@@ -146,6 +166,7 @@ export function CriteriaSection({ items, onChange, triggers, scope }: CriteriaSe
             className="focus-ring min-w-0 flex-1 rounded bg-transparent text-sm leading-snug text-text placeholder:text-text-muted"
           />
         </div>
+        )}
       </div>
     </section>
   );

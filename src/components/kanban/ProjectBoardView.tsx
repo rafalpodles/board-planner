@@ -1,5 +1,6 @@
 "use client";
 
+import { holds } from "@/lib/permissions";
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useApi } from "@/hooks/use-api";
@@ -40,7 +41,7 @@ const inGroupHeader = (el: EventTarget | null) =>
 
 export function ProjectBoardView({
   board,
-  readOnly = false,
+  readOnly: readOnlyHere = false,
   emptyState,
   pinViewMode,
   onScopeChange,
@@ -102,6 +103,8 @@ export function ProjectBoardView({
     handleContextDuplicate,
     handleContextDelete,
   } = board;
+  const readOnly = readOnlyHere || !holds(project, "task.edit") || !holds(project, "task.move");
+  const mayCreate = !readOnlyHere && holds(project, "task.create");
 
   const viewMode = pinViewMode ?? boardViewMode;
 
@@ -141,12 +144,12 @@ export function ProjectBoardView({
   // address is watched, not read once on mount
   const wantsNewTask = useSearchParams()?.get("new") === "1";
   useEffect(() => {
-    if (!wantsNewTask || readOnly) return;
+    if (!wantsNewTask || !mayCreate) return;
     const url = new URL(window.location.href);
     url.searchParams.delete("new");
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
     setShowNewTask(true);
-  }, [wantsNewTask, readOnly, setShowNewTask]);
+  }, [wantsNewTask, mayCreate, setShowNewTask]);
 
   useEffect(() => {
     if (pinViewMode || viewParamHandled.current) return;
@@ -239,7 +242,7 @@ export function ProjectBoardView({
 
       const noMod = !e.metaKey && !e.ctrlKey && !e.altKey;
 
-      if (e.key === "n" && noMod && !readOnly) {
+      if (e.key === "n" && noMod && mayCreate) {
         e.preventDefault();
         setShowNewTask(true);
         return;
@@ -304,6 +307,7 @@ export function ProjectBoardView({
     setSelectedTasks,
     setSelectionMode,
     readOnly,
+    mayCreate,
     pinViewMode,
   ]);
 
@@ -355,7 +359,7 @@ export function ProjectBoardView({
             ? undefined
             : {
                 projectRef: project.key,
-                canShare: !!project.canAdmin,
+                canShare: holds(project, "view.share"),
                 viewMode,
                 sprintScope: scope ?? "all",
                 onApplied: viewApplied,
@@ -408,7 +412,7 @@ export function ProjectBoardView({
                 </svg>
                 <h2 className="text-lg font-medium text-text-muted mb-2">No tasks yet</h2>
                 <p className="text-sm text-text-muted mb-4">Create your first task to get started</p>
-                {!readOnly && (
+                {mayCreate && (
                   <Button size="sm" onClick={() => setShowNewTask(true)}>
                     Create Task
                   </Button>
@@ -521,7 +525,7 @@ export function ProjectBoardView({
             currentSprint={task.sprint}
             selectedCount={bulk}
             archived={!!task.archivedAt}
-            canDelete={!!project.canAdmin}
+            canDelete={holds(project, "task.delete")}
             onArchive={() => {
               if (bulk > 1) handleBulkArchive();
               else if (task.archivedAt) handleContextRestore(contextMenu.taskId);
@@ -620,7 +624,7 @@ export function ProjectBoardView({
         confirmLabel="Move anyway"
       />
 
-      {!readOnly && (
+      {mayCreate && (
         <NewTaskModal
           projectId={projectId}
           project={project}

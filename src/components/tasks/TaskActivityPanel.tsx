@@ -16,6 +16,7 @@ interface TaskActivityPanelProps {
   historyRefreshKey?: number;
   // The board's people, when the caller already holds them, so they are not fetched again
   people?: Person[];
+  canComment?: boolean;
 }
 
 type Tab = "comments" | "history";
@@ -27,6 +28,7 @@ export function TaskActivityPanel({
   commentRefreshKey = 0,
   historyRefreshKey = 0,
   people: knownPeople,
+  canComment = true,
 }: TaskActivityPanelProps) {
   const fetchedPeople = useMentionablePeople(knownPeople ? null : projectId);
   const people = knownPeople ?? fetchedPeople;
@@ -105,6 +107,7 @@ export function TaskActivityPanel({
           taskId={taskId}
           scope={scope}
           people={people}
+          canComment={canComment}
           refreshKey={commentRefreshKey}
           hideHeading
           onCountChange={setCommentCount}

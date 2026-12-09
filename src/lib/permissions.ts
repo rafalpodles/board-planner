@@ -94,6 +94,13 @@ export function relationsPermitting(permission: Permission): GrantRelation[] {
   return (Object.keys(PRESET_ROLES) as GrantRelation[]).filter((relation) => PRESET_ROLES[relation].has(permission));
 }
 
+export function holds(
+  project: { permissions?: readonly string[] } | null | undefined,
+  permission: Permission
+): boolean {
+  return !!project?.permissions?.includes(permission);
+}
+
 export function isPermission(value: unknown): value is Permission {
   return typeof value === "string" && (PERMISSIONS as readonly string[]).includes(value);
 }

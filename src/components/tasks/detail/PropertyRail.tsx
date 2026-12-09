@@ -44,7 +44,7 @@ import {
 import { missingRolesText, orList, readinessGaps, type ReadinessGap } from "@/lib/project-readiness";
 import { mergesWithoutAPerson } from "@/lib/agent-rules";
 import { describeBindingError } from "@/lib/binding-error";
-import { assigneeToShow } from "./assignee-display";
+import { assigneeToShow, assigneeOptions } from "./assignee-display";
 import type { AnyColumn } from "@/lib/columns";
 import { MAX_RECURRENCE_INTERVAL, clampInterval } from "@/lib/recurrence";
 import { formatDateOnly } from "@/lib/date-only";
@@ -563,6 +563,9 @@ interface PropertyRailProps {
   onDelete: () => void;
   /** Sheet rows are taller and the delete affordance sits beside the sheet's Done */
   touch?: boolean;
+  /** A role that may not edit the task reads every field and changes none */
+  readOnly?: boolean;
+  canArchive?: boolean;
 }
 
 export type AgentsStatus = "loading" | "failed" | "loaded";
@@ -595,6 +598,8 @@ export function PropertyRail({
   onRestore,
   onDelete,
   touch = false,
+  readOnly = false,
+  canArchive = true,
 }: PropertyRailProps) {
   /**
    * Someone assigned before they lost access is still this task's assignee, and the roster this
@@ -609,8 +614,9 @@ export function PropertyRail({
    */
   const handoverLive = useRef<HTMLDivElement>(null);
   const shown = assigneeToShow(users, draft.assignee, stored.assignee);
+  const pickable = assigneeOptions(users, draft.assignee);
   const offeredUsers =
-    shown && !users.some((u) => u.username === shown.username) ? [...users, shown] : users;
+    shown && !pickable.some((u) => u.username === shown.username) ? [...pickable, shown] : pickable;
   const sprint = sprints.find((s) => s._id === draft.sprint);
   const fields = sortedFields(activeFields(customFields));
   const selectableSprints = sprints.filter((s) => s.status !== "completed");
@@ -665,6 +671,7 @@ export function PropertyRail({
 
   return (
     <div className="flex h-full flex-col gap-6">
+      <fieldset disabled={readOnly} className="m-0 flex min-w-0 flex-col gap-6 border-0 p-0">
       <div className="flex flex-col gap-1">
         <div className="mb-1">
           <SectionLabel>Details</SectionLabel>
@@ -971,6 +978,8 @@ export function PropertyRail({
         </div>
       )}
 
+      </fieldset>
+
       <div className="mt-auto flex flex-col gap-3 border-t border-border pt-4">
         {reporter && (
           <div className="flex items-center gap-2 px-2.5 text-xs text-text-muted">
@@ -978,6 +987,7 @@ export function PropertyRail({
             Reported by {reporter}
           </div>
         )}
+        {canArchive && (
         <button
           type="button"
           onClick={archived ? onRestore : onArchive}
@@ -987,6 +997,7 @@ export function PropertyRail({
         >
           {archived ? "Restore task" : "Archive task"}
         </button>
+        )}
         {canDelete && (
           <button
             type="button"

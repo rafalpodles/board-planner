@@ -6,7 +6,7 @@ import { duplicateKeyField } from "@/lib/mongo-errors";
 import { isValidProjectKey, PROJECT_KEY_RULE } from "@/lib/identifiers";
 import { connectDB } from "@/lib/db";
 import { withAuth, withAdmin } from "@/lib/middleware";
-import { accessibleProjectIds, projectIdsPermitting } from "@/lib/grants";
+import { accessibleProjectIds, permissionsInEach } from "@/lib/grants";
 import { LEGACY_FIELD_NAMES, legacyFieldSeeds } from "@/lib/legacy-fields";
 import { auditAccess, announceAccess } from "@/lib/board-access";
 import { parseProjectSetup } from "@/lib/project-setup";
@@ -47,7 +47,7 @@ export const GET = withAuth(async (_request, { user, db }) => {
   const statsByProject = new Map(taskStats.map((s) => [String(s._id), s]));
   const withActiveSprint = new Set(activeSprints.map((s) => String(s.project)));
 
-  const administered = await projectIdsPermitting(db, user, ids.map(String), "project.settings");
+  const held = await permissionsInEach(db, user, ids.map(String));
   const sanitized = projects.map((p) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const obj: any = sanitizeProjectSecrets(p.toObject(), db.organisation);
@@ -56,7 +56,8 @@ export const GET = withAuth(async (_request, { user, db }) => {
     const stats = statsByProject.get(String(p._id));
     obj.taskCount = stats?.taskCount ?? 0;
     obj.hasActiveSprint = withActiveSprint.has(String(p._id));
-    obj.canAdmin = administered.has(String(p._id));
+    obj.permissions = held.get(String(p._id)) ?? [];
+    obj.canAdmin = obj.permissions.includes("project.settings");
     hideConnectionIdentity(obj);
     return obj;
   });

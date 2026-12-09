@@ -35,6 +35,8 @@ interface CommentsProps {
   scope?: ReferenceScope | null;
   // The board's people, when the caller already holds them, so they are not fetched twice
   people?: Person[];
+  /** False for a role that reads the board: no composer, no reactions, no edits */
+  canComment?: boolean;
 }
 
 export function Comments({
@@ -46,6 +48,7 @@ export function Comments({
   refreshKey = 0,
   scope,
   people: knownPeople,
+  canComment = true,
 }: CommentsProps) {
   const [comments, setComments] = useState<ApiComment[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -262,7 +265,7 @@ export function Comments({
                   <SourceBadge source={comment.editedSource} detail={comment.editedSourceDetail} edited />
                 )}
               </div>
-              {isOwnComment(comment) && editingId !== comment._id && (
+              {canComment && isOwnComment(comment) && editingId !== comment._id && (
                 <div className="ml-auto flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                   <button
                     onClick={() => {
@@ -339,6 +342,7 @@ export function Comments({
                 ([emoji, { count, users, hasOwn }]) => (
                   <button
                     key={emoji}
+                    disabled={!canComment}
                     onClick={() => toggleReaction(comment._id, emoji)}
                     title={users.join(", ")}
                     className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs border transition-colors cursor-pointer ${
@@ -355,6 +359,7 @@ export function Comments({
               {/* A control, not a hover state: the palette used to be a sibling revealed by
                   `group-hover`, so a touch screen — which never satisfies :hover — and a keyboard
                   could toggle a reaction somebody had already left but never start one (BP-576) */}
+              {canComment && (
               <Popover width="w-auto"
                 trigger={({ toggle, open }) => (
                   <button
@@ -389,6 +394,7 @@ export function Comments({
                   </div>
                 )}
               </Popover>
+              )}
             </div>
           </div>
         ))}
@@ -420,6 +426,7 @@ export function Comments({
 
       {/* Wide screens only: a phone comments through the bar pinned to the bottom of
           the task, so a second composer here would be a decoy */}
+      {canComment && (
       <form onSubmit={handleSubmit} className="hidden items-start gap-3 pt-3 lg:flex">
         <Avatar name={user?.fullName} username={user?.username} size={28} className="mt-1 hidden sm:inline-flex" />
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
@@ -460,6 +467,7 @@ export function Comments({
           </div>
         </div>
       </form>
+      )}
 
       <ConfirmDialog
         open={!!confirmDeleteId}

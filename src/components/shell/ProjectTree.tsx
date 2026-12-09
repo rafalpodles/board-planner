@@ -1,5 +1,6 @@
 "use client";
 
+import { holds } from "@/lib/permissions";
 import Link from "next/link";
 import { useState } from "react";
 import { ApiProject, DEFAULT_PROJECT_ICON } from "@/types";
@@ -74,7 +75,7 @@ export function projectSections(project: ApiProject, pathname: string): ProjectS
       label: "Insights",
       active: isNavItemActive(pathname, `${base}/insights`),
     },
-    ...(project.pm?.lockedByInstance
+    ...(project.pm?.lockedByInstance || !holds(project, "pm.chat")
       ? []
       : [
           {

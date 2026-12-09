@@ -20,7 +20,7 @@ interface BoardHeaderProps {
   viewMode: "board" | "list";
   onViewModeChange: (mode: "board" | "list") => void;
   onRefresh: () => void;
-  onNewTask: () => void;
+  onNewTask?: () => void;
   onSummary?: () => void;
   summaryOnPhone?: boolean;
 }
@@ -187,26 +187,28 @@ export function BoardHeader({
         </svg>
       </button>
 
-      <Button
-        size="sm"
-        onClick={onNewTask}
-        title="New task (N)"
-        aria-label="New task"
-        // Button's own sm size is responsive (min-h-11 sm:min-h-[36px]); this row must not resize
-        className="h-11 md:h-9 shrink-0 whitespace-nowrap"
-      >
-        <svg
-          aria-hidden
-          className="h-4 w-4 @md:hidden"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
+      {onNewTask && (
+        <Button
+          size="sm"
+          onClick={onNewTask}
+          title="New task (N)"
+          aria-label="New task"
+          // Button's own sm size is responsive (min-h-11 sm:min-h-[36px]); this row must not resize
+          className="h-11 md:h-9 shrink-0 whitespace-nowrap"
         >
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v14M5 12h14" />
-        </svg>
-        <span className="hidden @md:inline">New task</span>
-        <kbd className="ml-1 hidden rounded bg-black/25 px-1 text-[11px] @xl:inline">N</kbd>
-      </Button>
+          <svg
+            aria-hidden
+            className="h-4 w-4 @md:hidden"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v14M5 12h14" />
+          </svg>
+          <span className="hidden @md:inline">New task</span>
+          <kbd className="ml-1 hidden rounded bg-black/25 px-1 text-[11px] @xl:inline">N</kbd>
+        </Button>
+      )}
     </header>
   );
 }

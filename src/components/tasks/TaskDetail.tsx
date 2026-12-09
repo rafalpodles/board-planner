@@ -1,5 +1,6 @@
 "use client";
 
+import { holds } from "@/lib/permissions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { emitBoardRefresh, subscribeBoardRefresh } from "@/lib/board-refresh";
@@ -302,7 +303,15 @@ function TaskDetailView({
   const [archiving, setArchiving] = useState(false);
   // Its own state like heldDelete: archiving takes the task off the machine, nothing more
   const [heldArchive, setHeldArchive] = useState<RunConflict | null>(null);
-  const canDelete = !!project.canAdmin;
+  const canDelete = holds(project, "task.delete");
+  const may = {
+    edit: holds(project, "task.edit"),
+    move: holds(project, "task.move"),
+    watch: holds(project, "task.watch"),
+    create: holds(project, "task.create"),
+    archive: holds(project, "task.archive"),
+    comment: holds(project, "task.comment"),
+  };
   const archivedAt = task.archivedAt ?? null;
   const [commentRefreshKey, setCommentRefreshKey] = useState(0);
   const [historyWrites, setHistoryWrites] = useState(0);
@@ -553,6 +562,7 @@ function TaskDetailView({
         onRestore={handleRestore}
         onDelete={requestDelete}
         onClose={onClose}
+        may={may}
       />
 
       {archivedAt && (
@@ -565,9 +575,11 @@ function TaskDetailView({
             <strong className="font-medium text-text">Archived</strong> {agoOrOn(archivedAt)}. This
             task is hidden from the board and every list; it can still be opened from its link.
           </span>
-          <Button size="sm" variant="secondary" onClick={restoreFromBanner} disabled={archiving}>
-            Restore
-          </Button>
+          {may.archive && (
+            <Button size="sm" variant="secondary" onClick={restoreFromBanner} disabled={archiving}>
+              Restore
+            </Button>
+          )}
         </div>
       )}
 
@@ -584,7 +596,7 @@ function TaskDetailView({
           >
             <div className="flex flex-col gap-2">
               <div ref={watchTitle}>
-                <InlineTitle value={draft.title} onChange={(value) => set("title", value)} />
+                <InlineTitle value={draft.title} onChange={(value) => set("title", value)} readOnly={!may.edit} />
               </div>
               <div className="flex flex-wrap items-center gap-2 px-1.5 text-xs text-text-muted">
                 <span>
@@ -639,6 +651,7 @@ function TaskDetailView({
               scope={scope}
               triggers={triggers}
               collapsible
+              readOnly={!may.edit}
             />
 
             <CriteriaSection
@@ -646,17 +659,21 @@ function TaskDetailView({
               triggers={triggers}
               scope={scope}
               onChange={(items) => set("checklist", items)}
+              readOnly={!may.edit}
             />
 
             <ExecutionPanel execution={task.execution} />
 
-            <DecisionPanel
-              projectId={projectId}
-              taskId={task._id}
-              decision={task.decision}
-              onAnswered={onReload}
-            />
+            <fieldset disabled={!may.edit} className="contents">
+              <DecisionPanel
+                projectId={projectId}
+                taskId={task._id}
+                decision={task.decision}
+                onAnswered={onReload}
+              />
+            </fieldset>
 
+            {may.edit && (
             <TriagePanel
               projectId={projectId}
               taskId={task._id}
@@ -669,6 +686,7 @@ function TaskDetailView({
                 onReload();
               }}
             />
+            )}
 
             <LinkedWork
               projectId={projectId}
@@ -681,8 +699,12 @@ function TaskDetailView({
                 onReload();
               }}
               onAddChild={() => setAddingChild(true)}
+              readOnly={!may.edit}
+              canCreate={may.create && may.edit}
+              canSync={holds(project, "repository.sync")}
             />
 
+            {may.edit && (
             <DuplicatesCheck
               projectId={projectId}
               projectKey={project.key}
@@ -695,6 +717,7 @@ function TaskDetailView({
                 onReload();
               }}
             />
+            )}
 
             <GitlabActivity projectId={projectId} taskId={task._id} />
 
@@ -706,6 +729,7 @@ function TaskDetailView({
                 commentRefreshKey={commentRefreshKey}
                 historyRefreshKey={historyWrites + savedCount}
                 people={users}
+                canComment={may.comment}
               />
             </section>
           </div>
@@ -735,6 +759,8 @@ function TaskDetailView({
               reporterUsername={reporterUsername}
               archived={!!archivedAt}
               canDelete={canDelete}
+              canArchive={may.archive}
+              readOnly={!may.edit}
               onArchive={requestArchive}
               onRestore={handleRestore}
               onDelete={requestDelete}
@@ -742,6 +768,7 @@ function TaskDetailView({
           </aside>
         </div>
 
+        {may.comment && (
         <MobileCommentBar
           projectId={projectId}
           projectKey={project.key}
@@ -751,6 +778,7 @@ function TaskDetailView({
             wroteHistory();
           }}
         />
+        )}
       </div>
 
       <Modal
@@ -783,6 +811,8 @@ function TaskDetailView({
           reporterUsername={reporterUsername}
           archived={!!archivedAt}
           canDelete={canDelete}
+          canArchive={may.archive}
+          readOnly={!may.edit}
           onArchive={requestArchive}
           onRestore={handleRestore}
           onDelete={requestDelete}

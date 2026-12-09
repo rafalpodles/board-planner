@@ -13,11 +13,25 @@ interface StatusPillProps {
   columns: Column[];
   status: string;
   onChange: (status: string) => void;
+  readOnly?: boolean;
 }
 
-export function StatusPill({ columns, status, onChange }: StatusPillProps) {
+export function StatusPill({ columns, status, onChange, readOnly = false }: StatusPillProps) {
   const current = columns.find((c) => c.id === status);
   const accent = current?.color || "var(--color-primary)";
+
+  if (readOnly) {
+    return (
+      <span
+        data-testid="status-read-only"
+        className="chip chip-custom flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+        style={{ "--chip": accent } as CSSProperties}
+      >
+        <span aria-hidden className="h-[7px] w-[7px] rounded-full" style={{ background: accent }} />
+        {current?.label || status}
+      </span>
+    );
+  }
 
   return (
     <Combobox
