@@ -7,9 +7,10 @@ const ROOT = join(__dirname, "..", "..");
 const PROJECT_ROUTES = join(ROOT, "src/app/api/projects/[projectId]");
 const PROJECT_ROUTE_FACTORIES = ["src/lib/task-comment-route.ts", "src/lib/checklist-item-route.ts"];
 
-const METHOD_EXPORT = /^export (?:const|async function|function) (GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\b(.*)$/gm;
+const METHOD_EXPORT =
+  /^export\s+(?:const|let|var|async\s+function\*?|function\*?)\s*(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\b(.*)$/gm;
 const NAMED_GUARD = /^ = (?:withProjectPermission|withProjectAccessOrWorker)\((["'])([^"']+)\1/;
-const UNREADABLE_EXPORT = /^export(?! (?:const [A-Za-z_$]|async function |function |type |interface |enum |class ))/m;
+const UNREADABLE_EXPORT = /^export(?! (?:(?:const|async function|function) [A-Za-z_$]|type |interface |enum |class ))/m;
 
 // Each one guards itself, and the second element is how it does
 const GUARDED_BY_HAND: Record<string, RegExp> = {
