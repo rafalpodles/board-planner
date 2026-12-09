@@ -213,6 +213,25 @@ describe("group_roles and find_people", () => {
     expect(write).toHaveBeenCalledWith("p1", [{ group: "eng", role: "member" }]);
   });
 
+  it("names a mapping's role of the organisation's own by its name, and a deleted one as such", async () => {
+    board();
+    spy("listRoles").mockResolvedValue([{ value: "64b0000000000000000000aa", label: "Triager", preset: false }]);
+    spy("getGroupRoles").mockResolvedValue({
+      map: [
+        { group: "qa", role: "64b0000000000000000000aa" },
+        { group: "old", role: "64b0000000000000000000ff" },
+        { group: "eng", role: "member" },
+      ],
+      hasProvider: true,
+    });
+
+    expect((await run("group_roles", { project: "BP" })).map).toEqual([
+      { group: "qa", role: "Triager" },
+      { group: "old", role: "a deleted role" },
+      { group: "eng", role: "member" },
+    ]);
+  });
+
   it("find_people answers names only, never an id", async () => {
     board();
     spy("findMemberCandidates").mockResolvedValue([{ _id: "u7", username: "janek", fullName: "Jan K" }]);

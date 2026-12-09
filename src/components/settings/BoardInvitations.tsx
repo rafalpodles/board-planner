@@ -21,7 +21,7 @@ type Sent =
   | { outcome: "added" }
   | { outcome: "updated" };
 
-export function BoardInvitations({ projectId }: { projectId: string }) {
+export function BoardInvitations({ projectId, held }: { projectId: string; held: readonly string[] | null }) {
   const passwordSignIn = usePasswordSignIn();
   const api = useApi();
   const { toast } = useToast();
@@ -29,7 +29,8 @@ export function BoardInvitations({ projectId }: { projectId: string }) {
   const [read, setRead] = useState<"loading" | "loaded" | "failed">("loading");
   const [email, setEmail] = useState("");
   const roles = useRoles();
-  const [relation, setRelation] = useState<ProjectRole>("member");
+  const [chosen, setRelation] = useState<ProjectRole | null>(null);
+  const relation = chosen ?? roles.firstGivable(held) ?? "viewer";
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [link, setLink] = useState<{ email: string; link: string; reason: InvitationLinkReason } | null>(null);
@@ -143,7 +144,7 @@ export function BoardInvitations({ projectId }: { projectId: string }) {
             value={relation}
             onChange={(e) => setRelation(e.target.value)}
             disabled={sending}
-            options={roles.roles.map((r) => ({ value: r.value, label: r.label }))}
+            options={roles.options(relation, false, held)}
           />
         </div>
         <Button type="submit" disabled={sending || !email.trim()}>
@@ -188,7 +189,8 @@ export function BoardInvitations({ projectId }: { projectId: string }) {
                 size="sm"
                 variant="secondary"
                 aria-label={`Withdraw the invitation for ${row.email}`}
-                disabled={removeBusy}
+                disabled={removeBusy || (!roles.loading && !roles.mayGive(row.relation, held))}
+                title={!roles.loading && !roles.mayGive(row.relation, held) ? "Your role on this board cannot take this role away" : undefined}
                 onClick={() => {
                   setRemoveError("");
                   setRemoving(row);

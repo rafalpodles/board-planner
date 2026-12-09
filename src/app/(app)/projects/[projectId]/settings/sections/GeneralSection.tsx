@@ -66,6 +66,8 @@ export function GeneralSection({
   });
 
   const roles = useRoles();
+  // What this reader may give or take away: a role whose every permission they hold here
+  const held = isAdmin ? null : (project.permissions ?? []);
   const [members, setMembers] = useState<ApiProjectMember[]>([]);
   // Nothing on the list can be changed before it has been read: a change made on a list still
   // empty was applied to that empty list, and the people it did not touch vanished (BP-784)
@@ -180,7 +182,7 @@ export function GeneralSection({
 
   function addMember(candidate: ApiMemberCandidate) {
     setNewcomers((prev) => ({ ...prev, [candidate._id]: candidate }));
-    chooseAccess(candidate._id, "member");
+    chooseAccess(candidate._id, roles.firstGivable(held) ?? "none");
     setCandidateQuery("");
     setCandidates([]);
   }
@@ -356,6 +358,9 @@ export function GeneralSection({
             onRetry={readMembers}
           />
         )}
+        {membersRead === "loaded" && roles.failed && (
+          <LoadFailed variant="row" message="Could not load this organisation's roles." onRetry={() => void roles.reload()} />
+        )}
         {membersRead === "loaded" && (
         <div className="space-y-3">
           <div className="relative">
@@ -406,14 +411,15 @@ export function GeneralSection({
                 ) : (
                   <select
                     value={accessEdits[m._id] ?? m.relation ?? "none"}
-                    disabled={savingAccess}
+                    disabled={savingAccess || (!!m.relation && !roles.loading && !roles.mayGive(m.relation, held))}
+                    title={m.relation && !roles.loading && !roles.mayGive(m.relation, held) ? "Your role on this board cannot change this person's role" : undefined}
                     onChange={(e) => pickAccess(m._id, e.target.value as Access)}
                     className={`focus-ring rounded-lg border bg-bg-input min-h-11 px-2 py-1.5 text-sm sm:min-h-0 ${
                       m._id in accessEdits ? "border-warning/60" : "border-border"
                     }`}
                     aria-label={`Access for ${m.username}`}
                   >
-                    {roles.options(m.relation).map((role) => (
+                    {roles.options(m.relation, false, held).map((role) => (
                       <option key={role.value} value={role.value}>
                         {role.label}
                       </option>
@@ -438,8 +444,8 @@ export function GeneralSection({
         confirmLabel="Remove myself"
       />
 
-      {mayManageMembers && membersRead === "loaded" && <BoardInvitations projectId={projectId} />}
-      {mayManageMembers && membersRead === "loaded" && <BoardGroupRoles projectId={projectId} />}
+      {mayManageMembers && membersRead === "loaded" && <BoardInvitations projectId={projectId} held={held} />}
+      {mayManageMembers && membersRead === "loaded" && <BoardGroupRoles projectId={projectId} held={held} />}
 
       {holds(project, "project.export") && <ProjectExport projectId={projectId} projectName={project.name} />}
 

@@ -64,6 +64,9 @@ export function TaskFieldsSection({
   const mayDeleteField = holds(project, "field.delete");
   const mayDeleteTemplate = holds(project, "template.delete");
   const maySetEstimate = holds(project, "project.settings");
+  const mayEditCategories = holds(project, "category.edit");
+  const mayEditFields = holds(project, "field.edit");
+  const mayEditTemplates = holds(project, "template.edit");
   const api = useApi();
   const { toast } = useToast();
 
@@ -328,6 +331,7 @@ export function TaskFieldsSection({
 
   return (
     <>
+      {mayEditCategories && (
       <SettingsCard
         title="Categories"
         description="The kind of work a task is. A category in use by tasks can't be removed."
@@ -413,7 +417,9 @@ export function TaskFieldsSection({
           )}
         />
       </SettingsCard>
+      )}
 
+      {mayEditFields && (
       <SettingsCard
         title="Custom fields"
         description="Extra fields carried by every task in this project. Archived fields keep the values already on tasks and stop appearing in pickers."
@@ -477,7 +483,9 @@ export function TaskFieldsSection({
           </div>
         )}
       </SettingsCard>
+      )}
 
+      {(mayEditFields || maySetEstimate) && (
       <SettingsCard
         title="Sprint estimates"
         description="Which field on a task is its size."
@@ -515,7 +523,9 @@ export function TaskFieldsSection({
           </SettingRow>
         )}
       </SettingsCard>
+      )}
 
+      {mayEditTemplates && (
       <SettingsCard
         title="Task templates"
         description="Pre-filled starting points for tasks people create often."
@@ -654,6 +664,7 @@ export function TaskFieldsSection({
           }}
         />
       </SettingsCard>
+      )}
     </>
   );
 }

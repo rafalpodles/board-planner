@@ -1106,6 +1106,16 @@ describe("the hand-over notice, with the board judged too", () => {
     ]);
   });
 
+  // BP-1181. Each fix is its own permission: a role may hold one and not the other
+  it("says who fixes each problem by the permission that fix needs", () => {
+    withBoard({ repositoryUrl: "", workerEnabled: false, permissions: ["integration.manage"] });
+
+    expect(screen.getAllByTestId("handover-problem").map((li) => li.textContent)).toEqual([
+      expect.stringContaining("; you can add one"),
+      expect.stringContaining("; the board's owner can switch them on"),
+    ]);
+  });
+
   it("lists the task's problems and the board's together", () => {
     withBoard({ repositoryUrl: "", workerEnabled: false }, { assignee: null });
 

@@ -17,7 +17,7 @@ interface Answer {
 
 const same = (a: GroupRole[], b: GroupRole[]) => a.length === b.length && a.every((row, i) => row.group === b[i].group && row.role === b[i].role);
 
-export function BoardGroupRoles({ projectId }: { projectId: string }) {
+export function BoardGroupRoles({ projectId, held }: { projectId: string; held: readonly string[] | null }) {
   const api = useApi();
   const roles = useRoles();
   const { toast } = useToast();
@@ -64,6 +64,10 @@ export function BoardGroupRoles({ projectId }: { projectId: string }) {
     }
   }
 
+  // A saved mapping to a role this reader cannot give is theirs to look at, not to change or remove
+  const locked = (row: GroupRole) =>
+    !roles.loading && !roles.mayGive(row.role, held) && (answer?.map ?? []).some((m) => m.group === row.group && m.role === row.role);
+
   return (
     <SettingsCard
       title="Roles from identity provider groups"
@@ -75,6 +79,7 @@ export function BoardGroupRoles({ projectId }: { projectId: string }) {
             <Input
               label="Group"
               value={row.group}
+              disabled={locked(row)}
               onChange={(e) => setRows(rows.map((r, j) => (j === i ? { ...r, group: e.target.value } : r)))}
               maxLength={200}
               spellCheck={false}
@@ -84,16 +89,17 @@ export function BoardGroupRoles({ projectId }: { projectId: string }) {
             <select
               aria-label={`Role for ${row.group || "the new group"}`}
               value={row.role}
+              disabled={locked(row)}
               onChange={(e) => setRows(rows.map((r, j) => (j === i ? { ...r, role: e.target.value } : r)))}
               className="focus-ring rounded-lg border border-border bg-bg-input min-h-11 px-2 py-1.5 text-sm sm:min-h-0"
             >
-              {roles.options(row.role).map((role) => (
+              {roles.options(row.role, false, held).map((role) => (
                 <option key={role.value} value={role.value}>
                   {role.label}
                 </option>
               ))}
             </select>
-            <Button type="button" variant="secondary" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={`Remove ${row.group || "the new group"}`}>
+            <Button type="button" variant="secondary" disabled={locked(row)} onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={`Remove ${row.group || "the new group"}`}>
               Remove
             </Button>
           </ListRow>
@@ -105,7 +111,7 @@ export function BoardGroupRoles({ projectId }: { projectId: string }) {
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="secondary" disabled={busy || rows.length >= 50} onClick={() => setRows([...rows, { group: "", role: "member" }])}>
+        <Button type="button" variant="secondary" disabled={busy || rows.length >= 50} onClick={() => setRows([...rows, { group: "", role: roles.firstGivable(held) ?? "viewer" }])}>
           Add a group
         </Button>
         <Button type="button" disabled={busy || !dirty || !complete} onClick={save}>

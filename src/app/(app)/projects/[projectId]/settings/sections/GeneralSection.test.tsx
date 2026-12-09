@@ -58,12 +58,12 @@ async function save() {
 
 const replaceProject = vi.fn();
 
-function renderSection(as: { currentUserId?: string; isAdmin?: boolean } = {}) {
+function renderSection(as: { currentUserId?: string; isAdmin?: boolean; project?: Partial<ApiProject> } = {}) {
   return render(
     <SettingsProvider register={register} unregister={vi.fn()}>
       <GeneralSection
         projectId="p1"
-        project={project()}
+        project={project(as.project)}
         patchProject={vi.fn()}
         replaceProject={replaceProject}
         isAdmin={as.isAdmin ?? false}
@@ -91,6 +91,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("GeneralSection member access", () => {
+  // BP-1181. The route refuses a role beyond the reader's own permissions; the picker does not offer it
+  it("offers a reader who manages members only the roles they hold, and locks the rows they cannot change", async () => {
+    const memberPlusManage = [...WORK_PERMISSIONS, "member.manage" as const];
+    api.get.mockResolvedValue([
+      { _id: "u1", username: "alice", fullName: "Alice A", relation: "owner", instanceAdmin: false },
+      { _id: "u2", username: "bob", fullName: "Bob B", relation: "commenter", instanceAdmin: false },
+    ]);
+    renderSection({ project: { permissions: memberPlusManage } });
+
+    const alice = (await screen.findByLabelText("Access for alice")) as HTMLSelectElement;
+    const bob = screen.getByLabelText("Access for bob") as HTMLSelectElement;
+    expect(alice.disabled).toBe(true);
+    expect(bob.disabled).toBe(false);
+    expect([...bob.options].map((o) => o.value)).not.toContain("owner");
+  });
+
   it("shows each member's current relation, defaulting an ungranted member to No access", async () => {
     renderSection();
 

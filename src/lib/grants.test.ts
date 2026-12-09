@@ -766,6 +766,16 @@ describe("boards a custom role alone lets anybody manage (BP-1181)", () => {
     expect((await boardsManagedOnlyThrough(scopedToDefaultOrganisation(), ROLE)).map((b) => b._id)).toEqual(["p1"]);
   });
 
+  it("counts a living holder of a role of the organisation's own that manages members as a manager", async () => {
+    roleFindLean.mockResolvedValueOnce([{ _id: ROLE }]);
+    rows = [
+      { subject: ALICE, object: "p1", relation: ROLE },
+      { subject: BOB, object: "p1", relation: "member" },
+    ];
+
+    expect((await managerCounts(scopedToDefaultOrganisation(), ["p1"])).get("p1")).toBe(1);
+  });
+
   it("leaves out a board an owner still manages", async () => {
     rows = [
       { subject: ALICE, object: "p1", relation: ROLE },

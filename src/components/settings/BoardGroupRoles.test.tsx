@@ -20,7 +20,7 @@ afterEach(cleanup);
 describe("Roles from identity provider groups (BP-862)", () => {
   it("is left out where there is no provider and nothing is mapped", async () => {
     api.get.mockResolvedValue({ map: [], hasProvider: false });
-    const { container } = render(<BoardGroupRoles projectId="p1" />);
+    const { container } = render(<BoardGroupRoles projectId="p1" held={null} />);
 
     await act(async () => {
       await Promise.resolve();
@@ -31,14 +31,14 @@ describe("Roles from identity provider groups (BP-862)", () => {
 
   it("is still shown with no provider when something is mapped, so it can be taken away", async () => {
     api.get.mockResolvedValue({ map: [{ group: "staff", role: "member" }], hasProvider: false });
-    render(<BoardGroupRoles projectId="p1" />);
+    render(<BoardGroupRoles projectId="p1" held={null} />);
 
     expect(await screen.findByDisplayValue("staff")).toBeTruthy();
   });
 
   it("adds a group with a role and saves the whole list", async () => {
     api.put.mockResolvedValue({ map: [{ group: "leads", role: "owner" }], hasProvider: true });
-    render(<BoardGroupRoles projectId="p1" />);
+    render(<BoardGroupRoles projectId="p1" held={null} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Add a group" }));
     fireEvent.change(screen.getByLabelText("Group"), { target: { value: " leads " } });
@@ -50,7 +50,7 @@ describe("Roles from identity provider groups (BP-862)", () => {
   });
 
   it("offers to save only a change, and only a complete one", async () => {
-    render(<BoardGroupRoles projectId="p1" />);
+    render(<BoardGroupRoles projectId="p1" held={null} />);
     const save = await screen.findByRole("button", { name: "Save group mapping" });
     expect((save as HTMLButtonElement).disabled).toBe(true);
 
@@ -63,7 +63,7 @@ describe("Roles from identity provider groups (BP-862)", () => {
   it("removes a row", async () => {
     api.get.mockResolvedValue({ map: [{ group: "staff", role: "member" }], hasProvider: true });
     api.put.mockResolvedValue({ map: [], hasProvider: true });
-    render(<BoardGroupRoles projectId="p1" />);
+    render(<BoardGroupRoles projectId="p1" held={null} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Remove staff" }));
     fireEvent.click(screen.getByRole("button", { name: "Save group mapping" }));
@@ -74,7 +74,7 @@ describe("Roles from identity provider groups (BP-862)", () => {
   it("says why when the server refuses", async () => {
     api.get.mockResolvedValue({ map: [{ group: "staff", role: "member" }], hasProvider: true });
     api.put.mockRejectedValue(new Error("Your plan does not include this"));
-    render(<BoardGroupRoles projectId="p1" />);
+    render(<BoardGroupRoles projectId="p1" held={null} />);
 
     fireEvent.change(await screen.findByLabelText("Group"), { target: { value: "staffers" } });
     fireEvent.click(screen.getByRole("button", { name: "Save group mapping" }));
@@ -84,7 +84,7 @@ describe("Roles from identity provider groups (BP-862)", () => {
 
   it("says so when the mapping cannot be read, and tries again", async () => {
     api.get.mockRejectedValueOnce(new Error("boom"));
-    render(<BoardGroupRoles projectId="p1" />);
+    render(<BoardGroupRoles projectId="p1" held={null} />);
 
     expect(await screen.findByTestId("group-roles-error")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /try again|retry/i }));

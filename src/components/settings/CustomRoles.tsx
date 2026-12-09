@@ -161,13 +161,26 @@ function RoleEditor({
   );
 }
 
-function DeleteRole({ role, roles, onClose, onDeleted }: { role: RoleChoice; roles: RoleChoice[]; onClose: () => void; onDeleted: () => void }) {
+function DeleteRole({
+  role,
+  roles,
+  onClose,
+  onDeleted,
+  onStale,
+}: {
+  role: RoleChoice;
+  roles: RoleChoice[];
+  onClose: () => void;
+  onDeleted: () => void;
+  onStale: () => void;
+}) {
   const api = useApi();
   const { toast } = useToast();
-  const [moveTo, setMoveTo] = useState<string>("member");
+  const [moveTo, setMoveTo] = useState<string>(role.basedOn);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
-  const used = !!role.use && role.use.grants + role.use.invitations + role.use.mappings > 0;
+  const [use, setUse] = useState(role.use);
+  const used = !!use && use.grants + use.invitations + use.mappings > 0;
 
   async function remove() {
     setDeleting(true);
@@ -177,7 +190,11 @@ function DeleteRole({ role, roles, onClose, onDeleted }: { role: RoleChoice; rol
       toast(`${role.label} deleted`, "success");
       onDeleted();
     } catch (err) {
+      const { body } = err as { body?: { use?: RoleChoice["use"] } };
+      // Given to somebody after this list was read: now there are holders to move
+      if (!used && body?.use) setUse(body.use);
       setError((err as Error).message || "Could not delete the role.");
+      onStale();
     } finally {
       setDeleting(false);
     }
@@ -188,7 +205,7 @@ function DeleteRole({ role, roles, onClose, onDeleted }: { role: RoleChoice; rol
       <div className="space-y-4">
         {used ? (
           <>
-            <p className="text-sm">{role.label} is in use: {useCount(role.use)}. Everyone who holds it moves to the role you choose.</p>
+            <p className="text-sm">{role.label} is in use: {useCount(use)}. Everyone who holds it moves to the role you choose.</p>
             <Select
               label="Move them to"
               value={moveTo}
@@ -302,7 +319,8 @@ export function CustomRoles() {
       {deleting && (
         <DeleteRole
           role={deleting}
-          roles={roles.roles}
+          roles={roles.roles.filter((r) => r.preset || roles.available)}
+          onStale={() => void roles.reload()}
           onClose={() => setDeleting(null)}
           onDeleted={() => {
             setDeleting(null);

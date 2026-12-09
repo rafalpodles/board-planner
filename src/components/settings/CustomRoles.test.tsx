@@ -88,6 +88,7 @@ describe("Settings → Roles (BP-1181)", () => {
     const dialog = await screen.findByRole("dialog");
     const moveTo = within(dialog).getByLabelText("Move them to") as HTMLSelectElement;
     expect([...moveTo.options].map((o) => o.value)).not.toContain(TRIAGER.value);
+    expect(moveTo.value).toBe(TRIAGER.basedOn);
     fireEvent.change(moveTo, { target: { value: "viewer" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete role" }));
 
@@ -105,6 +106,24 @@ describe("Settings → Roles (BP-1181)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete role" }));
 
     await waitFor(() => expect(api.del).toHaveBeenCalledWith(`/api/roles/${TRIAGER.value}`));
+  });
+
+  it("asks where the holders go when the role was given to somebody after the list was read", async () => {
+    answer([...PRESET_CHOICES, { ...TRIAGER, basedOn: "commenter", use: { grants: 0, invitations: 0, mappings: 0 } }]);
+    api.del
+      .mockRejectedValueOnce(Object.assign(new Error("Triager is in use. Choose the role its holders move to."), { status: 409, body: { use: { grants: 1, invitations: 0, mappings: 0 } } }))
+      .mockResolvedValueOnce({});
+    render(<CustomRoles />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Triager" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete role" }));
+
+    const moveTo = (await within(dialog).findByLabelText("Move them to")) as HTMLSelectElement;
+    expect(within(dialog).getByRole("alert").textContent).toMatch(/is in use/);
+    expect(moveTo.value).toBe("commenter");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete role" }));
+    await waitFor(() => expect(api.del).toHaveBeenLastCalledWith(`/api/roles/${TRIAGER.value}?moveTo=commenter`));
   });
 
   it("offers Pro instead of a create button on a plan without custom roles", async () => {
@@ -126,7 +145,7 @@ describe("Settings → Roles (BP-1181)", () => {
 });
 
 describe("rolesState", () => {
-  const state = rolesState([...PRESET_CHOICES, TRIAGER as never]);
+  const state = rolesState([...PRESET_CHOICES, TRIAGER as never], { available: true });
 
   it("names presets, custom roles and a role that is gone", () => {
     expect(state.labelOf("owner")).toBe("Owner");
@@ -141,9 +160,42 @@ describe("rolesState", () => {
     expect(state.options("member").map((o) => o.value)).toHaveLength(5);
   });
 
+  it("offers a reader only the roles whose every permission they hold, and the one already chosen", () => {
+    const commenter = PRESET_CHOICES.find((r) => r.value === "commenter")!.permissions;
+    const triager = [...commenter, "task.move"];
+
+    expect(state.options(null, false, commenter).map((o) => o.value)).toEqual(["commenter", "viewer"]);
+    expect(state.options(null, false, triager).map((o) => o.value)).toEqual(["commenter", "viewer", TRIAGER.value]);
+    expect(state.options("owner", false, commenter).map((o) => o.value)).toEqual(["owner", "commenter", "viewer"]);
+    expect(state.mayGive("owner", commenter)).toBe(false);
+    expect(state.mayGive("owner", null)).toBe(true);
+  });
+
+  it("starts a newcomer as a member, or as the most the reader may give", () => {
+    expect(state.firstGivable(null)).toBe("member");
+    expect(state.firstGivable(PRESET_CHOICES.find((r) => r.value === "commenter")!.permissions)).toBe("commenter");
+  });
+
+  it("offers no role of the organisation's own on a plan without them, except one already held", () => {
+    const free = rolesState([...PRESET_CHOICES, TRIAGER as never], { available: false });
+
+    expect(free.options(null).map((o) => o.value)).toEqual(["owner", "member", "commenter", "viewer"]);
+    expect(free.options(TRIAGER.value).map((o) => o.value)).toContain(TRIAGER.value);
+    expect(free.mayGive(TRIAGER.value, null)).toBe(false);
+  });
+
+  it("does not call a role deleted when the roles could not be read", () => {
+    const failed = rolesState(PRESET_CHOICES, { failed: true });
+
+    expect(failed.labelOf(TRIAGER.value)).toBe("A role that did not load");
+    expect(failed.options(TRIAGER.value).at(-1)!.label).toBe("A role that did not load");
+  });
+
   it("knows which roles manage members", () => {
     expect(state.managesMembers("owner")).toBe(true);
     expect(state.managesMembers("member")).toBe(false);
     expect(state.managesMembers(TRIAGER.value)).toBe(false);
+    const lead = { ...TRIAGER, value: "64b000000000000000000002", permissions: ["project.read", "member.manage"] };
+    expect(rolesState([...PRESET_CHOICES, lead as never]).managesMembers(lead.value)).toBe(true);
   });
 });

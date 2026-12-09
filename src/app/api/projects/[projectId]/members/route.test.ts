@@ -239,6 +239,25 @@ describe("PUT members", () => {
     expect(grantUpsert).not.toHaveBeenCalled();
   });
 
+  // BP-1181. A role of the organisation's own that manages members counts as an owner did
+  it("refuses to take the last manager's custom role that manages members, and allows one that does not", async () => {
+    const LEAD = "64b0000000000000000000aa";
+    const QA = "64b0000000000000000000bb";
+    roleFindLean.mockResolvedValue([
+      { _id: LEAD, permissions: ["project.read", "member.manage"] },
+      { _id: QA, permissions: ["project.read", "task.edit"] },
+    ]);
+    managerCount.mockResolvedValue(1);
+
+    targetReads(U2, LEAD);
+    expect((await PUT(put({ userId: U2, relation: "member" }), { params })).status).toBe(409);
+    expect(grantUpsert).not.toHaveBeenCalled();
+
+    targetReads(U2, QA);
+    grantUpsertLean.mockResolvedValue({ relation: QA });
+    expect((await PUT(put({ userId: U2, relation: "member" }), { params })).status).toBe(200);
+  });
+
   it("lets one owner demote another, leaving the board with one owner", async () => {
     grantFindOneLean.mockResolvedValue({ relation: "owner" });
     grantUpsertLean.mockResolvedValue({ relation: "owner" });

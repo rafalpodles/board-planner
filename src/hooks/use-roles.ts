@@ -36,7 +36,11 @@ export interface RolesState {
   reload: () => Promise<void>;
   labelOf: (relation: string | null | undefined) => string;
   managesMembers: (relation: string | null | undefined) => boolean;
-  options: (current?: string | null, described?: boolean) => { value: string; label: string }[];
+  /** Whether a reader holding these permissions on the board may give or take away this role; null holds every one */
+  mayGive: (relation: string | null | undefined, held: readonly string[] | null) => boolean;
+  /** The role a newcomer starts with: Member, or the most a reader may give */
+  firstGivable: (held: readonly string[] | null) => ProjectRole | null;
+  options: (current?: string | null, described?: boolean, held?: readonly string[] | null) => { value: string; label: string }[];
 }
 
 export function useRoles(): RolesState {
@@ -72,6 +76,12 @@ export function rolesState(
   { available = false, loading = false, failed = false, reload = async () => {} }: Partial<Pick<RolesState, "available" | "loading" | "failed" | "reload">> = {}
 ): RolesState {
   const byValue = new Map(roles.map((r) => [r.value, r]));
+  const mayGive = (relation: string | null | undefined, held: readonly string[] | null) => {
+    const role = relation ? byValue.get(relation) : undefined;
+    if (!role || (!role.preset && !available)) return false;
+    return held === null || role.permissions.every((p) => held.includes(p));
+  };
+  const givable = (held: readonly string[] | null) => roles.filter((r) => mayGive(r.value, held));
   return {
     roles,
     available,
@@ -81,16 +91,21 @@ export function rolesState(
     labelOf: (relation) => {
       if (!relation) return "No access";
       if (isPresetRelation(relation)) return ROLE_LABELS[relation];
-      return byValue.get(relation)?.label ?? (loading ? "…" : "A deleted role");
+      return byValue.get(relation)?.label ?? (loading ? "…" : failed ? "A role that did not load" : "A deleted role");
     },
     managesMembers: (relation) => !!relation && !!byValue.get(relation)?.permissions.includes("member.manage"),
-    options: (current, described = false) => {
-      const listed = roles.map((r) => ({
+    mayGive,
+    firstGivable: (held) => {
+      const choices = givable(held);
+      return (choices.find((r) => r.value === "member") ?? [...choices].sort((a, b) => b.permissions.length - a.permissions.length)[0])?.value ?? null;
+    },
+    options: (current, described = false, held = null) => {
+      const listed = roles.filter((r) => r.value === current || mayGive(r.value, held)).map((r) => ({
         value: r.value,
         label: described && isPresetRelation(r.value) ? `${r.label}: ${ROLE_SUMMARIES[r.value]}` : r.label,
       }));
       if (!current || current === "none" || byValue.has(current)) return listed;
-      return [...listed, { value: current, label: loading ? "…" : "A deleted role" }];
+      return [...listed, { value: current, label: loading ? "…" : failed ? "A role that did not load" : "A deleted role" }];
     },
   };
 }

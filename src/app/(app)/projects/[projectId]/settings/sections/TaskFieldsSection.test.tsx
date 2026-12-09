@@ -526,6 +526,14 @@ describe("TaskFieldsSection estimate field", () => {
     expect(select.className).toContain("disabled:opacity-50");
   });
 
+  // BP-1181. Each card is its own permission: a role that edits templates alone sees templates alone
+  it("shows only the cards the reader's role may edit", () => {
+    render(<TaskFieldsSection {...props} project={{ ...project, canAdmin: false, permissions: ["project.read", "template.edit"] }} />);
+
+    expect(screen.getByText("Task templates")).toBeTruthy();
+    for (const card of ["Categories", "Custom fields", "Sprint estimates"]) expect(screen.queryByText(card), card).toBeNull();
+  });
+
   it("offers to create a field when the project has no numeric one", () => {
     render(<TaskFieldsSection {...props} project={{ ...project, customFields: noNumericFields }} />);
     expect(screen.queryByLabelText("Estimate field")).toBeNull();
