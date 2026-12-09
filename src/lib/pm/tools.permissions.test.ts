@@ -10,6 +10,21 @@ describe("what each PM tool needs of the person driving it (BP-1179)", () => {
     }
   });
 
+  it("asks of each tool what its REST route asks", () => {
+    expect(Object.fromEntries(Object.entries(PM_TOOLS).map(([name, tool]) => [name, tool.permission]))).toEqual({
+      list_tasks: "project.read",
+      get_task: "project.read",
+      get_project_stats: "project.read",
+      get_board_digest: "project.read",
+      list_comments: "project.read",
+      create_task: "task.create",
+      update_task: "task.edit",
+      change_status: "task.move",
+      assign_task: "task.edit",
+      add_comment: "task.comment",
+    });
+  });
+
   it("asks only for reading of a tool that writes nothing, and more of one that writes", () => {
     for (const [name, tool] of Object.entries(PM_TOOLS)) {
       expect(tool.permission === "project.read", name).toBe(!tool.write);

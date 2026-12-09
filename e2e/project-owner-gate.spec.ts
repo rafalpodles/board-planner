@@ -24,10 +24,10 @@ import { useLicenceKey } from "./licence-key";
 import { scanInlineOwnerChecks, scanOwnerGatedRoutes } from "./owner-gated-routes";
 
 /**
- * BP-699. Every `withProjectOwner` route + method, driven once by a genuine board owner (a Grant
+ * BP-699, BP-1179. Every route + method whose guard names an administration permission, driven once by a genuine board owner (a Grant
  * `relation: "owner"`, no instance standing) and once by a plain member. The instance admin
  * bypasses grant resolution, so it is kept out: only the owner persona can exercise the
- * `grant === "owner"` branch these routes depend on.
+ * owner preset these routes depend on.
  *
  * The list is scanned from `src/app/api/**\/route.ts` at collection time. A route with no recipe
  * below fails, so a new owner-gated route cannot join the product without joining this spec.
@@ -314,8 +314,9 @@ for (const route of ROUTES) {
 }
 
 /**
- * BP-748. The owner-only behaviour a route decides inline — `check(…, "admin")` or
- * `administeredProjectIds` — rather than through `withProjectOwner`, scanned the same way and held
+ * BP-748. The owner-only behaviour a route decides inline — `check(…, <administration
+ * permission>)`, `projectIdsPermitting(…, <administration permission>)` or `permissionsIn` —
+ * rather than through the route's guard, scanned the same way and held
  * to the same rule. Not every one refuses: some only answer the owner differently, so each recipe
  * names what the member and the owner are each told, read from the field that decides it.
  */

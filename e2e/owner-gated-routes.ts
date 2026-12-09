@@ -16,13 +16,16 @@ const ADMINISTRATION = new Set<string>(ADMINISTRATION_PERMISSIONS);
 const KNOWN = new Set<string>(PERMISSIONS);
 
 const GATED_EXPORT =
-  /^export const (GET|POST|PUT|PATCH|DELETE)\s*=\s*(?:withProjectPermission|withProjectAccessOrWorker)\(\s*(["'])([\w.]+)\2\s*,/gm;
+  /^export const (GET|POST|PUT|PATCH|DELETE)\s*=\s*(withProjectPermission|withProjectAccessOrWorker)\(\s*(["'])([\w.]+)\3\s*,/gm;
 const ANY_CALL = /\b(?:withProjectPermission|withProjectAccessOrWorker)\(/g;
 const ALIASED = /\b(?:withProjectPermission|withProjectAccessOrWorker)\s+as\s+\w+/g;
 
 export function ownerGatedMethods(source: string): { methods: string[]; unread: number } {
-  const read = [...source.matchAll(GATED_EXPORT)].filter((m) => KNOWN.has(m[3]));
-  const methods = read.filter((m) => ADMINISTRATION.has(m[3])).map((m) => m[1]);
+  // A machine passes withProjectAccessOrWorker without the permission, so it cannot be an owner gate
+  const read = [...source.matchAll(GATED_EXPORT)].filter(
+    (m) => KNOWN.has(m[4]) && !(m[2] === "withProjectAccessOrWorker" && ADMINISTRATION.has(m[4]))
+  );
+  const methods = read.filter((m) => ADMINISTRATION.has(m[4])).map((m) => m[1]);
   const aliases = (source.match(ALIASED) ?? []).length;
   return { methods, unread: (source.match(ANY_CALL) ?? []).length - read.length + aliases };
 }

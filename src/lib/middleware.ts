@@ -5,7 +5,7 @@ import { ProvenanceError } from "./session";
 import { connectDB } from "./db";
 import { isDatabaseUnreachable } from "./db-errors";
 import { check } from "./grants";
-import type { Permission } from "./permissions";
+import type { Permission, WorkPermission } from "./permissions";
 import { canServe, ownerReachableProjectIds, verifyWorkerCredential } from "./worker-service";
 import { IUser, IWorker } from "@/types";
 import { PROJECT_KEY_PATTERN } from "./urls";
@@ -392,7 +392,7 @@ function notItsRun(machine: string, record: { taskId: string; runId?: string }) 
 export type WorkerReach = "task" | "board" | "runRecord";
 
 export function withProjectAccessOrWorker(
-  permission: Permission,
+  permission: WorkPermission,
   handler: AuthenticatedHandler,
   { reach = "task" }: { reach?: WorkerReach } = {}
 ) {

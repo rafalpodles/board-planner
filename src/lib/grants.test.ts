@@ -38,19 +38,19 @@ function fakeUser(over: Partial<IUser> = {}) {
 }
 
 describe("decide", () => {
-  it("gives an admin both access and admin without any grant", () => {
+  it("gives an admin project.read and project.settings without any grant", () => {
     const p = principal({ instanceAdmin: true });
     expect(decide(p, null, "project.read", HERE)).toBe(true);
     expect(decide(p, null, "project.settings", HERE)).toBe(true);
   });
 
-  it("gives an owner both access and admin", () => {
+  it("gives an owner project.read and project.settings", () => {
     const p = principal();
     expect(decide(p, "owner", "project.read", HERE)).toBe(true);
     expect(decide(p, "owner", "project.settings", HERE)).toBe(true);
   });
 
-  it("gives a member access but never admin", () => {
+  it("gives a member project.read but never project.settings", () => {
     const p = principal();
     expect(decide(p, "member", "project.read", HERE)).toBe(true);
     expect(decide(p, "member", "project.settings", HERE)).toBe(false);
@@ -305,12 +305,17 @@ describe("permissionsIn (BP-1179)", () => {
     expect(findOne).not.toHaveBeenCalled();
   });
 
-  it("agrees with check() on every permission", async () => {
+  it.each([
+    ["owner", PERMISSIONS],
+    ["member", WORK_PERMISSIONS],
+    [null, []],
+  ] as const)("has check() answer a %s grant permission by permission", async (relation, held) => {
     const user = { _id: "u1", role: "member" } as never;
-    findOne.mockReturnValue(lean({ relation: "member" }));
-    const listed = await permissionsIn(scopedToDefaultOrganisation(), user, P);
+    findOne.mockReturnValue(lean(relation ? { relation } : null));
     for (const permission of PERMISSIONS) {
-      expect(await check(scopedToDefaultOrganisation(), user, P, permission), permission).toBe(listed.includes(permission));
+      expect(await check(scopedToDefaultOrganisation(), user, P, permission), permission).toBe(
+        (held as readonly string[]).includes(permission)
+      );
     }
   });
 });

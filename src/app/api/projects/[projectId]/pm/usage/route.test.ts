@@ -11,7 +11,7 @@ vi.mock("@/lib/auth", () => ({
   getAuthUser,
   RateLimitError: class RateLimitError extends Error {},
 }));
-// `check` is stubbed because withProjectOwner itself is not what is under test here — only which
+// `check` is stubbed because withProjectPermission itself is not what is under test here — only which
 // need it asks grants.check for.
 vi.mock("@/lib/grants", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/grants")>();
@@ -47,7 +47,7 @@ beforeEach(() => {
 
 /**
  * BP-562. Same shape as BP-549: the settings screen only offers PM usage inside its
- * `projectAdmin` section (`project.canAdmin`, i.e. `check(user, projectId, "admin")`), so the
+ * `projectAdmin` section (`project.canAdmin`, i.e. `check(user, projectId, "pm.manage")`), so the
  * route has to ask for the same thing or a member reads via the API what the screen withholds.
  */
 describe("GET pm/usage", () => {

@@ -31,8 +31,8 @@ const TOKENS: Record<Who, string> = {
   member: MEMBER_SESSION_TOKEN,
   // A genuine project owner — a Grant `relation: "owner"` on the seeded board, with no standing
   // on the instance at all. Distinct from "admin": that bypasses grant resolution entirely via
-  // `principal.instanceAdmin`, so it cannot exercise the `grant === "owner"` branch a
-  // `withProjectOwner` route actually depends on for anyone who isn't an instance admin.
+  // `principal.instanceAdmin`, so it cannot exercise the owner preset an
+  // owner-only route actually depends on for anyone who isn't an instance admin.
   owner: OWNER_SESSION_TOKEN,
 };
 

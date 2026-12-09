@@ -25,13 +25,21 @@ describe("the owner-gated route scan", () => {
     expect(ownerGatedMethods(source).methods).toEqual(["PUT", "DELETE"]);
   });
 
-  it("gates on an owner's permission only, through either wrapper", () => {
+  it("gates on an owner's permission only", () => {
     const source = [
       'export const GET = withProjectPermission("task.create", async () => ok);',
-      'export const PUT = withProjectAccessOrWorker("column.manage", async () => ok);',
+      'export const PUT = withProjectPermission("column.manage", async () => ok);',
       'export const POST = withProjectAccessOrWorker("task.move", async () => ok, { reach: "board" });',
     ].join("\n");
     expect(ownerGatedMethods(source)).toEqual({ methods: ["PUT"], unread: 0 });
+  });
+
+  // A machine credential passes that wrapper without the permission being asked
+  it("refuses an owner's permission behind the wrapper a machine also passes", () => {
+    expect(ownerGatedMethods('export const PUT = withProjectAccessOrWorker("column.manage", async () => ok);')).toEqual({
+      methods: [],
+      unread: 1,
+    });
   });
 
   it("refuses a permission the catalogue does not hold, or one passed as a variable", () => {

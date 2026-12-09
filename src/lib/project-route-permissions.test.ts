@@ -7,8 +7,9 @@ const ROOT = join(__dirname, "..", "..");
 const PROJECT_ROUTES = join(ROOT, "src/app/api/projects/[projectId]");
 const PROJECT_ROUTE_FACTORIES = ["src/lib/task-comment-route.ts", "src/lib/checklist-item-route.ts"];
 
-const METHOD_EXPORT = /^export (?:const|async function|function) (GET|POST|PUT|PATCH|DELETE)\b(.*)$/gm;
-const NAMED_GUARD = /^ = (?:withProjectPermission|withProjectAccessOrWorker)\("([^"]+)"/;
+const METHOD_EXPORT = /^export (?:const|async function|function) (GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\b(.*)$/gm;
+const NAMED_GUARD = /^ = (?:withProjectPermission|withProjectAccessOrWorker)\((["'])([^"']+)\1/;
+const UNREADABLE_EXPORT = /^export\s*(?:\*|\{|const\s*\{|default\b)/m;
 
 // Each one guards itself, and the second element is how it does
 const GUARDED_BY_HAND: Record<string, RegExp> = {
@@ -28,7 +29,7 @@ function methodsOf(file: string) {
   const source = readFileSync(join(ROOT, file), "utf8");
   return [...source.matchAll(METHOD_EXPORT)].map(([, method, rest]) => ({
     key: `${file} ${method}`,
-    permission: NAMED_GUARD.exec(rest)?.[1] ?? null,
+    permission: NAMED_GUARD.exec(rest)?.[2] ?? null,
     source,
   }));
 }
@@ -39,6 +40,10 @@ const methods = files.flatMap(methodsOf);
 describe("every project route names the permission it needs (BP-1179)", () => {
   it("finds the routes it is checking", () => {
     expect(methods.length).toBeGreaterThan(100);
+  });
+
+  it("finds no export it cannot read a method from", () => {
+    expect(files.filter((file) => UNREADABLE_EXPORT.test(readFileSync(join(ROOT, file), "utf8")))).toEqual([]);
   });
 
   it("wraps each method in a guard naming a catalogue permission, or is on the short list that guards itself", () => {

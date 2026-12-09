@@ -12,7 +12,7 @@ vi.mock("@/lib/auth", () => ({
   getAuthUser,
   RateLimitError: class RateLimitError extends Error {},
 }));
-// `check` is stubbed because withProjectAccess is not what is under test here; everything else in
+// `check` is stubbed because withProjectPermission is not what is under test here; everything else in
 // grants stays real, so the filter this route builds is the one the module actually produces.
 vi.mock("@/lib/grants", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/grants")>();

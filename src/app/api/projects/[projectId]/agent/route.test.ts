@@ -271,7 +271,7 @@ describe("PUT /api/projects/:projectId/agent", () => {
 
     /**
      * Access is not enough: picking the agent a board offers is a project-admin action, checked
-     * inside the handler because the route is wrapped in withProjectAccess. A member who reaches
+     * inside the handler because the route is wrapped in withProjectPermission("project.read"). A member who reaches
      * it gets 403 and nothing is written.
      */
     it("403s a member who can see the project but does not administer it", async () => {

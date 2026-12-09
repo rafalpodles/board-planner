@@ -44,8 +44,10 @@ describe("the preset roles", () => {
     expect([...PRESET_ROLES.member].sort()).toEqual([...WORK_PERMISSIONS].sort());
   });
 
-  it("gives nobody without a grant anything", () => {
+  it("gives nobody without a grant anything, nor a stored relation it does not know", () => {
     expect(permissionsOfRelation(null).size).toBe(0);
+    expect(permissionsOfRelation("viewer" as never).size).toBe(0);
+    expect(permissionsOfRelation("constructor" as never).size).toBe(0);
     expect(permissionsOfRelation("member")).toBe(PRESET_ROLES.member);
   });
 });

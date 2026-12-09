@@ -109,7 +109,7 @@ export function buildSystemPrompt(
     `- Be concise. Answer in the language the user writes in.`,
     `- You can execute at most ${MAX_WRITE_ACTIONS} write actions per turn; plan accordingly.`,
     // JSON-encoded, like the actor's name and the replayed action record. A category name is
-    // written through `withProjectAccess` — any project MEMBER — so it is the same class of input
+    // written through `withProjectPermission` with a work permission — any project MEMBER — so it is the same class of input
     // as a task title, and it lands in the SYSTEM prompt of every turn on this project, including
     // the autonomous board review. Raw, a name containing a newline could add a rule of its own.
     `- Task categories in this project: ${JSON.stringify((project.categories || []).map((c: { name: string }) => c.name)) }.`
@@ -173,7 +173,10 @@ export async function runPmTurn(db: ScopedDb, opts: {
   storedMessage?: string;
   attachments?: PmAttachment[];
   triggeredByUserId: string;
-  /** The person driving this turn, who is lent only what they may do themselves; null when nobody is */
+  /**
+   * The person driving this turn, whose missing permissions withhold the built-in tools that need
+   * them; null when nobody is. Tools from the project's MCP servers are not filtered by it.
+   */
   driver: IdentifiedSubject | null;
   trigger?: PmMessageTrigger;
   disallowedTools?: string[];

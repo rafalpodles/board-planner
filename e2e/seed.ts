@@ -16,16 +16,16 @@ export const ADMIN_USERNAME = "admin";
 export const ADMIN_PASSWORD = "test1234";
 
 // A plain project member, reaching the board through a grant rather than through role "admin".
-// withProjectAccess short-circuits on the instance-admin check, so nothing an admin does can
+// withProjectPermission short-circuits on the instance-admin check, so nothing an admin does can
 // tell whether the grants path still works.
 export const MEMBER_USERNAME = "member";
 export const MEMBER_FULL_NAME = "E2E Member";
 export const MEMBER_PASSWORD = "test1234";
 
-// A genuine project owner: reaches "admin"-need routes through a Grant `relation: "owner"`, with
+// A genuine project owner: reaches owner-only routes through a Grant `relation: "owner"`, with
 // no standing on the instance at all (role "member", same as MEMBER_USERNAME). "admin" sign-in
 // bypasses the grant lookup entirely via `principal.instanceAdmin` in src/lib/grants.ts, so it
-// cannot tell this path apart from the instance-admin one — every `withProjectOwner` route's own
+// cannot tell this path apart from the instance-admin one — every owner-only route's own
 // test mocks `check()` rather than composing this persona, which is what this fills in.
 export const OWNER_USERNAME = "owner";
 export const OWNER_PASSWORD = "test1234";

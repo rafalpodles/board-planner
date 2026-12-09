@@ -3127,7 +3127,7 @@ describe("createTask and updateTask do not echo an unbounded value into their re
  * arm a machine belonging to somebody else. Since BP-358 a claim takes only what its own owner
  * assigned to themselves, so the routing holds that boundary — see "what a member can and cannot
  * arm by choosing an agent" — and the choice belongs to whoever may edit the task, which is what
- * `withProjectAccess` on the route already answers.
+ * `withProjectPermission` on the route already answers.
  *
  * What stays here is which agents may run on this project at all, below.
  */
@@ -4094,7 +4094,7 @@ describe("a machine claims its owner's work", () => {
 
     /**
      * The escalation this pairing exists to stop. The PM chat is reachable by every project member
-     * (`check(user, projectId, "access")`), and `assign_task` does not require the assignee to be
+     * (`check(user, projectId, "pm.chat")`), and `assign_task` does not require the assignee to be
      * the person asking — so without `pmAssignedFor` a member could write a task, put a global
      * agent on it, ask the PM to assign it to a colleague, and have their own text run on that
      * colleague's machine with that colleague's credentials. The old filter refused every PM

@@ -43,7 +43,7 @@ beforeEach(() => {
 });
 
 // This route streams SSE, so it authenticates by hand and sits behind no middleware — the one
-// project gate in the codebase that a change to withProjectAccess would not carry with it
+// project gate in the codebase that a change to withProjectPermission would not carry with it
 describe("POST /api/projects/:projectId/pm/chat", () => {
   it("refuses a project the grant layer does not allow", async () => {
     check.mockResolvedValue(false);
