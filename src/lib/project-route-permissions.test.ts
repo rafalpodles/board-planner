@@ -1,23 +1,23 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import ts from "typescript";
 import { isPermission } from "./permissions";
 
 const ROOT = join(__dirname, "..", "..");
 const PROJECT_ROUTES = join(ROOT, "src/app/api/projects/[projectId]");
 const PROJECT_ROUTE_FACTORIES = ["src/lib/task-comment-route.ts", "src/lib/checklist-item-route.ts"];
 
-const METHOD_EXPORT =
-  /^export\s+(?:const|let|var|async\s+function\*?|function\*?)\s*(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\b(.*)$/gm;
-const NAMED_GUARD = /^ = (?:withProjectPermission|withProjectAccessOrWorker)\((["'])([^"']+)\1/;
-const METHOD_BINDING = /(?<!["'.\w$])(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\s*(?:=(?!=)|\()/g;
-const UNREADABLE_EXPORT = /^export(?! (?:(?:const|async function|function) [A-Za-z_$]|type |interface |enum |class ))/m;
+const HTTP_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+const GUARDS = new Set(["withProjectPermission", "withProjectAccessOrWorker"]);
 
 // Each one guards itself, and the second element is how it does
 const GUARDED_BY_HAND: Record<string, RegExp> = {
   "src/app/api/projects/[projectId]/pm/chat/route.ts POST": /await check\(db, user, projectId, "pm\.chat"\)/,
   "src/app/api/projects/[projectId]/tasks/claim/route.ts POST": /^export const POST = withWorker\(/m,
 };
+
+type Method = { key: string; permission: string | null; source: string };
 
 function routeFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -27,17 +27,47 @@ function routeFiles(dir: string): string[] {
   });
 }
 
-function methodsOf(file: string) {
+function isExported(node: ts.Node): boolean {
+  return ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+}
+
+function permissionNamedBy(initializer: ts.Expression | undefined): string | null {
+  if (!initializer || !ts.isCallExpression(initializer)) return null;
+  const callee = initializer.expression;
+  const [first] = initializer.arguments;
+  if (!ts.isIdentifier(callee) || !GUARDS.has(callee.text)) return null;
+  return first && ts.isStringLiteral(first) ? first.text : null;
+}
+
+function read(file: string): { methods: Method[]; unreadable: string[] } {
   const source = readFileSync(join(ROOT, file), "utf8");
-  return [...source.matchAll(METHOD_EXPORT)].map(([, method, rest]) => ({
-    key: `${file} ${method}`,
-    permission: NAMED_GUARD.exec(rest)?.[2] ?? null,
-    source,
-  }));
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const methods: Method[] = [];
+  const unreadable: string[] = [];
+  const method = (name: string, permission: string | null) =>
+    methods.push({ key: `${file} ${name}`, permission, source });
+
+  for (const statement of tree.statements) {
+    if (ts.isExportDeclaration(statement) || ts.isExportAssignment(statement)) {
+      unreadable.push(`${file}: ${statement.getText(tree).slice(0, 60)}`);
+    } else if (ts.isVariableStatement(statement) && isExported(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(declaration.name)) {
+          unreadable.push(`${file}: ${declaration.name.getText(tree)}`);
+        } else if (HTTP_METHODS.has(declaration.name.text)) {
+          method(declaration.name.text, permissionNamedBy(declaration.initializer));
+        }
+      }
+    } else if (ts.isFunctionDeclaration(statement) && isExported(statement) && statement.name) {
+      if (HTTP_METHODS.has(statement.name.text)) method(statement.name.text, null);
+    }
+  }
+  return { methods, unreadable };
 }
 
 const files = [...routeFiles(PROJECT_ROUTES).map((f) => relative(ROOT, f)), ...PROJECT_ROUTE_FACTORIES];
-const methods = files.flatMap(methodsOf);
+const scanned = files.map(read);
+const methods = scanned.flatMap((s) => s.methods);
 
 describe("every project route names the permission it needs (BP-1179)", () => {
   it("finds the routes it is checking", () => {
@@ -45,15 +75,7 @@ describe("every project route names the permission it needs (BP-1179)", () => {
   });
 
   it("finds no export it cannot read a method from", () => {
-    expect(files.filter((file) => UNREADABLE_EXPORT.test(readFileSync(join(ROOT, file), "utf8")))).toEqual([]);
-  });
-
-  it("reads every method a file binds, however the statement is written", () => {
-    const missed = files.filter((file) => {
-      const source = readFileSync(join(ROOT, file), "utf8");
-      return (source.match(METHOD_BINDING) ?? []).length !== methods.filter((m) => m.key.startsWith(`${file} `)).length;
-    });
-    expect(missed).toEqual([]);
+    expect(scanned.flatMap((s) => s.unreadable)).toEqual([]);
   });
 
   it("wraps each method in a guard naming a catalogue permission, or is on the short list that guards itself", () => {
