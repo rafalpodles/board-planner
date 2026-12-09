@@ -1,5 +1,6 @@
 "use client";
 
+import { holds } from "@/lib/permissions";
 import Link from "next/link";
 import type { ApiProject } from "@/types";
 import { connectionHealth, formatDay } from "@/lib/connection-health";
@@ -7,7 +8,7 @@ import { projectPath } from "@/lib/urls";
 
 /** Only someone who can change the token is told; for anyone else it is a sentence with no action. */
 export function TokenRejectedBanner({ project }: { project: ApiProject }) {
-  if (!project.canAdmin) return null;
+  if (!holds(project, "integration.manage")) return null;
   const stopped = [
     { name: "GitHub", requests: "Pull requests", set: project.githubTokenSet, health: connectionHealth(project.githubConnection) },
     { name: "GitLab", requests: "Merge requests", set: project.gitlabTokenSet, health: connectionHealth(project.gitlabConnection) },

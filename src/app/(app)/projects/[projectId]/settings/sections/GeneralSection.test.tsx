@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PERMISSIONS, WORK_PERMISSIONS } from "@/lib/permissions";
 import { StrictMode } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, act } from "@testing-library/react";
@@ -14,6 +15,10 @@ const { api, toast, routerReplace, reloadProjects } = vi.hoisted(() => ({
   reloadProjects: vi.fn(),
 }));
 
+vi.mock("@/hooks/use-roles", async (original) => {
+  const actual = await original<typeof import("@/hooks/use-roles")>();
+  return { ...actual, useRoles: () => actual.rolesState(actual.PRESET_CHOICES) };
+});
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
 vi.mock("@/hooks/use-projects", () => ({ useProjects: () => ({ reload: reloadProjects }) }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast }) }));
@@ -29,7 +34,7 @@ function project(over: Partial<ApiProject> = {}): ApiProject {
     name: "Test Project",
     description: "",
     icon: "",
-    canAdmin: true,
+    canAdmin: true, permissions: [...PERMISSIONS],
     ...over,
   } as ApiProject;
 }
@@ -354,7 +359,7 @@ describe("GeneralSection member access", () => {
 
     beforeEach(() => {
       api.get.mockImplementation(async (url: string) =>
-        url.endsWith("/members") ? board : { ...project(), canAdmin: false }
+        url.endsWith("/members") ? board : { ...project(), canAdmin: false, permissions: [...WORK_PERMISSIONS] }
       );
     });
 
@@ -405,7 +410,7 @@ describe("GeneralSection member access", () => {
       await save();
 
       expect(api.get).toHaveBeenLastCalledWith("/api/projects/p1");
-      expect(replaceProject).toHaveBeenCalledWith(expect.objectContaining({ canAdmin: false }));
+      expect(replaceProject).toHaveBeenCalledWith(expect.objectContaining({ canAdmin: false, permissions: [...WORK_PERMISSIONS] }));
       expect(toast).not.toHaveBeenCalledWith(LIST_REFRESH_FAILED, "error");
     });
 
@@ -431,7 +436,7 @@ describe("GeneralSection member access", () => {
 
       const dialog = await screen.findByRole("dialog");
       expect(dialog.textContent).toContain("immediately lose access to Test Project");
-      expect(dialog.textContent).toContain("Only another owner or an admin can add you back");
+      expect(dialog.textContent).toContain("Only somebody who manages this board's members, or an admin, can add you back");
       expect(select).toHaveProperty("value", "owner");
       expect(accessGroup()?.count ?? 0).toBe(0);
 

@@ -1,6 +1,7 @@
 import { InvitationBoardInput } from "@/lib/invitations";
 import { ApiInvitation, IInvitation } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
+import { roleOptions } from "@/lib/roles";
 
 type Viewable = Pick<
   IInvitation,
@@ -10,10 +11,12 @@ type Viewable = Pick<
 export async function toApiInvitations(db: ScopedDb, invitations: Viewable[]): Promise<ApiInvitation[]> {
   const projectIds = invitations.flatMap((i) => i.boards.map((b) => b.project));
   const inviterIds = invitations.map((i) => i.invitedBy);
-  const [projects, inviters] = await Promise.all([
+  const [projects, inviters, labels] = await Promise.all([
     db.Project.find({ _id: { $in: projectIds } }).select("key name").lean(),
     db.User.find({ _id: { $in: inviterIds } }).select("username fullName").lean(),
+    roleOptions(db),
   ]);
+  const roleNames = new Map(labels.map((r) => [r.value, r.label]));
   const projectById = new Map(projects.map((p) => [String(p._id), p]));
   const inviterById = new Map(inviters.map((u) => [String(u._id), u]));
   const now = Date.now();
@@ -27,7 +30,7 @@ export async function toApiInvitations(db: ScopedDb, invitations: Viewable[]): P
       boards: i.boards.flatMap((b) => {
         const project = projectById.get(String(b.project));
         return project
-          ? [{ project: String(project._id), key: project.key, name: project.name, relation: b.relation }]
+          ? [{ project: String(project._id), key: project.key, name: project.name, relation: b.relation, roleName: roleNames.get(b.relation) ?? "A deleted role" }]
           : [];
       }),
       invitedBy: inviter

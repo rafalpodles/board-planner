@@ -1,8 +1,8 @@
 "use client";
 
-import { roleOptions } from "@/lib/permissions";
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "@/hooks/use-api";
+import { useRoles } from "@/hooks/use-roles";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -19,6 +19,7 @@ const same = (a: GroupRole[], b: GroupRole[]) => a.length === b.length && a.ever
 
 export function BoardGroupRoles({ projectId }: { projectId: string }) {
   const api = useApi();
+  const roles = useRoles();
   const { toast } = useToast();
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [rows, setRows] = useState<GroupRole[]>([]);
@@ -83,10 +84,10 @@ export function BoardGroupRoles({ projectId }: { projectId: string }) {
             <select
               aria-label={`Role for ${row.group || "the new group"}`}
               value={row.role}
-              onChange={(e) => setRows(rows.map((r, j) => (j === i ? { ...r, role: e.target.value as GroupRole["role"] } : r)))}
+              onChange={(e) => setRows(rows.map((r, j) => (j === i ? { ...r, role: e.target.value } : r)))}
               className="focus-ring rounded-lg border border-border bg-bg-input min-h-11 px-2 py-1.5 text-sm sm:min-h-0"
             >
-              {roleOptions().map((role) => (
+              {roles.options(row.role).map((role) => (
                 <option key={role.value} value={role.value}>
                   {role.label}
                 </option>

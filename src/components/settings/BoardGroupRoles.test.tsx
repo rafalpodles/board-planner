@@ -4,6 +4,10 @@ import { render, screen, cleanup, fireEvent, waitFor, act } from "@testing-libra
 import { BoardGroupRoles } from "./BoardGroupRoles";
 
 const { api, toast } = vi.hoisted(() => ({ api: { get: vi.fn(), put: vi.fn() }, toast: vi.fn() }));
+vi.mock("@/hooks/use-roles", async (original) => {
+  const actual = await original<typeof import("@/hooks/use-roles")>();
+  return { ...actual, useRoles: () => actual.rolesState(actual.PRESET_CHOICES) };
+});
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast, dismiss: vi.fn() }) }));
 

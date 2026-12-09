@@ -2,6 +2,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const hosted = vi.hoisted(() => ({ cloud: false }));
+vi.mock("@/hooks/use-roles", async (original) => {
+  const actual = await original<typeof import("@/hooks/use-roles")>();
+  return { ...actual, useRoles: () => actual.rolesState(actual.PRESET_CHOICES) };
+});
 vi.mock("@/hooks/use-organisation", () => ({ useOrganisation: () => ({ organisation: { cloud: hosted.cloud } }) }));
 import { render, screen, cleanup, act, waitFor } from "@testing-library/react";
 import { BoardInvitations } from "./BoardInvitations";

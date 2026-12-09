@@ -245,7 +245,7 @@ test.describe("exporting one project (BP-1011)", () => {
   test("a member of the board is offered no export, and the owner's card fits a phone", async ({ page }) => {
     await signInWithToken(page.context(), ACME, MEMBER.session);
     await page.goto(`${originOf(ACME)}/projects/${SHARED_KEY}/settings`);
-    await expect(page.getByText("The rest of this project's settings need admin access.")).toBeVisible();
+    await expect(page.getByText("The rest of this project's settings need a role that can change them.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Download the project export" })).toHaveCount(0);
     await page.context().clearCookies();
 

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PERMISSIONS, WORK_PERMISSIONS } from "@/lib/permissions";
 import { useState } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render as rtlRender, screen, cleanup, fireEvent, waitFor, act } from "@testing-library/react";
@@ -90,7 +91,7 @@ const project = {
   name: "Test Project",
   description: "",
   icon: "",
-  canAdmin: true,
+  canAdmin: true, permissions: [...PERMISSIONS],
   estimateFieldId: "",
   categories: [],
   taskTemplates: [],
@@ -519,7 +520,7 @@ describe("TaskFieldsSection estimate field", () => {
   });
 
   it("disables the row for somebody who does not own the project, and greys it out", () => {
-    render(<TaskFieldsSection {...props} project={{ ...project, canAdmin: false }} />);
+    render(<TaskFieldsSection {...props} project={{ ...project, canAdmin: false, permissions: [...WORK_PERMISSIONS] }} />);
     const select = screen.getByLabelText("Estimate field") as HTMLSelectElement;
     expect(select.disabled).toBe(true);
     expect(select.className).toContain("disabled:opacity-50");

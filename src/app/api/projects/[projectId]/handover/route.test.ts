@@ -1,4 +1,4 @@
-import { isAdministration } from "@/lib/permissions";
+import { PERMISSIONS, isAdministration } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 
@@ -15,7 +15,15 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/lib/grants", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/grants")>();
-  return { ...actual, check, accessibleProjectIds: vi.fn() };
+  return {
+    ...actual,
+    check,
+    accessibleProjectIds: vi.fn(),
+    permissionsIn: async (...args: unknown[]) => {
+      const held = await Promise.all(PERMISSIONS.map((permission) => check(...args.slice(0, 3), permission)));
+      return PERMISSIONS.filter((_, i) => held[i]);
+    },
+  };
 });
 // Honours the projection it is given, so a field the route forgets to select is absent here too
 function projected(doc: Record<string, unknown> | null, projection: string) {
@@ -133,10 +141,10 @@ describe("GET handover readiness", () => {
   it.each([
     [true, true],
     [false, false],
-  ])("says whether the reader may change the board (admin need: %s)", async (admin, expected) => {
+  ])("names what the reader may change on the board (admin need: %s)", async (admin, expected) => {
     check.mockImplementation(async (_db: unknown, _u: unknown, _p: string, need: string) => !isAdministration(need) || admin);
 
-    expect((await read()).body.canAdmin).toBe(expected);
+    expect((await read()).body.permissions.includes("worker.manage")).toBe(expected);
   });
 
   it("answers a coarse machine state and nothing about the machine itself", async () => {

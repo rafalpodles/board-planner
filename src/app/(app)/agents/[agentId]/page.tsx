@@ -1,5 +1,6 @@
 "use client";
 
+import { holds } from "@/lib/permissions";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -123,7 +124,7 @@ export default function AgentDetailPage() {
   const mayEdit =
     agent?.scope === "user" ||
     (agent?.scope === "project"
-      ? !!projects.find((p) => p._id === agent.projectId)?.canAdmin
+      ? holds(projects.find((p) => p._id === agent.projectId), "agent.manage")
       : isAdmin);
 
   const lookup = (key: string) => [...store.allSteps, ...store.allGates].find((b) => b.key === key);

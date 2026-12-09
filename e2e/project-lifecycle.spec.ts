@@ -268,7 +268,7 @@ test.describe("deleting a board", () => {
     // The gate is coarser than the button: General is a projectAdmin section, so this reader is
     // told it exists and shown none of it — no identity fields, no members list, no danger zone.
     await expect(
-      page.getByText("The rest of this project's settings need admin access.")
+      page.getByText("The rest of this project's settings need a role that can change them.")
     ).toBeVisible();
     await expect(page.getByLabel("Project name")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Delete project..." })).toHaveCount(0);

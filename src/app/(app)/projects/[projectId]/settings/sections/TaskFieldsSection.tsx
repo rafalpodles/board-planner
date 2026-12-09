@@ -1,5 +1,6 @@
 "use client";
 
+import { holds } from "@/lib/permissions";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
@@ -42,14 +43,14 @@ import { SectionProps } from "./types";
 
 const ESTIMATE_FIELD_NAME = "Story points";
 
-function estimateFieldHint(canAdmin: boolean, hasNumericField: boolean): string {
+function estimateFieldHint(mayChange: boolean, hasNumericField: boolean): string {
   const base = "Summed for sprint progress and velocity";
   if (hasNumericField) {
-    return canAdmin ? base : `${base}. Only a project owner can change this.`;
+    return mayChange ? base : `${base}. Your role on this board cannot change this.`;
   }
-  return canAdmin
+  return mayChange
     ? `${base}. This project has no numeric field yet.`
-    : `${base}. Only a project owner can create one.`;
+    : `${base}. Your role on this board cannot create one.`;
 }
 
 export function TaskFieldsSection({
@@ -58,9 +59,11 @@ export function TaskFieldsSection({
   patchProject,
   stats,
 }: SectionProps) {
-  // Deleting a category, field or template is admin-only on the server; offering the
-  // control to a member stages a removal that only fails when the save runs
-  const canDelete = !!project.canAdmin;
+  // Offering a removal the server refuses stages one that only fails when the save runs
+  const mayDeleteCategory = holds(project, "category.delete");
+  const mayDeleteField = holds(project, "field.delete");
+  const mayDeleteTemplate = holds(project, "template.delete");
+  const maySetEstimate = holds(project, "project.settings");
   const api = useApi();
   const { toast } = useToast();
 
@@ -337,7 +340,7 @@ export function TaskFieldsSection({
           reorderable={false}
           addLabel="Add category"
           canRemove={(c) =>
-            (canDelete || !c._id) && categories.value.categories.length > 1
+            (mayDeleteCategory || !c._id) && categories.value.categories.length > 1
           }
           onAdd={() =>
             categories.set("categories", [
@@ -421,7 +424,7 @@ export function TaskFieldsSection({
               <CustomFieldForm
                 key={field._id}
                 field={field}
-                canRemoveSavedOptions={canDelete}
+                canRemoveSavedOptions={mayDeleteField}
                 onSubmit={(draft) => saveCustomField(field._id, draft)}
                 onCancel={() => setFieldForm(null)}
               />
@@ -435,7 +438,7 @@ export function TaskFieldsSection({
                 usage={
                   stats?.customFieldUsage[field._id] ?? (stats ? 0 : undefined)
                 }
-                canDelete={canDelete}
+                canDelete={mayDeleteField}
               />
             ),
           )}
@@ -482,12 +485,12 @@ export function TaskFieldsSection({
         {numericFields.length === 0 ? (
           <SettingRow
             label="Estimate field"
-            hint={estimateFieldHint(!!project.canAdmin, false)}
+            hint={estimateFieldHint(maySetEstimate, false)}
           >
             <Button
               variant="secondary"
               size="sm"
-              disabled={!project.canAdmin || creatingEstimateField}
+              disabled={!maySetEstimate || creatingEstimateField}
               onClick={createEstimateField}
             >
               {creatingEstimateField ? "Creating..." : `Create "${ESTIMATE_FIELD_NAME}"`}
@@ -496,13 +499,13 @@ export function TaskFieldsSection({
         ) : (
           <SettingRow
             label="Estimate field"
-            hint={estimateFieldHint(!!project.canAdmin, true)}
+            hint={estimateFieldHint(maySetEstimate, true)}
           >
             <Select
               aria-label="Estimate field"
               value={estimate.value.fieldId}
               dirty={estimate.count > 0}
-              disabled={!project.canAdmin}
+              disabled={!maySetEstimate}
               options={[
                 { value: "", label: "None" },
                 ...numericFields.map((f) => ({ value: f._id, label: f.name })),
@@ -522,7 +525,7 @@ export function TaskFieldsSection({
           onChange={(next) => templates.set("templates", next)}
           keyOf={(t, i) => t._id || `new-${i}`}
           nameOf={(t) => t.name || "this template"}
-          canRemove={(t) => canDelete || !t._id}
+          canRemove={(t) => mayDeleteTemplate || !t._id}
           reorderable={false}
           addLabel="Add template"
           onAdd={() =>

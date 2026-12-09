@@ -363,7 +363,7 @@ export interface ApiInvitation {
   _id: string;
   email: string;
   role: "admin" | "member";
-  boards: { project: string; key: string; name: string; relation: ProjectRole }[];
+  boards: { project: string; key: string; name: string; relation: ProjectRole; roleName: string }[];
   invitedBy: { _id: string; username: string; fullName: string } | null;
   expiresAt: string;
   expired: boolean;
@@ -2139,8 +2139,7 @@ export type MachineState =
   | "live";
 
 export interface ApiHandoverReadiness {
-  /** Whether the reader may change this board's settings (an owner, or an instance admin) */
-  canAdmin: boolean;
+  permissions: string[];
   repositoryUrl: string;
   workerEnabled: boolean;
   lockedByInstance: boolean;

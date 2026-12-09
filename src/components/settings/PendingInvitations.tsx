@@ -128,7 +128,7 @@ export function PendingInvitations({
                       ? invitation.boards
                           .map(
                             (b) =>
-                              `${b.key}${b.relation === "member" ? "" : ` (${b.relation})`}`,
+                              `${b.key}${b.relation === "member" ? "" : ` (${b.roleName})`}`,
                           )
                           .join(", ")
                       : "No boards"}

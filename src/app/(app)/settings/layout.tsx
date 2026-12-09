@@ -36,6 +36,7 @@ const GROUPS: SettingsGroup[] = [
     adminOnly: true,
     sections: [
       { id: "users", label: "Users" },
+      { id: "roles", label: "Roles" },
       { id: "email", label: "Email" },
       { id: "agents", label: "PM Agents" },
       { id: "ai-keys", label: "AI key" },

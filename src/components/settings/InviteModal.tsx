@@ -1,6 +1,5 @@
 "use client";
 
-import { roleOptions } from "@/lib/permissions";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useProjects } from "@/hooks/use-projects";
@@ -10,7 +9,8 @@ import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { InvitationLink } from "@/components/settings/InvitationLink";
-import { ApiInvitation, GrantRelation, InvitationDelivery } from "@/types";
+import { ApiInvitation, InvitationDelivery, ProjectRole } from "@/types";
+import { useRoles } from "@/hooks/use-roles";
 
 type Sent = { invitation: ApiInvitation } & InvitationDelivery;
 
@@ -31,7 +31,8 @@ export function InviteModal({
   const { projects, loadFailed, retrying, reload } = useProjects();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<"admin" | "member">("member");
-  const [boards, setBoards] = useState<Record<string, GrantRelation>>({});
+  const roles = useRoles();
+  const [boards, setBoards] = useState<Record<string, ProjectRole>>({});
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
@@ -160,10 +161,10 @@ export function InviteModal({
                             onChange={(e) =>
                               setBoards((current) => ({
                                 ...current,
-                                [p._id]: e.target.value as GrantRelation,
+                                [p._id]: e.target.value,
                               }))
                             }
-                            options={roleOptions()}
+                            options={roles.options(relation)}
                           />
                         </div>
                       )}

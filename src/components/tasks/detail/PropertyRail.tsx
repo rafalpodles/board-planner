@@ -1,5 +1,6 @@
 "use client";
 
+import type { Permission } from "@/lib/permissions";
 import Link from "next/link";
 import { useRef, useState, type CSSProperties } from "react";
 import {
@@ -76,9 +77,8 @@ export type BoardReadiness = ApiHandoverReadiness;
 
 type Blocker = HandoverProblem | { reason: ReadinessGap };
 
-// Whoever may change the board's settings — an owner, or an instance admin — is told they can
-function whoFixes(canAdmin: boolean): string {
-  return canAdmin ? "you" : "the board's owner";
+function whoFixes(ctx: BlockerContext, permission: Permission): string {
+  return ctx.permissions.includes(permission) ? "you" : "the board's owner";
 }
 
 function MachineLink({ children }: { children: string }) {
@@ -98,7 +98,7 @@ function ConnectMachineLink() {
 }
 
 interface BlockerContext {
-  canAdmin: boolean;
+  permissions: readonly string[];
   viewerIsInstanceAdmin: boolean;
   projectKey: string | null;
   columns: { role: ColumnRole }[];
@@ -126,7 +126,6 @@ function providerLabel(provider: string): string {
 }
 
 function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }) {
-  const who = whoFixes(ctx.canAdmin);
   switch (blocker.reason) {
     case "not-approved-yet":
       return <>A machine only looks at the column work is approved in; move it there when it is ready.</>;
@@ -176,19 +175,19 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
     case "no-repository":
       return (
         <>
-          This board names no repository, so no machine can match it; {who} can add one in
+          This board names no repository, so no machine can match it; {whoFixes(ctx, "integration.manage")} can add one in
           Project settings → Integrations.
         </>
       );
     case "runs-off":
       return ctx.locked ? (
         <>
-          Agent runs are also off; once the lock is lifted, {who} can switch them on in Project
+          Agent runs are also off; once the lock is lifted, {whoFixes(ctx, "worker.manage")} can switch them on in Project
           settings → Workers.
         </>
       ) : (
         <>
-          Agent runs are off for this board; {who} can switch them on in Project settings →
+          Agent runs are off for this board; {whoFixes(ctx, "worker.manage")} can switch them on in Project settings →
           Workers.
         </>
       );
@@ -204,7 +203,7 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
       return (
         <>
           This board has no {missingRolesText(ctx.columns)} column, so no machine can run work on
-          it; {who} can give a column that role in Project settings → Board.
+          it; {whoFixes(ctx, "column.manage")} can give a column that role in Project settings → Board.
         </>
       );
     case "no-machine":
@@ -426,7 +425,7 @@ function HandoverNotice({
     ...gaps.map((reason) => ({ reason })),
   ];
   const ctx: BlockerContext = {
-    canAdmin: !!board?.canAdmin,
+    permissions: board?.permissions ?? [],
     viewerIsInstanceAdmin,
     projectKey,
     columns: board?.columns ?? [],

@@ -1,8 +1,8 @@
 "use client";
 
-import { ROLE_LABELS, roleOptions } from "@/lib/permissions";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
+import { useRoles } from "@/hooks/use-roles";
 import { usePasswordSignIn } from "@/hooks/use-password-sign-in";
 import { useToast } from "@/components/ui/Toast";
 import { Input } from "@/components/ui/Input";
@@ -13,7 +13,7 @@ import { LoadFailed } from "@/components/ui/LoadFailed";
 import { SettingsCard, ListRow } from "@/components/settings/SettingsCard";
 import { InvitationLink } from "@/components/settings/InvitationLink";
 import { LIST_REFRESH_FAILED } from "@/lib/list-refresh";
-import { ApiBoardInvitation, GrantRelation, InvitationLinkReason } from "@/types";
+import { ApiBoardInvitation, InvitationLinkReason, ProjectRole } from "@/types";
 
 type Sent =
   | { outcome: "created"; delivery: "email" }
@@ -28,7 +28,8 @@ export function BoardInvitations({ projectId }: { projectId: string }) {
   const [rows, setRows] = useState<ApiBoardInvitation[]>([]);
   const [read, setRead] = useState<"loading" | "loaded" | "failed">("loading");
   const [email, setEmail] = useState("");
-  const [relation, setRelation] = useState<GrantRelation>("member");
+  const roles = useRoles();
+  const [relation, setRelation] = useState<ProjectRole>("member");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [link, setLink] = useState<{ email: string; link: string; reason: InvitationLinkReason } | null>(null);
@@ -136,13 +137,13 @@ export function BoardInvitations({ projectId }: { projectId: string }) {
             disabled={sending}
           />
         </div>
-        <div className="w-32 shrink-0">
+        <div className="w-40 shrink-0">
           <Select
             aria-label="Role on this board"
             value={relation}
-            onChange={(e) => setRelation(e.target.value as GrantRelation)}
+            onChange={(e) => setRelation(e.target.value)}
             disabled={sending}
-            options={roleOptions()}
+            options={roles.roles.map((r) => ({ value: r.value, label: r.label }))}
           />
         </div>
         <Button type="submit" disabled={sending || !email.trim()}>
@@ -175,7 +176,7 @@ export function BoardInvitations({ projectId }: { projectId: string }) {
               <div className="min-w-0 flex-1" data-testid="board-invitation">
                 <p className="text-sm font-medium break-all">{row.email}</p>
                 <p className="text-xs text-text-muted">
-                  {ROLE_LABELS[row.relation]}
+                  {roles.labelOf(row.relation)}
                   {row.addedBy ? ` · by ${row.addedBy}` : ""}
                   {" · "}
                   <span className={row.expired ? "text-danger" : undefined}>

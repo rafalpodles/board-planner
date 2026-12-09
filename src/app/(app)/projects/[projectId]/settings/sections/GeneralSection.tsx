@@ -1,6 +1,6 @@
 "use client";
 
-import { roleOptions } from "@/lib/permissions";
+import { holds } from "@/lib/permissions";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApi } from "@/hooks/use-api";
@@ -8,7 +8,8 @@ import { useProjects } from "@/hooks/use-projects";
 import { LIST_REFRESH_FAILED } from "@/lib/list-refresh";
 import { useDraft } from "@/hooks/use-draft";
 import { useToast } from "@/components/ui/Toast";
-import { ApiMemberCandidate, ApiProjectMember, GrantRelation } from "@/types";
+import { ApiMemberCandidate, ApiProjectMember, ProjectRole } from "@/types";
+import { useRoles } from "@/hooks/use-roles";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { IconPicker } from "@/components/ui/IconPicker";
@@ -26,12 +27,10 @@ import { SectionProps } from "./types";
 // Matches the API, which refuses anything shorter
 const MIN_QUERY = 2;
 
-type Access = GrantRelation | "none";
+type Access = ProjectRole | "none";
 
-// Grants before removals, so handing ownership over never leaves the board without an owner in
-// between — the server refuses that step. The reader's own change goes after all of them: once it
-// lands they may own the board no more, and everything sent after it would be refused.
-const APPLY_ORDER: Record<Access, number> = { owner: 0, member: 1, commenter: 2, viewer: 3, none: 4 };
+// Grants of roles that manage members first, removals last: the server refuses any step that leaves the board
+// with nobody to manage it. The reader's own change goes after all of them, since it may take that power away.
 const OWN_CHANGE = 5;
 
 function withAccessApplied(
@@ -66,6 +65,7 @@ export function GeneralSection({
     icon: project.icon || "",
   });
 
+  const roles = useRoles();
   const [members, setMembers] = useState<ApiProjectMember[]>([]);
   // Nothing on the list can be changed before it has been read: a change made on a list still
   // empty was applied to that empty list, and the people it did not touch vanished (BP-784)
@@ -92,10 +92,13 @@ export function GeneralSection({
     loadMembers().catch(() => {});
   }
 
+  const mayRename = holds(project, "project.settings");
+  const mayManageMembers = holds(project, "member.manage");
+
   useEffect(() => {
-    readMembers();
+    if (mayManageMembers) readMembers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId]);
+  }, [projectId, mayManageMembers]);
 
   const [candidateQuery, setCandidateQuery] = useState("");
   const [candidates, setCandidates] = useState<ApiMemberCandidate[]>([]);
@@ -189,7 +192,7 @@ export function GeneralSection({
 
   async function saveAccess() {
     const order = (userId: string, relation: Access) =>
-      userId === currentUserId ? OWN_CHANGE : APPLY_ORDER[relation];
+      userId === currentUserId ? OWN_CHANGE : relation === "none" ? 2 : roles.managesMembers(relation) ? 0 : 1;
     const sent = Object.entries(accessEdits).sort(([a, ra], [b, rb]) => order(a, ra) - order(b, rb));
     const refused: string[] = [];
     let landed = 0;
@@ -298,6 +301,7 @@ export function GeneralSection({
 
   return (
     <>
+      {mayRename && (
       <SettingsCard
         title="Identity"
         description="How this project appears in the sidebar, search and the board header."
@@ -333,10 +337,12 @@ export function GeneralSection({
           </SettingRow>
         </div>
       </SettingsCard>
+      )}
 
+      {mayManageMembers && (
       <SettingsCard
         title="Who can use this board"
-        description="Owners can change everything on this page. Members work on tasks and sprints. Admins always have full access and are listed for reference."
+        description="Each person's role decides what they can do here. Admins always have full access and are listed for reference."
       >
         {membersRead === "loading" && (
           <p role="status" className="text-sm text-text-muted">
@@ -407,7 +413,7 @@ export function GeneralSection({
                     }`}
                     aria-label={`Access for ${m.username}`}
                   >
-                    {roleOptions().map((role) => (
+                    {roles.options(m.relation).map((role) => (
                       <option key={role.value} value={role.value}>
                         {role.label}
                       </option>
@@ -421,22 +427,23 @@ export function GeneralSection({
         </div>
         )}
       </SettingsCard>
+      )}
 
       <ConfirmDialog
         open={confirmingSelfRemoval}
         onClose={() => setConfirmingSelfRemoval(false)}
         onConfirm={confirmSelfRemoval}
         title="Remove yourself from this board?"
-        message={`Once saved, you immediately lose access to ${project.name}. Only another owner or an admin can add you back.`}
+        message={`Once saved, you immediately lose access to ${project.name}. Only somebody who manages this board's members, or an admin, can add you back.`}
         confirmLabel="Remove myself"
       />
 
-      {membersRead === "loaded" && <BoardInvitations projectId={projectId} />}
-      {membersRead === "loaded" && <BoardGroupRoles projectId={projectId} />}
+      {mayManageMembers && membersRead === "loaded" && <BoardInvitations projectId={projectId} />}
+      {mayManageMembers && membersRead === "loaded" && <BoardGroupRoles projectId={projectId} />}
 
-      {project.canAdmin && <ProjectExport projectId={projectId} projectName={project.name} />}
+      {holds(project, "project.export") && <ProjectExport projectId={projectId} projectName={project.name} />}
 
-      {project.canAdmin && (
+      {holds(project, "project.delete") && (
         <SettingsCard
           title="Delete project"
           danger

@@ -12,6 +12,10 @@ const { api, auth, toast, dismiss, passwordSignIn } = vi.hoisted(() => ({
   dismiss: vi.fn(),
 }));
 
+vi.mock("@/hooks/use-roles", async (original) => {
+  const actual = await original<typeof import("@/hooks/use-roles")>();
+  return { ...actual, useRoles: () => actual.rolesState(actual.PRESET_CHOICES) };
+});
 vi.mock("@/hooks/use-password-sign-in", () => ({ usePasswordSignIn: () => passwordSignIn.value }));
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => auth }));

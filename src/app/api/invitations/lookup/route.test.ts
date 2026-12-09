@@ -18,7 +18,7 @@ vi.mock("@/lib/invitation-view", () => ({
     rows.map((r) => ({
       email: r.email,
       role: "member",
-      boards: [{ project: "p1", key: "TP", name: "Test", relation: "owner" }],
+      boards: [{ project: "p1", key: "TP", name: "Test", relation: "owner", roleName: "Owner" }],
       invitedBy: { _id: "a1", username: "owner", fullName: "Grace" },
       expiresAt: "2026-10-09T00:00:00.000Z",
     })),
@@ -58,7 +58,7 @@ describe("POST /api/invitations/lookup", () => {
       address: null,
       email: "ada@example.com",
       role: "member",
-      boards: [{ name: "Test", relation: "owner" }],
+      boards: [{ name: "Test", relation: "owner", roleName: "Owner" }],
       invitedBy: "Grace",
       expiresAt: "2026-10-09T00:00:00.000Z",
     });

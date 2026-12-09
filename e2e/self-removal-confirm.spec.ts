@@ -39,7 +39,7 @@ test("a non-last owner's own removal waits for Remove myself", async ({ page, re
   await ownAccess(page).selectOption("none");
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("immediately lose access");
-  await expect(dialog).toContainText("Only another owner or an admin can add you back");
+  await expect(dialog).toContainText("Only somebody who manages this board's members, or an admin, can add you back");
   await expect(ownAccess(page)).toHaveValue("owner");
 
   await dialog.getByRole("button", { name: "Cancel" }).click();

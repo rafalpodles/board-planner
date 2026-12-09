@@ -75,6 +75,42 @@ export function permissionsOfRelation(relation: string | null): ReadonlySet<Perm
   return isPresetRelation(relation) ? PRESET_ROLES[relation] : NONE;
 }
 
+export const PERMISSION_LABELS: Record<Permission, string> = {
+  "project.read": "See the board and its tasks",
+  "task.create": "Create tasks",
+  "task.edit": "Edit tasks",
+  "task.move": "Move tasks between columns",
+  "task.archive": "Archive and restore tasks",
+  "task.comment": "Comment on tasks",
+  "task.watch": "Watch tasks",
+  "run.manage": "Accept agent runs",
+  "sprint.edit": "Plan and edit sprints",
+  "field.edit": "Add and edit custom fields",
+  "category.edit": "Add and edit categories",
+  "template.edit": "Add and edit templates",
+  "view.edit": "Save their own views",
+  "ai.use": "Use AI Assist and summaries",
+  "pm.chat": "Chat with the PM agent",
+  "repository.sync": "Sync pull requests",
+  "project.settings": "Rename the board and change its general settings",
+  "project.delete": "Delete the board",
+  "project.export": "Export the board",
+  "project.import": "Import tasks",
+  "task.delete": "Delete tasks",
+  "sprint.delete": "Delete sprints",
+  "field.delete": "Delete custom fields and their options",
+  "category.delete": "Delete categories",
+  "template.delete": "Delete templates",
+  "view.share": "Share views with the whole board",
+  "column.manage": "Change the columns",
+  "member.manage": "Decide who has access, and with which role",
+  "integration.manage": "Manage integrations and their tokens",
+  "pm.manage": "Set up the PM agent",
+  "audit.read": "Read the board's audit log",
+  "worker.manage": "Manage worker machines and agent runs",
+  "agent.manage": "Manage the board's agents",
+};
+
 export const ROLE_NAME_MAX = 60;
 
 export const ROLE_ORDER: readonly GrantRelation[] = ["owner", "member", "commenter", "viewer"];
@@ -86,7 +122,7 @@ export const ROLE_LABELS: Record<GrantRelation, string> = {
   viewer: "Viewer",
 };
 
-const ROLE_SUMMARIES: Record<GrantRelation, string> = {
+export const ROLE_SUMMARIES: Record<GrantRelation, string> = {
   owner: "can also change the board's settings",
   member: "works on tasks and sprints",
   commenter: "reads the board and comments",

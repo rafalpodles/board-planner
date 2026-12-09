@@ -946,7 +946,7 @@ describe("TaskDetail, the Agent row's handover notice", () => {
   // readiness read, which is the one the focus re-read refreshes
   const readyBoard = project;
   const READY = {
-    canAdmin: false,
+    permissions: [],
     repositoryUrl: "https://github.com/acme/tp",
     workerEnabled: true,
     lockedByInstance: false,

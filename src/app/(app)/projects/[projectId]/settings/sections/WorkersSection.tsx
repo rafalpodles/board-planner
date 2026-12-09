@@ -1,5 +1,6 @@
 "use client";
 
+import { holds } from "@/lib/permissions";
 import { useEffect, useId, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useDraft } from "@/hooks/use-draft";
@@ -217,7 +218,7 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
     (w.repos ?? []).some((r) => wanted.some((candidate) => sameRepo(candidate, r.remote)))
   );
 
-  const canEdit = !!project.canAdmin;
+  const canEdit = holds(project, "worker.manage");
   const locked = isWorkerLockedByInstance(project.worker);
 
   return (
