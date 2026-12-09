@@ -358,6 +358,8 @@ describe("TaskDetail", () => {
       expect(fieldsets.length).toBeGreaterThan(0);
       expect(fieldsets.every((f) => f.disabled)).toBe(true);
       expect(screen.getByRole("combobox", { name: "Assignee" }).closest("fieldset")?.disabled).toBe(true);
+      expect(screen.queryByText("All changes saved")).toBeNull();
+      expect(screen.queryByText("Linked work")).toBeNull();
     });
 
     it("lets a commenter comment and watch, and still not edit or move the task", async () => {
@@ -382,6 +384,8 @@ describe("TaskDetail", () => {
       expect((screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement).readOnly).toBe(false);
       expect(screen.getByRole("button", { name: "Duplicate" })).toBeTruthy();
       expect(screen.getByTestId("activity-panel").dataset.canComment).toBe("true");
+      expect(screen.getByText("All changes saved")).toBeTruthy();
+      expect(screen.getByText("Linked work")).toBeTruthy();
     });
   });
 

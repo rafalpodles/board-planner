@@ -24,6 +24,8 @@ interface ViewsMenuProps {
   projectId: string;
   projectRef: string;
   canShare: boolean;
+  /** False for a role that may apply the board's views but not save, change or delete one */
+  canSave?: boolean;
   snapshot: () => ViewSnapshot;
   onApply: (view: ApiSavedView) => void;
 }
@@ -33,7 +35,7 @@ const field =
 const action =
   "focus-ring min-h-6 rounded px-1.5 py-1 text-[12px] text-text-muted underline hover:text-text";
 
-export function ViewsMenu({ projectId, projectRef, canShare, snapshot, onApply }: ViewsMenuProps) {
+export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, snapshot, onApply }: ViewsMenuProps) {
   const api = useApi();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
@@ -201,7 +203,9 @@ export function ViewsMenu({ projectId, projectRef, canShare, snapshot, onApply }
 
           {views && list.length === 0 && (
             <p className="mb-2 text-[12px] text-text-muted">
-              No saved views yet. Save the filters, sort and layout you have now to come back to them.
+              {canSave
+                ? "No saved views yet. Save the filters, sort and layout you have now to come back to them."
+                : "Nobody has shared a view on this board yet."}
             </p>
           )}
 
@@ -258,7 +262,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, snapshot, onApply }
                       Copy link
                     </button>
                   )}
-                  {view.canEdit && (
+                  {canSave && view.canEdit && (
                     <>
                       <button
                         type="button"
@@ -307,6 +311,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, snapshot, onApply }
             ))}
           </ul>
 
+          {canSave && (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -360,6 +365,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, snapshot, onApply }
               Save view
             </button>
           </form>
+          )}
         </div>
       )}
 

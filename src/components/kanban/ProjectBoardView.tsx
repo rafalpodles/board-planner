@@ -360,6 +360,7 @@ export function ProjectBoardView({
             : {
                 projectRef: project.key,
                 canShare: holds(project, "view.share"),
+                canSave: holds(project, "view.edit"),
                 viewMode,
                 sprintScope: scope ?? "all",
                 onApplied: viewApplied,

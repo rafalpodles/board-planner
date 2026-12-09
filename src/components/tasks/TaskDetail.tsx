@@ -611,29 +611,33 @@ function TaskDetailView({
                   •
                 </span>
                 <span>Edited {timeAgo(task.updatedAt)}</span>
-                <span aria-hidden className="opacity-40">
-                  •
-                </span>
+                {may.edit && (
+                  <span aria-hidden className="opacity-40">
+                    •
+                  </span>
+                )}
                 {/* One live region across all four states: parked in the non-error branch it
                     unmounted on failure, so the refusal was announced to nobody. */}
-                <span
-                  aria-live="polite"
-                  className={autoSaveState === "saved" ? "text-success" : ""}
-                >
-                  {autoSaveState === "error" ? (
-                    <button
-                      type="button"
-                      onClick={retry}
-                      className="focus-ring rounded text-danger hover:underline"
-                    >
-                      ⚠ {(autoSaveError || "Save failed").replace(/\.$/, "")}. Retry
-                    </button>
-                  ) : autoSaveState === "saving" ? (
-                    "Saving…"
-                  ) : (
-                    "All changes saved"
-                  )}
-                </span>
+                {may.edit && (
+                  <span
+                    aria-live="polite"
+                    className={autoSaveState === "saved" ? "text-success" : ""}
+                  >
+                    {autoSaveState === "error" ? (
+                      <button
+                        type="button"
+                        onClick={retry}
+                        className="focus-ring rounded text-danger hover:underline"
+                      >
+                        ⚠ {(autoSaveError || "Save failed").replace(/\.$/, "")}. Retry
+                      </button>
+                    ) : autoSaveState === "saving" ? (
+                      "Saving…"
+                    ) : (
+                      "All changes saved"
+                    )}
+                  </span>
+                )}
               </div>
             </div>
 

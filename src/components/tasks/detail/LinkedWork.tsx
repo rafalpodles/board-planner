@@ -78,6 +78,13 @@ export function LinkedWork({
     }
   }
 
+  const linked =
+    (task.blockedBy?.length ?? 0) +
+    (task.blocking?.length ?? 0) +
+    (task.relations?.length ?? 0) +
+    (task.relatedFrom?.length ?? 0);
+  if (readOnly && prs.length === 0 && linked === 0) return null;
+
   return (
     <section className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-3">
