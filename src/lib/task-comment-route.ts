@@ -2,12 +2,12 @@ import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { COMMENT_BODY_MAX_LENGTH, COMMENT_BODY_RULE } from "@/lib/identifiers";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { logActivity } from "@/lib/activity";
 import { provenanceFields } from "@/lib/activity-source";
 import { releaseUploads, uploadIdsIn } from "@/lib/upload-cleanup";
 
-export const PUT = withProjectAccess(async (request, { params, user, db }) => {
+export const PUT = withProjectPermission("task.comment", async (request, { params, user, db }) => {
   const { projectId, taskId, commentId } = await params;
   await connectDB();
 
@@ -57,7 +57,7 @@ export const PUT = withProjectAccess(async (request, { params, user, db }) => {
 
 const ALLOWED_EMOJIS = ["👍", "👎", "❤️", "👀", "🎉", "😄"];
 
-export const PATCH = withProjectAccess(async (request, { params, user, db }) => {
+export const PATCH = withProjectPermission("task.comment", async (request, { params, user, db }) => {
   const { projectId, taskId, commentId } = await params;
   await connectDB();
 
@@ -98,7 +98,7 @@ export const PATCH = withProjectAccess(async (request, { params, user, db }) => 
   return NextResponse.json(populated);
 });
 
-export const DELETE = withProjectAccess(async (_request, { params, user, db }) => {
+export const DELETE = withProjectPermission("task.comment", async (_request, { params, user, db }) => {
   const { projectId, taskId, commentId } = await params;
   await connectDB();
 

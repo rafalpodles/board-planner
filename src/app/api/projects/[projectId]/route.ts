@@ -2,9 +2,9 @@ import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
-import { entitlementRefusal, withProjectAccess, withProjectOwner, withProjectAccessOrWorker } from "@/lib/middleware";
+import { entitlementRefusal, withProjectPermission, withProjectAccessOrWorker } from "@/lib/middleware";
 import { CODA_SETTINGS_FIELDS, onlyClearsCoda } from "@/ee/connectors/coda/client";
-import { check } from "@/lib/grants";
+import { permissionsIn } from "@/lib/grants";
 import { parseProjectWorkerConfig } from "@/lib/project-worker-config";
 import { isWorkerLockedByInstance, WORKERS_LOCKED_MESSAGE } from "@/lib/worker-gate";
 import { PROJECT_POLICY_FIELDS_MOVED_TO_BLOCKS } from "@/lib/worker-policy";
@@ -49,7 +49,7 @@ function repositoryIdentity(url: string): string {
   return parsed ? `${parsed.owner}/${parsed.repo}`.toLowerCase() : bare.toLowerCase();
 }
 
-export const GET = withProjectAccessOrWorker(async (_request, { params, user, db }) => {
+export const GET = withProjectAccessOrWorker("project.read", async (_request, { params, user, db }) => {
   await connectDB();
   const { projectId } = await params;
 
@@ -77,7 +77,8 @@ export const GET = withProjectAccessOrWorker(async (_request, { params, user, db
     obj.pmKeyUnreadable = pmAccess.keyUnreadable;
     obj.pmLocked = pmAccess.locked;
   }
-  obj.canAdmin = await check(db, user, String(project._id), "admin");
+  obj.permissions = await permissionsIn(db, user, String(project._id));
+  obj.canAdmin = obj.permissions.includes("project.settings");
   hideConnectionIdentity(obj);
   return NextResponse.json(obj);
 }, { reach: "board" });
@@ -173,7 +174,7 @@ async function writeProjectSettings(
   }
 }
 
-export const PUT = withProjectOwner(async (request, { params, user, db }) => {
+export const PUT = withProjectPermission("project.settings", async (request, { params, user, db }) => {
   await connectDB();
   const { projectId } = await params;
   const read = await readAuthenticatedJsonBody(request);
@@ -268,7 +269,7 @@ export const PUT = withProjectOwner(async (request, { params, user, db }) => {
   }
 
   if (body.worker !== undefined) {
-    // withProjectOwner has already required the project-admin grant: the owner, or an instance
+    // withProjectPermission has already required the project-admin grant: the owner, or an instance
     // admin. A machine credential is refused because enabling commits somebody's machine to
     // running agent-written code, and an API token read off that machine must not decide it (BP-306).
     if (user.viaMachineCredential) {
@@ -580,12 +581,13 @@ export const PUT = withProjectOwner(async (request, { params, user, db }) => {
     obj.pmKeyUnreadable = pmAccess.keyUnreadable;
     obj.pmLocked = pmAccess.locked;
   }
-  obj.canAdmin = await check(db, user, String(project._id), "admin");
+  obj.permissions = await permissionsIn(db, user, String(project._id));
+  obj.canAdmin = obj.permissions.includes("project.settings");
   hideConnectionIdentity(obj);
   return NextResponse.json(obj);
 });
 
-export const DELETE = withProjectOwner(async (_request, { params, db }) => {
+export const DELETE = withProjectPermission("project.delete", async (_request, { params, db }) => {
   await connectDB();
   const { projectId } = await params;
 

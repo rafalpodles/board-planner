@@ -4,7 +4,7 @@ import { PROJECT_ICONS } from "@/types";
 
 const getAuthUser = vi.fn();
 const accessibleProjectIds = vi.fn();
-const administeredProjectIds = vi.fn();
+const projectIdsPermitting = vi.fn();
 const projectFind = vi.fn();
 const projectCreate = vi.fn();
 const projectDeleteOne = vi.fn();
@@ -23,7 +23,7 @@ vi.mock("@/lib/auth", () => ({
   getAuthUser,
   RateLimitError: class RateLimitError extends Error {},
 }));
-vi.mock("@/lib/grants", () => ({ accessibleProjectIds, administeredProjectIds }));
+vi.mock("@/lib/grants", () => ({ accessibleProjectIds, projectIdsPermitting }));
 vi.mock("@/models/project", () => ({
   Project: { find: projectFind, create: projectCreate, deleteOne: projectDeleteOne },
 }));
@@ -64,7 +64,7 @@ const ctx = () => ({ params: Promise.resolve({}) });
 beforeEach(() => {
   vi.clearAllMocks();
   getAuthUser.mockResolvedValue(MEMBER);
-  administeredProjectIds.mockResolvedValue(new Set());
+  projectIdsPermitting.mockResolvedValue(new Set());
   projectFind.mockReturnValue({
     populate: () => ({ sort: () => Promise.resolve([projectDoc("p1")]) }),
   });
@@ -120,12 +120,12 @@ describe("GET /api/projects", () => {
   // layer's answer and not a constant
   it("reports canAdmin from the grant layer, for the whole list in one call", async () => {
     accessibleProjectIds.mockResolvedValue(["p1"]);
-    administeredProjectIds.mockResolvedValue(new Set(["p1"]));
+    projectIdsPermitting.mockResolvedValue(new Set(["p1"]));
 
     const body = await (await GET(request(), ctx())).json();
 
-    expect(administeredProjectIds).toHaveBeenCalledTimes(1);
-    expect(administeredProjectIds).toHaveBeenCalledWith(scopedToDefaultOrganisation(), MEMBER, ["p1"]);
+    expect(projectIdsPermitting).toHaveBeenCalledTimes(1);
+    expect(projectIdsPermitting).toHaveBeenCalledWith(scopedToDefaultOrganisation(), MEMBER, ["p1"], "project.settings");
     expect(body[0].canAdmin).toBe(true);
   });
 

@@ -1,3 +1,4 @@
+import type { Permission } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 
@@ -58,7 +59,11 @@ vi.mock("@/lib/middleware", async () => {
     (handler: (req: Request, ctx: unknown) => Promise<Response>) =>
     (req: Request, ctx: unknown) =>
       caller.isOwner ? passThrough(handler)(req, ctx) : Promise.resolve(Response.json({ error: "Forbidden" }, { status: 403 }));
-  return { withProjectAccess: passThrough, withProjectOwner: ownerOnly };
+  const { isAdministration } = await vi.importActual<typeof import("@/lib/permissions")>("@/lib/permissions");
+  return {
+    withProjectPermission: (permission: Permission, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+      (isAdministration(permission) ? ownerOnly : passThrough)(handler),
+  };
 });
 
 const { PUT, DELETE, GET } = await import("./route");

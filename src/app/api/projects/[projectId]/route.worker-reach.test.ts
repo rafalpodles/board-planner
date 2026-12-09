@@ -3,9 +3,8 @@ import { describe, it, expect, vi } from "vitest";
 const declared: Array<{ options: unknown }> = [];
 
 vi.mock("@/lib/middleware", () => ({
-  withProjectAccess: (handler: unknown) => handler,
-  withProjectOwner: (handler: unknown) => handler,
-  withProjectAccessOrWorker: (handler: unknown, options?: unknown) => {
+  withProjectPermission: (_permission: string, handler: unknown) => handler,
+  withProjectAccessOrWorker: (_permission: string, handler: unknown, options?: unknown) => {
     declared.push({ options });
     return handler;
   },

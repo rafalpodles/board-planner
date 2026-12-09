@@ -5,8 +5,8 @@ let thread: { _id: string }[] = [];
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/middleware", () => ({
-  withProjectAccess:
-    (handler: (...a: unknown[]) => unknown) =>
+  withProjectPermission:
+    (_permission: string, handler: (...a: unknown[]) => unknown) =>
     (request: Request, ctx: { params: Promise<{ projectId: string }> }) =>
       handler(request, { ...ctx, user: { _id: "u1", role: "member" }, db: scopedToDefaultOrganisation() }),
 }));

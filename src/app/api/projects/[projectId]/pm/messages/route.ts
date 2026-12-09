@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { pmThreadFilter } from "@/lib/pm/thread";
 import { finalizeAbandonedTurns } from "@/lib/pm/abandoned";
 
-export const GET = withProjectAccess(async (request, { params, user, db }) => {
+export const GET = withProjectPermission("pm.chat", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 

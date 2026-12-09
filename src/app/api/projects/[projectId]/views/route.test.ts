@@ -1,3 +1,4 @@
+import { isAdministration } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Types } from "mongoose";
 import { MAX_SAVED_VIEWS, MAX_SAVED_VIEWS_PER_PERSON, MAX_SHARED_VIEWS } from "@/lib/identifiers";
@@ -160,7 +161,7 @@ beforeEach(() => {
   seq = 0;
   stored = [];
   getAuthUser.mockResolvedValue({ _id: ME, role: "member" });
-  check.mockImplementation(async (_db: unknown, _user: unknown, _id: unknown, level: string) => level === "access");
+  check.mockImplementation(async (_db: unknown, _user: unknown, _id: unknown, level: string) => !isAdministration(level));
   projectFindOne.mockImplementation(() => {
     const doc = { _id: PROJECT_ID, ...board(), savedViews: stored, save: async () => {} };
     return query(doc);

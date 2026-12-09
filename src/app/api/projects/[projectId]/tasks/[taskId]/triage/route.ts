@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { entitlementRefusal, withProjectAccess } from "@/lib/middleware";
+import { entitlementRefusal, withProjectPermission } from "@/lib/middleware";
 import { readJsonBody } from "@/lib/request-body";
 import { applyOne, type TriageAction } from "@/ee/ai/triage";
 
 const ACTIONS: TriageAction[] = ["apply", "dismiss", "undo"];
 
-export const GET = withProjectAccess(async (_request, { params, db }) => {
+export const GET = withProjectPermission("project.read", async (_request, { params, db }) => {
   const { projectId, taskId } = await params;
   await connectDB();
   const task = await db.Task.findOne({ _id: taskId, project: projectId }, "triage").lean();
@@ -16,7 +16,7 @@ export const GET = withProjectAccess(async (_request, { params, db }) => {
 });
 
 // Dismissing stays open after a downgrade, so suggestions already shown can be cleared away
-export const POST = withProjectAccess(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("task.edit", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   const read = await readJsonBody(request);
   if (!read.ok) return read.response;

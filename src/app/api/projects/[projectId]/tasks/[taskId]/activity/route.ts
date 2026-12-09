@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { editSessions, presentSessions, type ActivityHeader } from "@/lib/activity";
 import { DELETED_AGENT, type IActivityLog } from "@/types";
 import { withShownSource } from "@/lib/activity-source";
@@ -9,7 +9,7 @@ import { withShownSource } from "@/lib/activity-source";
 const SHOWN = 100;
 const SCANNED = 1000;
 
-export const GET = withProjectAccess(async (_request, { params, db }) => {
+export const GET = withProjectPermission("project.read", async (_request, { params, db }) => {
   const { projectId, taskId } = await params;
   await connectDB();
 

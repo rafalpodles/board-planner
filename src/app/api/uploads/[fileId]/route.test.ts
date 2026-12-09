@@ -73,7 +73,7 @@ describe("GET /api/uploads/[fileId]", () => {
 
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("file-bytes");
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OWNER, PROJECT, "access");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OWNER, PROJECT, "project.read");
   });
 
   it("refuses somebody whose grants do not cover that project", async () => {
@@ -139,7 +139,7 @@ describe("GET /api/uploads/[fileId]", () => {
 
     await GET(request(), ctx());
 
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OWNER, OTHER_PROJECT, "access");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OWNER, OTHER_PROJECT, "project.read");
   });
 
   it("does not find a file of another organisation, and never asks the grants about it (BP-668)", async () => {

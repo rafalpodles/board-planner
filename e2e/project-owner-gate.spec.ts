@@ -24,10 +24,10 @@ import { useLicenceKey } from "./licence-key";
 import { scanInlineOwnerChecks, scanOwnerGatedRoutes } from "./owner-gated-routes";
 
 /**
- * BP-699. Every `withProjectOwner` route + method, driven once by a genuine board owner (a Grant
+ * BP-699, BP-1179. Every route + method whose guard names an administration permission, driven once by a genuine board owner (a Grant
  * `relation: "owner"`, no instance standing) and once by a plain member. The instance admin
  * bypasses grant resolution, so it is kept out: only the owner persona can exercise the
- * `grant === "owner"` branch these routes depend on.
+ * owner preset these routes depend on.
  *
  * The list is scanned from `src/app/api/**\/route.ts` at collection time. A route with no recipe
  * below fails, so a new owner-gated route cannot join the product without joining this spec.
@@ -314,8 +314,9 @@ for (const route of ROUTES) {
 }
 
 /**
- * BP-748. The owner-only behaviour a route decides inline — `check(…, "admin")` or
- * `administeredProjectIds` — rather than through `withProjectOwner`, scanned the same way and held
+ * BP-748. The owner-only behaviour a route decides inline — `check(…, <administration
+ * permission>)`, `projectIdsPermitting(…, <administration permission>)` or `permissionsIn` —
+ * rather than through the route's guard, scanned the same way and held
  * to the same rule. Not every one refuses: some only answer the owner differently, so each recipe
  * names what the member and the owner are each told, read from the field that decides it.
  */
@@ -335,7 +336,7 @@ const field =
   async (response: APIResponse): Promise<string> =>
     response.ok() ? JSON.stringify(pick(await response.json())) : response.text();
 
-type Listed = { key?: string; project?: string; canEnable?: boolean; canAdmin?: boolean };
+type Listed = { key?: string; project?: string; canEnable?: boolean; canAdmin?: boolean; permissions?: string[] };
 const onTheBoard = (list: Listed[]) => list.find((p) => p.key === PROJECT_KEY);
 
 const OAUTH_STATE: Record<Who, string> = { member: "gate-state-member", owner: "gate-state-owner" };
@@ -460,10 +461,15 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
     owner: { status: 200, body: YES },
   },
   "GET /api/projects/[projectId]": {
+    // canAdmin, then whether the permissions it lists hold administration and work (BP-1179)
     send: get,
-    read: field((project: Listed) => project.canAdmin),
-    member: { status: 200, body: NO },
-    owner: { status: 200, body: YES },
+    read: field((project: Listed) => [
+      project.canAdmin,
+      project.permissions?.includes("member.manage"),
+      project.permissions?.includes("task.create"),
+    ]),
+    member: { status: 200, body: /^\[false,false,true\]$/ },
+    owner: { status: 200, body: /^\[true,true,true\]$/ },
   },
   "PUT /api/projects/[projectId]": {
     // The wrapper refuses the member, so only the owner half reaches the inline check

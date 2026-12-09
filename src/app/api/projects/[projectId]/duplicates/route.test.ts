@@ -9,8 +9,8 @@ vi.mock("@/models/rateLimit", async () => {
 });
 vi.mock("@/ee/ai/duplicates", () => ({ findDuplicates: m.findDuplicates }));
 vi.mock("@/lib/middleware", () => ({
-  withProjectAccess:
-    (handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+  withProjectPermission:
+    (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
     (req: Request, ctx: { user?: unknown }) =>
       handler(req, { ...ctx, user: ctx.user ?? { _id: "u1" }, db: { Task: { findOne: (...a: unknown[]) => ({ lean: async () => m.findOne(...a) }), find: (...a: unknown[]) => ({ lean: async () => m.find(...a) }) } } }),
   requireEntitlement: (_feature: string, handler: unknown) => handler,

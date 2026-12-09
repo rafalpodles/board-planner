@@ -12,7 +12,9 @@ vi.mock("@/models/user", () => ({ User: { findById: vi.fn() } }));
 vi.mock("@/models/task", () => ({ Task: { findOne: vi.fn() } }));
 vi.mock("./worker-service", () => ({ verifyWorkerCredential: vi.fn() }));
 
-const { withProjectAccess, withProjectOwner } = await import("./middleware");
+const { withProjectPermission } = await import("./middleware");
+const readGate = (handler: Parameters<typeof withProjectPermission>[1]) => withProjectPermission("project.read", handler);
+const ownerGate = (handler: Parameters<typeof withProjectPermission>[1]) => withProjectPermission("project.settings", handler);
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
 
 const PROJECT_ID = "69a52e3b399b27d3cbb2c5a5";
@@ -35,11 +37,11 @@ describe("a project the grant layer refuses to an admin (BP-664)", () => {
   it("answers exactly as for a project that does not exist, so another organisation's ids are no oracle", async () => {
     getAuthUser.mockResolvedValue(INSTANCE_ADMIN);
     projectFindOne.mockReturnValue({ select: () => Promise.resolve(null) });
-    const unknownKey = await withProjectAccess(vi.fn())(request(), context("NOPE"));
+    const unknownKey = await readGate(vi.fn())(request(), context("NOPE"));
 
     check.mockResolvedValue(false);
-    const refused = await withProjectAccess(vi.fn())(request(), context());
-    const refusedOwner = await withProjectOwner(vi.fn())(request(), context());
+    const refused = await readGate(vi.fn())(request(), context());
+    const refusedOwner = await ownerGate(vi.fn())(request(), context());
 
     expect(unknownKey.status).toBe(404);
     for (const res of [refused, refusedOwner]) {
@@ -50,24 +52,24 @@ describe("a project the grant layer refuses to an admin (BP-664)", () => {
 
   it("still refuses a member with the same 403 an unknown project gets", async () => {
     check.mockResolvedValue(false);
-    const res = await withProjectAccess(vi.fn())(request(), context());
+    const res = await readGate(vi.fn())(request(), context());
     expect(res.status).toBe(403);
   });
 });
 
-describe("withProjectAccess", () => {
+describe("withProjectPermission", () => {
   it("asks the grant layer for access on the project in the path", async () => {
     const handler = vi.fn().mockResolvedValue(new Response("ok"));
 
-    await withProjectAccess(handler)(request(), context());
+    await readGate(handler)(request(), context());
 
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), MEMBER, PROJECT_ID, "access");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), MEMBER, PROJECT_ID, "project.read");
   });
 
   it("calls the handler when the grant layer allows it", async () => {
     const handler = vi.fn().mockResolvedValue(new Response("ok"));
 
-    const res = await withProjectAccess(handler)(request(), context());
+    const res = await readGate(handler)(request(), context());
 
     expect(res.status).toBe(200);
     expect(handler).toHaveBeenCalledTimes(1);
@@ -77,7 +79,7 @@ describe("withProjectAccess", () => {
     check.mockResolvedValue(false);
     const handler = vi.fn();
 
-    const res = await withProjectAccess(handler)(request(), context());
+    const res = await readGate(handler)(request(), context());
 
     expect(res.status).toBe(403);
     expect(handler).not.toHaveBeenCalled();
@@ -89,9 +91,9 @@ describe("withProjectAccess", () => {
     projectFindOne.mockReturnValue({ select: () => Promise.resolve({ _id: PROJECT_ID }) });
     const handler = vi.fn().mockResolvedValue(new Response("ok"));
 
-    await withProjectAccess(handler)(request(), context("CP"));
+    await readGate(handler)(request(), context("CP"));
 
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), MEMBER, PROJECT_ID, "access");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), MEMBER, PROJECT_ID, "project.read");
     expect(await handler.mock.calls[0][1].params).toEqual({ projectId: PROJECT_ID });
   });
 
@@ -100,27 +102,27 @@ describe("withProjectAccess", () => {
     projectFindOne.mockReturnValue({ select: () => Promise.resolve(null) });
     const handler = vi.fn();
 
-    expect((await withProjectAccess(handler)(request(), context("NOPE"))).status).toBe(403);
+    expect((await readGate(handler)(request(), context("NOPE"))).status).toBe(403);
 
     getAuthUser.mockResolvedValue(INSTANCE_ADMIN);
-    expect((await withProjectAccess(handler)(request(), context("NOPE"))).status).toBe(404);
+    expect((await readGate(handler)(request(), context("NOPE"))).status).toBe(404);
     expect(handler).not.toHaveBeenCalled();
   });
 });
 
-describe("withProjectOwner", () => {
+describe("withProjectPermission with an administration permission", () => {
   it("asks for admin, not access", async () => {
     const handler = vi.fn().mockResolvedValue(new Response("ok"));
 
-    await withProjectOwner(handler)(request(), context());
+    await ownerGate(handler)(request(), context());
 
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), MEMBER, PROJECT_ID, "admin");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), MEMBER, PROJECT_ID, "project.settings");
   });
 
   it("calls the handler when the grant layer allows it", async () => {
     const handler = vi.fn().mockResolvedValue(new Response("ok"));
 
-    const res = await withProjectOwner(handler)(request(), context());
+    const res = await ownerGate(handler)(request(), context());
 
     expect(res.status).toBe(200);
     expect(handler).toHaveBeenCalledTimes(1);
@@ -130,7 +132,7 @@ describe("withProjectOwner", () => {
     check.mockResolvedValue(false);
     const handler = vi.fn();
 
-    const res = await withProjectOwner(handler)(request(), context());
+    const res = await ownerGate(handler)(request(), context());
 
     expect(res.status).toBe(403);
     expect(handler).not.toHaveBeenCalled();

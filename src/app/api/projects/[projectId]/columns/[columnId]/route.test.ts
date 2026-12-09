@@ -152,7 +152,7 @@ describe("PATCH /api/projects/:projectId/columns/:columnId", () => {
       check.mockResolvedValue(false);
 
       expect((await patch("done", { label: "X" })).status).toBe(403);
-      expect(check).toHaveBeenCalledWith(expect.anything(), expect.anything(), PROJECT_ID, "admin");
+      expect(check).toHaveBeenCalledWith(expect.anything(), expect.anything(), PROJECT_ID, "column.manage");
       expect(projectFindOne).not.toHaveBeenCalled();
       expect(projectFindOneAndUpdate).not.toHaveBeenCalled();
     });

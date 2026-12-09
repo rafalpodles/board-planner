@@ -113,6 +113,7 @@ export async function startBoardReview(
         userMessage: buildBoardReviewPrompt(projectKey, renderBoardDigest(digest)),
         storedMessage: digestHeadline(digest),
         triggeredByUserId: pmUserId,
+        driver: null,
         trigger: { type: "daily_review" },
         disallowedTools: BOARD_REVIEW_DISALLOWED_TOOLS,
         signal: abort.signal,

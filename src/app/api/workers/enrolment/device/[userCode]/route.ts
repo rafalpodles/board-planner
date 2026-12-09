@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { withAuth } from "@/lib/middleware";
-import { accessibleProjectIds, administeredProjectIds } from "@/lib/grants";
+import { accessibleProjectIds, projectIdsPermitting } from "@/lib/grants";
 import { isWorkerLockedByInstance, projectRunsWorkers } from "@/lib/worker-gate";
 import { findPendingByUserCode, formatUserCode } from "@/lib/device-enrolment";
 import { projectRepositoryUrl } from "@/lib/repository";
@@ -33,10 +33,11 @@ export const GET = withAuth(async (_request, { params, user, db }) => {
     .lean();
   // The same rule PUT /api/projects/:id applies to `worker`: the project's owner (or an instance
   // admin) commits it to machines, and nobody is offered it while an instance admin's lock is on.
-  const administered = await administeredProjectIds(
+  const administered = await projectIdsPermitting(
     db,
     user,
-    projects.map((p) => String(p._id))
+    projects.map((p) => String(p._id)),
+    "worker.manage"
   );
   // A boolean pair, not the record. The name and host it is looked up by come from the
   // UNAUTHENTICATED start route, so returning `_id`, `name`, `host` and `lastSeenAt` turned this

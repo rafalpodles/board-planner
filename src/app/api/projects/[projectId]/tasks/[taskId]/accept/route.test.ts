@@ -7,8 +7,8 @@ vi.mock("@/lib/task-execution-view", () => ({ withApiExecution: async (_db: unkn
 // A Bearer is a machine credential, a cookie session is a person — the same shape the decision
 // route's test models, so the refusal below is judged on the flag the real middleware sets
 vi.mock("@/lib/middleware", () => ({
-  withProjectAccess:
-    (handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+  withProjectPermission:
+    (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
     (req: Request, ctx: unknown) =>
       handler(req, {
         ...(ctx as object),

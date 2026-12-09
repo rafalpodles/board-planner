@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { machineMayNotForce, MACHINE_FORCE_REFUSAL } from "@/lib/force-guard";
 import { archiveTask, unarchiveTask } from "@/lib/task-archive-service";
 import { withApiExecution } from "@/lib/task-execution-view";
 
-export const POST = withProjectAccess(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("task.archive", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   await connectDB();
 
@@ -25,7 +25,7 @@ export const POST = withProjectAccess(async (request, { params, user, db }) => {
   return NextResponse.json(await withApiExecution(db, result.data));
 });
 
-export const DELETE = withProjectAccess(async (_request, { params, user, db }) => {
+export const DELETE = withProjectPermission("task.archive", async (_request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   await connectDB();
 

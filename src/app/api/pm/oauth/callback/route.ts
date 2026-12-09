@@ -75,7 +75,7 @@ export async function GET(request: Request) {
   // The grant this flow started under might not hold anymore — the state's TTL bounds how long
   // the window stays open, not whether the person is still a project owner inside it (BP-749
   // review).
-  if (!(await check(own, user, projectId, "admin"))) {
+  if (!(await check(own, user, projectId, "pm.manage"))) {
     return refuseWrongUser();
   }
 

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { check } from "@/lib/grants";
 import { getProjectColumns } from "@/lib/columns";
 import { projectRepositoryUrl } from "@/lib/repository";
@@ -18,7 +18,7 @@ import { claimingMachineIds } from "@/lib/machine-limit";
  * board's own readiness and whether the READER's own machines serve this board's repository. Never
  * anyone else's machine, and never who holds a role on the board (BP-763).
  */
-export const GET = withProjectAccess(async (_request, { params, user, db }) => {
+export const GET = withProjectPermission("project.read", async (_request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -28,7 +28,7 @@ export const GET = withProjectAccess(async (_request, { params, user, db }) => {
       { owner: user._id },
       "enabled owner lastSeenAt repos capabilities preflight command commandIssuedAt commandAckedAt bindingError halt"
     ).lean(),
-    check(db, user, projectId, "admin"),
+    check(db, user, projectId, "worker.manage"),
     claimingMachineIds(db),
   ]);
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });

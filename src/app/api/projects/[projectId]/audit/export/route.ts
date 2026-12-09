@@ -1,8 +1,8 @@
 import { connectDB } from "@/lib/db";
-import { withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { auditExport, machineRefusal } from "@/lib/audit-routes";
 
-export const GET = withProjectOwner(async (request, { params, user, db }) => {
+export const GET = withProjectPermission("audit.read", async (request, { params, user, db }) => {
   const refused = machineRefusal(user);
   if (refused) return refused;
 

@@ -27,8 +27,8 @@ vi.mock("@/lib/model-keys", async (importOriginal) => ({
   resolveModelKey,
 }));
 vi.mock("@/lib/middleware", () => ({
-  withProjectOwner:
-    (handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+  withProjectPermission:
+    (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
     (req: Request, ctx: object) =>
       handler(req, { ...ctx, user, db: scopedToDefaultOrganisation() }),
 }));

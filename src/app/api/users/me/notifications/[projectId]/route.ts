@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { normaliseMatrix } from "@/lib/notification-prefs";
 
-// Personal settings behind withProjectAccess rather than withProjectOwner: this is the reader's
+// Personal settings behind `project.read` rather than an owner's permission: this is the reader's
 // own preference, so every member has one. The gate is there to stop overrides being stored for
 // projects the caller cannot see.
 
@@ -21,7 +21,7 @@ function interactiveOnly(user: { viaMachineCredential?: boolean }) {
     : null;
 }
 
-export const PUT = withProjectAccess(async (request, { user, params, db }) => {
+export const PUT = withProjectPermission("project.read", async (request, { user, params, db }) => {
   const refusal = interactiveOnly(user);
   if (refusal) return refusal;
 
@@ -72,7 +72,7 @@ export const PUT = withProjectAccess(async (request, { user, params, db }) => {
   );
 });
 
-export const DELETE = withProjectAccess(async (_request, { user, params, db }) => {
+export const DELETE = withProjectPermission("project.read", async (_request, { user, params, db }) => {
   const refusal = interactiveOnly(user);
   if (refusal) return refusal;
 

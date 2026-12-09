@@ -2,8 +2,7 @@ import { Types, isValidObjectId } from "mongoose";
 import { IUser, GrantRelation } from "@/types";
 import { connectDB } from "./db";
 import { organisationOf, type ScopedDb } from "@/lib/db-scope";
-
-export type Need = "access" | "admin";
+import { PERMISSIONS, isAdministration, permissionsOfRelation, type Permission } from "@/lib/permissions";
 
 /**
  * The parts of a user an access decision actually reads.
@@ -38,16 +37,15 @@ export interface ProjectRef {
 export function decide(
   principal: Principal,
   grant: GrantRelation | null,
-  need: Need,
+  permission: Permission,
   project: ProjectRef
 ): boolean {
   if (!project.organisation || !principal.organisation.equals(project.organisation)) return false;
   const projectId = project.id;
   if (principal.tokenScope && !principal.tokenScope.includes(projectId)) return false;
-  if (need === "admin" && principal.tokenScoped) return false;
+  if (isAdministration(permission) && principal.tokenScoped) return false;
   if (principal.instanceAdmin || principal.instanceAdminBeforeScope) return true;
-  if (grant === "owner") return true;
-  return grant === "member" && need === "access";
+  return permissionsOfRelation(grant).has(permission);
 }
 
 export function principalOf(user: AccessSubject): Principal {
@@ -73,9 +71,19 @@ const refOf = (db: ScopedDb, inOrganisation: Set<string>, id: string): ProjectRe
   organisation: inOrganisation.has(id) ? db.organisation : null,
 });
 
-export async function check(db: ScopedDb, user: IdentifiedSubject, projectId: string, need: Need): Promise<boolean> {
+export async function check(
+  db: ScopedDb,
+  user: IdentifiedSubject,
+  projectId: string,
+  permission: Permission
+): Promise<boolean> {
+  return (await permissionsIn(db, user, projectId)).includes(permission);
+}
+
+/** Every permission this person holds on this project, in catalogue order. */
+export async function permissionsIn(db: ScopedDb, user: IdentifiedSubject, projectId: string): Promise<Permission[]> {
   const principal = principalOf(user);
-  if (!db.organisation.equals(principal.organisation)) return false;
+  if (!db.organisation.equals(principal.organisation)) return [];
   const project = refOf(db, await projectsInOrganisation(db, [String(projectId)]), String(projectId));
   // The query is skipped where no grant can change the verdict; the verdict itself always
   // comes from decide(), so the rule ordering lives in exactly one place.
@@ -84,27 +92,29 @@ export async function check(db: ScopedDb, user: IdentifiedSubject, projectId: st
     principal.instanceAdmin ||
     principal.instanceAdminBeforeScope ||
     (principal.tokenScope !== null && !principal.tokenScope.includes(projectId));
-  if (withoutGrant) return decide(principal, null, need, project);
+  const grant = withoutGrant
+    ? null
+    : await db.Grant.findOne({
+        subject: user._id,
+        objectType: "project",
+        object: projectId,
+      })
+        .select("relation")
+        .lean();
 
-  const grant = await db.Grant.findOne({
-    subject: user._id,
-    objectType: "project",
-    object: projectId,
-  })
-    .select("relation")
-    .lean();
-
-  return decide(principal, grant?.relation ?? null, need, project);
+  const relation = grant?.relation ?? null;
+  return PERMISSIONS.filter((permission) => decide(principal, relation, permission, project));
 }
 
 /**
- * Which of these projects this person may administer — check(db, user, id, "admin") for a list, in
- * one query rather than one per project.
+ * Which of these projects this person holds `permission` on — check() for a list, in one query
+ * rather than one per project.
  */
-export async function administeredProjectIds(
+export async function projectIdsPermitting(
   db: ScopedDb,
   user: IdentifiedSubject,
-  projectIds: string[]
+  projectIds: string[],
+  permission: Permission
 ): Promise<Set<string>> {
   const ids = projectIds.map(String);
   const principal = principalOf(user);
@@ -124,7 +134,7 @@ export async function administeredProjectIds(
     relationOf = new Map(grants.map((g) => [String(g.object), g.relation]));
   }
   return new Set(
-    ids.filter((id) => decide(principal, relationOf.get(id) ?? null, "admin", refOf(db, inOrganisation, id)))
+    ids.filter((id) => decide(principal, relationOf.get(id) ?? null, permission, refOf(db, inOrganisation, id)))
   );
 }
 
@@ -186,7 +196,7 @@ export async function recipientsWithAccess(
     if (!role) return false;
     // Only the stored fields: tokenScoped and its siblings are attached at request time by
     // applyTokenScope and can never be on a recipient loaded from the database.
-    return decide(principalOf({ role, organisation: db.organisation }), relationOf.get(id) ?? null, "access", project);
+    return decide(principalOf({ role, organisation: db.organisation }), relationOf.get(id) ?? null, "project.read", project);
   });
 }
 

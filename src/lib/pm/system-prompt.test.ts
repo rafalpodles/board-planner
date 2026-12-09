@@ -46,7 +46,7 @@ describe("the PM agent's system prompt", () => {
 
 /**
  * BP-321. The ticket's finding 1 was about action summaries, but the same class reaches this prompt
- * by three more routes, and all three are written through `withProjectAccess` — any project
+ * by three more routes, and all three are written through `withProjectPermission` with a work permission — any project
  * MEMBER, not an admin. A category name and a custom field's name and option values land in the
  * SYSTEM channel of every turn on the project, including the autonomous board review, and an
  * option value had no length limit at all.

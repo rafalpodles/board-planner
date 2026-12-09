@@ -2,7 +2,7 @@ import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { check } from "@/lib/grants";
 import { isRunnable, normaliseComposition } from "@/lib/agent-rules";
 import { logProjectAudit } from "@/lib/projectAudit";
@@ -12,11 +12,11 @@ import { auditValue } from "@/lib/settings-audit";
 // and this does not. Since BP-358 it does
 // not ride the claim either: the task's own agent is the only thing a claim resolves, and this is
 // the agent the task picker offers first.
-export const PUT = withProjectAccess(async (request, { params, user, db }) => {
+export const PUT = withProjectPermission("project.read", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
-  if (!(await check(db, user, projectId, "admin"))) {
+  if (!(await check(db, user, projectId, "project.settings"))) {
     return NextResponse.json({ error: "Only a project admin can change this" }, { status: 403 });
   }
 

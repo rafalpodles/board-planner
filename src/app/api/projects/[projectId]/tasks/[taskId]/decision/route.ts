@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { readJsonBody } from "@/lib/request-body";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import {
@@ -30,7 +30,7 @@ const AUDIT: Record<Verdict, InstanceAuditAction> = {
  * exactly as long as the machine never settles. Nothing the poll is watching for lives in the
  * patch: `state`, `prUrl` and `error` are the whole of what changes.
  */
-export const GET = withProjectAccess(async (_request, { params, user, db }) => {
+export const GET = withProjectPermission("project.read", async (_request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   if (!isValidObjectId(taskId)) {
     return NextResponse.json({ error: "Invalid task id" }, { status: 400 });
@@ -63,7 +63,7 @@ export const GET = withProjectAccess(async (_request, { params, user, db }) => {
   });
 });
 
-export const POST = withProjectAccess(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("task.edit", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   if (!isValidObjectId(taskId)) {
     return NextResponse.json({ error: "Invalid task id" }, { status: 400 });

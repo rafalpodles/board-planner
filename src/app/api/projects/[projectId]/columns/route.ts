@@ -1,7 +1,7 @@
 import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { COLUMN_ROLES, ColumnRole, DEFAULT_PROJECT_COLUMNS, ROLE_LABELS } from "@/types";
 import {
@@ -15,7 +15,7 @@ import {
   slugify,
 } from "@/lib/columns";
 
-export const GET = withProjectOwner(async (_request, { params, db }) => {
+export const GET = withProjectPermission("column.manage", async (_request, { params, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -32,7 +32,7 @@ const APPEND_ATTEMPTS = 3;
 // a column added or renamed between that read and the write is put back the way it was; this does
 // not send the list. The ceiling and the id are in the write's own filter, for the reason the
 // category and checklist adds carry theirs: every racer sees the same pre-write board.
-export const POST = withProjectOwner(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("column.manage", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -113,7 +113,7 @@ export const POST = withProjectOwner(async (request, { params, user, db }) => {
   );
 });
 
-export const PUT = withProjectOwner(async (request, { params, user, db }) => {
+export const PUT = withProjectPermission("column.manage", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 

@@ -1,3 +1,4 @@
+import { isAdministration } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 
@@ -82,7 +83,7 @@ function ctx(userCode = "ABCD-1234") {
 // owner, or an instance admin — exactly as PUT /api/projects/:id has it (BP-736).
 function grants(access: boolean, owns = false) {
   check.mockImplementation(async (_db: unknown, user: { role?: string }, _id: string, need: string) =>
-    user.role === "admin" ? true : need === "admin" ? owns : access
+    user.role === "admin" ? true : isAdministration(need) ? owns : access
   );
 }
 

@@ -87,7 +87,7 @@ describe("POST /api/uploads", () => {
     const response = await POST(request(form({ file: png(), projectId: "BP" })), ctx());
 
     expect(response.status).toBe(200);
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), USER, PROJECT, "access");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), USER, PROJECT, "task.edit");
     expect(uploadedMetadata().project).toBe(PROJECT);
     expect(uploadedMetadata().uploadedBy).toBe("u1");
     expect(String(uploadedMetadata().organisation)).toBe(String(scopedToDefaultOrganisation().organisation));

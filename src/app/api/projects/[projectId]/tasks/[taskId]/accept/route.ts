@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { acceptHandover } from "@/lib/task-service";
 import { withApiExecution } from "@/lib/task-execution-view";
 
 export const ACCEPT_NEEDS_A_PERSON = "accepting a hand-over needs an interactive session";
 
-export const POST = withProjectAccess(async (_request, { params, user, db }) => {
+export const POST = withProjectPermission("run.manage", async (_request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   if (!isValidObjectId(taskId)) {
     return NextResponse.json({ error: "Invalid task id" }, { status: 400 });

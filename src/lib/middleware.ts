@@ -5,6 +5,7 @@ import { ProvenanceError } from "./session";
 import { connectDB } from "./db";
 import { isDatabaseUnreachable } from "./db-errors";
 import { check } from "./grants";
+import type { Permission, WorkPermission } from "./permissions";
 import { canServe, ownerReachableProjectIds, verifyWorkerCredential } from "./worker-service";
 import { IUser, IWorker } from "@/types";
 import { PROJECT_KEY_PATTERN } from "./urls";
@@ -146,7 +147,7 @@ export async function entitlementRefusal(db: ScopedDb, feature: FeatureKey): Pro
   );
 }
 
-/** Inside another guard, e.g. `withProjectOwner(requireEntitlement(feature, handler))`. */
+/** Inside another guard, e.g. `withProjectPermission("pm.manage", requireEntitlement(feature, handler))`. */
 export function requireEntitlement(feature: FeatureKey, handler: AuthenticatedHandler): AuthenticatedHandler {
   return async (request, context) => (await entitlementRefusal(context.db, feature)) ?? handler(request, context);
 }
@@ -280,7 +281,7 @@ function unresolvedProject(user: IUser) {
     : NextResponse.json({ error: "Forbidden" }, { status: 403 });
 }
 
-export function withProjectOwner(handler: AuthenticatedHandler) {
+export function withProjectPermission(permission: Permission, handler: AuthenticatedHandler) {
   return withAuth(async (request, context) => {
     const { user } = context;
 
@@ -290,7 +291,7 @@ export function withProjectOwner(handler: AuthenticatedHandler) {
       return unresolvedProject(user);
     }
 
-    if (!(await check(context.db, user, projectId, "admin"))) {
+    if (!(await check(context.db, user, projectId, permission))) {
       return unresolvedProject(user);
     }
 
@@ -391,10 +392,11 @@ function notItsRun(machine: string, record: { taskId: string; runId?: string }) 
 export type WorkerReach = "task" | "board" | "runRecord";
 
 export function withProjectAccessOrWorker(
+  permission: WorkPermission,
   handler: AuthenticatedHandler,
   { reach = "task" }: { reach?: WorkerReach } = {}
 ) {
-  const asPerson = withProjectAccess(handler);
+  const asPerson = withProjectPermission(permission, handler);
 
   return async (request: Request, context: { params: Promise<Record<string, string>> }) => {
     const credential = request.headers.get("authorization") ?? "";
@@ -488,24 +490,4 @@ export function withProjectAccessOrWorker(
       )
     );
   };
-}
-
-export function withProjectAccess(handler: AuthenticatedHandler) {
-  return withAuth(async (request, context) => {
-    const { user } = context;
-
-    const params = await context.params;
-    const projectId = params.projectId ? await resolveProjectId(context.db, params.projectId) : null;
-    if (!projectId) {
-      return unresolvedProject(user);
-    }
-
-    if (!(await check(context.db, user, projectId, "access"))) {
-      return unresolvedProject(user);
-    }
-
-    const resolved = await withResolvedIds(context, params, projectId);
-    if (!resolved.ok) return resolved.response;
-    return handler(request, resolved.context);
-  });
 }

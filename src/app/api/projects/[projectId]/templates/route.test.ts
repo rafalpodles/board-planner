@@ -1,3 +1,4 @@
+import { isAdministration } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   CATEGORY_NAME_MAX_LENGTH,
@@ -372,7 +373,7 @@ describe("DELETE /api/projects/:projectId/templates", () => {
   // template for the board, but removing one takes it away from everybody.
   it("403s a member who may add and edit but not remove", async () => {
     check.mockImplementation(async (_db: unknown, _user: unknown, _project: unknown, level: string) =>
-      level === "access"
+      !isAdministration(level)
     );
 
     expect((await call(DELETE, { templateId: "t1" })).status).toBe(403);

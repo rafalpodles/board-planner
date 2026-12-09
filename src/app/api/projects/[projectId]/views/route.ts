@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { Types } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { check } from "@/lib/grants";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { escapeRegex } from "@/lib/escape-regex";
 import { isObjectIdSegment } from "@/lib/urls";
 import { MAX_SAVED_VIEWS, MAX_SAVED_VIEWS_PER_PERSON, MAX_SHARED_VIEWS } from "@/lib/identifiers";
@@ -31,7 +31,7 @@ function board(project: { customFields?: unknown; categories?: unknown }) {
   };
 }
 
-export const GET = withProjectAccess(async (_request, { params, user, db }) => {
+export const GET = withProjectPermission("project.read", async (_request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -39,7 +39,7 @@ export const GET = withProjectAccess(async (_request, { params, user, db }) => {
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
 
   const userId = String(user._id);
-  const isAdmin = await check(db, user, String(project._id), "admin");
+  const isAdmin = await check(db, user, String(project._id), "view.share");
   const views = ((project.savedViews ?? []) as unknown as Stored[])
     .filter((view) => mayReadView(view, userId))
     .map((view) => toApiView(view, userId, isAdmin));
@@ -66,7 +66,7 @@ function problemWith(views: Stored[], viewId: string | null, name: string, share
   return clash ? "A view with this name already exists" : null;
 }
 
-export const POST = withProjectAccess(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("view.edit", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -86,7 +86,7 @@ export const POST = withProjectAccess(async (request, { params, user, db }) => {
   const project = await db.Project.findById(projectId).select("customFields categories").lean();
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
 
-  const isAdmin = await check(db, user, String(project._id), "admin");
+  const isAdmin = await check(db, user, String(project._id), "view.share");
   if (shared && !isAdmin) return NextResponse.json({ error: SHARING_IS_FOR_OWNERS }, { status: 403 });
 
   const parsed = parseViewState(input, board(project));
@@ -136,7 +136,7 @@ export const POST = withProjectAccess(async (request, { params, user, db }) => {
   return NextResponse.json(toApiView(stored, String(user._id), isAdmin), { status: 201 });
 });
 
-export const PUT = withProjectAccess(async (request, { params, user, db }) => {
+export const PUT = withProjectPermission("view.edit", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -153,7 +153,7 @@ export const PUT = withProjectAccess(async (request, { params, user, db }) => {
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
 
   const userId = String(user._id);
-  const isAdmin = await check(db, user, String(project._id), "admin");
+  const isAdmin = await check(db, user, String(project._id), "view.share");
   const views = (project.savedViews ?? []) as unknown as Stored[];
   const view = views.find((v) => v._id.toString() === viewId);
   // A view the reader may not see is the same answer as one that is not there
@@ -250,7 +250,7 @@ export const PUT = withProjectAccess(async (request, { params, user, db }) => {
   return NextResponse.json(toApiView(stored, userId, isAdmin));
 });
 
-export const DELETE = withProjectAccess(async (request, { params, user, db }) => {
+export const DELETE = withProjectPermission("view.edit", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -264,7 +264,7 @@ export const DELETE = withProjectAccess(async (request, { params, user, db }) =>
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
 
   const userId = String(user._id);
-  const isAdmin = await check(db, user, String(project._id), "admin");
+  const isAdmin = await check(db, user, String(project._id), "view.share");
   const view = ((project.savedViews ?? []) as unknown as Stored[]).find((v) => v._id.toString() === viewId);
   if (!view || !mayReadView(view, userId)) return NextResponse.json({ error: "View not found" }, { status: 404 });
   if (!mayEditView(view, userId, isAdmin)) return NextResponse.json({ error: "You cannot change this view" }, { status: 403 });

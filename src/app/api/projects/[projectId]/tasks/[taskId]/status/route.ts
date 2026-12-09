@@ -6,7 +6,7 @@ import { changeStatus } from "@/lib/task-service";
 import { withApiExecution } from "@/lib/task-execution-view";
 import { machineMayNotForce, MACHINE_FORCE_REFUSAL } from "@/lib/force-guard";
 
-export const PATCH = withProjectAccessOrWorker(async (request, { params, user, workerId, db }) => {
+export const PATCH = withProjectAccessOrWorker("task.move", async (request, { params, user, workerId, db }) => {
   const { projectId, taskId } = await params;
   await connectDB();
 

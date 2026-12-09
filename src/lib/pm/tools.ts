@@ -1,3 +1,4 @@
+import type { Permission } from "@/lib/permissions";
 import { Types } from "mongoose";
 import { PRIORITIES } from "@/types";
 import { resolveFieldsByName } from "@/lib/custom-fields";
@@ -35,7 +36,7 @@ export interface PmToolContext {
  * BP-419 made a PM assignment claimable, and the claim's own filter pairs this with
  * `assignee: <machine owner>` — so a machine runs a PM hand-over only when the person who asked
  * for it is the person receiving it. Without this, the PM chat is reachable by any project member
- * (`check(db, user, projectId, "access")`), and asking it to assign a task to a colleague would start
+ * (`check(db, user, projectId, "pm.chat")`), and asking it to assign a task to a colleague would start
  * a run on that colleague's machine, carrying text the member wrote. The old filter refused every
  * PM assignment, so that path did not exist before this change and must not be opened by it.
  */
@@ -59,6 +60,7 @@ export interface PmToolOutcome {
 interface PmTool {
   definition: OrToolDefinition;
   write: boolean;
+  permission: Permission;
   execute(db: ScopedDb, args: Record<string, unknown>, ctx: PmToolContext): Promise<PmToolOutcome>;
 }
 
@@ -144,6 +146,7 @@ export function refuseUndeclaredArgs(tool: PmTool, args: Record<string, unknown>
 export const PM_TOOLS: Record<string, PmTool> = {
   list_tasks: {
     write: false,
+    permission: "project.read",
     definition: {
       name: "list_tasks",
       description:
@@ -206,6 +209,7 @@ export const PM_TOOLS: Record<string, PmTool> = {
 
   get_task: {
     write: false,
+    permission: "project.read",
     definition: {
       name: "get_task",
       description: "Get full details of one task by key (e.g. CP-12).",
@@ -264,6 +268,7 @@ export const PM_TOOLS: Record<string, PmTool> = {
 
   get_project_stats: {
     write: false,
+    permission: "project.read",
     definition: {
       name: "get_project_stats",
       description: "Task counts by status for the project.",
@@ -283,6 +288,7 @@ export const PM_TOOLS: Record<string, PmTool> = {
 
   get_board_digest: {
     write: false,
+    permission: "project.read",
     definition: {
       name: "get_board_digest",
       description:
@@ -297,6 +303,7 @@ export const PM_TOOLS: Record<string, PmTool> = {
 
   list_comments: {
     write: false,
+    permission: "project.read",
     definition: {
       name: "list_comments",
       description: "List comments on a task (newest last).",
@@ -331,6 +338,7 @@ export const PM_TOOLS: Record<string, PmTool> = {
 
   create_task: {
     write: true,
+    permission: "task.create",
     definition: {
       name: "create_task",
       description:
@@ -380,6 +388,7 @@ export const PM_TOOLS: Record<string, PmTool> = {
 
   update_task: {
     write: true,
+    permission: "task.edit",
     definition: {
       name: "update_task",
       description:
@@ -437,6 +446,7 @@ export const PM_TOOLS: Record<string, PmTool> = {
 
   change_status: {
     write: true,
+    permission: "task.move",
     definition: {
       name: "change_status",
       description: "Move a task to another status.",
@@ -471,6 +481,7 @@ export const PM_TOOLS: Record<string, PmTool> = {
 
   assign_task: {
     write: true,
+    permission: "task.edit",
     definition: {
       name: "assign_task",
       description: "Assign a task to a user by username, or unassign with null.",
@@ -527,6 +538,7 @@ export const PM_TOOLS: Record<string, PmTool> = {
 
   add_comment: {
     write: true,
+    permission: "task.comment",
     definition: {
       name: "add_comment",
       description: "Add a comment to a task.",
@@ -563,4 +575,11 @@ export function pmToolDefinitions(): OrToolDefinition[] {
 
 function resolveObjectId(id: string): Types.ObjectId {
   return new Types.ObjectId(id);
+}
+
+/** The built-in tools a person without these permissions may not have the PM use for them. */
+export function pmToolsWithheldFrom(held: readonly Permission[]): string[] {
+  return Object.entries(PM_TOOLS)
+    .filter(([, tool]) => !held.includes(tool.permission))
+    .map(([name]) => name);
 }

@@ -18,8 +18,8 @@ vi.mock("@/lib/project-secrets", () => ({
   }),
 }));
 vi.mock("@/lib/middleware", () => ({
-  withProjectOwner:
-    (handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+  withProjectPermission:
+    (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
     (req: Request, ctx: unknown) =>
       handler(req, { ...(ctx as object), user: { _id: "owner1" }, db: scopedToDefaultOrganisation() }),
 }));

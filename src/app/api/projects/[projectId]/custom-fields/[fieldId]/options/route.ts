@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { customFieldChanges } from "@/lib/settings-audit";
 import { canonicalObjectId } from "@/lib/object-id";
@@ -15,7 +15,7 @@ import {
 // Adds one option to the end of a dropdown or multiselect field in one update. The field's own PATCH
 // takes the whole list, and an editor that sends it back with one more row undoes an option added
 // since it read. Nothing here can remove or reorder an option, so no task value is put at risk.
-export const POST = withProjectAccess(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("field.edit", async (request, { params, user, db }) => {
   const { projectId, fieldId: rawFieldId } = await params;
   await connectDB();
 

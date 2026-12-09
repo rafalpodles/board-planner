@@ -11,7 +11,7 @@ const workerFindOne = vi.fn();
 const machineLimitRefusal = vi.fn();
 vi.mock("@/lib/machine-limit", () => ({ machineLimitRefusal }));
 let ownedByCaller: string[] = [];
-const administeredProjectIds = vi.fn(async (_db: unknown, user: { role: string }, ids: string[]) =>
+const projectIdsPermitting = vi.fn(async (_db: unknown, user: { role: string }, ids: string[]) =>
   new Set(user.role === "admin" ? ids : ids.filter((id) => ownedByCaller.includes(id)))
 );
 
@@ -20,7 +20,7 @@ vi.mock("@/lib/auth", () => ({
   getAuthUser,
   RateLimitError: class RateLimitError extends Error {},
 }));
-vi.mock("@/lib/grants", () => ({ check, accessibleProjectIds, administeredProjectIds }));
+vi.mock("@/lib/grants", () => ({ check, accessibleProjectIds, projectIdsPermitting }));
 vi.mock("@/lib/device-enrolment", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/device-enrolment")>();
   return { ...actual, findPendingByUserCode };

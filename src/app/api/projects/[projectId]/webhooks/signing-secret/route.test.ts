@@ -12,8 +12,8 @@ const { identity, project, logProjectAudit, findById, findOneAndUpdate } = vi.ho
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/projectAudit", () => ({ logProjectAudit }));
 vi.mock("@/lib/middleware", () => ({
-  withProjectOwner:
-    (handler: (request: Request, context: unknown) => Promise<Response>) =>
+  withProjectPermission:
+    (_permission: string, handler: (request: Request, context: unknown) => Promise<Response>) =>
     (request: Request) =>
       handler(request, {
         user: { _id: "u1", ...identity },

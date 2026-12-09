@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
-import { withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { removeBoardFromInvitation, revokeIfEmpty } from "@/lib/invitations";
 import { INTERACTIVE_ONLY } from "@/lib/invitation-mail";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import { logProjectAudit } from "@/lib/projectAudit";
 
-export const DELETE = withProjectOwner(async (_request, { params, user, db }) => {
+export const DELETE = withProjectPermission("member.manage", async (_request, { params, user, db }) => {
   if (user.viaMachineCredential) {
     return NextResponse.json({ error: INTERACTIVE_ONLY }, { status: 403 });
   }

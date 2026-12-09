@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { requireEntitlement, withProjectAccess } from "@/lib/middleware";
+import { requireEntitlement, withProjectPermission } from "@/lib/middleware";
 import { resolveEstimateField } from "@/lib/estimates";
 import { projectStatusHistories } from "@/lib/status-history";
 import { computeInsights, weeksOrRefusal, weeksSince } from "@/lib/insights";
@@ -53,7 +53,7 @@ async function doraFor(db: ScopedDb, projectId: string, project: DoraProject, no
   });
 }
 
-export const GET = withProjectAccess(
+export const GET = withProjectPermission("project.read", 
   requireEntitlement("reports.insights", async (request, { params, db }) => {
     const { projectId } = await params;
     const query = new URL(request.url).searchParams;

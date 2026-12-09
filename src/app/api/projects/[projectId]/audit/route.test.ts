@@ -13,7 +13,7 @@ vi.mock("@/lib/auth", () => ({
   getAuthUser,
   RateLimitError: class RateLimitError extends Error {},
 }));
-// `check` is stubbed because withProjectOwner itself is not what is under test here — only which
+// `check` is stubbed because withProjectPermission itself is not what is under test here — only which
 // need it asks grants.check for.
 vi.mock("@/lib/grants", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/grants")>();
@@ -40,15 +40,15 @@ beforeEach(() => {
 });
 
 /**
- * BP-549. The settings screen only offers this section at `project.canAdmin`
- * (`check(user, projectId, "admin")`) — the route has to ask grants for the same thing, or a
- * member reads via the API exactly what the screen withholds from them.
+ * BP-549. The settings screen only offers this section at `project.canAdmin` (`project.settings`),
+ * and the route asks for `audit.read`. Both are owner permissions, and they have to stay that way
+ * together, or a member reads via the API exactly what the screen withholds from them.
  */
 describe("GET audit", () => {
   it("checks admin-level access, not mere board access", async () => {
     await GET(new Request("http://x"), { params });
 
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.anything(), PROJECT, "admin");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.anything(), PROJECT, "audit.read");
   });
 
   it("refuses a member who is not the project's owner", async () => {

@@ -13,8 +13,8 @@ vi.mock("@/models/comment", () => ({
 vi.mock("@/lib/middleware", async () => {
   const { scopedToDefaultOrganisation } = await vi.importActual<typeof import("@/lib/db-scope")>("@/lib/db-scope");
   return {
-    withProjectAccess:
-      (handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+    withProjectPermission:
+      (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
       (req: Request, ctx: unknown) =>
         handler(req, { ...(ctx as object), user: { _id: "author1" }, db: scopedToDefaultOrganisation() }),
   };

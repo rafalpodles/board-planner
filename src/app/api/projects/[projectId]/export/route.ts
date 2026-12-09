@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { exportFilename, gzipLinesResponse } from "@/lib/organisation-export-response";
 import { projectExport } from "@/lib/project-export";
 
-export const GET = withProjectOwner(async (request, { user, params, db }) => {
+export const GET = withProjectPermission("project.export", async (request, { user, params, db }) => {
   if (user.viaMachineCredential) {
     return NextResponse.json({ error: "Interactive session required" }, { status: 403 });
   }

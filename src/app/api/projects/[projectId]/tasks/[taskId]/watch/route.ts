@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 
 // Toggle watch — adds user if not watching, removes if already watching. A body of
 // { watching: boolean } says the state wanted instead: one atomic update with no read before it, so
 // asking twice, or twice at once, ends in the state asked for (BP-905)
-export const POST = withProjectAccess(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("task.watch", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   await connectDB();
 

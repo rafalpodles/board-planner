@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { check } from "@/lib/grants";
 import { projectRepositoryUrl } from "@/lib/repository";
 import { isWorkerLockedByInstance } from "@/lib/worker-gate";
@@ -26,11 +26,11 @@ const NOTHING: ApiSetupGuide = { show: false, steps: [] };
  * step reads the reader's own machines only, as the handover readiness does; the organisation's
  * steps are an instance admin's alone.
  */
-export const GET = withProjectAccess(async (_request, { params, user, db }) => {
+export const GET = withProjectPermission("project.read", async (_request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
-  if (!(await check(db, user, projectId, "admin"))) return NextResponse.json(NOTHING);
+  if (!(await check(db, user, projectId, "project.settings"))) return NextResponse.json(NOTHING);
 
   // Hidden, or finished and then hidden: nothing else is worth reading
   const me = await db.User.findById(user._id, "dismissedSetupGuides").lean();
@@ -88,12 +88,12 @@ export const GET = withProjectAccess(async (_request, { params, user, db }) => {
   return NextResponse.json(body);
 });
 
-export const PUT = withProjectAccess(async (_request, { params, user, db }) => {
+export const PUT = withProjectPermission("project.read", async (_request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
   // Only somebody who is shown a guide has one to hide; a narrowed token or a member hides nothing
-  if (!(await check(db, user, projectId, "admin"))) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  if (!(await check(db, user, projectId, "project.settings"))) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
   const me = await db.User.findById(user._id, "dismissedSetupGuides").lean();
   if (!(me?.dismissedSetupGuides ?? []).some((id) => String(id) === String(projectId))) {

@@ -1,3 +1,4 @@
+import { isAdministration } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 
@@ -72,7 +73,7 @@ const doneOf = (body: { steps: { id: string; done: boolean }[] }) =>
 
 describe("GET setup guide", () => {
   it("answers nothing, and reads nothing, for somebody who may not change the board", async () => {
-    check.mockImplementation(async (_db: unknown, _user: unknown, _project: string, need: string) => need === "access");
+    check.mockImplementation(async (_db: unknown, _user: unknown, _project: string, need: string) => !isAdministration(need));
 
     const { status, body } = await read();
 
@@ -199,7 +200,7 @@ describe("PUT setup guide", () => {
   });
 
   it("refuses, and records nothing, for somebody who is shown no guide", async () => {
-    check.mockImplementation(async (_db: unknown, _user: unknown, _project: string, need: string) => need === "access");
+    check.mockImplementation(async (_db: unknown, _user: unknown, _project: string, need: string) => !isAdministration(need));
 
     const res = await hide();
 

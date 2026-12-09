@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { Types, isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { audienceFilterFrom, ownerCount, recipientsWithAccess } from "@/lib/grants";
 import { auditAccess, announceAccess } from "@/lib/board-access";
 import { GRANT_RELATIONS, GrantRelation, GrantSource } from "@/types";
 
-export const GET = withProjectOwner(async (_request, { params, db }) => {
+export const GET = withProjectPermission("member.manage", async (_request, { params, db }) => {
   await connectDB();
   const { projectId } = await params;
 
@@ -41,7 +41,7 @@ export const GET = withProjectOwner(async (_request, { params, db }) => {
   );
 });
 
-export const PUT = withProjectOwner(async (request, { params, user, db }) => {
+export const PUT = withProjectPermission("member.manage", async (request, { params, user, db }) => {
   const { projectId } = await params;
   const body = (await request.json().catch(() => null)) ?? {};
   const { userId: rawUserId, relation } = body as { userId?: string; relation?: GrantRelation };
@@ -126,7 +126,7 @@ export const PUT = withProjectOwner(async (request, { params, user, db }) => {
   return NextResponse.json({ ok: true });
 });
 
-export const DELETE = withProjectOwner(async (request, { params, user, db }) => {
+export const DELETE = withProjectPermission("member.manage", async (request, { params, user, db }) => {
   const { projectId } = await params;
   const userId = new URL(request.url).searchParams.get("userId");
   if (!userId) {

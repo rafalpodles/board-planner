@@ -103,6 +103,8 @@ vi.mock("@/lib/columns", () => ({
   getProjectColumns: () => [{ id: "todo", role: "approved" }],
   defaultStatusFor: () => "todo",
 }));
+const permissionsIn = vi.fn();
+vi.mock("@/lib/grants", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/grants")>()), permissionsIn }));
 vi.mock("./tools", () => ({
   pmToolDefinitions: () => [
     { name: "change_status", description: "", parameters: {} },
@@ -110,10 +112,14 @@ vi.mock("./tools", () => ({
     { name: "add_comment", description: "", parameters: {} },
   ],
   PM_TOOLS: {
-    change_status: { write: true, execute: changeStatusExecute },
-    assign_task: { write: true, execute: assignTaskExecute },
-    add_comment: { write: true, execute: addCommentExecute },
+    change_status: { write: true, permission: "task.move", execute: changeStatusExecute },
+    assign_task: { write: true, permission: "task.edit", execute: assignTaskExecute },
+    add_comment: { write: true, permission: "task.comment", execute: addCommentExecute },
   },
+  pmToolsWithheldFrom: (held: string[]) =>
+    Object.entries({ change_status: "task.move", assign_task: "task.edit", add_comment: "task.comment" })
+      .filter(([, permission]) => !held.includes(permission))
+      .map(([name]) => name),
   // Stands in for the real guard, which tools.arg-guard.test.ts drives against the real schemas.
   // What is under test here is that the dispatcher consults it at all, and before execute
   refuseUndeclaredArgs: (_tool: unknown, args: Record<string, unknown>) =>
@@ -142,6 +148,7 @@ function turn(disallowedTools: string[], autonomous = false) {
     projectId: PROJECT._id,
     userMessage: "trigger",
     triggeredByUserId: "pm-user-id",
+    driver: null,
     trigger: { type: "needs_human_review", taskKey: "BP-1" },
     disallowedTools,
     autonomous,
@@ -239,6 +246,7 @@ describe("runPmTurn's AI allowance", () => {
       projectId: PROJECT._id,
       userMessage: "what is next?",
       triggeredByUserId: "person-7",
+      driver: null,
       disallowedTools: NEEDS_HUMAN_REVIEW_DISALLOWED_TOOLS,
     });
 
@@ -281,6 +289,44 @@ describe("runPmTurn withholding", () => {
 
     expect(addCommentExecute).toHaveBeenCalled();
     expect(addCommentExecute.mock.calls[0][0]).toBe(db);
+  });
+});
+
+// BP-1179: the PM does for the person driving it only what that person may do on the board
+describe("runPmTurn for a person", () => {
+  const PERSON = { _id: "person-7", role: "member" };
+  const personTurn = () =>
+    runPmTurn(db, { projectId: PROJECT._id, userMessage: "move BP-1 on", triggeredByUserId: PERSON._id, driver: PERSON as never });
+
+  it("withholds the tools whose permission the person lacks, and refuses one called anyway", async () => {
+    permissionsIn.mockResolvedValue(["project.read", "task.edit", "task.comment"]);
+    chatCompletion
+      .mockResolvedValueOnce(toolCall("change_status", { taskKey: "BP-1", status: "done" }))
+      .mockResolvedValueOnce({ type: "text", content: "done" });
+
+    await personTurn();
+
+    expect(permissionsIn).toHaveBeenCalledWith(db, PERSON, PROJECT._id);
+    expect(chatCompletion.mock.calls[0][0].tools.map((t: { name: string }) => t.name)).toEqual(["assign_task", "add_comment"]);
+    expect(changeStatusExecute).not.toHaveBeenCalled();
+    expect(toolReplies().join("\n")).toContain("is not available in this turn");
+  });
+
+  it("offers every tool to a person who holds every permission they need", async () => {
+    permissionsIn.mockResolvedValue(["project.read", "task.move", "task.edit", "task.comment"]);
+    chatCompletion.mockResolvedValue({ type: "text", content: "done" });
+
+    await personTurn();
+
+    expect(chatCompletion.mock.calls[0][0].tools.map((t: { name: string }) => t.name)).toEqual(["change_status", "assign_task", "add_comment"]);
+  });
+
+  it("asks nothing about permissions on a turn nobody drives", async () => {
+    chatCompletion.mockResolvedValue({ type: "text", content: "done" });
+
+    await turn([]);
+
+    expect(permissionsIn).not.toHaveBeenCalled();
   });
 });
 
@@ -605,6 +651,7 @@ describe("the prefix a turn asks to be cached", () => {
       projectId: PROJECT._id,
       userMessage: "",
       triggeredByUserId: "pm-user-id",
+    driver: null,
       trigger: { type: "chat" },
     });
 
@@ -711,7 +758,7 @@ describe("a tool the PM runs", () => {
 
 describe("a turn someone is watching (BP-1037)", () => {
   const watched = (onStream: (event: unknown) => void) =>
-    runPmTurn(db, { projectId: PROJECT._id, userMessage: "hi", triggeredByUserId: "pm-user-id", onStream: onStream as never });
+    runPmTurn(db, { projectId: PROJECT._id, userMessage: "hi", triggeredByUserId: "pm-user-id", driver: null, onStream: onStream as never });
 
   it("makes every call as a streamed one, and says when each begins", async () => {
     const events: unknown[] = [];

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { requireEntitlement, withProjectAccess } from "@/lib/middleware";
+import { requireEntitlement, withProjectPermission } from "@/lib/middleware";
 import { readJsonBody } from "@/lib/request-body";
 import { countAttempt, sourceKey } from "@/lib/rate-limit";
 import { TASK_DESCRIPTION_MAX_LENGTH, TASK_TITLE_MAX_LENGTH } from "@/lib/identifiers";
@@ -10,7 +10,7 @@ import { findDuplicates } from "@/ee/ai/duplicates";
 export const CHECKS_PER_USER_WINDOW = 30;
 const inFlight = new Set<string>();
 
-export const POST = withProjectAccess(
+export const POST = withProjectPermission("project.read", 
   requireEntitlement("ai.duplicates", async (request, { params, user, db }) => {
     const { projectId } = await params;
     const read = await readJsonBody<{ title?: unknown; description?: unknown; taskId?: unknown }>(request);

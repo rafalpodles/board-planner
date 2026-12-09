@@ -1,0 +1,117 @@
+import { describe, it, expect } from "vitest";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import ts from "typescript";
+import { isPermission } from "./permissions";
+
+const ROOT = join(__dirname, "..", "..");
+const PROJECT_ROUTES = join(ROOT, "src/app/api/projects/[projectId]");
+const PROJECT_ROUTE_FACTORIES = ["src/lib/task-comment-route.ts", "src/lib/checklist-item-route.ts"];
+
+const HTTP_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+const GUARDS = new Set(["withProjectPermission", "withProjectAccessOrWorker"]);
+const MIDDLEWARE = new Set(["@/lib/middleware", "./middleware"]);
+
+// Each one guards itself, and the second element is how it does
+const GUARDED_BY_HAND: Record<string, RegExp> = {
+  "src/app/api/projects/[projectId]/pm/chat/route.ts POST": /await check\(db, user, projectId, "pm\.chat"\)/,
+  "src/app/api/projects/[projectId]/tasks/claim/route.ts POST": /^export const POST = withWorker\(/m,
+};
+
+type Method = { key: string; permission: string | null; source: string };
+
+function routeFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return routeFiles(path);
+    return /^route\.(?:ts|tsx|js|mjs)$/.test(name) ? [path] : [];
+  });
+}
+
+function isExported(node: ts.Node): boolean {
+  return ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+}
+
+function guardsImportedBy(tree: ts.SourceFile): Set<string> {
+  const imported = new Set<string>();
+  for (const statement of tree.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
+    if (!MIDDLEWARE.has(statement.moduleSpecifier.text)) continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (!bindings || !ts.isNamedImports(bindings)) continue;
+    for (const element of bindings.elements) {
+      if (!element.propertyName && GUARDS.has(element.name.text)) imported.add(element.name.text);
+    }
+  }
+  return imported;
+}
+
+function permissionNamedBy(initializer: ts.Expression | undefined, guards: Set<string>): string | null {
+  if (!initializer || !ts.isCallExpression(initializer)) return null;
+  const callee = initializer.expression;
+  const [first] = initializer.arguments;
+  if (!ts.isIdentifier(callee) || !guards.has(callee.text)) return null;
+  return first && ts.isStringLiteral(first) ? first.text : null;
+}
+
+function read(file: string): { methods: Method[]; unreadable: string[] } {
+  const source = readFileSync(join(ROOT, file), "utf8");
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const methods: Method[] = [];
+  const unreadable: string[] = [];
+  const guards = guardsImportedBy(tree);
+  const method = (name: string, permission: string | null) =>
+    methods.push({ key: `${file} ${name}`, permission, source });
+
+  for (const statement of tree.statements) {
+    if (ts.isExportDeclaration(statement) || ts.isExportAssignment(statement)) {
+      unreadable.push(`${file}: ${statement.getText(tree).slice(0, 60)}`);
+    } else if (ts.isVariableStatement(statement) && isExported(statement)) {
+      if (!(statement.declarationList.flags & ts.NodeFlags.Const)) {
+        unreadable.push(`${file}: an exported let or var, which can be reassigned`);
+        continue;
+      }
+      for (const declaration of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(declaration.name)) {
+          unreadable.push(`${file}: ${declaration.name.getText(tree)}`);
+        } else if (HTTP_METHODS.has(declaration.name.text)) {
+          method(declaration.name.text, permissionNamedBy(declaration.initializer, guards));
+        }
+      }
+    } else if (ts.isFunctionDeclaration(statement) && isExported(statement) && statement.name) {
+      if (HTTP_METHODS.has(statement.name.text)) method(statement.name.text, null);
+    }
+  }
+  return { methods, unreadable };
+}
+
+const files = [...routeFiles(PROJECT_ROUTES).map((f) => relative(ROOT, f)), ...PROJECT_ROUTE_FACTORIES];
+const scanned = files.map(read);
+const methods = scanned.flatMap((s) => s.methods);
+
+describe("every project route names the permission it needs (BP-1179)", () => {
+  it("finds the routes it is checking", () => {
+    expect(methods.length).toBeGreaterThan(100);
+  });
+
+  it("finds no export it cannot read a method from", () => {
+    expect(scanned.flatMap((s) => s.unreadable)).toEqual([]);
+  });
+
+  it("wraps each method in a guard naming a catalogue permission, or is on the short list that guards itself", () => {
+    const unnamed = methods.filter((m) => m.permission === null && !(m.key in GUARDED_BY_HAND)).map((m) => m.key);
+    const unknown = methods.filter((m) => m.permission !== null && !isPermission(m.permission)).map((m) => `${m.key}: ${m.permission}`);
+
+    expect(unnamed).toEqual([]);
+    expect(unknown).toEqual([]);
+  });
+
+  it("still finds each self-guarding route guarding itself the way the list says", () => {
+    for (const [key, guard] of Object.entries(GUARDED_BY_HAND)) {
+      const method = methods.find((m) => m.key === key);
+      expect(method, key).toBeDefined();
+      expect(method!.permission, key).toBeNull();
+      expect(method!.source, key).toMatch(guard);
+    }
+  });
+});

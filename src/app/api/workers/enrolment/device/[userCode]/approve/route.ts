@@ -52,7 +52,7 @@ export const POST = withAuth(async (request, { params, user, db }) => {
   // reach would hand a repository address to somebody with no claim on it. The machine's own reach
   // is resolved from its owner on every call and would refuse the project anyway; refusing here is
   // what stops the address travelling in the first place.
-  if (!(await check(db, user, projectId, "access"))) {
+  if (!(await check(db, user, projectId, "project.read"))) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
   }
 
@@ -81,7 +81,7 @@ export const POST = withAuth(async (request, { params, user, db }) => {
   // does not have.
   const key = project.key || String(project._id);
   const mayEnable =
-    !isWorkerLockedByInstance(project.worker) && (await check(db, user, projectId, "admin"));
+    !isWorkerLockedByInstance(project.worker) && (await check(db, user, projectId, "worker.manage"));
   if (mayEnable && !project.worker?.enabled) {
     await db.Project.updateOne({ _id: project._id }, { $set: { "worker.enabled": true } });
     void logInstanceAudit(db, {

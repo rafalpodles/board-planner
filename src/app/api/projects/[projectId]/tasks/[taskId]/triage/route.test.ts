@@ -6,8 +6,8 @@ vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/ee/ai/triage", () => ({ applyOne: m.applyOne }));
 vi.mock("@/lib/middleware", () => ({
   entitlementRefusal: async (_db: unknown, feature: string) => (m.entitled.value ? null : Response.json({ feature }, { status: 402 })),
-  withProjectAccess:
-    (handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+  withProjectPermission:
+    (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
     (req: Request, ctx: Record<string, unknown>) =>
       handler(req, {
         ...ctx,

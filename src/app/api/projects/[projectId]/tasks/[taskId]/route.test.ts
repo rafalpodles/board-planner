@@ -58,8 +58,8 @@ vi.mock("@/lib/task-decisions", async (importOriginal) => ({
 vi.mock("@/lib/middleware", async () => {
   const { scopedToDefaultOrganisation } = await vi.importActual<typeof import("@/lib/db-scope")>("@/lib/db-scope");
   return {
-    withProjectAccess:
-      (handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+    withProjectPermission:
+      (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
       (req: Request, ctx: unknown) =>
         handler(req, {
           ...(ctx as object),
@@ -198,7 +198,7 @@ describe("PUT .../tasks/:taskId and force", () => {
  * BP-345 had this route work out whether the caller could choose a task's agent and pass the answer
  * down, because choosing one could then arm a machine belonging to somebody else. BP-358 moved that
  * boundary into the claim — a machine takes only what its own owner assigned to themselves — and
- * the choice went back to whoever may edit the task, which `withProjectAccess` already answers.
+ * the choice went back to whoever may edit the task, which `withProjectPermission("task.edit")` already answers.
  *
  * Asserted on the whole argument list rather than on a role: what changed is that the route stopped
  * having an opinion, and a test naming one index could not tell "false" from "gone".
@@ -366,7 +366,7 @@ describe("DELETE .../tasks/:taskId is the board owner's", () => {
 
     expect(res.status).toBe(403);
     expect((await res.json()).error).toMatch(/archive/i);
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.objectContaining({ _id: "u1" }), "p1", "admin");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.objectContaining({ _id: "u1" }), "p1", "task.delete");
     expect(taskFindOne).not.toHaveBeenCalled();
     expect(taskDeleteOne).not.toHaveBeenCalled();
     expect(commentDeleteMany).not.toHaveBeenCalled();

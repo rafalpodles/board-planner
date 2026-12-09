@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { projectAudienceFilter } from "@/lib/grants";
 
 // Everyone this board may hand work to, and everyone its editors may @mention: the same question
@@ -11,7 +11,7 @@ import { projectAudienceFilter } from "@/lib/grants";
 // Machines are excluded: a worker identity is an author and an assignee, never someone a person
 // picks from a list. Instance admins are included and hold no grant — leaving them out would take
 // the only admin on a small instance out of every picker on it.
-export const GET = withProjectAccess(async (_request, { params, db }) => {
+export const GET = withProjectPermission("project.read", async (_request, { params, db }) => {
   const { projectId } = await params;
   await connectDB();
 

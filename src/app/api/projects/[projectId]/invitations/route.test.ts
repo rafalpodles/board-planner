@@ -23,8 +23,8 @@ vi.mock("@/models/rateLimit", async () => {
 vi.mock("@/lib/middleware", async () => {
   const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
   return {
-    withProjectOwner:
-      (handler: (r: Request, c: unknown) => unknown) =>
+    withProjectPermission:
+      (_permission: string, handler: (r: Request, c: unknown) => unknown) =>
       (request: Request) =>
         handler(request, { params: Promise.resolve({ projectId: "p1" }), user: caller, db: scopedToDefaultOrganisation() }),
   };

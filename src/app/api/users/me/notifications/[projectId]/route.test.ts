@@ -215,7 +215,7 @@ describe("the gates on both verbs", () => {
   });
 
   /**
-   * Personal settings behind withProjectAccess rather than withProjectOwner: every member has one.
+   * Personal settings behind project.read rather than an owner's permission: every member has one.
    * The gate is there to stop overrides being stored for projects the caller cannot see.
    */
   it("403s for a project this person cannot reach", async () => {

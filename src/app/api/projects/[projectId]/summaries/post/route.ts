@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { requireEntitlement, withProjectAccess } from "@/lib/middleware";
+import { requireEntitlement, withProjectPermission } from "@/lib/middleware";
 import { readJsonBody } from "@/lib/request-body";
 import { decryptSecret } from "@/lib/encryption";
 import { clearAttempts, countAttempt, sourceKey } from "@/lib/rate-limit";
@@ -15,7 +15,7 @@ export const POSTS_PER_USER_WINDOW = 10;
 
 const NOT_OURS = "That is not a summary this board wrote";
 
-export const POST = withProjectAccess(
+export const POST = withProjectPermission("task.comment", 
   requireEntitlement("ai.digest", async (request, { params, user, db }) => {
     const { projectId } = await params;
     const read = await readJsonBody<{ sealed?: unknown }>(request);

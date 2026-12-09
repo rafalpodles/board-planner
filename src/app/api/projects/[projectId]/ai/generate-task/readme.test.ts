@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
-vi.mock("@/lib/middleware", () => ({ withProjectAccess: (h: unknown) => h }));
+vi.mock("@/lib/middleware", () => ({ withProjectPermission: (_permission: string, h: unknown) => h }));
 vi.mock("@/models/project", () => ({ Project: { findById: vi.fn() } }));
 vi.mock("@/models/task", () => ({ Task: { find: vi.fn() } }));
 vi.mock("@/models/settings", () => ({ getSettings: vi.fn() }));

@@ -102,7 +102,7 @@ describe("a worker credential on another organisation's host (BP-666)", () => {
     organisationOfRequest.mockResolvedValue({ kind: "organisation", organisation: Types.ObjectId.createFromHexString("0000000000000000000000b2") });
     const handler = vi.fn();
 
-    const res = await withProjectAccessOrWorker(handler)(workerRequest(), context());
+    const res = await withProjectAccessOrWorker("project.read", handler)(workerRequest(), context());
 
     expect(res.status).toBe(401);
     expect(handler).not.toHaveBeenCalled();
@@ -114,7 +114,7 @@ describe("a worker reporting with its own credential", () => {
   it("lets it through to a project it is assigned to", async () => {
     const handler = vi.fn().mockResolvedValue(new Response("ok"));
 
-    const res = await withProjectAccessOrWorker(handler)(workerRequest(), context());
+    const res = await withProjectAccessOrWorker("project.read", handler)(workerRequest(), context());
 
     expect(res.status).toBe(200);
     expect(handler).toHaveBeenCalled();
@@ -125,7 +125,7 @@ describe("a worker reporting with its own credential", () => {
     userExists.mockResolvedValue({ _id: OWNER_ID });
     const handler = vi.fn();
 
-    const res = await withProjectAccessOrWorker(handler)(workerRequest(), context());
+    const res = await withProjectAccessOrWorker("project.read", handler)(workerRequest(), context());
 
     expect(res.status).toBe(401);
     expect(handler).not.toHaveBeenCalled();
@@ -136,7 +136,7 @@ describe("a worker reporting with its own credential", () => {
   it("acts as the machine's own identity, not as anyone's account", async () => {
     const handler = vi.fn().mockResolvedValue(new Response("ok"));
 
-    await withProjectAccessOrWorker(handler)(workerRequest(), context());
+    await withProjectAccessOrWorker("project.read", handler)(workerRequest(), context());
 
     expect(handler.mock.calls[0][1].user.username).toBe("worker-w1");
   });
@@ -145,7 +145,7 @@ describe("a worker reporting with its own credential", () => {
   it("marks the request as made by a machine credential", async () => {
     const handler = vi.fn().mockResolvedValue(new Response("ok"));
 
-    await withProjectAccessOrWorker(handler)(workerRequest(), context());
+    await withProjectAccessOrWorker("project.read", handler)(workerRequest(), context());
 
     expect(handler.mock.calls[0][1].user.viaMachineCredential).toBe(true);
   });
@@ -157,7 +157,7 @@ describe("a worker reporting with its own credential", () => {
   it("hands the handler the worker id it verified the credential against", async () => {
     const handler = vi.fn().mockResolvedValue(new Response("ok"));
 
-    await withProjectAccessOrWorker(handler)(workerRequest(), context());
+    await withProjectAccessOrWorker("project.read", handler)(workerRequest(), context());
 
     expect(handler.mock.calls[0][1].workerId).toBe("w1");
   });
@@ -174,7 +174,7 @@ describe("a worker reporting with its own credential", () => {
       headers: { "x-worker-id": "w1" },
     });
 
-    await withProjectAccessOrWorker(handler)(forged, context());
+    await withProjectAccessOrWorker("project.read", handler)(forged, context());
 
     // Without this the two `?.` below short-circuit to undefined when the handler was never
     // reached, so the assertion would pass for the wrong reason if any gate above it changed
@@ -185,7 +185,7 @@ describe("a worker reporting with its own credential", () => {
   it("never consults the person path when a worker credential is presented", async () => {
     const handler = vi.fn().mockResolvedValue(new Response("ok"));
 
-    await withProjectAccessOrWorker(handler)(workerRequest(), context());
+    await withProjectAccessOrWorker("project.read", handler)(workerRequest(), context());
 
     expect(getAuthUser).not.toHaveBeenCalled();
   });
@@ -198,7 +198,7 @@ describe("the grant is re-derived on every call", () => {
     });
     const handler = vi.fn();
 
-    const res = await withProjectAccessOrWorker(handler)(workerRequest(), context());
+    const res = await withProjectAccessOrWorker("project.read", handler)(workerRequest(), context());
 
     expect(res.status).toBe(403);
     expect(handler).not.toHaveBeenCalled();
@@ -213,7 +213,7 @@ describe("the grant is re-derived on every call", () => {
     });
     const handler = vi.fn();
 
-    const res = await withProjectAccessOrWorker(handler)(workerRequest(), context());
+    const res = await withProjectAccessOrWorker("project.read", handler)(workerRequest(), context());
 
     expect(res.status).toBe(403);
     expect(handler).not.toHaveBeenCalled();
@@ -227,7 +227,7 @@ describe("the grant is re-derived on every call", () => {
     );
     const handler = vi.fn();
 
-    const res = await withProjectAccessOrWorker(handler)(workerRequest(), context());
+    const res = await withProjectAccessOrWorker("project.read", handler)(workerRequest(), context());
 
     expect(res.status).toBe(403);
     expect(handler).not.toHaveBeenCalled();
@@ -237,7 +237,7 @@ describe("the grant is re-derived on every call", () => {
     verifyWorkerCredential.mockResolvedValue(workerDoc({ enabled: false }));
     const handler = vi.fn();
 
-    expect((await withProjectAccessOrWorker(handler)(workerRequest(), context())).status).toBe(403);
+    expect((await withProjectAccessOrWorker("project.read", handler)(workerRequest(), context())).status).toBe(403);
     expect(handler).not.toHaveBeenCalled();
   });
 
@@ -245,7 +245,7 @@ describe("the grant is re-derived on every call", () => {
     verifyWorkerCredential.mockResolvedValue(workerDoc({ identity: null }));
     const handler = vi.fn();
 
-    expect((await withProjectAccessOrWorker(handler)(workerRequest(), context())).status).toBe(403);
+    expect((await withProjectAccessOrWorker("project.read", handler)(workerRequest(), context())).status).toBe(403);
     expect(handler).not.toHaveBeenCalled();
   });
 
@@ -255,7 +255,7 @@ describe("the grant is re-derived on every call", () => {
     accessibleProjectIds.mockResolvedValue(["some-other-project"]);
     const handler = vi.fn();
 
-    expect((await withProjectAccessOrWorker(handler)(workerRequest(), context())).status).toBe(403);
+    expect((await withProjectAccessOrWorker("project.read", handler)(workerRequest(), context())).status).toBe(403);
     expect(handler).not.toHaveBeenCalled();
   });
 
@@ -263,7 +263,7 @@ describe("the grant is re-derived on every call", () => {
     verifyWorkerCredential.mockResolvedValue(workerDoc({ owner: null }));
     const handler = vi.fn();
 
-    expect((await withProjectAccessOrWorker(handler)(workerRequest(), context())).status).toBe(403);
+    expect((await withProjectAccessOrWorker("project.read", handler)(workerRequest(), context())).status).toBe(403);
     expect(handler).not.toHaveBeenCalled();
     // Not merely refused by an empty grant list: the owner is never looked up at all
     expect(accessibleProjectIds).not.toHaveBeenCalled();
@@ -293,7 +293,7 @@ describe("the grant is re-derived on every call", () => {
       holdsOnly(HELD);
       const handler = vi.fn().mockResolvedValue(new Response("ok"));
 
-      const res = await withProjectAccessOrWorker(handler)(workerRequest(), taskContext(HELD));
+      const res = await withProjectAccessOrWorker("project.read", handler)(workerRequest(), taskContext(HELD));
 
       expect(res.status).toBe(200);
       expect(handler).toHaveBeenCalled();
@@ -305,7 +305,7 @@ describe("the grant is re-derived on every call", () => {
       const handler = vi.fn().mockResolvedValue(new Response("ok"));
 
       expect(
-        (await withProjectAccessOrWorker(handler)(workerRequest(), taskContext(HELD))).status
+        (await withProjectAccessOrWorker("project.read", handler)(workerRequest(), taskContext(HELD))).status
       ).toBe(200);
     });
 
@@ -315,7 +315,7 @@ describe("the grant is re-derived on every call", () => {
       verifyWorkerCredential.mockResolvedValue(workerDoc({ owner: null }));
       holdsOnly(HELD);
 
-      await withProjectAccessOrWorker(vi.fn().mockResolvedValue(new Response("ok")))(
+      await withProjectAccessOrWorker("project.read", vi.fn().mockResolvedValue(new Response("ok")))(
         workerRequest(),
         taskContext(HELD)
       );
@@ -341,7 +341,7 @@ describe("the grant is re-derived on every call", () => {
       it("refuses a route about any other task on the project", async () => {
         const handler = vi.fn();
 
-        const res = await withProjectAccessOrWorker(handler)(workerRequest(), taskContext(OTHER));
+        const res = await withProjectAccessOrWorker("project.read", handler)(workerRequest(), taskContext(OTHER));
 
         expect(res.status).toBe(403);
         expect(handler).not.toHaveBeenCalled();
@@ -352,7 +352,7 @@ describe("the grant is re-derived on every call", () => {
 
         taskFindOne.mockReturnValue({ select: async () => null });
 
-        const res = await withProjectAccessOrWorker(handler)(workerRequest(), taskContext("999"));
+        const res = await withProjectAccessOrWorker("project.read", handler)(workerRequest(), taskContext("999"));
 
         expect(res.status).toBe(403);
         expect(handler).not.toHaveBeenCalled();
@@ -361,14 +361,14 @@ describe("the grant is re-derived on every call", () => {
       it("gives a route naming no task nothing at all", async () => {
         const handler = vi.fn();
 
-        expect((await withProjectAccessOrWorker(handler)(workerRequest(), taskContext())).status).toBe(403);
+        expect((await withProjectAccessOrWorker("project.read", handler)(workerRequest(), taskContext())).status).toBe(403);
         expect(handler).not.toHaveBeenCalled();
       });
 
       it("still lets it read the board the run reports into", async () => {
         const handler = vi.fn().mockResolvedValue(new Response("ok"));
 
-        const res = await withProjectAccessOrWorker(handler, { reach: "board" })(
+        const res = await withProjectAccessOrWorker("project.read", handler, { reach: "board" })(
           workerRequest(),
           taskContext()
         );
@@ -393,7 +393,7 @@ describe("the grant is re-derived on every call", () => {
       it("lets the held task's own routes through", async () => {
         const handler = vi.fn().mockResolvedValue(new Response("ok"));
 
-        const res = await withProjectAccessOrWorker(handler)(workerRequest(), lockedContext(HELD));
+        const res = await withProjectAccessOrWorker("project.read", handler)(workerRequest(), lockedContext(HELD));
 
         expect(res.status).toBe(200);
         expect(taskExists).toHaveBeenCalledWith(expect.objectContaining({ _id: HELD }));
@@ -402,7 +402,7 @@ describe("the grant is re-derived on every call", () => {
       it("refuses a route about any other task on the project", async () => {
         const handler = vi.fn();
 
-        const res = await withProjectAccessOrWorker(handler)(workerRequest(), lockedContext(OTHER));
+        const res = await withProjectAccessOrWorker("project.read", handler)(workerRequest(), lockedContext(OTHER));
 
         expect(res.status).toBe(403);
         expect(handler).not.toHaveBeenCalled();
@@ -412,7 +412,7 @@ describe("the grant is re-derived on every call", () => {
         const handler = vi.fn().mockResolvedValue(new Response("ok"));
 
         expect(
-          (await withProjectAccessOrWorker(handler, { reach: "board" })(workerRequest(), lockedContext()))
+          (await withProjectAccessOrWorker("project.read", handler, { reach: "board" })(workerRequest(), lockedContext()))
             .status
         ).toBe(200);
       });
@@ -424,7 +424,7 @@ describe("the grant is re-derived on every call", () => {
       verifyWorkerCredential.mockResolvedValue(workerDoc({ owner: null }));
       const handler = vi.fn();
 
-      expect((await withProjectAccessOrWorker(handler)(workerRequest(), context())).status).toBe(403);
+      expect((await withProjectAccessOrWorker("project.read", handler)(workerRequest(), context())).status).toBe(403);
       expect(handler).not.toHaveBeenCalled();
     });
 
@@ -435,7 +435,7 @@ describe("the grant is re-derived on every call", () => {
       holdsOnly(HELD);
 
       expect(
-        (await withProjectAccessOrWorker(vi.fn())(workerRequest(), taskContext(HELD))).status
+        (await withProjectAccessOrWorker("project.read", vi.fn())(workerRequest(), taskContext(HELD))).status
       ).toBe(403);
     });
   });
@@ -487,7 +487,7 @@ describe("the grant is re-derived on every call", () => {
     }
 
     const send = (body: Record<string, unknown>, handler = vi.fn().mockResolvedValue(new Response("ok", { status: 201 }))) =>
-      withProjectAccessOrWorker(handler, { reach: "runRecord" })(recordRequest(body), context());
+      withProjectAccessOrWorker("project.read", handler, { reach: "runRecord" })(recordRequest(body), context());
 
     describe("from a machine the project no longer serves", () => {
       beforeEach(() => {
@@ -643,7 +643,7 @@ describe("the grant is re-derived on every call", () => {
   // rather than off the owner would refuse every project on the instance, and both accounts are
   // members, so nothing about the outcome distinguishes them — only who was asked.
   it("asks the owner's account what it may reach, not the machine's own identity", async () => {
-    await withProjectAccessOrWorker(vi.fn().mockResolvedValue(new Response("ok")))(
+    await withProjectAccessOrWorker("project.read", vi.fn().mockResolvedValue(new Response("ok")))(
       workerRequest(),
       context()
     );
@@ -662,7 +662,7 @@ describe("what it does with anything that is not a worker", () => {
     verifyWorkerCredential.mockResolvedValue(null);
     const handler = vi.fn();
 
-    const res = await withProjectAccessOrWorker(handler)(workerRequest(), context());
+    const res = await withProjectAccessOrWorker("project.read", handler)(workerRequest(), context());
 
     expect(res.status).toBe(401);
     expect(getAuthUser).not.toHaveBeenCalled();
@@ -677,7 +677,7 @@ describe("what it does with anything that is not a worker", () => {
       method: "POST",
       headers: { authorization: "Basic abc" },
     });
-    const res = await withProjectAccessOrWorker(handler)(request, context());
+    const res = await withProjectAccessOrWorker("project.read", handler)(request, context());
 
     expect(getAuthUser).toHaveBeenCalled();
     expect(res.status).toBe(401);
@@ -691,7 +691,7 @@ describe("what it does with anything that is not a worker", () => {
       method: "POST",
       headers: { "x-worker-id": "w1" },
     });
-    await withProjectAccessOrWorker(handler)(request, context());
+    await withProjectAccessOrWorker("project.read", handler)(request, context());
 
     expect(verifyWorkerCredential).not.toHaveBeenCalled();
     expect(getAuthUser).toHaveBeenCalled();

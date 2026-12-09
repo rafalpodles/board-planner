@@ -12,8 +12,8 @@ vi.mock("@/ee/ai/summaries", async (importOriginal) => ({ ...(await importOrigin
 vi.mock("@/lib/notifications", () => ({ postToTeamChannels: m.postToTeamChannels }));
 const ORG = new Types.ObjectId();
 vi.mock("@/lib/middleware", () => ({
-  withProjectAccess:
-    (handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+  withProjectPermission:
+    (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
     (req: Request, ctx: { user?: unknown }) =>
       handler(req, { ...ctx, user: ctx.user ?? { _id: "u1" }, db: { organisation: ORG, Project: { findById: () => ({ lean: async () => ({ notificationChannels: m.channels }) }) } } }),
   requireEntitlement: (_feature: string, handler: unknown) => handler,

@@ -7,7 +7,7 @@ import { TaskDecisionState } from "@/types";
 
 /**
  * Deliberately not on a project path. `withProjectAccessOrWorker` falls through to
- * `withProjectAccess` when no `x-worker-id` header is present, so a route under
+ * `withProjectPermission` when no `x-worker-id` header is present, so a route under
  * `/api/projects/:id/...` would let any project member post a record with `acceptable: true` and
  * then accept it — which is the whole control, inverted.
  */

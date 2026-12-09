@@ -160,14 +160,14 @@
       "file": "src/lib/middleware.ts",
       "edits": [
         {
-          "find": "    if (!(await check(context.db, user, projectId, \"admin\"))) {\n      return unresolvedProject(user);\n    }\n\n    const resolved = await withResolvedIds(context, params, projectId);\n    if (!resolved.ok) return resolved.response;\n    return handler(request, resolved.context);\n  });",
-          "replace": "    if (!(await check(context.db, user, projectId, \"access\"))) {\n      return unresolvedProject(user);\n    }\n\n    const resolved = await withResolvedIds(context, params, projectId);\n    if (!resolved.ok) return resolved.response;\n    return handler(request, resolved.context);\n  });"
+          "find": "    if (!(await check(context.db, user, projectId, permission))) {\n      return unresolvedProject(user);\n    }\n\n    const resolved = await withResolvedIds(context, params, projectId);\n    if (!resolved.ok) return resolved.response;\n    return handler(request, resolved.context);\n  });",
+          "replace": "    if (!(await check(context.db, user, projectId, \"project.read\"))) {\n      return unresolvedProject(user);\n    }\n\n    const resolved = await withResolvedIds(context, params, projectId);\n    if (!resolved.ok) return resolved.response;\n    return handler(request, resolved.context);\n  });"
         }
       ],
       "spec": "e2e/project-owner-gate.spec.ts",
       "grep": "a plain member is refused, the board owner gets through",
       "probe": "/api/projects/TP/members",
-      "assertion": "withProjectOwner: a plain member passes the owner gate"
+      "assertion": "withProjectPermission: a plain member passes the owner gate"
     },
     {
       "id": "g12-credential-accepted-on-another-host",

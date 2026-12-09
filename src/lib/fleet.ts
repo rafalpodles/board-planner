@@ -59,7 +59,7 @@ export async function fleetFor(db: ScopedDb, user: IUser): Promise<ApiFleetMachi
   const visible = new Map<string, boolean>();
   for (const task of heldBy.values()) {
     const projectId = task.project ? String(task.project._id) : "";
-    if (projectId && !visible.has(projectId)) visible.set(projectId, await check(db, user, projectId, "access"));
+    if (projectId && !visible.has(projectId)) visible.set(projectId, await check(db, user, projectId, "project.read"));
   }
 
   const now = new Date();

@@ -422,7 +422,7 @@ test("a project member, holding a grant and nothing else, meets the same refusal
   request,
 }) => {
   await test.step("the account is a member of this project and nothing on the instance", async () => {
-    // Every other test here signs in as an instance admin, and withProjectAccess answers on
+    // Every other test here signs in as an instance admin, and withProjectPermission answers on
     // that check before it ever looks for a grant. Without this step the test would re-run the
     // admin path under a second username and call it coverage.
     const me = await request.get("/api/auth/me", { headers: MEMBER_AUTH });

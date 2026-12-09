@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { requireEntitlement, withProjectAccess } from "@/lib/middleware";
+import { requireEntitlement, withProjectPermission } from "@/lib/middleware";
 import { readJsonBody } from "@/lib/request-body";
 import { countAttempt, sourceKey } from "@/lib/rate-limit";
 import { encryptSecret, isEncryptionConfigured } from "@/lib/encryption";
@@ -27,7 +27,7 @@ export function sealSummary(projectId: string, note: string | null, facts: Facts
   return encryptSecret(JSON.stringify(sealed), organisation);
 }
 
-export const POST = withProjectAccess(
+export const POST = withProjectPermission("project.read", 
   requireEntitlement("ai.digest", async (request, { params, user, db }) => {
     const { projectId } = await params;
     const read = await readJsonBody<{ kind?: unknown; sprintId?: unknown }>(request);

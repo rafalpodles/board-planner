@@ -17,7 +17,7 @@ vi.mock("@/lib/task-service", () => ({
 // the one that turned out to be a hole — impossible to express (BP-336).
 vi.mock("@/lib/middleware", () => ({
   withProjectAccessOrWorker:
-    (handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+    (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
     (req: Request, ctx: unknown) => {
       const bearer = (req.headers.get("authorization") ?? "").startsWith("Bearer ");
       const header = req.headers.get("x-worker-id");

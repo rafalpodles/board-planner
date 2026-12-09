@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { syncGitlabMergeRequests } from "@/lib/gitlab-sync";
 import { recordSyncSucceeded, recordTokenRejected } from "@/lib/repository-connection";
 
-export const POST = withProjectAccess(async (_request, { params, user, db }) => {
+export const POST = withProjectPermission("repository.sync", async (_request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 

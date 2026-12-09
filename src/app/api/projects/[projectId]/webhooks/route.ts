@@ -2,7 +2,7 @@ import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import type { Types } from "mongoose";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { webhookChanges } from "@/lib/settings-audit";
 import { canonicalObjectId } from "@/lib/object-id";
@@ -20,7 +20,7 @@ function masked(project: any, organisation: Types.ObjectId) {
 // in memory, save() — that pattern re-sent the WHOLE webhooks array on every save, and
 // dispatchWebhooks records a delivery outcome onto one row from its own background write
 // (BP-407). A save() landing after that write clobbered it with the stale in-memory snapshot.
-export const POST = withProjectOwner(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("integration.manage", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -65,7 +65,7 @@ export const POST = withProjectOwner(async (request, { params, user, db }) => {
   return NextResponse.json(masked(project, db.organisation), { status: 201 });
 });
 
-export const PUT = withProjectOwner(async (request, { params, user, db }) => {
+export const PUT = withProjectPermission("integration.manage", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -125,7 +125,7 @@ export const PUT = withProjectOwner(async (request, { params, user, db }) => {
   return NextResponse.json(sanitizeProjectSecrets({ webhooks }, db.organisation).webhooks);
 });
 
-export const DELETE = withProjectOwner(async (request, { params, user, db }) => {
+export const DELETE = withProjectPermission("integration.manage", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 

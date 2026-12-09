@@ -2,7 +2,7 @@ import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { addTaskLink, removeTaskLink } from "@/lib/task-links";
 import { DEPENDENCY_TYPES, DependencyType } from "@/types";
 
@@ -33,7 +33,7 @@ async function parse(request: Request): Promise<ParsedBody | NextResponse> {
 
 // Add a dependency. "blocked_by" lands in blockedBy (the relation that drives
 // cycle detection); the rest go into the typed relations array.
-export const POST = withProjectAccess(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("task.edit", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   await connectDB();
 
@@ -54,7 +54,7 @@ export const POST = withProjectAccess(async (request, { params, user, db }) => {
 });
 
 // Remove a dependency of any kind
-export const DELETE = withProjectAccess(async (request, { params, user, db }) => {
+export const DELETE = withProjectPermission("task.edit", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   await connectDB();
 

@@ -1,12 +1,12 @@
 import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { auditChange } from "@/lib/settings-audit";
 import { serverNamed } from "@/lib/pm/oauth-writes";
 
-export const POST = withProjectOwner(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("pm.manage", async (request, { params, user, db }) => {
   await connectDB();
   const { projectId } = await params;
   const read = await readAuthenticatedJsonBody(request);
