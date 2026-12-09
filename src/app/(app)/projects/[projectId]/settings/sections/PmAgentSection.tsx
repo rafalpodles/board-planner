@@ -375,7 +375,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
             name: server.name.trim(),
             url: server.url.trim(),
             authType: server.authType,
-          }, { relayed: true });
+          });
           setTransientAt(key, { catalog: res?.tools ?? [] });
         } catch {
           // A server that is down is the Test button's story to tell, not a banner on page load
@@ -399,7 +399,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
         url: server.url.trim(),
         authType: server.authType,
         authToken: server.authToken,
-      }, { relayed: true });
+      });
       setTransientAt(key, {
         testing: false,
         catalog: res.tools || [],
@@ -423,7 +423,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
       return;
     }
     try {
-      const res = await api.post(`/api/projects/${projectId}/pm/mcp-oauth/start`, { name: serverName }, { relayed: true });
+      const res = await api.post(`/api/projects/${projectId}/pm/mcp-oauth/start`, { name: serverName });
       window.location.href = res.authorizationUrl;
     } catch (err) {
       setTransientAt(key, {
