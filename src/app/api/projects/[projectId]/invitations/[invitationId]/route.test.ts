@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const removeBoardFromInvitation = vi.fn();
 const revokeIfEmpty = vi.fn();
+const invitationExists = vi.fn(async (_filter?: unknown): Promise<unknown> => null);
 const userFindOne = vi.fn();
 const logProjectAudit = vi.fn();
 const logInstanceAudit = vi.fn();
@@ -35,7 +36,7 @@ vi.mock("@/lib/projectAudit", () => ({ logProjectAudit }));
 vi.mock("@/lib/instanceAudit", () => ({ logInstanceAudit }));
 vi.mock("@/models/user", () => ({ User: { findOne: userFindOne } }));
 const pendingLean = vi.fn(async (): Promise<unknown> => null);
-vi.mock("@/models/invitation", () => ({ Invitation: { findOne: () => ({ select: () => ({ lean: pendingLean }) }) } }));
+vi.mock("@/models/invitation", () => ({ Invitation: { findOne: () => ({ select: () => ({ lean: pendingLean }) }), exists: invitationExists } }));
 
 const { DELETE } = await import("./route");
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
@@ -148,8 +149,21 @@ describe("DELETE /api/projects/:id/invitations/:invitationId", () => {
 
   it("answers 404 for an invitation this board is not on", async () => {
     removeBoardFromInvitation.mockResolvedValue(null);
+    invitationExists.mockResolvedValue(null);
 
     expect((await del()).status).toBe(404);
+    expect(logProjectAudit).not.toHaveBeenCalled();
+  });
+
+  it("answers 409 when the board's entry changed role while the withdrawal was judged", async () => {
+    removeBoardFromInvitation.mockResolvedValue(null);
+    invitationExists.mockResolvedValue({ _id: "inv" });
+
+    const res = await del();
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/changed while you were saving/);
+    expect(invitationExists.mock.calls[0][0]).toMatchObject({ status: "pending", "boards.project": expect.anything() });
     expect(logProjectAudit).not.toHaveBeenCalled();
   });
 

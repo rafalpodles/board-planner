@@ -58,8 +58,12 @@ export const PUT = withProjectPermission("member.manage", async (request, { para
     return NextResponse.json({ error: "Set up an OpenID Connect provider first: groups come from its ID token" }, { status: 400 });
   }
 
-  const updated = await db.Project.updateOne({ _id: projectId }, { $set: { groupRoleMap: map } });
-  if (updated.matchedCount === 0) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+  const judged = before.length > 0 ? { groupRoleMap: before } : { $or: [{ groupRoleMap: { $size: 0 } }, { groupRoleMap: { $exists: false } }] };
+  const updated = await db.Project.updateOne({ _id: projectId, ...judged }, { $set: { groupRoleMap: map } });
+  if (updated.matchedCount === 0) {
+    if (!(await db.Project.exists({ _id: projectId }))) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    return NextResponse.json({ error: "The group mappings changed while you were saving. Reload the page and try again." }, { status: 409 });
+  }
   void logProjectAudit(
     db,
     projectId,

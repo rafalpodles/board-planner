@@ -21,7 +21,12 @@ export const DELETE = withProjectPermission("member.manage", async (_request, { 
   if (refused) return refused;
   if (!offered) return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
   const updated = await removeBoardFromInvitation(db, invitationId, projectId, offered);
-  if (!updated) return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
+  if (!updated) {
+    if (await db.Invitation.exists({ _id: invitationId, status: "pending", "boards.project": projectId })) {
+      return NextResponse.json({ error: "That invitation changed while you were saving. Reload the page and try again." }, { status: 409 });
+    }
+    return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
+  }
 
   void logProjectAudit(
     db,

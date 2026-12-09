@@ -285,15 +285,17 @@ export async function inviteToBoard(db: ScopedDb, input: {
         { $set: { "boards.$.relation": relation, "boards.$.addedBy": invitedBy } },
         { returnDocument: "after" }
       );
-      return updated ? { kind: "updated", invitation: updated } : { kind: "changed" };
+      if (updated) return { kind: "updated", invitation: updated };
+      if (await db.Invitation.exists(joinable)) return { kind: "changed" };
+    } else {
+      const added = await db.Invitation.findOneAndUpdate(
+        { ...joinable, "boards.project": { $ne: project } },
+        { $push: { boards: { project, relation, addedBy: invitedBy } } },
+        { returnDocument: "after" }
+      );
+      if (added) return { kind: "added", invitation: added };
+      if (await db.Invitation.exists({ ...joinable, "boards.project": project })) return { kind: "changed" };
     }
-    const added = await db.Invitation.findOneAndUpdate(
-      { ...joinable, "boards.project": { $ne: project } },
-      { $push: { boards: { project, relation, addedBy: invitedBy } } },
-      { returnDocument: "after" }
-    );
-    if (added) return { kind: "added", invitation: added };
-    if (await db.Invitation.exists({ ...joinable, "boards.project": project })) return { kind: "changed" };
 
     const held = await db.Invitation.findOne({ email, status: "pending" })
       .select("invitedBy expiresAt")

@@ -411,8 +411,8 @@ export function GeneralSection({
                 ) : (
                   <select
                     value={accessEdits[m._id] ?? m.relation ?? "none"}
-                    disabled={savingAccess || (!!m.relation && !roles.loading && !roles.mayGive(m.relation, held))}
-                    title={m.relation && !roles.loading && !roles.mayGive(m.relation, held) ? "Your role on this board cannot change this person's role" : undefined}
+                    disabled={savingAccess || (!!m.relation && !roles.loading && !roles.mayTakeAway(m.relation, held))}
+                    title={m.relation && !roles.loading && !roles.mayTakeAway(m.relation, held) ? "Your role on this board cannot change this person's role" : undefined}
                     onChange={(e) => pickAccess(m._id, e.target.value as Access)}
                     className={`focus-ring rounded-lg border bg-bg-input min-h-11 px-2 py-1.5 text-sm sm:min-h-0 disabled:cursor-not-allowed disabled:opacity-50 ${
                       m._id in accessEdits ? "border-warning/60" : "border-border"

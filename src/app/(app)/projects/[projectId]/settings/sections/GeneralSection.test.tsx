@@ -8,7 +8,8 @@ import { SettingsProvider } from "@/components/settings/settings-context";
 import { ApiProject, ApiProjectMember } from "@/types";
 import { LIST_REFRESH_FAILED } from "@/lib/list-refresh";
 
-const { api, toast, routerReplace, reloadProjects } = vi.hoisted(() => ({
+const { api, toast, routerReplace, reloadProjects, customRoles } = vi.hoisted(() => ({
+  customRoles: { list: [] as unknown[], available: true },
   api: { get: vi.fn(), put: vi.fn(), del: vi.fn() },
   toast: vi.fn(),
   routerReplace: vi.fn(),
@@ -17,7 +18,10 @@ const { api, toast, routerReplace, reloadProjects } = vi.hoisted(() => ({
 
 vi.mock("@/hooks/use-roles", async (original) => {
   const actual = await original<typeof import("@/hooks/use-roles")>();
-  return { ...actual, useRoles: () => actual.rolesState(actual.PRESET_CHOICES) };
+  return {
+    ...actual,
+    useRoles: () => actual.rolesState([...actual.PRESET_CHOICES, ...(customRoles.list as typeof actual.PRESET_CHOICES)], { available: customRoles.available }),
+  };
 });
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
 vi.mock("@/hooks/use-projects", () => ({ useProjects: () => ({ reload: reloadProjects }) }));
@@ -75,6 +79,8 @@ function renderSection(as: { currentUserId?: string; isAdmin?: boolean; project?
 }
 
 beforeEach(() => {
+  customRoles.list = [];
+  customRoles.available = true;
   register.mockReset();
   replaceProject.mockReset();
   routerReplace.mockReset();
@@ -105,6 +111,18 @@ describe("GeneralSection member access", () => {
     expect(alice.disabled).toBe(true);
     expect(bob.disabled).toBe(false);
     expect([...bob.options].map((o) => o.value)).not.toContain("owner");
+  });
+
+  it("after a downgrade still lets the board's owner move somebody off a role of the organisation's own", async () => {
+    const triager = { value: "64b000000000000000000001", label: "Triager", preset: false, basedOn: "commenter", permissions: ["project.read", "task.move"] };
+    customRoles.list = [triager];
+    customRoles.available = false;
+    api.get.mockResolvedValue([{ _id: "u2", username: "bob", fullName: "Bob B", relation: triager.value, instanceAdmin: false }]);
+    renderSection({ project: { permissions: [...PERMISSIONS] } });
+
+    const bob = (await screen.findByLabelText("Access for bob")) as HTMLSelectElement;
+    expect(bob.disabled).toBe(false);
+    expect([...bob.options].map((o) => o.value)).toEqual(["owner", "member", "commenter", "viewer", triager.value, "none"]);
   });
 
   it("shows each member's current relation, defaulting an ungranted member to No access", async () => {

@@ -434,7 +434,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     "update_agent",
     {
       description:
-        "Rename an agent, change its description, or replace what it runs. A board's agent needs the project owner, a " +
+        "Rename an agent, change its description, or replace what it runs. A board's agent needs a role on the board that allows it, a " +
         "personal one its owner, a global one an instance admin. Emptying an agent that tasks or a board still name is " +
         "refused. Only what is named changes; composition replaces the whole sequence.",
       inputSchema: strictInput(
@@ -551,8 +551,8 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     "update_column",
     {
       description:
-        "Change one column's role, colour, or whether a task entering it asks the PM agent for a review. Needs the " +
-        "project owner. The id and tasks stay; rename_column changes the label. A board must keep a column with the " +
+        "Change one column's role, colour, or whether a task entering it asks the PM agent for a review. Needs a role on " +
+        "the board that allows it. The id and tasks stay; rename_column changes the label. A board must keep a column with the " +
         "active role and one with the done role. update_column, reorder_columns and remove_column save the whole column " +
         "list, so run them one at a time, not alongside another column change.",
       inputSchema: strictInput(

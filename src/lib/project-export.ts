@@ -82,9 +82,7 @@ export async function* projectExport(db: ScopedDb, project: Types.ObjectId): Asy
   const custom = [...roles].filter((relation) => /^[0-9a-f]{24}$/i.test(relation));
   if (custom.length > 0) {
     await stillThereProject();
-    yield* exportedRows(db, "Role", { _id: { $in: custom.map((relation) => new Types.ObjectId(relation)) } }, (document) => {
-      for (const [key, value] of Object.entries(document)) if (key !== "_id") idsIn(value, named);
-    });
+    yield* exportedRows(db, "Role", { _id: { $in: custom.map((relation) => new Types.ObjectId(relation)) } }, () => {});
   }
 
   await stillThereProject();

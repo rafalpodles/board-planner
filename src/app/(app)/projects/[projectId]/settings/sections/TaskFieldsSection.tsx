@@ -493,12 +493,12 @@ export function TaskFieldsSection({
         {numericFields.length === 0 ? (
           <SettingRow
             label="Estimate field"
-            hint={estimateFieldHint(maySetEstimate, false)}
+            hint={estimateFieldHint(maySetEstimate && mayEditFields, false)}
           >
             <Button
               variant="secondary"
               size="sm"
-              disabled={!maySetEstimate || creatingEstimateField}
+              disabled={!maySetEstimate || !mayEditFields || creatingEstimateField}
               onClick={createEstimateField}
             >
               {creatingEstimateField ? "Creating..." : `Create "${ESTIMATE_FIELD_NAME}"`}

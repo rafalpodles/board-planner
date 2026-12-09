@@ -115,6 +115,11 @@ export const ROLE_NAME_MAX = 60;
 
 export const ROLE_ORDER: readonly GrantRelation[] = ["owner", "member", "commenter", "viewer"];
 
+export function largestPresetWithin(permissions: Iterable<string>): GrantRelation {
+  const held = new Set(permissions);
+  return ROLE_ORDER.find((preset) => [...PRESET_ROLES[preset]].every((p) => held.has(p))) ?? "viewer";
+}
+
 export const ROLE_LABELS: Record<GrantRelation, string> = {
   owner: "Owner",
   member: "Member",

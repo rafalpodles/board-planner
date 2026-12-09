@@ -4,9 +4,9 @@ import { connectDB } from "@/lib/db";
 import { boardsManagedOnlyThrough, managerCounts } from "@/lib/grants";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import { entitlementRefusal, withAdmin } from "@/lib/middleware";
-import { isPresetRelation } from "@/lib/permissions";
+import { isPresetRelation, largestPresetWithin } from "@/lib/permissions";
 import { readJsonBody } from "@/lib/request-body";
-import { inUse, moveRoleHolders, parseRoleDraft, roleUse } from "@/lib/role-admin";
+import { inUse, moveRoleGrants, moveRoleHolders, moveRoleOffers, parseRoleDraft, roleUse } from "@/lib/role-admin";
 import { permissionsOfRelationIn, relationLabel, resolveRoleInput } from "@/lib/roles";
 
 const NOT_FOUND = () => NextResponse.json({ error: "Role not found" }, { status: 404 });
@@ -52,7 +52,10 @@ export const PUT = withAdmin(async (request, { params, user, db }) => {
     if (stopsManaging) {
       const stranded = await boardsManagedOnlyThrough(db, roleId);
       if (stranded.length > 0) {
-        await db.Role.updateOne({ _id: roleId, permissions: updated.permissions }, { $set: { permissions: role.permissions } });
+        await db.Role.updateOne(
+          { _id: roleId, permissions: updated.permissions },
+          { $set: { permissions: role.permissions, name: role.name, nameKey: role.nameKey } }
+        );
         return lastManager(stranded);
       }
     }
@@ -103,22 +106,24 @@ export const DELETE = withAdmin(async (request, { params, user, db }) => {
       if (stranded.length > 0) return lastManager(stranded);
     }
     const held = stopsManaging ? await db.Grant.find({ objectType: "project", relation: roleId }).select("_id object").lean() : [];
-    await moveRoleHolders(db, roleId, moveTo);
+    const heldBoards = [...new Set(held.map((g) => String(g.object)))];
+    const before = held.length > 0 ? await managerCounts(db, heldBoards) : new Map<string, number>();
+    await moveRoleGrants(db, roleId, moveTo);
     // BP-841: a board's last other manager may have gone between the check and the move
     if (held.length > 0) {
-      const counts = await managerCounts(db, [...new Set(held.map((g) => String(g.object)))]);
-      const lost = [...counts].filter(([, n]) => n === 0).map(([id]) => id);
+      const after = await managerCounts(db, heldBoards);
+      const lost = heldBoards.filter((id) => (before.get(id) ?? 0) > 0 && (after.get(id) ?? 0) === 0);
       if (lost.length > 0) {
         await db.Grant.updateMany({ _id: { $in: held.map((g) => g._id) }, relation: moveTo }, { $set: { relation: roleId } });
         const boards = await db.Project.find({ _id: { $in: lost } }).select("name").sort({ name: 1 }).lean();
         return lastManager(boards.map((b) => ({ name: b.name })));
       }
     }
+    await moveRoleOffers(db, roleId, moveTo);
   }
 
   await db.Role.deleteOne({ _id: roleId });
-  // Anything given the role after it was counted, moved or not, goes where its holders went, or to the role it started from
-  await moveRoleHolders(db, roleId, moveTo ?? role.basedOn);
+  await moveRoleHolders(db, roleId, moveTo ?? largestPresetWithin(role.permissions));
 
   void logInstanceAudit(db, {
     action: "role_deleted",

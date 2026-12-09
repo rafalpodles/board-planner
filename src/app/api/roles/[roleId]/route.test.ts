@@ -31,6 +31,13 @@ const { DEFAULT_ORGANISATION_ID } = await import("@/lib/organisation-field");
 const ADMIN = { _id: "507f1f77bcf86cd799439011", username: "root", role: "admin", viaMachineCredential: false };
 const LEAD = { _id: "64b0000000000000000000aa", name: "Lead", nameKey: "lead", permissions: ["project.read", "member.manage"], basedOn: "owner" };
 const QA = { _id: "64b0000000000000000000bb", name: "QA", nameKey: "qa", permissions: ["project.read", "task.edit"], basedOn: "member" };
+const TRIAGER = {
+  _id: "64b0000000000000000000dd",
+  name: "Triager",
+  nameKey: "triager",
+  permissions: ["project.read", "task.comment", "task.watch", "task.move"],
+  basedOn: "owner",
+};
 const STRANDED = [{ _id: "p1", name: "Orbit", key: "ORB" }];
 
 const call = (handler: typeof PUT, method: string, id: string, { body, query = "" }: { body?: unknown; query?: string } = {}) =>
@@ -67,7 +74,7 @@ beforeEach(() => {
   vi.spyOn(Grant, "find").mockReturnValue({ select: () => ({ lean: async () => [{ _id: "g1", object: "p1" }] }) } as never);
   vi.spyOn(Project, "find").mockReturnValue({ select: () => ({ sort: () => ({ lean: async () => [{ _id: "p1", name: "Orbit" }] }) }) } as never);
   grantUse = 0;
-  vi.spyOn(Role, "findOne").mockImplementation(matching([LEAD, QA]) as never);
+  vi.spyOn(Role, "findOne").mockImplementation(matching([LEAD, QA, TRIAGER]) as never);
   vi.spyOn(Grant, "countDocuments").mockImplementation((async () => grantUse) as never);
   vi.spyOn(Invitation, "countDocuments").mockResolvedValue(0 as never);
   vi.spyOn(Project, "countDocuments").mockResolvedValue(0 as never);
@@ -108,13 +115,14 @@ describe("PUT /api/roles/:id (BP-1181)", () => {
     boardsManagedOnlyThrough.mockResolvedValueOnce([]).mockResolvedValueOnce(STRANDED);
     const putBack = vi.spyOn(Role, "updateOne").mockResolvedValue({} as never);
 
-    const res = await call(PUT, "PUT", LEAD._id, { body: { permissions: ["task.edit"] } });
+    const res = await call(PUT, "PUT", LEAD._id, { body: { name: "Coordinator", permissions: ["task.edit"] } });
 
     expect(res.status).toBe(409);
     expect(putBack).toHaveBeenCalledWith(
       expect.objectContaining({ _id: LEAD._id, permissions: ["project.read", "task.edit"] }),
-      { $set: { permissions: LEAD.permissions } }
+      { $set: { permissions: LEAD.permissions, name: "Lead", nameKey: "lead" } }
     );
+    expect(logInstanceAudit).not.toHaveBeenCalled();
   });
 
   it("does not ask about managers when member management stays", async () => {
@@ -144,15 +152,17 @@ describe("DELETE /api/roles/:id (BP-1181)", () => {
     expect(grantMoves).toHaveBeenCalledTimes(1);
     expect(grantMoves.mock.calls[0].slice(0, 2)).toEqual([
       expect.objectContaining({ relation: QA._id }),
-      { $set: { relation: "member" } },
+      { $set: { relation: "viewer" } },
     ]);
   });
 
-  // Counted at nobody, given meanwhile: the grant would point at a role that no longer exists
-  it("moves what was given the role after it was counted to the role it started from", async () => {
+  // Counted at nobody, given meanwhile: never to the role it started from, which may give more than it did
+  it("moves what was given the role after it was counted to the broadest built-in role it holds every permission of", async () => {
     await call(DELETE, "DELETE", LEAD._id);
+    expect(grantMoves.mock.calls.at(-1)![1]).toEqual({ $set: { relation: "viewer" } });
 
-    expect(grantMoves.mock.calls.at(-1)![1]).toEqual({ $set: { relation: "owner" } });
+    await call(DELETE, "DELETE", TRIAGER._id);
+    expect(grantMoves.mock.calls.at(-1)![1]).toEqual({ $set: { relation: "commenter" } });
   });
 
   it("counts an invitation an acceptance has claimed but not yet spent as holding the role", async () => {
@@ -208,7 +218,7 @@ describe("DELETE /api/roles/:id (BP-1181)", () => {
 
   it("moves its holders back, and keeps the role, when a board lost its other managers during the move", async () => {
     grantUse = 1;
-    managerCounts.mockResolvedValue(new Map([["p1", 0]]));
+    managerCounts.mockResolvedValueOnce(new Map([["p1", 1]])).mockResolvedValueOnce(new Map([["p1", 0]]));
 
     const res = await call(DELETE, "DELETE", LEAD._id, { query: "?moveTo=member" });
 
@@ -218,7 +228,20 @@ describe("DELETE /api/roles/:id (BP-1181)", () => {
       expect.objectContaining({ _id: { $in: ["g1"] }, relation: "member" }),
       { $set: { relation: LEAD._id } },
     ]);
+    expect(Invitation.updateMany).not.toHaveBeenCalled();
+    expect(Project.updateMany).not.toHaveBeenCalled();
     expect(roleDelete).not.toHaveBeenCalled();
+  });
+
+  it("does not hold a board that had no living manager before the move against the delete", async () => {
+    grantUse = 1;
+    managerCounts.mockResolvedValue(new Map([["p1", 0]]));
+
+    const res = await call(DELETE, "DELETE", LEAD._id, { query: "?moveTo=member" });
+
+    expect(res.status).toBe(200);
+    expect(Invitation.updateMany).toHaveBeenCalled();
+    expect(roleDelete).toHaveBeenCalled();
   });
 
   it("lets a role that manages members go to owner, which manages them too", async () => {

@@ -382,6 +382,25 @@ describe("IntegrationsSection for a role that manages integrations but cannot sy
     expect(api.put).toHaveBeenCalledWith("/api/projects/p1", { githubToken: "github_pat_new" });
     expect(api.post).not.toHaveBeenCalled();
   });
+
+  it("does the same for GitLab", async () => {
+    renderSection({
+      repositoryUrl: "https://gitlab.com/g/r",
+      repositoryProvider: "gitlab",
+      gitlabTokenSet: true,
+      permissions: ["project.read", "integration.manage"],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Configure GitLab" }));
+    api.put.mockResolvedValue({ _id: "p1", gitlabTokenSet: true, gitlabHost: "https://gitlab.com" });
+
+    expect(screen.queryByRole("button", { name: "Sync merge requests now" })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Access token/), { target: { value: "glpat-new" } });
+    expect(screen.queryByRole("button", { name: "Save token and sync" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save token" }));
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("GitLab token saved", "success"));
+    expect(api.post).not.toHaveBeenCalled();
+  });
 });
 
 describe("deploymentsNote", () => {

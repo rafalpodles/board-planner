@@ -49,7 +49,6 @@ export interface RoleUse {
   mappings: number;
 }
 
-// Claimed by an acceptance that has not written its grant yet: it still carries the role
 const UNSPENT: Record<string, unknown> = { $or: [{ status: "pending" }, { status: "accepted", acceptedBy: null }] };
 
 export async function roleUse(db: ScopedDb, relation: string): Promise<RoleUse> {
@@ -64,9 +63,13 @@ export async function roleUse(db: ScopedDb, relation: string): Promise<RoleUse> 
 
 export const inUse = (use: RoleUse) => use.grants + use.invitations + use.mappings > 0;
 
-export async function moveRoleHolders(db: ScopedDb, from: string, to: ProjectRole): Promise<void> {
+export async function moveRoleGrants(db: ScopedDb, from: string, to: ProjectRole): Promise<void> {
   await connectDB();
   await db.Grant.updateMany({ objectType: "project", relation: from }, { $set: { relation: to } });
+}
+
+export async function moveRoleOffers(db: ScopedDb, from: string, to: ProjectRole): Promise<void> {
+  await connectDB();
   await db.Invitation.updateMany(
     { ...UNSPENT, "boards.relation": from },
     { $set: { "boards.$[held].relation": to } },
@@ -77,4 +80,9 @@ export async function moveRoleHolders(db: ScopedDb, from: string, to: ProjectRol
     { $set: { "groupRoleMap.$[held].role": to } },
     { arrayFilters: [{ "held.role": from }] }
   );
+}
+
+export async function moveRoleHolders(db: ScopedDb, from: string, to: ProjectRole): Promise<void> {
+  await moveRoleGrants(db, from, to);
+  await moveRoleOffers(db, from, to);
 }

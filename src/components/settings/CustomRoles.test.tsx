@@ -134,6 +134,17 @@ describe("Settings → Roles (BP-1181)", () => {
     expect(screen.queryByRole("button", { name: "New role" })).toBeNull();
   });
 
+  it("after a downgrade moves holders only to a built-in role, since no role of the organisation's own may be given", async () => {
+    const qa = { ...TRIAGER, value: "64b000000000000000000003", label: "QA", use: { grants: 0, invitations: 0, mappings: 0 } };
+    answer([...PRESET_CHOICES, TRIAGER, qa], false);
+    render(<CustomRoles />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Triager" }));
+    const moveTo = within(await screen.findByRole("dialog")).getByLabelText("Move them to") as HTMLSelectElement;
+
+    expect([...moveTo.options].map((o) => o.value)).toEqual(["owner", "member", "commenter", "viewer"]);
+  });
+
   it("after a downgrade keeps the roles deletable but not editable", async () => {
     answer([...PRESET_CHOICES, TRIAGER], false);
     render(<CustomRoles />);
@@ -171,9 +182,25 @@ describe("rolesState", () => {
     expect(state.mayGive("owner", null)).toBe(true);
   });
 
-  it("starts a newcomer as a member, or as the most the reader may give", () => {
-    expect(state.firstGivable(null)).toBe("member");
-    expect(state.firstGivable(PRESET_CHOICES.find((r) => r.value === "commenter")!.permissions)).toBe("commenter");
+  it("starts a newcomer as a member, or as the broadest built-in role below it the reader may give", () => {
+    const lead = { ...TRIAGER, value: "64b000000000000000000002", permissions: ["project.read", "task.comment", "task.watch", "member.manage"] };
+    const withLead = rolesState([...PRESET_CHOICES, lead as never], { available: true });
+
+    expect(withLead.firstGivable(null)).toBe("member");
+    expect(withLead.firstGivable(PRESET_CHOICES.find((r) => r.value === "commenter")!.permissions)).toBe("commenter");
+    expect(withLead.firstGivable(lead.permissions)).toBe("commenter");
+    expect(withLead.firstGivable(["project.read", "member.manage"])).toBe("viewer");
+  });
+
+  it("lets a role be taken away by whoever holds its permissions, whatever the plan, and leaves one that is gone to the server", () => {
+    const free = rolesState([...PRESET_CHOICES, TRIAGER as never], { available: false });
+    const commenter = PRESET_CHOICES.find((r) => r.value === "commenter")!.permissions;
+
+    expect(free.mayTakeAway(TRIAGER.value, null)).toBe(true);
+    expect(free.mayTakeAway(TRIAGER.value, [...commenter, "task.move"])).toBe(true);
+    expect(free.mayTakeAway(TRIAGER.value, commenter)).toBe(false);
+    expect(free.mayTakeAway("owner", commenter)).toBe(false);
+    expect(free.mayTakeAway("64b0000000000000000000ff", commenter)).toBe(true);
   });
 
   it("offers no role of the organisation's own on a plan without them, except one already held", () => {

@@ -540,6 +540,18 @@ describe("TaskFieldsSection estimate field", () => {
     expect(screen.getByRole("button", { name: /Create .Story points./ })).toBeTruthy();
   });
 
+  it("does not offer to create the field to a role that may choose it but not create fields", () => {
+    render(
+      <TaskFieldsSection
+        {...props}
+        project={{ ...project, canAdmin: true, customFields: noNumericFields, permissions: ["project.read", "project.settings", "category.edit"] }}
+      />
+    );
+
+    expect((screen.getByRole("button", { name: /Create .Story points./ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Your role on this board cannot create one/)).toBeTruthy();
+  });
+
   it("creates the field and designates it in one action", async () => {
     api.post.mockResolvedValue([{ _id: "f-new", name: "Story points", fieldType: "number" }]);
     render(<TaskFieldsSection {...props} project={{ ...project, customFields: noNumericFields }} />);

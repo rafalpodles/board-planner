@@ -410,10 +410,22 @@ describe("a board owner inviting", () => {
 
   // BP-1181. The caller judged the entry's role before this; a role changed meanwhile was never judged
   it("changes nothing when the board's entry no longer holds the role the caller judged", async () => {
+    exists.mockResolvedValueOnce({ _id: "inv-1" });
+
     const outcome = await inviteToBoard(scopedToDefaultOrganisation(), { ...INVITE, judged: "member" });
 
     expect(outcome).toEqual({ kind: "changed" });
+    expect(exists.mock.calls[0][0]).toMatchObject(JOINABLE);
     expect(findOneAndUpdate).toHaveBeenCalledTimes(1);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("says who holds the address when the role it judged came from an invitation this board cannot join", async () => {
+    stored({ invitedBy: "a1", expiresAt: new Date(Date.now() + 60_000) });
+
+    const outcome = await inviteToBoard(scopedToDefaultOrganisation(), { ...INVITE, judged: "member" });
+
+    expect(outcome).toEqual({ kind: "held", invitedBy: "a1", expired: false });
     expect(create).not.toHaveBeenCalled();
   });
 

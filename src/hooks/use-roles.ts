@@ -36,9 +36,11 @@ export interface RolesState {
   reload: () => Promise<void>;
   labelOf: (relation: string | null | undefined) => string;
   managesMembers: (relation: string | null | undefined) => boolean;
-  /** Whether a reader holding these permissions on the board may give or take away this role; null holds every one */
+  /** Whether a reader holding these permissions on the board may give this role; null holds every one */
   mayGive: (relation: string | null | undefined, held: readonly string[] | null) => boolean;
-  /** The role a newcomer starts with: Member, or the most a reader may give */
+  /** Whether they may take it away: the plan does not matter, and a role that is gone or did not load is the server's to judge */
+  mayTakeAway: (relation: string | null | undefined, held: readonly string[] | null) => boolean;
+  /** The role a newcomer starts with: the broadest built-in role below Owner that the reader may give */
   firstGivable: (held: readonly string[] | null) => ProjectRole | null;
   options: (current?: string | null, described?: boolean, held?: readonly string[] | null) => { value: string; label: string }[];
 }
@@ -71,6 +73,8 @@ export function useRoles(): RolesState {
   return useMemo(() => rolesState(roles, { available, loading, failed, reload }), [roles, available, loading, failed, reload]);
 }
 
+const NEWCOMER_ROLES: readonly GrantRelation[] = ["member", "commenter", "viewer"];
+
 export function rolesState(
   roles: RoleChoice[],
   { available = false, loading = false, failed = false, reload = async () => {} }: Partial<Pick<RolesState, "available" | "loading" | "failed" | "reload">> = {}
@@ -81,7 +85,6 @@ export function rolesState(
     if (!role || (!role.preset && !available)) return false;
     return held === null || role.permissions.every((p) => held.includes(p));
   };
-  const givable = (held: readonly string[] | null) => roles.filter((r) => mayGive(r.value, held));
   return {
     roles,
     available,
@@ -95,10 +98,11 @@ export function rolesState(
     },
     managesMembers: (relation) => !!relation && !!byValue.get(relation)?.permissions.includes("member.manage"),
     mayGive,
-    firstGivable: (held) => {
-      const choices = givable(held);
-      return (choices.find((r) => r.value === "member") ?? [...choices].sort((a, b) => b.permissions.length - a.permissions.length)[0])?.value ?? null;
+    mayTakeAway: (relation, held) => {
+      const role = relation ? byValue.get(relation) : undefined;
+      return held === null || !role || role.permissions.every((p) => held.includes(p));
     },
+    firstGivable: (held) => NEWCOMER_ROLES.find((r) => mayGive(r, held)) ?? null,
     options: (current, described = false, held = null) => {
       const listed = roles.filter((r) => r.value === current || mayGive(r.value, held)).map((r) => ({
         value: r.value,

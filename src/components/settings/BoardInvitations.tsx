@@ -189,8 +189,8 @@ export function BoardInvitations({ projectId, held }: { projectId: string; held:
                 size="sm"
                 variant="secondary"
                 aria-label={`Withdraw the invitation for ${row.email}`}
-                disabled={removeBusy || (!roles.loading && !roles.mayGive(row.relation, held))}
-                title={!roles.loading && !roles.mayGive(row.relation, held) ? "Your role on this board cannot take this role away" : undefined}
+                disabled={removeBusy || (!roles.loading && !roles.mayTakeAway(row.relation, held))}
+                title={!roles.loading && !roles.mayTakeAway(row.relation, held) ? "Your role on this board cannot take this role away" : undefined}
                 onClick={() => {
                   setRemoveError("");
                   setRemoving(row);

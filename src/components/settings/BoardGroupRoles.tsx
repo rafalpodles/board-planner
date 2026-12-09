@@ -66,7 +66,7 @@ export function BoardGroupRoles({ projectId, held }: { projectId: string; held: 
 
   // A saved mapping to a role this reader cannot give is theirs to look at, not to change or remove
   const locked = (row: GroupRole) =>
-    !roles.loading && !roles.mayGive(row.role, held) && (answer?.map ?? []).some((m) => m.group === row.group && m.role === row.role);
+    !roles.loading && !roles.mayTakeAway(row.role, held) && (answer?.map ?? []).some((m) => m.group === row.group && m.role === row.role);
 
   return (
     <SettingsCard

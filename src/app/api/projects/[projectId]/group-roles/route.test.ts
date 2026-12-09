@@ -7,6 +7,7 @@ const getOrganisation = vi.fn();
 const providersFor = vi.fn();
 let row: { groupRoleMap?: { group: string; role: string }[] } | null = null;
 const updateOne = vi.fn();
+const projectExists = vi.fn();
 
 const roleFindLean = vi.fn(async (): Promise<unknown[]> => []);
 const roleFindOneLean = vi.fn(async (): Promise<unknown> => null);
@@ -40,6 +41,7 @@ vi.mock("@/models/project", () => ({
     findById: () => ({ select: () => ({ lean: async () => row }) }),
     findOne: () => ({ select: () => ({ lean: async () => row }) }),
     updateOne: (...a: unknown[]) => updateOne(...a),
+    exists: (...a: unknown[]) => projectExists(...a),
   },
 }));
 
@@ -57,6 +59,7 @@ beforeEach(() => {
   check.mockResolvedValue(true);
   providersFor.mockResolvedValue([{ id: "oidc" }]);
   updateOne.mockResolvedValue({ matchedCount: 1 });
+  projectExists.mockResolvedValue({ _id: PROJECT });
   plan();
   process.env.ORGANISATION_REQUESTS_PER_MINUTE = "0";
 });
@@ -87,7 +90,10 @@ describe("PUT /api/projects/:id/group-roles (BP-862)", () => {
     const res = await put({ map: [{ group: "staff", role: "member" }, { group: "leads", role: "owner" }] });
 
     expect(res.status).toBe(200);
-    expect(updateOne).toHaveBeenCalledWith({ _id: PROJECT, organisation: expect.anything() }, { $set: { groupRoleMap: [{ group: "staff", role: "member" }, { group: "leads", role: "owner" }] } });
+    expect(updateOne).toHaveBeenCalledWith(
+      { _id: PROJECT, $or: [{ groupRoleMap: { $size: 0 } }, { groupRoleMap: { $exists: false } }], organisation: expect.anything() },
+      { $set: { groupRoleMap: [{ group: "staff", role: "member" }, { group: "leads", role: "owner" }] } }
+    );
     expect(logProjectAudit).toHaveBeenCalledWith(expect.anything(), PROJECT, "o1", "settings_updated", "Group roles: staff → member, leads → owner");
   });
 
@@ -134,8 +140,20 @@ describe("PUT /api/projects/:id/group-roles (BP-862)", () => {
 
   it("404s for a project that is gone", async () => {
     updateOne.mockResolvedValue({ matchedCount: 0 });
+    projectExists.mockResolvedValue(null);
 
     expect((await put({ map: [] })).status).toBe(404);
+  });
+
+  it("writes only over the mapping it judged, and answers 409 when somebody changed it meanwhile", async () => {
+    row = { groupRoleMap: [{ group: "admins", role: "owner" }, { group: "eng", role: "member" }] };
+    updateOne.mockResolvedValue({ matchedCount: 0 });
+
+    const res = await put({ map: [{ group: "admins", role: "owner" }, { group: "eng", role: "viewer" }] });
+
+    expect(res.status).toBe(409);
+    expect(updateOne.mock.calls[0][0]).toMatchObject({ groupRoleMap: [{ group: "admins", role: "owner" }, { group: "eng", role: "member" }] });
+    expect(logProjectAudit).not.toHaveBeenCalled();
   });
 });
 

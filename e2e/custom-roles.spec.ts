@@ -141,7 +141,7 @@ test("a member manager on a custom role cannot take an owner's role away, and a 
   // The picker no longer offers it; the server refuses it whatever sends it
   const refused = await memberPage.evaluate(
     async ({ url, userId }) => {
-      const res = await fetch(url, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ userId, relation: "viewer" }) });
+      const res = await fetch(url, { method: "PUT", headers: { "x-e2e-direct": "1", "content-type": "application/json" }, body: JSON.stringify({ userId, relation: "viewer" }) });
       return { status: res.status, error: ((await res.json()) as { error?: string }).error };
     },
     { url: `/api/projects/${PROJECT_ID}/members`, userId: String(OWNER_ID) }
