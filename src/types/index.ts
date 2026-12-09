@@ -292,7 +292,7 @@ export interface IApiToken {
   createdAt: Date;
 }
 
-export const GRANT_RELATIONS = ["owner", "member"] as const;
+export const GRANT_RELATIONS = ["owner", "member", "commenter", "viewer"] as const;
 export type GrantRelation = (typeof GRANT_RELATIONS)[number];
 
 /** Who made a grant: a person (every grant before this field existed), or the identity provider's group mapping. */
@@ -1372,6 +1372,8 @@ export interface ApiUserSummary {
   _id: string;
   username: string;
   fullName: string;
+  /** False for a viewer or commenter: readable and mentionable, never given work */
+  assignable?: boolean;
 }
 
 // Enough to NAME the agent a task carries. `/api/agents` answers only with agents the reader may

@@ -1,5 +1,7 @@
 "use client";
 
+import { ROLE_LABELS } from "@/lib/permissions";
+import type { GrantRelation } from "@/types";
 import { FormEvent, Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -17,7 +19,7 @@ const MIN_PASSWORD_LENGTH = 8;
 interface Invitation {
   email: string;
   role: "admin" | "member";
-  boards: { name: string; relation: "owner" | "member" }[];
+  boards: { name: string; relation: GrantRelation }[];
   invitedBy: string | null;
   organisation?: string | null;
   address?: string | null;
@@ -189,7 +191,7 @@ function AcceptForm() {
             <li key={i} className="flex justify-between gap-3 px-3 py-2">
               <span className="truncate">{b.name}</span>
               <span className="text-text-muted shrink-0">
-                {b.relation === "owner" ? "Owner" : "Member"}
+                {ROLE_LABELS[b.relation]}
               </span>
             </li>
           ))}

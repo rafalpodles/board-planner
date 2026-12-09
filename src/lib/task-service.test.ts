@@ -197,9 +197,11 @@ vi.mock("@/lib/pm/triggers", () => ({ onTaskStatusChanged: vi.fn().mockResolvedV
  */
 const onBoardMock = vi.fn(async (ids: string[]) => new Set(ids));
 const canBeAssignedMock = vi.fn(async (_db?: unknown, _userId?: string, _projectId?: string) => true);
+const readersMock = vi.fn(async (_ids: string[]): Promise<string[]> => []);
 vi.mock("@/lib/grants", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/grants")>()),
   canBeAssigned: (db: unknown, userId: string, projectId: string) => canBeAssignedMock(db, userId, projectId),
+  recipientsWithAccess: (_db: unknown, ids: string[]) => readersMock(ids),
   onBoard: (_db: unknown, _projectId: string, ids: string[]) => onBoardMock(ids),
 }));
 
@@ -210,6 +212,8 @@ beforeEach(() => {
   onBoardMock.mockReset();
   onBoardMock.mockImplementation(async (ids: string[]) => new Set(ids));
   canBeAssignedMock.mockResolvedValue(true);
+  readersMock.mockReset();
+  readersMock.mockResolvedValue([]);
   // claimNextTask looks the PM account up on every call (BP-419). The default is an instance that
   // has never run one, so a test saying nothing about the PM gets the pre-BP-419 filter and the
   // PM's presence is something a test has to ask for.
@@ -3684,6 +3688,15 @@ describe("assigning somebody who cannot reach the board", () => {
 
     expect(result).toMatchObject({ error: expect.stringContaining("kuba") });
     expect(result).toMatchObject({ error: expect.stringMatching(/no access to this board/i) });
+  });
+
+  it("tells a viewer apart from a stranger, since the board's own roster already names them", async () => {
+    canBeAssignedMock.mockResolvedValue(false);
+    readersMock.mockImplementation(async (ids) => ids);
+
+    const result = await updateTask(db, "p1", "t1", { assignee: "kuba" }, "actor");
+
+    expect(result).toMatchObject({ status: 400, error: expect.stringMatching(/@kuba's role on this board cannot be given work/) });
   });
 
   it("writes nothing at all when it refuses", async () => {

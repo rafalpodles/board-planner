@@ -73,6 +73,26 @@ describe("what the panel shows", () => {
     expect(screen.queryByTestId("decision-panel")).toBeNull();
   });
 
+  it.each(["pending", "accepted"] as const)(
+    "tells a machine's owner whose role cannot edit the task why the %s record's answers do nothing (BP-1180)",
+    (state) => {
+      render(<DecisionPanel projectId="p1" taskId="t1" decision={decision({ state })} onAnswered={vi.fn()} canAnswer={false} />);
+      expect(screen.getByTestId("decision-role-cannot").textContent).toMatch(/Your role on this board does not let you answer this/);
+      cleanup();
+
+      render(<DecisionPanel projectId="p1" taskId="t1" decision={decision({ state })} onAnswered={vi.fn()} />);
+      expect(screen.queryByTestId("decision-role-cannot")).toBeNull();
+    }
+  );
+
+  it("leaves the machine's own note alone for somebody who could not answer whatever their role (BP-1180)", () => {
+    render(
+      <DecisionPanel projectId="p1" taskId="t1" decision={decision({ canDecide: false })} onAnswered={vi.fn()} canAnswer={false} />
+    );
+    expect(screen.queryByTestId("decision-role-cannot")).toBeNull();
+    expect(screen.getAllByTestId("decision-not-yours")).toHaveLength(1);
+  });
+
   it("names the gate, the commit and the machine holding the work", () => {
     panel();
 

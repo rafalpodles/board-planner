@@ -107,7 +107,7 @@ describe("GET /api/workers/enrolment/device/:userCode", () => {
   it("asks only for the projects this person can reach", async () => {
     const response = await GET(request(), ctx());
 
-    expect(accessibleProjectIds).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.objectContaining({ _id: "member-1" }));
+    expect(accessibleProjectIds).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.objectContaining({ _id: "member-1" }), "run.manage");
     expect(projectFind).toHaveBeenCalledWith({ _id: { $in: [MINE] }, organisation: DEFAULT_ORGANISATION_ID });
     expect((await response.json()).projects.map((p: { _id: string }) => p._id)).toEqual([MINE]);
     expect(JSON.stringify(await GET(request(), ctx()).then((r) => r.json()))).not.toContain(THEIRS);

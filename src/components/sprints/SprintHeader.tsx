@@ -18,9 +18,11 @@ interface SprintHeaderProps {
   readOnly: boolean;
   view: "board" | "planning";
   onViewChange: (view: "board" | "planning") => void;
-  onActivate: () => void;
-  onComplete: () => void;
-  onEdit: () => void;
+  /** Absent for a reader whose role may not plan: no Planning view, no sprint actions */
+  canPlan?: boolean;
+  onActivate?: () => void;
+  onComplete?: () => void;
+  onEdit?: () => void;
   onSummary?: () => void;
   /** Absent for a reader who may not delete the sprint: the board's owner alone may */
   onDelete?: () => void;
@@ -74,6 +76,7 @@ export function SprintHeader({
   readOnly,
   view,
   onViewChange,
+  canPlan = true,
   onActivate,
   onComplete,
   onEdit,
@@ -161,6 +164,7 @@ export function SprintHeader({
         <div className="flex min-w-0 flex-wrap items-center gap-1">
           {!closed && (
             <>
+              {canPlan && (
               <div className="mr-1 flex items-center rounded-lg border border-border bg-bg-card p-0.5">
                 {(["board", "planning"] as const).map((mode) => (
                   <button
@@ -178,12 +182,13 @@ export function SprintHeader({
                   </button>
                 ))}
               </div>
-              {sprint.status === "planned" && (
+              )}
+              {sprint.status === "planned" && onActivate && (
                 <Button size="sm" variant="secondary" onClick={onActivate}>
                   Activate
                 </Button>
               )}
-              {sprint.status === "active" && (
+              {sprint.status === "active" && onComplete && (
                 <Button size="sm" variant="secondary" onClick={onComplete}>
                   Complete
                 </Button>
@@ -198,9 +203,11 @@ export function SprintHeader({
               <span className="hidden sm:inline">Summary</span>
             </Button>
           )}
-          <Button size="sm" variant="ghost" onClick={onEdit}>
-            Edit
-          </Button>
+          {onEdit && (
+            <Button size="sm" variant="ghost" onClick={onEdit}>
+              Edit
+            </Button>
+          )}
           {onDelete && (
             <Button
               size="sm"

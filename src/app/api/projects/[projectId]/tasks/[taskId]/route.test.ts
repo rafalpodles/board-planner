@@ -193,6 +193,57 @@ describe("PUT .../tasks/:taskId and force", () => {
   });
 });
 
+// BP-1180: this route takes a status and an order too, so task.edit alone must not move a task
+describe("PUT .../tasks/:taskId and moving the task", () => {
+  function heldOnlyEdit() {
+    check.mockImplementation(async (_db: unknown, _user: unknown, _project: string, permission: string) => permission !== "task.move");
+  }
+
+  it("refuses a new status from a role that may edit but not move", async () => {
+    heldOnlyEdit();
+
+    const res = await PUT(request({ status: "done" }), ctx());
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/does not let you move tasks/);
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.objectContaining({ _id: "u1" }), "p1", "task.move");
+    expect(updateTask).not.toHaveBeenCalled();
+  });
+
+  it("refuses a new place in the column from the same role", async () => {
+    heldOnlyEdit();
+
+    const res = await PUT(request({ order: 3 }), ctx());
+
+    expect(res.status).toBe(403);
+    expect(updateTask).not.toHaveBeenCalled();
+  });
+
+  it("takes back the status the task already has, as a GET-edit-PUT client sends it", async () => {
+    heldOnlyEdit();
+
+    const res = await PUT(request({ title: "renamed", status: "in_progress" }), ctx());
+
+    expect(res.status).toBe(200);
+    expect(updateTask).toHaveBeenCalled();
+  });
+
+  it("asks nothing more of an edit that names no status or order", async () => {
+    heldOnlyEdit();
+
+    const res = await PUT(request({ title: "renamed" }), ctx());
+
+    expect(res.status).toBe(200);
+    expect(check).not.toHaveBeenCalled();
+  });
+
+  it("lets a role that may move the task move it", async () => {
+    const res = await PUT(request({ status: "done" }), ctx());
+
+    expect(res.status).toBe(200);
+    expect(updateTask).toHaveBeenCalled();
+  });
+});
 
 /**
  * BP-345 had this route work out whether the caller could choose a task's agent and pass the answer

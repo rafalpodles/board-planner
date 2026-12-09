@@ -12,7 +12,7 @@ import { machineLimitRefusal } from "@/lib/machine-limit";
 //
 // withAuth, not withAdmin (BP-358): a machine now runs only its owner's own work inside permissions
 // that person already holds, so admitting one is no longer an instance-level decision. The list is
-// narrowed to what the person confirming can reach, which is also exactly what the machine will be
+// narrowed to the boards the person confirming may run work on (run.manage), which is also exactly what the machine will be
 // able to reach afterwards.
 export const GET = withAuth(async (_request, { params, user, db }) => {
   await connectDB();
@@ -27,7 +27,7 @@ export const GET = withAuth(async (_request, { params, user, db }) => {
     return NextResponse.json({ error: "This code is not valid any more" }, { status: 404 });
   }
 
-  const reachable = await accessibleProjectIds(db, user);
+  const reachable = await accessibleProjectIds(db, user, "run.manage");
   const projects = await db.Project.find(reachable === null ? {} : { _id: { $in: reachable } })
     .select("_id name key repositoryUrl githubRepo gitlabRepo gitlabHost worker")
     .lean();

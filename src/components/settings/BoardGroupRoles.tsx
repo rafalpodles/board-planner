@@ -1,5 +1,6 @@
 "use client";
 
+import { roleOptions } from "@/lib/permissions";
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
@@ -85,8 +86,11 @@ export function BoardGroupRoles({ projectId }: { projectId: string }) {
               onChange={(e) => setRows(rows.map((r, j) => (j === i ? { ...r, role: e.target.value as GroupRole["role"] } : r)))}
               className="focus-ring rounded-lg border border-border bg-bg-input min-h-11 px-2 py-1.5 text-sm sm:min-h-0"
             >
-              <option value="member">Member</option>
-              <option value="owner">Owner</option>
+              {roleOptions().map((role) => (
+                <option key={role.value} value={role.value}>
+                  {role.label}
+                </option>
+              ))}
             </select>
             <Button type="button" variant="secondary" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={`Remove ${row.group || "the new group"}`}>
               Remove

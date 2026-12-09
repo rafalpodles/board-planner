@@ -104,6 +104,19 @@ describe("ViewsMenu", () => {
     expect(within(team).queryByRole("button", { name: "Rename" })).toBeNull();
   });
 
+  it("lets a role without view.edit apply a view and nothing else (BP-1180)", async () => {
+    const { onApply } = renderMenu({ canSave: false });
+    await open([view(), view({ _id: "v2", name: "Team", shared: true, canEdit: false, mine: false })]);
+    const [mine] = screen.getAllByTestId("saved-view");
+
+    for (const name of ["Rename", "Update to current", "Delete"]) {
+      expect(within(mine).queryByRole("button", { name }), name).toBeNull();
+    }
+    expect(screen.queryByRole("button", { name: "Save view" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Team" }));
+    expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ _id: "v2" }));
+  });
+
   it("lets only the person who made a view share or unshare it, whoever may delete it", async () => {
     renderMenu({ canShare: true });
     await open([view({ _id: "v3", name: "Theirs", shared: true, canEdit: true, mine: false })]);

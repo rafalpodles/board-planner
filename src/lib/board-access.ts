@@ -1,3 +1,4 @@
+import { roleWithArticle } from "@/lib/permissions";
 import type { ScopedDb } from "@/lib/db-scope";
 import { createNotifications } from "@/lib/in-app-notifications";
 import { logProjectAudit } from "@/lib/projectAudit";
@@ -33,7 +34,7 @@ export async function announceAccess(db: ScopedDb, change: {
   try {
     const project = await db.Project.findById(change.projectId).select("name key").lean();
     const board = project?.name ?? "a board";
-    const role = change.relation === "owner" ? "an owner" : "a member";
+    const role = roleWithArticle(change.relation);
     await createNotifications(db, {
       type: "board_access",
       projectId: change.projectId,

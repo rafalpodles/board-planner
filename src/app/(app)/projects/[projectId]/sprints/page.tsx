@@ -1,5 +1,6 @@
 "use client";
 
+import { holds } from "@/lib/permissions";
 import { useEffect, useState } from "react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useApi } from "@/hooks/use-api";
@@ -171,7 +172,9 @@ export default function SprintsPage() {
   // gate on this page (SprintHeader included) so they can't drift apart
   const sprintIsReadOnly = selected?.status === "completed";
   // A completed sprint offers no planning — never lets a stale ?view=planning bookmark in
-  const view = !sprintIsReadOnly && requestedView === "planning" ? "planning" : "board";
+  const maySprint = holds(board.project, "sprint.edit");
+  const mayPlan = maySprint && holds(board.project, "task.edit");
+  const view = !sprintIsReadOnly && mayPlan && requestedView === "planning" ? "planning" : "board";
   // Until this sprint's own tasks are in, `board.tasks` still holds the sprint we came from,
   // and showing them under this name would be the page stating something untrue
   const tasksLoaded = scope !== null && board.loadedScope === scope;
@@ -238,25 +241,29 @@ export default function SprintsPage() {
         }
         actions={
           <div className="flex gap-2">
-            {selected && !sprintIsReadOnly && (
+            {selected && !sprintIsReadOnly && holds(board.project, "task.create") && (
               <Button size="sm" variant="secondary" onClick={() => board.setShowNewTask(true)}>
                 Create Task
               </Button>
             )}
-            <Button size="sm" variant="secondary" onClick={() => setShowReleaseNotes(true)} aria-label="Release notes" title="Release notes">
-              <svg aria-hidden className="h-4 w-4 @md:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 4h7l4 4v12H7zM14 4v4h4M10 13h5M10 17h5" />
-              </svg>
-              <span className="hidden @md:inline">Release notes</span>
-            </Button>
+            {holds(board.project, "ai.use") && (
+              <Button size="sm" variant="secondary" onClick={() => setShowReleaseNotes(true)} aria-label="Release notes" title="Release notes">
+                <svg aria-hidden className="h-4 w-4 @md:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 4h7l4 4v12H7zM14 4v4h4M10 13h5M10 17h5" />
+                </svg>
+                <span className="hidden @md:inline">Release notes</span>
+              </Button>
+            )}
             {canShowVelocity && (
               <Button size="sm" variant="secondary" onClick={() => setShowVelocity(true)}>
                 Velocity
               </Button>
             )}
-            <Button size="sm" onClick={() => openForm(null)}>
-              New Sprint
-            </Button>
+            {maySprint && (
+              <Button size="sm" onClick={() => openForm(null)}>
+                New Sprint
+              </Button>
+            )}
           </div>
         }
       />
@@ -264,9 +271,11 @@ export default function SprintsPage() {
       {board.sprints.length === 0 ? (
         <div className="py-16 text-center">
           <p className="mb-4 text-text-muted">No sprints yet</p>
-          <Button size="sm" onClick={() => openForm(null)}>
-            Create your first sprint
-          </Button>
+          {maySprint && (
+            <Button size="sm" onClick={() => openForm(null)}>
+              Create your first sprint
+            </Button>
+          )}
         </div>
       ) : (
         <div className="lg:flex lg:min-h-0 lg:flex-1 lg:gap-5 lg:overflow-hidden">
@@ -288,11 +297,12 @@ export default function SprintsPage() {
                   readOnly={sprintIsReadOnly}
                   view={view}
                   onViewChange={(next) => router.push(sprintUrl(selected._id, next))}
-                  onActivate={() => handleActivate(selected._id)}
-                  onComplete={() => setCompleting(selected)}
-                  onEdit={() => openForm(selected)}
-                  onSummary={() => setShowSummary(true)}
-                  onDelete={board.project.canAdmin ? () => setConfirmDelete(selected) : undefined}
+                  canPlan={mayPlan}
+                  onActivate={maySprint ? () => handleActivate(selected._id) : undefined}
+                  onComplete={maySprint ? () => setCompleting(selected) : undefined}
+                  onEdit={maySprint ? () => openForm(selected) : undefined}
+                  onSummary={holds(board.project, "ai.use") ? () => setShowSummary(true) : undefined}
+                  onDelete={holds(board.project, "sprint.delete") ? () => setConfirmDelete(selected) : undefined}
                   onSelectSprint={(id) => router.push(sprintUrl(id, view))}
                 />
                 {view === "planning" ? (

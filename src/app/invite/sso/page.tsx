@@ -1,5 +1,6 @@
 "use client";
 
+import type { GrantRelation } from "@/types";
 import { FormEvent, Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -24,7 +25,7 @@ const REFUSALS: Record<string, string> = {
 interface Held {
   email: string;
   role: "admin" | "member";
-  boards: { name: string; relation: "owner" | "member" }[];
+  boards: { name: string; relation: GrantRelation }[];
   invitedBy: string | null;
   provider: string;
 }

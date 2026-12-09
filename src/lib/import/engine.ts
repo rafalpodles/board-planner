@@ -3,7 +3,8 @@ import type { ScopedDb } from "@/lib/db-scope";
 import type { IChecklistItem, ICustomField, IProjectColumn, Priority } from "@/types";
 import { defaultStatusFor, getProjectColumns } from "@/lib/columns";
 import { activeFields, matchOptionValue, normalizeFields, validateCustomFieldValues } from "@/lib/custom-fields";
-import { recipientsWithAccess } from "@/lib/grants";
+import { recipientsPermitted } from "@/lib/grants";
+import type { Permission } from "@/lib/permissions";
 import {
   COMMENT_BODY_MAX_LENGTH,
   CRITERION_TEXT_MAX_LENGTH,
@@ -174,7 +175,8 @@ async function resolveUsers(
   db: ScopedDb,
   projectId: string,
   bundle: ImportBundle,
-  mapping: ImportMapping
+  mapping: ImportMapping,
+  permission: Permission
 ): Promise<Map<string, Types.ObjectId | null>> {
   const names = new Set<string>();
   for (const task of bundle.tasks) {
@@ -192,7 +194,7 @@ async function resolveUsers(
         .select("_id username email")
         .lean<{ _id: Types.ObjectId; username: string; email?: string }[]>()
     : [];
-  const members = new Set(await recipientsWithAccess(db, accounts.map((a) => String(a._id)), projectId));
+  const members = new Set(await recipientsPermitted(db, accounts.map((a) => String(a._id)), projectId, permission));
   const reachable = accounts.filter((a) => members.has(String(a._id)));
   const byUsername = new Map(reachable.map((a) => [a.username, a._id]));
   const byEmail = new Map(reachable.filter((a) => a.email).map((a) => [a.email!, a._id]));
@@ -207,7 +209,8 @@ function resolveTask(
   board: Board,
   mapping: ImportMapping,
   users: Map<string, Types.ObjectId | null>,
-  importer: Types.ObjectId
+  importer: Types.ObjectId,
+  assignees: Map<string, Types.ObjectId | null>
 ): Resolved | null {
   const title = clip(report, task.id, "title", task.title ?? "", TASK_TITLE_MAX_LENGTH);
   if (!title) {
@@ -253,9 +256,11 @@ function resolveTask(
 
   let assignee: Types.ObjectId | null = null;
   if (task.assignee) {
-    assignee = users.get(task.assignee) ?? null;
+    assignee = assignees.get(task.assignee) ?? null;
     const leftUnassigned = mapping.users?.[task.assignee] === null && Object.hasOwn(mapping.users, task.assignee);
-    if (!assignee && !leftUnassigned) noteUnmapped(report.unmapped.users, task.assignee);
+    if (!assignee && users.get(task.assignee)) {
+      report.dropped.push({ id: task.id, field: "assignee", value: shown(task.assignee), reason: "their role on this board cannot be given work" });
+    } else if (!assignee && !leftUnassigned) noteUnmapped(report.unmapped.users, task.assignee);
   }
 
   const createdAt = instant(report, task.id, "createdAt", task.createdAt);
@@ -577,9 +582,12 @@ export async function runImport(
   const board = await readBoard(db, projectId);
   if (!board) return { ...report, error: "Project not found" };
 
-  const users = await resolveUsers(db, projectId, bundle, mapping);
+  const [users, assignees] = await Promise.all([
+    resolveUsers(db, projectId, bundle, mapping, "project.read"),
+    resolveUsers(db, projectId, bundle, mapping, "task.edit"),
+  ]);
   const resolved = bundle.tasks.flatMap((task) => {
-    const r = resolveTask(report, task, board, mapping, users, importer);
+    const r = resolveTask(report, task, board, mapping, users, importer, assignees);
     return r ? [r] : [];
   });
   if (dryRun) {

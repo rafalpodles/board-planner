@@ -109,6 +109,7 @@ interface BoardFiltersProps {
   views?: {
     projectRef: string;
     canShare: boolean;
+    canSave?: boolean;
     viewMode: "board" | "list";
     sprintScope: string;
     onApplied: (view: ApiSavedView) => void;
@@ -809,6 +810,7 @@ export function BoardFilters({
           projectId={projectId}
           projectRef={views.projectRef}
           canShare={views.canShare}
+          canSave={views.canSave}
           onApply={applyView}
           snapshot={() => {
             const { search, ...rest } = filters;

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PRESET_ROLES } from "@/lib/permissions";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const hosted = vi.hoisted(() => ({ cloud: false }));
@@ -34,6 +35,7 @@ const PROJECT = {
   _id: "p1",
   key: "BP",
   name: "Board",
+  permissions: [...PRESET_ROLES.member],
   pmAvailable: true,
   pm: { enabled: true, lockedByInstance: false },
 };
@@ -240,6 +242,13 @@ describe("a PM page where the key is the problem", () => {
     render(<PmChat projectId="p1" preloadedProject={{ ...PROJECT, pmAvailable: false } as never} />);
 
     expect(await screen.findByText(/OPENROUTER_API_KEY missing/)).toBeTruthy();
+  });
+
+  it("tells a viewer their role has no PM agent, instead of a composer that would be refused (BP-1180)", async () => {
+    render(<PmChat projectId="p1" preloadedProject={{ ...PROJECT, permissions: [...PRESET_ROLES.viewer] } as never} />);
+
+    expect(await screen.findByText(/does not include the PM agent/)).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
   });
 });
 

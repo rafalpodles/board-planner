@@ -30,3 +30,9 @@ export function assigneeToShow(
   // nothing reads it — the picker keys on username and the label is the name.
   return { _id: draftAssignee, username: draftAssignee, fullName: named };
 }
+
+/** The people a picker may offer: those whose role lets them be given work, plus whoever already has it. */
+export function assigneeOptions(users: ApiUserSummary[], current: string | null | undefined): ApiUserSummary[] {
+  return users.filter((u) => u.assignable !== false || (!!current && u.username === current));
+}
+

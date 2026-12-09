@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PRESET_ROLES } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
 import { Modal } from "@/components/ui/Modal";
@@ -31,6 +32,7 @@ const PROJECT = {
   _id: "p1",
   key: "TP",
   name: "Test Project",
+  permissions: [...PRESET_ROLES.member],
   pmAvailable: true,
   pm: { enabled: true, lockedByInstance: false },
 };
@@ -148,6 +150,14 @@ describe("where the PM launcher is painted", () => {
   // The control: the launcher is withheld for its own reasons, and those still hold
   it("is not there at all when the project has no PM", async () => {
     api.get.mockResolvedValue({ ...PROJECT, pm: { enabled: false, lockedByInstance: false } });
+    render(<PmChatWidget />);
+
+    await waitFor(() => expect(api.get).toHaveBeenCalled());
+    expect(launcher()).toBeNull();
+  });
+
+  it("is not there for a viewer or a commenter, whose role has no PM chat (BP-1180)", async () => {
+    api.get.mockResolvedValue({ ...PROJECT, permissions: [...PRESET_ROLES.commenter] });
     render(<PmChatWidget />);
 
     await waitFor(() => expect(api.get).toHaveBeenCalled());

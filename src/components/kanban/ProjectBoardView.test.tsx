@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PRESET_ROLES } from "@/lib/permissions";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, act } from "@testing-library/react";
 import { ProjectBoardView } from "./ProjectBoardView";
@@ -26,6 +27,7 @@ const project = {
   _id: "p1",
   key: "TP",
   name: "Test Project",
+  permissions: [...PRESET_ROLES.member],
   columns: [{ id: "todo", label: "To Do", color: "#3b82f6", role: "approved", order: 0 }],
   categories: [],
   customFields: [],
@@ -738,3 +740,64 @@ describe("?new=1 on the address", () => {
     expect(setShowNewTask).not.toHaveBeenCalled();
   });
 });
+
+describe("ProjectBoardView and the reader's role (BP-1180)", () => {
+  const as = (permissions: readonly string[], over: Partial<ProjectBoard> = {}) =>
+    makeBoard({ project: { ...project, permissions: [...permissions] } as ApiProject, ...over });
+
+  it("offers a viewer no Select, no Create Task and no n shortcut", () => {
+    const setShowNewTask = vi.fn();
+    render(<ProjectBoardView board={as([...PRESET_ROLES.viewer], { tasks: [], setShowNewTask })} />);
+    expect(screen.queryByRole("button", { name: /^Select/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create Task" })).toBeNull();
+    fireEvent.keyDown(document, { key: "n" });
+    expect(setShowNewTask).not.toHaveBeenCalled();
+  });
+
+  it("offers a commenter no Select either", () => {
+    render(<ProjectBoardView board={as([...PRESET_ROLES.commenter], { tasks })} />);
+    expect(screen.queryByRole("button", { name: /^Select/ })).toBeNull();
+  });
+
+  it("withholds New task from a role that may edit and move but not create", () => {
+    const setShowNewTask = vi.fn();
+    render(
+      <ProjectBoardView
+        board={as(["project.read", "task.edit", "task.move"], { tasks: [], setShowNewTask })}
+      />
+    );
+    expect(screen.queryByRole("button", { name: "Create Task" })).toBeNull();
+    fireEvent.keyDown(document, { key: "n" });
+    expect(setShowNewTask).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["viewer", PRESET_ROLES.viewer, false],
+    ["commenter", PRESET_ROLES.commenter, false],
+    ["member", PRESET_ROLES.member, true],
+  ] as const)("on an empty board asks a %s to create a task only where the role may", (_role, permissions, creates) => {
+    render(<ProjectBoardView board={as([...permissions], { tasks: [] })} />);
+    expect(!!screen.queryByText("Create your first task to get started")).toBe(creates);
+    expect(!!screen.queryByText("Tasks will appear here once someone adds them")).toBe(!creates);
+  });
+
+  it.each([
+    ["viewer", PRESET_ROLES.viewer, false],
+    ["member", PRESET_ROLES.member, true],
+  ] as const)("offers a %s the Views menu, with Save view only where the role may save one", async (_role, permissions, saves) => {
+    api.get.mockResolvedValue([]);
+    render(<ProjectBoardView board={as([...permissions], { tasks })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Views" }));
+    await screen.findByRole("dialog", { name: "Views" });
+    expect(!!screen.queryByRole("button", { name: "Save view" })).toBe(saves);
+  });
+
+  it("offers a member every one of them", () => {
+    const setShowNewTask = vi.fn();
+    render(<ProjectBoardView board={as([...PRESET_ROLES.member], { tasks, setShowNewTask })} />);
+    expect(screen.getByRole("button", { name: /^Select/ })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "n" });
+    expect(setShowNewTask).toHaveBeenCalledWith(true);
+  });
+});
+

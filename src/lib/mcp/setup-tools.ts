@@ -295,8 +295,8 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     "set_member",
     {
       description:
-        "Give an existing account access to a board, or change what it holds there: owner (manages the board) or " +
-        "member. Needs the project owner. A board keeps at least one owner. Inviting somebody who has no account yet is " +
+        "Give an existing account access to a board, or change what it holds there: owner (manages the board), " +
+        "member (works on tasks), commenter (reads and comments) or viewer (reads). Needs the project owner. A board keeps at least one owner. Inviting somebody who has no account yet is " +
         "done in the app.",
       inputSchema: strictInput(
         {

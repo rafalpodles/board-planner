@@ -206,7 +206,7 @@ describe("POST /api/invitations", () => {
     [{ email: "not-an-address" }],
     [{ email: "ada@example.com", role: "superuser" }],
     [{ email: "ada@example.com", boards: [{ project: "nope", relation: "member" }] }],
-    [{ email: "ada@example.com", boards: [{ project: P1, relation: "viewer" }] }],
+    [{ email: "ada@example.com", boards: [{ project: P1, relation: "guest" }] }],
   ])("refuses %j", async (body) => {
     const res = await POST(post(body), CTX);
 

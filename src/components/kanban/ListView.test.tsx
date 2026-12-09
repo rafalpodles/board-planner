@@ -299,6 +299,14 @@ describe("ListView inline assignee", () => {
     ]);
   });
 
+  it("offers no reader, but keeps the task's own assignee when they became one (BP-1180)", () => {
+    renderList({
+      assignableUsers: [{ ...roster[0], assignable: false }, roster[1], { _id: "u3", username: "vic", fullName: "Vic Viewer", assignable: false }],
+      onAssigneeChange: vi.fn(),
+    });
+    expect(optionLabels()).toEqual(["Unassigned", "Owner Name-Wojciechowski", "Claude Code"]);
+  });
+
   it("reports the chosen username", async () => {
     const onAssigneeChange = vi.fn();
     renderList({ assignableUsers: roster, onAssigneeChange });

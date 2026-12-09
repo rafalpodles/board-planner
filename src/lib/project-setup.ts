@@ -155,7 +155,7 @@ function parseAccess(raw: unknown): { access: ProjectSetup["access"] } | { error
       return { error: "Every person needs a userId" };
     }
     if (!GRANT_RELATIONS.includes(entry.relation as GrantRelation)) {
-      return { error: "A person's access must be owner or member" };
+      return { error: "A person's access must be owner, member, commenter or viewer" };
     }
     const userId = entry.userId.toLowerCase();
     if (seen.has(userId)) return { error: "A person is listed twice" };

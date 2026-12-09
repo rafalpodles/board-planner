@@ -1,5 +1,6 @@
 "use client";
 
+import { roleOptions, roleWithArticle } from "@/lib/permissions";
 import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useApi } from "@/hooks/use-api";
@@ -53,7 +54,7 @@ export function AddToBoardModal({
     setSaving(false);
     const board = projects.find((p) => p._id === projectId)?.name ?? "the board";
     toast(
-      `${person.fullName} is now ${relation === "owner" ? "an owner" : "a member"} of ${board}`,
+      `${person.fullName} is now ${roleWithArticle(relation)} of ${board}`,
       "success"
     );
     onClose();
@@ -88,10 +89,7 @@ export function AddToBoardModal({
             label="Role"
             value={relation}
             onChange={(e) => setRelation(e.target.value as GrantRelation)}
-            options={[
-              { value: "member", label: "Member: works on tasks and sprints" },
-              { value: "owner", label: "Owner: can also change the board's settings" },
-            ]}
+            options={roleOptions(true)}
           />
           {error && <p className="text-sm text-danger">{error}</p>}
           <div className="flex justify-end gap-3">

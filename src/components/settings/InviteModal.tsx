@@ -1,5 +1,6 @@
 "use client";
 
+import { roleOptions } from "@/lib/permissions";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useProjects } from "@/hooks/use-projects";
@@ -162,10 +163,7 @@ export function InviteModal({
                                 [p._id]: e.target.value as GrantRelation,
                               }))
                             }
-                            options={[
-                              { value: "member", label: "Member" },
-                              { value: "owner", label: "Owner" },
-                            ]}
+                            options={roleOptions()}
                           />
                         </div>
                       )}

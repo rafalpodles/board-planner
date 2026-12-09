@@ -36,7 +36,7 @@ const db = {
   },
 } as never as Parameters<typeof applyGroupRoles>[0];
 
-const mapped = (...rows: [string, "owner" | "member"][]) => ({ _id: BOARD, key: "TP", groupRoleMap: rows.map(([group, role]) => ({ group, role })) });
+const mapped = (...rows: [string, "owner" | "member" | "commenter" | "viewer"][]) => ({ _id: BOARD, key: "TP", groupRoleMap: rows.map(([group, role]) => ({ group, role })) });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -76,6 +76,18 @@ describe("the group mapping of a board, applied at sign-in (BP-862)", () => {
     await run(["staff", "leads"]);
 
     expect(updateOne.mock.calls[0][1].$setOnInsert.relation).toBe("owner");
+  });
+
+  it.each([
+    [["readers", "commenters"], "commenter"],
+    [["readers", "staff"], "member"],
+    [["commenters", "staff"], "member"],
+    [["readers"], "viewer"],
+  ])("ranks viewer below commenter below member (BP-1180): %j gives %s", async (groups, relation) => {
+    boards = [mapped(["staff", "member"], ["commenters", "commenter"], ["readers", "viewer"])];
+    await run(groups);
+
+    expect(updateOne.mock.calls[0][1].$setOnInsert.relation).toBe(relation);
   });
 
   it("records nothing when the grant was made meanwhile by somebody else", async () => {

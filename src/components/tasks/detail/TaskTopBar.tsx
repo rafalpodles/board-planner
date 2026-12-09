@@ -36,6 +36,8 @@ interface TaskTopBarProps {
   onRestore: () => void;
   onDelete: () => void;
   onClose: () => void;
+  /** What the reader's role on the board lets them do here; each absent control is one it does not */
+  may: { move: boolean; watch: boolean; create: boolean; archive: boolean };
 }
 
 export function TaskTopBar({
@@ -59,6 +61,7 @@ export function TaskTopBar({
   onRestore,
   onDelete,
   onClose,
+  may,
 }: TaskTopBarProps) {
   const ghost =
     "focus-ring rounded-lg border border-border px-2.5 py-1.5 text-xs text-text-muted transition-colors hover:bg-bg-hover hover:text-text";
@@ -105,7 +108,7 @@ export function TaskTopBar({
         <CopyTaskLink projectRef={projectRef} taskNumber={taskNumber} taskKey={taskKey} />
       </div>
 
-      <StatusPill columns={columns} status={status} onChange={onStatusChange} />
+      <StatusPill columns={columns} status={status} onChange={onStatusChange} readOnly={!may.move} />
 
       {/* Always laid out, only faded: revealing it by adding an element would reflow the bar
           mid-scroll, which is the one thing a pinned header must never do. The bar's own width
@@ -123,17 +126,22 @@ export function TaskTopBar({
       </span>
       <div className="flex-1 @min-[600px]:hidden" />
 
-      <button type="button" onClick={onToggleWatch} className={`hidden lg:block ${ghost}`}>
-        {watching ? "Watching" : "Watch"}
-        {watcherCount > 0 && <span className="ml-1">({watcherCount})</span>}
-      </button>
-      <button type="button" onClick={onDuplicate} className={`hidden lg:block ${ghost}`}>
-        Duplicate
-      </button>
+      {may.watch && (
+        <button type="button" onClick={onToggleWatch} className={`hidden lg:block ${ghost}`}>
+          {watching ? "Watching" : "Watch"}
+          {watcherCount > 0 && <span className="ml-1">({watcherCount})</span>}
+        </button>
+      )}
+      {may.create && (
+        <button type="button" onClick={onDuplicate} className={`hidden lg:block ${ghost}`}>
+          Duplicate
+        </button>
+      )}
 
       {/* Everything in here has its own control once there is room — Watch and Duplicate
           above, Add subtask in the linked-work section, Archive and Delete at the foot of the property
           rail. The rail itself only appears at lg, so this menu carries them until then. */}
+      {(may.watch || may.create || may.archive || canDelete) && (
       <div className="lg:hidden">
         <Popover
           label="More actions"
@@ -153,39 +161,47 @@ export function TaskTopBar({
         >
           {({ close }) => (
             <OptionList label="More actions">
-              <OptionItem
-                onClick={() => {
-                  onToggleWatch();
-                  close();
-                }}
-              >
-                {watching ? "Stop watching" : "Watch for changes"}
-              </OptionItem>
-              <OptionItem
-                onClick={() => {
-                  onDuplicate();
-                  close();
-                }}
-              >
-                Duplicate
-              </OptionItem>
-              <OptionItem
-                onClick={() => {
-                  onAddChild();
-                  close();
-                }}
-              >
-                Add subtask
-              </OptionItem>
-              <OptionItem
-                onClick={() => {
-                  if (archived) onRestore();
-                  else onArchive();
-                  close();
-                }}
-              >
-                {archived ? "Restore task" : "Archive task"}
-              </OptionItem>
+              {may.watch && (
+                <OptionItem
+                  onClick={() => {
+                    onToggleWatch();
+                    close();
+                  }}
+                >
+                  {watching ? "Stop watching" : "Watch for changes"}
+                </OptionItem>
+              )}
+              {may.create && (
+                <OptionItem
+                  onClick={() => {
+                    onDuplicate();
+                    close();
+                  }}
+                >
+                  Duplicate
+                </OptionItem>
+              )}
+              {may.create && (
+                <OptionItem
+                  onClick={() => {
+                    onAddChild();
+                    close();
+                  }}
+                >
+                  Add subtask
+                </OptionItem>
+              )}
+              {may.archive && (
+                <OptionItem
+                  onClick={() => {
+                    if (archived) onRestore();
+                    else onArchive();
+                    close();
+                  }}
+                >
+                  {archived ? "Restore task" : "Archive task"}
+                </OptionItem>
+              )}
               {canDelete && (
                 <OptionItem
                   danger
@@ -201,6 +217,7 @@ export function TaskTopBar({
           )}
         </Popover>
       </div>
+      )}
 
       <span aria-hidden className="hidden h-5 w-px bg-border sm:block" />
       <button

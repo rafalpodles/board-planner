@@ -1,5 +1,6 @@
 "use client";
 
+import { holds } from "@/lib/permissions";
 import { useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { ApiProject, ApiTask } from "@/types";
@@ -83,8 +84,8 @@ export default function KanbanPage() {
         viewMode={board.viewMode}
         onViewModeChange={board.setViewMode}
         onRefresh={board.reload}
-        onNewTask={() => board.setShowNewTask(true)}
-        onSummary={() => setShowSummary(true)}
+        onNewTask={holds(board.project, "task.create") ? () => board.setShowNewTask(true) : undefined}
+        onSummary={holds(board.project, "ai.use") ? () => setShowSummary(true) : undefined}
         summaryOnPhone={summaryEntitlement.entitled}
       />
       <TokenRejectedBanner project={board.project} />

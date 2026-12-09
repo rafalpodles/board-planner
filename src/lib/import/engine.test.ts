@@ -5,7 +5,7 @@ const recipientsWithAccess = vi.fn();
 const logActivities = vi.fn();
 const logProjectAudit = vi.fn();
 
-vi.mock("@/lib/grants", () => ({ recipientsWithAccess: (...a: unknown[]) => recipientsWithAccess(...a) }));
+vi.mock("@/lib/grants", () => ({ recipientsPermitted: (...a: unknown[]) => recipientsWithAccess(...a) }));
 vi.mock("@/lib/activity", () => ({ logActivities: (...a: unknown[]) => logActivities(...a) }));
 vi.mock("@/lib/projectAudit", () => ({ logProjectAudit: (...a: unknown[]) => logProjectAudit(...a) }));
 
@@ -269,6 +269,18 @@ describe("runImport", () => {
     const report = await run(db, [{ id: "1", title: "a", assignee: "maya" }]);
     expect(writes.tasks[0].assignee).toBeNull();
     expect(report.unmapped.users).toEqual(["maya"]);
+  });
+
+  it("keeps a viewer as a comment's author but never hands them the task (BP-1180)", async () => {
+    recipientsWithAccess.mockImplementation(async (_db: unknown, ids: string[], _p: unknown, permission: string) =>
+      permission === "task.edit" ? [] : ids
+    );
+    const { db, writes } = fakeDb();
+    const report = await run(db, [{ id: "1", title: "a", assignee: "maya", comments: [{ id: "c", author: "maya", body: "hi" }] }]);
+    expect(writes.tasks[0].assignee).toBeNull();
+    expect(report.unmapped.users).toEqual([]);
+    expect(report.dropped).toEqual([expect.objectContaining({ field: "assignee", value: "maya", reason: "their role on this board cannot be given work" })]);
+    expect(writes.comments.map((c) => c.author)).toEqual([MEMBER]);
   });
 
   it("finds a person by e-mail as well as by username, whatever the case", async () => {

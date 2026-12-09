@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PRESET_ROLES } from "@/lib/permissions";
 import { StrictMode } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, act } from "@testing-library/react";
@@ -23,9 +24,9 @@ vi.mock("./sections/GeneralSection", () => ({
   GeneralSection: ({ project }: { project: ApiProject }) => <p>Showing {project.name}</p>,
 }));
 vi.mock("./sections/BoardSection", () => ({ BoardSection: () => <p>Board section</p> }));
-vi.mock("./sections/TaskFieldsSection", () => ({ TaskFieldsSection: () => null }));
+vi.mock("./sections/TaskFieldsSection", () => ({ TaskFieldsSection: () => <p>Fields section</p> }));
 vi.mock("./sections/IntegrationsSection", () => ({ IntegrationsSection: () => null }));
-vi.mock("./sections/NotificationsSection", () => ({ NotificationsSection: () => null }));
+vi.mock("./sections/NotificationsSection", () => ({ NotificationsSection: () => <p>Notifications section</p> }));
 vi.mock("./sections/PmAgentSection", () => ({ PmAgentSection: () => null }));
 vi.mock("./sections/WorkersSection", () => ({ WorkersSection: () => null }));
 vi.mock("./sections/AuditSection", () => ({ AuditSection: () => null }));
@@ -40,7 +41,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-const loaded = (name: string) => ({ _id: "p1", key: "TP", name, canAdmin: true }) as ApiProject;
+const loaded = (name: string) => ({ _id: "p1", key: "TP", name, canAdmin: true, permissions: [...PRESET_ROLES.owner] }) as ApiProject;
 
 let projectReads: Promise<ApiProject>[] = [];
 const projectReadCount = () =>
@@ -112,3 +113,28 @@ describe("a link to another section of the page", () => {
     expect(screen.getByText("Showing Orbit").parentElement!.className).toContain("hidden");
   });
 });
+
+describe("the sections a role is shown (BP-1180)", () => {
+  const as = (permissions: Iterable<string>) =>
+    ({ _id: "p1", key: "TP", name: "Orbit", canAdmin: false, permissions: [...permissions] }) as ApiProject;
+
+  it.each(["viewer", "commenter"] as const)("shows a %s only their own notifications", async (role) => {
+    api.get.mockResolvedValue(as(PRESET_ROLES[role]));
+    render(<ProjectSettingsPage />);
+
+    expect(await screen.findByText("Notifications section")).toBeTruthy();
+    expect(screen.queryByText("Fields section")).toBeNull();
+    expect(screen.queryByText("Board section")).toBeNull();
+    expect(screen.queryByText("Showing Orbit")).toBeNull();
+  });
+
+  it("shows a member the task fields as well", async () => {
+    api.get.mockResolvedValue(as(PRESET_ROLES.member));
+    render(<ProjectSettingsPage />);
+
+    expect(await screen.findByText("Fields section")).toBeTruthy();
+    expect(screen.getByText("Notifications section")).toBeTruthy();
+    expect(screen.queryByText("Board section")).toBeNull();
+  });
+});
+

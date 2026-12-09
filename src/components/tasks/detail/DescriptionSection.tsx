@@ -17,6 +17,7 @@ interface DescriptionSectionProps {
   scope?: ReferenceScope | null;
   /** Autocomplete for @ and the board's key, so the description offers what the composer does */
   triggers?: Trigger[];
+  readOnly?: boolean;
 }
 
 export function DescriptionSection({
@@ -26,6 +27,7 @@ export function DescriptionSection({
   collapsible = false,
   scope,
   triggers,
+  readOnly = false,
 }: DescriptionSectionProps) {
   const [editing, setEditing] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -37,6 +39,7 @@ export function DescriptionSection({
     <section className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between">
         <SectionLabel>Description</SectionLabel>
+        {!readOnly && (
         <button
           type="button"
           onClick={() => setEditing((v) => !v)}
@@ -45,9 +48,10 @@ export function DescriptionSection({
         >
           {editing ? "Done" : "Edit"}
         </button>
+        )}
       </div>
 
-      {editing ? (
+      {editing && !readOnly ? (
         <MarkdownEditor
           value={value}
           onChange={onChange}
@@ -70,6 +74,8 @@ export function DescriptionSection({
             </button>
           )}
         </>
+      ) : readOnly ? (
+        <p className="text-sm text-text-muted">No description.</p>
       ) : (
         <button
           type="button"

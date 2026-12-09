@@ -116,6 +116,19 @@ describe("PropertyRail", () => {
     expect(set).toHaveBeenCalledWith("assignee", "owner");
   });
 
+  it("offers no reader as an assignee, but keeps one the task already has (BP-1180)", async () => {
+    const withReader = [...users, { _id: "u3", username: "vic", fullName: "Vic Viewer", assignable: false }] as ApiUser[];
+    renderRail({ users: withReader });
+    await openRow("Assignee");
+    expect(screen.getAllByRole("option").some((o) => /Vic Viewer/.test(o.textContent || ""))).toBe(false);
+    expect(screen.getAllByRole("option").some((o) => /Owner Name/.test(o.textContent || ""))).toBe(true);
+    cleanup();
+
+    renderRail({ users: withReader, draft: { ...draft, assignee: "vic" } });
+    await openRow("Assignee");
+    expect(screen.getAllByRole("option").some((o) => /Vic Viewer/.test(o.textContent || ""))).toBe(true);
+  });
+
   /**
    * BP-400. A member's roster is not the instance's: the picker offers only people who reach this
    * board, so the person already on the task can legitimately be absent from it. Combobox resolves

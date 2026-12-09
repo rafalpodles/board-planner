@@ -14,7 +14,7 @@ export function parseGroupRoleMap(body: unknown): { ok: true; value: GroupRole[]
     const { group, role } = (typeof row === "object" && row !== null ? row : {}) as { group?: unknown; role?: unknown };
     const name = typeof group === "string" ? group.trim() : "";
     if (!name || name.length > MAX_GROUP || /[\x00-\x1f]/.test(name)) return { ok: false, error: `Each group must be 1 to ${MAX_GROUP} characters` };
-    if (typeof role !== "string" || !GRANT_RELATIONS.includes(role as never)) return { ok: false, error: "Each role must be owner or member" };
+    if (typeof role !== "string" || !GRANT_RELATIONS.includes(role as never)) return { ok: false, error: "Each role must be owner, member, commenter or viewer" };
     if (seen.has(name)) return { ok: false, error: `${name} is mapped twice` };
     seen.add(name);
     value.push({ group: name, role: role as GroupRole["role"] });

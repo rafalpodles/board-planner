@@ -1,5 +1,6 @@
 "use client";
 
+import { ROLE_LABELS, roleOptions } from "@/lib/permissions";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { usePasswordSignIn } from "@/hooks/use-password-sign-in";
@@ -141,10 +142,7 @@ export function BoardInvitations({ projectId }: { projectId: string }) {
             value={relation}
             onChange={(e) => setRelation(e.target.value as GrantRelation)}
             disabled={sending}
-            options={[
-              { value: "member", label: "Member" },
-              { value: "owner", label: "Owner" },
-            ]}
+            options={roleOptions()}
           />
         </div>
         <Button type="submit" disabled={sending || !email.trim()}>
@@ -177,7 +175,7 @@ export function BoardInvitations({ projectId }: { projectId: string }) {
               <div className="min-w-0 flex-1" data-testid="board-invitation">
                 <p className="text-sm font-medium break-all">{row.email}</p>
                 <p className="text-xs text-text-muted">
-                  {row.relation === "owner" ? "Owner" : "Member"}
+                  {ROLE_LABELS[row.relation]}
                   {row.addedBy ? ` · by ${row.addedBy}` : ""}
                   {" · "}
                   <span className={row.expired ? "text-danger" : undefined}>

@@ -47,7 +47,7 @@ function parseBoards(raw: unknown): Parsed<InvitationBoardInput[]> {
       return { ok: false, error: "Every board needs a project id" };
     }
     if (typeof relation !== "string" || !GRANT_RELATIONS.includes(relation as GrantRelation)) {
-      return { ok: false, error: "A board's relation is owner or member" };
+      return { ok: false, error: "A board's relation is owner, member, commenter or viewer" };
     }
     byProject.set(new Types.ObjectId(project).toString(), relation as GrantRelation);
   }

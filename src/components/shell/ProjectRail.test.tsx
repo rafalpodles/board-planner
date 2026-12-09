@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PRESET_ROLES } from "@/lib/permissions";
 import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup, within } from "@testing-library/react";
 import { ProjectRail } from "./ProjectRail";
@@ -10,6 +11,7 @@ function project(over: Partial<ApiProject> & { _id: string; key: string }): ApiP
     icon: "📋",
     taskCount: 0,
     hasActiveSprint: false,
+    permissions: [...PRESET_ROLES.member],
     ...over,
   } as ApiProject;
 }

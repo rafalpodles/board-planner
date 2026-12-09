@@ -1,5 +1,6 @@
 "use client";
 
+import { roleOptions } from "@/lib/permissions";
 import { useEffect, useId, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import type { GrantRelation } from "@/types";
@@ -269,8 +270,11 @@ export function PeoplePicker({ chosen, you, onAdd, onRelation, onRemove }: Peopl
               onChange={(e) => onRelation(person._id, e.target.value as GrantRelation)}
               className="focus-ring col-span-2 min-h-11 w-full rounded-lg border border-border bg-bg-input px-2 py-1.5 text-sm text-text sm:order-2 sm:col-span-1 sm:min-h-10"
             >
-              <option value="member">Member</option>
-              <option value="owner">Owner</option>
+              {roleOptions().map((role) => (
+                <option key={role.value} value={role.value}>
+                  {role.label}
+                </option>
+              ))}
             </select>
           </li>
         ))}

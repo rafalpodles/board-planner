@@ -124,15 +124,15 @@ export function registerPlannerTools(server: McpServer): void {
     "list_members",
     {
       description:
-        "The people a board can hand work to, by the username assignee takes. Only people with access to the " +
+        "The people a board can hand work to, by the username assignee takes. Only people who work on the " +
         "board: a name that is not here is refused as an assignee, which is how a typo and somebody without " +
-        "access are deliberately not told apart.",
+        "access are deliberately not told apart. A commenter or viewer reads the board but is not listed.",
       inputSchema: strictInput({
         project: z.string().describe("Project key (e.g. 'CP')"),
         relations: z
           .boolean()
           .optional()
-          .describe("Also say what each holds: owner, member, or nothing of their own (an instance admin), for the project owner"),
+          .describe("Also say what each holds: owner, member, commenter, viewer, or nothing of their own (an instance admin), for the project owner"),
       }),
     },
     async ({ project, relations }, extra) => {
@@ -151,7 +151,8 @@ export function registerPlannerTools(server: McpServer): void {
           }))
         );
       }
-      return json(memberLines((await client.listAssignableUsers(proj._id)) as { username: string }[]));
+      const people = (await client.listAssignableUsers(proj._id)) as { username: string; assignable?: boolean }[];
+      return json(memberLines(people.filter((p) => p.assignable !== false)));
     }
   );
 

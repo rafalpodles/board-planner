@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { PRESET_ROLES } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, act, waitFor, within } from "@testing-library/react";
 import KanbanPage from "./page";
@@ -34,6 +35,7 @@ const project = {
   key: "TP",
   name: "Test Project",
   canAdmin: true,
+  permissions: [...PRESET_ROLES.owner],
   columns: [
     { id: "todo", label: "To Do", color: "#3b82f6", role: "approved", order: 0 },
     { id: "in_progress", label: "In Progress", color: "#f59e0b", role: "active", order: 1 },
@@ -404,7 +406,7 @@ describe("Moving a held task through the status endpoint", () => {
  * the second with a 403, so the board must not offer it to a member.
  */
 describe("Archiving from the board", () => {
-  const member = { ...project, canAdmin: false } as ApiProject;
+  const member = { ...project, canAdmin: false, permissions: [...PRESET_ROLES.member] } as ApiProject;
 
   it("offers a member Archive and no Delete on one task", async () => {
     await renderBoard(member);
@@ -499,5 +501,17 @@ describe("Archiving from the board", () => {
 
     expect(api.del).toHaveBeenCalledWith("/api/projects/p1/tasks/t2/archive");
     await waitFor(() => expect(screen.queryByTestId("card-archived")).toBeNull());
+  });
+});
+
+describe("the board header and the reader's role (BP-1180)", () => {
+  it.each([
+    ["viewer", PRESET_ROLES.viewer, false],
+    ["commenter", PRESET_ROLES.commenter, false],
+    ["member", PRESET_ROLES.member, true],
+  ] as const)("offers a %s the AI summary only where the role may spend the allowance", async (_role, permissions, offered) => {
+    await renderBoard({ ...project, canAdmin: false, permissions: [...permissions] } as ApiProject);
+
+    expect(!!screen.queryByRole("button", { name: "Summary" })).toBe(offered);
   });
 });

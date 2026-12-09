@@ -10,7 +10,7 @@ import { findDuplicates } from "@/ee/ai/duplicates";
 export const CHECKS_PER_USER_WINDOW = 30;
 const inFlight = new Set<string>();
 
-export const POST = withProjectPermission("project.read", 
+export const POST = withProjectPermission("ai.use", 
   requireEntitlement("ai.duplicates", async (request, { params, user, db }) => {
     const { projectId } = await params;
     const read = await readJsonBody<{ title?: unknown; description?: unknown; taskId?: unknown }>(request);
