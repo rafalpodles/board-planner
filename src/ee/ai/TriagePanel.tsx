@@ -6,6 +6,7 @@ import { useApi } from "@/hooks/use-api";
 import { Button } from "@/components/ui/Button";
 import { SectionLabel } from "@/components/tasks/detail/atoms";
 import type { ApiCustomField, ApiTaskTriage, ApiTriageSuggestion } from "@/types";
+import { visibleSuggestions, type TriageTaskState } from "./triage-visible";
 
 const POLL_MS = 3000;
 const FAST_POLLS = 20;
@@ -23,6 +24,7 @@ export function TriagePanel({
   projectId,
   taskId,
   triage: initial,
+  task,
   customFields,
   onTriage,
   onChanged,
@@ -30,6 +32,7 @@ export function TriagePanel({
   projectId: string;
   taskId: string;
   triage?: ApiTaskTriage;
+  task: TriageTaskState;
   customFields: ApiCustomField[];
   onTriage: (triage: ApiTaskTriage) => void;
   onChanged: () => void;
@@ -71,7 +74,7 @@ export function TriagePanel({
   }, [waiting, api, projectId, taskId]);
 
   if (!triage) return null;
-  const shown = triage.suggestions.filter((s) => s.outcome === "open" || s.outcome === "applied");
+  const shown = visibleSuggestions(triage, task);
   if (!waiting && shown.length === 0) return null;
 
   async function act(s: ApiTriageSuggestion, action: "apply" | "dismiss" | "undo") {

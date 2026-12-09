@@ -197,6 +197,7 @@ const taskSchema = new Schema<ITask>(
               reason: { type: String, default: "", maxlength: 300 },
               outcome: { type: String, enum: TRIAGE_OUTCOMES, default: "open" },
               previous: { type: String, default: null },
+              appliedBy: { type: String, enum: ["triage", "person"] },
             },
           ],
           default: [],

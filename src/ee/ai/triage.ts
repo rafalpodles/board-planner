@@ -237,7 +237,12 @@ export async function applyOne(
   const outcomeAt = (outcome: string, previous?: string | null) =>
     db.Task.updateOne(
       { _id: taskId, "triage.suggestions": { $elemMatch: { _id: suggestion._id, outcome: outcomeBefore } } },
-      { $set: { "triage.suggestions.$.outcome": outcome, ...(previous !== undefined && { "triage.suggestions.$.previous": previous }) } }
+      {
+        $set: {
+          "triage.suggestions.$.outcome": outcome,
+          ...(previous !== undefined && { "triage.suggestions.$.previous": previous, "triage.suggestions.$.appliedBy": byTriage ? "triage" : "person" }),
+        },
+      }
     );
 
   if (action === "dismiss") {
