@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { requireEntitlement, withProjectAccess } from "@/lib/middleware";
+import { requireEntitlement, withProjectPermission } from "@/lib/middleware";
 import { readJsonBody } from "@/lib/request-body";
 import { countAttempt, sourceKey } from "@/lib/rate-limit";
 import { RELEASE_NOTE_TONES, isEmpty, releaseMaterial, writeReleaseNotes, type ReleaseNoteTone, type ReleaseWindow } from "@/ee/ai/release-notes";
@@ -19,7 +19,7 @@ function day(value: unknown, end: boolean): Date | null {
   return Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== value ? null : at;
 }
 
-export const POST = withProjectAccess(
+export const POST = withProjectPermission("project.read", 
   requireEntitlement("ai.release_notes", async (request, { params, user, db }) => {
     const { projectId } = await params;
     const read = await readJsonBody<{ sprintId?: unknown; from?: unknown; to?: unknown; tone?: unknown }>(request);

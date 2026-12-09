@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { organisationDomain } from "@/lib/organisation-host";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { isWebhookSigningConfigured, webhookSigningSecret } from "@/lib/webhook-signature";
@@ -12,7 +12,7 @@ const answer = (body: WebhookSigning) => NextResponse.json(body, { headers: { "C
 
 // The project's own key, for the receivers its owner points deliveries at. The instance's secret is
 // never served: on a single-organisation instance it is the operator's, set in the environment
-export const GET = withProjectOwner(async (_request, { params, user, db }) => {
+export const GET = withProjectPermission("integration.manage", async (_request, { params, user, db }) => {
   if (user.viaMachineCredential) return interactiveOnly();
   if (!isWebhookSigningConfigured()) return answer({ signing: "off" });
   if (!organisationDomain()) return answer({ signing: "instance" });
@@ -25,7 +25,7 @@ export const GET = withProjectOwner(async (_request, { params, user, db }) => {
 });
 
 // Retires the key a former owner may still hold: every receiver needs the new one
-export const POST = withProjectOwner(async (_request, { params, user, db }) => {
+export const POST = withProjectPermission("integration.manage", async (_request, { params, user, db }) => {
   if (user.viaMachineCredential) return interactiveOnly();
   if (!isWebhookSigningConfigured() || !organisationDomain()) {
     return NextResponse.json({ error: "This instance signs with one secret set by its operator" }, { status: 409 });

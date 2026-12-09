@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { fetchTaskBranches, fetchTaskCommits, parseGitlabRepo } from "@/lib/gitlab";
 import { decryptSecret } from "@/lib/encryption";
 import { projectRepositoryUrl, repositoryProvider } from "@/lib/repository";
 
-export const GET = withProjectAccess(async (_request, { params, db }) => {
+export const GET = withProjectPermission("project.read", async (_request, { params, db }) => {
   const { projectId, taskId } = await params;
   await connectDB();
 

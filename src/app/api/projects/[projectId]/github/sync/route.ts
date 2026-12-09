@@ -3,7 +3,7 @@ import { connectDB } from "@/lib/db";
 import { GitHubTokenRejected, syncGithubPullRequests } from "@/lib/github-sync";
 import { GitHubRateLimited, GitHubRefused } from "@/lib/github";
 import { BlockedDestinationError } from "@/lib/safe-fetch";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { syncGithubDeployments } from "@/lib/github-deployments";
 import { getOrganisation } from "@/lib/organisation";
 import { can } from "@/lib/entitlements";
@@ -23,7 +23,7 @@ function spokeForGitHub(err: unknown): boolean {
   return err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
 }
 
-export const POST = withProjectAccess(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("repository.sync", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 

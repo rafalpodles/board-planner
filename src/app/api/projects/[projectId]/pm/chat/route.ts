@@ -47,13 +47,13 @@ export async function POST(
 
 async function chat(request: Request, params: Promise<Record<string, string>>, user: IUser, db: ScopedDb) {
   // This route authenticates by hand (it streams SSE) and so never passes through
-  // withProjectAccess, which is where key -> id resolution normally happens
+  // withProjectPermission, which is where key -> id resolution normally happens
   const { projectId: projectRef } = await params;
   const projectId = projectRef ? await resolveProjectId(db, projectRef) : null;
   if (!projectId) {
     return NextResponse.json({ error: "Invalid project id" }, { status: 400 });
   }
-  if (!(await check(db, user, projectId, "access"))) {
+  if (!(await check(db, user, projectId, "pm.chat"))) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

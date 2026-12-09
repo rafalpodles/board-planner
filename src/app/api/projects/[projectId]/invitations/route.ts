@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { readJsonBody } from "@/lib/request-body";
-import { withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { isValidEmail, normaliseEmail } from "@/lib/email";
 import { isRateLimited, recordFailedAttempt } from "@/lib/rate-limit";
 import { originFor } from "@/lib/organisation-host";
@@ -17,7 +17,7 @@ import { ApiBoardInvitation, GRANT_RELATIONS, GrantRelation } from "@/types";
 // organisation and the address get ceilings of their own (invitation-throttle.ts)
 const INVITES_PER_OWNER = 30;
 
-export const GET = withProjectOwner(async (_request, { params, user, db }) => {
+export const GET = withProjectPermission("member.manage", async (_request, { params, user, db }) => {
   if (user.viaMachineCredential) {
     return NextResponse.json({ error: INTERACTIVE_ONLY }, { status: 403 });
   }
@@ -57,7 +57,7 @@ export const GET = withProjectOwner(async (_request, { params, user, db }) => {
   return NextResponse.json(rows);
 });
 
-export const POST = withProjectOwner(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("member.manage", async (request, { params, user, db }) => {
   if (user.viaMachineCredential) {
     return NextResponse.json({ error: INTERACTIVE_ONLY }, { status: 403 });
   }

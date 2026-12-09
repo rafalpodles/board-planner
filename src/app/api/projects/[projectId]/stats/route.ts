@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { columnIdsWithRole } from "@/lib/columns";
 import { normalizeOptions } from "@/lib/custom-fields";
 import { TASK_STATUSES } from "@/types";
@@ -10,7 +10,7 @@ import { NOT_ARCHIVED } from "@/lib/task-archive";
 const WEEK_MS = 7 * 86400000;
 const WEEKS = 8;
 
-export const GET = withProjectAccess(async (_request, { params, db }) => {
+export const GET = withProjectPermission("project.read", async (_request, { params, db }) => {
   const { projectId } = await params;
   await connectDB();
 

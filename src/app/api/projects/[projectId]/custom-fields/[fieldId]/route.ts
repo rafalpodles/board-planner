@@ -2,7 +2,7 @@ import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
-import { withProjectAccess, withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { check } from "@/lib/grants";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { hasControlCharacters } from "@/lib/identifiers";
@@ -29,7 +29,7 @@ async function clearEstimateField(db: ScopedDb, projectId: string, fieldId: stri
   return cleared.modifiedCount > 0;
 }
 
-export const PATCH = withProjectAccess(async (request, { params, user, db }) => {
+export const PATCH = withProjectPermission("field.edit", async (request, { params, user, db }) => {
   const { projectId, fieldId: rawFieldId } = await params;
   await connectDB();
 
@@ -83,7 +83,7 @@ export const PATCH = withProjectAccess(async (request, { params, user, db }) => 
     body.options !== undefined &&
     isOptionField(field) &&
     optionIdsDropped(normalizeOptions(field.options), body.options) &&
-    !(await check(db, user, projectId, "admin"))
+    !(await check(db, user, projectId, "field.delete"))
   ) {
     return NextResponse.json(
       { error: "Only a project owner can remove an option a field already has" },
@@ -158,7 +158,7 @@ export const PATCH = withProjectAccess(async (request, { params, user, db }) => 
   return NextResponse.json(after.toObject().customFields);
 });
 
-export const DELETE = withProjectOwner(async (_request, { params, user, db }) => {
+export const DELETE = withProjectPermission("field.delete", async (_request, { params, user, db }) => {
   const { projectId, fieldId: rawFieldId } = await params;
   await connectDB();
 

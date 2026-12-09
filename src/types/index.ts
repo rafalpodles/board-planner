@@ -1,5 +1,6 @@
 import { Types } from "mongoose";
 import type { ProviderId } from "@/lib/agent-kinds";
+import type { Permission } from "@/lib/permissions";
 
 // Difficulty levels
 export type Difficulty = "S" | "M" | "L" | "XL";
@@ -1449,6 +1450,7 @@ export interface ApiProject {
   pmLocked?: boolean;
   createdBy?: ApiUser | string;
   canAdmin?: boolean;
+  permissions?: Permission[];
   createdAt: string;
   updatedAt: string;
 }

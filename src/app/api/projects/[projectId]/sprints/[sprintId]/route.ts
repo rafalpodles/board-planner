@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
-import { withProjectAccess, withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { columnIdsWithRole } from "@/lib/columns";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
 
@@ -15,7 +15,7 @@ async function doneColumnIds(db: ScopedDb, projectId: string): Promise<string[]>
   return columnIdsWithRole(project, "done");
 }
 
-// `withProjectAccess` authorises the projectId in the path and nothing else — `withResolvedIds`
+// `withProjectPermission` authorises the projectId in the path and nothing else — `withResolvedIds`
 // special-cases taskId and hands sprintId through raw. So every handler here has to establish
 // that the sprint is this project's before it touches anything, and every task query has to say
 // `project` as well as `sprint`. Without that a member of any board could act on a sprint id
@@ -30,7 +30,7 @@ async function ownedSprintId(
   return sprint ? sprintId : null;
 }
 
-export const GET = withProjectAccess(async (_request, { params, db }) => {
+export const GET = withProjectPermission("project.read", async (_request, { params, db }) => {
   const { projectId, sprintId } = await params;
   await connectDB();
 
@@ -54,7 +54,7 @@ export const GET = withProjectAccess(async (_request, { params, db }) => {
   return NextResponse.json({ ...sprint, taskCount, doneCount });
 });
 
-export const PUT = withProjectAccess(async (request, { params, db }) => {
+export const PUT = withProjectPermission("sprint.edit", async (request, { params, db }) => {
   const { projectId, sprintId } = await params;
   await connectDB();
 
@@ -140,7 +140,7 @@ export const PUT = withProjectAccess(async (request, { params, db }) => {
   return NextResponse.json(sprint);
 });
 
-export const DELETE = withProjectOwner(async (_request, { params, db }) => {
+export const DELETE = withProjectPermission("sprint.delete", async (_request, { params, db }) => {
   const { projectId, sprintId } = await params;
   await connectDB();
 

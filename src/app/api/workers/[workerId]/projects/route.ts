@@ -3,7 +3,7 @@ import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { withAuth } from "@/lib/middleware";
-import { accessibleProjectIds, administeredProjectIds } from "@/lib/grants";
+import { accessibleProjectIds, projectIdsPermitting } from "@/lib/grants";
 import { isWorkerLockedByInstance } from "@/lib/worker-gate";
 import { catalogueFor, ownerReachableProjectIds, usableRepos } from "@/lib/worker-service";
 import { logInstanceAudit } from "@/lib/instanceAudit";
@@ -55,10 +55,11 @@ export const GET = withAuth(async (_request, { params, user, db }) => {
     reachable,
     worker.desiredProjects?.map(String)
   );
-  const administered = await administeredProjectIds(
+  const administered = await projectIdsPermitting(
     db,
     user,
-    catalogue.map((entry) => entry.project)
+    catalogue.map((entry) => entry.project),
+    "worker.manage"
   );
   const locked = new Set(
     projects.filter((p) => isWorkerLockedByInstance(p.worker)).map((p) => String(p._id))
@@ -115,10 +116,11 @@ export const PUT = withAuth(async (request, { params, user, db }) => {
   // commitment itself is the project owner's, and still audited, exactly as it is on the project's
   // own settings page. A member who ticks one records the wish; the switch stays off and the reply
   // says which ones, so the screen can say it rather than leaving a machine idle with no reason.
-  const administered = await administeredProjectIds(
+  const administered = await projectIdsPermitting(
     db,
     user,
-    chosen.map((project) => String(project._id))
+    chosen.map((project) => String(project._id)),
+    "worker.manage"
   );
   const leftDisabled: string[] = [];
   for (const project of chosen) {

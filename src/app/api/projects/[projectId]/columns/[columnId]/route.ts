@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { DEFAULT_PROJECT_COLUMNS } from "@/types";
 import { columnLabelOrRefusal, effectiveColumns } from "@/lib/columns";
 
 // Renames one column in place by its id. The id is what every task's status holds, so it never
 // moves; PUT replaces the whole list from a read, which puts back a column added or recoloured since.
-export const PATCH = withProjectOwner(async (request, { params, user, db }) => {
+export const PATCH = withProjectPermission("column.manage", async (request, { params, user, db }) => {
   const { projectId, columnId } = await params;
   await connectDB();
 

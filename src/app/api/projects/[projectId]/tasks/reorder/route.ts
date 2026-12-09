@@ -2,7 +2,7 @@ import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { MAX_REORDER_IDS, manualOrder, placeInto } from "@/lib/reorder";
 
 /**
@@ -14,7 +14,7 @@ import { MAX_REORDER_IDS, manualOrder, placeInto } from "@/lib/reorder";
  * relative to the rest, and renumbering everything clears the ties left by the
  * schema default of 0, which is what made a drag look like it did nothing.
  */
-export const PUT = withProjectAccess(async (request, { params, db }) => {
+export const PUT = withProjectPermission("task.move", async (request, { params, db }) => {
   const { projectId } = await params;
   await connectDB();
 

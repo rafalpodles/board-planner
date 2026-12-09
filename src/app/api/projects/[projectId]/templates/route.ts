@@ -1,7 +1,7 @@
 import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess, withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { logProjectAudit } from "@/lib/projectAudit";
 import {
   CATEGORY_NAME_MAX_LENGTH,
@@ -63,7 +63,7 @@ function templateProblem(
   return null;
 }
 
-export const POST = withProjectAccess(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("template.edit", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -123,7 +123,7 @@ export const POST = withProjectAccess(async (request, { params, user, db }) => {
   return NextResponse.json(added.taskTemplates, { status: 201 });
 });
 
-export const PUT = withProjectAccess(async (request, { params, user, db }) => {
+export const PUT = withProjectPermission("template.edit", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -171,7 +171,7 @@ export const PUT = withProjectAccess(async (request, { params, user, db }) => {
   return NextResponse.json(project.taskTemplates);
 });
 
-export const DELETE = withProjectOwner(async (request, { params, user, db }) => {
+export const DELETE = withProjectPermission("template.delete", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 

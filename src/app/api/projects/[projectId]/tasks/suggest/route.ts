@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
 
 const LIMIT = 10;
@@ -10,7 +10,7 @@ const LIMIT = 10;
  * resolves an exact key or searches text across every accessible project — here the project is
  * already known and a partial number has to match by prefix: `1` means BP-1 as well as BP-10..19.
  */
-export const GET = withProjectAccess(async (request, { params, db }) => {
+export const GET = withProjectPermission("project.read", async (request, { params, db }) => {
   const { projectId } = await params;
   await connectDB();
 

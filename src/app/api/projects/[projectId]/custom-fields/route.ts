@@ -1,7 +1,7 @@
 import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { hasControlCharacters } from "@/lib/identifiers";
 import { CUSTOM_FIELD_TYPES, CustomFieldType } from "@/types";
@@ -14,7 +14,7 @@ import {
 
 const MAX_FIELDS = 50;
 
-export const GET = withProjectAccess(async (_request, { params, db }) => {
+export const GET = withProjectPermission("project.read", async (_request, { params, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -26,7 +26,7 @@ export const GET = withProjectAccess(async (_request, { params, db }) => {
   return NextResponse.json(project.customFields || []);
 });
 
-export const POST = withProjectAccess(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("field.edit", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 

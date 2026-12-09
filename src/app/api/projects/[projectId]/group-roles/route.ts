@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { parseGroupRoleMap } from "@/lib/group-role-map";
-import { entitlementRefusal, withProjectOwner } from "@/lib/middleware";
+import { entitlementRefusal, withProjectPermission } from "@/lib/middleware";
 import { providersFor } from "@/lib/oidc/providers";
 import { organisationDomain } from "@/lib/organisation-host";
 import { logProjectAudit } from "@/lib/projectAudit";
@@ -11,7 +11,7 @@ import { readJsonBody } from "@/lib/request-body";
  * Which identity provider groups give which role on this board. Whether there is a provider whose groups it could
  * read is part of the answer, so the page can leave the card out where there is nothing to map.
  */
-export const GET = withProjectOwner(async (_request, { params, db }) => {
+export const GET = withProjectPermission("member.manage", async (_request, { params, db }) => {
   await connectDB();
   const { projectId } = await params;
   const project = await db.Project.findById(projectId).select("groupRoleMap").lean();
@@ -19,7 +19,7 @@ export const GET = withProjectOwner(async (_request, { params, db }) => {
   return NextResponse.json({ map: (project?.groupRoleMap ?? []).map(({ group, role }) => ({ group, role })), hasProvider });
 });
 
-export const PUT = withProjectOwner(async (request, { params, user, db }) => {
+export const PUT = withProjectPermission("member.manage", async (request, { params, user, db }) => {
   await connectDB();
   const { projectId } = await params;
   const read = await readJsonBody<unknown>(request);

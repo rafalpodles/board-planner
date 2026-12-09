@@ -39,7 +39,7 @@ export const POST = withAuth(async (request, { user, db }) => {
   if (projectId) {
     // A project agent runs on that project's repository, so authoring one is an administrative act
     // on the project rather than something any member may do.
-    if (!(await check(db, user, projectId, "admin"))) {
+    if (!(await check(db, user, projectId, "agent.manage"))) {
       return NextResponse.json(
         { error: "Only a project admin can add an agent to a project" },
         { status: 403 }

@@ -1,11 +1,11 @@
 import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess, withProjectAccessOrWorker } from "@/lib/middleware";
+import { withProjectPermission, withProjectAccessOrWorker } from "@/lib/middleware";
 import { addComment } from "@/lib/task-service";
 import { withShownSource } from "@/lib/activity-source";
 
-export const GET = withProjectAccess(async (_request, { params, db }) => {
+export const GET = withProjectPermission("project.read", async (_request, { params, db }) => {
   const { projectId, taskId } = await params;
   await connectDB();
 
@@ -24,7 +24,7 @@ export const GET = withProjectAccess(async (_request, { params, db }) => {
   return NextResponse.json(comments.map(withShownSource));
 });
 
-export const POST = withProjectAccessOrWorker(async (request, { params, user, db }) => {
+export const POST = withProjectAccessOrWorker("task.comment", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   await connectDB();
 

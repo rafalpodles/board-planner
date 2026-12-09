@@ -2,7 +2,7 @@ import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import type { Types } from "mongoose";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { channelChanges } from "@/lib/settings-audit";
 import { canonicalObjectId } from "@/lib/object-id";
@@ -36,7 +36,7 @@ function storedUrl(value: string | undefined, organisation: Types.ObjectId): str
   }
 }
 
-export const GET = withProjectOwner(async (_request, { params, db }) => {
+export const GET = withProjectPermission("integration.manage", async (_request, { params, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -48,7 +48,7 @@ export const GET = withProjectOwner(async (_request, { params, db }) => {
   return NextResponse.json(masked(project, db.organisation));
 });
 
-export const POST = withProjectOwner(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("integration.manage", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -128,7 +128,7 @@ export const POST = withProjectOwner(async (request, { params, user, db }) => {
   return NextResponse.json(masked(updated, db.organisation), { status: 201 });
 });
 
-export const PUT = withProjectOwner(async (request, { params, user, db }) => {
+export const PUT = withProjectPermission("integration.manage", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -218,7 +218,7 @@ export const PUT = withProjectOwner(async (request, { params, user, db }) => {
   return NextResponse.json(masked({ _id: before._id, key: before.key, notificationChannels }, db.organisation));
 });
 
-export const DELETE = withProjectOwner(async (request, { params, user, db }) => {
+export const DELETE = withProjectPermission("integration.manage", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 

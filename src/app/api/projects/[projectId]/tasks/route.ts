@@ -2,7 +2,7 @@ import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { DEFAULT_PRIORITY, PRIORITIES } from "@/types";
 import { createTask, taskPopulateFields } from "@/lib/task-service";
 import { canBeAssigned } from "@/lib/grants";
@@ -31,7 +31,7 @@ const isCalendarDay = (value: string) => {
 /** What a card in a list needs, and what an agent reading a board needs to pick work from it. */
 const SUMMARY_FIELDS = "taskNumber title status priority assignee dueDate sprint order updatedAt archivedAt generatedBy";
 
-export const GET = withProjectAccess(async (request, { params, db }) => {
+export const GET = withProjectPermission("project.read", async (request, { params, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -369,7 +369,7 @@ export const GET = withProjectAccess(async (request, { params, db }) => {
 });
 
 
-export const POST = withProjectAccess(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("task.create", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 

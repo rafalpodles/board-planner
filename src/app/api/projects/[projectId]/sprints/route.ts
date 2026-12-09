@@ -3,12 +3,12 @@ import { checkSprintFields } from "@/lib/sprint-fields";
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { columnIdsWithRole } from "@/lib/columns";
 import { isObjectIdSegment } from "@/lib/urls";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
 
-export const GET = withProjectAccess(async (_request, { params, db }) => {
+export const GET = withProjectPermission("project.read", async (_request, { params, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -76,7 +76,7 @@ export const GET = withProjectAccess(async (_request, { params, db }) => {
   return NextResponse.json(result);
 });
 
-export const POST = withProjectAccess(async (request, { params, db }) => {
+export const POST = withProjectPermission("sprint.edit", async (request, { params, db }) => {
   const { projectId } = await params;
   await connectDB();
 

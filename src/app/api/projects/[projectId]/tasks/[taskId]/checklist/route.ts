@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId, Types } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { logActivity } from "@/lib/activity";
 import { MAX_CHECKLIST_ITEMS } from "@/lib/identifiers";
 import { criterionTextOrRefusal } from "@/lib/checklist-item";
 
 // Adds one acceptance criterion to the end of the list, in one update. The whole-list write the task
 // form uses reads the list first, so a tick landing in between is overwritten; this does not read it.
-export const POST = withProjectAccess(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("task.edit", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   if (!isValidObjectId(taskId)) return NextResponse.json({ error: "Invalid task id" }, { status: 400 });
   await connectDB();

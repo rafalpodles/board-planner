@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { interruptTurn } from "@/lib/pm/turn-lock";
 
-export const POST = withProjectAccess(async (_request, { params, user }) => {
+export const POST = withProjectPermission("pm.chat", async (_request, { params, user }) => {
   const { projectId } = await params;
 
   // Conversations are private, so stopping one is too — an admin may still override

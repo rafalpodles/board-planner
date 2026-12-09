@@ -1,13 +1,13 @@
 import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { isAllowedMcpServerUrl } from "@/lib/url-validation";
 import { McpClient } from "@/lib/pm/mcp-client";
 import { resolveServerToken } from "@/lib/pm/mcp-tools";
 import { isReadSafe } from "@/lib/pm/read-safe";
 
-export const POST = withProjectOwner(async (request, { params, db }) => {
+export const POST = withProjectPermission("pm.manage", async (request, { params, db }) => {
   await connectDB();
   const { projectId } = await params;
   const read = await readAuthenticatedJsonBody(request);

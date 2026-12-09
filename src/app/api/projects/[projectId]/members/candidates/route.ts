@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { escapeRegex } from "@/lib/github";
 
 const MIN_QUERY = 2;
 const MAX_RESULTS = 10;
 
-export const GET = withProjectOwner(async (request, { params, db }) => {
+export const GET = withProjectPermission("member.manage", async (request, { params, db }) => {
   const q = new URL(request.url).searchParams.get("q")?.trim() ?? "";
   if (q.length < MIN_QUERY) {
     return NextResponse.json([]);

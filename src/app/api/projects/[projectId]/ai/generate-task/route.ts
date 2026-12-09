@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { organisationDomain } from "@/lib/organisation-host";
 import type { HydratedDocument } from "mongoose";
 import type { IProject } from "@/types";
@@ -70,12 +70,12 @@ export async function fetchReadme(githubRepo: string): Promise<string | undefine
   }
 }
 
-export const GET = withProjectAccess(async (_request, { db }) => {
+export const GET = withProjectPermission("project.read", async (_request, { db }) => {
   const key = await modelKeyAvailability(db);
   return NextResponse.json({ enabled: key.available, needsPlan: key.needsPlan, keyUnreadable: key.unreadable, locked: key.locked });
 });
 
-export const POST = withProjectAccess(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("ai.use", async (request, { params, user, db }) => {
   const { projectId } = await params;
 
   const { aiModel } = await getSettings(db);

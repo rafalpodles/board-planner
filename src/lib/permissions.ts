@@ -1,0 +1,63 @@
+import type { GrantRelation } from "@/types";
+
+export const WORK_PERMISSIONS = [
+  "project.read",
+  "task.create",
+  "task.edit",
+  "task.move",
+  "task.archive",
+  "task.comment",
+  "task.watch",
+  "run.manage",
+  "sprint.edit",
+  "field.edit",
+  "category.edit",
+  "template.edit",
+  "view.edit",
+  "ai.use",
+  "pm.chat",
+  "repository.sync",
+] as const;
+
+export const ADMINISTRATION_PERMISSIONS = [
+  "project.settings",
+  "project.delete",
+  "project.export",
+  "project.import",
+  "task.delete",
+  "sprint.delete",
+  "field.delete",
+  "category.delete",
+  "template.delete",
+  "view.share",
+  "column.manage",
+  "member.manage",
+  "integration.manage",
+  "pm.manage",
+  "audit.read",
+  "worker.manage",
+  "agent.manage",
+] as const;
+
+export const PERMISSIONS = [...WORK_PERMISSIONS, ...ADMINISTRATION_PERMISSIONS] as const;
+
+export type Permission = (typeof PERMISSIONS)[number];
+
+const ADMINISTRATION = new Set<Permission>(ADMINISTRATION_PERMISSIONS);
+
+export function isAdministration(permission: Permission): boolean {
+  return ADMINISTRATION.has(permission);
+}
+
+export const PRESET_ROLES: Record<GrantRelation, ReadonlySet<Permission>> = {
+  owner: new Set<Permission>(PERMISSIONS),
+  member: new Set<Permission>(WORK_PERMISSIONS),
+};
+
+export function permissionsOfRelation(relation: GrantRelation | null): ReadonlySet<Permission> {
+  return relation ? PRESET_ROLES[relation] : new Set();
+}
+
+export function isPermission(value: unknown): value is Permission {
+  return typeof value === "string" && (PERMISSIONS as readonly string[]).includes(value);
+}

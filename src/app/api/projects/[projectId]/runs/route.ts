@@ -11,7 +11,7 @@ const MAX_DETAIL = 2000;
 // worker sends, and short enough that a record cannot be made a sink.
 const MAX_NAME = 200;
 
-export const GET = withProjectAccessOrWorker(async (request, { params, db }) => {
+export const GET = withProjectAccessOrWorker("project.read", async (request, { params, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -29,7 +29,7 @@ export const GET = withProjectAccessOrWorker(async (request, { params, db }) => 
   return NextResponse.json(runs.map(toApiRun));
 });
 
-export const POST = withProjectAccessOrWorker(async (request, { params, workerId: caller, db }) => {
+export const POST = withProjectAccessOrWorker("run.manage", async (request, { params, workerId: caller, db }) => {
   const { projectId } = await params;
   await connectDB();
 

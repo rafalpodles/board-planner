@@ -56,7 +56,7 @@ async function referencesTo(db: ScopedDb, agentId: Types.ObjectId, user: IUser):
   const readable = new Map<string, boolean>();
   const mayRead = async (projectId: string) => {
     if (!projectId) return false;
-    if (!readable.has(projectId)) readable.set(projectId, await check(db, user, projectId, "access"));
+    if (!readable.has(projectId)) readable.set(projectId, await check(db, user, projectId, "project.read"));
     return readable.get(projectId)!;
   };
 
@@ -110,7 +110,7 @@ function stillInUse({ projects, named, beyond, restIsHidden }: AgentUses) {
 
 async function mayEdit(db: ScopedDb, user: IUser, agent: { scope: string; owner: unknown; project: unknown }) {
   if (agent.scope === "user") return String(agent.owner) === String(user._id);
-  if (agent.scope === "project") return check(db, user, String(agent.project), "admin");
+  if (agent.scope === "project") return check(db, user, String(agent.project), "agent.manage");
   return user.role === "admin";
 }
 

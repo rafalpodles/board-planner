@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
-import { withProjectAccess } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { check } from "@/lib/grants";
 import { machineMayNotForce, MACHINE_FORCE_REFUSAL } from "@/lib/force-guard";
 import {
@@ -28,7 +28,7 @@ import {
 } from "@/lib/task-decisions";
 
 
-export const GET = withProjectAccess(async (_request, { params, user, db }) => {
+export const GET = withProjectPermission("project.read", async (_request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   if (!isValidObjectId(taskId)) {
     return NextResponse.json({ error: "Invalid task id" }, { status: 400 });
@@ -119,7 +119,7 @@ async function workerNamesFor(db: ScopedDb, executions: (ITaskExecution | undefi
   return new Map(workers.map((w) => [String(w._id), w.name as string]));
 }
 
-export const PUT = withProjectAccess(async (request, { params, user, db }) => {
+export const PUT = withProjectPermission("task.edit", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   if (!isValidObjectId(taskId)) {
     return NextResponse.json({ error: "Invalid task id" }, { status: 400 });
@@ -156,14 +156,14 @@ export const PUT = withProjectAccess(async (request, { params, user, db }) => {
   return NextResponse.json(answer);
 });
 
-export const DELETE = withProjectAccess(async (request, { params, user, db }) => {
+export const DELETE = withProjectPermission("project.read", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   if (!isValidObjectId(taskId)) {
     return NextResponse.json({ error: "Invalid task id" }, { status: 400 });
   }
   await connectDB();
 
-  if (!(await check(db, user, projectId, "admin"))) {
+  if (!(await check(db, user, projectId, "task.delete"))) {
     return NextResponse.json(
       { error: "Only the board's owner may delete a task. Archive it instead: it leaves the board and every list, and can be restored." },
       { status: 403 }

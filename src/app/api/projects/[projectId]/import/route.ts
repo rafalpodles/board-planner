@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { Types } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { readJsonBody } from "@/lib/request-body";
 import { MAX_IMPORT_BYTES, parseBundle, parseMapping } from "@/lib/import/bundle";
 import { runImport } from "@/lib/import/engine";
 
 // Quiet by design — nobody is told about what it writes — so it takes an owner at a browser, never a token
-export const POST = withProjectOwner(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("project.import", async (request, { params, user, db }) => {
   if (user.viaMachineCredential) {
     return NextResponse.json({ error: "Interactive session required" }, { status: 403 });
   }

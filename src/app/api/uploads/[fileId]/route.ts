@@ -36,7 +36,7 @@ export const GET = withAuth(async (_request, { params, user, db }) => {
   if (!project) {
     return new Response("File not found", { status: 404 });
   }
-  if (!(await check(db, user, project, "access"))) {
+  if (!(await check(db, user, project, "project.read"))) {
     return new Response("File not found", { status: 404 });
   }
 

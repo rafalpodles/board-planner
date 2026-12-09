@@ -4,7 +4,7 @@ import { withProjectAccessOrWorker } from "@/lib/middleware";
 import { releaseTask } from "@/lib/task-service";
 import { withApiExecution } from "@/lib/task-execution-view";
 
-export const POST = withProjectAccessOrWorker(async (request, { params, user, workerId, db }) => {
+export const POST = withProjectAccessOrWorker("run.manage", async (request, { params, user, workerId, db }) => {
   const { projectId, taskId } = await params;
   await connectDB();
 

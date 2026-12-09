@@ -7,10 +7,10 @@ import {
   hasControlCharacters,
   MAX_CATEGORIES,
 } from "@/lib/identifiers";
-import { withProjectAccess, withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { logProjectAudit } from "@/lib/projectAudit";
 
-export const POST = withProjectAccess(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("category.edit", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -72,7 +72,7 @@ export const POST = withProjectAccess(async (request, { params, user, db }) => {
   return NextResponse.json(added.categories, { status: 201 });
 });
 
-export const PATCH = withProjectAccess(async (request, { params, user, db }) => {
+export const PATCH = withProjectPermission("category.edit", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -150,7 +150,7 @@ export const PATCH = withProjectAccess(async (request, { params, user, db }) => 
   return NextResponse.json(project.categories);
 });
 
-export const DELETE = withProjectOwner(async (request, { params, user, db }) => {
+export const DELETE = withProjectPermission("category.delete", async (request, { params, user, db }) => {
   const { projectId } = await params;
   await connectDB();
 

@@ -2,7 +2,7 @@ import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
-import { withProjectOwner } from "@/lib/middleware";
+import { withProjectPermission } from "@/lib/middleware";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { auditChange } from "@/lib/settings-audit";
 import { serverNamed, writeServerOauth } from "@/lib/pm/oauth-writes";
@@ -19,7 +19,7 @@ import {
 
 export const maxDuration = 60;
 
-export const POST = withProjectOwner(async (request, { params, user, db }) => {
+export const POST = withProjectPermission("pm.manage", async (request, { params, user, db }) => {
   await connectDB();
   const { projectId } = await params;
   const bodyRead = await readAuthenticatedJsonBody(request);
