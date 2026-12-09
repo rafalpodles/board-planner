@@ -1,4 +1,4 @@
-import { isAdministration } from "@/lib/permissions";
+import { isAdministration, PRESET_ROLES } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 
@@ -175,8 +175,10 @@ describe("POST /api/workers/enrolment/device/:userCode/approve", () => {
     expect(registerWorker).not.toHaveBeenCalled();
   });
 
-  it("refuses a board where the person only reads, since the machine could never run its work (BP-1180)", async () => {
-    check.mockImplementation(async (_db: unknown, _user: unknown, _id: string, need: string) => need === "project.read");
+  it("refuses a board where the person is a commenter, since the machine could never run its work (BP-1180)", async () => {
+    check.mockImplementation(async (_db: unknown, _user: unknown, _id: string, need: string) =>
+      (PRESET_ROLES.commenter as ReadonlySet<string>).has(need)
+    );
 
     const response = await POST(request({ projectId: PROJECT_ID }), ctx());
 

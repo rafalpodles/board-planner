@@ -388,7 +388,7 @@ describe("TaskDetail", () => {
       expect(screen.getByTestId("duplicates-check")).toBeTruthy();
     });
 
-    it("tells a viewer why a refused change waiting for an answer cannot be answered by them", async () => {
+    it("tells a machine owner who is now a viewer why they cannot answer its refused change", async () => {
       const decision = {
         gate: "protected-paths", fileCount: 1, protectedFiles: ["package.json"], protectedFileCount: 1,
         patch: "", patchTruncated: false, commit: "a1b2c3d4", workerId: "w1", workerName: "mac",
@@ -400,21 +400,21 @@ describe("TaskDetail", () => {
         serveAs(permissions);
         const served = api.get.getMockImplementation()!;
         api.get.mockImplementation((url: string) =>
-          url.includes("/tasks/") && !url.endsWith("/decision") ? Promise.resolve({ ...task, decision }) : served(url)
+          url === "/api/projects/TP/tasks/6" ? Promise.resolve({ ...task, decision }) : served(url)
         );
       };
 
       withDecision([...PRESET_ROLES.viewer]);
       renderDetail();
       await loaded();
-      expect(screen.getByTestId("decision-not-yours")).toBeTruthy();
+      expect(screen.getByTestId("decision-role-cannot")).toBeTruthy();
       cleanup();
 
       withDecision([...PRESET_ROLES.member]);
       renderDetail();
       await loaded();
       expect(screen.getByTestId("decision-panel")).toBeTruthy();
-      expect(screen.queryByTestId("decision-not-yours")).toBeNull();
+      expect(screen.queryByTestId("decision-role-cannot")).toBeNull();
     });
 
     it("leaves every control to a member", async () => {

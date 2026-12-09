@@ -433,9 +433,9 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
           </pre>
         )}
 
-        {!canAnswer && ANSWERABLE.includes(state) && (
-          <p className="text-sm text-text-muted" data-testid="decision-not-yours">
-            Your role on this board cannot answer this; someone who works on the board can.
+        {!canAnswer && decision.canDecide && LIVE.includes(state) && (
+          <p className="text-sm text-text-muted" data-testid="decision-role-cannot">
+            Your role on this board does not let you answer this. A board owner can change it.
           </p>
         )}
 

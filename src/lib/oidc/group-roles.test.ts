@@ -84,7 +84,7 @@ describe("the group mapping of a board, applied at sign-in (BP-862)", () => {
     [["commenters", "staff"], "member"],
     [["readers"], "viewer"],
   ])("ranks viewer below commenter below member (BP-1180): %j gives %s", async (groups, relation) => {
-    boards = [mapped(["readers", "viewer"], ["commenters", "commenter"], ["staff", "member"])];
+    boards = [mapped(["staff", "member"], ["commenters", "commenter"], ["readers", "viewer"])];
     await run(groups);
 
     expect(updateOne.mock.calls[0][1].$setOnInsert.relation).toBe(relation);

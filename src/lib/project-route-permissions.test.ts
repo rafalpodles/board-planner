@@ -54,14 +54,44 @@ function permissionNamedBy(initializer: ts.Expression | undefined, guards: Set<s
   return first && ts.isStringLiteral(first) ? first.text : null;
 }
 
+function localDeclarations(tree: ts.SourceFile): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const statement of tree.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name) found.set(statement.name.text, statement.getText(tree));
+    if (ts.isVariableStatement(statement)) {
+      for (const d of statement.declarationList.declarations) {
+        if (ts.isIdentifier(d.name) && d.initializer) found.set(d.name.text, d.initializer.getText(tree));
+      }
+    }
+  }
+  return found;
+}
+
+function withLocalCallees(text: string, locals: Map<string, string>): string {
+  const seen = new Set<string>();
+  let body = text;
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [name, declared] of locals) {
+      if (!seen.has(name) && new RegExp(`(?<![\\w$.])${name}(?![\\w$])`).test(body)) {
+        seen.add(name);
+        body += `\n${declared}`;
+        grew = true;
+      }
+    }
+  }
+  return body;
+}
+
 function read(file: string): { methods: Method[]; unreadable: string[] } {
   const source = readFileSync(join(ROOT, file), "utf8");
   const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const methods: Method[] = [];
   const unreadable: string[] = [];
   const guards = guardsImportedBy(tree);
+  const locals = localDeclarations(tree);
   const method = (name: string, permission: string | null, body: string) =>
-    methods.push({ key: `${file} ${name}`, permission, source, body });
+    methods.push({ key: `${file} ${name}`, permission, source, body: withLocalCallees(body, locals) });
 
   for (const statement of tree.statements) {
     if (ts.isExportDeclaration(statement) || ts.isExportAssignment(statement)) {
@@ -116,7 +146,7 @@ describe("every project route names the permission it needs (BP-1179)", () => {
   });
 });
 
-const SPENDS_THE_AI_ALLOWANCE = /\b(?:writeSummary|writeReleaseNotes|findDuplicates|generateTask|gatewayAssist|gatewayChat|gatewayWrite|openGate)\(/;
+const SPENDS_THE_AI_ALLOWANCE = /\b(?:writeSummary|writeReleaseNotes|findDuplicates|generateTask|gatewayAssist|gatewayChat|gatewayWrite|openGate|runPmTurn|runPmTrigger|runTriage|drainTriage)\(/;
 const MAY_SPEND = new Set(["ai.use", "pm.chat", "pm.manage"]);
 
 describe("a project route that spends the organisation's AI allowance asks for a permission that includes it (BP-1180)", () => {
@@ -129,6 +159,8 @@ describe("a project route that spends the organisation's AI allowance asks for a
         "src/app/api/projects/[projectId]/release-notes/route.ts POST",
         "src/app/api/projects/[projectId]/duplicates/route.ts POST",
         "src/app/api/projects/[projectId]/ai/generate-task/route.ts POST",
+        "src/app/api/projects/[projectId]/pm/chat/route.ts POST",
+        "src/app/api/projects/[projectId]/pm/review/route.ts POST",
       ])
     );
   });

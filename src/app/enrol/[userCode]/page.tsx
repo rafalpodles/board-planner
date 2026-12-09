@@ -182,7 +182,7 @@ function Enrol({ params }: { params: Promise<{ userCode: string }> }) {
               the machine's reach is this account's, whatever is ticked here. */}
           <p className="mt-1 text-sm text-text-muted">
             Not a limit on what it may work on: the machine acts under your account and reaches
-            every project you can.
+            every project you can run work on.
           </p>
           <div className="mt-3 space-y-2">
             {usable.length === 0 && (
