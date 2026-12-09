@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
 import { TriagePanel } from "./TriagePanel";
 import type { ApiTaskTriage } from "@/types";
+import type { TriageTaskState } from "./triage-visible";
 
 const { api } = vi.hoisted(() => ({
   api: { get: vi.fn(), post: vi.fn() },
@@ -19,6 +20,8 @@ const OPEN: ApiTaskTriage = {
   ],
 };
 
+const UNSET: TriageTaskState = { assignee: null, category: "feature", customFieldValues: {} };
+
 const withOutcome = (id: string, outcome: "applied" | "dismissed"): ApiTaskTriage => ({
   ...OPEN,
   suggestions: OPEN.suggestions.map((s) => (s._id === id ? { ...s, outcome } : s)),
@@ -26,7 +29,7 @@ const withOutcome = (id: string, outcome: "applied" | "dismissed"): ApiTaskTriag
 
 function panel(props: Partial<React.ComponentProps<typeof TriagePanel>> = {}) {
   const handlers = { onTriage: vi.fn(), onChanged: vi.fn() };
-  render(<TriagePanel projectId="TP" taskId="t1" triage={OPEN} customFields={[]} {...handlers} {...props} />);
+  render(<TriagePanel projectId="TP" taskId="t1" triage={OPEN} task={UNSET} customFields={[]} {...handlers} {...props} />);
   return handlers;
 }
 
@@ -59,6 +62,8 @@ describe("what the panel tells the task it sits in", () => {
 
     await waitFor(() => expect(onTriage).toHaveBeenCalledWith(answer));
     expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("member")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Undo/ })).toBeNull();
   });
 
   it("says nothing when the write was refused", async () => {
@@ -70,5 +75,30 @@ describe("what the panel tells the task it sits in", () => {
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "That suggestion was dismissed already");
     expect(onTriage).not.toHaveBeenCalled();
     expect(onChanged).not.toHaveBeenCalled();
+  });
+});
+
+describe("what the panel leaves out", () => {
+  it("drops an open suggestion once the task holds a value of its own for that field", () => {
+    const { rerender } = render(
+      <TriagePanel projectId="TP" taskId="t1" triage={OPEN} task={UNSET} customFields={[]} onTriage={vi.fn()} onChanged={vi.fn()} />
+    );
+    expect(screen.getByText("member")).toBeTruthy();
+
+    rerender(
+      <TriagePanel projectId="TP" taskId="t1" triage={OPEN} task={{ ...UNSET, assignee: "someone-else" }} customFields={[]} onTriage={vi.fn()} onChanged={vi.fn()} />
+    );
+    expect(screen.queryByText("member")).toBeNull();
+    expect(screen.getByText("bug")).toBeTruthy();
+  });
+
+  it("renders nothing once every suggestion is settled", () => {
+    panel({ task: { ...UNSET, assignee: "member", category: "bug" } });
+    expect(screen.queryByTestId("triage-panel")).toBeNull();
+  });
+
+  it("keeps an auto-applied suggestion with its Undo", () => {
+    panel({ triage: { ...withOutcome("a1", "applied"), mode: "auto" }, task: { ...UNSET, assignee: "member" } });
+    expect(screen.getByRole("button", { name: "Undo Assignee: member" })).toBeTruthy();
   });
 });

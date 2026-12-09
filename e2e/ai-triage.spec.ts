@@ -8,8 +8,8 @@ import { e2eLicence, useLicenceKey } from "./licence-key";
 
 /**
  * BP-871: a new task on a board with triage on gets a suggested assignee, category and choice fields.
- * Suggest mode shows them on the task to apply or dismiss; auto applies them as AI triage, with an
- * undo. What the model names is kept only if the board offered it, whatever the task's text said;
+ * Suggest mode shows them on the task to apply or dismiss, and a suggestion leaves once applied or once
+ * the field is filled by hand; auto applies them as AI triage, with an undo. What the model names is kept only if the board offered it, whatever the task's text said;
  * the stub obeys "stub-…" lines in a description the way a talked-round model would. Free gets the
  * upsell and 402s.
  */
@@ -114,7 +114,7 @@ test("a read of the task that was under way when a suggestion was dismissed does
     }
   );
   await panel.getByRole("button", { name: `Apply Assignee: ${MEMBER_USERNAME}` }).click();
-  await expect(panel.getByText(`Assignee: ${MEMBER_USERNAME} · applied`)).toBeVisible();
+  await expect(panel.getByText(`Assignee: ${MEMBER_USERNAME}`)).toHaveCount(0);
   await expect.poll(() => served).toBe(true);
 
   const dismissed = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/triage"));
@@ -124,8 +124,7 @@ test("a read of the task that was under way when a suggestion was dismissed does
 
   release.resolve();
   await page.waitForTimeout(1_000);
-  await expect(panel.getByText("Category: bug")).toHaveCount(0, { timeout: 1_000 });
-  await expect(panel.getByText(`Assignee: ${MEMBER_USERNAME} · applied`)).toBeVisible();
+  await expect(page.getByText("Category: bug")).toHaveCount(0, { timeout: 1_000 });
 });
 
 test("suggest mode shows what the board offers to apply or dismiss, and drops what it does not", async ({ page, request }) => {
@@ -148,7 +147,8 @@ test("suggest mode shows what the board offers to apply or dismiss, and drops wh
   await expect(panel.getByText(/Difficulty/)).toHaveCount(0);
 
   await panel.getByRole("button", { name: `Apply Assignee: ${MEMBER_USERNAME}` }).click();
-  await expect(panel.getByText(`Assignee: ${MEMBER_USERNAME} · applied`)).toBeVisible();
+  await expect(panel.getByText(`Assignee: ${MEMBER_USERNAME}`)).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /^Undo/ })).toHaveCount(0);
   await panel.getByRole("button", { name: "Dismiss Category: bug" }).click();
   await expect(panel.getByText("Category: bug")).toHaveCount(0);
   const task = await storedTask(fair);
@@ -165,6 +165,33 @@ test("suggest mode shows what the board offers to apply or dismiss, and drops wh
   await expect(second.getByText("Difficulty: L")).toBeVisible();
   await expect(second.getByText(/Assignee/)).toHaveCount(0);
   expect((await storedTask(injected))?.assignee ?? null).toBeNull();
+});
+
+test("a suggestion leaves once its field is filled by hand, whoever or whatever was chosen", async ({ page, request }) => {
+  await useLicenceKey(request, e2eLicence());
+  await signIn(page, "owner");
+  await setMode(page, "suggest");
+
+  const taskNumber = await createTask(page, "Search ignores accents", `stub-assignee: ${MEMBER_USERNAME}\nstub-category: bug\nstub-field: Difficulty=S`);
+  const panel = await openTask(page, taskNumber);
+  await expect(panel.getByText(`Assignee: ${MEMBER_USERNAME}`)).toBeVisible();
+  await expect(panel.getByText("Difficulty: S")).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Assignee" }).click();
+  await page.getByRole("option", { name: /E2E Admin/ }).click();
+  await expect(panel.getByText(`Assignee: ${MEMBER_USERNAME}`)).toHaveCount(0);
+  await expect(panel.getByText("Difficulty: S")).toBeVisible();
+
+  await page.getByRole("combobox", { name: "Difficulty", exact: true }).click();
+  await page.getByRole("listbox", { name: "Difficulty", exact: true }).getByRole("option", { name: "L", exact: true }).click();
+  await expect(panel.getByText("Difficulty: S")).toHaveCount(0);
+  await expect(panel.getByText("Category: bug")).toBeVisible();
+
+  // Still gone once the page reads the task afresh
+  await expect.poll(async () => (await storedTask(taskNumber))?.customFieldValues?.[String(FIELDS.difficulty._id)]).toBe("aa-large");
+  await page.reload();
+  await expect(page.getByTestId("triage-panel").getByText("Category: bug")).toBeVisible();
+  await expect(page.getByTestId("triage-panel").getByText(/Assignee|Difficulty/)).toHaveCount(0);
 });
 
 test("auto mode applies as AI triage in the history, and undoes", async ({ page, request }) => {

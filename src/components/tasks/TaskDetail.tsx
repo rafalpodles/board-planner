@@ -661,6 +661,7 @@ function TaskDetailView({
               projectId={projectId}
               taskId={task._id}
               triage={task.triage}
+              task={{ assignee: draft.assignee, category: draft.category, customFieldValues: draft.customFieldValues }}
               customFields={project.customFields || []}
               onTriage={(triage) => onTaskChange((prev) => (prev && prev._id === task._id ? { ...prev, triage } : prev))}
               onChanged={() => {
