@@ -121,7 +121,7 @@ describe("GET member candidates", () => {
 
   it("checks owner-level access, not merely project membership", async () => {
     await GET(req("ann"), { params });
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), { _id: "o1", role: "member" }, PROJECT, "admin");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), { _id: "o1", role: "member" }, PROJECT, "member.manage");
   });
 
   it("refuses anyone who is not an owner of this project", async () => {

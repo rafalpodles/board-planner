@@ -54,7 +54,7 @@ describe("GET pm/usage", () => {
   it("checks admin-level access, not mere board access", async () => {
     await GET(new Request("http://x"), { params });
 
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.anything(), PROJECT, "admin");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.anything(), PROJECT, "pm.manage");
   });
 
   it("refuses a member who is not the project's owner", async () => {

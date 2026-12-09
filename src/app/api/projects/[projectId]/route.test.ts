@@ -1,3 +1,4 @@
+import { isAdministration } from "@/lib/permissions";
 import mongoose from "mongoose";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
@@ -42,7 +43,16 @@ vi.mock("@/lib/auth", () => ({
   getAuthUser,
   RateLimitError: class RateLimitError extends Error {},
 }));
-vi.mock("@/lib/grants", () => ({ check }));
+vi.mock("@/lib/grants", async () => {
+  const { PERMISSIONS } = await vi.importActual<typeof import("@/lib/permissions")>("@/lib/permissions");
+  return {
+    check,
+    permissionsIn: async (...args: unknown[]) => {
+      const held = await Promise.all(PERMISSIONS.map((permission) => check(...args.slice(0, 3), permission)));
+      return PERMISSIONS.filter((_, i) => held[i]);
+    },
+  };
+});
 vi.mock("@/lib/projectAudit", () => ({ logProjectAudit }));
 // The schema's own casting is exercised by settings-audit.test.ts and the e2e; here the update is
 // laid over the before-image as written
@@ -869,7 +879,7 @@ describe("PUT /api/projects/[projectId] worker settings", () => {
     check.mockImplementation(async (_db: unknown, user: { _id: string; role: string }, _id: string, need: string) => {
       if (user.role === "admin") return true;
       if (user._id === OWNER._id) return true;
-      return user._id === MEMBER._id && need === "access";
+      return user._id === MEMBER._id && !isAdministration(need);
     });
     stored({ enabled: false });
   });

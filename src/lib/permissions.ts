@@ -43,9 +43,9 @@ export const PERMISSIONS = [...WORK_PERMISSIONS, ...ADMINISTRATION_PERMISSIONS] 
 
 export type Permission = (typeof PERMISSIONS)[number];
 
-const ADMINISTRATION = new Set<Permission>(ADMINISTRATION_PERMISSIONS);
+const ADMINISTRATION: ReadonlySet<string> = new Set<string>(ADMINISTRATION_PERMISSIONS);
 
-export function isAdministration(permission: Permission): boolean {
+export function isAdministration(permission: string): boolean {
   return ADMINISTRATION.has(permission);
 }
 

@@ -17,31 +17,45 @@ describe("the owner-gated route scan", () => {
 
   it("reads every method a file exports through the gate, and nothing it does not", () => {
     const source = [
-      'import { withProjectAccess, withProjectOwner } from "@/lib/middleware";',
-      "export const GET = withProjectAccess(async () => ok);",
-      "export const PUT = withProjectOwner(async () => ok);",
-      "export const DELETE = withProjectOwner(async () => ok);",
+      'import { withProjectPermission } from "@/lib/middleware";',
+      "export const GET = withProjectPermission('project.read', async () => ok);",
+      "export const PUT = withProjectPermission('member.manage', async () => ok);",
+      "export const DELETE = withProjectPermission('member.manage', async () => ok);",
     ].join("\n");
     expect(ownerGatedMethods(source).methods).toEqual(["PUT", "DELETE"]);
   });
 
+  it("gates on an owner's permission only, through either wrapper", () => {
+    const source = [
+      'export const GET = withProjectPermission("task.create", async () => ok);',
+      'export const PUT = withProjectAccessOrWorker("column.manage", async () => ok);',
+      'export const POST = withProjectAccessOrWorker("task.move", async () => ok, { reach: "board" });',
+    ].join("\n");
+    expect(ownerGatedMethods(source)).toEqual({ methods: ["PUT"], unread: 0 });
+  });
+
+  it("refuses a permission the catalogue does not hold, or one passed as a variable", () => {
+    expect(ownerGatedMethods('export const GET = withProjectPermission("admin", async () => ok);').unread).toBe(1);
+    expect(ownerGatedMethods("export const GET = withProjectPermission(PERMISSION, async () => ok);").unread).toBe(1);
+  });
+
   it("counts only the wrapper itself, not one whose name merely starts the same", () => {
-    const source = "export const GET = withProjectOwnerAndWorker(async () => ok);";
+    const source = "export const GET = withProjectPermissionAndWorker('member.manage', async () => ok);";
     expect(ownerGatedMethods(source)).toEqual({ methods: [], unread: 0 });
   });
 
   it("refuses the wrapper imported under another name", () => {
     const source = [
-      'import { withProjectOwner as ownerOnly } from "@/lib/middleware";',
-      "export const GET = ownerOnly(async () => ok);",
+      'import { withProjectPermission as ownerOnly } from "@/lib/middleware";',
+      "export const GET = ownerOnly('member.manage', async () => ok);",
     ].join("\n");
     expect(ownerGatedMethods(source).unread).toBe(1);
   });
 
   it("refuses a shape it cannot read rather than skipping it", () => {
-    expect(ownerGatedMethods("export const GET = withAuth(withProjectOwner(handler));").unread).toBe(1);
+    expect(ownerGatedMethods("export const GET = withAuth(withProjectPermission('member.manage', handler));").unread).toBe(1);
     expect(
-      ownerGatedMethods("const handler = withProjectOwner(fn);\nexport { handler as POST };").unread
+      ownerGatedMethods("const handler = withProjectPermission('member.manage', fn);\nexport { handler as POST };").unread
     ).toBe(1);
   });
 });
@@ -64,14 +78,14 @@ describe("the inline owner-check scan", () => {
 
   it("attributes a check to the exported method it sits in, and skips the access checks", () => {
     const source = [
-      "export const GET = withProjectAccess(async (_r, { user }) => {",
-      '  if (!(await check(user, projectId, "access"))) return no;',
+      "export const GET = withProjectPermission('project.read', async (_r, { user }) => {",
+      '  if (!(await check(user, projectId, "project.read"))) return no;',
       "});",
-      "export const PUT = withProjectAccess(async (_r, { user }) => {",
-      '  if (!(await check(user, String(project._id), "admin"))) return no;',
+      "export const PUT = withProjectPermission('project.read', async (_r, { user }) => {",
+      '  if (!(await check(user, String(project._id), "project.settings"))) return no;',
       "});",
       "export async function POST(request: Request) {",
-      "  const ids = await administeredProjectIds(user, projects.map((p) => String(p._id)));",
+      "  const ids = await projectIdsPermitting(user, projects.map((p) => String(p._id)), 'worker.manage');",
       "}",
     ].join("\n");
     expect(inlineOwnerChecks(source)).toEqual({
@@ -83,13 +97,40 @@ describe("the inline owner-check scan", () => {
     });
   });
 
+  it("counts a batched check only when it names an owner's permission, and every permission listing", () => {
+    const source = [
+      "export const GET = withAuth(async () => {",
+      '  const readable = await projectIdsPermitting(user, ids, "project.read");',
+      "});",
+      "export const PUT = withAuth(async () => {",
+      '  const owned = await projectIdsPermitting(user, ids, "member.manage");',
+      "});",
+      "export const POST = withAuth(async () => {",
+      "  const held = await permissionsIn(user, projectId);",
+      "});",
+    ].join("\n");
+    expect(inlineOwnerChecks(source)).toEqual({
+      sites: [
+        { method: "PUT", line: 5 },
+        { method: "POST", line: 8 },
+      ],
+      unread: [],
+    });
+  });
+
+  it("refuses a batched check whose permission it cannot read", () => {
+    expect(inlineOwnerChecks("export const GET = withAuth(async () => projectIdsPermitting(user, ids, need));").unread).toEqual([
+      expect.stringMatching(/projectIdsPermitting\(\) with a permission this scan cannot read \(need\)/),
+    ]);
+  });
+
   it("reads a need split across lines, with a trailing comma", () => {
     const source = [
       "export const POST = withAuth(async () => {",
       "  const may = await check(",
       "    user,",
       "    projectId,",
-      '    "admin",',
+      '    "project.settings",',
       "  );",
       "});",
     ].join("\n");
@@ -99,7 +140,7 @@ describe("the inline owner-check scan", () => {
   it("follows a module-level helper to every exported method that calls it", () => {
     const source = [
       "async function mayEdit(user, agent) {",
-      '  return check(user, String(agent.project), "admin");',
+      '  return check(user, String(agent.project), "project.settings");',
       "}",
       "export const PUT = withAuth(async () => { if (!(await mayEdit(user, agent))) return no; });",
       "export const GET = withAuth(async () => ok);",
@@ -111,7 +152,7 @@ describe("the inline owner-check scan", () => {
   it("refuses a helper no exported method calls, rather than dropping the check", () => {
     const source = [
       "export const GET = withAuth(async () => ok);",
-      'const mayAdmin = (user) => check(user, projectId, "admin");',
+      'const mayAdmin = (user) => check(user, projectId, "project.settings");',
       "export { mayAdmin };",
     ].join("\n");
     expect(inlineOwnerChecks(source)).toMatchObject({ sites: [], unread: [expect.stringMatching(/mayAdmin/)] });
@@ -126,19 +167,19 @@ describe("the inline owner-check scan", () => {
 
   it("does not count a method call, or a name that merely ends the same", () => {
     const source = [
-      'export const GET = withAuth(async () => { await limiter.check(user, id, "admin"); });',
-      'export const PUT = withAuth(async () => { await spotcheck(user, id, "admin"); });',
+      'export const GET = withAuth(async () => { await limiter.check(user, id, "project.settings"); });',
+      'export const PUT = withAuth(async () => { await spotcheck(user, id, "project.settings"); });',
     ].join("\n");
     expect(inlineOwnerChecks(source)).toEqual({ sites: [], unread: [] });
   });
 
   it("does not count a check that is commented out, whichever way", () => {
     const source = [
-      "export const PUT = withProjectAccess(async () => {",
-      '  // if (!(await check(user, projectId, "admin"))) return no;',
-      '  /* const may = await check(user, projectId, "admin"); */',
+      "export const PUT = withProjectPermission('project.read', async () => {",
+      '  // if (!(await check(user, projectId, "project.settings"))) return no;',
+      '  /* const may = await check(user, projectId, "project.settings"); */',
       "  /**",
-      '   * administeredProjectIds(user, ids) was here',
+      '   * projectIdsPermitting(user, ids, "worker.manage") was here',
       "   */",
       "  return ok;",
       "});",
@@ -151,7 +192,7 @@ describe("the inline owner-check scan", () => {
       "export const GET = withAuth(async () => {",
       '  const url = "https://example.com/*";',
       "  const note = `see ${base}//docs and /* this */`;",
-      '  const may = await check(user, projectId, "admin");',
+      '  const may = await check(user, projectId, "project.settings");',
       "});",
     ].join("\n");
     expect(inlineOwnerChecks(source).sites).toEqual([{ method: "GET", line: 4 }]);
@@ -170,9 +211,9 @@ describe("the inline owner-check scan", () => {
 
     it("reads past a regular expression holding a comment opener", () => {
       const source = [
-        "export const PUT = withProjectAccess(async () => {",
+        "export const PUT = withProjectPermission('project.read', async () => {",
         '  const trimmed = raw.replace(/\\/*$/, "").replace(/^[a-z]+:\\/\\//i, "");',
-        '  if (!(await check(user, projectId, "admin"))) return no;',
+        '  if (!(await check(user, projectId, "project.settings"))) return no;',
         "  return ok; // */",
         "});",
       ].join("\n");
@@ -181,10 +222,10 @@ describe("the inline owner-check scan", () => {
 
     it("refuses a check the comment reader hid behind a literal it misjudged", () => {
       const unread = unreadOf([
-        "export const PUT = withProjectAccess(async () => {",
+        "export const PUT = withProjectPermission('project.read', async () => {",
         "  if (x) {}",
         '  /\\/*$/.test(raw);',
-        '  if (!(await check(user, projectId, "admin"))) return no;',
+        '  if (!(await check(user, projectId, "project.settings"))) return no;',
         "  return ok; // */",
         "});",
       ]);
@@ -194,7 +235,7 @@ describe("the inline owner-check scan", () => {
     it("refuses a helper reached through another helper", () => {
       const source = [
         "async function mayEdit(user, agent) {",
-        '  return check(user, String(agent.project), "admin");',
+        '  return check(user, String(agent.project), "project.settings");',
         "}",
         "async function mayDelete(user, agent) {",
         "  return !agent.builtIn && (await mayEdit(user, agent));",
@@ -209,7 +250,7 @@ describe("the inline owner-check scan", () => {
     });
 
     it("refuses a helper passed by reference or assigned", () => {
-      const helper = ['const mayAdmin = (id) => check(user, id, "admin");'];
+      const helper = ['const mayAdmin = (id) => check(user, id, "project.settings");'];
       expect(
         unreadOf([...helper, "export const GET = withAuth(async () => { const ok = await Promise.all(ids.map(mayAdmin)); });"])
       ).toEqual([expect.stringMatching(/^line 2: mayAdmin, which holds/), expect.stringMatching(/no exported method calls/)]);
@@ -220,7 +261,7 @@ describe("the inline owner-check scan", () => {
 
     it("does not take a helper's name inside a string for a call", () => {
       const unread = unreadOf([
-        'const mayAdmin = (id) => check(user, id, "admin");',
+        'const mayAdmin = (id) => check(user, id, "project.settings");',
         'export const GET = withAuth(async () => { log("mayAdmin(id) was not called"); });',
       ]);
       expect(unread).toEqual([expect.stringMatching(/mayAdmin, which no exported method calls directly/)]);
@@ -230,14 +271,14 @@ describe("the inline owner-check scan", () => {
       expect(
         unreadOf([
           'import * as grants from "@/lib/grants";',
-          'export const GET = withAuth(async () => { await grants.check(user, id, "admin"); });',
+          'export const GET = withAuth(async () => { await grants.check(user, id, "project.settings"); });',
         ])
       ).toEqual([expect.stringMatching(/^line 1: reaches the grants module as `import \* as grants/)]);
       expect(
         unreadOf([
           "export const GET = withAuth(async () => {",
           '  const { check: can } = await import("@/lib/grants");',
-          '  await can(user, id, "admin");',
+          '  await can(user, id, "project.settings");',
           "});",
         ])
       ).toEqual([expect.stringMatching(/^line 2: reaches the grants module/)]);
@@ -252,10 +293,10 @@ describe("the inline owner-check scan", () => {
         expect.stringMatching(/^line 2: check used other than as a direct call/),
       ]);
       expect(
-        unreadOf([imported, 'export const GET = withAuth(async () => ids.map((id) => [check][0](user, id, "admin")));'])
+        unreadOf([imported, 'export const GET = withAuth(async () => ids.map((id) => [check][0](user, id, "project.settings")));'])
       ).toEqual([expect.stringMatching(/^line 2: check used other than as a direct call/)]);
       expect(
-        unreadOf([imported, 'export const GET = withAuth(async () => { await check(user, id, "admin"); });'])
+        unreadOf([imported, 'export const GET = withAuth(async () => { await check(user, id, "project.settings"); });'])
       ).toEqual([]);
     });
   });

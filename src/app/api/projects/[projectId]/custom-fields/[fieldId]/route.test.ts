@@ -1,3 +1,4 @@
+import { isAdministration } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 
@@ -309,7 +310,7 @@ describe("PATCH options — who may remove one", () => {
   });
 
   const asMember = () =>
-    check.mockImplementation(async (_db: unknown, _user: unknown, _project: unknown, relation: string) => relation !== "admin");
+    check.mockImplementation(async (_db: unknown, _user: unknown, _project: unknown, relation: string) => !isAdministration(relation));
 
   it("refuses a member who drops a saved option", async () => {
     asMember();
@@ -343,7 +344,7 @@ describe("PATCH options — who may remove one", () => {
     const res = await PATCH(patchRequest({ options: [saved[0]] }), fieldCtx(dropdownId));
 
     expect(res.status).toBe(200);
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OWNER, PROJECT_ID, "admin");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OWNER, PROJECT_ID, "field.delete");
   });
 });
 

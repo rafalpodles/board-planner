@@ -20,7 +20,7 @@ vi.mock("@/lib/middleware", async () => {
   const { scopedToDefaultOrganisation } = await vi.importActual<typeof import("@/lib/db-scope")>("@/lib/db-scope");
   return {
     withProjectAccessOrWorker:
-      (handler: (req: Request, ctx: unknown) => Promise<Response>, options?: unknown) => {
+      (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>, options?: unknown) => {
         declaredReach.push(options);
         return (req: Request, ctx: unknown) =>
           handler(req, {

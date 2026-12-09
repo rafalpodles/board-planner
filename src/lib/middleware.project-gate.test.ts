@@ -12,7 +12,9 @@ vi.mock("@/models/user", () => ({ User: { findById: vi.fn() } }));
 vi.mock("@/models/task", () => ({ Task: { findOne: vi.fn() } }));
 vi.mock("./worker-service", () => ({ verifyWorkerCredential: vi.fn() }));
 
-const { withProjectAccess, withProjectOwner } = await import("./middleware");
+const { withProjectPermission } = await import("./middleware");
+const withProjectAccess = (handler: Parameters<typeof withProjectPermission>[1]) => withProjectPermission("project.read", handler);
+const withProjectOwner = (handler: Parameters<typeof withProjectPermission>[1]) => withProjectPermission("project.settings", handler);
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
 
 const PROJECT_ID = "69a52e3b399b27d3cbb2c5a5";
@@ -55,13 +57,13 @@ describe("a project the grant layer refuses to an admin (BP-664)", () => {
   });
 });
 
-describe("withProjectAccess", () => {
+describe("withProjectPermission", () => {
   it("asks the grant layer for access on the project in the path", async () => {
     const handler = vi.fn().mockResolvedValue(new Response("ok"));
 
     await withProjectAccess(handler)(request(), context());
 
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), MEMBER, PROJECT_ID, "access");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), MEMBER, PROJECT_ID, "project.read");
   });
 
   it("calls the handler when the grant layer allows it", async () => {
@@ -91,7 +93,7 @@ describe("withProjectAccess", () => {
 
     await withProjectAccess(handler)(request(), context("CP"));
 
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), MEMBER, PROJECT_ID, "access");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), MEMBER, PROJECT_ID, "project.read");
     expect(await handler.mock.calls[0][1].params).toEqual({ projectId: PROJECT_ID });
   });
 
@@ -114,7 +116,7 @@ describe("withProjectOwner", () => {
 
     await withProjectOwner(handler)(request(), context());
 
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), MEMBER, PROJECT_ID, "admin");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), MEMBER, PROJECT_ID, "project.settings");
   });
 
   it("calls the handler when the grant layer allows it", async () => {

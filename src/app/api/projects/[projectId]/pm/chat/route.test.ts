@@ -57,7 +57,7 @@ describe("POST /api/projects/:projectId/pm/chat", () => {
   it("authorises the resolved project id, not the key in the path", async () => {
     await POST(request(), ctx());
 
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), USER, PROJECT_ID, "access");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), USER, PROJECT_ID, "pm.chat");
   });
 
   it("lets an allowed user past the gate", async () => {

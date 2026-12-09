@@ -10,8 +10,8 @@ let caller: Record<string, unknown> = {};
 vi.mock("@/lib/middleware", async () => {
   const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
   return {
-    withProjectOwner:
-      (handler: (r: Request, c: unknown) => unknown) =>
+    withProjectPermission:
+      (_permission: string, handler: (r: Request, c: unknown) => unknown) =>
       (request: Request, ctx: { params: Promise<Record<string, string>> }) =>
         handler(request, { params: ctx.params, user: caller, db: scopedToDefaultOrganisation() }),
   };

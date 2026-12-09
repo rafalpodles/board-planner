@@ -1,23 +1,30 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
+import { ADMINISTRATION_PERMISSIONS, PERMISSIONS } from "../src/lib/permissions";
 
 /**
- * Every route + method gated on `withProjectOwner`, read from the route files themselves (BP-699),
- * so the spec that drives them cannot fall behind a new one. Plain fs/path only: the vitest guard
- * imports this as well as the Playwright spec.
+ * Every route + method gated on a permission only a board owner holds, read from the route files
+ * themselves (BP-699, BP-1179), so the spec that drives them cannot fall behind a new one. Plain
+ * fs/path and the permission catalogue only: the vitest guard imports this as well as the
+ * Playwright spec.
  */
 export const API_ROOT = join(__dirname, "..", "src", "app", "api");
 
 export type OwnerGatedRoute = { method: string; path: string; key: string };
 
-const GATED_EXPORT = /^export const (GET|POST|PUT|PATCH|DELETE)\s*=\s*withProjectOwner\(/gm;
-const ANY_CALL = /\bwithProjectOwner\(/g;
-const ALIASED = /\bwithProjectOwner\s+as\s+\w+/g;
+const ADMINISTRATION = new Set<string>(ADMINISTRATION_PERMISSIONS);
+const KNOWN = new Set<string>(PERMISSIONS);
+
+const GATED_EXPORT =
+  /^export const (GET|POST|PUT|PATCH|DELETE)\s*=\s*(?:withProjectPermission|withProjectAccessOrWorker)\(\s*(["'])([\w.]+)\2\s*,/gm;
+const ANY_CALL = /\b(?:withProjectPermission|withProjectAccessOrWorker)\(/g;
+const ALIASED = /\b(?:withProjectPermission|withProjectAccessOrWorker)\s+as\s+\w+/g;
 
 export function ownerGatedMethods(source: string): { methods: string[]; unread: number } {
-  const methods = [...source.matchAll(GATED_EXPORT)].map((m) => m[1]);
+  const read = [...source.matchAll(GATED_EXPORT)].filter((m) => KNOWN.has(m[3]));
+  const methods = read.filter((m) => ADMINISTRATION.has(m[3])).map((m) => m[1]);
   const aliases = (source.match(ALIASED) ?? []).length;
-  return { methods, unread: (source.match(ANY_CALL) ?? []).length - methods.length + aliases };
+  return { methods, unread: (source.match(ANY_CALL) ?? []).length - read.length + aliases };
 }
 
 export function scanOwnerGatedRoutes(root = API_ROOT): OwnerGatedRoute[] {
@@ -30,7 +37,7 @@ export function scanOwnerGatedRoutes(root = API_ROOT): OwnerGatedRoute[] {
     const { methods, unread } = ownerGatedMethods(readFileSync(join(root, file), "utf8"));
     if (unread !== 0) {
       throw new Error(
-        `${file} calls withProjectOwner in a shape this scan does not read — teach GATED_EXPORT it`
+        `${file} calls a project permission wrapper in a shape this scan does not read — teach GATED_EXPORT it`
       );
     }
     const path = `/api/${dirname(file).split(sep).join("/")}`;
@@ -40,19 +47,20 @@ export function scanOwnerGatedRoutes(root = API_ROOT): OwnerGatedRoute[] {
 }
 
 /**
- * BP-748. Owner-only behaviour written inline rather than through the wrapper: every
- * `check(…, "admin")` and every `administeredProjectIds(…)` in a route file, attributed to the
- * exported method that runs it, directly or through one module-level helper. Anything it cannot
- * attribute that way is refused rather than skipped.
+ * BP-748. Owner-only behaviour written inline rather than through the wrapper: every `check(…)` and
+ * `projectIdsPermitting(…)` naming an owner's permission, and every `permissionsIn(…)`, in a route
+ * file, attributed to the exported method that runs it, directly or through one module-level
+ * helper. Anything it cannot attribute that way is refused rather than skipped.
  */
 export type InlineOwnerCheck = OwnerGatedRoute & { line: number };
 
 const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE"]);
 const DECLARATION = /^(export\s+)?(?:const|let|var|class|interface|type|enum|(?:async\s+)?function\*?)\s+(\w+)/gm;
 const CHECK_CALL = /(?<![.\w$])check\s*\(/g;
-const BATCHED_CALL = /(?<![.\w$])administeredProjectIds\s*\(/g;
-const ALIASED_GRANT = /\b(?:check|administeredProjectIds)\s+as\s+\w+/g;
-const GRANT_NAME = /(?<![\w$])(?:check|administeredProjectIds)(?![\w$])/g;
+const BATCHED_CALL = /(?<![.\w$])projectIdsPermitting\s*\(/g;
+const LISTING_CALL = /(?<![.\w$])permissionsIn\s*\(/g;
+const ALIASED_GRANT = /\b(?:check|projectIdsPermitting|permissionsIn)\s+as\s+\w+/g;
+const GRANT_NAME = /(?<![\w$])(?:check|projectIdsPermitting|permissionsIn)(?![\w$])/g;
 const GRANTS_MODULE = /(["'])[^"'\n]*\blib\/grants(?:\.[jt]s)?\1/g;
 const NAMED_IMPORT = /\bimport\s+(?:type\s+)?\{[^}]*\}\s*from\s*(["'][^"'\n]*["'])/g;
 const WORDS_BEFORE_A_REGEX = new Set([
@@ -201,12 +209,17 @@ function lastArgument(source: string, open: number): string | null {
 
 const lineOf = (source: string, offset: number) => source.slice(0, offset).split("\n").length;
 
-const isAdminNeed = (need: string | null) => need === '"admin"' || need === "'admin'";
-const isAccessNeed = (need: string | null) => need === '"access"' || need === "'access'";
+function permissionNamed(argument: string | null): string | null {
+  const literal = argument ? /^(["'])([\w.]+)\1$/.exec(argument) : null;
+  return literal && KNOWN.has(literal[2]) ? literal[2] : null;
+}
+
+const isAdminNeed = (need: string | null) => ADMINISTRATION.has(permissionNamed(need) ?? "");
+const isReadableNeed = (need: string | null) => permissionNamed(need) !== null;
 
 function ownerCheckOffsets(source: string): number[] {
-  const offsets = [...source.matchAll(BATCHED_CALL)].map((m) => m.index);
-  for (const m of source.matchAll(CHECK_CALL)) {
+  const offsets = [...source.matchAll(LISTING_CALL)].map((m) => m.index);
+  for (const m of [...source.matchAll(CHECK_CALL), ...source.matchAll(BATCHED_CALL)]) {
     if (isAdminNeed(lastArgument(source, m.index + m[0].length - 1))) offsets.push(m.index);
   }
   return offsets;
@@ -247,10 +260,10 @@ export function inlineOwnerChecks(raw: string): { sites: { method: string; line:
   );
   unread.push(...grantsModuleUnread(source, code));
 
-  for (const m of source.matchAll(CHECK_CALL)) {
+  for (const m of [...source.matchAll(CHECK_CALL), ...source.matchAll(BATCHED_CALL)]) {
     const need = lastArgument(source, m.index + m[0].length - 1);
-    if (!isAdminNeed(need) && !isAccessNeed(need)) {
-      unread.push(`line ${lineOf(source, m.index)}: check() with a need this scan cannot read (${need})`);
+    if (!isReadableNeed(need)) {
+      unread.push(`line ${lineOf(source, m.index)}: ${m[0].replace(/\s*\($/, "")}() with a permission this scan cannot read (${need})`);
     }
   }
 

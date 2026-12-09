@@ -14,8 +14,8 @@ const ORGANISATION = new Types.ObjectId("0000000000000000000000a1");
 
 vi.mock("@/lib/project-export", () => ({ projectExport }));
 vi.mock("@/lib/middleware", () => ({
-  withProjectOwner:
-    (handler: (request: Request, context: unknown) => Promise<Response>) =>
+  withProjectPermission:
+    (_permission: string, handler: (request: Request, context: unknown) => Promise<Response>) =>
     (request: Request) =>
       handler(request, {
         user: { _id: "u1", ...identity },

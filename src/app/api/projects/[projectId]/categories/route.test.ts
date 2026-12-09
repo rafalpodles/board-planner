@@ -1,3 +1,4 @@
+import { isAdministration } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MAX_CATEGORIES } from "@/lib/identifiers";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
@@ -391,7 +392,7 @@ describe("DELETE /api/projects/:projectId/categories", () => {
   // it can make every task holding that name unsaveable.
   it("403s a member who may add and rename but not remove", async () => {
     check.mockImplementation(async (_db: unknown, _user: unknown, _project: unknown, level: string) =>
-      level === "access"
+      !isAdministration(level)
     );
 
     expect((await call(DELETE, { name: "doc" })).status).toBe(403);

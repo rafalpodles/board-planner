@@ -58,8 +58,8 @@ vi.mock("@/lib/task-decisions", async (importOriginal) => ({
 vi.mock("@/lib/middleware", async () => {
   const { scopedToDefaultOrganisation } = await vi.importActual<typeof import("@/lib/db-scope")>("@/lib/db-scope");
   return {
-    withProjectAccess:
-      (handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+    withProjectPermission:
+      (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
       (req: Request, ctx: unknown) =>
         handler(req, {
           ...(ctx as object),
@@ -366,7 +366,7 @@ describe("DELETE .../tasks/:taskId is the board owner's", () => {
 
     expect(res.status).toBe(403);
     expect((await res.json()).error).toMatch(/archive/i);
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.objectContaining({ _id: "u1" }), "p1", "admin");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.objectContaining({ _id: "u1" }), "p1", "task.delete");
     expect(taskFindOne).not.toHaveBeenCalled();
     expect(taskDeleteOne).not.toHaveBeenCalled();
     expect(commentDeleteMany).not.toHaveBeenCalled();

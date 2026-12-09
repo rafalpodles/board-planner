@@ -118,7 +118,7 @@ describe("POST /api/projects/[projectId]/pm/mcp-oauth/start", () => {
 
     expect(response.status).toBe(404);
     expect(projectFindOne).toHaveBeenCalledWith({ _id: PROJECT_ID, organisation: DEFAULT_ORGANISATION_ID });
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.anything(), PROJECT_ID, "admin");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.anything(), PROJECT_ID, "pm.manage");
   });
 
   it("denies a plain member", async () => {

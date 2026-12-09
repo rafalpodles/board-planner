@@ -31,8 +31,8 @@ vi.mock("@/models/task", () => ({ Task: { find: taskFind } }));
 vi.mock("@/lib/middleware", async () => {
   const { scopedToDefaultOrganisation } = await vi.importActual<typeof import("@/lib/db-scope")>("@/lib/db-scope");
   return {
-    withProjectAccess:
-      (handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+    withProjectPermission:
+      (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
       (req: Request, ctx: { user?: unknown }) =>
         handler(req, { ...ctx, user: ctx.user ?? { _id: "u1" }, db: scopedToDefaultOrganisation() }),
   };

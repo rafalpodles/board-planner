@@ -83,7 +83,7 @@ describe("fleetFor", () => {
     const [row] = await fleetFor(dbWith([worker()], [held()]), ME);
     expect(row).toEqual({ _id: "w1", name: "rpo-mbp", state: "running", task: { hidden: true } });
     expect(JSON.stringify(row)).not.toMatch(/BP-7|Ship it/);
-    expect(check).toHaveBeenCalledWith(expect.anything(), ME, "p1", "access");
+    expect(check).toHaveBeenCalledWith(expect.anything(), ME, "p1", "project.read");
   });
 
   it("shows a person their own machines and an administrator every one", async () => {

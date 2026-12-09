@@ -9,8 +9,8 @@ vi.mock("@/lib/task-execution-view", () => ({ withApiExecution: async (_db: unkn
 vi.mock("@/lib/middleware", async () => {
   const { scopedToDefaultOrganisation } = await vi.importActual<typeof import("@/lib/db-scope")>("@/lib/db-scope");
   return {
-    withProjectAccess:
-      (handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+    withProjectPermission:
+      (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
       (req: Request, ctx: unknown) =>
         handler(req, {
           ...(ctx as object),

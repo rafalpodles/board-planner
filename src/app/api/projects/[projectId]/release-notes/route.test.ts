@@ -19,8 +19,8 @@ vi.mock("@/ee/ai/release-notes", async (importOriginal) => ({
   writeReleaseNotes: m.writeReleaseNotes,
 }));
 vi.mock("@/lib/middleware", () => ({
-  withProjectAccess:
-    (handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+  withProjectPermission:
+    (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
     (req: Request, ctx: { user?: unknown }) =>
       handler(req, { ...ctx, user: ctx.user ?? { _id: "u1" }, db: { Sprint: { findOne: (filter: { startDate?: unknown }) => { m.sprintFilters.push(filter); return filter.startDate ? { sort: () => ({ lean: m.nextSprint }) } : { lean: m.sprintFindOne }; } } } }),
   requireEntitlement: (_feature: string, handler: unknown) => handler,

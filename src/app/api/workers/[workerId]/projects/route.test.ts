@@ -11,7 +11,7 @@ const projectFind = vi.fn();
 const projectUpdateOne = vi.fn();
 const logInstanceAudit = vi.fn();
 let ownedByCaller: string[] = [];
-const administeredProjectIds = vi.fn(async (_db: unknown, user: { role: string }, ids: string[]) =>
+const projectIdsPermitting = vi.fn(async (_db: unknown, user: { role: string }, ids: string[]) =>
   new Set(user.role === "admin" ? ids : ids.filter((id) => ownedByCaller.includes(id)))
 );
 
@@ -21,7 +21,7 @@ vi.mock("@/lib/auth", () => ({
   getAuthUser,
   RateLimitError: class RateLimitError extends Error {},
 }));
-vi.mock("@/lib/grants", () => ({ accessibleProjectIds, administeredProjectIds, check: vi.fn() }));
+vi.mock("@/lib/grants", () => ({ accessibleProjectIds, projectIdsPermitting, check: vi.fn() }));
 vi.mock("@/models/user", () => ({ User: {} }));
 vi.mock("@/models/task", () => ({ Task: {} }));
 // The filter is honoured rather than discarded. A stub that answers every query with the same rows

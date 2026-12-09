@@ -14,8 +14,8 @@ vi.mock("@/lib/gitlab", async (importOriginal) => ({
   fetchTaskCommits,
 }));
 vi.mock("@/lib/middleware", () => ({
-  withProjectAccess:
-    (handler: (req: Request, ctx: unknown) => Promise<Response>) => (req: Request, ctx: unknown) =>
+  withProjectPermission:
+    (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) => (req: Request, ctx: unknown) =>
       handler(req, {
         ...(ctx as object),
         db: {

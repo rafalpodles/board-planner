@@ -140,7 +140,7 @@ describe("GET /api/pm/oauth/callback — binding the flow to whoever started it"
 
     const res = await GET(approveRequest());
 
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), { _id: "owner1", viaMachineCredential: false }, "p1", "admin");
+    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), { _id: "owner1", viaMachineCredential: false }, "p1", "pm.manage");
     expect(res.headers.get("location")).toBe("/projects/p1/settings?mcp_oauth=error%3Awrong_user");
     expect(findOneAndDelete).toHaveBeenCalledWith({ state: "s", organisation: DEFAULT_ORGANISATION_ID });
   });
