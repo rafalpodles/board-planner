@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { GitHubTokenRejected, syncGithubPullRequests } from "@/lib/github-sync";
+import { GitHubRateLimited, GitHubRefused } from "@/lib/github";
+import { BlockedDestinationError } from "@/lib/safe-fetch";
 import { withProjectAccess } from "@/lib/middleware";
 import { syncGithubDeployments } from "@/lib/github-deployments";
 import { getOrganisation } from "@/lib/organisation";
@@ -12,6 +14,12 @@ import { isDatabaseUnreachable } from "@/lib/db-errors";
 function firstLine(err: unknown): string {
   const message = err instanceof Error ? err.message : "no answer";
   return message.split("\n")[0].slice(0, 200);
+}
+
+function spokeForGitHub(err: unknown): boolean {
+  if (err instanceof GitHubRefused || err instanceof GitHubRateLimited || err instanceof BlockedDestinationError) return true;
+  if (err instanceof TypeError && err.message === "fetch failed") return true;
+  return err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
 }
 
 export const POST = withProjectAccess(async (request, { params, user, db }) => {
@@ -35,7 +43,8 @@ export const POST = withProjectAccess(async (request, { params, user, db }) => {
   // nothing, because a column change with an invented author is a history row nobody can explain.
   // Caught here rather than left to escape. `fetchPullRequests` throws on every non-ok answer from
   // GitHub — a wrong token, a rate limit, a renamed repository, a timeout — and an uncaught throw
-  // is a 500 whose body is not JSON. The client then falls back to `res.statusText`, which under
+  // is a 500 whose body is not JSON. Only GitHub's own failures answer 502, which the client hears
+  // as a third party's word; the database going away escapes to the middleware's 503. The client then falls back to `res.statusText`, which under
   // HTTP/2 is empty by definition: on Railway that is a red toast with no words in it.
   let result: Awaited<ReturnType<typeof syncGithubPullRequests>>;
   try {
@@ -49,10 +58,10 @@ export const POST = withProjectAccess(async (request, { params, user, db }) => {
       );
     }
     console.error("GitHub sync failed:", err);
-    return NextResponse.json(
-      { error: `GitHub could not be reached: ${firstLine(err)}` },
-      { status: 502 }
-    );
+    if (spokeForGitHub(err)) {
+      return NextResponse.json({ error: `GitHub could not be reached: ${firstLine(err)}` }, { status: 502 });
+    }
+    return NextResponse.json({ error: `The sync failed: ${firstLine(err)}` }, { status: 500 });
   }
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });

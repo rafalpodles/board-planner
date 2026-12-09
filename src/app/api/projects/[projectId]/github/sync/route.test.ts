@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { replaceProviderLinks } from "@/lib/pr-links";
 import { scopedToDefaultOrganisation } from "@/lib/db-scope";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
+import { GitHubRefused } from "@/lib/github";
 
 /**
  * BP-429. This route is unchanged by that ticket; the tests are what it was missing. Its
@@ -379,13 +380,13 @@ describe("POST .../github/sync", () => {
   describe("when GitHub cannot be reached at all", () => {
     it("answers 502 with something a person can read", async () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
-      fetchPullRequests.mockRejectedValue(new Error("GitHub answered 401"));
+      fetchPullRequests.mockRejectedValue(new GitHubRefused(403));
 
       const res = await POST(request(), ctx());
       const body = await res.json();
 
       expect(res.status).toBe(502);
-      expect(body.error).toContain("401");
+      expect(body.error).toContain("403");
       expect(String(body.error).length).toBeGreaterThan(10);
     });
 
@@ -398,6 +399,28 @@ describe("POST .../github/sync", () => {
       fetchPullRequests.mockRejectedValue(gone);
 
       await expect(POST(request(), ctx())).rejects.toBe(gone);
+    });
+
+    it("answers 502 when GitHub does not answer in time", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      fetchPullRequests.mockRejectedValue(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+
+      const res = await POST(request(), ctx());
+
+      expect(res.status).toBe(502);
+    });
+
+    // BP-1176. The client hears this route's 502 as GitHub's word, so a failure of this instance's
+    // own answers 500, with words, rather than blaming GitHub.
+    it("answers 500 with words for a failure that is not GitHub's", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      fetchPullRequests.mockRejectedValue(new Error("Unsupported state or unable to authenticate data"));
+
+      const res = await POST(request(), ctx());
+      const body = await res.json();
+
+      expect(res.status).toBe(500);
+      expect(body.error).toBe("The sync failed: Unsupported state or unable to authenticate data");
     });
 
     it("writes nothing when it could not read anything", async () => {

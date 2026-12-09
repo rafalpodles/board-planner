@@ -77,7 +77,6 @@ serve({
 
     if (await handleOauth(req, res, ORIGIN, answerRpc)) return;
 
-    // A saved server whose credential has gone bad, as Figma's did on production (BP-1176)
     if (req.url?.startsWith("/refusing")) {
       res.writeHead(401, { "Content-Type": "application/json" }).end(JSON.stringify({ error: "unauthorized" }));
       return;

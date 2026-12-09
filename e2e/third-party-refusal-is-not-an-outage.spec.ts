@@ -44,7 +44,7 @@ async function saveRefusingServer() {
   expect(result.matchedCount, "no project to save the server on").toBe(1);
 }
 
-/** Every /api request but the MCP test, from now on, is left unanswered once those on the wire have settled. */
+/** Leaves every new /api request but the MCP test unanswered, then waits for those already on the wire. */
 async function silenceEverythingButTheMcpTest(page: Page, onTheWire: Set<Request>) {
   await page.route((url) => url.pathname.startsWith("/api/") && !isMcpTest(url), () => {});
   const alreadySent = [...onTheWire].filter((request) => !isMcpTest(new URL(request.url())));

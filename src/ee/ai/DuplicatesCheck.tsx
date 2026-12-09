@@ -68,7 +68,7 @@ export function DuplicatesCheck({
     setBusy("checking");
     setError("");
     try {
-      const answer: { duplicates: Duplicate[] } = await api.post(`/api/projects/${projectId}/duplicates`, { title, description, ...(taskId && { taskId }) });
+      const answer: { duplicates: Duplicate[] } = await api.post(`/api/projects/${projectId}/duplicates`, { title, description, ...(taskId && { taskId }) }, { relayed: true });
       if (mine === asked.current) setShown({ duplicates: answer.duplicates });
     } catch (e) {
       if (mine === asked.current) setError(e instanceof Error ? e.message : "The check did not work");
