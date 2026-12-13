@@ -78,7 +78,7 @@ export const PATCH = withProjectPermission("field.edit", async (request, { param
     }
   }
 
-  // Dropping a saved option erases it from every task, like the owner-gated DELETE; archiving keeps values
+  // Dropping a saved option erases it from every task, like the field.delete-gated DELETE; archiving keeps values
   if (
     body.options !== undefined &&
     isOptionField(field) &&
@@ -86,7 +86,7 @@ export const PATCH = withProjectPermission("field.edit", async (request, { param
     !(await check(db, user, projectId, "field.delete"))
   ) {
     return NextResponse.json(
-      { error: "Only a project owner can remove an option a field already has" },
+      { error: "Your role on this board does not let you remove an option a field already has" },
       { status: 403 }
     );
   }

@@ -166,7 +166,7 @@ describe("DELETE /api/users/me — a person deletes their own account", () => {
 
     expect(res.status).toBe(409);
     const body = await res.json();
-    expect(body.error).toBe("You are the only owner of Alpha (AL). Make someone else an owner there before deleting your account.");
+    expect(body.error).toBe("You are the only one who can manage the members of Alpha (AL). Give somebody there a role that can, before deleting your account.");
     expect(userFindByIdAndDelete).not.toHaveBeenCalled();
     expect(eraseAccountTraces).not.toHaveBeenCalled();
   });

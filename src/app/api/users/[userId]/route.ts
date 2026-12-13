@@ -431,7 +431,7 @@ async function accountAction(
       const names = soleOwned.map((b) => `${b.name} (${b.key})`).join(", ");
       return NextResponse.json(
         {
-          error: `${target.username} is the only owner of ${names}. Make someone else an owner there before deactivating this account.`,
+          error: `${target.username} is the only one who can manage the members of ${names}. Give somebody there a role that can, before deactivating this account.`,
           boards: soleOwned,
         },
         { status: 409 }
@@ -447,7 +447,7 @@ async function accountAction(
       target.deactivatedAt = null;
       await target.save();
       return NextResponse.json(
-        { error: lastAdminGone ? "Cannot deactivate the last admin" : "Another owner of the same board was deactivated meanwhile" },
+        { error: lastAdminGone ? "Cannot deactivate the last admin" : "Somebody else who manages the members of the same board was deactivated meanwhile" },
         { status: 409 }
       );
     }

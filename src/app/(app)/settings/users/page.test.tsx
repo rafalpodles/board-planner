@@ -355,7 +355,7 @@ describe("adding a new account to a board", () => {
 
 describe("the users page, when a delete is refused", () => {
   const REFUSAL =
-    "ada is the only owner of Orbit (ORB). Make someone else an owner there before deleting this account.";
+    "ada is the only one who can manage the members of Orbit (ORB). Give somebody there a role that can, before deleting this account.";
 
   async function refuseDelete() {
     api.del.mockRejectedValue(Object.assign(new Error(REFUSAL), { status: 409 }));

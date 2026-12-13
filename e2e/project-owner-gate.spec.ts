@@ -422,7 +422,7 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
   "POST /api/projects/[projectId]/views": {
     // Only the board's owner shares a view with the board
     send: withBody("post", { name: "Gate probe", shared: true }),
-    member: { status: 403, body: /Only a project owner shares a view with the project/ },
+    member: { status: 403, body: /Your role on this board does not let you share a view with the project/ },
     owner: { status: 201, body: /"shared":true/ },
   },
   "PUT /api/projects/[projectId]/views": {
@@ -430,7 +430,7 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
     setup: savedViews,
     send: (request, path, who) =>
       request.put(path, { headers: SAME_ORIGIN, data: { viewId: String(VIEW_IDS[who]), shared: true } }),
-    member: { status: 403, body: /Only a project owner shares a view with the project/ },
+    member: { status: 403, body: /Your role on this board does not let you share a view with the project/ },
     owner: { status: 200, body: /"shared":true/ },
   },
   "DELETE /api/projects/[projectId]/views": {
@@ -482,14 +482,14 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
   },
   "PUT /api/projects/[projectId]/agent": {
     send: withBody("put", { agentId: "" }),
-    member: { status: 403, body: /Only a project admin can change this/ },
+    member: { status: 403, body: /Your role on this board does not let you change its default agent/ },
     owner: { status: 200, body: /"ok":true/ },
   },
   "PATCH /api/projects/[projectId]/custom-fields/[fieldId]": {
     // Dropping a saved option is the one PATCH a member may not make
     setup: () => seedCustomFields(),
     send: withBody("patch", { options: [FIELDS.difficulty.options[0]] }),
-    member: { status: 403, body: /Only a project owner can remove an option a field already has/ },
+    member: { status: 403, body: /Your role on this board does not let you remove an option a field already has/ },
     owner: { status: 200, body: new RegExp(`^\\[(?!.*"${FIELDS.difficulty.options[1].id}").*"${FIELDS.difficulty.options[0].id}"`) },
   },
   "DELETE /api/projects/[projectId]/tasks/[taskId]": {
@@ -519,7 +519,7 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
   "POST /api/agents": {
     // Only an agent for a project is the project's owner's to add
     send: withBody("post", { name: "Gate probe", projectId: String(PROJECT_ID) }),
-    member: { status: 403, body: /Only a project admin can add an agent to a project/ },
+    member: { status: 403, body: /Your role on this board does not let you add an agent to it/ },
     owner: { status: 201, body: new RegExp(`"scope":"project","projectId":"${PROJECT_ID}"`) },
   },
   "PUT /api/agents/[agentId]": {

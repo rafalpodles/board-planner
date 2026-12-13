@@ -17,7 +17,7 @@ export const PUT = withProjectPermission("project.read", async (request, { param
   await connectDB();
 
   if (!(await check(db, user, projectId, "project.settings"))) {
-    return NextResponse.json({ error: "Only a project admin can change this" }, { status: 403 });
+    return NextResponse.json({ error: "Your role on this board does not let you change its default agent" }, { status: 403 });
   }
 
   const read = await readAuthenticatedJsonBody(request);

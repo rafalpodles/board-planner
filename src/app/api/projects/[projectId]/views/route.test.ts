@@ -226,6 +226,7 @@ describe("POST /views", () => {
   it("keeps a member from sharing, and lets a project owner", async () => {
     const refused = await call(POST, "POST", { name: "For all", shared: true });
     expect(refused.status).toBe(403);
+    expect((await refused.json()).error).toBe("Your role on this board does not let you share a view with the project");
     expect(stored).toHaveLength(0);
 
     asOwner();
