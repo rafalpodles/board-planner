@@ -16,7 +16,7 @@ export const GET = withProjectPermission("project.read", async (_request, { para
 });
 
 // Dismissing stays open after a downgrade, so suggestions already shown can be cleared away
-export const POST = withTaskPermission("edit", async (request, { params, user, db }) => {
+export const POST = withTaskPermission("edit", async (request, { params, user, db, heldAsAssignee }) => {
   const { projectId, taskId } = await params;
   const read = await readJsonBody(request);
   if (!read.ok) return read.response;
@@ -32,7 +32,9 @@ export const POST = withTaskPermission("edit", async (request, { params, user, d
   if (!(await db.Task.exists({ _id: taskId, project: projectId }))) {
     return NextResponse.json({ error: "Task not found" }, { status: 404 });
   }
-  const result = await applyOne(db, taskId, suggestionId, String(user._id), action as TriageAction);
+  const result = await applyOne(db, taskId, suggestionId, String(user._id), action as TriageAction, {
+    whileAssignedTo: heldAsAssignee ? String(user._id) : null,
+  });
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   const task = await db.Task.findById(taskId, "triage").lean();
   return NextResponse.json({ triage: task?.triage ?? null });

@@ -11,9 +11,11 @@ import {
   relationsPermitting,
   roleOptions,
   roleWithArticle,
-  createdByOf,
+  userIdOf,
   creationRights,
   mayOnTask,
+  mayOnlyAsAssignee,
+  TAKES_ASSIGNMENTS,
 } from "./permissions";
 import { GRANT_RELATIONS } from "@/types";
 
@@ -25,8 +27,8 @@ describe("the permission catalogue", () => {
     expect(PERMISSIONS.length).toBe(WORK_PERMISSIONS.length + ADMINISTRATION_PERMISSIONS.length);
   });
 
-  it("spells every permission as area.verb, or area.verb.own for one over the holder's own tasks", () => {
-    expect(PERMISSIONS.filter((p) => !/^[a-z]+\.[a-z]+(\.own)?$/.test(p))).toEqual([]);
+  it("spells every permission as area.verb, or area.verb.own or .assigned for one over the holder's own tasks", () => {
+    expect(PERMISSIONS.filter((p) => !/^[a-z]+\.[a-z]+(\.own|\.assigned)?$/.test(p))).toEqual([]);
   });
 
   it("tells administration from work", () => {
@@ -49,12 +51,12 @@ describe("the preset roles", () => {
   });
 
   it("gives a member the work and none of the administration, and nothing scoped to its own tasks", () => {
-    const own = ["task.edit.own", "task.delete.own"];
+    const own = ["task.edit.own", "task.edit.assigned", "task.delete.own"];
     expect([...PRESET_ROLES.member].sort()).toEqual(WORK_PERMISSIONS.filter((p) => !own.includes(p)).sort());
   });
 
   it("holds the own-task permissions in no built-in role but the owner's", () => {
-    for (const own of ["task.edit.own", "task.delete.own"] as const) {
+    for (const own of ["task.edit.own", "task.edit.assigned", "task.delete.own"] as const) {
       expect(PRESET_ROLES.owner.has(own)).toBe(true);
       expect(PRESET_ROLES.member.has(own) || PRESET_ROLES.commenter.has(own) || PRESET_ROLES.viewer.has(own)).toBe(false);
     }
@@ -100,15 +102,15 @@ describe("viewer and commenter (BP-1180)", () => {
 });
 
 describe("what one person may do to one task (BP-1184)", () => {
-  const own = { own: true, inBacklog: true };
-  const othersInBacklog = { own: false, inBacklog: true };
-  const ownTakenOn = { own: true, inBacklog: false };
+  const own = { own: true, assigned: false, inBacklog: true };
+  const othersInBacklog = { own: false, assigned: false, inBacklog: true };
+  const ownTakenOn = { own: true, assigned: false, inBacklog: false };
 
   it("lets a board-wide permission act on any task, own or not, in any column", () => {
     const actions = ["edit", "move", "archive", "delete"] as const;
     for (const action of actions) {
       const held = [{ edit: "task.edit", move: "task.move", archive: "task.archive", delete: "task.delete" }[action]];
-      for (const task of [own, othersInBacklog, ownTakenOn, { own: false, inBacklog: false }]) {
+      for (const task of [own, othersInBacklog, ownTakenOn, { own: false, assigned: false, inBacklog: false }]) {
         expect(mayOnTask(held, action, task), `${action} ${JSON.stringify(task)}`).toBe(true);
       }
     }
@@ -136,10 +138,10 @@ describe("what one person may do to one task (BP-1184)", () => {
   });
 
   it("reads who created a task from an id, a populated user or nothing", () => {
-    expect(createdByOf("u1")).toBe("u1");
-    expect(createdByOf({ _id: "u1", username: "ann" })).toBe("u1");
-    expect(createdByOf(null)).toBeNull();
-    expect(createdByOf(undefined)).toBeNull();
+    expect(userIdOf("u1")).toBe("u1");
+    expect(userIdOf({ _id: "u1", username: "ann" })).toBe("u1");
+    expect(userIdOf(null)).toBeNull();
+    expect(userIdOf(undefined)).toBeNull();
   });
 
   it("lets only Move tasks or Edit their own tasks choose a new task's column, and Edit tasks or Edit their own tasks its assignee", () => {
@@ -147,5 +149,41 @@ describe("what one person may do to one task (BP-1184)", () => {
     expect(creationRights(["task.create", "task.move"])).toEqual({ place: true, assign: false });
     expect(creationRights(["task.create", "task.edit"])).toEqual({ place: false, assign: true });
     expect(creationRights(["task.create", "task.edit.own"])).toEqual({ place: true, assign: true });
+  });
+});
+
+describe("what one person may do to a task in their hands (BP-1185)", () => {
+  const mine = { own: false, assigned: true, inBacklog: true };
+  const theirs = { own: false, assigned: false, inBacklog: true };
+  const handedToMeAndMine = { own: true, assigned: true, inBacklog: true };
+
+  it("lets Edit tasks assigned to them edit, move and archive only a task assigned to the person, never delete it", () => {
+    for (const action of ["edit", "move", "archive"] as const) {
+      expect(mayOnTask(["task.edit.assigned"], action, mine), action).toBe(true);
+      expect(mayOnTask(["task.edit.assigned"], action, { ...mine, inBacklog: false }), action).toBe(true);
+      expect(mayOnTask(["task.edit.assigned"], action, theirs), action).toBe(false);
+    }
+    expect(mayOnTask(["task.edit.assigned"], "delete", mine)).toBe(false);
+    expect(mayOnTask(["task.edit.own"], "edit", mine)).toBe(false);
+  });
+
+  it("says when being the assignee is the only reason a change is allowed", () => {
+    expect(mayOnlyAsAssignee(["task.edit.assigned"], "edit", mine)).toBe(true);
+    expect(mayOnlyAsAssignee(["task.edit.assigned"], "edit", theirs)).toBe(false);
+    expect(mayOnlyAsAssignee(["task.edit.assigned", "task.edit"], "edit", mine)).toBe(false);
+    expect(mayOnlyAsAssignee(["task.edit.assigned", "task.move"], "move", mine)).toBe(false);
+    expect(mayOnlyAsAssignee(["task.edit.assigned", "task.move"], "edit", mine)).toBe(true);
+    expect(mayOnlyAsAssignee(["task.edit.assigned", "task.edit.own"], "edit", handedToMeAndMine)).toBe(false);
+    expect(mayOnlyAsAssignee(["task.edit.assigned", "task.edit.own"], "edit", mine)).toBe(true);
+  });
+
+  it("lets somebody holding Edit tasks or Edit tasks assigned to them be handed a task", () => {
+    expect([...TAKES_ASSIGNMENTS].sort()).toEqual(["task.edit", "task.edit.assigned"]);
+  });
+
+  it("gives the owner Edit tasks assigned to them and leaves it off a member, who edits every task anyway", () => {
+    expect(PRESET_ROLES.owner.has("task.edit.assigned")).toBe(true);
+    expect(PRESET_ROLES.member.has("task.edit.assigned")).toBe(false);
+    expect(PRESET_ROLES.member.has("task.edit")).toBe(true);
   });
 });

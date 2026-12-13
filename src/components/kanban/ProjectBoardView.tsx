@@ -116,9 +116,11 @@ export function ProjectBoardView({
       delete: mayOnTask(held, "delete", standing),
     };
   };
-  const actsOnOwn = !readOnlyHere && (holds(project, "task.edit.own") || holds(project, "task.delete.own"));
+  const actsOnTheirOwn =
+    !readOnlyHere &&
+    (holds(project, "task.edit.own") || holds(project, "task.edit.assigned") || holds(project, "task.delete.own"));
   const menuOnTask = (task: ApiTask) => Object.values(mayOn(task)).some(Boolean);
-  const menuAllowed = !readOnly || actsOnOwn;
+  const menuAllowed = !readOnly || actsOnTheirOwn;
   const openMenu = (taskId: string, x: number, y: number) => {
     const task = tasks.find((t) => t._id === taskId);
     if (task && menuOnTask(task)) setContextMenu({ taskId, x, y });

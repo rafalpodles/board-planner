@@ -1033,6 +1033,8 @@ async function announceStatusChange(db: ScopedDb, a: StatusChangeAnnouncement): 
   }).catch((err) => console.error("PM status trigger failed:", err));
 }
 
+const HANDED_ON = "This task is no longer assigned to you, and your role on this board lets you edit only the tasks assigned to you.";
+
 export async function updateTask(
   db: ScopedDb,
   projectId: string,
@@ -1043,7 +1045,8 @@ export async function updateTask(
   // Only the PM's own tools pass this, and only ever with the user driving that turn. Deliberately
   // a parameter rather than a field on `body`: `body` is what an HTTP caller sends, and a field on
   // it would let anyone who can PUT a task nominate whose machine may run it (BP-419).
-  onWhoseInstruction: string | null = null
+  onWhoseInstruction: string | null = null,
+  { whileAssignedTo = null }: { whileAssignedTo?: string | null } = {}
 ): Promise<TaskServiceResult> {
   await connectDB();
 
@@ -1328,20 +1331,24 @@ export async function updateTask(
     // Same guard as changeStatus, and for the same reason: the edit form reaches this path too,
     // so a status leaving its column has to be guarded here as well or the race just moves to
     // the writer nobody was watching (BP-489).
-    { _id: taskId, project: projectId, ...(leavesColumn ? { status: oldTask.status } : {}) },
+    {
+      _id: taskId,
+      project: projectId,
+      ...(leavesColumn ? { status: oldTask.status } : {}),
+      ...(whileAssignedTo ? { assignee: whileAssignedTo } : {}),
+    },
     // One `$set`, so nothing decided after `setFields` was built can reach one arm and not the other
     { $set: setFields, ...(leavesColumn ? { $unset: UNSET_RUN } : {}) },
     { returnDocument: "after", runValidators: true, timestamps: !onlyOrder && !writesNothing }
   ).populate(taskPopulateFields);
 
   if (!task) {
-    if (leavesColumn) {
-      // Lost the race rather than deleted: see the identical branch in changeStatus.
-      const current = await db.Task.findOne({ _id: taskId, project: projectId }).populate(
-        taskPopulateFields
-      );
-      if (current) return { ok: true, data: current as ITask };
+    const current = await db.Task.findOne({ _id: taskId, project: projectId }).populate(taskPopulateFields);
+    if (current && whileAssignedTo && refId(current.assignee) !== whileAssignedTo) {
+      return { ok: false, error: HANDED_ON, status: 403 };
     }
+    // Lost the race rather than deleted: see the identical branch in changeStatus.
+    if (current && leavesColumn) return { ok: true, data: current as ITask };
     return { ok: false, error: "Task not found", status: 404 };
   }
 

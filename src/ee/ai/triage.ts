@@ -205,7 +205,7 @@ export async function runTriage(db: ScopedDb, taskId: string): Promise<void> {
   const explicitCategory = task.triage.explicit.includes("category");
   for (const suggestion of stored) {
     if (suggestion.field === "category" && explicitCategory) continue;
-    await applyOne(db, taskId, String(suggestion._id), String(pm._id), "apply", true).catch((err) =>
+    await applyOne(db, taskId, String(suggestion._id), String(pm._id), "apply", { byTriage: true }).catch((err) =>
       console.error(`Triage could not apply its ${suggestion.field} suggestion:`, err)
     );
   }
@@ -224,7 +224,7 @@ export async function applyOne(
   suggestionId: string,
   actorId: string,
   action: TriageAction,
-  byTriage = false
+  { byTriage = false, whileAssignedTo = null }: { byTriage?: boolean; whileAssignedTo?: string | null } = {}
 ): Promise<TaskServiceResult | { ok: false; error: string; status: number } | { ok: true }> {
   const task = await readTask(db, taskId);
   const suggestion = task?.triage?.suggestions.find((s) => String(s._id) === suggestionId);
@@ -263,7 +263,8 @@ export async function applyOne(
   const claimed = await outcomeAt(action === "apply" ? "applied" : "undone", action === "apply" ? now : undefined);
   if (claimed.modifiedCount === 0) return { ok: false, error: "That suggestion changed while this was saved", status: 409 };
 
-  const write = () => updateTask(db, String(task.project), taskId, bodyFor(task, suggestion, target), actorId);
+  const write = () =>
+    updateTask(db, String(task.project), taskId, bodyFor(task, suggestion, target), actorId, false, null, { whileAssignedTo });
   const result = byTriage ? await actingThrough({ source: "ai-triage" }, write) : await write();
   if (!result.ok) {
     await db.Task.updateOne(

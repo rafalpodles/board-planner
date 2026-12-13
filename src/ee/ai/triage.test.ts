@@ -234,7 +234,7 @@ describe("applyOne", () => {
   it("applies as the person who clicked, outside triage's own source", async () => {
     const { task, id } = withSuggestion("open");
     expect(await applyOne(fakeDb(task), String(task._id), id, "u2", "apply")).toEqual({ ok: true });
-    expect(m.updateTask.mock.calls[0].slice(3)).toEqual([{ category: "bug" }, "u2"]);
+    expect(m.updateTask.mock.calls[0].slice(3)).toEqual([{ category: "bug" }, "u2", false, null, { whileAssignedTo: null }]);
     expect(m.provenance).not.toContain("ai-triage");
     expect(task.triage.suggestions[0].outcome).toBe("applied");
     expect(task.triage.suggestions[0].appliedBy).toBe("person");
@@ -265,9 +265,24 @@ describe("applyOne", () => {
     const task = newTask({ state: "ready", mode: "auto" });
     task.assignee = { username: "bob" };
     task.triage.suggestions = [{ _id: new Types.ObjectId(), field: "assignee", value: "ann", reason: "", outcome: "open" }];
-    await applyOne(fakeDb(task), String(task._id), String(task.triage.suggestions[0]._id), "pm", "apply", true);
+    await applyOne(fakeDb(task), String(task._id), String(task.triage.suggestions[0]._id), "pm", "apply", { byTriage: true });
     expect(m.updateTask).not.toHaveBeenCalled();
     expect(task.triage.suggestions[0].outcome).toBe("dismissed");
+  });
+});
+
+describe("applyOne by somebody who holds the task only as its assignee (BP-1185)", () => {
+  it("writes only while the task is still in their hands, so a reassignment made meanwhile is not overwritten", async () => {
+    const task = newTask({ state: "ready" });
+    task.assignee = { username: "carla" };
+    task.triage.suggestions = [{ _id: new Types.ObjectId(), field: "assignee", value: "carla", reason: "", outcome: "applied", previous: "" }];
+    m.updateTask.mockResolvedValue({ ok: false, error: "This task is no longer assigned to you", status: 403 });
+
+    const result = await applyOne(fakeDb(task), String(task._id), String(task.triage.suggestions[0]._id), "u-carla", "undo", { whileAssignedTo: "u-carla" });
+
+    expect(m.updateTask.mock.calls[0][7]).toEqual({ whileAssignedTo: "u-carla" });
+    expect(result).toMatchObject({ ok: false, status: 403 });
+    expect(task.triage.suggestions[0].outcome).toBe("applied");
   });
 });
 

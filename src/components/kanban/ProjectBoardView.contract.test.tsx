@@ -281,3 +281,34 @@ describe("ProjectBoardView for a role that may act only on the tasks it created 
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   });
 });
+
+describe("ProjectBoardView for a role that may act only on the tasks assigned to it (BP-1185)", () => {
+  const contractor = [...PRESET_ROLES.commenter, "task.edit.assigned"];
+  const theirs = { _id: "u2", username: "ann", fullName: "Ann" };
+  const inMyHands = { ...tasks[0], _id: "mine", createdBy: theirs, assignee: { _id: "u1", username: "me", fullName: "Me" } } as unknown as ApiTask;
+  const inTheirHands = { ...tasks[0], _id: "theirs", createdBy: theirs, assignee: theirs } as unknown as ApiTask;
+  const board = () =>
+    makeBoard({ project: { ...project, permissions: contractor } as ApiProject, tasks: [inMyHands, inTheirHands] });
+
+  it("opens the card menu on a task in the person's hands only, with no delete", () => {
+    render(<ProjectBoardView board={board()} pinViewMode="board" />);
+    const open = boardProps!.onTaskContextMenu as (taskId: string, x: number, y: number) => void;
+
+    act(() => open("theirs", 10, 10));
+    expect(screen.queryByTestId("task-context-menu")).toBeNull();
+
+    act(() => open("mine", 10, 10));
+    expect(screen.getByTestId("task-context-menu")).toBeTruthy();
+    expect(screen.getByText("Move to")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  });
+
+  it("lets the list view offer the menu on those rows only", () => {
+    render(<ProjectBoardView board={board()} pinViewMode="list" />);
+
+    const menuOnTask = listProps!.menuOnTask as (task: ApiTask) => boolean;
+    expect(menuOnTask(inMyHands)).toBe(true);
+    expect(menuOnTask(inTheirHands)).toBe(false);
+  });
+});

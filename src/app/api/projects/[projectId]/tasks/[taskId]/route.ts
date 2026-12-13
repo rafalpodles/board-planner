@@ -131,7 +131,7 @@ async function movesTheTask(
   return !current || String(current.status) !== String(updates.status);
 }
 
-export const PUT = withTaskPermission("edit", async (request, { params, user, db }) => {
+export const PUT = withTaskPermission("edit", async (request, { params, user, db, heldAsAssignee }) => {
   const { projectId, taskId } = await params;
   if (!isValidObjectId(taskId)) {
     return NextResponse.json({ error: "Invalid task id" }, { status: 400 });
@@ -152,12 +152,16 @@ export const PUT = withTaskPermission("edit", async (request, { params, user, db
     return NextResponse.json({ error: MACHINE_FORCE_REFUSAL }, { status: 403 });
   }
 
+  let asAssignee = heldAsAssignee === true;
   if (await movesTheTask(db, projectId, taskId, updates)) {
     const move = await taskVerdict(db, user, projectId, taskId, "move");
     if (move.kind === "refused") return NextResponse.json({ error: move.message }, { status: 403 });
+    if (move.kind === "allowed") asAssignee ||= move.asAssignee;
   }
 
-  const result = await updateTask(db, projectId, taskId, updates, String(user._id), force === true);
+  const result = await updateTask(db, projectId, taskId, updates, String(user._id), force === true, null, {
+    whileAssignedTo: asAssignee ? String(user._id) : null,
+  });
   if (!result.ok) {
     return NextResponse.json(
       { error: result.error, ...(result.runConflict ? { runConflict: result.runConflict } : {}) },

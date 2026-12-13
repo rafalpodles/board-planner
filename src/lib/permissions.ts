@@ -5,6 +5,7 @@ export const WORK_PERMISSIONS = [
   "task.create",
   "task.edit",
   "task.edit.own",
+  "task.edit.assigned",
   "task.move",
   "task.archive",
   "task.delete.own",
@@ -52,11 +53,15 @@ export function isAdministration(permission: string): boolean {
   return ADMINISTRATION.has(permission);
 }
 
-const OWN_TASK_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>(["task.edit.own", "task.delete.own"]);
+const PERSONAL_TASK_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
+  "task.edit.own",
+  "task.edit.assigned",
+  "task.delete.own",
+]);
 
 export const PRESET_ROLES: Record<GrantRelation, ReadonlySet<Permission>> = {
   owner: new Set<Permission>(PERMISSIONS),
-  member: new Set<Permission>(WORK_PERMISSIONS.filter((p) => !OWN_TASK_PERMISSIONS.has(p))),
+  member: new Set<Permission>(WORK_PERMISSIONS.filter((p) => !PERSONAL_TASK_PERMISSIONS.has(p))),
   commenter: new Set<Permission>(["project.read", "task.comment", "task.watch"]),
   viewer: new Set<Permission>(["project.read"]),
 };
@@ -84,6 +89,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "task.create": "Create tasks",
   "task.edit": "Edit tasks",
   "task.edit.own": "Edit, move and archive the tasks they created",
+  "task.edit.assigned": "Edit, move, archive and reassign the tasks assigned to them",
   "task.move": "Move tasks between columns",
   "task.archive": "Archive and restore tasks",
   "task.delete.own": "Delete the tasks they created, while in a backlog column",
@@ -179,20 +185,42 @@ export const TASK_ACTION_PERMISSIONS: Record<TaskAction, Permission> = {
 
 export interface TaskStanding {
   own: boolean;
+  assigned: boolean;
   inBacklog: boolean;
 }
 
+function asSet(held: Iterable<string>): ReadonlySet<string> {
+  return held instanceof Set ? (held as ReadonlySet<string>) : new Set(held);
+}
+
+function mayAsAssignee(permissions: ReadonlySet<string>, action: TaskAction, task: TaskStanding): boolean {
+  return action !== "delete" && task.assigned && permissions.has("task.edit.assigned");
+}
+
 export function mayOnTask(held: Iterable<string>, action: TaskAction, task: TaskStanding): boolean {
-  const permissions = held instanceof Set ? (held as ReadonlySet<string>) : new Set(held);
+  const permissions = asSet(held);
   if (permissions.has(TASK_ACTION_PERMISSIONS[action])) return true;
+  if (mayAsAssignee(permissions, action, task)) return true;
   if (!task.own) return false;
   return action === "delete" ? permissions.has("task.delete.own") && task.inBacklog : permissions.has("task.edit.own");
 }
 
-export function createdByOf(createdBy: unknown): string | null {
-  if (createdBy === null || createdBy === undefined) return null;
-  if (createdBy && typeof createdBy === "object" && "_id" in createdBy) return String((createdBy as { _id: unknown })._id);
-  return String(createdBy);
+/** Allowed, and only because the task is in the caller's hands: the write must still find it there. */
+export function mayOnlyAsAssignee(held: Iterable<string>, action: TaskAction, task: TaskStanding): boolean {
+  const permissions = asSet(held);
+  return (
+    mayAsAssignee(permissions, action, task) &&
+    !mayOnTask([...permissions].filter((p) => p !== "task.edit.assigned"), action, task)
+  );
+}
+
+/** Whoever holds one of these may be handed a task. */
+export const TAKES_ASSIGNMENTS: readonly Permission[] = ["task.edit", "task.edit.assigned"];
+
+export function userIdOf(ref: unknown): string | null {
+  if (ref === null || ref === undefined) return null;
+  if (ref && typeof ref === "object" && "_id" in ref) return String((ref as { _id: unknown })._id);
+  return String(ref);
 }
 
 export function creationRights(held: Iterable<string>): { place: boolean; assign: boolean } {

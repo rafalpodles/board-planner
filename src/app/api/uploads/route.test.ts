@@ -113,6 +113,7 @@ describe("POST /api/uploads", () => {
   it.each([
     ["creates tasks", ["project.read", "task.create"]],
     ["edits only its own tasks", ["project.read", "task.edit.own"]],
+    ["edits only the tasks assigned to it", ["project.read", "task.edit.assigned"]],
   ])("takes an image from a role that %s, which a description carries (BP-1184)", async (_role, permissions) => {
     held = permissions;
 

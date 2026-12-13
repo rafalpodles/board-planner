@@ -81,7 +81,7 @@ vi.mock("@/lib/middleware", async () => {
         const { projectId, taskId } = await params;
         const verdict = await taskVerdict(db, user, projectId, taskId, action);
         if (verdict.kind === "refused") return Response.json({ error: verdict.message }, { status: 403 });
-        return handler(req, ctx);
+        return handler(req, { ...(ctx as object), heldAsAssignee: verdict.asAssignee });
       }),
   };
 });
@@ -187,21 +187,71 @@ describe("PUT .../tasks/:taskId and force", () => {
     const res = await PUT(request({ status: "done", force: true }), ctx());
 
     expect(res.status).toBe(200);
-    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { status: "done" }, "u1", true);
+    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { status: "done" }, "u1", true, null, { whileAssignedTo: null });
   });
 
   it("still lets a machine credential make an ordinary edit", async () => {
     const res = await PUT(request({ title: "renamed" }, true), ctx());
 
     expect(res.status).toBe(200);
-    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { title: "renamed" }, "u1", false);
+    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { title: "renamed" }, "u1", false, null, { whileAssignedTo: null });
   });
 
   it("does not treat a non-true force as a force", async () => {
     const res = await PUT(request({ status: "done", force: "yes" }, true), ctx());
 
     expect(res.status).toBe(200);
-    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { status: "done" }, "u1", false);
+    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { status: "done" }, "u1", false, null, { whileAssignedTo: null });
+  });
+});
+
+describe("PUT .../tasks/:taskId by the task's assignee (BP-1185)", () => {
+  function allowed(asAssignee: { edit: boolean; move: boolean }) {
+    taskVerdict.mockImplementation(async (_db: unknown, _user: unknown, _project: string, _task: string, action: "edit" | "move") => ({
+      kind: "allowed",
+      asAssignee: asAssignee[action],
+    }));
+  }
+
+  it("writes only while the task is still in the hands of a person who may edit it for that reason alone", async () => {
+    allowed({ edit: true, move: true });
+
+    const res = await PUT(request({ assignee: "bartek" }), ctx());
+
+    expect(res.status).toBe(200);
+    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { assignee: "bartek" }, "u1", false, null, {
+      whileAssignedTo: "u1",
+    });
+  });
+
+  it("holds a move to the same condition when only the moving rests on being the assignee", async () => {
+    allowed({ edit: false, move: true });
+
+    await PUT(request({ status: "done" }), ctx());
+
+    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { status: "done" }, "u1", false, null, {
+      whileAssignedTo: "u1",
+    });
+  });
+
+  it("puts no condition on somebody who may edit every task", async () => {
+    allowed({ edit: false, move: false });
+
+    await PUT(request({ assignee: "bartek", status: "done" }), ctx());
+
+    expect(updateTask).toHaveBeenCalledWith(expect.anything(), "p1", TASK, expect.anything(), "u1", false, null, {
+      whileAssignedTo: null,
+    });
+  });
+
+  it("answers the refusal the write found, once somebody else has taken the task", async () => {
+    allowed({ edit: true, move: true });
+    updateTask.mockResolvedValueOnce({ ok: false, error: "This task is no longer assigned to you", status: 403 });
+
+    const res = await PUT(request({ title: "late" }), ctx());
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/no longer assigned to you/);
   });
 });
 
@@ -288,7 +338,7 @@ describe("PUT .../tasks/:taskId and the agent", () => {
     const res = await PUT(roleOf(role), ctx());
 
     expect(res.status).toBe(200);
-    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { agent: AGENT }, "u1", false);
+    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { agent: AGENT }, "u1", false, null, { whileAssignedTo: null });
   });
 
   // A scoped token's role is degraded to member in memory by getAuthUser, and the route no longer

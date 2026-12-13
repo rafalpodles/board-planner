@@ -2,7 +2,7 @@ import { Types, isValidObjectId } from "mongoose";
 import { IUser, ProjectRole } from "@/types";
 import { connectDB } from "./db";
 import { organisationOf, type ScopedDb } from "@/lib/db-scope";
-import { PERMISSIONS, isAdministration, permissionsOfRelation, type Permission, type WorkPermission } from "@/lib/permissions";
+import { PERMISSIONS, TAKES_ASSIGNMENTS, isAdministration, permissionsOfRelation, type Permission, type WorkPermission } from "@/lib/permissions";
 import { permissionsOfRelationIn, permissionsOfRelations, relationsHolding } from "@/lib/roles";
 
 /**
@@ -199,13 +199,14 @@ export async function recipientsWithAccess(
   return recipientsPermitted(db, subjectIds, projectId, "project.read");
 }
 
-/** recipientsWithAccess for any permission: which of these people hold it here, by their stored fields. */
+/** recipientsWithAccess for any permission, or any one of several: which of these people hold it here, by their stored fields. */
 export async function recipientsPermitted(
   db: ScopedDb,
   subjectIds: string[],
   projectId: string,
-  permission: Permission
+  permission: Permission | readonly Permission[]
 ): Promise<string[]> {
+  const anyOf: readonly Permission[] = typeof permission === "string" ? [permission] : permission;
   if (subjectIds.length === 0) return [];
 
   await connectDB();
@@ -232,7 +233,9 @@ export async function recipientsPermitted(
     if (!role) return false;
     // Only the stored fields: tokenScoped and its siblings are attached at request time by
     // applyTokenScope and can never be on a recipient loaded from the database.
-    return decide(principalOf({ role, organisation: db.organisation }), heldBy.get(relationOf.get(id) ?? "") ?? null, permission, project);
+    const principal = principalOf({ role, organisation: db.organisation });
+    const held = heldBy.get(relationOf.get(id) ?? "") ?? null;
+    return anyOf.some((p) => decide(principal, held, p, project));
   });
 }
 
@@ -288,7 +291,12 @@ export function audienceFilterFrom(subjects: unknown[]): Record<string, unknown>
  * about it and could not open it.
  */
 export async function canBeAssigned(db: ScopedDb, userId: string, projectId: string): Promise<boolean> {
-  return (await recipientsPermitted(db, [String(userId)], projectId, "task.edit")).length > 0;
+  return (await recipientsPermitted(db, [String(userId)], projectId, TAKES_ASSIGNMENTS)).length > 0;
+}
+
+async function relationsHoldingAnyOf(db: ScopedDb, permissions: readonly Permission[]): Promise<string[]> {
+  const each = await Promise.all(permissions.map((p) => relationsHolding(db, p)));
+  return [...new Set(each.flat())];
 }
 
 /** projectAudienceFilter narrowed to the people canBeAssigned would accept. */
@@ -297,7 +305,7 @@ export async function assignableFilter(db: ScopedDb, projectId: string): Promise
   const grants = await db.Grant.find({
     objectType: "project",
     object: projectId,
-    relation: { $in: await relationsHolding(db, "task.edit") },
+    relation: { $in: await relationsHoldingAnyOf(db, TAKES_ASSIGNMENTS) },
   })
     .select("subject")
     .lean();
