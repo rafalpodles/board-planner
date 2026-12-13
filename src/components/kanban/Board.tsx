@@ -37,6 +37,7 @@ interface BoardProps {
   onTaskClick: (taskId: string) => void;
   onTaskSelect?: (taskId: string) => void;
   onTaskContextMenu?: (taskId: string, x: number, y: number) => void;
+  menuOnTask?: (task: ApiTask) => boolean;
   readOnly?: boolean;
 }
 
@@ -60,6 +61,7 @@ export function Board({
   onTaskClick,
   onTaskSelect,
   onTaskContextMenu,
+  menuOnTask,
   readOnly = false,
 }: BoardProps) {
   const boardColumns = useMemo(() => effectiveColumns(columns), [columns]);
@@ -365,6 +367,7 @@ export function Board({
                       onTaskClick={onTaskClick}
                       onTaskSelect={onTaskSelect}
                       onTaskContextMenu={onTaskContextMenu}
+                      menuOnTask={menuOnTask}
                       readOnly={readOnly}
                     />
                   ))}

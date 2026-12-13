@@ -14,12 +14,13 @@ vi.mock("@/models/task", () => ({
     updateMany: vi.fn(),
   },
 }));
-vi.mock("@/lib/middleware", () => ({
-  withProjectPermission:
-    (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+vi.mock("@/lib/middleware", () => {
+  const passThrough =
+    (_need: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
     (req: Request, ctx: unknown) =>
-      handler(req, { ...(ctx as object), user: { _id: "u1" }, db: scopedToDefaultOrganisation() }),
-}));
+      handler(req, { ...(ctx as object), user: { _id: "u1" }, db: scopedToDefaultOrganisation() });
+  return { withProjectPermission: passThrough, withTaskPermission: passThrough };
+});
 
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
 const { DELETE, POST } = await import("./route");

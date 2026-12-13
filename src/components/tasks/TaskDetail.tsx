@@ -1,6 +1,7 @@
 "use client";
 
-import { holds } from "@/lib/permissions";
+import { creationRights, holds, mayOnTask } from "@/lib/permissions";
+import { taskStanding } from "@/lib/task-standing";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { emitBoardRefresh, subscribeBoardRefresh } from "@/lib/board-refresh";
@@ -303,13 +304,15 @@ function TaskDetailView({
   const [archiving, setArchiving] = useState(false);
   // Its own state like heldDelete: archiving takes the task off the machine, nothing more
   const [heldArchive, setHeldArchive] = useState<RunConflict | null>(null);
-  const canDelete = holds(project, "task.delete");
+  const held = project.permissions ?? [];
+  const standing = taskStanding(project, task, currentUser?._id);
+  const canDelete = mayOnTask(held, "delete", standing);
   const may = {
-    edit: holds(project, "task.edit"),
-    move: holds(project, "task.move"),
+    edit: mayOnTask(held, "edit", standing),
+    move: mayOnTask(held, "move", standing),
     watch: holds(project, "task.watch"),
     create: holds(project, "task.create"),
-    archive: holds(project, "task.archive"),
+    archive: mayOnTask(held, "archive", standing),
     comment: holds(project, "task.comment"),
   };
   const archivedAt = task.archivedAt ?? null;
@@ -836,6 +839,8 @@ function TaskDetailView({
           projectId={projectId}
           projectKey={project.key}
           parentTaskId={task._id}
+          mayPlace={creationRights(held).place}
+          mayAssign={creationRights(held).assign}
           categories={(project.categories || []).map((c) => c.name)}
           columns={project.columns || []}
           sprints={sprints}

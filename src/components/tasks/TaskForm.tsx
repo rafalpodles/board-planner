@@ -55,6 +55,8 @@ interface TaskFormProps {
   /** Told when the create is in flight, so a dialog wrapping this form can refuse to be dismissed
       out from under it — the form is where the typed task lives (BP-565) */
   onBusyChange?: (busy: boolean) => void;
+  mayPlace?: boolean;
+  mayAssign?: boolean;
 }
 
 export function TaskForm({
@@ -70,6 +72,8 @@ export function TaskForm({
   parentTaskId,
   onCancel,
   onBusyChange,
+  mayPlace = true,
+  mayAssign = true,
 }: TaskFormProps) {
   const [title, setTitle] = useState("");
   const dueDateId = useId();
@@ -201,8 +205,8 @@ export function TaskForm({
     description,
     priority,
     category,
-    status,
-    assignee: assignee || null,
+    ...(mayPlace ? { status } : {}),
+    ...(mayAssign ? { assignee: assignee || null } : {}),
     dueDate: dueDate || null,
     checklist,
     sprint: sprint || null,
@@ -371,15 +375,17 @@ export function TaskForm({
       <DuplicatesCheck projectId={projectId} projectKey={projectKey} title={title} description={description} selected={duplicateOf} onSelect={setDuplicateOf} />
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <Select
-          label="Status"
-          value={status}
-          onChange={(e) => setStatus(e.target.value as TaskStatus)}
-          options={formColumns.map((c) => ({
-            value: c.id,
-            label: c.label,
-          }))}
-        />
+        {mayPlace && (
+          <Select
+            label="Status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value as TaskStatus)}
+            options={formColumns.map((c) => ({
+              value: c.id,
+              label: c.label,
+            }))}
+          />
+        )}
         <Select
           label="Priority"
           value={priority}
@@ -398,16 +404,18 @@ export function TaskForm({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Select
-          label="Assignee"
-          value={assignee}
-          onChange={(e) => setAssignee(e.target.value)}
-          options={assigneeOptions(users, assignee).map((u) => ({
-            value: u.username,
-            label: `${u.fullName} (${u.username})`,
-          }))}
-          placeholder="Unassigned"
-        />
+        {mayAssign && (
+          <Select
+            label="Assignee"
+            value={assignee}
+            onChange={(e) => setAssignee(e.target.value)}
+            options={assigneeOptions(users, assignee).map((u) => ({
+              value: u.username,
+              label: `${u.fullName} (${u.username})`,
+            }))}
+            placeholder="Unassigned"
+          />
+        )}
         <div>
           <label htmlFor={dueDateId} className="block text-sm font-medium mb-1">Due Date</label>
           <input

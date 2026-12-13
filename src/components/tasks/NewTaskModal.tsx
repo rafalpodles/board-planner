@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ApiProject, ApiSprint } from "@/types";
+import { creationRights } from "@/lib/permissions";
 import { TaskForm } from "@/components/tasks/TaskForm";
 import { Modal } from "@/components/ui/Modal";
 import { ALL_TASKS, sprintDefaultForNewTask } from "@/lib/sprint-scope";
@@ -26,6 +27,7 @@ export function NewTaskModal({
   onSaved,
 }: NewTaskModalProps) {
   const [saving, setSaving] = useState(false);
+  const rights = creationRights(project.permissions ?? []);
 
   return (
     <Modal open={open} onClose={onClose} closeDisabled={saving} title="New Task" size="lg">
@@ -41,6 +43,8 @@ export function NewTaskModal({
         onSaved={onSaved}
         onCancel={onClose}
         onBusyChange={setSaving}
+        mayPlace={rights.place}
+        mayAssign={rights.assign}
       />
     </Modal>
   );

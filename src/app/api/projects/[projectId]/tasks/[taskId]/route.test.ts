@@ -15,6 +15,7 @@ const notificationDeleteMany = vi.fn();
 const taskUpdateMany = vi.fn();
 const severLinksToDeletedTask = vi.fn();
 const check = vi.fn();
+const taskVerdict = vi.fn();
 const epicProgressFor = vi.fn(async () => new Map());
 const parentsOf = vi.fn(async () => new Map());
 const handoverVerdict = vi.fn(async () => ({ willRun: false, why: "it waits for @bartek to accept it in the app" }));
@@ -55,23 +56,33 @@ vi.mock("@/lib/task-decisions", async (importOriginal) => ({
   mayDecide,
   toApiDecision: (decision: unknown) => decision,
 }));
+vi.mock("@/lib/task-permission", () => ({ taskVerdict }));
 vi.mock("@/lib/middleware", async () => {
   const { scopedToDefaultOrganisation } = await vi.importActual<typeof import("@/lib/db-scope")>("@/lib/db-scope");
+  const withUser =
+    (handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+    (req: Request, ctx: unknown) =>
+      handler(req, {
+        ...(ctx as object),
+        user: {
+          _id: "u1",
+          // The role the *request's* principal carries. getAuthUser degrades a scoped token's role
+          // to member in memory, so this is where that degradation has to be visible.
+          role: req.headers.get("x-role") ?? "member",
+          viaMachineCredential: req.headers.get("x-machine") !== null,
+        },
+        db: scopedToDefaultOrganisation(),
+      });
   return {
-    withProjectPermission:
-      (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
-      (req: Request, ctx: unknown) =>
-        handler(req, {
-          ...(ctx as object),
-          user: {
-            _id: "u1",
-            // The role the *request's* principal carries. getAuthUser degrades a scoped token's role
-            // to member in memory, so this is where that degradation has to be visible.
-            role: req.headers.get("x-role") ?? "member",
-            viaMachineCredential: req.headers.get("x-machine") !== null,
-          },
-          db: scopedToDefaultOrganisation(),
-        }),
+    withProjectPermission: (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) => withUser(handler),
+    withTaskPermission: (action: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+      withUser(async (req, ctx) => {
+        const { db, user, params } = ctx as { db: unknown; user: unknown; params: Promise<{ projectId: string; taskId: string }> };
+        const { projectId, taskId } = await params;
+        const verdict = await taskVerdict(db, user, projectId, taskId, action);
+        if (verdict.kind === "refused") return Response.json({ error: verdict.message }, { status: 403 });
+        return handler(req, ctx);
+      }),
   };
 });
 
@@ -126,6 +137,7 @@ beforeEach(() => {
   projectFindOne.mockReturnValue({ lean: () => Promise.resolve({ key: "TP" }) });
   heldRunRefusal.mockResolvedValue(null);
   check.mockResolvedValue(true);
+  taskVerdict.mockResolvedValue({ kind: "allowed" });
 });
 
 // BP-802: a throw here is logged as an unhandled error, and a client hanging up mid-body is one
@@ -196,7 +208,9 @@ describe("PUT .../tasks/:taskId and force", () => {
 // BP-1180: this route takes a status and an order too, so task.edit alone must not move a task
 describe("PUT .../tasks/:taskId and moving the task", () => {
   function heldOnlyEdit() {
-    check.mockImplementation(async (_db: unknown, _user: unknown, _project: string, permission: string) => permission !== "task.move");
+    taskVerdict.mockImplementation(async (_db: unknown, _user: unknown, _project: string, _task: string, action: string) =>
+      action === "move" ? { kind: "refused", message: "Your role on this board does not let you move this task." } : { kind: "allowed" }
+    );
   }
 
   it("refuses a new status from a role that may edit but not move", async () => {
@@ -205,8 +219,8 @@ describe("PUT .../tasks/:taskId and moving the task", () => {
     const res = await PUT(request({ status: "done" }), ctx());
 
     expect(res.status).toBe(403);
-    expect((await res.json()).error).toMatch(/does not let you move tasks/);
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.objectContaining({ _id: "u1" }), "p1", "task.move");
+    expect((await res.json()).error).toMatch(/does not let you move this task/);
+    expect(taskVerdict).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.objectContaining({ _id: "u1" }), "p1", TASK, "move");
     expect(updateTask).not.toHaveBeenCalled();
   });
 
@@ -234,7 +248,7 @@ describe("PUT .../tasks/:taskId and moving the task", () => {
     const res = await PUT(request({ title: "renamed" }), ctx());
 
     expect(res.status).toBe(200);
-    expect(check).not.toHaveBeenCalled();
+    expect(taskVerdict).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), "p1", TASK, "move");
   });
 
   it("lets a role that may move the task move it", async () => {
@@ -409,22 +423,30 @@ describe("DELETE .../tasks/:taskId and the run hold", () => {
   });
 });
 
+function refuseDelete() {
+  taskVerdict.mockImplementation(async (_db: unknown, _user: unknown, _project: string, _task: string, action: string) =>
+    action === "delete"
+      ? { kind: "refused", message: "Your role on this board does not let you delete this task. Archive it instead." }
+      : { kind: "allowed" }
+  );
+}
+
 describe("DELETE .../tasks/:taskId is the board owner's", () => {
   it("refuses a member who is not the owner, pointing at archive, and touches nothing", async () => {
-    check.mockResolvedValue(false);
+    refuseDelete();
 
     const res = await DELETE(deleteRequest(), ctx());
 
     expect(res.status).toBe(403);
     expect((await res.json()).error).toMatch(/archive/i);
-    expect(check).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.objectContaining({ _id: "u1" }), "p1", "task.delete");
+    expect(taskVerdict).toHaveBeenCalledWith(scopedToDefaultOrganisation(), expect.objectContaining({ _id: "u1" }), "p1", TASK, "delete");
     expect(taskFindOne).not.toHaveBeenCalled();
     expect(taskDeleteOne).not.toHaveBeenCalled();
     expect(commentDeleteMany).not.toHaveBeenCalled();
   });
 
   it("refuses a member's force as well", async () => {
-    check.mockResolvedValue(false);
+    refuseDelete();
 
     const res = await DELETE(deleteRequest({ force: true }), ctx());
 

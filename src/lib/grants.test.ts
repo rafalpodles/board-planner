@@ -37,6 +37,8 @@ function fakeUser(over: Partial<IUser> = {}) {
   } as IUser;
 }
 
+const MEMBER = WORK_PERMISSIONS.filter((p) => p !== "task.edit.own" && p !== "task.delete.own");
+
 describe("decide", () => {
   it("gives an admin project.read and project.settings without any grant", () => {
     const p = principal({ instanceAdmin: true });
@@ -92,7 +94,7 @@ describe("decide, permission by permission (BP-1179)", () => {
     for (const permission of PERMISSIONS) {
       expect(decide(principal(), "owner", permission, HERE), `owner: ${permission}`).toBe(true);
       expect(decide(principal(), "member", permission, HERE), `member: ${permission}`).toBe(
-        (WORK_PERMISSIONS as readonly string[]).includes(permission)
+        (MEMBER as readonly string[]).includes(permission)
       );
       expect(decide(principal(), null, permission, HERE), `nobody: ${permission}`).toBe(false);
     }
@@ -303,7 +305,7 @@ describe("permissionsIn (BP-1179)", () => {
     findOne.mockReturnValue(lean({ relation: "owner" }));
     expect(await permissionsIn(scopedToDefaultOrganisation(), user, P)).toEqual([...PERMISSIONS]);
     findOne.mockReturnValue(lean({ relation: "member" }));
-    expect(await permissionsIn(scopedToDefaultOrganisation(), user, P)).toEqual([...WORK_PERMISSIONS]);
+    expect(await permissionsIn(scopedToDefaultOrganisation(), user, P)).toEqual(MEMBER);
     findOne.mockReturnValue(lean(null));
     expect(await permissionsIn(scopedToDefaultOrganisation(), user, P)).toEqual([]);
     expect(findOne).toHaveBeenCalledTimes(3);
@@ -317,7 +319,7 @@ describe("permissionsIn (BP-1179)", () => {
 
   it.each([
     ["owner", PERMISSIONS],
-    ["member", WORK_PERMISSIONS],
+    ["member", MEMBER],
     [null, []],
   ] as const)("has check() answer a %s grant permission by permission", async (relation, held) => {
     const user = { _id: "u1", role: "member" } as never;

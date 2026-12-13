@@ -22,8 +22,8 @@ describe("the permission catalogue", () => {
     expect(PERMISSIONS.length).toBe(WORK_PERMISSIONS.length + ADMINISTRATION_PERMISSIONS.length);
   });
 
-  it("spells every permission as area.verb", () => {
-    expect(PERMISSIONS.filter((p) => !/^[a-z]+\.[a-z]+$/.test(p))).toEqual([]);
+  it("spells every permission as area.verb, or area.verb.own for one over the holder's own tasks", () => {
+    expect(PERMISSIONS.filter((p) => !/^[a-z]+\.[a-z]+(\.own)?$/.test(p))).toEqual([]);
   });
 
   it("tells administration from work", () => {
@@ -45,8 +45,16 @@ describe("the preset roles", () => {
     expect([...PRESET_ROLES.owner].sort()).toEqual([...PERMISSIONS].sort());
   });
 
-  it("gives a member the work and none of the administration", () => {
-    expect([...PRESET_ROLES.member].sort()).toEqual([...WORK_PERMISSIONS].sort());
+  it("gives a member the work and none of the administration, and nothing scoped to its own tasks", () => {
+    const own = ["task.edit.own", "task.delete.own"];
+    expect([...PRESET_ROLES.member].sort()).toEqual(WORK_PERMISSIONS.filter((p) => !own.includes(p)).sort());
+  });
+
+  it("holds the own-task permissions in no built-in role but the owner's", () => {
+    for (const own of ["task.edit.own", "task.delete.own"] as const) {
+      expect(PRESET_ROLES.owner.has(own)).toBe(true);
+      expect(PRESET_ROLES.member.has(own) || PRESET_ROLES.commenter.has(own) || PRESET_ROLES.viewer.has(own)).toBe(false);
+    }
   });
 
   it("gives nobody without a grant anything, nor a stored relation it does not know", () => {

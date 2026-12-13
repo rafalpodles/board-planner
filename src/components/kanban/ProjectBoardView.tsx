@@ -1,6 +1,7 @@
 "use client";
 
-import { holds } from "@/lib/permissions";
+import { holds, mayOnTask } from "@/lib/permissions";
+import { taskStanding } from "@/lib/task-standing";
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useApi } from "@/hooks/use-api";
@@ -105,6 +106,23 @@ export function ProjectBoardView({
   } = board;
   const readOnly = readOnlyHere || !holds(project, "task.edit") || !holds(project, "task.move");
   const mayCreate = !readOnlyHere && holds(project, "task.create");
+  const held = project?.permissions ?? [];
+  const mayOn = (task: ApiTask) => {
+    const standing = taskStanding(project, task, user?._id);
+    return {
+      edit: mayOnTask(held, "edit", standing),
+      move: mayOnTask(held, "move", standing),
+      archive: mayOnTask(held, "archive", standing),
+      delete: mayOnTask(held, "delete", standing),
+    };
+  };
+  const actsOnOwn = !readOnlyHere && (holds(project, "task.edit.own") || holds(project, "task.delete.own"));
+  const menuOnTask = (task: ApiTask) => Object.values(mayOn(task)).some(Boolean);
+  const menuAllowed = !readOnly || actsOnOwn;
+  const openMenu = (taskId: string, x: number, y: number) => {
+    const task = tasks.find((t) => t._id === taskId);
+    if (!readOnly || (task && menuOnTask(task))) setContextMenu({ taskId, x, y });
+  };
 
   const viewMode = pinViewMode ?? boardViewMode;
 
@@ -447,7 +465,8 @@ export function ProjectBoardView({
               onTaskDrop={readOnly ? undefined : handleTaskDrop}
               onTaskClick={openTask}
               onTaskSelect={readOnly ? undefined : handleTaskSelect}
-              onTaskContextMenu={readOnly ? undefined : (taskId, x, y) => setContextMenu({ taskId, x, y })}
+              onTaskContextMenu={menuAllowed ? openMenu : undefined}
+              menuOnTask={menuAllowed ? menuOnTask : undefined}
               readOnly={readOnly}
             />
           ) : filterMeta &&
@@ -489,7 +508,7 @@ export function ProjectBoardView({
               onStatusChange={readOnly ? undefined : handleStatusChange}
               onAssigneeChange={readOnly ? undefined : handleAssigneeChange}
               onTaskSelect={readOnly ? undefined : handleTaskSelect}
-              onTaskContextMenu={readOnly ? undefined : (taskId, x, y) => setContextMenu({ taskId, x, y })}
+              onTaskContextMenu={menuAllowed ? openMenu : undefined}
               onReorder={readOnly ? undefined : handleReorder}
               onPriorityChange={
                 readOnly
@@ -513,9 +532,10 @@ export function ProjectBoardView({
       {/* readOnly can flip true while this menu is already open; contextMenu state does
           not reset itself, so withholding the menu here — not just the handler that opens
           it — is what actually closes the window. The two dialogs below need it too. */}
-      {!readOnly && contextMenu && (() => {
+      {menuAllowed && contextMenu && (() => {
         const task = tasks.find((t) => t._id === contextMenu.taskId);
         if (!task) return null;
+        const may = mayOn(task);
         // Right-clicking inside the selection acts on all of it; outside it acts on that task alone
         const bulk = selectedTasks.has(contextMenu.taskId) ? selectedTasks.size : 1;
         return (
@@ -528,7 +548,10 @@ export function ProjectBoardView({
             currentSprint={task.sprint}
             selectedCount={bulk}
             archived={!!task.archivedAt}
-            canDelete={holds(project, "task.delete")}
+            canMove={bulk > 1 || may.move}
+            canArchive={bulk > 1 ? holds(project, "task.archive") : may.archive}
+            canDuplicate={mayCreate}
+            canDelete={bulk > 1 ? holds(project, "task.delete") : may.delete}
             onArchive={() => {
               if (bulk > 1) handleBulkArchive();
               else if (task.archivedAt) handleContextRestore(contextMenu.taskId);
@@ -538,7 +561,7 @@ export function ProjectBoardView({
             onStatusChange={(status) =>
               bulk > 1 ? handleBulkMove(status) : handleStatusChange(contextMenu.taskId, status)
             }
-            onSprintChange={async (sprintId) => {
+            onSprintChange={bulk === 1 && !may.edit ? undefined : async (sprintId) => {
               if (bulk > 1) {
                 handleBulkSprint(sprintId);
                 return;
@@ -560,7 +583,7 @@ export function ProjectBoardView({
       })()}
 
       <ConfirmDialog
-        open={!readOnly && !!confirmContextDelete}
+        open={menuAllowed && !!confirmContextDelete}
         onClose={() => setConfirmContextDelete(null)}
         onConfirm={() => confirmContextDelete && handleContextDelete(confirmContextDelete)}
         title="Delete Task"

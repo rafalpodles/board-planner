@@ -4,17 +4,20 @@ const m = vi.hoisted(() => ({ applyOne: vi.fn(), exists: vi.fn(), entitled: { va
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/ee/ai/triage", () => ({ applyOne: m.applyOne }));
-vi.mock("@/lib/middleware", () => ({
-  entitlementRefusal: async (_db: unknown, feature: string) => (m.entitled.value ? null : Response.json({ feature }, { status: 402 })),
-  withProjectPermission:
-    (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
-    (req: Request, ctx: Record<string, unknown>) =>
-      handler(req, {
-        ...ctx,
-        user: { _id: "u1" },
-        db: { Task: { exists: m.exists, findById: () => ({ lean: async () => ({ triage: { state: "ready", suggestions: [] } }) }), findOne: () => ({ lean: async () => ({ triage: { state: "pending" } }) }) } },
-      }),
-}));
+vi.mock("@/lib/middleware", () => {
+  const mocked = {
+    entitlementRefusal: async (_db: unknown, feature: string) => (m.entitled.value ? null : Response.json({ feature }, { status: 402 })),
+    withProjectPermission:
+      (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+      (req: Request, ctx: Record<string, unknown>) =>
+        handler(req, {
+          ...ctx,
+          user: { _id: "u1" },
+          db: { Task: { exists: m.exists, findById: () => ({ lean: async () => ({ triage: { state: "ready", suggestions: [] } }) }), findOne: () => ({ lean: async () => ({ triage: { state: "pending" } }) }) } },
+        }),
+  };
+  return { ...mocked, withTaskPermission: mocked.withProjectPermission };
+});
 
 const { GET, POST } = await import("./route");
 

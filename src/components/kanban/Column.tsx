@@ -24,6 +24,7 @@ interface ColumnProps {
   onTaskClick: (taskId: string) => void;
   onTaskSelect?: (taskId: string) => void;
   onTaskContextMenu?: (taskId: string, x: number, y: number) => void;
+  menuOnTask?: (task: ApiTask) => boolean;
   readOnly?: boolean;
   doneWindow?: DoneWindowNotice;
   onToggleDoneWindow?: () => void;
@@ -46,6 +47,7 @@ export function Column({
   onTaskClick,
   onTaskSelect,
   onTaskContextMenu,
+  menuOnTask,
   readOnly = false,
   doneWindow,
   onToggleDoneWindow,
@@ -247,6 +249,7 @@ export function Column({
                 onSelect={onTaskSelect}
                 onClick={() => onTaskClick(task._id)}
                 onContextMenu={onTaskContextMenu}
+                offersMenu={!readOnly || !!menuOnTask?.(task)}
                 readOnly={readOnly}
               />
             </div>

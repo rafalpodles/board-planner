@@ -1,4 +1,4 @@
-import { PERMISSIONS, WORK_PERMISSIONS } from "@/lib/permissions";
+import { PERMISSIONS, PRESET_ROLES, WORK_PERMISSIONS } from "@/lib/permissions";
 import { describe, it, expect, vi, beforeEach, type MockInstance } from "vitest";
 import { z } from "zod";
 import { registerPlannerTools } from "./tools";
@@ -2228,11 +2228,19 @@ describe("archiving and deleting a task", () => {
     });
 
     it("refuses a member who is not the owner, pointing at archive_task, and deletes nothing", async () => {
-      vi.spyOn(PlannerClient.prototype, "getProject").mockResolvedValue({ _id: "p1", canAdmin: false, permissions: [...WORK_PERMISSIONS] });
+      vi.spyOn(PlannerClient.prototype, "getProject").mockResolvedValue({ _id: "p1", canAdmin: false, permissions: [...PRESET_ROLES.member] });
       const del = vi.spyOn(PlannerClient.prototype, "deleteTask").mockResolvedValue({});
 
       await expect(run("delete_task", { taskKey: "BP-7", confirmKey: "BP-7" })).rejects.toThrow(/your role on this board does not let you delete a task[\s\S]*archive_task[\s\S]*BP-7/);
       expect(del).not.toHaveBeenCalled();
+    });
+
+    it("leaves a role that may delete its own tasks to the server, which decides per task", async () => {
+      vi.spyOn(PlannerClient.prototype, "getProject").mockResolvedValue({ _id: "p1", canAdmin: false, permissions: ["project.read", "task.delete.own"] });
+      const del = vi.spyOn(PlannerClient.prototype, "deleteTask").mockResolvedValue({});
+
+      await run("delete_task", { taskKey: "BP-7", confirmKey: "BP-7" });
+      expect(del).toHaveBeenCalledWith("p1", expect.anything());
     });
 
     it("declares confirmKey, so a call without it never reaches the handler", () => {

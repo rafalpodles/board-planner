@@ -191,6 +191,12 @@ export function mayOnTask(held: Iterable<string>, action: TaskAction, task: Task
 
 export function createdByOf(createdBy: unknown): string | null {
   if (createdBy === null || createdBy === undefined) return null;
-  if (typeof createdBy === "object" && "_id" in createdBy) return String((createdBy as { _id: unknown })._id);
+  if (createdBy && typeof createdBy === "object" && "_id" in createdBy) return String((createdBy as { _id: unknown })._id);
   return String(createdBy);
+}
+
+export function creationRights(held: Iterable<string>): { place: boolean; assign: boolean } {
+  const permissions = new Set(held);
+  const own = permissions.has("task.edit.own");
+  return { place: own || permissions.has("task.move"), assign: own || permissions.has("task.edit") };
 }

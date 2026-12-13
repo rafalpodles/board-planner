@@ -1,3 +1,4 @@
+import { creationRights } from "@/lib/permissions";
 import { HydratedDocument, Types } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { Task } from "@/models/task";
@@ -579,9 +580,8 @@ export async function createTask(
 ): Promise<TaskServiceResult> {
   await connectDB();
 
-  const permitted = creator ? await permissionsIn(db, creator, projectId) : null;
-  const mayHandle = !permitted || permitted.includes("task.edit") || permitted.includes("task.edit.own");
-  if (!mayHandle && body.assignee !== undefined && body.assignee !== null && body.assignee !== "") {
+  const rights = creator ? creationRights(await permissionsIn(db, creator, projectId)) : { place: true, assign: true };
+  if (!rights.assign && body.assignee !== undefined && body.assignee !== null && body.assignee !== "") {
     return { ok: false, error: "Your role on this board does not let you assign tasks.", status: 403 };
   }
 
@@ -626,8 +626,7 @@ export async function createTask(
   }
 
   const columnIds = getColumnIds(board);
-  const mayPlace = !permitted || permitted.includes("task.move") || permitted.includes("task.edit.own");
-  const status = (mayPlace ? body.status : undefined) ?? defaultStatusFor(board);
+  const status = (rights.place ? body.status : undefined) ?? defaultStatusFor(board);
   if (!columnIds.includes(status)) {
     return {
       ok: false,

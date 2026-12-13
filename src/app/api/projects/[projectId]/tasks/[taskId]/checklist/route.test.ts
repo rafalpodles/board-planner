@@ -10,6 +10,7 @@ const logActivity = vi.fn();
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUser, RateLimitError: class extends Error {} }));
 vi.mock("@/lib/grants", () => ({ check }));
+vi.mock("@/lib/task-permission", () => ({ taskVerdict: async () => ({ kind: "allowed" }) }));
 vi.mock("@/lib/activity", () => ({ logActivity }));
 vi.mock("@/models/task", () => ({ Task: { findOneAndUpdate: taskFindOneAndUpdate, exists: taskExists } }));
 
