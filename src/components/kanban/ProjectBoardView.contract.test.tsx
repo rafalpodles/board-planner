@@ -234,9 +234,9 @@ describe("ProjectBoardView for a role that may act only on the tasks it created 
     { id: "inbox", label: "Inbox", color: "#3b82f6", role: "backlog", order: 0 },
     ...(project.columns ?? []),
   ];
-  const own = { ...tasks[0], _id: "mine", status: "inbox", createdBy: "u1" } as ApiTask;
+  const own = { ...tasks[0], _id: "mine", status: "inbox", createdBy: "u1" } as unknown as ApiTask;
   const ownTakenOn = { ...tasks[0], _id: "mine-taken", createdBy: "u1" } as ApiTask;
-  const others = { ...tasks[0], _id: "theirs", status: "inbox", createdBy: { _id: "u2", username: "ann", fullName: "Ann" } } as ApiTask;
+  const others = { ...tasks[0], _id: "theirs", status: "inbox", createdBy: { _id: "u2", username: "ann", fullName: "Ann" } } as unknown as ApiTask;
   const board = () =>
     makeBoard({ project: { ...project, permissions: reporter, columns } as ApiProject, tasks: [own, ownTakenOn, others] });
 

@@ -2,12 +2,13 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TaskContextMenu } from "./TaskContextMenu";
+import type { ApiProjectColumn } from "@/types";
 
 afterEach(cleanup);
 
-const COLUMNS = [
-  { _id: "c1", id: "inbox", label: "Inbox", role: "backlog" as const, order: 0 },
-  { _id: "c2", id: "doing", label: "Doing", role: "active" as const, order: 1 },
+const COLUMNS: ApiProjectColumn[] = [
+  { _id: "c1", id: "inbox", label: "Inbox", color: "#6b7280", role: "backlog", order: 0, triggersPmReview: false },
+  { _id: "c2", id: "doing", label: "Doing", color: "#f59e0b", role: "active", order: 1, triggersPmReview: false },
 ];
 
 function menu(props: Partial<Parameters<typeof TaskContextMenu>[0]> = {}) {
