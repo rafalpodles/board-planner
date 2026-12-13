@@ -299,6 +299,7 @@ describe("ProjectBoardView for a role that may act only on the tasks assigned to
 
     act(() => open("mine", 10, 10));
     expect(screen.getByTestId("task-context-menu")).toBeTruthy();
+    expect(screen.getByText("Move to")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
   });

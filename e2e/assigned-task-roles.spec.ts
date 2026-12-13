@@ -126,4 +126,8 @@ test("reassigned by somebody else while the task is open, the contractor's next 
   const refusal = await late;
   expect(refusal.status()).toBe(403);
   expect((await refusal.json()).error).toMatch(/does not let you edit this task/);
+
+  await expect(page.getByRole("textbox", { name: "Task title" })).not.toBeEditable();
+  await expect(page.getByText(/does not let you edit this task/).first()).toBeVisible();
+  await expect(page.getByText("We couldn’t find this page", { exact: false })).toHaveCount(0);
 });

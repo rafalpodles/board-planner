@@ -894,7 +894,26 @@ describe("TaskDetail for a role that may act only on the tasks assigned to it (B
     expect(screen.queryAllByRole("button", { name: "Delete task" })).toHaveLength(0);
   });
 
-  it("shows a task in somebody else's hands read-only, the way it shows once the assignee has handed it on", async () => {
+  it("turns read-only, rather than lost, when somebody else took the task while it was open", async () => {
+    const mine = { assignee: { _id: "u1", username: "owner", fullName: "Owner Name" }, status: "in_progress" };
+    serve(mine);
+    api.put.mockRejectedValue(Object.assign(new Error("Your role on this board does not let you edit this task."), { status: 403 }));
+    renderDetail();
+    await loaded();
+    serve({ ...mine, assignee: somebodyElse });
+
+    const title = screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(title, "Written after it was taken");
+      title.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await waitFor(() => expect((screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement).readOnly).toBe(true), { timeout: 3000 });
+    expect(screen.getByText(/does not let you edit this task/)).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Assignee" }).closest("fieldset")?.disabled).toBe(true);
+  });
+
+  it("shows a task in somebody else's hands read-only", async () => {
     serve({ assignee: somebodyElse, status: "in_progress" });
     renderDetail();
     await loaded();
@@ -1692,16 +1711,37 @@ describe("TaskDetail that cannot be read", () => {
 });
 
 describe("TaskDetail when a save is refused", () => {
-  it("replaces the task with the refusal instead of leaving it editable", async () => {
-    api.put.mockRejectedValue(Object.assign(new Error("Forbidden"), { status: 403 }));
-    renderDetail();
-    await loaded();
+  const forbidden = () => Object.assign(new Error("Your role on this board does not let you edit this task."), { status: 403 });
+  const taskReads = () => api.get.mock.calls.filter(([url]) => String(url).includes("/tasks/")).length;
 
+  async function type(text: string) {
     const title = screen.getByLabelText("Task title") as HTMLTextAreaElement;
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(title, "Renamed");
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(title, text);
       title.dispatchEvent(new Event("input", { bubbles: true }));
     });
+  }
+
+  it("reads the task again and keeps the editor with the server's reason while the board still answers", async () => {
+    api.put.mockRejectedValue(forbidden());
+    renderDetail();
+    await loaded();
+    const before = taskReads();
+
+    await type("Renamed");
+
+    expect(await screen.findByText(/does not let you edit this task/, {}, { timeout: 3000 })).toBeTruthy();
+    await waitFor(() => expect(taskReads()).toBeGreaterThan(before));
+    expect(screen.getByLabelText("Task title")).toBeTruthy();
+  });
+
+  it("replaces the task with the refusal once the read that follows is refused too", async () => {
+    api.put.mockRejectedValue(forbidden());
+    renderDetail();
+    await loaded();
+    api.get.mockImplementation(() => Promise.reject(Object.assign(new Error("Forbidden"), { status: 403 })));
+
+    await type("Renamed");
 
     expect(await screen.findByText("We couldn’t find this page. The link may have changed, or this page may not be available to you.", {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.queryByLabelText("Task title")).toBeNull();
@@ -1709,10 +1749,11 @@ describe("TaskDetail when a save is refused", () => {
 });
 
 describe("TaskDetail when a status change is refused", () => {
-  it("replaces the task with the refusal, as a refused save does", async () => {
+  it("replaces the task with the refusal once the board itself refuses the read", async () => {
     api.patch.mockRejectedValue(Object.assign(new Error("Forbidden"), { status: 403 }));
     renderDetail();
     await loaded();
+    api.get.mockImplementation(() => Promise.reject(Object.assign(new Error("Forbidden"), { status: 403 })));
 
     await act(async () => screen.getByRole("combobox", { name: "Status" }).click());
     await act(async () => screen.getByRole("option", { name: /In Progress/i }).click());

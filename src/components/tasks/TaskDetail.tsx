@@ -60,11 +60,12 @@ interface TaskDetailProps {
   onLoaded?: (task: ApiTask, project: ApiProject) => void;
 }
 
-// On a write only a lost grant replaces the page: a 400 is a refused value, and a 404 mid-edit
-// (the task deleted under you) keeps the editor so what was typed can still be copied
-function taskRefusal(err: unknown, reading: boolean): string | null {
-  const status = (err as { status?: number } | null)?.status;
-  if (!reading) return status === 403 ? boardRefusal(err) : null;
+function statusOf(err: unknown): number | undefined {
+  return (err as { status?: number } | null)?.status;
+}
+
+function readRefusal(err: unknown): string | null {
+  const status = statusOf(err);
   if (status === 404 || status === 400) return MISSING_PAGE_MESSAGE;
   return boardRefusal(err);
 }
@@ -105,8 +106,15 @@ export function TaskDetail({ projectId, taskId, onClose, onLoaded }: TaskDetailP
     setReadiness(value);
   };
 
+  const reload = useRef<() => Promise<void>>(async () => {});
+  // A refused write keeps the editor, so what was typed can still be copied; a 403 may mean the task
+  // changed hands rather than the board being lost, and only the read that follows can tell
   const refuse = useCallback((err: unknown, reading = false) => {
-    const refused = taskRefusal(err, reading);
+    if (!reading) {
+      if (statusOf(err) === 403) void reload.current();
+      return false;
+    }
+    const refused = readRefusal(err);
     if (!refused) return false;
     setRefusal(refused);
     setTask(null);
@@ -143,6 +151,7 @@ export function TaskDetail({ projectId, taskId, onClose, onLoaded }: TaskDetailP
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, taskId]);
+  reload.current = loadData;
 
   useEffect(() => {
     shown.current = false;
@@ -350,8 +359,7 @@ function TaskDetailView({
   const watching = !!currentUser && (task.watchers || []).includes(currentUser._id);
   const projectDefaultAgent = project.worker?.agent ? String(project.worker.agent) : undefined;
 
-  // Reloaded either way, and awaited so the button does not come back before the notice changes. Not
-  // through onRefused: its 403 means a lost board, and here it only means the task changed hands
+  // Reloaded either way, and awaited so the button does not come back before the notice changes
   const acceptHandover = useCallback(async () => {
     try {
       await api.post(`/api/projects/${projectId}/tasks/${task._id}/accept`, {});
@@ -614,19 +622,21 @@ function TaskDetailView({
                   •
                 </span>
                 <span>Edited {timeAgo(task.updatedAt)}</span>
-                {may.edit && (
+                {(may.edit || autoSaveState === "error") && (
                   <span aria-hidden className="opacity-40">
                     •
                   </span>
                 )}
                 {/* One live region across all four states: parked in the non-error branch it
                     unmounted on failure, so the refusal was announced to nobody. */}
-                {may.edit && (
+                {(may.edit || autoSaveState === "error") && (
                   <span
                     aria-live="polite"
                     className={autoSaveState === "saved" ? "text-success" : ""}
                   >
-                    {autoSaveState === "error" ? (
+                    {autoSaveState === "error" && !may.edit ? (
+                      <span className="text-danger">⚠ {(autoSaveError || "Save failed").replace(/\.$/, "")}</span>
+                    ) : autoSaveState === "error" ? (
                       <button
                         type="button"
                         onClick={retry}

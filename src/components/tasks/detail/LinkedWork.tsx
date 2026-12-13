@@ -19,7 +19,7 @@ interface LinkedWorkProps {
   readOnly?: boolean;
   canCreate?: boolean;
   canSync?: boolean;
-  mayEditTask?: (other: { createdBy?: unknown; status: string }) => boolean;
+  mayEditTask?: (other: { createdBy?: unknown; assignee?: unknown; status: string }) => boolean;
 }
 
 export function LinkedWork({

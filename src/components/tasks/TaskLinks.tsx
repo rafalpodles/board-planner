@@ -39,7 +39,7 @@ interface TaskLinksProps {
   actions?: ReactNode;
   readOnly?: boolean;
   /** Whether the reader may edit another task, which a link stored on that task, or a parent given to it, changes */
-  mayEditTask?: (other: { createdBy?: unknown; status: string }) => boolean;
+  mayEditTask?: (other: { createdBy?: unknown; assignee?: unknown; status: string }) => boolean;
 }
 
 type Candidate = ApiTaskLink & { createdBy?: unknown };
