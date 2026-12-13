@@ -110,6 +110,17 @@ describe("POST /api/uploads", () => {
     expect(response.status).toBe(200);
   });
 
+  it.each([
+    ["creates tasks", ["project.read", "task.create"]],
+    ["edits only its own tasks", ["project.read", "task.edit.own"]],
+  ])("takes an image from a role that %s, which a description carries (BP-1184)", async (_role, permissions) => {
+    held = permissions;
+
+    const response = await POST(request(form({ file: png(), projectId: "BP" })), ctx());
+
+    expect(response.status).toBe(200);
+  });
+
   it("refuses a viewer, who may neither edit a task nor comment", async () => {
     held = ["project.read"];
 

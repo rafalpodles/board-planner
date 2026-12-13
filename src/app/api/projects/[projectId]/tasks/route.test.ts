@@ -1066,3 +1066,22 @@ describe("POST /api/projects/:projectId/tasks — what the created task publishe
     expect(text).not.toContain("patch-hash-def");
   });
 });
+
+describe("POST /api/projects/:projectId/tasks — who is creating it (BP-1184)", () => {
+  it("names the caller to createTask, which decides what their role lets them place and assign", async () => {
+    vi.mocked(createTask).mockResolvedValue({ ok: true, data: { _id: "t3", title: "Mine" } } as never);
+    workerFind.mockReturnValue({ select: () => ({ lean: async () => [] }) });
+
+    await POST(
+      new Request("http://localhost/api/projects/CP/tasks", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title: "Mine", status: "done" }),
+      }),
+      ctx()
+    );
+
+    const creator = vi.mocked(createTask).mock.calls.at(-1)![5];
+    expect(creator).toEqual(expect.objectContaining({ _id: expect.anything() }));
+  });
+});
