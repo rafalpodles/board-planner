@@ -27,7 +27,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   getAuthUser.mockResolvedValue(MEMBER);
   check.mockResolvedValue(true);
-  taskVerdict.mockResolvedValue({ kind: "allowed" });
+  taskVerdict.mockResolvedValue({ kind: "allowed", asAssignee: false });
 });
 
 describe("withTaskPermission (BP-1184)", () => {
@@ -51,6 +51,15 @@ describe("withTaskPermission (BP-1184)", () => {
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "Your role on this board does not let you edit this task." });
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("tells the handler whether being the assignee is what allowed it (%s, BP-1185)", async (asAssignee) => {
+    taskVerdict.mockResolvedValue({ kind: "allowed", asAssignee });
+    const handler = vi.fn().mockResolvedValue(new Response("ok"));
+
+    await withTaskPermission("edit", handler)(request(), context());
+
+    expect(handler.mock.calls[0][1]).toMatchObject({ heldAsAssignee: asAssignee });
   });
 
   it("answers 404 for a task that is not on the board", async () => {

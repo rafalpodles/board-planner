@@ -272,8 +272,8 @@ describe("runImport", () => {
   });
 
   it("keeps a viewer as a comment's author but never hands them the task (BP-1180)", async () => {
-    recipientsWithAccess.mockImplementation(async (_db: unknown, ids: string[], _p: unknown, permission: string) =>
-      permission === "task.edit" ? [] : ids
+    recipientsWithAccess.mockImplementation(async (_db: unknown, ids: string[], _p: unknown, permission: unknown) =>
+      Array.isArray(permission) && permission.includes("task.edit") ? [] : ids
     );
     const { db, writes } = fakeDb();
     const report = await run(db, [{ id: "1", title: "a", assignee: "maya", comments: [{ id: "c", author: "maya", body: "hi" }] }]);

@@ -4,7 +4,7 @@ import type { IChecklistItem, ICustomField, IProjectColumn, Priority } from "@/t
 import { defaultStatusFor, getProjectColumns } from "@/lib/columns";
 import { activeFields, matchOptionValue, normalizeFields, validateCustomFieldValues } from "@/lib/custom-fields";
 import { recipientsPermitted } from "@/lib/grants";
-import type { Permission } from "@/lib/permissions";
+import { TAKES_ASSIGNMENTS, type Permission } from "@/lib/permissions";
 import {
   COMMENT_BODY_MAX_LENGTH,
   CRITERION_TEXT_MAX_LENGTH,
@@ -176,7 +176,7 @@ async function resolveUsers(
   projectId: string,
   bundle: ImportBundle,
   mapping: ImportMapping,
-  permission: Permission
+  permission: Permission | readonly Permission[]
 ): Promise<Map<string, Types.ObjectId | null>> {
   const names = new Set<string>();
   for (const task of bundle.tasks) {
@@ -584,7 +584,7 @@ export async function runImport(
 
   const [users, assignees] = await Promise.all([
     resolveUsers(db, projectId, bundle, mapping, "project.read"),
-    resolveUsers(db, projectId, bundle, mapping, "task.edit"),
+    resolveUsers(db, projectId, bundle, mapping, TAKES_ASSIGNMENTS),
   ]);
   const resolved = bundle.tasks.flatMap((task) => {
     const r = resolveTask(report, task, board, mapping, users, importer, assignees);

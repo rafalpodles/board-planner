@@ -1,9 +1,12 @@
 import type { ScopedDb } from "./db-scope";
 import { permissionsIn, type IdentifiedSubject } from "./grants";
-import { mayOnTask, type TaskAction } from "./permissions";
+import { mayOnlyAsAssignee, mayOnTask, type TaskAction } from "./permissions";
 import { taskStanding } from "./task-standing";
 
-export type TaskVerdict = { kind: "allowed" } | { kind: "missing" } | { kind: "refused"; message: string };
+export type TaskVerdict =
+  | { kind: "allowed"; asAssignee: boolean }
+  | { kind: "missing" }
+  | { kind: "refused"; message: string };
 
 const REFUSALS: Record<TaskAction, string> = {
   edit: "Your role on this board does not let you edit this task.",
@@ -23,13 +26,19 @@ export async function taskVerdict(
   action: TaskAction
 ): Promise<TaskVerdict> {
   const [task, project, permissions] = await Promise.all([
-    db.Task.findOne({ _id: taskId, project: projectId }).select("createdBy status").lean(),
+    db.Task.findOne({ _id: taskId, project: projectId }).select("createdBy assignee status").lean(),
     db.Project.findById(projectId, "columns").lean(),
     permissionsIn(db, user, projectId),
   ]);
   if (!task) return { kind: "missing" };
-  const standing = taskStanding(project, { createdBy: task.createdBy, status: String(task.status) }, String(user._id));
-  if (mayOnTask(permissions, action, standing)) return { kind: "allowed" };
+  const standing = taskStanding(
+    project,
+    { createdBy: task.createdBy, assignee: task.assignee, status: String(task.status) },
+    String(user._id)
+  );
+  if (mayOnTask(permissions, action, standing)) {
+    return { kind: "allowed", asAssignee: mayOnlyAsAssignee(permissions, action, standing) };
+  }
   const ownButMoved = action === "delete" && standing.own && permissions.includes("task.delete.own");
   return { kind: "refused", message: ownButMoved ? OUT_OF_BACKLOG : REFUSALS[action] };
 }

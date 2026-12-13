@@ -2201,6 +2201,53 @@ describe("updateTask and the writes that are not edits", () => {
   });
 });
 
+describe("updateTask while the task has to stay in the caller's hands (BP-1185)", () => {
+  const read = (doc: Record<string, unknown>) => ({
+    populate: () => Object.assign(Promise.resolve(doc), { lean: () => Promise.resolve(doc) }),
+  });
+  const mine = { _id: "t1", taskNumber: 7, status: "doing", title: "x", assignee: { _id: "u1", username: "ann" } };
+
+  function setup(found: unknown, now: Record<string, unknown> = mine) {
+    vi.clearAllMocks();
+    projectFindOne.mockReturnValue({ lean: () => Promise.resolve(customBoard) });
+    findOne.mockImplementation(() => read(findOneAndUpdate.mock.calls.length > 0 ? now : mine));
+    findOneAndUpdate.mockReturnValue({ populate: () => Promise.resolve(found) });
+  }
+
+  it("writes only where the task is still assigned to the caller", async () => {
+    setup({ ...mine, title: "renamed" });
+
+    const result = await updateTask(db, "p1", "t1", { title: "renamed" }, "u1", false, null, { whileAssignedTo: "u1" });
+
+    expect(result.ok).toBe(true);
+    expect(findOneAndUpdate.mock.calls[0][0]).toMatchObject({ _id: "t1", project: "p1", assignee: "u1" });
+  });
+
+  it("puts no such condition on a write that does not ask for one", async () => {
+    setup({ ...mine, title: "renamed" });
+
+    await updateTask(db, "p1", "t1", { title: "renamed" }, "u1");
+
+    expect(findOneAndUpdate.mock.calls[0][0]).not.toHaveProperty("assignee");
+  });
+
+  it("refuses, rather than calling it missing, once somebody else has the task", async () => {
+    setup(null, { ...mine, assignee: { _id: "u2", username: "bartek" } });
+
+    const result = await updateTask(db, "p1", "t1", { title: "late" }, "u1", false, null, { whileAssignedTo: "u1" });
+
+    expect(result).toMatchObject({ ok: false, status: 403, error: expect.stringMatching(/no longer assigned to you/) });
+  });
+
+  it("refuses the same way once the task has been taken off everybody", async () => {
+    setup(null, { ...mine, assignee: null });
+
+    const result = await updateTask(db, "p1", "t1", { title: "late" }, "u1", false, null, { whileAssignedTo: "u1" });
+
+    expect(result).toMatchObject({ ok: false, status: 403 });
+  });
+});
+
 describe("updateTask writing project fields to the history", () => {
   const difficulty = {
     _id: "f-diff",

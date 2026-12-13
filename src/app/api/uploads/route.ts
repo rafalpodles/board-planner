@@ -71,6 +71,7 @@ export const POST = withAuth(async (request, { user, db }) => {
   if (
     !(await check(db, user, project, "task.edit")) &&
     !(await check(db, user, project, "task.edit.own")) &&
+    !(await check(db, user, project, "task.edit.assigned")) &&
     !(await check(db, user, project, "task.create")) &&
     !(await check(db, user, project, "task.comment"))
   ) {

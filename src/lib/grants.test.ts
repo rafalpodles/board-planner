@@ -37,7 +37,7 @@ function fakeUser(over: Partial<IUser> = {}) {
   } as IUser;
 }
 
-const MEMBER = WORK_PERMISSIONS.filter((p) => p !== "task.edit.own" && p !== "task.delete.own");
+const MEMBER = WORK_PERMISSIONS.filter((p) => p !== "task.edit.own" && p !== "task.edit.assigned" && p !== "task.delete.own");
 
 describe("decide", () => {
   it("gives an admin project.read and project.settings without any grant", () => {
@@ -552,6 +552,16 @@ describe("recipientsWithAccess", () => {
       grant(MEMBER, relation);
       expect(await canBeAssigned(scopedToDefaultOrganisation(), MEMBER, P)).toBe(false);
       expect(await recipientsWithAccess(scopedToDefaultOrganisation(), [MEMBER], P)).toEqual([MEMBER]);
+    });
+
+    it("accepts a role that may edit only the tasks assigned to it, and refuses one that may edit only its own (BP-1185)", async () => {
+      const CONTRACTOR = "6b1ef64e5352f718206efbe1";
+      grant(MEMBER, CONTRACTOR);
+      roleFindLean.mockResolvedValueOnce([{ _id: CONTRACTOR, permissions: ["project.read", "task.edit.assigned"] }]);
+      expect(await canBeAssigned(scopedToDefaultOrganisation(), MEMBER, P)).toBe(true);
+
+      roleFindLean.mockResolvedValueOnce([{ _id: CONTRACTOR, permissions: ["project.read", "task.edit.own"] }]);
+      expect(await canBeAssigned(scopedToDefaultOrganisation(), MEMBER, P)).toBe(false);
     });
 
     it("refuses a grant held on some other board", async () => {

@@ -35,6 +35,8 @@ type AuthenticatedHandler = (
      * and unverified (BP-336).
      */
     workerId?: string;
+    /** Set by withTaskPermission when the task being in the caller's hands is what allows this. */
+    heldAsAssignee?: boolean;
   }
 ) => Promise<NextResponse | Response>;
 
@@ -308,7 +310,7 @@ export function withTaskPermission(action: TaskAction, handler: AuthenticatedHan
     const verdict = await taskVerdict(context.db, context.user, projectId, taskId, action);
     if (verdict.kind === "missing") return NextResponse.json({ error: "Task not found" }, { status: 404 });
     if (verdict.kind === "refused") return NextResponse.json({ error: verdict.message }, { status: 403 });
-    return handler(request, context);
+    return handler(request, { ...context, heldAsAssignee: verdict.asAssignee });
   });
 }
 

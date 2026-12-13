@@ -868,6 +868,44 @@ describe("TaskDetail for a role that may act only on the tasks it created (BP-11
   });
 });
 
+describe("TaskDetail for a role that may act only on the tasks assigned to it (BP-1185)", () => {
+  const contractor = [...PRESET_ROLES.commenter, "task.edit.assigned"];
+  const somebodyElse = { _id: "u2", username: "claude", fullName: "Claude Code" };
+
+  function serve(taskOver: Record<string, unknown>) {
+    api.get.mockImplementation((url: string) => {
+      if (url === "/api/projects/TP/assignable-users") return Promise.resolve([]);
+      if (url.startsWith("/api/agent")) return Promise.resolve([]);
+      if (url.includes("/tasks/")) return Promise.resolve({ ...task, createdBy: somebodyElse, ...taskOver });
+      if (url.includes("/sprints")) return Promise.resolve([]);
+      return Promise.resolve({ ...project, canAdmin: false, permissions: contractor });
+    });
+  }
+
+  it("lets the assignee edit, move, hand on and archive the task, but never delete it", async () => {
+    serve({ assignee: { _id: "u1", username: "owner", fullName: "Owner Name" }, status: "in_progress" });
+    renderDetail();
+    await loaded();
+
+    expect((screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement).readOnly).toBe(false);
+    expect(screen.queryByTestId("status-read-only")).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Assignee" }).closest("fieldset")?.disabled ?? false).toBe(false);
+    expect(screen.getAllByRole("button", { name: "Archive task" }).length).toBeGreaterThan(0);
+    expect(screen.queryAllByRole("button", { name: "Delete task" })).toHaveLength(0);
+  });
+
+  it("shows a task in somebody else's hands read-only, the way it shows once the assignee has handed it on", async () => {
+    serve({ assignee: somebodyElse, status: "in_progress" });
+    renderDetail();
+    await loaded();
+
+    expect((screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement).readOnly).toBe(true);
+    expect(screen.getByTestId("status-read-only")).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Assignee" }).closest("fieldset")?.disabled).toBe(true);
+    expect(screen.queryAllByRole("button", { name: "Archive task" })).toHaveLength(0);
+  });
+});
+
 describe("TaskDetail, moving a task a worker is running", () => {
   const refusal = () =>
     Object.assign(new Error("held"), {
