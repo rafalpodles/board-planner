@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const m = vi.hoisted(() => ({ applyOne: vi.fn(), exists: vi.fn(), entitled: { value: true } }));
+const m = vi.hoisted(() => ({ applyOne: vi.fn(), exists: vi.fn(), entitled: { value: true }, asAssignee: { value: false } }));
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/ee/ai/triage", () => ({ applyOne: m.applyOne }));
@@ -13,6 +13,7 @@ vi.mock("@/lib/middleware", () => {
         handler(req, {
           ...ctx,
           user: { _id: "u1" },
+          heldAsAssignee: m.asAssignee.value,
           db: { Task: { exists: m.exists, findById: () => ({ lean: async () => ({ triage: { state: "ready", suggestions: [] } }) }), findOne: () => ({ lean: async () => ({ triage: { state: "pending" } }) }) } },
         }),
   };
@@ -28,6 +29,7 @@ const post = (body: unknown) => POST(new Request("https://app.example.com/x", { 
 beforeEach(() => {
   vi.clearAllMocks();
   m.entitled.value = true;
+  m.asAssignee.value = false;
   m.exists.mockResolvedValue({ _id: "t1" });
   m.applyOne.mockResolvedValue({ ok: true });
 });
@@ -38,7 +40,13 @@ describe("the triage route", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ triage: { state: "ready", suggestions: [] } });
     expect(m.exists).toHaveBeenCalledWith({ _id: "t1", project: "p1" });
-    expect(m.applyOne).toHaveBeenCalledWith(expect.anything(), "t1", SUGGESTION, "u1", "undo");
+    expect(m.applyOne).toHaveBeenCalledWith(expect.anything(), "t1", SUGGESTION, "u1", "undo", { whileAssignedTo: null });
+  });
+
+  it("applies only while the task is still in the caller's hands when that is all that lets them edit it (BP-1185)", async () => {
+    m.asAssignee.value = true;
+    expect((await post({ suggestionId: SUGGESTION, action: "apply" })).status).toBe(200);
+    expect(m.applyOne).toHaveBeenCalledWith(expect.anything(), "t1", SUGGESTION, "u1", "apply", { whileAssignedTo: "u1" });
   });
 
   it.each([[{ suggestionId: SUGGESTION, action: "rewrite" }], [{ suggestionId: "x", action: "apply" }], [{ action: "apply" }]])("refuses %j", async (body) => {
