@@ -3,8 +3,8 @@ import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
-import { withProjectPermission } from "@/lib/middleware";
-import { check } from "@/lib/grants";
+import { withProjectPermission, withTaskPermission } from "@/lib/middleware";
+import { taskVerdict } from "@/lib/task-permission";
 import { machineMayNotForce, MACHINE_FORCE_REFUSAL } from "@/lib/force-guard";
 import {
   toApiExecution,
@@ -131,7 +131,7 @@ async function movesTheTask(
   return !current || String(current.status) !== String(updates.status);
 }
 
-export const PUT = withProjectPermission("task.edit", async (request, { params, user, db }) => {
+export const PUT = withTaskPermission("edit", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   if (!isValidObjectId(taskId)) {
     return NextResponse.json({ error: "Invalid task id" }, { status: 400 });
@@ -152,8 +152,9 @@ export const PUT = withProjectPermission("task.edit", async (request, { params, 
     return NextResponse.json({ error: MACHINE_FORCE_REFUSAL }, { status: 403 });
   }
 
-  if ((await movesTheTask(db, projectId, taskId, updates)) && !(await check(db, user, projectId, "task.move"))) {
-    return NextResponse.json({ error: "Your role on this board does not let you move tasks." }, { status: 403 });
+  if (await movesTheTask(db, projectId, taskId, updates)) {
+    const move = await taskVerdict(db, user, projectId, taskId, "move");
+    if (move.kind === "refused") return NextResponse.json({ error: move.message }, { status: 403 });
   }
 
   const result = await updateTask(db, projectId, taskId, updates, String(user._id), force === true);
@@ -172,19 +173,12 @@ export const PUT = withProjectPermission("task.edit", async (request, { params, 
   return NextResponse.json(answer);
 });
 
-export const DELETE = withProjectPermission("project.read", async (request, { params, user, db }) => {
+export const DELETE = withTaskPermission("delete", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   if (!isValidObjectId(taskId)) {
     return NextResponse.json({ error: "Invalid task id" }, { status: 400 });
   }
   await connectDB();
-
-  if (!(await check(db, user, projectId, "task.delete"))) {
-    return NextResponse.json(
-      { error: "Only the board's owner may delete a task. Archive it instead: it leaves the board and every list, and can be restored." },
-      { status: 403 }
-    );
-  }
 
   // A delete carries no body unless the caller means to force, and `request.json()` throws on an
   // empty one — so an absent body is "do not force" rather than a 500.

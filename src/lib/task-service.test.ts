@@ -198,11 +198,13 @@ vi.mock("@/lib/pm/triggers", () => ({ onTaskStatusChanged: vi.fn().mockResolvedV
 const onBoardMock = vi.fn(async (ids: string[]) => new Set(ids));
 const canBeAssignedMock = vi.fn(async (_db?: unknown, _userId?: string, _projectId?: string) => true);
 const readersMock = vi.fn(async (_ids: string[]): Promise<string[]> => []);
+const permissionsInMock = vi.fn(async (_user: unknown, _projectId: string): Promise<string[]> => []);
 vi.mock("@/lib/grants", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/grants")>()),
   canBeAssigned: (db: unknown, userId: string, projectId: string) => canBeAssignedMock(db, userId, projectId),
   recipientsWithAccess: (_db: unknown, ids: string[]) => readersMock(ids),
   onBoard: (_db: unknown, _projectId: string, ids: string[]) => onBoardMock(ids),
+  permissionsIn: (_db: unknown, user: unknown, projectId: string) => permissionsInMock(user, projectId),
 }));
 
 beforeEach(() => {
@@ -6258,5 +6260,78 @@ describe("createTask and triage", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(errors).toHaveBeenCalledWith("Triage could not start:", expect.any(Error));
     errors.mockRestore();
+  });
+});
+
+describe("a new task from somebody who may not place or assign it (BP-1184)", () => {
+  const boardWithBacklog = {
+    columns: [
+      { id: "inbox", label: "Inbox", role: "backlog", order: 0 },
+      { id: "ready", label: "Ready", role: "approved", order: 1 },
+      { id: "doing", label: "Doing", role: "active", order: 2 },
+    ],
+  };
+  const reporter = { _id: "r1", role: "member" } as never;
+  const created = () => taskCreate.mock.calls.at(-1)?.[0];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sprintExists.mockResolvedValue(null);
+    projectFindOne.mockReturnValue({ lean: () => Promise.resolve(boardWithBacklog) });
+    projectFindOneAndUpdate.mockResolvedValue({ _id: "p1", taskCounter: 1, key: "BP", ...boardWithBacklog });
+    taskCreate.mockImplementation(async (doc: Record<string, unknown>) => ({ ...doc, _id: "new" }));
+    taskFindById.mockReturnValue({ populate: () => ({ lean: async () => ({ _id: "new" }) }) });
+  });
+
+  it("puts a reporter's task in the backlog column, whatever status was sent", async () => {
+    permissionsInMock.mockResolvedValue(["project.read", "task.create", "task.comment"]);
+
+    const result = await createTask(db, "p1", "r1", { title: "Login is broken", status: "doing" }, null, reporter);
+
+    expect(result.ok).toBe(true);
+    expect(created()?.status).toBe("inbox");
+    expect(permissionsInMock).toHaveBeenCalledWith(reporter, "p1");
+  });
+
+  it("lets somebody who may edit their own tasks choose the column", async () => {
+    permissionsInMock.mockResolvedValue(["project.read", "task.create", "task.edit.own"]);
+
+    await createTask(db, "p1", "r1", { title: "Login is broken", status: "doing" }, null, reporter);
+
+    expect(created()?.status).toBe("doing");
+  });
+
+  it("lets somebody who may move tasks choose the column", async () => {
+    permissionsInMock.mockResolvedValue(["project.read", "task.create", "task.move"]);
+
+    await createTask(db, "p1", "r1", { title: "Login is broken", status: "doing" }, null, reporter);
+
+    expect(created()?.status).toBe("doing");
+  });
+
+  it("refuses an assignee from somebody who may not edit tasks, and spends no task number", async () => {
+    permissionsInMock.mockResolvedValue(["project.read", "task.create", "task.move"]);
+
+    const result = await createTask(db, "p1", "r1", { title: "Login is broken", assignee: "alice" }, null, reporter);
+
+    expect(result.ok === false && result.status).toBe(403);
+    expect(result.ok === false && result.error).toMatch(/does not let you assign tasks/);
+    expect(projectFindOneAndUpdate).not.toHaveBeenCalled();
+    expect(taskCreate).not.toHaveBeenCalled();
+  });
+
+  it("takes an empty assignee from the same person as no assignee", async () => {
+    permissionsInMock.mockResolvedValue(["project.read", "task.create"]);
+
+    const result = await createTask(db, "p1", "r1", { title: "Login is broken", assignee: "" }, null, reporter);
+
+    expect(result.ok).toBe(true);
+  });
+
+  it("asks nothing of a caller that names no creator, as the PM's own tools do", async () => {
+    await createTask(db, "p1", "pm", { title: "From the PM", status: "doing" });
+
+    expect(created()?.status).toBe("doing");
+    expect(permissionsInMock).not.toHaveBeenCalled();
   });
 });

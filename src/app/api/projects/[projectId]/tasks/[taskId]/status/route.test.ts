@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const changeStatus = vi.fn();
+const gateOptions = vi.hoisted(() => ({ seen: [] as unknown[] }));
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 // `toApiExecution` too: the route now shapes what it answers with, so that the board cannot read
@@ -16,9 +17,9 @@ vi.mock("@/lib/task-service", () => ({
 // viaMachineCredential AS the presence of x-worker-id, which made the machine-without-header case —
 // the one that turned out to be a hole — impossible to express (BP-336).
 vi.mock("@/lib/middleware", () => ({
-  withProjectAccessOrWorker:
-    (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
-    (req: Request, ctx: unknown) => {
+  withProjectAccessOrWorker: (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>, options?: unknown) => {
+    gateOptions.seen.push(options);
+    return (req: Request, ctx: unknown) => {
       const bearer = (req.headers.get("authorization") ?? "").startsWith("Bearer ");
       const header = req.headers.get("x-worker-id");
       const asWorker = bearer && !!header;
@@ -28,7 +29,8 @@ vi.mock("@/lib/middleware", () => ({
         db: scopedToDefaultOrganisation(),
         ...(asWorker ? { workerId: header } : {}),
       });
-    },
+    };
+  },
 }));
 
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
@@ -165,5 +167,11 @@ describe("PATCH .../tasks/:taskId/status", () => {
       workerId: undefined,
       refundAttempt: false,
     });
+  });
+});
+
+describe("PATCH .../status for a person (BP-1184)", () => {
+  it("decides the move on this task, so a role that may edit its own tasks may move them", () => {
+    expect(gateOptions.seen).toContainEqual({ onTask: "move" });
   });
 });

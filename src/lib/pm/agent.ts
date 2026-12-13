@@ -245,6 +245,7 @@ export async function runPmTurn(db: ScopedDb, opts: {
     // the PM itself, and `onWhoseInstruction` below turns that into "nobody" — which is what stops
     // an unattended turn arming a machine.
     triggeredByUserId: opts.triggeredByUserId,
+    driver: opts.driver,
   };
 
   const withheldFromDriver = opts.driver

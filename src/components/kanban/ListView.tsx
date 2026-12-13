@@ -71,6 +71,8 @@ interface ListViewProps {
   onAssigneeChange?: (taskId: string, username: string) => void | Promise<void>;
   onTaskSelect?: (taskId: string) => void;
   onTaskContextMenu?: (taskId: string, x: number, y: number) => void;
+  /** Whether a row offers the menu at all, when the reader may act on some tasks only */
+  menuOnTask?: (task: ApiTask) => boolean;
   /** Receives every visible row's id in its new order; only reachable under manual sort */
   onReorder?: (orderedIds: string[]) => void;
   /** Each turns its column into a picker; omit one and that cell stays read-only */
@@ -236,6 +238,7 @@ export function ListView({
   onAssigneeChange,
   onTaskSelect,
   onTaskContextMenu,
+  menuOnTask,
   onReorder,
   onPriorityChange,
   onCategoryChange,
@@ -556,7 +559,7 @@ export function ListView({
                     }
                   }}
                   onContextMenu={(e) => {
-                    if (!onTaskContextMenu) return;
+                    if (!onTaskContextMenu || (menuOnTask && !menuOnTask(task))) return;
                     e.preventDefault();
                     onTaskContextMenu(task._id, e.clientX, e.clientY);
                   }}

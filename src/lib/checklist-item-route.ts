@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { withProjectPermission } from "@/lib/middleware";
+import { withTaskPermission } from "@/lib/middleware";
+import type { ScopedDb } from "@/lib/db-scope";
 import { logActivity } from "@/lib/activity";
 import { criterionTextOrRefusal } from "@/lib/checklist-item";
 
@@ -16,7 +17,7 @@ const plainRows = (checklist: unknown): Row[] =>
     done: !!row.done,
   }));
 
-async function missing(db: Parameters<Parameters<typeof withProjectPermission>[1]>[1]["db"], projectId: string, taskId: string) {
+async function missing(db: ScopedDb, projectId: string, taskId: string) {
   return (await db.Task.exists({ _id: taskId, project: projectId }))
     ? NextResponse.json({ error: "Criterion not found" }, { status: 404 })
     : NextResponse.json({ error: "Task not found" }, { status: 404 });
@@ -24,7 +25,7 @@ async function missing(db: Parameters<Parameters<typeof withProjectPermission>[1
 
 // One criterion, changed in place by its id. `returnDocument: "before"` hands back the row as it was, so
 // the history records what this write changed rather than what it overwrote.
-export const PATCH = withProjectPermission("task.edit", async (request, { params, user, db }) => {
+export const PATCH = withTaskPermission("edit", async (request, { params, user, db }) => {
   const { projectId, taskId, itemId: rawItemId } = await params;
   if (!isValidObjectId(taskId) || !isValidObjectId(rawItemId)) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
@@ -72,7 +73,7 @@ export const PATCH = withProjectPermission("task.edit", async (request, { params
   return NextResponse.json({ checklist: rows.map((row) => (row._id === itemId ? next : row)) });
 });
 
-export const DELETE = withProjectPermission("task.edit", async (_request, { params, user, db }) => {
+export const DELETE = withTaskPermission("edit", async (_request, { params, user, db }) => {
   const { projectId, taskId, itemId: rawItemId } = await params;
   if (!isValidObjectId(taskId) || !isValidObjectId(rawItemId)) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });

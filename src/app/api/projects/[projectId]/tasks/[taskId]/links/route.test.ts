@@ -14,12 +14,16 @@ vi.mock("@/models/task", () => ({
     updateMany: vi.fn(),
   },
 }));
-vi.mock("@/lib/middleware", () => ({
-  withProjectPermission:
-    (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
+vi.mock("@/lib/middleware", () => {
+  const passThrough =
+    (_need: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
     (req: Request, ctx: unknown) =>
-      handler(req, { ...(ctx as object), user: { _id: "u1" }, db: scopedToDefaultOrganisation() }),
-}));
+      handler(req, { ...(ctx as object), user: { _id: "u1" }, db: scopedToDefaultOrganisation() });
+  return { withProjectPermission: passThrough, withTaskPermission: passThrough };
+});
+
+const taskVerdict = vi.fn();
+vi.mock("@/lib/task-permission", () => ({ taskVerdict }));
 
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
 const { DELETE, POST } = await import("./route");
@@ -38,6 +42,7 @@ const ctx = () => ({ params: Promise.resolve({ projectId: "p1", taskId: "t1" }) 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  taskVerdict.mockResolvedValue({ kind: "allowed" });
   findOneAndUpdate.mockReturnValue({
     lean: async () => ({
       _id: "t1",
@@ -109,5 +114,26 @@ describe("POST /api/projects/:projectId/tasks/:taskId/links", () => {
 
     expect(res.status).toBe(400);
     expect(findOne).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST .../links making a task somebody's child (BP-1184)", () => {
+  it("refuses a parent link to a child the caller may not edit, before writing anything", async () => {
+    taskVerdict.mockResolvedValue({ kind: "refused", message: "nope" });
+
+    const res = await POST(request("POST", { taskId: OTHER_TASK, type: "parent_of" }), ctx());
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("Your role on this board does not let you change that task's parent.");
+    expect(taskVerdict).toHaveBeenCalledWith(expect.anything(), { _id: "u1" }, "p1", OTHER_TASK, "edit");
+    expect(findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing about the other task for a link that is stored on this one alone", async () => {
+    taskVerdict.mockResolvedValue({ kind: "refused", message: "nope" });
+
+    await POST(request("POST", { taskId: OTHER_TASK, type: "relates" }), ctx()).catch(() => null);
+
+    expect(taskVerdict).not.toHaveBeenCalled();
   });
 });

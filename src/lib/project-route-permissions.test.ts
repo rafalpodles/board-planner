@@ -2,14 +2,14 @@ import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
-import { isPermission } from "./permissions";
+import { isPermission, TASK_ACTION_PERMISSIONS } from "./permissions";
 
 const ROOT = join(__dirname, "..", "..");
 const PROJECT_ROUTES = join(ROOT, "src/app/api/projects/[projectId]");
 const PROJECT_ROUTE_FACTORIES = ["src/lib/task-comment-route.ts", "src/lib/checklist-item-route.ts"];
 
 const HTTP_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
-const GUARDS = new Set(["withProjectPermission", "withProjectAccessOrWorker"]);
+const GUARDS = new Set(["withProjectPermission", "withProjectAccessOrWorker", "withTaskPermission"]);
 const MIDDLEWARE = new Set(["@/lib/middleware", "./middleware"]);
 
 // Each one guards itself, and the second element is how it does
@@ -51,7 +51,11 @@ function permissionNamedBy(initializer: ts.Expression | undefined, guards: Set<s
   const callee = initializer.expression;
   const [first] = initializer.arguments;
   if (!ts.isIdentifier(callee) || !guards.has(callee.text)) return null;
-  return first && ts.isStringLiteral(first) ? first.text : null;
+  if (!first || !ts.isStringLiteral(first)) return null;
+  if (callee.text !== "withTaskPermission") return first.text;
+  return Object.hasOwn(TASK_ACTION_PERMISSIONS, first.text)
+    ? TASK_ACTION_PERMISSIONS[first.text as keyof typeof TASK_ACTION_PERMISSIONS]
+    : `an action withTaskPermission does not know: ${first.text}`;
 }
 
 function localDeclarations(tree: ts.SourceFile): Map<string, string> {

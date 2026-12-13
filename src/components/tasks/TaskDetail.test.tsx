@@ -35,7 +35,15 @@ vi.mock("./TaskActivityPanel", () => ({
     <div data-testid="activity-panel" data-history-key={historyRefreshKey} data-can-comment={String(canComment)} />
   ),
 }));
-vi.mock("./TaskLinks", () => ({ TaskLinks: () => <div data-testid="task-links" /> }));
+vi.mock("./TaskLinks", () => ({
+  TaskLinks: ({ mayEditTask }: { mayEditTask?: (other: { createdBy?: unknown; status: string }) => boolean }) => (
+    <div
+      data-testid="task-links"
+      data-edits-mine={String(mayEditTask?.({ createdBy: { _id: "u1" }, status: "todo" }))}
+      data-edits-theirs={String(mayEditTask?.({ createdBy: { _id: "u2" }, status: "todo" }))}
+    />
+  ),
+}));
 vi.mock("./GitlabActivity", () => ({ GitlabActivity: () => <div data-testid="gitlab" /> }));
 // The form is stubbed, but it keeps the one part the dialog around it depends on: the write it
 // reports upwards, which is what tells that dialog to stay put (BP-565).
@@ -800,6 +808,66 @@ describe("TaskDetail", () => {
 // CP-235. The board asks before taking a task off a worker; this view reaches the same refusal
 // through the same endpoint, and used to answer it with "Failed to update status" — an error
 // message for something that is not an error, and no way to proceed.
+describe("TaskDetail for a role that may act only on the tasks it created (BP-1184)", () => {
+  const reporter = [...PRESET_ROLES.commenter, "task.create", "task.edit.own", "task.delete.own"];
+
+  function serve(taskOver: Record<string, unknown>) {
+    api.get.mockImplementation((url: string) => {
+      if (url === "/api/projects/TP/assignable-users") return Promise.resolve([]);
+      if (url.startsWith("/api/agent")) return Promise.resolve([]);
+      if (url.includes("/tasks/")) return Promise.resolve({ ...task, ...taskOver });
+      if (url.includes("/sprints")) return Promise.resolve([]);
+      return Promise.resolve({ ...project, canAdmin: false, permissions: reporter });
+    });
+  }
+
+  it("lets the reporter edit, move, archive and delete its own task while it is in the backlog", async () => {
+    serve({ createdBy: { _id: "u1", username: "owner", fullName: "Owner Name" }, status: "planned" });
+    renderDetail();
+    await loaded();
+
+    expect((screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement).readOnly).toBe(false);
+    expect(screen.queryByTestId("status-read-only")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Archive task" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Delete task" }).length).toBeGreaterThan(0);
+  });
+
+  it("tells Linked work which other tasks the reporter may change links on: only its own", async () => {
+    serve({ createdBy: { _id: "u1", username: "owner", fullName: "Owner Name" }, status: "planned" });
+    renderDetail();
+    await loaded();
+
+    const links = await screen.findByTestId("task-links");
+    expect(links.dataset.editsMine).toBe("true");
+    expect(links.dataset.editsTheirs).toBe("false");
+  });
+
+  it("still lets it edit its own task once the team has taken it on, but no longer delete it", async () => {
+    serve({ createdBy: { _id: "u1", username: "owner", fullName: "Owner Name" }, status: "in_progress" });
+    renderDetail();
+    await loaded();
+
+    expect((screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement).readOnly).toBe(false);
+    expect(screen.queryAllByRole("button", { name: "Delete task" })).toHaveLength(0);
+  });
+
+  it("shows somebody else's task read-only, with no archive or delete", async () => {
+    serve({ status: "planned" });
+    renderDetail();
+    await loaded();
+
+    await act(async () => screen.getByRole("button", { name: "More actions" }).click());
+    const menu = within(screen.getByRole("listbox", { name: "More actions" }));
+    expect(menu.getByRole("option", { name: /^Watch/ })).toBeTruthy();
+    expect(menu.queryByRole("option", { name: "Add subtask" })).toBeNull();
+
+    expect((screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement).readOnly).toBe(true);
+    expect(screen.getByTestId("status-read-only")).toBeTruthy();
+    expect(screen.queryAllByRole("button", { name: "Archive task" })).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: "Delete task" })).toHaveLength(0);
+  });
+});
+
 describe("TaskDetail, moving a task a worker is running", () => {
   const refusal = () =>
     Object.assign(new Error("held"), {

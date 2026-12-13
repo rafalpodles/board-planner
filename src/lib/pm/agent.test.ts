@@ -321,6 +321,17 @@ describe("runPmTurn for a person", () => {
     expect(chatCompletion.mock.calls[0][0].tools.map((t: { name: string }) => t.name)).toEqual(["change_status", "assign_task", "add_comment"]);
   });
 
+  it("hands the person to the tools, so a task they ask for is held to their role (BP-1184)", async () => {
+    permissionsIn.mockResolvedValue(["project.read", "task.edit", "task.comment"]);
+    chatCompletion
+      .mockResolvedValueOnce(toolCall("assign_task", { taskKey: "BP-1", assignee: "claude" }))
+      .mockResolvedValueOnce({ type: "text", content: "done" });
+
+    await personTurn();
+
+    expect(assignTaskExecute.mock.calls[0][2]).toMatchObject({ triggeredByUserId: PERSON._id, driver: PERSON });
+  });
+
   it("asks nothing about permissions on a turn nobody drives", async () => {
     chatCompletion.mockResolvedValue({ type: "text", content: "done" });
 

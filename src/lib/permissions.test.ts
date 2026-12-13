@@ -11,6 +11,9 @@ import {
   relationsPermitting,
   roleOptions,
   roleWithArticle,
+  createdByOf,
+  creationRights,
+  mayOnTask,
 } from "./permissions";
 import { GRANT_RELATIONS } from "@/types";
 
@@ -22,8 +25,8 @@ describe("the permission catalogue", () => {
     expect(PERMISSIONS.length).toBe(WORK_PERMISSIONS.length + ADMINISTRATION_PERMISSIONS.length);
   });
 
-  it("spells every permission as area.verb", () => {
-    expect(PERMISSIONS.filter((p) => !/^[a-z]+\.[a-z]+$/.test(p))).toEqual([]);
+  it("spells every permission as area.verb, or area.verb.own for one over the holder's own tasks", () => {
+    expect(PERMISSIONS.filter((p) => !/^[a-z]+\.[a-z]+(\.own)?$/.test(p))).toEqual([]);
   });
 
   it("tells administration from work", () => {
@@ -45,8 +48,16 @@ describe("the preset roles", () => {
     expect([...PRESET_ROLES.owner].sort()).toEqual([...PERMISSIONS].sort());
   });
 
-  it("gives a member the work and none of the administration", () => {
-    expect([...PRESET_ROLES.member].sort()).toEqual([...WORK_PERMISSIONS].sort());
+  it("gives a member the work and none of the administration, and nothing scoped to its own tasks", () => {
+    const own = ["task.edit.own", "task.delete.own"];
+    expect([...PRESET_ROLES.member].sort()).toEqual(WORK_PERMISSIONS.filter((p) => !own.includes(p)).sort());
+  });
+
+  it("holds the own-task permissions in no built-in role but the owner's", () => {
+    for (const own of ["task.edit.own", "task.delete.own"] as const) {
+      expect(PRESET_ROLES.owner.has(own)).toBe(true);
+      expect(PRESET_ROLES.member.has(own) || PRESET_ROLES.commenter.has(own) || PRESET_ROLES.viewer.has(own)).toBe(false);
+    }
   });
 
   it("gives nobody without a grant anything, nor a stored relation it does not know", () => {
@@ -85,5 +96,56 @@ describe("viewer and commenter (BP-1180)", () => {
 
   it("puts the right article before a role", () => {
     expect(GRANT_RELATIONS.map((role) => roleWithArticle(role))).toEqual(["an owner", "a member", "a commenter", "a viewer"]);
+  });
+});
+
+describe("what one person may do to one task (BP-1184)", () => {
+  const own = { own: true, inBacklog: true };
+  const othersInBacklog = { own: false, inBacklog: true };
+  const ownTakenOn = { own: true, inBacklog: false };
+
+  it("lets a board-wide permission act on any task, own or not, in any column", () => {
+    const actions = ["edit", "move", "archive", "delete"] as const;
+    for (const action of actions) {
+      const held = [{ edit: "task.edit", move: "task.move", archive: "task.archive", delete: "task.delete" }[action]];
+      for (const task of [own, othersInBacklog, ownTakenOn, { own: false, inBacklog: false }]) {
+        expect(mayOnTask(held, action, task), `${action} ${JSON.stringify(task)}`).toBe(true);
+      }
+    }
+  });
+
+  it("lets Edit their own tasks edit, move and archive only the tasks the person created", () => {
+    for (const action of ["edit", "move", "archive"] as const) {
+      expect(mayOnTask(["task.edit.own"], action, own), action).toBe(true);
+      expect(mayOnTask(["task.edit.own"], action, ownTakenOn), action).toBe(true);
+      expect(mayOnTask(["task.edit.own"], action, othersInBacklog), action).toBe(false);
+    }
+    expect(mayOnTask(["task.edit.own"], "delete", own)).toBe(false);
+  });
+
+  it("lets Delete their own tasks delete only an own task still in a backlog column", () => {
+    expect(mayOnTask(["task.delete.own"], "delete", own)).toBe(true);
+    expect(mayOnTask(["task.delete.own"], "delete", ownTakenOn)).toBe(false);
+    expect(mayOnTask(["task.delete.own"], "delete", othersInBacklog)).toBe(false);
+    expect(mayOnTask(["task.delete.own"], "edit", own)).toBe(false);
+  });
+
+  it("reads a Set as well as a list", () => {
+    expect(mayOnTask(new Set(["task.delete.own"]), "delete", own)).toBe(true);
+    expect(mayOnTask(new Set<string>(), "edit", own)).toBe(false);
+  });
+
+  it("reads who created a task from an id, a populated user or nothing", () => {
+    expect(createdByOf("u1")).toBe("u1");
+    expect(createdByOf({ _id: "u1", username: "ann" })).toBe("u1");
+    expect(createdByOf(null)).toBeNull();
+    expect(createdByOf(undefined)).toBeNull();
+  });
+
+  it("lets only Move tasks or Edit their own tasks choose a new task's column, and Edit tasks or Edit their own tasks its assignee", () => {
+    expect(creationRights(["task.create"])).toEqual({ place: false, assign: false });
+    expect(creationRights(["task.create", "task.move"])).toEqual({ place: true, assign: false });
+    expect(creationRights(["task.create", "task.edit"])).toEqual({ place: false, assign: true });
+    expect(creationRights(["task.create", "task.edit.own"])).toEqual({ place: true, assign: true });
   });
 });

@@ -97,3 +97,36 @@ describe("the assignee", () => {
     expect(screen.queryByRole("option", { name: "Vic (vic)" })).toBeNull();
   });
 });
+
+describe("a form for somebody who may not place or assign the task (BP-1184)", () => {
+  async function create(props: { mayPlace?: boolean; mayAssign?: boolean }) {
+    render(<TaskForm projectId="p1" onSaved={() => {}} onCancel={() => {}} {...props} />);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Login is broken" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create Task" }));
+    await vi.waitFor(() => expect(api.post).toHaveBeenCalled());
+    return api.post.mock.calls[0][1] as Record<string, unknown>;
+  }
+
+  it("offers no column and sends none, so the board's backlog takes the task", async () => {
+    const body = await create({ mayPlace: false });
+
+    expect(screen.queryByLabelText("Status")).toBeNull();
+    expect(body).not.toHaveProperty("status");
+  });
+
+  it("offers no assignee and sends none", async () => {
+    const body = await create({ mayAssign: false });
+
+    expect(screen.queryByLabelText("Assignee")).toBeNull();
+    expect(body).not.toHaveProperty("assignee");
+  });
+
+  it("offers and sends both by default", async () => {
+    const body = await create({});
+
+    expect(screen.getByLabelText("Status")).toBeTruthy();
+    expect(screen.getByLabelText("Assignee")).toBeTruthy();
+    expect(body).toHaveProperty("status");
+    expect(body).toHaveProperty("assignee", null);
+  });
+});

@@ -30,14 +30,13 @@ interface TaskTopBarProps {
   onDuplicate: () => void;
   onAddChild: () => void;
   archived: boolean;
-  /** Only the board's owner may delete; anybody who can edit may archive */
   canDelete: boolean;
   onArchive: () => void;
   onRestore: () => void;
   onDelete: () => void;
   onClose: () => void;
   /** What the reader's role on the board lets them do here; each absent control is one it does not */
-  may: { move: boolean; watch: boolean; create: boolean; archive: boolean };
+  may: { move: boolean; watch: boolean; create: boolean; archive: boolean; edit: boolean };
 }
 
 export function TaskTopBar({
@@ -181,7 +180,7 @@ export function TaskTopBar({
                   Duplicate
                 </OptionItem>
               )}
-              {may.create && (
+              {may.create && may.edit && (
                 <OptionItem
                   onClick={() => {
                     onAddChild();

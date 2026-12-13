@@ -38,7 +38,13 @@ interface TaskLinksProps {
   /** Rendered beside "Add dependency" */
   actions?: ReactNode;
   readOnly?: boolean;
+  /** Whether the reader may edit another task, which a link stored on that task, or a parent given to it, changes */
+  mayEditTask?: (other: { createdBy?: unknown; status: string }) => boolean;
 }
+
+type Candidate = ApiTaskLink & { createdBy?: unknown };
+
+const ANY_TASK = () => true;
 
 export function TaskLinks({
   projectId,
@@ -49,11 +55,12 @@ export function TaskLinks({
   categories = [],
   actions,
   readOnly = false,
+  mayEditTask = ANY_TASK,
 }: TaskLinksProps) {
   const api = useApi();
   const openTask = useOpenTask();
   const { toast } = useToast();
-  const [allTasks, setAllTasks] = useState<ApiTaskLink[]>([]);
+  const [allTasks, setAllTasks] = useState<Candidate[]>([]);
   const [showPicker, setShowPicker] = useState(false);
   const [search, setSearch] = useState("");
   const [pickerType, setPickerType] = useState<PickerType>("blocked_by");
@@ -71,6 +78,7 @@ export function TaskLinks({
               taskNumber: t.taskNumber,
               title: t.title,
               status: t.status,
+              createdBy: t.createdBy,
             }))
         );
       })
@@ -174,10 +182,13 @@ export function TaskLinks({
     ...relatedFrom.filter((r) => r.type === "relates").map((r) => r.task._id),
   ]);
   const parentIds = new Set(parents.map((r) => r.task._id));
+  const mayRemove = (links: { holderId: string }[], other: ApiTaskLink) =>
+    !readOnly && links.every((link) => link.holderId === task._id || mayEditTask(other));
 
   const filteredTasks = allTasks.filter((t) => {
     if (linkedIds.has(t._id)) return false;
     if ((pickerType === "child_of" || pickerType === "parent_of") && parentIds.has(t._id)) return false;
+    if ((pickerType === "child_of" || pickerType === "parent_of") && !mayEditTask(t)) return false;
     if (!search) return true;
     const q = search.toLowerCase();
     return (
@@ -295,7 +306,7 @@ export function TaskLinks({
                   assignee={<LinkAssignee user={r.task.assignee} />}
                   onOpen={() => navigateToTask(r.task.taskNumber)}
                   onRemove={
-                    section.removable && !readOnly ? () => removeLink(r.links, section.type) : undefined
+                    section.removable && mayRemove(r.links, r.task) ? () => removeLink(r.links, section.type) : undefined
                   }
                 />
               ))}

@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
-import { ADMINISTRATION_PERMISSIONS, PERMISSIONS } from "../src/lib/permissions";
+import { ADMINISTRATION_PERMISSIONS, PERMISSIONS, TASK_ACTION_PERMISSIONS } from "../src/lib/permissions";
 
 /**
  * Every route + method gated on a permission only a board owner holds, read from the route files
@@ -62,6 +62,7 @@ const DECLARATION = /^(export\s+)?(?:const|let|var|class|interface|type|enum|(?:
 const CHECK_CALL = /(?<![.\w$])check\s*\(/g;
 const BATCHED_CALL = /(?<![.\w$])projectIdsPermitting\s*\(/g;
 const LISTING_CALL = /(?<![.\w$])permissionsIn(?:Each)?\s*\(/g;
+const TASK_GATE = /(?<![.\w$])withTaskPermission\s*\(/g;
 const ALIASED_GRANT = /\b(?:check|projectIdsPermitting|permissionsIn|permissionsInEach)\s+as\s+\w+/g;
 const GRANT_NAME = /(?<![\w$])(?:check|projectIdsPermitting|permissionsInEach|permissionsIn)(?![\w$])/g;
 const GRANTS_MODULE = /(["'])[^"'\n]*\blib\/grants(?:\.[jt]s)?\1/g;
@@ -220,8 +221,23 @@ function permissionNamed(argument: string | null): string | null {
 const isAdminNeed = (need: string | null) => ADMINISTRATION.has(permissionNamed(need) ?? "");
 const isReadableNeed = (need: string | null) => permissionNamed(need) !== null;
 
+function taskGateNeed(argument: string | null): string | null {
+  const literal = argument ? /^(["'])(\w+)\1$/.exec(argument) : null;
+  return literal && Object.hasOwn(TASK_ACTION_PERMISSIONS, literal[2])
+    ? TASK_ACTION_PERMISSIONS[literal[2] as keyof typeof TASK_ACTION_PERMISSIONS]
+    : null;
+}
+
+function firstArgument(source: string, open: number): string | null {
+  const close = source.indexOf(",", open);
+  return close === -1 ? null : source.slice(open + 1, close).trim();
+}
+
 function ownerCheckOffsets(source: string): number[] {
   const offsets = [...source.matchAll(LISTING_CALL)].map((m) => m.index);
+  for (const m of source.matchAll(TASK_GATE)) {
+    if (ADMINISTRATION.has(taskGateNeed(firstArgument(source, m.index + m[0].length - 1)) ?? "")) offsets.push(m.index);
+  }
   for (const m of [...source.matchAll(CHECK_CALL), ...source.matchAll(BATCHED_CALL)]) {
     if (isAdminNeed(lastArgument(source, m.index + m[0].length - 1))) offsets.push(m.index);
   }
@@ -263,6 +279,12 @@ export function inlineOwnerChecks(raw: string): { sites: { method: string; line:
   );
   unread.push(...grantsModuleUnread(source, code));
 
+  for (const m of source.matchAll(TASK_GATE)) {
+    const action = firstArgument(source, m.index + m[0].length - 1);
+    if (taskGateNeed(action) === null) {
+      unread.push(`line ${lineOf(source, m.index)}: withTaskPermission() with an action this scan cannot read (${action})`);
+    }
+  }
   for (const m of [...source.matchAll(CHECK_CALL), ...source.matchAll(BATCHED_CALL)]) {
     const need = lastArgument(source, m.index + m[0].length - 1);
     if (!isReadableNeed(need)) {

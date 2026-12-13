@@ -274,3 +274,28 @@ describe("Column in a row of the board", () => {
     expect(container.firstElementChild!.getAttribute("aria-label")).toBe("Expand Needs Human Review");
   });
 });
+
+describe("Column on a read-only board, for a reader who may act on some cards (BP-1184)", () => {
+  const cards = [
+    { ...oneTask[0], _id: "mine", taskNumber: 7 },
+    { ...oneTask[0], _id: "theirs", taskNumber: 8 },
+  ] as ApiTask[];
+
+  it("offers the card menu only on the cards the reader may act on", () => {
+    renderColumn({
+      tasks: cards,
+      readOnly: true,
+      onTaskContextMenu: vi.fn(),
+      menuOnTask: (task) => task._id === "mine",
+    });
+
+    expect(screen.getByRole("button", { name: "Actions for TP-7" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Actions for TP-8" })).toBeNull();
+  });
+
+  it("offers it on no card of a read-only board when nothing says otherwise", () => {
+    renderColumn({ tasks: cards, readOnly: true, onTaskContextMenu: vi.fn() });
+
+    expect(screen.queryByRole("button", { name: /^Actions for/ })).toBeNull();
+  });
+});

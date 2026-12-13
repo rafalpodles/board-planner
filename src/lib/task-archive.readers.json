@@ -20,6 +20,7 @@
     "src/lib/task-service.ts"
   ],
   "sees": {
+    "src/lib/task-permission.ts": "who may act on a task, and restoring an archived task is one of the actions",
     "src/app/api/admin/workers/route.ts": "the tasks a run holds: an archived task is never held, and a held one cannot be archived without force",
     "src/app/api/agents/[agentId]/route.ts": "what still names the agent, archived or not, before it may be deleted",
     "src/app/api/projects/[projectId]/categories/route.ts": "what still uses a category, archived or not",

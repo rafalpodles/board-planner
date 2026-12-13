@@ -8,7 +8,7 @@ vi.mock("@/lib/task-archive-service", () => ({ archiveTask, unarchiveTask }));
 vi.mock("@/lib/task-execution-view", () => ({ withApiExecution: async (_db: unknown, task: unknown) => task }));
 vi.mock("@/lib/middleware", async () => {
   const { scopedToDefaultOrganisation } = await vi.importActual<typeof import("@/lib/db-scope")>("@/lib/db-scope");
-  return {
+  const mocked = {
     withProjectPermission:
       (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
       (req: Request, ctx: unknown) =>
@@ -18,6 +18,7 @@ vi.mock("@/lib/middleware", async () => {
           db: scopedToDefaultOrganisation(),
         }),
   };
+  return { ...mocked, withTaskPermission: mocked.withProjectPermission };
 });
 
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");

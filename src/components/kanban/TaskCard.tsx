@@ -29,6 +29,7 @@ interface TaskCardProps {
   onSelect?: (taskId: string) => void;
   onClick: () => void;
   onContextMenu?: (taskId: string, x: number, y: number) => void;
+  offersMenu?: boolean;
   readOnly?: boolean;
 }
 
@@ -43,6 +44,7 @@ export function TaskCard({
   onClick,
   onContextMenu,
   readOnly = false,
+  offersMenu = !readOnly,
 }: TaskCardProps) {
   const badges = cardBadges(task.customFieldValues, customFields);
   const shownBadges = badges.slice(0, MAX_CARD_BADGES);
@@ -102,7 +104,7 @@ export function TaskCard({
             ? "cat-card"
             : "border-border"}`}
       onContextMenu={(e) => {
-        if (!onContextMenu) return;
+        if (!onContextMenu || !offersMenu) return;
         e.preventDefault();
         onContextMenu(task._id, e.clientX, e.clientY);
       }}
@@ -320,7 +322,7 @@ export function TaskCard({
     <span className={`absolute top-2 flex items-center gap-1 ${checkboxShown ? "right-9" : "right-2"}`}>
       {/* The board's drag is native HTML5, which a touch browser never starts, so a phone
           had no way to move a card at all. Opens the same menu right-click does. */}
-      {onContextMenu && !readOnly && (
+      {onContextMenu && offersMenu && (
         <button
           type="button"
           aria-label={`Actions for ${projectKey}-${task.taskNumber}`}

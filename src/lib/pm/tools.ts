@@ -20,6 +20,7 @@ import { epicClauses, epicProgressFor } from "@/lib/epics";
 import { progressLine } from "@/lib/epic-progress";
 import type { ApiEpicProgress } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
+import type { IdentifiedSubject } from "@/lib/grants";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
 
 export interface PmToolContext {
@@ -28,6 +29,8 @@ export interface PmToolContext {
   pmUserId: string;
   /** The user whose turn this is. Equal to pmUserId when nobody is driving it. */
   triggeredByUserId: string;
+  /** The person driving the turn, whose role decides what a task they ask for may say; null when nobody is */
+  driver?: IdentifiedSubject | null;
 }
 
 /**
@@ -49,7 +52,7 @@ function onWhoseInstruction(ctx: PmToolContext): string | null {
 /** createTask, carrying whose instruction the PM is acting on — see onWhoseInstruction */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function createTaskOnInstruction(db: ScopedDb, ctx: PmToolContext, body: any) {
-  return createTask(db, ctx.projectId, ctx.pmUserId, body, onWhoseInstruction(ctx));
+  return createTask(db, ctx.projectId, ctx.pmUserId, body, onWhoseInstruction(ctx), ctx.driver ?? undefined);
 }
 
 export interface PmToolOutcome {

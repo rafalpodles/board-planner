@@ -493,9 +493,9 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
     owner: { status: 200, body: new RegExp(`^\\[(?!.*"${FIELDS.difficulty.options[1].id}").*"${FIELDS.difficulty.options[0].id}"`) },
   },
   "DELETE /api/projects/[projectId]/tasks/[taskId]": {
-    // Deleting a task is the board owner's; a member archives instead
+    // Deleting somebody else's task is the board owner's; a member archives instead
     send: (request, path) => request.delete(path, { headers: SAME_ORIGIN }),
-    member: { status: 403, body: /Only the board's owner may delete a task/ },
+    member: { status: 403, body: /does not let you delete this task/ },
     owner: { status: 200, body: /Task deleted/ },
   },
   // BP-1034: the setup guide is shown to the board's owner, and a member is answered with nothing

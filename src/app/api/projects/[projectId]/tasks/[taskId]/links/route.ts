@@ -2,8 +2,9 @@ import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { withProjectPermission } from "@/lib/middleware";
+import { withTaskPermission } from "@/lib/middleware";
 import { addTaskLink, removeTaskLink } from "@/lib/task-links";
+import { taskVerdict } from "@/lib/task-permission";
 import { DEPENDENCY_TYPES, DependencyType } from "@/types";
 
 interface ParsedBody {
@@ -33,12 +34,18 @@ async function parse(request: Request): Promise<ParsedBody | NextResponse> {
 
 // Add a dependency. "blocked_by" lands in blockedBy (the relation that drives
 // cycle detection); the rest go into the typed relations array.
-export const POST = withProjectPermission("task.edit", async (request, { params, user, db }) => {
+export const POST = withTaskPermission("edit", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   await connectDB();
 
   const parsed = await parse(request);
   if (parsed instanceof NextResponse) return parsed;
+  if (parsed.type === "parent_of") {
+    const child = await taskVerdict(db, user, projectId, parsed.targetTaskId, "edit");
+    if (child.kind === "refused") {
+      return NextResponse.json({ error: "Your role on this board does not let you change that task's parent." }, { status: 403 });
+    }
+  }
 
   const result = await addTaskLink(
     db,
@@ -54,7 +61,7 @@ export const POST = withProjectPermission("task.edit", async (request, { params,
 });
 
 // Remove a dependency of any kind
-export const DELETE = withProjectPermission("task.edit", async (request, { params, user, db }) => {
+export const DELETE = withTaskPermission("edit", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   await connectDB();
 

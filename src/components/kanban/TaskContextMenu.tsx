@@ -13,7 +13,9 @@ interface TaskContextMenuProps {
   currentSprint?: string | null;
   selectedCount?: number;
   archived?: boolean;
-  /** Only the board's owner may delete; everybody who can edit may archive */
+  canMove?: boolean;
+  canArchive?: boolean;
+  canDuplicate?: boolean;
   canDelete?: boolean;
   onArchive: () => void;
   onStatusChange: (status: string) => void;
@@ -32,6 +34,9 @@ export function TaskContextMenu({
   currentSprint,
   selectedCount = 1,
   archived = false,
+  canMove = true,
+  canArchive = true,
+  canDuplicate = true,
   canDelete = false,
   onArchive,
   onStatusChange,
@@ -40,6 +45,7 @@ export function TaskContextMenu({
   onDelete,
   onClose,
 }: TaskContextMenuProps) {
+  const offersSprints = !!onSprintChange && (sprints.length > 0 || !!currentSprint || selectedCount > 1);
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ left: x, top: y });
 
@@ -100,10 +106,12 @@ export function TaskContextMenu({
           {selectedCount} tasks selected
         </div>
       )}
-      <div className="px-3 py-1.5 text-xs text-text-muted font-medium">
-        Move to
-      </div>
-      {effectiveColumns(columns).filter((c) => selectedCount > 1 || c.id !== currentStatus).map((c) => (
+      {canMove && (
+        <div className="px-3 py-1.5 text-xs text-text-muted font-medium">
+          Move to
+        </div>
+      )}
+      {canMove && effectiveColumns(columns).filter((c) => selectedCount > 1 || c.id !== currentStatus).map((c) => (
         <button
           key={c.id}
           onClick={() => { onStatusChange(c.id); onClose(); }}
@@ -112,9 +120,9 @@ export function TaskContextMenu({
           {c.label}
         </button>
       ))}
-      {onSprintChange && (sprints.length > 0 || currentSprint || selectedCount > 1) && (
+      {offersSprints && (
         <>
-          <div className="border-t border-border my-1" />
+          {canMove && <div className="border-t border-border my-1" />}
           {sprints.length > 0 && (
             <>
               <div className="px-3 py-1.5 text-xs text-text-muted font-medium">
@@ -146,8 +154,10 @@ export function TaskContextMenu({
           )}
         </>
       )}
-      <div className="border-t border-border my-1" />
-      {selectedCount === 1 && (
+      {(canMove || offersSprints) && (canDuplicate || canArchive || canDelete) && (
+        <div className="border-t border-border my-1" />
+      )}
+      {selectedCount === 1 && canDuplicate && (
         <button
           onClick={() => { onDuplicate(); onClose(); }}
           className="w-full text-left px-3 py-1.5 hover:bg-bg-input transition-colors"
@@ -155,12 +165,14 @@ export function TaskContextMenu({
           Duplicate
         </button>
       )}
-      <button
-        onClick={() => { onArchive(); onClose(); }}
-        className="w-full text-left px-3 py-1.5 hover:bg-bg-input transition-colors"
-      >
-        {selectedCount > 1 ? `Archive ${selectedCount} tasks` : archived ? "Restore" : "Archive"}
-      </button>
+      {canArchive && (
+        <button
+          onClick={() => { onArchive(); onClose(); }}
+          className="w-full text-left px-3 py-1.5 hover:bg-bg-input transition-colors"
+        >
+          {selectedCount > 1 ? `Archive ${selectedCount} tasks` : archived ? "Restore" : "Archive"}
+        </button>
+      )}
       {canDelete && (
         <button
           onClick={() => { onDelete(); onClose(); }}

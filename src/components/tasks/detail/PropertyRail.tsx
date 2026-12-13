@@ -555,7 +555,6 @@ interface PropertyRailProps {
   reporter: string | null;
   reporterUsername?: string | null;
   archived: boolean;
-  /** Only the board's owner may delete; anybody who can edit may archive */
   canDelete: boolean;
   onArchive: () => void;
   onRestore: () => void;
