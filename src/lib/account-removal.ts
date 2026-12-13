@@ -50,7 +50,7 @@ export async function removeAccount(
     return {
       ok: false,
       status: 409,
-      error: `${you} the only owner of ${names}. Make someone else an owner there before deleting ${yourself} account.`,
+      error: `${you} the only one who can manage the members of ${names}. Give somebody there a role that can before deleting ${yourself} account.`,
       boards: soleOwned,
     };
   }
@@ -71,7 +71,7 @@ export async function removeAccount(
         return {
           ok: false,
           status: 409,
-          error: lastAdminGone ? "Cannot delete the last admin" : "Another owner of the same board was removed meanwhile",
+          error: lastAdminGone ? "Cannot delete the last admin" : "Somebody else who manages the members of the same board was removed meanwhile",
         };
       }
     }

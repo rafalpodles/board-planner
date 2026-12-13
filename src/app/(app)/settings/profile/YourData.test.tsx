@@ -89,14 +89,14 @@ describe("deleting from Your data", () => {
   });
 
   it("shows the server's reason, stays signed in and lets the person try again when it is refused", async () => {
-    api.del.mockRejectedValue(new Error("You are the only owner of Alpha (AL). Make someone else an owner there before deleting your account."));
+    api.del.mockRejectedValue(new Error("You are the only one who can manage the members of Alpha (AL). Give somebody there a role that can before deleting your account."));
     render(<YourData asksPassword />);
     open();
     fireEvent.change(await screen.findByLabelText("Current password"), { target: { value: "correct horse" } });
 
     fireEvent.click(confirm());
 
-    expect((await screen.findByRole("alert")).textContent).toContain("only owner of Alpha");
+    expect((await screen.findByRole("alert")).textContent).toContain("manage the members of Alpha");
     expect(logout).not.toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
     await waitFor(() => expect(confirm().disabled).toBe(false));

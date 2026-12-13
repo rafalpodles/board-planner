@@ -221,6 +221,6 @@ test("the only owner of a board is told which one to hand over, and keeps the ac
     dialog.getByRole("button", { name: "Delete my account" }).click(),
   ]);
   expect(refusal.status()).toBe(409);
-  await expect(dialog.getByRole("alert")).toContainText(`the only owner of ${PROJECT_NAME} (${PROJECT_KEY})`);
+  await expect(dialog.getByRole("alert")).toContainText(`the only one who can manage the members of ${PROJECT_NAME} (${PROJECT_KEY})`);
   expect(await (await db()).collection("users").countDocuments({ _id: OWNER_ID })).toBe(1);
 });

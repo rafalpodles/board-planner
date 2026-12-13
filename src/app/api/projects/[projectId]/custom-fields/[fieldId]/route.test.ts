@@ -317,6 +317,7 @@ describe("PATCH options — who may remove one", () => {
     const res = await PATCH(patchRequest({ options: [saved[0]] }), fieldCtx(dropdownId));
 
     expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("Your role on this board does not let you remove an option a field already has");
     expect(projectFindOneAndUpdate).not.toHaveBeenCalled();
   });
 

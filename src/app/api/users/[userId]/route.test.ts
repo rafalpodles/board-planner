@@ -633,7 +633,7 @@ describe("DELETE /api/users/:id", () => {
     expect((await DELETE(...del(TARGET_HEX))).status).toBe(200);
   });
 
-  it("refuses the only owner of a board, naming every such board", async () => {
+  it("refuses the only person who can manage a board's members, naming every such board", async () => {
     found(person());
     boardsOnlyManagedBy.mockResolvedValue([
       { _id: "p1", name: "Alpha", key: "AL" },
@@ -645,7 +645,7 @@ describe("DELETE /api/users/:id", () => {
     expect(res.status).toBe(409);
     const body = await res.json();
     expect(body.error).toBe(
-      "target is the only owner of Alpha (AL), Beta (BE). Make someone else an owner there before deleting this account."
+      "target is the only one who can manage the members of Alpha (AL), Beta (BE). Give somebody there a role that can before deleting this account."
     );
     expect(body.boards).toHaveLength(2);
     expect(boardsOnlyManagedBy).toHaveBeenCalledWith(scopedToDefaultOrganisation(), TARGET_HEX);
@@ -1307,7 +1307,7 @@ describe("PUT /api/users/:id — deactivated administrators and board owners (BP
   });
 
   // The rule deleting keeps: a board owned only by somebody who can do nothing is one nobody runs
-  it("refuses to deactivate the only owner of a board, naming it", async () => {
+  it("refuses to deactivate the only person who can manage a board's members, naming it", async () => {
     const target = targetDoc({ role: "member" });
     found(target);
     boardsOnlyManagedBy.mockResolvedValue([{ _id: "p1", name: "Alpha", key: "AL" }]);
@@ -1315,7 +1315,9 @@ describe("PUT /api/users/:id — deactivated administrators and board owners (BP
     const res = await PUT(put({ deactivate: true }), ctx());
 
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toContain("Alpha (AL)");
+    expect((await res.json()).error).toBe(
+      "target is the only one who can manage the members of Alpha (AL). Give somebody there a role that can before deactivating this account."
+    );
     expect(target.save).not.toHaveBeenCalled();
     expect(revokeUserCredentials).not.toHaveBeenCalled();
   });

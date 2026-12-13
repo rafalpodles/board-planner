@@ -17,7 +17,7 @@ import type { ApiCustomField, ApiProjectCategory, ISavedView } from "@/types";
 
 type Stored = ISavedView & { _id: { toString(): string } };
 
-const SHARING_IS_FOR_OWNERS = "Only a project owner shares a view with the project";
+const SHARING_REFUSED = "Your role on this board does not let you share a view with the project";
 
 // A lean read hands the fields' ids back as ObjectIds, and everything that compares them is written
 // for the strings the client sees
@@ -87,7 +87,7 @@ export const POST = withProjectPermission("view.edit", async (request, { params,
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
 
   const isAdmin = await check(db, user, String(project._id), "view.share");
-  if (shared && !isAdmin) return NextResponse.json({ error: SHARING_IS_FOR_OWNERS }, { status: 403 });
+  if (shared && !isAdmin) return NextResponse.json({ error: SHARING_REFUSED }, { status: 403 });
 
   const parsed = parseViewState(input, board(project));
   if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
@@ -175,7 +175,7 @@ export const PUT = withProjectPermission("view.edit", async (request, { params, 
     if (updates.shared !== view.shared) {
       // Only its creator moves a view between personal and shared: another owner un-sharing it would
       // hand the creator a personal view past their ceiling, and nobody else could see it again
-      if (!isAdmin) return NextResponse.json({ error: SHARING_IS_FOR_OWNERS }, { status: 403 });
+      if (!isAdmin) return NextResponse.json({ error: SHARING_REFUSED }, { status: 403 });
       if (view.owner.toString() !== userId) {
         return NextResponse.json({ error: "Only the person who made a view can share or unshare it" }, { status: 403 });
       }
