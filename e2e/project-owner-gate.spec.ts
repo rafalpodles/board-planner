@@ -482,7 +482,7 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
   },
   "PUT /api/projects/[projectId]/agent": {
     send: withBody("put", { agentId: "" }),
-    member: { status: 403, body: /Only a project admin can change this/ },
+    member: { status: 403, body: /Your role on this board does not let you change its default agent/ },
     owner: { status: 200, body: /"ok":true/ },
   },
   "PATCH /api/projects/[projectId]/custom-fields/[fieldId]": {
@@ -519,7 +519,7 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
   "POST /api/agents": {
     // Only an agent for a project is the project's owner's to add
     send: withBody("post", { name: "Gate probe", projectId: String(PROJECT_ID) }),
-    member: { status: 403, body: /Only a project admin can add an agent to a project/ },
+    member: { status: 403, body: /Your role on this board does not let you add an agent to it/ },
     owner: { status: 201, body: new RegExp(`"scope":"project","projectId":"${PROJECT_ID}"`) },
   },
   "PUT /api/agents/[agentId]": {

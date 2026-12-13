@@ -431,7 +431,7 @@ async function accountAction(
       const names = soleOwned.map((b) => `${b.name} (${b.key})`).join(", ");
       return NextResponse.json(
         {
-          error: `${target.username} is the only one who can manage the members of ${names}. Give somebody there a role that can before deactivating this account.`,
+          error: `${target.username} is the only one who can manage the members of ${names}. Give somebody there a role that can, before deactivating this account.`,
           boards: soleOwned,
         },
         { status: 409 }

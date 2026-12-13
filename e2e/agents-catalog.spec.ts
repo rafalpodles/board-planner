@@ -346,7 +346,7 @@ test.describe("composing one", () => {
     await page.getByRole("button", { name: "Create" }).click();
 
     await expect(
-      page.getByText("Only a project admin can add an agent to a project")
+      page.getByText("Your role on this board does not let you add an agent to it")
     ).toBeVisible();
     expect(await storedAgent("Not mine to give")).toBeNull();
 

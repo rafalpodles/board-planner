@@ -50,7 +50,7 @@ export async function removeAccount(
     return {
       ok: false,
       status: 409,
-      error: `${you} the only one who can manage the members of ${names}. Give somebody there a role that can before deleting ${yourself} account.`,
+      error: `${you} the only one who can manage the members of ${names}. Give somebody there a role that can, before deleting ${yourself} account.`,
       boards: soleOwned,
     };
   }

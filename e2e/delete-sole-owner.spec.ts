@@ -66,7 +66,7 @@ test("the only owner of a board is refused, and the dialog says which board", as
 
   expect(response.status(), await response.text()).toBe(409);
   await expect(dialog.getByRole("alert")).toHaveText(
-    `owner is the only one who can manage the members of ${PROJECT_NAME} (${PROJECT_KEY}). Give somebody there a role that can before deleting this account.`
+    `owner is the only one who can manage the members of ${PROJECT_NAME} (${PROJECT_KEY}). Give somebody there a role that can, before deleting this account.`
   );
   await expect(dialog).toBeVisible();
 

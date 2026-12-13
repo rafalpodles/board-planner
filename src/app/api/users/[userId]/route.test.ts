@@ -645,7 +645,7 @@ describe("DELETE /api/users/:id", () => {
     expect(res.status).toBe(409);
     const body = await res.json();
     expect(body.error).toBe(
-      "target is the only one who can manage the members of Alpha (AL), Beta (BE). Give somebody there a role that can before deleting this account."
+      "target is the only one who can manage the members of Alpha (AL), Beta (BE). Give somebody there a role that can, before deleting this account."
     );
     expect(body.boards).toHaveLength(2);
     expect(boardsOnlyManagedBy).toHaveBeenCalledWith(scopedToDefaultOrganisation(), TARGET_HEX);
@@ -1316,7 +1316,7 @@ describe("PUT /api/users/:id — deactivated administrators and board owners (BP
 
     expect(res.status).toBe(409);
     expect((await res.json()).error).toBe(
-      "target is the only one who can manage the members of Alpha (AL). Give somebody there a role that can before deactivating this account."
+      "target is the only one who can manage the members of Alpha (AL). Give somebody there a role that can, before deactivating this account."
     );
     expect(target.save).not.toHaveBeenCalled();
     expect(revokeUserCredentials).not.toHaveBeenCalled();

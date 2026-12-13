@@ -89,7 +89,7 @@ describe("deleting from Your data", () => {
   });
 
   it("shows the server's reason, stays signed in and lets the person try again when it is refused", async () => {
-    api.del.mockRejectedValue(new Error("You are the only one who can manage the members of Alpha (AL). Give somebody there a role that can before deleting your account."));
+    api.del.mockRejectedValue(new Error("You are the only one who can manage the members of Alpha (AL). Give somebody there a role that can, before deleting your account."));
     render(<YourData asksPassword />);
     open();
     fireEvent.change(await screen.findByLabelText("Current password"), { target: { value: "correct horse" } });

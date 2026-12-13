@@ -280,7 +280,7 @@ describe("PUT /api/projects/:projectId/agent", () => {
       const res = await put({ agentId: AGENT_ID });
 
       expect(res.status).toBe(403);
-      expect(await res.json()).toEqual({ error: "Only a project admin can change this" });
+      expect(await res.json()).toEqual({ error: "Your role on this board does not let you change its default agent" });
       expect(projectFindOneAndUpdate).not.toHaveBeenCalled();
     });
   });

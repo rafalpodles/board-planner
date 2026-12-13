@@ -41,7 +41,7 @@ export const POST = withAuth(async (request, { user, db }) => {
     // on the project rather than something any member may do.
     if (!(await check(db, user, projectId, "agent.manage"))) {
       return NextResponse.json(
-        { error: "Only a project admin can add an agent to a project" },
+        { error: "Your role on this board does not let you add an agent to it" },
         { status: 403 }
       );
     }
