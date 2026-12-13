@@ -265,6 +265,14 @@ describe("ProjectBoardView for a role that may act only on the tasks it created 
     expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
   });
 
+  it("lets the list view offer the menu on its own rows only", () => {
+    render(<ProjectBoardView board={board()} pinViewMode="list" />);
+
+    const menuOnTask = listProps!.menuOnTask as (task: ApiTask) => boolean;
+    expect(menuOnTask(own)).toBe(true);
+    expect(menuOnTask(others)).toBe(false);
+  });
+
   it("offers no delete once its own task has left the backlog", () => {
     render(<ProjectBoardView board={board()} pinViewMode="board" />);
 

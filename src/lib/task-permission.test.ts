@@ -60,6 +60,12 @@ describe("taskVerdict (BP-1184)", () => {
     expect(verdict.kind === "refused" && verdict.message).toMatch(/Archive it instead/);
   });
 
+  it("refuses deleting somebody else's backlog task with the plain reason, not the backlog one", async () => {
+    const verdict = await taskVerdict(boardWith({ createdBy: "u2", status: "inbox" }), ME, "p1", "t1", "delete");
+
+    expect(verdict.kind === "refused" && verdict.message).toMatch(/does not let you delete this task\. Archive it instead/);
+  });
+
   it("answers missing for a task that is not on the board", async () => {
     expect(await taskVerdict(boardWith(null), ME, "p1", "t1", "edit")).toEqual({ kind: "missing" });
   });

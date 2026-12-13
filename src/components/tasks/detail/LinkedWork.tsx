@@ -19,6 +19,7 @@ interface LinkedWorkProps {
   readOnly?: boolean;
   canCreate?: boolean;
   canSync?: boolean;
+  mayEditTask?: (other: { createdBy?: unknown; status: string }) => boolean;
 }
 
 export function LinkedWork({
@@ -32,6 +33,7 @@ export function LinkedWork({
   readOnly = false,
   canCreate = true,
   canSync = true,
+  mayEditTask,
 }: LinkedWorkProps) {
   const api = useApi();
   const { toast } = useToast();
@@ -141,6 +143,7 @@ export function LinkedWork({
         categories={categories}
         onChanged={onChanged}
         readOnly={readOnly}
+        mayEditTask={mayEditTask}
         actions={
           canCreate && (
           <button

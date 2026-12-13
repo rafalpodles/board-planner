@@ -45,6 +45,7 @@ export function TaskContextMenu({
   onDelete,
   onClose,
 }: TaskContextMenuProps) {
+  const offersSprints = !!onSprintChange && (sprints.length > 0 || !!currentSprint || selectedCount > 1);
   const ref = useRef<HTMLDivElement>(null);
   const [position, setPosition] = useState({ left: x, top: y });
 
@@ -119,7 +120,7 @@ export function TaskContextMenu({
           {c.label}
         </button>
       ))}
-      {onSprintChange && (sprints.length > 0 || currentSprint || selectedCount > 1) && (
+      {offersSprints && (
         <>
           {canMove && <div className="border-t border-border my-1" />}
           {sprints.length > 0 && (
@@ -153,7 +154,7 @@ export function TaskContextMenu({
           )}
         </>
       )}
-      {(canMove || onSprintChange) && (canDuplicate || canArchive || canDelete) && (
+      {(canMove || offersSprints) && (canDuplicate || canArchive || canDelete) && (
         <div className="border-t border-border my-1" />
       )}
       {selectedCount === 1 && canDuplicate && (

@@ -35,7 +35,15 @@ vi.mock("./TaskActivityPanel", () => ({
     <div data-testid="activity-panel" data-history-key={historyRefreshKey} data-can-comment={String(canComment)} />
   ),
 }));
-vi.mock("./TaskLinks", () => ({ TaskLinks: () => <div data-testid="task-links" /> }));
+vi.mock("./TaskLinks", () => ({
+  TaskLinks: ({ mayEditTask }: { mayEditTask?: (other: { createdBy?: unknown; status: string }) => boolean }) => (
+    <div
+      data-testid="task-links"
+      data-edits-mine={String(mayEditTask?.({ createdBy: { _id: "u1" }, status: "todo" }))}
+      data-edits-theirs={String(mayEditTask?.({ createdBy: { _id: "u2" }, status: "todo" }))}
+    />
+  ),
+}));
 vi.mock("./GitlabActivity", () => ({ GitlabActivity: () => <div data-testid="gitlab" /> }));
 // The form is stubbed, but it keeps the one part the dialog around it depends on: the write it
 // reports upwards, which is what tells that dialog to stay put (BP-565).
@@ -824,6 +832,16 @@ describe("TaskDetail for a role that may act only on the tasks it created (BP-11
     expect(screen.getAllByRole("button", { name: "Delete task" }).length).toBeGreaterThan(0);
   });
 
+  it("tells Linked work which other tasks the reporter may change links on: only its own", async () => {
+    serve({ createdBy: { _id: "u1", username: "owner", fullName: "Owner Name" }, status: "planned" });
+    renderDetail();
+    await loaded();
+
+    const links = await screen.findByTestId("task-links");
+    expect(links.dataset.editsMine).toBe("true");
+    expect(links.dataset.editsTheirs).toBe("false");
+  });
+
   it("still lets it edit its own task once the team has taken it on, but no longer delete it", async () => {
     serve({ createdBy: { _id: "u1", username: "owner", fullName: "Owner Name" }, status: "in_progress" });
     renderDetail();
@@ -837,6 +855,11 @@ describe("TaskDetail for a role that may act only on the tasks it created (BP-11
     serve({ status: "planned" });
     renderDetail();
     await loaded();
+
+    await act(async () => screen.getByRole("button", { name: "More actions" }).click());
+    const menu = within(screen.getByRole("listbox", { name: "More actions" }));
+    expect(menu.getByRole("option", { name: /^Watch/ })).toBeTruthy();
+    expect(menu.queryByRole("option", { name: "Add subtask" })).toBeNull();
 
     expect((screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement).readOnly).toBe(true);
     expect(screen.getByTestId("status-read-only")).toBeTruthy();

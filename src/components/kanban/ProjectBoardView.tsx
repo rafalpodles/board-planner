@@ -121,7 +121,7 @@ export function ProjectBoardView({
   const menuAllowed = !readOnly || actsOnOwn;
   const openMenu = (taskId: string, x: number, y: number) => {
     const task = tasks.find((t) => t._id === taskId);
-    if (!readOnly || (task && menuOnTask(task))) setContextMenu({ taskId, x, y });
+    if (task && menuOnTask(task)) setContextMenu({ taskId, x, y });
   };
 
   const viewMode = pinViewMode ?? boardViewMode;
@@ -509,6 +509,7 @@ export function ProjectBoardView({
               onAssigneeChange={readOnly ? undefined : handleAssigneeChange}
               onTaskSelect={readOnly ? undefined : handleTaskSelect}
               onTaskContextMenu={menuAllowed ? openMenu : undefined}
+              menuOnTask={menuAllowed ? menuOnTask : undefined}
               onReorder={readOnly ? undefined : handleReorder}
               onPriorityChange={
                 readOnly

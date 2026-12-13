@@ -370,3 +370,41 @@ describe("the assignee of each linked task", () => {
     expect(cells.every((c) => c.getAttribute("title") === "Ola Nowak")).toBe(true);
   });
 });
+
+describe("for a reader who may edit only the tasks they created (BP-1184)", () => {
+  const mine = (other: { createdBy?: unknown }) =>
+    !!other.createdBy && typeof other.createdBy === "object" && (other.createdBy as { _id: string })._id === "u1";
+
+  it("offers as parent or child only tasks they may edit, and any task for a link kept on this one", async () => {
+    api.get.mockResolvedValue([
+      { _id: "own", taskNumber: 4, title: "One of mine", status: "planned", createdBy: { _id: "u1" } },
+      { _id: "theirs", taskNumber: 5, title: "Somebody else's", status: "planned", createdBy: { _id: "u2" } },
+    ]);
+    render(<TaskLinks projectId="p1" projectKey="TP" task={baseTask()} onChanged={() => {}} mayEditTask={mine} />);
+    fireEvent.click(screen.getByRole("button", { name: "+ Add dependency" }));
+
+    for (const type of ["child_of", "parent_of"]) {
+      fireEvent.change(screen.getByRole("combobox", { name: "Link type" }), { target: { value: type } });
+      await screen.findByRole("button", { name: /one of mine/i });
+      expect(screen.queryByRole("button", { name: /somebody else's/i }), type).toBeNull();
+    }
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Link type" }), { target: { value: "relates" } });
+    expect(screen.getByRole("button", { name: /somebody else's/i })).toBeTruthy();
+  });
+
+  it("offers no unlink on a link stored on somebody else's task, and still on one stored here", () => {
+    const task = baseTask({
+      relatedFrom: [
+        { task: linked("parent", 7, "Their epic"), type: "parent_of" },
+        { task: linked("rel", 8, "Relates from theirs"), type: "relates" },
+      ],
+      relations: [{ task: linked("child", 9, "A child here"), type: "parent_of" }],
+    });
+    render(<TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} mayEditTask={mine} />);
+
+    expect(screen.queryByRole("button", { name: /unlink tp-7/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /unlink tp-8/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /unlink tp-9/i })).toBeTruthy();
+  });
+});

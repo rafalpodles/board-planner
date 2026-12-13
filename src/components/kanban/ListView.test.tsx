@@ -667,3 +667,30 @@ describe("ListView assignee colour", () => {
     expect(dash.className).toContain("border-dashed");
   });
 });
+
+describe("ListView's row menu for a reader who may act on some tasks only (BP-1184)", () => {
+  function rightClick(menuOnTask: (task: ApiTask) => boolean) {
+    const onTaskContextMenu = vi.fn();
+    renderList({ onTaskContextMenu, menuOnTask });
+    const row = screen.getByText(tasks[0].title).closest("tr")!;
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 });
+    act(() => {
+      row.dispatchEvent(event);
+    });
+    return { onTaskContextMenu, prevented: event.defaultPrevented };
+  }
+
+  it("leaves the browser's own menu on a row the reader may not act on", () => {
+    const { onTaskContextMenu, prevented } = rightClick(() => false);
+
+    expect(onTaskContextMenu).not.toHaveBeenCalled();
+    expect(prevented).toBe(false);
+  });
+
+  it("opens the board's menu on a row the reader may act on", () => {
+    const { onTaskContextMenu, prevented } = rightClick(() => true);
+
+    expect(onTaskContextMenu).toHaveBeenCalledWith("t1", 5, 5);
+    expect(prevented).toBe(true);
+  });
+});

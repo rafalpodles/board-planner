@@ -49,3 +49,12 @@ describe("the card menu offers only what the reader may do to this task (BP-1184
     expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
   });
 });
+
+describe("the card menu's dividers (BP-1184)", () => {
+  it("draws no divider for a sprint section it does not show", () => {
+    menu({ canMove: false, canArchive: true, onSprintChange: vi.fn(), sprints: [] });
+
+    expect(screen.getByTestId("task-context-menu").querySelector(".border-t")).toBeNull();
+    expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
+  });
+});

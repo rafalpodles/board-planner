@@ -4,6 +4,7 @@ import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { withTaskPermission } from "@/lib/middleware";
 import { addTaskLink, removeTaskLink } from "@/lib/task-links";
+import { taskVerdict } from "@/lib/task-permission";
 import { DEPENDENCY_TYPES, DependencyType } from "@/types";
 
 interface ParsedBody {
@@ -39,6 +40,12 @@ export const POST = withTaskPermission("edit", async (request, { params, user, d
 
   const parsed = await parse(request);
   if (parsed instanceof NextResponse) return parsed;
+  if (parsed.type === "parent_of") {
+    const child = await taskVerdict(db, user, projectId, parsed.targetTaskId, "edit");
+    if (child.kind === "refused") {
+      return NextResponse.json({ error: "Your role on this board does not let you change that task's parent." }, { status: 403 });
+    }
+  }
 
   const result = await addTaskLink(
     db,
