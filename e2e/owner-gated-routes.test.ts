@@ -177,6 +177,17 @@ describe("the inline owner-check scan", () => {
     expect(inlineOwnerChecks('import { check as can } from "@/lib/grants";').unread).toHaveLength(1);
   });
 
+  it("reads a task gate as a check of the board-wide permission it stands for (BP-1184)", () => {
+    const source = [
+      'export const DELETE = withTaskPermission("delete", async () => new Response());',
+      'export const PUT = withTaskPermission("edit", async () => new Response());',
+    ].join("\n");
+    expect(inlineOwnerChecks(source)).toEqual({ sites: [{ method: "DELETE", line: 1 }], unread: [] });
+    expect(inlineOwnerChecks("export const PUT = withTaskPermission(action, async () => new Response());").unread).toEqual([
+      expect.stringMatching(/withTaskPermission\(\) with an action this scan cannot read \(action\)/),
+    ]);
+  });
+
   it("does not count a method call, or a name that merely ends the same", () => {
     const source = [
       'export const GET = withAuth(async () => { await limiter.check(user, id, "project.settings"); });',

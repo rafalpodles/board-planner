@@ -8,7 +8,7 @@
 // readOnly. An unlisted write prop fails loudly instead of shipping quietly.
 import { PRESET_ROLES } from "@/lib/permissions";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, cleanup } from "@testing-library/react";
+import { render, cleanup, screen, act } from "@testing-library/react";
 import { ProjectBoardView } from "./ProjectBoardView";
 import { ProjectBoard } from "@/hooks/use-project-board";
 import { ApiProject, ApiTask } from "@/types";
@@ -32,7 +32,7 @@ vi.mock("@/hooks/use-api", () => ({
   useApi: () => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), del: vi.fn() }),
 }));
 vi.mock("@/hooks/use-auth", () => ({
-  useAuth: () => ({ user: { username: "owner", collapseEmptyColumns: false }, isAdmin: false }),
+  useAuth: () => ({ user: { _id: "u1", username: "owner", collapseEmptyColumns: false }, isAdmin: false }),
 }));
 const search = vi.hoisted(() => ({ value: "" }));
 vi.mock("next/navigation", () => ({
@@ -227,3 +227,49 @@ describe("ProjectBoardView for a role that may only read or comment (BP-1180)", 
   }
 });
 
+
+describe("ProjectBoardView for a role that may act only on the tasks it created (BP-1184)", () => {
+  const reporter = [...PRESET_ROLES.commenter, "task.create", "task.edit.own", "task.delete.own"];
+  const columns = [
+    { id: "inbox", label: "Inbox", color: "#3b82f6", role: "backlog", order: 0 },
+    ...(project.columns ?? []),
+  ];
+  const own = { ...tasks[0], _id: "mine", status: "inbox", createdBy: "u1" } as ApiTask;
+  const ownTakenOn = { ...tasks[0], _id: "mine-taken", createdBy: "u1" } as ApiTask;
+  const others = { ...tasks[0], _id: "theirs", status: "inbox", createdBy: { _id: "u2", username: "ann", fullName: "Ann" } } as ApiTask;
+  const board = () =>
+    makeBoard({ project: { ...project, permissions: reporter, columns } as ApiProject, tasks: [own, ownTakenOn, others] });
+
+  it("offers the card menu on its own cards only, and nothing that drags, selects or moves in place", () => {
+    render(<ProjectBoardView board={board()} pinViewMode="board" />);
+
+    const menuOnTask = boardProps!.menuOnTask as (task: ApiTask) => boolean;
+    expect(menuOnTask(own)).toBe(true);
+    expect(menuOnTask(others)).toBe(false);
+    for (const [key, value] of Object.entries(boardProps!)) {
+      if (BOARD_READ_SAFE_PROPS.has(key) || key === "onTaskContextMenu" || key === "menuOnTask") continue;
+      expect(value, `Board prop "${key}" must be withheld from a reporter`).toBeUndefined();
+    }
+  });
+
+  it("opens the menu on its own task, with what it may do there, and not on somebody else's", () => {
+    render(<ProjectBoardView board={board()} pinViewMode="board" />);
+    const open = boardProps!.onTaskContextMenu as (taskId: string, x: number, y: number) => void;
+
+    act(() => open("theirs", 10, 10));
+    expect(screen.queryByTestId("task-context-menu")).toBeNull();
+
+    act(() => open("mine", 10, 10));
+    expect(screen.getByTestId("task-context-menu")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
+  });
+
+  it("offers no delete once its own task has left the backlog", () => {
+    render(<ProjectBoardView board={board()} pinViewMode="board" />);
+
+    act(() => (boardProps!.onTaskContextMenu as (taskId: string, x: number, y: number) => void)("mine-taken", 10, 10));
+    expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  });
+});

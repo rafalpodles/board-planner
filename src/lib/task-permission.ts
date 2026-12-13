@@ -1,6 +1,6 @@
 import type { ScopedDb } from "./db-scope";
 import { permissionsIn, type IdentifiedSubject } from "./grants";
-import { mayOnTask, type Permission, type TaskAction } from "./permissions";
+import { mayOnTask, type TaskAction } from "./permissions";
 import { taskStanding } from "./task-standing";
 
 export type TaskVerdict = { kind: "allowed" } | { kind: "missing" } | { kind: "refused"; message: string };
@@ -20,13 +20,12 @@ export async function taskVerdict(
   user: IdentifiedSubject,
   projectId: string,
   taskId: string,
-  action: TaskAction,
-  held?: readonly Permission[]
+  action: TaskAction
 ): Promise<TaskVerdict> {
   const [task, project, permissions] = await Promise.all([
     db.Task.findOne({ _id: taskId, project: projectId }).select("createdBy status").lean(),
     db.Project.findById(projectId, "columns").lean(),
-    held ?? permissionsIn(db, user, projectId),
+    permissionsIn(db, user, projectId),
   ]);
   if (!task) return { kind: "missing" };
   const standing = taskStanding(project, { createdBy: task.createdBy, status: String(task.status) }, String(user._id));
