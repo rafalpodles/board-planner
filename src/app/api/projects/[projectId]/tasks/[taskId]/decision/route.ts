@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
-import { withProjectPermission } from "@/lib/middleware";
+import { withProjectPermission, withTaskPermission } from "@/lib/middleware";
 import { readJsonBody } from "@/lib/request-body";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import {
@@ -63,7 +63,7 @@ export const GET = withProjectPermission("project.read", async (_request, { para
   });
 });
 
-export const POST = withProjectPermission("task.edit", async (request, { params, user, db }) => {
+export const POST = withTaskPermission("edit", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   if (!isValidObjectId(taskId)) {
     return NextResponse.json({ error: "Invalid task id" }, { status: 400 });

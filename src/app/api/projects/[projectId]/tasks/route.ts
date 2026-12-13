@@ -377,7 +377,7 @@ export const POST = withProjectPermission("task.create", async (request, { param
   if (!read.ok) return read.response;
   const body = read.value;
 
-  const result = await createTask(db, projectId, String(user._id), body);
+  const result = await createTask(db, projectId, String(user._id), body, null, user);
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }

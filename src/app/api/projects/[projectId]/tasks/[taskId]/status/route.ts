@@ -53,4 +53,4 @@ export const PATCH = withProjectAccessOrWorker("task.move", async (request, { pa
   // board a machine is holding this task and paints the red run indicator on the card the reader
   // just moved (BP-558 review)
   return NextResponse.json(await withApiExecution(db, result.data));
-});
+}, { onTask: "move" });

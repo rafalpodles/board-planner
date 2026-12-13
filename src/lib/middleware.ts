@@ -5,7 +5,8 @@ import { ProvenanceError } from "./session";
 import { connectDB } from "./db";
 import { isDatabaseUnreachable } from "./db-errors";
 import { check } from "./grants";
-import type { Permission, WorkPermission } from "./permissions";
+import type { Permission, TaskAction, WorkPermission } from "./permissions";
+import { taskVerdict } from "./task-permission";
 import { canServe, ownerReachableProjectIds, verifyWorkerCredential } from "./worker-service";
 import { IUser, IWorker } from "@/types";
 import { PROJECT_KEY_PATTERN } from "./urls";
@@ -301,6 +302,16 @@ export function withProjectPermission(permission: Permission, handler: Authentic
   });
 }
 
+export function withTaskPermission(action: TaskAction, handler: AuthenticatedHandler) {
+  return withProjectPermission("project.read", async (request, context) => {
+    const { projectId, taskId } = await context.params;
+    const verdict = await taskVerdict(context.db, context.user, projectId, taskId, action);
+    if (verdict.kind === "missing") return NextResponse.json({ error: "Task not found" }, { status: 404 });
+    if (verdict.kind === "refused") return NextResponse.json({ error: verdict.message }, { status: 403 });
+    return handler(request, context);
+  });
+}
+
 // A worker reports on the tasks it runs with its own credential, rather than a second, static API
 // token. The reason the second token cannot work: a worker's grant is recomputed every heartbeat
 // from the checkouts it reports crossed with every enabled project, while a project-scoped API
@@ -394,9 +405,9 @@ export type WorkerReach = "task" | "board" | "runRecord";
 export function withProjectAccessOrWorker(
   permission: WorkPermission,
   handler: AuthenticatedHandler,
-  { reach = "task" }: { reach?: WorkerReach } = {}
+  { reach = "task", onTask }: { reach?: WorkerReach; onTask?: TaskAction } = {}
 ) {
-  const asPerson = withProjectPermission(permission, handler);
+  const asPerson = onTask ? withTaskPermission(onTask, handler) : withProjectPermission(permission, handler);
 
   return async (request: Request, context: { params: Promise<Record<string, string>> }) => {
     const credential = request.headers.get("authorization") ?? "";

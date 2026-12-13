@@ -515,7 +515,8 @@ export function registerPlannerTools(server: McpServer): void {
       }
       const client = clientFrom(extra);
       const { projectId, taskId } = await client.resolveTaskKey(taskKey);
-      if (!(await client.getProject(projectId)).permissions?.includes("task.delete")) {
+      const held = (await client.getProject(projectId)).permissions ?? [];
+      if (!held.includes("task.delete") && !held.includes("task.delete.own")) {
         throw new Error(
           `Not deleted: your role on this board does not let you delete a task. ` +
             `Use archive_task for ${echo(taskKey.toUpperCase())} instead. Nothing was written.`

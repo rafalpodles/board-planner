@@ -48,7 +48,7 @@ import {
 import { normaliseRecurrence, nextOccurrence, keptAnchor } from "@/lib/recurrence";
 import type { NormalisedRecurrence } from "@/lib/recurrence";
 import { onTaskStatusChanged } from "@/lib/pm/triggers";
-import { canBeAssigned, onBoard, recipientsWithAccess } from "@/lib/grants";
+import { canBeAssigned, onBoard, permissionsIn, recipientsWithAccess, type IdentifiedSubject } from "@/lib/grants";
 import { noAccessToAssign } from "@/lib/assignee-refusal";
 import { workerUsername } from "@/lib/worker-user";
 import { EXECUTION_LEASE_MS } from "@/lib/execution-lease";
@@ -574,9 +574,16 @@ export async function createTask(
   actorId: string,
   body: Body,
   // See updateTask's parameter of the same name (BP-419): only the PM's tools pass it.
-  onWhoseInstruction: string | null = null
+  onWhoseInstruction: string | null = null,
+  creator?: IdentifiedSubject
 ): Promise<TaskServiceResult> {
   await connectDB();
+
+  const permitted = creator ? await permissionsIn(db, creator, projectId) : null;
+  const mayHandle = !permitted || permitted.includes("task.edit") || permitted.includes("task.edit.own");
+  if (!mayHandle && body.assignee !== undefined && body.assignee !== null && body.assignee !== "") {
+    return { ok: false, error: "Your role on this board does not let you assign tasks.", status: 403 };
+  }
 
   const title = titleOrRefusal(body.title);
   if (typeof title !== "string") return title;
@@ -619,7 +626,8 @@ export async function createTask(
   }
 
   const columnIds = getColumnIds(board);
-  const status = body.status ?? defaultStatusFor(board);
+  const mayPlace = !permitted || permitted.includes("task.move") || permitted.includes("task.edit.own");
+  const status = (mayPlace ? body.status : undefined) ?? defaultStatusFor(board);
   if (!columnIds.includes(status)) {
     return {
       ok: false,

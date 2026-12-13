@@ -4,8 +4,10 @@ export const WORK_PERMISSIONS = [
   "project.read",
   "task.create",
   "task.edit",
+  "task.edit.own",
   "task.move",
   "task.archive",
+  "task.delete.own",
   "task.comment",
   "task.watch",
   "run.manage",
@@ -50,9 +52,11 @@ export function isAdministration(permission: string): boolean {
   return ADMINISTRATION.has(permission);
 }
 
+const OWN_TASK_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>(["task.edit.own", "task.delete.own"]);
+
 export const PRESET_ROLES: Record<GrantRelation, ReadonlySet<Permission>> = {
   owner: new Set<Permission>(PERMISSIONS),
-  member: new Set<Permission>(WORK_PERMISSIONS),
+  member: new Set<Permission>(WORK_PERMISSIONS.filter((p) => !OWN_TASK_PERMISSIONS.has(p))),
   commenter: new Set<Permission>(["project.read", "task.comment", "task.watch"]),
   viewer: new Set<Permission>(["project.read"]),
 };
@@ -79,8 +83,10 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   "project.read": "See the board and its tasks",
   "task.create": "Create tasks",
   "task.edit": "Edit tasks",
+  "task.edit.own": "Edit, move and archive the tasks they created",
   "task.move": "Move tasks between columns",
   "task.archive": "Archive and restore tasks",
+  "task.delete.own": "Delete the tasks they created, while in a backlog column",
   "task.comment": "Comment on tasks",
   "task.watch": "Watch tasks",
   "run.manage": "Accept agent runs",
@@ -160,4 +166,31 @@ export function holds(
 
 export function isPermission(value: unknown): value is Permission {
   return typeof value === "string" && (PERMISSIONS as readonly string[]).includes(value);
+}
+
+export type TaskAction = "edit" | "move" | "archive" | "delete";
+
+export const TASK_ACTION_PERMISSIONS: Record<TaskAction, Permission> = {
+  edit: "task.edit",
+  move: "task.move",
+  archive: "task.archive",
+  delete: "task.delete",
+};
+
+export interface TaskStanding {
+  own: boolean;
+  inBacklog: boolean;
+}
+
+export function mayOnTask(held: Iterable<string>, action: TaskAction, task: TaskStanding): boolean {
+  const permissions = held instanceof Set ? (held as ReadonlySet<string>) : new Set(held);
+  if (permissions.has(TASK_ACTION_PERMISSIONS[action])) return true;
+  if (!task.own) return false;
+  return action === "delete" ? permissions.has("task.delete.own") && task.inBacklog : permissions.has("task.edit.own");
+}
+
+export function createdByOf(createdBy: unknown): string | null {
+  if (createdBy === null || createdBy === undefined) return null;
+  if (typeof createdBy === "object" && "_id" in createdBy) return String((createdBy as { _id: unknown })._id);
+  return String(createdBy);
 }
