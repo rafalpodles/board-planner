@@ -117,6 +117,7 @@ export const GROUPS = {
     "reader-roles.spec.ts",
     "custom-roles.spec.ts",
     "own-task-roles.spec.ts",
+    "assigned-task-roles.spec.ts",
     "owner-manages-workers.spec.ts",
     "sidebar-reorder.spec.ts",
     "sidebar-fleet.spec.ts",
