@@ -219,7 +219,7 @@ export const TAKES_ASSIGNMENTS: readonly Permission[] = ["task.edit", "task.edit
 
 export function userIdOf(ref: unknown): string | null {
   if (ref === null || ref === undefined) return null;
-  if (typeof ref === "object" && "_id" in ref) return String((ref as { _id: unknown })._id);
+  if (ref && typeof ref === "object" && "_id" in ref) return String((ref as { _id: unknown })._id);
   return String(ref);
 }
 
