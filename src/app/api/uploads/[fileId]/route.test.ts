@@ -43,7 +43,7 @@ function bucketHas(...files: { metadata?: Record<string, unknown> | null }[]) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(mongoose.mongo, "GridFSBucket").mockImplementation(
-    () => ({ find, openDownloadStream }) as unknown as mongoose.mongo.GridFSBucket
+    function () { return { find, openDownloadStream } as unknown as mongoose.mongo.GridFSBucket; }
   );
   vi.spyOn(mongoose, "connection", "get").mockReturnValue({ db: {} } as unknown as mongoose.Connection);
   getAuthUser.mockResolvedValue(OWNER);

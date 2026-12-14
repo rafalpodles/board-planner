@@ -38,7 +38,7 @@ beforeEach(() => {
     yield PIXEL;
   });
   vi.spyOn(mongoose.mongo, "GridFSBucket").mockImplementation(
-    () => ({ find, openDownloadStream }) as unknown as mongoose.mongo.GridFSBucket
+    function () { return { find, openDownloadStream } as unknown as mongoose.mongo.GridFSBucket; }
   );
   vi.spyOn(mongoose, "connection", "get").mockReturnValue({
     db: {},

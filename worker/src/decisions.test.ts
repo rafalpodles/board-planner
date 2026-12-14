@@ -2,7 +2,9 @@ import { describe, it, expect, vi, type Mock } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, realpathSync, renameSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DecisionSettlement } from "./api.js";
+import { DecisionRequest, DecisionSettlement } from "./api.js";
+
+type CreateDecision = (record: DecisionRequest) => Promise<void>;
 import {
   acceptability,
   branchFor,
@@ -165,10 +167,10 @@ describe("whether a refused change may be accepted at all", () => {
 });
 
 describe("opening a decision", () => {
-  function deps(over: { createDecision?: ReturnType<typeof vi.fn> } = {}) {
+  function deps(over: { createDecision?: Mock<CreateDecision> } = {}) {
     const fs = memoryFs();
     const markers = createMarkerStore("/state", fs);
-    const createDecision = over.createDecision ?? vi.fn().mockResolvedValue(undefined);
+    const createDecision = over.createDecision ?? vi.fn<CreateDecision>().mockResolvedValue(undefined);
     return { fs, markers, api: { createDecision }, scrub: (text: string) => text, createDecision };
   }
 
@@ -231,7 +233,7 @@ describe("opening a decision", () => {
   // output at settle time — so the digest has to be over the patch before it was scrubbed.
   it("digests the patch git printed, while storing the redacted copy", async () => {
     const d = { ...deps(), scrub: () => "[redacted]" };
-    const createDecision = vi.fn().mockResolvedValue(undefined);
+    const createDecision = vi.fn<CreateDecision>().mockResolvedValue(undefined);
     await openDecision({ ...d, api: { createDecision } }, input());
 
     const [record] = createDecision.mock.calls[0];
@@ -248,7 +250,7 @@ describe("opening a decision", () => {
     fs.writeFile = () => {
       throw new Error("read-only state directory");
     };
-    const createDecision = vi.fn();
+    const createDecision = vi.fn<CreateDecision>();
 
     await expect(
       openDecision(
@@ -261,7 +263,7 @@ describe("opening a decision", () => {
 
   // Otherwise a failed offer pins a worktree for ever: nothing on the board will ever answer it.
   it("takes the marker back when the record cannot be posted", async () => {
-    const d = deps({ createDecision: vi.fn().mockRejectedValue(new Error("500")) });
+    const d = deps({ createDecision: vi.fn<CreateDecision>().mockRejectedValue(new Error("500")) });
 
     await expect(openDecision(d, input())).rejects.toThrow("500");
     expect(d.markers.read("CP-158")).toBeNull();

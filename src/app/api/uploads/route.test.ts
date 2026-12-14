@@ -66,7 +66,7 @@ beforeEach(() => {
     return stream;
   });
   vi.spyOn(mongoose.mongo, "GridFSBucket").mockImplementation(
-    () => ({ openUploadStream }) as unknown as mongoose.mongo.GridFSBucket
+    function () { return { openUploadStream } as unknown as mongoose.mongo.GridFSBucket; }
   );
   storedBytes = 0;
   delete process.env.ORGANISATION_STORAGE_MB;
