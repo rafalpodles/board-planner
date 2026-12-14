@@ -58,8 +58,8 @@
       "file": "src/app/(app)/projects/[projectId]/settings/page.tsx",
       "edits": [
         {
-          "find": "    keywords: \"audit log history changes who when activity\",\n    access: \"projectAdmin\",",
-          "replace": "    keywords: \"audit log history changes who when activity\",\n    access: \"member\","
+          "find": "    keywords: \"audit log history changes who when activity\",\n    access: \"audit.read\",",
+          "replace": "    keywords: \"audit log history changes who when activity\",\n    access: \"project.read\","
         }
       ],
       "spec": "e2e/project-audit-log.spec.ts",
@@ -338,8 +338,8 @@
       "file": "src/app/api/projects/[projectId]/assignable-users/route.ts",
       "edits": [
         {
-          "find": "{ ...(await projectAudienceFilter(db, projectId)), kind: { $ne: \"machine\" }",
-          "replace": "{ kind: { $ne: \"machine\" }"
+          "find": "db.User.find({ ...(await projectAudienceFilter(db, projectId)), ...people }, \"username fullName\")",
+          "replace": "db.User.find({ ...people }, \"username fullName\")"
         }
       ],
       "spec": "e2e/assignee-access.spec.ts",
@@ -450,8 +450,8 @@
       "file": "src/hooks/use-focus-trap.ts",
       "edits": [
         {
-          "find": "      if (e.key === \"Escape\") {\n        onEscapeRef.current();\n        return;\n      }",
-          "replace": "      if (e.key === \"Escape\") {\n        onEscape();\n        return;\n      }"
+          "find": "        if (e.defaultPrevented) return;\n        onEscapeRef.current();\n        return;\n      }",
+          "replace": "        if (e.defaultPrevented) return;\n        onEscape();\n        return;\n      }"
         },
         {
           "find": "    document.addEventListener(\"keydown\", handleKey);\n    return () => document.removeEventListener(\"keydown\", handleKey);\n  }, [active, containerRef]);",
