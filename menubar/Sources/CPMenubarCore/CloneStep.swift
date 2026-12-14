@@ -15,14 +15,19 @@ public struct CloneStep: Sendable {
 
     private let run: Run
     private let exists: @Sendable (String) -> Bool
+    private let granted: @Sendable (String) -> Bool
 
     public init(
         run: @escaping Run,
-        exists: @escaping @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+        exists: @escaping @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
+        granted: @escaping @Sendable (String) -> Bool = { _ in false }
     ) {
         self.run = run
         self.exists = exists
+        self.granted = granted
     }
+
+    static let clonedMarker = "boardplanner.cloned"
 
     /// `<parent>/<projectKey>`. Keyed on the project rather than the repository, so two projects
     /// sharing one repository get two clones — accepted deliberately, and worth saying out loud
@@ -78,6 +83,21 @@ public struct CloneStep: Sendable {
                 break
             }
 
+            // BP-1157: the operator's own clone of the same repository at this path holds their
+            // uncommitted work, so only a checkout this app made, or one already granted, is reused.
+            let stored = run("git", ["-C", target, "config", "--get", "remote.origin.url"], nil)
+            let origin = stored.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard stored.code == 0, RemoteMatch.same(origin, repositoryURL) else {
+                return .failed(
+                    reason: "\(target) already holds a checkout of another repository. Move it, or pick another folder.")
+            }
+            let marked = run("git", ["-C", target, "config", "--local", "--get", CloneStep.clonedMarker], nil)
+            let madeHere = marked.code == 0 && marked.output.trimmingCharacters(in: .whitespacesAndNewlines) == "true"
+            guard madeHere || granted(target) else {
+                return .failed(
+                    reason: "\(target) is a checkout this app did not make, and the worker would work inside it. Move it, or pick another folder.")
+            }
+
             // Re-entering this step must not fail on its own earlier success
             let remote = run("git", ["-C", target, "remote", "get-url", "origin"], nil)
             guard remote.code == 0 else {
@@ -99,6 +119,10 @@ public struct CloneStep: Sendable {
         let cloned = run("git", CloneStep.safeTransport + ["clone", "--", repositoryURL, target], nil)
         guard cloned.code == 0 else {
             return .failed(reason: "Could not clone \(repositoryURL): \(cloned.output)")
+        }
+        let marked = run("git", ["-C", target, "config", "--local", CloneStep.clonedMarker, "true"], nil)
+        guard marked.code == 0 else {
+            return .failed(reason: "Cloned to \(target), but could not mark it as this app's: \(marked.output)")
         }
 
         return pushable(at: target) ?? .cloned(path: target)

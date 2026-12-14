@@ -6,12 +6,16 @@ final class CloneStepTests: XCTestCase {
         var calls: [[String]] = []
         var results: [String: (Int32, String)] = [:]
         var present: Set<String> = []
+        var granted: Set<String> = []
 
         func step() -> CloneStep {
             CloneStep(
                 run: { tool, args, _ in
                     self.calls.append([tool] + args)
                     for (needle, result) in self.results where args.contains(needle) { return result }
+                    // A checkout this app cloned from the board's repository, unless a test says otherwise
+                    if args.contains("remote.origin.url") { return (0, "https://github.com/o/r\n") }
+                    if args.contains("--get") && args.contains(CloneStep.clonedMarker) { return (0, "true\n") }
                     // An ordinary checkout answers both of these with the same relative `.git`.
                     // Without it every stub would look like a directory git cannot describe, which
                     // CloneStep now refuses to adopt (BP-422)
@@ -20,7 +24,8 @@ final class CloneStepTests: XCTestCase {
                     }
                     return (0, "")
                 },
-                exists: { self.present.contains($0) })
+                exists: { self.present.contains($0) },
+                granted: { self.granted.contains($0) })
         }
     }
 
@@ -37,6 +42,68 @@ final class CloneStepTests: XCTestCase {
                 "git", "-c", "protocol.ext.allow=never", "-c", "protocol.file.allow=never",
                 "clone", "--", "https://github.com/o/r", "/Users/owner/checkouts/TP",
             ])
+        XCTAssertTrue(
+            git.calls.contains(["git", "-C", "/Users/owner/checkouts/TP", "config", "--local", CloneStep.clonedMarker, "true"]),
+            "a clone is marked as the app's own, so a later pass may reuse it (BP-1157)")
+    }
+
+    func testAFreshCloneThatCannotBeMarkedIsNotReportedAsReady() {
+        let git = Git()
+        git.results[CloneStep.clonedMarker] = (1, "error: could not lock config file")
+
+        guard case .failed(let reason) = git.step().run(
+            repositoryURL: "https://github.com/o/r", parent: "/p", projectKey: "TP")
+        else { return XCTFail("expected a refusal") }
+        XCTAssertTrue(reason.contains("could not mark"), reason)
+    }
+
+    /// BP-1157. A folder of the operator's own (~/Projects) holding their clone of the board's
+    /// repository under the project's key: reusing it puts the worker inside their uncommitted work.
+    func testItRefusesACheckoutOfTheSameRepositoryThatTheAppDidNotMake() {
+        let git = Git()
+        git.present = ["/p/TP/.git"]
+        git.results[CloneStep.clonedMarker] = (1, "")
+
+        guard case .failed(let reason) = git.step().run(
+            repositoryURL: "https://github.com/o/r", parent: "/p", projectKey: "TP")
+        else { return XCTFail("expected a refusal") }
+        XCTAssertTrue(reason.contains("did not make"), reason)
+        XCTAssertFalse(git.calls.contains { $0.contains("fetch") }, "and it refuses before touching the network")
+    }
+
+    // A checkout granted before clones were marked is the worker's already: reusing it changes nothing
+    func testAnUnmarkedCheckoutAlreadyGrantedIsStillReused() {
+        let git = Git()
+        git.present = ["/p/TP/.git"]
+        git.granted = ["/p/TP"]
+        git.results[CloneStep.clonedMarker] = (1, "")
+
+        XCTAssertEqual(
+            git.step().run(repositoryURL: "https://github.com/o/r", parent: "/p", projectKey: "TP"),
+            .reused(path: "/p/TP"))
+    }
+
+    func testItRefusesACheckoutOfAnotherRepositoryEvenIfTheAppMadeIt() {
+        let git = Git()
+        git.present = ["/p/TP/.git"]
+        git.granted = ["/p/TP"]
+        git.results["remote.origin.url"] = (0, "git@github.com:someone/else.git\n")
+
+        guard case .failed(let reason) = git.step().run(
+            repositoryURL: "https://github.com/o/r", parent: "/p", projectKey: "TP")
+        else { return XCTFail("expected a refusal") }
+        XCTAssertTrue(reason.contains("another repository"), reason)
+        XCTAssertFalse(git.calls.contains { $0.contains("fetch") })
+    }
+
+    func testTheSameRepositoryInAnotherSpellingIsStillItsOwn() {
+        let git = Git()
+        git.present = ["/p/TP/.git"]
+        git.results["remote.origin.url"] = (0, "git@github.com:O/r.git\n")
+
+        XCTAssertEqual(
+            git.step().run(repositoryURL: "https://github.com/o/r", parent: "/p", projectKey: "TP"),
+            .reused(path: "/p/TP"))
     }
 
     // Keyed on the project rather than the repository, so two projects sharing one repository get
@@ -110,8 +177,9 @@ final class CloneStepTests: XCTestCase {
         guard result.code == 0 else { throw FixtureFailed(step: "git \(args.joined(separator: " ")): \(result.output)") }
     }
 
-    /// A bare origin holding one commit on main, and `<parent>/TP` cloned from it.
-    private static func originWithCheckout(root: String) throws -> (bare: String, parent: String) {
+    /// A bare origin holding one commit on main, and `<parent>/TP` cloned from it. Its stored origin
+    /// is the board's address, which git rewrites to the bare repository when it fetches or pushes.
+    private static func originWithCheckout(root: String, madeByTheApp: Bool = true) throws -> (bare: String, parent: String) {
         let bare = root + "/origin.git"
         let parent = root + "/checkouts"
         try FileManager.default.createDirectory(atPath: parent, withIntermediateDirectories: true)
@@ -120,6 +188,9 @@ final class CloneStepTests: XCTestCase {
         try mustGit(["symbolic-ref", "HEAD", "refs/heads/main"], in: parent + "/TP")
         try mustGit(["commit", "-q", "--allow-empty", "-m", "one"], in: parent + "/TP")
         try mustGit(["push", "-q", "origin", "HEAD:main"], in: parent + "/TP")
+        try mustGit(["remote", "set-url", "origin", "https://github.com/o/r"], in: parent + "/TP")
+        try mustGit(["config", "url.\(bare).insteadOf", "https://github.com/o/r"], in: parent + "/TP")
+        if madeByTheApp { try mustGit(["config", CloneStep.clonedMarker, "true"], in: parent + "/TP") }
         return (bare, parent)
     }
 
@@ -140,6 +211,23 @@ final class CloneStepTests: XCTestCase {
         let outcome = step.run(repositoryURL: "https://github.com/o/r", parent: parent, projectKey: "TP")
 
         XCTAssertEqual(outcome, .reused(path: parent + "/TP"))
+    }
+
+    // BP-1157, against a real git: the operator's own clone of the board's repository is left alone
+    func testARealCheckoutTheAppDidNotMakeIsRefusedAndAMarkedOneReused() throws {
+        let root = NSTemporaryDirectory() + "cp-own-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let (_, parent) = try CloneStepTests.originWithCheckout(root: root, madeByTheApp: false)
+        let step = CloneStep(run: { _, args, cwd in CloneStepTests.git(args, in: cwd) })
+
+        guard case .failed(let reason) = step.run(repositoryURL: "https://github.com/o/r", parent: parent, projectKey: "TP")
+        else { return XCTFail("the operator's own checkout was adopted") }
+        XCTAssertTrue(reason.contains("did not make"), reason)
+
+        try CloneStepTests.mustGit(["config", CloneStep.clonedMarker, "true"], in: parent + "/TP")
+        XCTAssertEqual(
+            step.run(repositoryURL: "https://github.com/o/r", parent: parent, projectKey: "TP"),
+            .reused(path: parent + "/TP"), "the control: the same checkout, once the app's, is reused")
     }
 
     // What a server that will not take a push does to the probe, with git's own wording for it.
