@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
-import { ADMIN_AUTH } from "./api";
+import { ADMIN_AUTH, SAME_ORIGIN, signInApi } from "./api";
 import { ADMIN_PASSWORD, ADMIN_USERNAME, PROJECT_KEY, seed } from "./seed";
 import { signIn as arriveSignedIn } from "./session";
 
@@ -36,9 +36,11 @@ async function geometry(page: Page) {
 /** A freshly seeded account has one token and a page too short to scroll, which would pass by
  *  accident. Six is enough to fill a phone screen twice over. */
 async function fillTheTokenList(request: APIRequestContext) {
+  // Minting a token is a person's act: a token may not mint another (BP-1151)
+  await signInApi(request, ADMIN_USERNAME, ADMIN_PASSWORD);
   for (let i = 0; i < 6; i++) {
     const response = await request.post("/api/tokens", {
-      headers: ADMIN_AUTH,
+      headers: SAME_ORIGIN,
       data: { name: `mobile-nav-filler-${i}` },
     });
     expect(response.status(), await response.text()).toBe(201);

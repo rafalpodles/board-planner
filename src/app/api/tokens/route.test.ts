@@ -84,3 +84,16 @@ describe("POST /api/tokens", () => {
     expect(projectFind).toHaveBeenCalledWith({ organisation: DEFAULT_ORGANISATION_ID });
   });
 });
+
+// A token that mints another survives its own revocation through the one it minted (BP-1151)
+describe("POST /api/tokens from a machine credential", () => {
+  it("is refused before a token is minted", async () => {
+    getAuthUser.mockResolvedValue({ ...SCOPED_TO_P1, viaMachineCredential: true });
+
+    const response = await POST(request({ name: "ci", allowedProjects: ["p1"] }), ctx());
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Interactive session required" });
+    expect(apiTokenCreate).not.toHaveBeenCalled();
+  });
+});

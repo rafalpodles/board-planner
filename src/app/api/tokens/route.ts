@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { withAuth } from "@/lib/middleware";
+import { machineRefusal } from "@/lib/machine-refusal";
 import { accessibleProjectIds } from "@/lib/grants";
 import { isEmailConfigured } from "@/lib/email";
 import { notifyCredentialCreated } from "@/lib/security-mail";
@@ -52,6 +53,8 @@ export const GET = withAuth(async (_request, { user, db }) => {
 });
 
 export const POST = withAuth(async (request, { user, db }) => {
+  const refused = machineRefusal(user);
+  if (refused) return refused;
   await connectDB();
 
   const read = await readAuthenticatedJsonBody(request);
