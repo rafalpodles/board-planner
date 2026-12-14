@@ -313,6 +313,35 @@ test.describe("over MCP", () => {
   });
 });
 
+// BP-1158: CRA-109 was reported reading "0 of 3 done" in list_tasks after all three children were deleted
+test("a deleted child leaves its epic's count, and an epic with none left is no epic", async ({ page, request }) => {
+  const { alpha, alphaKids, beta, betaKids } = await twoEpics(request);
+  for (const kid of [alphaKids[0], ...betaKids]) {
+    const deleted = await request.delete(`/api/projects/${PROJECT_ID}/tasks/${kid._id}`, { headers: ADMIN_AUTH });
+    expect(deleted.status(), await deleted.text()).toBe(200);
+  }
+
+  await openBoard(page);
+  await expect(card(page, alpha.taskNumber).getByText("1 of 3 done")).toBeVisible();
+  await expect(card(page, beta.taskNumber)).toBeVisible();
+  await expect(card(page, beta.taskNumber).getByRole("progressbar")).toHaveCount(0);
+
+  const mcp = new McpSession(request, API_TOKEN);
+  await mcp.open();
+  const listed = await mcp.callTool("list_tasks", { project: PROJECT_KEY });
+  expect(listed.raw.result?.isError ?? false, listed.text).toBe(false);
+  const row = (n: number) => listed.parsed.tasks.find((t: { key: string }) => t.key === `${PROJECT_KEY}-${n}`);
+  expect(row(alpha.taskNumber)).toMatchObject({ progress: "1 of 3 done" });
+  expect(row(beta.taskNumber)).toBeDefined();
+  expect(row(beta.taskNumber)).not.toHaveProperty("progress");
+
+  const epics = await mcp.callTool("list_tasks", { project: PROJECT_KEY, hasChildren: true });
+  expect(epics.parsed.tasks.map((t: { key: string }) => t.key)).toEqual([`${PROJECT_KEY}-${alpha.taskNumber}`]);
+  const orphan = await mcp.callTool("get_task", { taskKey: `${PROJECT_KEY}-${beta.taskNumber}` });
+  expect(orphan.parsed).not.toHaveProperty("progress");
+  expect(orphan.parsed.children ?? []).toEqual([]);
+});
+
 test("an archived child leaves its epic's count, and comes back with a restore", async ({ page, request }) => {
   const { alpha, alphaKids } = await twoEpics(request);
   await openBoard(page);
