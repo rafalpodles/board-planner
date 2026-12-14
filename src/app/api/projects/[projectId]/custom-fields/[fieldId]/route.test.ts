@@ -349,6 +349,57 @@ describe("PATCH options — who may remove one", () => {
   });
 });
 
+// The tool and the comment above the guard both promised that a task holding a removed option
+// loses it; nothing wrote to the tasks (BP-1159)
+describe("PATCH options — tasks lose a removed option", () => {
+  const saved = [
+    { id: "opt-a", value: "Small", color: "#000000", order: 0 },
+    { id: "opt-b", value: "Large", color: "#000000", order: 1 },
+  ];
+  const withField = (fieldType: string) =>
+    project.customFields.push({ _id: dropdownId, name: "Size", fieldType, archived: false, options: saved.map((o) => ({ ...o })) });
+  const path = `customFieldValues.${dropdownId}`;
+
+  it("unsets a dropdown's value that was the removed option, on every task of the board", async () => {
+    withField("dropdown");
+    const res = await PATCH(patchRequest({ options: [saved[0]] }), fieldCtx(dropdownId));
+
+    expect(res.status).toBe(200);
+    expect(taskUpdateMany).toHaveBeenCalledWith(
+      { project: PROJECT_ID, organisation: DEFAULT_ORGANISATION_ID, [path]: { $in: ["opt-b"] } },
+      { $unset: { [path]: "" } }
+    );
+  });
+
+  it("pulls the removed option out of a multiselect and leaves the others", async () => {
+    withField("multiselect");
+    const res = await PATCH(patchRequest({ options: [saved[1]] }), fieldCtx(dropdownId));
+
+    expect(res.status).toBe(200);
+    expect(taskUpdateMany).toHaveBeenCalledWith(
+      { project: PROJECT_ID, organisation: DEFAULT_ORGANISATION_ID, [path]: { $in: ["opt-a"] } },
+      { $pull: { [path]: { $in: ["opt-a"] } } }
+    );
+  });
+
+  it("writes no task when an option is only renamed, added or the field archived", async () => {
+    withField("multiselect");
+    await PATCH(patchRequest({ options: [{ ...saved[0], value: "Tiny" }, saved[1], { value: "Huge" }] }), fieldCtx(dropdownId));
+    await PATCH(patchRequest({ archived: true }), fieldCtx(dropdownId));
+
+    expect(taskUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("writes no task when the field's write found nothing to change", async () => {
+    withField("dropdown");
+    projectFindOneAndUpdate.mockReturnValueOnce(query(null));
+    const res = await PATCH(patchRequest({ options: [saved[0]] }), fieldCtx(dropdownId));
+
+    expect(res.status).toBe(404);
+    expect(taskUpdateMany).not.toHaveBeenCalled();
+  });
+});
+
 // Review: an id in upper case removed the field through Mongo's cast, then matched nothing it was
 // compared with as a string — no audit line, the designation left pointing at a deleted field, and
 // the tasks' values kept under a key nobody reads

@@ -197,6 +197,22 @@ export function sameFieldName(name: string) {
 }
 export const MAX_OPTIONS = 100;
 
+export function droppedOptionIds(before: LegacyOption[] | undefined, after: ICustomFieldOption[]): string[] {
+  const kept = new Set(after.map((option) => option.id));
+  return normalizeOptions(before)
+    .map((option) => option.id)
+    .filter((id) => !kept.has(id));
+}
+
+/** Takes `ids` off every task that holds one: pulled from a multiselect, unset from a dropdown */
+export function optionValueRemoval(fieldId: string, fieldType: ICustomField["fieldType"], ids: string[]) {
+  const path = `customFieldValues.${fieldId}`;
+  const filter = { [path]: { $in: ids } };
+  return fieldType === "multiselect"
+    ? { filter, update: { $pull: { [path]: { $in: ids } } } }
+    : { filter, update: { $unset: { [path]: "" } } };
+}
+
 export function optionIdsDropped(existing: ICustomFieldOption[], input: unknown): boolean {
   if (!Array.isArray(input)) return false;
   const kept = new Set(

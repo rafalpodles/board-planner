@@ -18,6 +18,8 @@ import {
   customFieldActivityChanges,
   parseOptions,
   sameFieldName,
+  droppedOptionIds,
+  optionValueRemoval,
 } from "./custom-fields";
 import { DEFAULT_OPTION_COLOR, ICustomField } from "@/types";
 
@@ -626,5 +628,35 @@ describe("finding a task by the name of a label", () => {
       { "customFieldValues.f-labels": { $in: ["o-back"] } },
     ]);
     expect(labelSearchClauses([labels], "zzz")).toEqual([]);
+  });
+});
+
+describe("droppedOptionIds", () => {
+  const option = (id: string) => ({ id, value: id.toUpperCase(), color: DEFAULT_OPTION_COLOR, order: 0 });
+
+  it("names the saved options the new list leaves out, legacy strings included", () => {
+    expect(droppedOptionIds([option("a"), option("b"), "Legacy"], [option("b")])).toEqual(["a", "Legacy"]);
+  });
+
+  it("names nothing when options are only renamed or added", () => {
+    expect(droppedOptionIds([option("a")], [{ ...option("a"), value: "Renamed" }, option("new")])).toEqual([]);
+  });
+});
+
+describe("optionValueRemoval", () => {
+  const path = "customFieldValues.f1";
+
+  it("pulls the ids out of a multiselect", () => {
+    expect(optionValueRemoval("f1", "multiselect", ["a"])).toEqual({
+      filter: { [path]: { $in: ["a"] } },
+      update: { $pull: { [path]: { $in: ["a"] } } },
+    });
+  });
+
+  it("unsets a dropdown holding one of them", () => {
+    expect(optionValueRemoval("f1", "dropdown", ["a"])).toEqual({
+      filter: { [path]: { $in: ["a"] } },
+      update: { $unset: { [path]: "" } },
+    });
   });
 });

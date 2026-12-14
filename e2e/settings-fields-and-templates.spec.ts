@@ -379,6 +379,37 @@ test.describe("who may remove a saved option", () => {
     await fieldRow(page, "Difficulty").getByRole("button", { name: "Edit" }).click();
     await expect(page.getByRole("button", { name: "Remove S" })).toBeVisible();
   });
+  // BP-1159: the option went from the field and stayed on every task that held it
+  test("a removed option leaves every task that held it, and nothing else does", async ({ page, request }) => {
+    const difficulty = String(FIELDS.difficulty._id);
+    const platforms = String(FIELDS.platforms._id);
+    await seedCustomFields({ [difficulty]: "aa-large", [platforms]: ["zz-ios", "aa-web"] });
+    await openFields(page);
+
+    await test.step("a multiselect keeps the other option it held", async () => {
+      await fieldRow(page, "Platforms").getByRole("button", { name: "Edit" }).click();
+      await page.getByRole("button", { name: "Remove iOS" }).click();
+      const saved = fieldWrite(page, "PATCH");
+      await page.getByRole("button", { name: "Save field" }).click();
+      expect((await saved).status()).toBe(200);
+
+      const values = (await readTask(request, SIBLING_TASK_NUMBER)).customFieldValues;
+      expect(values[platforms]).toEqual(["aa-web"]);
+      expect(values[difficulty]).toBe("aa-large");
+    });
+
+    await test.step("a dropdown holding the removed option is left empty", async () => {
+      await fieldRow(page, "Difficulty").getByRole("button", { name: "Edit" }).click();
+      await page.getByRole("button", { name: "Remove L" }).click();
+      const saved = fieldWrite(page, "PATCH");
+      await page.getByRole("button", { name: "Save field" }).click();
+      expect((await saved).status()).toBe(200);
+
+      const values = (await readTask(request, SIBLING_TASK_NUMBER)).customFieldValues;
+      expect(values).not.toHaveProperty(difficulty);
+      expect(values[platforms]).toEqual(["aa-web"]);
+    });
+  });
 });
 
 test.describe("task templates", () => {
