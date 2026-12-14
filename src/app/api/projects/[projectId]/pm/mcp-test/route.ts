@@ -6,6 +6,7 @@ import { isAllowedMcpServerUrl } from "@/lib/url-validation";
 import { McpClient } from "@/lib/pm/mcp-client";
 import { resolveServerToken } from "@/lib/pm/mcp-tools";
 import { isReadSafe } from "@/lib/pm/read-safe";
+import { isDatabaseUnreachable } from "@/lib/db-errors";
 
 export const POST = withProjectPermission("pm.manage", async (request, { params, db }) => {
   await connectDB();
@@ -33,6 +34,7 @@ export const POST = withProjectPermission("pm.manage", async (request, { params,
     try {
       token = await resolveServerToken(db, projectId, server);
     } catch (err) {
+      if (isDatabaseUnreachable(err)) throw err;
       unreadable = err instanceof Error ? err.message : String(err);
     }
     if (server.authType === "oauth" && !token) {
