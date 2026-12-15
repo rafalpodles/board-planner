@@ -3,6 +3,7 @@ import type { Types } from "mongoose";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { withProjectPermission } from "@/lib/middleware";
+import { machineRefusal } from "@/lib/machine-refusal";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { channelChanges } from "@/lib/settings-audit";
 import { canonicalObjectId } from "@/lib/object-id";
@@ -49,6 +50,8 @@ export const GET = withProjectPermission("integration.manage", async (_request, 
 });
 
 export const POST = withProjectPermission("integration.manage", async (request, { params, user, db }) => {
+  const refused = machineRefusal(user);
+  if (refused) return refused;
   const { projectId } = await params;
   await connectDB();
 
@@ -129,6 +132,8 @@ export const POST = withProjectPermission("integration.manage", async (request, 
 });
 
 export const PUT = withProjectPermission("integration.manage", async (request, { params, user, db }) => {
+  const refused = machineRefusal(user);
+  if (refused) return refused;
   const { projectId } = await params;
   await connectDB();
 

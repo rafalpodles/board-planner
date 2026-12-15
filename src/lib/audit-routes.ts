@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { ScopedDb } from "@/lib/db-scope";
-import { INSTANCE_AUDIT_ACTIONS, PROJECT_AUDIT_ACTIONS, type IUser } from "@/types";
+import { INSTANCE_AUDIT_ACTIONS, PROJECT_AUDIT_ACTIONS } from "@/types";
 import {
   auditExportStream,
   auditFilter,
@@ -43,13 +43,6 @@ const PROJECT_SHAPE: ExportShape<ProjectRow> = {
     detail: row.lines?.length ? row.lines.join("\n") : (row.detail ?? ""),
   }),
 };
-
-// An unscoped admin token sitting on a worker's disk is readable by the agent running there
-export function machineRefusal(user: IUser): NextResponse | null {
-  return user.viaMachineCredential
-    ? NextResponse.json({ error: "Interactive session required" }, { status: 403 })
-    : null;
-}
 
 async function auditReader(db: ScopedDb, request: Request, scope: { projectId?: string }) {
   const query = new URL(request.url).searchParams;

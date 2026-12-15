@@ -5,6 +5,7 @@ const findOne = vi.fn();
 const findOneAndUpdate = vi.fn();
 const exists = vi.fn();
 
+const actor: { current: { _id: string; viaMachineCredential?: boolean } } = { current: { _id: "owner1" } };
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/models/project", () => ({ Project: { findOne, findOneAndUpdate, exists } }));
 const logProjectAudit = vi.fn();
@@ -21,7 +22,7 @@ vi.mock("@/lib/middleware", () => ({
   withProjectPermission:
     (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
     (req: Request, ctx: unknown) =>
-      handler(req, { ...(ctx as object), user: { _id: "owner1" }, db: scopedToDefaultOrganisation() }),
+      handler(req, { ...(ctx as object), user: actor.current, db: scopedToDefaultOrganisation() }),
 }));
 
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
@@ -57,6 +58,7 @@ function query(result: unknown) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  actor.current = { _id: "owner1" };
   // Answers, rather than being left undefined, so the three assertions below fail on the
   // assertion itself if a writer starts loading the project — not on a crash inside the route.
   findOneAndUpdate.mockImplementation(() => query(projectDoc([webhook])));
@@ -342,5 +344,30 @@ describe("an id sent in upper case", () => {
       "settings_updated",
       "Webhook removed: masked(https://hooks.example.com/a)"
     );
+  });
+});
+
+// A token read off a worker's disk must not leave behind a channel that outlives its revocation (BP-1151)
+describe("a machine credential", () => {
+  beforeEach(() => {
+    actor.current = { _id: "owner1", viaMachineCredential: true };
+  });
+
+  it.each([
+    ["POST", () => POST(request("POST", { url: "https://hooks.example.com/x", events: ["task_created"] }), ctx())],
+    ["PUT", () => PUT(request("PUT", { webhookId: W1, name: "Renamed" }), ctx())],
+  ])("is refused %s before anything is read or written", async (_method, call) => {
+    const res = await call();
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "Interactive session required" });
+    expect(findOne).not.toHaveBeenCalled();
+    expect(findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it("may still remove one, which only narrows", async () => {
+    const res = await DELETE(request("DELETE", { webhookId: W1 }), ctx());
+
+    expect(res.status).toBe(200);
   });
 });

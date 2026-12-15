@@ -1,9 +1,11 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { WEBHOOK_RECEIVER_URL } from "../playwright.config";
-import { ADMIN_AUTH } from "./api";
+import { ADMIN_AUTH, SAME_ORIGIN, signInApi } from "./api";
 import {
   FINISHED_TASK_ID,
   FINISHED_TASK_KEY,
+  ADMIN_PASSWORD,
+  ADMIN_USERNAME,
   PROJECT_KEY,
   SIBLING_TASK_KEY,
   SIBLING_TASK_TITLE,
@@ -24,31 +26,33 @@ test.beforeEach(async () => {
   await fetch(`${WEBHOOK_RECEIVER_URL}/reset`, { method: "POST" });
 });
 
-async function send(request: APIRequestContext, method: string, path: string, body: unknown) {
+async function send(request: APIRequestContext, method: string, path: string, body: unknown, auth: Record<string, string> = ADMIN_AUTH) {
   const raw = typeof body === "string";
   return request.fetch(path, {
     method,
-    headers: raw ? { ...ADMIN_AUTH, "Content-Type": "text/plain" } : ADMIN_AUTH,
+    headers: raw ? { ...auth, "Content-Type": "text/plain" } : auth,
     data: body,
   });
 }
 
 test("a body that is not JSON is the caller's mistake on every write route, not a server failure", async ({ request }) => {
-  const routes: { method: string; path: string; valid: unknown; status: number }[] = [
+  // A webhook is a person's to make (BP-1151), so its row is sent from a signed-in session
+  await signInApi(request, ADMIN_USERNAME, ADMIN_PASSWORD);
+  const routes: { method: string; path: string; valid: unknown; status: number; auth?: Record<string, string> }[] = [
     { method: "POST", path: `${API}/tasks`, valid: { title: "Control task" }, status: 201 },
     { method: "PATCH", path: `${API}/tasks/${SIBLING_TASK_KEY}/status`, valid: { status: "todo" }, status: 200 },
     { method: "POST", path: `${API}/tasks/${SIBLING_TASK_KEY}/comments`, valid: { body: "Control comment" }, status: 201 },
     { method: "POST", path: `${API}/sprints`, valid: { name: "Control", startDate: "2026-10-12", endDate: "2026-10-25" }, status: 201 },
-    { method: "POST", path: `${API}/webhooks`, valid: { url: `${WEBHOOK_RECEIVER_URL}/control`, events: ["task_created"] }, status: 201 },
+    { method: "POST", path: `${API}/webhooks`, valid: { url: `${WEBHOOK_RECEIVER_URL}/control`, events: ["task_created"] }, status: 201, auth: SAME_ORIGIN },
     { method: "POST", path: `${API}/categories`, valid: { name: "control", color: "#336699" }, status: 201 },
   ];
 
-  for (const { method, path, valid, status } of routes) {
-    const refused = await send(request, method, path, "not json");
+  for (const { method, path, valid, status, auth } of routes) {
+    const refused = await send(request, method, path, "not json", auth);
     expect(refused.status(), `${method} ${path}`).toBe(400);
     expect(await refused.json(), `${method} ${path}`).toEqual({ error: "Invalid JSON body" });
 
-    const accepted = await send(request, method, path, valid);
+    const accepted = await send(request, method, path, valid, auth);
     expect(accepted.status(), `${method} ${path} with a valid body: ${await accepted.text()}`).toBe(status);
   }
 });

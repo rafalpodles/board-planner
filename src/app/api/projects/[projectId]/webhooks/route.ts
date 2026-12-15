@@ -3,6 +3,7 @@ import type { Types } from "mongoose";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { withProjectPermission } from "@/lib/middleware";
+import { machineRefusal } from "@/lib/machine-refusal";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { webhookChanges } from "@/lib/settings-audit";
 import { canonicalObjectId } from "@/lib/object-id";
@@ -21,6 +22,8 @@ function masked(project: any, organisation: Types.ObjectId) {
 // dispatchWebhooks records a delivery outcome onto one row from its own background write
 // (BP-407). A save() landing after that write clobbered it with the stale in-memory snapshot.
 export const POST = withProjectPermission("integration.manage", async (request, { params, user, db }) => {
+  const refused = machineRefusal(user);
+  if (refused) return refused;
   const { projectId } = await params;
   await connectDB();
 
@@ -66,6 +69,8 @@ export const POST = withProjectPermission("integration.manage", async (request, 
 });
 
 export const PUT = withProjectPermission("integration.manage", async (request, { params, user, db }) => {
+  const refused = machineRefusal(user);
+  if (refused) return refused;
   const { projectId } = await params;
   await connectDB();
 

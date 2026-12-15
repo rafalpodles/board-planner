@@ -16,6 +16,7 @@ const exists = vi.fn();
 const save = vi.fn();
 const logProjectAudit = vi.fn();
 
+const actor: { current: { _id: string; viaMachineCredential?: boolean } } = { current: { _id: "owner1" } };
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/models/project", () => ({ Project: { findOne, findOneAndUpdate, updateOne, exists } }));
 vi.mock("@/lib/projectAudit", () => ({ logProjectAudit }));
@@ -24,7 +25,7 @@ vi.mock("@/lib/middleware", () => ({
   withProjectPermission:
     (_permission: string, handler: (req: Request, ctx: unknown) => Promise<Response>) =>
     (req: Request, ctx: unknown) =>
-      handler(req, { ...(ctx as object), user: { _id: "owner1" }, db: scopedToDefaultOrganisation() }),
+      handler(req, { ...(ctx as object), user: actor.current, db: scopedToDefaultOrganisation() }),
 }));
 
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
@@ -56,6 +57,7 @@ const image = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  actor.current = { _id: "owner1" };
   process.env.ENCRYPTION_KEY = KEY;
   channel = {
     _id: C1,
@@ -509,5 +511,30 @@ describe("a channel id sent in upper case", () => {
       "settings_updated",
       "Notification channel removed: Slack"
     );
+  });
+});
+
+// A token read off a worker's disk must not leave behind a channel that outlives its revocation (BP-1151)
+describe("a machine credential", () => {
+  beforeEach(() => {
+    actor.current = { _id: "owner1", viaMachineCredential: true };
+  });
+
+  it.each([
+    ["POST", () => POST(request("POST", { type: "slack", name: "Team", webhookUrl: "https://hooks.slack.com/services/T0/B0/x" }), ctx())],
+    ["PUT", () => PUT(request("PUT", { channelId: C1, name: "Renamed" }), ctx())],
+  ])("is refused %s before anything is read or written", async (_method, call) => {
+    const res = await call();
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "Interactive session required" });
+    expect(findOne).not.toHaveBeenCalled();
+    expect(findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it("may still remove one, which only narrows", async () => {
+    const res = await DELETE(request("DELETE", { channelId: C1 }), ctx());
+
+    expect(res.status).toBe(200);
   });
 });

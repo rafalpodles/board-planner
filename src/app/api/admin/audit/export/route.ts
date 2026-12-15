@@ -1,6 +1,7 @@
 import { connectDB } from "@/lib/db";
 import { withAdmin } from "@/lib/middleware";
-import { auditExport, machineRefusal } from "@/lib/audit-routes";
+import { auditExport } from "@/lib/audit-routes";
+import { machineRefusal } from "@/lib/machine-refusal";
 
 export const GET = withAdmin(async (request, { user, db }) => {
   const refused = machineRefusal(user);

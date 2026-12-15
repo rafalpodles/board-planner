@@ -50,7 +50,7 @@ test("what the app itself writes carries an organisation, whatever path wrote it
   });
   expect(sprint.status(), await sprint.text()).toBe(201);
 
-  const token = await request.post("/api/tokens", { headers: ADMIN_AUTH, data: { name: "probe token" } });
+  const token = await request.post("/api/tokens", { headers: SAME_ORIGIN, data: { name: "probe token" } });
   expect(token.status(), await token.text()).toBe(201);
 
   const user = await request.post("/api/users", {
