@@ -408,3 +408,209 @@ describe("for a reader who may edit only the tasks they created (BP-1184)", () =
     expect(screen.getByRole("button", { name: /unlink tp-9/i })).toBeTruthy();
   });
 });
+
+describe("editing a linked task from its row (BP-1187)", () => {
+  const columns = [
+    { id: "todo", label: "To Do", color: "#888" },
+    { id: "in_progress", label: "In Progress", color: "#00f" },
+  ];
+  const categories = [
+    { _id: "c1", name: "bug", color: "#f00" },
+    { _id: "c2", name: "user-story", color: "#0f0" },
+  ];
+  const users = [
+    { _id: "u1", username: "rafal", fullName: "Rafal Podles" },
+    { _id: "u2", username: "ola", fullName: "Ola Nowak" },
+  ];
+  const child = { ...linked("child", 4), category: "bug" };
+  const withChild = () => baseTask({ relations: [{ task: child, type: "parent_of" }] });
+
+  beforeEach(() => {
+    api.put.mockReset();
+    api.put.mockResolvedValue({});
+    api.patch.mockReset();
+    api.patch.mockResolvedValue({});
+  });
+
+  function renderRow(props: Partial<Parameters<typeof TaskLinks>[0]> = {}) {
+    const onChanged = vi.fn();
+    render(
+      <TaskLinks
+        projectId="p1"
+        projectKey="TP"
+        task={withChild()}
+        columns={columns}
+        categories={categories}
+        users={users}
+        onChanged={onChanged}
+        {...props}
+      />
+    );
+    return onChanged;
+  }
+
+  it("assigns an unassigned linked task", async () => {
+    const onChanged = renderRow();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Assignee of TP-4: Unassigned" }));
+    fireEvent.click(await screen.findByRole("option", { name: /Ola Nowak/ }));
+
+    expect(api.put).toHaveBeenCalledWith("/api/projects/p1/tasks/child", { assignee: "ola" });
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalled());
+  });
+
+  it("moves a linked task to another column", async () => {
+    renderRow();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Status of TP-4: To Do" }));
+    fireEvent.click(await screen.findByRole("option", { name: /In Progress/ }));
+
+    expect(api.patch).toHaveBeenCalledWith("/api/projects/p1/tasks/child/status", { status: "in_progress" });
+  });
+
+  it("changes a linked task's type", async () => {
+    renderRow();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Type of TP-4: bug" }));
+    fireEvent.click(await screen.findByRole("option", { name: /user-story/ }));
+
+    expect(api.put).toHaveBeenCalledWith("/api/projects/p1/tasks/child", { category: "user-story" });
+  });
+
+  it("asks before taking a linked task off a worker, and forces only on confirm", async () => {
+    api.patch.mockRejectedValueOnce(
+      Object.assign(new Error("held"), {
+        status: 409,
+        body: { runConflict: { workerId: "w1", workerName: "mac", phase: "implementing" } },
+      })
+    );
+    renderRow();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Status of TP-4: To Do" }));
+    fireEvent.click(await screen.findByRole("option", { name: /In Progress/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Move anyway" }));
+
+    await vi.waitFor(() =>
+      expect(api.patch).toHaveBeenLastCalledWith("/api/projects/p1/tasks/child/status", {
+        status: "in_progress",
+        force: true,
+      })
+    );
+  });
+
+  it("shows the assignee as an avatar alone, the name only on hover", () => {
+    const assigned = { ...child, assignee: { _id: "u1", username: "rafal", fullName: "Rafal Podles" } };
+    render(
+      <TaskLinks
+        projectId="p1"
+        projectKey="TP"
+        task={baseTask({ relations: [{ task: assigned, type: "parent_of" }] })}
+        columns={columns}
+        users={users}
+        onChanged={() => {}}
+      />
+    );
+
+    const cell = screen.getByTestId("link-assignee");
+    expect(cell.getAttribute("title")).toBe("Rafal Podles");
+    expect(cell.textContent).toBe("RP");
+  });
+
+  it("offers no controls on a linked task the reader may not edit or move", () => {
+    renderRow({ mayEditTask: () => false, mayMoveTask: () => false });
+
+    expect(screen.queryByRole("combobox", { name: /Assignee of TP-4/ })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /Status of TP-4/ })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /Type of TP-4/ })).toBeNull();
+    expect(screen.getByTestId("link-assignee").getAttribute("title")).toBe("Unassigned");
+  });
+
+  it("offers the status but not the assignee or type to a reader who may only move it", () => {
+    renderRow({ mayEditTask: () => false, mayMoveTask: () => true });
+
+    expect(screen.getByRole("combobox", { name: /Status of TP-4/ })).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: /Assignee of TP-4/ })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /Type of TP-4/ })).toBeNull();
+  });
+
+  it("offers no controls on an archived linked task", () => {
+    renderRow({
+      task: baseTask({ relations: [{ task: { ...child, archivedAt: "2026-12-01T00:00:00Z" }, type: "parent_of" }] }),
+    });
+
+    expect(screen.getByTestId("link-archived")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: /Status of TP-4/ })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /Assignee of TP-4/ })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /Type of TP-4/ })).toBeNull();
+  });
+
+  it("offers no controls on an archived blocker, and marks it archived", () => {
+    renderRow({
+      task: baseTask({ blockedBy: [{ ...child, archivedAt: "2026-12-01T00:00:00Z" }] }),
+    });
+
+    expect(screen.getByTestId("link-archived")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: /Status of TP-4/ })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /Assignee of TP-4/ })).toBeNull();
+  });
+
+  it("shows a read-only assignee as an avatar alone too", () => {
+    const assigned = { ...child, assignee: { _id: "u1", username: "rafal", fullName: "Rafal Podles" } };
+    render(
+      <TaskLinks
+        projectId="p1"
+        projectKey="TP"
+        task={baseTask({ relations: [{ task: assigned, type: "parent_of" }] })}
+        mayEditTask={() => false}
+        onChanged={() => {}}
+      />
+    );
+
+    const cell = screen.getByTestId("link-assignee");
+    expect(cell.getAttribute("title")).toBe("Rafal Podles");
+    expect(cell.querySelector(":scope > span:not(.sr-only)")?.textContent).toBe("RP");
+    expect([...cell.children].filter((c) => !c.classList.contains("sr-only"))).toHaveLength(1);
+  });
+
+  it("sends one write when a second pick lands before the first has answered", async () => {
+    api.put.mockReturnValueOnce(new Promise(() => {}));
+    renderRow();
+    const trigger = screen.getByRole("combobox", { name: "Assignee of TP-4: Unassigned" });
+
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: /Ola Nowak/ }));
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: /Rafal Podles/ }));
+
+    expect(api.put).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps keyboard focus on the picker while its write is in flight", async () => {
+    api.patch.mockReturnValueOnce(new Promise(() => {}));
+    renderRow();
+    const trigger = screen.getByRole("combobox", { name: "Status of TP-4: To Do" });
+
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: /In Progress/ }));
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect((trigger as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("does not force a held linked task when the dialog is cancelled", async () => {
+    api.patch.mockRejectedValueOnce(
+      Object.assign(new Error("held"), {
+        status: 409,
+        body: { runConflict: { workerId: "w1", workerName: "mac", phase: "implementing" } },
+      })
+    );
+    renderRow();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Status of TP-4: To Do" }));
+    fireEvent.click(await screen.findByRole("option", { name: /In Progress/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Move anyway" })).toBeNull());
+    expect(api.patch).toHaveBeenCalledTimes(1);
+  });
+});

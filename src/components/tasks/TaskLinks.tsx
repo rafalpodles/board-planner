@@ -2,7 +2,7 @@
 
 import { useState, useEffect, type CSSProperties, type ReactNode } from "react";
 import { useApi } from "@/hooks/use-api";
-import { ApiProjectCategory, ApiTask, ApiTaskLink, DependencyType } from "@/types";
+import { ApiProjectCategory, ApiTask, ApiTaskLink, ApiUserSummary, DependencyType, RunConflict } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { taskPath } from "@/lib/urls";
@@ -10,6 +10,10 @@ import { useOpenTask } from "@/hooks/use-open-task";
 import { EpicProgress } from "@/components/tasks/EpicProgress";
 import { TaskType } from "@/components/tasks/TaskType";
 import { Avatar } from "@/components/tasks/detail/atoms";
+import { assigneeOptions } from "@/components/tasks/detail/assignee-display";
+import { Combobox } from "@/components/ui/Combobox";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { emitBoardRefresh } from "@/lib/board-refresh";
 
 type PickerType = DependencyType | "child_of";
 
@@ -40,9 +44,11 @@ interface TaskLinksProps {
   readOnly?: boolean;
   /** Whether the reader may edit another task, which a link stored on that task, or a parent given to it, changes */
   mayEditTask?: (other: { createdBy?: unknown; assignee?: unknown; status: string }) => boolean;
+  mayMoveTask?: (other: { createdBy?: unknown; assignee?: unknown; status: string }) => boolean;
+  users?: ApiUserSummary[];
 }
 
-type Candidate = ApiTaskLink & { createdBy?: unknown };
+type Candidate = ApiTaskLink;
 
 const ANY_TASK = () => true;
 
@@ -56,6 +62,8 @@ export function TaskLinks({
   actions,
   readOnly = false,
   mayEditTask = ANY_TASK,
+  mayMoveTask = ANY_TASK,
+  users = [],
 }: TaskLinksProps) {
   const api = useApi();
   const openTask = useOpenTask();
@@ -64,6 +72,27 @@ export function TaskLinks({
   const [showPicker, setShowPicker] = useState(false);
   const [search, setSearch] = useState("");
   const [pickerType, setPickerType] = useState<PickerType>("blocked_by");
+  const [heldMove, setHeldMove] = useState<{
+    taskKey: string;
+    conflict: RunConflict;
+    retry: () => Promise<unknown>;
+  } | null>(null);
+  const [forcingMove, setForcingMove] = useState(false);
+  const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
+
+  async function whileSaving(id: string, write: () => Promise<void>) {
+    if (saving.has(id)) return;
+    setSaving((s) => new Set(s).add(id));
+    try {
+      await write();
+    } finally {
+      setSaving((s) => {
+        const next = new Set(s);
+        next.delete(id);
+        return next;
+      });
+    }
+  }
 
   useEffect(() => {
     if (!showPicker) return;
@@ -128,6 +157,107 @@ export function TaskLinks({
     } catch {
       toast("Failed to remove dependency", "error");
     }
+  }
+
+  async function updateLinked(linked: ApiTaskLink, change: { assignee?: string | null; category?: string }) {
+    await whileSaving(linked._id, async () => {
+      try {
+        await api.put(`/api/projects/${projectId}/tasks/${linked._id}`, change);
+        emitBoardRefresh(projectId);
+      } catch (err) {
+        toast(err instanceof Error ? err.message : "Failed to update task", "error");
+      }
+      onChanged();
+    });
+  }
+
+  async function moveLinked(linked: ApiTaskLink, status: string) {
+    const patch = (force?: boolean) =>
+      api.patch(`/api/projects/${projectId}/tasks/${linked._id}/status`, {
+        status,
+        ...(force ? { force: true } : {}),
+      });
+    await whileSaving(linked._id, async () => {
+      try {
+        await patch();
+        emitBoardRefresh(projectId);
+      } catch (err) {
+        const failure = err as { status?: number; body?: { runConflict?: RunConflict } };
+        if (failure?.status === 409 && failure.body?.runConflict) {
+          setHeldMove({
+            taskKey: `${projectKey}-${linked.taskNumber}`,
+            conflict: failure.body.runConflict,
+            retry: () => patch(true),
+          });
+          return;
+        }
+        toast(err instanceof Error ? err.message : "Failed to update status", "error");
+      }
+      onChanged();
+    });
+  }
+
+  async function forceHeldMove() {
+    if (!heldMove) return;
+    const pending = heldMove;
+    setForcingMove(true);
+    try {
+      await pending.retry();
+      emitBoardRefresh(projectId);
+      toast(`${pending.taskKey} taken from the worker`, "success");
+    } catch {
+      toast("Failed to update status", "error");
+    } finally {
+      setForcingMove(false);
+      setHeldMove(null);
+    }
+    onChanged();
+  }
+
+  function rowControls(linked: ApiTaskLink) {
+    const editable = !linked.archivedAt && mayEditTask(linked);
+    const movable = !linked.archivedAt && mayMoveTask(linked);
+    const key = `${projectKey}-${linked.taskNumber}`;
+    return {
+      archived: !!linked.archivedAt,
+      category: linked.category ? (
+        editable && categories.length > 0 ? (
+          <TypePicker
+            taskKey={key}
+            category={linked.category}
+            categories={categories}
+            onChange={(category) => updateLinked(linked, { category })}
+          />
+        ) : (
+          <TaskType
+            category={linked.category}
+            categories={categories}
+            className="text-[11px] text-text-muted sm:max-w-[8rem] sm:shrink-0"
+            data-testid="link-type"
+          />
+        )
+      ) : null,
+      status: movable && columns.length > 0 ? (
+        <StatusPicker
+          taskKey={key}
+          status={linked.status}
+          columns={columns}
+          onChange={(status) => moveLinked(linked, status)}
+        />
+      ) : (
+        statusChip(linked.status)
+      ),
+      assignee: editable ? (
+        <AssigneePicker
+          taskKey={key}
+          assignee={linked.assignee}
+          users={users}
+          onChange={(assignee) => updateLinked(linked, { assignee })}
+        />
+      ) : (
+        <LinkAssignee user={linked.assignee} />
+      ),
+    };
   }
 
   function navigateToTask(taskNumber: number) {
@@ -242,10 +372,7 @@ export function TaskLinks({
                 key={t._id}
                 taskKey={`${projectKey}-${t.taskNumber}`}
                 title={t.title}
-                category={t.category}
-                categories={categories}
-                status={statusChip(t.status)}
-                assignee={<LinkAssignee user={t.assignee} />}
+                {...rowControls(t)}
                 onOpen={() => navigateToTask(t.taskNumber)}
                 onRemove={
                   readOnly
@@ -269,10 +396,7 @@ export function TaskLinks({
                 key={t._id}
                 taskKey={`${projectKey}-${t.taskNumber}`}
                 title={t.title}
-                category={t.category}
-                categories={categories}
-                status={statusChip(t.status)}
-                assignee={<LinkAssignee user={t.assignee} />}
+                {...rowControls(t)}
                 onOpen={() => navigateToTask(t.taskNumber)}
               />
             ))}
@@ -299,11 +423,7 @@ export function TaskLinks({
                   key={`${section.heading}-${r.task._id}`}
                   taskKey={`${projectKey}-${r.task.taskNumber}`}
                   title={r.task.title}
-                  archived={!!r.task.archivedAt}
-                  category={r.task.category}
-                  categories={categories}
-                  status={statusChip(r.task.status)}
-                  assignee={<LinkAssignee user={r.task.assignee} />}
+                  {...rowControls(r.task)}
                   onOpen={() => navigateToTask(r.task.taskNumber)}
                   onRemove={
                     section.removable && mayRemove(r.links, r.task) ? () => removeLink(r.links, section.type) : undefined
@@ -378,6 +498,21 @@ export function TaskLinks({
           {actions}
         </div>
       )}
+
+      <ConfirmDialog
+        open={!!heldMove}
+        onClose={() => setHeldMove(null)}
+        onConfirm={forceHeldMove}
+        loading={forcingMove}
+        loadingLabel="Moving..."
+        title="This task is being executed"
+        message={
+          heldMove
+            ? `${heldMove.taskKey} is being executed by ${heldMove.conflict.workerName || heldMove.conflict.workerId || "a worker"} (phase ${heldMove.conflict.phase}). Moving it takes the task off that worker and its work is lost.`
+            : ""
+        }
+        confirmLabel="Move anyway"
+      />
     </div>
   );
 }
@@ -398,8 +533,7 @@ interface LinkRowProps {
   taskKey: string;
   title: string;
   archived?: boolean;
-  category?: string;
-  categories: ApiProjectCategory[];
+  category?: ReactNode;
   assignee?: ReactNode;
   status: ReactNode;
   onOpen: () => void;
@@ -409,14 +543,131 @@ interface LinkRowProps {
 function LinkAssignee({ user }: { user: ApiTaskLink["assignee"] }) {
   const name = user ? user.fullName || user.username : "Unassigned";
   return (
-    <span data-testid="link-assignee" title={name} className="flex shrink-0 items-center gap-1.5">
+    <span data-testid="link-assignee" title={name} className="flex shrink-0 items-center">
       <Avatar name={user?.fullName || user?.username} username={user?.username} size={20} />
       <span className="sr-only">{name}</span>
-      {user && (
-        <span aria-hidden className="hidden max-w-32 truncate text-xs text-text-muted @lg:inline">
-          {name}
+    </span>
+  );
+}
+
+function AssigneePicker({
+  taskKey,
+  assignee,
+  users,
+  onChange,
+}: {
+  taskKey: string;
+  assignee: ApiTaskLink["assignee"];
+  users: ApiUserSummary[];
+  onChange: (username: string | null) => void;
+}) {
+  const current = assignee?.username ?? "";
+  const pickable = assigneeOptions(users, current);
+  const offered =
+    assignee && !pickable.some((u) => u.username === assignee.username)
+      ? [...pickable, { _id: assignee._id, username: assignee.username, fullName: assignee.fullName }]
+      : pickable;
+  const name = assignee ? assignee.fullName || assignee.username : "Unassigned";
+  return (
+    <span data-testid="link-assignee" title={name} className="flex shrink-0">
+      <Combobox
+        label={`Assignee of ${taskKey}: ${name}`}
+        value={current}
+        emptyOption="Unassigned"
+        options={offered.map((user) => ({
+          value: user.username,
+          label: user.fullName || user.username,
+          adornment: <Avatar name={user.fullName || user.username} username={user.username} size={20} />,
+        }))}
+        onChange={(username) => {
+          if (username !== current) onChange(username || null);
+        }}
+        triggerClassName="flex items-center rounded-full"
+      >
+        {() => (
+          <Avatar
+            name={assignee?.fullName || assignee?.username}
+            username={assignee?.username}
+            size={20}
+            className={assignee ? "" : "transition-colors hover:border-text-muted"}
+          />
+        )}
+      </Combobox>
+    </span>
+  );
+}
+
+function StatusPicker({
+  taskKey,
+  status,
+  columns,
+  onChange,
+}: {
+  taskKey: string;
+  status: string;
+  columns: Column[];
+  onChange: (status: string) => void;
+}) {
+  const column = columns.find((c) => c.id === status);
+  return (
+    <Combobox
+      label={`Status of ${taskKey}: ${column?.label || status}`}
+      value={status}
+      options={columns.map((c) => ({ value: c.id, label: c.label, color: c.color }))}
+      onChange={(next) => {
+        if (next !== status) onChange(next);
+      }}
+      triggerClassName="shrink-0 rounded"
+    >
+      {() => (
+        <span
+          className="chip chip-custom flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium"
+          style={{ "--chip": column?.color || "var(--color-text-muted)" } as CSSProperties}
+        >
+          {column?.label || status}
+          <span aria-hidden className="text-[9px] opacity-60">
+            ▾
+          </span>
         </span>
       )}
+    </Combobox>
+  );
+}
+
+function TypePicker({
+  taskKey,
+  category,
+  categories,
+  onChange,
+}: {
+  taskKey: string;
+  category: string;
+  categories: ApiProjectCategory[];
+  onChange: (category: string) => void;
+}) {
+  const offered: { name: string; color?: string }[] = categories.some((c) => c.name === category)
+    ? categories
+    : [...categories, { name: category }];
+  return (
+    <span className="flex min-w-0 sm:max-w-[8rem] sm:shrink-0">
+      <Combobox
+        label={`Type of ${taskKey}: ${category}`}
+        value={category}
+        options={offered.map((c) => ({ value: c.name, label: c.name, color: c.color }))}
+        onChange={(next) => {
+          if (next !== category) onChange(next);
+        }}
+        triggerClassName="min-w-0 rounded text-left"
+      >
+        {() => (
+          <TaskType
+            category={category}
+            categories={categories}
+            className="text-[11px] text-text-muted hover:text-text"
+            data-testid="link-type"
+          />
+        )}
+      </Combobox>
     </span>
   );
 }
@@ -426,7 +677,6 @@ function LinkRow({
   title,
   archived,
   category,
-  categories,
   status,
   assignee,
   onOpen,
@@ -443,14 +693,7 @@ function LinkRow({
       </button>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
         <span className={`min-w-0 truncate sm:flex-1 ${archived ? "text-text-muted" : ""}`}>{title}</span>
-        {category && (
-          <TaskType
-            category={category}
-            categories={categories}
-            className="text-[11px] text-text-muted sm:max-w-[8rem] sm:shrink-0"
-            data-testid="link-type"
-          />
-        )}
+        {category}
       </span>
       {archived && (
         <span

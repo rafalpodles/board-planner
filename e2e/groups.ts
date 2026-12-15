@@ -30,6 +30,7 @@ export const GROUPS = {
     "task-detail-remainder.spec.ts",
     "linked-work-shows-type.spec.ts",
     "child-assignee-and-parent-unlink.spec.ts",
+    "linked-work-row-edits.spec.ts",
     "handover-readiness.spec.ts",
     "setup-guide.spec.ts",
     "setup-guide-walkthrough.spec.ts",

@@ -50,12 +50,12 @@ export const GET = withProjectPermission("project.read", async (_request, { para
 
   // Reverse lookups: who points at this task
   const [blocking, incoming] = await Promise.all([
-    db.Task.find({ blockedBy: taskId, project: projectId }, "taskNumber title status category assignee").populate(
+    db.Task.find({ blockedBy: taskId, project: projectId }, "taskNumber title status category archivedAt assignee createdBy").populate(
       LINKED_TASK_ASSIGNEE
     ),
     db.Task.find(
       { "relations.task": taskId, project: projectId },
-      "taskNumber title status category assignee relations"
+      "taskNumber title status category archivedAt assignee createdBy relations"
     ).populate(LINKED_TASK_ASSIGNEE),
   ]);
 
@@ -73,7 +73,9 @@ export const GET = withProjectPermission("project.read", async (_request, { para
           title: t.title,
           status: t.status,
           category: t.category,
+          archivedAt: t.archivedAt,
           assignee: t.assignee,
+          createdBy: t.createdBy,
         },
       }))
   );

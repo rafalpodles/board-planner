@@ -3,7 +3,7 @@
 import { useState, type CSSProperties } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
-import { ApiProjectCategory, ApiTask } from "@/types";
+import { ApiProjectCategory, ApiTask, ApiUserSummary } from "@/types";
 import { TaskLinks } from "@/components/tasks/TaskLinks";
 import { PullRequestState } from "@/components/tasks/PullRequestBadge";
 import { SectionLabel } from "./atoms";
@@ -20,6 +20,8 @@ interface LinkedWorkProps {
   canCreate?: boolean;
   canSync?: boolean;
   mayEditTask?: (other: { createdBy?: unknown; assignee?: unknown; status: string }) => boolean;
+  mayMoveTask?: (other: { createdBy?: unknown; assignee?: unknown; status: string }) => boolean;
+  users?: ApiUserSummary[];
 }
 
 export function LinkedWork({
@@ -34,6 +36,8 @@ export function LinkedWork({
   canCreate = true,
   canSync = true,
   mayEditTask,
+  mayMoveTask,
+  users,
 }: LinkedWorkProps) {
   const api = useApi();
   const { toast } = useToast();
@@ -144,6 +148,8 @@ export function LinkedWork({
         onChanged={onChanged}
         readOnly={readOnly}
         mayEditTask={mayEditTask}
+        mayMoveTask={mayMoveTask}
+        users={users}
         actions={
           canCreate && (
           <button

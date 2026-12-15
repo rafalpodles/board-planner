@@ -721,6 +721,8 @@ function TaskDetailView({
               canCreate={may.create && may.edit}
               canSync={holds(project, "repository.sync")}
               mayEditTask={(other) => mayOnTask(held, "edit", taskStanding(project, other, currentUser?._id))}
+              mayMoveTask={(other) => mayOnTask(held, "move", taskStanding(project, other, currentUser?._id))}
+              users={users}
             />
 
             {may.edit && holds(project, "ai.use") && (
