@@ -162,6 +162,26 @@ describe("a stored credential that cannot be used (BP-1085)", () => {
   });
 });
 
+// A stored credential lives in the database, so reading it fails when the database does. That is
+// an outage to retry, not a broken server configuration to fix in Settings (BP-1177).
+describe("a database outage while reading the stored credential", () => {
+  const outage = () => Object.assign(new Error("connection pool cleared"), { name: "MongoPoolClearedError" });
+
+  it.each([
+    ["oauth", { name: "notion", url: "https://good.example/mcp", authType: "oauth" }],
+    ["bearer", { name: "jira", url: "https://good.example/mcp", authType: "bearer", authToken: "enc:v3:x" }],
+  ])("answers 503 with Retry-After for a %s server, not 400", async (authType, server) => {
+    projectWithServer(server);
+    resolveServerToken.mockRejectedValue(outage());
+
+    const response = await POST(request({ name: server.name, authType }), ctx());
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Retry-After")).toBeTruthy();
+    expect(McpClientMock).not.toHaveBeenCalled();
+  });
+});
+
 // The picker in Settings is only usable if it can say what each tool does. `listTools` returns a
 // description per tool and this route used to map it away, which is why the allowlist had to be
 // typed from memory (BP-569).

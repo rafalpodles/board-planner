@@ -33,6 +33,9 @@ describe("isDatabaseUnreachable", () => {
     "MongoTopologyClosedError",
     // A request that was mid-operation on the client a reconnect replaced (BP-520).
     "MongoClientClosedError",
+    // The pool a lost server was using, cleared under a waiting request (BP-1177).
+    "MongoPoolClearedError",
+    "PoolClearedOnNetworkError",
   ])("recognises %s", (name) => {
     expect(isDatabaseUnreachable(driverError(name))).toBe(true);
   });

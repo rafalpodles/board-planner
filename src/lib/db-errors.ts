@@ -35,6 +35,9 @@ const UNREACHABLE_ERRORS = new Set([
   // A request that was mid-operation on the client a reconnect replaced. It is the database going
   // away, seen from a request that had already started — 503 with a Retry-After, not a 500 (BP-520)
   "MongoClientClosedError",
+  // The pool a lost server was using, cleared under a request that was waiting on it (BP-1177)
+  "MongoPoolClearedError",
+  "PoolClearedOnNetworkError",
 ]);
 
 /**
