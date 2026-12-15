@@ -654,6 +654,37 @@ describe("GET: who has each task linked to this one from the other end", () => {
     expect(body.blocking[0].assignee).toEqual(ola);
     expect(body.relatedFrom).toEqual([{ type: "parent_of", task: expect.objectContaining({ assignee: ola }) }]);
   });
+
+  it("serves each incoming link's archive date and creator, which decide whether its row can be edited (BP-1187)", async () => {
+    const task = { _id: TASK, decision: null, relations: [], toObject: () => ({ taskNumber: 7 }) };
+    taskFindOne.mockReturnValue({
+      select: () => ({ populate: () => ({ populate: () => Promise.resolve(task) }) }),
+    });
+    workerFindOne.mockReturnValue({ select: () => ({ lean: async () => null }) });
+    const holder = {
+      _id: "t-p",
+      taskNumber: 1,
+      title: "The epic",
+      status: "todo",
+      archivedAt: "2026-12-01T00:00:00.000Z",
+      createdBy: "u9",
+      relations: [{ task: TASK, type: "parent_of" }],
+    };
+    const populate = vi.fn();
+    populate.mockResolvedValueOnce([]).mockResolvedValueOnce([holder]);
+    taskFind.mockReturnValueOnce({ populate }).mockReturnValueOnce({ populate });
+
+    const res = await GET(new Request(`https://app.example.com/api/projects/p1/tasks/${TASK}`), ctx());
+    const body = await res.json();
+
+    expect(taskFind.mock.calls.map((call) => (call as unknown[])[1])).toEqual([
+      expect.stringMatching(/\barchivedAt\b.*\bcreatedBy\b/),
+      expect.stringMatching(/\barchivedAt\b.*\bcreatedBy\b/),
+    ]);
+    expect(body.relatedFrom[0].task).toEqual(
+      expect.objectContaining({ archivedAt: "2026-12-01T00:00:00.000Z", createdBy: "u9" })
+    );
+  });
 });
 
 describe("GET: an epic's progress", () => {
