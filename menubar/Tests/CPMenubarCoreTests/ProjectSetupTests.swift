@@ -12,6 +12,9 @@ final class ProjectSetupTests: XCTestCase {
                 run: { tool, args, _ in
                     self.calls.append([tool] + args)
                     for (needle, result) in self.results where args.contains(needle) { return result }
+                    // A checkout this app cloned from the sandbox's repository (BP-1157)
+                    if args.contains("remote.origin.url") { return (0, "https://github.com/owner/ventures\n") }
+                    if args.contains("--get") && args.contains(CloneStep.clonedMarker) { return (0, "true\n") }
                     // An ordinary checkout answers both of these with the same relative `.git`.
                     // Without it every stub would look like a directory git cannot describe, which
                     // CloneStep now refuses to adopt (BP-422)

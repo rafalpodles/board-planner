@@ -156,7 +156,7 @@ enum WorkerProcess {
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
             return (process.terminationStatus, String(data: data, encoding: .utf8) ?? "")
-        })
+        }, granted: { path in ((try? ReposFile().read()) ?? []).contains(path) })
     }
 
     // One git, run the way every other child here is run: by the path preflight resolved, on the
