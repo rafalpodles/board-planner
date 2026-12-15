@@ -2,6 +2,7 @@ import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
+import type { ICustomFieldOption } from "@/types";
 import { withProjectPermission } from "@/lib/middleware";
 import { check } from "@/lib/grants";
 import { logProjectAudit } from "@/lib/projectAudit";
@@ -10,8 +11,10 @@ import { customFieldChanges } from "@/lib/settings-audit";
 import { projectWriteImages } from "@/lib/project-write-images";
 import { canonicalObjectId } from "@/lib/object-id";
 import {
+  droppedOptionIds,
   isOptionField,
   normalizeOptions,
+  optionValueRemoval,
   optionIdsDropped,
   parseOptions,
   sameFieldName,
@@ -144,6 +147,12 @@ export const PATCH = withProjectPermission("field.edit", async (request, { param
   // so archiving strands the pointer exactly like deleting the field does.
   const estimateCleared =
     (changes.archived ?? was.archived) === true && (await clearEstimateField(db, projectId, fieldId));
+
+  const dropped = changes.options ? droppedOptionIds(was.options, changes.options as ICustomFieldOption[]) : [];
+  if (dropped.length > 0) {
+    const { filter, update } = optionValueRemoval(fieldId, was.fieldType, dropped);
+    await db.Task.updateMany({ project: projectId, ...filter }, update);
+  }
 
   const lines = customFieldChanges(was, { ...was, ...changes });
   if (estimateCleared) lines.push(`Estimate field: ${was.name} → none`);
