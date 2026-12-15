@@ -81,6 +81,7 @@ export function TaskLinks({
   const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
 
   async function whileSaving(id: string, write: () => Promise<void>) {
+    if (saving.has(id)) return;
     setSaving((s) => new Set(s).add(id));
     try {
       await write();
@@ -217,7 +218,6 @@ export function TaskLinks({
     const editable = !linked.archivedAt && mayEditTask(linked);
     const movable = !linked.archivedAt && mayMoveTask(linked);
     const key = `${projectKey}-${linked.taskNumber}`;
-    const busy = saving.has(linked._id);
     return {
       archived: !!linked.archivedAt,
       category: linked.category ? (
@@ -226,7 +226,6 @@ export function TaskLinks({
             taskKey={key}
             category={linked.category}
             categories={categories}
-            disabled={busy}
             onChange={(category) => updateLinked(linked, { category })}
           />
         ) : (
@@ -243,7 +242,6 @@ export function TaskLinks({
           taskKey={key}
           status={linked.status}
           columns={columns}
-          disabled={busy}
           onChange={(status) => moveLinked(linked, status)}
         />
       ) : (
@@ -254,7 +252,6 @@ export function TaskLinks({
           taskKey={key}
           assignee={linked.assignee}
           users={users}
-          disabled={busy}
           onChange={(assignee) => updateLinked(linked, { assignee })}
         />
       ) : (
@@ -557,13 +554,11 @@ function AssigneePicker({
   taskKey,
   assignee,
   users,
-  disabled,
   onChange,
 }: {
   taskKey: string;
   assignee: ApiTaskLink["assignee"];
   users: ApiUserSummary[];
-  disabled?: boolean;
   onChange: (username: string | null) => void;
 }) {
   const current = assignee?.username ?? "";
@@ -578,7 +573,6 @@ function AssigneePicker({
       <Combobox
         label={`Assignee of ${taskKey}: ${name}`}
         value={current}
-        disabled={disabled}
         emptyOption="Unassigned"
         options={offered.map((user) => ({
           value: user.username,
@@ -607,13 +601,11 @@ function StatusPicker({
   taskKey,
   status,
   columns,
-  disabled,
   onChange,
 }: {
   taskKey: string;
   status: string;
   columns: Column[];
-  disabled?: boolean;
   onChange: (status: string) => void;
 }) {
   const column = columns.find((c) => c.id === status);
@@ -621,7 +613,6 @@ function StatusPicker({
     <Combobox
       label={`Status of ${taskKey}: ${column?.label || status}`}
       value={status}
-      disabled={disabled}
       options={columns.map((c) => ({ value: c.id, label: c.label, color: c.color }))}
       onChange={(next) => {
         if (next !== status) onChange(next);
@@ -647,13 +638,11 @@ function TypePicker({
   taskKey,
   category,
   categories,
-  disabled,
   onChange,
 }: {
   taskKey: string;
   category: string;
   categories: ApiProjectCategory[];
-  disabled?: boolean;
   onChange: (category: string) => void;
 }) {
   const offered: { name: string; color?: string }[] = categories.some((c) => c.name === category)
@@ -664,7 +653,6 @@ function TypePicker({
       <Combobox
         label={`Type of ${taskKey}: ${category}`}
         value={category}
-        disabled={disabled}
         options={offered.map((c) => ({ value: c.name, label: c.name, color: c.color }))}
         onChange={(next) => {
           if (next !== category) onChange(next);

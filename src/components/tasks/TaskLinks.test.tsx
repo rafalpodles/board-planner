@@ -572,6 +572,31 @@ describe("editing a linked task from its row (BP-1187)", () => {
     expect([...cell.children].filter((c) => !c.classList.contains("sr-only"))).toHaveLength(1);
   });
 
+  it("sends one write when a second pick lands before the first has answered", async () => {
+    api.put.mockReturnValueOnce(new Promise(() => {}));
+    renderRow();
+    const trigger = screen.getByRole("combobox", { name: "Assignee of TP-4: Unassigned" });
+
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: /Ola Nowak/ }));
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: /Rafal Podles/ }));
+
+    expect(api.put).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps keyboard focus on the picker while its write is in flight", async () => {
+    api.patch.mockReturnValueOnce(new Promise(() => {}));
+    renderRow();
+    const trigger = screen.getByRole("combobox", { name: "Status of TP-4: To Do" });
+
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole("option", { name: /In Progress/ }));
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect((trigger as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("does not force a held linked task when the dialog is cancelled", async () => {
     api.patch.mockRejectedValueOnce(
       Object.assign(new Error("held"), {

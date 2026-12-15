@@ -227,7 +227,7 @@ for (const theme of ["Light", "Dark"] as const) {
       const statusPill = main.getByRole("combobox", { name: "Status", exact: true }).locator(".chip");
       const linkedStatus = main.getByRole("combobox", { name: new RegExp(`^Status of ${PROJECT_KEY}-`) }).locator(".chip");
       const typeChip = (name: string) =>
-        main.getByRole("combobox", { name: "Type" }).getByText(name, { exact: true });
+        main.getByRole("combobox", { name: "Type", exact: true }).getByText(name, { exact: true });
 
       await open(page, taskUrl(FINISHED_TASK_NUMBER));
       await expect(statusPill).toContainText(SPARE_COLUMN.label);
