@@ -1,6 +1,6 @@
 import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
 import { gateCommandsOf } from "./gates/gate-commands.js";
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, type Mock } from "vitest";
 import { ApiClient, StatusIds } from "./api.js";
 import { SHUTDOWN_SIGNAL } from "./commands.js";
 import { WorkerConfig } from "./config.js";
@@ -124,7 +124,7 @@ function worktreeAt(baseSha: string, tampering: () => Promise<string | null> = a
 // A worktree that starts dirty, the way the implement step actually leaves one, and goes clean the
 // moment commitAll's own `git commit` runs — so the sha it hands back is what reaches push, and the
 // unfinishedWork check right after it does not mistake the just-committed tree for leftover work.
-function defaultRunner(): { run: ReturnType<typeof vi.fn> } {
+function defaultRunner(): { run: Mock<Runner["run"]> } {
   let committed = false;
   const run = vi.fn<Runner["run"]>(async (_command, args) => {
     if (args.includes("status")) return shell(committed ? "" : " M a.ts\n");

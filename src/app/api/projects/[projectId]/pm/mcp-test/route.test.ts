@@ -19,7 +19,7 @@ vi.mock("@/models/project", () => ({
 // to `true` made every readSafe assertion below unfailable, and hid that a name like
 // "notion-search" does NOT start with a read verb and is classified as a write (BP-569 review).
 vi.mock("@/lib/pm/mcp-tools", () => ({ resolveServerToken }));
-vi.mock("@/lib/pm/mcp-client", () => ({ McpClient: McpClientMock }));
+vi.mock("@/lib/pm/mcp-client", () => ({ McpClient: function (...args: unknown[]) { return McpClientMock(...args); } }));
 
 const { POST } = await import("./route");
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");

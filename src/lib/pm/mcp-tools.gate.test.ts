@@ -19,7 +19,7 @@ class McpHttpError extends Error {
     super(`MCP server responded ${status}`);
   }
 }
-vi.mock("./mcp-client", () => ({ McpClient: McpClientMock, McpHttpError }));
+vi.mock("./mcp-client", () => ({ McpClient: function (...args: unknown[]) { return McpClientMock(...args); }, McpHttpError }));
 
 const { discoverMcpTools, callMcpTool } = await import("./mcp-tools");
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");

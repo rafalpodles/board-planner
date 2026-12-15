@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
 import { MCP_TOOL_BUDGET } from "./tool-budget";
 
 const McpClientMock = vi.fn();
@@ -12,7 +12,7 @@ class McpHttpError extends Error {
     super(`MCP server responded ${status}`);
   }
 }
-vi.mock("./mcp-client", () => ({ McpClient: McpClientMock, McpHttpError }));
+vi.mock("./mcp-client", () => ({ McpClient: function (...args: unknown[]) { return McpClientMock(...args); }, McpHttpError }));
 
 const { discoverMcpTools } = await import("./mcp-tools");
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
@@ -37,7 +37,7 @@ function serveCounts(counts: Record<string, number>) {
   });
 }
 
-let warn: ReturnType<typeof vi.spyOn>;
+let warn: MockInstance<typeof console.warn>;
 beforeEach(() => {
   vi.clearAllMocks();
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});

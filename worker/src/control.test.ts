@@ -1,4 +1,7 @@
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi, type Mock } from "vitest";
+import type { CommandHandlers } from "./commands.js";
+
+type Handler = CommandHandlers[keyof CommandHandlers];
 import { connectControl, ControlDeps, WorkerCommand } from "./control.js";
 
 // Delivers the given chunks, then hangs — like a live connection that has said everything it has
@@ -27,7 +30,7 @@ function closingStream(chunks: string[]): ReadableStream<Uint8Array> {
 }
 
 function handlerStub() {
-  return { pause: vi.fn(), resume: vi.fn(), stop: vi.fn() } satisfies Record<WorkerCommand, ReturnType<typeof vi.fn>>;
+  return { pause: vi.fn<Handler>(), resume: vi.fn<Handler>(), stop: vi.fn<Handler>() } satisfies Record<WorkerCommand, Mock<Handler>>;
 }
 
 function depsWith(overrides: Partial<ControlDeps> = {}): ControlDeps {

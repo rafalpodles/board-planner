@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, type Mock } from "vitest";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 
 const getAuthUser = vi.fn();
@@ -234,7 +234,7 @@ describe("GET /api/projects/:projectId/tasks — paging, the summary view and th
   const SELECT_FIELDS = "taskNumber title status priority assignee dueDate sprint order updatedAt archivedAt generatedBy";
   // The scoped db wraps `populate` on the query it is handed, so the spy lives outside that object
   let query: Record<"sort" | "select" | "skip" | "limit" | "populate", ReturnType<typeof vi.fn>>;
-  let populateSpy: ReturnType<typeof vi.fn>;
+  let populateSpy: Mock<(...args: unknown[]) => unknown>;
   const FIELD_ID = "507f1f77bcf86cd799439a01";
   const NUMBER_ID = "507f1f77bcf86cd799439a02";
   const CHECK_ID = "507f1f77bcf86cd799439a03";
