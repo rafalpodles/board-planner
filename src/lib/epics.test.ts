@@ -108,6 +108,17 @@ describe("epicProgressFor", () => {
     expect(progress.get(EPIC)).toMatchObject({ total: 1, done: 1 });
   });
 
+  // BP-1158: a parent whose every child is gone is no epic, so it has no progress at all, not "0 of 3"
+  it("gives no progress to a task whose children no longer exist", async () => {
+    const { db } = fakeDb({
+      parents: [{ _id: EPIC, relations: [{ type: "parent_of", task: A }, { type: "parent_of", task: B }] }],
+      statuses: {},
+      columns: [column("todo", "backlog", 0), column("done", "done", 1)],
+    });
+
+    expect((await epicProgressFor(db, "p1", [EPIC])).has(EPIC)).toBe(false);
+  });
+
   it("does not count an archived child: the statuses are read from the children that are not archived", async () => {
     const { db, taskFind } = fakeDb({
       parents: [{ _id: EPIC, relations: [{ type: "parent_of", task: A }, { type: "parent_of", task: B }] }],
