@@ -1,6 +1,7 @@
 import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { connectDB } from "@/lib/db";
 import { withProjectPermission } from "@/lib/middleware";
+import { check } from "@/lib/grants";
 import { deleteField, updateField } from "@/lib/board-config/custom-fields";
 import { respond } from "@/lib/board-config/result";
 import { canonicalObjectId } from "@/lib/object-id";
@@ -15,7 +16,9 @@ export const PATCH = withProjectPermission("field.edit", async (request, { param
   }
   const read = await readAuthenticatedJsonBody(request);
   if (!read.ok) return read.response;
-  return respond(await updateField(db, projectId, user, fieldId, read.value));
+  return respond(
+    await updateField(db, projectId, user, fieldId, read.value, () => check(db, user, projectId, "field.delete"))
+  );
 });
 
 export const DELETE = withProjectPermission("field.delete", async (_request, { params, user, db }) => {

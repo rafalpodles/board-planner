@@ -1,7 +1,7 @@
 import type { ScopedDb } from "@/lib/db-scope";
 import type { ICustomFieldOption } from "@/types";
 import { CUSTOM_FIELD_TYPES, CustomFieldType } from "@/types";
-import { check, type IdentifiedSubject } from "@/lib/grants";
+import type { IdentifiedSubject } from "@/lib/grants";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { hasControlCharacters } from "@/lib/identifiers";
 import { customFieldChanges } from "@/lib/settings-audit";
@@ -118,7 +118,8 @@ export async function updateField(
   projectId: string,
   actor: IdentifiedSubject,
   rawFieldId: string,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  mayDropOptions: () => Promise<boolean>
 ): Promise<ConfigResult<unknown>> {
   const fieldId = canonicalObjectId(rawFieldId);
   if (!fieldId) return refused("Field not found", 404);
@@ -152,7 +153,7 @@ export async function updateField(
     body.options !== undefined &&
     isOptionField(field) &&
     optionIdsDropped(normalizeOptions(field.options), body.options) &&
-    !(await check(db, actor, projectId, "field.delete"))
+    !(await mayDropOptions())
   ) {
     return refused("Your role on this board does not let you remove an option a field already has", 403);
   }

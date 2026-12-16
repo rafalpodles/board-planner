@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Types } from "mongoose";
 
-const check = vi.fn();
 const projectFindOne = vi.fn();
 const projectFindOneAndUpdate = vi.fn();
 const projectExists = vi.fn();
@@ -10,7 +9,6 @@ const taskFind = vi.fn();
 const taskUpdateMany = vi.fn();
 const logProjectAudit = vi.fn();
 
-vi.mock("@/lib/grants", () => ({ check }));
 vi.mock("@/lib/projectAudit", () => ({ logProjectAudit }));
 vi.mock("@/models/project", () => ({
   Project: {
@@ -46,7 +44,6 @@ const tasksFound = (rows: unknown[]) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  check.mockResolvedValue(true);
   taskFind.mockReturnValue(tasksFound([]));
   taskUpdateMany.mockResolvedValue({ modifiedCount: 0 });
   projectUpdateOne.mockResolvedValue({ modifiedCount: 0 });
@@ -159,14 +156,14 @@ describe("custom fields", () => {
     });
   });
 
-  it("refuses to drop an option for an actor without field.delete, and asks about that actor", async () => {
+  it("refuses to drop an option when the caller may not, asking only when one is dropped", async () => {
     projectFindOne.mockReturnValue(selectLean({ customFields: [dropdown()] }));
-    check.mockResolvedValue(false);
+    const mayDropOptions = vi.fn(async () => false);
 
-    const result = await updateField(db, PROJECT_ID, actor, FIELD_ID, { options: [] });
+    const result = await updateField(db, PROJECT_ID, actor, FIELD_ID, { options: [] }, mayDropOptions);
 
     expect(result).toEqual({ ok: false, status: 403, error: expect.stringContaining("does not let you remove an option") });
-    expect(check).toHaveBeenCalledWith(db, actor, PROJECT_ID, "field.delete");
+    expect(mayDropOptions).toHaveBeenCalled();
     expect(projectFindOneAndUpdate).not.toHaveBeenCalled();
   });
 
