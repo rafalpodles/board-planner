@@ -166,6 +166,20 @@ describe("replayHistory", () => {
     expect(out[0].content).toContain("Created CP-2");
   });
 
+  it("replays each proposed change with what became of it, by the operation and not the whole proposal", async () => {
+    const replay = async (status: string, operations: { summary: string; applied?: boolean }[]) =>
+      (await replayHistory({} as never, [{ role: "assistant", content: "Proposed.", proposal: { status, operations } }], "p1"))[1].content;
+
+    expect(await replay("pending", [{ summary: 'Add column "QA"' }])).toContain('Add column \\"QA\\" (proposed, awaiting the person)');
+    expect(await replay("dismissed", [{ summary: "A" }])).toContain("A (proposed and dismissed by the person)");
+    const partly = await replay("failed", [
+      { summary: "A", applied: true },
+      { summary: "B", applied: false },
+    ]);
+    expect(partly).toContain("A (proposed and applied by the person)");
+    expect(partly).toContain("B (proposed, not applied)");
+  });
+
   it("replays past actions as their own message, never as assistant prose", async () => {
     const out = await replayHistory({} as never, [
       { role: "assistant", content: "Done.", actions: [{ summary: "Created CP-3" }] },

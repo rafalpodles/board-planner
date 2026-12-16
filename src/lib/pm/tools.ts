@@ -1,4 +1,7 @@
 import type { Permission } from "@/lib/permissions";
+import type { ProposedOperation } from "./proposals";
+import { COLUMN_ROLES, ROLE_LABELS, type ColumnRole } from "@/types";
+import { columnLabelOrRefusal } from "@/lib/columns";
 import { Types } from "mongoose";
 import { PRIORITIES } from "@/types";
 import { resolveFieldsByName } from "@/lib/custom-fields";
@@ -58,12 +61,15 @@ function createTaskOnInstruction(db: ScopedDb, ctx: PmToolContext, body: any) {
 export interface PmToolOutcome {
   result: unknown;
   action?: { tool: string; taskKey?: string; summary: string };
+  proposal?: ProposedOperation;
 }
 
 interface PmTool {
   definition: OrToolDefinition;
   write: boolean;
   permission: Permission;
+  /** Changes nothing itself: it puts a change in front of the person driving the turn, who applies it */
+  proposes?: boolean;
   execute(db: ScopedDb, args: Record<string, unknown>, ctx: PmToolContext): Promise<PmToolOutcome>;
 }
 
@@ -571,6 +577,53 @@ export const PM_TOOLS: Record<string, PmTool> = {
     },
   },
 };
+
+const AWAITS_A_PERSON =
+  "Nothing has changed yet. The person you are talking to sees this as a proposal in the chat and applies or dismisses it; tell them it awaits their confirmation.";
+
+export function proposalResult(summary: string) {
+  return { proposed: summary, note: AWAITS_A_PERSON };
+}
+
+PM_TOOLS.propose_column_change = {
+  write: true,
+  proposes: true,
+  permission: "column.manage",
+  definition: {
+    name: "propose_column_change",
+    description:
+      "Propose a change to the board's columns. It does not change the board: the person you are talking to applies it from the chat.",
+    parameters: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["add"] },
+        label: { type: "string", description: "The new column's label" },
+        role: { type: "string", enum: [...COLUMN_ROLES], description: "What the column means to automation" },
+        color: { type: "string", description: "#rrggbb, optional" },
+      },
+      required: ["action", "label", "role"],
+      additionalProperties: false,
+    },
+  },
+  async execute(_db, args) {
+    const label = columnLabelOrRefusal(args.label);
+    if ("error" in label) return { result: { error: label.error } };
+    if (!COLUMN_ROLES.includes(args.role as ColumnRole)) {
+      return { result: { error: `role must be one of: ${COLUMN_ROLES.join(", ")}` } };
+    }
+    const role = args.role as ColumnRole;
+    const color = typeof args.color === "string" && /^#[0-9a-fA-F]{6}$/.test(args.color) ? args.color : undefined;
+    const summary = `Add column ${JSON.stringify(label.label)} (${ROLE_LABELS[role].label})`;
+    return {
+      result: proposalResult(summary),
+      proposal: { kind: "column.add", args: { label: label.label, role, ...(color ? { color } : {}) }, summary },
+    };
+  },
+};
+
+export const PROPOSING_TOOLS: readonly string[] = Object.entries(PM_TOOLS)
+  .filter(([, tool]) => tool.proposes)
+  .map(([name]) => name);
 
 export function pmToolDefinitions(): OrToolDefinition[] {
   return Object.values(PM_TOOLS).map((t) => t.definition);

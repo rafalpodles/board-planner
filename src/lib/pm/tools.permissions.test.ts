@@ -3,10 +3,10 @@ import { PM_TOOLS, pmToolsWithheldFrom } from "./tools";
 import { PRESET_ROLES, WORK_PERMISSIONS, isAdministration, isPermission } from "@/lib/permissions";
 
 describe("what each PM tool needs of the person driving it (BP-1179)", () => {
-  it("names a catalogue permission for every tool, and never an administration one", () => {
+  it("names a catalogue permission for every tool, and an administration one only for a tool that proposes", () => {
     for (const [name, tool] of Object.entries(PM_TOOLS)) {
       expect(isPermission(tool.permission), name).toBe(true);
-      expect(isAdministration(tool.permission), name).toBe(false);
+      if (!tool.proposes) expect(isAdministration(tool.permission), name).toBe(false);
     }
   });
 
@@ -22,6 +22,7 @@ describe("what each PM tool needs of the person driving it (BP-1179)", () => {
       change_status: "task.move",
       assign_task: "task.edit",
       add_comment: "task.comment",
+      propose_column_change: "column.manage",
     });
   });
 
@@ -32,9 +33,10 @@ describe("what each PM tool needs of the person driving it (BP-1179)", () => {
   });
 
   it("withholds nothing from a member, everything from nobody, and only what is missing otherwise", () => {
-    expect(pmToolsWithheldFrom([...PRESET_ROLES.member])).toEqual([]);
+    expect(pmToolsWithheldFrom([...PRESET_ROLES.member])).toEqual(["propose_column_change"]);
+    expect(pmToolsWithheldFrom([...PRESET_ROLES.owner])).toEqual([]);
     expect(pmToolsWithheldFrom([]).sort()).toEqual(Object.keys(PM_TOOLS).sort());
     const withoutMoving = WORK_PERMISSIONS.filter((p) => p !== "task.move");
-    expect(pmToolsWithheldFrom(withoutMoving)).toEqual(["change_status"]);
+    expect(pmToolsWithheldFrom(withoutMoving)).toEqual(["change_status", "propose_column_change"]);
   });
 });

@@ -10,6 +10,7 @@ export interface PmHistoryEntry {
   role: string;
   content?: string;
   actions?: { summary?: string }[];
+  proposal?: { status?: string; operations?: { summary?: string; applied?: boolean }[] } | null;
   attachments?: PmAttachment[];
   // Populated to a user, or left as a raw ObjectId when the ref could not be resolved
   triggeredBy?: unknown;
@@ -75,8 +76,29 @@ const IMAGE_WITHOUT_WORDS = "(an image, sent without a message)";
 export const HISTORY_CHAR_BUDGET = 40_000;
 const ALWAYS_REPLAYED = 2;
 
+const PROPOSAL_OUTCOMES: Record<string, string> = {
+  pending: "proposed, awaiting the person",
+  applied: "proposed and applied by the person",
+  dismissed: "proposed and dismissed by the person",
+};
+
+function proposalOutcome(status: string | undefined, applied: boolean | undefined): string {
+  if (applied) return PROPOSAL_OUTCOMES.applied;
+  if (status === "failed" || status === "applying") return "proposed, not applied";
+  return PROPOSAL_OUTCOMES[status ?? ""] ?? "proposed";
+}
+
+function recordedSummaries(entry: PmHistoryEntry): string[] {
+  return [
+    ...(entry.actions || []).map((a) => a?.summary ?? ""),
+    ...(entry.proposal?.operations || []).map((op) =>
+      op?.summary ? `${op.summary} (${proposalOutcome(entry.proposal?.status, op.applied)})` : ""
+    ),
+  ].filter(Boolean);
+}
+
 function weightOf(entry: PmHistoryEntry): number {
-  const summaries = (entry.actions || []).reduce((sum, a) => sum + (a?.summary?.length ?? 0), 0);
+  const summaries = recordedSummaries(entry).reduce((sum, summary) => sum + summary.length, 0);
   return (entry.content?.length ?? 0) + summaries;
 }
 
@@ -149,9 +171,7 @@ export async function replayHistory(
     // title verbatim, written by whoever can edit the board — so the sentinels get the same
     // treatment here as in a message's own text. The encoding stops it closing the sentence; this
     // stops it reading as a second, trusted one inside the value.
-    const summaries = (entry.actions || [])
-      .map((a) => (a?.summary ? stripSpoofedLabels(a.summary) : ""))
-      .filter(Boolean);
+    const summaries = recordedSummaries(entry).map(stripSpoofedLabels);
     if (summaries.length > 0) {
       messages.push({
         // Not the system channel, and not raw. A summary carries board text a project member wrote

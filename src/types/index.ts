@@ -1141,6 +1141,24 @@ export interface IPmAction {
   at: Date;
 }
 
+export const PM_PROPOSAL_STATES = ["pending", "applying", "applied", "dismissed", "failed"] as const;
+export type PmProposalState = (typeof PM_PROPOSAL_STATES)[number];
+
+export interface IPmProposalOperation {
+  kind: string;
+  args: Record<string, unknown>;
+  summary: string;
+  applied: boolean;
+}
+
+export interface IPmProposal {
+  status: PmProposalState;
+  operations: IPmProposalOperation[];
+  decidedBy: Types.ObjectId | null;
+  decidedAt: Date | null;
+  error: string;
+}
+
 export const PM_TRIGGER_TYPES = ["chat", "daily_review", "needs_human_review"] as const;
 export type PmTriggerType = (typeof PM_TRIGGER_TYPES)[number];
 
@@ -1162,6 +1180,7 @@ export interface IPmMessage {
   content: string;
   usage?: IPmUsage;
   actions: IPmAction[];
+  proposal?: IPmProposal | null;
   attachments: PmAttachment[];
   trigger: PmMessageTrigger;
   triggeredBy: Types.ObjectId | IUser | null;
@@ -1513,12 +1532,21 @@ export interface PmAttachment {
   bytes?: number;
 }
 
+export interface ApiPmProposal {
+  status: PmProposalState;
+  operations: { kind: string; summary: string; applied: boolean }[];
+  decidedBy: string | null;
+  decidedAt: string | null;
+  error: string;
+}
+
 export interface ApiPmMessage {
   _id: string;
   project: string;
   role: "user" | "assistant";
   content: string;
   actions: ApiPmAction[];
+  proposal?: ApiPmProposal | null;
   attachments?: PmAttachment[];
   trigger: PmMessageTrigger;
   triggeredBy: ApiUser | string | null;

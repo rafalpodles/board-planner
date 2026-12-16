@@ -28,6 +28,7 @@ import { AiKeyUnreadable, AiLocked, AiNeedsKey } from "@/components/AiNeedsKey";
 import { EMPTY_THREAD, withNewestPage, withOlderPage, type ThreadPage } from "./thread-paging";
 import { AiBadge } from "@/components/ui/AiBadge";
 import { toolStatus } from "./tool-status";
+import { ProposalCard } from "./ProposalCard";
 
 const WRITING = "PM is writing…";
 const MAX_ATTACHMENTS = 4;
@@ -749,6 +750,19 @@ export function PmChat({
                 <MarkdownContent mentions={people} reader={user?.username}>{m.content || (m.attachments?.length ? "" : "…")}</MarkdownContent>
               </div>
               {actionChips(m.actions)}
+              {m.proposal && (
+                <ProposalCard
+                  projectId={projectId}
+                  messageId={m._id}
+                  proposal={m.proposal}
+                  onDecided={(proposal) =>
+                    setThread((current) => ({
+                      ...current,
+                      messages: current.messages.map((other) => (other._id === m._id ? { ...other, proposal } : other)),
+                    }))
+                  }
+                />
+              )}
               <p className="text-[10px] text-text-muted mt-1">{timeAgo(m.createdAt)}</p>
             </div>
           </div>

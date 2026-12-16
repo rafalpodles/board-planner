@@ -610,5 +610,8 @@
   "src/app/oauth/token/route.ts": [
     "project",
     "people"
+  ],
+  "src/app/api/projects/[projectId]/pm/proposals/[messageId]/route.ts": [
+    "automation"
   ]
 }
