@@ -11,7 +11,7 @@ vi.mock("@/lib/projectAudit", () => ({ logProjectAudit }));
 vi.mock("@/lib/instanceAudit", () => ({ logInstanceAudit }));
 vi.mock("@/lib/oidc/providers", () => ({ providerFor }));
 
-const { applyGroupRoles } = await import("./group-roles");
+const { applyGroupRoles, groupRoleMapWidens } = await import("./group-roles");
 
 const BOARD = new Types.ObjectId();
 const OTHER_BOARD = new Types.ObjectId();
@@ -267,5 +267,44 @@ describe("the group mapping of a board, applied at sign-in (BP-862)", () => {
     providerFor.mockResolvedValue({ id: "oidc", own: true });
     await run(["staff"]);
     expect(find).toHaveBeenCalled();
+  });
+});
+
+describe("groupRoleMapWidens (BP-1186)", () => {
+  const map = (...rows: [string, string][]) => rows.map(([group, role]) => ({ group, role })) as never;
+  const AUDIT = "64b0000000000000000000ab";
+  const SHIP = "64b0000000000000000000ac";
+  beforeEach(() => {
+    customRoles = [
+      { _id: AUDIT, name: "Audit", permissions: ["project.read", "project.export", "audit.read", "task.comment"] },
+      { _id: SHIP, name: "Ship", permissions: ["project.read", "task.edit"] },
+    ];
+  });
+
+  it.each([
+    ["nothing changes", map(["staff", "member"]), map(["staff", "member"])],
+    ["every mapping is removed", map(["staff", "member"], ["leads", "owner"]), map()],
+    ["one mapping is removed and the rest keep their roles", map(["staff", "viewer"], ["leads", "member"]), map(["leads", "member"])],
+    ["a role is lowered", map(["staff", "member"], ["leads", "owner"]), map(["staff", "viewer"], ["leads", "member"])],
+    ["the list is reordered", map(["staff", "member"], ["leads", "owner"]), map(["leads", "owner"], ["staff", "member"])],
+  ])("is false when %s", async (_case, before, after) => {
+    expect(await groupRoleMapWidens(db, before, after)).toBe(false);
+  });
+
+  it.each([
+    ["a group is mapped that was not", map(["staff", "member"]), map(["staff", "member"], ["guests", "viewer"])],
+    ["a role is raised", map(["staff", "viewer"]), map(["staff", "member"])],
+    ["a group moves to a role with a permission its old one lacks", map(["staff", "member"]), map(["staff", AUDIT])],
+    ["removing the winner leaves a person in both groups another group's role", map(["staff", AUDIT], ["eng", SHIP]), map(["eng", SHIP])],
+    ["lowering the winner lets another group's role win", map(["staff", AUDIT], ["eng", SHIP]), map(["staff", "viewer"], ["eng", SHIP])],
+    ["the empty map gains its first mapping", map(), map(["staff", "viewer"])],
+  ])("is true when %s", async (_case, before, after) => {
+    expect(await groupRoleMapWidens(db, before, after)).toBe(true);
+  });
+
+  it("agrees with what a sign-in would give somebody in three groups", async () => {
+    const before = map(["a", "viewer"], ["b", SHIP], ["c", AUDIT]);
+    const after = map(["a", "viewer"], ["b", SHIP]);
+    expect(await groupRoleMapWidens(db, before, after)).toBe(true);
   });
 });

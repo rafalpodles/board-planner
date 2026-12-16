@@ -281,7 +281,7 @@ export const PUT = withProjectPermission("project.read", async (request, { param
   if (typeof updates.repositoryUrl === "string") updates.repositoryUrl = withoutHttpCredentials(updates.repositoryUrl.trim());
   // With workers on, a new repository sends agent-written code into another checkout its owner has (BP-1186)
   if (user.viaMachineCredential && (updates.repositoryUrl !== undefined || body.additionalRepositories !== undefined)) {
-    const running = await db.Project.findById(projectId).select("worker").lean();
+    const running = await db.Project.findById(projectId).select("worker");
     if (projectRunsWorkers(running?.worker)) {
       return machineRefusal(user, "A token or connection may change the repositories only while workers are off for this board")!;
     }

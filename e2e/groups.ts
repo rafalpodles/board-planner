@@ -92,6 +92,7 @@ export const GROUPS = {
     "rest-contract.spec.ts",
     "organisation-on-product-writes.spec.ts",
     "interactive-only-channels.spec.ts",
+    "machine-credential-narrows.spec.ts",
     "cross-organisation-projects.spec.ts",
     "project-lifecycle.spec.ts",
     "new-project-wizard.spec.ts",

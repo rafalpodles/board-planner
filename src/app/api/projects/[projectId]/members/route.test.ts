@@ -870,3 +870,49 @@ describe("the audit trail of board access", () => {
     expect(logProjectAudit.mock.calls[0][4]).toBe("a deleted user: member → no access");
   });
 });
+
+// A grant outlives the token that made it, so one read off a worker's disk may only take access away (BP-1186)
+describe("a machine credential", () => {
+  beforeEach(() => {
+    getAuthUser.mockResolvedValue({ _id: "o1", role: "member", username: "olga", fullName: "Olga Owner", viaMachineCredential: true });
+  });
+
+  it.each([
+    ["adds somebody with no grant", null, "viewer"],
+    ["raises a member to owner", "member", "owner"],
+    ["moves a commenter to a role with a permission they lack", "commenter", "member"],
+  ])("is refused when it %s, and writes nothing", async (_case, held, asked) => {
+    targetReads(U1, held);
+
+    const res = await PUT(put({ userId: U1, relation: asked }), { params });
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/may only lower a member's role or remove them/);
+    expect(grantUpsert).not.toHaveBeenCalled();
+    expect(refuseRoleChange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["lowers an owner to member", "owner", "member"],
+    ["lowers a member to viewer", "member", "viewer"],
+    ["sends the role already held", "member", "member"],
+  ])("may still change a grant when it %s", async (_case, held, asked) => {
+    targetReads(U1, held);
+    grantUpsertLean.mockResolvedValue({ relation: held });
+
+    const res = await PUT(put({ userId: U1, relation: asked }), { params });
+
+    expect(res.status, JSON.stringify(await res.clone().json())).toBe(200);
+    expect(grantUpsert).toHaveBeenCalledTimes(1);
+  });
+
+  it("may still remove somebody", async () => {
+    targetReads(U2, "member");
+    grantDeleteLean.mockResolvedValue({ relation: "member" });
+
+    const res = await DELETE(new Request(`http://x/api/projects/${PROJECT}/members?userId=${U2}`, { method: "DELETE" }), { params });
+
+    expect(res.status).toBe(200);
+    expect(grantDelete).toHaveBeenCalledTimes(1);
+  });
+});

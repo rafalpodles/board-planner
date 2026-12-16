@@ -11,7 +11,7 @@ vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/grants", async (original) => ({ ...(await original<typeof import("@/lib/grants")>()), permissionsIn }));
 vi.mock("@/lib/middleware", async (original) => ({ ...(await original<typeof import("@/lib/middleware")>()), entitlementRefusal }));
 
-const { refuseRoleChange, ESCALATION_ERROR } = await import("./role-grant");
+const { refuseRoleChange, roleNarrows, ESCALATION_ERROR } = await import("./role-grant");
 
 const AUDITOR = "64b0000000000000000000aa";
 const LEAD = "64b0000000000000000000bb";
@@ -78,5 +78,32 @@ describe("refuseRoleChange (BP-1181)", () => {
   it("grants nothing through a deleted role, so taking it away asks for nothing", async () => {
     holding(["project.read"]);
     expect(await refuseRoleChange(db, user, "p1", "64b0000000000000000000cc", null)).toBeNull();
+  });
+});
+
+describe("roleNarrows (BP-1186)", () => {
+  it.each([
+    ["owner", "member", true],
+    ["member", "viewer", true],
+    ["member", "member", true],
+    [LEAD, "viewer", true],
+    ["viewer", "member", false],
+    ["member", "owner", false],
+    [AUDITOR, "viewer", true],
+    ["viewer", AUDITOR, false],
+    [LEAD, "member", false],
+  ])("%s → %s narrows: %s", async (from, to, narrows) => {
+    expect(await roleNarrows(db, from, to)).toBe(narrows);
+  });
+
+  it("refuses a grant that does not exist yet, which only adds access", async () => {
+    expect(await roleNarrows(db, undefined, "viewer")).toBe(false);
+    expect(await roleNarrows(db, null, "viewer")).toBe(false);
+  });
+
+  it("refuses a move from or to a role nobody can read the permissions of", async () => {
+    const GONE = "64b0000000000000000000ff";
+    expect(await roleNarrows(db, GONE, "viewer")).toBe(false);
+    expect(await roleNarrows(db, "owner", GONE)).toBe(false);
   });
 });

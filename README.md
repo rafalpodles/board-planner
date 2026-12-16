@@ -278,7 +278,8 @@ Eighty tools, in the groups an agent works in — the full list and what each an
 - **Comments and history:** `add_comment`, `list_comments`, `edit_comment`, `delete_comment`, `get_task_activity`,
   `watch_task`, `unwatch_task`
 - **People:** `list_members`, `whoami`, `find_people`, `set_member`, `remove_member`, `group_roles` (the project owner
-  changes who is on a board; a person with no account yet is invited in the app)
+  lowers or removes access; adding somebody, raising a role or mapping a new group is done in the app, because access
+  outlives the connection that gave it)
 - **Agents:** `list_agents`, `create_agent`, `update_agent`, `list_agent_blocks`, `create_agent_block`,
   `update_agent_block`, `delete_agent_block` (steps and gates: an instance admin)
 - **Reporting:** `get_project_stats`, `get_insights`, `list_runs`, `list_notifications`, `mark_notifications_read`,
