@@ -4,7 +4,7 @@ import {
   ADMIN_ID,
   BOARD_URL,
   E2E_MONGODB_URI,
-  MEMBER_ID,
+  OWNER_ID,
   PROJECT_AGENT_ID,
   PROJECT_ID,
   PROJECT_KEY,
@@ -233,9 +233,11 @@ test("a member, who cannot manage the board's machines, is not even asked about 
 });
 
 test("once a machine of theirs has finished a run, nobody is sent to the setup again", async ({ page }) => {
-  await finishedRunOn(MEMBER_ID);
+  await signIn(page, "owner");
+  await page.goto(`/setup/agent?project=${PROJECT_ID}&first=1`);
+  await expect(heading(page, BOARD_HEADING)).toBeVisible();
 
-  await signIn(page, "member");
+  await finishedRunOn(OWNER_ID);
   await page.goto(`/setup/agent?project=${PROJECT_ID}&first=1`);
   await expect(page).toHaveURL(BOARD_URL);
 

@@ -194,14 +194,6 @@ describe("GET /api/onboarding/agent-setup", () => {
     expect(machine).toMatchObject({ state: "waiting", href: `/settings/workers/${WORKER}/projects` });
   });
 
-  it("keeps the prompt it opened with when the agent enrols this Mac during the setup", async () => {
-    const since = "2026-11-12T10:00:00.000Z";
-    workerLean.mockResolvedValue([{ _id: WORKER, name: "alex-mac", enabled: true, lastSeenAt: new Date(), createdAt: new Date("2026-11-12T10:05:00.000Z"), repos: [] }]);
-    const { body } = await read(`?since=${since}`);
-    expect(body.machineConnected).toBe(false);
-    expect(body.prompt).toContain("--connect");
-  });
-
   it("still installs and enrols when the only machine this person owns has stopped reporting", async () => {
     workerLean.mockResolvedValue([{ _id: WORKER, name: "old-mac", enabled: true, lastSeenAt: new Date("2020-01-01"), repos: [] }]);
     expect((await read()).body.prompt).toContain("--connect");
@@ -246,7 +238,7 @@ describe("GET /api/onboarding/agent-setup", () => {
       const { body } = await read("?project=PAY&since=2026-11-12T10:00:00.000Z");
       const filter = oauthExists.mock.calls[0][0];
       expect(filter.createdAt).toBeUndefined();
-      expect(filter.$or).toEqual([{ allowedProjects: { $size: 0 } }, { allowedProjects: PROJECT }]);
+      expect(filter.$or).toEqual([{ allowedProjects: { $exists: false } }, { allowedProjects: { $size: 0 } }, { allowedProjects: PROJECT }]);
       expect(body.steps[0]).toMatchObject({ key: "agent", state: "done" });
     });
 
@@ -264,7 +256,9 @@ describe("GET /api/onboarding/agent-setup", () => {
       expect(body.prompt).toMatch(/PAY names no repository yet: update_project on PAY with repositoryUrl/);
       expect(body.offered).toBe(true);
       permissionsIn.mockResolvedValue(MEMBER);
-      expect((await read("?project=PAY")).body.offered).toBe(false);
+      const member = (await read("?project=PAY")).body;
+      expect(member.offered).toBe(false);
+      expect(member.prompt).not.toContain("names no repository");
     });
 
     it("is not offered where runs are off and this person cannot turn them on", async () => {

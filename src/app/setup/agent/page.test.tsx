@@ -105,3 +105,31 @@ describe("once on screen (BP-1155)", () => {
     expect(await screen.findByText(/The approval of this Mac stays yours/)).toBeTruthy();
   });
 });
+
+describe("the prompt (BP-1155)", () => {
+  it("stays the one the screen opened with, while the checklist follows the board", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      query.value = "project=PAY";
+      api.get
+        .mockResolvedValueOnce({ ...SETUP, offered: true, prompt: "Prompt that installs the worker", machineConnected: false })
+        .mockResolvedValue({
+          ...SETUP,
+          offered: true,
+          prompt: "Prompt for a Mac already connected",
+          machineConnected: true,
+          steps: [{ key: "agent", state: "done", detail: "Connected over MCP" }],
+        });
+      render(<AgentSetupPage />);
+      expect((await screen.findByTestId("setup-prompt")).textContent).toBe("Prompt that installs the worker");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3_500);
+      });
+      await waitFor(() => expect(screen.getByTestId("setup-step-agent").getAttribute("data-state")).toBe("done"));
+      expect(screen.getByTestId("setup-prompt").textContent).toBe("Prompt that installs the worker");
+      expect(screen.getByText(/The approval of this Mac stays yours/)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

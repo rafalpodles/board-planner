@@ -60,7 +60,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
   const { toast } = useToast();
   const router = useRouter();
   const [setup, setSetup] = useState<ApiAgentSetup | null>(null);
-  const [offeredOnArrival, setOfferedOnArrival] = useState<boolean | null>(null);
+  const [arrival, setArrival] = useState<Pick<ApiAgentSetup, "offered" | "prompt" | "machineConnected"> | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [running, setRunning] = useState(false);
@@ -79,7 +79,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
         keepSince(storageKey, next.since);
       }
       setSetup(next);
-      setOfferedOnArrival((first) => first ?? next.offered);
+      setArrival((first) => first ?? { offered: next.offered, prompt: next.prompt, machineConnected: next.machineConnected });
       setError("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not read the setup");
@@ -91,7 +91,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
     load();
   }, [load, storageKey]);
 
-  const showFallback = fallback !== undefined && offeredOnArrival === false;
+  const showFallback = fallback !== undefined && arrival?.offered === false;
   const complete = setup ? agentSetupComplete(setup.steps) : false;
   const polling = setup !== null && !showFallback;
   useEffect(() => {
@@ -115,7 +115,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
   async function copy() {
     if (!setup) return;
     try {
-      await navigator.clipboard.writeText(setup.prompt);
+      await navigator.clipboard.writeText(arrival?.prompt ?? setup.prompt);
       setCopied(true);
     } catch {
       toast("Could not copy. Select the prompt and copy it instead.", "error");
@@ -196,10 +196,10 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
             data-testid="setup-prompt"
             className="mt-4 whitespace-pre-wrap break-words rounded-lg border border-border bg-bg p-4 font-mono text-xs leading-relaxed text-text"
           >
-            {setup?.prompt ?? "Loading…"}
+            {arrival?.prompt ?? "Loading…"}
           </pre>
           <p className="mt-3 text-xs text-text-muted">
-            {setup && !setup.machineConnected && "The approval of this Mac stays yours: the agent prints a link, and you approve it in the browser. "}
+            {arrival && !arrival.machineConnected && "The approval of this Mac stays yours: the agent prints a link, and you approve it in the browser. "}
             {forBoard ? (
               boardKey && (
                 <Link href={projectPath(boardKey)} className="text-primary hover:underline" data-testid="setup-skip">

@@ -62,11 +62,11 @@ export const GET = withAuth(async (request, { user, db }) => {
       refreshExpiresAt: { $gt: now },
       ...(variant === "new"
         ? { createdAt: { $gte: since } }
-        : { $or: [{ allowedProjects: { $size: 0 } }, { allowedProjects: project!._id }] }),
+        : { $or: [{ allowedProjects: { $exists: false } }, { allowedProjects: { $size: 0 } }, { allowedProjects: project!._id }] }),
     }),
     db.Worker.find(
       { owner: user._id },
-      "_id name enabled owner lastSeenAt createdAt repos preflight command commandIssuedAt commandAckedAt bindingError halt"
+      "_id name enabled owner lastSeenAt repos preflight command commandIssuedAt commandAckedAt bindingError halt"
     )
       .sort({ lastSeenAt: -1 })
       .lean(),
@@ -74,9 +74,7 @@ export const GET = withAuth(async (request, { user, db }) => {
   ]);
   const firstRunDone =
     workers.length > 0 && !!(await db.AgentRun.exists({ worker: { $in: workers.map((w) => w._id) } }));
-  const reporting = workers.filter((w) => !["disabled", "stale"].includes(machineCondition(w, now).state));
-  const connected = reporting[0] ?? null;
-  const connectedBefore = reporting.some((w) => w.createdAt && new Date(w.createdAt) <= since);
+  const connected = workers.find((w) => !["disabled", "stale"].includes(machineCondition(w, now).state)) ?? null;
 
   let agent: { _id: unknown; name: string } | null = null;
   let firstTask: { _id: unknown; taskNumber: number; title: string; status: string; execution?: { runId?: unknown } } | null = null;
@@ -121,10 +119,10 @@ export const GET = withAuth(async (request, { user, db }) => {
     since: since.toISOString(),
     variant,
     offered,
-    machineConnected: connectedBefore,
+    machineConnected: !!connected,
     prompt: agentSetupPrompt(origin, getBuildInfo().version, {
-      board: variant === "board" && project ? { key: project.key, name: project.name, needsRepository: !repositoryUrl } : null,
-      machineConnected: connectedBefore,
+      board: variant === "board" && project ? { key: project.key, name: project.name, needsRepository: !repositoryUrl && held.includes("integration.manage") } : null,
+      machineConnected: !!connected,
       firstTask: wantsFirstTask,
     }),
     projectKey: project?.key ?? null,
