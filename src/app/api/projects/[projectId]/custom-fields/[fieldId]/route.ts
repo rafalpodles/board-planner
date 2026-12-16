@@ -4,7 +4,7 @@ import { connectDB } from "@/lib/db";
 import { withProjectPermission } from "@/lib/middleware";
 import { check } from "@/lib/grants";
 import { deleteField, updateField } from "@/lib/board-config/custom-fields";
-import { respond } from "@/lib/board-config/result";
+import { respond } from "@/lib/board-config/respond";
 import { canonicalObjectId } from "@/lib/object-id";
 
 export const PATCH = withProjectPermission("field.edit", async (request, { params, user, db }) => {

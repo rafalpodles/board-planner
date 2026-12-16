@@ -39,7 +39,7 @@ export async function addField(
   actor: IdentifiedSubject,
   input: Record<string, unknown>
 ): Promise<ConfigResult<unknown>> {
-  const { name, fieldType, options, required: isRequired, showOnCard, showInList, filterable } = input;
+  const { name, fieldType, options, required: isRequired, showOnCard, showInList, filterable } = input ?? {};
 
   if (!name || typeof name !== "string" || !name.trim()) return refused("Field name is required", 400);
   if (name.trim().length > MAX_FIELD_NAME_LENGTH) {

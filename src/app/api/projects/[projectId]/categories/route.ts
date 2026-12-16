@@ -2,7 +2,7 @@ import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { connectDB } from "@/lib/db";
 import { withProjectPermission } from "@/lib/middleware";
 import { addCategory, deleteCategory, updateCategory } from "@/lib/board-config/categories";
-import { respond } from "@/lib/board-config/result";
+import { respond } from "@/lib/board-config/respond";
 
 export const POST = withProjectPermission("category.edit", async (request, { params, user, db }) => {
   const { projectId } = await params;

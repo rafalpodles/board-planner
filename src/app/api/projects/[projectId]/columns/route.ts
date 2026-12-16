@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { withProjectPermission } from "@/lib/middleware";
 import { addColumn, replaceColumns } from "@/lib/board-config/columns";
-import { respond } from "@/lib/board-config/result";
+import { respond } from "@/lib/board-config/respond";
 
 export const GET = withProjectPermission("column.manage", async (_request, { params, db }) => {
   const { projectId } = await params;

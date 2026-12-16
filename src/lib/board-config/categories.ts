@@ -11,7 +11,7 @@ export async function addCategory(
   actor: IdentifiedSubject,
   input: { name?: unknown; color?: unknown }
 ): Promise<ConfigResult<unknown>> {
-  const { name, color } = input;
+  const { name, color } = input ?? {};
   if (!name || typeof name !== "string" || !name.trim() || name.trim().length > CATEGORY_NAME_MAX_LENGTH) {
     return refused(`Category name is required (max ${CATEGORY_NAME_MAX_LENGTH} chars)`, 400);
   }
@@ -55,7 +55,7 @@ export async function updateCategory(
   actor: IdentifiedSubject,
   input: { name?: unknown; newName?: unknown; color?: unknown }
 ): Promise<ConfigResult<unknown>> {
-  const { name, newName, color } = input;
+  const { name, newName, color } = input ?? {};
   if (!name || typeof name !== "string") return refused("name is required", 400);
 
   const renaming = typeof newName === "string" && newName.trim() && newName.trim() !== name;

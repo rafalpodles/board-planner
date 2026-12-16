@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { withProjectPermission } from "@/lib/middleware";
 import { addField } from "@/lib/board-config/custom-fields";
-import { respond } from "@/lib/board-config/result";
+import { respond } from "@/lib/board-config/respond";
 
 export const GET = withProjectPermission("project.read", async (_request, { params, db }) => {
   const { projectId } = await params;

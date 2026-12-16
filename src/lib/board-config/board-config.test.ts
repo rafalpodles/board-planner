@@ -19,6 +19,9 @@ vi.mock("@/models/project", () => ({
   },
 }));
 vi.mock("@/models/task", () => ({ Task: { find: taskFind, updateMany: taskUpdateMany } }));
+vi.mock("@/lib/project-write-images", () => ({
+  projectWriteImages: (image: object) => ({ before: image, after: { toObject: () => image } }),
+}));
 
 const { addColumn, renameColumn, replaceColumns } = await import("./columns");
 const { addCategory, updateCategory, deleteCategory } = await import("./categories");
@@ -43,7 +46,7 @@ const tasksFound = (rows: unknown[]) => ({
 });
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   taskFind.mockReturnValue(tasksFound([]));
   taskUpdateMany.mockResolvedValue({ modifiedCount: 0 });
   projectUpdateOne.mockResolvedValue({ modifiedCount: 0 });
@@ -96,8 +99,28 @@ describe("columns", () => {
 
     const result = await replaceColumns(db, PROJECT_ID, actor, DEFAULT_PROJECT_COLUMNS.filter((c) => c.role !== "done"));
 
-    expect(result.ok).toBe(false);
-    expect(!result.ok && result.error).toContain("A board needs a column meaning");
+    expect(result).toEqual({ ok: false, status: 400, error: expect.stringContaining("needs a column meaning Done") });
+  });
+
+  it("lets a board that already lacks a done column save another change", async () => {
+    const withoutDone = DEFAULT_PROJECT_COLUMNS.filter((c) => c.role !== "done").map((c) => ({ ...c }));
+    const doc = { key: "TP", columns: withoutDone, save: vi.fn() };
+    projectFindOne.mockResolvedValue(doc);
+
+    const result = await replaceColumns(db, PROJECT_ID, actor, withoutDone.map((c) => (c.id === "planned" ? { ...c, label: "Later" } : c)));
+
+    expect(result.ok).toBe(true);
+    expect(doc.save).toHaveBeenCalled();
+  });
+
+  it("replaces the columns and records the actor", async () => {
+    const doc = { key: "TP", columns: DEFAULT_PROJECT_COLUMNS.map((c) => ({ ...c })), save: vi.fn() };
+    projectFindOne.mockResolvedValue(doc);
+
+    const result = await replaceColumns(db, PROJECT_ID, actor, DEFAULT_PROJECT_COLUMNS);
+
+    expect(result.ok).toBe(true);
+    expect(logProjectAudit).toHaveBeenCalledWith(db, PROJECT_ID, (actor as { _id: unknown })._id, "settings_updated", expect.stringContaining("Columns updated"));
   });
 });
 
@@ -118,14 +141,52 @@ describe("categories", () => {
     });
   });
 
-  it("recolours without a rename", async () => {
+  const auditedBy = () => logProjectAudit.mock.calls.map((call) => String(call[2]));
+  const ACTOR_ID = String((actor as { _id: unknown })._id);
+
+  it("adds a category and records the actor", async () => {
+    withCategories(["bug"]);
+    projectFindOneAndUpdate.mockImplementation(async (_filter, update: { $push: { categories: { name: string } } }) => ({
+      categories: [{ name: "bug" }, update.$push.categories],
+    }));
+
+    const result = await addCategory(db, PROJECT_ID, actor, { name: "design" });
+
+    expect(result.ok && (result.data as { name: string }[]).map((c) => c.name)).toEqual(["bug", "design"]);
+    expect(auditedBy()).toEqual([ACTOR_ID]);
+  });
+
+  it("recolours without a rename, recording the actor", async () => {
     const doc = withCategories(["bug", "doc"]);
 
     const result = await updateCategory(db, PROJECT_ID, actor, { name: "doc", color: "#000000" });
 
     expect(result.ok).toBe(true);
     expect(doc.categories[1].color).toBe("#000000");
+    expect(doc.categories).toHaveLength(2);
     expect(doc.save).toHaveBeenCalled();
+    expect(taskUpdateMany).not.toHaveBeenCalled();
+    expect(auditedBy()).toEqual([ACTOR_ID]);
+  });
+
+  it("renames, recording the actor", async () => {
+    const doc = withCategories(["bug", "doc"]);
+
+    const result = await updateCategory(db, PROJECT_ID, actor, { name: "doc", newName: "docs" });
+
+    expect(result.ok).toBe(true);
+    expect(doc.categories[1].name).toBe("docs");
+    expect(auditedBy()).toEqual([ACTOR_ID]);
+  });
+
+  it("deletes a category, recording the actor", async () => {
+    const doc = withCategories(["bug", "doc"]);
+
+    const result = await deleteCategory(db, PROJECT_ID, actor, "doc");
+
+    expect(result.ok).toBe(true);
+    expect(doc.categories.map((c) => c.name)).toEqual(["bug"]);
+    expect(auditedBy()).toEqual([ACTOR_ID]);
   });
 
   it("keeps the last category", async () => {
@@ -167,12 +228,30 @@ describe("custom fields", () => {
     expect(projectFindOneAndUpdate).not.toHaveBeenCalled();
   });
 
+  it("does not ask about dropping when an edit only renames and adds options", async () => {
+    projectFindOne.mockReturnValue(selectLean({ customFields: [dropdown()] }));
+    projectFindOneAndUpdate.mockReturnValue(lean({ customFields: [dropdown()] }));
+    const mayDropOptions = vi.fn(async () => false);
+
+    const result = await updateField(
+      db,
+      PROJECT_ID,
+      actor,
+      FIELD_ID,
+      { options: [{ id: "a", value: "Renamed" }, { value: "New" }] },
+      mayDropOptions
+    );
+
+    expect(result.ok).toBe(true);
+    expect(mayDropOptions).not.toHaveBeenCalled();
+  });
+
   it("answers the fields unchanged for an id that is not an ObjectId", async () => {
     projectFindOne.mockReturnValue({ select: () => Promise.resolve({ customFields: [dropdown()] }) });
 
     const result = await deleteField(db, PROJECT_ID, actor, "not-an-id");
 
-    expect(result.ok).toBe(true);
+    expect(result).toEqual({ ok: true, data: [dropdown()] });
     expect(projectFindOneAndUpdate).not.toHaveBeenCalled();
   });
 

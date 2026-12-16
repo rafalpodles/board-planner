@@ -3,7 +3,7 @@ import { canonicalObjectId } from "@/lib/object-id";
 import { connectDB } from "@/lib/db";
 import { withProjectPermission } from "@/lib/middleware";
 import { addFieldOption } from "@/lib/board-config/custom-fields";
-import { respond } from "@/lib/board-config/result";
+import { respond } from "@/lib/board-config/respond";
 
 export const POST = withProjectPermission("field.edit", async (request, { params, user, db }) => {
   const { projectId, fieldId } = await params;
