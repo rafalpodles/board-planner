@@ -40,7 +40,7 @@ const person = {
   organisation: new Types.ObjectId(DEFAULT_ORGANISATION_ID),
 } as never;
 
-const op = (label: string) => ({
+const op = (label: string): { kind: string; args: Record<string, unknown>; summary: string; applied: boolean } => ({
   kind: "column.add",
   args: { label, role: "review" },
   summary: `Add column "${label}"`,
