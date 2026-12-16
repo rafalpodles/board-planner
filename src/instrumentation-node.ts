@@ -123,15 +123,21 @@ async function bootWhenDatabaseIsReady({ serving = false } = {}): Promise<void> 
     if (serving) console.error("WARNING: serving without the migration above: it runs again at the next deploy");
     else process.exit(1);
   }
-  const runAfterMigrations = () =>
-    runMigrations("after", MIGRATIONS)
-      .catch((err) => console.error(err instanceof Error ? err.message : err))
-      .then(() => describeMigrations(MIGRATIONS))
+  const logMigrations = () =>
+    describeMigrations(MIGRATIONS)
       .then((summary) => console.log(summary))
       .catch((err) => console.error("Failed to read the migrations:", err));
   const afterDelay = afterMigrationsDelayMs();
-  if (afterDelay > 0) setTimeout(runAfterMigrations, afterDelay);
-  else console.log("After-deploy migrations are off (DATA_MIGRATIONS_AFTER_MS=0)");
+  if (afterDelay > 0) {
+    setTimeout(() => {
+      runMigrations("after", MIGRATIONS)
+        .catch((err) => console.error(err instanceof Error ? err.message : err))
+        .then(logMigrations);
+    }, afterDelay);
+  } else {
+    console.log("After-deploy migrations are off (DATA_MIGRATIONS_AFTER_MS=0)");
+    void logMigrations();
+  }
 
   try {
     const { forEachServedOrganisation } = await import("@/lib/organisation-jobs");

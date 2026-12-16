@@ -353,6 +353,7 @@ describe("afterMigrationsDelayMs", () => {
   it("falls back to the default on a value that is not a whole number, and says so", () => {
     expect(afterMigrationsDelayMs({ DATA_MIGRATIONS_AFTER_MS: "soon" })).toBe(60_000);
     expect(afterMigrationsDelayMs({ DATA_MIGRATIONS_AFTER_MS: "-1" })).toBe(60_000);
+    expect(afterMigrationsDelayMs({ DATA_MIGRATIONS_AFTER_MS: String(2 ** 31) })).toBe(60_000);
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("DATA_MIGRATIONS_AFTER_MS=soon"));
   });
 });

@@ -489,6 +489,7 @@ describe("register — a database that is down at boot", () => {
 
     expect(runMigrations.mock.calls.map(([phase]) => phase)).toEqual(["before"]);
     expect(logged).toHaveBeenCalledWith("After-deploy migrations are off (DATA_MIGRATIONS_AFTER_MS=0)");
+    expect(logged).toHaveBeenCalledWith("Migrations: none");
   });
 
   // Past an outage the instance already serves, and the old deploy may be gone: exiting would be an outage

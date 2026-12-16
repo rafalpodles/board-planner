@@ -26,6 +26,7 @@ export class MigrationFailed extends Error {
 
 export const MIGRATION_LEASE_MS = 5 * 60_000;
 const OLD_DEPLOY_DRAIN_MS = 60_000;
+const LONGEST_TIMEOUT_MS = 2 ** 31 - 1;
 const HEARTBEAT_MS = 30_000;
 const POLL_MS = 2_000;
 const ERROR_LENGTH = 500;
@@ -54,7 +55,7 @@ export function afterMigrationsDelayMs(env: Record<string, string | undefined> =
   const raw = env.DATA_MIGRATIONS_AFTER_MS?.trim();
   if (!raw) return OLD_DEPLOY_DRAIN_MS;
   const value = Number(raw);
-  if (Number.isInteger(value) && value >= 0) return value;
+  if (Number.isInteger(value) && value >= 0 && value <= LONGEST_TIMEOUT_MS) return value;
   console.warn(`DATA_MIGRATIONS_AFTER_MS=${raw} is not a whole number of milliseconds: using ${OLD_DEPLOY_DRAIN_MS}`);
   return OLD_DEPLOY_DRAIN_MS;
 }
