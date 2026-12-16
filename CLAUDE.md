@@ -174,8 +174,8 @@ TOKEN_EXPIRY_TICK_MS=     # Optional — how often expiring GitHub/GitLab tokens
                           # under 1000 or not a number falls back to the default and says so) (BP-1109)
 PM_SCHEDULER_TICK_MS=     # Optional — PM autonomy scheduler tick (default: 300000)
 DATA_MIGRATIONS_AFTER_MS= # Optional — how long after boot the `after` data migrations start, so the old
-                          # deploy has drained (default 60000; 0 off, which the e2e servers use; not a
-                          # whole number falls back to the default and says so) (BP-1189)
+                          # deploy has drained (default 60000; 0 off, which the e2e servers use; anything
+                          # but a whole number up to 2147483647 falls back to the default and says so) (BP-1189)
 WEBHOOK_SIGNING_SECRET=   # Optional — HMACs outgoing webhook deliveries (x-boardplanner-signature)
                           # as set; with ORGANISATION_DOMAIN each organisation signs with its own key,
                           # HMAC(secret, its id), which project owners read in the Webhooks panel and

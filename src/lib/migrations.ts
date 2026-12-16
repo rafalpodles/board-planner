@@ -56,7 +56,7 @@ export function afterMigrationsDelayMs(env: Record<string, string | undefined> =
   if (!raw) return OLD_DEPLOY_DRAIN_MS;
   const value = Number(raw);
   if (Number.isInteger(value) && value >= 0 && value <= LONGEST_TIMEOUT_MS) return value;
-  console.warn(`DATA_MIGRATIONS_AFTER_MS=${raw} is not a whole number of milliseconds: using ${OLD_DEPLOY_DRAIN_MS}`);
+  console.warn(`DATA_MIGRATIONS_AFTER_MS=${raw} is not a whole number of milliseconds from 0 to ${LONGEST_TIMEOUT_MS}: using ${OLD_DEPLOY_DRAIN_MS}`);
   return OLD_DEPLOY_DRAIN_MS;
 }
 
