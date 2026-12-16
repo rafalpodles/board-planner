@@ -34,7 +34,7 @@ test("creates the board that Review showed, with its workflow, fields and people
   browser,
 }) => {
   await signIn(page);
-  await page.goto("/projects/new");
+  await page.goto("/projects/new?by=hand");
   await expect(heading(page, "Basics")).toBeVisible();
   await nameTheProject(page, NAME, KEY);
   await page.getByLabel("Description").fill("Airships, on a schedule.");
@@ -150,7 +150,7 @@ test("creates the board that Review showed, with its workflow, fields and people
 
 test("a board nobody was added to stays closed to the person who was not", async ({ page, browser }) => {
   await signIn(page);
-  await page.goto("/projects/new");
+  await page.goto("/projects/new?by=hand");
   await nameTheProject(page, NAME, KEY);
   await page.getByRole("button", { name: /^Next: Workflow/ }).click();
   for (const title of ["Task fields", "Automation & access", "Review"]) {
@@ -181,7 +181,7 @@ test("a board nobody was added to stays closed to the person who was not", async
 test("a person is found by typing, ten at most, and never the caller", async ({ page }) => {
   await seedCrew();
   await signIn(page);
-  await page.goto("/projects/new");
+  await page.goto("/projects/new?by=hand");
   await nameTheProject(page, NAME, KEY);
   await page.getByRole("button", { name: /^Next: Workflow/ }).click();
   await page.getByRole("button", { name: "Skip" }).click();
@@ -217,7 +217,7 @@ test("a person is found by typing, ten at most, and never the caller", async ({ 
 test("on a phone it is one step per screen, inside the screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page);
-  await page.goto("/projects/new");
+  await page.goto("/projects/new?by=hand");
   await nameTheProject(page, NAME, KEY);
 
   await expect(page.getByText("Step 1 of 5", { exact: true })).toBeVisible();
@@ -265,7 +265,7 @@ test("says where the AI key is when the PM agent cannot run", async ({ page }) =
       const real = await (await route.fetch()).json();
       await route.fulfill({ json: { ...real, pmAvailable: false, pmLocked: false, pmKeyUnreadable: false, pmNeedsPlan: false, ...say } });
     });
-    await page.goto("/projects/new");
+    await page.goto("/projects/new?by=hand");
     await nameTheProject(page, NAME, KEY);
     await page.getByRole("button", { name: /^Next: Workflow/ }).click();
     await page.getByRole("button", { name: /^Next: Task fields/ }).click();

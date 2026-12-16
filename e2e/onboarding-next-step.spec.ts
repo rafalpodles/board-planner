@@ -174,7 +174,7 @@ test("the new-board form suggests a key from the name and says it is permanent",
   page,
 }) => {
   await signIn(page);
-  await page.goto("/projects/new");
+  await page.goto("/projects/new?by=hand");
   const name = page.getByLabel("Project Name");
   const key = page.getByLabel("Project Key");
 

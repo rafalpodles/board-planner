@@ -79,7 +79,7 @@ function SsoAcceptance() {
         return;
       }
       await refreshUser();
-      router.push(data.landing ? `/projects/${data.landing}` : "/projects");
+      router.push(data.landing ? `/setup/agent?project=${encodeURIComponent(data.landing)}&first=1` : "/projects");
     } catch {
       setError("Something went wrong. Try again.");
       setSaving(false);

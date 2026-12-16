@@ -52,7 +52,7 @@ const sidebarLink = (page: Page, name: string) =>
  * toHaveValue would still pass on Playwright's own write.
  */
 async function openCreateForm(page: Page, key: string) {
-  await page.goto("/projects/new");
+  await page.goto("/projects/new?by=hand");
   const keyInput = page.getByLabel("Project Key");
   await keyInput.fill(key.toLowerCase());
   await expect(keyInput).toHaveValue(key.toUpperCase());
@@ -146,7 +146,7 @@ test.describe("creating a board", () => {
     const alert = page.getByRole("alert").filter({ hasText: "Project not created" });
     await expect(alert).toContainText("That key is already used by another board");
     await expect(alert).toContainText("Nothing was saved");
-    await expect(page).toHaveURL(/\/projects\/new$/);
+    await expect(page).toHaveURL(/\/projects\/new\?by=hand$/);
     await expect(page.getByRole("heading", { level: 2, name: "Review" })).toBeVisible();
     // Nothing of the refused board exists: the rival holds the key, and there is no second board
     const boards = await request.get("/api/projects", { headers: { Authorization: `Bearer ${API_TOKEN}` } });

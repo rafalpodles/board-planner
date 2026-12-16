@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
 import { ProjectWizard } from "@/components/project-wizard/ProjectWizard";
+import { AgentSetup } from "@/components/onboarding/AgentSetup";
 
 export default function NewProjectPage() {
   const router = useRouter();
@@ -23,5 +24,14 @@ export default function NewProjectPage() {
   }
   if (!isAdmin) return null;
 
-  return <ProjectWizard />;
+  return (
+    <Suspense>
+      <SetupOrWizard />
+    </Suspense>
+  );
+}
+
+function SetupOrWizard() {
+  if (useSearchParams().get("by") === "hand") return <ProjectWizard />;
+  return <AgentSetup embedded fallback={<ProjectWizard />} />;
 }

@@ -251,7 +251,9 @@ const SCREENS: Screen[] = [
     ready: (page) => page.getByRole("radio"),
   },
   { name: "projects", open: at("/projects"), ready: (page) => page.getByRole("link", { name: PROJECT_NAME }).first() },
-  { name: "new project", open: at("/projects/new"), ready: (page) => heading(page, "New project") },
+  { name: "new project", open: at("/projects/new?by=hand"), ready: (page) => heading(page, "New project") },
+  { name: "agent setup", open: at("/projects/new"), ready: (page) => heading(page, "Let your coding agent set this up") },
+  { name: "agent setup for a board", open: at(`/setup/agent?project=${PROJECT_KEY}`), ready: (page) => heading(page, `Let your coding agent connect this Mac to ${PROJECT_KEY}`) },
   { name: "board", open: at(BOARD), ready: firstCard },
   {
     name: "list",

@@ -6,6 +6,8 @@ import { signIn, signInContext } from "./session";
 import { bodyOf, mailFor, refuseMailFor, stopRefusing } from "./mailbox";
 import {
   BOARD_URL,
+  BOARD_SETUP_HEADING,
+  INVITED_LANDING_URL,
   E2E_MONGODB_URI,
   MEMBER_USERNAME,
   PROJECT_ID,
@@ -304,7 +306,8 @@ test("an administrator invitation with an owned board makes an admin who owns it
 
   const stranger = await asStranger(browser);
   await accept(stranger.page, await latestLink(email), "new-admin");
-  await expect(stranger.page).toHaveURL(BOARD_URL);
+  await expect(stranger.page).toHaveURL(INVITED_LANDING_URL);
+  await expect(stranger.page.getByRole("heading", { level: 1, name: BOARD_SETUP_HEADING })).toBeVisible();
 
   const account = await (await db()).collection("users").findOne({ username: "new-admin" });
   expect(account).toMatchObject({ email, role: "admin" });

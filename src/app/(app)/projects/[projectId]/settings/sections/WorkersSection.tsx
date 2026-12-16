@@ -22,6 +22,7 @@ import { ApiAgentRun, ApiProject, ApiWorker } from "@/types";
 import { SectionProps } from "./types";
 import { endedBadly, endState } from "@/lib/run-outcome";
 import Link from "next/link";
+import { agentSetupHref } from "@/lib/agent-setup";
 import { useStore } from "@/app/(app)/agents/store";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { isWorkerLockedByInstance } from "@/lib/worker-gate";
@@ -252,7 +253,11 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
         {!project.repositoryUrl ? (
           <p className="text-sm text-danger">
             This project names no repository, so no machine can be matched to it. Set the GitHub or
-            GitLab repository under Integrations first.
+            GitLab repository under Integrations first, or{" "}
+            <Link href={agentSetupHref(project.key)} className="font-medium underline" data-testid="workers-agent-setup">
+              let your coding agent name it and connect a Mac
+            </Link>
+            .
           </p>
         ) : (
           <>
@@ -263,6 +268,12 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
               label="Let workers run tasks for this project"
               hint="A task goes to the machine of the person it is assigned to, once it names an agent."
             />
+            <p className="mt-3 text-sm text-text-muted">
+              Your coding agent can connect a Mac to this board from one prompt.{" "}
+              <Link href={agentSetupHref(project.key)} className="font-medium underline" data-testid="workers-agent-setup">
+                Set up with your coding agent
+              </Link>
+            </p>
 
             {isAdmin && (
               <div className="mt-4">

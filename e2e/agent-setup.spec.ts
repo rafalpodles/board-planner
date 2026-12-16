@@ -2,7 +2,9 @@ import { test, expect, type Page } from "@playwright/test";
 import mongoose from "mongoose";
 import {
   ADMIN_ID,
+  BOARD_URL,
   E2E_MONGODB_URI,
+  OWNER_ID,
   PROJECT_AGENT_ID,
   PROJECT_ID,
   PROJECT_KEY,
@@ -115,4 +117,138 @@ test("each row ticks as the agent's work lands, and Run hands the first task to 
   expect(String(stored?.agent)).toBe(String(PROJECT_AGENT_ID));
   expect(String(stored?.assignee)).toBe(String(ADMIN_ID));
   expect(stored?.status).toBe("todo");
+});
+
+/**
+ * BP-1155. The same screen is where a new board starts — an admin's empty list and New project —
+ * and, for a board that exists, where an invitee lands and where an empty board's owner is sent.
+ */
+
+const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
+const NEW_BOARD_HEADING = "Let your coding agent set this up";
+const BOARD_HEADING = `Let your coding agent connect this Mac to ${PROJECT_KEY}`;
+
+async function ownMachine(owner: mongoose.Types.ObjectId) {
+  await (await db()).collection("workers").updateOne({ _id: WORKER_ID }, { $set: { owner, repos: [], lastSeenAt: new Date() } });
+  await mongoose.disconnect();
+}
+
+async function finishedRunOn(owner: mongoose.Types.ObjectId) {
+  await ownMachine(owner);
+  const now = new Date();
+  await (await db()).collection("agentruns").insertOne({
+    project: PROJECT_ID,
+    task: null,
+    taskKey: `${PROJECT_KEY}-1`,
+    worker: WORKER_ID,
+    agent: PROJECT_AGENT_ID,
+    agentName: "Default",
+    outcome: "delivered",
+    refusedBy: "",
+    detail: "opened a pull request",
+    startedAt: new Date(now.getTime() - 10 * 60_000),
+    finishedAt: now,
+    costUsd: 0,
+    organisation: (await (await db()).collection("projects").findOne({ _id: PROJECT_ID }))!.organisation,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await mongoose.disconnect();
+}
+
+test("New project starts from the coding agent, with the wizard one link away", async ({ page }) => {
+  await signIn(page, "admin");
+  await page.goto("/projects/new");
+  await expect(heading(page, NEW_BOARD_HEADING)).toBeVisible();
+  await expect(page.getByTestId("setup-prompt")).toContainText("create_project");
+
+  await page.getByTestId("setup-by-hand").click();
+  await expect(page).toHaveURL(/\/projects\/new\?by=hand$/);
+  await expect(page.getByRole("heading", { name: "New project" })).toBeVisible();
+});
+
+test("an existing board's setup asks for the agent and this Mac, and creates no board", async ({ page }) => {
+  await signIn(page, "admin");
+  await page.goto(`/setup/agent?project=${PROJECT_KEY}`);
+  await expect(heading(page, BOARD_HEADING)).toBeVisible();
+
+  const prompt = page.getByTestId("setup-prompt");
+  await expect(prompt).toContainText(`the board ${PROJECT_KEY}`);
+  await expect(prompt).toContainText("--connect");
+  await expect(prompt).not.toContainText("create_project");
+  await expect(step(page, "agent")).toHaveAttribute("data-state", "waiting");
+  await expect(step(page, "machine")).toBeVisible();
+  await expect(step(page, "task")).toBeVisible();
+  await expect(step(page, "board")).toHaveCount(0);
+  await expect(step(page, "gates")).toHaveCount(0);
+  await expect(page.getByTestId("setup-skip")).toHaveAttribute("href", `/projects/${PROJECT_KEY}`);
+});
+
+test("with a Mac already connected, the prompt installs nothing and the row opens that Mac's boards", async ({ page }) => {
+  await ownMachine(ADMIN_ID);
+  await seedMcpConnection(ADMIN_ID);
+  await signIn(page, "admin");
+  await page.goto(`/setup/agent?project=${PROJECT_KEY}`);
+
+  const prompt = page.getByTestId("setup-prompt");
+  await expect(prompt).toContainText("already connected");
+  await expect(prompt).not.toContainText("brew install");
+  await expect(prompt).not.toContainText("--connect");
+
+  const machine = step(page, "machine");
+  await expect(machine).toContainText(`Add ${PROJECT_KEY} to the boards of`);
+  await machine.getByRole("link").click();
+  await expect(page).toHaveURL(new RegExp(`/settings/workers/${WORKER_ID}/projects$`));
+});
+
+test("an empty board points its owner at the setup, from the board and from its Workers settings", async ({ page }) => {
+  await signIn(page, "owner");
+  await page.goto(`/projects/${PROJECT_KEY}`);
+  const banner = page.getByTestId("agent-setup-banner");
+  await expect(banner).toBeVisible();
+  await expect(banner.getByRole("link")).toHaveAttribute("href", `/setup/agent?project=${PROJECT_KEY}`);
+
+  await page.goto(`/projects/${PROJECT_KEY}/settings`);
+  await page.getByRole("button", { name: "Workers", exact: true }).first().click();
+  await expect(page.getByTestId("workers-agent-setup")).toHaveAttribute("href", `/setup/agent?project=${PROJECT_KEY}`);
+});
+
+test("a member, who cannot manage the board's machines, is not even asked about it", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/api/onboarding/agent-setup")) asked.push(req.url());
+  });
+  await signIn(page, "owner");
+  await page.goto(`/projects/${PROJECT_KEY}`);
+  await expect(page.getByTestId("agent-setup-banner")).toBeVisible();
+  expect(asked.length).toBeGreaterThan(0);
+
+  asked.length = 0;
+  await signIn(page, "member");
+  await page.goto(`/projects/${PROJECT_KEY}`);
+  await expect(page.getByRole("heading", { name: "No tasks yet" })).toBeVisible();
+  await page.waitForTimeout(1_000);
+  expect(asked).toHaveLength(0);
+  await expect(page.getByTestId("agent-setup-banner")).toHaveCount(0);
+});
+
+test("once a machine of theirs has finished a run, nobody is sent to the setup again", async ({ page }) => {
+  await signIn(page, "owner");
+  await page.goto(`/setup/agent?project=${PROJECT_ID}&first=1`);
+  await expect(heading(page, BOARD_HEADING)).toBeVisible();
+
+  await finishedRunOn(OWNER_ID);
+  await page.goto(`/setup/agent?project=${PROJECT_ID}&first=1`);
+  await expect(page).toHaveURL(BOARD_URL);
+
+  await page.goto(`/setup/agent?project=${PROJECT_KEY}`);
+  await expect(heading(page, BOARD_HEADING)).toBeVisible();
+});
+
+test("an admin whose machine has finished a run gets New project's wizard straight away", async ({ page }) => {
+  await finishedRunOn(ADMIN_ID);
+  await signIn(page, "admin");
+  await page.goto("/projects/new");
+  await expect(page.getByRole("heading", { name: "New project" })).toBeVisible();
+  await expect(heading(page, NEW_BOARD_HEADING)).toHaveCount(0);
 });

@@ -449,6 +449,14 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
     member: { status: 302, body: /mcp_oauth=error%3Awrong_user$/ },
     owner: { status: 302, body: /mcp_oauth=error%3Amissing_code$/ },
   },
+  "GET /api/onboarding/agent-setup": {
+    // A board that names no repository is set up only by whoever may name one (BP-1155)
+    setup: () => onProject({ repositoryUrl: "", githubRepo: "", gitlabRepo: "", "worker.enabled": true }),
+    send: (request, path) => request.get(`${path}?project=${PROJECT_KEY}`),
+    read: field((setup: { offered: boolean }) => setup.offered),
+    member: { status: 200, body: NO },
+    owner: { status: 200, body: YES },
+  },
   "GET /api/projects": {
     send: get,
     read: field((list: Listed[]) => onTheBoard(list)?.canAdmin),

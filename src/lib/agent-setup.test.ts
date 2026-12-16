@@ -81,3 +81,80 @@ describe("agentSetupSteps", () => {
     expect(agentSetupComplete(agentSetupSteps({ ...EVERYTHING, firstTask: null }))).toBe(false);
   });
 });
+
+describe("agentSetupPrompt for a board that already exists (BP-1155)", () => {
+  const board = { key: "PAY", name: "Payments" };
+
+  it("connects to that board and this Mac, and creates nothing else", () => {
+    const prompt = agentSetupPrompt("https://acme.board-planner.com", "1.14.0", { board });
+    expect(prompt).toContain("Set up Board Planner's board PAY");
+    expect(prompt).toContain("giving it the board PAY (Payments)");
+    expect(prompt).toContain("choose the board PAY and approve");
+    expect(prompt).toContain("/tree/v1.14.0/plugins/board-planner/skills/board-planner");
+    expect(prompt).not.toMatch(/create_project|create_agent|list_agent_blocks|create_task/);
+  });
+
+  it("asks for a first task only for a board that has none", () => {
+    expect(agentSetupPrompt("https://x.example.com", "1.14.0", { board, firstTask: true })).toMatch(/first task to PAY with create_task/);
+  });
+
+  it("numbers its steps without gaps", () => {
+    const numbers = agentSetupPrompt("https://x.example.com", "1.14.0", { board, machineConnected: true })
+      .split("\n")
+      .map((line) => /^(\d+)\. /.exec(line)?.[1])
+      .filter(Boolean);
+    expect(numbers).toEqual(["1", "2", "3", "4"]);
+  });
+});
+
+describe("agentSetupPrompt with a machine already connected (BP-1155)", () => {
+  it("installs nothing and enrols nothing, for a new board too", () => {
+    const prompt = agentSetupPrompt("https://x.example.com", "1.14.0", { machineConnected: true });
+    expect(prompt).not.toMatch(/brew|--connect/);
+    expect(prompt).toContain("I add the new board to it in Board Planner myself");
+    expect(prompt).toMatch(/create_project/);
+  });
+});
+
+describe("agentSetupSteps for a board that already exists (BP-1155)", () => {
+  const BOARD: AgentSetupFacts = { ...NOTHING, variant: "board", project: EVERYTHING.project, agentName: "Default" };
+
+  it("has no board or gates rows, and a task row only when one is wanted", () => {
+    expect(states(BOARD)).toEqual(["agent:waiting", "machine:todo"]);
+    expect(states({ ...BOARD, wantsFirstTask: true })).toEqual(["agent:waiting", "machine:todo", "task:todo"]);
+  });
+
+  it("is complete with the agent connected and the machine live, when no task is wanted", () => {
+    expect(agentSetupComplete(agentSetupSteps({ ...BOARD, mcpConnected: true, machine: "live", runsOn: true }))).toBe(true);
+  });
+
+  it("points at the connected machine's boards when it does not serve this one yet", () => {
+    const machine = agentSetupSteps({ ...BOARD, mcpConnected: true, connectedMachine: { id: "w1", name: "alex-mac" } }).find(
+      (s) => s.key === "machine"
+    );
+    expect(machine).toMatchObject({ state: "waiting", href: "/settings/workers/w1/projects" });
+    expect(machine?.detail).toContain("PAY");
+    expect(machine?.detail).toContain("alex-mac");
+  });
+
+  it("waits for the enrolment's approval when there is no machine at all", () => {
+    const machine = agentSetupSteps({ ...BOARD, mcpConnected: true }).find((s) => s.key === "machine");
+    expect(machine?.href).toBeUndefined();
+    expect(machine?.detail).toMatch(/approve it/);
+  });
+});
+
+describe("a board with no repository or with runs off (BP-1155)", () => {
+  it("has the agent name the repository first, numbered with the rest", () => {
+    const prompt = agentSetupPrompt("https://x.example.com", "1.14.0", { board: { key: "PAY", name: "Payments", needsRepository: true } });
+    expect(prompt).toMatch(/\n3\. PAY names no repository yet: update_project on PAY with repositoryUrl set to this repository's remote address/);
+    expect(prompt).toMatch(/\n4\. Connect this Mac/);
+  });
+
+  it("points the machine row at the board's Workers settings while runs are off", () => {
+    const machine = agentSetupSteps({ ...NOTHING, variant: "board", project: EVERYTHING.project, mcpConnected: true, machine: "live", runsOn: false }).find(
+      (s) => s.key === "machine"
+    );
+    expect(machine).toMatchObject({ state: "waiting", href: `/projects/${EVERYTHING.project!.key}/settings?section=workers` });
+  });
+});
