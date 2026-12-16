@@ -4,7 +4,7 @@ import { connectDB } from "@/lib/db";
 import { withProjectPermission } from "@/lib/middleware";
 import { pmThreadFilter } from "@/lib/pm/thread";
 import { finalizeAbandonedTurns } from "@/lib/pm/abandoned";
-import { settleStuckProposals } from "@/lib/pm/proposals";
+import { apiProposal, settleStuckProposals } from "@/lib/pm/proposals";
 
 export const GET = withProjectPermission("pm.chat", async (request, { params, user, db }) => {
   const { projectId } = await params;
@@ -48,7 +48,7 @@ export const GET = withProjectPermission("pm.chat", async (request, { params, us
   const messages = newestFirst.slice(0, limit).reverse();
 
   return NextResponse.json({
-    messages,
+    messages: messages.map((message) => ({ ...message.toJSON(), proposal: apiProposal(message.proposal) })),
     nextCursor: hasOlder ? String(messages[0]._id) : null,
   });
 });
