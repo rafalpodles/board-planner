@@ -56,6 +56,10 @@ vi.mock("@/lib/pm/scheduler", () => ({ startPmScheduler }));
 vi.mock("@/lib/github-sync", () => ({ startGithubSyncScheduler }));
 const startTokenExpiryScheduler = vi.fn(() => ({ started: true as const, tickMs: 3_600_000 }));
 vi.mock("@/lib/token-expiry", () => ({ startTokenExpiryScheduler }));
+const runMigrations = vi.fn((phase: string): Promise<unknown[]> => Promise.resolve([phase]));
+const describeMigrations = vi.fn(() => Promise.resolve("Migrations: none"));
+vi.mock("@/lib/migrations", () => ({ runMigrations, describeMigrations, OLD_DEPLOY_DRAIN_MS: 60_000 }));
+vi.mock("@/migrations", () => ({ MIGRATIONS: [] }));
 vi.mock("@/lib/digest", () => ({
   startDigestScheduler,
   digestHour: () => 7,
@@ -421,6 +425,51 @@ describe("register — a database that is down at boot", () => {
     expect(error).toHaveBeenCalledWith("Failed to count rows with no organisation:", expect.any(Error));
     expect(error).not.toHaveBeenCalledWith(expect.stringContaining("belong to no organisation"));
     expect(startPmScheduler).toHaveBeenCalledTimes(1);
+  });
+
+  // BP-1189: a before migration is what the new code needs, so it fails the deploy rather than serving without it
+  it("runs the before migrations ahead of the boot work, and exits when one fails, starting nothing", async () => {
+    process.env.NEXT_RUNTIME = "nodejs";
+    delete process.env.ENCRYPTION_KEY;
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    connectDB.mockImplementation(() => Promise.resolve());
+    runMigrations.mockImplementationOnce(() => Promise.reject(new Error("Migration 0001-x failed: boom")));
+    const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+      throw new Error(`exit:${code}`);
+    }) as never);
+    const { register } = await import("./instrumentation");
+
+    await expect(register()).rejects.toThrow("exit:1");
+
+    expect(runMigrations).toHaveBeenCalledWith("before", []);
+    expect(error).toHaveBeenCalledWith("Migration 0001-x failed: boom");
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(seedAgents).not.toHaveBeenCalled();
+    expect(startPmScheduler).not.toHaveBeenCalled();
+  });
+
+  it("starts the after migrations once the old deploy has drained, and keeps serving when one fails", async () => {
+    vi.useFakeTimers();
+    process.env.NEXT_RUNTIME = "nodejs";
+    delete process.env.ENCRYPTION_KEY;
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    connectDB.mockImplementation(() => Promise.resolve());
+    runMigrations.mockClear();
+    const { register } = await import("./instrumentation");
+
+    await register();
+    expect(runMigrations.mock.calls.map(([phase]) => phase)).toEqual(["before"]);
+    expect(startPmScheduler).toHaveBeenCalledTimes(1);
+
+    runMigrations.mockImplementationOnce(() => Promise.reject(new Error("Migration 0002-y failed: boom")));
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(runMigrations.mock.calls.map(([phase]) => phase)).toEqual(["before"]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(runMigrations.mock.calls.map(([phase]) => phase)).toEqual(["before", "after"]);
+    await vi.waitFor(() => expect(describeMigrations).toHaveBeenCalled());
+    expect(error).toHaveBeenCalledWith("Migration 0002-y failed: boom");
   });
 
   // The test above proves the retry happens within 30s; this pins it to that value specifically,

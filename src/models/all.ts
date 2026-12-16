@@ -15,6 +15,7 @@ import "./handoffCode";
 import "./identity";
 import "./instanceAuditLog";
 import "./invitation";
+import "./migration";
 import "./notification";
 import "./oauthClient";
 import "./oauthCode";

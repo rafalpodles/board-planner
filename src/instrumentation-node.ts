@@ -111,9 +111,26 @@ async function bootWhenDatabaseIsReady(): Promise<void> {
     console.error("Startup MongoDB connection failed (will retry on demand):", err);
     return;
   }
+  console.log("MongoDB connected successfully");
+
+  const { MIGRATIONS } = await import("@/migrations");
+  const { runMigrations, describeMigrations, OLD_DEPLOY_DRAIN_MS } = await import("@/lib/migrations");
+  try {
+    await runMigrations("before", MIGRATIONS);
+  } catch (err) {
+    // Exiting fails the deploy, so the old one keeps serving rather than this code serving unmigrated data
+    console.error(err instanceof Error ? err.message : err);
+    process.exit(1);
+  }
+  const runAfterMigrations = () =>
+    runMigrations("after", MIGRATIONS)
+      .catch((err) => console.error(err instanceof Error ? err.message : err))
+      .then(() => describeMigrations(MIGRATIONS))
+      .then((summary) => console.log(summary))
+      .catch((err) => console.error("Failed to read the migrations:", err));
+  setTimeout(runAfterMigrations, OLD_DEPLOY_DRAIN_MS);
 
   try {
-    console.log("MongoDB connected successfully");
     const { forEachServedOrganisation } = await import("@/lib/organisation-jobs");
 
     const { backfillOrganisations } = await import("@/lib/organisation-migration");
