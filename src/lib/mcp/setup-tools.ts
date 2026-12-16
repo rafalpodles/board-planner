@@ -348,7 +348,8 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     "remove_member",
     {
       description:
-        "Take a person's access to a board away. Needs a role that manages the board's members; the last person who can manage them cannot be removed. An instance " +
+        "Take a person's access to a board away. Needs a role that manages the board's members; the last person who can manage them cannot be removed, nor " +
+        "anybody the board's group mapping would give a wider role at their next sign-in (lower them instead). An instance " +
         "admin keeps reaching every board whatever their access here.",
       inputSchema: strictInput({ project: PROJECT_PARAM, username: z.string() }, { writes: true }),
     },
