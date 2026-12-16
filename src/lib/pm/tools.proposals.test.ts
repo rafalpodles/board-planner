@@ -1,6 +1,11 @@
-import { describe, it, expect } from "vitest";
-import { PM_TOOLS } from "./tools";
-import { scopedToDefaultOrganisation } from "@/lib/db-scope";
+import { describe, it, expect, vi } from "vitest";
+
+vi.mock("@/models/project", () => ({
+  Project: { findOne: () => ({ select: () => ({ lean: () => Promise.resolve({ columns: [] }) }) }) },
+}));
+
+const { PM_TOOLS } = await import("./tools");
+const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
 
 const db = scopedToDefaultOrganisation();
 const ctx = { projectId: "507f1f77bcf86cd799439011", projectKey: "TP", pmUserId: "pm", triggeredByUserId: "u1" };

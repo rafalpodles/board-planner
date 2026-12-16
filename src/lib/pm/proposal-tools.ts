@@ -1,11 +1,12 @@
 import type { ScopedDb } from "@/lib/db-scope";
 import type { Permission } from "@/lib/permissions";
 import { PERMISSION_LABELS } from "@/lib/permissions";
-import { columnLabelOrRefusal, effectiveColumns } from "@/lib/columns";
+import { columnLabelOrRefusal, effectiveColumns, freeColumnId, LOAD_BEARING_ROLES, MAX_COLUMNS } from "@/lib/columns";
+import { MAX_FIELDS } from "@/lib/board-config/custom-fields";
 import { findColumn, findField } from "@/lib/mcp/board-config";
 import { findOption } from "@/lib/mcp/setup-edit";
 import { CATEGORY_NAME_MAX_LENGTH, hasControlCharacters, MAX_CATEGORIES } from "@/lib/identifiers";
-import { isOptionField, MAX_FIELD_NAME_LENGTH, parseOptions } from "@/lib/custom-fields";
+import { isOptionField, MAX_FIELD_NAME_LENGTH, normalizeOptions, parseOptions } from "@/lib/custom-fields";
 import { COLUMN_ROLES, CUSTOM_FIELD_TYPES, ROLE_LABELS, type ApiCustomField, type ColumnRole } from "@/types";
 import type { PmTool, PmToolContext, PmToolOutcome } from "./tools";
 
@@ -59,6 +60,17 @@ function colourOrRefusal(raw: unknown): { color?: string } | { refused: PmToolOu
   return color ? { color } : { refused: refusal("color must be #rrggbb") };
 }
 
+async function tasksIn(db: ScopedDb, projectId: string, filter: Record<string, unknown>): Promise<boolean> {
+  return (await db.Task.findOne({ project: projectId, ...filter }).select("_id").lean()) !== null;
+}
+
+function losesLastOf(columns: { id: string; role: ColumnRole }[], leaving: { id: string; role: ColumnRole }): string | null {
+  const loses = LOAD_BEARING_ROLES[leaving.role];
+  if (!loses || columns.some((c) => c.id !== leaving.id && c.role === leaving.role)) return null;
+  const { label } = ROLE_LABELS[leaving.role];
+  return `It is the board's only column meaning ${label}; without one, ${loses}. Propose giving another column that role first.`;
+}
+
 async function board(db: ScopedDb, projectId: string) {
   const project = await db.Project.findById(projectId).select("columns categories customFields").lean();
   return {
@@ -94,9 +106,13 @@ const column: PmTool = {
   },
   async execute(db, args, ctx) {
     const action = args.action;
+    const { columns } = await board(db, ctx.projectId);
+    const shown = effectiveColumns(columns);
     if (action === "add") {
       const label = columnLabelOrRefusal(args.label);
       if ("error" in label) return refusal(label.error);
+      if (shown.length >= MAX_COLUMNS) return refusal(`The board already has the most columns it may, ${MAX_COLUMNS}.`);
+      if (!freeColumnId(label.label, shown.map((c) => c.id))) return refusal(`A column label needs a letter or digit; ${quoted(label.label)} has none.`);
       if (!COLUMN_ROLES.includes(args.role as ColumnRole)) return refusal(`role must be one of: ${COLUMN_ROLES.join(", ")}`);
       const role = args.role as ColumnRole;
       const colour = colourOrRefusal(args.color);
@@ -109,7 +125,6 @@ const column: PmTool = {
       );
     }
 
-    const { columns } = await board(db, ctx.projectId);
     const lookup = resolved(() => findColumn(text(args.column), columns));
     if ("refused" in lookup) return lookup.refused;
     const target = lookup.found;
@@ -126,14 +141,18 @@ const column: PmTool = {
       const said: string[] = [];
       if (args.role !== undefined && args.role !== target.role) {
         if (!COLUMN_ROLES.includes(args.role as ColumnRole)) return refusal(`role must be one of: ${COLUMN_ROLES.join(", ")}`);
+        const lost = losesLastOf(shown, target);
+        if (lost) return refusal(lost);
         change.role = args.role;
         said.push(`role ${ROLE_LABELS[args.role as ColumnRole].label}`);
       }
       if (args.color !== undefined) {
         const color = colourOf(args.color);
         if (!color) return refusal("color must be #rrggbb");
-        change.color = color;
-        said.push(`colour ${color}`);
+        if (color.toLowerCase() !== target.color?.toLowerCase()) {
+          change.color = color;
+          said.push(`colour ${color}`);
+        }
       }
       if (typeof args.triggersPmReview === "boolean" && args.triggersPmReview !== Boolean(target.triggersPmReview)) {
         change.triggersPmReview = args.triggersPmReview;
@@ -152,6 +171,11 @@ const column: PmTool = {
       return proposed("column.move", { columnId: target.id, position }, `Move ${named} to place ${position} of ${count}`);
     }
     if (action === "remove") {
+      const lost = losesLastOf(shown, target);
+      if (lost) return refusal(lost);
+      if (await tasksIn(db, ctx.projectId, { status: target.id })) {
+        return refusal(`${quoted(target.label)} still has tasks; they have to be moved out before it can be removed.`);
+      }
       return proposed("column.remove", { columnId: target.id }, `Remove ${named}`);
     }
     return refusal("action must be one of: add, rename, update, move, remove");
@@ -200,6 +224,9 @@ const category: PmTool = {
 
     if (action === "delete") {
       if (categories.length === 1) return refusal("A board must keep at least one category.");
+      if (await tasksIn(db, ctx.projectId, { category: found.name })) {
+        return refusal(`Tasks still use ${quoted(found.name)}; they have to be given another category before it can be deleted.`);
+      }
       return lacking(ctx, "category.delete") ?? proposed("category.delete", { name: found.name }, `Delete category ${quoted(found.name)}`);
     }
     const asked = text(args.name);
@@ -259,6 +286,7 @@ const field: PmTool = {
       if (!name) return refusal("name is required");
       const bad = badName(name, "A field name", MAX_FIELD_NAME_LENGTH, fieldNames);
       if (bad) return refusal(bad);
+      if (fields.length >= MAX_FIELDS) return refusal(`The board already has the most fields it may, ${MAX_FIELDS}.`);
       if (!CUSTOM_FIELD_TYPES.includes(args.fieldType as never)) return refusal(`fieldType must be one of: ${CUSTOM_FIELD_TYPES.join(", ")}`);
       const options = Array.isArray(args.options) ? args.options.map(text) : [];
       if (isOptionField({ fieldType: args.fieldType as ApiCustomField["fieldType"] })) {
@@ -308,7 +336,8 @@ const field: PmTool = {
     if (action === "add_option") {
       const value = text(args.value);
       if (!value) return refusal("value is required");
-      const parsed = parseOptions([...target.options, value], target.options);
+      const current = normalizeOptions(target.options);
+      const parsed = parseOptions([...current, value], current);
       if (parsed.error) return refusal(parsed.error);
       const colour = colourOrRefusal(args.color);
       if ("refused" in colour) return colour.refused;
@@ -327,7 +356,8 @@ const field: PmTool = {
     const asked = text(args.value);
     const value = asked && asked !== option.value ? asked : "";
     if (value) {
-      const parsed = parseOptions(target.options.map((o) => (o.id === option.id ? { ...o, value } : o)), target.options);
+      const current = normalizeOptions(target.options);
+      const parsed = parseOptions(current.map((o) => (o.id === option.id ? { ...o, value } : o)), current);
       if (parsed.error) return refusal(parsed.error);
     }
     const colour = colourOrRefusal(args.color);

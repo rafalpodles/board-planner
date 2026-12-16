@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Permission } from "@/lib/permissions";
 
 const projectFindOne = vi.fn();
+const taskFindOne = vi.fn();
 vi.mock("@/models/project", () => ({ Project: { findOne: projectFindOne } }));
+vi.mock("@/models/task", () => ({ Task: { findOne: taskFindOne } }));
 
 const { PROPOSAL_TOOLS } = await import("./proposal-tools");
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
@@ -43,6 +45,7 @@ function propose(tool: string, args: Record<string, unknown>, held: Permission[]
 beforeEach(() => {
   vi.resetAllMocks();
   projectFindOne.mockReturnValue({ select: () => ({ lean: () => Promise.resolve(BOARD) }) });
+  holdsTasks(false);
 });
 
 describe("propose_column_change", () => {
@@ -205,5 +208,82 @@ describe("proposing nothing", () => {
       const outcome = await propose(tool, args as Record<string, unknown>);
       expect(outcome.proposal, JSON.stringify(args)).toBeUndefined();
     }
+  });
+});
+
+function holdsTasks(found: boolean) {
+  taskFindOne.mockReturnValue({ select: () => ({ lean: () => Promise.resolve(found ? { _id: "t1" } : null) }) });
+}
+
+describe("refusing what the board as it stands would refuse on apply", () => {
+  const refusedWith = async (tool: string, args: Record<string, unknown>) => {
+    const outcome = await propose(tool, args);
+    expect(outcome.proposal, JSON.stringify(args)).toBeUndefined();
+    return (outcome.result as { error: string }).error;
+  };
+
+  it("removing a column, or deleting a category, that tasks are still in", async () => {
+    holdsTasks(true);
+    expect(await refusedWith("propose_column_change", { action: "remove", column: "todo" })).toContain("still has tasks");
+    expect(taskFindOne.mock.calls[0][0]).toMatchObject({ status: "todo" });
+    expect(await refusedWith("propose_category_change", { action: "delete", category: "docs" })).toContain("still use");
+    expect(taskFindOne.mock.calls[1][0]).toMatchObject({ category: "docs" });
+  });
+
+  it("taking away the board's only Done column, by removing it or by changing its role", async () => {
+    expect(await refusedWith("propose_column_change", { action: "remove", column: "done" })).toContain("only column meaning Done");
+    expect(await refusedWith("propose_column_change", { action: "update", column: "done", role: "review" })).toContain("only column meaning Done");
+  });
+
+  it("one column or field past the most a board may have, and a label with nothing to make an id of", async () => {
+    const many = Array.from({ length: 50 }, (_, i) => ({ ...BOARD.customFields[1], _id: `f${i}`, name: `F${i}` }));
+    projectFindOne.mockReturnValue({
+      select: () => ({
+        lean: () =>
+          Promise.resolve({
+            ...BOARD,
+            columns: Array.from({ length: 20 }, (_, i) => ({ id: `c${i}`, label: `C${i}`, role: "approved", color: "#000000", order: i })),
+            customFields: many,
+          }),
+      }),
+    });
+    expect(await refusedWith("propose_column_change", { action: "add", label: "QA", role: "review" })).toContain("most columns");
+    expect(await refusedWith("propose_field_change", { action: "add", name: "Area", fieldType: "text" })).toContain("most fields");
+    projectFindOne.mockReturnValue({ select: () => ({ lean: () => Promise.resolve(BOARD) }) });
+    expect(await refusedWith("propose_column_change", { action: "add", label: "!!!", role: "review" })).toContain("letter or digit");
+  });
+
+  it("renaming a stored-as-text option onto another option's name", async () => {
+    projectFindOne.mockReturnValue({
+      select: () => ({ lean: () => Promise.resolve({ ...BOARD, customFields: [{ _id: FIELD_ID, name: "Level", fieldType: "dropdown", options: ["High", "Low"] }] }) }),
+    });
+    expect(await refusedWith("propose_field_change", { action: "update_option", field: "Level", option: "High", value: "low" })).toContain("unique");
+    expect(await refusedWith("propose_field_change", { action: "add_option", field: "Level", value: "LOW" })).toContain("unique");
+  });
+
+  it("a new dropdown whose own options repeat", async () => {
+    expect(await refusedWith("propose_field_change", { action: "add", name: "Area", fieldType: "dropdown", options: ["web", "Web"] })).toContain("unique");
+  });
+});
+
+describe("what is not refused", () => {
+  it("renaming a category or a field only in case, which its own old name does not block", async () => {
+    expect((await propose("propose_category_change", { action: "update", category: "bug", name: "Bug" })).proposal).toMatchObject({
+      args: { name: "bug", newName: "Bug" },
+    });
+    expect((await propose("propose_field_change", { action: "update", field: "Labels", name: "labels" })).proposal).toMatchObject({
+      args: { changes: { name: "labels" } },
+    });
+  });
+
+  it("removing a Done column while another column also means Done", async () => {
+    const twoDone = [...DEFAULT_PROJECT_COLUMNS, { id: "shipped", label: "Shipped", role: "done", color: "#000000", order: 7 }];
+    projectFindOne.mockReturnValue({ select: () => ({ lean: () => Promise.resolve({ ...BOARD, columns: twoDone }) }) });
+
+    expect((await propose("propose_column_change", { action: "remove", column: "done" })).proposal).toMatchObject({ kind: "column.remove" });
+  });
+
+  it("the only Done column changing something other than its role", async () => {
+    expect((await propose("propose_column_change", { action: "update", column: "done", color: "#000000" })).proposal).toBeDefined();
   });
 });
