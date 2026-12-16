@@ -341,6 +341,25 @@ describe("applying each kind of change against the board as it is now", () => {
     expect(deleteCategory).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["column.update", { columnId: "gone", change: { color: "#ffffff" } }, "column"],
+    ["column.move", { columnId: "gone", position: 1 }, "column"],
+    ["option.update", { fieldId: FIELD_ID, optionId: "gone", value: "x" }, "option"],
+    ["option.remove", { fieldId: FIELD_ID, optionId: "gone" }, "option"],
+  ] as const)("fails %s on something removed since it was proposed, writing nothing", async (kind, args, what) => {
+    const result = await applying(kind, args);
+
+    expect(result).toMatchObject({ ok: false, status: 409 });
+    expect(stored.proposal!.error).toContain(`The ${what} no longer exists`);
+    expect(replaceColumns).not.toHaveBeenCalled();
+    expect(updateField).not.toHaveBeenCalled();
+  });
+
+  it("refuses removing an option to a person who may remove but not edit fields, as the field form would", async () => {
+    expect((await applying("option.remove", { fieldId: FIELD_ID, optionId: "o-a" }, ["project.read", "pm.chat", "field.delete"])).ok).toBe(false);
+    expect(updateField).not.toHaveBeenCalled();
+  });
+
   it("fails deleting a field that is already gone, rather than reporting it done", async () => {
     const result = await applying("field.delete", { fieldId: "6a70afff45d39cd9bc8bb5ff" });
 

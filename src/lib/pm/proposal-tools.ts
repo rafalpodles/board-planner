@@ -4,6 +4,8 @@ import { PERMISSION_LABELS } from "@/lib/permissions";
 import { columnLabelOrRefusal, effectiveColumns } from "@/lib/columns";
 import { findColumn, findField } from "@/lib/mcp/board-config";
 import { findOption } from "@/lib/mcp/setup-edit";
+import { CATEGORY_NAME_MAX_LENGTH, hasControlCharacters, MAX_CATEGORIES } from "@/lib/identifiers";
+import { isOptionField, MAX_FIELD_NAME_LENGTH, parseOptions } from "@/lib/custom-fields";
 import { COLUMN_ROLES, CUSTOM_FIELD_TYPES, ROLE_LABELS, type ApiCustomField, type ColumnRole } from "@/types";
 import type { PmTool, PmToolContext, PmToolOutcome } from "./tools";
 
@@ -42,6 +44,19 @@ function colourOf(raw: unknown): string | undefined {
 
 function text(raw: unknown): string {
   return typeof raw === "string" ? raw.trim() : "";
+}
+
+function badName(name: string, what: string, max: number, taken: string[]): string | null {
+  if (name.length > max) return `${what} must be ${max} characters or less`;
+  if (hasControlCharacters(name)) return `${what} cannot contain control characters`;
+  if (taken.some((other) => other.toLowerCase() === name.toLowerCase())) return `${what} ${quoted(name)} is already taken`;
+  return null;
+}
+
+function colourOrRefusal(raw: unknown): { color?: string } | { refused: PmToolOutcome } {
+  if (raw === undefined) return {};
+  const color = colourOf(raw);
+  return color ? { color } : { refused: refusal("color must be #rrggbb") };
 }
 
 async function board(db: ScopedDb, projectId: string) {
@@ -84,7 +99,9 @@ const column: PmTool = {
       if ("error" in label) return refusal(label.error);
       if (!COLUMN_ROLES.includes(args.role as ColumnRole)) return refusal(`role must be one of: ${COLUMN_ROLES.join(", ")}`);
       const role = args.role as ColumnRole;
-      const color = colourOf(args.color);
+      const colour = colourOrRefusal(args.color);
+      if ("refused" in colour) return colour.refused;
+      const color = colour.color;
       return proposed(
         "column.add",
         { label: label.label, role, ...(color ? { color } : {}) },
@@ -101,12 +118,13 @@ const column: PmTool = {
     if (action === "rename") {
       const label = columnLabelOrRefusal(args.label);
       if ("error" in label) return refusal(label.error);
+      if (label.label === target.label) return refusal(`The column is already called ${quoted(target.label)}.`);
       return proposed("column.rename", { columnId: target.id, label: label.label }, `Rename ${named} to ${quoted(label.label)}`);
     }
     if (action === "update") {
       const change: Record<string, unknown> = {};
       const said: string[] = [];
-      if (args.role !== undefined) {
+      if (args.role !== undefined && args.role !== target.role) {
         if (!COLUMN_ROLES.includes(args.role as ColumnRole)) return refusal(`role must be one of: ${COLUMN_ROLES.join(", ")}`);
         change.role = args.role;
         said.push(`role ${ROLE_LABELS[args.role as ColumnRole].label}`);
@@ -117,11 +135,11 @@ const column: PmTool = {
         change.color = color;
         said.push(`colour ${color}`);
       }
-      if (typeof args.triggersPmReview === "boolean") {
+      if (typeof args.triggersPmReview === "boolean" && args.triggersPmReview !== Boolean(target.triggersPmReview)) {
         change.triggersPmReview = args.triggersPmReview;
         said.push(args.triggersPmReview ? "asks the PM to review a task entering it" : "no PM review on entry");
       }
-      if (said.length === 0) return refusal("Name what to change: role, color or triggersPmReview.");
+      if (said.length === 0) return refusal("Nothing would change: name a role, color or triggersPmReview the column does not already have.");
       return proposed("column.update", { columnId: target.id, change }, `Change ${named}: ${said.join(", ")}`);
     }
     if (action === "move") {
@@ -130,6 +148,7 @@ const column: PmTool = {
       if (!Number.isInteger(position) || position < 1 || position > count) {
         return refusal(`position must be a whole number from 1 to ${count}`);
       }
+      if (effectiveColumns(columns)[position - 1]?.id === target.id) return refusal(`The column is already in place ${position}.`);
       return proposed("column.move", { columnId: target.id, position }, `Move ${named} to place ${position} of ${count}`);
     }
     if (action === "remove") {
@@ -161,31 +180,43 @@ const category: PmTool = {
   },
   async execute(db, args, ctx) {
     const action = args.action;
+    if (action !== "add" && action !== "update" && action !== "delete") return refusal("action must be one of: add, update, delete");
+    const { categories } = await board(db, ctx.projectId);
+    const names = categories.map((c) => c.name);
     if (action === "add") {
       const name = text(args.name);
       if (!name) return refusal("name is required");
-      const color = colourOf(args.color);
+      const bad = badName(name, "A category name", CATEGORY_NAME_MAX_LENGTH, names);
+      if (bad) return refusal(bad);
+      if (categories.length >= MAX_CATEGORIES) return refusal(`The board already has the most categories it may, ${MAX_CATEGORIES}.`);
+      const colour = colourOrRefusal(args.color);
+      if ("refused" in colour) return colour.refused;
+      const color = colour.color;
       return proposed("category.add", { name, ...(color ? { color } : {}) }, `Add category ${quoted(name)}`);
     }
-    if (action !== "update" && action !== "delete") return refusal("action must be one of: add, update, delete");
-
-    const { categories } = await board(db, ctx.projectId);
     const wanted = text(args.category).toLowerCase();
     const found = categories.find((c) => c.name.trim().toLowerCase() === wanted);
     if (!found) return refusal(`No category ${quoted(text(args.category))}. Categories: ${categories.map((c) => c.name).join(", ") || "none"}`);
 
     if (action === "delete") {
+      if (categories.length === 1) return refusal("A board must keep at least one category.");
       return lacking(ctx, "category.delete") ?? proposed("category.delete", { name: found.name }, `Delete category ${quoted(found.name)}`);
     }
-    const newName = text(args.name);
-    const color = args.color === undefined ? undefined : colourOf(args.color);
-    if (args.color !== undefined && !color) return refusal("color must be #rrggbb");
-    if (!newName && !color) return refusal("Name what to change: name or color.");
-    const said = [newName && newName !== found.name ? `rename to ${quoted(newName)}` : "", color ? `colour ${color}` : ""].filter(Boolean);
+    const asked = text(args.name);
+    const newName = asked && asked !== found.name ? asked : "";
+    if (newName) {
+      const bad = badName(newName, "A category name", CATEGORY_NAME_MAX_LENGTH, names.filter((n) => n !== found.name));
+      if (bad) return refusal(bad);
+    }
+    const colour = colourOrRefusal(args.color);
+    if ("refused" in colour) return colour.refused;
+    const color = colour.color && colour.color.toLowerCase() !== found.color?.toLowerCase() ? colour.color : undefined;
+    if (!newName && !color) return refusal("Nothing would change: name a new name or color.");
+    const said = [newName ? `rename to ${quoted(newName)}` : "", color ? `colour ${color}` : ""].filter(Boolean);
     return proposed(
       "category.update",
-      { name: found.name, ...(newName && newName !== found.name ? { newName } : {}), ...(color ? { color } : {}) },
-      `Change category ${quoted(found.name)}: ${said.join(", ") || "no change"}`
+      { name: found.name, ...(newName ? { newName } : {}), ...(color ? { color } : {}) },
+      `Change category ${quoted(found.name)}: ${said.join(", ")}`
     );
   },
 };
@@ -218,22 +249,31 @@ const field: PmTool = {
   },
   async execute(db, args, ctx) {
     const action = args.action;
+    if (!["add", "update", "delete", "add_option", "update_option", "remove_option"].includes(action as string)) {
+      return refusal("action must be one of: add, update, delete, add_option, update_option, remove_option");
+    }
+    const { fields } = await board(db, ctx.projectId);
+    const fieldNames = fields.map((f) => f.name);
     if (action === "add") {
       const name = text(args.name);
       if (!name) return refusal("name is required");
+      const bad = badName(name, "A field name", MAX_FIELD_NAME_LENGTH, fieldNames);
+      if (bad) return refusal(bad);
       if (!CUSTOM_FIELD_TYPES.includes(args.fieldType as never)) return refusal(`fieldType must be one of: ${CUSTOM_FIELD_TYPES.join(", ")}`);
-      const options = Array.isArray(args.options) ? args.options.map(text).filter(Boolean) : [];
+      const options = Array.isArray(args.options) ? args.options.map(text) : [];
+      if (isOptionField({ fieldType: args.fieldType as ApiCustomField["fieldType"] })) {
+        if (options.length === 0) return refusal(`A ${args.fieldType} field needs at least one option.`);
+        const parsed = parseOptions(options);
+        if (parsed.error) return refusal(parsed.error);
+      } else if (options.length) {
+        return refusal(`A ${args.fieldType} field has no options.`);
+      }
       return proposed(
         "field.add",
         { name, fieldType: args.fieldType, ...(options.length ? { options } : {}) },
         `Add field ${quoted(name)} (${args.fieldType}${options.length ? `: ${options.map(quoted).join(", ")}` : ""})`
       );
     }
-    if (!["update", "delete", "add_option", "update_option", "remove_option"].includes(action as string)) {
-      return refusal("action must be one of: add, update, delete, add_option, update_option, remove_option");
-    }
-
-    const { fields } = await board(db, ctx.projectId);
     const lookup = resolved(() => findField(text(args.field), fields));
     if ("refused" in lookup) return lookup.refused;
     const target = lookup.found;
@@ -249,16 +289,18 @@ const field: PmTool = {
       const said: string[] = [];
       const newName = text(args.name);
       if (newName && newName !== target.name) {
+        const bad = badName(newName, "A field name", MAX_FIELD_NAME_LENGTH, fieldNames.filter((n) => n !== target.name));
+        if (bad) return refusal(bad);
         changes.name = newName;
         said.push(`rename to ${quoted(newName)}`);
       }
       for (const flag of FIELD_FLAGS) {
-        if (typeof args[flag] === "boolean") {
+        if (typeof args[flag] === "boolean" && args[flag] !== Boolean(target[flag])) {
           changes[flag] = args[flag];
           said.push(`${flag} ${args[flag] ? "on" : "off"}`);
         }
       }
-      if (said.length === 0) return refusal(`Name what to change: name or ${FIELD_FLAGS.join(", ")}.`);
+      if (said.length === 0) return refusal(`Nothing would change: name a new name, or one of ${FIELD_FLAGS.join(", ")} the field does not already have.`);
       return proposed("field.update", { fieldId, changes }, `Change ${named}: ${said.join(", ")}`);
     }
 
@@ -266,7 +308,11 @@ const field: PmTool = {
     if (action === "add_option") {
       const value = text(args.value);
       if (!value) return refusal("value is required");
-      const color = colourOf(args.color);
+      const parsed = parseOptions([...target.options, value], target.options);
+      if (parsed.error) return refusal(parsed.error);
+      const colour = colourOrRefusal(args.color);
+      if ("refused" in colour) return colour.refused;
+      const color = colour.color;
       return proposed("option.add", { fieldId, value, ...(color ? { color } : {}) }, `Add option ${quoted(value)} to ${named}`);
     }
     const optionLookup = resolved(() => findOption(text(args.option), target));
@@ -278,15 +324,21 @@ const field: PmTool = {
         proposed("option.remove", { fieldId, optionId: option.id }, `Remove option ${quoted(option.value)} from ${named}, and from every task that has it`)
       );
     }
-    const value = text(args.value);
-    const color = args.color === undefined ? undefined : colourOf(args.color);
-    if (args.color !== undefined && !color) return refusal("color must be #rrggbb");
-    if (!value && !color) return refusal("Name what to change: value or color.");
-    const said = [value && value !== option.value ? `rename to ${quoted(value)}` : "", color ? `colour ${color}` : ""].filter(Boolean);
+    const asked = text(args.value);
+    const value = asked && asked !== option.value ? asked : "";
+    if (value) {
+      const parsed = parseOptions(target.options.map((o) => (o.id === option.id ? { ...o, value } : o)), target.options);
+      if (parsed.error) return refusal(parsed.error);
+    }
+    const colour = colourOrRefusal(args.color);
+    if ("refused" in colour) return colour.refused;
+    const color = colour.color && colour.color.toLowerCase() !== option.color?.toLowerCase() ? colour.color : undefined;
+    if (!value && !color) return refusal("Nothing would change: name a new value or color.");
+    const said = [value ? `rename to ${quoted(value)}` : "", color ? `colour ${color}` : ""].filter(Boolean);
     return proposed(
       "option.update",
       { fieldId, optionId: option.id, ...(value ? { value } : {}), ...(color ? { color } : {}) },
-      `Change option ${quoted(option.value)} of ${named}: ${said.join(", ") || "no change"}`
+      `Change option ${quoted(option.value)} of ${named}: ${said.join(", ")}`
     );
   },
 };

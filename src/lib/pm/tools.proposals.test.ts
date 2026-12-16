@@ -14,8 +14,11 @@ describe("propose_column_change adding a column", () => {
     });
   });
 
-  it("leaves out a colour that is not #rrggbb", async () => {
-    expect((await addColumn({ label: "QA", role: "review", color: "red" })).proposal?.args).toEqual({ label: "QA", role: "review" });
+  it("refuses a colour that is not #rrggbb, rather than proposing a different one", async () => {
+    const outcome = await addColumn({ label: "QA", role: "review", color: "red" });
+
+    expect(outcome.proposal).toBeUndefined();
+    expect((outcome.result as { error?: string }).error).toBe("color must be #rrggbb");
   });
 
   it.each([

@@ -135,7 +135,7 @@ export const PROPOSAL_OPERATIONS: Record<string, OperationKind> = {
     },
   },
   "option.remove": {
-    permissions: () => ["field.delete"],
+    permissions: () => ["field.edit", "field.delete"],
     async apply(db, projectId, actor, args, held) {
       const field = await fieldNow(db, projectId, args.fieldId);
       const options = optionRows(field?.options);
