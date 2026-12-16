@@ -148,7 +148,7 @@ export async function updateField(
     }
   }
 
-  // Dropping a saved option erases it from every task, like the field.delete-gated deleteField; archiving keeps values
+  // Dropping a saved option erases it from every task, like the field.delete-gated DELETE route; archiving keeps values
   if (
     body.options !== undefined &&
     isOptionField(field) &&

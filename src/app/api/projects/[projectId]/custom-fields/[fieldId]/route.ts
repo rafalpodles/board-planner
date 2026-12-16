@@ -1,3 +1,4 @@
+import { NextResponse } from "next/server";
 import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { connectDB } from "@/lib/db";
 import { withProjectPermission } from "@/lib/middleware";
@@ -5,7 +6,6 @@ import { check } from "@/lib/grants";
 import { deleteField, updateField } from "@/lib/board-config/custom-fields";
 import { respond } from "@/lib/board-config/result";
 import { canonicalObjectId } from "@/lib/object-id";
-import { NextResponse } from "next/server";
 
 export const PATCH = withProjectPermission("field.edit", async (request, { params, user, db }) => {
   const { projectId, fieldId } = await params;
