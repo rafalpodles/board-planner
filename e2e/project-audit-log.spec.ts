@@ -76,7 +76,7 @@ test("a change made on the settings screen becomes a row naming who made it", as
 
   await addCategory(page, "spike");
 
-  // The write is fire-and-forget (`categories/route.ts` does not await logProjectAudit) and the
+  // The write is fire-and-forget (`src/lib/board-config/categories.ts` does not await logProjectAudit) and the
   // card fetches once per mount, so the read is retried rather than assumed to have caught it
   let stored: StoredRow[] = [];
   await expect(async () => {
