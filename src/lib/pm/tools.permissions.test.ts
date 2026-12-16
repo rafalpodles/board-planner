@@ -23,6 +23,8 @@ describe("what each PM tool needs of the person driving it (BP-1179)", () => {
       assign_task: "task.edit",
       add_comment: "task.comment",
       propose_column_change: "column.manage",
+      propose_category_change: "category.edit",
+      propose_field_change: "field.edit",
     });
   });
 
@@ -38,5 +40,6 @@ describe("what each PM tool needs of the person driving it (BP-1179)", () => {
     expect(pmToolsWithheldFrom([]).sort()).toEqual(Object.keys(PM_TOOLS).sort());
     const withoutMoving = WORK_PERMISSIONS.filter((p) => p !== "task.move");
     expect(pmToolsWithheldFrom(withoutMoving)).toEqual(["change_status", "propose_column_change"]);
+    expect(pmToolsWithheldFrom(WORK_PERMISSIONS.filter((p) => p !== "field.edit"))).toEqual(["propose_column_change", "propose_field_change"]);
   });
 });

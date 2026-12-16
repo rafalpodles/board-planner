@@ -4,7 +4,11 @@ import { PERMISSION_LABELS, type Permission } from "@/lib/permissions";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { canonicalObjectId } from "@/lib/object-id";
 import { refused, type ConfigResult } from "@/lib/board-config/result";
-import { addColumn } from "@/lib/board-config/columns";
+import { addColumn, renameColumn, replaceColumns } from "@/lib/board-config/columns";
+import { addCategory, deleteCategory, updateCategory } from "@/lib/board-config/categories";
+import { addField, addFieldOption, deleteField, updateField } from "@/lib/board-config/custom-fields";
+import { effectiveColumns, type AnyColumn } from "@/lib/columns";
+import { normalizeOptions } from "@/lib/custom-fields";
 import { turnRunningFor } from "./turn-lock";
 import type { ApiPmProposal, IPmProposal, IPmProposalOperation } from "@/types";
 
@@ -25,10 +29,126 @@ interface OperationKind {
   ): Promise<ConfigResult<unknown>>;
 }
 
+const NO_LONGER = (what: string) => refused(`The ${what} no longer exists`, 409);
+
+async function columnsNow(db: ScopedDb, projectId: string, columnId: unknown) {
+  const project = await db.Project.findById(projectId).select("columns").lean();
+  const columns = effectiveColumns(project?.columns as AnyColumn[] | undefined);
+  return { columns, index: columns.findIndex((c) => c.id === columnId) };
+}
+
+async function fieldNow(db: ScopedDb, projectId: string, fieldId: unknown) {
+  const project = await db.Project.findById(projectId).select("customFields").lean();
+  return (project?.customFields ?? []).find((f) => String(f._id) === String(fieldId)) ?? null;
+}
+
+type OptionRow = { id: string; value: string; color: string; order?: number };
+const optionRows = (options: unknown): OptionRow[] =>
+  (normalizeOptions(options as never) as OptionRow[])
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .map((o) => ({ id: o.id, value: o.value, color: o.color }));
+
+const never = async () => false;
+
 export const PROPOSAL_OPERATIONS: Record<string, OperationKind> = {
   "column.add": {
     permissions: () => ["column.manage"],
     apply: (db, projectId, actor, args) => addColumn(db, projectId, actor, args),
+  },
+  "column.rename": {
+    permissions: () => ["column.manage"],
+    apply: (db, projectId, actor, args) => renameColumn(db, projectId, actor, String(args.columnId), args.label),
+  },
+  "column.update": {
+    permissions: () => ["column.manage"],
+    async apply(db, projectId, actor, args) {
+      const { columns, index } = await columnsNow(db, projectId, args.columnId);
+      if (index < 0) return NO_LONGER("column");
+      const change = args.change as Partial<AnyColumn>;
+      return replaceColumns(db, projectId, actor, columns.map((c, i) => (i === index ? { ...c, ...change } : c)));
+    },
+  },
+  "column.move": {
+    permissions: () => ["column.manage"],
+    async apply(db, projectId, actor, args) {
+      const { columns, index } = await columnsNow(db, projectId, args.columnId);
+      if (index < 0) return NO_LONGER("column");
+      const reordered = [...columns];
+      const [moving] = reordered.splice(index, 1);
+      reordered.splice(Math.min(Math.max(Number(args.position) - 1, 0), reordered.length), 0, moving);
+      return replaceColumns(db, projectId, actor, reordered.map((c, order) => ({ ...c, order })));
+    },
+  },
+  "column.remove": {
+    permissions: () => ["column.manage"],
+    async apply(db, projectId, actor, args) {
+      const { columns, index } = await columnsNow(db, projectId, args.columnId);
+      if (index < 0) return NO_LONGER("column");
+      return replaceColumns(db, projectId, actor, columns.filter((_, i) => i !== index).map((c, order) => ({ ...c, order })));
+    },
+  },
+  "category.add": {
+    permissions: () => ["category.edit"],
+    apply: (db, projectId, actor, args) => addCategory(db, projectId, actor, args),
+  },
+  "category.update": {
+    permissions: () => ["category.edit"],
+    apply: (db, projectId, actor, args) => updateCategory(db, projectId, actor, args),
+  },
+  "category.delete": {
+    permissions: () => ["category.delete"],
+    apply: (db, projectId, actor, args) => deleteCategory(db, projectId, actor, args.name),
+  },
+  "field.add": {
+    permissions: () => ["field.edit"],
+    apply: (db, projectId, actor, args) => addField(db, projectId, actor, args),
+  },
+  "field.update": {
+    permissions: () => ["field.edit"],
+    apply: (db, projectId, actor, args) =>
+      updateField(db, projectId, actor, String(args.fieldId), args.changes as Record<string, unknown>, never),
+  },
+  "field.delete": {
+    permissions: () => ["field.delete"],
+    async apply(db, projectId, actor, args) {
+      if (!(await fieldNow(db, projectId, args.fieldId))) return NO_LONGER("field");
+      return deleteField(db, projectId, actor, String(args.fieldId));
+    },
+  },
+  "option.add": {
+    permissions: () => ["field.edit"],
+    apply: (db, projectId, actor, args) =>
+      addFieldOption(db, projectId, actor, String(args.fieldId), { value: args.value, color: args.color }),
+  },
+  "option.update": {
+    permissions: () => ["field.edit"],
+    async apply(db, projectId, actor, args) {
+      const field = await fieldNow(db, projectId, args.fieldId);
+      const options = optionRows(field?.options);
+      if (!field || !options.some((o) => o.id === args.optionId)) return NO_LONGER("option");
+      const updated = options.map((o) =>
+        o.id === args.optionId
+          ? { ...o, ...(typeof args.value === "string" ? { value: args.value } : {}), ...(typeof args.color === "string" ? { color: args.color } : {}) }
+          : o
+      );
+      return updateField(db, projectId, actor, String(args.fieldId), { options: updated }, never);
+    },
+  },
+  "option.remove": {
+    permissions: () => ["field.delete"],
+    async apply(db, projectId, actor, args, held) {
+      const field = await fieldNow(db, projectId, args.fieldId);
+      const options = optionRows(field?.options);
+      if (!field || !options.some((o) => o.id === args.optionId)) return NO_LONGER("option");
+      return updateField(
+        db,
+        projectId,
+        actor,
+        String(args.fieldId),
+        { options: options.filter((o) => o.id !== args.optionId) },
+        async () => held.has("field.delete")
+      );
+    },
   },
 };
 
