@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import type { ApiPmProposal } from "@/types";
 
 const post = vi.fn();
@@ -80,7 +80,8 @@ describe("ProposalCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
 
     expect(screen.queryByText("Applying…")).toBeNull();
-    settle({ ...pending(["A"]), status: "dismissed" });
+    expect(screen.getAllByRole("button").every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+    await act(async () => settle({ ...pending(["A"]), status: "dismissed" }));
   });
 
   it("offers no buttons once decided, and says why a failed one was not applied", () => {
