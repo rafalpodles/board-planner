@@ -131,7 +131,7 @@ test.describe("the boards a reader may reach", () => {
     // are gated separately
     await page.locator('main a[href="/projects/new"]').click();
     await expect(page).toHaveURL("/projects/new");
-    await expect(page.getByRole("heading", { name: "New project" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Let your coding agent set this up" })).toBeVisible();
 
     await openProjects(page, "member");
     await expect(page.locator('main a[href="/projects/new"]')).toHaveCount(0);
@@ -214,7 +214,7 @@ test("a member typing the URL is bounced to /projects", async ({ page }) => {
 // was in the client, not the server.
 test("the create form accepts a key as long as the product allows", async ({ page }) => {
   await signIn(page);
-  await page.goto("/projects/new");
+  await page.goto("/projects/new?by=hand");
 
   const key = page.getByLabel("Project Key");
   await key.fill("twentycharacterkeyxx");

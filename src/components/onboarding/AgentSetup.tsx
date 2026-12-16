@@ -60,6 +60,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
   const { toast } = useToast();
   const router = useRouter();
   const [setup, setSetup] = useState<ApiAgentSetup | null>(null);
+  const [offeredOnArrival, setOfferedOnArrival] = useState<boolean | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [running, setRunning] = useState(false);
@@ -78,6 +79,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
         keepSince(storageKey, next.since);
       }
       setSetup(next);
+      setOfferedOnArrival((first) => first ?? next.offered);
       setError("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not read the setup");
@@ -89,7 +91,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
     load();
   }, [load, storageKey]);
 
-  const showFallback = fallback !== undefined && setup !== null && !setup.offered;
+  const showFallback = fallback !== undefined && offeredOnArrival === false;
   const complete = setup ? agentSetupComplete(setup.steps) : false;
   const polling = setup !== null && !showFallback;
   useEffect(() => {
@@ -197,7 +199,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
             {setup?.prompt ?? "Loading…"}
           </pre>
           <p className="mt-3 text-xs text-text-muted">
-            The approval of this Mac stays yours: the agent prints a link, and you approve it in the browser.{" "}
+            {setup && !setup.machineConnected && "The approval of this Mac stays yours: the agent prints a link, and you approve it in the browser. "}
             {forBoard ? (
               boardKey && (
                 <Link href={projectPath(boardKey)} className="text-primary hover:underline" data-testid="setup-skip">

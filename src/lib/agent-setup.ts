@@ -14,6 +14,8 @@ export type SetupVariant = "new" | "board";
 export interface SetupBoard {
   key: string;
   name: string;
+  /** The board names no repository yet, so no machine can match a checkout of it */
+  needsRepository?: boolean;
 }
 
 export interface AgentSetupPromptOptions {
@@ -37,6 +39,12 @@ export function agentSetupPrompt(origin: string, release: string, options: Agent
       ? `Connect the Board Planner MCP server at ${origin}/api/mcp over HTTP. I will approve the sign-in in my browser, giving it the board ${board.key} (${board.name}).`
       : `Connect the Board Planner MCP server at ${origin}/api/mcp over HTTP. I will approve the sign-in in my browser, giving it every board, because it creates a new one.`,
   ]);
+
+  if (board?.needsRepository) {
+    steps.push([
+      `${board.key} names no repository yet: update_project on ${board.key} with repositoryUrl set to this repository's remote address, without any credentials in it.`,
+    ]);
+  }
 
   if (!board) {
     steps.push([
@@ -141,7 +149,12 @@ function waitingOn(key: SetupStepKey, facts: AgentSetupFacts): { detail: string;
     case "gates":
       return { detail: "Your coding agent is asking you which checks to keep" };
     case "machine":
-      if (facts.machine === "live" && !facts.runsOn) return { detail: "This Mac is live, but runs are off for this board" };
+      if (facts.machine === "live" && !facts.runsOn) {
+        return {
+          detail: "This Mac is live, but runs are off for this board",
+          ...(facts.project ? { href: `/projects/${encodeURIComponent(facts.project.key)}/settings?section=workers` } : {}),
+        };
+      }
       if (facts.machine === "unbound") return { detail: "This Mac is connected, but its worker refused its checkout of this repository" };
       if (facts.machine !== "none") return { detail: MACHINE_WAIT[facts.machine] };
       if (facts.connectedMachine && facts.project) {

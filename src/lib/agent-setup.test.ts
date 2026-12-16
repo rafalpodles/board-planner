@@ -143,3 +143,18 @@ describe("agentSetupSteps for a board that already exists (BP-1155)", () => {
     expect(machine?.detail).toMatch(/approve it/);
   });
 });
+
+describe("a board with no repository or with runs off (BP-1155)", () => {
+  it("has the agent name the repository first, numbered with the rest", () => {
+    const prompt = agentSetupPrompt("https://x.example.com", "1.14.0", { board: { key: "PAY", name: "Payments", needsRepository: true } });
+    expect(prompt).toMatch(/\n3\. PAY names no repository yet: update_project on PAY with repositoryUrl set to this repository's remote address/);
+    expect(prompt).toMatch(/\n4\. Connect this Mac/);
+  });
+
+  it("points the machine row at the board's Workers settings while runs are off", () => {
+    const machine = agentSetupSteps({ ...NOTHING, variant: "board", project: EVERYTHING.project, mcpConnected: true, machine: "live", runsOn: false }).find(
+      (s) => s.key === "machine"
+    );
+    expect(machine).toMatchObject({ state: "waiting", href: `/projects/${EVERYTHING.project!.key}/settings?section=workers` });
+  });
+});

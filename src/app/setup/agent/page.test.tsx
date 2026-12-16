@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup, waitFor } from "@testing-library/react";
+import { render, screen, cleanup, waitFor, act } from "@testing-library/react";
 
 const { api, nav, query } = vi.hoisted(() => ({
   api: { get: vi.fn(), put: vi.fn() },
@@ -65,5 +65,43 @@ describe("/setup/agent (BP-1155)", () => {
     await screen.findByTestId("agent-setup");
     expect(localStorage.getItem("agent-setup-since:PAY")).toBe(SETUP.since);
     expect(localStorage.getItem("agent-setup-since")).toBeNull();
+  });
+});
+
+describe("once on screen (BP-1155)", () => {
+  it("stays, rather than jumping to the board, when the setup stops being offered between polls", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      query.value = "project=p1&first=1";
+      api.get.mockResolvedValueOnce({ ...SETUP, offered: true }).mockResolvedValue({ ...SETUP, offered: false });
+      render(<AgentSetupPage />);
+      await screen.findByTestId("agent-setup");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3_500);
+      });
+      await waitFor(() => expect(api.get.mock.results.length).toBeGreaterThan(1));
+      await act(async () => {
+        await Promise.all(api.get.mock.results.map((r) => r.value));
+      });
+      expect(nav.replace).not.toHaveBeenCalled();
+      expect(screen.getByTestId("agent-setup")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says nothing of approving a Mac when the prompt enrols none", async () => {
+    query.value = "project=PAY";
+    api.get.mockResolvedValue({ ...SETUP, offered: true, machineConnected: true });
+    render(<AgentSetupPage />);
+    await screen.findByTestId("setup-skip");
+    expect(screen.queryByText(/The approval of this Mac stays yours/)).toBeNull();
+  });
+
+  it("tells who approves the Mac when the prompt enrols one", async () => {
+    query.value = "project=PAY";
+    api.get.mockResolvedValue({ ...SETUP, offered: true, machineConnected: false });
+    render(<AgentSetupPage />);
+    expect(await screen.findByText(/The approval of this Mac stays yours/)).toBeTruthy();
   });
 });

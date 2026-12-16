@@ -253,7 +253,11 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
         {!project.repositoryUrl ? (
           <p className="text-sm text-danger">
             This project names no repository, so no machine can be matched to it. Set the GitHub or
-            GitLab repository under Integrations first.
+            GitLab repository under Integrations first, or{" "}
+            <Link href={agentSetupHref(project.key)} className="text-primary hover:underline" data-testid="workers-agent-setup">
+              let your coding agent name it and connect a Mac
+            </Link>
+            .
           </p>
         ) : (
           <>

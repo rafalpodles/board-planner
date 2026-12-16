@@ -7,7 +7,8 @@ import { projectRunsWorkers } from "@/lib/worker-gate";
 import { machineCondition, machineReadinessFor } from "@/lib/worker-service";
 import { claimingMachineIds } from "@/lib/machine-limit";
 import { columnIdsWithRole, roleOf } from "@/lib/columns";
-import { check } from "@/lib/grants";
+import { check, permissionsIn } from "@/lib/grants";
+import type { Permission } from "@/lib/permissions";
 import { getBuildInfo } from "@/lib/build-info";
 import { taskKeyOf } from "@/lib/task-key";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
@@ -41,11 +42,11 @@ export const GET = withAuth(async (request, { user, db }) => {
   const boardParam = params.get("project");
   const variant = boardParam ? "board" : "new";
   let project = null;
+  let held: Permission[] = [];
   if (boardParam) {
     const projectId = await resolveProjectId(db, boardParam);
-    const found = projectId && (await check(db, user, projectId, "project.read"))
-      ? await db.Project.findById(projectId, PROJECT_FIELDS).lean()
-      : null;
+    held = projectId ? await permissionsIn(db, user, projectId) : [];
+    const found = held.includes("project.read") ? await db.Project.findById(projectId, PROJECT_FIELDS).lean() : null;
     if (!found) return NextResponse.json({ error: "Board not found" }, { status: 404 });
     project = found;
   } else {
@@ -59,19 +60,23 @@ export const GET = withAuth(async (request, { user, db }) => {
     db.OAuthToken.exists({
       user: user._id,
       refreshExpiresAt: { $gt: now },
-      ...(variant === "new" ? { createdAt: { $gte: since } } : {}),
+      ...(variant === "new"
+        ? { createdAt: { $gte: since } }
+        : { $or: [{ allowedProjects: { $size: 0 } }, { allowedProjects: project!._id }] }),
     }),
     db.Worker.find(
       { owner: user._id },
-      "_id name enabled owner lastSeenAt repos preflight command commandIssuedAt commandAckedAt bindingError halt"
+      "_id name enabled owner lastSeenAt createdAt repos preflight command commandIssuedAt commandAckedAt bindingError halt"
     )
       .sort({ lastSeenAt: -1 })
       .lean(),
-    claimingMachineIds(db),
+    project ? claimingMachineIds(db) : null,
   ]);
   const firstRunDone =
     workers.length > 0 && !!(await db.AgentRun.exists({ worker: { $in: workers.map((w) => w._id) } }));
-  const connected = workers.find((w) => !["disabled", "stale"].includes(machineCondition(w, now).state)) ?? null;
+  const reporting = workers.filter((w) => !["disabled", "stale"].includes(machineCondition(w, now).state));
+  const connected = reporting[0] ?? null;
+  const connectedBefore = reporting.some((w) => w.createdAt && new Date(w.createdAt) <= since);
 
   let agent: { _id: unknown; name: string } | null = null;
   let firstTask: { _id: unknown; taskNumber: number; title: string; status: string; execution?: { runId?: unknown } } | null = null;
@@ -89,18 +94,24 @@ export const GET = withAuth(async (request, { user, db }) => {
           .sort({ taskNumber: 1 })
           .lean()
       : null;
-    machine = machineReadinessFor(workers, project, now, claiming).state;
+    machine = machineReadinessFor(workers, project, now, claiming!).state;
   }
 
-  const offered = !firstRunDone && (variant === "new" ? user.role === "admin" : !!project && (await check(db, user, String(project._id), "run.manage")));
+  const repositoryUrl = project ? projectRepositoryUrl(project) ?? "" : "";
+  const runsOn = !!project && projectRunsWorkers(project.worker);
+  const mayFinishBoard =
+    held.includes("run.manage") &&
+    (!!repositoryUrl || held.includes("integration.manage")) &&
+    (runsOn || (!project?.worker?.lockedByInstance && held.includes("worker.manage")));
+  const offered = !firstRunDone && (variant === "new" ? user.role === "admin" : mayFinishBoard);
 
   const steps = agentSetupSteps({
     variant,
     mcpConnected: !!mcp || (variant === "new" && !!project),
-    project: project ? { key: project.key, name: project.name, repositoryUrl: projectRepositoryUrl(project) ?? "" } : null,
+    project: project ? { key: project.key, name: project.name, repositoryUrl } : null,
     agentName: agent?.name ?? null,
     machine,
-    runsOn: !!project && projectRunsWorkers(project.worker),
+    runsOn,
     firstTask: project && firstTask ? { key: taskKeyOf(project.key, firstTask.taskNumber), title: firstTask.title } : null,
     wantsFirstTask,
     connectedMachine: connected ? { id: String(connected._id), name: connected.name } : null,
@@ -110,9 +121,10 @@ export const GET = withAuth(async (request, { user, db }) => {
     since: since.toISOString(),
     variant,
     offered,
+    machineConnected: connectedBefore,
     prompt: agentSetupPrompt(origin, getBuildInfo().version, {
-      board: variant === "board" && project ? { key: project.key, name: project.name } : null,
-      machineConnected: !!connected,
+      board: variant === "board" && project ? { key: project.key, name: project.name, needsRepository: !repositoryUrl } : null,
+      machineConnected: connectedBefore,
       firstTask: wantsFirstTask,
     }),
     projectKey: project?.key ?? null,

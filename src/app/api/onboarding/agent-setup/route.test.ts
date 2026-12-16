@@ -25,7 +25,10 @@ vi.mock("@/lib/middleware", async (importOriginal) => ({
 }));
 vi.mock("@/lib/machine-limit", () => ({ claimingMachineIds: async () => null }));
 const check = vi.fn();
-vi.mock("@/lib/grants", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/grants")>()), check }));
+const permissionsIn = vi.fn();
+vi.mock("@/lib/grants", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/grants")>()), check, permissionsIn }));
+const MEMBER = ["project.read", "run.manage"];
+const OWNER = [...MEMBER, "integration.manage", "worker.manage"];
 vi.mock("@/models/project", () => ({
   Project: {
     findOne: (...a: unknown[]) => (projectFindOne(...a), { sort: () => ({ lean: projectLean }), lean: projectById }),
@@ -59,6 +62,7 @@ beforeEach(() => {
   projectById.mockResolvedValue(null);
   resolveProjectId.mockImplementation(async (_db: unknown, id: string) => (id === PROJECT || id === "PAY" ? PROJECT : null));
   check.mockImplementation(async (_db: unknown, _user: unknown, _project: unknown, need: string) => need === "project.read");
+  permissionsIn.mockResolvedValue(OWNER);
 });
 
 async function read(query = "") {
@@ -178,15 +182,24 @@ describe("GET /api/onboarding/agent-setup", () => {
   });
 
   it("leaves the install and the enrolment out of the prompt when this person already has a connected machine", async () => {
-    workerLean.mockResolvedValue([{ _id: WORKER, name: "alex-mac", enabled: true, lastSeenAt: new Date(), repos: [] }]);
+    workerLean.mockResolvedValue([{ _id: WORKER, name: "alex-mac", enabled: true, lastSeenAt: new Date(), createdAt: new Date("2026-01-01"), repos: [] }]);
     projectLean.mockResolvedValue({ _id: PROJECT, key: "PAY", name: "P", repositoryUrl: "https://github.com/a/b", worker: { agent: AGENT } });
     agentLacksNothing();
     const { body } = await read();
+    expect(body.machineConnected).toBe(true);
     expect(body.prompt).not.toContain("brew install");
     expect(body.prompt).not.toContain("--connect");
     expect(body.prompt).toMatch(/already connected/);
     const machine = body.steps.find((s: { key: string }) => s.key === "machine");
     expect(machine).toMatchObject({ state: "waiting", href: `/settings/workers/${WORKER}/projects` });
+  });
+
+  it("keeps the prompt it opened with when the agent enrols this Mac during the setup", async () => {
+    const since = "2026-11-12T10:00:00.000Z";
+    workerLean.mockResolvedValue([{ _id: WORKER, name: "alex-mac", enabled: true, lastSeenAt: new Date(), createdAt: new Date("2026-11-12T10:05:00.000Z"), repos: [] }]);
+    const { body } = await read(`?since=${since}`);
+    expect(body.machineConnected).toBe(false);
+    expect(body.prompt).toContain("--connect");
   });
 
   it("still installs and enrols when the only machine this person owns has stopped reporting", async () => {
@@ -199,9 +212,12 @@ describe("GET /api/onboarding/agent-setup", () => {
 
     it("answers 404 for a board this person cannot read, without saying whether it exists", async () => {
       projectById.mockResolvedValue(BOARD);
-      check.mockResolvedValue(false);
-      expect((await read(`?project=${PROJECT}`)).status).toBe(404);
-      expect((await read("?project=NOPE")).status).toBe(404);
+      permissionsIn.mockResolvedValue([]);
+      const unreadable = await read(`?project=${PROJECT}`);
+      const missing = await read("?project=NOPE");
+      expect(unreadable.status).toBe(404);
+      expect(missing.status).toBe(404);
+      expect(unreadable.body).toEqual(missing.body);
     });
 
     it("asks for the skill, MCP and this Mac, and creates no board", async () => {
@@ -224,20 +240,47 @@ describe("GET /api/onboarding/agent-setup", () => {
       expect(body.run).toBeNull();
     });
 
-    it("counts an MCP connection this person already had", async () => {
+    it("counts an MCP connection this person already had, if it reaches this board", async () => {
       projectById.mockResolvedValue(BOARD);
       oauthExists.mockResolvedValue({ _id: "t" });
       const { body } = await read("?project=PAY&since=2026-11-12T10:00:00.000Z");
-      expect(oauthExists.mock.calls[0][0].createdAt).toBeUndefined();
+      const filter = oauthExists.mock.calls[0][0];
+      expect(filter.createdAt).toBeUndefined();
+      expect(filter.$or).toEqual([{ allowedProjects: { $size: 0 } }, { allowedProjects: PROJECT }]);
       expect(body.steps[0]).toMatchObject({ key: "agent", state: "done" });
     });
 
     it("is offered only to someone who may accept agent runs on it", async () => {
       projectById.mockResolvedValue(BOARD);
-      check.mockImplementation(async (_db: unknown, _user: unknown, _project: unknown, need: string) => ["project.read", "run.manage"].includes(need));
+      permissionsIn.mockResolvedValue(MEMBER);
       expect((await read("?project=PAY")).body.offered).toBe(true);
-      check.mockImplementation(async (_db: unknown, _user: unknown, _project: unknown, need: string) => need === "project.read");
+      permissionsIn.mockResolvedValue(["project.read"]);
       expect((await read("?project=PAY")).body.offered).toBe(false);
+    });
+
+    it("asks the agent to name the repository of a board that has none, and offers it only to who may", async () => {
+      projectById.mockResolvedValue({ ...BOARD, repositoryUrl: "" });
+      const { body } = await read("?project=PAY");
+      expect(body.prompt).toMatch(/PAY names no repository yet: update_project on PAY with repositoryUrl/);
+      expect(body.offered).toBe(true);
+      permissionsIn.mockResolvedValue(MEMBER);
+      expect((await read("?project=PAY")).body.offered).toBe(false);
+    });
+
+    it("is not offered where runs are off and this person cannot turn them on", async () => {
+      projectById.mockResolvedValue({ ...BOARD, worker: { enabled: false, agent: AGENT } });
+      expect((await read("?project=PAY")).body.offered).toBe(true);
+      permissionsIn.mockResolvedValue(MEMBER);
+      expect((await read("?project=PAY")).body.offered).toBe(false);
+      permissionsIn.mockResolvedValue(OWNER);
+      projectById.mockResolvedValue({ ...BOARD, worker: { enabled: true, lockedByInstance: true, agent: AGENT } });
+      expect((await read("?project=PAY")).body.offered).toBe(false);
+    });
+
+    it("does not count a switched-off machine as connected", async () => {
+      projectById.mockResolvedValue(BOARD);
+      workerLean.mockResolvedValue([{ _id: WORKER, name: "alex-mac", enabled: false, lastSeenAt: new Date(), createdAt: new Date("2026-01-01"), repos: [] }]);
+      expect((await read("?project=PAY")).body.prompt).toContain("--connect");
     });
   });
 });

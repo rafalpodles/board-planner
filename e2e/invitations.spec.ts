@@ -5,6 +5,8 @@ import { SAME_ORIGIN } from "./api";
 import { signIn, signInContext } from "./session";
 import { bodyOf, mailFor, refuseMailFor, stopRefusing } from "./mailbox";
 import {
+  BOARD_URL,
+  BOARD_SETUP_HEADING,
   INVITED_LANDING_URL,
   E2E_MONGODB_URI,
   MEMBER_USERNAME,
@@ -111,7 +113,7 @@ test("an invitation arrives by mail and its link makes an account on the invited
 
   await accept(stranger.page, link, "invited-person");
 
-  await expect(stranger.page).toHaveURL(INVITED_LANDING_URL);
+  await expect(stranger.page).toHaveURL(BOARD_URL);
   const account = await (await db()).collection("users").findOne({ username: "invited-person" });
   expect(account).toMatchObject({ email, role: "member" });
   const grant = await (await db())
@@ -206,7 +208,7 @@ test("copy link hands the admin a new link without mailing it", async ({ page, b
     "This invitation link is not valid. Ask whoever invited you for a new one."
   );
   await accept(stranger.page, copied, "copied-link-person");
-  await expect(stranger.page).toHaveURL(INVITED_LANDING_URL);
+  await expect(stranger.page).toHaveURL(BOARD_URL);
   await stranger.context.close();
 
   const account = await (await db()).collection("users").findOne({ username: "copied-link-person" });
@@ -242,7 +244,7 @@ test("a username already taken keeps the link usable for another try", async ({ 
 
   await stranger.page.getByLabel("Username").fill("second-choice");
   await stranger.page.getByRole("button", { name: "Create my account" }).click();
-  await expect(stranger.page).toHaveURL(INVITED_LANDING_URL);
+  await expect(stranger.page).toHaveURL(BOARD_URL);
   await stranger.context.close();
 });
 
@@ -261,7 +263,7 @@ test("a mail server that refuses the invitation leaves the admin holding the lin
 
     const stranger = await asStranger(browser);
     await accept(stranger.page, link, "linked-person");
-    await expect(stranger.page).toHaveURL(INVITED_LANDING_URL);
+    await expect(stranger.page).toHaveURL(BOARD_URL);
     await stranger.context.close();
   } finally {
     await stopRefusing();
@@ -305,6 +307,7 @@ test("an administrator invitation with an owned board makes an admin who owns it
   const stranger = await asStranger(browser);
   await accept(stranger.page, await latestLink(email), "new-admin");
   await expect(stranger.page).toHaveURL(INVITED_LANDING_URL);
+  await expect(stranger.page.getByRole("heading", { level: 1, name: BOARD_SETUP_HEADING })).toBeVisible();
 
   const account = await (await db()).collection("users").findOne({ username: "new-admin" });
   expect(account).toMatchObject({ email, role: "admin" });
@@ -337,7 +340,7 @@ test("an invitation whose inviter was deleted works once another admin resends i
     "This invitation link is not valid. Ask whoever invited you for a new one."
   );
   await accept(stranger.page, link, "rescued-person");
-  await expect(stranger.page).toHaveURL(INVITED_LANDING_URL);
+  await expect(stranger.page).toHaveURL(BOARD_URL);
   await stranger.context.close();
 });
 

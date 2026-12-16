@@ -5,6 +5,7 @@ import { bodyOf, mailFor } from "./mailbox";
 import { SAME_ORIGIN } from "./api";
 import { signIn, signInContext } from "./session";
 import {
+  BOARD_SETUP_HEADING,
   INVITED_LANDING_URL,
   ADMIN_ID,
   E2E_MONGODB_URI,
@@ -117,6 +118,7 @@ test("an owner invites somebody to their board, who joins it as a member of the 
 
   const { context, page: guest } = await accept(browser, await linkMailedTo(email), "owners-guest");
   await expect(guest).toHaveURL(INVITED_LANDING_URL);
+  await expect(guest.getByRole("heading", { level: 1, name: BOARD_SETUP_HEADING })).toBeVisible();
 
   const account = await (await db()).collection("users").findOne({ username: "owners-guest" });
   expect(account).toMatchObject({ email, role: "member" });
@@ -165,6 +167,7 @@ test("an owner's board joins an administrator's pending invitation without chang
 
   const { context, page: guest } = await accept(browser, `/invite?token=${planted.token}`, "admin-with-board");
   await expect(guest).toHaveURL(INVITED_LANDING_URL);
+  await expect(guest.getByRole("heading", { level: 1, name: BOARD_SETUP_HEADING })).toBeVisible();
   const account = await (await db()).collection("users").findOne({ username: "admin-with-board" });
   expect(account).toMatchObject({ role: "admin" });
   expect(
