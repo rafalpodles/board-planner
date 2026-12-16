@@ -19,6 +19,8 @@ export const MAX_REPO_PATH_LENGTH = 1000;
 export const MAX_PREFLIGHT_CHECKS = 50;
 export const MAX_VERSION_LENGTH = 100;
 export const MAX_BINDING_ERROR_LENGTH = 2000;
+export const MAX_GATES_REFUSED = 200;
+export const MAX_GATES_REFUSED_REASON_LENGTH = 500;
 const MAX_HEARTBEAT_BYTES = 512 * 1024;
 
 // A worker reports its own checkouts; anything else is discarded rather than trusted, since this
@@ -99,6 +101,22 @@ function reportedPreflight(value: unknown): WorkerPreflight | null {
   };
 }
 
+// Absent is a worker too old to say, which tells the board nothing is refused: what it stored for
+// a newer binary must not outlive a downgrade. An entry that is not a project id and a reason is dropped.
+export function reportedGatesRefused(value: unknown): { project: string; reason: string }[] {
+  if (!Array.isArray(value)) return [];
+  const out: { project: string; reason: string }[] = [];
+  for (const entry of value) {
+    if (out.length >= MAX_GATES_REFUSED) break;
+    if (typeof entry !== "object" || entry === null) continue;
+    const { project, reason } = entry as Record<string, unknown>;
+    if (typeof project !== "string" || !/^[0-9a-f]{24}$/.test(project) || typeof reason !== "string") continue;
+    if (out.some((kept) => kept.project === project)) continue;
+    out.push({ project, reason: reason.trim().slice(0, MAX_GATES_REFUSED_REASON_LENGTH) });
+  }
+  return out;
+}
+
 function reportedHalt(value: unknown): WorkerHalt | null {
   if (typeof value !== "object" || value === null) return null;
   const { paused, by, command } = value as Record<string, unknown>;
@@ -141,6 +159,8 @@ export const POST = withWorker(async (request, { worker, db }) => {
     ...(typeof body.bindingError === "string"
       ? { bindingError: body.bindingError.slice(0, MAX_BINDING_ERROR_LENGTH) }
       : {}),
+    // An unreadable body says nothing about the checkouts, as it says nothing about the binding error
+    ...(read.ok ? { gatesRefused: reportedGatesRefused(body.gatesRefused) } : {}),
     // Absent means a worker that has not been taught to report it, not one that suddenly passes
     ...(preflight ? { preflight } : {}),
     ...(halt ? { halt } : {}),

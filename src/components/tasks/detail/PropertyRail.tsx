@@ -114,6 +114,8 @@ interface BlockerContext {
   agentLacks: string[];
   /** Each of them runs on one of the reader's machines, but no machine runs them all */
   agentLacksTogether: boolean;
+  /** Why the reader's machines' checkouts refuse the build and test gates, as the machines said it */
+  gatesRefusedReason: string;
   /** The one person who can accept a hand-over somebody else made */
   viewerIsAssignee: boolean;
   assigneeName: string;
@@ -325,6 +327,14 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
         </>
       );
     }
+    case "machine-refuses-gates":
+      return (
+        <>
+          This task&apos;s agent has a build or test gate, and your machines take no task with one from this board
+          {ctx.gatesRefusedReason ? `: ${ctx.gatesRefusedReason}. Fix that` : ". Fix their checkouts"}, or compose an
+          agent without those gates in Agents.
+        </>
+      );
     case "machine-failing":
       return (
         <>
@@ -406,6 +416,7 @@ function HandoverNotice({
   const viewerIsAssignee = !!viewer && assignee?.username === viewer;
   const outOfReach = board?.agentsOutOfReach?.find((entry) => entry.agent === agent);
   const agentLacks = outOfReach?.lacks ?? [];
+  const agentGatesRefused = !!agent && (board?.gatesOutOfReach?.agents.includes(agent) ?? false);
   const gaps =
     board && !final
       ? readinessGaps({
@@ -418,6 +429,7 @@ function HandoverNotice({
           machineMissing: board.machineMissing,
           machineNeedsUpdate: board.machineNeedsUpdate,
           agentLacks,
+          agentGatesRefused,
         })
       : [];
   const blockers: Blocker[] = [
@@ -435,6 +447,7 @@ function HandoverNotice({
     missingRepositories: board?.machineMissing ?? [],
     agentLacks,
     agentLacksTogether: outOfReach?.together === true,
+    gatesRefusedReason: board?.gatesOutOfReach?.reason ?? "",
     viewerIsAssignee,
     assigneeName: assignee ? assignee.fullName || assignee.username : "its assignee",
   };

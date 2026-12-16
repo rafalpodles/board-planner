@@ -602,6 +602,24 @@ describe("startHeartbeat", () => {
     );
   });
 
+  // BP-1165: the board names the reason on a task whose agent has a build or test gate
+  it("sends the projects whose gates the checkout refuses, and an empty list once none are", async () => {
+    const deps = depsWith();
+    const heartbeat = startHeartbeat(deps);
+
+    await heartbeat.tick();
+    heartbeat.reportGatesRefused([{ project: "p1", reason: "no package-lock.json" }]);
+    await heartbeat.tick();
+    heartbeat.reportGatesRefused([]);
+    await heartbeat.tick();
+
+    expect(calls(deps).map(([, init]) => JSON.parse(init.body).gatesRefused)).toEqual([
+      [],
+      [{ project: "p1", reason: "no package-lock.json" }],
+      [],
+    ]);
+  });
+
   // The operator fixes repos.json; the server-side field must clear, not stay stuck forever
   it("clears a previously reported binding error once told there is none", async () => {
     const deps = depsWith();

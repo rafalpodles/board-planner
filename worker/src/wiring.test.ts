@@ -12,7 +12,7 @@ import { CommandResult, Runner, RunOpts } from "./exec.js";
 import { LocalConfigView, LocalServer, LocalServerDeps } from "./local-server.js";
 import { Store } from "./outbox.js";
 import { CLAUDE_LOGIN_REFUSED, CLAUDE_MISSING, PreflightReport, runPreflight } from "./preflight.js";
-import { Heartbeat, HeartbeatDeps } from "./registration.js";
+import { GatesRefused, Heartbeat, HeartbeatDeps } from "./registration.js";
 import { createTelemetry } from "./telemetry.js";
 import { ClaimedTask } from "./types.js";
 import { createWorker, WorkerDeps } from "./wiring.js";
@@ -57,7 +57,7 @@ function memoryStore(contents: string): Store {
   };
 }
 
-function fakeHeartbeat(bindingErrors: string[] = []): Heartbeat {
+function fakeHeartbeat(bindingErrors: string[] = [], gatesRefused: GatesRefused[][] = []): Heartbeat {
   return {
     tick: vi.fn().mockResolvedValue(undefined),
     stop: vi.fn(),
@@ -65,6 +65,9 @@ function fakeHeartbeat(bindingErrors: string[] = []): Heartbeat {
     ack: vi.fn(),
     reportBindingError: vi.fn((message: string) => {
       bindingErrors.push(message);
+    }),
+    reportGatesRefused: vi.fn((refused: GatesRefused[]) => {
+      gatesRefused.push(refused);
     }),
   };
 }
@@ -648,6 +651,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     const remoteCalls: RemoteCall[] = [];
     const pushEnvs: NodeJS.ProcessEnv[] = [];
     const bindingErrors: string[] = [];
+    const gatesRefused: GatesRefused[][] = [];
     const stagingEnvs: NodeJS.ProcessEnv[] = [];
     const queue = opts.tasks ?? [CLAIMED];
     const logError = vi.fn();
@@ -829,7 +833,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
                 : null),
       startHeartbeat: (heartbeatDeps) => {
         seenHeartbeat = heartbeatDeps;
-        return fakeHeartbeat(bindingErrors);
+        return fakeHeartbeat(bindingErrors, gatesRefused);
       },
       connectControl: () => ({ close: vi.fn() }),
       startLocalServer: (localDeps) => {
@@ -851,6 +855,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       api,
       posted,
       bindingErrors,
+      gatesRefused,
       log,
       logError,
       claims,
@@ -2377,6 +2382,8 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(rows.map((c) => c.name)).toEqual(["other checkout"]);
       expect(rows[0].detail).toMatch(/^no build script\. /);
       expect(run.api.claim.mock.calls[0][4]?.gates).toEqual(["build", "test-run"]);
+      // The board is told which project and why, each checkout named by its remote, never its path
+      expect(run.gatesRefused.at(-1)).toEqual([{ project: "p1", reason: `${OTHER_REMOTE}: no build script` }]);
     });
 
     // BP-1101: the gates run npm on whatever node is first on the PATH they are given
@@ -2397,6 +2404,9 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         expect(row?.detail).toMatch(/demo needs Node >=26.*22\.22\.1 \(\/nvm\/22\/bin\/node\)/);
         expect(row?.detail).not.toContain(REPO);
         expect(run.api.claim.mock.calls[0][4]?.gates).toEqual(["build", "test-run"]);
+        // The board is told the checkout by its name, never where it is on this machine
+        expect(run.gatesRefused.at(-1)).toEqual([{ project: "p1", reason: expect.stringMatching(/^demo needs Node >=26/) }]);
+        expect(JSON.stringify(run.gatesRefused)).not.toContain(REPO);
       });
 
       it("claims when the node the gates would run on satisfies it", async () => {
@@ -2490,6 +2500,14 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         warn: true,
         detail: "no package-lock.json or build script. A task whose agent has a build or test gate is not claimed here",
       });
+      expect(run.gatesRefused.at(-1)).toEqual([{ project: "p1", reason: "no package-lock.json or build script" }]);
+    });
+
+    it("tells the board no project's gates are refused when the checkout can run them", async () => {
+      const run = await runOneTask();
+
+      expect(run.gatesRefused.length).toBeGreaterThan(0);
+      expect(run.gatesRefused.at(-1)).toEqual([]);
     });
 
     // BP-379. Found by running it: MP-75 was claimed from a repository with no lockfile and no

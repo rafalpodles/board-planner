@@ -867,6 +867,8 @@ export interface IWorker {
   // The user this machine acts as — see src/lib/worker-user.ts
   identity: Types.ObjectId | null;
   bindingError: string;
+  // The projects whose checkout here cannot run the build and test gates, as the machine said (BP-1165)
+  gatesRefused?: { project: Types.ObjectId; reason: string }[];
   preflight: WorkerPreflight | null;
   command: "" | "pause" | "resume" | "stop";
   commandIssuedAt: Date | null;
@@ -2185,6 +2187,8 @@ export interface ApiHandoverReadiness {
   machineNeedsUpdate?: boolean;
   /** The agents none of the reader's live machines can run, with the coding CLIs (`claude`, `codex`) they lack */
   agentsOutOfReach?: { agent: string; lacks: string[]; together?: true }[];
+  /** When every live machine of the reader's refuses this board's build and test gates: the agents that have one, and why */
+  gatesOutOfReach?: { agents: string[]; reason: string };
 }
 
 export type SetupGuideStepId =

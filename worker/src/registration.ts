@@ -64,6 +64,14 @@ export interface Heartbeat {
   // /settings/workers without needing its own endpoint. An empty string clears a previously-reported
   // error once the operator fixes it — bindingError is always sent, never merely omitted.
   reportBindingError(message: string): void;
+  // Also always sent: an empty list clears what the board knew once the checkout is fixed
+  reportGatesRefused(refused: GatesRefused[]): void;
+}
+
+/** A project whose checkout here cannot run the build and test gates, and why (BP-1165) */
+export interface GatesRefused {
+  project: string;
+  reason: string;
 }
 
 interface StoredIdentity extends Identity {
@@ -136,6 +144,7 @@ export function startHeartbeat(deps: HeartbeatDeps): Heartbeat {
   let cached: StoredIdentity | null = null;
   let acked: string | undefined;
   let bindingError = "";
+  let gatesRefused: GatesRefused[] = [];
   let lastUnreachableReason = "";
 
   async function register(): Promise<StoredIdentity | null> {
@@ -250,6 +259,7 @@ export function startHeartbeat(deps: HeartbeatDeps): Heartbeat {
         body: JSON.stringify({
           version: deps.registration.version,
           bindingError,
+          gatesRefused,
           // What this machine has on disk. The server matches projects against these remotes and
           // answers with assignments; it never sends a path back. Omitted entirely when the
           // inventory could not be read, so the server keeps what it already knows rather than
@@ -307,6 +317,9 @@ export function startHeartbeat(deps: HeartbeatDeps): Heartbeat {
     },
     reportBindingError(message) {
       bindingError = message;
+    },
+    reportGatesRefused(refused) {
+      gatesRefused = refused;
     },
   };
 }

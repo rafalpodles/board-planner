@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { agentsWithGates, commandGatesFrom, gateAmong } from "./command-gates";
+import { agentsWithGates, COMMAND_GATES, commandGatesFrom, gateAmong, gatesOutOfReach } from "./command-gates";
 import type { ScopedDb } from "@/lib/db-scope";
 import type { SnapshotEntry } from "./agent-snapshot";
 
@@ -56,5 +56,66 @@ describe("agentsWithGates", () => {
 
     expect(await agentsWithGates(db, ["build"])).toEqual([]);
     expect(agentFind).not.toHaveBeenCalled();
+  });
+});
+
+describe("gatesOutOfReach", () => {
+  const PROJECT = "6a0000000000000000000001";
+  const OTHER = "6a0000000000000000000002";
+  const reader = { projectId: PROJECT, userId: "6a00000000000000000000aa" };
+
+  function dbWith(blocks: { key: string }[], agents: { _id: string }[]) {
+    const blockFind = vi.fn((..._args: unknown[]) => ({ lean: async () => blocks }));
+    const agentFind = vi.fn((..._args: unknown[]) => ({ lean: async () => agents }));
+    return { db: { AgentBlock: { find: blockFind }, Agent: { find: agentFind } } as unknown as ScopedDb, blockFind, agentFind };
+  }
+
+  const refusing = (project: string, reason: string) => ({ gatesRefused: [{ project, reason }] });
+
+  it("names the agents with either gate, and the machine's reason, when the only machine refuses them", async () => {
+    const { db } = dbWith([{ key: "gate-build" }, { key: "gate-test" }], [{ _id: "a1" }, { _id: "a2" }]);
+
+    expect(await gatesOutOfReach(db, [refusing(PROJECT, "no package-lock.json")], reader)).toEqual({
+      agents: ["a1", "a2"],
+      reason: "no package-lock.json",
+    });
+  });
+
+  // The claim steps over agentsWithGates; the screen must name the very same agents
+  it("finds the gates as the claim does, and asks only for agents that can run here for this reader", async () => {
+    const { db, blockFind, agentFind } = dbWith([{ key: "gate-build" }], [{ _id: "a1" }]);
+    const claimed = dbWith([{ key: "gate-build" }], [{ _id: "a1" }]);
+
+    await gatesOutOfReach(db, [refusing(PROJECT, "x")], reader);
+    await agentsWithGates(claimed.db, COMMAND_GATES);
+
+    expect(blockFind.mock.calls[0]).toEqual(claimed.blockFind.mock.calls[0]);
+    expect((agentFind.mock.calls[0][0] as { $and: unknown[] }).$and).toEqual([
+      { $or: [{ scope: "global" }, { scope: "project", project: PROJECT }, { scope: "user", owner: reader.userId }] },
+      claimed.agentFind.mock.calls[0][0],
+    ]);
+  });
+
+  it("says nothing when one machine can run them, or the refusal is another board's, or there is no machine", async () => {
+    const { db, blockFind } = dbWith([{ key: "gate-build" }], [{ _id: "a1" }]);
+
+    expect(await gatesOutOfReach(db, [refusing(PROJECT, "no build script"), { gatesRefused: [] }], reader)).toBeNull();
+    expect(await gatesOutOfReach(db, [refusing(OTHER, "no build script")], reader)).toBeNull();
+    expect(await gatesOutOfReach(db, [{}], reader)).toBeNull();
+    expect(await gatesOutOfReach(db, [], reader)).toBeNull();
+    expect(blockFind).not.toHaveBeenCalled();
+  });
+
+  it("says nothing when no agent that can run here has either gate", async () => {
+    expect(await gatesOutOfReach(dbWith([], []).db, [refusing(PROJECT, "x")], reader)).toBeNull();
+    expect(await gatesOutOfReach(dbWith([{ key: "gate-build" }], []).db, [refusing(PROJECT, "x")], reader)).toBeNull();
+  });
+
+  it("joins the reasons of several machines that all refuse, each once", async () => {
+    const { db } = dbWith([{ key: "gate-build" }], [{ _id: "a1" }]);
+
+    const verdict = await gatesOutOfReach(db, [refusing(PROJECT, "no build script"), refusing(PROJECT, "no build script"), refusing(PROJECT, "no package-lock.json")], reader);
+
+    expect(verdict?.reason).toBe("no build script; no package-lock.json");
   });
 });

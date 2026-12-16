@@ -852,19 +852,23 @@ function either(names: string[]): string {
  * is still claimed from for those (BP-1164).
  */
 export function commandGatesRow(label: string, repoPath: string, failing: PreflightCheck[], workingDirectory = ""): PreflightCheck {
-  const files = NPM_FILES.filter((name) => failing.some((check) => check.name === name));
-  const where = workingDirectory ? ` in ${workingDirectory}` : "";
-  const others = failing
-    .filter((check) => !NPM_FILES.includes(check.name))
-    .map((check) => check.detail.split(repoPath).join(label));
-  const reasons = [...(files.length ? [`no ${either(files)}${where}`] : []), ...others];
   return {
     // Named after the checkout, last: "checkout quarantined" is another row's name
     name: `${label} checkout`,
     ok: true,
     warn: true,
-    detail: `${reasons.join("; ")}. A task whose agent has a build or test gate is not claimed here`,
+    detail: `${commandGatesReason(label, repoPath, failing, workingDirectory)}. A task whose agent has a build or test gate is not claimed here`,
   };
+}
+
+/** Why the gates' checks refuse one checkout, with its path said as its name */
+export function commandGatesReason(label: string, repoPath: string, failing: PreflightCheck[], workingDirectory = ""): string {
+  const files = NPM_FILES.filter((name) => failing.some((check) => check.name === name));
+  const where = workingDirectory ? ` in ${workingDirectory}` : "";
+  const others = failing
+    .filter((check) => !NPM_FILES.includes(check.name))
+    .map((check) => check.detail.split(repoPath).join(label));
+  return [...(files.length ? [`no ${either(files)}${where}`] : []), ...others].join("; ");
 }
 
 export const NODE_ENGINE_CHECK = "node";
