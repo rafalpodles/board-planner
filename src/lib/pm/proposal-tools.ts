@@ -75,6 +75,7 @@ type Column = ReturnType<typeof effectiveColumns>[number] & { proposed?: boolean
 type Category = { name: string; color?: string; proposed?: boolean };
 type Field = ApiCustomField & { proposed?: boolean };
 
+const PROPOSED_OPTION = "proposed:";
 const IN_THIS_ANSWER =
   "is part of a change proposed in this same answer; propose changes to it in a later answer, once the person has applied this one.";
 
@@ -119,7 +120,8 @@ async function board(db: ScopedDb, ctx: PmToolContext) {
       fields = fields.filter((f) => String(f._id) !== String(args.fieldId));
     } else if (kind === "option.add") {
       const target = field(args.fieldId);
-      if (target) target.options = [...target.options, ...normalizeOptions([String(args.value)]).map((o) => ({ ...o, order: target.options.length }))];
+      const value = String(args.value);
+      if (target) target.options = [...target.options, { id: `${PROPOSED_OPTION}${value}`, value, color: String(args.color ?? ""), order: target.options.length }];
     } else if (kind === "option.update" && args.value) {
       const target = field(args.fieldId);
       if (target) target.options = target.options.map((o) => (o.id === args.optionId ? { ...o, value: String(args.value) } : o));
@@ -402,6 +404,7 @@ const field: PmTool = {
     const optionLookup = resolved(() => findOption(text(args.option), target));
     if ("refused" in optionLookup) return optionLookup.refused;
     const option = optionLookup.found;
+    if (option.id.startsWith(PROPOSED_OPTION)) return refusal(`Option ${quoted(option.value)} ${IN_THIS_ANSWER}`);
     if (action === "remove_option") {
       return (
         lacking(ctx, "field.delete") ??

@@ -352,3 +352,24 @@ describe("judged against the board as the answer's earlier proposals leave it", 
     expect((outcome.result as { error: string }).error).toContain("unique");
   });
 });
+
+describe("options and columns as the answer's earlier proposals leave them", () => {
+  it("refuses to change or remove an option the same answer only proposes to add, and to add it twice", async () => {
+    const added = after(["option.add", { fieldId: FIELD_ID, value: "mobile" }]);
+    for (const args of [
+      { action: "update_option", field: "Labels", option: "mobile", value: "phone" },
+      { action: "remove_option", field: "Labels", option: "mobile" },
+    ]) {
+      const outcome = await propose("propose_field_change", args, OWNER, added);
+      expect(outcome.proposal, args.action).toBeUndefined();
+      expect((outcome.result as { error: string }).error).toContain("in a later answer");
+    }
+    expect((await propose("propose_field_change", { action: "add_option", field: "Labels", value: "Mobile" }, OWNER, added)).proposal).toBeUndefined();
+  });
+
+  it("lets a column given the Done role earlier in the answer stand in for the one removed", async () => {
+    const outcome = await propose("propose_column_change", { action: "remove", column: "done" }, OWNER, after(["column.update", { columnId: "in_review", change: { role: "done" } }]));
+
+    expect(outcome.proposal).toMatchObject({ kind: "column.remove" });
+  });
+});
