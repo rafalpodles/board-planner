@@ -32,15 +32,23 @@ const BOARD = {
 
 const OWNER: Permission[] = ["project.read", "column.manage", "category.edit", "category.delete", "field.edit", "field.delete"];
 
-function propose(tool: string, args: Record<string, unknown>, held: Permission[] = OWNER) {
+function propose(
+  tool: string,
+  args: Record<string, unknown>,
+  held: Permission[] = OWNER,
+  proposedSoFar: { kind: string; args: Record<string, unknown> }[] = []
+) {
   return PROPOSAL_TOOLS[tool].execute(db, args, {
     projectId: "507f1f77bcf86cd799439011",
     projectKey: "TP",
     pmUserId: "pm",
     triggeredByUserId: "u1",
     held: new Set(held),
+    proposedSoFar,
   });
 }
+
+const after = (...earlier: [string, Record<string, unknown>][]) => earlier.map(([kind, args]) => ({ kind, args }));
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -225,7 +233,7 @@ describe("refusing what the board as it stands would refuse on apply", () => {
   it("removing a column, or deleting a category, that tasks are still in", async () => {
     holdsTasks(true);
     expect(await refusedWith("propose_column_change", { action: "remove", column: "todo" })).toContain("still has tasks");
-    expect(taskFindOne.mock.calls[0][0]).toMatchObject({ status: "todo" });
+    expect(taskFindOne.mock.calls[0][0]).toMatchObject({ project: "507f1f77bcf86cd799439011", status: "todo" });
     expect(await refusedWith("propose_category_change", { action: "delete", category: "docs" })).toContain("still use");
     expect(taskFindOne.mock.calls[1][0]).toMatchObject({ category: "docs" });
   });
@@ -285,5 +293,62 @@ describe("what is not refused", () => {
 
   it("the only Done column changing something other than its role", async () => {
     expect((await propose("propose_column_change", { action: "update", column: "done", color: "#000000" })).proposal).toBeDefined();
+  });
+});
+
+describe("judged against the board as the answer's earlier proposals leave it", () => {
+  it("replaces the only Done column with one proposed just before", async () => {
+    const outcome = await propose("propose_column_change", { action: "remove", column: "done" }, OWNER, after(["column.add", { label: "Released", role: "done" }]));
+
+    expect(outcome.proposal).toMatchObject({ kind: "column.remove", args: { columnId: "done" } });
+  });
+
+  it("refuses a second removal of a role the first already took away", async () => {
+    const outcome = await propose(
+      "propose_column_change",
+      { action: "update", column: "Released", role: "review" },
+      OWNER,
+      after(["column.rename", { columnId: "done", label: "Released" }])
+    );
+
+    expect(outcome.proposal).toBeUndefined();
+    expect((outcome.result as { error: string }).error).toContain("only column meaning Done");
+  });
+
+  it("frees a name the answer renamed away, and takes the new one", async () => {
+    const renamed = after(["category.update", { name: "bug", newName: "defect" }]);
+    expect((await propose("propose_category_change", { action: "add", name: "bug" }, OWNER, renamed)).proposal).toBeDefined();
+    expect((await propose("propose_category_change", { action: "add", name: "Defect" }, OWNER, renamed)).proposal).toBeUndefined();
+  });
+
+  it("makes room under the column cap for a column removed earlier in the answer", async () => {
+    const full = Array.from({ length: 12 }, (_, i) => ({ id: `c${i}`, label: `C${i}`, role: i === 11 ? "done" : "approved", color: "#000000", order: i }));
+    projectFindOne.mockReturnValue({ select: () => ({ lean: () => Promise.resolve({ ...BOARD, columns: full }) }) });
+
+    expect((await propose("propose_column_change", { action: "add", label: "QA", role: "review" })).proposal).toBeUndefined();
+    expect((await propose("propose_column_change", { action: "add", label: "QA", role: "review" }, OWNER, after(["column.remove", { columnId: "c0" }]))).proposal).toBeDefined();
+  });
+
+  it("refuses to change what the same answer is only proposing to create, since it has no id until applied", async () => {
+    for (const [tool, args, earlier] of [
+      ["propose_column_change", { action: "remove", column: "QA" }, after(["column.add", { label: "QA", role: "review" }])],
+      ["propose_category_change", { action: "delete", category: "infra" }, after(["category.add", { name: "infra" }])],
+      ["propose_field_change", { action: "add_option", field: "Area", value: "x" }, after(["field.add", { name: "Area", fieldType: "dropdown", options: ["web"] }])],
+    ] as const) {
+      const outcome = await propose(tool, args as Record<string, unknown>, OWNER, earlier);
+      expect(outcome.proposal, tool).toBeUndefined();
+      expect((outcome.result as { error: string }).error).toContain("in a later answer");
+    }
+  });
+
+  it("checks a new option against the options an earlier change in the answer leaves", async () => {
+    const outcome = await propose(
+      "propose_field_change",
+      { action: "add_option", field: "Labels", value: "server" },
+      OWNER,
+      after(["option.update", { fieldId: FIELD_ID, optionId: "o-b", value: "server" }])
+    );
+
+    expect((outcome.result as { error: string }).error).toContain("unique");
   });
 });

@@ -255,6 +255,7 @@ export async function runPmTurn(db: ScopedDb, opts: {
     triggeredByUserId: opts.triggeredByUserId,
     driver: opts.driver,
     held: opts.driver ? new Set(await permissionsIn(db, opts.driver, String(project._id))) : new Set(),
+    proposedSoFar: [],
   };
 
   const withheldFromDriver = opts.driver ? pmToolsWithheldFrom([...ctx.held!]) : [];
@@ -460,6 +461,7 @@ export async function runPmTurn(db: ScopedDb, opts: {
             }
             if (outcome.proposal) {
               if (await addToProposal(db, assistantMessage._id, outcome.proposal)) {
+                ctx.proposedSoFar?.push(outcome.proposal);
                 action = { type: "action", tool: call.name, summary: `Proposed: ${outcome.proposal.summary}` };
                 opts.onEvent?.(action);
               } else {

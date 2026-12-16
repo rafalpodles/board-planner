@@ -35,6 +35,8 @@ export interface PmToolContext {
   driver?: IdentifiedSubject | null;
   /** What the driver's role holds on this board; empty when nobody drives the turn */
   held?: ReadonlySet<Permission>;
+  /** The changes this answer has proposed so far, which apply in order before the next one */
+  proposedSoFar?: { kind: string; args: Record<string, unknown> }[];
 }
 
 /**

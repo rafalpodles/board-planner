@@ -71,13 +71,65 @@ function losesLastOf(columns: { id: string; role: ColumnRole }[], leaving: { id:
   return `It is the board's only column meaning ${label}; without one, ${loses}. Propose giving another column that role first.`;
 }
 
-async function board(db: ScopedDb, projectId: string) {
-  const project = await db.Project.findById(projectId).select("columns categories customFields").lean();
-  return {
-    columns: project?.columns ?? [],
-    categories: (project?.categories ?? []) as { name: string; color?: string }[],
-    fields: (project?.customFields ?? []) as unknown as ApiCustomField[],
-  };
+type Column = ReturnType<typeof effectiveColumns>[number] & { proposed?: boolean };
+type Category = { name: string; color?: string; proposed?: boolean };
+type Field = ApiCustomField & { proposed?: boolean };
+
+const IN_THIS_ANSWER =
+  "is part of a change proposed in this same answer; propose changes to it in a later answer, once the person has applied this one.";
+
+/** The board as it will be once the changes this answer already proposed have been applied, in order */
+async function board(db: ScopedDb, ctx: PmToolContext) {
+  const project = await db.Project.findById(ctx.projectId).select("columns categories customFields").lean();
+  let columns: Column[] = effectiveColumns(project?.columns ?? []).map((c) => ({ ...c }));
+  let categories: Category[] = ((project?.categories ?? []) as Category[]).map((c) => ({ ...c }));
+  let fields: Field[] = ((project?.customFields ?? []) as unknown as Field[]).map((f) => ({ ...f, options: normalizeOptions(f.options) }));
+  const field = (id: unknown) => fields.find((f) => String(f._id) === String(id));
+
+  for (const { kind, args } of ctx.proposedSoFar ?? []) {
+    const label = String(args.label ?? "");
+    if (kind === "column.add") {
+      const id = freeColumnId(label, columns.map((c) => c.id)) ?? label;
+      columns.push({ id, label, role: args.role as ColumnRole, color: String(args.color ?? ""), order: columns.length, proposed: true } as Column);
+    } else if (kind === "column.rename") {
+      columns = columns.map((c) => (c.id === args.columnId ? { ...c, label } : c));
+    } else if (kind === "column.update") {
+      columns = columns.map((c) => (c.id === args.columnId ? { ...c, ...(args.change as object) } : c));
+    } else if (kind === "column.move") {
+      const moving = columns.find((c) => c.id === args.columnId);
+      if (moving) {
+        columns = columns.filter((c) => c !== moving);
+        columns.splice(Number(args.position) - 1, 0, moving);
+      }
+    } else if (kind === "column.remove") {
+      columns = columns.filter((c) => c.id !== args.columnId);
+    } else if (kind === "category.add") {
+      categories.push({ name: String(args.name), proposed: true });
+    } else if (kind === "category.update" && args.newName) {
+      categories = categories.map((c) => (c.name === args.name ? { ...c, name: String(args.newName), proposed: true } : c));
+    } else if (kind === "category.delete") {
+      categories = categories.filter((c) => c.name !== args.name);
+    } else if (kind === "field.add") {
+      const options = normalizeOptions((args.options as string[] | undefined) ?? []);
+      fields.push({ _id: `proposed:${String(args.name)}`, name: String(args.name), fieldType: args.fieldType, options, proposed: true } as unknown as Field);
+    } else if (kind === "field.update") {
+      const changes = args.changes as { name?: string };
+      fields = fields.map((f) => (String(f._id) === String(args.fieldId) && changes.name ? { ...f, name: changes.name } : f));
+    } else if (kind === "field.delete") {
+      fields = fields.filter((f) => String(f._id) !== String(args.fieldId));
+    } else if (kind === "option.add") {
+      const target = field(args.fieldId);
+      if (target) target.options = [...target.options, ...normalizeOptions([String(args.value)]).map((o) => ({ ...o, order: target.options.length }))];
+    } else if (kind === "option.update" && args.value) {
+      const target = field(args.fieldId);
+      if (target) target.options = target.options.map((o) => (o.id === args.optionId ? { ...o, value: String(args.value) } : o));
+    } else if (kind === "option.remove") {
+      const target = field(args.fieldId);
+      if (target) target.options = target.options.filter((o) => o.id !== args.optionId);
+    }
+  }
+  columns = columns.map((c, order) => ({ ...c, order }));
+  return { columns, categories, fields };
 }
 
 const column: PmTool = {
@@ -106,7 +158,7 @@ const column: PmTool = {
   },
   async execute(db, args, ctx) {
     const action = args.action;
-    const { columns } = await board(db, ctx.projectId);
+    const { columns } = await board(db, ctx);
     const shown = effectiveColumns(columns);
     if (action === "add") {
       const label = columnLabelOrRefusal(args.label);
@@ -128,6 +180,7 @@ const column: PmTool = {
     const lookup = resolved(() => findColumn(text(args.column), columns));
     if ("refused" in lookup) return lookup.refused;
     const target = lookup.found;
+    if (target.proposed) return refusal(`Column ${quoted(target.label)} ${IN_THIS_ANSWER}`);
     const named = `column ${quoted(target.label)}`;
 
     if (action === "rename") {
@@ -205,7 +258,7 @@ const category: PmTool = {
   async execute(db, args, ctx) {
     const action = args.action;
     if (action !== "add" && action !== "update" && action !== "delete") return refusal("action must be one of: add, update, delete");
-    const { categories } = await board(db, ctx.projectId);
+    const { categories } = await board(db, ctx);
     const names = categories.map((c) => c.name);
     if (action === "add") {
       const name = text(args.name);
@@ -221,6 +274,7 @@ const category: PmTool = {
     const wanted = text(args.category).toLowerCase();
     const found = categories.find((c) => c.name.trim().toLowerCase() === wanted);
     if (!found) return refusal(`No category ${quoted(text(args.category))}. Categories: ${categories.map((c) => c.name).join(", ") || "none"}`);
+    if (found.proposed) return refusal(`Category ${quoted(found.name)} ${IN_THIS_ANSWER}`);
 
     if (action === "delete") {
       if (categories.length === 1) return refusal("A board must keep at least one category.");
@@ -279,7 +333,7 @@ const field: PmTool = {
     if (!["add", "update", "delete", "add_option", "update_option", "remove_option"].includes(action as string)) {
       return refusal("action must be one of: add, update, delete, add_option, update_option, remove_option");
     }
-    const { fields } = await board(db, ctx.projectId);
+    const { fields } = await board(db, ctx);
     const fieldNames = fields.map((f) => f.name);
     if (action === "add") {
       const name = text(args.name);
@@ -305,6 +359,7 @@ const field: PmTool = {
     const lookup = resolved(() => findField(text(args.field), fields));
     if ("refused" in lookup) return lookup.refused;
     const target = lookup.found;
+    if ((target as Field).proposed) return refusal(`Field ${quoted(target.name)} ${IN_THIS_ANSWER}`);
     const fieldId = String(target._id);
     const named = `field ${quoted(target.name)}`;
     const takesOptions = target.fieldType === "dropdown" || target.fieldType === "multiselect";
