@@ -14,6 +14,9 @@ import { roleNarrows } from "@/lib/role-grant";
 
 // A role's permissions reach every grant, invitation and group mapping holding it, which outlive the token (BP-1186)
 const ONLY_NARROWS = "A token or connection may only take permissions away from a role; adding one needs an administrator signed in";
+// Sign-in gives the widest mapped role, so narrowing a mapped one can hand a person in two groups the other, wider one
+const MAPPED = "A token or connection cannot change the permissions of a role a group mapping gives, or delete it; an administrator signed in does that";
+const mappedAnywhere = async (db: ScopedDb, roleId: string) => (await db.Project.countDocuments({ "groupRoleMap.role": roleId })) > 0;
 
 const NOT_FOUND = () => NextResponse.json({ error: "Role not found" }, { status: 404 });
 
@@ -52,6 +55,8 @@ export const PUT = withAdmin(async (request, { params, user, db }) => {
   if (user.viaMachineCredential && permissions?.some((permission) => !role.permissions.includes(permission))) {
     return machineRefusal(user, ONLY_NARROWS)!;
   }
+  const permissionsChange = !!permissions && (permissions.length !== role.permissions.length || role.permissions.some((p) => !permissions.includes(p)));
+  if (user.viaMachineCredential && permissionsChange && (await mappedAnywhere(db, roleId))) return machineRefusal(user, MAPPED)!;
   const stopsManaging = !!permissions && role.permissions.includes("member.manage") && !permissions.includes("member.manage");
   if (stopsManaging) {
     const stranded = await boardsManagedOnlyThrough(db, roleId);
@@ -115,6 +120,7 @@ export const DELETE = withAdmin(async (request, { params, user, db }) => {
       if (refusal) return refusal;
     }
     moveTo = target.relation;
+    if (user.viaMachineCredential && use.mappings > 0) return machineRefusal(user, MAPPED)!;
     if (user.viaMachineCredential && !(await roleNarrows(db, roleId, moveTo))) {
       return machineRefusal(user, "A token or connection may move a deleted role's holders only to a role with no permission it lacked")!;
     }

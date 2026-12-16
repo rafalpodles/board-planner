@@ -293,8 +293,9 @@ Eighty tools, in the groups an agent works in — the full list and what each an
 - **Repository:** `sync_repository` refreshes a board's pull or merge requests and their CI badges, as the Sync
   button does
 
-Inviting people, enabling workers, integration tokens, instance settings and exports have no tool: they need a
-person's session in the app, which no token or connection is.
+Inviting or adding people, raising a role, mapping a new group, enabling workers, moving a board's repositories while
+its workers are on, integration tokens, instance settings and exports have no tool: they need a person's session in the
+app, which no token or connection is.
 
 Clients that want a connector instead of a pasted token get full **OAuth 2.1 with PKCE** and dynamic
 client registration at the same URL — no client secret.

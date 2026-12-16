@@ -320,7 +320,9 @@ export function registerSetupTools(registerTool: RegisterTool): void {
         "(manages the board), member (works on tasks), commenter (reads and comments), viewer (reads), or one of the " +
         "organisation's own roles by its name. Adding somebody or raising their role is done in the app by a person signed " +
         "in, because access outlives the connection that gave it. Needs a role that manages the board's members, and holding " +
-        "every permission of the role given or taken away. A board keeps at least one person who can manage its members.",
+        "every permission of the role given or taken away. A board keeps at least one person who can manage its members. A " +
+        "role the board's group mapping gave follows that mapping, so the person's next sign-in puts it back; change the " +
+        "mapping with group_roles to make a lowering stick.",
       inputSchema: strictInput(
         {
           project: PROJECT_PARAM,

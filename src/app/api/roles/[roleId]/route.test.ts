@@ -342,6 +342,33 @@ describe("a role changed from a machine credential", () => {
     expect(roleDelete).not.toHaveBeenCalled();
   });
 
+  // Sign-in gives the widest mapped role: narrowing a mapped one can hand somebody in two groups the other, wider one
+  it("is refused a narrowing of a role a group mapping gives", async () => {
+    vi.spyOn(Project, "countDocuments").mockResolvedValue(1 as never);
+
+    const res = await call(PUT, "PUT", TRIAGER._id, { body: { permissions: ["task.comment"] } });
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/role a group mapping gives/);
+    expect(roleUpdate).not.toHaveBeenCalled();
+  });
+
+  it("may rename a role a group mapping gives", async () => {
+    vi.spyOn(Project, "countDocuments").mockResolvedValue(1 as never);
+
+    expect((await call(PUT, "PUT", LEAD._id, { body: { name: "Team lead", permissions: ["member.manage"] } })).status).toBe(200);
+  });
+
+  it("is refused the delete of a role a group mapping gives, even to a narrower one", async () => {
+    vi.spyOn(Project, "countDocuments").mockResolvedValue(1 as never);
+
+    const res = await call(DELETE, "DELETE", QA._id, { query: "?moveTo=Viewer" });
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/role a group mapping gives/);
+    expect(roleDelete).not.toHaveBeenCalled();
+  });
+
   it("may delete a role whose holders move to one holding less", async () => {
     grantUse = 3;
 
