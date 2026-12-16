@@ -14,6 +14,7 @@ const WHAT: Record<string, string> = {
 const READS = new Set(["list_tasks", "get_task", "get_project_stats", "get_board_digest", "list_comments"]);
 
 export function toolStatus(tool: string, phase: "preparing" | "running"): string {
+  if (tool.startsWith("propose_")) return "Drafting a proposal…";
   if (tool.startsWith("mcp_")) return phase === "running" ? "Calling an external tool…" : "Preparing an external tool call…";
   const what = WHAT[tool];
   if (!what) return phase === "running" ? `Running ${tool}…` : `Preparing ${tool}…`;

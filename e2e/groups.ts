@@ -288,6 +288,7 @@ export const GROUPS = {
     "pm-streaming.spec.ts",
     "ai-generated-marker.spec.ts",
     "pm-trust-boundary.spec.ts",
+    "pm-proposals.spec.ts",
     "pm-assignment-is-a-handover.spec.ts",
     "handover-accept.spec.ts",
     "pm-autonomy.spec.ts",

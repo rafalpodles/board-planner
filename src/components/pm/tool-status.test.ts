@@ -17,6 +17,10 @@ describe("what the chat says a tool is doing", () => {
     }
   });
 
+  it("says a proposing tool drafts, since it changes nothing until a person applies it", () => {
+    expect(toolStatus("propose_column_change", "running")).toBe("Drafting a proposal…");
+  });
+
   it("does not show an external server's tool name as if it were the PM's own", () => {
     expect(toolStatus("mcp_notion_search", "running")).toBe("Calling an external tool…");
   });

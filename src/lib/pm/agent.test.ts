@@ -403,6 +403,23 @@ describe("proposals (BP-1174)", () => {
   });
 });
 
+describe("an autonomous turn a person somehow drives", () => {
+  it("still offers no proposing tool, since nobody is in the chat to apply it", async () => {
+    permissionsIn.mockResolvedValue(["project.read", "column.manage"]);
+    chatCompletion.mockResolvedValue({ type: "text", content: "done" });
+
+    await runPmTurn(db, {
+      projectId: PROJECT._id,
+      userMessage: "review",
+      triggeredByUserId: "person-7",
+      driver: { _id: "person-7", role: "member" } as never,
+      autonomous: true,
+    });
+
+    expect(chatCompletion.mock.calls[0][0].tools.map((t: { name: string }) => t.name)).not.toContain("propose_column_change");
+  });
+});
+
 // Step 4 of the chain in BP-301 needs the task assigned to the machine's owner by that owner, an
 // agent named, and a status in an approved column; any one missing stops claimNextTask from matching.
 describe("autonomous turns cannot hand work to a machine", () => {
