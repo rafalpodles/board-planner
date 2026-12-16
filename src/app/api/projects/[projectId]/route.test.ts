@@ -488,6 +488,14 @@ describe("PUT /api/projects/[projectId] deploymentEnvironment", () => {
       expect(written[1]).toMatchObject({ url: "https://github.com/acme/docs", name: "Docs" });
     });
 
+    it("strips the credentials from an entry that arrives with surrounding whitespace", async () => {
+      listed(stored);
+
+      await PUT(putRequest({ additionalRepositories: [{ url: "  https://alex:ghp_spaced@github.com/acme/docs ", name: "Docs" }] }), ctx());
+
+      expect(JSON.stringify(projectFindOneAndUpdate.mock.calls[0][1].repositories)).not.toContain("ghp_spaced");
+    });
+
     it("removes every extra entry when the list is empty, leaving the primary", async () => {
       listed(stored);
 

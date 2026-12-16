@@ -228,7 +228,8 @@ export function parseProjectSetup(input: Record<string, unknown>): ParsedSetup {
 }
 
 /** `https://user:token@host/…` as a git remote often reads; the token never belongs on a board */
-export function withoutHttpCredentials(url: string): string {
+export function withoutHttpCredentials(raw: string): string {
+  const url = raw.trim();
   if (!/^https?:\/\//i.test(url)) return url;
   try {
     const parsed = new URL(url);
