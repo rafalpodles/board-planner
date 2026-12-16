@@ -55,7 +55,7 @@ test("the owner applies a column the PM proposed, and the board shows it", async
   });
 
   await card.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(card).toContainText("Applied");
+  await expect(card).toHaveAttribute("data-proposal-status", "applied");
   await expect(card.getByRole("button", { name: "Apply", exact: true })).toHaveCount(0);
 
   await test.step("the column is on the board, written as the person who applied it", async () => {
@@ -75,7 +75,7 @@ test("the owner applies a column the PM proposed, and the board shows it", async
   await test.step("and it stays applied after a reload", async () => {
     await page.goto(`/projects/${PROJECT_KEY}/pm`);
     const reloaded = page.getByRole("region", { name: "Proposed board change" });
-    await expect(reloaded).toContainText("Applied");
+    await expect(reloaded).toHaveAttribute("data-proposal-status", "applied");
     await expect(reloaded.getByRole("button", { name: "Apply", exact: true })).toHaveCount(0);
   });
 });
@@ -123,7 +123,7 @@ test("several changes proposed in one answer are applied together, in order (BP-
   expect(await platformValues()).toEqual(["iOS", "Web"]);
 
   await card.getByRole("button", { name: "Apply all" }).click();
-  await expect(card).toContainText("Applied");
+  await expect(card).toHaveAttribute("data-proposal-status", "applied");
 
   expect(await platformValues()).toEqual(["Apple", "Web"]);
   expect(((await board()).categories as { name: string }[]).map((c) => c.name)).toContain("infra");
