@@ -353,7 +353,7 @@ describe("proposals (BP-1174)", () => {
   const PERSON = { _id: "person-7", role: "member" };
   const personTurn = () =>
     runPmTurn(db, { projectId: PROJECT._id, userMessage: "add a QA column", triggeredByUserId: PERSON._id, driver: PERSON as never });
-  const proposed = { kind: "column.add", args: { label: "QA", role: "review" }, summary: 'Add column "QA" (Review)' };
+  const proposed = { kind: "column.add", args: { label: "QA", role: "review" }, summary: 'Add column "QA" (Awaiting review)' };
 
   beforeEach(() => {
     proposeExecute.mockResolvedValue({ result: { proposed: proposed.summary }, proposal: proposed });
@@ -395,6 +395,21 @@ describe("proposals (BP-1174)", () => {
     const request = chatCompletion.mock.calls[0][0];
     expect(request.tools.map((t: { name: string }) => t.name)).toContain("propose_column_change");
     expect(request.messages[0].content).toContain("Tools named propose_* change nothing");
+  });
+
+  it("offers no proposing tool to a person reaching the PM through a token or a connected app, who could not apply it", async () => {
+    permissionsIn.mockResolvedValue(["project.read", "column.manage"]);
+    chatCompletion.mockResolvedValue({ type: "text", content: "done" });
+
+    await runPmTurn(db, {
+      projectId: PROJECT._id,
+      userMessage: "add a QA column",
+      triggeredByUserId: PERSON._id,
+      driver: PERSON as never,
+      viaMachineCredential: true,
+    });
+
+    expect(chatCompletion.mock.calls[0][0].tools.map((t: { name: string }) => t.name)).not.toContain("propose_column_change");
   });
 
   it.each([

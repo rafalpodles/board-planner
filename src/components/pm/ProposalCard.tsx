@@ -26,11 +26,11 @@ export function ProposalCard({
   onDecided: (proposal: ApiPmProposal) => void;
 }) {
   const api = useApi();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"apply" | "dismiss" | null>(null);
   const [refusal, setRefusal] = useState("");
 
   async function decide(decision: "apply" | "dismiss") {
-    setBusy(true);
+    setBusy(decision);
     setRefusal("");
     try {
       const decided: ApiPmProposal = await api.post(`/api/projects/${projectId}/pm/proposals/${messageId}`, { decision });
@@ -48,7 +48,7 @@ export function ProposalCard({
         }
       }
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -78,10 +78,10 @@ export function ProposalCard({
         <>
           {several && <p className="mt-1 text-xs text-text-muted">Applied together, in this order.</p>}
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => decide("apply")} disabled={busy}>
-              {busy ? "Applying…" : several ? "Apply all" : "Apply"}
+            <Button size="sm" onClick={() => decide("apply")} disabled={busy !== null}>
+              {busy === "apply" ? "Applying…" : several ? "Apply all" : "Apply"}
             </Button>
-            <Button size="sm" variant="secondary" onClick={() => decide("dismiss")} disabled={busy}>
+            <Button size="sm" variant="secondary" onClick={() => decide("dismiss")} disabled={busy !== null}>
               Dismiss
             </Button>
           </div>

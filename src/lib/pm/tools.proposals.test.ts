@@ -1,0 +1,30 @@
+import { describe, it, expect } from "vitest";
+import { PM_TOOLS } from "./tools";
+import { scopedToDefaultOrganisation } from "@/lib/db-scope";
+
+const db = scopedToDefaultOrganisation();
+const ctx = { projectId: "507f1f77bcf86cd799439011", projectKey: "TP", pmUserId: "pm", triggeredByUserId: "u1" };
+const addColumn = (args: Record<string, unknown>) => PM_TOOLS.propose_column_change.execute(db, { action: "add", ...args }, ctx);
+
+describe("propose_column_change adding a column", () => {
+  it("proposes the column it was asked for, changing nothing", async () => {
+    expect(await addColumn({ label: " QA ", role: "review", color: "#112233" })).toEqual({
+      result: expect.objectContaining({ proposed: 'Add column "QA" (Awaiting review)' }),
+      proposal: { kind: "column.add", args: { label: "QA", role: "review", color: "#112233" }, summary: 'Add column "QA" (Awaiting review)' },
+    });
+  });
+
+  it("leaves out a colour that is not #rrggbb", async () => {
+    expect((await addColumn({ label: "QA", role: "review", color: "red" })).proposal?.args).toEqual({ label: "QA", role: "review" });
+  });
+
+  it.each([
+    ["an empty label", { label: "  ", role: "review" }],
+    ["a role the board does not know", { label: "QA", role: "nonsense" }],
+  ])("refuses %s, proposing nothing", async (_case, args) => {
+    const outcome = await addColumn(args);
+
+    expect(outcome.proposal).toBeUndefined();
+    expect((outcome.result as { error?: string }).error).toBeTruthy();
+  });
+});

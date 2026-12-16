@@ -59,6 +59,30 @@ describe("ProposalCard", () => {
     expect(screen.getByRole("button", { name: "Apply" })).toBeTruthy();
   });
 
+  it("reads the proposal back after any other failure, and refreshes the board when part of it was applied", async () => {
+    post.mockRejectedValue(Object.assign(new Error("A board may have at most 20 columns"), { status: 400 }));
+    const fresh = { ...pending(["A", "B"]), status: "failed" as const, error: "B: limit" };
+    fresh.operations[0].applied = true;
+    get.mockResolvedValue({ messages: [{ _id: "m1", proposal: fresh }] });
+    const onDecided = show(pending(["A", "B"]));
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply all" }));
+
+    await waitFor(() => expect(onDecided).toHaveBeenCalledWith(fresh));
+    expect(emitBoardRefresh).toHaveBeenCalledWith("p1");
+  });
+
+  it("says Applying only on the button pressed", async () => {
+    let settle: (value: unknown) => void = () => {};
+    post.mockReturnValue(new Promise((resolve) => (settle = resolve)));
+    show(pending(["A"]));
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+
+    expect(screen.queryByText("Applying…")).toBeNull();
+    settle({ ...pending(["A"]), status: "dismissed" });
+  });
+
   it("offers no buttons once decided, and says why a failed one was not applied", () => {
     show({ ...pending(['Add column "QA"']), status: "failed", error: "A board may have at most 20 columns" });
 

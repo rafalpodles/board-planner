@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const hosted = vi.hoisted(() => ({ cloud: false }));
 vi.mock("@/hooks/use-organisation", () => ({ useOrganisation: () => ({ organisation: { cloud: hosted.cloud } }) }));
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { PmChat } from "./PmChat";
 
 /**
@@ -954,5 +954,47 @@ describe("mentions in the composer (BP-1106)", () => {
 
     expect(await screen.findByText("TP-5 → @Mia Member")).toBeTruthy();
     expect(screen.getByText("TP-6 → @stranger")).toBeTruthy();
+  });
+});
+
+describe("a change the PM proposed (BP-1174)", () => {
+  const answer = (status: string) => ({
+    _id: "m1",
+    project: "p1",
+    role: "assistant",
+    content: "Shall I add it?",
+    actions: [],
+    attachments: [],
+    createdAt: "2026-12-16T00:00:00Z",
+    proposal: {
+      status,
+      operations: [{ kind: "column.add", summary: 'Add column "QA" (Awaiting review)', applied: status === "applied" }],
+      decidedBy: null,
+      decidedAt: null,
+      error: "",
+    },
+  });
+
+  it("shows the proposal under its answer, and the answer as applied once the person applies it", async () => {
+    api.get.mockImplementation((path: string) =>
+      path.includes("/pm/messages")
+        ? Promise.resolve({ messages: [answer("pending")], nextCursor: null })
+        : path.includes("/tasks")
+          ? Promise.resolve([])
+          : Promise.resolve(PROJECT)
+    );
+    api.post.mockResolvedValue(answer("applied").proposal);
+    render(<PmChat projectId="p1" preloadedProject={PROJECT as never} />);
+
+    const card = await screen.findByRole("region", { name: "Proposed board change" });
+    expect(card.textContent).toContain('Add column "QA" (Awaiting review)');
+
+    await act(async () => {
+      within(card).getByRole("button", { name: "Apply" }).click();
+    });
+
+    expect(api.post).toHaveBeenCalledWith("/api/projects/p1/pm/proposals/m1", { decision: "apply" });
+    expect((await screen.findByRole("region", { name: "Proposed board change" })).textContent).toContain("Applied");
+    expect(within(screen.getByRole("region", { name: "Proposed board change" })).queryByRole("button")).toBeNull();
   });
 });

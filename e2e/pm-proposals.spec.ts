@@ -45,7 +45,7 @@ test("the owner applies a column the PM proposed, and the board shows it", async
 
   const card = page.getByRole("region", { name: "Proposed board change" });
   await expect(card).toBeVisible();
-  await expect(card).toContainText('Add column "QA" (Review)');
+  await expect(card).toContainText('Add column "QA" (Awaiting review)');
 
   await test.step("proposing changed nothing", async () => {
     expect(await columnIds()).not.toContain("qa");

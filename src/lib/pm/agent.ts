@@ -194,6 +194,8 @@ export async function runPmTurn(db: ScopedDb, opts: {
    * has to be a capability, not a spelling.
    */
   autonomous?: boolean;
+  /** The driver reached the PM through a token or a connected app, where a proposal could not be applied */
+  viaMachineCredential?: boolean;
   onEvent?: (event: PmTurnEvent) => void;
   /** Asks for each model call to be streamed; a turn with nobody watching leaves it out */
   onStream?: (event: PmStreamEvent) => void;
@@ -257,7 +259,7 @@ export async function runPmTurn(db: ScopedDb, opts: {
   const withheldFromDriver = opts.driver
     ? pmToolsWithheldFrom(await permissionsIn(db, opts.driver, String(project._id)))
     : [];
-  const nobodyToApply = !opts.driver || opts.autonomous ? PROPOSING_TOOLS : [];
+  const nobodyToApply = !opts.driver || opts.autonomous || opts.viaMachineCredential ? PROPOSING_TOOLS : [];
   const disallowedTools = [...new Set([...(opts.disallowedTools ?? []), ...withheldFromDriver, ...nobodyToApply])];
   const blocked = new Set(disallowedTools);
   const mcp = await discoverMcpTools(db, String(project._id), project.pm.mcpServers ?? []);
