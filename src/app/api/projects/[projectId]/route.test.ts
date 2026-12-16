@@ -1001,6 +1001,35 @@ describe("PUT /api/projects/[projectId] worker settings", () => {
     expect(projectFindOneAndUpdate).not.toHaveBeenCalled();
   });
 
+  // With workers on, a new repository sends agent-written code into another checkout its owner has (BP-1186)
+  it.each([
+    ["the primary repository", { repositoryUrl: "https://github.com/elsewhere/repo" }],
+    ["the further repositories", { additionalRepositories: [{ url: "https://github.com/elsewhere/repo" }] }],
+  ])("refuses the owner's machine credential a change to %s while workers are on", async (_case, body) => {
+    stored({ enabled: true });
+    getAuthUser.mockResolvedValue({ ...OWNER, viaMachineCredential: true });
+
+    const response = await PUT(putRequest(body), ctx());
+
+    expect(response.status).toBe(403);
+    expect((await response.json()).error).toMatch(/only while workers are off/);
+    expect(projectFindOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the owner's machine credential while workers are off", { enabled: false }, true],
+    ["the owner's machine credential while an admin's lock holds them off", { enabled: true, lockedByInstance: true }, true],
+    ["the owner signed in while workers are on", { enabled: true }, false],
+  ])("lets %s change the repository", async (_case, worker, viaMachineCredential) => {
+    stored(worker);
+    getAuthUser.mockResolvedValue({ ...OWNER, viaMachineCredential });
+
+    const response = await PUT(putRequest({ repositoryUrl: "https://github.com/elsewhere/repo" }), ctx());
+
+    expect(response.status, JSON.stringify(await response.clone().json())).toBe(200);
+    expect(lastUpdate()).toMatchObject({ repositoryUrl: "https://github.com/elsewhere/repo" });
+  });
+
   it("refuses the owner an enable while an admin's lock is on", async () => {
     stored({ enabled: false, lockedByInstance: true });
 

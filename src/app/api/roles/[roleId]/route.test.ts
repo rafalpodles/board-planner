@@ -309,3 +309,73 @@ describe("DELETE /api/roles/:id (BP-1181)", () => {
     expect(roleDelete).not.toHaveBeenCalled();
   });
 });
+
+// A role's permissions reach every grant, invitation and group mapping holding it, which outlive the token (BP-1186)
+describe("a role changed from a machine credential", () => {
+  beforeEach(() => {
+    getAuthUser.mockResolvedValue({ ...ADMIN, viaMachineCredential: true });
+    vi.spyOn(Role, "find").mockReturnValue({ select: () => ({ lean: async () => [LEAD, QA, TRIAGER] }) } as never);
+  });
+
+  it("is refused a permission the role did not hold, and writes nothing", async () => {
+    const res = await call(PUT, "PUT", LEAD._id, { body: { permissions: ["member.manage", "column.manage"] } });
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/may only take permissions away from a role/);
+    expect(roleUpdate).not.toHaveBeenCalled();
+  });
+
+  it("may take a permission away, or rename the role", async () => {
+    expect((await call(PUT, "PUT", TRIAGER._id, { body: { permissions: ["task.comment"] } })).status).toBe(200);
+    expect((await call(PUT, "PUT", LEAD._id, { body: { name: "Team lead" } })).status).toBe(200);
+    expect(roleUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it("is refused a delete that moves the holders to a role with a permission this one lacked", async () => {
+    grantUse = 3;
+
+    const res = await call(DELETE, "DELETE", QA._id, { query: "?moveTo=Member" });
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/only to a role with no permission it lacked/);
+    expect(grantMoves).not.toHaveBeenCalled();
+    expect(roleDelete).not.toHaveBeenCalled();
+  });
+
+  // Sign-in gives the widest mapped role: narrowing a mapped one can hand somebody in two groups the other, wider one
+  it("is refused a narrowing of a role a group mapping gives", async () => {
+    vi.spyOn(Project, "countDocuments").mockResolvedValue(1 as never);
+
+    const res = await call(PUT, "PUT", TRIAGER._id, { body: { permissions: ["task.comment"] } });
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/role a group mapping gives/);
+    expect(roleUpdate).not.toHaveBeenCalled();
+  });
+
+  it("may rename a role a group mapping gives, or resend the permissions it holds", async () => {
+    vi.spyOn(Project, "countDocuments").mockResolvedValue(1 as never);
+
+    expect((await call(PUT, "PUT", LEAD._id, { body: { name: "Team lead", permissions: ["project.read", "member.manage"] } })).status).toBe(200);
+    expect(roleUpdate).toHaveBeenCalledWith(expect.anything(), { $set: expect.objectContaining({ name: "Team lead" }) }, expect.anything());
+  });
+
+  it("is refused the delete of a role a group mapping gives, even to a narrower one", async () => {
+    vi.spyOn(Project, "countDocuments").mockResolvedValue(1 as never);
+
+    const res = await call(DELETE, "DELETE", QA._id, { query: "?moveTo=Viewer" });
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/role a group mapping gives/);
+    expect(roleDelete).not.toHaveBeenCalled();
+  });
+
+  it("may delete a role whose holders move to one holding less", async () => {
+    grantUse = 3;
+
+    const res = await call(DELETE, "DELETE", QA._id, { query: "?moveTo=Viewer" });
+
+    expect(res.status).toBe(200);
+    expect(grantMoves).toHaveBeenCalledWith(expect.objectContaining({ relation: QA._id }), { $set: { relation: "viewer" } });
+  });
+});

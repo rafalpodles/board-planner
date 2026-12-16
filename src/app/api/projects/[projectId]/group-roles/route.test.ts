@@ -199,3 +199,34 @@ describe("PUT /api/projects/:id/group-roles with roles of one's own (BP-1181)", 
     expect((await put({ map: [{ group: "qa", role: TRIAGER }, { group: "all", role: "viewer" }] })).status).toBe(200);
   });
 });
+
+// A mapping outlives the token that wrote it, so one read off a worker's disk may only take access away (BP-1186)
+describe("PUT /api/projects/:id/group-roles from a machine credential", () => {
+  beforeEach(() => {
+    getAuthUser.mockResolvedValue({ _id: "o1", role: "member", username: "olga", viaMachineCredential: true });
+    permissionsBeyond.mockResolvedValue([]);
+    row = { groupRoleMap: [{ group: "staff", role: "member" }, { group: "leads", role: "owner" }] };
+  });
+
+  it.each([
+    ["maps a group that was not", [{ group: "staff", role: "member" }, { group: "leads", role: "owner" }, { group: "guests", role: "viewer" }]],
+    ["raises a group's role", [{ group: "staff", role: "owner" }, { group: "leads", role: "owner" }]],
+  ])("is refused when it %s, and writes nothing", async (_case, map) => {
+    const res = await put({ map });
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/may only remove a group mapping or lower its role/);
+    expect(updateOne).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["removes a mapping", [{ group: "leads", role: "owner" }]],
+    ["lowers a role", [{ group: "staff", role: "viewer" }, { group: "leads", role: "member" }]],
+    ["clears the list", []],
+  ])("may still write when it %s", async (_case, map) => {
+    const res = await put({ map });
+
+    expect(res.status, JSON.stringify(await res.clone().json())).toBe(200);
+    expect(updateOne).toHaveBeenCalledTimes(1);
+  });
+});

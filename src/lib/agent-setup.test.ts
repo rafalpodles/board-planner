@@ -151,6 +151,12 @@ describe("a board with no repository or with runs off (BP-1155)", () => {
     expect(prompt).toMatch(/\n4\. Connect this Mac/);
   });
 
+  it("has the person save the repository when the board's workers are on (BP-1186)", () => {
+    const prompt = agentSetupPrompt("https://x.example.com", "1.14.0", { board: { key: "PAY", name: "Payments", needsRepository: true, repositoryByPerson: true } });
+    expect(prompt).toMatch(/\n3\. PAY names no repository yet, and its workers are on, so a connection cannot set one\..*wait while I save it in PAY's Project settings → Integrations/);
+    expect(prompt).not.toContain("update_project");
+  });
+
   it("points the machine row at the board's Workers settings while runs are off", () => {
     const machine = agentSetupSteps({ ...NOTHING, variant: "board", project: EVERYTHING.project, mcpConnected: true, machine: "live", runsOn: false }).find(
       (s) => s.key === "machine"

@@ -368,6 +368,30 @@ describe("POST /api/projects — a project created with its setup", () => {
     ]);
   });
 
+  // Access outlives the token that gave it (BP-1186)
+  it("refuses a machine credential naming anybody else, and creates nothing", async () => {
+    getAuthUser.mockResolvedValue({ ...ADMIN, viaMachineCredential: true });
+    people({ _id: ANNA, username: "anna" });
+
+    const response = await POST(post({ name: "Shared", key: "SHR", access: [{ userId: ANNA, relation: "viewer" }] }), ctx());
+
+    expect(response.status).toBe(403);
+    expect((await response.json()).error).toMatch(/not give anybody else access/);
+    expect(projectCreate).not.toHaveBeenCalled();
+    expect(grantCreate).not.toHaveBeenCalled();
+    expect(grantInsertMany).not.toHaveBeenCalled();
+  });
+
+  it("lets a machine credential create a board it alone owns", async () => {
+    getAuthUser.mockResolvedValue({ ...ADMIN, viaMachineCredential: true });
+
+    const response = await POST(post({ name: "Mine", key: "MNE", access: [] }), ctx());
+
+    expect(response.status).toBe(201);
+    expect(grantCreate).toHaveBeenCalledTimes(1);
+    expect(grantInsertMany).not.toHaveBeenCalled();
+  });
+
   it("looks the people up as live human accounts of this organisation", async () => {
     getAuthUser.mockResolvedValue(ADMIN);
     people({ _id: ANNA, username: "anna" });

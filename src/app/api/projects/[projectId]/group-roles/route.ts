@@ -9,6 +9,8 @@ import { readJsonBody } from "@/lib/request-body";
 import { isPresetRelation } from "@/lib/permissions";
 import { relationLabel, resolveRoleInput } from "@/lib/roles";
 import { ESCALATION_ERROR, permissionsBeyond } from "@/lib/role-grant";
+import { machineRefusal } from "@/lib/machine-refusal";
+import { groupRoleMapWidens } from "@/lib/oidc/group-roles";
 import type { GroupRole } from "@/types";
 
 /**
@@ -37,6 +39,9 @@ export const PUT = withProjectPermission("member.manage", async (request, { para
     map.push({ group, role: resolved.relation });
   }
   const before = (await db.Project.findById(projectId).select("groupRoleMap").lean())?.groupRoleMap ?? [];
+  if (user.viaMachineCredential && (await groupRoleMapWidens(db, before, map))) {
+    return machineRefusal(user, "A token or connection may only remove a group mapping or lower its role; one that could give anybody more access needs a person signed in")!;
+  }
   const mappedRoles = new Set(before.map((m) => m.role));
   if (map.some((m) => !isPresetRelation(m.role) && !mappedRoles.has(m.role))) {
     const refusal = await entitlementRefusal(db, "roles.custom");

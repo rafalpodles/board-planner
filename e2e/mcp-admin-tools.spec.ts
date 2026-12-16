@@ -2,7 +2,8 @@ import { test, expect, type APIRequestContext, type Page } from "@playwright/tes
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import { McpSession, type ToolCall } from "./mcp";
-import { API_TOKEN, E2E_MONGODB_URI, MEMBER_USERNAME, OWNER_ID, OWNER_USERNAME, PROJECT_KEY, seed } from "./seed";
+import { SAME_ORIGIN, signInApi } from "./api";
+import { ADMIN_PASSWORD, ADMIN_USERNAME, API_TOKEN, E2E_MONGODB_URI, MEMBER_ID, MEMBER_USERNAME, OWNER_ID, PROJECT_KEY, seed } from "./seed";
 import { signIn } from "./session";
 
 /**
@@ -32,6 +33,13 @@ async function seedOwnerToken() {
   }
 }
 
+// A connection may only take access away (BP-1186), so a person signed in gives it
+async function grantAsAPerson(request: APIRequestContext, project: string, userId: unknown, relation: string) {
+  await signInApi(request, ADMIN_USERNAME, ADMIN_PASSWORD);
+  const granted = await request.put(`/api/projects/${project}/members`, { headers: SAME_ORIGIN, data: { userId: String(userId), relation } });
+  expect(granted.status(), await granted.text()).toBe(200);
+}
+
 async function connected(request: APIRequestContext, token: string): Promise<McpSession> {
   const session = new McpSession(request, token);
   await session.open();
@@ -55,7 +63,7 @@ test.beforeEach(async () => {
   await seedOwnerToken();
 });
 
-test("an admin makes a board over MCP and decides who is on it, and the member's projects page follows", async ({ page, request }) => {
+test("an admin makes a board over MCP and takes access away there, and the member's projects page follows", async ({ page, request }) => {
   const admin = await connected(request, API_TOKEN);
 
   const created = await admin.callTool("create_project", { name: "Web shop", key: "SHOP", description: "From MCP" });
@@ -68,14 +76,22 @@ test("an admin makes a board over MCP and decides who is on it, and the member's
   await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
   await expect(projectCard(page, "SHOP")).toHaveCount(0);
 
-  accepted(await admin.callTool("set_member", { project: "SHOP", username: MEMBER_USERNAME, relation: "member" }));
+  const added = await admin.callTool("set_member", { project: "SHOP", username: MEMBER_USERNAME, relation: "member" });
+  refused(added);
+  expect(added.text).toMatch(/needs a person signed in/);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Projects", level: 1 })).toBeVisible();
+  await expect(projectCard(page, "SHOP")).toHaveCount(0);
 
-  const roster = await admin.callTool("list_members", { project: "SHOP", relations: true });
-  accepted(roster);
-  expect(roster.parsed.find((m: { username: string }) => m.username === MEMBER_USERNAME)).toMatchObject({ relation: "member" });
-
+  await grantAsAPerson(request, "SHOP", MEMBER_ID, "member");
   await page.reload();
   await expect(projectCard(page, "SHOP")).toContainText("Web shop");
+
+  refused(await admin.callTool("set_member", { project: "SHOP", username: MEMBER_USERNAME, relation: "owner" }));
+  accepted(await admin.callTool("set_member", { project: "SHOP", username: MEMBER_USERNAME, relation: "viewer" }));
+  const roster = await admin.callTool("list_members", { project: "SHOP", relations: true });
+  accepted(roster);
+  expect(roster.parsed.find((m: { username: string }) => m.username === MEMBER_USERNAME)).toMatchObject({ relation: "viewer" });
 
   accepted(await admin.callTool("remove_member", { project: "SHOP", username: MEMBER_USERNAME }));
   await page.reload();
@@ -191,7 +207,7 @@ test("the two routes opened to a connection answer it instead of asking for a br
   // A board with the PM off, so the review is refused by the board's own rule rather than started into the next test,
   // asked by an owner through their grant rather than by an instance admin
   accepted(await admin.callTool("create_project", { name: "Quiet board", key: "QUIET" }));
-  accepted(await admin.callTool("set_member", { project: "QUIET", username: OWNER_USERNAME, relation: "owner" }));
+  await grantAsAPerson(request, "QUIET", OWNER_ID, "owner");
   const owner = await connected(request, OWNER_API_TOKEN);
   const review = await owner.callTool("run_pm_review", { project: "QUIET" });
   refused(review);

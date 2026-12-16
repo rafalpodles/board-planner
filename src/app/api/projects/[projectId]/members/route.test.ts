@@ -611,6 +611,7 @@ describe("who made a grant (BP-861)", () => {
   });
 
   it("makes a grant by hand whatever made it before, so the next sign-in does not undo it", async () => {
+    grantFindOneLean.mockResolvedValue({ relation: "member", source: "idp" });
     grantUpsertLean.mockResolvedValue({ relation: "member", source: "idp" });
 
     await PUT(put({ userId: U1, relation: "owner" }), { params });
@@ -619,7 +620,7 @@ describe("who made a grant (BP-861)", () => {
   });
 
   it("audits taking a group's grant over by hand, with the role it changed to", async () => {
-    grantFindOneLean.mockResolvedValue({ relation: "member" });
+    grantFindOneLean.mockResolvedValue({ relation: "member", source: "idp" });
     grantUpsertLean.mockResolvedValue({ relation: "member", source: "idp" });
 
     await PUT(put({ userId: U1, relation: "owner" }), { params });
@@ -628,7 +629,7 @@ describe("who made a grant (BP-861)", () => {
   });
 
   it("audits taking it over even when the role stays the same, and tells the person nothing since nothing changed for them", async () => {
-    grantFindOneLean.mockResolvedValue({ relation: "member" });
+    grantFindOneLean.mockResolvedValue({ relation: "member", source: "idp" });
     grantUpsertLean.mockResolvedValue({ relation: "member", source: "idp" });
 
     await PUT(put({ userId: U1, relation: "member" }), { params });
@@ -868,5 +869,106 @@ describe("the audit trail of board access", () => {
     await DELETE(new Request(url, { method: "DELETE" }), { params });
 
     expect(logProjectAudit.mock.calls[0][4]).toBe("a deleted user: member → no access");
+  });
+});
+
+// A grant outlives the token that made it, so one read off a worker's disk may only take access away (BP-1186)
+describe("a machine credential", () => {
+  beforeEach(() => {
+    getAuthUser.mockResolvedValue({ _id: "o1", role: "member", username: "olga", fullName: "Olga Owner", viaMachineCredential: true });
+  });
+
+  it.each([
+    ["adds somebody with no grant", null, "viewer"],
+    ["raises a member to owner", "member", "owner"],
+    ["moves a commenter to a role with a permission they lack", "commenter", "member"],
+  ])("is refused when it %s, and writes nothing", async (_case, held, asked) => {
+    targetReads(U1, held);
+
+    const res = await PUT(put({ userId: U1, relation: asked }), { params });
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/may only lower a member's role or remove them/);
+    expect(grantUpsert).not.toHaveBeenCalled();
+    expect(refuseRoleChange).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["lowers an owner to member", "owner", "member"],
+    ["lowers a member to viewer", "member", "viewer"],
+    ["sends the role already held", "member", "member"],
+  ])("may still change a grant when it %s", async (_case, held, asked) => {
+    targetReads(U1, held);
+    grantUpsertLean.mockResolvedValue({ relation: held });
+
+    const res = await PUT(put({ userId: U1, relation: asked }), { params });
+
+    expect(res.status, JSON.stringify(await res.clone().json())).toBe(200);
+    expect(grantUpsert).toHaveBeenCalledTimes(1);
+  });
+
+  // Made "manual", a group-made grant would stop following the mapping and outlast the person leaving the group
+  it.each([
+    ["a group-made grant lowered", "owner", "idp", "member"],
+    ["a group-made grant sent its own role", "owner", "idp", "owner"],
+    ["a grant a person made", "owner", "manual", "member"],
+  ])("keeps where %s came from", async (_case, held, source, asked) => {
+    grantFindOneLean.mockImplementation(async (filter?: { subject?: string }) => (filter?.subject === U1 ? { relation: held, source } : null));
+    grantUpsertLean.mockResolvedValue({ relation: held, source });
+
+    const res = await PUT(put({ userId: U1, relation: asked }), { params });
+
+    expect(res.status).toBe(200);
+    expect(grantUpsert.mock.calls[0][1]).toMatchObject({ $set: { relation: asked, source } });
+  });
+
+  it("audits a token lowering a group-made grant as a plain change, since it stays the group's", async () => {
+    grantFindOneLean.mockImplementation(async (filter?: { subject?: string }) => (filter?.subject === U1 ? { relation: "owner", source: "idp" } : null));
+    grantUpsertLean.mockResolvedValue({ relation: "owner", source: "idp" });
+
+    await PUT(put({ userId: U1, relation: "member" }), { params });
+
+    await vi.waitFor(() => expect(logProjectAudit).toHaveBeenCalled());
+    expect(logProjectAudit.mock.calls[0][4]).toBe("uma: owner → member");
+  });
+
+  const remove = () => DELETE(new Request(`http://x/api/projects/${PROJECT}/members?userId=${U2}`, { method: "DELETE" }), { params });
+
+  it.each([
+    ["no group mapping", []],
+    ["a group mapping giving no more than the grant", [{ group: "staff", role: "viewer" }, { group: "eng", role: "member" }]],
+  ])("may still remove somebody from a board with %s", async (_case, groupRoleMap) => {
+    targetReads(U2, "member");
+    projectFindOneLean.mockResolvedValue({ name: "Orbit", key: "ORB", groupRoleMap });
+    grantDeleteLean.mockResolvedValue({ relation: "member" });
+
+    const res = await remove();
+
+    expect(res.status).toBe(200);
+    expect(grantDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["a mapping to owner", [{ group: "leads", role: "owner" }]],
+    ["one wider mapping among narrower ones", [{ group: "staff", role: "viewer" }, { group: "leads", role: "owner" }]],
+  ])("is refused a removal after which %s could give the person more at their next sign-in", async (_case, groupRoleMap) => {
+    targetReads(U2, "member");
+    projectFindOneLean.mockResolvedValue({ name: "Orbit", key: "ORB", groupRoleMap });
+
+    const res = await remove();
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/group mapping could give them more/);
+    expect(grantDelete).not.toHaveBeenCalled();
+  });
+
+  it("leaves a person signed in free to remove somebody from a board mapped to a wider role", async () => {
+    getAuthUser.mockResolvedValue({ _id: "o1", role: "member", username: "olga", fullName: "Olga Owner", viaMachineCredential: false });
+    targetReads(U2, "member");
+    projectFindOneLean.mockResolvedValue({ name: "Orbit", key: "ORB", groupRoleMap: [{ group: "leads", role: "owner" }] });
+    grantDeleteLean.mockResolvedValue({ relation: "member" });
+
+    expect((await remove()).status).toBe(200);
+    expect(grantDelete).toHaveBeenCalledTimes(1);
   });
 });

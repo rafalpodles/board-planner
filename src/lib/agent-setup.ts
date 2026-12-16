@@ -16,6 +16,8 @@ export interface SetupBoard {
   name: string;
   /** The board names no repository yet, so no machine can match a checkout of it */
   needsRepository?: boolean;
+  /** Its workers are on, so a connection may not set the repository: the person saves it (BP-1186) */
+  repositoryByPerson?: boolean;
 }
 
 export interface AgentSetupPromptOptions {
@@ -42,7 +44,9 @@ export function agentSetupPrompt(origin: string, release: string, options: Agent
 
   if (board?.needsRepository) {
     steps.push([
-      `${board.key} names no repository yet: update_project on ${board.key} with repositoryUrl set to this repository's remote address, without any credentials in it.`,
+      board.repositoryByPerson
+        ? `${board.key} names no repository yet, and its workers are on, so a connection cannot set one. Show me this repository's remote address, without any credentials in it, and wait while I save it in ${board.key}'s Project settings → Integrations.`
+        : `${board.key} names no repository yet: update_project on ${board.key} with repositoryUrl set to this repository's remote address, without any credentials in it.`,
     ]);
   }
 
