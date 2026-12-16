@@ -143,6 +143,7 @@ export const GROUPS = {
     "github-token-state.spec.ts",
     "token-expiry.spec.ts",
     "project-repositories.spec.ts",
+    "data-migrations.spec.ts",
     "coda-pro.spec.ts",
     "release-notes.spec.ts",
     "ai-duplicates.spec.ts",
