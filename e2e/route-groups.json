@@ -170,9 +170,9 @@
     "automation"
   ],
   "src/app/api/onboarding/agent-setup/route.ts": [
-    "a11y",
+    "tasks",
     "project",
-    "tasks"
+    "a11y"
   ],
   "src/app/api/organisation/route.ts": [
     "people"
