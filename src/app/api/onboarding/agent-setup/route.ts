@@ -43,7 +43,7 @@ export const GET = withAuth(async (request, { user, db }) => {
       .sort({ createdAt: -1 })
       .lean(),
   ]);
-  const project = created && (await check(db, user, String(created._id), "access")) ? created : null;
+  const project = created && (await check(db, user, String(created._id), "project.read")) ? created : null;
 
   let agent: { _id: unknown; name: string } | null = null;
   let firstTask: { _id: unknown; taskNumber: number; title: string; status: string; execution?: { runId?: unknown } } | null = null;

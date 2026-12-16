@@ -44,7 +44,7 @@ beforeEach(() => {
   agentLean.mockResolvedValue(null);
   taskLean.mockResolvedValue(null);
   workerLean.mockResolvedValue([]);
-  check.mockResolvedValue(true);
+  check.mockImplementation(async (_db: unknown, _user: unknown, _project: unknown, need: string) => need === "project.read");
 });
 
 async function read(query = "") {
