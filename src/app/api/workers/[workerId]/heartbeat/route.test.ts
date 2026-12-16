@@ -587,6 +587,33 @@ describe("POST heartbeat — what one worker may store about itself", () => {
     expect((touched().preflight as { checks: unknown[] }).checks).toHaveLength(50);
   });
 
+  // BP-1165
+  it("stores the projects whose gates the checkout refuses, dropping what is not a project id and a reason", async () => {
+    const project = "69a52e3b399b27d3cbb2c5a5";
+    const { req, ctx } = request({
+      gatesRefused: [
+        { project, reason: `  ${"r".repeat(600)}` },
+        { project, reason: "a second entry for the same project" },
+        { project: "../../etc", reason: "x" },
+        { project: { $ne: null }, reason: "x" },
+        { project: "69a52e3b399b27d3cbb2c5a6" },
+        "nonsense",
+      ],
+    });
+
+    await POST(req, ctx);
+
+    expect(touched().gatesRefused).toEqual([{ project, reason: "r".repeat(500) }]);
+  });
+
+  it("clears the refused gates of a worker that sends none, as one older than BP-1165 does", async () => {
+    const { req, ctx } = request({});
+
+    await POST(req, ctx);
+
+    expect(touched().gatesRefused).toEqual([]);
+  });
+
   it("drops a preflight check whose name is past 200 characters", async () => {
     const { req, ctx } = request({
       preflight: { ok: true, account: "a", checks: [{ name: "n".repeat(201), ok: true }, { name: "git", ok: true }] },

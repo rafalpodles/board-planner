@@ -662,7 +662,7 @@ export async function touchWorker(
       IWorker,
       "protocolVersion" | "version" | "capabilities" | "commandAckedAt" | "bindingError" | "preflight" | "halt"
     >
-  > = {}
+  > & { gatesRefused?: { project: string; reason: string }[] } = {}
 ): Promise<void> {
   await connectDB();
   await db.Worker.updateOne({ _id: workerId }, { $set: { lastSeenAt: new Date(), ...patch } });

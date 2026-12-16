@@ -23,6 +23,8 @@ import {
   MEMBER_MACHINE_ID,
   WORKER_CREDENTIAL,
   CODEX_HANDOVER_AGENT_NAME,
+  seedBuildGateHandover,
+  BUILD_GATE_HANDOVER_AGENT_NAME,
 } from "./seed";
 import { signIn } from "./session";
 
@@ -536,5 +538,61 @@ test.describe("an agent whose review runs on Codex", () => {
 
     await expect(page.getByRole("complementary").getByText(CODEX_HANDOVER_AGENT_NAME).first()).toBeVisible();
     await expect(page.getByText(/none of your machines/)).toHaveCount(0);
+  });
+});
+
+// BP-1165. A live machine whose checkout of the board cannot run the build gate takes the board's
+// other tasks and steps over this one; the member's own task screen has to say why, in the
+// machine's words, and say nothing once the checkout can run it.
+test.describe("an agent with a build gate", () => {
+  const CAPABILITIES = "gate-commands,multi-repository,agent-claude";
+
+  test.beforeEach(async () => {
+    await seedBuildGateHandover();
+    await setBoardReadiness({ repositoryUrl: HANDOVER_REPOSITORY, workerEnabled: true });
+    await seedMachine("git@github.com:e2e/handover-board.git");
+  });
+
+  test("on a machine whose checkout cannot run it names the reason, and clears once the checkout can", async ({
+    page,
+    request,
+  }) => {
+    await machineSays(request, { gatesRefused: [{ project: String(PROJECT_ID), reason: "no package-lock.json or build script" }] }, CAPABILITIES);
+    const readiness = await openAs(page, "member");
+    expect(readiness.machine).toBe("live");
+    expect(readiness.gatesOutOfReach).toEqual({
+      agents: [{ agent: expect.any(String), gates: ["build"] }],
+      reason: "no package-lock.json or build script",
+    });
+
+    await expect(page.getByRole("complementary").getByText(BUILD_GATE_HANDOVER_AGENT_NAME).first()).toBeVisible();
+    await expect(notice(page)).toHaveAttribute("data-reason", "machine-refuses-gates");
+    await expect(notice(page)).toHaveText(
+      "Nothing will run this yet. This task's agent has a build gate, and no checkout of this board on your machines can run it: no package-lock.json or build script. Fix that in the checkout, or choose an agent without it."
+    );
+    await expect(waiting(page)).toHaveCount(0);
+
+    await machineSays(request, { gatesRefused: [] }, CAPABILITIES);
+    const again = await readAgain(page);
+    expect(again.readiness).not.toHaveProperty("gatesOutOfReach");
+    await expect(waiting(page)).toHaveText("Waiting for your machine to take it.", { timeout: 1_000 });
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test("a machine that refuses another board's gates says nothing extra here", async ({ page, request }) => {
+    await machineSays(request, { gatesRefused: [{ project: "69a52e3b399b27d3cbb2c5a6", reason: "no build script" }] }, CAPABILITIES);
+    const readiness = await openAs(page, "member");
+
+    expect(readiness).not.toHaveProperty("gatesOutOfReach");
+    await expect(waiting(page)).toHaveText("Waiting for your machine to take it.");
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test("anyone else reading the task is not told about the member's checkout", async ({ page, request }) => {
+    await machineSays(request, { gatesRefused: [{ project: String(PROJECT_ID), reason: "no build script" }] }, CAPABILITIES);
+    await openAs(page, "admin");
+
+    await expect(page.getByRole("complementary").getByText(BUILD_GATE_HANDOVER_AGENT_NAME).first()).toBeVisible();
+    await expect(page.getByText(/no checkout of this board/)).toHaveCount(0);
   });
 });

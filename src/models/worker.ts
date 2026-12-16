@@ -44,6 +44,18 @@ const workerSchema = new Schema<IWorker>(
     // Null only for a worker registered before CP-241 and not seen since.
     identity: { type: Schema.Types.ObjectId, ref: "User", default: null },
     bindingError: { type: String, default: "", maxlength: 5000 },
+    gatesRefused: {
+      type: [
+        new Schema(
+          {
+            project: { type: Schema.Types.ObjectId, required: true },
+            reason: { type: String, default: "", maxlength: 2000 },
+          },
+          { _id: false }
+        ),
+      ],
+      default: [],
+    },
     // Null, not an empty pass: a worker too old to report this has not told us it is fine, and a
     // console that showed it green would be the exact "healthy, fails every task" this closes.
     preflight: {

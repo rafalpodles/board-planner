@@ -1773,4 +1773,42 @@ describe("an agent none of the reader's machines can run", () => {
 
     expect(screen.queryByText(/none of your machines/)).toBeNull();
   });
+
+  // BP-1165. The machine is live and takes other tasks, so only the screen can say why this one waits
+  describe("whose checkout cannot run its build or test gate", () => {
+    const refused = (agents: { agent: string; gates: string[] }[], reason = "no package-lock.json or build script") => ({
+      gatesOutOfReach: { agents, reason },
+    });
+
+    it("names the gate and the checkout's reason", () => {
+      rail(refused([{ agent: "a1", gates: ["build"] }]));
+
+      const notice = screen.getByTestId("handover-notice");
+      expect(notice.dataset.reason).toBe("machine-refuses-gates");
+      expect(notice.textContent).toBe(
+        "Nothing will run this yet. This task's agent has a build gate, and no checkout of this board on your machines can run it: no package-lock.json or build script. Fix that in the checkout, or choose an agent without it."
+      );
+    });
+
+    it("names both gates when the agent has both", () => {
+      rail(refused([{ agent: "a1", gates: ["build", "test-run"] }], "demo needs Node >=26"));
+
+      expect(screen.getByTestId("handover-notice").textContent).toContain(
+        "has build and test gates, and no checkout of this board on your machines can run them: demo needs Node >=26. Fix that in the checkout, or choose an agent without them."
+      );
+    });
+
+    it("says nothing for an agent without those gates, and waits for the machine", () => {
+      rail(refused([{ agent: "a2", gates: ["build"] }]));
+
+      expect(screen.queryByTestId("handover-notice")).toBeNull();
+      expect(screen.getByTestId("handover-waiting")).toBeTruthy();
+    });
+
+    it("does not say it to somebody who is not the task's assignee", () => {
+      rail(refused([{ agent: "a1", gates: ["build"] }]), "claude");
+
+      expect(screen.queryByText(/cannot run it/)).toBeNull();
+    });
+  });
 });

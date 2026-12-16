@@ -255,6 +255,7 @@ describe("GET handover readiness", () => {
         "commandIssuedAt",
         "commandAckedAt",
         "bindingError",
+        "gatesRefused",
         "halt",
       ].sort()
     );
@@ -462,5 +463,50 @@ describe("GET handover readiness for agents the reader's machines cannot run", (
 
     expect(body.machine).toBe("none");
     expect(body).not.toHaveProperty("agentsOutOfReach");
+  });
+});
+
+// BP-1165. A live machine whose checkout of this board cannot run the build and test gates takes the
+// board's other tasks, so the screen has to say which agents it steps over and why.
+describe("GET handover readiness for agents whose gates the reader's checkouts refuse", () => {
+  const BUILDS = "507f1f77bcf86cd799439051";
+  const live = (gatesRefused: { project: string; reason: string }[], seen = new Date()) => ({
+    _id: "507f1f77bcf86cd799439031",
+    enabled: true,
+    lastSeenAt: seen,
+    capabilities: ["gate-commands", "agent-claude"],
+    repos: [{ remote: "git@github.com:acme/orbit.git", path: "/Users/ada/orbit" }],
+    gatesRefused,
+  });
+
+  beforeEach(() => {
+    blockLean.mockImplementation(async (filter: { gateKind?: unknown }) => (filter.gateKind === "build" ? [{ key: "gate-build" }] : []));
+    agentLean.mockResolvedValue([{ _id: BUILDS }]);
+  });
+
+  it("names the agents with a build gate and the machine's reason", async () => {
+    workerLean.mockResolvedValue([live([{ project: PROJECT, reason: "no package-lock.json" }])]);
+
+    const { body } = await read();
+
+    expect(body.machine).toBe("live");
+    expect(body.gatesOutOfReach).toEqual({ agents: [{ agent: BUILDS, gates: ["build"] }], reason: "no package-lock.json" });
+  });
+
+  it("says nothing when the machine's checkout of this board runs them", async () => {
+    workerLean.mockResolvedValue([live([{ project: "69a52e3b399b27d3cbb2c5a6", reason: "no package-lock.json" }])]);
+
+    const { body } = await read();
+
+    expect(body).not.toHaveProperty("gatesOutOfReach");
+  });
+
+  it("judges only machines that would take work now", async () => {
+    workerLean.mockResolvedValue([live([{ project: PROJECT, reason: "no package-lock.json" }], new Date(Date.now() - 24 * 3600_000))]);
+
+    const { body } = await read();
+
+    expect(body.machine).toBe("stale");
+    expect(body).not.toHaveProperty("gatesOutOfReach");
   });
 });

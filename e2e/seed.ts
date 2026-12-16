@@ -2847,6 +2847,46 @@ export async function seedCodexHandover() {
   await stampOrganisationAndDisconnect();
 }
 
+export const BUILD_GATE_HANDOVER_AGENT_ID = id("e2e00000000000000000ab95");
+export const BUILD_GATE_HANDOVER_AGENT_NAME = "Built before review";
+
+/** BP-1165: the member's handed-over task gets an agent with a build gate. Requires seedMemberHandover(). */
+export async function seedBuildGateHandover() {
+  const db = (await connect()).db!;
+  const now = new Date();
+  await db.collection("agentblocks").deleteMany({ key: "e2e-build-gate" });
+  await db.collection("agentblocks").insertOne({
+    key: "e2e-build-gate",
+    kind: "gate",
+    name: "Build",
+    description: "",
+    builtIn: false,
+    gateKind: "build",
+    params: {},
+    capability: "read-only",
+    provider: "claude",
+    model: "",
+    fallbackModel: "",
+    deterministic: false,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await db.collection("agents").insertOne({
+    _id: BUILD_GATE_HANDOVER_AGENT_ID,
+    name: BUILD_GATE_HANDOVER_AGENT_NAME,
+    description: "",
+    scope: "project",
+    owner: null,
+    project: PROJECT_ID,
+    builtIn: false,
+    composition: { analysis: [], implementation: [{ key: "implement" }], verification: [{ key: "e2e-build-gate" }], delivery: [{ key: "push" }] },
+    createdAt: now,
+    updatedAt: now,
+  });
+  await db.collection("tasks").updateOne({ _id: MEMBER_HANDOVER_TASK_ID }, { $set: { agent: BUILD_GATE_HANDOVER_AGENT_ID } });
+  await stampOrganisationAndDisconnect();
+}
+
 /** A machine `owner` enrolled, holding a checkout of `remote`, last seen `seenAgoMs` ago. */
 export async function seedMachine(
   remote: string,

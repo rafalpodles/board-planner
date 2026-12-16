@@ -70,6 +70,7 @@ import {
   checkRepo,
   CLAUDE_LOGIN_REFUSED,
   commandGatesRow,
+  commandGatesReason,
   CLAUDE_MISSING,
   npmMissingForProject,
   pathWithTools,
@@ -87,7 +88,7 @@ import {
 import { createReporter, ReleaseMemory } from "./reporter.js";
 import { createSettingsHolds, describeHold } from "./settings-hold.js";
 import { abortableSleep } from "./sleep.js";
-import { HeartbeatDeps, loadIdentity, PROTOCOL_VERSION, startHeartbeat } from "./registration.js";
+import { GatesRefused, HeartbeatDeps, loadIdentity, PROTOCOL_VERSION, startHeartbeat } from "./registration.js";
 import { bindRepository, createAllowlistReader, repoInventory } from "./repos.js";
 import { bindAssignment, type BoundRepository } from "./assignment-binding.js";
 import { runTaskInRepositories, type SeveralRepositoriesDeps } from "./pipeline-several.js";
@@ -673,6 +674,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     // Kept per project as well as flat: the flat list is what the fleet console renders, and the
     // per-project one is what decides which gates a claim on that project steps over.
     unusable.clear();
+    const gatesRefused: GatesRefused[] = [];
     const gateNode = await resolveGateNode(deps);
     repoChecks = [...bound.entries()].flatMap(([projectId, project]) => {
       const several = project.repositories.length > 1;
@@ -688,13 +690,22 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
           .map((check) => (several ? `${repository.remote}: ${check.detail}` : check.detail))
       );
       if (failing.length) unusable.set(projectId, failing.join("; "));
+      const workingDirectory = gateCommandsOf(project.config).workingDirectory;
+      const said = checked.flatMap(({ repository, checks }) => {
+        const failed = checks.filter((check) => !check.ok);
+        if (!failed.length) return [];
+        const reason = commandGatesReason(basename(repository.path), repository.path, failed, workingDirectory);
+        return [several ? `${repository.remote}: ${reason}` : reason];
+      });
+      if (said.length) gatesRefused.push({ project: projectId, reason: said.join("; ") });
       return checked.flatMap(({ repository, checks }) => {
         const failed = checks.filter((check) => !check.ok);
         if (!failed.length) return checks;
         const label = basename(repository.path);
-        return [...checks.filter((check) => check.ok), commandGatesRow(label, repository.path, failed, gateCommandsOf(project.config).workingDirectory)];
+        return [...checks.filter((check) => check.ok), commandGatesRow(label, repository.path, failed, workingDirectory)];
       });
     });
+    heartbeat.reportGatesRefused(gatesRefused);
 
     // Said once per reason rather than once per poll: a machine sitting next to a repository the
     // gates will refuse would otherwise write the same line every thirty seconds forever.

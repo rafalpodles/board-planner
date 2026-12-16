@@ -19,7 +19,8 @@ export type ReadinessGap =
   | "machine-failing"
   | "machine-missing-repository"
   | "machine-needs-update"
-  | "machine-lacks-cli";
+  | "machine-lacks-cli"
+  | "machine-refuses-gates";
 
 export interface ReadinessFacts {
   repositoryUrl?: string | null;
@@ -36,6 +37,8 @@ export interface ReadinessFacts {
   machineNeedsUpdate?: boolean | null;
   /** The coding CLIs the task's agent needs that none of the reader's live machines can run */
   agentLacks?: string[] | null;
+  /** The build and test gates the task's agent has that every one of the reader's live machines' checkouts refuses */
+  agentGatesRefused?: string[] | null;
 }
 
 type RoleBearing = { role: ColumnRole };
@@ -90,6 +93,7 @@ export function readinessGaps(facts: ReadinessFacts): ReadinessGap[] {
     if (facts.machineMissing?.length) gaps.push("machine-missing-repository");
     else if (facts.machineNeedsUpdate) gaps.push("machine-needs-update");
     else if (facts.agentLacks?.length) gaps.push("machine-lacks-cli");
+    else if (facts.agentGatesRefused?.length) gaps.push("machine-refuses-gates");
   }
   return gaps;
 }

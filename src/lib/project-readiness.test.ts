@@ -130,4 +130,11 @@ describe("readinessGaps and a board that lists several repositories (BP-1070)", 
     expect(readinessGaps({ ...READY, machine: "stale", agentLacks: ["codex"] })).not.toContain("machine-lacks-cli");
     expect(readinessGaps({ ...READY, machineNeedsUpdate: true, agentLacks: ["codex"] })).toEqual(["machine-needs-update"]);
   });
+
+  it("says the machine's checkout refuses the agent's build or test gate only for an otherwise live machine (BP-1165)", () => {
+    expect(readinessGaps({ ...READY, agentGatesRefused: ["build"] })).toEqual(["machine-refuses-gates"]);
+    expect(readinessGaps({ ...READY, agentGatesRefused: [] })).toEqual([]);
+    expect(readinessGaps({ ...READY, machine: "unbound", agentGatesRefused: ["build"] })).toEqual(["machine-unbound"]);
+    expect(readinessGaps({ ...READY, agentLacks: ["codex"], agentGatesRefused: ["build"] })).toEqual(["machine-lacks-cli"]);
+  });
 });

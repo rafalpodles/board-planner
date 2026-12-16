@@ -1,4 +1,6 @@
+import type { QueryFilter } from "mongoose";
 import type { ScopedDb } from "@/lib/db-scope";
+import type { IAgent } from "@/types";
 import type { SnapshotEntry } from "./agent-snapshot";
 import { agentsNamingAny } from "./agent-providers";
 
@@ -29,4 +31,46 @@ export async function agentsWithGates(db: ScopedDb, kinds: readonly string[]): P
 
 export function gateAmong(sequence: readonly SnapshotEntry[], kinds: readonly string[]): string | null {
   return sequence.find((entry) => entry.kind === "gate" && kinds.includes(entry.gateKind ?? ""))?.gateKind ?? null;
+}
+
+type RefusingMachine = { gatesRefused?: { project: unknown; reason?: string }[] | null };
+
+export interface GatesOutOfReach {
+  agents: { agent: string; gates: string[] }[];
+  reason: string;
+}
+
+/**
+ * The agents with a build or test gate that none of these machines will be offered on this project,
+ * because each one's checkout of it cannot run them, and why in the machines' own words. Null when
+ * there are no machines or one of them can run the gates: the claim steps over these agents per
+ * machine (agentsWithGates), so one that can is enough. Only agents that can run on this project for
+ * this person are named, as agentsOutOfReach names them.
+ */
+export async function gatesOutOfReach(
+  db: ScopedDb,
+  machines: readonly RefusingMachine[],
+  { projectId, userId }: { projectId: unknown; userId: unknown }
+): Promise<GatesOutOfReach | null> {
+  if (machines.length === 0) return null;
+  const reasons: string[] = [];
+  for (const machine of machines) {
+    const refused = machine.gatesRefused?.find((entry) => String(entry.project) === String(projectId));
+    if (!refused) return null;
+    if (refused.reason && !reasons.includes(refused.reason)) reasons.push(refused.reason);
+  }
+
+  const runsHere = { $or: [{ scope: "global" }, { scope: "project", project: projectId }, { scope: "user", owner: userId }] } as QueryFilter<IAgent>;
+  const gates = new Map<string, string[]>();
+  for (const kind of COMMAND_GATES) {
+    const blocks = await db.AgentBlock.find({ kind: "gate", gateKind: kind }, "key").lean();
+    if (blocks.length === 0) continue;
+    const agents = await db.Agent.find({ $and: [runsHere, agentsNamingAny(blocks.map((block) => block.key))] }, "_id").lean();
+    for (const agent of agents) {
+      const id = String(agent._id);
+      gates.set(id, [...(gates.get(id) ?? []), kind]);
+    }
+  }
+  if (gates.size === 0) return null;
+  return { agents: [...gates].map(([agent, kinds]) => ({ agent, gates: kinds })), reason: reasons.join("; ") };
 }

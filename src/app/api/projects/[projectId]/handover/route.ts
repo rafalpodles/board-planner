@@ -7,6 +7,7 @@ import { projectRepositoryUrl } from "@/lib/repository";
 import { isWorkerLockedByInstance } from "@/lib/worker-gate";
 import { liveMachinesFor, machineReadinessFor, namesGateCommands } from "@/lib/worker-service";
 import { agentsOutOfReach } from "@/lib/agent-providers";
+import { gatesOutOfReach } from "@/lib/command-gates";
 import { hasSeveralRepositories } from "@/lib/repositories";
 import { repositoryCoverage } from "@/lib/repo-match";
 import { GATE_COMMANDS, MULTI_REPOSITORY } from "@/lib/worker-capabilities";
@@ -26,7 +27,7 @@ export const GET = withProjectPermission("project.read", async (_request, { para
     db.Project.findById(projectId, "repositoryUrl repositories githubRepo gitlabRepo worker columns").lean(),
     db.Worker.find(
       { owner: user._id },
-      "enabled owner lastSeenAt repos capabilities preflight command commandIssuedAt commandAckedAt bindingError halt"
+      "enabled owner lastSeenAt repos capabilities preflight command commandIssuedAt commandAckedAt bindingError gatesRefused halt"
     ).lean(),
     permissionsIn(db, user, projectId),
     claimingMachineIds(db),
@@ -37,11 +38,11 @@ export const GET = withProjectPermission("project.read", async (_request, { para
   const now = new Date();
   const machine = machineReadinessFor(judged.workers, project, now, claiming);
   const live = liveMachinesFor(judged.workers, project, now, claiming);
-  const outOfReach = await agentsOutOfReach(
-    db,
-    live.map((worker) => worker.capabilities ?? []),
-    { projectId: project._id, userId: user._id }
-  );
+  const reader = { projectId: project._id, userId: user._id };
+  const [outOfReach, gatesRefused] = await Promise.all([
+    agentsOutOfReach(db, live.map((worker) => worker.capabilities ?? []), reader),
+    gatesOutOfReach(db, live, reader),
+  ]);
   const body: ApiHandoverReadiness = {
     permissions,
     repositoryUrl: projectRepositoryUrl(project),
@@ -53,6 +54,7 @@ export const GET = withProjectPermission("project.read", async (_request, { para
     haltedBy: machine.haltedBy,
     ...judged.extra,
     ...(outOfReach.length > 0 ? { agentsOutOfReach: outOfReach } : {}),
+    ...(gatesRefused ? { gatesOutOfReach: gatesRefused } : {}),
   };
   return NextResponse.json(body);
 });
