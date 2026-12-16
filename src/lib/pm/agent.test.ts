@@ -18,6 +18,8 @@ function pmMessage() {
     actions: [] as { tool: string; summary: string }[],
     content: "",
     usage: undefined as undefined | Record<string, number | boolean>,
+    proposal: null as null | { status: string; operations: { kind: string; summary: string; applied: boolean }[] },
+    markModified: vi.fn(),
     save: vi.fn().mockResolvedValue(undefined),
     toObject: vi.fn(() => ({ content: doc.content, actions: doc.actions })),
   };
@@ -105,19 +107,23 @@ vi.mock("@/lib/columns", () => ({
 }));
 const permissionsIn = vi.fn();
 vi.mock("@/lib/grants", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/grants")>()), permissionsIn }));
+const proposeExecute = vi.fn();
 vi.mock("./tools", () => ({
   pmToolDefinitions: () => [
     { name: "change_status", description: "", parameters: {} },
     { name: "assign_task", description: "", parameters: {} },
     { name: "add_comment", description: "", parameters: {} },
+    { name: "propose_column_change", description: "", parameters: {} },
   ],
+  PROPOSING_TOOLS: ["propose_column_change"],
   PM_TOOLS: {
+    propose_column_change: { write: true, proposes: true, permission: "column.manage", execute: proposeExecute },
     change_status: { write: true, permission: "task.move", execute: changeStatusExecute },
     assign_task: { write: true, permission: "task.edit", execute: assignTaskExecute },
     add_comment: { write: true, permission: "task.comment", execute: addCommentExecute },
   },
   pmToolsWithheldFrom: (held: string[]) =>
-    Object.entries({ change_status: "task.move", assign_task: "task.edit", add_comment: "task.comment" })
+    Object.entries({ change_status: "task.move", assign_task: "task.edit", add_comment: "task.comment", propose_column_change: "column.manage" })
       .filter(([, permission]) => !held.includes(permission))
       .map(([name]) => name),
   // Stands in for the real guard, which tools.arg-guard.test.ts drives against the real schemas.
@@ -338,6 +344,62 @@ describe("runPmTurn for a person", () => {
     await turn([]);
 
     expect(permissionsIn).not.toHaveBeenCalled();
+  });
+});
+
+describe("proposals (BP-1174)", () => {
+  const PERSON = { _id: "person-7", role: "member" };
+  const personTurn = () =>
+    runPmTurn(db, { projectId: PROJECT._id, userMessage: "add a QA column", triggeredByUserId: PERSON._id, driver: PERSON as never });
+  const proposed = { kind: "column.add", args: { label: "QA", role: "review" }, summary: 'Add column "QA" (Review)' };
+
+  beforeEach(() => {
+    proposeExecute.mockResolvedValue({ result: { proposed: proposed.summary }, proposal: proposed });
+  });
+
+  it("puts a proposed change on the answer as pending, and records no action as done", async () => {
+    permissionsIn.mockResolvedValue(["project.read", "column.manage"]);
+    chatCompletion
+      .mockResolvedValueOnce(toolCall("propose_column_change", { action: "add", label: "QA", role: "review" }))
+      .mockResolvedValueOnce(toolCall("propose_column_change", { action: "add", label: "QA 2", role: "review" }))
+      .mockResolvedValueOnce({ type: "text", content: "Proposed." });
+
+    await personTurn();
+
+    const answer = createdMessages[createdMessages.length - 1];
+    expect(answer.proposal).toMatchObject({ status: "pending" });
+    expect(answer.proposal!.operations).toEqual([
+      { ...proposed, applied: false },
+      { ...proposed, applied: false },
+    ]);
+    expect(answer.actions).toEqual([]);
+  });
+
+  it("offers a person a proposing tool their role allows, and says what proposing means", async () => {
+    permissionsIn.mockResolvedValue(["project.read", "column.manage"]);
+    chatCompletion.mockResolvedValue({ type: "text", content: "done" });
+
+    await personTurn();
+
+    const request = chatCompletion.mock.calls[0][0];
+    expect(request.tools.map((t: { name: string }) => t.name)).toContain("propose_column_change");
+    expect(request.messages[0].content).toContain("Tools named propose_* change nothing");
+  });
+
+  it.each([
+    ["nobody drives", false],
+    ["it is autonomous", true],
+  ])("offers no proposing tool on a turn %s, and refuses one called anyway", async (_case, autonomous) => {
+    chatCompletion
+      .mockResolvedValueOnce(toolCall("propose_column_change", { action: "add", label: "QA", role: "review" }))
+      .mockResolvedValueOnce({ type: "text", content: "done" });
+
+    await turn([], autonomous);
+
+    expect(chatCompletion.mock.calls[0][0].tools.map((t: { name: string }) => t.name)).not.toContain("propose_column_change");
+    expect(chatCompletion.mock.calls[0][0].messages[0].content).not.toContain("Tools named propose_*");
+    expect(proposeExecute).not.toHaveBeenCalled();
+    expect(toolReplies().join("\n")).toContain("is not available in this turn");
   });
 });
 

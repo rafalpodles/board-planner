@@ -5,7 +5,7 @@ import { getPmUser, PM_USERNAME } from "./pm-user";
 import { OrChatMessage } from "./openrouter";
 import { pmSessionId } from "./prompt-cache";
 import { isPmRunnable, pmDisabledReason, resolvePmModel } from "./availability";
-import { PM_TOOLS, pmToolDefinitions, pmToolsWithheldFrom, PmToolContext, refuseUndeclaredArgs } from "./tools";
+import { PM_TOOLS, PROPOSING_TOOLS, pmToolDefinitions, pmToolsWithheldFrom, PmToolContext, refuseUndeclaredArgs } from "./tools";
 import { permissionsIn, type IdentifiedSubject } from "@/lib/grants";
 import { pmAgentMark, writtenBy } from "@/lib/ai-generated";
 import { discoverMcpTools, callMcpTool, McpRuntime, MAX_MCP_CALLS_PER_TURN } from "./mcp-tools";
@@ -135,6 +135,11 @@ export function buildSystemPrompt(
         `.`
     );
   }
+  if (PROPOSING_TOOLS.some((name) => !disallowedTools.includes(name))) {
+    lines.push(
+      `- Tools named propose_* change nothing: the person you are talking to applies or dismisses the proposal in the chat. Never report a proposed change as made.`
+    );
+  }
   if (disallowedTools.length > 0) {
     lines.push(
       `- Not available in this turn: ${disallowedTools.join(", ")}. Recommend those changes in your answer instead of making them.`
@@ -251,7 +256,8 @@ export async function runPmTurn(db: ScopedDb, opts: {
   const withheldFromDriver = opts.driver
     ? pmToolsWithheldFrom(await permissionsIn(db, opts.driver, String(project._id)))
     : [];
-  const disallowedTools = [...new Set([...(opts.disallowedTools ?? []), ...withheldFromDriver])];
+  const nobodyToApply = !opts.driver || opts.autonomous ? PROPOSING_TOOLS : [];
+  const disallowedTools = [...new Set([...(opts.disallowedTools ?? []), ...withheldFromDriver, ...nobodyToApply])];
   const blocked = new Set(disallowedTools);
   const mcp = await discoverMcpTools(db, String(project._id), project.pm.mcpServers ?? []);
   // Added to the same set the built-in withholding uses, so an unattended turn refuses these at
@@ -449,6 +455,21 @@ export async function runPmTurn(db: ScopedDb, opts: {
             result = outcome.result;
             if (tool.write && !(outcome.result as { error?: string })?.error) {
               writeActions++;
+            }
+            if (outcome.proposal) {
+              assistantMessage.proposal ??= {
+                status: "pending",
+                operations: [],
+                decidedBy: null,
+                decidedAt: null,
+                error: "",
+              };
+              assistantMessage.proposal.operations.push({ ...outcome.proposal, applied: false });
+              assistantMessage.markModified("proposal");
+              record();
+              await assistantMessage.save();
+              action = { type: "action", tool: call.name, summary: `Proposed: ${outcome.proposal.summary}` };
+              opts.onEvent?.(action);
             }
             if (outcome.action) {
               action = { type: "action", ...outcome.action };

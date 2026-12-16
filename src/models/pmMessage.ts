@@ -1,5 +1,5 @@
 import mongoose, { Schema, Model } from "mongoose";
-import { IPmMessage, PmMessageTrigger, PM_TRIGGER_TYPES } from "@/types";
+import { IPmMessage, IPmProposal, PmMessageTrigger, PM_PROPOSAL_STATES, PM_TRIGGER_TYPES } from "@/types";
 import { withOrganisation } from "@/lib/organisation-field";
 
 // Separate schema: an inline subdocument with a field named "type" collides with Mongoose's typeKey
@@ -7,6 +7,25 @@ const triggerSchema = new Schema<PmMessageTrigger>(
   {
     type: { type: String, enum: PM_TRIGGER_TYPES, default: "chat" },
     taskKey: { type: String, default: "" },
+  },
+  { _id: false }
+);
+
+const proposalSchema = new Schema<IPmProposal>(
+  {
+    status: { type: String, enum: PM_PROPOSAL_STATES, default: "pending" },
+    operations: {
+      type: [{
+        kind: { type: String, required: true },
+        args: { type: Schema.Types.Mixed, default: {} },
+        summary: { type: String, default: "" },
+        applied: { type: Boolean, default: false },
+      }],
+      default: [],
+    },
+    decidedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    decidedAt: { type: Date, default: null },
+    error: { type: String, default: "" },
   },
   { _id: false }
 );
@@ -29,6 +48,7 @@ const pmMessageSchema = new Schema<IPmMessage>(
       }],
       default: [],
     },
+    proposal: { type: proposalSchema, default: null },
     attachments: {
       type: [{
         fileId: { type: String, required: true },
