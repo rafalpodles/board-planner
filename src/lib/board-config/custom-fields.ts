@@ -20,7 +20,7 @@ import {
 } from "@/lib/custom-fields";
 import { refused, type ConfigResult } from "./result";
 
-const MAX_FIELDS = 50;
+export const MAX_FIELDS = 50;
 
 const FLAGS = ["required", "showOnCard", "showInList", "filterable", "archived"] as const;
 

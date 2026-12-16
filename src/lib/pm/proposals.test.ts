@@ -14,7 +14,16 @@ vi.mock("@/models/pmMessage", () => ({
   PmMessage: { findOne: messageFindOne, findOneAndUpdate: messageFindOneAndUpdate, updateOne: messageUpdateOne, find: messageFind },
 }));
 vi.mock("@/lib/grants", () => ({ permissionsIn }));
-vi.mock("@/lib/board-config/columns", () => ({ addColumn }));
+const renameColumn = vi.fn();
+const replaceColumns = vi.fn();
+const deleteCategory = vi.fn();
+const updateField = vi.fn();
+const deleteField = vi.fn();
+const projectFindOne = vi.fn();
+vi.mock("@/lib/board-config/columns", () => ({ addColumn, renameColumn, replaceColumns }));
+vi.mock("@/lib/board-config/categories", () => ({ addCategory: vi.fn(), updateCategory: vi.fn(), deleteCategory }));
+vi.mock("@/lib/board-config/custom-fields", () => ({ addField: vi.fn(), addFieldOption: vi.fn(), updateField, deleteField }));
+vi.mock("@/models/project", () => ({ Project: { findOne: projectFindOne } }));
 vi.mock("@/lib/projectAudit", () => ({ logProjectAudit }));
 vi.mock("./turn-lock", () => ({ turnRunningFor }));
 
@@ -31,7 +40,7 @@ const person = {
   organisation: new Types.ObjectId(DEFAULT_ORGANISATION_ID),
 } as never;
 
-const op = (label: string) => ({
+const op = (label: string): { kind: string; args: Record<string, unknown>; summary: string; applied: boolean } => ({
   kind: "column.add",
   args: { label, role: "review" },
   summary: `Add column "${label}"`,
@@ -239,5 +248,122 @@ describe("an apply the server could not finish", () => {
     expect(messageFind.mock.calls[0][0]).toMatchObject({ "proposal.status": "applying", "proposal.decidedAt": { $lt: expect.any(Date) } });
     expect(stored.proposal!.status).toBe("failed");
     expect(stored.proposal!.error).toBe('The server stopped while applying it. Applied: Add column "QA".');
+  });
+});
+
+describe("applying each kind of change against the board as it is now", () => {
+  const FIELD_ID = "6a70afff45d39cd9bc8bb5d3";
+  const columns = ["planned", "todo", "done"].map((id, order) => ({ id, label: id, role: id === "done" ? "done" : "approved", color: "#000000", order }));
+  const field = {
+    _id: FIELD_ID,
+    name: "Labels",
+    fieldType: "multiselect",
+    options: [
+      { id: "o-a", value: "frontend", color: "#111111", order: 0 },
+      { id: "o-b", value: "backend", color: "#222222", order: 1 },
+    ],
+  };
+
+  const applying = async (kind: string, args: Record<string, unknown>, held = ["project.read", "pm.chat", "column.manage", "field.edit", "field.delete", "category.delete"]) => {
+    holding({ kind, args, summary: kind, applied: false });
+    permissionsIn.mockResolvedValue(held);
+    return decideProposal(db, PROJECT_ID, MESSAGE_ID, person, "apply");
+  };
+
+  beforeEach(() => {
+    projectFindOne.mockReturnValue({ select: () => ({ lean: () => Promise.resolve({ columns, customFields: [field] }) }) });
+    for (const service of [renameColumn, replaceColumns, deleteCategory, updateField, deleteField]) {
+      service.mockResolvedValue({ ok: true, data: [] });
+    }
+  });
+
+  const idsSent = () => (replaceColumns.mock.calls[0][3] as { id: string }[]).map((c) => c.id);
+
+  it("moves a column to the place proposed", async () => {
+    await applying("column.move", { columnId: "done", position: 1 });
+
+    expect(idsSent()).toEqual(["done", "planned", "todo"]);
+    expect((replaceColumns.mock.calls[0][3] as { order: number }[]).map((c) => c.order)).toEqual([0, 1, 2]);
+  });
+
+  it("removes a column, keeping the others in order", async () => {
+    await applying("column.remove", { columnId: "todo" });
+
+    expect(idsSent()).toEqual(["planned", "done"]);
+  });
+
+  it("changes only the column proposed, and only what was proposed", async () => {
+    await applying("column.update", { columnId: "todo", change: { color: "#ffffff" } });
+
+    const sent = replaceColumns.mock.calls[0][3] as { id: string; color: string; role: string }[];
+    expect(sent.map((c) => c.color)).toEqual(["#000000", "#ffffff", "#000000"]);
+    expect(sent[1].role).toBe("approved");
+  });
+
+  it("fails a change to a column removed since it was proposed, changing nothing", async () => {
+    const result = await applying("column.remove", { columnId: "gone" });
+
+    expect(result).toMatchObject({ ok: false, status: 409 });
+    expect(stored.proposal!.error).toContain("The column no longer exists");
+    expect(replaceColumns).not.toHaveBeenCalled();
+  });
+
+  it("renames an option, keeping every option's id so tasks keep it", async () => {
+    await applying("option.update", { fieldId: FIELD_ID, optionId: "o-b", value: "server" });
+
+    expect(updateField.mock.calls[0][4]).toEqual({
+      options: [
+        { id: "o-a", value: "frontend", color: "#111111" },
+        { id: "o-b", value: "server", color: "#222222" },
+      ],
+    });
+    expect(await updateField.mock.calls[0][5]()).toBe(false);
+  });
+
+  it("removes an option with the person's own leave to drop one", async () => {
+    await applying("option.remove", { fieldId: FIELD_ID, optionId: "o-a" });
+
+    expect(updateField.mock.calls[0][4]).toEqual({ options: [{ id: "o-b", value: "backend", color: "#222222" }] });
+    expect(await updateField.mock.calls[0][5]()).toBe(true);
+  });
+
+  it("refuses removing an option, or deleting a field or a category, to a person who may not", async () => {
+    const member = ["project.read", "pm.chat", "field.edit", "category.edit"];
+    for (const [kind, args] of [
+      ["option.remove", { fieldId: FIELD_ID, optionId: "o-a" }],
+      ["field.delete", { fieldId: FIELD_ID }],
+      ["category.delete", { name: "docs" }],
+    ] as const) {
+      expect((await applying(kind, args, member)).ok, kind).toBe(false);
+    }
+    expect(updateField).not.toHaveBeenCalled();
+    expect(deleteField).not.toHaveBeenCalled();
+    expect(deleteCategory).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["column.update", { columnId: "gone", change: { color: "#ffffff" } }, "column"],
+    ["column.move", { columnId: "gone", position: 1 }, "column"],
+    ["option.update", { fieldId: FIELD_ID, optionId: "gone", value: "x" }, "option"],
+    ["option.remove", { fieldId: FIELD_ID, optionId: "gone" }, "option"],
+  ] as const)("fails %s on something removed since it was proposed, writing nothing", async (kind, args, what) => {
+    const result = await applying(kind, args);
+
+    expect(result).toMatchObject({ ok: false, status: 409 });
+    expect(stored.proposal!.error).toContain(`The ${what} no longer exists`);
+    expect(replaceColumns).not.toHaveBeenCalled();
+    expect(updateField).not.toHaveBeenCalled();
+  });
+
+  it("refuses removing an option to a person who may remove but not edit fields, as the field form would", async () => {
+    expect((await applying("option.remove", { fieldId: FIELD_ID, optionId: "o-a" }, ["project.read", "pm.chat", "field.delete"])).ok).toBe(false);
+    expect(updateField).not.toHaveBeenCalled();
+  });
+
+  it("fails deleting a field that is already gone, rather than reporting it done", async () => {
+    const result = await applying("field.delete", { fieldId: "6a70afff45d39cd9bc8bb5ff" });
+
+    expect(result.ok).toBe(false);
+    expect(deleteField).not.toHaveBeenCalled();
   });
 });

@@ -374,6 +374,25 @@ describe("proposals (BP-1174)", () => {
     expect(answer.actions).toEqual([]);
   });
 
+  it("shows each proposing tool the changes the answer proposed before it, and not one the person had decided", async () => {
+    permissionsIn.mockResolvedValue(["project.read", "column.manage"]);
+    const seen: unknown[] = [];
+    proposeExecute.mockImplementation(async (_db: unknown, _args: unknown, ctx: { proposedSoFar: unknown[] }) => {
+      seen.push([...ctx.proposedSoFar]);
+      return { result: { proposed: proposed.summary }, proposal: proposed };
+    });
+    addToProposal.mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    chatCompletion
+      .mockResolvedValueOnce(toolCall("propose_column_change", { action: "add", label: "A", role: "review" }))
+      .mockResolvedValueOnce(toolCall("propose_column_change", { action: "add", label: "B", role: "review" }))
+      .mockResolvedValueOnce(toolCall("propose_column_change", { action: "add", label: "C", role: "review" }))
+      .mockResolvedValueOnce({ type: "text", content: "Proposed." });
+
+    await personTurn();
+
+    expect(seen).toEqual([[], [proposed], [proposed]]);
+  });
+
   it("tells the model when the person has already decided the answer's proposal", async () => {
     permissionsIn.mockResolvedValue(["project.read", "column.manage"]);
     addToProposal.mockResolvedValue(false);

@@ -254,11 +254,11 @@ export async function runPmTurn(db: ScopedDb, opts: {
     // an unattended turn arming a machine.
     triggeredByUserId: opts.triggeredByUserId,
     driver: opts.driver,
+    held: opts.driver ? new Set(await permissionsIn(db, opts.driver, String(project._id))) : new Set(),
+    proposedSoFar: [],
   };
 
-  const withheldFromDriver = opts.driver
-    ? pmToolsWithheldFrom(await permissionsIn(db, opts.driver, String(project._id)))
-    : [];
+  const withheldFromDriver = opts.driver ? pmToolsWithheldFrom([...ctx.held!]) : [];
   const nobodyToApply = !opts.driver || opts.autonomous || opts.viaMachineCredential ? PROPOSING_TOOLS : [];
   const disallowedTools = [...new Set([...(opts.disallowedTools ?? []), ...withheldFromDriver, ...nobodyToApply])];
   const blocked = new Set(disallowedTools);
@@ -461,6 +461,7 @@ export async function runPmTurn(db: ScopedDb, opts: {
             }
             if (outcome.proposal) {
               if (await addToProposal(db, assistantMessage._id, outcome.proposal)) {
+                ctx.proposedSoFar?.push(outcome.proposal);
                 action = { type: "action", tool: call.name, summary: `Proposed: ${outcome.proposal.summary}` };
                 opts.onEvent?.(action);
               } else {

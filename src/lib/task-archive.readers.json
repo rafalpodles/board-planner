@@ -25,6 +25,7 @@
     "src/app/api/agents/[agentId]/route.ts": "what still names the agent, archived or not, before it may be deleted",
     "src/lib/board-config/categories.ts": "what still uses a category, archived or not",
     "src/lib/board-config/columns.ts": "what still sits in a column, archived or not",
+    "src/lib/pm/proposal-tools.ts": "whether a column or category still holds tasks, archived or not, as the service applying the proposal will ask",
     "src/lib/board-config/custom-fields.ts": "removing a field strips its values from every task, archived or not, or restoring one brings them back",
     "src/app/api/projects/[projectId]/insights/route.ts": "a merged pull request was shipped whether or not its task was archived afterwards; DORA's lead time for changes counts it",
     "src/app/api/projects/[projectId]/route.ts": "deleting a project takes every task with it",
