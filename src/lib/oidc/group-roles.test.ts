@@ -308,7 +308,7 @@ describe("groupRoleMapWidens (BP-1186)", () => {
     expect(await groupRoleMapWidens(db, map(["eng", SHIP], ["staff", NOTE]), map(["staff", NOTE], ["eng", SHIP]))).toBe(true);
   });
 
-  it("treats a role the organisation has deleted as no role, as sign-in does", async () => {
+  it("counts any role after a deleted one as wider, and a deleted one as holding nothing", async () => {
     expect(await groupRoleMapWidens(db, map(["staff", GONE]), map(["staff", "viewer"]))).toBe(true);
     expect(await groupRoleMapWidens(db, map(["staff", AUDIT]), map(["staff", GONE]))).toBe(false);
   });

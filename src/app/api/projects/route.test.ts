@@ -377,6 +377,7 @@ describe("POST /api/projects — a project created with its setup", () => {
 
     expect(response.status).toBe(403);
     expect((await response.json()).error).toMatch(/not give anybody else access/);
+    expect(projectCreate).not.toHaveBeenCalled();
     expect(grantCreate).not.toHaveBeenCalled();
     expect(grantInsertMany).not.toHaveBeenCalled();
   });

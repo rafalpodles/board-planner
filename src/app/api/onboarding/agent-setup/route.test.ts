@@ -255,6 +255,7 @@ describe("GET /api/onboarding/agent-setup", () => {
       const { body } = await read("?project=PAY");
       expect(body.prompt).toMatch(/PAY names no repository yet: update_project on PAY with repositoryUrl/);
       expect(body.offered).toBe(true);
+      projectById.mockResolvedValue({ ...BOARD, repositoryUrl: "" });
       permissionsIn.mockResolvedValue(MEMBER);
       const member = (await read("?project=PAY")).body;
       expect(member.offered).toBe(false);
