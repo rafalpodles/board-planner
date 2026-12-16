@@ -169,7 +169,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
         <p className="mt-6 rounded-lg border border-border bg-bg-card p-3 text-sm text-text-muted">
           This screen walks an instance admin through creating a board. If you were added to an existing board, connect
           this Mac under{" "}
-          <Link href="/settings/machines" className="text-primary hover:underline">
+          <Link href="/settings/machines" className="text-primary underline">
             Settings → Machines
           </Link>
           {" "}instead.
@@ -202,12 +202,12 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
             {arrival && !arrival.machineConnected && "The approval of this Mac stays yours: the agent prints a link, and you approve it in the browser. "}
             {forBoard ? (
               boardKey && (
-                <Link href={projectPath(boardKey)} className="text-primary hover:underline" data-testid="setup-skip">
+                <Link href={projectPath(boardKey)} className="text-primary underline" data-testid="setup-skip">
                   Open the board instead
                 </Link>
               )
             ) : (
-              <Link href={BY_HAND_HREF} className="text-primary hover:underline" data-testid="setup-by-hand">
+              <Link href={BY_HAND_HREF} className="text-primary underline" data-testid="setup-by-hand">
                 Set it up by hand instead
               </Link>
             )}
@@ -230,7 +230,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
           {setup && complete && !setup.run && !running && setup.projectKey && (
             <p className="mt-4 text-sm text-text-muted" data-testid="setup-finished">
               {asksForTask ? "Its first task is no longer waiting to start." : `${setup.projectKey}'s tasks can run on this Mac now.`}{" "}
-              <Link href={projectPath(setup.projectKey)} className="text-primary hover:underline">
+              <Link href={projectPath(setup.projectKey)} className="text-primary underline">
                 Open the board
               </Link>
             </p>

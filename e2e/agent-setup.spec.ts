@@ -226,7 +226,7 @@ test("a member, who cannot manage the board's machines, is not even asked about 
   asked.length = 0;
   await signIn(page, "member");
   await page.goto(`/projects/${PROJECT_KEY}`);
-  await expect(page.locator('[data-testid^="column-"]').first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No tasks yet" })).toBeVisible();
   await page.waitForTimeout(1_000);
   expect(asked).toHaveLength(0);
   await expect(page.getByTestId("agent-setup-banner")).toHaveCount(0);

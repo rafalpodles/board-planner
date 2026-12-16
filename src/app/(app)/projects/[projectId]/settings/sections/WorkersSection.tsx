@@ -254,7 +254,7 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
           <p className="text-sm text-danger">
             This project names no repository, so no machine can be matched to it. Set the GitHub or
             GitLab repository under Integrations first, or{" "}
-            <Link href={agentSetupHref(project.key)} className="text-primary hover:underline" data-testid="workers-agent-setup">
+            <Link href={agentSetupHref(project.key)} className="font-medium underline" data-testid="workers-agent-setup">
               let your coding agent name it and connect a Mac
             </Link>
             .
@@ -270,7 +270,7 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
             />
             <p className="mt-3 text-sm text-text-muted">
               Your coding agent can connect a Mac to this board from one prompt.{" "}
-              <Link href={agentSetupHref(project.key)} className="text-primary hover:underline" data-testid="workers-agent-setup">
+              <Link href={agentSetupHref(project.key)} className="font-medium underline" data-testid="workers-agent-setup">
                 Set up with your coding agent
               </Link>
             </p>
