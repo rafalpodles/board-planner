@@ -1761,10 +1761,8 @@ async function createNextRecurrence(
     // `CLEAR_WORKER_ASSIGNEE` above is the only other writer that could drift it without going
     // through `updateTask`, and it can't — see the comment on `RUN_RELEASES_ASSIGNEE`. What
     // re-judging here cannot reach is a pairing already stale before `personalAgentAlienTo`
-    // existed; that keeps reproducing because closing an occurrence is not an edit to the one being
-    // copied. `snapshotFor` still refuses to run a machine on a stale pairing at claim time, so
-    // nothing unvetted executes — this is a one-off document repair, out of band: see
-    // scripts/repair-recurring-agent-pairing.ts.
+    // existed; production had none left in December 2026. `snapshotFor` still refuses to run a
+    // machine on a stale pairing at claim time, so nothing unvetted executes.
     agent: oldTask.agent ?? null,
     dueDate: nextDue,
     checklist,

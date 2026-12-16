@@ -7,7 +7,7 @@
  * What an id cannot find stays: a username in history or the audit logs, and an invitation sent to
  * an address, since both were written under a name the deleted account no longer gives us.
  *
- * Only the default organisation, as cleanup-orphan-grants.ts: on an instance with other
+ * Only the default organisation: on an instance with other
  * organisations, run it against each. Run the dry run first. A user row with no organisation is
  * invisible to it, which would list that person's references as orphans; boot warns about such rows.
  *

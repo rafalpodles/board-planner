@@ -4822,8 +4822,7 @@ describe("what a change of hands does to the agent already on the task", () => {
   });
 });
 
-// BP-369. Exported so scripts/repair-recurring-agent-pairing.ts asks the same question updateTask
-// already asks live, rather than a second copy of the rule.
+// BP-369.
 describe("personalAgentAlienTo", () => {
   beforeEach(() => agentFindOne.mockReset());
 
