@@ -39,7 +39,7 @@ export function ProposalCard({
     } catch (err) {
       setRefusal(err instanceof Error ? err.message : "Could not reach the server");
       const status = (err as { status?: number }).status;
-      if (status === 409) {
+      if (status !== 403) {
         const data = await api.get(`/api/projects/${projectId}/pm/messages?limit=50`).catch(() => null);
         const fresh = data?.messages?.find((m: { _id: string }) => m._id === messageId)?.proposal;
         if (fresh) onDecided(fresh);

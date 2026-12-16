@@ -10,7 +10,7 @@ export interface PmHistoryEntry {
   role: string;
   content?: string;
   actions?: { summary?: string }[];
-  proposal?: { status?: string; operations?: { summary?: string }[] } | null;
+  proposal?: { status?: string; operations?: { summary?: string; applied?: boolean }[] } | null;
   attachments?: PmAttachment[];
   // Populated to a user, or left as a raw ObjectId when the ref could not be resolved
   triggeredBy?: unknown;
@@ -78,17 +78,22 @@ const ALWAYS_REPLAYED = 2;
 
 const PROPOSAL_OUTCOMES: Record<string, string> = {
   pending: "proposed, awaiting the person",
-  applying: "proposed, being applied",
   applied: "proposed and applied by the person",
   dismissed: "proposed and dismissed by the person",
-  failed: "proposed, applying it failed",
 };
 
+function proposalOutcome(status: string | undefined, applied: boolean | undefined): string {
+  if (applied) return PROPOSAL_OUTCOMES.applied;
+  if (status === "failed" || status === "applying") return "proposed, not applied";
+  return PROPOSAL_OUTCOMES[status ?? ""] ?? "proposed";
+}
+
 function recordedSummaries(entry: PmHistoryEntry): string[] {
-  const outcome = PROPOSAL_OUTCOMES[entry.proposal?.status ?? ""] ?? "proposed";
   return [
     ...(entry.actions || []).map((a) => a?.summary ?? ""),
-    ...(entry.proposal?.operations || []).map((op) => (op?.summary ? `${op.summary} (${outcome})` : "")),
+    ...(entry.proposal?.operations || []).map((op) =>
+      op?.summary ? `${op.summary} (${proposalOutcome(entry.proposal?.status, op.applied)})` : ""
+    ),
   ].filter(Boolean);
 }
 

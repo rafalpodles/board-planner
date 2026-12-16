@@ -5,6 +5,7 @@ import { getPmUser, PM_USERNAME } from "./pm-user";
 import { OrChatMessage } from "./openrouter";
 import { pmSessionId } from "./prompt-cache";
 import { isPmRunnable, pmDisabledReason, resolvePmModel } from "./availability";
+import { addToProposal } from "./proposals";
 import { PM_TOOLS, PROPOSING_TOOLS, pmToolDefinitions, pmToolsWithheldFrom, PmToolContext, refuseUndeclaredArgs } from "./tools";
 import { permissionsIn, type IdentifiedSubject } from "@/lib/grants";
 import { pmAgentMark, writtenBy } from "@/lib/ai-generated";
@@ -457,19 +458,12 @@ export async function runPmTurn(db: ScopedDb, opts: {
               writeActions++;
             }
             if (outcome.proposal) {
-              assistantMessage.proposal ??= {
-                status: "pending",
-                operations: [],
-                decidedBy: null,
-                decidedAt: null,
-                error: "",
-              };
-              assistantMessage.proposal.operations.push({ ...outcome.proposal, applied: false });
-              assistantMessage.markModified("proposal");
-              record();
-              await assistantMessage.save();
-              action = { type: "action", tool: call.name, summary: `Proposed: ${outcome.proposal.summary}` };
-              opts.onEvent?.(action);
+              if (await addToProposal(db, assistantMessage._id, outcome.proposal)) {
+                action = { type: "action", tool: call.name, summary: `Proposed: ${outcome.proposal.summary}` };
+                opts.onEvent?.(action);
+              } else {
+                result = { error: "The person already decided this answer's proposal; nothing more can be added to it. Say so." };
+              }
             }
             if (outcome.action) {
               action = { type: "action", ...outcome.action };

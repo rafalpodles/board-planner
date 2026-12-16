@@ -28,6 +28,10 @@ export function isTurnRunning(projectId: string): boolean {
   return inFlight.has(projectId);
 }
 
+export function turnRunningFor(projectId: string, userId: string): boolean {
+  return inFlight.get(projectId)?.userId === userId;
+}
+
 export type InterruptOutcome = "interrupted" | "not-running" | "forbidden";
 
 export function interruptTurn(

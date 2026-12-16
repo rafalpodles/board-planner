@@ -12,6 +12,7 @@ vi.mock("@/lib/middleware", () => ({
 }));
 vi.mock("@/lib/pm/thread", () => ({ pmThreadFilter: () => ({}) }));
 vi.mock("@/lib/pm/abandoned", () => ({ finalizeAbandonedTurns: vi.fn() }));
+vi.mock("@/lib/pm/proposals", () => ({ settleStuckProposals: vi.fn() }));
 vi.mock("@/models/pmMessage", () => ({
   PmMessage: {
     find: () => ({

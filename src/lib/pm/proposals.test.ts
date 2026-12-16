@@ -7,15 +7,18 @@ const messageUpdateOne = vi.fn();
 const permissionsIn = vi.fn();
 const addColumn = vi.fn();
 const logProjectAudit = vi.fn();
+const turnRunningFor = vi.fn();
+const messageFind = vi.fn();
 
 vi.mock("@/models/pmMessage", () => ({
-  PmMessage: { findOne: messageFindOne, findOneAndUpdate: messageFindOneAndUpdate, updateOne: messageUpdateOne },
+  PmMessage: { findOne: messageFindOne, findOneAndUpdate: messageFindOneAndUpdate, updateOne: messageUpdateOne, find: messageFind },
 }));
 vi.mock("@/lib/grants", () => ({ permissionsIn }));
 vi.mock("@/lib/board-config/columns", () => ({ addColumn }));
 vi.mock("@/lib/projectAudit", () => ({ logProjectAudit }));
+vi.mock("./turn-lock", () => ({ turnRunningFor }));
 
-const { decideProposal } = await import("./proposals");
+const { decideProposal, addToProposal, settleStuckProposals } = await import("./proposals");
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
 const { DEFAULT_ORGANISATION_ID } = await import("@/lib/organisation-field");
 
@@ -55,12 +58,21 @@ beforeEach(() => {
     for (const [path, value] of Object.entries(update.$set)) stored.proposal[path.replace("proposal.", "")] = value;
     return lean(JSON.parse(JSON.stringify(stored)));
   });
-  messageUpdateOne.mockImplementation(async (_filter, update: { $set: Record<string, boolean> }) => {
-    for (const path of Object.keys(update.$set)) {
-      const index = Number(path.split(".")[2]);
-      (stored.proposal!.operations as { applied: boolean }[])[index].applied = true;
+  // Each conditional write the way the database would apply it: only while its filter still matches
+  messageUpdateOne.mockImplementation(async (filter: Record<string, unknown>, update: Record<string, Record<string, unknown>>) => {
+    if ("proposal" in filter && stored.proposal !== null) return { matchedCount: 0 };
+    if ("proposal.status" in filter && stored.proposal?.status !== filter["proposal.status"]) return { matchedCount: 0 };
+    if (update.$push) {
+      (stored.proposal!.operations as unknown[]).push(update.$push["proposal.operations"]);
+      return { matchedCount: 1 };
     }
+    for (const [path, value] of Object.entries(update.$set)) {
+      if (path === "proposal") stored.proposal = value as Record<string, unknown>;
+      else (stored.proposal!.operations as { applied: boolean }[])[Number(path.split(".")[2])].applied = true;
+    }
+    return { matchedCount: 1 };
   });
+  turnRunningFor.mockReturnValue(false);
   permissionsIn.mockResolvedValue(["project.read", "pm.chat", "column.manage"]);
   addColumn.mockResolvedValue({ ok: true, data: [] });
 });
@@ -165,5 +177,67 @@ describe("deciding a proposal", () => {
 
     expect(result).toEqual({ ok: false, status: 409, error: 'This change cannot be applied: Add column "QA"' });
     expect(stored.proposal!.status).toBe("failed");
+  });
+});
+
+describe("while the turn is still answering", () => {
+  it("refuses a decision until the PM has finished, so the proposal is whole", async () => {
+    turnRunningFor.mockReturnValue(true);
+
+    expect(await decideProposal(db, PROJECT_ID, MESSAGE_ID, person, "apply")).toEqual({
+      ok: false,
+      status: 409,
+      error: "The PM agent is still answering; decide once it has finished",
+    });
+    expect(turnRunningFor).toHaveBeenCalledWith(PROJECT_ID, String((person as { _id: unknown })._id));
+    expect(addColumn).not.toHaveBeenCalled();
+  });
+});
+
+describe("adding to an answer's proposal", () => {
+  const proposed = { kind: "column.add", args: { label: "QA", role: "review" }, summary: 'Add column "QA"' };
+
+  it("starts the proposal, then adds to it while it is pending", async () => {
+    stored = { proposal: null };
+
+    expect(await addToProposal(db, MESSAGE_ID, proposed)).toBe(true);
+    expect(await addToProposal(db, MESSAGE_ID, { ...proposed, summary: "second" })).toBe(true);
+
+    expect(stored.proposal).toMatchObject({ status: "pending" });
+    expect((stored.proposal!.operations as { summary: string }[]).map((o) => o.summary)).toEqual(['Add column "QA"', "second"]);
+  });
+
+  it("adds nothing to a proposal already decided, and leaves its decision alone", async () => {
+    holding({ ...op("QA"), applied: true });
+    stored.proposal!.status = "applied";
+
+    expect(await addToProposal(db, MESSAGE_ID, proposed)).toBe(false);
+
+    expect(stored.proposal!.status).toBe("applied");
+    expect(stored.proposal!.operations).toHaveLength(1);
+  });
+});
+
+describe("an apply the server could not finish", () => {
+  it("is put down as failed, naming what it applied, when an operation throws", async () => {
+    holding(op("QA"), op("Design"));
+    addColumn.mockResolvedValueOnce({ ok: true, data: [] }).mockRejectedValueOnce(new Error("connection reset"));
+
+    await expect(decideProposal(db, PROJECT_ID, MESSAGE_ID, person, "apply")).rejects.toThrow("connection reset");
+
+    expect(stored.proposal!.status).toBe("failed");
+    expect(stored.proposal!.error).toBe('Add column "Design": the server could not finish it. Applied before it: Add column "QA".');
+  });
+
+  it("is put down as failed when the process stopped mid-apply, naming what it applied", async () => {
+    holding({ ...op("QA"), applied: true }, op("Design"));
+    stored.proposal!.status = "applying";
+    messageFind.mockReturnValue({ select: () => lean([{ _id: MESSAGE_ID, ...JSON.parse(JSON.stringify(stored)) }]) });
+
+    await settleStuckProposals(db, PROJECT_ID, "507f1f77bcf86cd799439099");
+
+    expect(messageFind.mock.calls[0][0]).toMatchObject({ "proposal.status": "applying", "proposal.decidedAt": { $lt: expect.any(Date) } });
+    expect(stored.proposal!.status).toBe("failed");
+    expect(stored.proposal!.error).toBe('The server stopped while applying it. Applied: Add column "QA".');
   });
 });

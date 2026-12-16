@@ -108,6 +108,8 @@ vi.mock("@/lib/columns", () => ({
 const permissionsIn = vi.fn();
 vi.mock("@/lib/grants", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/grants")>()), permissionsIn }));
 const proposeExecute = vi.fn();
+const addToProposal = vi.fn();
+vi.mock("./proposals", () => ({ addToProposal }));
 vi.mock("./tools", () => ({
   pmToolDefinitions: () => [
     { name: "change_status", description: "", parameters: {} },
@@ -355,9 +357,10 @@ describe("proposals (BP-1174)", () => {
 
   beforeEach(() => {
     proposeExecute.mockResolvedValue({ result: { proposed: proposed.summary }, proposal: proposed });
+    addToProposal.mockResolvedValue(true);
   });
 
-  it("puts a proposed change on the answer as pending, and records no action as done", async () => {
+  it("adds each proposed change to the answer's proposal, and records no action as done", async () => {
     permissionsIn.mockResolvedValue(["project.read", "column.manage"]);
     chatCompletion
       .mockResolvedValueOnce(toolCall("propose_column_change", { action: "add", label: "QA", role: "review" }))
@@ -367,12 +370,20 @@ describe("proposals (BP-1174)", () => {
     await personTurn();
 
     const answer = createdMessages[createdMessages.length - 1];
-    expect(answer.proposal).toMatchObject({ status: "pending" });
-    expect(answer.proposal!.operations).toEqual([
-      { ...proposed, applied: false },
-      { ...proposed, applied: false },
-    ]);
+    expect(addToProposal.mock.calls.map((call) => call[2])).toEqual([proposed, proposed]);
     expect(answer.actions).toEqual([]);
+  });
+
+  it("tells the model when the person has already decided the answer's proposal", async () => {
+    permissionsIn.mockResolvedValue(["project.read", "column.manage"]);
+    addToProposal.mockResolvedValue(false);
+    chatCompletion
+      .mockResolvedValueOnce(toolCall("propose_column_change", { action: "add", label: "QA", role: "review" }))
+      .mockResolvedValueOnce({ type: "text", content: "Proposed." });
+
+    await personTurn();
+
+    expect(toolReplies().join("\n")).toContain("already decided this answer's proposal");
   });
 
   it("offers a person a proposing tool their role allows, and says what proposing means", async () => {
