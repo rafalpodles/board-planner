@@ -9,6 +9,11 @@ import { isPresetRelation, largestPresetWithin } from "@/lib/permissions";
 import { readJsonBody } from "@/lib/request-body";
 import { inUse, moveRoleGrants, moveRoleHolders, moveRoleOffers, parseRoleDraft, roleUse } from "@/lib/role-admin";
 import { permissionsOfRelationIn, relationLabel, resolveRoleInput } from "@/lib/roles";
+import { machineRefusal } from "@/lib/machine-refusal";
+import { roleNarrows } from "@/lib/role-grant";
+
+// A role's permissions reach every grant, invitation and group mapping holding it, which outlive the token (BP-1186)
+const ONLY_NARROWS = "A token or connection may only take permissions away from a role; adding one needs an administrator signed in";
 
 const NOT_FOUND = () => NextResponse.json({ error: "Role not found" }, { status: 404 });
 
@@ -44,6 +49,9 @@ export const PUT = withAdmin(async (request, { params, user, db }) => {
 
   const role = await db.Role.findById(roleId).lean();
   if (!role) return NOT_FOUND();
+  if (user.viaMachineCredential && permissions?.some((permission) => !role.permissions.includes(permission))) {
+    return machineRefusal(user, ONLY_NARROWS)!;
+  }
   const stopsManaging = !!permissions && role.permissions.includes("member.manage") && !permissions.includes("member.manage");
   if (stopsManaging) {
     const stranded = await boardsManagedOnlyThrough(db, roleId);
@@ -107,6 +115,9 @@ export const DELETE = withAdmin(async (request, { params, user, db }) => {
       if (refusal) return refusal;
     }
     moveTo = target.relation;
+    if (user.viaMachineCredential && !(await roleNarrows(db, roleId, moveTo))) {
+      return machineRefusal(user, "A token or connection may move a deleted role's holders only to a role with no permission it lacked")!;
+    }
     const stopsManaging = role.permissions.includes("member.manage") && !(await permissionsOfRelationIn(db, moveTo)).has("member.manage");
     if (stopsManaging) {
       const stranded = await boardsManagedOnlyThrough(db, roleId);

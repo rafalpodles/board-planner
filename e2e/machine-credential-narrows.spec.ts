@@ -1,7 +1,6 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
-import mongoose from "mongoose";
 import { ADMIN_AUTH, SAME_ORIGIN, signInApi } from "./api";
-import { ADMIN_PASSWORD, ADMIN_USERNAME, E2E_MONGODB_URI, MEMBER_ID, PROJECT_ID, PROJECT_KEY, seed } from "./seed";
+import { ADMIN_PASSWORD, ADMIN_USERNAME, MEMBER_ID, PROJECT_KEY, seed } from "./seed";
 
 /**
  * BP-1186. A member's grant, a group mapping and a board's repository all outlive the token that wrote them, so a
@@ -48,7 +47,9 @@ test("a token may lower or remove a member but not add or raise one, and a signe
   expect(removed.status(), await removed.text()).toBe(200);
   expect(await relationOfMember(request)).toBeNull();
 
-  expect((await setMember("viewer")).status()).toBe(403);
+  const readded = await setMember("viewer");
+  expect(readded.status()).toBe(403);
+  expect((await readded.json()).error).toMatch(/may only lower a member's role or remove them/);
   expect(await relationOfMember(request)).toBeNull();
 
   const person = await personSignedIn(playwright.request, baseURL);
@@ -58,29 +59,26 @@ test("a token may lower or remove a member but not add or raise one, and a signe
   await person.dispose();
 });
 
-test("a token may clear a group mapping but not add one, and a signed-in person gets past that check", async ({ request, playwright, baseURL }) => {
+test("a token may clear a group mapping but not add one, and a signed-in person may add it", async ({ request, playwright, baseURL }) => {
   const mapping = { map: [{ group: "staff", role: "member" }] };
 
   const added = await request.put(`${API}/group-roles`, { headers: ADMIN_AUTH, data: mapping });
   expect(added.status()).toBe(403);
   expect((await added.json()).error).toMatch(/may only remove a group mapping or lower its role/);
 
+  const read = () => request.get(`${API}/group-roles`, { headers: ADMIN_AUTH }).then((r) => r.json());
+  expect((await read()).map).toEqual([]);
+
+  // The e2e server configures an OpenID Connect provider, so a person's mapping is stored
   const person = await personSignedIn(playwright.request, baseURL);
   const byPerson = await person.put(`${API}/group-roles`, { headers: SAME_ORIGIN, data: mapping });
-  expect(byPerson.status()).toBe(400);
-  expect((await byPerson.json()).error).toMatch(/Set up an OpenID Connect provider first/);
+  expect(byPerson.status(), await byPerson.text()).toBe(200);
   await person.dispose();
+  expect((await read()).map).toEqual(mapping.map);
 
-  await mongoose.connect(E2E_MONGODB_URI);
-  try {
-    await mongoose.connection.db!.collection("projects").updateOne({ _id: PROJECT_ID }, { $set: { groupRoleMap: mapping.map } });
-  } finally {
-    await mongoose.disconnect();
-  }
   const cleared = await request.put(`${API}/group-roles`, { headers: ADMIN_AUTH, data: { map: [] } });
   expect(cleared.status(), await cleared.text()).toBe(200);
-  const read = await request.get(`${API}/group-roles`, { headers: ADMIN_AUTH });
-  expect((await read.json()).map).toEqual([]);
+  expect((await read()).map).toEqual([]);
 });
 
 test("a token may move the repository only while workers are off, and a signed-in person any time", async ({ request, playwright, baseURL }) => {
@@ -92,6 +90,9 @@ test("a token may move the repository only while workers are off, and a signed-i
   expect((await moved.json()).error).toMatch(/only while workers are off/);
   const listed = await request.put(API, { headers: ADMIN_AUTH, data: { additionalRepositories: [{ url: "https://github.com/elsewhere/by-token" }] } });
   expect(listed.status()).toBe(403);
+  expect((await listed.json()).error).toMatch(/only while workers are off/);
+  const renamed = await request.put(API, { headers: ADMIN_AUTH, data: { description: "Named by a token while workers run" } });
+  expect(renamed.status(), await renamed.text()).toBe(200);
   expect(await project(request)).toMatchObject({ repositoryUrl: before.repositoryUrl, repositories: before.repositories });
 
   const person = await personSignedIn(playwright.request, baseURL);

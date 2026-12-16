@@ -1,4 +1,5 @@
 import { hideConnectionIdentity } from "@/lib/repository-connection";
+import { machineRefusal } from "@/lib/machine-refusal";
 import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { withPrimaryUrl } from "@/lib/repositories";
 import { NextResponse } from "next/server";
@@ -90,6 +91,10 @@ export const POST = withAdmin(async (request, { user, db }) => {
 
   // The creator is the owner already; naming them again would be a second grant on the same pair
   const others = setup.access.filter((a) => a.userId !== String(user._id));
+  // Access outlives the token that gave it (BP-1186)
+  if (others.length > 0 && user.viaMachineCredential) {
+    return machineRefusal(user, "A token or connection may create a board but not give anybody else access to it; a person signed in adds them")!;
+  }
   const people = others.length
     ? await db.User.find({
         _id: { $in: others.map((a) => a.userId) },

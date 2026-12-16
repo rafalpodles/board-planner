@@ -274,6 +274,7 @@ describe("groupRoleMapWidens (BP-1186)", () => {
   const map = (...rows: [string, string][]) => rows.map(([group, role]) => ({ group, role })) as never;
   const AUDIT = "64b0000000000000000000ab";
   const SHIP = "64b0000000000000000000ac";
+  const NOTE = "64b0000000000000000000ad";
   beforeEach(() => {
     customRoles = [
       { _id: AUDIT, name: "Audit", permissions: ["project.read", "project.export", "audit.read", "task.comment"] },
@@ -302,9 +303,13 @@ describe("groupRoleMapWidens (BP-1186)", () => {
     expect(await groupRoleMapWidens(db, before, after)).toBe(true);
   });
 
-  it("agrees with what a sign-in would give somebody in three groups", async () => {
-    const before = map(["a", "viewer"], ["b", SHIP], ["c", AUDIT]);
-    const after = map(["a", "viewer"], ["b", SHIP]);
-    expect(await groupRoleMapWidens(db, before, after)).toBe(true);
+  it("follows sign-in's tie-break: reordering two roles of equal size hands somebody in both the other one", async () => {
+    customRoles.push({ _id: NOTE, name: "Note", permissions: ["project.read", "task.comment"] });
+    expect(await groupRoleMapWidens(db, map(["eng", SHIP], ["staff", NOTE]), map(["staff", NOTE], ["eng", SHIP]))).toBe(true);
+  });
+
+  it("treats a role the organisation has deleted as no role, as sign-in does", async () => {
+    expect(await groupRoleMapWidens(db, map(["staff", GONE]), map(["staff", "viewer"]))).toBe(true);
+    expect(await groupRoleMapWidens(db, map(["staff", AUDIT]), map(["staff", GONE]))).toBe(false);
   });
 });

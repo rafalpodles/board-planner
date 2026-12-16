@@ -40,6 +40,14 @@ export async function groupRoleMapWidens(db: ScopedDb, before: GroupRole[], afte
   return false;
 }
 
+export async function groupRoleUncovers(db: ScopedDb, projectId: string, relation: ProjectRole): Promise<boolean> {
+  const map = (await db.Project.findById(projectId).select("groupRoleMap").lean())?.groupRoleMap ?? [];
+  if (map.length === 0) return false;
+  const held = await permissionsOfRelations(db, [relation, ...map.map((m) => m.role)]);
+  const kept = held.get(relation);
+  return map.some((m) => [...(held.get(m.role) ?? [])].some((permission) => !kept?.has(permission)));
+}
+
 /**
  * At each sign-in through the generic OIDC provider, the groups in the person's ID token decide which boards they hold a
  * grant on, by each board's own group mapping. Only grants the mapping made (`source: "idp"`) are ever changed or

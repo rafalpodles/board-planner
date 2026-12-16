@@ -6,6 +6,7 @@ import { audienceFilterFrom, managerCount, recipientsWithAccess } from "@/lib/gr
 import { auditAccess, announceAccess } from "@/lib/board-access";
 import { permissionsOfRelations, resolveRoleInput } from "@/lib/roles";
 import { refuseRoleChange, roleNarrows } from "@/lib/role-grant";
+import { groupRoleUncovers } from "@/lib/oidc/group-roles";
 import { machineRefusal } from "@/lib/machine-refusal";
 import type { ScopedDb } from "@/lib/db-scope";
 import type { GrantSource, ProjectRole } from "@/types";
@@ -80,10 +81,12 @@ export const PUT = withProjectPermission("member.manage", async (request, { para
   }
 
   const current = await db.Grant.findOne({ subject: userId, objectType: "project", object: projectId })
-    .select("relation")
+    .select("relation source")
     .lean();
   // A grant outlives the token that made it, so a token read off a worker's disk may only take access away (BP-1186)
   if (user.viaMachineCredential && !(await roleNarrows(db, current?.relation, relation))) return machineRefusal(user, ONLY_NARROWS)!;
+  // Made "manual", a group-made grant would stop following the group mapping, and outlast the person leaving the group
+  const source: GrantSource = user.viaMachineCredential ? (current?.source ?? "manual") : "manual";
   const refused = await refuseRoleChange(db, user, projectId, current?.relation, relation);
   if (refused) return refused;
   const manages = await managing(db, current?.relation, relation);
@@ -98,7 +101,7 @@ export const PUT = withProjectPermission("member.manage", async (request, { para
     // Only over the relation the checks above judged: one changed meanwhile was never judged
     before = await db.Grant.findOneAndUpdate(
       { subject: userId, objectType: "project", object: projectId, relation: current ? current.relation : { $exists: false } },
-      { $set: { relation, source: "manual" }, $setOnInsert: { createdBy: user._id } },
+      { $set: { relation, source }, $setOnInsert: { createdBy: user._id } },
       { upsert: !current, returnDocument: "before" }
     )
       .select("relation source")
@@ -130,7 +133,7 @@ export const PUT = withProjectPermission("member.manage", async (request, { para
     return NextResponse.json({ error: LAST_MANAGER }, { status: 409 });
   }
 
-  const takenOver = before?.source === "idp";
+  const takenOver = before?.source === "idp" && source === "manual";
   const changed = before?.relation !== relation;
   if (changed || takenOver) auditAccess(db, projectId, user._id, target.username, before?.relation, relation, takenOver);
   if (changed) {
@@ -166,6 +169,10 @@ export const DELETE = withProjectPermission("member.manage", async (request, { p
 
   await connectDB();
   const held = await db.Grant.findOne({ subject, objectType: "project", object: projectId }).select("relation").lean();
+  // The next sign-in gives a person with no grant whatever the board's group mapping gives them
+  if (user.viaMachineCredential && held && (await groupRoleUncovers(db, projectId, held.relation))) {
+    return machineRefusal(user, "A token or connection cannot remove somebody from a board whose group mapping could give them more at their next sign-in")!;
+  }
   const refused = await refuseRoleChange(db, user, projectId, held?.relation, null);
   if (refused) return refused;
   const manages = await managing(db, held?.relation);

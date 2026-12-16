@@ -251,7 +251,7 @@ describe("GET /api/onboarding/agent-setup", () => {
     });
 
     it("asks the agent to name the repository of a board that has none, and offers it only to who may", async () => {
-      projectById.mockResolvedValue({ ...BOARD, repositoryUrl: "" });
+      projectById.mockResolvedValue({ ...BOARD, repositoryUrl: "", worker: { ...BOARD.worker, enabled: false } });
       const { body } = await read("?project=PAY");
       expect(body.prompt).toMatch(/PAY names no repository yet: update_project on PAY with repositoryUrl/);
       expect(body.offered).toBe(true);
@@ -259,6 +259,14 @@ describe("GET /api/onboarding/agent-setup", () => {
       const member = (await read("?project=PAY")).body;
       expect(member.offered).toBe(false);
       expect(member.prompt).not.toContain("names no repository");
+    });
+
+    // A connection may not set the repository while workers are on (BP-1186), so the person saves it
+    it("asks the person to save the repository of a board whose workers are on", async () => {
+      projectById.mockResolvedValue({ ...BOARD, repositoryUrl: "" });
+      const { body } = await read("?project=PAY");
+      expect(body.prompt).toMatch(/PAY names no repository yet, and its workers are on.*Project settings → Integrations/);
+      expect(body.prompt).not.toMatch(/update_project on PAY with repositoryUrl/);
     });
 
     it("is not offered where runs are off and this person cannot turn them on", async () => {

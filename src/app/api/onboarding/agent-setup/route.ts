@@ -121,7 +121,7 @@ export const GET = withAuth(async (request, { user, db }) => {
     offered,
     machineConnected: !!connected,
     prompt: agentSetupPrompt(origin, getBuildInfo().version, {
-      board: variant === "board" && project ? { key: project.key, name: project.name, needsRepository: !repositoryUrl && held.includes("integration.manage") } : null,
+      board: variant === "board" && project ? { key: project.key, name: project.name, needsRepository: !repositoryUrl && held.includes("integration.manage"), repositoryByPerson: runsOn } : null,
       machineConnected: !!connected,
       firstTask: wantsFirstTask,
     }),

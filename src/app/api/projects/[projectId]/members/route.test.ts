@@ -906,13 +906,45 @@ describe("a machine credential", () => {
     expect(grantUpsert).toHaveBeenCalledTimes(1);
   });
 
-  it("may still remove somebody", async () => {
+  // Made "manual", a group-made grant would stop following the mapping and outlast the person leaving the group
+  it.each([
+    ["a group-made grant lowered", "owner", "idp", "member"],
+    ["a group-made grant sent its own role", "owner", "idp", "owner"],
+    ["a grant a person made", "owner", "manual", "member"],
+  ])("keeps where %s came from", async (_case, held, source, asked) => {
+    grantFindOneLean.mockImplementation(async (filter?: { subject?: string }) => (filter?.subject === U1 ? { relation: held, source } : null));
+    grantUpsertLean.mockResolvedValue({ relation: held, source });
+
+    const res = await PUT(put({ userId: U1, relation: asked }), { params });
+
+    expect(res.status).toBe(200);
+    expect(grantUpsert.mock.calls[0][1]).toMatchObject({ $set: { relation: asked, source } });
+  });
+
+  const remove = () => DELETE(new Request(`http://x/api/projects/${PROJECT}/members?userId=${U2}`, { method: "DELETE" }), { params });
+
+  it.each([
+    ["no group mapping", []],
+    ["a group mapping giving no more than the grant", [{ group: "staff", role: "viewer" }, { group: "eng", role: "member" }]],
+  ])("may still remove somebody from a board with %s", async (_case, groupRoleMap) => {
     targetReads(U2, "member");
+    projectFindOneLean.mockResolvedValue({ name: "Orbit", key: "ORB", groupRoleMap });
     grantDeleteLean.mockResolvedValue({ relation: "member" });
 
-    const res = await DELETE(new Request(`http://x/api/projects/${PROJECT}/members?userId=${U2}`, { method: "DELETE" }), { params });
+    const res = await remove();
 
     expect(res.status).toBe(200);
     expect(grantDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("is refused a removal after which a group mapping could give the person more at their next sign-in", async () => {
+    targetReads(U2, "member");
+    projectFindOneLean.mockResolvedValue({ name: "Orbit", key: "ORB", groupRoleMap: [{ group: "leads", role: "owner" }] });
+
+    const res = await remove();
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/group mapping could give them more/);
+    expect(grantDelete).not.toHaveBeenCalled();
   });
 });
