@@ -2897,6 +2897,7 @@ export async function seedMachine(
     failingChecks = [],
     bindingError = "",
     enabled = true,
+    gatesRefused = [],
   }: {
     owner?: mongoose.Types.ObjectId;
     seenAgoMs?: number;
@@ -2907,6 +2908,8 @@ export async function seedMachine(
     failingChecks?: string[];
     /** As the worker reports it: "<projectId>: <reason>", "; "-joined */
     bindingError?: string;
+    /** The projects whose checkout here cannot run the build and test gates (BP-1165) */
+    gatesRefused?: { project: mongoose.Types.ObjectId; reason: string }[];
   } = {}
 ) {
   const db = (await connect()).db!;
@@ -2927,6 +2930,7 @@ export async function seedMachine(
     lastSeenAt: new Date(now.getTime() - seenAgoMs),
     identity: null,
     bindingError,
+    gatesRefused,
     preflight: failingChecks.length
       ? {
           ok: false,

@@ -606,6 +606,15 @@ describe("POST heartbeat — what one worker may store about itself", () => {
     expect(touched().gatesRefused).toEqual([{ project, reason: "r".repeat(500) }]);
   });
 
+  it("keeps at most 200 refused projects", async () => {
+    const gatesRefused = Array.from({ length: 201 }, (_, i) => ({ project: i.toString(16).padStart(24, "0"), reason: "x" }));
+    const { req, ctx } = request({ gatesRefused });
+
+    await POST(req, ctx);
+
+    expect(touched().gatesRefused).toHaveLength(200);
+  });
+
   it("clears the refused gates of a worker that sends none, as one older than BP-1165 does", async () => {
     const { req, ctx } = request({});
 
@@ -643,6 +652,10 @@ describe("POST heartbeat — what one worker may store about itself", () => {
     const response = await POST(req, { params: Promise.resolve({ workerId: WORKER_ID }) });
 
     expect(response.status).toBe(200);
+    // Nothing reported is nothing cleared: the binding error and the refused gates stay as stored
+    const patch = touchWorker.mock.calls[0][2] as Record<string, unknown>;
+    expect(patch).not.toHaveProperty("bindingError");
+    expect(patch).not.toHaveProperty("gatesRefused");
   });
 });
 

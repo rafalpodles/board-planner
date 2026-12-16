@@ -480,7 +480,7 @@ describe("GET handover readiness for agents whose gates the reader's checkouts r
   });
 
   beforeEach(() => {
-    blockLean.mockImplementation(async (filter: { gateKind?: unknown }) => (filter.gateKind === "build" ? [{ key: "gate-build" }] : []));
+    blockLean.mockImplementation(async (filter: { kind?: unknown }) => (filter.kind === "gate" ? [{ key: "gate-build" }] : []));
     agentLean.mockResolvedValue([{ _id: BUILDS }]);
   });
 
@@ -490,7 +490,7 @@ describe("GET handover readiness for agents whose gates the reader's checkouts r
     const { body } = await read();
 
     expect(body.machine).toBe("live");
-    expect(body.gatesOutOfReach).toEqual({ agents: [{ agent: BUILDS, gates: ["build"] }], reason: "no package-lock.json" });
+    expect(body.gatesOutOfReach).toEqual({ agents: [BUILDS], reason: "no package-lock.json" });
   });
 
   it("says nothing when the machine's checkout of this board runs them", async () => {

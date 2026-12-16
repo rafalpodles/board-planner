@@ -23,10 +23,15 @@ export function commandGatesFrom(value: unknown): string[] | null {
 
 export async function agentsWithGates(db: ScopedDb, kinds: readonly string[]): Promise<string[]> {
   if (kinds.length === 0) return [];
-  const blocks = await db.AgentBlock.find({ kind: "gate", gateKind: { $in: kinds } }, "key").lean();
-  if (blocks.length === 0) return [];
-  const agents = await db.Agent.find(agentsNamingAny(blocks.map((block) => block.key)), "_id").lean();
+  const keys = await gateBlockKeys(db, kinds);
+  if (keys.length === 0) return [];
+  const agents = await db.Agent.find(agentsNamingAny(keys), "_id").lean();
   return agents.map((agent) => String(agent._id));
+}
+
+async function gateBlockKeys(db: ScopedDb, kinds: readonly string[]): Promise<string[]> {
+  const blocks = await db.AgentBlock.find({ kind: "gate", gateKind: { $in: kinds } }, "key").lean();
+  return blocks.map((block) => block.key);
 }
 
 export function gateAmong(sequence: readonly SnapshotEntry[], kinds: readonly string[]): string | null {
@@ -36,16 +41,17 @@ export function gateAmong(sequence: readonly SnapshotEntry[], kinds: readonly st
 type RefusingMachine = { gatesRefused?: { project: unknown; reason?: string }[] | null };
 
 export interface GatesOutOfReach {
-  agents: { agent: string; gates: string[] }[];
+  agents: string[];
   reason: string;
 }
 
 /**
  * The agents with a build or test gate that none of these machines will be offered on this project,
- * because each one's checkout of it cannot run them, and why in the machines' own words. Null when
- * there are no machines or one of them can run the gates: the claim steps over these agents per
- * machine (agentsWithGates), so one that can is enough. Only agents that can run on this project for
- * this person are named, as agentsOutOfReach names them.
+ * because each one's checkout of it cannot run them, and why in the machines' own words. A machine
+ * refuses both gates together, as its claim does. Null when there are no machines or one of them can
+ * run the gates: the claim steps over these agents per machine (agentsWithGates), so one that can is
+ * enough. Only agents that can run on this project for this person are named, as agentsOutOfReach
+ * names them.
  */
 export async function gatesOutOfReach(
   db: ScopedDb,
@@ -60,17 +66,10 @@ export async function gatesOutOfReach(
     if (refused.reason && !reasons.includes(refused.reason)) reasons.push(refused.reason);
   }
 
+  const keys = await gateBlockKeys(db, COMMAND_GATES);
+  if (keys.length === 0) return null;
   const runsHere = { $or: [{ scope: "global" }, { scope: "project", project: projectId }, { scope: "user", owner: userId }] } as QueryFilter<IAgent>;
-  const gates = new Map<string, string[]>();
-  for (const kind of COMMAND_GATES) {
-    const blocks = await db.AgentBlock.find({ kind: "gate", gateKind: kind }, "key").lean();
-    if (blocks.length === 0) continue;
-    const agents = await db.Agent.find({ $and: [runsHere, agentsNamingAny(blocks.map((block) => block.key))] }, "_id").lean();
-    for (const agent of agents) {
-      const id = String(agent._id);
-      gates.set(id, [...(gates.get(id) ?? []), kind]);
-    }
-  }
-  if (gates.size === 0) return null;
-  return { agents: [...gates].map(([agent, kinds]) => ({ agent, gates: kinds })), reason: reasons.join("; ") };
+  const agents = await db.Agent.find({ $and: [runsHere, agentsNamingAny(keys)] }, "_id").lean();
+  if (agents.length === 0) return null;
+  return { agents: agents.map((agent) => String(agent._id)), reason: reasons.join("; ") };
 }

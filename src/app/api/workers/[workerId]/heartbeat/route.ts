@@ -159,7 +159,8 @@ export const POST = withWorker(async (request, { worker, db }) => {
     ...(typeof body.bindingError === "string"
       ? { bindingError: body.bindingError.slice(0, MAX_BINDING_ERROR_LENGTH) }
       : {}),
-    gatesRefused: reportedGatesRefused(body.gatesRefused),
+    // An unreadable body says nothing about the checkouts, as it says nothing about the binding error
+    ...(read.ok ? { gatesRefused: reportedGatesRefused(body.gatesRefused) } : {}),
     // Absent means a worker that has not been taught to report it, not one that suddenly passes
     ...(preflight ? { preflight } : {}),
     ...(halt ? { halt } : {}),

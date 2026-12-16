@@ -2404,6 +2404,9 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         expect(row?.detail).toMatch(/demo needs Node >=26.*22\.22\.1 \(\/nvm\/22\/bin\/node\)/);
         expect(row?.detail).not.toContain(REPO);
         expect(run.api.claim.mock.calls[0][4]?.gates).toEqual(["build", "test-run"]);
+        // The board is told the checkout by its name, never where it is on this machine
+        expect(run.gatesRefused.at(-1)).toEqual([{ project: "p1", reason: expect.stringMatching(/^demo needs Node >=26/) }]);
+        expect(JSON.stringify(run.gatesRefused)).not.toContain(REPO);
       });
 
       it("claims when the node the gates would run on satisfies it", async () => {

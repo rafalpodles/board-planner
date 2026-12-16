@@ -2188,7 +2188,7 @@ export interface ApiHandoverReadiness {
   /** The agents none of the reader's live machines can run, with the coding CLIs (`claude`, `codex`) they lack */
   agentsOutOfReach?: { agent: string; lacks: string[]; together?: true }[];
   /** When every live machine of the reader's refuses this board's build and test gates: the agents that have one, and why */
-  gatesOutOfReach?: { agents: { agent: string; gates: string[] }[]; reason: string };
+  gatesOutOfReach?: { agents: string[]; reason: string };
 }
 
 export type SetupGuideStepId =
