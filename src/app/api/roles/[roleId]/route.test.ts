@@ -353,10 +353,11 @@ describe("a role changed from a machine credential", () => {
     expect(roleUpdate).not.toHaveBeenCalled();
   });
 
-  it("may rename a role a group mapping gives", async () => {
+  it("may rename a role a group mapping gives, or resend the permissions it holds", async () => {
     vi.spyOn(Project, "countDocuments").mockResolvedValue(1 as never);
 
-    expect((await call(PUT, "PUT", LEAD._id, { body: { name: "Team lead", permissions: ["member.manage"] } })).status).toBe(200);
+    expect((await call(PUT, "PUT", LEAD._id, { body: { name: "Team lead", permissions: ["project.read", "member.manage"] } })).status).toBe(200);
+    expect(roleUpdate).toHaveBeenCalledWith(expect.anything(), { $set: expect.objectContaining({ name: "Team lead" }) }, expect.anything());
   });
 
   it("is refused the delete of a role a group mapping gives, even to a narrower one", async () => {
