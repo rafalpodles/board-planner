@@ -1763,8 +1763,7 @@ async function createNextRecurrence(
     // re-judging here cannot reach is a pairing already stale before `personalAgentAlienTo`
     // existed; that keeps reproducing because closing an occurrence is not an edit to the one being
     // copied. `snapshotFor` still refuses to run a machine on a stale pairing at claim time, so
-    // nothing unvetted executes — this is a one-off document repair, out of band: see
-    // scripts/repair-recurring-agent-pairing.ts.
+    // nothing unvetted executes.
     agent: oldTask.agent ?? null,
     dueDate: nextDue,
     checklist,
