@@ -20,6 +20,26 @@ function wanted(map: GroupRole[], groups: string[], held: Map<string, ReadonlySe
   return best;
 }
 
+// Sign-in gives the matched role with the most permissions, so a lowered or removed mapping can hand a person
+// another group's role instead. Whatever groups a person is in, the winner before and after over them is also the
+// winner over the pair of those two winners' groups, so checking every single group and every pair covers them all.
+export async function groupRoleMapWidens(db: ScopedDb, before: GroupRole[], after: GroupRole[]): Promise<boolean> {
+  const held = await permissionsOfRelations(db, [...before, ...after].map((m) => m.role));
+  const groups = [...new Set([...before, ...after].map((m) => m.group))];
+  const widens = (inGroups: string[]) => {
+    const was = wanted(before, inGroups, held);
+    const now = wanted(after, inGroups, held);
+    if (now === null) return false;
+    const kept = was === null ? undefined : held.get(was);
+    return [...(held.get(now) ?? [])].some((permission) => !kept?.has(permission));
+  };
+  for (let i = 0; i < groups.length; i++) {
+    if (widens([groups[i]])) return true;
+    for (let j = i + 1; j < groups.length; j++) if (widens([groups[i], groups[j]])) return true;
+  }
+  return false;
+}
+
 /**
  * At each sign-in through the generic OIDC provider, the groups in the person's ID token decide which boards they hold a
  * grant on, by each board's own group mapping. Only grants the mapping made (`source: "idp"`) are ever changed or

@@ -38,3 +38,11 @@ export async function refuseRoleChange(
   if (beyond.length > 0) return NextResponse.json({ error: ESCALATION_ERROR, permissions: beyond }, { status: 403 });
   return null;
 }
+
+export async function roleNarrows(db: ScopedDb, from: ProjectRole | null | undefined, to: ProjectRole): Promise<boolean> {
+  if (!from) return false;
+  const of = await permissionsOfRelations(db, [from, to]);
+  const before = of.get(from);
+  const after = of.get(to);
+  return !!before && !!after && [...after].every((permission) => before.has(permission));
+}

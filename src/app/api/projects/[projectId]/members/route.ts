@@ -5,12 +5,14 @@ import { withProjectPermission } from "@/lib/middleware";
 import { audienceFilterFrom, managerCount, recipientsWithAccess } from "@/lib/grants";
 import { auditAccess, announceAccess } from "@/lib/board-access";
 import { permissionsOfRelations, resolveRoleInput } from "@/lib/roles";
-import { refuseRoleChange } from "@/lib/role-grant";
+import { refuseRoleChange, roleNarrows } from "@/lib/role-grant";
+import { machineRefusal } from "@/lib/machine-refusal";
 import type { ScopedDb } from "@/lib/db-scope";
 import type { GrantSource, ProjectRole } from "@/types";
 
 const LAST_MANAGER = "A board must keep at least one person who can manage its members";
 const CHANGED_MEANWHILE = "Their access changed while you were saving. Reload the page and try again.";
+const ONLY_NARROWS = "A token or connection may only lower a member's role or remove them; adding somebody or raising a role needs a person signed in";
 
 async function managing(db: ScopedDb, ...roles: (ProjectRole | null | undefined)[]): Promise<(role: ProjectRole | null | undefined) => boolean> {
   const held = await permissionsOfRelations(db, roles);
@@ -80,6 +82,8 @@ export const PUT = withProjectPermission("member.manage", async (request, { para
   const current = await db.Grant.findOne({ subject: userId, objectType: "project", object: projectId })
     .select("relation")
     .lean();
+  // A grant outlives the token that made it, so a token read off a worker's disk may only take access away (BP-1186)
+  if (user.viaMachineCredential && !(await roleNarrows(db, current?.relation, relation))) return machineRefusal(user, ONLY_NARROWS)!;
   const refused = await refuseRoleChange(db, user, projectId, current?.relation, relation);
   if (refused) return refused;
   const manages = await managing(db, current?.relation, relation);

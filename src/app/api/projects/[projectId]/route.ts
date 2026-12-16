@@ -8,7 +8,8 @@ import { CODA_SETTINGS_FIELDS, onlyClearsCoda } from "@/ee/connectors/coda/clien
 import { permissionsIn } from "@/lib/grants";
 import { permissionForProjectField } from "@/lib/project-field-permissions";
 import { parseProjectWorkerConfig } from "@/lib/project-worker-config";
-import { isWorkerLockedByInstance, WORKERS_LOCKED_MESSAGE } from "@/lib/worker-gate";
+import { isWorkerLockedByInstance, projectRunsWorkers, WORKERS_LOCKED_MESSAGE } from "@/lib/worker-gate";
+import { machineRefusal } from "@/lib/machine-refusal";
 import { PROJECT_POLICY_FIELDS_MOVED_TO_BLOCKS } from "@/lib/worker-policy";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import { refuseModel } from "@/lib/model-check";
@@ -278,6 +279,13 @@ export const PUT = withProjectPermission("project.read", async (request, { param
     );
   }
   if (typeof updates.repositoryUrl === "string") updates.repositoryUrl = withoutHttpCredentials(updates.repositoryUrl.trim());
+  // With workers on, a new repository sends agent-written code into another checkout its owner has (BP-1186)
+  if (user.viaMachineCredential && (updates.repositoryUrl !== undefined || body.additionalRepositories !== undefined)) {
+    const running = await db.Project.findById(projectId).select("worker").lean();
+    if (projectRunsWorkers(running?.worker)) {
+      return machineRefusal(user, "A token or connection may change the repositories only while workers are off for this board")!;
+    }
+  }
 
   if (body.worker !== undefined) {
     // withProjectPermission has already required the project-admin grant: the owner, or an instance

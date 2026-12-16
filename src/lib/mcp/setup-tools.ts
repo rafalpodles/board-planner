@@ -156,7 +156,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
       description:
         "Create a board, with the caller as its owner. Needs an instance admin, as in the app. The key prefixes every " +
         "task (KEY-1) and cannot be changed afterwards. The board starts with the default columns and categories; " +
-        "add people with set_member, and configure columns, fields and categories with the board tools.",
+        "people are added in the app, and columns, fields and categories are configured with the board tools.",
       inputSchema: strictInput(
         {
           name: z.string().describe("The board's name"),
@@ -166,7 +166,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
           repositoryUrl: z.string().optional().describe("The GitHub or GitLab repository the board's pull requests come from"),
           pmEnabled: z.boolean().optional().describe("Switch the PM agent on for this board"),
         },
-        { writes: true, hints: { members: "set_member, once the board exists", columns: "add_column, update_column and remove_column" } }
+        { writes: true, hints: { members: "the app: Settings → Members, from a person's session", columns: "add_column, update_column and remove_column" } }
       ),
     },
     async ({ name, key, description, icon, repositoryUrl, pmEnabled }, extra) => {
@@ -194,7 +194,8 @@ export function registerSetupTools(registerTool: RegisterTool): void {
       description:
         "Change a board's settings: name, description, icon, AI triage, repositories, the estimate field, the default " +
         "agent and the PM agent's notes and schedule. Needs a role on the board that allows it. Only what is named changes. Switching the " +
-        "PM agent on or off needs an instance admin; workers and integration tokens are set in the app.",
+        "PM agent on or off needs an instance admin; workers and integration tokens are set in the app. The repositories " +
+        "change only while workers are off for the board.",
       inputSchema: strictInput(
         {
           project: PROJECT_PARAM,
@@ -299,8 +300,8 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     "find_people",
     {
       description:
-        "Search the organisation's people who are not yet on a board, by username or name (at least 2 characters), to " +
-        "add with set_member. Needs a role on the board that manages its members. Somebody with no account yet is invited in the app.",
+        "Search the organisation's people who are not yet on a board, by username or name (at least 2 characters). Needs " +
+        "a role on the board that manages its members. Adding them is done in the app, by a person signed in.",
       inputSchema: strictInput({ project: PROJECT_PARAM, query: z.string().min(2) }),
     },
     async ({ project, query }, extra) => {
@@ -315,11 +316,11 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     "set_member",
     {
       description:
-        "Give an existing account access to a board, or change what it holds there: owner (manages the board), " +
-        "member (works on tasks), commenter (reads and comments), viewer (reads), or one of the organisation's own roles " +
-        "by its name. Needs a role that manages the board's members, and holding every permission of the role given or taken " +
-        "away. A board keeps at least one person who can manage its members. Inviting somebody who has no account yet is " +
-        "done in the app.",
+        "Lower what a person already on a board holds there, to a role with no permission their current one lacks: owner " +
+        "(manages the board), member (works on tasks), commenter (reads and comments), viewer (reads), or one of the " +
+        "organisation's own roles by its name. Adding somebody or raising their role is done in the app by a person signed " +
+        "in, because access outlives the connection that gave it. Needs a role that manages the board's members, and holding " +
+        "every permission of the role given or taken away. A board keeps at least one person who can manage its members.",
       inputSchema: strictInput(
         {
           project: PROJECT_PARAM,
@@ -369,7 +370,8 @@ export function registerSetupTools(registerTool: RegisterTool): void {
         "Read or replace which identity-provider groups give which role on a board: at each single sign-on, a person " +
         "in a group is given that access. A role is a preset or the name of one of the organisation's own roles. Needs a " +
         "role that manages the board's members and an OpenID Connect provider. Without map, reads; with map, replaces " +
-        "the whole list ([] removes every mapping).",
+        "the whole list ([] removes every mapping). A new list is accepted only if it can give nobody more access than " +
+        "the old one: removing a mapping or lowering its role; anything else is done in the app.",
       inputSchema: strictInput({
         project: PROJECT_PARAM,
         map: z

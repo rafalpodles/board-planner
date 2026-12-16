@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
-import { API_TOKEN, MEMBER_ID, MEMBER_USERNAME, OWNER_USERNAME, PROJECT_ID, PROJECT_KEY, seed } from "./seed";
+import { SAME_ORIGIN, signInApi } from "./api";
+import { ADMIN_PASSWORD, ADMIN_USERNAME, API_TOKEN, MEMBER_ID, MEMBER_USERNAME, OWNER_USERNAME, PROJECT_ID, PROJECT_KEY, seed } from "./seed";
 import { signIn } from "./session";
 
 /**
@@ -17,9 +18,11 @@ async function openMembers(page: Page) {
   await expect(ownAccess(page)).toHaveValue("owner");
 }
 
+// From a person's session: a token may only lower a role (BP-1186)
 async function makeMemberAnOwner(request: APIRequestContext) {
+  await signInApi(request, ADMIN_USERNAME, ADMIN_PASSWORD);
   const granted = await request.put(`/api/projects/${String(PROJECT_ID)}/members`, {
-    headers: { Authorization: `Bearer ${API_TOKEN}` },
+    headers: SAME_ORIGIN,
     data: { userId: String(MEMBER_ID), relation: "owner" },
   });
   expect(granted.status()).toBe(200);
