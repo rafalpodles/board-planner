@@ -18,6 +18,7 @@ const { api, auth, projectsState } = vi.hoisted(() => ({
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => auth }));
 vi.mock("@/hooks/use-projects", () => ({ useProjects: () => projectsState }));
+vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: () => "/projects",
@@ -46,14 +47,49 @@ describe("a member on no board", () => {
 });
 
 describe("an admin on an instance with no boards", () => {
-  it("is offered the first board", () => {
+  const SETUP = { since: "2026-12-16T00:00:00.000Z", variant: "new", prompt: "Set up Board Planner", projectKey: null, steps: [], run: null };
+
+  it("is shown the coding-agent setup first (BP-1155)", async () => {
     auth.isAdmin = true;
+    api.get.mockResolvedValue({ ...SETUP, offered: true });
 
     render(<ProjectsPage />);
 
-    expect(screen.getByText("No projects yet")).toBeTruthy();
+    expect(await screen.findByTestId("agent-setup")).toBeTruthy();
+    expect(screen.queryByText("No projects yet")).toBeNull();
+    expect(api.get.mock.calls[0][0]).toBe("/api/onboarding/agent-setup");
+  });
+
+  it("keeps the setup on screen once the agent's board appears in the list", async () => {
+    auth.isAdmin = true;
+    api.get.mockResolvedValue({ ...SETUP, offered: true });
+    const { rerender } = render(<ProjectsPage />);
+    await screen.findByTestId("agent-setup");
+
+    projectsState.projects = [{ _id: "p1", key: "PAY", name: "Payments" } as ApiProject];
+    rerender(<ProjectsPage />);
+
+    expect(screen.getByTestId("agent-setup")).toBeTruthy();
+  });
+
+  it("is offered the first board by hand once the setup is no longer offered", async () => {
+    auth.isAdmin = true;
+    api.get.mockResolvedValue({ ...SETUP, offered: false });
+
+    render(<ProjectsPage />);
+
+    expect(await screen.findByText("No projects yet")).toBeTruthy();
     expect(screen.queryByTestId("not-on-any-board")).toBeNull();
-    expect(api.get).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("agent-setup")).toBeNull();
+  });
+
+  it("is offered the first board by hand when the setup cannot be read", async () => {
+    auth.isAdmin = true;
+    api.get.mockRejectedValue(new Error("This organisation has no address yet"));
+
+    render(<ProjectsPage />);
+
+    expect(await screen.findByText("No projects yet")).toBeTruthy();
   });
 });
 

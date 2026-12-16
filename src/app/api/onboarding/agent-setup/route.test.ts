@@ -8,6 +8,10 @@ const oauthExists = vi.fn();
 const agentLean = vi.fn();
 const taskLean = vi.fn();
 const workerLean = vi.fn();
+const agentRunExists = vi.fn();
+const taskExists = vi.fn();
+const projectById = vi.fn();
+const resolveProjectId = vi.fn();
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUser, RateLimitError: class RateLimitError extends Error {} }));
@@ -15,18 +19,23 @@ vi.mock("@/lib/organisation-host", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/organisation-host")>()),
   originFor,
 }));
+vi.mock("@/lib/middleware", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/middleware")>()),
+  resolveProjectId,
+}));
 vi.mock("@/lib/machine-limit", () => ({ claimingMachineIds: async () => null }));
 const check = vi.fn();
 vi.mock("@/lib/grants", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/grants")>()), check }));
 vi.mock("@/models/project", () => ({
   Project: {
-    findOne: (...a: unknown[]) => (projectFindOne(...a), { sort: () => ({ lean: projectLean }) }),
+    findOne: (...a: unknown[]) => (projectFindOne(...a), { sort: () => ({ lean: projectLean }), lean: projectById }),
   },
 }));
 vi.mock("@/models/oauthToken", () => ({ OAuthToken: { exists: oauthExists } }));
 vi.mock("@/models/agent", () => ({ Agent: { findOne: () => ({ lean: agentLean }) } }));
-vi.mock("@/models/task", () => ({ Task: { findOne: () => ({ sort: () => ({ lean: taskLean }) }) } }));
-vi.mock("@/models/worker", () => ({ Worker: { find: () => ({ lean: workerLean }) } }));
+vi.mock("@/models/task", () => ({ Task: { findOne: () => ({ sort: () => ({ lean: taskLean }) }), exists: taskExists } }));
+vi.mock("@/models/worker", () => ({ Worker: { find: () => ({ sort: () => ({ lean: workerLean }) }) } }));
+vi.mock("@/models/agentRun", () => ({ AgentRun: { exists: agentRunExists } }));
 
 const { GET } = await import("./route");
 
@@ -34,6 +43,7 @@ const USER = "507f1f77bcf86cd799439011";
 const PROJECT = "69a52e3b399b27d3cbb2c5a5";
 const AGENT = "69a52e3b399b27d3cbb2c5a6";
 const TASK = "69a52e3b399b27d3cbb2c5a7";
+const WORKER = "69a52e3b399b27d3cbb2c5a8";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -44,6 +54,10 @@ beforeEach(() => {
   agentLean.mockResolvedValue(null);
   taskLean.mockResolvedValue(null);
   workerLean.mockResolvedValue([]);
+  agentRunExists.mockResolvedValue(null);
+  taskExists.mockResolvedValue(null);
+  projectById.mockResolvedValue(null);
+  resolveProjectId.mockImplementation(async (_db: unknown, id: string) => (id === PROJECT || id === "PAY" ? PROJECT : null));
   check.mockImplementation(async (_db: unknown, _user: unknown, _project: unknown, need: string) => need === "project.read");
 });
 
@@ -148,6 +162,83 @@ describe("GET /api/onboarding/agent-setup", () => {
   it("does not take an MCP connection made before the screen opened for this agent's", async () => {
     await read("?since=2026-11-12T10:00:00.000Z");
     expect(oauthExists.mock.calls[0][0].createdAt.$gte.toISOString()).toBe("2026-11-12T10:00:00.000Z");
+  });
+
+  it("is offered to an instance admin, and to nobody else, while no machine of theirs has finished a run", async () => {
+    expect((await read()).body.offered).toBe(true);
+    getAuthUser.mockResolvedValue({ _id: USER, role: "member", username: "alex" });
+    expect((await read()).body.offered).toBe(false);
+  });
+
+  it("stops being offered once a machine this person owns has finished a run", async () => {
+    workerLean.mockResolvedValue([{ _id: WORKER, name: "alex-mac", enabled: true, lastSeenAt: new Date(), repos: [] }]);
+    agentRunExists.mockResolvedValue({ _id: "r" });
+    expect((await read()).body.offered).toBe(false);
+    expect(agentRunExists.mock.calls[0][0].worker.$in.map(String)).toEqual([WORKER]);
+  });
+
+  it("leaves the install and the enrolment out of the prompt when this person already has a connected machine", async () => {
+    workerLean.mockResolvedValue([{ _id: WORKER, name: "alex-mac", enabled: true, lastSeenAt: new Date(), repos: [] }]);
+    projectLean.mockResolvedValue({ _id: PROJECT, key: "PAY", name: "P", repositoryUrl: "https://github.com/a/b", worker: { agent: AGENT } });
+    agentLacksNothing();
+    const { body } = await read();
+    expect(body.prompt).not.toContain("brew install");
+    expect(body.prompt).not.toContain("--connect");
+    expect(body.prompt).toMatch(/already connected/);
+    const machine = body.steps.find((s: { key: string }) => s.key === "machine");
+    expect(machine).toMatchObject({ state: "waiting", href: `/settings/workers/${WORKER}/projects` });
+  });
+
+  it("still installs and enrols when the only machine this person owns has stopped reporting", async () => {
+    workerLean.mockResolvedValue([{ _id: WORKER, name: "old-mac", enabled: true, lastSeenAt: new Date("2020-01-01"), repos: [] }]);
+    expect((await read()).body.prompt).toContain("--connect");
+  });
+
+  describe("for a board that already exists", () => {
+    const BOARD = { _id: PROJECT, key: "PAY", name: "Payments", repositoryUrl: "https://github.com/acme/pay", worker: { enabled: true, agent: AGENT } };
+
+    it("answers 404 for a board this person cannot read, without saying whether it exists", async () => {
+      projectById.mockResolvedValue(BOARD);
+      check.mockResolvedValue(false);
+      expect((await read(`?project=${PROJECT}`)).status).toBe(404);
+      expect((await read("?project=NOPE")).status).toBe(404);
+    });
+
+    it("asks for the skill, MCP and this Mac, and creates no board", async () => {
+      projectById.mockResolvedValue(BOARD);
+      const { body } = await read("?project=PAY");
+      expect(body.variant).toBe("board");
+      expect(body.projectKey).toBe("PAY");
+      expect(body.prompt).toContain("the board PAY");
+      expect(body.prompt).not.toContain("create_project");
+      expect(body.prompt).not.toContain("list_agent_blocks");
+      expect(body.steps.map((s: { key: string }) => s.key)).toEqual(["agent", "machine", "task"]);
+    });
+
+    it("asks for no first task on a board that already had one", async () => {
+      projectById.mockResolvedValue(BOARD);
+      taskExists.mockResolvedValue({ _id: TASK });
+      const { body } = await read("?project=PAY");
+      expect(body.steps.map((s: { key: string }) => s.key)).toEqual(["agent", "machine"]);
+      expect(body.prompt).not.toContain("create_task");
+      expect(body.run).toBeNull();
+    });
+
+    it("counts an MCP connection this person already had", async () => {
+      projectById.mockResolvedValue(BOARD);
+      oauthExists.mockResolvedValue({ _id: "t" });
+      const { body } = await read("?project=PAY&since=2026-11-12T10:00:00.000Z");
+      expect(oauthExists.mock.calls[0][0].createdAt).toBeUndefined();
+      expect(body.steps[0]).toMatchObject({ key: "agent", state: "done" });
+    });
+
+    it("is offered only to someone who may accept agent runs on it", async () => {
+      projectById.mockResolvedValue(BOARD);
+      check.mockImplementation(async (_db: unknown, _user: unknown, _project: unknown, need: string) => ["project.read", "run.manage"].includes(need));
+      expect((await read("?project=PAY")).body.offered).toBe(true);
+      check.mockImplementation(async (_db: unknown, _user: unknown, _project: unknown, need: string) => need === "project.read");
+      expect((await read("?project=PAY")).body.offered).toBe(false);
+    });
   });
 });
 

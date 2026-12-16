@@ -2302,6 +2302,9 @@ export interface ApiFleetRun extends ApiAgentRun {
 export interface ApiAgentSetup {
   /** When this screen started counting; a board created before it is not the agent's */
   since: string;
+  variant: import("@/lib/agent-setup").SetupVariant;
+  /** Whether the app still puts this screen in the person's way: false once a machine of theirs has finished a run */
+  offered: boolean;
   prompt: string;
   /** The board the checklist is reading, once there is one */
   projectKey: string | null;

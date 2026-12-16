@@ -108,6 +108,7 @@ export const PROJECT_ID = id("e2e00000000000000000c001");
 // The board's address by id, or by key once the page has rewritten it — which it does on load,
 // so an assertion on either alone races the rewrite
 export const BOARD_URL = new RegExp(`/projects/(?:${PROJECT_ID}|${PROJECT_KEY})(?:$|[/?#])`);
+export const INVITED_LANDING_URL = new RegExp(`/setup/agent\\?project=${PROJECT_ID}&first=1$`);
 export const WORKER_ID = id("e2e00000000000000000b001");
 export const GRANT_ID = id("e2e00000000000000000e001");
 export const OWNER_GRANT_ID = id("e2e00000000000000000e004");

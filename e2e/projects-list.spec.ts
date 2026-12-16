@@ -163,8 +163,8 @@ test("with nothing to show, the list says so — and only an admin is offered a 
     await signIn(page);
     await page.goto("/projects");
 
-    await expect(page.getByText("No projects yet")).toBeVisible();
-    await expect(page.getByRole("link", { name: /Create your first project/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Let your coding agent set this up" })).toBeVisible();
+    await expect(page.getByTestId("setup-by-hand")).toHaveAttribute("href", "/projects/new?by=hand");
     await expect(page.getByTestId("not-on-any-board")).toHaveCount(0);
   });
 });

@@ -17,6 +17,7 @@ import { APP_NAME } from "@/lib/brand";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { BoardLoadFailed } from "@/components/ui/LoadFailed";
 import { TokenRejectedBanner } from "@/components/kanban/TokenRejectedBanner";
+import { AgentSetupBanner } from "@/components/kanban/AgentSetupBanner";
 
 function boardDocumentTitle(project: ApiProject | null, tasks: ApiTask[]): string | null {
   if (!project) return null;
@@ -89,6 +90,7 @@ export default function KanbanPage() {
         summaryOnPhone={summaryEntitlement.entitled}
       />
       <TokenRejectedBanner project={board.project} />
+      <AgentSetupBanner project={board.project} looksEmpty={!board.tasks.some((task) => !task.archivedAt)} />
       {showSummary && (
         <SummaryModal
           projectId={projectId}

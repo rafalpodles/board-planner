@@ -52,7 +52,7 @@ const sidebarLink = (page: Page, name: string) =>
  * toHaveValue would still pass on Playwright's own write.
  */
 async function openCreateForm(page: Page, key: string) {
-  await page.goto("/projects/new");
+  await page.goto("/projects/new?by=hand");
   const keyInput = page.getByLabel("Project Key");
   await keyInput.fill(key.toLowerCase());
   await expect(keyInput).toHaveValue(key.toUpperCase());

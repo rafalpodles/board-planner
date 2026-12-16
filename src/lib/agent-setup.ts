@@ -4,43 +4,114 @@ export const skillSource = (release: string) =>
   `https://github.com/rafalpodles/board-planner/tree/v${release}/plugins/board-planner/skills/board-planner`;
 export const WORKER_APP_BINARY = '"/Applications/Board Planner Worker.app/Contents/MacOS/CPMenubar"';
 
-export function agentSetupPrompt(origin: string, release: string): string {
-  return [
-    "Set up Board Planner for this repository, one step at a time. If a step fails, stop and tell me what failed.",
-    "",
-    `1. Install the Board Planner skill: copy the folder at ${skillSource(release)} into your own skills folder, outside this repository so it is never committed, and follow it from here on.`,
-    `2. Connect the Board Planner MCP server at ${origin}/api/mcp over HTTP. I will approve the sign-in in my browser, giving it every board, because it creates a new one.`,
-    "3. Read this repository: its git remote, and the scripts in package.json, a Makefile or the CI configuration. Propose the checks a change must pass before it is pushed, choosing from the gates list_agent_blocks offers, then ask me which to keep. Save nothing before I answer. If the checks are not npm scripts, tell me their commands go in the board's Settings → Workers.",
-    "4. Create the board: create_project with repositoryUrl set to this repository's remote address, without any credentials in it, then create_agent for that board out of list_agent_blocks (the step that writes the change, and the gates for the checks I kept), then update_project with that agent as defaultAgent.",
-    "5. Connect this Mac. Trusting a third-party Homebrew tap is my decision, so show me this command and ask me to run it:",
-    "   brew tap rafalpodles/tap && brew trust --cask rafalpodles/tap/board-planner-worker",
-    "   Once I have, run these, with a long timeout on the last one:",
-    "   brew install --cask rafalpodles/tap/board-planner-worker",
-    `   ${WORKER_APP_BINARY} --connect '${origin}'`,
-    "   It prints a link. Tell me to open it, choose the new board and approve. If the command is stopped while it waits, run it again.",
-    "6. Add one small, safe first task to the new board with create_task, based on what you read, with acceptance criteria. Then tell me it is ready to run in Board Planner.",
-  ].join("\n");
+export function agentSetupHref(projectKey: string): string {
+  return `/setup/agent?project=${encodeURIComponent(projectKey)}`;
+}
+
+/** A new board the agent creates, or one board that already exists and the person was given */
+export type SetupVariant = "new" | "board";
+
+export interface SetupBoard {
+  key: string;
+  name: string;
+}
+
+export interface AgentSetupPromptOptions {
+  /** The existing board to set up for; absent, the agent creates a new one */
+  board?: SetupBoard | null;
+  /** This person already owns a connected machine, so nothing is installed and nothing enrolled */
+  machineConnected?: boolean;
+  /** For an existing board: whether it still needs a first task */
+  firstTask?: boolean;
+}
+
+export function agentSetupPrompt(origin: string, release: string, options: AgentSetupPromptOptions = {}): string {
+  const board = options.board ?? null;
+  const steps: string[][] = [];
+
+  steps.push([
+    `Install the Board Planner skill: copy the folder at ${skillSource(release)} into your own skills folder, outside this repository so it is never committed, and follow it from here on.`,
+  ]);
+  steps.push([
+    board
+      ? `Connect the Board Planner MCP server at ${origin}/api/mcp over HTTP. I will approve the sign-in in my browser, giving it the board ${board.key} (${board.name}).`
+      : `Connect the Board Planner MCP server at ${origin}/api/mcp over HTTP. I will approve the sign-in in my browser, giving it every board, because it creates a new one.`,
+  ]);
+
+  if (!board) {
+    steps.push([
+      "Read this repository: its git remote, and the scripts in package.json, a Makefile or the CI configuration. Propose the checks a change must pass before it is pushed, choosing from the gates list_agent_blocks offers, then ask me which to keep. Save nothing before I answer. If the checks are not npm scripts, tell me their commands go in the board's Settings → Workers.",
+    ]);
+    steps.push([
+      "Create the board: create_project with repositoryUrl set to this repository's remote address, without any credentials in it, then create_agent for that board out of list_agent_blocks (the step that writes the change, and the gates for the checks I kept), then update_project with that agent as defaultAgent.",
+    ]);
+  }
+
+  const which = board ? `the board ${board.key}` : "the new board";
+  if (options.machineConnected) {
+    steps.push([
+      `This Mac's Board Planner Worker is already connected, so install nothing and connect nothing. I add ${which} to it in Board Planner myself.`,
+    ]);
+  } else {
+    steps.push([
+      "Connect this Mac. Trusting a third-party Homebrew tap is my decision, so show me this command and ask me to run it:",
+      "   brew tap rafalpodles/tap && brew trust --cask rafalpodles/tap/board-planner-worker",
+      "   Once I have, run these, with a long timeout on the last one:",
+      "   brew install --cask rafalpodles/tap/board-planner-worker",
+      `   ${WORKER_APP_BINARY} --connect '${origin}'`,
+      `   It prints a link. Tell me to open it, choose ${which} and approve. If the command is stopped while it waits, run it again.`,
+    ]);
+  }
+
+  if (!board) {
+    steps.push([
+      "Add one small, safe first task to the new board with create_task, based on what you read, with acceptance criteria. Then tell me it is ready to run in Board Planner.",
+    ]);
+  } else if (options.firstTask) {
+    steps.push([
+      `Read this repository, then add one small, safe first task to ${board.key} with create_task, with acceptance criteria. Then tell me it is ready to run in Board Planner.`,
+    ]);
+  } else {
+    steps.push([`Tell me when this is done: ${board.key}'s tasks can then run on this Mac.`]);
+  }
+
+  const intro = board
+    ? `Set up Board Planner's board ${board.key} on this Mac, one step at a time. If a step fails, stop and tell me what failed.`
+    : "Set up Board Planner for this repository, one step at a time. If a step fails, stop and tell me what failed.";
+  return [intro, "", ...steps.flatMap(([first, ...rest], index) => [`${index + 1}. ${first}`, ...rest])].join("\n");
 }
 
 export type SetupStepKey = "agent" | "board" | "gates" | "machine" | "task";
 export type SetupStepState = "done" | "waiting" | "todo";
 
 export interface AgentSetupFacts {
+  variant?: SetupVariant;
   mcpConnected: boolean;
   project: { key: string; name: string; repositoryUrl: string } | null;
   agentName: string | null;
   machine: MachineState;
   runsOn: boolean;
   firstTask: { key: string; title: string } | null;
+  /** For an existing board: whether the checklist waits for a first task at all */
+  wantsFirstTask?: boolean;
+  /** A machine this person already owns and that reports in, which can be given the board */
+  connectedMachine?: { id: string; name: string } | null;
 }
 
 export interface SetupStep {
   key: SetupStepKey;
   state: SetupStepState;
   detail: string;
+  /** Where the person does what the row is waiting for, when that is a page of this app */
+  href?: string;
 }
 
-const ORDER: SetupStepKey[] = ["agent", "board", "gates", "machine", "task"];
+const NEW_BOARD: SetupStepKey[] = ["agent", "board", "gates", "machine", "task"];
+
+function orderFor(facts: AgentSetupFacts): SetupStepKey[] {
+  if (facts.variant !== "board") return NEW_BOARD;
+  return facts.wantsFirstTask ? ["agent", "machine", "task"] : ["agent", "machine"];
+}
 
 /** Each row is read from the board, never from what the agent says it did; the first undone row is the one being waited on */
 export function agentSetupSteps(facts: AgentSetupFacts): SetupStep[] {
@@ -52,30 +123,36 @@ export function agentSetupSteps(facts: AgentSetupFacts): SetupStep[] {
     task: facts.firstTask ? `${facts.firstTask.key} · ${facts.firstTask.title}` : null,
   };
   let waitingGiven = false;
-  return ORDER.map((key) => {
+  return orderFor(facts).map((key) => {
     const detail = done[key];
     if (detail !== null) return { key, state: "done", detail };
-    const state: SetupStepState = waitingGiven ? "todo" : "waiting";
+    if (waitingGiven) return { key, state: "todo", detail: "" };
     waitingGiven = true;
-    return { key, state, detail: state === "waiting" ? waitingDetail(key, facts) : "" };
+    return { key, state: "waiting", ...waitingOn(key, facts) };
   });
 }
 
-function waitingDetail(key: SetupStepKey, facts: AgentSetupFacts): string {
+function waitingOn(key: SetupStepKey, facts: AgentSetupFacts): { detail: string; href?: string } {
   switch (key) {
     case "agent":
-      return "Waiting for your coding agent to connect";
+      return { detail: "Waiting for your coding agent to connect" };
     case "board":
-      return "Waiting for the board";
+      return { detail: "Waiting for the board" };
     case "gates":
-      return "Your coding agent is asking you which checks to keep";
+      return { detail: "Your coding agent is asking you which checks to keep" };
     case "machine":
-      if (facts.machine === "live" && !facts.runsOn) return "This Mac is live, but runs are off for this board";
-      if (facts.machine === "unbound") return "This Mac is connected, but its worker refused its checkout of this repository";
-      if (facts.machine !== "none") return MACHINE_WAIT[facts.machine];
-      return "Waiting for this Mac: approve it when the link opens";
+      if (facts.machine === "live" && !facts.runsOn) return { detail: "This Mac is live, but runs are off for this board" };
+      if (facts.machine === "unbound") return { detail: "This Mac is connected, but its worker refused its checkout of this repository" };
+      if (facts.machine !== "none") return { detail: MACHINE_WAIT[facts.machine] };
+      if (facts.connectedMachine && facts.project) {
+        return {
+          detail: `Add ${facts.project.key} to the boards of ${facts.connectedMachine.name}`,
+          href: `/settings/workers/${facts.connectedMachine.id}/projects`,
+        };
+      }
+      return { detail: "Waiting for this Mac: approve it when the link opens" };
     case "task":
-      return "Waiting for the first task";
+      return { detail: "Waiting for the first task" };
   }
 }
 

@@ -41,6 +41,7 @@ agentRunSchema.index(
 );
 // The fleet console reads across projects, which the compound index above cannot serve
 agentRunSchema.index({ finishedAt: -1 });
+agentRunSchema.index({ worker: 1 });
 
 withOrganisation(agentRunSchema);
 

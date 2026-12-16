@@ -2,7 +2,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, act, fireEvent } from "@testing-library/react";
 
-const { auth, fetchMock, passwordSignIn, legalTerms } = vi.hoisted(() => ({
+const { auth, fetchMock, passwordSignIn, legalTerms, push } = vi.hoisted(() => ({
+  push: vi.fn(),
   passwordSignIn: { value: true as boolean | null },
   legalTerms: { value: null as null | Record<string, string> },
   auth: { user: null, isLoading: false, logout: vi.fn(), refreshUser: vi.fn() },
@@ -13,7 +14,7 @@ vi.mock("@/hooks/use-password-sign-in", () => ({ usePasswordSignIn: () => passwo
 vi.mock("@/hooks/use-legal-terms", () => ({ useLegalTerms: () => legalTerms.value }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => auth }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push }),
   useSearchParams: () => new URLSearchParams("token=cpi_held"),
 }));
 
@@ -162,5 +163,29 @@ describe("the invitation page with the cloud terms published (BP-939)", () => {
 
     expect(await screen.findByText(/Grace invited ada@example.com/)).toBeTruthy();
     expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+});
+
+describe("after the invitation is accepted (BP-1155)", () => {
+  async function accept(landing: string | null) {
+    fetchMock.mockReturnValue(answer(200, OPEN));
+    render(<InvitePage />);
+    const name = await screen.findByLabelText("Username");
+    fireEvent.change(name, { target: { value: "ada" } });
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Ada" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "a-long-password" } });
+    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "a-long-password" } });
+    fetchMock.mockReturnValue(answer(201, { username: "ada", landing }));
+    await act(async () => fireEvent.submit((name as HTMLInputElement).form!));
+  }
+
+  it("opens the coding-agent setup for the board it gave, as a first visit", async () => {
+    await accept("64b0000000000000000000a1");
+    expect(push).toHaveBeenCalledWith("/setup/agent?project=64b0000000000000000000a1&first=1");
+  });
+
+  it("goes to the board list when it gave no board", async () => {
+    await accept(null);
+    expect(push).toHaveBeenCalledWith("/projects");
   });
 });

@@ -4,7 +4,8 @@ import { render, screen, cleanup, fireEvent, waitFor, within, act } from "@testi
 import type { AuthState } from "@/hooks/use-auth";
 import type { ApiUser } from "@/types";
 
-const { api, nav, auth, projectsState } = vi.hoisted(() => ({
+const { api, nav, auth, projectsState, query } = vi.hoisted(() => ({
+  query: { value: "by=hand" },
   api: { get: vi.fn(), post: vi.fn() },
   projectsState: { projects: [] as { key: string }[], reload: vi.fn() },
   nav: { replace: vi.fn(), back: vi.fn(), push: vi.fn() },
@@ -29,7 +30,8 @@ const { api, nav, auth, projectsState } = vi.hoisted(() => ({
 
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => auth }));
-vi.mock("next/navigation", () => ({ useRouter: () => nav }));
+vi.mock("next/navigation", () => ({ useRouter: () => nav, useSearchParams: () => new URLSearchParams(query.value) }));
+vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/hooks/use-projects", () => ({ useProjects: () => projectsState }));
 
 const { default: NewProjectPage } = await import("./page");
@@ -40,6 +42,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   auth.isAdmin = true;
   auth.isLoading = false;
+  query.value = "by=hand";
   projectsState.projects = [];
   // Unanswered unless a test says otherwise: an answer landing after the test is a state update
   // outside act, and most tests are not about it
@@ -81,6 +84,31 @@ function toReview(name?: string) {
 function lastPost() {
   return api.post.mock.calls.at(-1) as [string, Record<string, unknown>];
 }
+
+describe("the coding-agent setup in front of the wizard (BP-1155)", () => {
+  const SETUP = { since: "2026-12-16T00:00:00.000Z", variant: "new", prompt: "Set up Board Planner", projectKey: null, steps: [], run: null };
+
+  it("comes first while it is offered, with the wizard one link away", async () => {
+    query.value = "";
+    api.get.mockImplementation(async (url: string) => (url.startsWith("/api/onboarding/agent-setup") ? { ...SETUP, offered: true } : SETUP_OK));
+
+    render(<NewProjectPage />);
+
+    expect(await screen.findByTestId("agent-setup")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "New project" })).toBeNull();
+    expect(screen.getByTestId("setup-by-hand").getAttribute("href")).toBe("/projects/new?by=hand");
+  });
+
+  it("gives way to the wizard once this person's machine has finished a run", async () => {
+    query.value = "";
+    api.get.mockImplementation(async (url: string) => (url.startsWith("/api/onboarding/agent-setup") ? { ...SETUP, offered: false } : SETUP_OK));
+
+    render(<NewProjectPage />);
+
+    expect(await screen.findByRole("heading", { name: "New project" })).toBeTruthy();
+    expect(screen.queryByTestId("agent-setup")).toBeNull();
+  });
+});
 
 // BP-534: this page used to read no auth state at all, so a member reached the full form by URL
 // and was only refused after posting.

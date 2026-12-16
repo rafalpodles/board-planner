@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { DEFAULT_PROJECT_ICON } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/hooks/use-auth";
@@ -8,12 +9,19 @@ import { useProjects } from "@/hooks/use-projects";
 import { projectPath } from "@/lib/urls";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { LoadFailed } from "@/components/ui/LoadFailed";
+import { AgentSetup } from "@/components/onboarding/AgentSetup";
 
 export default function ProjectsPage() {
   const { projects, isLoading: loading, loadFailed, retrying, reload } = useProjects();
   const { isAdmin } = useAuth();
+  const [setupFirst, setSetupFirst] = useState<boolean | null>(null);
 
-  if (loading) {
+  useEffect(() => {
+    if (loading || setupFirst !== null) return;
+    setSetupFirst(!loadFailed && isAdmin && projects.length === 0);
+  }, [loading, loadFailed, isAdmin, projects.length, setupFirst]);
+
+  if (loading || setupFirst === null) {
     return (
       <div className="flex justify-center py-12">
         <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
@@ -21,7 +29,7 @@ export default function ProjectsPage() {
     );
   }
 
-  return (
+  const list = (
     <div>
       <PageHeader
         title="Projects"
@@ -92,6 +100,8 @@ export default function ProjectsPage() {
       )}
     </div>
   );
+
+  return setupFirst ? <AgentSetup embedded fallback={list} /> : list;
 }
 
 function NotOnAnyBoard() {
