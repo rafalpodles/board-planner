@@ -22,7 +22,7 @@ async function main() {
     const tasks = db.collection("tasks");
 
     const unfilled = await logs.countDocuments({ project: null });
-    console.log(`Rows without a project: ${unfilled}${unfilled ? " (run the backfill first)" : ""}`);
+    console.log(`Rows without a project: ${unfilled}`);
     console.log(`Indexes: ${(await logs.indexes()).map((i) => i.name).join(", ")}`);
 
     const biggest = await logs

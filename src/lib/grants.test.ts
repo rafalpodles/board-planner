@@ -160,9 +160,7 @@ describe("principalOf", () => {
 
 const findOne = vi.fn();
 const find = vi.fn();
-const grantDeleteMany = vi.fn();
 const userFind = vi.fn();
-const userDistinct = vi.fn();
 const roleFindLean = vi.fn(async (): Promise<unknown[]> => []);
 const roleFindOneLean = vi.fn(async (): Promise<unknown> => null);
 vi.mock("@/models/role", () => ({
@@ -177,7 +175,6 @@ vi.mock("@/models/grant", () => ({
   Grant: {
     findOne: (...args: unknown[]) => findOne(...args),
     find: (...args: unknown[]) => find(...args),
-    deleteMany: (...args: unknown[]) => grantDeleteMany(...args),
   },
 }));
 const userExists = vi.fn(async (_filter?: unknown) => null as unknown);
@@ -185,15 +182,12 @@ vi.mock("@/models/user", () => ({
   User: {
     exists: (filter: unknown) => userExists(filter),
     find: (...args: unknown[]) => userFind(...args),
-    distinct: (...args: unknown[]) => userDistinct(...args),
   },
 }));
 const projectFind = vi.fn();
-const projectDistinct = vi.fn();
 vi.mock("@/models/project", () => ({
   Project: {
     find: (...args: unknown[]) => projectFind(...args),
-    distinct: (...args: unknown[]) => projectDistinct(...args),
   },
 }));
 
