@@ -19,6 +19,7 @@ import { readBody, serve } from "./stub-guard.mjs";
  *
  *   name, arguments  the tool call to ask for. Without a name the stub answers in prose instead,
  *                    which is what an ordinary conversational turn looks like.
+ *   calls            several tool calls, [{name, arguments}], asked for in the one answer.
  *   say              the prose to answer with.
  *   status           answer with this HTTP status instead of a completion.
  *   failTimes        answer 500 for the first N requests carrying this directive, then behave.
@@ -525,7 +526,7 @@ serve({
         res.end(JSON.stringify({ error: { message: "the stub was told to fail" } }));
         return;
       }
-      if (!call.name) {
+      if (!call.name && !call.calls) {
         respond({
           usage: usageWith(false),
           choices: [
@@ -543,13 +544,11 @@ serve({
             message: {
               role: "assistant",
               content: "",
-              tool_calls: [
-                {
-                  id: "call_0",
-                  type: "function",
-                  function: { name: call.name, arguments: JSON.stringify(call.arguments ?? {}) },
-                },
-              ],
+              tool_calls: (call.calls ?? [call]).map((one, index) => ({
+                id: `call_${index}`,
+                type: "function",
+                function: { name: one.name, arguments: JSON.stringify(one.arguments ?? {}) },
+              })),
             },
           },
         ],
