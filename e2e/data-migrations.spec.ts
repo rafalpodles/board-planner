@@ -66,7 +66,7 @@ test("two instances starting together run a migration once, and the second waits
   expect(rows[0]).toMatchObject({ _id: "9001-e2e-slow", state: "applied", build: "e2e", report: { organisations: 1, counts: { touched: 1 } } });
 });
 
-test("a failed migration is recorded and not run again by the same build", async () => {
+test("a failed migration is recorded and not run again by the same deploy", async () => {
   await database();
   const { runMigrations } = await import("@/lib/migrations");
   let runs = 0;
@@ -80,7 +80,7 @@ test("a failed migration is recorded and not run again by the same build", async
   };
 
   await expect(runMigrations("before", [broken], { build: "e2e" })).rejects.toThrow("Migration 9002-e2e-broken failed");
-  await expect(runMigrations("before", [broken], { build: "e2e" })).rejects.toThrow("failed in this build");
+  await expect(runMigrations("before", [broken], { build: "e2e" })).rejects.toThrow("failed in this deploy");
 
   expect(runs).toBe(1);
   expect(await migrationRows()).toEqual([
@@ -92,7 +92,7 @@ test("0001 lists a project's repository once, and Integrations keeps the entry i
   const db = await database();
   await db
     .collection("projects")
-    .updateOne({ _id: PROJECT_ID }, { $set: { repositoryUrl: "https://github.com/acme/legacy" }, $unset: { repositories: "" } });
+    .updateOne({ _id: PROJECT_ID }, { $set: { repositoryUrl: "https://github.com/acme/legacy", repositories: [] } });
   const { runMigrations } = await import("@/lib/migrations");
   const { MIGRATIONS } = await import("@/migrations");
 

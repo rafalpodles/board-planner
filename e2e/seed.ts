@@ -147,7 +147,7 @@ export function e2eDatabaseName() {
   return dbName;
 }
 
-const UNSCOPED_COLLECTIONS = ["organisations", "ratelimits"];
+const UNSCOPED_COLLECTIONS = ["organisations", "ratelimits", "migrations"];
 
 function stampsFixtures(collection: mongoose.mongo.Collection): boolean {
   const name = collection.collectionName;
@@ -221,7 +221,7 @@ async function stampOrganisationAndDisconnect() {
     const db = mongoose.connection.db!;
     const names = (await db.listCollections().toArray())
       .map((c) => c.name)
-      .filter((name) => name !== "organisations" && name !== "ratelimits" && !name.includes("."));
+      .filter((name) => !UNSCOPED_COLLECTIONS.includes(name) && !name.includes("."));
     await Promise.all(
       names.map((name) => db.collection(name).updateMany({ organisation: null }, { $set: { organisation: DEFAULT_ORGANISATION_ID } }))
     );

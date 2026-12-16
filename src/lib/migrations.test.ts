@@ -4,14 +4,17 @@ import type { IMigration } from "@/models/migration";
 
 const rows = new Map<string, IMigration>();
 const copy = <T>(value: T): T => (value === undefined ? value : structuredClone(value));
+const same = (a: unknown, b: unknown) => (a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : a === b);
 const matches = (row: IMigration, filter: Record<string, unknown>) =>
-  Object.entries(filter).every(([key, value]) => (key === "_id" ? row._id === value : row[key as keyof IMigration] === value));
+  Object.entries(filter).every(([key, value]) => same(row[key as keyof IMigration], value));
+let createFails: Error | null = null;
 
 vi.mock("@/models/migration", () => ({
   Migration: {
     findById: (id: string) => ({ lean: async () => copy(rows.get(id)) ?? null }),
     find: () => ({ lean: async () => [...rows.values()].map(copy) }),
     create: async (doc: IMigration) => {
+      if (createFails) throw createFails;
       if (rows.has(doc._id)) throw Object.assign(new Error("E11000 duplicate key"), { code: 11000 });
       rows.set(doc._id, copy(doc));
       return doc;
@@ -28,7 +31,7 @@ vi.mock("@/lib/db", () => ({ connectDB: vi.fn(async () => undefined) }));
 vi.mock("@/lib/db-scope", () => ({ scoped: (organisation: Types.ObjectId) => ({ organisation }) }));
 vi.mock("@/lib/organisation-jobs", () => ({ servedOrganisations: vi.fn(async () => []) }));
 
-const { runMigrations, describeMigrations, currentBuild, MigrationFailed } = await import("./migrations");
+const { runMigrations, describeMigrations, currentBuild, afterMigrationsDelayMs, MigrationFailed } = await import("./migrations");
 type DataMigration = import("./migrations").DataMigration;
 
 const ORG_A = new Types.ObjectId();
@@ -55,6 +58,7 @@ function migration(id: string, phase: "before" | "after", up: DataMigration["up"
 
 beforeEach(() => {
   rows.clear();
+  createFails = null;
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
@@ -148,6 +152,93 @@ describe("runMigrations", () => {
     expect(rows.get("0001-one")?.runner).not.toBe("dead");
   });
 
+  it("does not take over a runner that sent a heartbeat after the row was read", async () => {
+    rows.set("0001-one", {
+      _id: "0001-one",
+      phase: "before",
+      state: "running",
+      build: "abc1234",
+      runner: "slow",
+      startedAt: NOW,
+      heartbeatAt: new Date(NOW.getTime() - 60_001),
+      finishedAt: null,
+      report: null,
+      error: null,
+    });
+    let reads = 0;
+    const now = () => {
+      reads += 1;
+      if (reads === 1) rows.set("0001-one", { ...rows.get("0001-one")!, heartbeatAt: NOW });
+      return NOW;
+    };
+    const sleep = async () => {
+      rows.set("0001-one", { ...rows.get("0001-one")!, state: "applied", report: { organisations: 1, counts: {} } });
+    };
+    const one = migration("0001-one", "before");
+
+    const outcomes = await runMigrations("before", [one], options({ now, sleep }));
+
+    expect(one.up).not.toHaveBeenCalled();
+    expect(outcomes[0].outcome).toBe("already");
+    expect(rows.get("0001-one")?.runner).toBe("slow");
+  });
+
+  it("lets one of two instances take over an abandoned migration, and the other waits", async () => {
+    rows.set("0001-one", {
+      _id: "0001-one",
+      phase: "before",
+      state: "running",
+      build: "abc1234",
+      runner: "dead",
+      startedAt: NOW,
+      heartbeatAt: new Date(NOW.getTime() - 60_001),
+      finishedAt: null,
+      report: null,
+      error: null,
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const one = migration("0001-one", "before", async () => {
+      await gate;
+      return { fixed: 1 };
+    });
+    const first = runMigrations("before", [one], options());
+    const second = runMigrations("before", [one], options());
+    for (let i = 0; i < 5; i += 1) await tick();
+    release();
+
+    const [a, b] = await Promise.all([first, second]);
+
+    expect(one.up).toHaveBeenCalledTimes(2);
+    expect([a[0].outcome, b[0].outcome].sort()).toEqual(["already", "applied"]);
+  });
+
+  it("keeps its claim alive with a heartbeat while it runs", async () => {
+    let clock = NOW.getTime();
+    const now = () => new Date((clock += 1_000));
+    let beats = 0;
+    const one = migration("0001-slow", "before", async () => {
+      const startedAt = rows.get("0001-slow")!.heartbeatAt.getTime();
+      while (rows.get("0001-slow")!.heartbeatAt.getTime() === startedAt && beats < 200) {
+        beats += 1;
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      return {};
+    });
+
+    await runMigrations("before", [one], options({ now, heartbeatMs: 10, organisations: async () => [{ _id: ORG_A }] }));
+
+    expect(beats).toBeLessThan(200);
+  });
+
+  it("does not swallow a database error that is not another instance's claim", async () => {
+    createFails = new Error("not primary");
+    const one = migration("0001-one", "before");
+
+    await expect(runMigrations("before", [one], options())).rejects.toThrow("not primary");
+    expect(one.up).not.toHaveBeenCalled();
+  });
+
   it("waits on a running migration whose heartbeat is inside the lease", async () => {
     rows.set("0001-one", {
       _id: "0001-one",
@@ -155,7 +246,7 @@ describe("runMigrations", () => {
       state: "running",
       build: "abc1234",
       runner: "alive",
-      startedAt: NOW,
+      startedAt: new Date(NOW.getTime() - 3_600_000),
       heartbeatAt: new Date(NOW.getTime() - 60_000),
       finishedAt: null,
       report: null,
@@ -189,13 +280,13 @@ describe("runMigrations", () => {
     expect(next.up).not.toHaveBeenCalled();
   });
 
-  it("refuses a migration that failed in this build without running it again", async () => {
+  it("refuses a migration that failed in this deploy without running it again", async () => {
     const broken = migration("0001-broken", "before", async () => {
       throw new Error("boom");
     });
     await expect(runMigrations("before", [broken], options())).rejects.toThrow(MigrationFailed);
 
-    await expect(runMigrations("before", [broken], options())).rejects.toThrow(/failed in this build \(abc1234\)/);
+    await expect(runMigrations("before", [broken], options())).rejects.toThrow(/failed in this deploy \(abc1234\)/);
     expect(broken.up).toHaveBeenCalledTimes(1);
   });
 
@@ -245,8 +336,23 @@ describe("describeMigrations", () => {
 });
 
 describe("currentBuild", () => {
-  it("is the commit when the deploy names one, else the package version", () => {
+  it("is Railway's deployment, else the commit, else the package version", () => {
+    expect(currentBuild({ RAILWAY_DEPLOYMENT_ID: "dep-1", RAILWAY_GIT_COMMIT_SHA: "abcdef1234567" })).toBe("dep-1");
     expect(currentBuild({ RAILWAY_GIT_COMMIT_SHA: "ABCDEF1234567" })).toBe("abcdef1234567");
     expect(currentBuild({})).toMatch(/^v\d+\.\d+\.\d+/);
+  });
+});
+
+describe("afterMigrationsDelayMs", () => {
+  it("waits a minute by default, takes a whole number, and 0 turns it off", () => {
+    expect(afterMigrationsDelayMs({})).toBe(60_000);
+    expect(afterMigrationsDelayMs({ DATA_MIGRATIONS_AFTER_MS: "5000" })).toBe(5_000);
+    expect(afterMigrationsDelayMs({ DATA_MIGRATIONS_AFTER_MS: "0" })).toBe(0);
+  });
+
+  it("falls back to the default on a value that is not a whole number, and says so", () => {
+    expect(afterMigrationsDelayMs({ DATA_MIGRATIONS_AFTER_MS: "soon" })).toBe(60_000);
+    expect(afterMigrationsDelayMs({ DATA_MIGRATIONS_AFTER_MS: "-1" })).toBe(60_000);
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("DATA_MIGRATIONS_AFTER_MS=soon"));
   });
 });

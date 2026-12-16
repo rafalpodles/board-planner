@@ -169,6 +169,9 @@ function devServerEnv(origin: string) {
     // at the 5-minute default a tick can land mid-run and spend a real turn in the middle of
     // a spec that is counting them.
     PM_SCHEDULER_TICK_MS: String(24 * 60 * 60 * 1000),
+    // Off: a run a minute after boot would land mid-suite and migrate fixtures a spec laid down
+    // unmigrated on purpose; data-migrations.spec.ts runs the runner itself
+    DATA_MIGRATIONS_AFTER_MS: "0",
     WEBHOOK_SIGNING_SECRET: WEBHOOK_SECRET,
     // The stub above. Without it the sync reaches the real api.github.com, which is why no
     // spec drove one before BP-443.

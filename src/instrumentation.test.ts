@@ -58,7 +58,8 @@ const startTokenExpiryScheduler = vi.fn(() => ({ started: true as const, tickMs:
 vi.mock("@/lib/token-expiry", () => ({ startTokenExpiryScheduler }));
 const runMigrations = vi.fn((phase: string): Promise<unknown[]> => Promise.resolve([phase]));
 const describeMigrations = vi.fn(() => Promise.resolve("Migrations: none"));
-vi.mock("@/lib/migrations", () => ({ runMigrations, describeMigrations, OLD_DEPLOY_DRAIN_MS: 60_000 }));
+const afterMigrationsDelayMs = vi.fn(() => 60_000);
+vi.mock("@/lib/migrations", () => ({ runMigrations, describeMigrations, afterMigrationsDelayMs }));
 vi.mock("@/migrations", () => ({ MIGRATIONS: [] }));
 vi.mock("@/lib/digest", () => ({
   startDigestScheduler,
@@ -453,7 +454,7 @@ describe("register — a database that is down at boot", () => {
     vi.useFakeTimers();
     process.env.NEXT_RUNTIME = "nodejs";
     delete process.env.ENCRYPTION_KEY;
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    const logged = vi.spyOn(console, "log").mockImplementation(() => {});
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     connectDB.mockImplementation(() => Promise.resolve());
     runMigrations.mockClear();
@@ -468,8 +469,55 @@ describe("register — a database that is down at boot", () => {
     expect(runMigrations.mock.calls.map(([phase]) => phase)).toEqual(["before"]);
     await vi.advanceTimersByTimeAsync(1);
     expect(runMigrations.mock.calls.map(([phase]) => phase)).toEqual(["before", "after"]);
-    await vi.waitFor(() => expect(describeMigrations).toHaveBeenCalled());
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledWith("Migrations: none"));
     expect(error).toHaveBeenCalledWith("Migration 0002-y failed: boom");
+  });
+
+  it("runs no after migrations when DATA_MIGRATIONS_AFTER_MS turns them off", async () => {
+    vi.useFakeTimers();
+    process.env.NEXT_RUNTIME = "nodejs";
+    delete process.env.ENCRYPTION_KEY;
+    const logged = vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    connectDB.mockImplementation(() => Promise.resolve());
+    runMigrations.mockClear();
+    afterMigrationsDelayMs.mockReturnValueOnce(0);
+    const { register } = await import("./instrumentation");
+
+    await register();
+    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+
+    expect(runMigrations.mock.calls.map(([phase]) => phase)).toEqual(["before"]);
+    expect(logged).toHaveBeenCalledWith("After-deploy migrations are off (DATA_MIGRATIONS_AFTER_MS=0)");
+  });
+
+  // Past an outage the instance already serves, and the old deploy may be gone: exiting would be an outage
+  it("keeps serving when a before migration fails on the retry after a database outage", async () => {
+    vi.useFakeTimers();
+    process.env.NEXT_RUNTIME = "nodejs";
+    delete process.env.ENCRYPTION_KEY;
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => {
+      throw new Error(`exit:${code}`);
+    }) as never);
+    const { DatabaseUnavailableError } = await import("@/lib/db");
+    connectDB
+      .mockImplementationOnce(() => Promise.reject(new DatabaseUnavailableError(new Error("down"))))
+      .mockImplementationOnce(() => Promise.resolve());
+    runMigrations.mockClear();
+    runMigrations.mockImplementationOnce(() => Promise.reject(new Error("Migration 0001-x failed: boom")));
+    const { register } = await import("./instrumentation");
+
+    await register();
+    expect(runMigrations).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(30_000);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(startPmScheduler).toHaveBeenCalledTimes(1));
+
+    expect(runMigrations).toHaveBeenCalledWith("before", []);
+    expect(exit).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("WARNING: serving without the migration above"));
   });
 
   // The test above proves the retry happens within 30s; this pins it to that value specifically,

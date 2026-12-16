@@ -25,7 +25,7 @@ export class MigrationFailed extends Error {
 }
 
 export const MIGRATION_LEASE_MS = 5 * 60_000;
-export const OLD_DEPLOY_DRAIN_MS = 60_000;
+const OLD_DEPLOY_DRAIN_MS = 60_000;
 const HEARTBEAT_MS = 30_000;
 const POLL_MS = 2_000;
 const ERROR_LENGTH = 500;
@@ -42,9 +42,21 @@ export interface RunOptions {
   pollMs: number;
 }
 
+// A restart keeps Railway's deployment id, and a redeploy of the same commit gets a new one
 export function currentBuild(env: Record<string, string | undefined> = process.env): string {
+  const deployment = env.RAILWAY_DEPLOYMENT_ID?.trim();
+  if (deployment) return deployment;
   const sha = resolveSha(env);
   return sha === "unknown" ? `v${pkg.version}` : sha;
+}
+
+export function afterMigrationsDelayMs(env: Record<string, string | undefined> = process.env): number {
+  const raw = env.DATA_MIGRATIONS_AFTER_MS?.trim();
+  if (!raw) return OLD_DEPLOY_DRAIN_MS;
+  const value = Number(raw);
+  if (Number.isInteger(value) && value >= 0) return value;
+  console.warn(`DATA_MIGRATIONS_AFTER_MS=${raw} is not a whole number of milliseconds: using ${OLD_DEPLOY_DRAIN_MS}`);
+  return OLD_DEPLOY_DRAIN_MS;
 }
 
 function defaults(migrations: DataMigration[]): RunOptions {
@@ -79,7 +91,7 @@ async function runOne(migration: DataMigration, options: RunOptions): Promise<Mi
     const row = await Migration.findById(migration.id).lean<IMigration>();
     if (row?.state === "applied") return { id: migration.id, outcome: "already", report: row.report };
     if (row?.state === "failed" && row.build === options.build) {
-      throw new MigrationFailed(migration.id, `it failed in this build (${row.build}) with "${row.error}"; a new build runs it again`);
+      throw new MigrationFailed(migration.id, `it failed in this deploy (${row.build}) with "${row.error}"; a new deploy runs it again`);
     }
 
     const runner = randomUUID();
@@ -126,7 +138,7 @@ async function claimNew(migration: DataMigration, runner: string, options: RunOp
 
 async function takeOver(row: IMigration, migration: DataMigration, runner: string, options: RunOptions): Promise<boolean> {
   const taken = await Migration.updateOne(
-    { _id: migration.id, state: row.state, runner: row.runner },
+    { _id: migration.id, state: row.state, runner: row.runner, heartbeatAt: row.heartbeatAt },
     { $set: claim(migration, runner, options) }
   );
   return taken.modifiedCount === 1;

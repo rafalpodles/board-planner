@@ -109,6 +109,7 @@ src/
   audience from the ticks themselves (`src/lib/board-feed.ts`), bounded by
   `BOARD_FEED_FANOUT_LIMIT`. It is the one row the legacy fallback leaves off, so adding it
   subscribed nobody
+- **Data migrations** (BP-1189): a data change is `src/migrations/NNNN-name.ts` (`{ id, phase, up(db) }`, listed in `src/migrations/index.ts`), never a script somebody runs by hand. The boot applies each once per database (`src/lib/migrations.ts`), in every organisation through the scoped `db`, and records it in the unscoped `migrations` collection with counts only. `before` runs inside `register()`, so ahead of any request; a failure exits, and a restart of the same deployment refuses rather than re-runs (a new deployment retries). `after` runs `DATA_MIGRATIONS_AFTER_MS` after boot, in the background. The claim is an insert keyed by the id plus a heartbeat; one silent for 5 minutes is taken over. The old deploy keeps writing during the overlap, so new code must still read the old shape. Every boot logs each migration's state and counts
 - **Recurrence**: When task → done with recurrence config, auto-creates next task
 - **GitHub PR linking**: The first key in the branch, else the first in the title, plus every key in a list of two or more in round brackets closing the title, `fix: … (BP-5, BP-6)` (`taskNumbersIn`, BP-635). Any key the project used to have counts, case-insensitively. Once the branch names a task, a key mentioned elsewhere in the title links nothing: a link cannot be taken off by hand, and a person's sync moves a task when its PR has merged. One PR on several tasks stays one row until the sync groups it, so its checks are asked for once
 - **Autonomous workers**: Opt-in per project (Settings → Workers, the project owner; an instance
@@ -172,6 +173,9 @@ TOKEN_EXPIRY_TICK_MS=     # Optional — how often expiring GitHub/GitLab tokens
                           # board's owners told, once per token, a week ahead (default 3600000; 0 off;
                           # under 1000 or not a number falls back to the default and says so) (BP-1109)
 PM_SCHEDULER_TICK_MS=     # Optional — PM autonomy scheduler tick (default: 300000)
+DATA_MIGRATIONS_AFTER_MS= # Optional — how long after boot the `after` data migrations start, so the old
+                          # deploy has drained (default 60000; 0 off, which the e2e servers use; not a
+                          # whole number falls back to the default and says so) (BP-1189)
 WEBHOOK_SIGNING_SECRET=   # Optional — HMACs outgoing webhook deliveries (x-boardplanner-signature)
                           # as set; with ORGANISATION_DOMAIN each organisation signs with its own key,
                           # HMAC(secret, its id), which project owners read in the Webhooks panel and

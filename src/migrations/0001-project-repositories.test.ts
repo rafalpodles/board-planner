@@ -9,7 +9,7 @@ function fakeDb(projects: Record<string, unknown>[]) {
 }
 
 const listed = { _id: new Types.ObjectId(), repositoryUrl: "https://github.com/a/b", repositories: [{ url: "https://github.com/a/b" }] };
-const bare = { _id: new Types.ObjectId(), repositoryUrl: "https://github.com/a/c" };
+const bare = { _id: new Types.ObjectId(), repositoryUrl: "https://github.com/a/c", repositories: [] };
 const legacy = { _id: new Types.ObjectId(), githubRepo: "a/d" };
 const none = { _id: new Types.ObjectId() };
 const huge = { _id: new Types.ObjectId(), repositoryUrl: `https://github.com/${"x".repeat(2048)}` };

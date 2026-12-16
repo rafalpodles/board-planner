@@ -88,7 +88,7 @@ export async function bootNode(): Promise<void> {
 // keeps today's behaviour of logging once and leaving it for a person to fix.
 const BOOT_DB_RETRY_MS = 30_000;
 
-async function bootWhenDatabaseIsReady(): Promise<void> {
+async function bootWhenDatabaseIsReady({ serving = false } = {}): Promise<void> {
   const { connectDB, DatabaseUnavailableError } = await import("@/lib/db");
   try {
     await connectDB();
@@ -99,7 +99,7 @@ async function bootWhenDatabaseIsReady(): Promise<void> {
         err.message
       );
       setTimeout(() => {
-        bootWhenDatabaseIsReady().catch((retryErr) =>
+        bootWhenDatabaseIsReady({ serving: true }).catch((retryErr) =>
           console.error("Unexpected error retrying startup after a database outage:", retryErr)
         );
       }, BOOT_DB_RETRY_MS);
@@ -114,13 +114,14 @@ async function bootWhenDatabaseIsReady(): Promise<void> {
   console.log("MongoDB connected successfully");
 
   const { MIGRATIONS } = await import("@/migrations");
-  const { runMigrations, describeMigrations, OLD_DEPLOY_DRAIN_MS } = await import("@/lib/migrations");
+  const { runMigrations, describeMigrations, afterMigrationsDelayMs } = await import("@/lib/migrations");
   try {
     await runMigrations("before", MIGRATIONS);
   } catch (err) {
-    // Exiting fails the deploy, so the old one keeps serving rather than this code serving unmigrated data
     console.error(err instanceof Error ? err.message : err);
-    process.exit(1);
+    // Past a database outage this instance already serves, so stopping it would only add an outage
+    if (serving) console.error("WARNING: serving without the migration above: it runs again at the next deploy");
+    else process.exit(1);
   }
   const runAfterMigrations = () =>
     runMigrations("after", MIGRATIONS)
@@ -128,7 +129,9 @@ async function bootWhenDatabaseIsReady(): Promise<void> {
       .then(() => describeMigrations(MIGRATIONS))
       .then((summary) => console.log(summary))
       .catch((err) => console.error("Failed to read the migrations:", err));
-  setTimeout(runAfterMigrations, OLD_DEPLOY_DRAIN_MS);
+  const afterDelay = afterMigrationsDelayMs();
+  if (afterDelay > 0) setTimeout(runAfterMigrations, afterDelay);
+  else console.log("After-deploy migrations are off (DATA_MIGRATIONS_AFTER_MS=0)");
 
   try {
     const { forEachServedOrganisation } = await import("@/lib/organisation-jobs");
