@@ -1,5 +1,6 @@
 import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
+import { withoutHttpCredentials } from "@/lib/project-setup";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { entitlementRefusal, withProjectPermission, withProjectAccessOrWorker } from "@/lib/middleware";
@@ -276,6 +277,7 @@ export const PUT = withProjectPermission("project.read", async (request, { param
       { status: 400 }
     );
   }
+  if (typeof updates.repositoryUrl === "string") updates.repositoryUrl = withoutHttpCredentials(updates.repositoryUrl.trim());
 
   if (body.worker !== undefined) {
     // withProjectPermission has already required the project-admin grant: the owner, or an instance
@@ -477,7 +479,13 @@ export const PUT = withProjectPermission("project.read", async (request, { param
       stored: repositoriesBefore,
       legacyPrimary: projectRepositoryUrl(current as never),
       primary: typeof updates.repositoryUrl === "string" ? updates.repositoryUrl : undefined,
-      additional: body.additionalRepositories,
+      additional: Array.isArray(body.additionalRepositories)
+        ? body.additionalRepositories.map((entry: unknown) =>
+            entry && typeof entry === "object" && typeof (entry as { url?: unknown }).url === "string"
+              ? { ...entry, url: withoutHttpCredentials((entry as { url: string }).url) }
+              : entry
+          )
+        : body.additionalRepositories,
     });
     if ("error" in plan) return NextResponse.json({ error: plan.error }, { status: 400 });
     updates.repositories = plan.repositories;
