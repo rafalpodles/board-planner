@@ -169,6 +169,7 @@ test.describe("importing a project export (BP-1012)", () => {
     await page.getByTestId("project-import-run").click();
     expect((await created).status()).toBe(201);
     await expect(page.getByTestId("project-import-done")).toContainText("with 1 placeholder account");
+    await expect(page.locator(`aside a[href="/projects/${NEW_KEY}"]`)).toBeVisible();
 
     const imported = await withDb(async (db) => {
       const project = (await db.collection("projects").findOne({ organisation: GLOBEX.organisation, key: NEW_KEY }))!;

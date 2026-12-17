@@ -4,6 +4,7 @@ import { ChangeEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
+import { useProjects } from "@/hooks/use-projects";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -40,6 +41,7 @@ async function send(file: File, options: ImportOptions, dryRun: boolean): Promis
 export function ProjectImport() {
   const api = useApi();
   const { user } = useAuth();
+  const { reload: reloadProjects } = useProjects();
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -95,6 +97,7 @@ export function ProjectImport() {
       const { ok, body } = await send(file, { key, name, people }, false);
       if (!ok) return setError(body.error ?? "The import failed.");
       setCreated(body);
+      void reloadProjects();
     } catch {
       setError("The import could not be sent. Check your connection and try again.");
     } finally {
