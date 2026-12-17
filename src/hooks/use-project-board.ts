@@ -280,7 +280,7 @@ export function useProjectBoard(
   }, [loadData, scope]);
 
   // A refused board is asked again, only less often, so a grant given back is picked up
-  usePollWhileVisible(loadData, refused ? 60_000 : BOARD_POLL_MS);
+  usePollWhileVisible(loadData, refused ? BOARD_POLL_MS : BOARD_POLL_MS);
 
   // Instant refresh when the PM chat reports a write action (poll stays as fallback).
   // Bursts are coalesced inside subscribeBoardRefresh.
