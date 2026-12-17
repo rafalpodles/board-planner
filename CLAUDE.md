@@ -109,7 +109,7 @@ src/
   audience from the ticks themselves (`src/lib/board-feed.ts`), bounded by
   `BOARD_FEED_FANOUT_LIMIT`. It is the one row the legacy fallback leaves off, so adding it
   subscribed nobody
-- **Data migrations** (BP-1189): a data change is `src/migrations/NNNN-name.ts` (`{ id, phase, up(db) }`, listed in `src/migrations/index.ts`), never a script somebody runs by hand. The boot applies each once per database (`src/lib/migrations.ts`), in every organisation through the scoped `db`, and records it in the unscoped `migrations` collection with counts only. `before` runs inside `register()`, so ahead of any request; a failure exits, and a restart of the same deployment refuses rather than re-runs (a new deployment retries). The exception is a database down at boot: then `before` runs on the 30 s retry while the instance already serves, and a failure there is a warning. With no healthcheck on Railway (BP-1194) an exit is a crash loop, not a kept old deploy. `after` runs `DATA_MIGRATIONS_AFTER_MS` after boot, in the background. The claim is an insert keyed by the id plus a heartbeat; one silent for 5 minutes is taken over. The old deploy keeps writing during the overlap, so new code must still read the old shape. Every boot logs each migration's state and counts
+- **Data migrations** (BP-1189): a data change is `src/migrations/NNNN-name.ts` (`{ id, phase, up(db) }`, listed in `src/migrations/index.ts`), never a script somebody runs by hand. The boot applies each once per database (`src/lib/migrations.ts`), in every organisation through the scoped `db`, and records it in the unscoped `migrations` collection with counts only. `before` runs inside `register()`, so ahead of any request; a failure exits, and a restart of the same deployment refuses rather than re-runs (a new deployment retries). The exception is a database down at boot: then `before` runs on the 30 s retry while the instance already serves, and a failure there is a warning. Railway's healthcheck (`/api/health`, set in `railway.json`, BP-1194) answers only once `register()` has returned, so an exit fails the deploy and the old one keeps serving. `after` runs `DATA_MIGRATIONS_AFTER_MS` after boot, in the background. The claim is an insert keyed by the id plus a heartbeat; one silent for 5 minutes is taken over. The old deploy keeps writing during the overlap, so new code must still read the old shape. Every boot logs each migration's state and counts
 - **Recurrence**: When task → done with recurrence config, auto-creates next task
 - **GitHub PR linking**: The first key in the branch, else the first in the title, plus every key in a list of two or more in round brackets closing the title, `fix: … (BP-5, BP-6)` (`taskNumbersIn`, BP-635). Any key the project used to have counts, case-insensitively. Once the branch names a task, a key mentioned elsewhere in the title links nothing: a link cannot be taken off by hand, and a person's sync moves a task when its PR has merged. One PR on several tasks stays one row until the sync groups it, so its checks are asked for once
 - **Autonomous workers**: Opt-in per project (Settings → Workers, the project owner; an instance
@@ -384,7 +384,7 @@ npm run build                    # Next.js app
 docker compose up -d --build     # app + MongoDB 4.4, no local Node or Mongo needed
 ```
 `next.config.ts` emits `output: "standalone"` only when `BUILD_STANDALONE` is set, which the Dockerfile
-does — `next start` refuses standalone output, and Railway deploys with `next start`.
+does — `next start` refuses standalone output. Railway builds that Dockerfile and runs `node server.js`.
 Every `vX.Y.Z` tag also publishes `ghcr.io/rafalpodles/board-planner:<x.y.z>` and `:latest`
 (amd64 + arm64, `.github/workflows/release.yml`), which `docker-compose.yml` runs by default; `--build`
 builds the checkout instead. The image bakes in no address — see [README.md](README.md).
@@ -394,7 +394,7 @@ Homebrew (`rafalpodles/homebrew-tap`, cask `board-planner-worker`) picks each re
 by itself (BP-1131).
 
 ## Deploy
-Railway auto-deploys from `main` branch.
+Railway auto-deploys from `main` branch. `railway.json` sets the app's healthcheck: `/api/health`, which touches neither the database nor a credential, waited on for up to 600 s. Next holds every request that reaches a route until `register()` returns, so a deploy whose boot exits (a malformed variable, a failed `before` migration) is marked failed and the previous deployment keeps serving (BP-1194). Only an exit fails it: whatever boot logs and survives (a database down or misconfigured at boot, a later boot step) goes live. A `before` migration must finish well inside those 600 s: a deploy cut off mid-run leaves its claim to go stale for `MIGRATION_LEASE_MS` (5 min) before the next deploy may take it over.
 App: https://app.board-planner.com
 
 <!-- BEGIN:nextjs-agent-rules -->

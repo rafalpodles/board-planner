@@ -178,6 +178,7 @@ export const GROUPS = {
     "bounded-bodies.spec.ts",
     "content-security-policy.spec.ts",
     "keep-alive-timeout.spec.ts",
+    "health.spec.ts",
     "entitlements.spec.ts",
     "licence.spec.ts",
     "export-refusal.spec.ts",
