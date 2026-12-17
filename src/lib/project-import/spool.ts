@@ -1,0 +1,300 @@
+import { createReadStream } from "node:fs";
+import { mkdtemp, open, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { Readable } from "node:stream";
+import { createGunzip } from "node:zlib";
+import mongoose, { Types } from "mongoose";
+import { EXPORT_FORMAT } from "@/lib/organisation-life-cycle";
+import { PROJECT_EXPORT_FORMAT, PROJECT_EXPORT_VERSION } from "@/lib/project-export";
+import { UPLOAD_BUCKET } from "@/lib/upload-ownership";
+import { personRefs } from "./rows";
+
+export const PROJECT_IMPORT_MAX_BYTES = 4 * 1024 ** 3;
+export const PROJECT_IMPORT_MAX_LINE = 32 * 1024 * 1024;
+export const PROJECT_IMPORT_OPTIONS_MAX_BYTES = 256 * 1024;
+
+export const FILES = `${UPLOAD_BUCKET}.files`;
+export const CHUNKS = `${UPLOAD_BUCKET}.chunks`;
+export const WRITTEN = ["Project", "Sprint", "Task", "Comment", "ActivityLog", "ProjectAuditLog", "Grant", FILES, CHUNKS] as const;
+export const LEFT_OUT = { Agent: "the board's own agents", AgentRun: "worker runs", PmMessage: "the PM agent's chat" } as const;
+const READ_ONLY = ["Role", "User"] as const;
+const KNOWN = new Set<string>([...WRITTEN, ...Object.keys(LEFT_OUT), ...READ_ONLY]);
+
+export class ImportFileError extends Error {
+  constructor(message: string, readonly status = 400) {
+    super(message);
+    this.name = "ImportFileError";
+  }
+}
+
+export interface SourcePerson {
+  id: string;
+  username: string;
+  fullName: string;
+  rows: number;
+}
+
+export interface SpooledExport {
+  path: string;
+  options: unknown;
+  sourceProject: string;
+  exportedAt: Date | null;
+  project: Record<string, unknown>;
+  // A deleted account has no User row but is still named by the rows it wrote
+  people: Map<string, SourcePerson>;
+  roles: Map<string, { name: string; basedOn: string }>;
+  rowIds: Set<string>;
+  taskIds: Set<string>;
+  sprintIds: Set<string>;
+  fileIds: Set<string>;
+  counts: Record<string, number>;
+  fileBytes: number;
+  crossBoardLinks: number;
+  dispose: () => Promise<void>;
+}
+
+const { EJSON } = mongoose.mongo.BSON;
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isObjectId = (v: unknown): v is Types.ObjectId => isRecord(v) && (v as { _bsontype?: string })._bsontype === "ObjectId";
+const hex = (v: unknown) => (isObjectId(v) ? v.toHexString() : null);
+
+async function* bodyBytes(body: ReadableStream<Uint8Array>): AsyncGenerator<Buffer> {
+  const reader = body.getReader();
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      if (value?.byteLength) yield Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+// The request is the options as one line of JSON, then the export exactly as it was downloaded
+async function* framed(body: ReadableStream<Uint8Array>, onOptions: (raw: string) => void): AsyncGenerator<Buffer> {
+  let head: Buffer | null = Buffer.alloc(0);
+  let compressed = 0;
+  for await (const chunk of bodyBytes(body)) {
+    compressed += chunk.byteLength;
+    if (compressed > PROJECT_IMPORT_MAX_BYTES) throw new ImportFileError("The file is larger than an import can take", 413);
+    if (head === null) {
+      yield chunk;
+      continue;
+    }
+    head = Buffer.concat([head, chunk]);
+    const end = head.indexOf(0x0a);
+    if (end === -1) {
+      if (head.byteLength > PROJECT_IMPORT_OPTIONS_MAX_BYTES) throw new ImportFileError("The import options are too long");
+      continue;
+    }
+    onOptions(head.subarray(0, end).toString("utf8"));
+    const rest = head.subarray(end + 1);
+    head = null;
+    if (rest.byteLength) yield rest;
+  }
+  if (head !== null) throw new ImportFileError("No export file was sent");
+}
+
+async function* lines(gzipped: AsyncIterable<Buffer>): AsyncGenerator<string> {
+  const gunzip = Readable.from(gzipped).pipe(createGunzip());
+  let decompressed = 0;
+  let pending = "";
+  try {
+    for await (const chunk of gunzip as AsyncIterable<Buffer>) {
+      decompressed += chunk.byteLength;
+      if (decompressed > PROJECT_IMPORT_MAX_BYTES) throw new ImportFileError("The file is larger than an import can take", 413);
+      pending += chunk.toString("utf8");
+      let at: number;
+      while ((at = pending.indexOf("\n")) !== -1) {
+        yield pending.slice(0, at);
+        pending = pending.slice(at + 1);
+      }
+      if (pending.length > PROJECT_IMPORT_MAX_LINE) throw new ImportFileError("A line of the file is longer than an import can take");
+    }
+  } catch (error) {
+    if (error instanceof ImportFileError) throw error;
+    throw new ImportFileError("The file is not a gzip-compressed export: download it again from Project settings → Export");
+  }
+  if (pending.trim()) yield pending;
+}
+
+function parse(line: string, at: number): unknown {
+  try {
+    return EJSON.parse(line);
+  } catch {
+    throw new ImportFileError(`Line ${at} of the file is not a record`);
+  }
+}
+
+function readHeader(value: unknown): { project: string; exportedAt: Date | null } {
+  if (!isRecord(value)) throw new ImportFileError("The file does not start with an export header");
+  if (value.format === EXPORT_FORMAT) {
+    throw new ImportFileError("This is a whole organisation's export; an import takes one project's, from Project settings → Export");
+  }
+  if (value.format !== PROJECT_EXPORT_FORMAT) throw new ImportFileError("This is not a Board Planner project export");
+  if (typeof value.version !== "number" || !Number.isInteger(value.version) || value.version < 1) {
+    throw new ImportFileError("The export does not say which version made it");
+  }
+  if (value.version > PROJECT_EXPORT_VERSION) {
+    throw new ImportFileError("This export was made by a newer Board Planner than this one; update this instance first");
+  }
+  const project = hex(value.project);
+  if (!project) throw new ImportFileError("The export does not name its project");
+  return { project, exportedAt: value.exportedAt instanceof Date ? value.exportedAt : null };
+}
+
+function sameId(value: unknown, wanted: string) {
+  return hex(value) === wanted || value === wanted;
+}
+
+export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<SpooledExport> {
+  const dir = await mkdtemp(join(tmpdir(), "bp-project-import-"));
+  const dispose = () => rm(dir, { recursive: true, force: true });
+  try {
+    const path = join(dir, "rows.ndjson");
+    const out = await open(path, "w");
+    let options: unknown = undefined;
+    let header: { project: string; exportedAt: Date | null } | null = null;
+    let project: Record<string, unknown> | null = null;
+    const people = new Map<string, SourcePerson>();
+    const named = new Map<string, number>();
+    const roles = new Map<string, { name: string; basedOn: string }>();
+    const rowIds = new Set<string>();
+    const taskIds = new Set<string>();
+    const sprintIds = new Set<string>();
+    const fileIds = new Set<string>();
+    const taskRefs = new Set<string>();
+    const fileRefs = new Set<string>();
+    const linkRefs: string[] = [];
+    const counts: Record<string, number> = {};
+    let fileBytes = 0;
+    let at = 0;
+    try {
+      const source = framed(body, (raw) => {
+        try {
+          options = raw.trim() ? JSON.parse(raw) : {};
+        } catch {
+          throw new ImportFileError("The import options are not JSON");
+        }
+      });
+      for await (const text of lines(source)) {
+        at++;
+        if (!text.trim()) continue;
+        const value = parse(text, at);
+        if (!header) {
+          header = readHeader(value);
+          continue;
+        }
+        if (!isRecord(value) || typeof value.collection !== "string" || !isRecord(value.document)) {
+          throw new ImportFileError(`Line ${at} of the file is not a record`);
+        }
+        const { collection, document } = value as { collection: string; document: Record<string, unknown> };
+        if (!KNOWN.has(collection)) throw new ImportFileError(`Line ${at} names ${collection.slice(0, 50)}, which a project export does not hold`);
+        const id = hex(document._id);
+        if (!id) throw new ImportFileError(`Line ${at} has no id`);
+        counts[collection] = (counts[collection] ?? 0) + 1;
+
+        const ownProject = (field: string) => {
+          if (!sameId(document[field], header!.project)) throw new ImportFileError(`Line ${at} belongs to another project than the one exported`);
+        };
+        switch (collection) {
+          case "Project":
+            if (project || id !== header.project) throw new ImportFileError(`Line ${at} is a second project`);
+            project = document;
+            break;
+          case "Sprint":
+            ownProject("project");
+            sprintIds.add(id);
+            break;
+          case "Task":
+            ownProject("project");
+            taskIds.add(id);
+            for (const blocker of Array.isArray(document.blockedBy) ? document.blockedBy : []) if (hex(blocker)) linkRefs.push(hex(blocker)!);
+            for (const relation of Array.isArray(document.relations) ? document.relations : []) {
+              if (isRecord(relation) && hex(relation.task)) linkRefs.push(hex(relation.task)!);
+            }
+            break;
+          case "Comment":
+            taskRefs.add(hex(document.task) ?? "");
+            break;
+          case "ActivityLog":
+            ownProject("project");
+            taskRefs.add(hex(document.task) ?? "");
+            break;
+          case "ProjectAuditLog":
+            ownProject("project");
+            break;
+          case "Grant":
+            ownProject("object");
+            break;
+          case "Role":
+            roles.set(id, { name: String(document.name ?? ""), basedOn: String(document.basedOn ?? "member") });
+            break;
+          case "User":
+            people.set(id, { id, username: String(document.username ?? ""), fullName: String(document.fullName ?? ""), rows: 0 });
+            break;
+          case FILES: {
+            const metadata = isRecord(document.metadata) ? document.metadata : {};
+            if (!sameId(metadata.project, header.project)) throw new ImportFileError(`Line ${at} is a file of another project`);
+            fileIds.add(id);
+            fileBytes += typeof document.length === "number" ? document.length : Number(document.length ?? 0) || 0;
+            break;
+          }
+          case CHUNKS:
+            fileRefs.add(hex(document.files_id) ?? "");
+            break;
+        }
+        if ((WRITTEN as readonly string[]).includes(collection)) {
+          rowIds.add(id);
+          for (const person of personRefs(collection, document)) named.set(person, (named.get(person) ?? 0) + 1);
+        }
+        await out.write(`${text}\n`);
+      }
+    } finally {
+      await out.close();
+    }
+    if (!header) throw new ImportFileError("The file is empty");
+    if (!project) throw new ImportFileError("The export holds no project");
+    for (const ref of taskRefs) if (!taskIds.has(ref)) throw new ImportFileError("A comment or history entry names a task the export does not hold");
+    for (const ref of fileRefs) if (!fileIds.has(ref)) throw new ImportFileError("A file's contents name a file the export does not hold");
+
+    for (const [id, rows] of named) {
+      const known = people.get(id);
+      if (known) known.rows = rows;
+      else people.set(id, { id, username: "", fullName: "", rows });
+    }
+    for (const [id, person] of people) if (person.rows === 0) people.delete(id);
+
+    const { project: sourceProject, exportedAt } = header;
+    return {
+      path,
+      options,
+      sourceProject,
+      exportedAt,
+      project,
+      people,
+      roles,
+      rowIds,
+      taskIds,
+      sprintIds,
+      fileIds,
+      counts,
+      fileBytes,
+      crossBoardLinks: linkRefs.filter((ref) => !taskIds.has(ref)).length,
+      dispose,
+    };
+  } catch (error) {
+    await dispose();
+    throw error;
+  }
+}
+
+export async function* spooledRows(path: string): AsyncGenerator<{ collection: string; document: Record<string, unknown> }> {
+  const reader = createInterface({ input: createReadStream(path, { encoding: "utf8" }), crlfDelay: Infinity });
+  for await (const text of reader) {
+    yield EJSON.parse(text) as { collection: string; document: Record<string, unknown> };
+  }
+}

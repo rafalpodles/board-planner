@@ -47,6 +47,23 @@ export function organisationUploads(db: ScopedDb) {
       bucket.openUploadStream(name, { metadata: { ...metadata, organisation: db.organisation } }),
     count: (): Promise<number> =>
       mongoose.connection.db!.collection(`${UPLOAD_BUCKET}.files`).countDocuments({ "metadata.organisation": db.organisation }),
+    // File rows read back from an export, each stamped with this organisation whatever it said
+    restoreFiles: async (rows: Record<string, unknown>[]): Promise<void> => {
+      if (rows.length === 0) return;
+      await mongoose.connection
+        .db!.collection(`${UPLOAD_BUCKET}.files`)
+        .insertMany(rows.map((row) => ({ ...row, metadata: { ...(row.metadata as Record<string, unknown> | undefined), organisation: db.organisation } })));
+    },
+    // A chunk lands only under a file row this organisation already holds
+    restoreChunks: async (rows: Record<string, unknown>[]): Promise<void> => {
+      if (rows.length === 0) return;
+      const fileIds = [...new Set(rows.map((row) => String(row.files_id)))].map((id) => new mongoose.Types.ObjectId(id));
+      const owned = await mongoose.connection
+        .db!.collection(`${UPLOAD_BUCKET}.files`)
+        .countDocuments({ _id: { $in: fileIds }, "metadata.organisation": db.organisation });
+      if (owned !== fileIds.length) throw new Error("A chunk names a file this organisation does not hold");
+      await mongoose.connection.db!.collection(`${UPLOAD_BUCKET}.chunks`).insertMany(rows);
+    },
     // `project` narrows to one board's files; an upload records it as the id or as its hex string
     async *rows(project?: mongoose.Types.ObjectId | string): AsyncGenerator<{ collection: string; document: Record<string, unknown> }> {
       const files = mongoose.connection.db!.collection(`${UPLOAD_BUCKET}.files`);

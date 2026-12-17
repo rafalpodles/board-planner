@@ -1861,6 +1861,7 @@ export const PROJECT_AUDIT_ACTIONS = [
   "webhook_secret_rotated",
   "project_exported",
   "tasks_imported",
+  "project_imported",
 ] as const;
 
 export type ProjectAuditAction = (typeof PROJECT_AUDIT_ACTIONS)[number];
