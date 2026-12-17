@@ -1,6 +1,6 @@
 // A project names its repository once, as a URL, whoever hosts it. `githubRepo` and `gitlabRepo`
 // are still read as a fallback so the app works against a database the migration has not run on
-// yet — see scripts/migrate-repository-url.ts.
+// yet — see src/migrations/0003-repository-url.ts.
 
 import { githubWebBase } from "./github-host";
 

@@ -11,7 +11,7 @@ import { normalizeOptions } from "./custom-fields";
  * editable now.
  *
  * CP-214 removed the columns themselves; what is left here is the seeding a new
- * project still needs and the helpers the migration script uses.
+ * project still needs and the helpers src/migrations/0002-legacy-fields.ts uses.
  */
 export const LEGACY_FIELD_NAMES = {
   component: "Component",

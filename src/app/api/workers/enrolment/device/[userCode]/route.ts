@@ -70,7 +70,7 @@ export const GET = withAuth(async (_request, { params, user, db }) => {
       key: p.key,
       // Judged the way the approve route judges it, which also accepts the legacy githubRepo /
       // gitlabRepo pair — reading repositoryUrl alone told an instance that had not run
-      // scripts/migrate-repository-url.ts that no project names a repository at all.
+      // src/migrations/0003-repository-url.ts that no project names a repository at all.
       repositoryUrl: projectRepositoryUrl(p),
       workersEnabled: projectRunsWorkers(p.worker),
       // Whether confirming here can also turn machines on for that project. Rendered rather than
