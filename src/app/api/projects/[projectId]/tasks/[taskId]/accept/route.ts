@@ -12,8 +12,8 @@ export const POST = withProjectPermission("run.manage", async (_request, { param
     return NextResponse.json({ error: "Invalid task id" }, { status: 400 });
   }
 
-  // A person's door, not a wall: a machine credential acts with its owner's rights and may still
-  // assign the task to them through the task PUT, which counts as their own assignment (BP-1149)
+  // A person's door, not a wall: a machine credential acts with its owner's rights, so it may unassign
+  // the task and assign it back through the task PUT, which counts as their own assignment (BP-1149)
   if (user.viaMachineCredential) {
     return NextResponse.json({ error: ACCEPT_NEEDS_A_PERSON }, { status: 403 });
   }
