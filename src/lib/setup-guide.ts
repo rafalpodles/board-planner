@@ -111,3 +111,18 @@ export function fieldsCustomised(
 }
 
 export const MAX_DISMISSED_SETUP_GUIDES = 200;
+
+function setupGuideSetting(): string | undefined {
+  return process.env.SETUP_GUIDE?.trim().toLowerCase() || undefined;
+}
+
+export function setupGuideEnabled(): boolean {
+  return setupGuideSetting() !== "off";
+}
+
+export function assertSetupGuideConfig(): void {
+  const raw = setupGuideSetting();
+  if (raw && raw !== "on" && raw !== "off") {
+    throw new Error(`SETUP_GUIDE must be "on" or "off", not "${process.env.SETUP_GUIDE}"`);
+  }
+}
