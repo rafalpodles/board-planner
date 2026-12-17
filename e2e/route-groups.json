@@ -133,6 +133,9 @@
   "src/app/api/fleet/route.ts": [
     "project"
   ],
+  "src/app/api/health/route.ts": [
+    "people"
+  ],
   "src/app/api/invitations/[invitationId]/resend/route.ts": [
     "people"
   ],
