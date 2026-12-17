@@ -15,20 +15,23 @@ const record = (v: unknown): Row => (isRecord(v) ? v : {});
 
 export interface MappedPerson {
   id: Types.ObjectId;
-  // May hold work: an assignee, a watcher, a grant. A placeholder or a machine only keeps a name on history
+  // A placeholder or a machine only keeps a name on history
   active: boolean;
+  canRead: boolean;
+  canWork: boolean;
 }
 
 export interface RowContext {
   project: Types.ObjectId;
   key: string;
+  sourceKey: string;
   name: string;
+  maxTaskNumber: number;
   rowIds: Set<string>;
   taskIds: Set<string>;
   sprintIds: Set<string>;
   newId: (hex: string) => Types.ObjectId;
   person: (hex: string) => MappedPerson;
-  relation: (stored: string) => string;
   keysTaken: Set<string>;
 }
 
@@ -36,7 +39,7 @@ export function personRefs(collection: string, document: Row): string[] {
   const refs: unknown[] = [];
   switch (collection) {
     case "Project":
-      refs.push(document.createdBy, document.owner, record(document.worker).claimAssignee, ...list(document.savedViews).map((view) => record(view).owner));
+      refs.push(document.createdBy, document.owner, ...list(document.savedViews).map((view) => record(view).owner));
       break;
     case "Task":
       refs.push(
@@ -57,7 +60,7 @@ export function personRefs(collection: string, document: Row): string[] {
       refs.push(document.user);
       break;
     case "Grant":
-      refs.push(document.subject, document.createdBy);
+      refs.push(document.subject);
       break;
     case FILES:
       refs.push(record(document.metadata).uploadedBy);
@@ -89,11 +92,11 @@ const personId = (ctx: RowContext, value: unknown) => {
   return hex ? ctx.person(hex).id : null;
 };
 
-const activeId = (ctx: RowContext, value: unknown) => {
+const idIf = (ctx: RowContext, value: unknown, may: (person: MappedPerson) => boolean) => {
   const hex = hexOf(value);
   if (!hex) return null;
   const mapped = ctx.person(hex);
-  return mapped.active ? mapped.id : null;
+  return may(mapped) ? mapped.id : null;
 };
 
 function uniqueIds(ids: (Types.ObjectId | null)[]): Types.ObjectId[] {
@@ -103,19 +106,27 @@ function uniqueIds(ids: (Types.ObjectId | null)[]): Types.ObjectId[] {
 
 function importedProject(source: Row, row: Row, ctx: RowContext): Row {
   const pm = record(row.pm);
-  const worker = record(row.worker);
+  const policy = record(record(row.worker).policy);
+  const formerKeys = [ctx.sourceKey, ...list(source.formerKeys)].filter((key): key is string => typeof key === "string" && !!key && key !== ctx.key && !ctx.keysTaken.has(key));
+  const counter = typeof row.taskCounter === "number" ? row.taskCounter : 0;
   return {
     ...row,
     _id: ctx.project,
     key: ctx.key,
     name: ctx.name,
-    formerKeys: list(source.formerKeys).filter((key): key is string => typeof key === "string" && key !== ctx.key && !ctx.keysTaken.has(key)),
+    taskCounter: Math.max(counter, ctx.maxTaskNumber),
+    formerKeys: [...new Set(formerKeys)],
     createdBy: personId(ctx, source.createdBy),
     ...(source.owner !== undefined && { owner: personId(ctx, source.owner) }),
     webhooks: [],
     notificationChannels: [],
     pm: { ...pm, mcpServers: [], autonomy: { ...record(pm.autonomy), dailyReview: false, handleNeedsHumanReview: false, lastReviewSlot: "" } },
-    worker: { ...worker, enabled: false, agent: null, ...("claimAssignee" in worker && { claimAssignee: activeId(ctx, record(source.worker).claimAssignee) }) },
+    worker: {
+      enabled: false,
+      agent: null,
+      policy: Object.fromEntries(["baseBranch", "taskTimeoutMs", "runCeilingMs"].filter((field) => policy[field] !== undefined).map((field) => [field, policy[field]])),
+      policyOverrides: [],
+    },
     githubConnection: {},
     gitlabConnection: {},
     savedViews: list(row.savedViews).flatMap((view, index) => {
@@ -124,12 +135,12 @@ function importedProject(source: Row, row: Row, ctx: RowContext): Row {
       if (!mapped || (!mapped.active && !record(view).shared)) return [];
       return [{ ...record(view), owner: mapped.id }];
     }),
-    groupRoleMap: list(row.groupRoleMap).map((entry) => ({ ...record(entry), role: ctx.relation(String(record(entry).role)) })),
+    groupRoleMap: [],
   };
 }
 
 function importedTask(source: Row, row: Row, ctx: RowContext): Row {
-  const assignee = activeId(ctx, source.assignee);
+  const assignee = idIf(ctx, source.assignee, (person) => person.canWork);
   const sprint = hexOf(source.sprint);
   const parent = hexOf(source.recurringParentId);
   const { execution: _execution, triage: _triage, ...kept } = row;
@@ -137,8 +148,8 @@ function importedTask(source: Row, row: Row, ctx: RowContext): Row {
     ...kept,
     assignee,
     assignedBy: assignee ? personId(ctx, source.assignedBy) : null,
-    pmAssignedFor: assignee ? activeId(ctx, source.pmAssignedFor) : null,
-    watchers: uniqueIds(list(source.watchers).map((watcher) => activeId(ctx, watcher))),
+    pmAssignedFor: assignee ? idIf(ctx, source.pmAssignedFor, (person) => person.canWork) : null,
+    watchers: uniqueIds(list(source.watchers).map((watcher) => idIf(ctx, watcher, (person) => person.canRead))),
     createdBy: personId(ctx, source.createdBy),
     archivedBy: personId(ctx, source.archivedBy),
     agent: null,
@@ -156,7 +167,7 @@ function importedTask(source: Row, row: Row, ctx: RowContext): Row {
   };
 }
 
-// Null for a row that does not come across: a grant held by somebody who cannot hold one
+// Null for a row that does not come across as it is: a grant is made from the plan, not copied
 export function importedRow(collection: string, source: Row, ctx: RowContext, files: Set<string>): Row | null {
   const { organisation: _organisation, __v: _version, ...rest } = remapped(source, ctx, files) as Row;
   switch (collection) {
@@ -174,11 +185,6 @@ export function importedRow(collection: string, source: Row, ctx: RowContext, fi
       return { ...rest, project: ctx.project, user: personId(ctx, source.user) };
     case "ProjectAuditLog":
       return { ...rest, user: personId(ctx, source.user) };
-    case "Grant": {
-      const subject = activeId(ctx, source.subject);
-      if (!subject) return null;
-      return { ...rest, subject, relation: ctx.relation(String(source.relation)), createdBy: personId(ctx, source.createdBy) };
-    }
     case FILES: {
       const uploader = hexOf(record(source.metadata).uploadedBy);
       return { ...rest, metadata: { ...record(rest.metadata), project: ctx.project, uploadedBy: uploader ? ctx.person(uploader).id.toHexString() : "" } };

@@ -5,6 +5,7 @@ import type { ImportPreview } from "@/lib/project-import/types";
 
 const api = { get: vi.fn() };
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: { _id: "a-dave" } }) }));
 
 const { ProjectImport } = await import("./ProjectImport");
 
@@ -16,9 +17,9 @@ const preview = (over: Partial<ImportPreview> = {}): ImportPreview => ({
   project: { name: "Moon", key: "MOON", sourceKey: "MOON", keyTaken: true },
   counts: { tasks: 12, comments: 3, history: 40, sprints: 1, auditEntries: 2, files: 1, fileBytes: 2048 },
   people: [
-    { id: "p-alice", username: "alice", fullName: "Alice", rows: 30, match: { id: "a-alice", username: "alice", fullName: "Alice Here", active: true, chosen: false } },
-    { id: "p-bob", username: "bob", fullName: "Bob", rows: 5, match: null },
-    { id: "p-pm", username: "pm", fullName: "PM Agent", rows: 2, match: { id: "", username: "pm", fullName: "PM Agent", active: false, chosen: false } },
+    { id: "p-alice", username: "alice", fullName: "Alice", rows: 30, match: { id: "a-alice", username: "alice", fullName: "Alice Here", active: true, chosen: false }, role: "Member" },
+    { id: "p-bob", username: "bob", fullName: "Bob", rows: 5, match: null, role: "Owner" },
+    { id: "p-pm", username: "pm", fullName: "PM Agent", rows: 2, match: { id: "", username: "pm", fullName: "PM Agent", active: false, chosen: false }, role: null },
   ],
   leftOut: ["2 webhooks"],
   storage: { needed: 2048, stored: 0, limit: 0 },
@@ -67,9 +68,12 @@ describe("Import a project (BP-1012)", () => {
     const bob = screen.getByLabelText("Account for Bob (bob)") as HTMLSelectElement;
     expect(bob.value).toBe("placeholder");
     expect([...bob.options].map((option) => option.value)).toEqual(["a-alice", "a-dave", "placeholder"]);
+    expect(screen.getByText(/30 records · Member on the new board/)).toBeTruthy();
+    expect(screen.getByText(/5 records · keeps their name only, with no access/)).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Key"), { target: { value: "sun" } });
     fireEvent.change(bob, { target: { value: "a-dave" } });
+    expect(screen.getByText(/5 records · you, the new board's owner/)).toBeTruthy();
     fetchMock.mockResolvedValueOnce(answer(201, preview({ dryRun: false, refusal: null, created: { id: "new", key: "SUN", placeholders: 0, grants: 2 } })));
     fireEvent.click(screen.getByTestId("project-import-run"));
 

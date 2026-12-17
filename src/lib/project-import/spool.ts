@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import { mkdtemp, open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { createInterface } from "node:readline";
 import { Readable, pipeline } from "node:stream";
 import { createGunzip } from "node:zlib";
@@ -14,6 +15,7 @@ import { personRefs } from "./rows";
 export const PROJECT_IMPORT_MAX_BYTES = 4 * 1024 ** 3;
 export const PROJECT_IMPORT_MAX_LINE = 32 * 1024 * 1024;
 export const PROJECT_IMPORT_OPTIONS_MAX_BYTES = 256 * 1024;
+export const PROJECT_IMPORT_MAX_ROWS = 2_000_000;
 
 export const FILES = `${UPLOAD_BUCKET}.files`;
 export const CHUNKS = `${UPLOAD_BUCKET}.chunks`;
@@ -36,6 +38,16 @@ export interface SourcePerson {
   rows: number;
 }
 
+export interface SourceGrant {
+  subject: string;
+  relation: string;
+}
+
+export interface SourceRole {
+  name: string;
+  permissions: string[];
+}
+
 export interface SpooledExport {
   path: string;
   options: unknown;
@@ -44,7 +56,9 @@ export interface SpooledExport {
   project: Record<string, unknown>;
   // A deleted account has no User row but is still named by the rows it wrote
   people: Map<string, SourcePerson>;
-  roles: Map<string, { name: string; basedOn: string }>;
+  roles: Map<string, SourceRole>;
+  grants: SourceGrant[];
+  maxTaskNumber: number;
   rowIds: Set<string>;
   taskIds: Set<string>;
   sprintIds: Set<string>;
@@ -101,13 +115,14 @@ async function* framed(body: ReadableStream<Uint8Array>, onOptions: (raw: string
 async function* lines(gzipped: AsyncIterable<Buffer>): AsyncGenerator<string> {
   const gunzip = createGunzip();
   pipeline(Readable.from(gzipped), gunzip, () => undefined);
+  const decoder = new StringDecoder("utf8");
   let decompressed = 0;
   let pending = "";
   try {
     for await (const chunk of gunzip as AsyncIterable<Buffer>) {
       decompressed += chunk.byteLength;
       if (decompressed > PROJECT_IMPORT_MAX_BYTES) throw new ImportFileError("The file is larger than an import can take", 413);
-      pending += chunk.toString("utf8");
+      pending += decoder.write(chunk);
       let at: number;
       while ((at = pending.indexOf("\n")) !== -1) {
         yield pending.slice(0, at);
@@ -119,6 +134,7 @@ async function* lines(gzipped: AsyncIterable<Buffer>): AsyncGenerator<string> {
     if (error instanceof ImportFileError) throw error;
     throw new ImportFileError("The file is not a gzip-compressed export: download it again from Project settings → Export");
   }
+  pending += decoder.end();
   if (pending.trim()) yield pending;
 }
 
@@ -162,13 +178,16 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
     let project: Record<string, unknown> | null = null;
     const people = new Map<string, SourcePerson>();
     const named = new Map<string, number>();
-    const roles = new Map<string, { name: string; basedOn: string }>();
+    const roles = new Map<string, SourceRole>();
+    const grants: SourceGrant[] = [];
+    let maxTaskNumber = 0;
     const rowIds = new Set<string>();
     const taskIds = new Set<string>();
     const sprintIds = new Set<string>();
     const fileIds = new Set<string>();
     const taskRefs = new Set<string>();
-    const fileRefs = new Set<string>();
+    const fileLengths = new Map<string, number>();
+    const chunkBytes = new Map<string, number>();
     const linkRefs: string[] = [];
     const counts: Record<string, number> = {};
     let fileBytes = 0;
@@ -196,6 +215,7 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
         if (!KNOWN.has(collection)) throw new ImportFileError(`Line ${at} names ${collection.slice(0, 50)}, which a project export does not hold`);
         const id = hex(document._id);
         if (!id) throw new ImportFileError(`Line ${at} has no id`);
+        if (at > PROJECT_IMPORT_MAX_ROWS) throw new ImportFileError("The export holds more records than an import can take", 413);
         counts[collection] = (counts[collection] ?? 0) + 1;
 
         const ownProject = (field: string) => {
@@ -213,6 +233,7 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
           case "Task":
             ownProject("project");
             taskIds.add(id);
+            if (typeof document.taskNumber === "number" && Number.isFinite(document.taskNumber)) maxTaskNumber = Math.max(maxTaskNumber, document.taskNumber);
             for (const blocker of Array.isArray(document.blockedBy) ? document.blockedBy : []) if (hex(blocker)) linkRefs.push(hex(blocker)!);
             for (const relation of Array.isArray(document.relations) ? document.relations : []) {
               if (isRecord(relation) && hex(relation.task)) linkRefs.push(hex(relation.task)!);
@@ -228,11 +249,17 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
           case "ProjectAuditLog":
             ownProject("project");
             break;
-          case "Grant":
+          case "Grant": {
             ownProject("object");
+            const subject = hex(document.subject);
+            if (subject) grants.push({ subject, relation: String(document.relation ?? "") });
             break;
+          }
           case "Role":
-            roles.set(id, { name: String(document.name ?? ""), basedOn: String(document.basedOn ?? "member") });
+            roles.set(id, {
+              name: String(document.name ?? ""),
+              permissions: (Array.isArray(document.permissions) ? document.permissions : []).filter((p): p is string => typeof p === "string"),
+            });
             break;
           case "User":
             people.set(id, { id, username: String(document.username ?? ""), fullName: String(document.fullName ?? ""), rows: 0 });
@@ -240,15 +267,24 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
           case FILES: {
             const metadata = isRecord(document.metadata) ? document.metadata : {};
             if (!sameId(metadata.project, header.project)) throw new ImportFileError(`Line ${at} is a file of another project`);
+            const length = document.length;
+            if (typeof length !== "number" || !Number.isSafeInteger(length) || length < 0) throw new ImportFileError(`Line ${at} is a file with no size`);
             fileIds.add(id);
-            fileBytes += typeof document.length === "number" ? document.length : Number(document.length ?? 0) || 0;
+            fileLengths.set(id, length);
             break;
           }
-          case CHUNKS:
-            fileRefs.add(hex(document.files_id) ?? "");
+          case CHUNKS: {
+            const file = hex(document.files_id) ?? "";
+            const data = document.data as { length?: () => number; _bsontype?: string } | undefined;
+            if (!data || data._bsontype !== "Binary" || typeof data.length !== "function") throw new ImportFileError(`Line ${at} is a file's contents with no data`);
+            const bytes = data.length();
+            chunkBytes.set(file, (chunkBytes.get(file) ?? 0) + bytes);
+            fileBytes += bytes;
             break;
+          }
         }
         if ((WRITTEN as readonly string[]).includes(collection)) {
+          if (rowIds.has(id)) throw new ImportFileError(`Line ${at} repeats a record the file already holds`);
           rowIds.add(id);
           for (const person of personRefs(collection, document)) named.set(person, (named.get(person) ?? 0) + 1);
         }
@@ -260,7 +296,10 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
     if (!header) throw new ImportFileError("The file is empty");
     if (!project) throw new ImportFileError("The export holds no project");
     for (const ref of taskRefs) if (!taskIds.has(ref)) throw new ImportFileError("A comment or history entry names a task the export does not hold");
-    for (const ref of fileRefs) if (!fileIds.has(ref)) throw new ImportFileError("A file's contents name a file the export does not hold");
+    for (const ref of chunkBytes.keys()) if (!fileIds.has(ref)) throw new ImportFileError("A file's contents name a file the export does not hold");
+    for (const [file, length] of fileLengths) {
+      if ((chunkBytes.get(file) ?? 0) !== length) throw new ImportFileError("A file's contents do not add up to its size");
+    }
 
     for (const [id, rows] of named) {
       const known = people.get(id);
@@ -278,6 +317,8 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
       project,
       people,
       roles,
+      grants,
+      maxTaskNumber,
       rowIds,
       taskIds,
       sprintIds,

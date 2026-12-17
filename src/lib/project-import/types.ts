@@ -11,6 +11,8 @@ export interface PersonPlan {
   fullName: string;
   rows: number;
   match: { id: string; username: string; fullName: string; active: boolean; chosen: boolean } | null;
+  // The role the board gives whoever this person becomes here, when that is an active account
+  role: string | null;
 }
 
 export interface ImportPreview {

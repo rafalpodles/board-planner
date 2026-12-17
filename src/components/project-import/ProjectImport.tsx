@@ -3,6 +3,7 @@
 import { ChangeEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useApi } from "@/hooks/use-api";
+import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -38,6 +39,7 @@ async function send(file: File, options: ImportOptions, dryRun: boolean): Promis
 
 export function ProjectImport() {
   const api = useApi();
+  const { user } = useAuth();
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -122,18 +124,23 @@ export function ProjectImport() {
     <div className="space-y-6">
       <SettingsCard
         title="Export file"
-        description="The file from Project settings → Export, in this organisation or another one. It comes in as a new board with its tasks, comments, history, sprints and files."
+        description="The file that Export project downloads, under Project settings → General, in this organisation or another one. It comes in as a new board with its tasks, comments, history, sprints and files."
       >
         <input
           type="file"
           accept=".gz,application/gzip"
           aria-label="Project export file"
           data-testid="project-import-file"
+          onClick={(event) => {
+            event.currentTarget.value = "";
+          }}
           onChange={choose}
           disabled={busy !== null}
           className="block w-full text-sm file:mr-3 file:rounded-lg file:border file:border-border file:bg-transparent file:px-3 file:py-2 file:text-sm file:text-text"
         />
-        {busy === "reading" && <p className="mt-2 text-sm text-text-muted">Reading the file…</p>}
+        <p role="status" className="mt-2 text-sm text-text-muted">
+          {busy === "reading" ? "Reading the file…" : ""}
+        </p>
       </SettingsCard>
 
       {error && (
@@ -171,7 +178,18 @@ export function ProjectImport() {
                     <li key={person.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">{personLabel(person)}</p>
-                        <p className="text-xs text-text-muted">{count(person.rows, "record")}</p>
+                        <p className="text-xs text-text-muted">
+                          {count(person.rows, "record")} ·{" "}
+                          {person.match && !person.match.id
+                            ? "keeps writing as the PM agent"
+                            : (choices[person.id] ?? PLACEHOLDER) === PLACEHOLDER
+                              ? "keeps their name only, with no access"
+                              : user && choices[person.id] === String(user._id)
+                                ? "you, the new board's owner"
+                              : person.role
+                                ? `${person.role} on the new board`
+                                : "no role on the new board"}
+                        </p>
                       </div>
                       {person.match && !person.match.id ? (
                         <p className="text-sm text-text-muted">The PM agent here</p>

@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import type { ScopedDb } from "@/lib/db-scope";
-import { isValidProjectKey, isValidUsername, PROJECT_KEY_RULE } from "@/lib/identifiers";
-import { isPresetRelation } from "@/lib/permissions";
+import { FULL_NAME_MAX_LENGTH, isReservedUsername, isValidProjectKey, isValidUsername, PROJECT_KEY_RULE, stripControlCharacters } from "@/lib/identifiers";
+import { isPresetRelation, largestPresetWithin, PRESET_ROLES, ROLE_LABELS, ROLE_ORDER, TAKES_ASSIGNMENTS } from "@/lib/permissions";
 import { getPmUser, PM_USERNAME } from "@/lib/pm/pm-user";
 import { storageLimitOf } from "@/lib/organisation-limits";
 import { formatStorage } from "@/lib/storage-size";
@@ -43,16 +43,47 @@ export function parseOptions(raw: unknown): ImportOptions {
   return options;
 }
 
-type Account = { _id: Types.ObjectId; username: string; fullName: string; kind?: string; deactivatedAt?: Date | null };
+type Account = { _id: Types.ObjectId; username: string; fullName: string; kind?: string; role?: string; deactivatedAt?: Date | null };
+const ACCOUNT_FIELDS = "username fullName kind role deactivatedAt";
 const isActive = (account: Account) => account.kind !== "machine" && !account.deactivatedAt;
+
+interface TargetRelation {
+  relation: string;
+  label: string;
+  permissions: ReadonlySet<string>;
+}
+
+// A custom role becomes the role of the same name here, or the largest preset its permissions cover: never more than it held
+async function targetRelations(db: ScopedDb, spooled: SpooledExport): Promise<(stored: string) => TargetRelation | null> {
+  const names = [...new Set([...spooled.roles.values()].map((role) => role.name.trim().toLowerCase()).filter(Boolean))];
+  const here = names.length
+    ? await db.Role.find({ nameKey: { $in: names } }).select("name nameKey permissions").lean<{ _id: Types.ObjectId; name: string; nameKey: string; permissions: string[] }[]>()
+    : [];
+  const byName = new Map(here.map((role) => [role.nameKey, role]));
+  const preset = (relation: string): TargetRelation => ({
+    relation,
+    label: ROLE_LABELS[relation as keyof typeof ROLE_LABELS],
+    permissions: PRESET_ROLES[relation as keyof typeof PRESET_ROLES],
+  });
+  return (stored) => {
+    if (isPresetRelation(stored)) return preset(stored);
+    const role = spooled.roles.get(stored.toLowerCase());
+    if (!role) return null;
+    const same = byName.get(role.name.trim().toLowerCase());
+    if (same) return { relation: String(same._id), label: same.name, permissions: new Set(same.permissions) };
+    return preset(largestPresetWithin(role.permissions));
+  };
+}
+
+const rank = (target: TargetRelation) => ROLE_ORDER.indexOf(largestPresetWithin(target.permissions));
 
 async function matchPeople(db: ScopedDb, spooled: SpooledExport, options: ImportOptions): Promise<Map<string, { account: Account | null; chosen: boolean }>> {
   const people = [...spooled.people.values()];
   const usernames = [...new Set(people.map((person) => person.username.toLowerCase()).filter(Boolean))];
   const chosenIds = Object.values(options.people ?? {}).filter((id): id is string => typeof id === "string");
   const [byName, chosen] = await Promise.all([
-    usernames.length ? db.User.find({ username: { $in: usernames } }).select("username fullName kind deactivatedAt").lean<Account[]>() : [],
-    chosenIds.length ? db.User.find({ _id: { $in: chosenIds }, kind: { $ne: "machine" } }).select("username fullName kind deactivatedAt").lean<Account[]>() : [],
+    usernames.length ? db.User.find({ username: { $in: usernames }, kind: { $ne: "machine" } }).select(ACCOUNT_FIELDS).lean<Account[]>() : [],
+    chosenIds.length ? db.User.find({ _id: { $in: chosenIds }, kind: { $ne: "machine" } }).select(ACCOUNT_FIELDS).lean<Account[]>() : [],
   ]);
   const named = new Map(byName.map((account) => [account.username, account]));
   const pickable = new Map(chosen.map((account) => [String(account._id), account]));
@@ -92,7 +123,14 @@ function leftOut(spooled: SpooledExport): string[] {
   if (spooled.crossBoardLinks) notes.push(plural(spooled.crossBoardLinks, "link to a task on another board", "links to tasks on other boards"));
   const autonomy = isRecord(pm.autonomy) ? pm.autonomy : {};
   if (autonomy.dailyReview || autonomy.handleNeedsHumanReview) notes.push("PM agent autonomy, which starts off on the new board");
-  if (isRecord(project.worker) && project.worker.enabled) notes.push("workers, which start off on the new board");
+  const groups = Array.isArray(project.groupRoleMap) ? project.groupRoleMap.length : 0;
+  if (groups) notes.push(`${plural(groups, "sign-in group mapping")}: set them again in Project settings, against this organisation's groups`);
+  const worker = isRecord(project.worker) ? project.worker : {};
+  const policy = isRecord(worker.policy) ? worker.policy : {};
+  if (policy.installCommand || policy.buildCommand || policy.testCommand || policy.workingDirectory) {
+    notes.push("the workers' install, build and test commands and working directory: set them again in Project settings");
+  }
+  if (worker.enabled) notes.push("workers, which start off on the new board");
   return notes;
 }
 
@@ -104,9 +142,17 @@ async function takenKeys(db: ScopedDb): Promise<Set<string>> {
 export async function planImport(db: ScopedDb, spooled: SpooledExport, options: ImportOptions, dryRun: boolean) {
   const sourceKey = String(spooled.project.key ?? "");
   const key = (options.key ?? sourceKey).trim().toUpperCase();
-  const name = (options.name ?? String(spooled.project.name ?? "")).trim().slice(0, PROJECT_NAME_MAX_LENGTH) || sourceKey;
+  const sourceName = String(spooled.project.name ?? "").trim();
+  const name = ((options.name ?? "").trim() || sourceName || sourceKey).slice(0, PROJECT_NAME_MAX_LENGTH);
   const keysTaken = await takenKeys(db);
   const matched = await matchPeople(db, spooled, options);
+  const relationOf = await targetRelations(db, spooled);
+  const roleOf = new Map<string, TargetRelation>();
+  for (const grant of spooled.grants) {
+    const target = relationOf(grant.relation);
+    const held = roleOf.get(grant.subject);
+    if (target && (!held || rank(target) < rank(held))) roleOf.set(grant.subject, target);
+  }
   const uploads = organisationUploads(db);
   const stored = (await uploads?.bytesStored()) ?? 0;
   const { bytes: limit } = await storageLimitOf(db);
@@ -142,18 +188,18 @@ export async function planImport(db: ScopedDb, spooled: SpooledExport, options: 
           : !chosen && person.username === PM_USERNAME
             ? { id: "", username: PM_USERNAME, fullName: "PM Agent", active: false, chosen }
             : null;
-        return { ...person, match };
+        return { ...person, match, role: roleOf.get(person.id)?.label ?? null };
       })
       .sort((a, b) => b.rows - a.rows || a.username.localeCompare(b.username)),
     leftOut: leftOut(spooled),
     storage: { needed: spooled.fileBytes, stored, limit },
     refusal,
   };
-  return { preview, key, name, keysTaken, matched };
+  return { preview, key, name, keysTaken, matched, roleOf };
 }
 
 async function placeholderName(db: ScopedDb, wanted: string, reserved: Set<string>): Promise<string> {
-  const base = isValidUsername(wanted) ? wanted : FORMER_MEMBER.username;
+  const base = isValidUsername(wanted) && !isReservedUsername(wanted) ? wanted : FORMER_MEMBER.username;
   for (let n = 0; ; n++) {
     const candidate = n === 0 ? base : `${base.slice(0, 32 - String(n).length - 1)}-${n}`;
     if (reserved.has(candidate)) continue;
@@ -164,13 +210,14 @@ async function placeholderName(db: ScopedDb, wanted: string, reserved: Set<strin
 async function discard(db: ScopedDb, project: Types.ObjectId, placeholders: Types.ObjectId[]) {
   await organisationUploads(db)?.discardProject(String(project));
   const tasks = (await db.Task.find({ project }).select("_id").lean()).map((task) => task._id);
-  await Promise.allSettled([
+  const steps = await Promise.allSettled([
     db.Comment.deleteMany({ task: { $in: tasks } }),
     db.ActivityLog.deleteMany({ project }),
     db.ProjectAuditLog.deleteMany({ project }),
     db.Grant.deleteMany({ objectType: "project", object: project }),
     db.Sprint.deleteMany({ project }),
   ]);
+  for (const step of steps) if (step.status === "rejected") console.error("[project-import] a failed import left rows behind", step.reason);
   await db.Task.deleteMany({ project });
   await db.Project.deleteOne({ _id: project });
   if (placeholders.length) await db.User.deleteMany({ _id: { $in: placeholders } });
@@ -189,6 +236,7 @@ export async function runProjectImport(
   const project = new Types.ObjectId();
   const placeholders: Types.ObjectId[] = [];
   const people = new Map<string, MappedPerson>();
+  const grants = new Map<string, TargetRelation>();
   try {
     const reserved = new Set<string>();
     let formerMember: MappedPerson | null = null;
@@ -199,7 +247,20 @@ export async function runProjectImport(
         account = { _id: pm._id, username: pm.username, fullName: pm.fullName, kind: pm.kind };
       }
       if (account) {
-        people.set(person.id, { id: account._id, active: isActive(account) });
+        const active = isActive(account);
+        const role = plan.roleOf.get(person.id);
+        const subject = String(account._id);
+        if (active && role && subject !== String(importer)) {
+          const held = grants.get(subject);
+          if (!held || rank(role) < rank(held)) grants.set(subject, role);
+        }
+        const unlimited = account.role === "admin" || subject === String(importer);
+        people.set(person.id, {
+          id: account._id,
+          active,
+          canRead: active && (unlimited || !!role),
+          canWork: active && (unlimited || (!!role && TAKES_ASSIGNMENTS.some((permission) => role.permissions.has(permission)))),
+        });
         continue;
       }
       if (!person.username && formerMember) {
@@ -208,31 +269,28 @@ export async function runProjectImport(
       }
       const username = await placeholderName(db, person.username.toLowerCase() || FORMER_MEMBER.username, reserved);
       reserved.add(username);
+      const fullName = stripControlCharacters(person.fullName).trim().slice(0, FULL_NAME_MAX_LENGTH).trim();
       const created = await db.User.create({
         username,
-        fullName: person.fullName.trim() || (person.username ? person.username : FORMER_MEMBER.fullName),
+        fullName: fullName || (person.username ? username : FORMER_MEMBER.fullName),
         email: "",
         role: "member",
         kind: "human",
         deactivatedAt: new Date(),
       });
       placeholders.push(created._id);
-      const mapped = { id: created._id, active: false };
+      const mapped = { id: created._id, active: false, canRead: false, canWork: false };
       if (!person.username) formerMember = mapped;
       people.set(person.id, mapped);
     }
-
-    const customRoles = [...new Set([...spooled.roles.values()].map((role) => role.name.trim().toLowerCase()))];
-    const targetRoles = customRoles.length
-      ? await db.Role.find({ nameKey: { $in: customRoles } }).select("nameKey").lean<{ _id: Types.ObjectId; nameKey: string }[]>()
-      : [];
-    const roleByName = new Map(targetRoles.map((role) => [role.nameKey, String(role._id)]));
 
     const ids = new Map<string, Types.ObjectId>([[spooled.sourceProject, project]]);
     const ctx: RowContext = {
       project,
       key: plan.key,
+      sourceKey: plan.preview.project.sourceKey,
       name: plan.name,
+      maxTaskNumber: spooled.maxTaskNumber,
       rowIds: spooled.rowIds,
       taskIds: spooled.taskIds,
       sprintIds: spooled.sprintIds,
@@ -247,12 +305,6 @@ export async function runProjectImport(
         if (!mapped) throw new Error("A row names a person the first reading of the file did not");
         return mapped;
       },
-      relation: (stored) => {
-        if (isPresetRelation(stored)) return stored;
-        const role = spooled.roles.get(stored.toLowerCase());
-        if (!role) return "member";
-        return roleByName.get(role.name.trim().toLowerCase()) ?? (isPresetRelation(role.basedOn) ? role.basedOn : "member");
-      },
     };
 
     const uploads = organisationUploads(db);
@@ -266,7 +318,6 @@ export async function runProjectImport(
       [CHUNKS]: (rows) => uploads!.restoreChunks(rows),
     };
     let projectRow: Record<string, unknown> | null = null;
-    const grants = new Map<string, Record<string, unknown>>();
     let batch: { collection: string; rows: Record<string, unknown>[] } | null = null;
     const flush = async () => {
       if (batch?.rows.length) await writers[batch.collection](batch.rows);
@@ -279,11 +330,6 @@ export async function runProjectImport(
         projectRow = row;
         continue;
       }
-      if (collection === "Grant") {
-        const subject = String(row.subject);
-        if (subject !== String(importer) && !grants.has(subject)) grants.set(subject, row);
-        continue;
-      }
       if (!writers[collection]) continue;
       if (batch && batch.collection !== collection) await flush();
       batch ??= { collection, rows: [] };
@@ -294,8 +340,10 @@ export async function runProjectImport(
 
     const grantRows = [
       { subject: importer, relation: "owner", objectType: "project", object: project, createdBy: importer, source: "manual" },
-      ...grants.values(),
+      ...[...grants].map(([subject, role]) => ({ subject: new Types.ObjectId(subject), relation: role.relation, objectType: "project", object: project, createdBy: importer, source: "manual" })),
     ];
+    const grantees = await db.User.find({ _id: { $in: [...grants.keys()] } }).select("username").lean<{ _id: Types.ObjectId; username: string }[]>();
+    const usernameOf = new Map(grantees.map((account) => [String(account._id), account.username]));
     await db.Grant.insertMany(grantRows);
     await db.ProjectAuditLog.create({
       project,
@@ -306,6 +354,7 @@ export async function runProjectImport(
         `Imported from ${plan.preview.project.sourceKey}, exported ${spooled.exportedAt?.toISOString() ?? "at an unknown time"}`,
         `${plural(plan.preview.counts.tasks, "task")}, ${plural(plan.preview.counts.comments, "comment")}, ${plural(plan.preview.counts.files, "file")}`,
         ...(placeholders.length ? [`${plural(placeholders.length, "placeholder account")} for people with no account here`] : []),
+        ...[...grants].map(([subject, role]) => `@${usernameOf.get(subject) ?? subject} was given ${role.label}`),
       ],
     });
     await db.Project.insertMany([projectRow!], { timestamps: false });
@@ -314,7 +363,7 @@ export async function runProjectImport(
       created: { id: String(project), key: plan.key, placeholders: placeholders.length, grants: grantRows.length },
     };
   } catch (error) {
-    await discard(db, project, placeholders).catch(() => undefined);
+    await discard(db, project, placeholders).catch((reason) => console.error("[project-import] a failed import could not be taken back", reason));
     throw error;
   }
 }

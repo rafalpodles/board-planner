@@ -91,7 +91,11 @@ async function seedImportWork(upload: () => Promise<string>) {
       { $set: { assignee: BOB_ACME, watchers: [ALICE_ACME, BOB_ACME], description: `acme description ${picture}`, createdAt: LONG_AGO, updatedAt: LONG_AGO } }
     );
     await db.collection("comments").insertOne({ ...base, task: first._id, author: BOB_ACME, body: "bob was here", reactions: [{ emoji: "👍", user: ALICE_ACME }] });
-    await db.collection("projects").updateOne({ _id: ACME.projectId }, { $set: { webhooks: [{ name: "receiver", url: "https://hooks.example/acme-1012", events: [] }] } });
+    // createdBy of the template board is the default organisation's admin, a stranger to Acme's export
+    await db.collection("projects").updateOne(
+      { _id: ACME.projectId },
+      { $set: { createdBy: ACME.adminId, webhooks: [{ name: "receiver", url: "https://hooks.example/acme-1012", events: [] }] } }
+    );
   });
 }
 
@@ -146,6 +150,8 @@ test.describe("importing a project export (BP-1012)", () => {
     await expect(preview.getByText(`${SHARED_KEY} is already a board here; choose another key.`)).toBeVisible();
     await expect(page.getByLabel("Account for Alice at Acme (alice)")).toHaveValue(String(ALICE_GLOBEX));
     await expect(page.getByLabel("Account for Bob Builder (bob)")).toHaveValue("placeholder");
+    await expect(preview.getByText(/keeps their name only, with no access/)).toBeVisible();
+    await expect(preview.getByText(/Member on the new board/)).toBeVisible();
     await expect(page.getByLabel("Account for acme boss (boss)")).toHaveValue(String(GLOBEX.adminId));
     await expect(preview.getByText("1 webhook", { exact: true })).toBeVisible();
     await page.screenshot({ path: "e2e/.artifacts/bp1012-project-import-desktop.png", fullPage: true });
@@ -197,7 +203,7 @@ test.describe("importing a project export (BP-1012)", () => {
     expect(first.createdAt).toEqual(LONG_AGO);
     expect(first.assignee).toBeNull();
     expect(first.watchers.map(String)).toEqual([String(ALICE_GLOBEX)]);
-    expect(first.checklist).toEqual([{ text: "acme criterion", done: false }]);
+    expect(first.checklist.map(({ text, done }: { text: string; done: boolean }) => ({ text, done }))).toEqual([{ text: "acme criterion", done: false }]);
     expect(String(second.relations[0].task)).toBe(String(first._id));
 
     // bob keeps his name on what he wrote through an account that cannot sign in or be assigned
@@ -223,6 +229,7 @@ test.describe("importing a project export (BP-1012)", () => {
       ].sort()
     );
     expect(imported.audit.map((row) => row.action)).toEqual(expect.arrayContaining(["settings_updated", "project_imported"]));
+    expect(imported.audit.find((row) => row.action === "project_imported")!.lines).toContain("@alice was given Member");
     expect(imported.source).toBe(2);
     expect(await notificationsOf(GLOBEX.organisation)).toBe(before);
 
@@ -245,7 +252,8 @@ test.describe("importing a project export (BP-1012)", () => {
     const box = (await run.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    const main = await page.locator("#main-content").evaluate((element) => [element.scrollWidth, element.clientWidth]);
+    expect(main[0]).toBeLessThanOrEqual(main[1]);
     await page.screenshot({ path: "e2e/.artifacts/bp1012-project-import-phone.png", fullPage: true });
   });
 

@@ -10,6 +10,7 @@ import { ImportFileError, spoolExport, spooledRows } from "./spool";
 
 const { EJSON } = mongoose.mongo.BSON;
 const id = () => new Types.ObjectId();
+type Row = { collection: string; document: Record<string, unknown> };
 const line = (value: unknown) => `${EJSON.stringify(value, { relaxed: false })}\n`;
 
 function exportOf(rows: unknown[], header: Record<string, unknown>) {
@@ -45,8 +46,10 @@ function fixture() {
     { collection: "ActivityLog", document: { _id: id(), task, project, user: alice, action: "created" } },
     { collection: "ActivityLog", document: { _id: id(), task, user: alice, action: "updated" } },
     { collection: "Agent", document: { _id: id(), project, name: "builder" } },
+    { collection: "Grant", document: { _id: id(), subject: alice, relation: "owner", objectType: "project", object: project } },
+    { collection: "Role", document: { _id: id(), name: "Auditor", basedOn: "owner", permissions: ["project.read", "audit.read"] } },
     { collection: "User", document: { _id: alice, username: "alice", fullName: "Alice A" } },
-    { collection: "uploads.files", document: { _id: file, length: 1234, metadata: { project: project.toHexString(), uploadedBy: alice.toHexString() } } },
+    { collection: "uploads.files", document: { _id: file, length: 3, metadata: { project: project.toHexString(), uploadedBy: alice.toHexString() } } },
     { collection: "uploads.chunks", document: { _id: id(), files_id: file, n: 0, data: new mongoose.mongo.Binary(Buffer.from("abc")) } },
   ];
   return { project, task, alice, gone, header, rows };
@@ -83,19 +86,22 @@ describe("spoolExport", () => {
       expect(spooled.exportedAt).toEqual(f.header.exportedAt);
       expect(spooled.project).toMatchObject({ key: "MOON", name: "Moon" });
       expect(spooled.counts).toMatchObject({ Task: 2, Comment: 1, ActivityLog: 2, Agent: 1, "uploads.files": 1 });
-      expect(spooled.fileBytes).toBe(1234);
+      expect(spooled.fileBytes).toBe(3);
+      expect(spooled.maxTaskNumber).toBe(2);
+      expect(spooled.grants).toEqual([{ subject: f.alice.toHexString(), relation: "owner" }]);
+      expect([...spooled.roles.values()]).toEqual([{ name: "Auditor", permissions: ["project.read", "audit.read"] }]);
       expect(spooled.crossBoardLinks).toBe(1);
       expect(spooled.taskIds.has(f.task.toHexString())).toBe(true);
-      expect(spooled.rowIds.size).toBe(8);
+      expect(spooled.rowIds.size).toBe(9);
       expect([...spooled.people.values()].sort((a, b) => a.username.localeCompare(b.username))).toEqual([
         { id: f.gone.toHexString(), username: "", fullName: "", rows: 2 },
-        { id: f.alice.toHexString(), username: "alice", fullName: "Alice A", rows: 5 },
+        { id: f.alice.toHexString(), username: "alice", fullName: "Alice A", rows: 6 },
       ]);
       const back = [];
       for await (const row of spooledRows(spooled.path)) back.push(row);
       expect(back.map((row) => row.collection)).toEqual(f.rows.map((row) => row.collection));
       expect(back[1].document.createdBy).toEqual(f.alice);
-      expect(Buffer.from((back[9].document.data as mongoose.mongo.Binary).buffer).toString()).toBe("abc");
+      expect(Buffer.from((back[11].document.data as mongoose.mongo.Binary).buffer).toString()).toBe("abc");
     } finally {
       await spooled.dispose();
     }
@@ -124,7 +130,7 @@ describe("spoolExport", () => {
   it.each([
     ["a task of another project", (f: ReturnType<typeof fixture>) => ({ collection: "Task", document: { _id: id(), project: id(), title: "x" } }), /another project/],
     ["a comment on a task the file does not hold", () => ({ collection: "Comment", document: { _id: id(), task: id(), body: "x" } }), /task the export does not hold/],
-    ["a chunk of a file the export does not hold", () => ({ collection: "uploads.chunks", document: { _id: id(), files_id: id(), n: 0 } }), /file the export does not hold/],
+    ["a chunk of a file the export does not hold", () => ({ collection: "uploads.chunks", document: { _id: id(), files_id: id(), n: 0, data: new mongoose.mongo.Binary(Buffer.from("x")) } }), /file the export does not hold/],
     ["a grant on another project", () => ({ collection: "Grant", document: { _id: id(), subject: id(), relation: "owner", objectType: "project", object: id() } }), /another project/],
     ["a file of another project", () => ({ collection: "uploads.files", document: { _id: id(), metadata: { project: id().toHexString() } } }), /file of another project/],
     ["a collection no project export holds", () => ({ collection: "Session", document: { _id: id() } }), /does not hold/],
@@ -132,6 +138,29 @@ describe("spoolExport", () => {
   ])("refuses %s, so nothing outside the board can be written", async (_what, extra, message) => {
     const f = fixture();
     expect((await refusal(body({}, exportOf([...f.rows, extra(f)], f.header)))).message).toMatch(message);
+  });
+
+  it("keeps text whole where a character is split between two pieces of the unpacked file", async () => {
+    const f = fixture();
+    const title = `${"x".repeat(16_370)}${"żółć 👍 ".repeat(5000)}`;
+    const rows = f.rows.map((row) => (row.collection === "Task" && row.document.taskNumber === 1 ? { ...row, document: { ...row.document, title } } : row));
+    const spooled = await spoolExport(body({}, exportOf(rows, f.header)));
+    try {
+      const back = [];
+      for await (const row of spooledRows(spooled.path)) back.push(row);
+      expect(back.find((row) => row.collection === "Task" && row.document.taskNumber === 1)!.document.title).toBe(title);
+    } finally {
+      await spooled.dispose();
+    }
+  });
+
+  it.each([
+    ["a file whose size its contents do not add up to", (rows: Row[]) => rows.map((row) => (row.collection === "uploads.files" ? { ...row, document: { ...row.document, length: 0 } } : row)), /do not add up/],
+    ["a file with a negative size", (rows: Row[]) => rows.map((row) => (row.collection === "uploads.files" ? { ...row, document: { ...row.document, length: -1e13 } } : row)), /no size/],
+    ["a record twice", (rows: Row[]) => [...rows, rows.find((row) => row.collection === "Task")!], /repeats a record/],
+  ])("refuses %s", async (_what, change, message) => {
+    const f = fixture();
+    expect((await refusal(body({}, exportOf(change(f.rows), f.header)))).message).toMatch(message);
   });
 
   it("refuses options that are not JSON", async () => {

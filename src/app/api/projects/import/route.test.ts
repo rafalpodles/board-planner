@@ -11,7 +11,7 @@ vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/middleware", () => ({
   withAdmin: (handler: (request: Request, context: unknown) => Promise<Response>) => async (request: Request) => {
     if (identity.role !== "admin") return Response.json({ error: "Forbidden" }, { status: 403 });
-    return handler(request, { user: { _id: "0000000000000000000000a1", ...identity }, db: {} });
+    return handler(request, { user: { _id: "0000000000000000000000a1", ...identity }, db: { organisation: request.headers.get("x-organisation") ?? "o1" } });
   },
 }));
 vi.mock("@/lib/project-import/spool", async (original) => ({
@@ -25,8 +25,10 @@ vi.mock("@/lib/project-import/import", async (original) => ({
 
 const { POST } = await import("./route");
 const { ImportFileError } = await import("@/lib/project-import/spool");
-const call = (query = "") =>
-  (POST as unknown as (request: Request) => Promise<Response>)(new Request(`https://x/api/projects/import${query}`, { method: "POST", body: "{}\nfile" }));
+const call = (query = "", organisation = "o1") =>
+  (POST as unknown as (request: Request) => Promise<Response>)(
+    new Request(`https://x/api/projects/import${query}`, { method: "POST", body: "{}\nfile", headers: { "x-organisation": organisation } })
+  );
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -70,6 +72,21 @@ describe("POST /api/projects/import (BP-1012)", () => {
     const refused = await call("?dryRun=0");
     expect(refused.status).toBe(409);
     expect((await refused.json()).error).toBe("The key SUN is already used");
+  });
+
+  it("reads one import at a time in an organisation, and a few on the instance", async () => {
+    const pending: (() => void)[] = [];
+    spoolExport.mockImplementation(() => new Promise((resolve) => pending.push(() => resolve({ options: {}, dispose }))));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const reading = [call(), call("", "o2"), call("", "o3")];
+    await settle();
+    expect(pending).toHaveLength(3);
+    expect((await call()).status).toBe(429);
+    expect((await call("", "o4")).status).toBe(429);
+    for (const release of pending) release();
+    expect((await Promise.all(reading)).map((response) => response.status)).toEqual([200, 200, 200]);
+    spoolExport.mockResolvedValue({ options: {}, dispose });
+    expect((await call("", "o4")).status).toBe(200);
   });
 
   it("answers 409 when another board takes the key while the import runs", async () => {

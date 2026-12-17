@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
@@ -144,7 +145,17 @@ export function ProjectWizard() {
 
   return (
     <div className="mx-auto w-full max-w-[720px]">
-      <PageHeader title="New project" subtitle={`Step ${step + 1} of ${STEPS.length} · ${current.title}`} />
+      <PageHeader
+        title="New project"
+        subtitle={`Step ${step + 1} of ${STEPS.length} · ${current.title}`}
+        actions={
+          <Link href="/projects/import">
+            <Button size="sm" variant="secondary">
+              Import
+            </Button>
+          </Link>
+        }
+      />
 
       <form onSubmit={onSubmit} onKeyDown={onKeyDown} className="flex flex-col gap-4 pb-2">
         <WizardStepper current={step} visited={visited} isOpen={isOpen} onGo={go} />

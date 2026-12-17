@@ -24,8 +24,9 @@ type Row = Record<string, unknown>;
 const IMPORTER = id();
 const ALICE_HERE = id();
 const GONE_HERE = id();
+const PM_HERE = id();
 
-function exportFile(extra: Row[] = []) {
+function exportFile(extra: Row[] = [], roles: Row[] = []) {
   const project = id();
   const task = id();
   const alice = id();
@@ -41,11 +42,12 @@ function exportFile(extra: Row[] = []) {
     { collection: "Grant", document: { _id: id(), subject: alice, relation: "member", objectType: "project", object: project } },
     { collection: "Grant", document: { _id: id(), subject: bob, relation: "member", objectType: "project", object: project } },
     ...extra.map((document) => ({ collection: "Grant", document: { ...document, object: project } })),
+    ...roles.map((document) => ({ collection: "Role", document })),
     { collection: "User", document: { _id: alice, username: "alice", fullName: "Alice" } },
     { collection: "User", document: { _id: bob, username: "bob", fullName: "Bob B" } },
     { collection: "User", document: { _id: pm, username: "pm", fullName: "PM Agent" } },
     { collection: "uploads.files", document: { _id: file, length: 500, metadata: { project: project.toHexString(), uploadedBy: alice.toHexString() } } },
-    { collection: "uploads.chunks", document: { _id: id(), files_id: file, n: 0 } },
+    { collection: "uploads.chunks", document: { _id: id(), files_id: file, n: 0, data: new mongoose.mongo.Binary(Buffer.alloc(500)) } },
   ];
   const header = { format: PROJECT_EXPORT_FORMAT, version: PROJECT_EXPORT_VERSION, project, exportedAt: new Date("2026-12-01T00:00:00Z") };
   const gz = gzipSync(Buffer.from([header, ...rows].map((row) => `${EJSON.stringify(row, { relaxed: false })}\n`).join("")));
@@ -65,6 +67,7 @@ function fakeDb({ projects = [] as Row[], failOn = "" } = {}) {
     { _id: ALICE_HERE, username: "alice", fullName: "Alice Here", kind: "human", deactivatedAt: null },
     { _id: GONE_HERE, username: "carol", fullName: "Carol", kind: "human", deactivatedAt: new Date() },
     { _id: id(), username: "machine", fullName: "Bot", kind: "machine", deactivatedAt: null },
+    { _id: PM_HERE, username: "pm", fullName: "PM Agent", kind: "machine", deactivatedAt: null },
   ];
   const writes: { model: string; rows: Row[]; options?: unknown }[] = [];
   const deleted: string[] = [];
@@ -97,9 +100,8 @@ function fakeDb({ projects = [] as Row[], failOn = "" } = {}) {
       find: (filter: { username?: { $in: string[] }; _id?: { $in: string[] }; kind?: unknown }) =>
         lean(
           accounts.filter((account) =>
-            filter.username
-              ? filter.username.$in.includes(String(account.username))
-              : filter._id!.$in.includes(String(account._id)) && account.kind !== "machine"
+            (filter.username ? filter.username.$in.includes(String(account.username)) : filter._id!.$in.map(String).includes(String(account._id))) &&
+            !(filter.kind && account.kind === "machine")
           )
         ),
       exists: async ({ username }: { username: string }) => accounts.some((account) => account.username === username) || created.some((row) => row.username === username),
@@ -222,6 +224,32 @@ describe("an import", () => {
     expect(uploads.restoreFiles).toHaveBeenCalledWith([expect.objectContaining({ metadata: expect.objectContaining({ project: project._id, uploadedBy: String(ALICE_HERE) }) })]);
     expect(uploads.restoreChunks).toHaveBeenCalledOnce();
     expect(pmUser).toHaveBeenCalledOnce();
+    expect(writes.find((w) => w.model === "ProjectAuditLog" && w.rows[0].action === "project_imported")!.rows[0].lines).toContain("@alice was given Member");
+  });
+
+  it("gives a custom role this organisation lacks no more than its permissions held, and assigns nothing to a role that cannot take work", async () => {
+    const auditor = id();
+    const file = exportFile([], [{ _id: auditor, name: "Auditor", basedOn: "owner", permissions: ["project.read", "audit.read"] }]);
+    const spooled = await spoolExport(streamOf({}, file.gz));
+    try {
+      const fake = fakeDb();
+      spooled.grants.length = 0;
+      spooled.grants.push({ subject: file.alice.toHexString(), relation: auditor.toHexString() });
+      const preview = await runProjectImport(fake.db, IMPORTER, spooled, {}, { dryRun: true });
+      expect(preview.people.find((person) => person.username === "alice")!.role).toBe("Viewer");
+      const report = await runProjectImport(fake.db, IMPORTER, spooled, { people: { [file.bob.toHexString()]: String(ALICE_HERE) } }, { dryRun: false });
+      expect(report.created).toBeTruthy();
+      const grants = fake.writes.find((w) => w.model === "Grant")!.rows;
+      expect(grants.map((grant) => [String(grant.subject), grant.relation])).toEqual([
+        [String(IMPORTER), "owner"],
+        [String(ALICE_HERE), "viewer"],
+      ]);
+      const task = fake.writes.find((w) => w.model === "Task")!.rows[0];
+      expect(task.assignee).toBeNull();
+      expect(task.watchers).toEqual([ALICE_HERE]);
+    } finally {
+      await spooled.dispose();
+    }
   });
 
   it("makes the importer the owner even where the file gave them less, and gives anybody one grant", async () => {
