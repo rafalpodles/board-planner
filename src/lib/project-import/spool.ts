@@ -3,7 +3,7 @@ import { mkdtemp, open, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import { Readable } from "node:stream";
+import { Readable, pipeline } from "node:stream";
 import { createGunzip } from "node:zlib";
 import mongoose, { Types } from "mongoose";
 import { EXPORT_FORMAT } from "@/lib/organisation-life-cycle";
@@ -99,7 +99,8 @@ async function* framed(body: ReadableStream<Uint8Array>, onOptions: (raw: string
 }
 
 async function* lines(gzipped: AsyncIterable<Buffer>): AsyncGenerator<string> {
-  const gunzip = Readable.from(gzipped).pipe(createGunzip());
+  const gunzip = createGunzip();
+  pipeline(Readable.from(gzipped), gunzip, () => undefined);
   let decompressed = 0;
   let pending = "";
   try {

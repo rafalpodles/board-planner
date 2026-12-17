@@ -1,0 +1,130 @@
+import { describe, it, expect } from "vitest";
+import { readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { gzipSync } from "node:zlib";
+import mongoose, { Types } from "mongoose";
+import { EXPORT_FORMAT } from "@/lib/organisation-life-cycle";
+import { PROJECT_EXPORT_FORMAT, PROJECT_EXPORT_VERSION } from "@/lib/project-export";
+import { ImportFileError, spoolExport, spooledRows } from "./spool";
+
+const { EJSON } = mongoose.mongo.BSON;
+const id = () => new Types.ObjectId();
+const line = (value: unknown) => `${EJSON.stringify(value, { relaxed: false })}\n`;
+
+function exportOf(rows: unknown[], header: Record<string, unknown>) {
+  return gzipSync(Buffer.from([header, ...rows].map(line).join("")));
+}
+
+function body(options: unknown, file: Buffer | string): ReadableStream<Uint8Array> {
+  const bytes = Buffer.concat([Buffer.from(`${JSON.stringify(options)}\n`), Buffer.isBuffer(file) ? file : Buffer.from(file)]);
+  // Split mid-way so the options line and the file both cross a chunk boundary
+  const cut = Math.max(1, Math.floor(bytes.length / 3));
+  const parts = [bytes.subarray(0, cut), bytes.subarray(cut, cut * 2), bytes.subarray(cut * 2)];
+  return new ReadableStream({
+    start(controller) {
+      for (const part of parts) controller.enqueue(new Uint8Array(part));
+      controller.close();
+    },
+  });
+}
+
+function fixture() {
+  const project = id();
+  const task = id();
+  const otherTask = id();
+  const file = id();
+  const alice = id();
+  const gone = id();
+  const header = { format: PROJECT_EXPORT_FORMAT, version: PROJECT_EXPORT_VERSION, organisation: id(), project, exportedAt: new Date("2026-12-01T10:00:00Z") };
+  const rows = [
+    { collection: "Project", document: { _id: project, key: "MOON", name: "Moon", createdBy: alice } },
+    { collection: "Task", document: { _id: task, project, taskNumber: 1, title: "one", createdBy: alice, blockedBy: [otherTask, id()] } },
+    { collection: "Task", document: { _id: otherTask, project, taskNumber: 2, title: "two", createdBy: gone } },
+    { collection: "Comment", document: { _id: id(), task, author: gone, body: "hi" } },
+    { collection: "ActivityLog", document: { _id: id(), task, project, user: alice, action: "created" } },
+    { collection: "Agent", document: { _id: id(), project, name: "builder" } },
+    { collection: "User", document: { _id: alice, username: "alice", fullName: "Alice A" } },
+    { collection: "uploads.files", document: { _id: file, length: 1234, metadata: { project: project.toHexString(), uploadedBy: alice.toHexString() } } },
+    { collection: "uploads.chunks", document: { _id: id(), files_id: file, n: 0, data: new mongoose.mongo.Binary(Buffer.from("abc")) } },
+  ];
+  return { project, task, alice, gone, header, rows };
+}
+
+const leftovers = () => readdirSync(tmpdir()).filter((name) => name.startsWith("bp-project-import-")).length;
+
+async function refusal(stream: ReadableStream<Uint8Array>): Promise<ImportFileError> {
+  const error = await spoolExport(stream).then(
+    () => null,
+    (e: unknown) => e
+  );
+  expect(error).toBeInstanceOf(ImportFileError);
+  return error as ImportFileError;
+}
+
+describe("spoolExport", () => {
+  it("reads the options and the export, and keeps every row to write a second time", async () => {
+    const f = fixture();
+    const spooled = await spoolExport(body({ key: "SUN" }, exportOf(f.rows, f.header)));
+    try {
+      expect(spooled.options).toEqual({ key: "SUN" });
+      expect(spooled.sourceProject).toBe(f.project.toHexString());
+      expect(spooled.exportedAt).toEqual(f.header.exportedAt);
+      expect(spooled.project).toMatchObject({ key: "MOON", name: "Moon" });
+      expect(spooled.counts).toMatchObject({ Task: 2, Comment: 1, ActivityLog: 1, Agent: 1, "uploads.files": 1 });
+      expect(spooled.fileBytes).toBe(1234);
+      expect(spooled.crossBoardLinks).toBe(1);
+      expect(spooled.taskIds.has(f.task.toHexString())).toBe(true);
+      expect(spooled.rowIds.size).toBe(7);
+      expect([...spooled.people.values()].sort((a, b) => a.username.localeCompare(b.username))).toEqual([
+        { id: f.gone.toHexString(), username: "", fullName: "", rows: 2 },
+        { id: f.alice.toHexString(), username: "alice", fullName: "Alice A", rows: 4 },
+      ]);
+      const back = [];
+      for await (const row of spooledRows(spooled.path)) back.push(row);
+      expect(back.map((row) => row.collection)).toEqual(f.rows.map((row) => row.collection));
+      expect(back[1].document.createdBy).toEqual(f.alice);
+      expect(Buffer.from((back[8].document.data as mongoose.mongo.Binary).buffer).toString()).toBe("abc");
+    } finally {
+      await spooled.dispose();
+    }
+  });
+
+  it.each([
+    ["an organisation's export", { format: EXPORT_FORMAT, version: 1 }, /whole organisation/],
+    ["an export from a newer version", { format: PROJECT_EXPORT_FORMAT, version: PROJECT_EXPORT_VERSION + 1 }, /newer Board Planner/],
+    ["another file's header", { format: "something-else", version: 1 }, /not a Board Planner project export/],
+  ])("refuses %s, and leaves no file behind", async (_what, header, message) => {
+    const f = fixture();
+    const before = leftovers();
+    const error = await refusal(body({}, exportOf(f.rows, { ...header, project: f.project })));
+    expect(error.message).toMatch(message);
+    expect(leftovers()).toBe(before);
+  });
+
+  it("refuses a file that is not gzip", async () => {
+    expect((await refusal(body({}, "{}\n"))).message).toMatch(/not a gzip-compressed export/);
+  });
+
+  it("refuses a request with no file after the options", async () => {
+    expect((await refusal(new ReadableStream({ start: (c) => (c.enqueue(new TextEncoder().encode("{}")), c.close()) }))).message).toMatch(/No export file/);
+  });
+
+  it.each([
+    ["a task of another project", (f: ReturnType<typeof fixture>) => ({ collection: "Task", document: { _id: id(), project: id(), title: "x" } }), /another project/],
+    ["a comment on a task the file does not hold", () => ({ collection: "Comment", document: { _id: id(), task: id(), body: "x" } }), /task the export does not hold/],
+    ["a chunk of a file the export does not hold", () => ({ collection: "uploads.chunks", document: { _id: id(), files_id: id(), n: 0 } }), /file the export does not hold/],
+    ["a grant on another project", () => ({ collection: "Grant", document: { _id: id(), subject: id(), relation: "owner", objectType: "project", object: id() } }), /another project/],
+    ["a file of another project", () => ({ collection: "uploads.files", document: { _id: id(), metadata: { project: id().toHexString() } } }), /file of another project/],
+    ["a collection no project export holds", () => ({ collection: "Session", document: { _id: id() } }), /does not hold/],
+    ["a second project", () => ({ collection: "Project", document: { _id: id(), key: "X" } }), /second project/],
+  ])("refuses %s, so nothing outside the board can be written", async (_what, extra, message) => {
+    const f = fixture();
+    expect((await refusal(body({}, exportOf([...f.rows, extra(f)], f.header)))).message).toMatch(message);
+  });
+
+  it("refuses options that are not JSON", async () => {
+    const f = fixture();
+    const bytes = Buffer.concat([Buffer.from("{nope\n"), exportOf(f.rows, f.header)]);
+    expect((await refusal(new ReadableStream({ start: (c) => (c.enqueue(new Uint8Array(bytes)), c.close()) }))).message).toMatch(/not JSON/);
+  });
+});
