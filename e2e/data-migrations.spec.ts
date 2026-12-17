@@ -144,7 +144,7 @@ test("0001 lists a project's repository once, and Integrations keeps the entry i
   expect(await storedRepositories()).toEqual([{ id: migrated.id, url: "https://github.com/acme/renamed" }]);
 });
 
-test("0002 carries a legacy difficulty into the Difficulty field, and leaves one a person cleared", async ({ page }) => {
+test("0002 carries a legacy difficulty into the Difficulty field, and leaves one a person cleared before history flagged project fields", async ({ page }) => {
   const db = await database();
   const difficulty = { ...legacyFieldSeeds({})[1], _id: new mongoose.Types.ObjectId() };
   await db.collection("projects").updateOne({ _id: PROJECT_ID }, { $set: { customFields: [difficulty] } });
@@ -159,11 +159,10 @@ test("0002 carries a legacy difficulty into the Difficulty field, and leaves one
     field: "Difficulty",
     oldValue: "M",
     newValue: "",
-    customField: true,
-    createdAt: new Date(),
+    createdAt: new Date("2026-09-01T10:00:00Z"),
   });
 
-  expect(await counts("0002-legacy-fields")).toMatchObject({ filledTasks: 1, filledValues: 1, touchedByAPerson: 1 });
+  expect(await counts("0002-legacy-fields")).toMatchObject({ filledTasks: 1, filledValues: 1, editedInHistory: 1 });
   expect((await db.collection("tasks").findOne({ _id: SIBLING_TASK_ID }))?.customFieldValues).toEqual({ [String(difficulty._id)]: "L" });
   expect((await db.collection("tasks").findOne({ _id: DECOY_TASK_ID }))?.customFieldValues).toEqual({});
 

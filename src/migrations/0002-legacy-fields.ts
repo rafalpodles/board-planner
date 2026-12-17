@@ -32,7 +32,7 @@ export const legacyFields: DataMigration = {
   id: "0002-legacy-fields",
   phase: "after",
   async up(db) {
-    const counts = { filledValues: 0, filledTasks: 0, noField: 0, notAnOption: 0, touchedByAPerson: 0 };
+    const counts = { filledValues: 0, filledTasks: 0, noField: 0, notAnOption: 0, holdsAnotherValue: 0, editedInHistory: 0 };
     const projects = await db.Project.find({}).select("customFields").lean<StoredProject[]>();
 
     for (const project of projects) {
@@ -61,12 +61,12 @@ export const legacyFields: DataMigration = {
           }
           const fieldId = String(field._id);
           if (task.customFieldValues?.[fieldId] !== undefined) {
-            counts.touchedByAPerson += 1;
+            counts.holdsAnotherValue += 1;
             continue;
           }
-          const edited = await db.ActivityLog.exists({ task: task._id, customField: true, field: new RegExp(`^${escape(field.name)}$`, "i") });
+          const edited = await db.ActivityLog.exists({ task: task._id, field: new RegExp(`^${escape(field.name)}$`, "i") });
           if (edited) {
-            counts.touchedByAPerson += 1;
+            counts.editedInHistory += 1;
             continue;
           }
           const written = await db.Task.updateOne(

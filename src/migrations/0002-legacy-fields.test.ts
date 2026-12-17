@@ -30,8 +30,14 @@ function fakeDb(fields: Field[], tasks: Task[], edits: Edit[] = []) {
     Project: { find: () => query([{ _id: new Types.ObjectId(), customFields: fields }]) },
     Task: { find: () => query(tasks as Record<string, unknown>[]), updateOne },
     ActivityLog: {
-      exists: vi.fn(async (filter: { task: Types.ObjectId; customField: boolean; field: RegExp }) =>
-        edits.some((edit) => edit.task.equals(filter.task) && filter.customField && filter.field.test(edit.field)) ? { _id: 1 } : null
+      exists: vi.fn(async (filter: Record<string, unknown> & { task: Types.ObjectId; field: RegExp }) =>
+        edits.some((edit) =>
+          edit.task.equals(filter.task) &&
+          filter.field.test(edit.field) &&
+          Object.keys(filter).every((key) => key === "task" || key === "field" || key === "organisation")
+        )
+          ? { _id: 1 }
+          : null
       ),
     },
   };
@@ -44,7 +50,7 @@ describe("0002-legacy-fields", () => {
     const task = { _id: new Types.ObjectId(), difficulty: "M", component: "API", labels: [LABEL] };
     const { db, writes } = fakeDb([d, c, l], [task]);
 
-    expect(await legacyFields.up(db)).toEqual({ filledValues: 3, filledTasks: 1, noField: 0, notAnOption: 0, touchedByAPerson: 0 });
+    expect(await legacyFields.up(db)).toEqual({ filledValues: 3, filledTasks: 1, noField: 0, notAnOption: 0, holdsAnotherValue: 0, editedInHistory: 0 });
     expect(writes).toEqual([
       { filter: { _id: task._id, [`customFieldValues.${c._id}`]: { $exists: false } }, set: { [`customFieldValues.${c._id}`]: "API" } },
       { filter: { _id: task._id, [`customFieldValues.${d._id}`]: { $exists: false } }, set: { [`customFieldValues.${d._id}`]: "M" } },
@@ -73,12 +79,12 @@ describe("0002-legacy-fields", () => {
     expect(writes).toEqual([]);
   });
 
-  it("does not write back a value a person cleared, which their task history records", async () => {
+  it("does not write back a value a person cleared, which their task history records under the field's name", async () => {
     const d = difficulty();
     const task = { _id: new Types.ObjectId(), difficulty: "M", customFieldValues: {} };
     const { db, writes } = fakeDb([d], [task], [{ task: task._id, field: "difficulty" }]);
 
-    expect(await legacyFields.up(db)).toMatchObject({ filledValues: 0, touchedByAPerson: 1 });
+    expect(await legacyFields.up(db)).toMatchObject({ filledValues: 0, editedInHistory: 1 });
     expect(writes).toEqual([]);
   });
 
@@ -86,7 +92,7 @@ describe("0002-legacy-fields", () => {
     const d = difficulty();
     const { db, writes } = fakeDb([d], [{ _id: new Types.ObjectId(), difficulty: "S", customFieldValues: { [String(d._id)]: "XL" } }]);
 
-    expect(await legacyFields.up(db)).toMatchObject({ filledValues: 0, touchedByAPerson: 1 });
+    expect(await legacyFields.up(db)).toMatchObject({ filledValues: 0, holdsAnotherValue: 1 });
     expect(writes).toEqual([]);
   });
 
@@ -101,7 +107,7 @@ describe("0002-legacy-fields", () => {
     const renamed = { ...difficulty(), name: "Size" };
     const { db, writes } = fakeDb([renamed], [{ _id: new Types.ObjectId(), difficulty: "M", customFieldValues: { [String(renamed._id)]: "M" } }]);
 
-    expect(await legacyFields.up(db)).toEqual({ filledValues: 0, filledTasks: 0, noField: 0, notAnOption: 0, touchedByAPerson: 0 });
+    expect(await legacyFields.up(db)).toEqual({ filledValues: 0, filledTasks: 0, noField: 0, notAnOption: 0, holdsAnotherValue: 0, editedInHistory: 0 });
     expect(writes).toEqual([]);
   });
 
