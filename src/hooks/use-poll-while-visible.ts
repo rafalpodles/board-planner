@@ -25,6 +25,8 @@ export function usePollWhileVisible(
       if (document.visibilityState === "visible") {
         callback();
         start();
+      } else {
+        stop();
       }
     };
 
