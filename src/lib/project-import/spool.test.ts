@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
-import { readdirSync } from "node:fs";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { gzipSync } from "node:zlib";
 import mongoose, { Types } from "mongoose";
@@ -50,7 +51,17 @@ function fixture() {
   return { project, task, alice, gone, header, rows };
 }
 
-const leftovers = () => readdirSync(tmpdir()).filter((name) => name.startsWith("bp-project-import-")).length;
+const ownTmp = mkdtempSync(join(tmpdir(), "spool-test-"));
+const sharedTmp = process.env.TMPDIR;
+beforeAll(() => {
+  process.env.TMPDIR = ownTmp;
+});
+afterAll(() => {
+  process.env.TMPDIR = sharedTmp;
+  rmSync(ownTmp, { recursive: true, force: true });
+});
+
+const leftovers = () => readdirSync(ownTmp).length;
 
 async function refusal(stream: ReadableStream<Uint8Array>): Promise<ImportFileError> {
   const error = await spoolExport(stream).then(
