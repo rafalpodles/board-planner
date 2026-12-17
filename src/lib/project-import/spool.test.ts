@@ -6,7 +6,7 @@ import { gzipSync } from "node:zlib";
 import mongoose, { Types } from "mongoose";
 import { EXPORT_FORMAT } from "@/lib/organisation-life-cycle";
 import { PROJECT_EXPORT_FORMAT, PROJECT_EXPORT_VERSION } from "@/lib/project-export";
-import { ImportFileError, PROJECT_IMPORT_MAX_LINKS, PROJECT_IMPORT_MAX_PEOPLE, importDisk, spoolExport, spooledRows } from "./spool";
+import { ImportFileError, importDisk, importLimits, spoolExport, spooledRows } from "./spool";
 
 const { EJSON } = mongoose.mongo.BSON;
 const id = () => new Types.ObjectId();
@@ -163,25 +163,21 @@ describe("spoolExport", () => {
     expect((await refusal(body({}, exportOf(change(f.rows), f.header)))).message).toMatch(message);
   });
 
-  it("refuses more links between tasks than it can hold, however few tasks carry them", async () => {
+  it.each([
+    ["links between tasks", "links", (f: ReturnType<typeof fixture>) => ({ blockedBy: Array(4).fill(f.task), relations: Array(4).fill({ task: f.task, type: "relates" }) }), /more links/],
+    ["people", "people", () => ({ watchers: Array.from({ length: 11 }, () => id()) }), /more people/],
+  ] as const)("refuses more %s than it can hold, however few rows carry them", async (_what, limit, fields, message) => {
     const f = fixture();
-    const oid = `{"$oid":"${id().toHexString()}"}`;
-    const perTask = Math.ceil(PROJECT_IMPORT_MAX_LINKS / 3) + 1;
-    const tasks = [1, 2, 3].map(
-      (n) => `{"collection":"Task","document":{"_id":{"$oid":"${id().toHexString()}"},"project":{"$oid":"${f.header.project.toHexString()}"},"taskNumber":${100 + n},"blockedBy":[${Array(perTask).fill(oid).join(",")}]}}\n`
-    );
-    const file = gzipSync(Buffer.concat([Buffer.from([f.header, ...f.rows].map(line).join("")), Buffer.from(tasks.join(""))]));
-    const refused = await refusal(body({}, file));
-    expect(refused.message).toMatch(/more links/);
-    expect(refused.status).toBe(413);
-  }, 60_000);
-
-  it("refuses more people than it can hold", async () => {
-    const f = fixture();
-    const watchers = Array.from({ length: PROJECT_IMPORT_MAX_PEOPLE + 1 }, () => id());
-    const rows = [...f.rows, { collection: "Task", document: { _id: id(), project: f.header.project, taskNumber: 9, watchers } }];
-    const refused = await refusal(body({}, exportOf(rows, f.header)));
-    expect(refused.message).toMatch(/more people/);
+    const before = importLimits[limit];
+    importLimits[limit] = 10;
+    try {
+      const rows = [...f.rows, { collection: "Task", document: { _id: id(), project: f.header.project, taskNumber: 9, ...fields(f) } }];
+      const refused = await refusal(body({}, exportOf([...rows, { ...rows.at(-1)!, document: { ...rows.at(-1)!.document, _id: id(), taskNumber: 10 } }], f.header)));
+      expect(refused.message).toMatch(message);
+      expect(refused.status).toBe(413);
+    } finally {
+      importLimits[limit] = before;
+    }
   });
 
   it("keeps somebody who only held a grant, with no rows of their own", async () => {

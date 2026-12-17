@@ -16,8 +16,7 @@ export const PROJECT_IMPORT_MAX_BYTES = 4 * 1024 ** 3;
 export const PROJECT_IMPORT_MAX_LINE = 32 * 1024 * 1024;
 export const PROJECT_IMPORT_OPTIONS_MAX_BYTES = 256 * 1024;
 export const PROJECT_IMPORT_MAX_ROWS = 2_000_000;
-export const PROJECT_IMPORT_MAX_LINKS = 2_000_000;
-export const PROJECT_IMPORT_MAX_PEOPLE = 100_000;
+export const importLimits = { links: 2_000_000, people: 100_000 };
 // Every import on this instance unpacks to its disk at once, the preview too
 export const importDisk = { budget: 3 * PROJECT_IMPORT_MAX_BYTES, used: 0 };
 
@@ -251,7 +250,7 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
             ]) {
               const ref = hex(target);
               if (!ref) continue;
-              if (++links > PROJECT_IMPORT_MAX_LINKS) throw new ImportFileError("The export holds more links between tasks than an import can take", 413);
+              if (++links > importLimits.links) throw new ImportFileError("The export holds more links between tasks than an import can take", 413);
               linkRefs.set(ref, (linkRefs.get(ref) ?? 0) + 1);
             }
             break;
@@ -306,7 +305,7 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
           if (rowIds.has(id)) throw new ImportFileError(`Line ${at} repeats a record the file already holds`);
           rowIds.add(id);
           for (const person of personRefs(collection, document)) named.set(person, (named.get(person) ?? 0) + 1);
-          if (named.size + granted.size > PROJECT_IMPORT_MAX_PEOPLE) throw new ImportFileError("The export names more people than an import can take", 413);
+          if (named.size + granted.size > importLimits.people) throw new ImportFileError("The export names more people than an import can take", 413);
         }
         const line = `${text}\n`;
         const bytes = Buffer.byteLength(line);
