@@ -14,18 +14,26 @@ const OTHER_BOARD = new Types.ObjectId();
 type Row = Record<string, unknown>;
 
 function fakeDb({ messages = [], tasks = [], comments = [] }: { messages?: Row[]; tasks?: Row[]; comments?: Row[] }) {
-  const references = (row: Row, text: string) => JSON.stringify(row).includes(text);
   const query = (rows: Row[]) => ({ select: () => ({ lean: async () => rows }) });
-  const regexIn = (filter: unknown) => JSON.stringify(filter).match(/\/api\/uploads\/[0-9a-f]{24}/)?.[0] ?? "";
+  const matches = (pattern: unknown, text: unknown) => typeof text === "string" && new RegExp((pattern as { $regex: string }).$regex).test(text);
+  const taskMatches = (task: Row, filter: { $or: Record<string, unknown>[] }) =>
+    filter.$or.some(
+      (clause) =>
+        ("description" in clause && matches(clause.description, task.description)) ||
+        ("checklist.text" in clause && ((task.checklist as { text: string }[]) ?? []).some((item) => matches(clause["checklist.text"], item.text)))
+    );
   return {
-    PmMessage: { find: (filter: { "attachments.fileId": string }) => query(messages.filter((m) => references(m, filter["attachments.fileId"]))) },
-    Comment: { find: (filter: unknown) => query(comments.filter((c) => references(c, regexIn(filter)))) },
+    PmMessage: {
+      find: (filter: { "attachments.fileId": string }) =>
+        query(messages.filter((m) => ((m.attachments as { fileId: string }[]) ?? []).some((a) => a.fileId === filter["attachments.fileId"]))),
+    },
+    Comment: { find: (filter: { body: unknown }) => query(comments.filter((c) => matches(filter.body, c.body))) },
     Task: {
-      find: (filter: { _id?: { $in: Types.ObjectId[] } }) =>
+      find: (filter: { _id?: { $in: Types.ObjectId[] }; $or?: Record<string, unknown>[] }) =>
         query(
           filter._id
             ? tasks.filter((t) => filter._id!.$in.some((id) => id.equals(t._id as Types.ObjectId)))
-            : tasks.filter((t) => references(t, regexIn(filter)))
+            : tasks.filter((t) => taskMatches(t, filter as { $or: Record<string, unknown>[] }))
         ),
     },
   } as never;

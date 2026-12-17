@@ -2,108 +2,105 @@ import { describe, it, expect, vi } from "vitest";
 import { Types } from "mongoose";
 import { legacyFields } from "./0002-legacy-fields";
 
-type Field = { _id: Types.ObjectId; name: string; options?: { id: string }[] };
-type Project = { _id: Types.ObjectId; components?: string[]; labels?: { _id: Types.ObjectId; name: string }[]; customFields: Field[] };
-type Task = { _id: Types.ObjectId; project: Types.ObjectId; component?: string; difficulty?: string; labels?: unknown[]; customFieldValues?: Record<string, unknown> };
+type Field = { _id: Types.ObjectId; name: string; options: { id: string }[] };
+type Task = { _id: Types.ObjectId; component?: string; difficulty?: string; labels?: unknown[]; customFieldValues?: Record<string, unknown> };
+type Edit = { task: Types.ObjectId; field: string };
 
-function fakeDb(project: Project, tasks: Task[]) {
-  const query = <T>(rows: () => T) => ({ select: () => ({ lean: async () => rows() }) });
-  const pushes: { filter: Record<string, unknown>; fields: Field[] }[] = [];
+const LABEL = new Types.ObjectId();
+const difficulty = (): Field => ({ _id: new Types.ObjectId(), name: "Difficulty", options: ["S", "M", "L", "XL"].map((id) => ({ id })) });
+const component = (): Field => ({ _id: new Types.ObjectId(), name: "Component", options: [{ id: "API" }] });
+const labels = (): Field => ({ _id: new Types.ObjectId(), name: "Labels", options: [{ id: String(LABEL) }] });
+
+function fakeDb(fields: Field[], tasks: Task[], edits: Edit[] = []) {
+  const selects: string[] = [];
   const writes: { filter: Record<string, unknown>; set: Record<string, unknown> }[] = [];
-  const db = {
-    Project: {
-      find: () => query(() => [{ ...project, customFields: [...project.customFields] }]),
-      findById: () => query(() => ({ ...project, customFields: [...project.customFields] })),
-      updateOne: vi.fn(async (filter: Record<string, unknown>, update: { $push: { customFields: { $each: Field[] } } }) => {
-        pushes.push({ filter, fields: update.$push.customFields.$each });
-        project.customFields.push(...update.$push.customFields.$each);
-        return { modifiedCount: 1 };
-      }),
+  const pick = (row: Record<string, unknown>, paths: string) =>
+    Object.fromEntries(Object.entries(row).filter(([key]) => key === "_id" || paths.split(" ").includes(key)));
+  const query = (rows: Record<string, unknown>[]) => ({
+    select: (paths: string) => {
+      selects.push(paths);
+      return { lean: async () => rows.map((row) => pick(row, paths)) };
     },
-    Task: {
-      find: (filter: { project: Types.ObjectId }) => query(() => tasks.filter((task) => task.project.equals(filter.project))),
-      updateOne: vi.fn(async (filter: Record<string, unknown>, update: { $set: Record<string, unknown> }) => {
-        writes.push({ filter, set: update.$set });
-        return { modifiedCount: 1 };
-      }),
+  });
+  const updateOne = vi.fn(async (filter: Record<string, unknown>, update: { $set: Record<string, unknown> }) => {
+    writes.push({ filter, set: update.$set });
+    return { modifiedCount: 1 };
+  });
+  const db = {
+    Project: { find: () => query([{ _id: new Types.ObjectId(), customFields: fields }]) },
+    Task: { find: () => query(tasks as Record<string, unknown>[]), updateOne },
+    ActivityLog: {
+      exists: vi.fn(async (filter: { task: Types.ObjectId; customField: boolean; field: RegExp }) =>
+        edits.some((edit) => edit.task.equals(filter.task) && filter.customField && filter.field.test(edit.field)) ? { _id: 1 } : null
+      ),
     },
   };
-  return { db: db as never, pushes, writes, project };
+  return { db: db as never, writes, selects, updateOne };
 }
 
-const fieldId = (project: Project, name: string) => String(project.customFields.find((field) => field.name === name)!._id);
-
 describe("0002-legacy-fields", () => {
-  it("seeds only the fields a task still needs, and writes each value under the seeded field", async () => {
-    const projectId = new Types.ObjectId();
-    const task = { _id: new Types.ObjectId(), project: projectId, component: "Retired", difficulty: "M" };
-    const { db, pushes, writes, project } = fakeDb({ _id: projectId, components: ["API"], customFields: [] }, [task]);
+  it("writes every legacy value under the project's field of that name, labels as option ids", async () => {
+    const [d, c, l] = [difficulty(), component(), labels()];
+    const task = { _id: new Types.ObjectId(), difficulty: "M", component: "API", labels: [LABEL] };
+    const { db, writes } = fakeDb([d, c, l], [task]);
 
-    expect(await legacyFields.up(db)).toEqual({ seededProjects: 1, filledTasks: 1, filledValues: 2, keptNewerValues: 0 });
-
-    expect(pushes).toHaveLength(1);
-    expect(pushes[0].fields.map((field) => field.name)).toEqual(["Component", "Difficulty"]);
-    expect(pushes[0].fields[0].options!.map((option) => option.id)).toEqual(["API", "Retired"]);
-    expect(pushes[0].filter).toEqual({
-      _id: projectId,
-      customFields: { $not: { $elemMatch: { name: { $in: [/^Component$/i, /^Difficulty$/i] } } } },
-    });
-    const component = fieldId(project, "Component");
-    const difficulty = fieldId(project, "Difficulty");
+    expect(await legacyFields.up(db)).toEqual({ filledValues: 3, filledTasks: 1, noField: 0, notAnOption: 0, touchedByAPerson: 0 });
     expect(writes).toEqual([
-      { filter: { _id: task._id, [`customFieldValues.${component}`]: { $exists: false } }, set: { [`customFieldValues.${component}`]: "Retired" } },
-      { filter: { _id: task._id, [`customFieldValues.${difficulty}`]: { $exists: false } }, set: { [`customFieldValues.${difficulty}`]: "M" } },
+      { filter: { _id: task._id, [`customFieldValues.${c._id}`]: { $exists: false } }, set: { [`customFieldValues.${c._id}`]: "API" } },
+      { filter: { _id: task._id, [`customFieldValues.${d._id}`]: { $exists: false } }, set: { [`customFieldValues.${d._id}`]: "M" } },
+      { filter: { _id: task._id, [`customFieldValues.${l._id}`]: { $exists: false } }, set: { [`customFieldValues.${l._id}`]: [String(LABEL)] } },
     ]);
   });
 
-  it("writes labels as option ids, which are strings", async () => {
-    const projectId = new Types.ObjectId();
-    const label = new Types.ObjectId();
-    const { db, writes, project } = fakeDb(
-      { _id: projectId, labels: [{ _id: label, name: "bug" }], customFields: [] },
-      [{ _id: new Types.ObjectId(), project: projectId, labels: [label] }]
-    );
-
+  it("reads the legacy columns and the field definitions it needs", async () => {
+    const { db, selects } = fakeDb([difficulty()], []);
     await legacyFields.up(db);
-
-    expect(writes[0].set).toEqual({ [`customFieldValues.${fieldId(project, "Labels")}`]: [String(label)] });
+    expect(selects[0]).toBe("customFields");
+    expect(selects[1].split(" ").sort()).toEqual(["component", "customFieldValues", "difficulty", "labels"]);
   });
 
-  it("leaves a value that is already held under any field, so a renamed field gets no twin", async () => {
-    const projectId = new Types.ObjectId();
-    const renamed = { _id: new Types.ObjectId(), name: "Module" };
-    const { db, pushes, writes } = fakeDb({ _id: projectId, customFields: [renamed] }, [
-      { _id: new Types.ObjectId(), project: projectId, component: "API", customFieldValues: { [String(renamed._id)]: "API" } },
-    ]);
+  it("does not bring back a field the project deleted", async () => {
+    const { db, writes } = fakeDb([component()], [{ _id: new Types.ObjectId(), difficulty: "M" }]);
 
-    expect(await legacyFields.up(db)).toEqual({ seededProjects: 0, filledTasks: 0, filledValues: 0, keptNewerValues: 0 });
-    expect(pushes).toEqual([]);
+    expect(await legacyFields.up(db)).toMatchObject({ filledValues: 0, noField: 1 });
     expect(writes).toEqual([]);
   });
 
-  it("keeps a value a person set since, and counts it", async () => {
-    const projectId = new Types.ObjectId();
-    const difficulty = { _id: new Types.ObjectId(), name: "difficulty" };
-    const { db, writes } = fakeDb({ _id: projectId, customFields: [difficulty] }, [
-      { _id: new Types.ObjectId(), project: projectId, difficulty: "S", customFieldValues: { [String(difficulty._id)]: "XL" } },
-    ]);
+  it("does not write back a value a person cleared, which their task history records", async () => {
+    const d = difficulty();
+    const task = { _id: new Types.ObjectId(), difficulty: "M", customFieldValues: {} };
+    const { db, writes } = fakeDb([d], [task], [{ task: task._id, field: "difficulty" }]);
 
-    expect(await legacyFields.up(db)).toMatchObject({ seededProjects: 0, filledValues: 0, keptNewerValues: 1 });
+    expect(await legacyFields.up(db)).toMatchObject({ filledValues: 0, touchedByAPerson: 1 });
     expect(writes).toEqual([]);
   });
 
-  it("does not bring back a field on a project whose tasks need nothing", async () => {
-    const projectId = new Types.ObjectId();
-    const { db, pushes } = fakeDb({ _id: projectId, components: ["API"], customFields: [] }, [{ _id: new Types.ObjectId(), project: projectId }]);
+  it("keeps a value a person set since", async () => {
+    const d = difficulty();
+    const { db, writes } = fakeDb([d], [{ _id: new Types.ObjectId(), difficulty: "S", customFieldValues: { [String(d._id)]: "XL" } }]);
 
-    expect(await legacyFields.up(db)).toEqual({ seededProjects: 0, filledTasks: 0, filledValues: 0, keptNewerValues: 0 });
-    expect(pushes).toEqual([]);
+    expect(await legacyFields.up(db)).toMatchObject({ filledValues: 0, touchedByAPerson: 1 });
+    expect(writes).toEqual([]);
+  });
+
+  it("does not write back an option the project removed", async () => {
+    const { db, writes } = fakeDb([component()], [{ _id: new Types.ObjectId(), component: "Retired" }]);
+
+    expect(await legacyFields.up(db)).toMatchObject({ filledValues: 0, notAnOption: 1 });
+    expect(writes).toEqual([]);
+  });
+
+  it("treats a value already held under any field as carried over, so a renamed field is left alone", async () => {
+    const renamed = { ...difficulty(), name: "Size" };
+    const { db, writes } = fakeDb([renamed], [{ _id: new Types.ObjectId(), difficulty: "M", customFieldValues: { [String(renamed._id)]: "M" } }]);
+
+    expect(await legacyFields.up(db)).toEqual({ filledValues: 0, filledTasks: 0, noField: 0, notAnOption: 0, touchedByAPerson: 0 });
+    expect(writes).toEqual([]);
   });
 
   it("counts only values this run wrote", async () => {
-    const projectId = new Types.ObjectId();
-    const { db } = fakeDb({ _id: projectId, customFields: [] }, [{ _id: new Types.ObjectId(), project: projectId, difficulty: "L" }]);
-    (db as unknown as { Task: { updateOne: ReturnType<typeof vi.fn> } }).Task.updateOne.mockResolvedValueOnce({ modifiedCount: 0 });
+    const { db, updateOne } = fakeDb([difficulty()], [{ _id: new Types.ObjectId(), difficulty: "L" }]);
+    updateOne.mockResolvedValueOnce({ modifiedCount: 0 });
 
     expect(await legacyFields.up(db)).toMatchObject({ filledTasks: 0, filledValues: 0 });
   });

@@ -1,15 +1,9 @@
-import { Types } from "mongoose";
+import type { Types } from "mongoose";
 import type { DataMigration } from "@/lib/migrations";
-import { LEGACY_FIELD_NAMES, legacyFieldSeeds, migratedValuesFor, withValuesInUse } from "@/lib/legacy-fields";
-import type { ApiCustomField, ApiLabel } from "@/types";
+import { LEGACY_FIELD_NAMES, findLegacyField, type LegacyFieldKey } from "@/lib/legacy-fields";
 
-type StoredProject = {
-  _id: Types.ObjectId;
-  components?: string[];
-  labels?: ApiLabel[];
-  customFields?: { _id: Types.ObjectId; name: string }[];
-};
-
+type StoredField = { _id: Types.ObjectId; name: string; options?: { id: string }[] };
+type StoredProject = { _id: Types.ObjectId; customFields?: StoredField[] };
 type StoredTask = {
   _id: Types.ObjectId;
   component?: string;
@@ -18,63 +12,61 @@ type StoredTask = {
   customFieldValues?: Record<string, unknown>;
 };
 
-type LegacyValues = { component?: string; difficulty?: string; labels?: string[] };
+const KEYS = Object.keys(LEGACY_FIELD_NAMES) as LegacyFieldKey[];
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-function notCarriedOver(task: StoredTask): LegacyValues {
-  const held = Object.values(task.customFieldValues ?? {});
-  const carried = (value: unknown) => held.some((stored) => same(stored, value));
-  const labels = (task.labels ?? []).map(String);
-  return {
-    ...(task.component && !carried(task.component) ? { component: task.component } : {}),
-    ...(task.difficulty && !carried(task.difficulty) ? { difficulty: task.difficulty } : {}),
-    ...(labels.length > 0 && !carried(labels) ? { labels } : {}),
-  };
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function offered(field: StoredField, value: unknown): boolean {
+  const ids = new Set((field.options ?? []).map((option) => String(option.id)));
+  return (Array.isArray(value) ? value : [value]).every((id) => ids.has(String(id)));
+}
+
+function legacyValue(task: StoredTask, key: LegacyFieldKey): unknown {
+  if (key === "labels") return (task.labels ?? []).length > 0 ? task.labels!.map(String) : undefined;
+  return task[key] || undefined;
 }
 
 export const legacyFields: DataMigration = {
   id: "0002-legacy-fields",
   phase: "after",
   async up(db) {
-    const counts = { seededProjects: 0, filledTasks: 0, filledValues: 0, keptNewerValues: 0 };
-    const projects = await db.Project.find({}).select("components labels customFields").lean<StoredProject[]>();
+    const counts = { filledValues: 0, filledTasks: 0, noField: 0, notAnOption: 0, touchedByAPerson: 0 };
+    const projects = await db.Project.find({}).select("customFields").lean<StoredProject[]>();
 
     for (const project of projects) {
       const tasks = await db.Task.find({ project: project._id })
         .select("component difficulty labels customFieldValues")
         .lean<StoredTask[]>();
-      const pending = tasks
-        .map((task) => ({ task, values: notCarriedOver(task) }))
-        .filter(({ values }) => Object.keys(values).length > 0);
-      if (pending.length === 0) continue;
 
-      const needed = new Set<string>(pending.flatMap(({ values }) => Object.keys(values).map((key) => LEGACY_FIELD_NAMES[key as keyof LegacyValues])));
-      const existing = project.customFields ?? [];
-      const missing = legacyFieldSeeds(project)
-        .filter((seed) => needed.has(seed.name))
-        .filter((seed) => !existing.some((field) => field.name.toLowerCase() === seed.name.toLowerCase()))
-        .map((seed) =>
-          seed.name === LEGACY_FIELD_NAMES.component
-            ? withValuesInUse(seed, pending.map(({ values }) => values.component ?? ""))
-            : seed
-        );
-      if (missing.length > 0) {
-        const seeded = await db.Project.updateOne(
-          { _id: project._id, customFields: { $not: { $elemMatch: { name: { $in: missing.map((seed) => new RegExp(`^${seed.name}$`, "i")) } } } } },
-          { $push: { customFields: { $each: missing.map((seed) => ({ ...seed, _id: new Types.ObjectId() })) } } }
-        );
-        counts.seededProjects += seeded.modifiedCount;
-      }
+      for (const task of tasks) {
+        const held = Object.values(task.customFieldValues ?? {});
+        const pending = KEYS.flatMap((key) => {
+          const value = legacyValue(task, key);
+          return value === undefined || held.some((stored) => same(stored, value)) ? [] : [{ key, value }];
+        });
+        if (pending.length === 0) continue;
 
-      const current = await db.Project.findById(project._id).select("customFields").lean<StoredProject>();
-      const fields = (current?.customFields ?? []).map((field) => ({ ...field, _id: String(field._id) })) as unknown as ApiCustomField[];
-
-      for (const { task, values } of pending) {
         let filled = 0;
-        for (const [fieldId, value] of Object.entries(migratedValuesFor(values, fields))) {
+        for (const { key, value } of pending) {
+          const field = findLegacyField(project.customFields, key);
+          if (!field) {
+            counts.noField += 1;
+            continue;
+          }
+          if (!offered(field, value)) {
+            counts.notAnOption += 1;
+            continue;
+          }
+          const fieldId = String(field._id);
           if (task.customFieldValues?.[fieldId] !== undefined) {
-            counts.keptNewerValues += 1;
+            counts.touchedByAPerson += 1;
+            continue;
+          }
+          const edited = await db.ActivityLog.exists({ task: task._id, customField: true, field: new RegExp(`^${escape(field.name)}$`, "i") });
+          if (edited) {
+            counts.touchedByAPerson += 1;
             continue;
           }
           const written = await db.Task.updateOne(

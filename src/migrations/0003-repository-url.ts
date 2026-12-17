@@ -28,12 +28,12 @@ export const repositoryUrl: DataMigration = {
         counts.noRepository += 1;
         continue;
       }
-      if (project.githubRepo?.trim() && project.gitlabRepo?.trim()) {
+      const written = await db.Project.updateOne({ _id: project._id, ...NO_URL }, { $set: { repositoryUrl: url } });
+      counts.filled += written.modifiedCount;
+      if (written.modifiedCount === 1 && project.githubRepo?.trim() && project.gitlabRepo?.trim()) {
         console.log(`Migration 0003-repository-url: project ${project._id} kept ${project.githubRepo.trim()} over ${project.gitlabRepo.trim()}`);
         counts.githubKeptOverGitlab += 1;
       }
-      const written = await db.Project.updateOne({ _id: project._id, ...NO_URL }, { $set: { repositoryUrl: url } });
-      counts.filled += written.modifiedCount;
     }
     return counts;
   },

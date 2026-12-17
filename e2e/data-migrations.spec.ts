@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 import { E2E_MONGODB_URI, MEMBER_ID, PROJECT_ID, PROJECT_KEY, SIBLING_TASK_ID, SIBLING_TASK_NUMBER, DECOY_TASK_ID, seed } from "./seed";
 import { signIn } from "./session";
 import { DEFAULT_ORGANISATION_ID } from "../src/lib/organisation-field";
+import { legacyFieldSeeds } from "../src/lib/legacy-fields";
 
 /**
  * BP-1189. A data migration runs itself at boot, once per database, and says so in a `migrations`
@@ -143,17 +144,28 @@ test("0001 lists a project's repository once, and Integrations keeps the entry i
   expect(await storedRepositories()).toEqual([{ id: migrated.id, url: "https://github.com/acme/renamed" }]);
 });
 
-test("0002 carries a legacy difficulty into the Difficulty field, which the task screen then shows", async ({ page }) => {
+test("0002 carries a legacy difficulty into the Difficulty field, and leaves one a person cleared", async ({ page }) => {
   const db = await database();
-  await db.collection("projects").updateOne({ _id: PROJECT_ID }, { $set: { customFields: [] } });
+  const difficulty = { ...legacyFieldSeeds({})[1], _id: new mongoose.Types.ObjectId() };
+  await db.collection("projects").updateOne({ _id: PROJECT_ID }, { $set: { customFields: [difficulty] } });
   await db.collection("tasks").updateOne({ _id: SIBLING_TASK_ID }, { $set: { difficulty: "L", customFieldValues: {} } });
+  await db.collection("tasks").updateOne({ _id: DECOY_TASK_ID }, { $set: { difficulty: "M", customFieldValues: {} } });
+  await db.collection("activitylogs").insertOne({
+    organisation: DEFAULT_ORGANISATION_ID,
+    project: PROJECT_ID,
+    task: DECOY_TASK_ID,
+    user: MEMBER_ID,
+    action: "updated",
+    field: "Difficulty",
+    oldValue: "M",
+    newValue: "",
+    customField: true,
+    createdAt: new Date(),
+  });
 
-  expect(await counts("0002-legacy-fields")).toMatchObject({ seededProjects: 1, filledTasks: 1, filledValues: 1 });
-  const project = await db.collection("projects").findOne({ _id: PROJECT_ID });
-  const fields = (project?.customFields ?? []) as { _id: unknown; name: string }[];
-  expect(fields.map((field) => field.name)).toEqual(["Difficulty"]);
-  const task = await db.collection("tasks").findOne({ _id: SIBLING_TASK_ID });
-  expect(task?.customFieldValues).toEqual({ [String(fields[0]._id)]: "L" });
+  expect(await counts("0002-legacy-fields")).toMatchObject({ filledTasks: 1, filledValues: 1, touchedByAPerson: 1 });
+  expect((await db.collection("tasks").findOne({ _id: SIBLING_TASK_ID }))?.customFieldValues).toEqual({ [String(difficulty._id)]: "L" });
+  expect((await db.collection("tasks").findOne({ _id: DECOY_TASK_ID }))?.customFieldValues).toEqual({});
 
   await signIn(page);
   await page.goto(`/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_NUMBER}`);

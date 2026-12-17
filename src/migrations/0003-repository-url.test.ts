@@ -52,6 +52,13 @@ describe("0003-repository-url", () => {
     log.mockRestore();
   });
 
+  it("does not count a GitHub-over-GitLab choice that a concurrent save made moot", async () => {
+    const { db, updateOne } = fakeDb([{ _id: new Types.ObjectId(), githubRepo: "a/hub", gitlabRepo: "a/lab" }]);
+    updateOne.mockResolvedValueOnce({ modifiedCount: 0 });
+
+    expect(await repositoryUrl.up(db)).toMatchObject({ filled: 0, githubKeptOverGitlab: 0 });
+  });
+
   it("writes only while the project still has no url, so a concurrent edit wins", async () => {
     const project = { _id: new Types.ObjectId(), githubRepo: "a/b" };
     const { db, updateOne } = fakeDb([project]);
