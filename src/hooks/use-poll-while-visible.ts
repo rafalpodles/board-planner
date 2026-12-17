@@ -13,7 +13,7 @@ export function usePollWhileVisible(
     let interval: ReturnType<typeof setInterval> | null = null;
 
     const start = () => {
-      
+      if (!interval) interval = setInterval(callback, intervalMs);
     };
     const stop = () => {
       if (interval) {
@@ -23,6 +23,7 @@ export function usePollWhileVisible(
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
+        callback();
         start();
       } else {
         stop();
