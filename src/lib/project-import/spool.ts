@@ -222,7 +222,7 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
             taskRefs.add(hex(document.task) ?? "");
             break;
           case "ActivityLog":
-            ownProject("project");
+            if (document.project != null) ownProject("project");
             taskRefs.add(hex(document.task) ?? "");
             break;
           case "ProjectAuditLog":

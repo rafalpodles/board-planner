@@ -171,6 +171,7 @@ export function importedRow(collection: string, source: Row, ctx: RowContext, fi
         reactions: list(source.reactions).map((reaction) => ({ ...record(reaction), user: personId(ctx, record(reaction).user) })),
       };
     case "ActivityLog":
+      return { ...rest, project: ctx.project, user: personId(ctx, source.user) };
     case "ProjectAuditLog":
       return { ...rest, user: personId(ctx, source.user) };
     case "Grant": {

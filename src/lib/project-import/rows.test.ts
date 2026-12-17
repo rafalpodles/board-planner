@@ -121,7 +121,8 @@ describe("importedRow", () => {
 
   it("rewrites an id a history entry carries as text", () => {
     const w = world();
-    const row = importedRow("ActivityLog", { _id: id(), task: w.task, project: w.sourceProject, user: w.member, field: "sprint", oldValue: "", newValue: w.sprint.toHexString() }, w.ctx, w.files)!;
+    const row = importedRow("ActivityLog", { _id: id(), task: w.task, user: w.member, field: "sprint", oldValue: "", newValue: w.sprint.toHexString() }, w.ctx, w.files)!;
+    expect(row.project).toEqual(w.project);
     expect(row.newValue).toBe(w.ids.get(w.sprint.toHexString())!.toHexString());
     expect(row.user).toEqual(w.memberHere);
   });

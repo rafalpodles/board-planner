@@ -43,6 +43,7 @@ function fixture() {
     { collection: "Task", document: { _id: otherTask, project, taskNumber: 2, title: "two", createdBy: gone } },
     { collection: "Comment", document: { _id: id(), task, author: gone, body: "hi" } },
     { collection: "ActivityLog", document: { _id: id(), task, project, user: alice, action: "created" } },
+    { collection: "ActivityLog", document: { _id: id(), task, user: alice, action: "updated" } },
     { collection: "Agent", document: { _id: id(), project, name: "builder" } },
     { collection: "User", document: { _id: alice, username: "alice", fullName: "Alice A" } },
     { collection: "uploads.files", document: { _id: file, length: 1234, metadata: { project: project.toHexString(), uploadedBy: alice.toHexString() } } },
@@ -81,20 +82,20 @@ describe("spoolExport", () => {
       expect(spooled.sourceProject).toBe(f.project.toHexString());
       expect(spooled.exportedAt).toEqual(f.header.exportedAt);
       expect(spooled.project).toMatchObject({ key: "MOON", name: "Moon" });
-      expect(spooled.counts).toMatchObject({ Task: 2, Comment: 1, ActivityLog: 1, Agent: 1, "uploads.files": 1 });
+      expect(spooled.counts).toMatchObject({ Task: 2, Comment: 1, ActivityLog: 2, Agent: 1, "uploads.files": 1 });
       expect(spooled.fileBytes).toBe(1234);
       expect(spooled.crossBoardLinks).toBe(1);
       expect(spooled.taskIds.has(f.task.toHexString())).toBe(true);
-      expect(spooled.rowIds.size).toBe(7);
+      expect(spooled.rowIds.size).toBe(8);
       expect([...spooled.people.values()].sort((a, b) => a.username.localeCompare(b.username))).toEqual([
         { id: f.gone.toHexString(), username: "", fullName: "", rows: 2 },
-        { id: f.alice.toHexString(), username: "alice", fullName: "Alice A", rows: 4 },
+        { id: f.alice.toHexString(), username: "alice", fullName: "Alice A", rows: 5 },
       ]);
       const back = [];
       for await (const row of spooledRows(spooled.path)) back.push(row);
       expect(back.map((row) => row.collection)).toEqual(f.rows.map((row) => row.collection));
       expect(back[1].document.createdBy).toEqual(f.alice);
-      expect(Buffer.from((back[8].document.data as mongoose.mongo.Binary).buffer).toString()).toBe("abc");
+      expect(Buffer.from((back[9].document.data as mongoose.mongo.Binary).buffer).toString()).toBe("abc");
     } finally {
       await spooled.dispose();
     }
