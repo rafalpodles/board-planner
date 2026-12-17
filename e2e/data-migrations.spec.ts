@@ -1,7 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 import mongoose from "mongoose";
-import { E2E_MONGODB_URI, PROJECT_ID, PROJECT_KEY, seed } from "./seed";
+import { Readable } from "node:stream";
+import { E2E_MONGODB_URI, MEMBER_ID, PROJECT_ID, PROJECT_KEY, SIBLING_TASK_ID, SIBLING_TASK_NUMBER, DECOY_TASK_ID, seed } from "./seed";
 import { signIn } from "./session";
+import { DEFAULT_ORGANISATION_ID } from "../src/lib/organisation-field";
 
 /**
  * BP-1189. A data migration runs itself at boot, once per database, and says so in a `migrations`
@@ -25,6 +27,33 @@ async function migrationRows() {
 async function storedRepositories(): Promise<{ id: string; url: string }[]> {
   const project = await (await database()).collection("projects").findOne({ _id: PROJECT_ID });
   return ((project?.repositories ?? []) as { _id: unknown; url: string }[]).map((r) => ({ id: String(r._id), url: r.url }));
+}
+
+async function runAll() {
+  await database();
+  const { runMigrations } = await import("@/lib/migrations");
+  const { MIGRATIONS } = await import("@/migrations");
+  return runMigrations("after", MIGRATIONS, { build: "e2e" });
+}
+
+async function counts(id: string) {
+  const outcomes = await runAll();
+  const outcome = outcomes.find((entry) => entry.id === id);
+  expect(outcome?.outcome).toBe("applied");
+  return outcome!.report!.counts;
+}
+
+const TINY_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+  "base64"
+);
+
+async function uploadedBeforeBoardsWereRecorded(): Promise<string> {
+  const stream = new mongoose.mongo.GridFSBucket(await database(), { bucketName: "uploads" }).openUploadStream("old.png", {
+    metadata: { contentType: "image/png", organisation: DEFAULT_ORGANISATION_ID },
+  });
+  await new Promise<void>((resolve, reject) => Readable.from(TINY_PNG).pipe(stream).on("finish", resolve).on("error", reject));
+  return String(stream.id);
 }
 
 async function saveRepository(page: Page, url: string) {
@@ -112,4 +141,65 @@ test("0001 lists a project's repository once, and Integrations keeps the entry i
   await expect(page.getByLabel("Repository URL")).toHaveValue("https://github.com/acme/legacy");
   await saveRepository(page, "https://github.com/acme/renamed");
   expect(await storedRepositories()).toEqual([{ id: migrated.id, url: "https://github.com/acme/renamed" }]);
+});
+
+test("0002 carries a legacy difficulty into the Difficulty field, which the task screen then shows", async ({ page }) => {
+  const db = await database();
+  await db.collection("projects").updateOne({ _id: PROJECT_ID }, { $set: { customFields: [] } });
+  await db.collection("tasks").updateOne({ _id: SIBLING_TASK_ID }, { $set: { difficulty: "L", customFieldValues: {} } });
+
+  expect(await counts("0002-legacy-fields")).toMatchObject({ seededProjects: 1, filledTasks: 1, filledValues: 1 });
+  const project = await db.collection("projects").findOne({ _id: PROJECT_ID });
+  const fields = (project?.customFields ?? []) as { _id: unknown; name: string }[];
+  expect(fields.map((field) => field.name)).toEqual(["Difficulty"]);
+  const task = await db.collection("tasks").findOne({ _id: SIBLING_TASK_ID });
+  expect(task?.customFieldValues).toEqual({ [String(fields[0]._id)]: "L" });
+
+  await signIn(page);
+  await page.goto(`/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_NUMBER}`);
+  await expect(page.getByRole("combobox", { name: "Difficulty" }).first()).toContainText("L");
+});
+
+test("0003 fills repositoryUrl from a legacy githubRepo and leaves the legacy column", async () => {
+  const db = await database();
+  await db
+    .collection("projects")
+    .updateOne({ _id: PROJECT_ID }, { $set: { repositoryUrl: "", repositories: [], githubRepo: "acme/legacy" } });
+
+  expect(await counts("0003-repository-url")).toMatchObject({ filled: 1 });
+  const project = await db.collection("projects").findOne({ _id: PROJECT_ID });
+  expect(project).toMatchObject({ repositoryUrl: expect.stringMatching(/^https:\/\/[^/]+\/acme\/legacy$/), githubRepo: "acme/legacy" });
+});
+
+test("0004 gives an old upload the board that references it, after which its board can read it", async ({ page }) => {
+  const fileId = await uploadedBeforeBoardsWereRecorded();
+  const nobodys = await uploadedBeforeBoardsWereRecorded();
+  await (await database())
+    .collection("tasks")
+    .updateOne({ _id: SIBLING_TASK_ID }, { $set: { description: `![plan](/api/uploads/${fileId})` } });
+  await signIn(page);
+  expect((await page.request.get(`/api/uploads/${fileId}`)).status()).toBe(404);
+
+  expect(await counts("0004-upload-projects")).toMatchObject({ stamped: 1, unreferenced: 1, ambiguous: 0 });
+  const files = (await database()).collection("uploads.files");
+  expect((await files.findOne({ _id: new mongoose.Types.ObjectId(fileId) }))?.metadata.project).toBe(String(PROJECT_ID));
+  expect((await files.findOne({ _id: new mongoose.Types.ObjectId(nobodys) }))?.metadata.project).toBeUndefined();
+  expect((await page.request.get(`/api/uploads/${fileId}`)).status()).toBe(200);
+});
+
+test("0005 unassigns a task from an account that is gone, and leaves a living assignee", async ({ page }) => {
+  const gone = new mongoose.Types.ObjectId();
+  const db = await database();
+  await db.collection("tasks").updateOne({ _id: SIBLING_TASK_ID }, { $set: { assignee: gone, watchers: [gone, MEMBER_ID] } });
+  await db.collection("tasks").updateOne({ _id: DECOY_TASK_ID }, { $set: { assignee: MEMBER_ID } });
+
+  const report = await counts("0005-orphan-user-references");
+  expect(report.erasedIds).toBeGreaterThanOrEqual(1);
+  expect(report.taskAssignee).toBeGreaterThanOrEqual(1);
+  expect(await db.collection("tasks").findOne({ _id: SIBLING_TASK_ID })).toMatchObject({ assignee: null, watchers: [MEMBER_ID] });
+  expect(String((await db.collection("tasks").findOne({ _id: DECOY_TASK_ID }))?.assignee)).toBe(String(MEMBER_ID));
+
+  await signIn(page);
+  await page.goto(`/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_NUMBER}`);
+  await expect(page.getByRole("combobox", { name: "Assignee" }).first()).toContainText("Unassigned");
 });
