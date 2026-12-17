@@ -78,10 +78,12 @@ describe("POST /api/projects/import (BP-1012)", () => {
     const pending: (() => void)[] = [];
     spoolExport.mockImplementation(() => new Promise((resolve) => pending.push(() => resolve({ options: {}, dispose }))));
     const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-    const reading = [call(), call("", "o2"), call("", "o3")];
+    const reading = [call()];
+    await settle();
+    expect((await call()).status).toBe(429);
+    reading.push(call("", "o2"), call("", "o3"));
     await settle();
     expect(pending).toHaveLength(3);
-    expect((await call()).status).toBe(429);
     expect((await call("", "o4")).status).toBe(429);
     for (const release of pending) release();
     expect((await Promise.all(reading)).map((response) => response.status)).toEqual([200, 200, 200]);
