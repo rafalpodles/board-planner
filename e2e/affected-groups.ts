@@ -56,6 +56,8 @@ const OWNED: readonly { prefix: string; groups: readonly GroupName[] }[] = [
   { prefix: "src/app/(app)/projects/[projectId]/", groups: ["board"] },
   { prefix: "src/app/(app)/projects/new/", groups: ["project"] },
   { prefix: "src/app/(app)/projects/import/", groups: ["people"] },
+  // Its Import link is how organisations-project-import.spec.ts reaches the import page
+  { prefix: "src/app/(app)/projects/page.tsx", groups: ["project", "people"] },
   { prefix: "src/app/(app)/projects/", groups: ["project"] },
   { prefix: "src/app/(app)/agents/", groups: ["project"] },
   { prefix: "src/app/(app)/my-tasks/", groups: ["project"] },

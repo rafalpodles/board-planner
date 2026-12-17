@@ -19,6 +19,12 @@ export const PROJECT_IMPORT_OPTIONS_MAX_BYTES = 256 * 1024;
 export const PROJECT_IMPORT_MAX_ROWS = 2_000_000;
 export const importLimits = { links: 2_000_000, people: 100_000, roles: 1_000 };
 const NAME_MAX = 200;
+const RELATION_MAX = 64;
+
+// A slice of a long string keeps the whole string alive: copy the few characters kept
+function kept(value: unknown, max: number): string {
+  return Buffer.from(String(value ?? "").slice(0, max), "utf8").toString("utf8");
+}
 // Every import on this instance unpacks to its disk at once, the preview too
 export const importDisk = { budget: 3 * PROJECT_IMPORT_MAX_BYTES, used: 0 };
 // …and keeps ids and names in memory while it reads: counted in entries, about a hundred bytes each
@@ -298,8 +304,8 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
             ownProject("object");
             const subject = hex(document.subject);
             if (subject) {
-              hold(1);
-              grants.push({ subject, relation: String(document.relation ?? "").slice(0, NAME_MAX) });
+              hold(2);
+              grants.push({ subject, relation: kept(document.relation, RELATION_MAX) });
               meet(subject);
               granted.add(subject);
             }
@@ -309,14 +315,14 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
             if (!roles.has(id) && roles.size >= importLimits.roles) throw new ImportFileError("The export holds more roles than an import can take", 413);
             if (!roles.has(id)) hold(1);
             roles.set(id, {
-              name: String(document.name ?? "").slice(0, NAME_MAX),
+              name: kept(document.name, NAME_MAX),
               permissions: [...new Set((Array.isArray(document.permissions) ? document.permissions : []).filter((p): p is string => KNOWN_PERMISSIONS.has(p as string)))],
             });
             break;
           case "User":
             if (!people.has(id) && people.size >= importLimits.people) throw tooManyPeople();
-            if (!people.has(id)) hold(1);
-            people.set(id, { id, username: String(document.username ?? "").slice(0, NAME_MAX), fullName: String(document.fullName ?? "").slice(0, NAME_MAX), rows: 0 });
+            if (!people.has(id)) hold(8);
+            people.set(id, { id, username: kept(document.username, NAME_MAX), fullName: kept(document.fullName, NAME_MAX), rows: 0 });
             break;
           case FILES: {
             const metadata = isRecord(document.metadata) ? document.metadata : {};

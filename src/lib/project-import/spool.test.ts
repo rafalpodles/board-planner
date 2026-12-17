@@ -241,9 +241,20 @@ describe("spoolExport", () => {
       expect((await refusal(body({}, exportOf([...f.rows, ...users(3)], f.header)))).message).toMatch(/more people/);
       const role = () => ({ collection: "Role", document: { _id: id(), name: "r", permissions: ["project.read"] } });
       expect((await refusal(body({}, exportOf([...f.rows, role(), role()], f.header)))).message).toMatch(/more roles/);
-      const kept = await spoolExport(body({}, exportOf([...f.rows.filter((row) => row.collection !== "Role"), ...users(1), { collection: "Role", document: { _id: id(), name: "n".repeat(5000), permissions: ["project.read", "project.read", "nonsense"] } }], f.header)));
+      const long = f.rows
+        .filter((row) => row.collection !== "Role")
+        .map((row) =>
+          row.collection === "User" && String(row.document._id) === f.alice.toHexString()
+            ? { ...row, document: { ...row.document, username: "a".repeat(5000), fullName: "A".repeat(5000) } }
+            : row.collection === "Grant"
+              ? { ...row, document: { ...row.document, relation: "o".repeat(5000) } }
+              : row
+        );
+      const kept = await spoolExport(body({}, exportOf([...long, ...users(1), { collection: "Role", document: { _id: id(), name: "n".repeat(5000), permissions: ["project.read", "project.read", "nonsense"] } }], f.header)));
       try {
         expect([...kept.roles.values()][0]).toEqual({ name: "n".repeat(200), permissions: ["project.read"] });
+        expect(kept.people.get(f.alice.toHexString())).toMatchObject({ username: "a".repeat(200), fullName: "A".repeat(200) });
+        expect(kept.grants).toEqual([{ subject: f.alice.toHexString(), relation: "o".repeat(64) }]);
       } finally {
         await kept.dispose();
       }
