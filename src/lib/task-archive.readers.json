@@ -21,6 +21,7 @@
     "src/lib/task-service.ts"
   ],
   "sees": {
+    "src/lib/project-import/import.ts": "an import that fails takes away every task it wrote, archived ones included",
     "src/lib/task-permission.ts": "who may act on a task, and restoring an archived task is one of the actions",
     "src/app/api/admin/workers/route.ts": "the tasks a run holds: an archived task is never held, and a held one cannot be archived without force",
     "src/app/api/agents/[agentId]/route.ts": "what still names the agent, archived or not, before it may be deleted",

@@ -221,6 +221,7 @@ export const GROUPS = {
     "organisations-addresses.spec.ts",
     "organisations-boards.spec.ts",
     "organisations-project-export.spec.ts",
+    "organisations-project-import.spec.ts",
     "organisations-name.spec.ts",
     "organisations-public-pages.spec.ts",
     "organisations-sign-in.spec.ts",

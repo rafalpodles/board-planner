@@ -461,6 +461,9 @@
     "project",
     "people"
   ],
+  "src/app/api/projects/import/route.ts": [
+    "people"
+  ],
   "src/app/api/projects/reorder/route.ts": [
     "project"
   ],

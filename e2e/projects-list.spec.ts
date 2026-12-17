@@ -37,8 +37,8 @@ test.beforeEach(seed);
 
 function cards(page: Page): Locator {
   // Scoped to main because the sidebar links to the same boards on every route, and past
-  // /projects/new because the header's own action lives inside main too
-  return page.locator('main a[href^="/projects/"]:not([href="/projects/new"])');
+  // /projects/new and /projects/import because the header's own actions live inside main too
+  return page.locator('main a[href^="/projects/"]:not([href="/projects/new"]):not([href="/projects/import"])');
 }
 
 function card(page: Page, projectKey: string): Locator {
