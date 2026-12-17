@@ -57,7 +57,7 @@ test("a person signs in, works a task on the board, saves a setting and signs ou
 
   await target.locator(`a[href="${BOARD}/tasks/${taskNumber}"]`).click();
   await expect(page).toHaveURL(new RegExp(`${BOARD}/tasks/${taskNumber}$`));
-  await expect(page.getByRole("heading", { name: TITLE })).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "Task title" })).toHaveValue(TITLE);
 
   const box = page.getByRole("textbox", { name: "Write a comment, @mention someone…" });
   await box.fill(COMMENT);
