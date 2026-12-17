@@ -1,8 +1,7 @@
-import { ApiCustomField, ApiLabel, DEFAULT_OPTION_COLOR, Difficulty, ICustomField } from "@/types";
+import { ApiLabel, DEFAULT_OPTION_COLOR, Difficulty, ICustomField } from "@/types";
 
 /** The sizes the seeded Difficulty field offers; nothing else keys on them now */
 const DIFFICULTIES: Difficulty[] = ["S", "M", "L", "XL"];
-import { normalizeOptions } from "./custom-fields";
 
 /**
  * CP-213 turns `component`, `difficulty` and `labels` from columns on the task into
@@ -11,7 +10,7 @@ import { normalizeOptions } from "./custom-fields";
  * editable now.
  *
  * CP-214 removed the columns themselves; what is left here is the seeding a new
- * project still needs and the helpers the migration script uses.
+ * project still needs and the lookup src/migrations/0002-legacy-fields.ts uses.
  */
 export const LEGACY_FIELD_NAMES = {
   component: "Component",
@@ -101,42 +100,3 @@ export function findLegacyField<T extends FieldLike>(
   const name = LEGACY_FIELD_NAMES[key].toLowerCase();
   return (fields || []).find((f) => f.name.toLowerCase() === name);
 }
-
-/** The values the migration writes for one task, keyed by the seeded field ids */
-export function migratedValuesFor(
-  task: { component?: string; difficulty?: string; labels?: string[] },
-  fields: ApiCustomField[]
-): Record<string, unknown> {
-  const values: Record<string, unknown> = {};
-  const component = findLegacyField(fields, "component");
-  const difficulty = findLegacyField(fields, "difficulty");
-  const labels = findLegacyField(fields, "labels");
-
-  if (component && task.component) values[component._id] = task.component;
-  if (difficulty && task.difficulty) values[difficulty._id] = task.difficulty;
-  if (labels && task.labels?.length) values[labels._id] = task.labels;
-  return values;
-}
-
-/**
- * An option list that covers every value already in use. A task can carry a
- * component that was deleted from `project.components`; dropping it during the
- * migration would silently clear that task's value.
- */
-export function withValuesInUse(
-  field: Omit<ICustomField, "_id">,
-  valuesInUse: string[]
-): Omit<ICustomField, "_id"> {
-  const options = normalizeOptions(field.options);
-  const known = new Set(options.map((o) => o.id));
-  const extra = [...new Set(valuesInUse)]
-    .filter((value) => value && !known.has(value))
-    .map((value, index) => ({
-      id: value,
-      value,
-      color: DEFAULT_OPTION_COLOR,
-      order: options.length + index,
-    }));
-  return { ...field, options: [...options, ...extra] };
-}
-

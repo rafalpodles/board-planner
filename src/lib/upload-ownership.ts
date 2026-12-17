@@ -96,6 +96,22 @@ export function organisationUploads(db: ScopedDb) {
       const { deletedCount } = await files.deleteOne({ _id: id });
       return deletedCount === 1 ? file : null;
     },
+    // Uploaded before a file recorded its board (BP-294): only 0004-upload-projects reads these
+    unstamped: (): Promise<UploadedFile[]> =>
+      mongoose.connection
+        .db!.collection<UploadedFile>(`${UPLOAD_BUCKET}.files`)
+        .find({ "metadata.organisation": db.organisation, "metadata.project": { $in: [null, ""] } })
+        .toArray(),
+    // Whether this call recorded the board; a file that has one already keeps it
+    stamp: async (id: mongoose.Types.ObjectId, project: string): Promise<boolean> => {
+      const { modifiedCount } = await mongoose.connection
+        .db!.collection(`${UPLOAD_BUCKET}.files`)
+        .updateOne(
+          { _id: id, "metadata.organisation": db.organisation, "metadata.project": { $in: [null, ""] } },
+          { $set: { "metadata.project": project } }
+        );
+      return modifiedCount === 1;
+    },
     // The files named that were uploaded to this board: a task may quote another board's file id, which is not its to remove
     ofProject: (ids: mongoose.Types.ObjectId[], project: string): Promise<UploadedFile[]> =>
       mongoose.connection
@@ -138,7 +154,7 @@ export function organisationUploads(db: ScopedDb) {
  * the id of simply by referencing it from their own board at a higher-priority source than the one
  * it really lived in — and the answer was written back before the access check ran, so a single
  * probe retargeted the file permanently and locked its real owners out. Stamping legacy files is a
- * migration (scripts/migrate-upload-projects.ts), not a request path.
+ * migration (src/migrations/0004-upload-projects.ts), not a request path.
  */
 export function projectForUpload(file: {
   metadata?: Record<string, unknown> | null;

@@ -1,10 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  legacyFieldSeeds,
-  findLegacyField,
-  migratedValuesFor,
-  withValuesInUse,
-} from "./legacy-fields";
+import { legacyFieldSeeds, findLegacyField } from "./legacy-fields";
 import { ApiCustomField, ApiLabel } from "@/types";
 
 const project = {
@@ -14,10 +9,6 @@ const project = {
     { _id: "lab2", name: "chore", color: "#00ff00" },
   ] as ApiLabel[],
 };
-
-function seededFields(): ApiCustomField[] {
-  return legacyFieldSeeds(project).map((f, i) => ({ ...f, _id: `f${i}` })) as ApiCustomField[];
-}
 
 describe("legacyFieldSeeds", () => {
   it("reproduces the three fields in form order", () => {
@@ -59,42 +50,6 @@ describe("legacyFieldSeeds", () => {
     const seeds = legacyFieldSeeds({});
     expect(seeds[0].options).toEqual([]);
     expect(seeds[2].options).toEqual([]);
-  });
-});
-
-describe("migratedValuesFor", () => {
-  const fields = seededFields();
-
-  it("maps each legacy column onto its seeded field id", () => {
-    const values = migratedValuesFor(
-      { component: "ui", difficulty: "S", labels: ["lab1", "lab2"] },
-      fields
-    );
-    expect(values).toEqual({ f0: "ui", f1: "S", f2: ["lab1", "lab2"] });
-  });
-
-  it("writes nothing for a value the task does not have", () => {
-    expect(migratedValuesFor({ difficulty: "M" }, fields)).toEqual({ f1: "M" });
-  });
-});
-
-describe("withValuesInUse", () => {
-  // A task can hold a component that was deleted from the project's list; seeding
-  // only the current list would clear that task's value on its next save
-  it("adds an option for a value still in use but missing from the list", () => {
-    const [component] = legacyFieldSeeds(project);
-    const widened = withValuesInUse(component, ["ui", "legacy-thing"]);
-    expect(widened.options.map((o) => o.id)).toEqual(["ui", "backend", "legacy-thing"]);
-  });
-
-  it("adds nothing when every value is already an option", () => {
-    const [component] = legacyFieldSeeds(project);
-    expect(withValuesInUse(component, ["ui", "backend"]).options).toHaveLength(2);
-  });
-
-  it("ignores blanks", () => {
-    const [component] = legacyFieldSeeds(project);
-    expect(withValuesInUse(component, ["", "ui"]).options).toHaveLength(2);
   });
 });
 

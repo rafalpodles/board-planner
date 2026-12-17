@@ -222,7 +222,7 @@ describe("GET /api/workers/enrolment/device/:userCode", () => {
 
   // The approve route validates with projectRepositoryUrl, which also accepts the legacy
   // githubRepo/gitlabRepo pair. Reading repositoryUrl alone told an instance that had not run
-  // scripts/migrate-repository-url.ts that no project names a repository at all.
+  // src/migrations/0003-repository-url.ts that no project names a repository at all.
   it("judges a repository the way the confirmation does", async () => {
     projectLean.mockResolvedValue([
       { _id: MINE, name: "Legacy", key: "BP", githubRepo: "owner/repo", worker: { enabled: true } },

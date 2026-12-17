@@ -273,7 +273,7 @@ const projectSchema = new Schema<IProject>(
       default: [],
     },
     // Superseded by repositoryUrl and no longer read or written by the app; kept so the migration
-    // is reversible until scripts/migrate-repository-url.ts has run everywhere.
+    // is reversible until src/migrations/0003-repository-url.ts has run everywhere.
     githubRepo: {
       type: String,
       default: "",
