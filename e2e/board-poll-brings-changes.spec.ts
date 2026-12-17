@@ -41,7 +41,11 @@ async function countBoardReads(page: Page) {
     window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : String(input), location.href);
       const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
-      if (method === "GET" && boardRead.test(url.pathname)) (window as unknown as { boardReads: number }).boardReads++;
+      if (method === "GET" && boardRead.test(url.pathname)) {
+        const counted = window as unknown as { boardReads: number; boardReadAt: number };
+        counted.boardReads++;
+        counted.boardReadAt = Date.now();
+      }
       return original(input, init);
     };
   }, BOARD_READ.source);
@@ -114,11 +118,19 @@ test("a refused board is asked again only once a minute, and comes back when acc
   // The refusal changes the period, and a new period starts with a read of its own
   await expect.poll(reads, { message: "the refusal did not start a new, longer period" }).toBe(beforeRefusal + 2);
   const refused = await reads();
+  // Counted from the read that started the new period, wherever in the last advance that fell
+  const untilAMinute = await page.evaluate(
+    (period) => (window as unknown as { boardReadAt: number }).boardReadAt + period - Date.now(),
+    REFUSED_POLL_MS
+  );
 
-  await page.clock.runFor(REFUSED_POLL_MS - 1);
+  await page.clock.runFor(untilAMinute - 1);
   expect(await reads(), "a refused board was read again within a minute").toBe(refused);
+  const answered = page.waitForResponse((response) => BOARD_READ.test(new URL(response.url()).pathname));
   await page.clock.runFor(1);
   expect(await reads(), "a refused board was not read again after a minute").toBe(refused + 1);
+  // Refused by the route before access comes back, so the board's return is the next minute's read
+  await answered;
 
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.clock.runFor(REFUSED_POLL_MS);
