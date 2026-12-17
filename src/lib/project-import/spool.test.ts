@@ -69,7 +69,7 @@ const leftovers = () => readdirSync(ownTmp).length;
 
 async function refusal(stream: ReadableStream<Uint8Array>): Promise<ImportFileError> {
   const error = await spoolExport(stream).then(
-    () => null,
+    (spooled) => spooled.dispose().then(() => null),
     (e: unknown) => e
   );
   expect(error).toBeInstanceOf(ImportFileError);
