@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Request } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { BOARD_POLL_MS } from "@/lib/board-poll";
 import { MISSING_PAGE_MESSAGE } from "@/lib/board-load-failure";
 import {
@@ -25,30 +25,38 @@ test.beforeEach(seed);
 const BOARD = `/projects/${PROJECT_KEY}`;
 const REFUSED_POLL_MS = 60_000;
 
-const isBoardRead = (request: Request) =>
-  request.method() === "GET" && /\/api\/projects\/[^/]+\/tasks$/.test(new URL(request.url()).pathname);
+const BOARD_READ = /\/api\/projects\/[^/]+\/tasks$/;
 
 const card = (page: Page, column: string) => page.getByTestId(`column-${column}`).getByText(SIBLING_TASK_TITLE);
 
-async function openBoardOnAPausedClock(page: Page): Promise<() => number> {
+/**
+ * Counted in the page, at the moment `fetch` is called. The poll's callback calls it synchronously,
+ * so once `runFor` or a visibility change has returned the count is exact, with no event in flight.
+ */
+async function countBoardReads(page: Page) {
+  await page.addInitScript((pattern) => {
+    const boardRead = new RegExp(pattern);
+    const original = window.fetch.bind(window);
+    (window as unknown as { boardReads: number }).boardReads = 0;
+    window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+      const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+      if (method === "GET" && boardRead.test(url.pathname)) (window as unknown as { boardReads: number }).boardReads++;
+      return original(input, init);
+    };
+  }, BOARD_READ.source);
+  return () => page.evaluate(() => (window as unknown as { boardReads: number }).boardReads);
+}
+
+async function openBoardOnAPausedClock(page: Page): Promise<() => Promise<number>> {
   await page.clock.install();
+  const reads = await countBoardReads(page);
   await signIn(page);
-  let reads = 0;
-  page.on("request", (request) => {
-    if (isBoardRead(request)) reads++;
-  });
   await page.goto(BOARD);
   await expect(card(page, SOURCE_COLUMN.id)).toBeVisible();
   const now = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(now + 1_000);
-  return () => reads;
-}
-
-/** Advances the page's clock, then waits for the board read that advance must have caused */
-async function runUntilBoardRead(page: Page, ms: number) {
-  const read = page.waitForResponse((response) => isBoardRead(response.request()));
-  await page.clock.runFor(ms);
-  await read;
+  await page.clock.pauseAt(now + 3_000);
+  return reads;
 }
 
 async function setVisibility(page: Page, state: "visible" | "hidden") {
@@ -60,7 +68,7 @@ async function setVisibility(page: Page, state: "visible" | "hidden") {
 }
 
 test("a card another person moves shows on an open board at the next poll, without a reload", async ({ page, request }) => {
-  await openBoardOnAPausedClock(page);
+  const reads = await openBoardOnAPausedClock(page);
   await page.evaluate(() => ((window as unknown as { notReloaded: boolean }).notReloaded = true));
 
   const moved = await request.put(`/api/projects/${PROJECT_ID}/tasks/${SIBLING_TASK_ID}`, {
@@ -68,10 +76,11 @@ test("a card another person moves shows on an open board at the next poll, witho
     data: { status: TARGET_COLUMN.id },
   });
   expect(moved.status(), await moved.text()).toBe(200);
-  await expect(card(page, SOURCE_COLUMN.id), "the board moved the card before any poll").toBeVisible();
+  const beforePoll = await reads();
 
-  await runUntilBoardRead(page, BOARD_POLL_MS);
+  await page.clock.runFor(BOARD_POLL_MS);
 
+  expect(await reads(), "no poll in one period").toBe(beforePoll + 1);
   await expect(card(page, TARGET_COLUMN.id)).toBeVisible();
   await expect(card(page, SOURCE_COLUMN.id)).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { notReloaded?: boolean }).notReloaded)).toBe(true);
@@ -80,39 +89,38 @@ test("a card another person moves shows on an open board at the next poll, witho
 test("a hidden board asks nothing, and asks once at once when it is shown again", async ({ page }) => {
   const reads = await openBoardOnAPausedClock(page);
   await setVisibility(page, "hidden");
-  const beforeHiding = reads();
+  const hidden = await reads();
 
   await page.clock.runFor(BOARD_POLL_MS * 3);
+  expect(await reads(), "the board was read while hidden").toBe(hidden);
 
-  const shown = page.waitForResponse((response) => isBoardRead(response.request()));
   await setVisibility(page, "visible");
-  await shown;
-  // Any read made while hidden was issued before this one, so it is already counted
-  expect(reads(), "the board was read while hidden, or not once on being shown").toBe(beforeHiding + 1);
+  expect(await reads(), "the board was not read on being shown").toBe(hidden + 1);
 });
 
 test("a refused board is asked again only once a minute, and comes back when access does", async ({ page }) => {
   const reads = await openBoardOnAPausedClock(page);
   await page.route(
-    (url) => /\/api\/projects\/[^/]+\/tasks$/.test(url.pathname),
+    (url) => BOARD_READ.test(url.pathname),
     (route) =>
       route.request().method() === "GET"
         ? route.fulfill({ status: 403, json: { error: "Forbidden" } })
         : route.fallback()
   );
 
-  const beforeRefusal = reads();
-  await runUntilBoardRead(page, BOARD_POLL_MS);
+  const beforeRefusal = await reads();
+  await page.clock.runFor(BOARD_POLL_MS);
   await expect(page.getByText(MISSING_PAGE_MESSAGE)).toBeVisible();
   // The refusal changes the period, and a new period starts with a read of its own
   await expect.poll(reads, { message: "the refusal did not start a new, longer period" }).toBe(beforeRefusal + 2);
-  const refused = reads();
+  const refused = await reads();
 
-  await page.clock.runFor(BOARD_POLL_MS * 2);
-  await runUntilBoardRead(page, REFUSED_POLL_MS);
-  expect(reads(), "a refused board was read more often than once a minute").toBe(refused + 1);
+  await page.clock.runFor(REFUSED_POLL_MS - 1);
+  expect(await reads(), "a refused board was read again within a minute").toBe(refused);
+  await page.clock.runFor(1);
+  expect(await reads(), "a refused board was not read again after a minute").toBe(refused + 1);
 
   await page.unrouteAll({ behavior: "ignoreErrors" });
-  await runUntilBoardRead(page, REFUSED_POLL_MS);
+  await page.clock.runFor(REFUSED_POLL_MS);
   await expect(card(page, SOURCE_COLUMN.id)).toBeVisible();
 });
