@@ -70,8 +70,8 @@ describe("Import a project (BP-1012)", () => {
     choose();
     await screen.findByTestId("project-import-preview");
     expect(screen.getByText(/4 records · deactivated here, with no access/)).toBeTruthy();
-    expect(screen.getByText(/0 records · no access, since they have no account here/)).toBeTruthy();
-    expect(screen.queryByText(/on the new board/)).toBeNull();
+    expect(screen.getByText(/0 records · no access on the new board/)).toBeTruthy();
+    expect(screen.queryByText(/(Member|Viewer) on the new board/)).toBeNull();
   });
 
   it("checks the file, then imports it under the key and people chosen on the page", async () => {

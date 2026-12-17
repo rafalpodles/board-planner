@@ -31,6 +31,7 @@ const OWNED: readonly { prefix: string; groups: readonly GroupName[] }[] = [
   { prefix: "src/components/kanban/BoardFilters", groups: ["board", "project"] },
   { prefix: "src/components/sprints/", groups: ["board"] },
   { prefix: "src/components/project-wizard/", groups: ["project"] },
+  { prefix: "src/components/project-import/", groups: ["people"] },
   // Also imported by kanban/TaskCard.tsx, ProjectBoardView.tsx and ListView.tsx (board renders task
   // cards using these) — verified via grep, not assumed from the directory name alone.
   { prefix: "src/components/tasks/", groups: ["tasks", "task-fields", "board"] },
@@ -54,6 +55,7 @@ const OWNED: readonly { prefix: string; groups: readonly GroupName[] }[] = [
   { prefix: "src/app/(app)/projects/[projectId]/@modal/", groups: ["tasks"] },
   { prefix: "src/app/(app)/projects/[projectId]/", groups: ["board"] },
   { prefix: "src/app/(app)/projects/new/", groups: ["project"] },
+  { prefix: "src/app/(app)/projects/import/", groups: ["people"] },
   { prefix: "src/app/(app)/projects/", groups: ["project"] },
   { prefix: "src/app/(app)/agents/", groups: ["project"] },
   { prefix: "src/app/(app)/my-tasks/", groups: ["project"] },

@@ -6,7 +6,7 @@ import { gzipSync } from "node:zlib";
 import mongoose, { Types } from "mongoose";
 import { EXPORT_FORMAT } from "@/lib/organisation-life-cycle";
 import { PROJECT_EXPORT_FORMAT, PROJECT_EXPORT_VERSION } from "@/lib/project-export";
-import { ImportFileError, importDisk, importLimits, spoolExport, spooledRows } from "./spool";
+import { ImportFileError, importDisk, importLimits, importMemory, spoolExport, spooledRows } from "./spool";
 
 const { EJSON } = mongoose.mongo.BSON;
 const id = () => new Types.ObjectId();
@@ -192,23 +192,63 @@ describe("spoolExport", () => {
     }
   });
 
-  it("reads no more at once than the instance's disk allows, and gives the room back", async () => {
+  it.each([
+    ["disk", importDisk],
+    ["memory", importMemory],
+  ] as const)("reads no more at once than the instance's %s allows, and gives the room back", async (_what, room) => {
     const f = fixture();
-    const budget = importDisk.budget;
+    const budget = room.budget;
     const file = exportOf(f.rows, f.header);
     const first = await spoolExport(body({}, file));
+    const one = room.used;
+    expect(one).toBeGreaterThan(0);
     try {
-      importDisk.budget = importDisk.used + 10;
+      room.budget = 2 * one - 1;
       const refused = await refusal(body({}, file));
       expect(refused.status).toBe(429);
+      expect(room.used).toBe(one);
     } finally {
       await first.dispose();
-      importDisk.budget = budget;
+      room.budget = budget;
     }
-    expect(importDisk.used).toBe(0);
+    expect(room.used).toBe(0);
     const again = await spoolExport(body({}, file));
+    expect(room.used).toBe(one);
     await again.dispose();
-    expect(importDisk.used).toBe(0);
+    expect(room.used).toBe(0);
+  });
+
+  it("counts somebody named on a row and holding a grant as one person", async () => {
+    const f = fixture();
+    const before = importLimits.people;
+    importLimits.people = 2;
+    try {
+      const spooled = await spoolExport(body({}, exportOf(f.rows, f.header)));
+      await spooled.dispose();
+    } finally {
+      importLimits.people = before;
+    }
+  });
+
+  it("refuses more accounts or roles than it can hold, and keeps no more of a name than it needs", async () => {
+    const f = fixture();
+    const before = { ...importLimits };
+    importLimits.people = 3;
+    importLimits.roles = 1;
+    try {
+      const users = (n: number) => Array.from({ length: n }, () => ({ collection: "User", document: { _id: id(), username: "u", fullName: "x".repeat(5000) } }));
+      expect((await refusal(body({}, exportOf([...f.rows, ...users(3)], f.header)))).message).toMatch(/more people/);
+      const role = () => ({ collection: "Role", document: { _id: id(), name: "r", permissions: ["project.read"] } });
+      expect((await refusal(body({}, exportOf([...f.rows, role(), role()], f.header)))).message).toMatch(/more roles/);
+      const kept = await spoolExport(body({}, exportOf([...f.rows.filter((row) => row.collection !== "Role"), ...users(1), { collection: "Role", document: { _id: id(), name: "n".repeat(5000), permissions: ["project.read", "project.read", "nonsense"] } }], f.header)));
+      try {
+        expect([...kept.roles.values()][0]).toEqual({ name: "n".repeat(200), permissions: ["project.read"] });
+      } finally {
+        await kept.dispose();
+      }
+    } finally {
+      Object.assign(importLimits, before);
+    }
   });
 
   it("refuses options that are not JSON", async () => {

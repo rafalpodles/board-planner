@@ -10,15 +10,19 @@ import mongoose, { Types } from "mongoose";
 import { EXPORT_FORMAT } from "@/lib/organisation-life-cycle";
 import { PROJECT_EXPORT_FORMAT, PROJECT_EXPORT_VERSION } from "@/lib/project-export";
 import { UPLOAD_BUCKET } from "@/lib/upload-ownership";
+import { PERMISSIONS } from "@/lib/permissions";
 import { personRefs } from "./rows";
 
 export const PROJECT_IMPORT_MAX_BYTES = 4 * 1024 ** 3;
 export const PROJECT_IMPORT_MAX_LINE = 32 * 1024 * 1024;
 export const PROJECT_IMPORT_OPTIONS_MAX_BYTES = 256 * 1024;
 export const PROJECT_IMPORT_MAX_ROWS = 2_000_000;
-export const importLimits = { links: 2_000_000, people: 100_000 };
+export const importLimits = { links: 2_000_000, people: 100_000, roles: 1_000 };
+const NAME_MAX = 200;
 // Every import on this instance unpacks to its disk at once, the preview too
 export const importDisk = { budget: 3 * PROJECT_IMPORT_MAX_BYTES, used: 0 };
+// …and keeps ids and names in memory while it reads: counted in entries, about a hundred bytes each
+export const importMemory = { budget: 12_000_000, used: 0 };
 
 export const FILES = `${UPLOAD_BUCKET}.files`;
 export const CHUNKS = `${UPLOAD_BUCKET}.chunks`;
@@ -170,12 +174,25 @@ function sameId(value: unknown, wanted: string) {
   return hex(value) === wanted || value === wanted;
 }
 
+const tooManyPeople = () => new ImportFileError("The export names more people than an import can take", 413);
+const KNOWN_PERMISSIONS = new Set<string>(PERMISSIONS);
+
 export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<SpooledExport> {
   const dir = await mkdtemp(join(tmpdir(), "bp-project-import-"));
   let spooled = 0;
+  let held = 0;
+  const hold = (entries: number) => {
+    if (importMemory.used + entries > importMemory.budget) {
+      throw new ImportFileError("Too many imports are being read on this instance right now; try again in a few minutes", 429);
+    }
+    importMemory.used += entries;
+    held += entries;
+  };
   const dispose = async () => {
     importDisk.used -= spooled;
     spooled = 0;
+    importMemory.used -= held;
+    held = 0;
     await rm(dir, { recursive: true, force: true });
   };
   try {
@@ -199,6 +216,18 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
     const linkRefs = new Map<string, number>();
     let links = 0;
     const granted = new Set<string>();
+    let distinctPeople = 0;
+    const meet = (person: string) => {
+      if (named.has(person) || granted.has(person)) return;
+      if (distinctPeople >= importLimits.people) throw tooManyPeople();
+      hold(1);
+      distinctPeople++;
+    };
+    const addTo = (set: Set<string>, value: string) => {
+      if (set.has(value)) return;
+      hold(1);
+      set.add(value);
+    };
     const counts: Record<string, number> = {};
     let fileBytes = 0;
     let at = 0;
@@ -238,11 +267,11 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
             break;
           case "Sprint":
             ownProject("project");
-            sprintIds.add(id);
+            addTo(sprintIds, id);
             break;
           case "Task":
             ownProject("project");
-            taskIds.add(id);
+            addTo(taskIds, id);
             if (typeof document.taskNumber === "number" && Number.isFinite(document.taskNumber)) maxTaskNumber = Math.max(maxTaskNumber, document.taskNumber);
             for (const target of [
               ...(Array.isArray(document.blockedBy) ? document.blockedBy : []),
@@ -251,15 +280,16 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
               const ref = hex(target);
               if (!ref) continue;
               if (++links > importLimits.links) throw new ImportFileError("The export holds more links between tasks than an import can take", 413);
+              if (!linkRefs.has(ref)) hold(1);
               linkRefs.set(ref, (linkRefs.get(ref) ?? 0) + 1);
             }
             break;
           case "Comment":
-            taskRefs.add(hex(document.task) ?? "");
+            addTo(taskRefs, hex(document.task) ?? "");
             break;
           case "ActivityLog":
             if (document.project != null) ownProject("project");
-            taskRefs.add(hex(document.task) ?? "");
+            addTo(taskRefs, hex(document.task) ?? "");
             break;
           case "ProjectAuditLog":
             ownProject("project");
@@ -268,26 +298,32 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
             ownProject("object");
             const subject = hex(document.subject);
             if (subject) {
-              grants.push({ subject, relation: String(document.relation ?? "") });
+              hold(1);
+              grants.push({ subject, relation: String(document.relation ?? "").slice(0, NAME_MAX) });
+              meet(subject);
               granted.add(subject);
             }
             break;
           }
           case "Role":
+            if (!roles.has(id) && roles.size >= importLimits.roles) throw new ImportFileError("The export holds more roles than an import can take", 413);
+            if (!roles.has(id)) hold(1);
             roles.set(id, {
-              name: String(document.name ?? ""),
-              permissions: (Array.isArray(document.permissions) ? document.permissions : []).filter((p): p is string => typeof p === "string"),
+              name: String(document.name ?? "").slice(0, NAME_MAX),
+              permissions: [...new Set((Array.isArray(document.permissions) ? document.permissions : []).filter((p): p is string => KNOWN_PERMISSIONS.has(p as string)))],
             });
             break;
           case "User":
-            people.set(id, { id, username: String(document.username ?? ""), fullName: String(document.fullName ?? ""), rows: 0 });
+            if (!people.has(id) && people.size >= importLimits.people) throw tooManyPeople();
+            if (!people.has(id)) hold(1);
+            people.set(id, { id, username: String(document.username ?? "").slice(0, NAME_MAX), fullName: String(document.fullName ?? "").slice(0, NAME_MAX), rows: 0 });
             break;
           case FILES: {
             const metadata = isRecord(document.metadata) ? document.metadata : {};
             if (!sameId(metadata.project, header.project)) throw new ImportFileError(`Line ${at} is a file of another project`);
             const length = document.length;
             if (typeof length !== "number" || !Number.isSafeInteger(length) || length < 0) throw new ImportFileError(`Line ${at} is a file with no size`);
-            fileIds.add(id);
+            addTo(fileIds, id);
             fileLengths.set(id, length);
             break;
           }
@@ -296,6 +332,7 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
             const data = document.data as { length?: () => number; _bsontype?: string } | undefined;
             if (!data || data._bsontype !== "Binary" || typeof data.length !== "function") throw new ImportFileError(`Line ${at} is a file's contents with no data`);
             const bytes = data.length();
+            if (!chunkBytes.has(file)) hold(1);
             chunkBytes.set(file, (chunkBytes.get(file) ?? 0) + bytes);
             fileBytes += bytes;
             break;
@@ -303,9 +340,13 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
         }
         if ((WRITTEN as readonly string[]).includes(collection)) {
           if (rowIds.has(id)) throw new ImportFileError(`Line ${at} repeats a record the file already holds`);
+          // Twice: the import keeps a new id for each one too
+          hold(2);
           rowIds.add(id);
-          for (const person of personRefs(collection, document)) named.set(person, (named.get(person) ?? 0) + 1);
-          if (named.size + granted.size > importLimits.people) throw new ImportFileError("The export names more people than an import can take", 413);
+          for (const person of personRefs(collection, document)) {
+            meet(person);
+            named.set(person, (named.get(person) ?? 0) + 1);
+          }
         }
         const line = `${text}\n`;
         const bytes = Buffer.byteLength(line);
