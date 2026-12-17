@@ -54,6 +54,26 @@ const choose = () =>
   fireEvent.change(screen.getByTestId("project-import-file"), { target: { files: [new File(["gz"], "moon-export.ndjson.gz", { type: "application/gzip" })] } });
 
 describe("Import a project (BP-1012)", () => {
+  it("promises nothing to somebody whose account here is deactivated, or who left only a grant behind", async () => {
+    fetchMock.mockResolvedValueOnce(
+      answer(
+        200,
+        preview({
+          people: [
+            { id: "p-gone", username: "gone", fullName: "Gone", rows: 4, match: { id: "a-gone", username: "gone", fullName: "Gone", active: false, chosen: false }, role: "Member" },
+            { id: "p-vic", username: "vic", fullName: "Vic", rows: 0, match: null, role: "Viewer" },
+          ],
+        })
+      )
+    );
+    render(<ProjectImport />);
+    choose();
+    await screen.findByTestId("project-import-preview");
+    expect(screen.getByText(/4 records · deactivated here, with no access/)).toBeTruthy();
+    expect(screen.getByText(/0 records · no access, since they have no account here/)).toBeTruthy();
+    expect(screen.queryByText(/on the new board/)).toBeNull();
+  });
+
   it("checks the file, then imports it under the key and people chosen on the page", async () => {
     fetchMock.mockResolvedValueOnce(answer(200, preview()));
     render(<ProjectImport />);

@@ -6,7 +6,7 @@ import { gzipSync } from "node:zlib";
 import mongoose, { Types } from "mongoose";
 import { EXPORT_FORMAT } from "@/lib/organisation-life-cycle";
 import { PROJECT_EXPORT_FORMAT, PROJECT_EXPORT_VERSION } from "@/lib/project-export";
-import { ImportFileError, spoolExport, spooledRows } from "./spool";
+import { ImportFileError, PROJECT_IMPORT_MAX_LINKS, PROJECT_IMPORT_MAX_PEOPLE, importDisk, spoolExport, spooledRows } from "./spool";
 
 const { EJSON } = mongoose.mongo.BSON;
 const id = () => new Types.ObjectId();
@@ -95,7 +95,7 @@ describe("spoolExport", () => {
       expect(spooled.rowIds.size).toBe(9);
       expect([...spooled.people.values()].sort((a, b) => a.username.localeCompare(b.username))).toEqual([
         { id: f.gone.toHexString(), username: "", fullName: "", rows: 2 },
-        { id: f.alice.toHexString(), username: "alice", fullName: "Alice A", rows: 6 },
+        { id: f.alice.toHexString(), username: "alice", fullName: "Alice A", rows: 5 },
       ]);
       const back = [];
       for await (const row of spooledRows(spooled.path)) back.push(row);
@@ -161,6 +161,58 @@ describe("spoolExport", () => {
   ])("refuses %s", async (_what, change, message) => {
     const f = fixture();
     expect((await refusal(body({}, exportOf(change(f.rows), f.header)))).message).toMatch(message);
+  });
+
+  it("refuses more links between tasks than it can hold, however few tasks carry them", async () => {
+    const f = fixture();
+    const oid = `{"$oid":"${id().toHexString()}"}`;
+    const perTask = Math.ceil(PROJECT_IMPORT_MAX_LINKS / 3) + 1;
+    const tasks = [1, 2, 3].map(
+      (n) => `{"collection":"Task","document":{"_id":{"$oid":"${id().toHexString()}"},"project":{"$oid":"${f.header.project.toHexString()}"},"taskNumber":${100 + n},"blockedBy":[${Array(perTask).fill(oid).join(",")}]}}\n`
+    );
+    const file = gzipSync(Buffer.concat([Buffer.from([f.header, ...f.rows].map(line).join("")), Buffer.from(tasks.join(""))]));
+    const refused = await refusal(body({}, file));
+    expect(refused.message).toMatch(/more links/);
+    expect(refused.status).toBe(413);
+  }, 60_000);
+
+  it("refuses more people than it can hold", async () => {
+    const f = fixture();
+    const watchers = Array.from({ length: PROJECT_IMPORT_MAX_PEOPLE + 1 }, () => id());
+    const rows = [...f.rows, { collection: "Task", document: { _id: id(), project: f.header.project, taskNumber: 9, watchers } }];
+    const refused = await refusal(body({}, exportOf(rows, f.header)));
+    expect(refused.message).toMatch(/more people/);
+  });
+
+  it("keeps somebody who only held a grant, with no rows of their own", async () => {
+    const f = fixture();
+    const viewer = id();
+    const rows = [...f.rows, { collection: "Grant", document: { _id: id(), subject: viewer, relation: "viewer", objectType: "project", object: f.header.project } }];
+    const spooled = await spoolExport(body({}, exportOf(rows, f.header)));
+    try {
+      expect(spooled.people.get(viewer.toHexString())).toEqual({ id: viewer.toHexString(), username: "", fullName: "", rows: 0 });
+    } finally {
+      await spooled.dispose();
+    }
+  });
+
+  it("reads no more at once than the instance's disk allows, and gives the room back", async () => {
+    const f = fixture();
+    const budget = importDisk.budget;
+    const file = exportOf(f.rows, f.header);
+    const first = await spoolExport(body({}, file));
+    try {
+      importDisk.budget = importDisk.used + 10;
+      const refused = await refusal(body({}, file));
+      expect(refused.status).toBe(429);
+    } finally {
+      await first.dispose();
+      importDisk.budget = budget;
+    }
+    expect(importDisk.used).toBe(0);
+    const again = await spoolExport(body({}, file));
+    await again.dispose();
+    expect(importDisk.used).toBe(0);
   });
 
   it("refuses options that are not JSON", async () => {

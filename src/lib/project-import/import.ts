@@ -70,7 +70,9 @@ async function targetRelations(db: ScopedDb, spooled: SpooledExport): Promise<(s
     const role = spooled.roles.get(stored.toLowerCase());
     if (!role) return null;
     const same = byName.get(role.name.trim().toLowerCase());
-    if (same) return { relation: String(same._id), label: same.name, permissions: new Set(same.permissions) };
+    if (same && same.permissions.every((permission) => role.permissions.includes(permission))) {
+      return { relation: String(same._id), label: same.name, permissions: new Set(same.permissions) };
+    }
     return preset(largestPresetWithin(role.permissions));
   };
 }
@@ -263,6 +265,7 @@ export async function runProjectImport(
         });
         continue;
       }
+      if (person.rows === 0) continue;
       if (!person.username && formerMember) {
         people.set(person.id, formerMember);
         continue;

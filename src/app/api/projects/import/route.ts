@@ -9,8 +9,6 @@ import { ImportFileError, spoolExport } from "@/lib/project-import/spool";
 
 export const maxDuration = 900;
 
-// Each import unpacks up to gigabytes to this instance's disk, the preview too: one at a time per organisation, a few per instance
-export const IMPORTS_PER_INSTANCE = 3;
 const running = new Set<string>();
 
 // Quiet like every import, and it creates accounts: a person at a browser, never a token
@@ -23,9 +21,6 @@ export const POST = withAdmin(async (request, { user, db }) => {
   const organisation = String(db.organisation);
   if (running.has(organisation)) {
     return NextResponse.json({ error: "Another import is being read in this organisation; try again when it has finished" }, { status: 429 });
-  }
-  if (running.size >= IMPORTS_PER_INSTANCE) {
-    return NextResponse.json({ error: "Too many imports are running right now; try again in a few minutes" }, { status: 429 });
   }
   running.add(organisation);
   try {

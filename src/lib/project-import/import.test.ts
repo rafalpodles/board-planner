@@ -62,7 +62,7 @@ const streamOf = (options: unknown, gz: Buffer) =>
     },
   });
 
-function fakeDb({ projects = [] as Row[], failOn = "" } = {}) {
+function fakeDb({ projects = [] as Row[], failOn = "", roles = [] as Row[] } = {}) {
   const accounts: Row[] = [
     { _id: ALICE_HERE, username: "alice", fullName: "Alice Here", kind: "human", deactivatedAt: null },
     { _id: GONE_HERE, username: "carol", fullName: "Carol", kind: "human", deactivatedAt: new Date() },
@@ -115,7 +115,7 @@ function fakeDb({ projects = [] as Row[], failOn = "" } = {}) {
         return { deletedCount: created.length };
       },
     },
-    Role: { find: () => lean([]) },
+    Role: { find: ({ nameKey }: { nameKey: { $in: string[] } }) => lean(roles.filter((role) => nameKey.$in.includes(String(role.nameKey)))) },
     Sprint: writer("Sprint"),
     Task: writer("Task"),
     Comment: writer("Comment"),
@@ -225,6 +225,40 @@ describe("an import", () => {
     expect(uploads.restoreChunks).toHaveBeenCalledOnce();
     expect(pmUser).toHaveBeenCalledOnce();
     expect(writes.find((w) => w.model === "ProjectAuditLog" && w.rows[0].action === "project_imported")!.rows[0].lines).toContain("@alice was given Member");
+  });
+
+  it.each([
+    ["holds no more than the source role did", ["project.read", "task.comment"], "Lead"],
+    ["holds more than the source role did", ["project.read", "task.comment", "member.manage"], "Commenter"],
+  ])("takes the role of the same name here only when it %s", async (_what, permissions, label) => {
+    const lead = id();
+    const leadHere = { _id: id(), name: "Lead", nameKey: "lead", permissions };
+    const file = exportFile([], [{ _id: lead, name: "Lead", basedOn: "owner", permissions: ["project.read", "task.comment", "task.watch", "task.edit"] }]);
+    const spooled = await spoolExport(streamOf({}, file.gz));
+    try {
+      spooled.grants.length = 0;
+      spooled.grants.push({ subject: file.alice.toHexString(), relation: lead.toHexString() });
+      const preview = await runProjectImport(fakeDb({ roles: [leadHere] }).db, IMPORTER, spooled, {}, { dryRun: true });
+      expect(preview.people.find((person) => person.username === "alice")!.role).toBe(label);
+    } finally {
+      await spooled.dispose();
+    }
+  });
+
+  it("makes no placeholder for somebody who only held a grant and has no account here", async () => {
+    const viewer = id().toHexString();
+    const file = exportFile();
+    const spooled = await spoolExport(streamOf({}, file.gz));
+    try {
+      spooled.people.set(viewer, { id: viewer, username: "vic", fullName: "Vic", rows: 0 });
+      spooled.grants.push({ subject: viewer, relation: "viewer" });
+      const fake = fakeDb();
+      const report = await runProjectImport(fake.db, IMPORTER, spooled, { people: { [file.bob.toHexString()]: String(ALICE_HERE) } }, { dryRun: false });
+      expect(report.created).toMatchObject({ placeholders: 1 });
+      expect(fake.created.map((row) => row.fullName)).toEqual(["Former member"]);
+    } finally {
+      await spooled.dispose();
+    }
   });
 
   it("gives a custom role this organisation lacks no more than its permissions held, and assigns nothing to a role that cannot take work", async () => {

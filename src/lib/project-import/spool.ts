@@ -16,6 +16,10 @@ export const PROJECT_IMPORT_MAX_BYTES = 4 * 1024 ** 3;
 export const PROJECT_IMPORT_MAX_LINE = 32 * 1024 * 1024;
 export const PROJECT_IMPORT_OPTIONS_MAX_BYTES = 256 * 1024;
 export const PROJECT_IMPORT_MAX_ROWS = 2_000_000;
+export const PROJECT_IMPORT_MAX_LINKS = 2_000_000;
+export const PROJECT_IMPORT_MAX_PEOPLE = 100_000;
+// Every import on this instance unpacks to its disk at once, the preview too
+export const importDisk = { budget: 3 * PROJECT_IMPORT_MAX_BYTES, used: 0 };
 
 export const FILES = `${UPLOAD_BUCKET}.files`;
 export const CHUNKS = `${UPLOAD_BUCKET}.chunks`;
@@ -169,7 +173,12 @@ function sameId(value: unknown, wanted: string) {
 
 export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<SpooledExport> {
   const dir = await mkdtemp(join(tmpdir(), "bp-project-import-"));
-  const dispose = () => rm(dir, { recursive: true, force: true });
+  let spooled = 0;
+  const dispose = async () => {
+    importDisk.used -= spooled;
+    spooled = 0;
+    await rm(dir, { recursive: true, force: true });
+  };
   try {
     const path = join(dir, "rows.ndjson");
     const out = await open(path, "w");
@@ -188,7 +197,9 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
     const taskRefs = new Set<string>();
     const fileLengths = new Map<string, number>();
     const chunkBytes = new Map<string, number>();
-    const linkRefs: string[] = [];
+    const linkRefs = new Map<string, number>();
+    let links = 0;
+    const granted = new Set<string>();
     const counts: Record<string, number> = {};
     let fileBytes = 0;
     let at = 0;
@@ -234,9 +245,14 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
             ownProject("project");
             taskIds.add(id);
             if (typeof document.taskNumber === "number" && Number.isFinite(document.taskNumber)) maxTaskNumber = Math.max(maxTaskNumber, document.taskNumber);
-            for (const blocker of Array.isArray(document.blockedBy) ? document.blockedBy : []) if (hex(blocker)) linkRefs.push(hex(blocker)!);
-            for (const relation of Array.isArray(document.relations) ? document.relations : []) {
-              if (isRecord(relation) && hex(relation.task)) linkRefs.push(hex(relation.task)!);
+            for (const target of [
+              ...(Array.isArray(document.blockedBy) ? document.blockedBy : []),
+              ...(Array.isArray(document.relations) ? document.relations.map((relation) => (isRecord(relation) ? relation.task : null)) : []),
+            ]) {
+              const ref = hex(target);
+              if (!ref) continue;
+              if (++links > PROJECT_IMPORT_MAX_LINKS) throw new ImportFileError("The export holds more links between tasks than an import can take", 413);
+              linkRefs.set(ref, (linkRefs.get(ref) ?? 0) + 1);
             }
             break;
           case "Comment":
@@ -252,7 +268,10 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
           case "Grant": {
             ownProject("object");
             const subject = hex(document.subject);
-            if (subject) grants.push({ subject, relation: String(document.relation ?? "") });
+            if (subject) {
+              grants.push({ subject, relation: String(document.relation ?? "") });
+              granted.add(subject);
+            }
             break;
           }
           case "Role":
@@ -287,8 +306,16 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
           if (rowIds.has(id)) throw new ImportFileError(`Line ${at} repeats a record the file already holds`);
           rowIds.add(id);
           for (const person of personRefs(collection, document)) named.set(person, (named.get(person) ?? 0) + 1);
+          if (named.size + granted.size > PROJECT_IMPORT_MAX_PEOPLE) throw new ImportFileError("The export names more people than an import can take", 413);
         }
-        await out.write(`${text}\n`);
+        const line = `${text}\n`;
+        const bytes = Buffer.byteLength(line);
+        if (importDisk.used + bytes > importDisk.budget) {
+          throw new ImportFileError("Too many imports are being read on this instance right now; try again in a few minutes", 429);
+        }
+        importDisk.used += bytes;
+        spooled += bytes;
+        await out.write(line);
       }
     } finally {
       await out.close();
@@ -306,7 +333,8 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
       if (known) known.rows = rows;
       else people.set(id, { id, username: "", fullName: "", rows });
     }
-    for (const [id, person] of people) if (person.rows === 0) people.delete(id);
+    for (const id of granted) if (!people.has(id)) people.set(id, { id, username: "", fullName: "", rows: 0 });
+    for (const [id, person] of people) if (person.rows === 0 && !granted.has(id)) people.delete(id);
 
     const { project: sourceProject, exportedAt } = header;
     return {
@@ -325,7 +353,7 @@ export async function spoolExport(body: ReadableStream<Uint8Array>): Promise<Spo
       fileIds,
       counts,
       fileBytes,
-      crossBoardLinks: linkRefs.filter((ref) => !taskIds.has(ref)).length,
+      crossBoardLinks: [...linkRefs].reduce((sum, [ref, times]) => sum + (taskIds.has(ref) ? 0 : times), 0),
       dispose,
     };
   } catch (error) {

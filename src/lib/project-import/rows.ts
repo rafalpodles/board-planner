@@ -59,9 +59,6 @@ export function personRefs(collection: string, document: Row): string[] {
     case "ProjectAuditLog":
       refs.push(document.user);
       break;
-    case "Grant":
-      refs.push(document.subject);
-      break;
     case FILES:
       refs.push(record(document.metadata).uploadedBy);
       break;
@@ -106,7 +103,8 @@ function uniqueIds(ids: (Types.ObjectId | null)[]): Types.ObjectId[] {
 
 function importedProject(source: Row, row: Row, ctx: RowContext): Row {
   const pm = record(row.pm);
-  const policy = record(record(row.worker).policy);
+  const worker = record(row.worker);
+  const policy = record(worker.policy);
   const formerKeys = [ctx.sourceKey, ...list(source.formerKeys)].filter((key): key is string => typeof key === "string" && !!key && key !== ctx.key && !ctx.keysTaken.has(key));
   const counter = typeof row.taskCounter === "number" ? row.taskCounter : 0;
   return {
@@ -123,9 +121,10 @@ function importedProject(source: Row, row: Row, ctx: RowContext): Row {
     pm: { ...pm, mcpServers: [], autonomy: { ...record(pm.autonomy), dailyReview: false, handleNeedsHumanReview: false, lastReviewSlot: "" } },
     worker: {
       enabled: false,
+      ...(worker.lockedByInstance === true && { lockedByInstance: true }),
       agent: null,
       policy: Object.fromEntries(["baseBranch", "taskTimeoutMs", "runCeilingMs"].filter((field) => policy[field] !== undefined).map((field) => [field, policy[field]])),
-      policyOverrides: [],
+      policyOverrides: list(worker.policyOverrides).filter((field) => field === "baseBranch" || field === "taskTimeoutMs" || field === "runCeilingMs"),
     },
     githubConnection: {},
     gitlabConnection: {},

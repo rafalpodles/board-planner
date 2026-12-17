@@ -183,8 +183,12 @@ export function ProjectImport() {
                           {person.match && !person.match.id
                             ? "keeps writing as the PM agent"
                             : (choices[person.id] ?? PLACEHOLDER) === PLACEHOLDER
-                              ? "keeps their name only, with no access"
-                              : user && choices[person.id] === String(user._id)
+                              ? person.rows
+                                ? "keeps their name only, with no access"
+                                : "no access, since they have no account here"
+                              : person.match && !person.match.active && (choices[person.id] ?? person.match.id) === person.match.id
+                                ? "deactivated here, with no access"
+                                : user && choices[person.id] === String(user._id)
                                 ? "you, the new board's owner"
                               : person.role
                                 ? `${person.role} on the new board`

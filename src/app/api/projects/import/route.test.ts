@@ -74,21 +74,20 @@ describe("POST /api/projects/import (BP-1012)", () => {
     expect((await refused.json()).error).toBe("The key SUN is already used");
   });
 
-  it("reads one import at a time in an organisation, and a few on the instance", async () => {
+  it("reads one import at a time in an organisation, and lets another organisation read its own meanwhile", async () => {
     const pending: (() => void)[] = [];
     spoolExport.mockImplementation(() => new Promise((resolve) => pending.push(() => resolve({ options: {}, dispose }))));
     const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
     const reading = [call()];
     await settle();
     expect((await call()).status).toBe(429);
-    reading.push(call("", "o2"), call("", "o3"));
+    reading.push(call("", "o2"));
     await settle();
-    expect(pending).toHaveLength(3);
-    expect((await call("", "o4")).status).toBe(429);
+    expect(pending).toHaveLength(2);
     for (const release of pending) release();
-    expect((await Promise.all(reading)).map((response) => response.status)).toEqual([200, 200, 200]);
+    expect((await Promise.all(reading)).map((response) => response.status)).toEqual([200, 200]);
     spoolExport.mockResolvedValue({ options: {}, dispose });
-    expect((await call("", "o4")).status).toBe(200);
+    expect((await call()).status).toBe(200);
   });
 
   it("answers 409 when another board takes the key while the import runs", async () => {
