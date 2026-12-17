@@ -84,10 +84,12 @@ export function ProjectImport() {
     setBusy("importing");
     setError("");
     const people = Object.fromEntries(
-      preview.people.filter((person) => !person.match || person.match.id).map((person) => {
-        const choice = choices[person.id] ?? PLACEHOLDER;
-        return [person.id, choice === PLACEHOLDER ? null : choice];
-      })
+      preview.people
+        .filter((person) => (!person.match || person.match.id) && (choices[person.id] ?? PLACEHOLDER) !== initialChoice(person))
+        .map((person) => {
+          const choice = choices[person.id] ?? PLACEHOLDER;
+          return [person.id, choice === PLACEHOLDER ? null : choice];
+        })
     );
     try {
       const { ok, body } = await send(file, { key, name, people }, false);

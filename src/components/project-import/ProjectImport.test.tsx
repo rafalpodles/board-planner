@@ -99,7 +99,7 @@ describe("Import a project (BP-1012)", () => {
 
     expect((await screen.findByTestId("project-import-done")).textContent).toContain("12 tasks");
     expect(fetchMock.mock.calls[1][0]).toBe("/api/projects/import?dryRun=0");
-    expect(await sentOptions(1)).toEqual({ key: "SUN", name: "Moon", people: { "p-alice": "a-alice", "p-bob": "a-dave" } });
+    expect(await sentOptions(1)).toEqual({ key: "SUN", name: "Moon", people: { "p-bob": "a-dave" } });
     expect(screen.getByRole("link", { name: "Open SUN" }).getAttribute("href")).toBe("/projects/SUN");
   });
 

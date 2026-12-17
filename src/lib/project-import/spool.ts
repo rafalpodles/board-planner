@@ -145,7 +145,7 @@ async function* lines(gzipped: AsyncIterable<Buffer>): AsyncGenerator<string> {
     }
   } catch (error) {
     if (error instanceof ImportFileError) throw error;
-    throw new ImportFileError("The file is not a gzip-compressed export: download it again from Project settings → Export");
+    throw new ImportFileError("The file is not a gzip-compressed export: download it again with Export project, under Project settings → General");
   }
   pending += decoder.end();
   if (pending.trim()) yield pending;
@@ -162,7 +162,7 @@ function parse(line: string, at: number): unknown {
 function readHeader(value: unknown): { project: string; exportedAt: Date | null } {
   if (!isRecord(value)) throw new ImportFileError("The file does not start with an export header");
   if (value.format === EXPORT_FORMAT) {
-    throw new ImportFileError("This is a whole organisation's export; an import takes one project's, from Project settings → Export");
+    throw new ImportFileError("This is a whole organisation's export; an import takes one project's, from Export project under Project settings → General");
   }
   if (value.format !== PROJECT_EXPORT_FORMAT) throw new ImportFileError("This is not a Board Planner project export");
   if (typeof value.version !== "number" || !Number.isInteger(value.version) || value.version < 1) {
