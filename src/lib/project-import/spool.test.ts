@@ -223,7 +223,8 @@ describe("spoolExport", () => {
     const before = importLimits.people;
     importLimits.people = 2;
     try {
-      const spooled = await spoolExport(body({}, exportOf(f.rows, f.header)));
+      const grantsFirst = [...f.rows.filter((row) => row.collection === "Grant"), ...f.rows.filter((row) => row.collection !== "Grant")];
+      const spooled = await spoolExport(body({}, exportOf(grantsFirst, f.header)));
       await spooled.dispose();
     } finally {
       importLimits.people = before;
