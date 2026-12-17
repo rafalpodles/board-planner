@@ -42,9 +42,16 @@ export default function ProjectsPage() {
         }
         actions={
           isAdmin ? (
-            <Link href="/projects/new">
-              <Button size="sm">New Project</Button>
-            </Link>
+            <>
+              <Link href="/projects/import">
+                <Button size="sm" variant="secondary">
+                  Import
+                </Button>
+              </Link>
+              <Link href="/projects/new">
+                <Button size="sm">New Project</Button>
+              </Link>
+            </>
           ) : undefined
         }
       />
