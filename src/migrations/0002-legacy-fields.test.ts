@@ -66,6 +66,13 @@ describe("0002-legacy-fields", () => {
     expect(writes).toEqual([]);
   });
 
+  it("does not fill a field a person archived", async () => {
+    const { db, writes } = fakeDb([{ ...difficulty(), archived: true } as Field], [{ _id: new Types.ObjectId(), difficulty: "M" }]);
+
+    expect(await legacyFields.up(db)).toMatchObject({ filledValues: 0, noField: 1 });
+    expect(writes).toEqual([]);
+  });
+
   it("does not write back a value a person cleared, which their task history records", async () => {
     const d = difficulty();
     const task = { _id: new Types.ObjectId(), difficulty: "M", customFieldValues: {} };

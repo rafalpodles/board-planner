@@ -2,7 +2,7 @@ import type { Types } from "mongoose";
 import type { DataMigration } from "@/lib/migrations";
 import { LEGACY_FIELD_NAMES, findLegacyField, type LegacyFieldKey } from "@/lib/legacy-fields";
 
-type StoredField = { _id: Types.ObjectId; name: string; options?: { id: string }[] };
+type StoredField = { _id: Types.ObjectId; name: string; archived?: boolean; options?: { id: string }[] };
 type StoredProject = { _id: Types.ObjectId; customFields?: StoredField[] };
 type StoredTask = {
   _id: Types.ObjectId;
@@ -51,7 +51,7 @@ export const legacyFields: DataMigration = {
         let filled = 0;
         for (const { key, value } of pending) {
           const field = findLegacyField(project.customFields, key);
-          if (!field) {
+          if (!field || field.archived) {
             counts.noField += 1;
             continue;
           }
