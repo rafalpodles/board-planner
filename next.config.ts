@@ -9,8 +9,8 @@ const nextConfig: NextConfig = {
   // `E2E` is not only cosmetic: outside a production build it also mounts POST /api/e2e/digest,
   // which runs a digest tick with nothing authenticating it (`src/lib/e2e-only.ts`, BP-605)
   ...(process.env.E2E === "1" ? { devIndicators: false as const } : {}),
-  // Next refuses to support `next start` against standalone output, and Railway deploys that way.
-  // Only the Docker build asks for the minimal server, and it runs it directly.
+  // Next refuses to support `next start` against standalone output. Only the Docker build (Railway's
+  // too) asks for the minimal server, and it runs it directly.
   output: process.env.BUILD_STANDALONE ? "standalone" : undefined,
   outputFileTracingIncludes: { "/api/mcp": ["./mcp-apps/dist/*.html"] },
 

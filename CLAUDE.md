@@ -384,7 +384,7 @@ npm run build                    # Next.js app
 docker compose up -d --build     # app + MongoDB 4.4, no local Node or Mongo needed
 ```
 `next.config.ts` emits `output: "standalone"` only when `BUILD_STANDALONE` is set, which the Dockerfile
-does — `next start` refuses standalone output, and Railway deploys with `next start`.
+does — `next start` refuses standalone output. Railway builds that Dockerfile and runs `node server.js`.
 Every `vX.Y.Z` tag also publishes `ghcr.io/rafalpodles/board-planner:<x.y.z>` and `:latest`
 (amd64 + arm64, `.github/workflows/release.yml`), which `docker-compose.yml` runs by default; `--build`
 builds the checkout instead. The image bakes in no address — see [README.md](README.md).
@@ -394,7 +394,7 @@ Homebrew (`rafalpodles/homebrew-tap`, cask `board-planner-worker`) picks each re
 by itself (BP-1131).
 
 ## Deploy
-Railway auto-deploys from `main` branch. `railway.json` sets the app's healthcheck: `/api/health`, which touches neither the database nor a credential, waited on for up to 600 s. Next holds every request until `register()` returns, so a deploy whose boot exits (a malformed variable, a failed `before` migration) is marked failed and the previous deployment keeps serving (BP-1194). A database down at boot is not such an exit: boot carries on and retries, so that deploy goes live.
+Railway auto-deploys from `main` branch. `railway.json` sets the app's healthcheck: `/api/health`, which touches neither the database nor a credential, waited on for up to 600 s. Next holds every request that reaches a route until `register()` returns, so a deploy whose boot exits (a malformed variable, a failed `before` migration) is marked failed and the previous deployment keeps serving (BP-1194). Only an exit fails it: whatever boot logs and survives (a database down or misconfigured at boot, a later boot step) goes live. A `before` migration must finish well inside those 600 s: a deploy cut off mid-run leaves its claim to go stale for `MIGRATION_LEASE_MS` (5 min) before the next deploy may take it over.
 App: https://app.board-planner.com
 
 <!-- BEGIN:nextjs-agent-rules -->
