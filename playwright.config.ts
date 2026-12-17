@@ -99,11 +99,13 @@ export const ORGANISATIONS_DEFAULT_HOST = `app.${ORGANISATION_DOMAIN}`;
 export const RUN_ORGANISATIONS_SERVER = process.env.E2E_ORGANISATIONS_SERVER === "1";
 export const ORGANISATIONS_RELAY_ORIGIN = `http://127.0.0.1:${ORGANISATIONS_PORT}`;
 
-// `next start` over a fresh build instead of `next dev`, for the specs whose subject only exists in
-// production output — the CSP nonce, where dev adds 'unsafe-eval' and scripts of its own (BP-313).
-// Only content-security-policy.spec.ts, keep-alive-timeout.spec.ts and the worker smoke (ci.yml sets it there, BP-1050) are run
-// this way; the rest of the suite leans on dev-only
-// surfaces such as /api/e2e/digest and loopback webhooks.
+// The server production runs instead of `next dev`: a fresh standalone build started as the Docker
+// image starts it (scripts/e2e-production-server.mjs, BP-1088). For the specs whose subject only
+// exists in production output — the CSP nonce, where dev adds 'unsafe-eval' and scripts of its own
+// (BP-313) — and the core journey a person walks every day. Only the production-build job in ci.yml
+// (content-security-policy, keep-alive-timeout, core-journey) and the worker smoke (BP-1050) run
+// this way; the rest of the suite leans on dev-only surfaces such as /api/e2e/digest and loopback
+// webhooks.
 export const RUN_AGAINST_PRODUCTION_BUILD = process.env.E2E_PROD === "1";
 
 // A stand-in for the Coda API. `codaHost` is a per-project settings field, not a global env var
@@ -384,7 +386,7 @@ export default defineConfig({
     },
     {
       command: RUN_AGAINST_PRODUCTION_BUILD
-        ? `npm run build && npm start`
+        ? `node scripts/e2e-production-server.mjs`
         : `npm run dev -- --port ${PORT}`,
       url: BASE_URL,
       reuseExistingServer: false,
@@ -392,8 +394,8 @@ export default defineConfig({
       timeout: RUN_AGAINST_PRODUCTION_BUILD ? 600_000 : 240_000,
       stdout: "pipe",
       stderr: "pipe",
-      // Started the way Railway starts it, and without the keep-alive preload, whose
-      // keepAliveTimeout of 0 would hide the one `npm start` sets (BP-814)
+      // Started the way the image starts it, and without the keep-alive preload, whose
+      // keepAliveTimeout of 0 would hide the one the image sets (BP-814)
       env: RUN_AGAINST_PRODUCTION_BUILD
         ? { ...devServerEnv(BASE_URL), NODE_OPTIONS: process.env.NODE_OPTIONS ?? "", PORT: String(PORT), NEXT_DIST_DIR: ".next-e2e-prod" }
         : devServerEnv(BASE_URL),

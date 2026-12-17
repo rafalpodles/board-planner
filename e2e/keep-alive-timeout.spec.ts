@@ -7,7 +7,7 @@ import { BASE_URL, RUN_AGAINST_PRODUCTION_BUILD } from "../playwright.config";
  * it. A server that closes it first resets that request, and the person sees a 502.
  */
 
-test.skip(!RUN_AGAINST_PRODUCTION_BUILD, "only npm start over a production build is what Railway runs");
+test.skip(!RUN_AGAINST_PRODUCTION_BUILD, "only the standalone server is what the image and Railway run");
 
 const RAILWAY_EDGE_IDLE_MS = 60_000;
 

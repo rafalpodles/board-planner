@@ -161,10 +161,11 @@ jobs:
       - run: npm run build
 
   e2e_production_csp:
-    # The CSP nonce is a production-build behaviour — dev adds 'unsafe-eval' and scripts of its
-    # own — and every other e2e job runs `next dev`. Started through `npm start`, the way Railway
-    # starts it, which is also what the keep-alive spec is about (BP-313, BP-814).
-    name: End to end — CSP against a production build
+    # Every other e2e job runs `next dev`. This one runs the standalone server the Docker image and
+    # Railway run (scripts/e2e-production-server.mjs): the CSP nonce, which dev loosens, the
+    # keep-alive the image sets, and a person's core journey through the production bundles
+    # (BP-313, BP-814, BP-1088).
+    name: End to end — production build
     runs-on: ubuntu-latest
     services:
       mongo:
@@ -200,11 +201,11 @@ jobs:
       - name: Tests
         env:
           E2E_PROD: "1"
-        run: npx playwright test e2e/content-security-policy.spec.ts e2e/keep-alive-timeout.spec.ts
+        run: npx playwright test e2e/content-security-policy.spec.ts e2e/keep-alive-timeout.spec.ts e2e/core-journey.spec.ts
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-artifacts-production-csp
+          name: playwright-artifacts-production-build
           path: e2e/.artifacts
           include-hidden-files: true
           retention-days: 7
