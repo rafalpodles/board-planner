@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.18.0](https://github.com/rafalpodles/board-planner/compare/v1.17.0...v1.18.0) (2026-12-17)
+
+
+### Features
+
+* a "Set up with your coding agent" screen with one prompt and a live checklist (BP-1154) ([#803](https://github.com/rafalpodles/board-planner/issues/803)) ([f2c6512](https://github.com/rafalpodles/board-planner/commit/f2c65123a752882cead478f8395058446861c606))
+* a Railway healthcheck, so a deploy whose boot fails leaves the old one serving (BP-1194) ([#844](https://github.com/rafalpodles/board-planner/issues/844)) ([1a73a52](https://github.com/rafalpodles/board-planner/commit/1a73a5283871c4837aa5180e1c9fb3f78ce5f772))
+* assign, move and retype a linked task from its row (BP-1187) ([#834](https://github.com/rafalpodles/board-planner/issues/834)) ([7e7f343](https://github.com/rafalpodles/board-planner/commit/7e7f34310d9fab88b91e1915f925b939df53c68e))
+* data migrations run themselves at boot, once each, recorded in the database (BP-1189) ([#841](https://github.com/rafalpodles/board-planner/issues/841)) ([cf2cd48](https://github.com/rafalpodles/board-planner/commit/cf2cd483c7efbe6f96f5f76eb892ae07c15d4818))
+* edit and delete the tasks you created, as permissions a role can hold (BP-1184) ([#823](https://github.com/rafalpodles/board-planner/issues/823)) ([7bb792f](https://github.com/rafalpodles/board-planner/commit/7bb792f0c9f3d51fb8f479b42fb5c4d3d17697d7))
+* edit, move, archive and hand on the tasks assigned to you, as a permission a role can hold (BP-1185) ([#825](https://github.com/rafalpodles/board-planner/issues/825)) ([96cdc85](https://github.com/rafalpodles/board-planner/commit/96cdc85612276b4104e813c9fbcc6cf74975332e))
+* import a project export into an organisation as a new project (BP-1012) ([#845](https://github.com/rafalpodles/board-planner/issues/845)) ([810cd8e](https://github.com/rafalpodles/board-planner/commit/810cd8e5ce152f7e5db9a56c31b25696340b4036))
+* PM proposals, a board change applied on a person's confirmation (BP-1174) ([#837](https://github.com/rafalpodles/board-planner/issues/837)) ([cad0e87](https://github.com/rafalpodles/board-planner/commit/cad0e87e3fd9271d99b07c4b95b435cfa5c8e03e))
+* PM tools for columns, categories and fields, through proposals (BP-1175) ([#838](https://github.com/rafalpodles/board-planner/issues/838)) ([f6b8602](https://github.com/rafalpodles/board-planner/commit/f6b86025c481fa1edc2e514ff4f0d26529398bc3))
+* SETUP_GUIDE=off turns the setup guide off for the whole instance (BP-1166) ([#810](https://github.com/rafalpodles/board-planner/issues/810)) ([9deb0a8](https://github.com/rafalpodles/board-planner/commit/9deb0a8b75041c8b04cc5c5dd11fca2f5da3b558))
+* the coding-agent setup is where a board starts and where a new person lands (BP-1155) ([#839](https://github.com/rafalpodles/board-planner/issues/839)) ([d383d48](https://github.com/rafalpodles/board-planner/commit/d383d48aac78fa7b3c72571f117fab9f8181f969))
+* the four remaining migration scripts run themselves as data migrations (BP-1193) ([#843](https://github.com/rafalpodles/board-planner/issues/843)) ([a8cbca4](https://github.com/rafalpodles/board-planner/commit/a8cbca496293413f04e10b2d35814fced98f2bfa))
+
+
+### Bug Fixes
+
+* a cleared connection pool and an outage in mcp-test answer 503 (BP-1177) ([#827](https://github.com/rafalpodles/board-planner/issues/827)) ([4c034a8](https://github.com/rafalpodles/board-planner/commit/4c034a86030f39a94f5e01a29076d3965a2b2d0a))
+* a machine credential may not open a webhook, a team channel or another token (BP-1151) ([#830](https://github.com/rafalpodles/board-planner/issues/830)) ([62fa594](https://github.com/rafalpodles/board-planner/commit/62fa59445d15d844e1d1b8a33bfac0a6228a23f4))
+* a token or MCP connection only takes access away, and moves repositories only while workers are off (BP-1186) ([#842](https://github.com/rafalpodles/board-planner/issues/842)) ([dafd546](https://github.com/rafalpodles/board-planner/commit/dafd54649a34f4e0aaacec3bcb1c870287ff6b32))
+* **menubar:** reuse only a checkout the app cloned, of the board's repository (BP-1157) ([#831](https://github.com/rafalpodles/board-planner/issues/831)) ([ad9f5d3](https://github.com/rafalpodles/board-planner/commit/ad9f5d30fbcabc57be259b9415b1ba53be9fcca9))
+* refusals name the permission a role lacks, not the owner (BP-1183) ([#826](https://github.com/rafalpodles/board-planner/issues/826)) ([ceb648b](https://github.com/rafalpodles/board-planner/commit/ceb648b2b64619d027bbd396f9a8fbd1af733c67))
+* removing a field option takes it off every task that held it (BP-1159) ([#829](https://github.com/rafalpodles/board-planner/issues/829)) ([c64488f](https://github.com/rafalpodles/board-planner/commit/c64488f19317a00d434827c20fab62784ab08790))
+* the task screen names a checkout that cannot run its agent's build or test gate (BP-1165) ([#840](https://github.com/rafalpodles/board-planner/issues/840)) ([21f110a](https://github.com/rafalpodles/board-planner/commit/21f110a132c261c736bcd8b61e87d4815786f4bc))
+
 ## [1.17.0](https://github.com/rafalpodles/board-planner/compare/v1.16.0...v1.17.0) (2026-12-09)
 
 
