@@ -18,6 +18,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+          check-latest: true
           cache: npm
       - run: npm ci
 
@@ -92,6 +93,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+          check-latest: true
           cache: npm
       - run: npm ci
       - name: Integration tests
@@ -117,6 +119,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+          check-latest: true
           cache: npm
           cache-dependency-path: worker/package-lock.json
       - run: npm ci
@@ -154,6 +157,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+          check-latest: true
           cache: npm
           cache-dependency-path: worker/package-lock.json
       - run: npm ci
@@ -182,6 +186,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+          check-latest: true
           cache: npm
       - run: npm ci
       - name: Playwright version
@@ -228,6 +233,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+          check-latest: true
           cache: npm
           cache-dependency-path: |
             package-lock.json
@@ -311,6 +317,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+          check-latest: true
           cache: npm
           cache-dependency-path: |
             package-lock.json
@@ -358,6 +365,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+          check-latest: true
       - name: Decide
         id: plan
         run: |
@@ -439,6 +447,7 @@ jobs:
         if: steps.affected.outputs.run == 'true'
         with:
           node-version: 26
+          check-latest: true
           cache: npm
       - run: npm ci
         if: steps.affected.outputs.run == 'true'
@@ -528,6 +537,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+          check-latest: true
       - uses: actions/download-artifact@v7
         with:
           pattern: request-log-*
