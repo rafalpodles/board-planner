@@ -126,6 +126,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+          check-latest: true
 
       # Everything that runs third-party code happens here, before any secret is written to disk
       - name: Install and build the worker
@@ -283,6 +284,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+          check-latest: true
 
       - name: Generate the SBOM
         run: |

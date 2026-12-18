@@ -6,6 +6,7 @@ const root = join(__dirname, "..");
 const read = (file: string) => readFileSync(join(root, file), "utf8");
 
 const PATCHED_BROTLI_DECODER = [26, 12, 1];
+const PATCHED_JSON_PARSER = [26, 15, 1];
 
 function floorOf(range: string): number[] {
   const match = /^>=\s*(\d+)\.(\d+)\.(\d+)$/.exec(range.trim());
@@ -20,11 +21,15 @@ function atLeast(version: number[], floor: number[]): boolean {
   return true;
 }
 
-describe("the Node floor keeps CVE-2026-111497 out (BP-1160)", () => {
+describe("the Node floor keeps CVE-2026-111497 and CVE-2026-143945 out (BP-1160, BP-1195)", () => {
   const declared = JSON.parse(read("package.json")).engines.node as string;
 
   it("declares a Node with the patched Brotli decoder", () => {
     expect(atLeast(floorOf(declared), PATCHED_BROTLI_DECODER)).toBe(true);
+  });
+
+  it("declares a Node with the patched JSON parser", () => {
+    expect(atLeast(floorOf(declared), PATCHED_JSON_PARSER)).toBe(true);
   });
 
   it("records the same floor in the lockfile", () => {
