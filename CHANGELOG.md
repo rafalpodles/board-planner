@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.18.1](https://github.com/rafalpodles/board-planner/compare/v1.18.0...v1.18.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* refuse to install on a Node older than 26.15.1, CVE-2026-143945 (BP-1195) ([#849](https://github.com/rafalpodles/board-planner/issues/849)) ([d37029b](https://github.com/rafalpodles/board-planner/commit/d37029b1362ce3c4a5bbe0f494c9512e86f39b1f))
+
 ## [1.18.0](https://github.com/rafalpodles/board-planner/compare/v1.17.0...v1.18.0) (2026-12-17)
 
 
