@@ -73,7 +73,10 @@ async function openSettings(page: Page) {
 const switchSaved = (page: Page) => page.waitForResponse((response) => response.url().endsWith("/api/settings/sign-in-providers") && response.request().method() === "PUT");
 const github = (page: Page) => page.getByTestId("sign-in-providers").getByRole("switch", { name: /^Sign in with GitHub/ });
 // The input is visually hidden: a person clicks its label
-const clickGitHub = (page: Page) => page.getByTestId("sign-in-providers").getByText("Sign in with GitHub", { exact: true }).click();
+const clickGitHub = async (page: Page) => {
+  await page.getByTestId("sign-in-providers").getByText("Sign in with GitHub", { exact: true }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
+};
 
 test.beforeEach(async () => {
   await seedTwoOrganisations();

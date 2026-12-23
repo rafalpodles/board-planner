@@ -67,7 +67,7 @@ test.describe("BP-951: an organisation's own sign-in provider", () => {
     await page.getByLabel("Issuer").fill(OIDC_STUB_URL);
     await page.getByLabel("Client ID").fill(SSO_CLIENT.clientId);
     await page.getByLabel("Client secret").fill(SSO_CLIENT.clientSecret);
-    await page.getByRole("button", { name: "Save provider" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
 
     await expect(page.getByText("Sign-in provider saved")).toBeVisible();
     await expect(page.getByText("Active", { exact: true })).toBeVisible();

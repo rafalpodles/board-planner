@@ -145,6 +145,7 @@ const GROUPS: SettingsGroup[] = [
         id: "sso",
         label: "Single sign-on",
         title: "Single sign-on",
+        description: "How the people in this organisation sign in.",
         keywords: "sso single sign-on oidc provider google github domains sign-up",
         icon: "M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3",
       },
