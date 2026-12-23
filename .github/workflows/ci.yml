@@ -611,6 +611,10 @@ jobs:
       - route_groups
     if: always()
     runs-on: ubuntu-latest
+    # actions: read, for whether a macOS job ever had a runner (scripts/ci-passed.ts)
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -622,4 +626,10 @@ jobs:
       - name: Every needed job passed, or a twin passed for a job that never started
         env:
           NEEDS: ${{ toJSON(needs) }}
+          JOB_NAMES: >-
+            {"worker": "Worker — the package npm test never reaches",
+            "worker_on_intel": "Worker — on Intel, because no arm64 runner came",
+            "smoke_worker": "Smoke — the real worker against the app",
+            "smoke_worker_on_intel": "Smoke — the real worker against the app, on Intel, because no arm64 runner came"}
+          GITHUB_TOKEN: ${{ github.token }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci-passed.ts
