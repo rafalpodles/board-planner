@@ -17,7 +17,7 @@ import {
   RecurrenceFrequency,
 } from "@/types";
 import { activeFields, orderedOptions, sortedFields } from "@/lib/custom-fields";
-import { categoryColor } from "@/lib/category-colors";
+import { categoryAccent } from "@/lib/category-colors";
 import { roundForDisplay } from "@/lib/estimates";
 import { EXECUTION_DOCS_URL } from "@/lib/docs-urls";
 import { Switch } from "@/components/ui/Switch";
@@ -846,8 +846,7 @@ export function PropertyRail({
               style={
                 {
                   "--chip":
-                    categoryColor(categories, draft.category) ||
-                    "var(--color-text-muted)",
+                    categoryAccent(categories, draft.category),
                 } as CSSProperties
               }
             >

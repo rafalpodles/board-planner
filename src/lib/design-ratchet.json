@@ -1,14 +1,10 @@
 {
   "src/app/(app)/projects/[projectId]/dashboard/page.tsx": {
     "arbitrarySize": 3,
-    "largeNamedSize": 1,
-    "hexLiteral": 12
+    "largeNamedSize": 1
   },
   "src/app/(app)/projects/[projectId]/settings/sections/BoardSection.tsx": {
     "hexLiteral": 1
-  },
-  "src/app/(app)/projects/[projectId]/settings/sections/IntegrationsSection.tsx": {
-    "paletteColour": 8
   },
   "src/app/(app)/projects/page.tsx": {
     "largeNamedSize": 1

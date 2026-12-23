@@ -249,12 +249,15 @@ test("a machine told to stop reads as loudly as one that was locked, and a resum
   await expect(stopped).toHaveCount(1);
   await expect(stopped).toContainText(WORKER_NAME);
   await expect(stopped.getByText("Worker told to stop")).toHaveClass(/text-danger/);
+  // Colour is never the only signal (BP-1205)
+  await expect(stopped.getByRole("img", { name: "Notable" })).toBeVisible();
 
   // The control, and the reason notability cannot be a property of the action: the same endpoint
   // wrote this row, and giving the work back is not worth the same red
   const resumed = page.getByRole("row").filter({ hasText: "Worker told to resume" });
   await expect(resumed).toHaveCount(1);
   await expect(resumed.getByText("Worker told to resume")).toHaveClass(/text-text-muted/);
+  await expect(resumed.getByRole("img", { name: "Notable" })).toHaveCount(0);
 
   // And the identifier itself never reaches a reader
   await expect(page.getByText(/worker command sent/)).toHaveCount(0);

@@ -177,6 +177,58 @@ describe("Dashboard charts with partial data", () => {
   });
 });
 
+describe("Dashboard colours (BP-1205)", () => {
+  const project = {
+    name: "Board Planner",
+    categories: [{ name: "idea", color: "#14b8a6" }],
+    columns: [
+      { id: "todo", label: "To Do", color: "#d946ef", role: "approved", order: 0 },
+      { id: "done", label: "Done", color: "#22c55e", role: "done", order: 1 },
+    ],
+  };
+
+  async function renderWithProject(stats: Partial<Stats>) {
+    api.get.mockImplementation((url: string) =>
+      url.endsWith("/stats")
+        ? Promise.resolve({ ...emptyStats, ...stats })
+        : Promise.resolve(project)
+    );
+    render(<DashboardPage />);
+    await screen.findByRole("heading", { name: /Dashboard/ });
+  }
+
+  function categoryBarColours(): Record<string, string> {
+    const card = screen.getByRole("heading", { name: "By Category" }).closest("div")!;
+    return Object.fromEntries(
+      [...card.querySelectorAll<HTMLElement>("[style*='width']")].map((bar) => [
+        bar.closest(".flex")!.querySelector("span")!.textContent,
+        bar.style.backgroundColor,
+      ])
+    );
+  }
+
+  function legendSwatch(label: string): string {
+    const row = panel("Status Breakdown").getByText(label).closest("div")!;
+    return row.querySelector<HTMLElement>("span")!.style.backgroundColor;
+  }
+
+  it("paints a category the project's stored colour, else the one default the app uses, else muted", async () => {
+    await renderWithProject({ categoryBreakdown: { idea: 2, bug: 1, spike: 1 } });
+    expect(categoryBarColours()).toEqual({
+      idea: "#14b8a6",
+      bug: "#ef4444",
+      spike: "var(--color-text-muted)",
+    });
+  });
+
+  it("paints a column the board's colour, and one the board no longer has its status token", async () => {
+    await renderWithProject({ statusBreakdown: { todo: 2, planned: 1, gone: 1 } });
+    expect(legendSwatch("To Do")).toBe("#d946ef");
+    expect(legendSwatch("Planned")).toBe("var(--color-status-planned)");
+    expect(legendSwatch("gone")).toBe("var(--color-text-muted)");
+  });
+});
+
 describe("Dashboard that cannot be read", () => {
   it.each([403, 404])("gives a %s refusal the lost card and project recovery", async (status) => {
     api.get.mockRejectedValue(Object.assign(new Error("Unavailable"), { status }));

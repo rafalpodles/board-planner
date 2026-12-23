@@ -874,13 +874,7 @@ export function IntegrationsSection({
                       >
                         <div className="mb-2 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <span
-                              className={`rounded px-2 py-0.5 text-xs font-medium ${
-                                ch.type === "slack"
-                                  ? "bg-purple-500/10 text-purple-500"
-                                  : "bg-indigo-500/10 text-indigo-500"
-                              }`}
-                            >
+                            <span className="rounded bg-bg-input px-2 py-0.5 text-xs font-medium text-text-muted">
                               {ch.type === "slack" ? "Slack" : "Discord"}
                             </span>
                             <span className="text-sm font-medium">
@@ -902,7 +896,7 @@ export function IntegrationsSection({
                               }
                               className={`rounded px-2 py-0.5 text-xs ${
                                 ch.enabled
-                                  ? "bg-green-500/10 text-green-500"
+                                  ? "bg-success/15 text-success"
                                   : "bg-bg-input text-text-muted"
                               }`}
                             >
@@ -1054,7 +1048,7 @@ export function IntegrationsSection({
                               }
                               className={`rounded px-2 py-0.5 text-xs ${
                                 wh.enabled
-                                  ? "bg-green-500/10 text-green-500"
+                                  ? "bg-success/15 text-success"
                                   : "bg-bg-input text-text-muted"
                               }`}
                             >

@@ -5,13 +5,13 @@ export interface PaletteColour {
 
 /**
  * The colours anything in a project may be tinted with — columns, categories, field
- * options. A fixed set rather than a free hex: the value is used as foreground text
- * (`ListView`, `BoardFilters`, the category chip), so an unconstrained picker lets
- * someone choose white and make their own label invisible.
+ * options. A fixed set rather than a free hex, seeded from the hues already shipped in
+ * DEFAULT_PROJECT_COLUMNS and extended to a full wheel of Tailwind 500-weights.
  *
- * Seeded from the hues already shipped in DEFAULT_PROJECT_COLUMNS, extended to a full
- * wheel. Every entry is a Tailwind 500-weight, which clears 4.5:1 against both themes'
- * card backgrounds.
+ * They are accents, not text. Measured against the cards (#ffffff light, #202023 dark),
+ * none clears 4.5:1 in both themes: yellow is 1.9:1 on white, gray 3.4:1 on dark. Draw a
+ * swatch as a dot, a rule, a chart series or a `.chip-custom`'s `--chip`, never as a
+ * label's colour.
  */
 export const PALETTE: PaletteColour[] = [
   { hex: "#64748b", name: "Slate" },

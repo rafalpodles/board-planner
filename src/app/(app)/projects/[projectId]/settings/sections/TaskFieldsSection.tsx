@@ -11,7 +11,7 @@ import {
   CATEGORIES,
   Category,
 } from "@/types";
-import { categoryColor } from "@/lib/category-colors";
+import { categoryAccent } from "@/lib/category-colors";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { Button } from "@/components/ui/Button";
@@ -576,10 +576,10 @@ export function TaskFieldsSection({
                     style={
                       {
                         "--chip":
-                          categoryColor(
+                          categoryAccent(
                             categories.value.categories as ApiProjectCategory[],
                             tpl.category,
-                          ) || "var(--color-text-muted)",
+                          ),
                       } as CSSProperties
                     }
                   >

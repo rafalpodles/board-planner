@@ -1,7 +1,8 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import { TaskStatus, Category, Priority } from "@/types";
+import { TaskStatus, Priority } from "@/types";
+import { defaultCategoryColor } from "@/lib/category-colors";
 
 const statusAccents: Record<TaskStatus, string> = {
   planned: "var(--color-status-planned)",
@@ -20,22 +21,15 @@ const priorityAccents: Record<Priority, string> = {
   urgent: "var(--color-priority-urgent)",
 };
 
-const categoryAccents: Record<Category, string> = {
-  bug: "var(--color-danger)",
-  doc: "var(--color-primary)",
-  "user-story": "var(--color-success)",
-  idea: "var(--color-warning)",
-};
-
-export function categoryAccent(category: string): string | undefined {
-  return category in categoryAccents ? categoryAccents[category as Category] : undefined;
+export function statusAccent(status: string): string | undefined {
+  return status in statusAccents ? statusAccents[status as TaskStatus] : undefined;
 }
 
 interface BadgeProps {
   children: React.ReactNode;
   variant?: "status" | "priority" | "category" | "default";
   value?: string;
-  // Explicit colour (hex) for project-defined categories; overrides the built-in maps
+  // A project-defined swatch (category, column, field option); wins over the built-in maps
   color?: string;
   accent?: string;
   className?: string;
@@ -52,14 +46,16 @@ export function Badge({
   "data-testid": testId,
 }: BadgeProps) {
   let accent: string | undefined = color ?? themeAccent;
+  let swatch = !!color;
 
   if (!accent) {
     if (variant === "status" && value && value in statusAccents) {
       accent = statusAccents[value as TaskStatus];
     } else if (variant === "priority" && value && value in priorityAccents) {
       accent = priorityAccents[value as Priority];
-    } else if (variant === "category" && value && value in categoryAccents) {
-      accent = categoryAccents[value as Category];
+    } else if (variant === "category") {
+      accent = defaultCategoryColor(value);
+      swatch = !!accent;
     }
   }
 
@@ -74,7 +70,7 @@ export function Badge({
   return (
     <span
       data-testid={testId}
-      className={`${base} chip ${color ? "chip-custom" : ""} ${className}`}
+      className={`${base} chip ${swatch ? "chip-custom" : ""} ${className}`}
       style={{ "--chip": accent } as CSSProperties}
     >
       {children}

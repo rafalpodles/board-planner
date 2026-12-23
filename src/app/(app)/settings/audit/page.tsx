@@ -12,6 +12,26 @@ import { ApiInstanceAuditLog, INSTANCE_AUDIT_ACTIONS } from "@/types";
 import { auditActionLabel, auditActor, auditIsNotable } from "@/lib/instance-audit-view";
 import { Loading } from "@/components/ui/Spinner";
 
+function NotableIcon() {
+  return (
+    <svg
+      role="img"
+      aria-label="Notable"
+      data-testid="audit-notable"
+      viewBox="0 0 24 24"
+      className="h-3.5 w-3.5 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+      <path d="M12 9v4" />
+      <path d="M12 17h.01" />
+    </svg>
+  );
+}
 
 const ACTION_OPTIONS = INSTANCE_AUDIT_ACTIONS.map((action) => ({
   value: action,
@@ -89,12 +109,15 @@ export default function InstanceAuditPage() {
                   <td className="align-top font-medium sm:table-cell sm:whitespace-nowrap sm:px-3 sm:py-2">
                     {auditActor(log)}
                   </td>
-                  <td
-                    className={`w-full align-top sm:table-cell sm:w-auto sm:whitespace-nowrap sm:px-3 sm:py-2 ${
-                      auditIsNotable(log) ? "text-danger" : "text-text-muted"
-                    }`}
-                  >
-                    {auditActionLabel(log)}
+                  <td className="w-full align-top sm:table-cell sm:w-auto sm:whitespace-nowrap sm:px-3 sm:py-2">
+                    <span
+                      className={`inline-flex items-center gap-1 ${
+                        auditIsNotable(log) ? "text-danger" : "text-text-muted"
+                      }`}
+                    >
+                      {auditIsNotable(log) && <NotableIcon />}
+                      {auditActionLabel(log)}
+                    </span>
                   </td>
                   <td className="align-top sm:table-cell sm:whitespace-nowrap sm:px-3 sm:py-2">
                     {log.target}
