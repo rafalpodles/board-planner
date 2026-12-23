@@ -52,8 +52,6 @@ describe("Settings → Machines", () => {
 
     const row = await screen.findByTestId("my-machine");
     expect(api.get).toHaveBeenCalledWith("/api/users/me/machines");
-    // A PM hand-over runs only for the person who asked for it (task-service's claim filter)
-    expect(screen.getByText(/tasks you assigned to yourself \(or asked the PM agent to assign to you\) that name an agent/)).toBeTruthy();
     expect(row.textContent).toContain("MacBook");
     expect(row.textContent).toContain("ada.local");
     expect(within(row).getByTestId("my-machine-state").textContent).toBe("Running");

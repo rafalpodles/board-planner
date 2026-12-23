@@ -26,14 +26,7 @@ export function ConnectYourMac() {
   }
 
   return (
-    <section
-      aria-labelledby="connect-your-mac"
-      data-testid="connect-your-mac"
-      className="mb-6 rounded-lg border border-border bg-bg-card p-4 text-sm"
-    >
-      <h3 id="connect-your-mac" className="mb-3 font-semibold">
-        Connect your Mac
-      </h3>
+    <div className="text-sm">
       <ol className="list-decimal space-y-3 pl-5 text-text-muted">
         <li>
           <div className="mb-2 flex items-center justify-between gap-2">
@@ -44,7 +37,7 @@ export function ConnectYourMac() {
           </div>
           <pre
             data-testid="brew-install"
-            className="overflow-x-auto rounded border border-border bg-bg px-2.5 py-2 text-caption leading-5 text-text select-all"
+            className="overflow-x-auto rounded-control border border-border bg-bg-input px-2.5 py-2 text-caption leading-5 text-text select-all"
           >
             {BREW_INSTALL}
           </pre>
@@ -68,6 +61,6 @@ export function ConnectYourMac() {
           Full guide
         </a>
       </p>
-    </section>
+    </div>
   );
 }

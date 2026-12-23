@@ -73,6 +73,14 @@ describe("the account settings shell", () => {
     expect(pills().textContent).toContain("Profile");
   });
 
+  // A PM hand-over runs only for the person who asked for it (task-service's claim filter)
+  it("says which tasks a machine takes, above the machines page", () => {
+    shown("/settings/machines");
+    expect(
+      screen.getByText(/tasks you assigned to yourself \(or asked the PM agent to assign to you\) that name an agent/)
+    ).toBeTruthy();
+  });
+
   it("says so when nothing matches", () => {
     shown("/settings/profile");
     fireEvent.change(screen.getByLabelText("Search settings"), { target: { value: "zzz" } });
