@@ -4,7 +4,7 @@ export interface ScrollMetrics {
   clientHeight: number;
 }
 
-const BOTTOM_FADE = "linear-gradient(to bottom, #000 calc(100% - 28px), transparent)";
+const BOTTOM_FADE = "linear-gradient(to bottom, black calc(100% - 28px), transparent)";
 
 // A pixel of slack: a zoomed page reports fractional scrollTop against whole scrollHeight
 export function hasMoreBelow({ scrollHeight, scrollTop, clientHeight }: ScrollMetrics): boolean {

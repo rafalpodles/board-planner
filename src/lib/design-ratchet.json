@@ -136,9 +136,6 @@
   "src/components/ui/Toast.tsx": {
     "paletteColour": 2
   },
-  "src/hooks/use-panel-clamp.ts": {
-    "hexLiteral": 1
-  },
   "src/lib/board-config/categories.ts": {
     "hexLiteral": 1
   },

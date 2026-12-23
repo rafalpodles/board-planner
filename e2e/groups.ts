@@ -126,6 +126,7 @@ export const GROUPS = {
     "owner-manages-workers.spec.ts",
     "sidebar-reorder.spec.ts",
     "sidebar-fleet.spec.ts",
+    "sidebar-scroll-hint.spec.ts",
     "collapsed-sidebar.spec.ts",
     "error-boundary.spec.ts",
     "dashboard-reads-the-board.spec.ts",
