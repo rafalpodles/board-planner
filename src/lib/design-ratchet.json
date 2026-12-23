@@ -42,6 +42,9 @@
   "src/app/(app)/settings/workers/page.tsx": {
     "hexLiteral": 1
   },
+  "src/app/oauth/authorize/route.ts": {
+    "hexLiteral": 34
+  },
   "src/app/opengraph-image.tsx": {
     "hexLiteral": 1
   },
@@ -116,6 +119,9 @@
   "src/components/project-wizard/WorkflowStep.tsx": {
     "arbitrarySize": 6,
     "hexLiteral": 1
+  },
+  "src/components/project-wizard/wizard-model.ts": {
+    "hexLiteral": 5
   },
   "src/components/search/SearchLayer.tsx": {
     "arbitrarySize": 11,
@@ -244,5 +250,32 @@
   },
   "src/components/ui/Toast.tsx": {
     "paletteColour": 2
+  },
+  "src/hooks/use-panel-clamp.ts": {
+    "hexLiteral": 1
+  },
+  "src/lib/board-config/categories.ts": {
+    "hexLiteral": 1
+  },
+  "src/lib/board-config/columns.ts": {
+    "hexLiteral": 2
+  },
+  "src/lib/email-template.ts": {
+    "hexLiteral": 93
+  },
+  "src/lib/legacy-fields.ts": {
+    "hexLiteral": 4
+  },
+  "src/lib/palette.ts": {
+    "hexLiteral": 20
+  },
+  "src/lib/project-setup.ts": {
+    "hexLiteral": 2
+  },
+  "src/models/project.ts": {
+    "hexLiteral": 2
+  },
+  "src/types/index.ts": {
+    "hexLiteral": 12
   }
 }

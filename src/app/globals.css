@@ -54,7 +54,7 @@
   --color-role-done: var(--color-status-done);
 
   --color-on-solid: #ffffff;
-  --color-overlay: rgba(0, 0, 0, 0.6);
+  --color-scrim: rgba(0, 0, 0, 0.6);
   --color-brand-mark: #3b82f6;
 
   --text-title-xl: 24px;

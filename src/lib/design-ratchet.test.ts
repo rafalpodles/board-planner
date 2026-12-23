@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import ts from "typescript";
 import allowed from "./design-ratchet.json";
 
 const SRC = join(__dirname, "..");
@@ -9,41 +10,62 @@ const ROOT = join(SRC, "..");
 const PALETTE_HUES =
   "slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
 const COLOUR_UTILITIES =
-  "bg|text|border(?:-[trblxy])?|ring|ring-offset|outline|fill|stroke|from|via|to|divide|placeholder|accent|caret|decoration|shadow";
+  "bg|text|border(?:-[trblxyse])?|ring|ring-offset|inset-ring|outline|fill|stroke|from|via|to|divide|placeholder|accent|caret|decoration|shadow|inset-shadow|drop-shadow|text-shadow";
+const HEX = "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\\w-])";
 
 const PATTERNS = {
-  arbitrarySize: /(?<![\w-])text-\[\d+(?:\.\d+)?(?:px|rem|em)\]/g,
+  arbitrarySize: /(?<![\w-])text-\[(?:\d+\.?\d*|\.\d+)(?:px|rem|em|pt)\]/g,
   paletteColour: new RegExp(
     String.raw`(?<![\w-])(?:${COLOUR_UTILITIES})-(?:(?:${PALETTE_HUES})-\d{2,3}|black|white)(?:\/\d{1,3})?(?![\w-])`,
     "g"
   ),
-  hexLiteral:
-    /(?:(?<=["'`[]|[,:]\s?)#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})|(?<=\(\s?)#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}))(?![\w-])/g,
+  hexLiteral: new RegExp(
+    String.raw`(?<=["'\`[_]|[,:]\s?|(?:px|em|rem|%|solid|dashed|dotted|\d)\s)${HEX}|(?<=\(\s?)#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6})(?![\w-])`,
+    "g"
+  ),
 } as const;
 
 type Kind = keyof typeof PATTERNS;
 type Counts = Partial<Record<Kind, number>>;
+const KINDS = Object.keys(PATTERNS) as Kind[];
+
+const STRING_KINDS = new Set([
+  ts.SyntaxKind.StringLiteral,
+  ts.SyntaxKind.NoSubstitutionTemplateLiteral,
+  ts.SyntaxKind.TemplateHead,
+  ts.SyntaxKind.TemplateMiddle,
+  ts.SyntaxKind.TemplateTail,
+]);
+const NOT_A_STYLE = /^(?:href|id|htmlFor|placeholder|aria-[\w-]+)$/;
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
     const path = join(dir, entry);
     if (statSync(path).isDirectory()) return sources(path);
-    return entry.endsWith(".tsx") && !entry.endsWith(".test.tsx") ? [path] : [];
+    return /\.tsx?$/.test(entry) && !/\.test\.tsx?$|\.d\.ts$/.test(entry) ? [path] : [];
   });
 }
 
-function withoutComments(text: string): string {
-  return text
-    .replace(/\{\s*\/\*[\s\S]*?\*\/\s*\}/g, "")
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/^\s*\/\/.*$/gm, "");
+function stringsIn(fileName: string, text: string): string[] {
+  const kind = fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const file = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, kind);
+  const found: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (STRING_KINDS.has(node.kind)) {
+      const attribute = ts.isJsxAttribute(node.parent) ? node.parent.name.getText(file) : "";
+      if (!NOT_A_STYLE.test(attribute)) found.push(node.getText(file));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
 }
 
-function countIn(text: string): Counts {
-  const code = withoutComments(text);
+function countIn(text: string, fileName = "sample.tsx"): Counts {
+  const strings = stringsIn(fileName, text);
   const counts: Counts = {};
-  for (const kind of Object.keys(PATTERNS) as Kind[]) {
-    const n = code.match(PATTERNS[kind])?.length ?? 0;
+  for (const kind of KINDS) {
+    const n = strings.reduce((sum, s) => sum + (s.match(PATTERNS[kind])?.length ?? 0), 0);
     if (n > 0) counts[kind] = n;
   }
   return counts;
@@ -51,11 +73,10 @@ function countIn(text: string): Counts {
 
 const actual: Record<string, Counts> = Object.fromEntries(
   sources(SRC)
-    .map((path) => [relative(ROOT, path), countIn(readFileSync(path, "utf8"))] as const)
+    .map((path) => [relative(ROOT, path), countIn(readFileSync(path, "utf8"), path)] as const)
     .filter(([, counts]) => Object.keys(counts).length > 0)
 );
 const allowance = allowed as Record<string, Counts>;
-const KINDS = Object.keys(PATTERNS) as Kind[];
 
 describe("the ratchet on values outside the design tokens (BP-1197)", () => {
   it("lets no file add an arbitrary text size, a palette colour or a hex literal", () => {
@@ -66,7 +87,7 @@ describe("the ratchet on values outside the design tokens (BP-1197)", () => {
     );
     expect(
       grown,
-      `Use the named text styles (text-body, text-meta, text-caption…), the colour tokens (bg-bg-card, text-on-solid, bg-role-done…) and the swatch palette instead of adding to src/lib/design-ratchet.json. The design system: https://claude.ai/artifact/FPMNS4FxBqr6v9YA3oDu2v\n${grown.join("\n")}\n`
+      `Use the theme's tokens instead of adding to src/lib/design-ratchet.json: the named text styles (text-body, text-meta, text-caption…) and the colour tokens (bg-bg-card, text-on-solid, bg-scrim, bg-role-done…) declared in src/app/globals.css, and a colour from src/lib/palette.ts for anything a project picks.\n${grown.join("\n")}\n`
     ).toEqual([]);
   });
 
@@ -90,30 +111,60 @@ describe("the ratchet on values outside the design tokens (BP-1197)", () => {
 
 describe("what the ratchet counts", () => {
   it("counts arbitrary text sizes, not other arbitrary values", () => {
-    expect(countIn(`<p className="text-[13px] text-[10.5px] md:text-[0.8rem] w-[13px] text-sm" />`)).toEqual({
-      arbitrarySize: 3,
-    });
+    expect(
+      countIn(
+        `<p className="text-[13px] text-[10.5px] md:text-[0.8rem] text-[.8rem] !text-[9pt] w-[13px] context-[13px] text-sm" />`
+      )
+    ).toEqual({ arbitrarySize: 5 });
   });
 
   it("counts palette colour utilities with variants and opacity, not tokens", () => {
     expect(
       countIn(
-        `<p className="bg-green-500/10 hover:text-purple-500 text-white bg-black/60 border-l-red-400 bg-bg-card text-text-muted bg-primary-solid text-success" />`
+        `<p className="bg-green-500/10 hover:text-purple-500 text-white bg-black/60 border-l-red-400 border-s-red-400 drop-shadow-black bg-red-500-x bg-bg-card text-text-muted bg-primary-solid text-success" />`
       )
-    ).toEqual({ paletteColour: 5 });
+    ).toEqual({ paletteColour: 7 });
   });
 
-  it("counts hex colours in strings and arbitrary values, not issue numbers in prose", () => {
+  it("counts hex colours in strings, styles and arbitrary values", () => {
     expect(
       countIn(
-        `const a = { done: "#22c55e", b: '#fff' }; const c = "text-[#fc6d26]"; const d = "linear-gradient(to right, #000 0%, (#00000080)"; <p>See #823 (#912) and PR #123456</p>`
+        [
+          `const a = { done: "#22c55e", b: '#fff' };`,
+          `const c = "text-[#fc6d26] shadow-[0_0_0_1px_#fff]";`,
+          "const d = `linear-gradient(to right, #000 0%, (#00000080)`;",
+          `const e = { border: "1px solid #e5e7eb", boxShadow: "0 0 0 2px #000000" };`,
+        ].join("\n")
       )
-    ).toEqual({ hexLiteral: 5 });
+    ).toEqual({ hexLiteral: 8 });
   });
 
-  it("ignores what sits in a comment", () => {
+  it("leaves prose, links and issue numbers alone", () => {
     expect(
-      countIn(`// bg-green-500 text-[11px] "#ffffff"\n/* text-white */\n{/* "#000" */}\n<p className="x" />`)
+      countIn(
+        `<p title="PR #123456">Fixed in: #123 and BP-5, #456 (#123456)</p>; <a href="#add" id="#fade" placeholder="#123" />; toast("see #823 (#912)")`
+      )
     ).toEqual({});
+  });
+
+  it("reads code beside a comment and ignores the comment", () => {
+    expect(
+      countIn(
+        [
+          `// bg-green-500 text-[11px] "#ffffff" matches src/*`,
+          `useEffect(() => { /* sync */ setX("bg-red-500"); }, []);`,
+          `const y = "text-white"; // was "#fff"`,
+          `/* text-white */`,
+          `<p className="text-[11px]">{/* "#000" */}</p>`,
+        ].join("\n")
+      )
+    ).toEqual({ paletteColour: 2, arbitrarySize: 1 });
+  });
+
+  it("reads class strings built in plain TypeScript too", () => {
+    expect(countIn(`export const tone = (on: boolean) => (on ? "bg-red-500" : "text-[12px]");`, "x.ts")).toEqual({
+      arbitrarySize: 1,
+      paletteColour: 1,
+    });
   });
 });
