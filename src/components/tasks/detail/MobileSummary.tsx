@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { ApiProjectCategory, ApiUserSummary, PRIORITY_LABELS } from "@/types";
-import { categoryColor } from "@/lib/category-colors";
+import { categoryAccent } from "@/lib/category-colors";
 import { Avatar, PriorityBars } from "./atoms";
 import type { TaskDraft } from "./useTaskEditor";
 
@@ -34,7 +34,7 @@ export function MobileSummary({
         style={
           {
             "--chip":
-              categoryColor(categories, draft.category) || "var(--color-text-muted)",
+              categoryAccent(categories, draft.category),
           } as CSSProperties
         }
       >

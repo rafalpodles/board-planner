@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/Button";
 import { MAX_CATEGORIES, CATEGORY_NAME_MAX_LENGTH } from "@/lib/identifiers";
 import { MAX_OPTION_VALUE_LENGTH } from "@/lib/custom-fields";
@@ -154,11 +154,8 @@ export function FieldsStep({ state, onChange }: FieldsStepProps) {
                 return (
                   <li
                     key={`${name}-${i}`}
-                    className="inline-flex min-w-0 max-w-full items-center gap-1 break-words rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                    style={{
-                      background: `color-mix(in srgb, ${color} 18%, var(--color-bg-card))`,
-                      color: `color-mix(in srgb, ${color} 40%, var(--color-text))`,
-                    }}
+                    className="chip chip-custom inline-flex min-w-0 max-w-full items-center gap-1 break-words rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                    style={{ "--chip": color } as CSSProperties}
                   >
                     {name}
                     {editable && (

@@ -7,6 +7,8 @@ import { boardRefusal } from "@/lib/board-load-failure";
 import { ApiProject, ROLE_LABELS, STATUS_LABELS, TaskStatus } from "@/types";
 import { columnIdsWithRole, effectiveColumns } from "@/lib/columns";
 import { Button } from "@/components/ui/Button";
+import { statusAccent } from "@/components/ui/Badge";
+import { categoryAccent } from "@/lib/category-colors";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { PageContent } from "@/components/shell/PageContent";
 import { NotFoundExperience } from "@/components/not-found/NotFoundExperience";
@@ -22,23 +24,6 @@ interface Stats {
   velocity: { week: string; count: number }[];
   createdOverTime: { week: string; created: number; completed: number }[];
 }
-
-const STATUS_COLORS: Record<string, string> = {
-  planned: "#6b7280",
-  todo: "#3b82f6",
-  in_progress: "#f59e0b",
-  in_review: "#8b5cf6",
-  needs_human_review: "#f43f5e",
-  ready_to_test: "#06b6d4",
-  done: "#22c55e",
-};
-
-const CATEGORY_COLORS: Record<string, string> = {
-  bug: "#ef4444",
-  doc: "#3b82f6",
-  "user-story": "#22c55e",
-  idea: "#f59e0b",
-};
 
 function EmptyChart({ message }: { message: string }) {
   return (
@@ -81,7 +66,7 @@ function DonutChart({
       pct,
       dashArray,
       rotation,
-      color: colors[key] || "#6b7280",
+      color: colors[key] || "var(--color-text-muted)",
     };
   });
 
@@ -329,19 +314,23 @@ export default function DashboardPage() {
 
   const completionPct = stats.total > 0 ? Math.round((stats.done / stats.total) * 100) : 0;
 
-  // The board's own columns decide what every chart is called and painted, so the dashboard and
-  // the board cannot disagree about the same column. The seeded maps above stay as the fallback
-  // for a project whose document predates column seeding.
+  // The board's own columns and categories decide what every chart is called and painted, so the
+  // dashboard and the board cannot disagree about the same column or category
   const columns = effectiveColumns(project?.columns);
   const columnLabels = Object.fromEntries(columns.map((c) => [c.id, c.label]));
-  const columnColors = {
-    ...STATUS_COLORS,
-    ...Object.fromEntries(columns.map((c) => [c.id, c.color])),
-  };
-  const categoryColors = {
-    ...CATEGORY_COLORS,
-    ...Object.fromEntries((project?.categories ?? []).map((c) => [c.name, c.color])),
-  };
+  const columnColorById = new Map(columns.map((c) => [c.id, c.color]));
+  const columnColors = Object.fromEntries(
+    Object.keys(stats.statusBreakdown).map((id) => [
+      id,
+      columnColorById.get(id) || statusAccent(id) || "var(--color-text-muted)",
+    ]),
+  );
+  const categoryColors = Object.fromEntries(
+    Object.keys(stats.categoryBreakdown).map((name) => [
+      name,
+      categoryAccent(project?.categories, name),
+    ]),
+  );
   /**
    * The only figure on the page this component computes rather than reads: `statusBreakdown` is
    * keyed by the board's OWN column ids, so without the board there is no way to know which of

@@ -9,6 +9,7 @@ import { repositoryProvider } from "@/lib/repository";
 import { holds } from "@/lib/permissions";
 import { MAX_ADDITIONAL_REPOSITORIES } from "@/lib/repository-limits";
 import { useToast } from "@/components/ui/Toast";
+import { Tag } from "@/components/ui/Tag";
 import {
   ApiWebhook,
   ApiNotificationChannel,
@@ -874,15 +875,7 @@ export function IntegrationsSection({
                       >
                         <div className="mb-2 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <span
-                              className={`rounded px-2 py-0.5 text-xs font-medium ${
-                                ch.type === "slack"
-                                  ? "bg-purple-500/10 text-purple-500"
-                                  : "bg-indigo-500/10 text-indigo-500"
-                              }`}
-                            >
-                              {ch.type === "slack" ? "Slack" : "Discord"}
-                            </span>
+                            <Tag>{ch.type === "slack" ? "Slack" : "Discord"}</Tag>
                             <span className="text-sm font-medium">
                               {ch.name}
                             </span>
@@ -902,7 +895,7 @@ export function IntegrationsSection({
                               }
                               className={`rounded px-2 py-0.5 text-xs ${
                                 ch.enabled
-                                  ? "bg-green-500/10 text-green-500"
+                                  ? "bg-success/15 text-success"
                                   : "bg-bg-input text-text-muted"
                               }`}
                             >
@@ -1054,7 +1047,7 @@ export function IntegrationsSection({
                               }
                               className={`rounded px-2 py-0.5 text-xs ${
                                 wh.enabled
-                                  ? "bg-green-500/10 text-green-500"
+                                  ? "bg-success/15 text-success"
                                   : "bg-bg-input text-text-muted"
                               }`}
                             >

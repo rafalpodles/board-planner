@@ -28,3 +28,33 @@ describe("Badge", () => {
     expect(badge.className).not.toContain("chip");
   });
 });
+
+describe("Badge colours (BP-1205)", () => {
+  it("lets a project's own colour win and draws it through .chip-custom", () => {
+    render(<Badge variant="category" value="idea" color="#14b8a6">idea</Badge>);
+    const badge = screen.getByText("idea");
+    expect(badge.style.getPropertyValue("--chip")).toBe("#14b8a6");
+    expect(badge.className).toMatch(/\bchip-custom\b/);
+  });
+
+  it("falls back to the default category colour, still as a swatch rather than as text", () => {
+    render(<Badge variant="category" value="idea">idea</Badge>);
+    const badge = screen.getByText("idea");
+    expect(badge.style.getPropertyValue("--chip")).toBe("#8b5cf6");
+    expect(badge.className).toMatch(/\bchip-custom\b/);
+  });
+
+  it("draws a category with no colour anywhere as a neutral badge", () => {
+    render(<Badge variant="category" value="spike">spike</Badge>);
+    const badge = screen.getByText("spike");
+    expect(badge.style.getPropertyValue("--chip")).toBe("");
+    expect(badge.className).toMatch(/bg-bg-input/);
+  });
+
+  it("keeps the theme-tuned token for a built-in status, without .chip-custom", () => {
+    render(<Badge variant="status" value="done">Done</Badge>);
+    const badge = screen.getByText("Done");
+    expect(badge.style.getPropertyValue("--chip")).toBe("var(--color-status-done)");
+    expect(badge.className).not.toMatch(/chip-custom/);
+  });
+});

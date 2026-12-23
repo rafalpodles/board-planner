@@ -280,3 +280,55 @@ test("the category chart is painted from the project's own categories", async ({
   expect(bars).toContain("rgb(124, 58, 237)");
   expect(bars).toContain("rgb(13, 148, 136)");
 });
+
+/**
+ * BP-1205. What the dashboard paints when the board has no colour of its own for a key: a task in
+ * a category the board no longer carries, and one in a column the board no longer has. The
+ * category gets the project default (idea is violet there, where the dashboard and Badge used to
+ * paint it amber); the column gets its status token.
+ */
+test("a category or column the board does not carry falls back to the app's one colour for it", async ({
+  page,
+}) => {
+  const handle = await db();
+  const now = new Date();
+  await handle.collection("tasks").insertMany(
+    [
+      { taskNumber: 920, title: "An idea from before the board dropped ideas", status: "shipped", category: "idea" },
+      { taskNumber: 921, title: "Left in a column the board removed", status: "planned", category: "bug" },
+    ].map((task) => ({
+      ...task,
+      project: PROJECT_ID,
+      priority: "medium",
+      createdAt: now,
+      updatedAt: now,
+      watchers: [],
+      checklist: [],
+      blockedBy: [],
+      relations: [],
+    })),
+  );
+
+  await openDashboard(page);
+
+  const categoryChart = page.locator("h2", { hasText: "By Category" }).locator("..");
+  await expect(categoryChart).toContainText("idea");
+  const bars = await categoryChart.locator("div.h-full.rounded").evaluateAll((els) =>
+    els.map((el) => getComputedStyle(el).backgroundColor),
+  );
+  expect(bars).toContain("rgb(139, 92, 246)");
+  expect(bars).not.toContain("rgb(245, 158, 11)");
+
+  const legend = page.locator("h2", { hasText: "Status Breakdown" }).locator("..");
+  await expect(legend).toContainText("Planned");
+  const plannedToken = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.backgroundColor = "var(--color-status-planned)";
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return colour;
+  });
+  const planned = legend.locator("div", { hasText: /^Planned\d+$/ }).locator("span.rounded-sm");
+  await expect(planned).toHaveCSS("background-color", plannedToken);
+});
