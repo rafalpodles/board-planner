@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { workerAffected } from "./affected-worker";
 
@@ -36,6 +38,11 @@ describe("workerAffected", () => {
     }
   });
 
+  it("is true for a .tsx under src/app that is not a page, layout or test", () => {
+    expect(workerAffected(["src/app/(app)/settings/profile/YourData.tsx"])).toBe(true);
+    expect(workerAffected(["src/app/opengraph-image.tsx"])).toBe(true);
+  });
+
   it("is true for a page, layout or test under src/app/api", () => {
     expect(workerAffected(["src/app/api/tasks/page.tsx"])).toBe(true);
     expect(workerAffected(["src/app/api/tasks/route.test.ts"])).toBe(true);
@@ -48,5 +55,29 @@ describe("workerAffected", () => {
 
   it("is true for an empty list, which says nothing about the change", () => {
     expect(workerAffected([])).toBe(true);
+  });
+});
+
+describe("the macOS worker jobs in ci.yml", () => {
+  const workflow = readFileSync(join(import.meta.dirname, "../.github/workflows/ci.yml"), "utf8");
+  const job = (id: string) => workflow.match(new RegExp(`^  ${id}:\\n((?:(?: {4}.*)?\\n)*?)(?=^  \\S)`, "m"))?.[1] ?? "";
+
+  it("are skipped only on plan_e2e's explicit worker=false, and run when it failed", () => {
+    for (const id of ["worker", "smoke_worker"]) {
+      expect(job(id)).toContain("    needs: plan_e2e\n");
+      expect(job(id)).toContain(
+        "    if: ${{ !cancelled() && (needs.plan_e2e.result != 'success' || needs.plan_e2e.outputs.worker != 'false') }}\n"
+      );
+    }
+  });
+
+  it("get that answer from plan_e2e's outputs", () => {
+    expect(job("plan_e2e")).toContain("      worker: ${{ steps.plan.outputs.worker }}\n");
+    expect(job("plan_e2e")).toContain(`echo 'worker=true' >> "$GITHUB_OUTPUT"`);
+  });
+
+  it("leave page rendering to e2e_production_csp, which no plan may skip", () => {
+    expect(job("e2e_production_csp")).toContain("    runs-on: ubuntu-latest\n");
+    expect(job("e2e_production_csp")).not.toMatch(/^ {4}(if|needs):/m);
   });
 });

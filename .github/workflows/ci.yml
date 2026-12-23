@@ -416,7 +416,7 @@ jobs:
           STATUS=$?
           set -e
           if [ "$STATUS" -ne 0 ] || ! grep -q '^groups=' "$GITHUB_OUTPUT"; then
-            echo "::warning::could not determine affected e2e groups, running all of them"
+            echo "::warning::could not determine affected e2e groups, running all of them and the macOS worker jobs"
             echo 'groups=["tasks","task-fields","board","project","people","automation","a11y"]' >> "$GITHUB_OUTPUT"
             echo 'worker=true' >> "$GITHUB_OUTPUT"
           fi

@@ -1,6 +1,7 @@
 /**
- * Decides which e2e/groups.ts Playwright groups a CI run needs, and appends that list as JSON
- * straight to $GITHUB_OUTPUT (as `groups=[...]`) for the `plan_e2e` workflow job — not to stdout:
+ * Decides which e2e/groups.ts Playwright groups a CI run needs, and whether the macOS worker jobs
+ * can be affected (e2e/affected-worker.ts), and appends both straight to $GITHUB_OUTPUT (as
+ * `groups=[...]` and `worker=true|false`) for the `plan_e2e` workflow job — not to stdout:
  * piping this script's stdout through `$(...)` reliably came back empty on the Linux runner for
  * reasons that were never pinned down, so the workflow step no longer captures it that way.
  *
