@@ -20,16 +20,10 @@
     "hexLiteral": 1
   },
   "src/app/oauth/authorize/route.ts": {
-    "hexLiteral": 34
+    "hexLiteral": 21
   },
   "src/app/opengraph-image.tsx": {
     "hexLiteral": 1
-  },
-  "src/components/auth/OrganisationHostGate.tsx": {
-    "paletteColour": 1
-  },
-  "src/components/auth/PlatformSignIn.tsx": {
-    "paletteColour": 1
   },
   "src/components/insights/InsightsCharts.tsx": {
     "arbitrarySize": 5
