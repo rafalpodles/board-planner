@@ -19,6 +19,7 @@ This is the board-planner skill (`plugins/board-planner/skills/board-planner/SKI
 ## 1. Build
 
 - Commit each part as it works.
+- UI work follows the design system: tokens and shared components, never a hand-rolled pill, spinner or `text-[13px]`, and a ratchet that only goes down. What to read and use is in `references/design-system.md`.
 - Something noticed on the way: if it belongs to the task, fix it now; if it is separate, `create_task` in `todo` with file:line, after grepping `list_tasks` titles for a duplicate.
 - Tests: an e2e in `e2e/` listed in `e2e/groups.ts`, and a unit test. Both. Each new test goes red with the fix removed, for the stated reason: the red check in `references/e2e.md`.
 - `npx tsc --noEmit`, `npm test`, `rm -rf .next && npm run build`; `npm test` inside `worker/` when touched.
@@ -31,7 +32,7 @@ This is the board-planner skill (`plugins/board-planner/skills/board-planner/SKI
 
 ## 3. Look
 
-- UI change: run the stack from the worktree, drive the flow at desktop and phone width, read the screenshot. Components in place, nothing overlapping, everything readable. Keep the screenshot for the PR.
+- UI change: run the stack from the worktree, drive the flow at desktop and phone width, read the screenshot. Components in place, nothing overlapping, everything readable. Compare with `main` on the same seed, light and dark, as `references/design-system.md` says. Keep the before/after screenshots for the PR.
 - `change_task_status` to `ready_to_test`.
 
 ## 4. Ship
@@ -58,3 +59,4 @@ This is the board-planner skill (`plugins/board-planner/skills/board-planner/SKI
 | "No docs page exists, so nothing to update" | Write the page. |
 | "New task goes to planned" | `todo`. `planned` is for someday. |
 | "I'll clean up later" | Cleanup is stage 5, before `done`. |
+| "A small pill is quicker by hand" | The shared component, or extend it. The ratchet only goes down. |
