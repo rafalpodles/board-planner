@@ -426,7 +426,8 @@ test("the collapse preference decides what the board does with its empty columns
         new URL(r.url()).pathname === "/api/users/me" &&
         r.status() === 200
     );
-    await page.getByLabel("Collapse empty columns").check();
+    await page.getByRole("switch", { name: "Collapse empty columns" }).check({ force: true });
+    await page.getByRole("button", { name: "Save changes" }).click();
     await saved;
     await expectToast(page, "Preference saved");
 
