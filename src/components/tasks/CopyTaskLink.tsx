@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { taskPath } from "@/lib/urls";
+import { Check, Copy } from "lucide-react";
 
 const FEEDBACK_MS = 2000;
 
@@ -71,18 +72,9 @@ export function CopyTaskLink({ projectRef, taskNumber, taskKey, className = "" }
         ${className}`}
     >
       {result === "copied" ? (
-        <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-        </svg>
+        <Check aria-hidden className="h-3.5 w-3.5" />
       ) : (
-        <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
-          />
-        </svg>
+        <Copy aria-hidden className="h-3.5 w-3.5" />
       )}
       <span aria-live="polite" className="sr-only">
         {result === "idle" ? "" : label}

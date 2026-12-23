@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/Badge";
 import { roundForDisplay } from "@/lib/estimates";
 import { groupSprints, sprintOptionLabel } from "@/lib/sprint-selection";
 import { daysUntil, formatDateOnly } from "@/lib/date-only";
+import { AlignLeft, ChevronDown, Trash2 } from "lucide-react";
 
 interface SprintHeaderProps {
   sprint: ApiSprint;
@@ -93,21 +94,11 @@ export function SprintHeader({
             <div className="relative inline-flex min-w-0 items-center gap-1">
               <h2 data-testid="sprint-name" className="truncate text-title-md">{sprint.name}</h2>
               {canPickSprint && (
-                <svg
+                <ChevronDown
                   aria-hidden="true"
                   data-testid="sprint-picker-chevron"
                   className="h-4 w-4 shrink-0 text-text-muted lg:hidden"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M19 9l-7 7-7-7"
-                  />
-                </svg>
+                />
               )}
               {canPickSprint && (
                 <select
@@ -191,9 +182,7 @@ export function SprintHeader({
           )}
           {onSummary && (
             <Button size="sm" variant="ghost" onClick={onSummary} aria-label="Sprint summary" title="Sprint summary">
-              <svg aria-hidden className="h-4 w-4 sm:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h10M4 18h7" />
-              </svg>
+              <AlignLeft aria-hidden className="h-4 w-4 sm:hidden" />
               <span className="hidden sm:inline">Summary</span>
             </Button>
           )}
@@ -209,19 +198,7 @@ export function SprintHeader({
               aria-label={`Delete sprint ${sprint.name}`}
               onClick={onDelete}
             >
-              <svg
-                className="h-4 w-4 text-danger"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                />
-              </svg>
+              <Trash2 aria-hidden className="h-4 w-4 text-danger" />
             </Button>
           )}
         </div>

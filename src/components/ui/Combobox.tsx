@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { Check } from "lucide-react";
 
 export interface ComboboxOption {
   value: string;
@@ -466,18 +467,11 @@ export function Combobox(props: ComboboxProps) {
                   // Reserved rather than conditional, so the labels do not shift as the tick
                   // appears and disappears under the cursor. Drawn rather than typed: a "✓"
                   // character would join every option's textContent and be read out with the label
-                  <svg
+                  <Check
                     aria-hidden
-                    viewBox="0 0 16 16"
-                    className={`ml-auto h-3.5 w-3.5 shrink-0 text-primary ${on ? "" : "opacity-0"}`}
-                    fill="none"
-                    stroke="currentColor"
                     strokeWidth={2.25}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M3.5 8.5l3 3 6-7" />
-                  </svg>
+                    className={`ml-auto h-3.5 w-3.5 shrink-0 text-primary ${on ? "" : "opacity-0"}`}
+                  />
                 );
                 return (
                   <button

@@ -9,6 +9,7 @@ import { PmChatWidget } from "@/components/pm/PmChatWidget";
 import { ProjectsProvider } from "@/components/shell/ProjectsProvider";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { APP_NAME } from "@/lib/brand";
+import { Menu } from "lucide-react";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [navOpen, setNavOpen] = useState(false);
@@ -54,15 +55,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 aria-label="Open navigation"
                 className="focus-ring flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-text-muted transition-colors hover:bg-bg-hover hover:text-text"
               >
-                <svg
-                  className="h-5 w-5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.8}
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-                </svg>
+                <Menu aria-hidden className="h-5 w-5" />
               </button>
               <Image src="/logo.svg" alt="" width={20} height={20} />
               <span className="text-title-sm">{APP_NAME}</span>

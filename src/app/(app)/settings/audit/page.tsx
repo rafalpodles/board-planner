@@ -11,25 +11,13 @@ import { AuditFilters } from "@/components/audit/AuditFilters";
 import { ApiInstanceAuditLog, INSTANCE_AUDIT_ACTIONS } from "@/types";
 import { auditActionLabel, auditActor, auditIsNotable } from "@/lib/instance-audit-view";
 import { Loading } from "@/components/ui/Spinner";
+import { TriangleAlert } from "lucide-react";
 
 function NotableIcon() {
   return (
-    <svg
-      role="img"
-      aria-label="Notable"
-      viewBox="0 0 24 24"
-      className="h-3.5 w-3.5 shrink-0"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
+    <TriangleAlert role="img" aria-label="Notable" className="h-3.5 w-3.5 shrink-0">
       <title>Notable</title>
-      <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
-      <path d="M12 9v4" />
-      <path d="M12 17h.01" />
-    </svg>
+    </TriangleAlert>
   );
 }
 

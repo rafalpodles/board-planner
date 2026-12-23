@@ -4,9 +4,8 @@ import Link from "next/link";
 import { ApiProject, DEFAULT_PROJECT_ICON } from "@/types";
 import { projectPath } from "@/lib/urls";
 import { isNavItemActive } from "@/lib/nav-active";
+import { PanelsTopLeft } from "lucide-react";
 import { SubIcon, projectSections } from "./ProjectTree";
-
-const ALL_PROJECTS_ICON = "M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM4 10h16M10 10v10";
 
 const ROW =
   "focus-ring relative flex h-9 w-full items-center justify-center rounded-lg transition-colors";
@@ -37,7 +36,7 @@ export function ProjectRail({ projects, pathname }: ProjectRailProps) {
             : "text-text-muted hover:bg-bg-hover hover:text-text"
         }`}
       >
-        <SubIcon d={ALL_PROJECTS_ICON} />
+        <SubIcon icon={PanelsTopLeft} />
       </Link>
 
       {projects.map((project) => {
@@ -78,7 +77,7 @@ export function ProjectRail({ projects, pathname }: ProjectRailProps) {
                         : "text-text-muted hover:bg-bg-hover hover:text-text"
                     }`}
                   >
-                    <SubIcon d={section.icon} />
+                    <SubIcon icon={section.icon} />
                     {section.dot && (
                       <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-success" />
                     )}

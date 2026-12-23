@@ -11,6 +11,7 @@ import { isTypingTarget } from "@/lib/keyboard-scope";
 import { projectRefFromPathname } from "@/lib/urls";
 import { STATUS_LABELS } from "@/types";
 import { MIN_QUERY, SearchHit, columnOf, groupOf, useSearch } from "./use-search";
+import { Search } from "lucide-react";
 
 const GROUP_LABELS = { current: "In this project", other: "Other projects" } as const;
 
@@ -164,19 +165,7 @@ export function SearchLayer({ open, onOpen, onClose }: SearchLayerProps) {
         {/* No focus-ring class on the input: it is focused from the moment the layer
             opens and the caret marks it, where a 2px box would read as a validation error */}
         <div className="flex shrink-0 items-center gap-3 border-b border-border px-4">
-          <svg
-            className="h-5 w-5 shrink-0 text-text-muted"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-            />
-          </svg>
+          <Search aria-hidden className="h-5 w-5 shrink-0 text-text-muted" />
           <input
             ref={inputRef}
             type="text"

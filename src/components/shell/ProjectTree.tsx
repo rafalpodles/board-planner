@@ -23,23 +23,21 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Pill } from "@/components/ui/Pill";
-
-const SUB_ICONS = {
-  board: "M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2",
-  sprints: "M13 10V3L4 14h7v7l9-11h-7z",
-  dashboard:
-    "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z",
-  insights: "M7 12l3-3 3 3 4-4M8 21l4-4 4 4M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z",
-  pm: "M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z",
-  settings:
-    "M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z",
-  chevron: "M9 5l7 7-7 7",
-  plus: "M12 4v16m8-8H4",
-} as const;
+import {
+  Bot,
+  ChartLine,
+  ChevronRight,
+  IterationCw,
+  LayoutDashboard,
+  Plus,
+  Settings,
+  SquareKanban,
+  type LucideIcon,
+} from "lucide-react";
 
 export interface ProjectSection {
   href: string;
-  icon: string;
+  icon: LucideIcon;
   label: string;
   active: boolean;
   dot?: boolean;
@@ -52,27 +50,27 @@ export function projectSections(project: ApiProject, pathname: string): ProjectS
   return [
     {
       href: base,
-      icon: SUB_ICONS.board,
+      icon: SquareKanban,
       label: "Board",
       active: pathname === base || pathname === `${base}/`,
       pill: project.taskCount,
     },
     {
       href: `${base}/sprints`,
-      icon: SUB_ICONS.sprints,
+      icon: IterationCw,
       label: "Sprints",
       active: isNavItemActive(pathname, `${base}/sprints`),
       dot: project.hasActiveSprint,
     },
     {
       href: `${base}/dashboard`,
-      icon: SUB_ICONS.dashboard,
+      icon: LayoutDashboard,
       label: "Dashboard",
       active: isNavItemActive(pathname, `${base}/dashboard`),
     },
     {
       href: `${base}/insights`,
-      icon: SUB_ICONS.insights,
+      icon: ChartLine,
       label: "Insights",
       active: isNavItemActive(pathname, `${base}/insights`),
     },
@@ -81,7 +79,7 @@ export function projectSections(project: ApiProject, pathname: string): ProjectS
       : [
           {
             href: `${base}/pm`,
-            icon: SUB_ICONS.pm,
+            icon: Bot,
             label: "PM agent",
             active: isNavItemActive(pathname, `${base}/pm`),
             dot: project.pm?.enabled,
@@ -89,30 +87,20 @@ export function projectSections(project: ApiProject, pathname: string): ProjectS
         ]),
     {
       href: `${base}/settings`,
-      icon: SUB_ICONS.settings,
+      icon: Settings,
       label: "Settings",
       active: isNavItemActive(pathname, `${base}/settings`),
     },
   ];
 }
 
-export function SubIcon({ d }: { d: string }) {
-  return (
-    <svg
-      className="h-[15px] w-[15px] shrink-0"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      viewBox="0 0 24 24"
-    >
-      <path strokeLinecap="round" strokeLinejoin="round" d={d} />
-    </svg>
-  );
+export function SubIcon({ icon: Glyph }: { icon: LucideIcon }) {
+  return <Glyph aria-hidden className="h-[15px] w-[15px] shrink-0" />;
 }
 
 interface SubItemProps {
   href: string;
-  icon: string;
+  icon: LucideIcon;
   label: string;
   active?: boolean;
   dot?: boolean;
@@ -128,7 +116,7 @@ function SubItem({ href, icon, label, active, dot, pill }: SubItemProps) {
   const body = (
     <>
       <span className={active ? "text-primary" : undefined}>
-        <SubIcon d={icon} />
+        <SubIcon icon={icon} />
       </span>
       <span className="flex-1 truncate">{label}</span>
       {dot && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" />}
@@ -254,7 +242,7 @@ export function ProjectTree({
             aria-label="New project"
             className="focus-ring ml-auto mr-2.5 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-text-muted transition-colors hover:bg-bg-hover hover:text-text md:min-h-0 md:min-w-0 md:p-0.5"
           >
-            <SubIcon d={SUB_ICONS.plus} />
+            <SubIcon icon={Plus} />
           </Link>
         )}
       </div>
@@ -297,15 +285,10 @@ export function ProjectTree({
                 aria-label={expanded ? `Collapse ${project.name}` : `Expand ${project.name}`}
                 className="focus-ring flex min-h-[44px] min-w-[44px] items-center justify-center rounded text-text-muted opacity-60 md:min-h-0 md:min-w-0 md:p-1.5"
               >
-                <svg
+                <ChevronRight
+                  aria-hidden
                   className={`h-3 w-3 transition-transform ${expanded ? "rotate-90" : ""}`}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  viewBox="0 0 24 24"
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" d={SUB_ICONS.chevron} />
-                </svg>
+                />
               </button>
               <Link
                 href={base}

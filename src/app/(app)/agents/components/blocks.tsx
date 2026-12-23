@@ -6,6 +6,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { AgentBucket, ApiAgentBlock } from "@/types";
 import { Popover } from "@/components/ui/Popover";
 import { BUCKETS } from "../catalog";
+import { X } from "lucide-react";
 
 export const NEW_PREFIX = "new:";
 export const BUCKET_PREFIX = "bucket:";
@@ -173,9 +174,7 @@ function SortableEntry({
             aria-label={`Remove ${block.name}`}
             className="focus-ring shrink-0 rounded p-1 text-text-muted transition-colors hover:text-danger"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-4 w-4">
-              <path d="M6 18L18 6M6 6l12 12" strokeLinecap="round" />
-            </svg>
+            <X aria-hidden className="h-4 w-4" />
           </button>
         </>
       )}

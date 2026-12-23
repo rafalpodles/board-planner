@@ -31,6 +31,7 @@
     "@types/react-dom": "^19.2.3",
     "bcryptjs": "^3.0.3",
     "geist": "1.8.1",
+    "lucide-react": "1.96.0",
     "mcp-handler": "^1.1.0",
     "mdast-util-find-and-replace": "3.0.2",
     "mongoose": "^9.13.2",

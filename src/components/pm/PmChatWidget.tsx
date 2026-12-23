@@ -11,6 +11,7 @@ import { OWNS_ITS_KEYS } from "@/lib/keyboard-scope";
 import { projectRefFromPathname } from "@/lib/urls";
 import { ApiProject } from "@/types";
 import { PmChat } from "./PmChat";
+import { Bot, X } from "lucide-react";
 
 export function PmChatWidget() {
   const pathname = usePathname();
@@ -174,29 +175,9 @@ export function PmChatWidget() {
         className="fixed bottom-6 right-4 z-40 max-lg:[body:has([data-pinned-phone-bar])_&]:bottom-24 [body:has([data-pinned-bottom-bar])_&]:bottom-24 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-primary-solid text-white shadow-lg ring-4 ring-primary/20 transition-colors hover:bg-primary-solid-hover"
       >
         {open ? (
-          <svg
-            className="h-[26px] w-[26px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.7}
-            viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
+          <X aria-hidden strokeWidth={1.7} className="h-[26px] w-[26px]" />
         ) : (
-          <svg
-            className="h-[26px] w-[26px]"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.7}
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M12 7V4M6 7h12a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V9a2 2 0 012-2zM9 13h.01M15 13h.01"
-            />
-          </svg>
+          <Bot aria-hidden strokeWidth={1.7} className="h-[26px] w-[26px]" />
         )}
       </button>
     </>

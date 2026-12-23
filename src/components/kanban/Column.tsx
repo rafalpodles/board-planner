@@ -6,6 +6,7 @@ import { AnyColumn } from "@/lib/columns";
 import type { LaneRef } from "@/lib/task-grouping";
 import { TaskCard } from "./TaskCard";
 import type { DoneWindowNotice } from "@/lib/done-window";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 interface ColumnProps {
   column: AnyColumn;
@@ -161,15 +162,7 @@ export function Column({
           <span className="min-h-0 flex-1 truncate text-meta font-semibold text-text-muted [writing-mode:vertical-rl]">
             {column.label}
           </span>
-          <svg
-            className="h-3.5 w-3.5 shrink-0 text-text-muted"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-          </svg>
+          <ChevronRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-text-muted" />
         </>
       ) : (
       <>
@@ -191,15 +184,7 @@ export function Column({
               aria-label={`Collapse ${column.label}`}
               className="focus-ring rounded p-0.5 text-text-muted transition-colors hover:bg-bg-hover hover:text-text"
             >
-              <svg
-                className="h-3.5 w-3.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                viewBox="0 0 24 24"
-              >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-              </svg>
+              <ChevronLeft aria-hidden className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
