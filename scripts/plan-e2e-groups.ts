@@ -18,6 +18,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { GROUP_NAMES } from "../e2e/groups.ts";
 import { computeAffectedGroups } from "../e2e/affected-groups.ts";
+import { workerAffected } from "../e2e/affected-worker.ts";
 
 function changedFiles(): string[] {
   // --no-renames: a moved route file keeps the groups e2e/route-groups.json measured under its old path
@@ -30,20 +31,21 @@ function changedFiles(): string[] {
     .filter(Boolean);
 }
 
-function decide(): string[] {
-  if (process.env.GITHUB_EVENT_NAME === "workflow_dispatch") return [...GROUP_NAMES];
-  if (process.env.GITHUB_REF_NAME === "main") return [...GROUP_NAMES];
-  return computeAffectedGroups(changedFiles());
+function decide(): { groups: string[]; worker: boolean } {
+  if (process.env.GITHUB_EVENT_NAME === "workflow_dispatch") return { groups: [...GROUP_NAMES], worker: true };
+  if (process.env.GITHUB_REF_NAME === "main") return { groups: [...GROUP_NAMES], worker: true };
+  const files = changedFiles();
+  return { groups: computeAffectedGroups(files), worker: workerAffected(files) };
 }
 
-let groups: string[];
+let plan: { groups: string[]; worker: boolean };
 try {
-  groups = decide();
+  plan = decide();
 } catch {
-  groups = [...GROUP_NAMES];
+  plan = { groups: [...GROUP_NAMES], worker: true };
 }
 
-const line = `groups=${JSON.stringify(groups)}\n`;
+const line = `groups=${JSON.stringify(plan.groups)}\nworker=${plan.worker}\n`;
 if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT, line);
 } else {
