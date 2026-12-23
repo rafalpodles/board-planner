@@ -80,9 +80,7 @@ describe("NotificationsSection across a change of project", () => {
     });
 
     // The override box itself is B's own state; what must not arrive is A's grid
-    const cells = screen
-      .queryAllByRole("checkbox")
-      .filter((box) => box.id !== "overrideNotifications") as HTMLInputElement[];
+    const cells = screen.queryAllByRole("switch") as HTMLInputElement[];
     expect(cells.length, "the grid is on screen").toBeGreaterThan(0);
     expect(
       cells.filter((box) => box.checked),

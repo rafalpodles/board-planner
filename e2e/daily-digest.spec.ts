@@ -188,6 +188,7 @@ test("the morning message carries the day the reader banked, and reaches only th
       (r) => r.request().method() === "PUT" && r.url().includes("/api/users/me") && r.status() < 400
     );
     await member.getByLabel(DIGEST_BOX).check();
+    await member.getByRole("button", { name: "Save changes" }).click();
     await stored;
   });
 
@@ -278,6 +279,7 @@ test("a row the reader has already opened is not repeated in the morning", async
       (r) => r.request().method() === "PUT" && r.url().includes("/api/users/me") && r.status() < 400
     );
     await member.getByLabel(DIGEST_BOX).check();
+    await member.getByRole("button", { name: "Save changes" }).click();
     await stored;
   });
 
@@ -366,7 +368,7 @@ test("every kind of row reaches the morning message as a line of its own", async
       "A task you follow gains or loses a dependency",
       "Anybody creates a task on a board",
     ]) {
-      await admin.getByRole("checkbox", { name: `${label}: E-mail` }).check();
+      await admin.getByRole("switch", { name: `${label}: E-mail` }).check();
     }
     const written = saved(admin);
     await admin.getByRole("button", { name: "Save" }).click();
@@ -376,6 +378,7 @@ test("every kind of row reaches the morning message as a line of its own", async
       (r) => r.request().method() === "PUT" && r.url().includes("/api/users/me") && r.status() < 400
     );
     await admin.getByLabel(DIGEST_BOX).check();
+    await admin.getByRole("button", { name: "Save changes" }).click();
     await stored;
   });
 
@@ -514,6 +517,7 @@ test("a refused delivery is tried again at the next tick, not lost with the day"
       (r) => r.request().method() === "PUT" && r.url().includes("/api/users/me") && r.status() < 400
     );
     await member.getByLabel(DIGEST_BOX).check();
+    await member.getByRole("button", { name: "Save changes" }).click();
     await stored;
   });
 

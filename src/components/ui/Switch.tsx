@@ -13,6 +13,8 @@ interface SwitchProps {
   /** For a row that already names the setting beside the control — the label stays the
    *  accessible name rather than being dropped */
   labelHidden?: boolean;
+  /** A hint drawn elsewhere that explains this control too, such as why it is off */
+  describedBy?: string;
 }
 
 export function Switch({
@@ -23,6 +25,7 @@ export function Switch({
   disabled,
   dirty,
   labelHidden,
+  describedBy,
 }: SwitchProps) {
   const hintId = useId();
   const labelId = useId();
@@ -31,29 +34,33 @@ export function Switch({
     <label
       className={`flex cursor-pointer items-start gap-3 ${disabled ? "cursor-not-allowed opacity-60" : ""}`}
     >
-      <input
-        type="checkbox"
-        role="switch"
-        checked={checked}
-        disabled={disabled}
-        aria-describedby={hint ? hintId : undefined}
-        // The wrapping <label> would otherwise name the control with its hint as well, and the same
-        // hint is its description: said twice, and the name no longer the label a test or a person
-        // looks for. `aria-label` names it directly when the row already shows the setting's name.
-        aria-label={labelHidden ? label : undefined}
-        aria-labelledby={labelHidden ? undefined : labelId}
-        onChange={(e) => onChange(e.target.checked)}
-        className="peer sr-only"
-      />
-      <span
-        aria-hidden
-        className={`relative mt-0.5 h-[22px] w-[38px] shrink-0 rounded-full transition-colors
-          peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2
-          peer-focus-visible:outline-primary
-          after:absolute after:left-[3px] after:top-[3px] after:h-4 after:w-4 after:rounded-full
-          after:transition-transform
-          ${checked ? "bg-primary-solid after:translate-x-4 after:bg-white" : "bg-bg-input after:bg-text-muted"}`}
-      />
+      {/* The real control lies over the track at zero opacity rather than off screen, so it has the
+          track's size: a pointer, a test runner and a screen reader all find it where it is drawn */}
+      <span className="relative mt-0.5 inline-flex shrink-0">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={checked}
+          disabled={disabled}
+          aria-describedby={[hint ? hintId : "", describedBy ?? ""].filter(Boolean).join(" ") || undefined}
+          // The wrapping <label> would otherwise name the control with its hint as well, and the same
+          // hint is its description: said twice, and the name no longer the label a test or a person
+          // looks for. `aria-label` names it directly when the row already shows the setting's name.
+          aria-label={labelHidden ? label : undefined}
+          aria-labelledby={labelHidden ? undefined : labelId}
+          onChange={(e) => onChange(e.target.checked)}
+          className={`peer absolute inset-0 m-0 h-full w-full opacity-0 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}
+        />
+        <span
+          aria-hidden
+          className={`pointer-events-none relative h-[22px] w-[38px] rounded-full transition-colors
+            peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2
+            peer-focus-visible:outline-primary
+            after:absolute after:left-[3px] after:top-[3px] after:h-4 after:w-4 after:rounded-full
+            after:transition-transform
+            ${checked ? "bg-primary-solid after:translate-x-4 after:bg-white" : "bg-bg-input after:bg-text-muted"}`}
+        />
+      </span>
       {!labelHidden && (
         <span className="min-w-0">
           <span id={labelId} className="flex items-center gap-1.5 text-body font-medium text-text">

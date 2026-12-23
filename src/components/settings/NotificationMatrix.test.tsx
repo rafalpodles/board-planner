@@ -13,7 +13,7 @@ const grid = Object.fromEntries(
 
 const column = (label: string) =>
   screen
-    .getAllByRole("checkbox")
+    .getAllByRole("switch")
     .filter((box) => box.getAttribute("aria-label")!.endsWith(label)) as HTMLInputElement[];
 
 afterEach(cleanup);
