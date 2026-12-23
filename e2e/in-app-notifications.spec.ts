@@ -203,7 +203,11 @@ async function expectFeedRows(page: Page, titles: string[], omits: string[] = []
     // sidebar or header link that happened to point at the same task.
     const rows = page.locator("#main-content").locator(`a[href="${TASK_URL}"]`);
     await expect(rows).toHaveCount(titles.length, { timeout: 3_000 });
-    expect((await rows.allInnerTexts()).map((t) => t.split("\n")[0])).toEqual(titles);
+    // A row's text runs dot, key, kind, title, meta, so each row is named by the title it holds
+    const shown = (await rows.allInnerTexts()).map(
+      (text) => titles.find((title) => text.split("\n").includes(title)) ?? text
+    );
+    expect(shown).toEqual(titles);
     for (const title of omits) {
       await expect(page.getByText(title)).toHaveCount(0);
     }

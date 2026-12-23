@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const verifyCredentials = vi.fn();
 const oauthClientFindOne = vi.fn();
@@ -287,6 +289,53 @@ describe("GET /oauth/authorize", () => {
 
     expect(body).toContain("Sign in to");
     expect(oauthConsentCreate).not.toHaveBeenCalled();
+  });
+
+  // BP-1203. The page is a string with its own stylesheet, so it carries the app's token values for
+  // both themes and lets the reader's colour scheme choose, rather than being dark whatever they use
+  it("draws the AuthCard in the app's tokens, dark by default and light where the reader prefers it", async () => {
+    const body = await (await GET(authorizeGet())).text();
+    const css = body.slice(body.indexOf("<style>"), body.indexOf("</style>"));
+    const [dark, light] = css.split("@media (prefers-color-scheme: light)");
+
+    expect(dark).toContain("color-scheme:dark;--bg:#141415;--card:#202023");
+    expect(light).toContain("color-scheme:light;--bg:#fafafa;--card:#ffffff");
+    expect(css).toContain(".card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:32px");
+    expect(css).toContain(".auth{width:100%;max-width:400px}");
+    expect(css).not.toMatch(/#5b7cfa|#1a1d24|system-ui,-apple-system/);
+    expect(body).toContain('<main class="auth" data-auth-card><img class="mark" src="/logo.svg" alt="" width="40" height="40"><div class="card">');
+  });
+
+  it("carries every colour token at the value globals.css gives it, in both themes", async () => {
+    const tokens = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    const block = (selector: string) => tokens.slice(tokens.indexOf(selector), tokens.indexOf("\n}", tokens.indexOf(selector)));
+    const read = (css: string, name: string) =>
+      css.match(new RegExp(`${name}:\\s*([^;}]+)`))?.[1].replace(/\s+/g, "").replace(/([,(])0\./g, "$1.");
+    const themeDark = block("@theme {");
+    const themeLight = block('[data-theme="light"] {');
+    const body = await (await GET(authorizeGet())).text();
+    const css = body.slice(body.indexOf("<style>"), body.indexOf("</style>"));
+    const [dark, light] = css.split("@media (prefers-color-scheme: light)");
+    const names: Record<string, string> = {
+      "--bg": "--color-bg",
+      "--card": "--color-bg-card",
+      "--input": "--color-bg-input",
+      "--hover": "--color-bg-hover",
+      "--border": "--color-border",
+      "--text": "--color-text",
+      "--muted": "--color-text-muted",
+      "--primary": "--color-primary",
+      "--solid": "--color-primary-solid",
+      "--solid-hover": "--color-primary-solid-hover",
+      "--on-solid": "--color-on-solid",
+      "--danger": "--color-danger",
+      "--warning": "--color-warning",
+    };
+
+    for (const [own, token] of Object.entries(names)) {
+      expect(read(dark, own), own).toBe(read(themeDark, token));
+      expect(read(light, own) ?? read(dark, own), own).toBe(read(themeLight, token) ?? read(themeDark, token));
+    }
   });
 
   // BP-840. An account made through a provider has no password to type

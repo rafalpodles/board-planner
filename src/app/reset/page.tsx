@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { PasswordSignInOff } from "@/components/auth/PasswordSignInOff";
+import { AuthCard, authSecondaryLinkClass } from "@/components/auth/AuthCard";
 import { usePasswordSignIn } from "@/hooks/use-password-sign-in";
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -61,41 +62,43 @@ function ResetForm() {
     }
   }
 
+  const askForANewLink = (
+    <p className="mt-6 text-center text-body">
+      <Link href="/forgot" className={authSecondaryLinkClass}>
+        Ask for a new link
+      </Link>
+    </p>
+  );
+
   if (!token) {
     return (
-      <div className="w-full max-w-sm text-center">
-        <h1 className="text-title-xl mb-2">This link is incomplete</h1>
-        <p className="text-sm text-text-muted mb-6">
-          Open the link from the email exactly as it arrived, or ask for a new one.
-        </p>
-        <Link href="/forgot" className="text-sm underline">
-          Ask for a new link
-        </Link>
-      </div>
+      <AuthCard
+        title="This link is incomplete"
+        lead="Open the link from the email exactly as it arrived, or ask for a new one."
+      >
+        {askForANewLink}
+      </AuthCard>
     );
   }
 
   if (done) {
     return (
-      <div role="status" className="w-full max-w-sm text-center">
-        <h1 className="text-title-xl mb-2">Your password is set</h1>
-        {/* "Every other session" would be wrong here — nobody is signed in on this screen, and
-            whoever knew the old password has just been signed out too, which is usually the point */}
-        <p className="text-sm text-text-muted mb-6">
-          You have been signed out everywhere (every device, API token, connected app such as Claude
-          Code, and machine you enrolled) and your sign-in providers were unlinked. Sign in with your
-          new password and set those up again.
-        </p>
-        <Button onClick={() => router.push("/login")} className="w-full">
-          Sign In
+      <AuthCard
+        role="status"
+        title="Your password is set"
+        // "Every other session" would be wrong here — nobody is signed in on this screen, and
+        // whoever knew the old password has just been signed out too, which is usually the point
+        lead="You have been signed out everywhere (every device, API token, connected app such as Claude Code, and machine you enrolled) and your sign-in providers were unlinked. Sign in with your new password and set those up again."
+      >
+        <Button onClick={() => router.push("/login")} size="lg" className="w-full">
+          Sign in
         </Button>
-      </div>
+      </AuthCard>
     );
   }
 
   return (
-    <div className="w-full max-w-sm">
-      <h1 className="text-title-xl text-center mb-6">Choose a new password</h1>
+    <AuthCard title="Choose a new password">
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input
           label="New password"
@@ -117,34 +120,26 @@ function ResetForm() {
         />
 
         {error && (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-body text-danger">
             {error}
           </p>
         )}
 
-        <Button type="submit" className="w-full" disabled={saving || !newPassword}>
+        <Button type="submit" size="lg" className="w-full" disabled={saving || !newPassword}>
           {saving ? "Setting…" : "Set the password"}
         </Button>
       </form>
-      <p className="mt-6 text-sm text-text-muted text-center">
-        <Link href="/forgot" className="underline">
-          Ask for a new link
-        </Link>
-      </p>
-    </div>
+      {askForANewLink}
+    </AuthCard>
   );
 }
 
 export default function ResetPasswordPage() {
   const passwordSignIn = usePasswordSignIn();
+  if (passwordSignIn === false) return <PasswordSignInOff />;
   return (
-    <div className="min-h-screen flex items-center justify-center px-4">
-      {passwordSignIn === false && <PasswordSignInOff />}
-      {passwordSignIn !== false && (
-        <Suspense fallback={null}>
-          <ResetForm />
-        </Suspense>
-      )}
-    </div>
+    <Suspense fallback={null}>
+      <ResetForm />
+    </Suspense>
   );
 }

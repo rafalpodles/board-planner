@@ -12,6 +12,7 @@ import { useLegalTerms } from "@/hooks/use-legal-terms";
 import { TermsCheckbox } from "@/components/legal/TermsCheckbox";
 import { ProviderButtons } from "@/components/auth/ProviderButtons";
 import { usePasswordSignIn } from "@/hooks/use-password-sign-in";
+import { AuthCard, authSecondaryLinkClass } from "@/components/auth/AuthCard";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -119,26 +120,23 @@ function AcceptForm() {
 
   if (!token) {
     return (
-      <div className="w-full max-w-sm text-center">
-        <h1 className="text-title-xl mb-2">This link is incomplete</h1>
-        <p className="text-sm text-text-muted">
-          Open the link from the invitation exactly as it arrived, or ask for a new one.
-        </p>
-      </div>
+      <AuthCard
+        title="This link is incomplete"
+        lead="Open the link from the invitation exactly as it arrived, or ask for a new one."
+      />
     );
   }
 
   if (!accepted && !isLoading && user) {
     return (
-      <div className="w-full max-w-sm text-center">
-        <h1 className="text-title-xl mb-2">You are already signed in</h1>
-        <p className="text-sm text-text-muted mb-6">
-          You are signed in as {user.username}. Sign out to accept this invitation with a new account.
-        </p>
-        <Button onClick={() => logout()} className="w-full">
+      <AuthCard
+        title="You are already signed in"
+        lead={`You are signed in as ${user.username}. Sign out to accept this invitation with a new account.`}
+      >
+        <Button onClick={() => logout()} size="lg" className="w-full">
           Sign out
         </Button>
-      </div>
+      </AuthCard>
     );
   }
 
@@ -146,46 +144,41 @@ function AcceptForm() {
 
   if (lookup.state === "refused") {
     return (
-      <div className="w-full max-w-sm text-center">
-        <h1 className="text-title-xl mb-2">This invitation cannot be used</h1>
-        <p role="alert" className="text-sm text-text-muted mb-6">
-          {lookup.message}
+      <AuthCard title="This invitation cannot be used" lead={<p role="alert">{lookup.message}</p>}>
+        <p className="text-center text-body">
+          <Link href="/login" className={authSecondaryLinkClass}>
+            Go to sign in
+          </Link>
         </p>
-        <Link href="/login" className="text-sm underline">
-          Go to sign in
-        </Link>
-      </div>
+      </AuthCard>
     );
   }
 
   if (lookup.state === "failed") {
     return (
-      <div className="w-full max-w-sm text-center">
-        <h1 className="text-title-xl mb-2">The invitation could not be loaded</h1>
-        <p role="alert" className="text-sm text-text-muted mb-6">
-          {lookup.message}
-        </p>
-        <Button onClick={lookUp} className="w-full">
+      <AuthCard title="The invitation could not be loaded" lead={<p role="alert">{lookup.message}</p>}>
+        <Button onClick={lookUp} size="lg" className="w-full">
           Try again
         </Button>
-      </div>
+      </AuthCard>
     );
   }
 
   const { invitation } = lookup;
 
   return (
-    <div className="w-full max-w-sm">
-      <h1 className="text-title-xl text-center mb-2">
-        {invitation.organisation ? `Join ${invitation.organisation} on ${APP_NAME}` : `Join ${APP_NAME}`}
-      </h1>
-      <p className="text-sm text-text-muted text-center mb-6">
-        {invitation.invitedBy ?? "An administrator"} invited {invitation.email}
-        {invitation.role === "admin" ? " as an administrator" : ""}.
-        {invitation.address && <> You&apos;ll sign in at {invitation.address}.</>}
-      </p>
+    <AuthCard
+      title={invitation.organisation ? `Join ${invitation.organisation} on ${APP_NAME}` : `Join ${APP_NAME}`}
+      lead={
+        <p>
+          {invitation.invitedBy ?? "An administrator"} invited {invitation.email}
+          {invitation.role === "admin" ? " as an administrator" : ""}.
+          {invitation.address && <> You&apos;ll sign in at {invitation.address}.</>}
+        </p>
+      }
+    >
       {invitation.boards.length > 0 && (
-        <ul className="mb-6 rounded-lg border border-border divide-y divide-border text-sm">
+        <ul className="mb-6 rounded-control border border-border divide-y divide-border text-body">
           {invitation.boards.map((b, i) => (
             <li key={i} className="flex justify-between gap-3 px-3 py-2">
               <span className="truncate">{b.name}</span>
@@ -197,50 +190,50 @@ function AcceptForm() {
         </ul>
       )}
       {passwordSignIn !== false && (
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <Input
-          label="Username"
-          autoComplete="username"
-          autoFocus
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          required
-        />
-        <Input
-          label="Full name"
-          autoComplete="name"
-          value={fullName}
-          onChange={(e) => setFullName(e.target.value)}
-          required
-        />
-        <Input
-          label="Password"
-          type="password"
-          autoComplete="new-password"
-          minLength={MIN_PASSWORD_LENGTH}
-          placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-        <Input
-          label="Confirm password"
-          type="password"
-          autoComplete="new-password"
-          value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
-          required
-        />
-        <TermsCheckbox terms={terms} checked={acceptTerms} onChange={setAcceptTerms} />
-        {error && (
-          <p role="alert" className="text-sm text-danger">
-            {error}
-          </p>
-        )}
-        <Button type="submit" className="w-full" disabled={saving || accepted || terms === undefined}>
-          {saving || accepted ? "Creating your account…" : "Create my account"}
-        </Button>
-      </form>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <Input
+            label="Username"
+            autoComplete="username"
+            autoFocus
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            required
+          />
+          <Input
+            label="Full name"
+            autoComplete="name"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            required
+          />
+          <Input
+            label="Password"
+            type="password"
+            autoComplete="new-password"
+            minLength={MIN_PASSWORD_LENGTH}
+            placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+          <Input
+            label="Confirm password"
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            required
+          />
+          <TermsCheckbox terms={terms} checked={acceptTerms} onChange={setAcceptTerms} />
+          {error && (
+            <p role="alert" className="text-body text-danger">
+              {error}
+            </p>
+          )}
+          <Button type="submit" size="lg" className="w-full" disabled={saving || accepted || terms === undefined}>
+            {saving || accepted ? "Creating your account…" : "Create my account"}
+          </Button>
+        </form>
       )}
       <div className={passwordSignIn !== false ? "mt-4" : undefined}>
         <ProviderButtons
@@ -250,16 +243,14 @@ function AcceptForm() {
           divider={passwordSignIn !== false}
         />
       </div>
-    </div>
+    </AuthCard>
   );
 }
 
 export default function InvitePage() {
   return (
-    <div className="min-h-screen flex items-center justify-center px-4">
-      <Suspense fallback={null}>
-        <AcceptForm />
-      </Suspense>
-    </div>
+    <Suspense fallback={null}>
+      <AcceptForm />
+    </Suspense>
   );
 }

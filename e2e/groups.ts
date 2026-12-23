@@ -45,6 +45,7 @@ export const GROUPS = {
     "link-preview.spec.ts",
     "comment-shown-once.spec.ts",
     "activity-source.spec.ts",
+    "pill-tag-source-tag.spec.ts",
     "archive-and-delete.spec.ts",
   ],
   "task-fields": [
@@ -174,7 +175,9 @@ export const GROUPS = {
     "mcp-admin-tools.spec.ts",
   ],
   people: [
+    "page-frame.spec.ts",
     "account-deletion-residue.spec.ts",
+    "auth-card.spec.ts",
     "account-self-service.spec.ts",
     "day-zero.spec.ts",
     "bounded-bodies.spec.ts",

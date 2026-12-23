@@ -59,7 +59,7 @@ async function openLogin(page: Page, who: OrganisationFixture) {
 // An absence on a page that fetches what it shows is true before it has rendered: ask the server what it offers, then let the page settle
 async function expectNoGitHub(page: Page, who: OrganisationFixture) {
   expect(await (await page.request.get(`${originOf(who)}/api/auth/oidc/providers`)).json()).not.toContainEqual(expect.objectContaining({ id: "github" }));
-  await expect(page.getByRole("button", { name: "Sign In", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
   await page.waitForTimeout(1_000);
   await expect(page.getByRole("button", { name: "Continue with GitHub" })).toHaveCount(0);
 }

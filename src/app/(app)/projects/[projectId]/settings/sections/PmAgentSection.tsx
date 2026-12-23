@@ -23,6 +23,7 @@ import { assessToolBudget, describeToolBudget } from "@/lib/pm/tool-budget";
 import { catalogKey } from "@/lib/pm/catalog-key";
 import { distinctRowNames } from "@/lib/row-names";
 import { AiKeyUnreadable, AiLocked, AiNeedsKey } from "@/components/AiNeedsKey";
+import { Pill } from "@/components/ui/Pill";
 import { SectionProps } from "./types";
 
 interface McpServerDraft {
@@ -822,21 +823,21 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                   )}
                   {server.authType === "oauth" && (
                     <>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-xs ${
+                      <Pill
+                        tone={
                           server.oauthStatus === "connected"
-                            ? "border-success text-success"
+                            ? "on"
                             : server.oauthStatus === "needs_reauth"
-                              ? "border-danger text-danger"
-                              : "border-border text-text-muted"
-                        }`}
+                              ? "danger"
+                              : "neutral"
+                        }
                       >
                         {server.oauthStatus === "connected"
                           ? "Connected"
                           : server.oauthStatus === "needs_reauth"
                             ? "Needs re-auth"
                             : "Not connected"}
-                      </span>
+                      </Pill>
                       {holds(project, "pm.manage") && (
                         <Button
                           variant="secondary"

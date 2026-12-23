@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { InvitationLink } from "@/components/settings/InvitationLink";
+import { Pill } from "@/components/ui/Pill";
 import { ApiInvitation, InvitationDelivery } from "@/types";
 
 type Reissued = { invitation: ApiInvitation; dropped?: string[] } & InvitationDelivery;
@@ -105,23 +106,13 @@ export function PendingInvitations({
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <p className="font-medium break-all">{invitation.email}</p>
                     {invitation.expired ? (
-                      <span className="shrink-0 text-xs px-2 py-0.5 rounded-full bg-danger/15 text-danger">
-                        Expired
-                      </span>
+                      <Pill tone="danger">Expired</Pill>
                     ) : (
-                      <span className="shrink-0 text-xs px-2 py-0.5 rounded-full bg-warning/15 text-warning">
-                        Invited
-                      </span>
+                      <Pill tone="warning">Invited</Pill>
                     )}
-                    <span
-                      className={`shrink-0 text-xs px-2 py-0.5 rounded-full ${
-                        invitation.role === "admin"
-                          ? "bg-primary/20 text-primary-on-tint"
-                          : "bg-bg-input text-text-muted"
-                      }`}
-                    >
+                    <Pill tone={invitation.role === "admin" ? "pro" : "neutral"}>
                       {invitation.role === "admin" ? "Admin" : "Member"}
-                    </span>
+                    </Pill>
                   </div>
                   <p className="text-sm text-text-muted">
                     {invitation.boards.length

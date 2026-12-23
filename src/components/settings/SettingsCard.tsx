@@ -1,28 +1,6 @@
 "use client";
 
-export function Chip({
-  children,
-  className = "",
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-caption font-semibold whitespace-nowrap ${className}`}
-    >
-      {children}
-    </span>
-  );
-}
-
-export function StatusPill({ label, on }: { label: string; on: boolean }) {
-  return (
-    <Chip className={on ? "text-success border-success/45 bg-success/10" : "text-text-muted border-border bg-bg-input"}>
-      {label}
-    </Chip>
-  );
-}
+import { Pill } from "@/components/ui/Pill";
 
 interface SettingsCardProps {
   title: string;
@@ -54,9 +32,9 @@ export function SettingsCard({
       >
         <h3 className={`text-title-sm ${danger ? "text-danger" : ""}`}>{title}</h3>
         {instanceScoped && (
-          <Chip className="text-text-muted border-border bg-bg-input">Admin</Chip>
+          <Pill>Admin</Pill>
         )}
-        {status && <StatusPill label={status.label} on={status.on} />}
+        {status && <Pill tone={status.on ? "on" : "neutral"}>{status.label}</Pill>}
         <span className="flex-1" />
       </header>
       <div className="space-y-4 p-4">

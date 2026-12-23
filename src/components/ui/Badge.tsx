@@ -37,7 +37,9 @@ interface BadgeProps {
   value?: string;
   // Explicit colour (hex) for project-defined categories; overrides the built-in maps
   color?: string;
+  accent?: string;
   className?: string;
+  "data-testid"?: string;
 }
 
 export function Badge({
@@ -45,9 +47,11 @@ export function Badge({
   variant = "default",
   value,
   color,
+  accent: themeAccent,
   className = "",
+  "data-testid": testId,
 }: BadgeProps) {
-  let accent: string | undefined = color;
+  let accent: string | undefined = color ?? themeAccent;
 
   if (!accent) {
     if (variant === "status" && value && value in statusAccents) {
@@ -63,12 +67,13 @@ export function Badge({
 
   if (!accent) {
     return (
-      <span className={`${base} bg-bg-input text-text-muted ${className}`}>{children}</span>
+      <span data-testid={testId} className={`${base} bg-bg-input text-text-muted ${className}`}>{children}</span>
     );
   }
 
   return (
     <span
+      data-testid={testId}
       className={`${base} chip ${color ? "chip-custom" : ""} ${className}`}
       style={{ "--chip": accent } as CSSProperties}
     >

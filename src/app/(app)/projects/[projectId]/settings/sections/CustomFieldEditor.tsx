@@ -4,6 +4,8 @@ import { useState } from "react";
 import { ApiCustomField, FIELD_TYPE_LABELS } from "@/types";
 import { isOptionField, orderedOptions } from "@/lib/custom-fields";
 import { Button } from "@/components/ui/Button";
+import { Pill } from "@/components/ui/Pill";
+import { Tag } from "@/components/ui/Tag";
 import { DangerAction } from "@/components/settings/DangerAction";
 
 interface Props {
@@ -60,9 +62,7 @@ export function CustomFieldEditor({
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium">{field.name}</span>
           {field.archived && (
-            <span className="rounded-full bg-warning/15 px-2 py-0.5 text-caption font-semibold text-warning">
-              Archived
-            </span>
+            <Pill tone="warning">Archived</Pill>
           )}
         </div>
         <p className="text-xs text-text-muted">
@@ -75,12 +75,7 @@ export function CustomFieldEditor({
 
       <div className="flex flex-wrap gap-1">
         {FLAG_CHIPS.filter((c) => field[c.key]).map((c) => (
-          <span
-            key={c.key}
-            className="rounded-full bg-bg-input px-2 py-0.5 text-caption text-text-muted"
-          >
-            {c.label}
-          </span>
+          <Tag key={c.key}>{c.label}</Tag>
         ))}
       </div>
 

@@ -32,7 +32,7 @@ import { MAX_RECURRENCE_INTERVAL, clampInterval } from "@/lib/recurrence";
 import { activeFields, sortedFields, orderedOptions } from "@/lib/custom-fields";
 import type { GeneratedTask } from "@/lib/ai";
 import { AiKeyUnreadable, AiLocked, AiNeedsKey } from "@/components/AiNeedsKey";
-import { AiBadge } from "@/components/ui/AiBadge";
+import { AiTag } from "@/components/ui/SourceTag";
 
 /**
  * Creates a task. An existing one is edited in place by the detail view, which owns
@@ -284,7 +284,7 @@ export function TaskForm({
       {aiEnabled && (
         <div className="bg-bg-input border border-border rounded-lg p-3 space-y-2">
           <label className="flex items-center gap-1.5 text-sm font-medium">
-            AI Assist <AiBadge title="Uses an AI model" />
+            AI Assist <AiTag title="Uses an AI model" />
           </label>
           <div className="flex gap-2">
             <input

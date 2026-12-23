@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { AgingTask, FinishedPoint, Insights, Spread } from "@/lib/insights";
 import type { Dora } from "@/lib/dora";
 import { formatDuration, formatWeek, niceCeiling } from "@/lib/insights-format";
+import { Pill } from "@/components/ui/Pill";
 import { taskPath } from "@/lib/urls";
 
 export type Measure = "cycleTime" | "leadTime";
@@ -47,7 +48,7 @@ function Panel({
       <h2 id={headingId} className="mb-3 flex flex-wrap items-center gap-2 font-semibold">
         {title}
         {sample && (
-          <span className="rounded-full border border-border px-2 py-0.5 text-caption font-medium text-text-muted">Sample data</span>
+          <Pill>Sample data</Pill>
         )}
       </h2>
       {children}
