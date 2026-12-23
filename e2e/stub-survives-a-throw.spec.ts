@@ -22,7 +22,7 @@ const PM_URL = `/projects/${PROJECT_KEY}/pm`;
 
 const chatBox = (page: Page) => page.getByPlaceholder(/Message the PM/);
 const sendButton = (page: Page) => page.getByRole("button", { name: "Send", exact: true });
-const reply = (page: Page) => page.getByText("PM Agent", { exact: true }).last().locator("xpath=..");
+const reply = (page: Page) => page.getByTestId("pm-thread").getByText("PM Agent", { exact: true }).last().locator("xpath=..");
 
 /** A completion request shaped like the app's, carrying whatever directive the test wants read. */
 const completion = (text: string) => ({

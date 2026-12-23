@@ -26,7 +26,8 @@ describe("what each audience is told where the fix is the operator's", () => {
   });
 
   it("still tells a self-hosted operator what to set, where it matters — the control", () => {
-    expect(pmUnavailable(false)).toContain("OPENROUTER_API_KEY");
+    expect(pmUnavailable(false)).toContain("Settings → AI Key");
+    expect(pmUnavailable(false)).not.toMatch(/OPENROUTER/);
     expect(pmNeedsKey(false)).toContain("OPENROUTER_API_KEY");
     expect(signUpNeedsProvider(false)).toContain("this instance");
     expect(invitationNoMail(false, "ada@example.com")).toContain("no mail server");

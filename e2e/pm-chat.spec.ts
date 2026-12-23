@@ -124,10 +124,10 @@ const bubbles = (page: Page) => page.locator("div.prose-sm");
  * and passes whether or not the agent ever said a word. Five tests in the first draft of this
  * file passed that way, including one whose whole subject was that a refusal produces no reply.
  */
-const reply = (page: Page) => page.getByText("PM Agent", { exact: true }).last().locator("xpath=..");
+const reply = (page: Page) => page.getByTestId("pm-thread").getByText("PM Agent", { exact: true }).last().locator("xpath=..");
 
 /** Whether the agent produced a bubble at all — how a refusal is told from an answer. */
-const agentSpoke = (page: Page) => page.getByText("PM Agent", { exact: true });
+const agentSpoke = (page: Page) => page.getByTestId("pm-thread").getByText("PM Agent", { exact: true });
 
 async function openChat(page: Page) {
   await page.goto(PM_URL);

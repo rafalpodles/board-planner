@@ -16,7 +16,7 @@ const chatBox = (page: Page) => page.getByPlaceholder(/Message the PM/);
 const sendButton = (page: Page) => page.getByRole("button", { name: "Send", exact: true });
 const liveText = (page: Page) => page.getByTestId("pm-live-text");
 // The message a test types holds the directive, so the answer is read off the agent's own bubble
-const reply = (page: Page) => page.getByText("PM Agent", { exact: true }).last().locator("xpath=..");
+const reply = (page: Page) => page.getByTestId("pm-thread").getByText("PM Agent", { exact: true }).last().locator("xpath=..");
 
 async function say(page: Page, prompt: string, directive: Record<string, unknown>) {
   await chatBox(page).fill(`${prompt} <<${JSON.stringify(directive)}>>`);

@@ -3,7 +3,7 @@
 export const pmUnavailable = (cloud: boolean) =>
   cloud
     ? "The PM agent is unavailable right now. Try again in a moment, or ask an admin to add your own key under Settings → AI key."
-    : "PM is not configured on the server (OPENROUTER_API_KEY missing).";
+    : "The PM agent needs an AI key, and this instance has none. An admin can add one under Settings → AI Key.";
 
 export const pmNeedsKey = (cloud: boolean) =>
   cloud
