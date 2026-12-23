@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { AuditFilters } from "@/components/audit/AuditFilters";
 import { ApiInstanceAuditLog, INSTANCE_AUDIT_ACTIONS } from "@/types";
 import { auditActionLabel, auditActor, auditIsNotable } from "@/lib/instance-audit-view";
+import { Loading } from "@/components/ui/Spinner";
 
 
 const ACTION_OPTIONS = INSTANCE_AUDIT_ACTIONS.map((action) => ({
@@ -37,9 +38,7 @@ export default function InstanceAuditPage() {
 
   if (authLoading || (isAdmin && !answered)) {
     return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
+      <Loading label="Loading the audit log" />
     );
   }
   if (!isAdmin) return null;
@@ -60,9 +59,7 @@ export default function InstanceAuditPage() {
       <AuditFilters actions={ACTION_OPTIONS} applied={filters} onApply={apply} exportUrl="/api/admin/audit/export" />
 
       {logs === null && !failed ? (
-        <div className="flex justify-center py-12" role="status" aria-label="Loading the audit log">
-          <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-        </div>
+        <Loading label="Loading the audit log" />
       ) : logs === null ? (
         // Not the empty state: "nothing recorded yet" is a claim about this instance's history
         <LoadFailed

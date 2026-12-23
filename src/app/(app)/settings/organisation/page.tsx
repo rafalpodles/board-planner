@@ -15,6 +15,7 @@ import { Subscription } from "@/components/settings/Subscription";
 import { StorageUsage } from "@/components/settings/StorageUsage";
 import { StorageFiles } from "@/components/settings/StorageFiles";
 import { BuildVersion } from "@/components/settings/BuildVersion";
+import { Loading } from "@/components/ui/Spinner";
 
 export default function OrganisationSettingsPage() {
   const api = useApi();
@@ -74,9 +75,7 @@ export default function OrganisationSettingsPage() {
   }
   if (authLoading || !organisation) {
     return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
+      <Loading label="Loading the organisation" />
     );
   }
 

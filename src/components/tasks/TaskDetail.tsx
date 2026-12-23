@@ -51,6 +51,7 @@ import { Button } from "@/components/ui/Button";
 import { boardRefusal, MISSING_PAGE_MESSAGE } from "@/lib/board-load-failure";
 import { NotFoundExperience } from "@/components/not-found/NotFoundExperience";
 import { withAiMark } from "@/lib/pm/username";
+import { Loading } from "@/components/ui/Spinner";
 
 interface TaskDetailProps {
   projectId: string;
@@ -228,9 +229,7 @@ export function TaskDetail({ projectId, taskId, onClose, onLoaded }: TaskDetailP
 
   if (loading || !task || !project) {
     return (
-      <div className="flex justify-center py-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-      </div>
+      <Loading label="Loading the task" />
     );
   }
 

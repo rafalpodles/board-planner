@@ -10,6 +10,7 @@ import { PRIORITY_LABELS, DEFAULT_PROJECT_ICON, ColumnRole, Priority, TaskStatus
 import { ROLE_ORDER } from "@/lib/columns";
 import { projectPath, taskPath } from "@/lib/urls";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { Loading } from "@/components/ui/Spinner";
 
 interface MyTask {
   _id: string;
@@ -87,9 +88,7 @@ export default function MyTasksPage() {
 
   if (loading) {
     return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
+      <Loading label="Loading your tasks" />
     );
   }
 

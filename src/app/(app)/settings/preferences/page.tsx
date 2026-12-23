@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/components/ui/Toast";
+import { Loading } from "@/components/ui/Spinner";
 
 export default function PreferencesPage() {
   const api = useApi();
@@ -52,9 +53,7 @@ export default function PreferencesPage() {
 
   if (!loaded) {
     return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
+      <Loading label="Loading preferences" />
     );
   }
 

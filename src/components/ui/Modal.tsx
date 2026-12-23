@@ -101,7 +101,7 @@ export function Modal({
   return (
     <div
       ref={overlayRef}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-scrim"
       onClick={(e) => {
         if (e.target !== overlayRef.current) return;
         if (topmostLayer() !== dialogRef.current) return;
@@ -143,7 +143,7 @@ export function Modal({
               onClick={requestClose}
               aria-disabled={closeDisabled || undefined}
               aria-label="Close dialog"
-              className="p-2 rounded-lg hover:bg-bg-hover text-text-muted min-h-[44px] min-w-[44px] flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent"
+              className="p-2 rounded-lg hover:bg-bg-hover text-text-muted min-h-[44px] min-w-[44px] flex items-center justify-center focus-ring aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent"
             >
               &#x2715;
             </button>

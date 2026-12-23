@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { Button } from "@/components/ui/Button";
 import { OrganisationSuspended } from "@/components/OrganisationSuspended";
+import { Loading } from "@/components/ui/Spinner";
 
 // Backed off rather than a fixed interval: /api/auth/me can take seconds to fail during an outage,
 // and a fixed 10 s left three requests in flight at once on a tab nobody was watching
@@ -85,13 +86,7 @@ export function AuthGuard({ children, bannersInShell = false }: { children: Reac
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div
-          role="status"
-          aria-label="Loading"
-          className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent"
-        />
-      </div>
+      <Loading label="Loading" className="min-h-screen items-center" />
     );
   }
 

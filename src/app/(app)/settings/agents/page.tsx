@@ -11,6 +11,7 @@ import { ModelPicker, type ModelCatalogue } from "@/components/settings/ModelPic
 import { DEFAULT_PROJECT_ICON } from "@/types";
 import { projectPath } from "@/lib/urls";
 import { openrouterModel } from "@/lib/managed-models";
+import { Loading } from "@/components/ui/Spinner";
 
 interface AgentRow {
   _id: string;
@@ -113,9 +114,7 @@ export default function AdminAgentsPage() {
 
   if (authLoading || loading) {
     return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
+      <Loading label="Loading PM agents" />
     );
   }
   if (!isAdmin || !data || !catalogue) return null;

@@ -150,7 +150,7 @@ export function BoardHeader({
             // the same row, and the name is the one a reader needs. It grows back at @md.
             className={`focus-ring rounded-md px-1.5 py-1 text-caption transition-colors @md:px-3 @md:py-1.5 @md:text-dense ${
               viewMode === mode
-                ? "bg-bg-input font-medium text-text"
+                ? "bg-bg-card font-medium text-text shadow-[0_0_0_1px_var(--color-border)]"
                 : "text-text-muted hover:text-text"
             }`}
           >

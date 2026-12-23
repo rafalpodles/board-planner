@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { SettingsCard } from "@/components/settings/SettingsCard";
+import { Loading } from "@/components/ui/Spinner";
 
 interface SsoAnswer {
   hosted: boolean;
@@ -331,9 +332,7 @@ export function SingleSignOn() {
   }
   if (!answer) {
     return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
+      <Loading label="Loading single sign-on" />
     );
   }
 

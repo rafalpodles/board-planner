@@ -1,7 +1,4 @@
 {
-  "src/app/(app)/layout.tsx": {
-    "paletteColour": 1
-  },
   "src/app/(app)/projects/[projectId]/dashboard/page.tsx": {
     "arbitrarySize": 3,
     "largeNamedSize": 1,
@@ -73,8 +70,7 @@
     "hexLiteral": 5
   },
   "src/components/search/SearchLayer.tsx": {
-    "arbitrarySize": 1,
-    "paletteColour": 1
+    "arbitrarySize": 1
   },
   "src/components/settings/SectionPills.tsx": {
     "paletteColour": 1
@@ -122,9 +118,6 @@
   },
   "src/components/ui/IconPicker.tsx": {
     "largeNamedSize": 2
-  },
-  "src/components/ui/Modal.tsx": {
-    "paletteColour": 1
   },
   "src/components/ui/SwatchPicker.tsx": {
     "arbitrarySize": 1,

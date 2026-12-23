@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/Toast";
 import { timeAgo } from "@/lib/time";
 import { endedBadly, endState } from "@/lib/run-outcome";
 import { ApiFleetRun } from "@/types";
+import { Loading } from "@/components/ui/Spinner";
 
 // A run's detail is the only durable account of why it ended the way it did — the gate's reason,
 // the pull request it opened, the sentence the agent gave for handing the task back. The fleet page
@@ -45,9 +46,7 @@ export default function FleetRunsPage() {
 
   if (authLoading || (runs === null && !failed)) {
     return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
+      <Loading label="Loading run history" />
     );
   }
   if (!isAdmin) return null;

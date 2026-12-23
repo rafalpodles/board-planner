@@ -240,8 +240,8 @@
       "file": "src/app/(app)/layout.tsx",
       "edits": [
         {
-          "find": "              onClick={() => setNavOpen(false)}\n              className=\"fixed inset-0 z-40 bg-black/50 md:hidden\"",
-          "replace": "              onClick={() => {}}\n              className=\"fixed inset-0 z-40 bg-black/50 md:hidden\""
+          "find": "              onClick={() => setNavOpen(false)}\n              className=\"fixed inset-0 z-40 bg-scrim md:hidden\"",
+          "replace": "              onClick={() => {}}\n              className=\"fixed inset-0 z-40 bg-scrim md:hidden\""
         }
       ],
       "spec": "e2e/narrow-navigation.spec.ts",

@@ -8,6 +8,7 @@ import { useAuditLog } from "@/hooks/use-audit-log";
 import { PROJECT_AUDIT_PAGE } from "@/lib/audit-page-size";
 import { ApiProjectAuditLog, PROJECT_AUDIT_ACTIONS } from "@/types";
 import { SettingsCard, EmptyState } from "@/components/settings/SettingsCard";
+import { Loading } from "@/components/ui/Spinner";
 
 const ACTION_OPTIONS = PROJECT_AUDIT_ACTIONS.map((action) => ({ value: action, label: action.replace(/_/g, " ") }));
 
@@ -34,9 +35,7 @@ export function AuditSection({ projectId, active }: { projectId: string; active:
         exportUrl={`/api/projects/${projectId}/audit/export`}
       />
       {rows === null && !failed ? (
-        <div className="flex justify-center py-8" role="status" aria-label="Loading the audit log">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-        </div>
+        <Loading label="Loading the audit log" className="py-8" />
       ) : rows === null ? (
         // Not the empty state: "nothing was ever changed here" is a claim about this board's
         // history, and a read that never answered supports no claim about it at all

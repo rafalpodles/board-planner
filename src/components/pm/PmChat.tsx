@@ -29,6 +29,7 @@ import { EMPTY_THREAD, withNewestPage, withOlderPage, type ThreadPage } from "./
 import { AiBadge } from "@/components/ui/AiBadge";
 import { toolStatus } from "./tool-status";
 import { ProposalCard } from "./ProposalCard";
+import { Loading, Spinner } from "@/components/ui/Spinner";
 
 const WRITING = "PM is writing…";
 const MAX_ATTACHMENTS = 4;
@@ -595,9 +596,7 @@ export function PmChat({
 
   if (loading) {
     return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
+      <Loading label="Loading the PM agent" />
     );
   }
 
@@ -778,7 +777,7 @@ export function PmChat({
                 role="status"
                 aria-live={workingStatus === WRITING ? "off" : "polite"}
               >
-                <div className="animate-spin rounded-full h-3.5 w-3.5 border-2 border-primary border-t-transparent shrink-0" />
+                <Spinner size="sm" className="text-primary" />
                 {workingStatus || "PM is working…"}
               </div>
               {actionChips(liveActions)}

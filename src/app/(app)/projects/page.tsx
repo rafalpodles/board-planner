@@ -10,6 +10,7 @@ import { projectPath } from "@/lib/urls";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { AgentSetup } from "@/components/onboarding/AgentSetup";
+import { Loading } from "@/components/ui/Spinner";
 
 export default function ProjectsPage() {
   const { projects, isLoading: loading, loadFailed, retrying, reload } = useProjects();
@@ -23,9 +24,7 @@ export default function ProjectsPage() {
 
   if (loading || setupFirst === null) {
     return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
+      <Loading label="Loading projects" />
     );
   }
 

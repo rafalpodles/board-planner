@@ -148,7 +148,7 @@ export function SearchLayer({ open, onOpen, onClose }: SearchLayerProps) {
   // in front (the PM launcher that used to tie with it is z-40 since BP-589)
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-start justify-center bg-black/60 sm:pt-[12vh]"
+      className="fixed inset-0 z-[60] flex items-start justify-center bg-scrim sm:pt-[12vh]"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

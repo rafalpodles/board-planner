@@ -11,6 +11,7 @@ import {
   NotificationMatrixEditor,
 } from "@/components/settings/NotificationMatrix";
 import { NotificationMatrix, PERSONAL_CHAT_KINDS, PersonalChatKind } from "@/types";
+import { Loading } from "@/components/ui/Spinner";
 
 
 function messageOf(err: unknown, fallback: string): string {
@@ -129,9 +130,7 @@ export default function NotificationsPage() {
 
   if (!loaded || !matrix) {
     return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
+      <Loading label="Loading notification settings" />
     );
   }
 
