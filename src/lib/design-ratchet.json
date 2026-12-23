@@ -1,0 +1,248 @@
+{
+  "src/app/(app)/agents/[agentId]/page.tsx": {
+    "arbitrarySize": 5
+  },
+  "src/app/(app)/agents/components/blocks.tsx": {
+    "arbitrarySize": 11
+  },
+  "src/app/(app)/agents/components/dialogs.tsx": {
+    "arbitrarySize": 11
+  },
+  "src/app/(app)/agents/components/lists.tsx": {
+    "arbitrarySize": 12
+  },
+  "src/app/(app)/agents/page.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/app/(app)/layout.tsx": {
+    "paletteColour": 1
+  },
+  "src/app/(app)/notifications/page.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/app/(app)/projects/[projectId]/dashboard/page.tsx": {
+    "arbitrarySize": 3,
+    "hexLiteral": 12
+  },
+  "src/app/(app)/projects/[projectId]/settings/page.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/app/(app)/projects/[projectId]/settings/sections/BoardSection.tsx": {
+    "hexLiteral": 1
+  },
+  "src/app/(app)/projects/[projectId]/settings/sections/CustomFieldEditor.tsx": {
+    "arbitrarySize": 2
+  },
+  "src/app/(app)/projects/[projectId]/settings/sections/IntegrationsSection.tsx": {
+    "paletteColour": 8
+  },
+  "src/app/(app)/search/page.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/app/(app)/settings/workers/page.tsx": {
+    "hexLiteral": 1
+  },
+  "src/app/opengraph-image.tsx": {
+    "hexLiteral": 1
+  },
+  "src/components/auth/OrganisationHostGate.tsx": {
+    "paletteColour": 1
+  },
+  "src/components/auth/PlatformSignIn.tsx": {
+    "paletteColour": 1
+  },
+  "src/components/insights/InsightsCharts.tsx": {
+    "arbitrarySize": 6
+  },
+  "src/components/kanban/BoardFilters.tsx": {
+    "arbitrarySize": 14,
+    "paletteColour": 1
+  },
+  "src/components/kanban/BoardHeader.tsx": {
+    "arbitrarySize": 6,
+    "paletteColour": 1
+  },
+  "src/components/kanban/Column.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/kanban/ColumnPicker.tsx": {
+    "arbitrarySize": 5
+  },
+  "src/components/kanban/ListView.tsx": {
+    "arbitrarySize": 3,
+    "paletteColour": 1
+  },
+  "src/components/kanban/OptionFilter.tsx": {
+    "arbitrarySize": 3
+  },
+  "src/components/kanban/ProjectBoardView.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/kanban/TaskCard.tsx": {
+    "arbitrarySize": 11,
+    "paletteColour": 1
+  },
+  "src/components/kanban/ViewsMenu.tsx": {
+    "arbitrarySize": 13,
+    "paletteColour": 1
+  },
+  "src/components/pm/PmChat.tsx": {
+    "arbitrarySize": 5
+  },
+  "src/components/pm/PmChatWidget.tsx": {
+    "paletteColour": 1
+  },
+  "src/components/project-wizard/AccessStep.tsx": {
+    "arbitrarySize": 3
+  },
+  "src/components/project-wizard/FieldsStep.tsx": {
+    "arbitrarySize": 2,
+    "paletteColour": 1,
+    "hexLiteral": 1
+  },
+  "src/components/project-wizard/PeoplePicker.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/project-wizard/ProjectWizard.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/project-wizard/ReviewStep.tsx": {
+    "arbitrarySize": 3
+  },
+  "src/components/project-wizard/WizardStepper.tsx": {
+    "arbitrarySize": 2,
+    "paletteColour": 1
+  },
+  "src/components/project-wizard/WorkflowStep.tsx": {
+    "arbitrarySize": 6,
+    "hexLiteral": 1
+  },
+  "src/components/search/SearchLayer.tsx": {
+    "arbitrarySize": 11,
+    "paletteColour": 1
+  },
+  "src/components/settings/ConnectYourMac.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/settings/Connections.tsx": {
+    "arbitrarySize": 3
+  },
+  "src/components/settings/McpToolPicker.tsx": {
+    "arbitrarySize": 3
+  },
+  "src/components/settings/NotificationMatrix.tsx": {
+    "arbitrarySize": 2
+  },
+  "src/components/settings/SectionPills.tsx": {
+    "paletteColour": 1
+  },
+  "src/components/settings/SettingRow.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/settings/SettingsCard.tsx": {
+    "arbitrarySize": 2
+  },
+  "src/components/settings/SettingsShell.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/settings/Subscription.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/shell/FleetPanel.tsx": {
+    "arbitrarySize": 5
+  },
+  "src/components/shell/PageHeader.tsx": {
+    "arbitrarySize": 2
+  },
+  "src/components/shell/PlanBadge.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/shell/ProjectRail.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/shell/ProjectTree.tsx": {
+    "arbitrarySize": 4
+  },
+  "src/components/shell/SetupGuide.tsx": {
+    "arbitrarySize": 10,
+    "paletteColour": 1
+  },
+  "src/components/shell/Sidebar.tsx": {
+    "arbitrarySize": 5,
+    "paletteColour": 1
+  },
+  "src/components/sprints/SprintHeader.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/sprints/SprintSelector.tsx": {
+    "arbitrarySize": 3
+  },
+  "src/components/tasks/EpicProgress.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/tasks/GitlabActivity.tsx": {
+    "arbitrarySize": 2,
+    "hexLiteral": 1
+  },
+  "src/components/tasks/PullRequestBadge.tsx": {
+    "arbitrarySize": 1,
+    "hexLiteral": 1
+  },
+  "src/components/tasks/TaskLinks.tsx": {
+    "arbitrarySize": 6
+  },
+  "src/components/tasks/detail/CriteriaSection.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/tasks/detail/LinkedWork.tsx": {
+    "arbitrarySize": 1,
+    "hexLiteral": 1
+  },
+  "src/components/tasks/detail/MobileCommentBar.tsx": {
+    "paletteColour": 1
+  },
+  "src/components/tasks/detail/PropertyRail.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/tasks/detail/StatusPill.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/tasks/detail/atoms.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/ui/AiBadge.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/ui/BrandIcon.tsx": {
+    "hexLiteral": 2
+  },
+  "src/components/ui/Button.tsx": {
+    "paletteColour": 2
+  },
+  "src/components/ui/Combobox.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/ui/IconPicker.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/ui/Modal.tsx": {
+    "paletteColour": 1
+  },
+  "src/components/ui/ProUpsell.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/ui/SourceBadge.tsx": {
+    "arbitrarySize": 1
+  },
+  "src/components/ui/SwatchPicker.tsx": {
+    "arbitrarySize": 1,
+    "paletteColour": 1
+  },
+  "src/components/ui/Switch.tsx": {
+    "arbitrarySize": 1,
+    "paletteColour": 1
+  },
+  "src/components/ui/Toast.tsx": {
+    "paletteColour": 2
+  }
+}
