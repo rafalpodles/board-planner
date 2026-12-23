@@ -624,3 +624,87 @@ describe("Sidebar and the setup guide", () => {
     expect(localStorage.getItem("sidebar-mode")).toBe("collapsed");
   });
 });
+
+// BP-1199: scrollbars are hidden app-wide, so the nav's last rows were cut with nothing saying so
+describe("the fade under the nav when it scrolls", () => {
+  let metrics = { scrollHeight: 0, scrollTop: 0, clientHeight: 0 };
+  let resized: ((entries: unknown[]) => void)[] = [];
+  const observed = new Set<Element>();
+
+  beforeEach(() => {
+    resized = [];
+    observed.clear();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: (entries: unknown[]) => void) {
+          resized.push(callback);
+        }
+        observe(target: Element) {
+          observed.add(target);
+        }
+        disconnect() {
+          observed.clear();
+        }
+      }
+    );
+    for (const key of ["scrollHeight", "scrollTop", "clientHeight"] as const) {
+      Object.defineProperty(HTMLElement.prototype, key, {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.tagName === "NAV" ? metrics[key] : 0;
+        },
+      });
+    }
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    for (const key of ["scrollHeight", "scrollTop", "clientHeight"] as const) {
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key];
+    }
+  });
+
+  const nav = () => screen.getByRole("navigation");
+  // happy-dom reports a never-set maskImage as undefined and a cleared one as ""
+  const maskOf = () => nav().style.maskImage ?? "";
+
+  it("fades the bottom edge while rows run past it", async () => {
+    metrics = { scrollHeight: 484, scrollTop: 0, clientHeight: 428 };
+    renderSidebar();
+
+    await waitFor(() => expect(maskOf()).toContain("transparent"));
+  });
+
+  it("drops the fade once scrolled to the end", async () => {
+    metrics = { scrollHeight: 484, scrollTop: 0, clientHeight: 428 };
+    renderSidebar();
+    await waitFor(() => expect(maskOf()).toContain("transparent"));
+
+    metrics = { scrollHeight: 484, scrollTop: 56, clientHeight: 428 };
+    fireEvent.scroll(nav());
+
+    expect(maskOf()).toBe("");
+  });
+
+  it("never fades a nav that fits", async () => {
+    metrics = { scrollHeight: 300, scrollTop: 0, clientHeight: 428 };
+    renderSidebar();
+    await screen.findByTestId("fleet-panel");
+
+    expect(maskOf()).toBe("");
+  });
+
+  it("fades when the content grows inside the nav without the nav changing size", async () => {
+    metrics = { scrollHeight: 300, scrollTop: 0, clientHeight: 428 };
+    renderSidebar();
+    const fleet = await screen.findByTestId("fleet-panel");
+    expect(maskOf()).toBe("");
+    expect(observed.has(fleet.parentElement!)).toBe(true);
+
+    metrics = { scrollHeight: 484, scrollTop: 0, clientHeight: 428 };
+    act(() => resized.forEach((callback) => callback([])));
+
+    expect(maskOf()).toContain("transparent");
+  });
+});
