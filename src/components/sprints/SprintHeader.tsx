@@ -37,7 +37,7 @@ function statusBadge(status: SprintStatus) {
   };
   const accent = accents[status];
   return (
-    <Badge color={accent} data-testid="sprint-status">
+    <Badge accent={accent} data-testid="sprint-status">
       {SPRINT_STATUS_LABELS[status]}
     </Badge>
   );

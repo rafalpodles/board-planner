@@ -34,18 +34,20 @@ describe("Pill", () => {
     render(<Pill tone="count">12</Pill>);
     const classes = pill("12").className.split(/\s+/);
     expect(classes).toContain("text-micro");
+    expect(classes).toContain("bg-bg-input");
+    expect(classes).toContain("text-text-muted");
     expect(classes).not.toContain("border");
     expect(classes).not.toContain("text-caption");
   });
 
-  it("passes its own attributes through, and keeps its words for a screen reader", () => {
+  it("passes its caller's class and attributes through", () => {
     render(
-      <Pill tone="pro" title="A paid feature" data-testid="plan">
-        Pro<span className="sr-only"> feature</span>
+      <Pill tone="pro" className="ml-2" title="A paid feature" data-testid="plan">
+        Pro
       </Pill>
     );
     const label = screen.getByTestId("plan");
     expect(label.getAttribute("title")).toBe("A paid feature");
-    expect(label.textContent).toBe("Pro feature");
+    expect(label.className.split(/\s+/)).toContain("ml-2");
   });
 });

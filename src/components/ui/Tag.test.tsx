@@ -22,6 +22,7 @@ describe("Tag", () => {
     const dot = screen.getByText("Blocked (1)").querySelector("[aria-hidden]") as HTMLElement;
     expect(dot.className).toContain("h-1.5");
     expect(dot.className).toContain("w-1.5");
+    expect(dot.className).toContain("rounded-full");
     expect(dot.style.backgroundColor).toBe("var(--color-warning)");
     expect(screen.getByText("Blocked (1)").textContent).toBe("Blocked (1)");
   });

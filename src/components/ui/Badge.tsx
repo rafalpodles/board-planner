@@ -37,6 +37,7 @@ interface BadgeProps {
   value?: string;
   // Explicit colour (hex) for project-defined categories; overrides the built-in maps
   color?: string;
+  accent?: string;
   className?: string;
   "data-testid"?: string;
 }
@@ -46,10 +47,11 @@ export function Badge({
   variant = "default",
   value,
   color,
+  accent: themeAccent,
   className = "",
   "data-testid": testId,
 }: BadgeProps) {
-  let accent: string | undefined = color;
+  let accent: string | undefined = color ?? themeAccent;
 
   if (!accent) {
     if (variant === "status" && value && value in statusAccents) {

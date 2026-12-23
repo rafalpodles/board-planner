@@ -18,7 +18,6 @@ import { Tag } from "@/components/ui/Tag";
 // A card is a summary; past a few badges it stops being one
 const MAX_CARD_BADGES = 3;
 
-
 interface TaskCardProps {
   task: ApiTask;
   projectKey: string;

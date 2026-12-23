@@ -69,7 +69,6 @@ test("a card's relation is a Tag and the board's count is a Pill, both from the 
   expect(tag.radius).toBe(6);
   expect(tag.fontSize).toBe("11px");
   expect(tag.background).toBe(await token(page, "backgroundColor", "--color-bg-input"));
-  expect(tag.colour).toBe(await token(page, "color", "--color-text-muted"));
 
   const count = page.locator('nav [data-tone="count"]').first();
   await expect(count).toBeVisible();

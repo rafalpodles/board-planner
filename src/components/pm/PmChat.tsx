@@ -566,7 +566,7 @@ export function PmChat({
         {actions.map((a, i) => {
           const taskId = a.taskKey ? taskIdByKey[a.taskKey] : undefined;
           const chip = (
-            <Tag className="transition-colors hover:text-text">
+            <Tag className="border border-border transition-colors hover:border-text-muted hover:text-text">
               <span>{ACTION_ICONS[a.tool] || "•"}</span>
               {nameMentions(a.summary, people)}
             </Tag>

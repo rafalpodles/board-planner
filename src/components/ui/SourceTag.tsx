@@ -15,11 +15,11 @@ export function SourceTag({
     : "border-border bg-bg-input text-text-muted";
   return (
     <span
+      {...rest}
       role="img"
       title={title}
       aria-label={title}
       className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-tag border px-1 text-micro uppercase ${tone} ${className}`}
-      {...rest}
     >
       {children}
     </span>

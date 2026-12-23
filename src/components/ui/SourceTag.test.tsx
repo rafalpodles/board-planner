@@ -11,9 +11,16 @@ describe("SourceTag", () => {
     const tag = screen.getByRole("img", { name: "Through MCP: Notion" });
     expect(tag.textContent).toBe("MCP");
     expect(tag.getAttribute("title")).toBe("Through MCP: Notion");
+    expect(tag.getAttribute("aria-label")).toBe("Through MCP: Notion");
     expect(tag.className).toContain("rounded-tag");
     expect(tag.className).toContain("text-micro");
     expect(tag.className).toContain("uppercase");
+  });
+
+  it("keeps its role and sentence whatever its caller passes", () => {
+    const passed = { "aria-label": "Something else" } as Record<string, string>;
+    render(<SourceTag title="By a worker" {...passed}>Worker</SourceTag>);
+    expect(screen.getByRole("img").getAttribute("aria-label")).toBe("By a worker");
   });
 
   it("tints a machine primary and leaves a person neutral", () => {
