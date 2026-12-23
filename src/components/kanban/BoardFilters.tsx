@@ -85,7 +85,8 @@ interface BoardFiltersProps {
   projectId: string;
   currentUsername?: string;
   projectCategories?: ApiProjectCategory[];
-  extraControls?: React.ReactNode;
+  /** Selection mode for bulk actions; absent on a read-only board */
+  selection?: { active: boolean; count: number; onToggle: () => void };
   /** Archived tasks are loaded by the owner of the task list, so the choice is handed up */
   showArchived?: boolean;
   onShowArchivedChange?: (show: boolean) => void;
@@ -140,7 +141,7 @@ export function BoardFilters({
   projectId,
   currentUsername,
   projectCategories,
-  extraControls,
+  selection,
   showArchived = false,
   onShowArchivedChange,
   sortField,
@@ -170,6 +171,10 @@ export function BoardFilters({
   // the right edge, which no breakpoint can express — see the hook (BP-501)
   const filtersPanel = usePanelClamp(showFilters);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const [showView, setShowView] = useState(false);
+  const viewPanel = usePanelClamp(showView);
+  const viewRef = useRef<HTMLDivElement>(null);
+  const viewTriggerRef = useRef<HTMLButtonElement>(null);
 
   // Reading localStorage during render produces an SSR/client hydration mismatch
   useEffect(() => {
@@ -283,6 +288,25 @@ export function BoardFilters({
     document.addEventListener("mousedown", onClickOutside);
     return () => document.removeEventListener("mousedown", onClickOutside);
   }, [showFilters]);
+
+  useEffect(() => {
+    if (!showView) return;
+    function onClickOutside(e: MouseEvent) {
+      if (viewRef.current && !viewRef.current.contains(e.target as Node)) setShowView(false);
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      setShowView(false);
+      viewTriggerRef.current?.focus();
+    }
+    document.addEventListener("mousedown", onClickOutside);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("mousedown", onClickOutside);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [showView]);
 
   const assignees = Array.from(
     new Map(
@@ -831,82 +855,145 @@ export function BoardFilters({
       {hasActiveFilters && (
         <button
           onClick={clearFilters}
-          className="focus-ring shrink-0 rounded text-meta text-text-muted underline hover:text-text"
+          // A phone clears from the Filters panel, so this row keeps to one line there
+          className="focus-ring hidden shrink-0 rounded text-meta text-text-muted underline hover:text-text md:inline"
         >
           Clear
         </button>
       )}
-
-      {showGroupBy && onGroupByChange && (
-        <div className="flex h-11 md:h-9 shrink-0 items-center overflow-hidden rounded-lg bg-bg-input md:ml-auto">
-          <select
-            value={groupByRows ? laneGroupBy(groupBy) : groupBy}
-            aria-label="Group tasks by"
-            onChange={(e) => onGroupByChange(e.target.value as GroupBy)}
-            className="focus-ring-inset h-full max-w-[min(16rem,60vw)] truncate rounded-lg bg-transparent px-2.5 text-dense text-text-muted"
-          >
-            {groupByOptions(customFields)
-              .filter((o) => !groupByRows || o.value === laneGroupBy(o.value))
-              .map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.value ? `Group: ${o.label}` : "No grouping"}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
-      <div
-        className={`flex h-11 md:h-9 shrink-0 items-center overflow-hidden rounded-lg bg-bg-input ${
-          showGroupBy && onGroupByChange ? "" : "md:ml-auto"
-        }`}
-      >
-        <select
-          value={sortField}
-          aria-label="Sort tasks by"
-          onChange={(e) => {
-            const next = e.target.value as SortField;
-            onSortChange(next, defaultSortDir(next));
-          }}
-          className="focus-ring-inset h-full rounded-l-lg bg-transparent px-2.5 text-dense text-text-muted"
-        >
-          {SORT_OPTIONS.filter(
-            (o) => sortFields.includes(o.value) || o.value === sortField
-          ).map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <div className="h-full w-px bg-border" />
+      {/* On a phone grouping, sort, columns and Select fold into one View panel so the toolbar is
+          one row; from md the panel is display:contents and they sit in the row themselves */}
+      <div ref={viewRef} className="relative shrink-0 md:contents">
         <button
-          // Manual order is the order people dragged the rows into; reversing it
-          // would also invert what a drag means, since the list reindexes on drop
-          disabled={sortField === "manual"}
-          onClick={() => onSortChange(sortField, sortDir === "asc" ? "desc" : "asc")}
-          title={
-            sortField === "manual"
-              ? "Manual order has no direction"
-              : sortDir === "asc"
-                ? "Ascending"
-                : "Descending"
-          }
-          aria-label={sortDir === "asc" ? "Sort ascending" : "Sort descending"}
-          className="focus-ring-inset h-full w-[30px] rounded-r-lg text-dense text-text-muted transition-colors hover:text-text disabled:pointer-events-none disabled:opacity-40"
+          ref={viewTriggerRef}
+          type="button"
+          onClick={() => setShowView((v) => !v)}
+          aria-expanded={showView}
+          aria-controls="board-view-options"
+          className={`focus-ring flex h-11 items-center gap-1.5 rounded-lg border px-2.5 text-dense font-medium transition-colors md:hidden ${
+            selection?.active
+              ? "border-primary bg-primary/10 text-primary-on-tint"
+              : "border-transparent bg-bg-input text-text-muted hover:text-text"
+          }`}
         >
-          {sortDir === "asc" ? "↑" : "↓"}
+          View
+          {selection?.active && selection.count > 0 && (
+            <span className="flex h-4 min-w-4 items-center justify-center rounded bg-text px-1 font-mono text-caption font-medium text-bg">
+              {selection.count}
+            </span>
+          )}
+          <svg
+            aria-hidden
+            className={`h-3 w-3 transition-transform ${showView ? "rotate-180" : ""}`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+          </svg>
         </button>
+        <div
+          id="board-view-options"
+          ref={viewPanel.ref}
+          style={showView ? viewPanel.style : undefined}
+          className={`${
+            showView
+              ? "absolute right-0 top-full z-40 mt-1 flex w-64 max-w-[calc(100vw-1.5rem)] flex-col gap-3 rounded-xl border border-border bg-bg-card p-3 shadow-lg"
+              : "hidden"
+          } md:contents`}
+        >
+          {showGroupBy && onGroupByChange && (
+            <label className="flex flex-col gap-1 md:contents">
+              <span className="text-caption text-text-muted md:hidden">Group</span>
+              <span className="flex h-11 shrink-0 items-center overflow-hidden rounded-lg bg-bg-input md:ml-auto md:h-9">
+                <select
+                  value={groupByRows ? laneGroupBy(groupBy) : groupBy}
+                  aria-label="Group tasks by"
+                  onChange={(e) => onGroupByChange(e.target.value as GroupBy)}
+                  className="focus-ring-inset h-full w-full truncate rounded-lg bg-transparent px-2.5 text-dense text-text-muted md:w-auto md:max-w-[min(16rem,60vw)]"
+                >
+                  {groupByOptions(customFields)
+                    .filter((o) => !groupByRows || o.value === laneGroupBy(o.value))
+                    .map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.value ? `Group: ${o.label}` : "No grouping"}
+                    </option>
+                  ))}
+                </select>
+              </span>
+            </label>
+          )}
+          <div className="flex flex-col gap-1 md:contents">
+            <span aria-hidden className="text-caption text-text-muted md:hidden">Sort</span>
+            <div
+              className={`flex h-11 shrink-0 items-center overflow-hidden rounded-lg bg-bg-input md:h-9 ${
+                showGroupBy && onGroupByChange ? "" : "md:ml-auto"
+              }`}
+            >
+              <select
+                value={sortField}
+                aria-label="Sort tasks by"
+                onChange={(e) => {
+                  const next = e.target.value as SortField;
+                  onSortChange(next, defaultSortDir(next));
+                }}
+                className="focus-ring-inset h-full min-w-0 flex-1 rounded-l-lg bg-transparent px-2.5 text-dense text-text-muted md:flex-none"
+              >
+                {SORT_OPTIONS.filter(
+                  (o) => sortFields.includes(o.value) || o.value === sortField
+                ).map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <div className="h-full w-px bg-border" />
+              <button
+                // Manual order is the order people dragged the rows into; reversing it
+                // would also invert what a drag means, since the list reindexes on drop
+                disabled={sortField === "manual"}
+                onClick={() => onSortChange(sortField, sortDir === "asc" ? "desc" : "asc")}
+                title={
+                  sortField === "manual"
+                    ? "Manual order has no direction"
+                    : sortDir === "asc"
+                      ? "Ascending"
+                      : "Descending"
+                }
+                aria-label={sortDir === "asc" ? "Sort ascending" : "Sort descending"}
+                className="focus-ring-inset h-full w-11 shrink-0 rounded-r-lg text-dense text-text-muted transition-colors hover:text-text disabled:pointer-events-none disabled:opacity-40 md:w-[30px]"
+              >
+                {sortDir === "asc" ? "↑" : "↓"}
+              </button>
+            </div>
+          </div>
+          {showColumnPicker && onHiddenColumnsChange && (
+            <ColumnPicker
+              hidden={hiddenColumns ?? []}
+              onChange={onHiddenColumnsChange}
+              customFields={customFields}
+            />
+          )}
+          {selection && (
+            <button
+              type="button"
+              onClick={() => {
+                selection.onToggle();
+                setShowView(false);
+              }}
+              className={`focus-ring flex h-11 shrink-0 items-center rounded-lg border px-2.5 text-dense transition-colors md:h-9 ${
+                selection.active
+                  ? "border-primary bg-primary/10 text-primary-on-tint"
+                  : "border-transparent bg-bg-input text-text-muted hover:text-text"
+              }`}
+              title="Select multiple tasks, then right-click one of them"
+            >
+              {selection.count > 0 ? `Select (${selection.count})` : "Select"}
+            </button>
+          )}
+        </div>
       </div>
-
-      {showColumnPicker && onHiddenColumnsChange && (
-        <ColumnPicker
-          hidden={hiddenColumns ?? []}
-          onChange={onHiddenColumnsChange}
-          customFields={customFields}
-        />
-      )}
-
-      {extraControls}
     </div>
   );
 }

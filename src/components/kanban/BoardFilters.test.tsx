@@ -100,7 +100,7 @@ describe("BoardFilters", () => {
   });
 
   it("keeps sort and select outside the popover", async () => {
-    renderFilters({ extraControls: <button>Select</button> });
+    renderFilters({ selection: { active: false, count: 0, onToggle: () => {} } });
     expect(screen.getByLabelText(/Sort (ascending|descending)/)).toBeTruthy();
     expect(screen.getByText("Select")).toBeTruthy();
 
@@ -757,5 +757,94 @@ describe("applying a saved view", () => {
       const { onFilter } = named("owner");
       await waitFor(() => expect(lastShown(onFilter)).toEqual(["Assigned work"]));
     });
+  });
+});
+
+// BP-1211. At 375px the toolbar wrapped into three rows; a phone now reaches grouping, sort, columns
+// and Select through one View panel, which from md is display:contents so the same controls sit in
+// the row. One set of controls either way, so nothing can be offered on one width and not the other.
+describe("the View panel", () => {
+  const viewButton = () => screen.getByRole("button", { name: "View" });
+  const panel = () => document.getElementById("board-view-options")!;
+  const selection = (over: Partial<{ active: boolean; count: number; onToggle: () => void }> = {}) => ({
+    active: false,
+    count: 0,
+    onToggle: vi.fn(),
+    ...over,
+  });
+
+  it("holds grouping, sort, columns and Select, each once", () => {
+    renderFilters({
+      showGroupBy: true,
+      onGroupByChange: vi.fn(),
+      showColumnPicker: true,
+      onHiddenColumnsChange: vi.fn(),
+      selection: selection(),
+    });
+
+    const inside = within(panel());
+    expect(inside.getByLabelText("Group tasks by")).toBeTruthy();
+    expect(inside.getByLabelText("Sort tasks by")).toBeTruthy();
+    expect(inside.getByLabelText(/Sort (ascending|descending)/)).toBeTruthy();
+    expect(inside.getByRole("button", { name: "Choose columns" })).toBeTruthy();
+    expect(inside.getByRole("button", { name: "Select" })).toBeTruthy();
+    expect(screen.getAllByLabelText("Sort tasks by")).toHaveLength(1);
+    expect(screen.getAllByLabelText("Group tasks by")).toHaveLength(1);
+  });
+
+  it("is closed until its button opens it, and the button says so", () => {
+    renderFilters({ selection: selection() });
+
+    expect(viewButton().getAttribute("aria-expanded")).toBe("false");
+    expect(viewButton().getAttribute("aria-controls")).toBe("board-view-options");
+    expect(panel().className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(panel().className).toContain("md:contents");
+
+    fireEvent.click(viewButton());
+    expect(viewButton().getAttribute("aria-expanded")).toBe("true");
+    expect(panel().className).not.toMatch(/(^|\s)hidden(\s|$)/);
+  });
+
+  it("closes on Escape and hands focus back to its button", () => {
+    renderFilters({ selection: selection() });
+    fireEvent.click(viewButton());
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(viewButton().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(viewButton());
+  });
+
+  it("closes on a press outside it, and stays open on a press inside", () => {
+    renderFilters({ selection: selection() });
+    fireEvent.click(viewButton());
+
+    fireEvent.mouseDown(within(panel()).getByLabelText("Sort tasks by"));
+    expect(viewButton().getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.mouseDown(document.body);
+    expect(viewButton().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("turns selection on from the panel and closes it, so the board is there to pick from", () => {
+    const onToggle = vi.fn();
+    renderFilters({ selection: selection({ onToggle }) });
+    fireEvent.click(viewButton());
+
+    fireEvent.click(within(panel()).getByRole("button", { name: "Select" }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(viewButton().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("shows on its button that selection is on, with the count, since Select is out of sight", () => {
+    renderFilters({ selection: selection({ active: true, count: 3 }) });
+
+    expect(screen.getByRole("button", { name: /^View/ }).textContent).toContain("3");
+    expect(within(panel()).getByRole("button", { name: "Select (3)" })).toBeTruthy();
+  });
+
+  it("offers no Select on a read-only board", () => {
+    renderFilters();
+
+    expect(within(panel()).queryByRole("button", { name: /^Select/ })).toBeNull();
   });
 });
