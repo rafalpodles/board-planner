@@ -46,6 +46,87 @@
   --color-priority-high: #fbbf24;
   --color-priority-urgent: #f87171;
 
+  --color-role-backlog: var(--color-status-planned);
+  --color-role-approved: var(--color-status-todo);
+  --color-role-active: var(--color-status-in-progress);
+  --color-role-review: var(--color-status-in-review);
+  --color-role-human: var(--color-status-needs-human-review);
+  --color-role-done: var(--color-status-done);
+
+  --color-on-solid: #ffffff;
+  --color-overlay: rgba(0, 0, 0, 0.6);
+  --color-brand-mark: #3b82f6;
+
+  --text-title-xl: 24px;
+  --text-title-xl--line-height: 32px;
+  --text-title-xl--font-weight: 600;
+  --text-title-lg: 20px;
+  --text-title-lg--line-height: 28px;
+  --text-title-lg--font-weight: 600;
+  --text-title-md: 18px;
+  --text-title-md--line-height: 28px;
+  --text-title-md--font-weight: 600;
+  --text-title-sm: 15px;
+  --text-title-sm--line-height: 22px;
+  --text-title-sm--font-weight: 600;
+  --text-title-xs: 14px;
+  --text-title-xs--line-height: 20px;
+  --text-title-xs--font-weight: 600;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
+  --text-body--font-weight: 400;
+  --text-body-strong: 14px;
+  --text-body-strong--line-height: 20px;
+  --text-body-strong--font-weight: 500;
+  --text-dense: 13px;
+  --text-dense--line-height: 18px;
+  --text-dense--font-weight: 400;
+  --text-meta: 12px;
+  --text-meta--line-height: 16px;
+  --text-meta--font-weight: 400;
+  --text-caption: 11px;
+  --text-caption--line-height: 14px;
+  --text-caption--font-weight: 400;
+  --text-label-caps: 11px;
+  --text-label-caps--line-height: 16px;
+  --text-label-caps--font-weight: 600;
+  --text-label-caps--letter-spacing: 0.06em;
+  --text-micro: 10px;
+  --text-micro--line-height: 16px;
+  --text-micro--font-weight: 600;
+  --text-micro--letter-spacing: 0.02em;
+  --text-key: 12px;
+  --text-key--line-height: 16px;
+  --text-key--font-weight: 400;
+  --text-code: 13px;
+  --text-code--line-height: 20px;
+  --text-code--font-weight: 400;
+  --text-metric: 24px;
+  --text-metric--line-height: 32px;
+  --text-metric--font-weight: 700;
+
+  /* Named by role: Tailwind's own --radius-xs…4xl already back rounded-sm…rounded-4xl */
+  --radius-tag: 4px;
+  --radius-badge: 6px;
+  --radius-control: 8px;
+  --radius-container: 12px;
+  --radius-dialog: 16px;
+  --radius-frame: 24px;
+
+  --shadow-raised: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+  --shadow-overlay: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+
+  --z-index-sticky: 10;
+  --z-index-header: 20;
+  --z-index-popover: 30;
+  --z-index-panel: 40;
+  --z-index-modal: 50;
+  --z-index-top: 60;
+
+  --container-content-narrow: 768px;
+  --container-content-default: 1152px;
+  --container-content-wide: 1280px;
+
   /* The edge of a column pinned over a scroller (BP-642). A shadow, so it reads as content
      passing underneath rather than as one more column rule — and per theme, because black at a
      readable strength on #0f172a is black at an overbearing one on white. */
