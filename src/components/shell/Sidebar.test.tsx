@@ -649,20 +649,17 @@ describe("the fade under the nav when it scrolls", () => {
       }
     );
     for (const key of ["scrollHeight", "scrollTop", "clientHeight"] as const) {
-      Object.defineProperty(HTMLElement.prototype, key, {
-        configurable: true,
-        get(this: HTMLElement) {
-          return this.tagName === "NAV" ? metrics[key] : 0;
-        },
+      const original = Object.getOwnPropertyDescriptor(Element.prototype, key)?.get
+        ?? Object.getOwnPropertyDescriptor(HTMLElement.prototype, key)?.get;
+      vi.spyOn(HTMLElement.prototype, key, "get").mockImplementation(function (this: HTMLElement) {
+        return this.tagName === "NAV" ? metrics[key] : (original?.call(this) ?? 0);
       });
     }
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    for (const key of ["scrollHeight", "scrollTop", "clientHeight"] as const) {
-      delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key];
-    }
+    vi.restoreAllMocks();
   });
 
   const nav = () => screen.getByRole("navigation");
@@ -706,5 +703,15 @@ describe("the fade under the nav when it scrolls", () => {
     act(() => resized.forEach((callback) => callback([])));
 
     expect(maskOf()).toContain("transparent");
+  });
+
+  it("keeps watching the children that replace the tree when the sidebar collapses to its rail", async () => {
+    renderSidebar();
+    await screen.findByTestId("fleet-panel");
+
+    fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeTruthy());
+
+    await waitFor(() => expect(Array.from(nav().children).every((child) => observed.has(child))).toBe(true));
   });
 });

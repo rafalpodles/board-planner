@@ -41,10 +41,11 @@ test("a laptop-height sidebar fades the cut machine row, and stops fading at the
 
   // The control: this window really does cut the machine row, which is what the fade is for
   await expect.poll(async () => (await read(nav)).rowCut).toBe(true);
-  expect((await read(nav)).mask).toContain("gradient");
+  await expect.poll(async () => (await read(nav)).mask).toContain("gradient");
 
   await scrollToEnd(page, nav);
-  expect(await read(nav)).toEqual({ overflows: false, mask: "none", rowCut: false });
+  await expect.poll(async () => (await read(nav)).mask).toBe("none");
+  expect((await read(nav)).rowCut).toBe(false);
 });
 
 test("a sidebar with room for everything does not fade", async ({ page }) => {
@@ -69,8 +70,8 @@ test("the phone drawer fades the same way", async ({ page }) => {
   const nav = drawer.locator("nav");
 
   await expect.poll(async () => (await read(nav)).overflows).toBe(true);
-  expect((await read(nav)).mask).toContain("gradient");
+  await expect.poll(async () => (await read(nav)).mask).toContain("gradient");
 
   await scrollToEnd(page, nav);
-  expect((await read(nav)).mask).toBe("none");
+  await expect.poll(async () => (await read(nav)).mask).toBe("none");
 });

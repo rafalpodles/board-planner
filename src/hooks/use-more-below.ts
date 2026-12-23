@@ -10,7 +10,6 @@ export function useMoreBelow(scroller: HTMLElement | null): boolean {
     if (!scroller) return;
     const measure = () => setMoreBelow(hasMoreBelow(scroller));
     const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    // Content grows inside a box of fixed height, so the children are watched too
     const observeBoxes = () => {
       if (!resize) return;
       resize.disconnect();
@@ -30,8 +29,9 @@ export function useMoreBelow(scroller: HTMLElement | null): boolean {
       resize?.disconnect();
       swapped.disconnect();
       scroller.removeEventListener("scroll", measure);
+      setMoreBelow(false);
     };
   }, [scroller]);
 
-  return scroller ? moreBelow : false;
+  return moreBelow;
 }
