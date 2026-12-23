@@ -17,8 +17,7 @@ import { useTriggerAutocomplete, type Trigger } from "@/hooks/use-trigger-autoco
 import { SuggestionList } from "@/components/ui/SuggestionList";
 import { useEditorTriggers, useMentionablePeople, type Person } from "@/hooks/use-editor-triggers";
 import { COMMENT_BODY_MAX_LENGTH } from "@/lib/identifiers";
-import { AiBadge } from "@/components/ui/AiBadge";
-import { SourceBadge } from "@/components/ui/SourceBadge";
+import { ActivitySourceTag, AiTag } from "@/components/ui/SourceTag";
 import { sourceOf } from "@/lib/activity-source-label";
 import { PM_USERNAME } from "@/lib/pm/username";
 
@@ -251,8 +250,8 @@ export function Comments({
                     ? comment.author.fullName
                     : "Deleted user"}
                 </span>
-                {comment.author && typeof comment.author === "object" && comment.author.username === PM_USERNAME && <AiBadge />}
-                <SourceBadge source={comment.source} detail={comment.sourceDetail} />
+                {comment.author && typeof comment.author === "object" && comment.author.username === PM_USERNAME && <AiTag />}
+                <ActivitySourceTag source={comment.source} detail={comment.sourceDetail} />
                 <span className="whitespace-nowrap text-xs text-text-muted">
                   {formatDate(comment.createdAt)}
                 </span>
@@ -262,7 +261,7 @@ export function Comments({
                   </span>
                 )}
                 {comment.editedSource && comment.editedSource !== sourceOf(comment.source) && (
-                  <SourceBadge source={comment.editedSource} detail={comment.editedSourceDetail} edited />
+                  <ActivitySourceTag source={comment.editedSource} detail={comment.editedSourceDetail} edited />
                 )}
               </div>
               {canComment && isOwnComment(comment) && editingId !== comment._id && (

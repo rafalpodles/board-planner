@@ -13,11 +13,11 @@ import { PullRequestState } from "@/components/tasks/PullRequestBadge";
 import { EpicProgress } from "@/components/tasks/EpicProgress";
 import { TaskType } from "@/components/tasks/TaskType";
 import { avatarStyle } from "@/lib/avatar-color";
+import { Tag } from "@/components/ui/Tag";
 
 // A card is a summary; past a few badges it stops being one
 const MAX_CARD_BADGES = 3;
 
-const TAG = "inline-flex items-center gap-1.5 rounded-md bg-bg-input px-1.5 py-0.5 text-caption text-text-muted";
 
 interface TaskCardProps {
   task: ApiTask;
@@ -186,10 +186,9 @@ export function TaskCard({
       {shownBadges.length > 0 && (
         <div className="flex flex-wrap gap-1 mb-2">
           {shownBadges.map((badge) => (
-            <span key={badge.key} className={`${TAG} max-w-full min-w-0`} title={badge.label}>
-              {badge.color && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: badge.color }} />}
+            <Tag key={badge.key} dot={badge.color} className="max-w-full min-w-0" title={badge.label}>
               <span className="truncate">{badge.label}</span>
-            </span>
+            </Tag>
           ))}
           {hiddenBadges > 0 && (
             <span
@@ -211,20 +210,19 @@ export function TaskCard({
         return (
           <div className="mb-2 flex flex-wrap gap-1">
             {blocked > 0 && (
-              <span className={TAG}>
-                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-warning" />
+              <Tag dot="var(--color-warning)">
                 Blocked ({blocked})
-              </span>
+              </Tag>
             )}
             {relates > 0 && (
-              <span className={TAG}>
+              <Tag>
                 Relates ({relates})
-              </span>
+              </Tag>
             )}
             {duplicates > 0 && (
-              <span className={TAG}>
+              <Tag>
                 Duplicate ({duplicates})
-              </span>
+              </Tag>
             )}
           </div>
         );

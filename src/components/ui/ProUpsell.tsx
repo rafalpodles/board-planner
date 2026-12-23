@@ -1,10 +1,12 @@
+import { Pill } from "./Pill";
+
 export const PRO_TRIAL_URL = "https://board-planner.com/trial/";
 
 export function ProBadge() {
   return (
-    <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-caption font-semibold text-primary-on-tint">
+    <Pill tone="pro">
       Pro<span className="sr-only"> feature</span>
-    </span>
+    </Pill>
   );
 }
 

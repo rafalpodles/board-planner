@@ -22,6 +22,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { BoardInvitations } from "@/components/settings/BoardInvitations";
 import { BoardGroupRoles } from "@/components/settings/BoardGroupRoles";
 import { useDirtyGroup } from "@/components/settings/settings-context";
+import { Pill } from "@/components/ui/Pill";
 import { SectionProps } from "./types";
 
 // Matches the API, which refuses anything shorter
@@ -400,10 +401,10 @@ export function GeneralSection({
                 <span className="flex-1 text-sm font-medium">
                   {m.fullName || m.username}
                   {"source" in m && m.source === "idp" && (
-                    <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-bg-hover text-text-muted" title="Set by the identity provider's group mapping">IdP</span>
+                    <Pill className="ml-2" title="Set by the identity provider's group mapping">IdP</Pill>
                   )}
                   {"deactivated" in m && m.deactivated && (
-                    <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-danger/15 text-danger">Deactivated</span>
+                    <Pill tone="danger" className="ml-2">Deactivated</Pill>
                   )}
                 </span>
                 {m.instanceAdmin ? (

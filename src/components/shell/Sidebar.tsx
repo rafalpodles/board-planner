@@ -25,6 +25,7 @@ import { ProjectRail } from "./ProjectRail";
 import { FleetPanel } from "./FleetPanel";
 import { APP_NAME } from "@/lib/brand";
 import { avatarStyle } from "@/lib/avatar-color";
+import { Pill } from "@/components/ui/Pill";
 
 const ICONS = {
   myTasks:
@@ -434,9 +435,7 @@ export function Sidebar({
             collapsed={compact}
             badge={
               unreadCount > 0 ? (
-                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-danger-solid px-1 text-caption font-semibold text-white">
-                  {unreadCount > 99 ? "99+" : unreadCount}
-                </span>
+                <Pill tone="alert">{unreadCount > 99 ? "99+" : unreadCount}</Pill>
               ) : undefined
             }
           />

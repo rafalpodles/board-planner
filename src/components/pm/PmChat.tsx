@@ -26,7 +26,8 @@ import { Modal } from "@/components/ui/Modal";
 import { BoardLoadFailed } from "@/components/ui/LoadFailed";
 import { AiKeyUnreadable, AiLocked, AiNeedsKey } from "@/components/AiNeedsKey";
 import { EMPTY_THREAD, withNewestPage, withOlderPage, type ThreadPage } from "./thread-paging";
-import { AiBadge } from "@/components/ui/AiBadge";
+import { AiTag } from "@/components/ui/SourceTag";
+import { Tag } from "@/components/ui/Tag";
 import { toolStatus } from "./tool-status";
 import { ProposalCard } from "./ProposalCard";
 import { Loading, Spinner } from "@/components/ui/Spinner";
@@ -565,10 +566,10 @@ export function PmChat({
         {actions.map((a, i) => {
           const taskId = a.taskKey ? taskIdByKey[a.taskKey] : undefined;
           const chip = (
-            <span className="inline-flex items-center gap-1 text-xs bg-bg-input border border-border rounded-full px-2 py-0.5 text-text-muted hover:text-text transition-colors">
+            <Tag className="transition-colors hover:text-text">
               <span>{ACTION_ICONS[a.tool] || "•"}</span>
               {nameMentions(a.summary, people)}
-            </span>
+            </Tag>
           );
           const href = taskPath(projectId, a.taskKey!);
           return taskId ? (
@@ -714,15 +715,15 @@ export function PmChat({
               {m.role === "assistant" && (
                 <>
                   <p className="mb-1 mr-1.5 inline-block text-caption font-medium text-text-muted">PM Agent</p>
-                  <AiBadge />
+                  <AiTag />
                 </>
               )}
               {m.trigger && m.trigger.type !== "chat" && (
-                <span className="inline-flex items-center text-caption text-text-muted bg-bg-input rounded-full px-2 py-0.5 mb-1">
+                <Tag className="mb-1">
                   {m.trigger.type === "daily_review"
                     ? "Scheduled review"
                     : `Auto review: ${m.trigger.taskKey}`}
-                </span>
+                </Tag>
               )}
               {m.attachments && m.attachments.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mb-1.5">
@@ -768,7 +769,7 @@ export function PmChat({
           <div className="flex justify-start">
             <div className="max-w-[85%] bg-bg-card border border-border rounded-lg px-3 py-2">
               <p className="mb-1 mr-1.5 inline-block text-caption font-medium text-text-muted">PM Agent</p>
-              <AiBadge />
+              <AiTag />
               <LiveAnswer handle={liveAnswer} onGrow={followLiveAnswer} mentions={people} reader={user?.username} />
               <div
                 className="flex items-center gap-2 text-sm text-text-muted"
