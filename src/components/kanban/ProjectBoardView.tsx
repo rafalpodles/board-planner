@@ -431,7 +431,7 @@ export function ProjectBoardView({
                 <svg className="w-16 h-16 text-text-muted/30 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                 </svg>
-                <h2 className="text-lg font-medium text-text-muted mb-2">No tasks yet</h2>
+                <h2 className="text-title-md text-text-muted mb-2">No tasks yet</h2>
                 <p className="text-sm text-text-muted mb-4">
                   {mayCreate ? "Create your first task to get started" : "Tasks will appear here once someone adds them"}
                 </p>
@@ -476,7 +476,7 @@ export function ProjectBoardView({
             filteredTasks.length === 0 ? (
             // Gated on a set filter: filteredTasks lags the tasks prop by a frame
             <div className="flex flex-col items-center justify-center py-16 text-center">
-              <h2 className="mb-2 text-lg font-medium text-text-muted">
+              <h2 className="mb-2 text-title-md text-text-muted">
                 {filterMeta.activeCount > 0 ? "No tasks match the filters" : "No tasks match the search"}
               </h2>
               <Button size="sm" variant="secondary" onClick={filterMeta.clearAll}>

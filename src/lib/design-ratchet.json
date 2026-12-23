@@ -4,6 +4,7 @@
   },
   "src/app/(app)/projects/[projectId]/dashboard/page.tsx": {
     "arbitrarySize": 3,
+    "largeNamedSize": 1,
     "hexLiteral": 12
   },
   "src/app/(app)/projects/[projectId]/settings/sections/BoardSection.tsx": {
@@ -11,6 +12,9 @@
   },
   "src/app/(app)/projects/[projectId]/settings/sections/IntegrationsSection.tsx": {
     "paletteColour": 8
+  },
+  "src/app/(app)/projects/page.tsx": {
+    "largeNamedSize": 1
   },
   "src/app/(app)/search/page.tsx": {
     "arbitrarySize": 1
@@ -38,6 +42,7 @@
     "paletteColour": 1
   },
   "src/components/kanban/BoardHeader.tsx": {
+    "largeNamedSize": 1,
     "paletteColour": 1
   },
   "src/components/kanban/ListView.tsx": {
@@ -74,6 +79,9 @@
   "src/components/settings/SectionPills.tsx": {
     "paletteColour": 1
   },
+  "src/components/shell/PageHeader.tsx": {
+    "largeNamedSize": 1
+  },
   "src/components/shell/ProjectRail.tsx": {
     "arbitrarySize": 1
   },
@@ -109,7 +117,11 @@
     "hexLiteral": 2
   },
   "src/components/ui/Button.tsx": {
+    "largeNamedSize": 1,
     "paletteColour": 2
+  },
+  "src/components/ui/IconPicker.tsx": {
+    "largeNamedSize": 2
   },
   "src/components/ui/Modal.tsx": {
     "paletteColour": 1

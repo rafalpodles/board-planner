@@ -360,7 +360,7 @@ export default function UsersPage() {
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h2 className="text-lg font-semibold">Users</h2>
+        <h2 className="text-title-md">Users</h2>
         <div className="flex gap-2">
           {passwordSignIn !== false && (
             <Button variant="secondary" onClick={() => setShowNew(true)}>

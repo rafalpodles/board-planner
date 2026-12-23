@@ -324,7 +324,7 @@ export function SingleSignOn() {
   if (failed) {
     return (
       <div className="max-w-2xl">
-        <h2 className="text-lg font-semibold mb-1">Single sign-on</h2>
+        <h2 className="text-title-md mb-1">Single sign-on</h2>
         <LoadFailed testId="sso-error" message="Failed to read the sign-in provider, so this page cannot say how people sign in." onRetry={load} />
       </div>
     );
@@ -339,7 +339,7 @@ export function SingleSignOn() {
 
   return (
     <div className="max-w-2xl">
-      <h2 className="text-lg font-semibold mb-1">Single sign-on</h2>
+      <h2 className="text-title-md mb-1">Single sign-on</h2>
       {answer.hosted ? (
         <div className="space-y-4">
           <Card state={answer} onSaved={setAnswer} />

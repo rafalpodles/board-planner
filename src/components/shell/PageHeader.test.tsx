@@ -54,7 +54,7 @@ describe("no page reintroduces the old header idiom", () => {
   }
 
   const offenders = pages(APP).filter((file) =>
-    /<h1[^>]*className="[^"]*text-2xl/.test(readFileSync(file, "utf8"))
+    /<h1[^>]*className=(?:"|\{`)[^"`]*text-(?:2xl|title-xl)/.test(readFileSync(file, "utf8"))
   );
 
   it("finds none", () => {

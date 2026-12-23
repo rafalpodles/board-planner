@@ -394,19 +394,19 @@ export default function DashboardPage() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
         <div className="bg-bg-card border border-border rounded-lg p-4">
           <p className="text-sm text-text-muted">Total Tasks</p>
-          <p className="text-2xl font-bold">{stats.total}</p>
+          <p className="text-metric tabular-nums">{stats.total}</p>
         </div>
         <div className="bg-bg-card border border-border rounded-lg p-4">
           <p className="text-sm text-text-muted">Completed</p>
-          <p className="text-2xl font-bold text-status-done">{stats.done}</p>
+          <p className="text-metric tabular-nums text-status-done">{stats.done}</p>
         </div>
         <div className="bg-bg-card border border-border rounded-lg p-4">
           <p className="text-sm text-text-muted">In Progress</p>
-          <p className="text-2xl font-bold text-status-in-progress">{inFlight ?? "-"}</p>
+          <p className="text-metric tabular-nums text-status-in-progress">{inFlight ?? "-"}</p>
         </div>
         <div className="bg-bg-card border border-border rounded-lg p-4">
           <p className="text-sm text-text-muted">Completion</p>
-          <p className="text-2xl font-bold">{completionPct}%</p>
+          <p className="text-metric tabular-nums">{completionPct}%</p>
         </div>
       </div>
 

@@ -60,7 +60,7 @@ export default function PreferencesPage() {
 
   return (
     <div className="w-full max-w-md mx-auto">
-      <h2 className="text-lg font-semibold mb-6">Preferences</h2>
+      <h2 className="text-title-md mb-6">Preferences</h2>
 
       <div className="space-y-4">
         <div className="flex min-h-11 items-center gap-3 sm:min-h-0">

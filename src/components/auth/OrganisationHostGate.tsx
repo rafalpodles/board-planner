@@ -12,7 +12,7 @@ function NoOrganisationHere({ kind, signIn }: { kind: "none" | "platform"; signI
   return (
     <div className="flex items-center justify-center min-h-screen px-4">
       <div className="w-full max-w-sm text-center" data-testid="no-organisation-here">
-        <h1 className="text-lg font-semibold mb-2">
+        <h1 className="text-title-md mb-2">
           Sign in from the front page
         </h1>
         <p className="text-sm text-text mb-6">

@@ -55,7 +55,7 @@ export default function FleetRunsPage() {
   return (
     <div className="max-w-6xl mx-auto">
       <div className="mb-6">
-        <h2 className="text-lg font-semibold mb-1">Run history</h2>
+        <h2 className="text-title-md mb-1">Run history</h2>
         <p className="text-sm text-text-muted">
           Every run that has finished in this organisation, newest first, with what it said on the way
           out. A project&apos;s own recent runs are on that project, under Workers.

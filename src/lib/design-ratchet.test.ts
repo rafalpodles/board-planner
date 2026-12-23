@@ -15,6 +15,7 @@ const HEX = "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\\w-])";
 
 const PATTERNS = {
   arbitrarySize: /(?<![\w-])text-\[(?:\d+\.?\d*|\.\d+)(?:px|rem|em|pt)\]/g,
+  largeNamedSize: /(?<![\w-])text-(?:base|lg|[2-9]?xl)(?![\w-])/g,
   paletteColour: new RegExp(
     String.raw`(?<![\w-])(?:${COLOUR_UTILITIES})-(?:(?:${PALETTE_HUES})-\d{2,3}|black|white)(?:\/\d{1,3})?(?![\w-])`,
     "g",
@@ -111,7 +112,7 @@ const actual: Record<string, Counts> = Object.fromEntries(
 const allowance = allowed as Record<string, Counts>;
 
 describe("the ratchet on values outside the design tokens (BP-1197)", () => {
-  it("lets no file add an arbitrary text size, a palette colour or a hex literal", () => {
+  it("lets no file add an arbitrary text size, a large named size, a palette colour or a hex literal", () => {
     const grown = Object.entries(actual).flatMap(([path, counts]) =>
       KINDS.filter(
         (kind) => (counts[kind] ?? 0) > (allowance[path]?.[kind] ?? 0),
@@ -122,7 +123,7 @@ describe("the ratchet on values outside the design tokens (BP-1197)", () => {
     );
     expect(
       grown,
-      `Use the theme's tokens instead of adding to src/lib/design-ratchet.json: the named text styles (text-body, text-meta, text-caption…) and the colour tokens (bg-bg-card, text-on-solid, bg-scrim, bg-role-done…) declared in src/app/globals.css, and a colour from src/lib/palette.ts for anything a project picks.\n${grown.join("\n")}\n`,
+      `Use the theme's tokens instead of adding to src/lib/design-ratchet.json: the named text styles (text-body, text-meta, text-caption…, and text-title-sm…xl or text-metric instead of text-base…text-4xl) and the colour tokens (bg-bg-card, text-on-solid, bg-scrim, bg-role-done…) declared in src/app/globals.css, and a colour from src/lib/palette.ts for anything a project picks.\n${grown.join("\n")}\n`,
     ).toEqual([]);
   });
 
@@ -154,6 +155,14 @@ describe("what the ratchet counts", () => {
         `<p className="text-[13px] text-[10.5px] md:text-[0.8rem] text-[.8rem] !text-[9pt] w-[13px] context-[13px] text-sm" />`,
       ),
     ).toEqual({ arbitrarySize: 5 });
+  });
+
+  it("counts large named sizes, not the small ones or the title styles", () => {
+    expect(
+      countIn(
+        `<h2 className="text-lg font-semibold @md:text-xl text-2xl text-9xl text-base text-sm text-xs text-title-lg text-xl-x subtext-lg context-xl" />`
+      )
+    ).toEqual({ largeNamedSize: 5 });
   });
 
   it("counts palette colour utilities with variants and opacity, not tokens", () => {

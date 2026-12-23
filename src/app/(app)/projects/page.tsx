@@ -83,7 +83,7 @@ export default function ProjectsPage() {
               className="rounded-xl border border-border bg-bg-card p-4 cursor-pointer hover:border-primary/50 transition-colors block"
             >
               <div className="flex items-start justify-between gap-2 mb-2">
-                <h2 className="font-semibold text-lg flex items-center gap-2 min-w-0">
+                <h2 className="text-title-md flex items-center gap-2 min-w-0">
                   <span
                     className="text-xl leading-none shrink-0"
                     aria-hidden="true"

@@ -124,7 +124,7 @@ export function StatTiles({ insights, noDoneColumn }: { insights: Insights; noDo
   const tile = (label: string, value: string, note: string) => (
     <div className="rounded-lg border border-border bg-bg-card p-4">
       <p className="text-sm text-text-muted">{label}</p>
-      <p className="text-2xl font-bold tabular-nums">{value}</p>
+      <p className="text-metric tabular-nums">{value}</p>
       <p className="mt-1 text-xs text-text-muted">{note}</p>
     </div>
   );
@@ -456,7 +456,7 @@ export function DeploymentsPanel({ dora }: { dora: Dora | null }) {
   const figure = (label: string, value: string, note: string) => (
     <div className="rounded border border-border p-3">
       <p className="text-xs text-text-muted">{label}</p>
-      <p className="text-lg font-bold tabular-nums">{value}</p>
+      <p className="text-title-md tabular-nums">{value}</p>
       <p className="text-xs text-text-muted">{note}</p>
     </div>
   );

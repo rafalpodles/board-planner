@@ -156,7 +156,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
           <span className="text-sm font-semibold text-text">{APP_NAME}</span>
         </div>
       )}
-      <h1 className="text-2xl font-bold text-text">
+      <h1 className="text-title-xl text-text">
         {forBoard ? `Let your coding agent connect this Mac${boardKey ? ` to ${boardKey}` : ""}` : "Let your coding agent set this up"}
       </h1>
       <p className="mt-2 max-w-3xl text-sm text-text-muted">
@@ -185,7 +185,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <section className="min-w-0 rounded-xl border border-border bg-bg-card p-5" aria-labelledby="prompt-title">
           <div className="flex items-center gap-3">
-            <h2 id="prompt-title" className="flex-1 text-base font-semibold text-text">
+            <h2 id="prompt-title" className="flex-1 text-title-sm text-text">
               Paste into your coding agent
             </h2>
             <Button onClick={copy} disabled={!setup} data-testid="copy-prompt">
@@ -219,7 +219,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
           aria-labelledby="progress-title"
           aria-live="polite"
         >
-          <h2 id="progress-title" className="text-base font-semibold text-text">
+          <h2 id="progress-title" className="text-title-sm text-text">
             What your agent has done
           </h2>
           <ol className="mt-3">

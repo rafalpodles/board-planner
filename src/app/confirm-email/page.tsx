@@ -52,7 +52,7 @@ export default function ConfirmEmailPage() {
   } else if (!token) {
     content = (
       <div className="w-full max-w-sm text-center">
-        <h1 className="text-2xl font-bold mb-2">This link is incomplete</h1>
+        <h1 className="text-title-xl mb-2">This link is incomplete</h1>
         <p className="text-sm text-text-muted mb-6">
           Open the link from the email exactly as it arrived, or change the address again from your profile.
         </p>
@@ -61,7 +61,7 @@ export default function ConfirmEmailPage() {
   } else if (confirmed) {
     content = (
       <div role="status" className="w-full max-w-sm text-center">
-        <h1 className="text-2xl font-bold mb-2">Address confirmed</h1>
+        <h1 className="text-title-xl mb-2">Address confirmed</h1>
         <p className="text-sm text-text-muted mb-6">
           {confirmed} is now the address on your account. Password reset links go there from now on.
         </p>
@@ -73,7 +73,7 @@ export default function ConfirmEmailPage() {
   } else {
     content = (
       <div className="w-full max-w-sm text-center">
-        <h1 className="text-2xl font-bold mb-2">Confirm this email address</h1>
+        <h1 className="text-title-xl mb-2">Confirm this email address</h1>
         <p className="text-sm text-text-muted mb-6">
           Once confirmed, it is the address on your account and receives password reset links.
         </p>

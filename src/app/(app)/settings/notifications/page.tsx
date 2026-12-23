@@ -118,7 +118,7 @@ export default function NotificationsPage() {
   if (loadFailed || (loaded && !matrix)) {
     return (
       <div className="w-full max-w-2xl mx-auto">
-        <h2 className="text-lg font-semibold mb-6">Notifications</h2>
+        <h2 className="text-title-md mb-6">Notifications</h2>
         <p className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm">
           Your notification settings could not be loaded, so they cannot be saved from here right
           now. Reload the page to try again.
@@ -137,7 +137,7 @@ export default function NotificationsPage() {
 
   return (
     <div className="w-full max-w-2xl mx-auto">
-      <h2 className="text-lg font-semibold mb-1">Notifications</h2>
+      <h2 className="text-title-md mb-1">Notifications</h2>
       <p className="mb-6 text-sm text-text-muted">
         These apply in every project, unless a project&apos;s own Notifications page says otherwise.
       </p>

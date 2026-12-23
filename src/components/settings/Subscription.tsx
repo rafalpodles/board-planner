@@ -199,7 +199,7 @@ export function Subscription() {
 
   return (
     <section data-testid="subscription" className="mb-6 space-y-3">
-      <h3 className="text-base font-semibold">Subscription</h3>
+      <h3 className="text-title-sm">Subscription</h3>
       {returned === "success" && (
         <p role="status" className="rounded-lg border border-border p-4 text-sm" data-testid="subscription-returned">
           {live

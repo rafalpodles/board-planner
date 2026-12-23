@@ -85,7 +85,7 @@ export default function OrganisationSettingsPage() {
   return (
     <div className="max-w-2xl space-y-8" data-testid="organisation-page">
       <section>
-        <h2 className="text-lg font-semibold mb-4">Organisation</h2>
+        <h2 className="text-title-md mb-4">Organisation</h2>
         {isAdmin ? (
           <form onSubmit={save} className="flex flex-col gap-3 sm:flex-row sm:items-end">
             <div className="min-w-0 flex-1">
@@ -132,7 +132,7 @@ export default function OrganisationSettingsPage() {
 
       {isAdmin && (
         <section data-testid="licence-page">
-          <h2 className="text-lg font-semibold mb-1">Licence</h2>
+          <h2 className="text-title-md mb-1">Licence</h2>
           {!organisation.cloud && (
             <p className="text-sm text-text-muted mb-6">
               Read from <code>LICENCE_KEY</code> in the environment. To change it, set the variable and restart.
@@ -155,7 +155,7 @@ export default function OrganisationSettingsPage() {
 
       {isAdmin && (
         <section>
-          <h2 className="text-lg font-semibold mb-1">Export</h2>
+          <h2 className="text-title-md mb-1">Export</h2>
           <p className="text-sm text-text-muted">
             Everything this organisation holds, in one file: <Link href="/settings/export" className="text-primary underline">Settings → Export</Link>.
           </p>

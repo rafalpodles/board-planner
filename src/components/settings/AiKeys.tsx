@@ -256,7 +256,7 @@ export function AiKeys() {
   if (failed) {
     return (
       <div className="max-w-2xl">
-        <h2 className="text-lg font-semibold mb-1">AI key</h2>
+        <h2 className="text-title-md mb-1">AI key</h2>
         <LoadFailed
           testId="ai-keys-error"
           message="Failed to read the AI key, so this page cannot say which key runs the AI."
@@ -275,7 +275,7 @@ export function AiKeys() {
 
   return (
     <div className="max-w-2xl">
-      <h2 className="text-lg font-semibold mb-1">AI key</h2>
+      <h2 className="text-title-md mb-1">AI key</h2>
       <p className="mb-4 text-sm text-text-muted">
         {answer.hosted
           ? "Your own key is used first, on every plan. Pro and the trial can also use ours."

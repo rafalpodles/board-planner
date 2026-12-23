@@ -617,7 +617,7 @@ export function PmChat({
   if (project && !holds(project, "pm.chat")) {
     return (
       <div className="px-4 py-10 text-center space-y-3">
-        <h1 className="text-xl font-bold">PM Agent</h1>
+        <h1 className="text-title-lg">PM Agent</h1>
         <p className="text-sm text-text-muted">
           Your role on this board does not include the PM agent. A board owner can change it under the
           project&apos;s Settings → General.
@@ -629,7 +629,7 @@ export function PmChat({
   if (!project?.pmAvailable && project?.pmKeyUnreadable) {
     return (
       <div className="mx-auto max-w-md px-4 py-10 space-y-3">
-        <h1 className="text-xl font-bold text-center">PM Agent</h1>
+        <h1 className="text-title-lg text-center">PM Agent</h1>
         <AiKeyUnreadable what="The PM agent" />
       </div>
     );
@@ -638,7 +638,7 @@ export function PmChat({
   if (!project?.pmAvailable && project?.pmLocked) {
     return (
       <div className="mx-auto max-w-md px-4 py-10 space-y-3">
-        <h1 className="text-xl font-bold text-center">PM Agent</h1>
+        <h1 className="text-title-lg text-center">PM Agent</h1>
         <AiLocked what="The PM agent" />
       </div>
     );
@@ -647,7 +647,7 @@ export function PmChat({
   if (!project?.pmAvailable && project?.pmNeedsPlan) {
     return (
       <div className="mx-auto max-w-md px-4 py-10 space-y-3">
-        <h1 className="text-xl font-bold text-center">PM Agent</h1>
+        <h1 className="text-title-lg text-center">PM Agent</h1>
         <AiNeedsKey what="The PM agent" />
       </div>
     );
@@ -657,7 +657,7 @@ export function PmChat({
     const locked = isPmLockedByInstance(project?.pm);
     return (
       <div className="px-4 py-10 text-center space-y-3">
-        <h1 className="text-xl font-bold">PM Agent</h1>
+        <h1 className="text-title-lg">PM Agent</h1>
         <p className="text-sm text-text-muted">
           {!project?.pmAvailable
             ? pmUnavailable(cloud)
@@ -678,7 +678,7 @@ export function PmChat({
   return (
     <div className="flex flex-col h-full min-h-0 px-3">
       {showTitle && (
-        <h1 className="font-bold text-lg py-2 border-b border-border">PM: {project.name}</h1>
+        <h1 className="text-title-md py-2 border-b border-border">PM: {project.name}</h1>
       )}
       <div
         className="flex-1 overflow-y-auto py-4 space-y-4 min-h-0"

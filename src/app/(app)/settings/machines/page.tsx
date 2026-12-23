@@ -78,7 +78,7 @@ export default function MachinesPage() {
     <div className="max-w-3xl">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 grow basis-48">
-          <h2 className="mb-1 text-lg font-semibold">Machines</h2>
+          <h2 className="mb-1 text-title-md">Machines</h2>
           <p className="text-sm text-text-muted">
             The machines you connected. A machine takes only tasks you assigned to yourself (or asked
             the PM agent to assign to you) that name an agent, in projects you can reach.

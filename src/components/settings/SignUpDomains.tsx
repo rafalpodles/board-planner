@@ -72,7 +72,7 @@ export function SignUpDomains() {
     .filter((d) => PUBLIC_MAIL_DOMAINS.has(d));
   return (
     <section className="mt-8" aria-labelledby="sign-up-domains">
-      <h2 id="sign-up-domains" className="text-lg font-semibold mb-1">
+      <h2 id="sign-up-domains" className="text-title-md mb-1">
         Sign-up by domain
       </h2>
       <p className="text-sm text-text-muted mb-3">

@@ -397,7 +397,7 @@ export default function AdminWorkersPage() {
     <div className="max-w-6xl mx-auto">
       <div className="flex items-start justify-between gap-4 mb-6">
         <div>
-          <h2 className="text-lg font-semibold mb-1">Worker fleet</h2>
+          <h2 className="text-title-md mb-1">Worker fleet</h2>
           <p className="text-sm text-text-muted">
             Every worker in this organisation. Only an admin can change what is on this page.
           </p>
