@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
+import { SettingsCard } from "./SettingsCard";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 export interface LinkedIdentity {
@@ -48,20 +49,17 @@ export function SignInMethods({
   if (identities.length === 0) return null;
 
   return (
-    <section className="mt-10" aria-labelledby="sign-in-methods">
-      <h2 id="sign-in-methods" className="text-title-md mb-3">
-        Sign-in providers
-      </h2>
-      <ul className="divide-y divide-border rounded-lg border border-border">
+    <SettingsCard title="Sign-in providers">
+      <div className="divide-y divide-border">
         {identities.map((identity) => (
-          <li key={identity._id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+          <div key={identity._id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{identity.label}</p>
+              <p className="text-title-xs">{identity.label}</p>
               <p className="text-xs text-text-muted break-all">{identity.email}</p>
             </div>
             <Button
               size="sm"
-              variant="secondary"
+              variant="dangerSecondary"
               aria-label={`Unlink ${identity.label}`}
               onClick={() => {
                 setError("");
@@ -70,9 +68,9 @@ export function SignInMethods({
             >
               Unlink
             </Button>
-          </li>
+          </div>
         ))}
-      </ul>
+      </div>
       <ConfirmDialog
         open={!!unlinking}
         onClose={() => setUnlinking(null)}
@@ -84,6 +82,6 @@ export function SignInMethods({
         loading={busy}
         error={error}
       />
-    </section>
+    </SettingsCard>
   );
 }

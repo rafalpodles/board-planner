@@ -11,6 +11,8 @@ import { useToast } from "@/components/ui/Toast";
 import { LinkedIdentity, SignInMethods } from "@/components/settings/SignInMethods";
 import { ProviderButtons } from "@/components/auth/ProviderButtons";
 import { usePasswordSignIn } from "@/hooks/use-password-sign-in";
+import { SettingsCard } from "@/components/settings/SettingsCard";
+import { SettingRow } from "@/components/settings/SettingRow";
 
 const LINK_RESULTS: Record<string, { tone: "success" | "error"; text: string }> = {
   linked: { tone: "success", text: "Linked. You can now sign in with it." },
@@ -70,32 +72,33 @@ export default function SecurityPage() {
   const providersSection = methods && (
     <>
       <SignInMethods identities={methods.identities} onChanged={readMethods} />
-      <div className="mt-6">
-        <ProviderButtons
-          intent="link"
-          verb="Link"
-          divider={false}
-          exclude={methods.identities.map((i) => i.provider)}
-          extraBody={asksPassword ? { currentPassword: linkPassword } : undefined}
-          before={
-            <>
-              {methods.identities.length === 0 && (
-                <h2 className="text-title-md mt-4">Sign-in providers</h2>
-              )}
-              {asksPassword && (
-                <Input
-                  id="linkPassword"
-                  type="password"
-                  autoComplete="current-password"
-                  label="Your password, to link a provider"
-                  value={linkPassword}
-                  onChange={(e) => setLinkPassword(e.target.value)}
-                />
-              )}
-            </>
-          }
-        />
-      </div>
+      <ProviderButtons
+        intent="link"
+        verb="Link"
+        divider={false}
+        exclude={methods.identities.map((i) => i.provider)}
+        extraBody={asksPassword ? { currentPassword: linkPassword } : undefined}
+        wrap={(buttons) => (
+          <SettingsCard
+            title={methods.identities.length === 0 ? "Sign-in providers" : "Link another provider"}
+            description="Sign in here with an account you already have elsewhere."
+          >
+            <div className="sm:max-w-[420px]">{buttons}</div>
+          </SettingsCard>
+        )}
+        before={
+          asksPassword && (
+            <Input
+              id="linkPassword"
+              type="password"
+              autoComplete="current-password"
+              label="Your password, to link a provider"
+              value={linkPassword}
+              onChange={(e) => setLinkPassword(e.target.value)}
+            />
+          )
+        }
+      />
     </>
   );
 
@@ -129,7 +132,7 @@ export default function SecurityPage() {
 
   // The password form does not depend on this read, so a failed one costs only the providers part
   const providersPart = methodsFailed ? (
-    <p role="alert" className="mt-10 text-sm text-danger">
+    <p role="alert" className="text-sm text-danger">
       Could not load your sign-in providers. Reload the page to try again.
     </p>
   ) : (
@@ -137,96 +140,91 @@ export default function SecurityPage() {
   );
   if (!methods && !methodsFailed) return null;
   // Not offered from a failed read where passwords sign nobody in: the form would only be refused
-  if (methodsFailed && passwordSignIn === false) return <div className="max-w-md">{providersPart}</div>;
+  if (methodsFailed && passwordSignIn === false) return providersPart;
 
-  if (methods?.passwordSignIn === false) return <div className="max-w-md">{providersSection}</div>;
+  if (methods?.passwordSignIn === false) return providersSection;
 
   if (methods && !methods.hasPassword) {
     return (
-      <div className="max-w-md">
-        <h2 className="text-title-md mb-1">Password</h2>
-        <p className="text-sm text-text-muted">
-          {methods.mailWorks === false ? (
-            <>{noPasswordNoMail(cloud)}</>
-          ) : (
-            <>
-              This account has no password. To add one, use{" "}
-              <Link href="/forgot" className="underline">
-                Forgot your password
-              </Link>
-              ; the link goes to your address.
-            </>
-          )}{" "}
-          Setting a password unlinks your providers; link them again here afterwards.
-        </p>
+      <>
+        <SettingsCard title="Password">
+          <p className="max-w-[66ch] text-sm text-text-muted">
+            {methods.mailWorks === false ? (
+              <>{noPasswordNoMail(cloud)}</>
+            ) : (
+              <>
+                This account has no password. To add one, use{" "}
+                <Link href="/forgot" className="underline">
+                  Forgot your password
+                </Link>
+                ; the link goes to your address.
+              </>
+            )}{" "}
+            Setting a password unlinks your providers; link them again here afterwards.
+          </p>
+        </SettingsCard>
         {providersSection}
-      </div>
+      </>
     );
   }
 
   return (
-    <div className="max-w-md">
-      <h2 className="text-title-md mb-1">Change password</h2>
-      <p className="text-sm text-text-muted mb-6">
-        You stay signed in on this device. Every other device, API token, connected app such as
-        Claude Code, and machine you enrolled is signed out and has to be set up again.
-        {!!methods?.identities.length && " Your sign-in providers are unlinked too."}
-      </p>
+    <>
+      <SettingsCard
+        title="Change password"
+        description={`You stay signed in on this device. Every other device, API token, connected app such as Claude Code, and machine you enrolled is signed out and has to be set up again.${
+          methods?.identities.length ? " Your sign-in providers are unlinked too." : ""
+        }`}
+      >
+        <form onSubmit={handleSubmit}>
+          <SettingRow label="Current password" htmlFor="currentPassword">
+            <Input
+              id="currentPassword"
+              type="password"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              required
+            />
+          </SettingRow>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label htmlFor="currentPassword" className="block text-sm font-medium mb-1">
-            Current password
-          </label>
-          <Input
-            id="currentPassword"
-            type="password"
-            autoComplete="current-password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            required
-          />
-        </div>
+          <SettingRow label="New password" htmlFor="newPassword">
+            <Input
+              id="newPassword"
+              type="password"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              required
+              minLength={MIN_PASSWORD_LENGTH}
+              aria-describedby="newPasswordHint"
+            />
+            <p id="newPasswordHint" className="mt-1 text-xs text-text-muted">
+              At least {MIN_PASSWORD_LENGTH} characters.
+            </p>
+          </SettingRow>
 
-        <div>
-          <label htmlFor="newPassword" className="block text-sm font-medium mb-1">
-            New password
-          </label>
-          <Input
-            id="newPassword"
-            type="password"
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            required
-            minLength={MIN_PASSWORD_LENGTH}
-          />
-          <p className="mt-1 text-xs text-text-muted">
-            At least {MIN_PASSWORD_LENGTH} characters.
-          </p>
-        </div>
+          <SettingRow label="Confirm new password" htmlFor="confirmPassword">
+            <Input
+              id="confirmPassword"
+              type="password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              required
+            />
+          </SettingRow>
 
-        <div>
-          <label htmlFor="confirmPassword" className="block text-sm font-medium mb-1">
-            Confirm new password
-          </label>
-          <Input
-            id="confirmPassword"
-            type="password"
-            autoComplete="new-password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            required
-          />
-        </div>
+          {error && <p role="alert" className="text-sm text-danger">{error}</p>}
 
-        {error && <p className="text-sm text-danger">{error}</p>}
-
-        <Button type="submit" disabled={saving || !currentPassword || !newPassword}>
-          {saving ? "Changing…" : "Change password"}
-        </Button>
-      </form>
+          <div className="flex justify-end pt-3">
+            <Button type="submit" disabled={saving || !currentPassword || !newPassword}>
+              {saving ? "Changing…" : "Change password"}
+            </Button>
+          </div>
+        </form>
+      </SettingsCard>
       {providersPart}
-    </div>
+    </>
   );
 }

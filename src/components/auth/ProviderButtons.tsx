@@ -20,6 +20,7 @@ export function ProviderButtons({
   divider = true,
   extraBody,
   before,
+  wrap = (content) => content,
 }: {
   intent: "signin" | "invite" | "link" | "bootstrap";
   invitationToken?: string;
@@ -29,6 +30,8 @@ export function ProviderButtons({
   extraBody?: Record<string, string>;
   /** Shown above the buttons, and only when there is a button to show. */
   before?: ReactNode;
+  /** Frames the buttons, so a frame is drawn only when there is a button to put in it */
+  wrap?: (content: ReactNode) => ReactNode;
 }) {
   const [providers, setProviders] = useState<Provider[]>([]);
   const [going, setGoing] = useState<string | null>(null);
@@ -71,7 +74,7 @@ export function ProviderButtons({
   const offered = providers.filter((p) => !exclude.includes(p.id));
   if (offered.length === 0) return null;
 
-  return (
+  return wrap(
     <div className="space-y-3">
       {before}
       {divider && (
