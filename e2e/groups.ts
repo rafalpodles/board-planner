@@ -45,6 +45,7 @@ export const GROUPS = {
     "link-preview.spec.ts",
     "comment-shown-once.spec.ts",
     "activity-source.spec.ts",
+    "pill-tag-source-tag.spec.ts",
     "archive-and-delete.spec.ts",
   ],
   "task-fields": [
