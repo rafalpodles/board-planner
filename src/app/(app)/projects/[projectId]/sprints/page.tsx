@@ -25,13 +25,10 @@ import { useToast } from "@/components/ui/Toast";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { ReleaseNotesModal } from "@/ee/ai/ReleaseNotesModal";
 import { SummaryModal } from "@/ee/ai/SummaryModal";
+import { Loading } from "@/components/ui/Spinner";
 
 function Spinner() {
-  return (
-    <div className="flex justify-center py-12" role="status" aria-label="Loading sprint">
-      <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-    </div>
-  );
+  return <Loading label="Loading sprint" />;
 }
 
 export default function SprintsPage() {

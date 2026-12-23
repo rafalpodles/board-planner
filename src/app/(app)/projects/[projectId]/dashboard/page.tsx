@@ -9,6 +9,7 @@ import { columnIdsWithRole, effectiveColumns } from "@/lib/columns";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { NotFoundExperience } from "@/components/not-found/NotFoundExperience";
+import { Loading } from "@/components/ui/Spinner";
 
 interface Stats {
   total: number;
@@ -296,11 +297,7 @@ export default function DashboardPage() {
   useEffect(load, [load]);
 
   if (loading) {
-    return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Loading label="Loading the dashboard" />;
   }
 
   /**

@@ -39,7 +39,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {navOpen && (
             <div
               onClick={() => setNavOpen(false)}
-              className="fixed inset-0 z-40 bg-black/50 md:hidden"
+              className="fixed inset-0 z-40 bg-scrim md:hidden"
               aria-hidden
             />
           )}

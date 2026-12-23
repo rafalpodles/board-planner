@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
 import { ProjectWizard } from "@/components/project-wizard/ProjectWizard";
 import { AgentSetup } from "@/components/onboarding/AgentSetup";
+import { Loading } from "@/components/ui/Spinner";
 
 export default function NewProjectPage() {
   const router = useRouter();
@@ -16,11 +17,7 @@ export default function NewProjectPage() {
   }, [isAdmin, authLoading, router]);
 
   if (authLoading) {
-    return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Loading label="Loading the project form" />;
   }
   if (!isAdmin) return null;
 

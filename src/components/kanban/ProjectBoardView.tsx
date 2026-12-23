@@ -23,6 +23,7 @@ import { openLayerCount } from "@/lib/focus-trap";
 import { isTypingTarget, ownsItsKeys } from "@/lib/keyboard-scope";
 import { taskPath } from "@/lib/urls";
 import { NewTaskModal } from "@/components/tasks/NewTaskModal";
+import { Loading } from "@/components/ui/Spinner";
 
 interface ProjectBoardViewProps {
   board: ProjectBoard;
@@ -418,9 +419,7 @@ export function ProjectBoardView({
           swapping the task area in for a beat rather than showing those stale cards.
           The header and filter bar above stay put; only this region blanks. */}
       {loadedScope !== scope ? (
-        <div className="flex justify-center py-12" role="status" aria-label="Loading tasks">
-          <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-        </div>
+        <Loading label="Loading tasks" />
       ) : (
         <>
           {!hasContent &&

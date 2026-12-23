@@ -18,6 +18,7 @@ import { useDocumentTitle } from "@/hooks/use-document-title";
 import { BoardLoadFailed } from "@/components/ui/LoadFailed";
 import { TokenRejectedBanner } from "@/components/kanban/TokenRejectedBanner";
 import { AgentSetupBanner } from "@/components/kanban/AgentSetupBanner";
+import { Loading } from "@/components/ui/Spinner";
 
 function boardDocumentTitle(project: ApiProject | null, tasks: ApiTask[]): string | null {
   if (!project) return null;
@@ -62,11 +63,7 @@ export default function KanbanPage() {
   useDocumentTitle(boardDocumentTitle(board.project, board.tasks));
 
   if (board.loading || (!board.project && !board.loadError)) {
-    return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Loading label="Loading the board" />;
   }
 
   if (!board.project) {

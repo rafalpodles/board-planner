@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { useToast } from "@/components/ui/Toast";
 import { OwnMailServer, type OwnMailServerState } from "@/components/settings/OwnMailServer";
+import { Loading } from "@/components/ui/Spinner";
 
 type EmailSettings =
   | { managedByPlatform: false; configured: boolean; host: string; port: number; user: string; from: string }
@@ -80,11 +81,7 @@ export default function EmailSettingsPage() {
   }
 
   if (authLoading || (settings === null && !failed)) {
-    return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Loading label="Loading email settings" />;
   }
   if (!isAdmin) return null;
 

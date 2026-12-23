@@ -15,6 +15,7 @@ import {
   NewStepDialog,
 } from "./components/dialogs";
 import { ApiAgentBlock } from "@/types";
+import { Loading } from "@/components/ui/Spinner";
 
 type Tab = "agents" | "gates" | "steps";
 
@@ -63,10 +64,7 @@ export default function AgentsPage() {
     return (
       <>
         <PageHeader title="Agents" subtitle="Ways of getting a task done" />
-        <div className="flex justify-center py-12" role="status">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-          <span className="sr-only">Loading the catalog</span>
-        </div>
+        <Loading label="Loading the catalog" />
       </>
     );
   }

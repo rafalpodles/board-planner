@@ -9,6 +9,7 @@ import { LoadFailed } from "@/components/ui/LoadFailed";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { useProjects } from "@/hooks/use-projects";
 import { MIN_QUERY, SearchHit, columnOf, useSearch } from "@/components/search/use-search";
+import { Loading } from "@/components/ui/Spinner";
 
 interface Group {
   key: string;
@@ -107,9 +108,7 @@ function SearchContent() {
       </form>
 
       {loading && (
-        <div className="flex justify-center py-8" role="status" aria-label="Searching">
-          <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-        </div>
+        <Loading label="Searching" size="lg" className="py-8" />
       )}
 
       {!loading && failed && (
@@ -202,9 +201,7 @@ export default function SearchPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex justify-center py-12">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-        </div>
+        <Loading label="Loading search" />
       }
     >
       <SearchContent />

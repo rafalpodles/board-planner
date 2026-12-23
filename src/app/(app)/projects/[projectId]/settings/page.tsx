@@ -30,6 +30,7 @@ import {
 import { SettingsStats } from "./sections/types";
 import { BoardLoadFailed } from "@/components/ui/LoadFailed";
 import { useLeaveGuard } from "@/hooks/use-leave-guard";
+import { Loading } from "@/components/ui/Spinner";
 
 interface SectionMeta {
   id: string;
@@ -322,11 +323,7 @@ export default function ProjectSettingsPage() {
   }
 
   if (!project) {
-    return (
-      <div className="flex justify-center py-12">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Loading label="Loading project settings" />;
   }
 
   const activeMeta = visible.find((s) => s.id === active);

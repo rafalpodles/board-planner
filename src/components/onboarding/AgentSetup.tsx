@@ -12,6 +12,7 @@ import { agentSetupComplete, type SetupStep, type SetupStepKey } from "@/lib/age
 import { projectPath, taskPath } from "@/lib/urls";
 import { APP_NAME } from "@/lib/brand";
 import type { ApiAgentSetup } from "@/types";
+import { Loading } from "@/components/ui/Spinner";
 
 const POLL_MS = 3000;
 const SINCE_KEPT_MS = 24 * 60 * 60_000;
@@ -104,11 +105,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
 
   if (fallback !== undefined && setup === null) {
     if (error) return <>{fallback}</>;
-    return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Loading label="Loading the setup" />;
   }
   if (showFallback) return <>{fallback}</>;
 

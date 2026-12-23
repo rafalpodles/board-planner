@@ -13,6 +13,7 @@ import { NotificationMatrix } from "@/types";
 
 import Link from "next/link";
 import { SectionProps } from "./types";
+import { Loading } from "@/components/ui/Spinner";
 
 function messageOf(err: unknown, fallback: string): string {
   const message = err instanceof Error ? err.message.trim() : "";
@@ -125,11 +126,7 @@ export function NotificationsSection({ project }: SectionProps) {
   }
 
   if (!loaded || !matrix) {
-    return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Loading label="Loading notification settings" />;
   }
 
   return (

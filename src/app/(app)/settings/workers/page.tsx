@@ -17,6 +17,7 @@ import { workerPolicyRows } from "@/lib/worker-policy-view";
 import { commandStatus, WorkerCommand } from "@/lib/worker-command-status";
 import { ApiWorker, ApiWorkerPreflight } from "@/types";
 import { HELD_BY_PLAN, UPGRADE_HREF } from "@/lib/machine-limit-copy";
+import { Loading } from "@/components/ui/Spinner";
 
 const POLL_MS = 5_000;
 
@@ -368,11 +369,7 @@ export default function AdminWorkersPage() {
   }
 
   if (authLoading || loading) {
-    return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Loading label="Loading the worker fleet" />;
   }
   if (!isAdmin || !workers) return null;
 

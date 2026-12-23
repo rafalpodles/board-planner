@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { AiModel } from "@/components/settings/AiModel";
+import { Loading } from "@/components/ui/Spinner";
 
 interface AiKeysAnswer {
   hosted: boolean;
@@ -266,11 +267,7 @@ export function AiKeys() {
     );
   }
   if (!answer) {
-    return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Loading label="Loading the AI key" />;
   }
 
   return (

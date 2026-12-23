@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/Toast";
 import Link from "next/link";
 import { usePasswordSignIn } from "@/hooks/use-password-sign-in";
 import { YourData } from "./YourData";
+import { Loading } from "@/components/ui/Spinner";
 
 export default function ProfilePage() {
   const api = useApi();
@@ -148,11 +149,7 @@ export default function ProfilePage() {
   }
 
   if (!loaded) {
-    return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Loading label="Loading your profile" />;
   }
 
   return (

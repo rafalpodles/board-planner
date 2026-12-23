@@ -8,6 +8,7 @@ import { useProjects } from "@/hooks/use-projects";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
+import { Loading } from "@/components/ui/Spinner";
 
 interface OAuthConnection {
   _id: string;
@@ -159,11 +160,7 @@ export default function TokensPage() {
   }
 
   if (loading) {
-    return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Loading label="Loading API tokens" />;
   }
 
   return (

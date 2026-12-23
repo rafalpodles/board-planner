@@ -26,6 +26,7 @@ import {
   TrendChart,
 } from "@/components/insights/InsightsCharts";
 import { sampleInsights } from "@/components/insights/sample";
+import { Loading } from "@/components/ui/Spinner";
 
 const WINDOWS = ["4", "8", "12"];
 const SAMPLE_KEY = "DEMO";
@@ -41,11 +42,7 @@ interface InsightsResponse extends Insights {
 }
 
 function Spinner() {
-  return (
-    <div className="flex justify-center py-12">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-    </div>
-  );
+  return <Loading label="Loading insights" />;
 }
 
 export default function InsightsPage() {

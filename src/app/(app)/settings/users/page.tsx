@@ -20,6 +20,7 @@ import { generatePassword } from "@/lib/password-generator";
 import { LIST_REFRESH_FAILED } from "@/lib/list-refresh";
 import { avatarStyle } from "@/lib/avatar-color";
 import { timeAgo } from "@/lib/time";
+import { Loading } from "@/components/ui/Spinner";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -335,11 +336,7 @@ export default function UsersPage() {
   if (!isAdmin) return null;
 
   if (loading) {
-    return (
-      <div className="flex justify-center py-12">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent" />
-      </div>
-    );
+    return <Loading label="Loading people" />;
   }
 
   const active = users.filter((u) => !u.deactivatedAt);
