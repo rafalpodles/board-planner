@@ -105,7 +105,7 @@ export default function AgentsPage() {
               {current.action}
             </Button>
           ) : (
-            <p className="text-[13px] text-text-muted">
+            <p className="text-dense text-text-muted">
               An admin authors {tab}
             </p>
           )

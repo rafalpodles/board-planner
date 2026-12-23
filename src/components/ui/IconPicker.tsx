@@ -90,7 +90,7 @@ export function IconPicker({ value, onChange, label, dirty }: IconPickerProps) {
             )}
             {groups.map((group) => (
               <div key={group.name}>
-                <p className="px-1 pb-1 pt-2 text-[10.5px] font-bold uppercase tracking-wider text-text-muted">
+                <p className="px-1 pb-1 pt-2 text-label-caps uppercase text-text-muted">
                   {group.name}
                 </p>
                 <div className="grid grid-cols-8 gap-1">

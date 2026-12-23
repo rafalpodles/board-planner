@@ -350,7 +350,7 @@ export function Sidebar({
           className="focus-ring flex min-h-[44px] min-w-0 items-center gap-2 rounded md:min-h-0"
         >
           <Image src="/logo.svg" alt="" width={24} height={24} />
-          {!compact && <span className="truncate text-[15px] font-bold">{APP_NAME}</span>}
+          {!compact && <span className="truncate text-title-sm">{APP_NAME}</span>}
         </Link>
         <button
           onClick={isDrawer ? onCloseMobile : collapseButton}
@@ -426,7 +426,7 @@ export function Sidebar({
             collapsed={compact}
             badge={
               unreadCount > 0 ? (
-                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-danger-solid px-1 text-[10px] font-semibold text-white">
+                <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-danger-solid px-1 text-caption font-semibold text-white">
                   {unreadCount > 99 ? "99+" : unreadCount}
                 </span>
               ) : undefined
@@ -488,7 +488,7 @@ export function Sidebar({
             }`}
           >
             <span
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold uppercase text-text"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-caption font-semibold uppercase text-text"
               style={avatarStyle(user.username || user.fullName)}
             >
               {user.fullName.charAt(0)}
@@ -496,8 +496,8 @@ export function Sidebar({
             {!compact && (
               <>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-medium">{user.fullName}</span>
-                  <span className="block truncate text-[11px] text-text-muted">{user.role}</span>
+                  <span className="block truncate text-dense font-medium">{user.fullName}</span>
+                  <span className="block truncate text-caption text-text-muted">{user.role}</span>
                 </span>
                 <Icon
                   d={ICONS.chevronUp}

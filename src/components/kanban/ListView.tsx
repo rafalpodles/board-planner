@@ -97,7 +97,7 @@ function AssigneeAvatar({ fullName, username }: { fullName: string; username?: s
   return (
     <span
       aria-hidden
-      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${
+      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-caption font-semibold ${
         label
           ? "text-text"
           : "border border-dashed border-border text-text-muted"
@@ -642,7 +642,7 @@ export function ListView({
                       {task.archivedAt && (
                         <span
                           data-testid="row-archived"
-                          className="shrink-0 rounded bg-bg-input px-1.5 py-0.5 text-[11px] font-medium text-text-muted"
+                          className="shrink-0 rounded bg-bg-input px-1.5 py-0.5 text-caption font-medium text-text-muted"
                         >
                           Archived
                         </span>

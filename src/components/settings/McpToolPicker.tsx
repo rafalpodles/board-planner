@@ -198,19 +198,19 @@ export function McpToolPicker({ rowName, catalog, allowlist, allowWrites, onChan
                       <span className="flex flex-wrap items-center gap-1 text-sm">
                         <code className="text-xs">{tool.name}</code>
                         {!tool.readSafe && (
-                          <span className="rounded border border-warning px-1 text-[10px] uppercase text-warning">
+                          <span className="rounded border border-warning px-1 text-micro uppercase text-warning">
                             writes
                           </span>
                         )}
                         {unreachable && (
-                          <span className="text-[10px] text-text-muted">
+                          <span className="text-caption text-text-muted">
                             needs Allow writes
                           </span>
                         )}
                         {/* The cap notice sits above a scrolling list, so with 50 ticked it is
                             the one thing not on screen when this state exists (review 5) */}
                         {blocked && !unreachable && (
-                          <span className="text-[10px] text-text-muted">
+                          <span className="text-caption text-text-muted">
                             at the {MAX_TOOL_ALLOWLIST}-tool limit
                           </span>
                         )}

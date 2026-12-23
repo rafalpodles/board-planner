@@ -181,7 +181,7 @@ export function SettingsShell({
           {groups.map((group, i) => (
             <div key={group.title ?? i} className="mb-4">
               {group.title && (
-                <h2 className="mb-1.5 ml-2.5 text-[10.5px] font-bold uppercase tracking-wider text-text-muted">
+                <h2 className="mb-1.5 ml-2.5 text-label-caps uppercase text-text-muted">
                   {group.title}
                 </h2>
               )}

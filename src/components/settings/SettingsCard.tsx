@@ -9,7 +9,7 @@ export function Chip({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-caption font-semibold whitespace-nowrap ${className}`}
     >
       {children}
     </span>
@@ -52,7 +52,7 @@ export function SettingsCard({
           danger ? "border-danger/30" : "border-border"
         }`}
       >
-        <h3 className={`text-[15px] font-semibold ${danger ? "text-danger" : ""}`}>{title}</h3>
+        <h3 className={`text-title-sm ${danger ? "text-danger" : ""}`}>{title}</h3>
         {instanceScoped && (
           <Chip className="text-text-muted border-border bg-bg-input">Admin</Chip>
         )}

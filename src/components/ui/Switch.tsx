@@ -56,7 +56,7 @@ export function Switch({
       />
       {!labelHidden && (
         <span className="min-w-0">
-          <span id={labelId} className="flex items-center gap-1.5 text-[13.5px] font-medium text-text">
+          <span id={labelId} className="flex items-center gap-1.5 text-body font-medium text-text">
             {label}
             {dirty && (
               <span

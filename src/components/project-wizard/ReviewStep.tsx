@@ -28,7 +28,7 @@ function Group({
   return (
     <section aria-label={title} className="rounded-xl border border-border">
       <header className="flex items-center gap-2 border-b border-border px-3 py-1.5">
-        <h3 className="flex-1 text-[13.5px] font-semibold">{title}</h3>
+        <h3 className="flex-1 text-title-xs">{title}</h3>
         <Button type="button" variant="ghost" size="sm" onClick={onEdit} aria-label={`Edit ${title}`}>
           Edit
         </Button>
@@ -37,7 +37,7 @@ function Group({
         {rows.map(([label, value]) => (
           <div
             key={label}
-            className="grid gap-0.5 border-b border-border py-2 text-[13px] last:border-b-0 sm:grid-cols-[130px_minmax(0,1fr)] sm:gap-3"
+            className="grid gap-0.5 border-b border-border py-2 text-dense last:border-b-0 sm:grid-cols-[130px_minmax(0,1fr)] sm:gap-3"
           >
             <dt className="text-text-muted">{label}</dt>
             <dd className="m-0 min-w-0 break-words">{value}</dd>
@@ -74,7 +74,7 @@ export function ReviewStep({ state, you, githubWebBase, error, onEdit }: ReviewS
           id="wizard-create-error"
           role="alert"
           tabIndex={-1}
-          className="rounded-xl border border-danger/50 bg-danger/10 px-3 py-2.5 text-[13px]"
+          className="rounded-xl border border-danger/50 bg-danger/10 px-3 py-2.5 text-dense"
         >
           <b className="text-danger">Project not created.</b> {error} Nothing was saved.
         </p>

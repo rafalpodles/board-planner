@@ -45,8 +45,8 @@ function MachineRow({ machine }: { machine: ApiFleetMachine }) {
     <>
       <span aria-hidden="true" className={`mt-1.5 h-1.5 w-1.5 flex-shrink-0 rounded-full ${dotOf(machine.state)}`} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] text-text">{machine.name}</span>
-        <span className="block truncate text-[11px] text-text-muted" title={task?.title ?? (machine.task ? "On a board you cannot open" : undefined)}>
+        <span className="block truncate text-dense text-text">{machine.name}</span>
+        <span className="block truncate text-caption text-text-muted" title={task?.title ?? (machine.task ? "On a board you cannot open" : undefined)}>
           {task || machine.task ? `${LABELS[machine.state]} · ${detail}` : detail}
         </span>
       </span>
@@ -108,7 +108,7 @@ export function FleetPanel() {
         >
           Machines
           {working > 0 && (
-            <span className="rounded-full bg-bg-input px-1.5 text-[10px] font-semibold text-text">
+            <span className="rounded-full bg-bg-input px-1.5 text-caption font-semibold text-text">
               {working} working
             </span>
           )}
@@ -118,10 +118,10 @@ export function FleetPanel() {
         <div id="fleet-list">
           {machines === null ? (
             failed ? (
-              <p className="px-2.5 text-[12px] text-text-muted">Could not load machines.</p>
+              <p className="px-2.5 text-meta text-text-muted">Could not load machines.</p>
             ) : null
           ) : machines.length === 0 ? (
-            <p className="px-2.5 text-[12px] text-text-muted">
+            <p className="px-2.5 text-meta text-text-muted">
               No machines connected.{" "}
               <Link href="/settings/machines" className="focus-ring rounded text-primary hover:underline">
                 Connect one

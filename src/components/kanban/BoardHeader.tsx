@@ -72,13 +72,13 @@ export function BoardHeader({
             {projectIcon || DEFAULT_PROJECT_ICON}
           </span>
           {/* 24px fits five characters in the ~90px a narrow header leaves the title */}
-          <h1 className="truncate text-[15px] font-medium leading-tight @md:text-xl">
+          <h1 className="truncate text-title-sm leading-tight @md:text-title-lg">
             {projectName}
           </h1>
         </div>
         <div
           ref={scopeRef}
-          className="relative flex items-center gap-1.5 text-[11px] leading-tight text-text-muted"
+          className="relative flex items-center gap-1.5 text-caption leading-tight text-text-muted"
         >
           {/* The description truncates and the scope does not: one is prose, the
               other is the control that decides which tasks the board is showing */}
@@ -148,7 +148,7 @@ export function BoardHeader({
             aria-current={viewMode === mode ? "true" : undefined}
             // Small on a narrow header on purpose: this toggle and the project's name compete for
             // the same row, and the name is the one a reader needs. It grows back at @md.
-            className={`focus-ring rounded-md px-1.5 py-1 text-[11px] transition-colors @md:px-3 @md:py-1.5 @md:text-[13px] ${
+            className={`focus-ring rounded-md px-1.5 py-1 text-caption transition-colors @md:px-3 @md:py-1.5 @md:text-dense ${
               viewMode === mode
                 ? "bg-bg-input font-medium text-text"
                 : "text-text-muted hover:text-text"
@@ -206,7 +206,7 @@ export function BoardHeader({
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v14M5 12h14" />
           </svg>
           <span className="hidden @md:inline">New task</span>
-          <kbd className="ml-1 hidden rounded bg-black/25 px-1 text-[11px] @xl:inline">N</kbd>
+          <kbd className="ml-1 hidden rounded bg-black/25 px-1 text-caption @xl:inline">N</kbd>
         </Button>
       )}
     </header>
@@ -229,7 +229,7 @@ function ScopeOption({
       type="button"
       onClick={() => onPick(value)}
       aria-current={scope === value ? "true" : undefined}
-      className={`focus-ring-inset block w-full truncate px-3 py-1.5 text-left text-[13px] transition-colors hover:bg-bg-hover ${
+      className={`focus-ring-inset block w-full truncate px-3 py-1.5 text-left text-dense transition-colors hover:bg-bg-hover ${
         scope === value ? "font-semibold text-text" : "text-text-muted"
       }`}
     >

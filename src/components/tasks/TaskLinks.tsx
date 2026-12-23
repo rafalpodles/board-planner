@@ -232,7 +232,7 @@ export function TaskLinks({
           <TaskType
             category={linked.category}
             categories={categories}
-            className="text-[11px] text-text-muted sm:max-w-[8rem] sm:shrink-0"
+            className="text-caption text-text-muted sm:max-w-[8rem] sm:shrink-0"
             data-testid="link-type"
           />
         )
@@ -340,7 +340,7 @@ export function TaskLinks({
     const column = columns.find((c) => c.id === status);
     return (
       <span
-        className="chip chip-custom shrink-0 rounded px-2 py-0.5 text-[11px] font-medium"
+        className="chip chip-custom shrink-0 rounded px-2 py-0.5 text-caption font-medium"
         style={{ "--chip": column?.color || "var(--color-text-muted)" } as CSSProperties}
       >
         {column?.label || status}
@@ -621,7 +621,7 @@ function StatusPicker({
     >
       {() => (
         <span
-          className="chip chip-custom flex items-center gap-1 rounded px-2 py-0.5 text-[11px] font-medium"
+          className="chip chip-custom flex items-center gap-1 rounded px-2 py-0.5 text-caption font-medium"
           style={{ "--chip": column?.color || "var(--color-text-muted)" } as CSSProperties}
         >
           {column?.label || status}
@@ -663,7 +663,7 @@ function TypePicker({
           <TaskType
             category={category}
             categories={categories}
-            className="text-[11px] text-text-muted hover:text-text"
+            className="text-caption text-text-muted hover:text-text"
             data-testid="link-type"
           />
         )}
@@ -698,7 +698,7 @@ function LinkRow({
       {archived && (
         <span
           data-testid="link-archived"
-          className="shrink-0 rounded bg-bg-input px-1.5 py-0.5 text-[11px] font-medium text-text-muted"
+          className="shrink-0 rounded bg-bg-input px-1.5 py-0.5 text-caption font-medium text-text-muted"
         >
           Archived
         </span>

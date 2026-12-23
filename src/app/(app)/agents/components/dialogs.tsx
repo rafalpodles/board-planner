@@ -36,7 +36,7 @@ function Footer({
   return (
     <>
       {error && (
-        <p role="alert" className="mt-2 text-[13px] text-danger">
+        <p role="alert" className="mt-2 text-dense text-danger">
           {error}
         </p>
       )}
@@ -170,7 +170,7 @@ export function NewGateDialog({
           }}
           options={GATE_KINDS.map((k) => ({ value: k.key, label: k.name }))}
         />
-        <p className="-mt-2 text-[12px] text-text-muted">{kind?.description}</p>
+        <p className="-mt-2 text-meta text-text-muted">{kind?.description}</p>
 
         <Input
           label="Name"
@@ -206,13 +206,13 @@ export function NewGateDialog({
                 placeholder={param.placeholder}
                 onChange={(e) => setParams((v) => ({ ...v, [param.key]: e.target.value }))}
               />
-              {param.hint && <p className="mt-1 text-[12px] text-text-muted">{param.hint}</p>}
+              {param.hint && <p className="mt-1 text-meta text-text-muted">{param.hint}</p>}
             </div>
           )
         )}
 
         {kind?.params.length === 0 && (
-          <p className="text-[12px] text-text-muted">This one has nothing to set.</p>
+          <p className="text-meta text-text-muted">This one has nothing to set.</p>
         )}
 
         <Footer
@@ -309,7 +309,7 @@ function ProviderModel({
             onChange={(e) => onChange({ provider, model: e.target.value })}
             required={!readOnly}
           />
-          <p id={noteId} className="mt-1 text-[12px] text-text-muted">{CODEX_NOTE}</p>
+          <p id={noteId} className="mt-1 text-meta text-text-muted">{CODEX_NOTE}</p>
         </div>
       )}
     </>
@@ -384,7 +384,7 @@ export function NewStepDialog({
             onChange={(e) => setCapability(e.target.value)}
             options={CAPABILITIES.map((c) => ({ value: c.value, label: c.label }))}
           />
-          <p className="mt-1 text-[12px] text-text-muted">
+          <p className="mt-1 text-meta text-text-muted">
             {CAPABILITIES.find((c) => c.value === capability)?.hint}
           </p>
         </div>
@@ -491,7 +491,7 @@ export function EditBlockDialog({
     >
       <div className="flex flex-col gap-4">
         {readOnly && (
-          <p className="text-[13px] text-text-muted">
+          <p className="text-dense text-text-muted">
             An admin changes {block.kind === "step" ? "steps" : "gates"}. You can read this
             one here.
           </p>
@@ -538,7 +538,7 @@ export function EditBlockDialog({
                 readOnly={readOnly}
                 options={CAPABILITIES.map((c) => ({ value: c.value, label: c.label }))}
               />
-              <p className="mt-1 text-[12px] text-text-muted">
+              <p className="mt-1 text-meta text-text-muted">
                 {CAPABILITIES.find((c) => c.value === capability)?.hint}
               </p>
             </div>
@@ -546,7 +546,7 @@ export function EditBlockDialog({
         )}
 
         {block.kind === "step" && block.deterministic && (
-          <p className="text-[12px] text-text-muted">
+          <p className="text-meta text-text-muted">
             This one is an action the worker takes. It has no prompt and calls no model.
           </p>
         )}
@@ -582,13 +582,13 @@ export function EditBlockDialog({
                   onChange={(e) => setParams((v) => ({ ...v, [param.key]: e.target.value }))}
                   readOnly={readOnly}
                 />
-                {param.hint && <p className="mt-1 text-[12px] text-text-muted">{param.hint}</p>}
+                {param.hint && <p className="mt-1 text-meta text-text-muted">{param.hint}</p>}
               </div>
             )
           )}
 
         {error && (
-          <p role="alert" className="text-[13px] text-danger">
+          <p role="alert" className="text-dense text-danger">
             {error}
           </p>
         )}

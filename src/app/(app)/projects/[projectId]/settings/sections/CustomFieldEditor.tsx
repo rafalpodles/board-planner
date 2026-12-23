@@ -60,7 +60,7 @@ export function CustomFieldEditor({
         <div className="flex items-center gap-2">
           <span className="text-sm font-medium">{field.name}</span>
           {field.archived && (
-            <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-semibold text-warning">
+            <span className="rounded-full bg-warning/15 px-2 py-0.5 text-caption font-semibold text-warning">
               Archived
             </span>
           )}
@@ -77,7 +77,7 @@ export function CustomFieldEditor({
         {FLAG_CHIPS.filter((c) => field[c.key]).map((c) => (
           <span
             key={c.key}
-            className="rounded-full bg-bg-input px-2 py-0.5 text-[11px] text-text-muted"
+            className="rounded-full bg-bg-input px-2 py-0.5 text-caption text-text-muted"
           >
             {c.label}
           </span>

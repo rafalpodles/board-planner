@@ -38,7 +38,7 @@ export function WizardStepper({ current, visited, isOpen, onGo }: WizardStepperP
                 )}
                 <span
                   aria-hidden="true"
-                  className={`relative z-10 grid h-7 w-7 place-items-center rounded-full border text-[13px] font-semibold ${
+                  className={`relative z-10 grid h-7 w-7 place-items-center rounded-full border text-dense font-semibold ${
                     state === "done"
                       ? "border-primary-solid bg-primary-solid text-white"
                       : state === "current"
@@ -52,7 +52,7 @@ export function WizardStepper({ current, visited, isOpen, onGo }: WizardStepperP
                   {step.title}
                   {state === "done" && <span className="sr-only">, visited</span>}
                 </span>
-                <span className="-mt-1 text-[10.5px] font-normal text-text-muted">
+                <span className="-mt-1 text-caption font-normal text-text-muted">
                   {step.optional ? "optional" : " "}
                 </span>
               </button>

@@ -191,7 +191,7 @@ export function SearchLayer({ open, onOpen, onClose }: SearchLayerProps) {
             type="button"
             onClick={onClose}
             aria-label="Close search"
-            className="focus-ring shrink-0 rounded border border-border bg-bg-input px-1.5 py-0.5 font-mono text-[10px] text-text-muted"
+            className="focus-ring shrink-0 rounded border border-border bg-bg-input px-1.5 py-0.5 font-mono text-caption text-text-muted"
           >
             ESC
           </button>
@@ -202,29 +202,29 @@ export function SearchLayer({ open, onOpen, onClose }: SearchLayerProps) {
               the projects already in hand, so it survives the task endpoint being down */}
           {!loading && failed && active && (
             <div role="alert" className="flex items-center justify-between gap-3 px-2 py-3">
-              <p className="text-[13px] text-text-muted">The task search failed.</p>
+              <p className="text-dense text-text-muted">The task search failed.</p>
               <button
                 type="button"
                 onClick={() => {
                   search.retry();
                   inputRef.current?.focus();
                 }}
-                className="focus-ring rounded text-[13px] text-primary underline"
+                className="focus-ring rounded text-dense text-primary underline"
               >
                 Retry
               </button>
             </div>
           )}
           {!active ? (
-            <p className="px-2 py-3 text-[13px] text-text-muted">
+            <p className="px-2 py-3 text-dense text-text-muted">
               Type at least {MIN_QUERY} characters to search
             </p>
           ) : !hits.length ? (
             // Nothing to say about matches when the read failed — the alert above says it
             loading ? (
-              <p className="px-2 py-3 text-[13px] text-text-muted">Searching…</p>
+              <p className="px-2 py-3 text-dense text-text-muted">Searching…</p>
             ) : failed ? null : (
-              <p className="px-2 py-3 text-[13px] text-text-muted">No matches</p>
+              <p className="px-2 py-3 text-dense text-text-muted">No matches</p>
             )
           ) : (
             <div role="listbox" aria-label="Search results" className="flex flex-col">
@@ -236,7 +236,7 @@ export function SearchLayer({ open, onOpen, onClose }: SearchLayerProps) {
                   className="flex flex-col gap-px"
                 >
                   {run.label && (
-                    <span className="px-2 pb-1 pt-3 text-[10.5px] font-bold uppercase tracking-wider text-text-muted">
+                    <span className="px-2 pb-1 pt-3 text-label-caps uppercase text-text-muted">
                       {run.label}
                     </span>
                   )}
@@ -251,7 +251,7 @@ export function SearchLayer({ open, onOpen, onClose }: SearchLayerProps) {
                         data-selected={index === selectedIndex}
                         onMouseEnter={() => search.setSelectedIndex(index)}
                         onClick={() => close(hit)}
-                        className={`focus-ring flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left text-[13px] transition-colors ${
+                        className={`focus-ring flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left text-dense transition-colors ${
                           index === selectedIndex
                             ? "bg-bg-hover text-text"
                             : "text-text-muted hover:bg-bg-hover"
@@ -268,7 +268,7 @@ export function SearchLayer({ open, onOpen, onClose }: SearchLayerProps) {
                             {column?.label ?? STATUS_LABELS[hit.status] ?? hit.status}
                           </Badge>
                         )}
-                        <span className="shrink-0 font-mono text-[11px] text-text-muted">
+                        <span className="shrink-0 font-mono text-caption text-text-muted">
                           {hit.meta}
                         </span>
                       </button>
@@ -280,7 +280,7 @@ export function SearchLayer({ open, onOpen, onClose }: SearchLayerProps) {
           )}
         </div>
 
-        <div className="flex shrink-0 items-center justify-between gap-4 border-t border-border px-4 py-2 text-[10px] text-text-muted">
+        <div className="flex shrink-0 items-center justify-between gap-4 border-t border-border px-4 py-2 text-caption text-text-muted">
           <span className="flex items-center gap-3">
             <span>
               <kbd className="rounded border border-border bg-bg-input px-1 py-0.5 font-mono">

@@ -511,7 +511,7 @@ export function BoardFilters({
   if (filters.search) chips.push({ key: "search", label: `Search: ${filters.search}` });
 
   const selectClass =
-    "focus-ring h-8 w-full rounded-lg border border-border bg-bg-input px-2 text-[12px] text-text";
+    "focus-ring h-8 w-full rounded-lg border border-border bg-bg-input px-2 text-meta text-text";
 
   return (
     <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 md:gap-2 md:px-6 md:pt-4 md:pb-2">
@@ -538,7 +538,7 @@ export function BoardFilters({
           placeholder={`Search tasks, or ${projectKey ?? "CP"}-128…`}
           value={filters.search}
           onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
-          className="focus-ring h-11 md:h-9 w-full rounded-lg border border-transparent bg-bg-input pl-8 pr-2.5 text-[13px] text-text placeholder:text-text-muted"
+          className="focus-ring h-11 md:h-9 w-full rounded-lg border border-transparent bg-bg-input pl-8 pr-2.5 text-dense text-text placeholder:text-text-muted"
         />
       </div>
 
@@ -548,7 +548,7 @@ export function BoardFilters({
         <button
           onClick={() => setShowFilters((v) => !v)}
           aria-expanded={showFilters}
-          className={`focus-ring flex h-11 md:h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium transition-colors ${
+          className={`focus-ring flex h-11 md:h-9 items-center gap-1.5 rounded-lg border px-2.5 text-dense font-medium transition-colors ${
             hasActiveFilters
               ? "border-primary bg-primary/10 text-primary-on-tint"
               : "border-transparent bg-bg-input text-text-muted hover:text-text"
@@ -556,7 +556,7 @@ export function BoardFilters({
         >
           Filters
           {activeCount > 0 && (
-            <span className="flex h-4 min-w-4 items-center justify-center rounded bg-text px-1 font-mono text-[10px] font-medium text-bg">
+            <span className="flex h-4 min-w-4 items-center justify-center rounded bg-text px-1 font-mono text-caption font-medium text-bg">
               {activeCount}
             </span>
           )}
@@ -593,7 +593,7 @@ export function BoardFilters({
                   </span>
                   <button
                     onClick={clearFilters}
-                    className="focus-ring rounded text-[12px] text-text-muted underline hover:text-text"
+                    className="focus-ring rounded text-meta text-text-muted underline hover:text-text"
                   >
                     Clear all
                   </button>
@@ -720,7 +720,7 @@ export function BoardFilters({
             </div>
 
             {onShowArchivedChange && (
-              <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2 text-[12px] text-text sm:min-h-[36px]">
+              <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2 text-meta text-text sm:min-h-[36px]">
                 <input
                   type="checkbox"
                   checked={showArchived}
@@ -831,7 +831,7 @@ export function BoardFilters({
       {hasActiveFilters && (
         <button
           onClick={clearFilters}
-          className="focus-ring shrink-0 rounded text-[12px] text-text-muted underline hover:text-text"
+          className="focus-ring shrink-0 rounded text-meta text-text-muted underline hover:text-text"
         >
           Clear
         </button>
@@ -843,7 +843,7 @@ export function BoardFilters({
             value={groupByRows ? laneGroupBy(groupBy) : groupBy}
             aria-label="Group tasks by"
             onChange={(e) => onGroupByChange(e.target.value as GroupBy)}
-            className="focus-ring-inset h-full max-w-[min(16rem,60vw)] truncate rounded-lg bg-transparent px-2.5 text-[13px] text-text-muted"
+            className="focus-ring-inset h-full max-w-[min(16rem,60vw)] truncate rounded-lg bg-transparent px-2.5 text-dense text-text-muted"
           >
             {groupByOptions(customFields)
               .filter((o) => !groupByRows || o.value === laneGroupBy(o.value))
@@ -868,7 +868,7 @@ export function BoardFilters({
             const next = e.target.value as SortField;
             onSortChange(next, defaultSortDir(next));
           }}
-          className="focus-ring-inset h-full rounded-l-lg bg-transparent px-2.5 text-[13px] text-text-muted"
+          className="focus-ring-inset h-full rounded-l-lg bg-transparent px-2.5 text-dense text-text-muted"
         >
           {SORT_OPTIONS.filter(
             (o) => sortFields.includes(o.value) || o.value === sortField
@@ -892,7 +892,7 @@ export function BoardFilters({
                 : "Descending"
           }
           aria-label={sortDir === "asc" ? "Sort ascending" : "Sort descending"}
-          className="focus-ring-inset h-full w-[30px] rounded-r-lg text-[13px] text-text-muted transition-colors hover:text-text disabled:pointer-events-none disabled:opacity-40"
+          className="focus-ring-inset h-full w-[30px] rounded-r-lg text-dense text-text-muted transition-colors hover:text-text disabled:pointer-events-none disabled:opacity-40"
         >
           {sortDir === "asc" ? "↑" : "↓"}
         </button>
@@ -914,7 +914,7 @@ export function BoardFilters({
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-[11px] text-text-muted">{label}</span>
+      <span className="text-caption text-text-muted">{label}</span>
       {children}
     </label>
   );
@@ -940,7 +940,7 @@ function FilterChip({
   return (
     <span
       style={tinted}
-      className={`flex h-[26px] items-center gap-1 rounded-full pl-2.5 pr-1.5 text-[12px] font-medium ${
+      className={`flex h-[26px] items-center gap-1 rounded-full pl-2.5 pr-1.5 text-meta font-medium ${
         tinted
           ? "chip chip-custom"
           : isAssignee

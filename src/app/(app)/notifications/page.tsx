@@ -132,7 +132,7 @@ export default function NotificationsPage() {
                   <p className="text-xs text-text-muted truncate">{n.body}</p>
                 )}
                 <p className="text-xs text-text-muted mt-1">
-                  <span className="inline-block bg-bg-input px-1.5 py-0.5 rounded text-[10px] mr-1.5">
+                  <span className="inline-block bg-bg-input px-1.5 py-0.5 rounded text-caption mr-1.5">
                     {TYPE_LABELS[n.type] || n.type}
                   </span>
                   {n.actor && typeof n.actor === "object" ? withAiMark(n.actor.fullName, n.actor.username) : ""}

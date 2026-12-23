@@ -172,7 +172,7 @@ export function SprintHeader({
                     type="button"
                     onClick={() => onViewChange(mode)}
                     aria-current={view === mode ? "true" : undefined}
-                    className={`focus-ring rounded-md px-2.5 py-1.5 text-[13px] transition-colors ${
+                    className={`focus-ring rounded-md px-2.5 py-1.5 text-dense transition-colors ${
                       view === mode
                         ? "bg-bg-input font-medium text-text"
                         : "text-text-muted hover:text-text"

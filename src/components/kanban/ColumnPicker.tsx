@@ -56,7 +56,7 @@ export function ColumnPicker({ hidden, onChange, customFields = [] }: ColumnPick
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label="Choose columns"
-        className={`focus-ring flex h-11 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium transition-colors ${
+        className={`focus-ring flex h-11 items-center gap-1.5 rounded-lg border px-2.5 text-dense font-medium transition-colors ${
           isDefault
             ? "border-border text-text-muted hover:text-text"
             : "border-primary bg-primary/10 text-primary-on-tint"
@@ -64,7 +64,7 @@ export function ColumnPicker({ hidden, onChange, customFields = [] }: ColumnPick
       >
         Columns
         {!isDefault && (
-          <span className="text-[11px]">
+          <span className="text-caption">
             {shown}/{listColumns(customFields).length}
           </span>
         )}
@@ -81,7 +81,7 @@ export function ColumnPicker({ hidden, onChange, customFields = [] }: ColumnPick
           {builtIn.map((column) => (
             <label
               key={column.id}
-              className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13px] hover:bg-bg-hover"
+              className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-dense hover:bg-bg-hover"
             >
               <input
                 type="checkbox"
@@ -102,7 +102,7 @@ export function ColumnPicker({ hidden, onChange, customFields = [] }: ColumnPick
               {fromProject.map((column) => (
                 <label
                   key={column.id}
-                  className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-[13px] hover:bg-bg-hover"
+                  className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-dense hover:bg-bg-hover"
                 >
                   <input
                     type="checkbox"
@@ -121,7 +121,7 @@ export function ColumnPicker({ hidden, onChange, customFields = [] }: ColumnPick
               type="button"
               onClick={() => onChange(fallback)}
               disabled={isDefault}
-              className="focus-ring w-full rounded-md px-2 py-1.5 text-left text-[12px] text-text-muted hover:bg-bg-hover hover:text-text disabled:opacity-40 disabled:hover:bg-transparent"
+              className="focus-ring w-full rounded-md px-2 py-1.5 text-left text-meta text-text-muted hover:bg-bg-hover hover:text-text disabled:opacity-40 disabled:hover:bg-transparent"
             >
               Reset to default
             </button>

@@ -175,7 +175,7 @@ export default function AgentDetailPage() {
     return (
       <>
         <PageHeader title="Agent" subtitle="Not found" />
-        <p className="text-[13px] text-text-muted">
+        <p className="text-dense text-text-muted">
           No agent with that id.{" "}
           <Link href="/agents" className="text-primary">
             Back to agents
@@ -231,7 +231,7 @@ export default function AgentDetailPage() {
             )}
             {/* Mounted empty: a live region that arrives already filled is often not announced */}
             {mayEdit && (
-              <span role="status" className="text-[12px] text-warning">
+              <span role="status" className="text-meta text-warning">
                 {unsaved ? "Unsaved changes" : ""}
               </span>
             )}
@@ -287,7 +287,7 @@ export default function AgentDetailPage() {
       {!mayEdit && (
         <p
           data-testid="agent-read-only"
-          className="mb-4 rounded-lg border border-border bg-bg-card px-3.5 py-2.5 text-[13px] text-text-muted"
+          className="mb-4 rounded-lg border border-border bg-bg-card px-3.5 py-2.5 text-dense text-text-muted"
         >
           {agent.scope === "project"
             ? "A project admin composes this project's agents. You can read it here."
@@ -296,7 +296,7 @@ export default function AgentDetailPage() {
       )}
 
       {refusal && (
-        <p className="mb-4 rounded-lg border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-[13px] text-danger">
+        <p className="mb-4 rounded-lg border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-dense text-danger">
           Not saved. {refusal}
         </p>
       )}
@@ -306,7 +306,7 @@ export default function AgentDetailPage() {
           {problems.map((problem) => (
             <li
               key={problem.message}
-              className={`rounded-lg border px-3.5 py-2.5 text-[13px] ${
+              className={`rounded-lg border px-3.5 py-2.5 text-dense ${
                 problem.severity === "broken"
                   ? "border-danger/40 bg-danger/10 text-danger"
                   : "border-warning/40 bg-warning/10 text-warning"

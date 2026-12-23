@@ -31,9 +31,9 @@ interface ViewsMenuProps {
 }
 
 const field =
-  "focus-ring h-8 w-full rounded-lg border border-border bg-bg-input px-2 text-[12px] text-text";
+  "focus-ring h-8 w-full rounded-lg border border-border bg-bg-input px-2 text-meta text-text";
 const action =
-  "focus-ring min-h-6 rounded px-1.5 py-1 text-[12px] text-text-muted underline hover:text-text";
+  "focus-ring min-h-6 rounded px-1.5 py-1 text-meta text-text-muted underline hover:text-text";
 
 export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, snapshot, onApply }: ViewsMenuProps) {
   const api = useApi();
@@ -166,7 +166,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
         }}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="focus-ring flex h-11 md:h-9 items-center gap-1.5 rounded-lg border border-transparent bg-bg-input px-2.5 text-[13px] font-medium text-text-muted transition-colors hover:text-text"
+        className="focus-ring flex h-11 md:h-9 items-center gap-1.5 rounded-lg border border-transparent bg-bg-input px-2.5 text-dense font-medium text-text-muted transition-colors hover:text-text"
       >
         Views
         <svg
@@ -193,7 +193,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
           className="absolute right-0 top-full z-40 mt-1 w-[340px] max-w-[calc(100vw-1.5rem)] rounded-xl border border-border bg-bg-card p-3 shadow-lg sm:left-0 sm:right-auto"
         >
           {failed && (
-            <p role="alert" className="mb-2 text-[12px] text-danger">
+            <p role="alert" className="mb-2 text-meta text-danger">
               Views could not be loaded.{" "}
               <button type="button" onClick={() => void load()} className={action}>
                 Try again
@@ -202,7 +202,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
           )}
 
           {views && list.length === 0 && (
-            <p className="mb-2 text-[12px] text-text-muted">
+            <p className="mb-2 text-meta text-text-muted">
               {canSave
                 ? "No saved views yet. Save the filters, sort and layout you have now to come back to them."
                 : "Nobody has shared a view on this board yet."}
@@ -244,13 +244,13 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
                         setOpen(false);
                         trigger.current?.focus();
                       }}
-                      className="focus-ring min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-[13px] font-medium text-text hover:bg-bg-input"
+                      className="focus-ring min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-dense font-medium text-text hover:bg-bg-input"
                       title={view.name}
                     >
                       {view.name}
                     </button>
                     {view.shared && (
-                      <span className="shrink-0 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary-on-tint">
+                      <span className="shrink-0 rounded-full bg-primary/15 px-1.5 py-0.5 text-caption font-semibold text-primary-on-tint">
                         Shared
                       </span>
                     )}
@@ -319,9 +319,9 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
             }}
             className="space-y-2 border-t border-border pt-3"
           >
-            <p className="text-[11px] font-semibold text-text-muted">Save what is on screen as a view</p>
+            <p className="text-caption font-semibold text-text-muted">Save what is on screen as a view</p>
             <label className="flex flex-col gap-1">
-              <span className="text-[11px] text-text-muted">View name</span>
+              <span className="text-caption text-text-muted">View name</span>
               <input
                 value={name}
                 onChange={(e) => {
@@ -332,7 +332,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
                 className={field}
               />
             </label>
-            <label className="flex min-h-8 cursor-pointer items-center gap-2 text-[12px] text-text">
+            <label className="flex min-h-8 cursor-pointer items-center gap-2 text-meta text-text">
               <input
                 type="checkbox"
                 checked={withSearch}
@@ -342,7 +342,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
               Include the search text
             </label>
             {canShare && (
-              <label className="flex min-h-8 cursor-pointer items-center gap-2 text-[12px] text-text">
+              <label className="flex min-h-8 cursor-pointer items-center gap-2 text-meta text-text">
                 <input
                   type="checkbox"
                   checked={share}
@@ -353,14 +353,14 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
               </label>
             )}
             {problem && (
-              <p role="alert" className="text-[12px] text-danger">
+              <p role="alert" className="text-meta text-danger">
                 {problem}
               </p>
             )}
             <button
               type="submit"
               disabled={busy || !name.trim()}
-              className="focus-ring h-8 rounded-lg bg-primary-solid px-3 text-[12px] font-medium text-white disabled:opacity-50"
+              className="focus-ring h-8 rounded-lg bg-primary-solid px-3 text-meta font-medium text-white disabled:opacity-50"
             >
               Save view
             </button>

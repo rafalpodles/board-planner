@@ -7,7 +7,7 @@ import { BUCKETS, CAPABILITIES, gateKindByKey } from "../catalog";
 
 function DefaultBadge() {
   return (
-    <span className="shrink-0 rounded bg-bg-input px-1.5 py-0.5 text-[10px] font-medium text-text-muted">
+    <span className="shrink-0 rounded bg-bg-input px-1.5 py-0.5 text-caption font-medium text-text-muted">
       default
     </span>
   );
@@ -63,7 +63,7 @@ function DeleteButton({ label, onDelete }: { label: string; onDelete: () => Prom
           <path d="M6 18L18 6M6 6l12 12" strokeLinecap="round" />
         </svg>
       </button>
-      {error && <p className="mt-1 w-full text-[12px] text-danger">{error}</p>}
+      {error && <p className="mt-1 w-full text-meta text-danger">{error}</p>}
     </>
   );
 }
@@ -86,19 +86,19 @@ export function BlockList({
             <div className="flex flex-wrap items-baseline gap-2">
               <button
                 onClick={() => onEdit(row)}
-                className="focus-ring rounded text-left text-[14px] font-medium hover:underline"
+                className="focus-ring rounded text-left text-body font-medium hover:underline"
               >
                 {row.name}
               </button>
               {row.builtIn && <DefaultBadge />}
               {summary && (
-                <span className="ml-auto shrink-0 text-[11px] text-text-muted">{summary}</span>
+                <span className="ml-auto shrink-0 text-caption text-text-muted">{summary}</span>
               )}
               {onDelete && !row.builtIn && (
                 <DeleteButton label={row.name} onDelete={() => onDelete(row._id)} />
               )}
             </div>
-            <p className="mt-0.5 text-[13px] text-text-muted">{row.description}</p>
+            <p className="mt-0.5 text-dense text-text-muted">{row.description}</p>
           </li>
         );
       })}
@@ -122,7 +122,7 @@ export function AgentList({
 }) {
   if (rows.length === 0) {
     return (
-      <p className="rounded-lg border border-dashed border-border px-3.5 py-6 text-center text-[13px] text-text-muted">
+      <p className="rounded-lg border border-dashed border-border px-3.5 py-6 text-center text-dense text-text-muted">
         {empty}
       </p>
     );
@@ -137,16 +137,16 @@ export function AgentList({
             className="focus-ring block px-3.5 py-3 transition-colors hover:bg-bg-hover"
           >
             <div className="flex items-baseline gap-2">
-              <span className="text-[14px] font-medium">{agent.name}</span>
+              <span className="text-body font-medium">{agent.name}</span>
               {agent.projectName && (
-                <span className="text-[11px] text-text-muted">{agent.projectName}</span>
+                <span className="text-caption text-text-muted">{agent.projectName}</span>
               )}
-              <span className="ml-auto shrink-0 text-[11px] text-text-muted">{countOf(agent)}</span>
+              <span className="ml-auto shrink-0 text-caption text-text-muted">{countOf(agent)}</span>
               {onDelete && !agent.builtIn && (
                 <DeleteButton label={agent.name} onDelete={() => onDelete(agent._id)} />
               )}
             </div>
-            <p className="mt-0.5 text-[13px] text-text-muted">
+            <p className="mt-0.5 text-dense text-text-muted">
               {agent.description || "No description yet."}
             </p>
           </Link>
@@ -167,8 +167,8 @@ export function Section({
 }) {
   return (
     <section className="mb-8">
-      <h2 className="text-[10.5px] font-bold uppercase tracking-wider text-text-muted">{title}</h2>
-      <p className="mb-2.5 mt-1 text-[13px] text-text-muted">{hint}</p>
+      <h2 className="text-label-caps uppercase text-text-muted">{title}</h2>
+      <p className="mb-2.5 mt-1 text-dense text-text-muted">{hint}</p>
       {children}
     </section>
   );

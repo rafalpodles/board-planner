@@ -109,10 +109,10 @@ export function NotificationMatrixEditor({
               <th key={c.key} className="w-20 py-2 text-center font-medium text-text-muted">
                 {c.label}
                 {c.key === "chat" && chatDisabled && (
-                  <span className="block text-[11px] font-normal">not connected</span>
+                  <span className="block text-caption font-normal">not connected</span>
                 )}
                 {c.key === "email" && emailDisabled && (
-                  <span className="block text-[11px] font-normal">unavailable</span>
+                  <span className="block text-caption font-normal">unavailable</span>
                 )}
               </th>
             ))}

@@ -752,7 +752,7 @@ export function PropertyRail({
                   {selected.marker && (
                     <span
                       data-testid="agent-marker"
-                      className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-[11px] font-medium text-warning"
+                      className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-caption font-medium text-warning"
                     >
                       {selected.marker}
                     </span>
