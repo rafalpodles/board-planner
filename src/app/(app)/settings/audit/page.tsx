@@ -111,7 +111,7 @@ export default function InstanceAuditPage() {
                   </td>
                   <td className="w-full align-top sm:table-cell sm:w-auto sm:whitespace-nowrap sm:px-3 sm:py-2">
                     <span
-                      className={`inline-flex items-center gap-1 ${
+                      className={`flex items-center gap-1 ${
                         auditIsNotable(log) ? "text-danger" : "text-text-muted"
                       }`}
                     >
