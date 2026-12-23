@@ -28,7 +28,7 @@ export function AuthCard({ title, lead, children, footer, role, testId }: AuthCa
             ) : (
               lead && <div className="mt-2 text-center text-body text-text-muted first:mt-0">{lead}</div>
             )}
-            {children && <div className="mt-6">{children}</div>}
+            {children && <div className="mt-6 first:mt-0">{children}</div>}
           </div>
         </div>
         {footer && <div className="mt-4 text-center text-meta text-text-muted">{footer}</div>}

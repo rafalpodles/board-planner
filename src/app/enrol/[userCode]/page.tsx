@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/components/ui/Toast";
 import { AuthGuard } from "@/components/AuthGuard";
 import { Button } from "@/components/ui/Button";
+import { Loading } from "@/components/ui/Spinner";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { UpgradeLink } from "@/components/settings/UpgradeLink";
 
@@ -106,7 +107,11 @@ function Enrol({ params }: { params: Promise<{ userCode: string }> }) {
   }
 
   if (!enrolment) {
-    return <AuthCard lead="Loading…" />;
+    return (
+      <AuthCard>
+        <Loading label="Loading the machine's request" size="lg" className="py-4" />
+      </AuthCard>
+    );
   }
 
   const usable = enrolment.projects.filter((p) => p.repositoryUrl);
