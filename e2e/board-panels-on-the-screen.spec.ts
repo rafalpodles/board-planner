@@ -59,8 +59,8 @@ function expectOnScreen(box: Box, what: string) {
 }
 
 /**
- * The widths people carry, plus the two edges of the rule. 375 is where the Columns row wraps and
- * 390-480 is where it does not; 639/640 are the two sides of `sm`, where the static anchors flip.
+ * The widths people carry, plus the two edges of the rule; 639/640 are the two sides of `sm`, where
+ * the static anchors flip. Every width here is below `md`, so Columns opens from inside View.
  */
 for (const width of [360, 375, 390, 414, 430, 480, 600, 639, 640]) {
   test.describe(`at ${width}px`, () => {
@@ -75,7 +75,7 @@ for (const width of [360, 375, 390, 414, 430, 480, 600, 639, 640]) {
       await expect(page.getByRole("dialog", { name: "Filters" }).getByLabel("Assignee")).toBeVisible();
 
       // The List toggle is what closes Filters — it lives in the row above, and its mousedown is
-      // the outside click the panel listens for. Escape does not: only ColumnPicker binds it.
+      // the outside click the panel listens for. Escape does not: Filters binds no key.
       await page.getByRole("button", { name: "List", exact: true }).click();
       await openViewOptions(page);
       expectOnScreen(await boxOf(page, "View options"), `the View panel at ${width}px`);

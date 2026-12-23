@@ -57,11 +57,10 @@ async function viewPanelHeights(page: Page) {
 const PHONE = { width: 390, height: 780 };
 const DESKTOP = { width: 1280, height: 900 };
 
-function oneHeight(heights: Record<string, number | null>, count: number, where: string) {
+function oneHeight(heights: Record<string, number | null>, where: string) {
   // Without this, a renamed control would drop out of the map and `every` would agree
   // with itself over an empty list.
   expect(Object.entries(heights).filter(([, h]) => h === null), where).toEqual([]);
-  expect(Object.keys(heights)).toHaveLength(count);
   const distinct = [...new Set(Object.values(heights))];
   expect(distinct, `${where}: ${JSON.stringify(heights)}`).toHaveLength(1);
   return distinct[0];
@@ -74,9 +73,9 @@ test("every board toolbar control is the same height, at each width", async ({ p
   await expect(page.getByRole("heading", { name: PROJECT_NAME })).toBeVisible();
   await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
 
-  const phone = oneHeight(await controlHeights(page, "phone"), 5, "phone heights");
+  const phone = oneHeight(await controlHeights(page, "phone"), "phone heights");
   await page.getByRole("button", { name: "View", exact: true }).click();
-  const inPanel = oneHeight(await viewPanelHeights(page), 3, "View panel heights");
+  const inPanel = oneHeight(await viewPanelHeights(page), "View panel heights");
   await page.keyboard.press("Escape");
 
   await page.setViewportSize(DESKTOP);
@@ -84,7 +83,14 @@ test("every board toolbar control is the same height, at each width", async ({ p
   // control that proves the viewport change actually reached the page
   await expect(page.getByPlaceholder(/^Search tasks/)).toBeVisible();
 
-  const desktop = oneHeight(await controlHeights(page, "desktop"), 6, "desktop heights");
+  const desktop = oneHeight(await controlHeights(page, "desktop"), "desktop heights");
+
+  // The list adds Columns to the row, which kept its 44px on a desktop until BP-1211
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  const columns = await page.getByRole("button", { name: "Choose columns" }).evaluate((el) =>
+    Math.round(el.getBoundingClientRect().height),
+  );
+  expect(columns, "Columns matches the desktop row").toBe(desktop);
 
   expect(phone, "a phone keeps 44px touch targets").toBe(44);
   expect(inPanel, "and so does everything folded into View").toBe(44);

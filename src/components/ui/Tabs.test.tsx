@@ -83,6 +83,13 @@ describe("Tabs", () => {
     expect(tab("Agents").getAttribute("aria-selected")).toBe("true");
   });
 
+  it("keeps the arrow keys from scrolling the page while it moves between tabs", () => {
+    render(<Harness />);
+
+    expect(fireEvent.keyDown(tab("Agents"), { key: "ArrowRight" })).toBe(false);
+    expect(fireEvent.keyDown(tab("Gates"), { key: "End" })).toBe(false);
+  });
+
   it("ignores other keys", () => {
     render(<Harness />);
 

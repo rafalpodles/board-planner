@@ -166,8 +166,8 @@ test.describe("on a phone", () => {
 });
 
 /**
- * The panel's anchor is only correct at some widths, and which ones depends on whether the toolbar
- * row wrapped — 375 wraps the Columns button to the left, 390 and up do not. Measured with a fixed
+ * The panel's anchor is only correct at some widths, and which ones depended on whether the toolbar
+ * row wrapped (before BP-1211 folded Columns into View below md). Measured with a fixed
  * anchor: `right-0` opens 128px past the left edge at 375, `left-0` opens 73-113px past the right
  * edge at 390-480. A check written at one width passes whichever way the anchoring is wrong.
  */

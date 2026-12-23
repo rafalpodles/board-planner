@@ -840,6 +840,21 @@ describe("the View panel", () => {
     expect(document.activeElement).toBe(viewButton());
   });
 
+  it("keeps the Escape that closes it from also reaching the board, which would end selection", () => {
+    renderFilters({ selection: selection({ active: true }) });
+    fireEvent.click(viewButton());
+    let reachedBoard = false;
+    const board = () => (reachedBoard = true);
+    document.addEventListener("keydown", board);
+    try {
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(viewButton().getAttribute("aria-expanded")).toBe("false");
+      expect(reachedBoard).toBe(false);
+    } finally {
+      document.removeEventListener("keydown", board);
+    }
+  });
+
   it("leaves Escape to a dialog opened over it, and keeps focus in the dialog", () => {
     renderFilters({ selection: selection() });
     fireEvent.click(viewButton());
