@@ -4,6 +4,7 @@ import { render, screen, cleanup, act, fireEvent, waitFor, within } from "@testi
 import { BoardFilters } from "./BoardFilters";
 import { ApiCustomField, ApiTask } from "@/types";
 import { UNFILED } from "@/lib/board-filters-state";
+import { registerLayer } from "@/lib/focus-trap";
 import type { ApiSavedView } from "@/types";
 
 vi.mock("@/hooks/use-api", () => ({
@@ -830,8 +831,47 @@ describe("the View panel", () => {
     renderFilters({ selection: selection({ onToggle }) });
     fireEvent.click(viewButton());
 
-    fireEvent.click(within(panel()).getByRole("button", { name: "Select" }));
+    const select = within(panel()).getByRole("button", { name: "Select" });
+    select.focus();
+    fireEvent.click(select);
     expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(viewButton().getAttribute("aria-expanded")).toBe("false");
+    // The panel is display:none now, so focus left on Select would fall to the page start
+    expect(document.activeElement).toBe(viewButton());
+  });
+
+  it("leaves Escape to a dialog opened over it, and keeps focus in the dialog", () => {
+    renderFilters({ selection: selection() });
+    fireEvent.click(viewButton());
+    const dialog = document.createElement("div");
+    document.body.appendChild(dialog);
+    const unregister = registerLayer(dialog, { close: () => {} });
+    try {
+      const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      let reachedDialog = false;
+      document.addEventListener("keydown", () => (reachedDialog = true), { once: true });
+      document.dispatchEvent(escape);
+      expect(reachedDialog).toBe(true);
+      expect(viewButton().getAttribute("aria-expanded")).toBe("true");
+      expect(document.activeElement).not.toBe(viewButton());
+    } finally {
+      unregister();
+      dialog.remove();
+    }
+  });
+
+  it("closes Columns first when Escape is pressed with it open inside the panel", () => {
+    renderFilters({ showColumnPicker: true, onHiddenColumnsChange: vi.fn(), selection: selection() });
+    fireEvent.click(viewButton());
+    const columns = within(panel()).getByRole("button", { name: "Choose columns" });
+    fireEvent.click(columns);
+    expect(columns.getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(columns.getAttribute("aria-expanded")).toBe("false");
+    expect(viewButton().getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.keyDown(document, { key: "Escape" });
     expect(viewButton().getAttribute("aria-expanded")).toBe("false");
   });
 

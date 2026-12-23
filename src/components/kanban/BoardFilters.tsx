@@ -26,6 +26,7 @@ import { ColumnPicker } from "./ColumnPicker";
 import { OptionFilter } from "./OptionFilter";
 import { ViewsMenu } from "./ViewsMenu";
 import { usePanelClamp } from "@/hooks/use-panel-clamp";
+import { openLayerCount } from "@/lib/focus-trap";
 import {
   BoardFilterValues,
   PersistedBoardFilters,
@@ -294,7 +295,9 @@ export function BoardFilters({
       if (viewRef.current && !viewRef.current.contains(e.target as Node)) setShowView(false);
     }
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || openLayerCount() > 0) return;
+      // The innermost popover closes first: Columns inside the panel takes this Escape itself
+      if (document.querySelector('#board-view-options [aria-expanded="true"]')) return;
       e.stopPropagation();
       setShowView(false);
       viewTriggerRef.current?.focus();
@@ -980,6 +983,7 @@ export function BoardFilters({
               onClick={() => {
                 selection.onToggle();
                 setShowView(false);
+                viewTriggerRef.current?.focus();
               }}
               className={`focus-ring flex h-11 shrink-0 items-center rounded-lg border px-2.5 text-dense transition-colors md:h-9 ${
                 selection.active
