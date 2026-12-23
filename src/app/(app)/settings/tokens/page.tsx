@@ -168,7 +168,7 @@ export default function TokensPage() {
 
   return (
     <div>
-      <h2 className="text-lg font-semibold mb-6">API Tokens</h2>
+      <h2 className="text-title-md mb-6">API Tokens</h2>
 
       <p className="text-sm text-text-muted mb-6">
         Use API tokens for programmatic access (MCP server, CI, scripts).
@@ -305,7 +305,7 @@ export default function TokensPage() {
 
       {/* OAuth connections */}
       <div className="mt-8">
-        <h2 className="text-lg font-semibold mb-1">Connected apps (OAuth)</h2>
+        <h2 className="text-title-md mb-1">Connected apps (OAuth)</h2>
         <p className="text-sm text-text-muted mb-3">
           Remote MCP connectors you authorized. Revoke to cut off access immediately.
         </p>
@@ -343,7 +343,7 @@ export default function TokensPage() {
       {/* OAuth clients (admin) */}
       {isAdmin && (
         <div className="mt-8">
-          <h2 className="text-lg font-semibold mb-1">OAuth clients</h2>
+          <h2 className="text-title-md mb-1">OAuth clients</h2>
           <p className="text-sm text-text-muted mb-3">
             Apps registered via Dynamic Client Registration. Deleting a client revokes all its connections.
           </p>

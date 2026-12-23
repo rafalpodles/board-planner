@@ -333,7 +333,7 @@ export default function SprintsPage() {
                     pinViewMode="board"
                     emptyState={
                       <div className="flex flex-col items-center justify-center py-16 text-center">
-                        <h2 className="text-lg font-medium text-text-muted mb-2">
+                        <h2 className="text-title-md text-text-muted mb-2">
                           No tasks in this sprint
                         </h2>
                       </div>

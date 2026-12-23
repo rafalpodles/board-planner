@@ -49,7 +49,7 @@ export function SignInMethods({
 
   return (
     <section className="mt-10" aria-labelledby="sign-in-methods">
-      <h2 id="sign-in-methods" className="text-lg font-semibold mb-3">
+      <h2 id="sign-in-methods" className="text-title-md mb-3">
         Sign-in providers
       </h2>
       <ul className="divide-y divide-border rounded-lg border border-border">

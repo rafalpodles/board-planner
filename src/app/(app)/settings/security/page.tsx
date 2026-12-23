@@ -80,7 +80,7 @@ export default function SecurityPage() {
           before={
             <>
               {methods.identities.length === 0 && (
-                <h2 className="text-lg font-semibold mt-4">Sign-in providers</h2>
+                <h2 className="text-title-md mt-4">Sign-in providers</h2>
               )}
               {asksPassword && (
                 <Input
@@ -144,7 +144,7 @@ export default function SecurityPage() {
   if (methods && !methods.hasPassword) {
     return (
       <div className="max-w-md">
-        <h2 className="text-lg font-semibold mb-1">Password</h2>
+        <h2 className="text-title-md mb-1">Password</h2>
         <p className="text-sm text-text-muted">
           {methods.mailWorks === false ? (
             <>{noPasswordNoMail(cloud)}</>
@@ -166,7 +166,7 @@ export default function SecurityPage() {
 
   return (
     <div className="max-w-md">
-      <h2 className="text-lg font-semibold mb-1">Change password</h2>
+      <h2 className="text-title-md mb-1">Change password</h2>
       <p className="text-sm text-text-muted mb-6">
         You stay signed in on this device. Every other device, API token, connected app such as
         Claude Code, and machine you enrolled is signed out and has to be set up again.

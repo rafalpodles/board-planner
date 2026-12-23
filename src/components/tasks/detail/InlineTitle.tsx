@@ -29,7 +29,7 @@ export function InlineTitle({ value, onChange, readOnly = false }: InlineTitlePr
         if (e.key === "Enter") e.preventDefault();
       }}
       className={`focus-ring -ml-1.5 w-full resize-none overflow-hidden rounded-lg bg-transparent px-1.5
-        py-0.5 text-2xl font-semibold leading-tight tracking-tight text-text
+        py-0.5 text-title-xl leading-tight tracking-tight text-text
         transition-colors ${readOnly ? "" : "hover:bg-bg-hover"}`}
     />
   );

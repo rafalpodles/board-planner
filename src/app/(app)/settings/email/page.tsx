@@ -90,7 +90,7 @@ export default function EmailSettingsPage() {
 
   const header = (
     <>
-      <h2 className="text-lg font-semibold mb-1">Email</h2>
+      <h2 className="text-title-md mb-1">Email</h2>
       <p className="text-sm text-text-muted mb-6">
         {own?.active
           ? "Sent through your own mail server. This screen shows whether it works."

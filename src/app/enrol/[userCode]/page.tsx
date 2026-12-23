@@ -53,7 +53,7 @@ function Outcome({ title, detail }: { title: string; detail: string }) {
   return (
     <ConsentScreen>
       <div className="rounded-xl border border-border bg-bg-card p-8 text-center">
-        <h1 className="text-2xl font-bold text-text">{title}</h1>
+        <h1 className="text-title-xl text-text">{title}</h1>
         <p className="mt-3 text-text-muted">{detail}</p>
       </div>
     </ConsentScreen>
@@ -146,7 +146,7 @@ function Enrol({ params }: { params: Promise<{ userCode: string }> }) {
   return (
     <ConsentScreen>
       <div className="rounded-xl border border-border bg-bg-card p-6 sm:p-8">
-        <h1 className="text-2xl font-bold text-text">Connect this machine?</h1>
+        <h1 className="text-title-xl text-text">Connect this machine?</h1>
         <p className="mt-3 text-text-muted">
           A worker on <strong className="text-text">{enrolment.machineName}</strong>
           {enrolment.machineHost && ` (${enrolment.machineHost})`} is asking to run tasks for you.

@@ -64,7 +64,7 @@ function ResetForm() {
   if (!token) {
     return (
       <div className="w-full max-w-sm text-center">
-        <h1 className="text-2xl font-bold mb-2">This link is incomplete</h1>
+        <h1 className="text-title-xl mb-2">This link is incomplete</h1>
         <p className="text-sm text-text-muted mb-6">
           Open the link from the email exactly as it arrived, or ask for a new one.
         </p>
@@ -78,7 +78,7 @@ function ResetForm() {
   if (done) {
     return (
       <div role="status" className="w-full max-w-sm text-center">
-        <h1 className="text-2xl font-bold mb-2">Your password is set</h1>
+        <h1 className="text-title-xl mb-2">Your password is set</h1>
         {/* "Every other session" would be wrong here — nobody is signed in on this screen, and
             whoever knew the old password has just been signed out too, which is usually the point */}
         <p className="text-sm text-text-muted mb-6">
@@ -95,7 +95,7 @@ function ResetForm() {
 
   return (
     <div className="w-full max-w-sm">
-      <h1 className="text-2xl font-bold text-center mb-6">Choose a new password</h1>
+      <h1 className="text-title-xl text-center mb-6">Choose a new password</h1>
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input
           label="New password"

@@ -62,7 +62,7 @@ export function YourData({ asksPassword }: { asksPassword: boolean }) {
 
   return (
     <section className="mt-10 border-t border-border pt-6" aria-labelledby="your-data">
-      <h3 id="your-data" className="text-base font-semibold mb-1">
+      <h3 id="your-data" className="text-title-sm mb-1">
         Your data
       </h3>
       <p className="text-sm text-text-muted mb-4">

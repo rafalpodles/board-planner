@@ -38,7 +38,7 @@ export default function ExportSettingsPage() {
 
   return (
     <div className="max-w-2xl">
-      <h2 className="text-lg font-semibold mb-1">Export</h2>
+      <h2 className="text-title-md mb-1">Export</h2>
       <p className="text-sm text-text-muted mb-6">
         Everything this organisation holds, in one file: boards, tasks, comments, people, settings and
         uploaded files. Passwords, sign-in tokens and links still in flight are left out.

@@ -63,7 +63,7 @@ export default function GlobalError({
       data-testid="error-boundary"
       className="flex min-h-[50vh] flex-col items-center justify-center gap-4 px-4"
     >
-      <h2 className="text-xl font-bold text-danger">Something went wrong</h2>
+      <h2 className="text-title-lg text-danger">Something went wrong</h2>
       <p className="max-w-lg text-center text-sm break-words text-text-muted">{message}</p>
 
       <details className="w-full max-w-lg rounded-lg border border-border">

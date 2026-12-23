@@ -157,7 +157,7 @@ export default function ProfilePage() {
 
   return (
     <div className="w-full max-w-md mx-auto">
-      <h2 className="text-lg font-semibold mb-6">Profile</h2>
+      <h2 className="text-title-md mb-6">Profile</h2>
 
       {loadFailed && (
         <p className="mb-4 rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm">

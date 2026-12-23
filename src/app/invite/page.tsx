@@ -120,7 +120,7 @@ function AcceptForm() {
   if (!token) {
     return (
       <div className="w-full max-w-sm text-center">
-        <h1 className="text-2xl font-bold mb-2">This link is incomplete</h1>
+        <h1 className="text-title-xl mb-2">This link is incomplete</h1>
         <p className="text-sm text-text-muted">
           Open the link from the invitation exactly as it arrived, or ask for a new one.
         </p>
@@ -131,7 +131,7 @@ function AcceptForm() {
   if (!accepted && !isLoading && user) {
     return (
       <div className="w-full max-w-sm text-center">
-        <h1 className="text-2xl font-bold mb-2">You are already signed in</h1>
+        <h1 className="text-title-xl mb-2">You are already signed in</h1>
         <p className="text-sm text-text-muted mb-6">
           You are signed in as {user.username}. Sign out to accept this invitation with a new account.
         </p>
@@ -147,7 +147,7 @@ function AcceptForm() {
   if (lookup.state === "refused") {
     return (
       <div className="w-full max-w-sm text-center">
-        <h1 className="text-2xl font-bold mb-2">This invitation cannot be used</h1>
+        <h1 className="text-title-xl mb-2">This invitation cannot be used</h1>
         <p role="alert" className="text-sm text-text-muted mb-6">
           {lookup.message}
         </p>
@@ -161,7 +161,7 @@ function AcceptForm() {
   if (lookup.state === "failed") {
     return (
       <div className="w-full max-w-sm text-center">
-        <h1 className="text-2xl font-bold mb-2">The invitation could not be loaded</h1>
+        <h1 className="text-title-xl mb-2">The invitation could not be loaded</h1>
         <p role="alert" className="text-sm text-text-muted mb-6">
           {lookup.message}
         </p>
@@ -176,7 +176,7 @@ function AcceptForm() {
 
   return (
     <div className="w-full max-w-sm">
-      <h1 className="text-2xl font-bold text-center mb-2">
+      <h1 className="text-title-xl text-center mb-2">
         {invitation.organisation ? `Join ${invitation.organisation} on ${APP_NAME}` : `Join ${APP_NAME}`}
       </h1>
       <p className="text-sm text-text-muted text-center mb-6">

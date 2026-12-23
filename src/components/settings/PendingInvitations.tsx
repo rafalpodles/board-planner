@@ -91,7 +91,7 @@ export function PendingInvitations({
     <>
       {invitations.length > 0 && (
         <section className="mt-8" aria-labelledby="pending-invitations">
-          <h3 id="pending-invitations" className="text-base font-semibold mb-3">
+          <h3 id="pending-invitations" className="text-title-sm mb-3">
             Pending invitations
           </h3>
           <ul className="divide-y divide-border rounded-lg border border-border">

@@ -47,7 +47,7 @@ export default function InstanceAuditPage() {
   return (
     <div className="max-w-6xl mx-auto">
       <div className="mb-6">
-        <h2 className="text-lg font-semibold mb-1">Audit log</h2>
+        <h2 className="text-title-md mb-1">Audit log</h2>
         <p className="text-sm text-text-muted">
           Organisation-wide actions: stopping a machine, enrolling one, committing a project to
           workers, an account created, made an administrator or deleted, and anything that changes

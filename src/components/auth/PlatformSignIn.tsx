@@ -239,7 +239,7 @@ export function PlatformSignIn({
       <div className="w-full max-w-sm" data-testid="platform-sign-in">
         <div className="flex flex-col items-center mb-8">
           <Image src="/logo.svg" alt={APP_NAME} width={48} height={48} className="mb-3" />
-          <h1 className="text-2xl font-bold text-center">{heading}</h1>
+          <h1 className="text-title-xl text-center">{heading}</h1>
         </div>
 
         {error && (
