@@ -52,7 +52,7 @@ async function saveKey(page: Page, value: string) {
   const card = page.locator("section", { has: page.getByRole("heading", { name: "OpenRouter key" }) });
   const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/api/settings/ai-keys"));
   await card.getByLabel(/^(Add|Replace) your/).fill(value);
-  await card.getByRole("button", { name: /Save key|Replace key/ }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   expect((await saved).status()).toBe(200);
   return card;
 }
@@ -156,7 +156,7 @@ test("a key that is too short is refused on screen, and nothing is stored", asyn
   const card = page.locator("section", { has: page.getByRole("heading", { name: "OpenRouter key" }) });
   const refused = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/api/settings/ai-keys"));
   await card.getByLabel("Add your OpenRouter key").fill("short");
-  await card.getByRole("button", { name: "Save key" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
 
   expect((await refused).status()).toBe(400);
   await expect(card.getByRole("alert")).toContainText(/must be 20 to 300 printable characters/);

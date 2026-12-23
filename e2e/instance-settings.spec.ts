@@ -152,7 +152,7 @@ test("an instance setting is stored, and a value the instance will not take is r
   await test.step("a new model is saved and is still there after a reload", async () => {
     const saved = settingsWrite(page);
     await fillStably(model, "gpt-4o-mini-2026");
-    await page.getByRole("button", { name: "Save model" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     await saved;
     await expectToast(page, "Model saved");
 
@@ -163,8 +163,16 @@ test("an instance setting is stored, and a value the instance will not take is r
   // The control on the step above: a screen that saves everything it is given passes that one and
   // fails this, and a screen that saves nothing fails that one and passes this.
   await test.step("a blank model cannot be saved", async () => {
+    const writes: string[] = [];
+    const watch = (r: import("@playwright/test").Request) => {
+      if (r.method() === "PUT" && new URL(r.url()).pathname === "/api/settings") writes.push(r.url());
+    };
+    page.on("request", watch);
     await fillStably(page.getByLabel("Model", { exact: true }), "   ");
-    await expect(page.getByRole("button", { name: "Save model" })).toBeDisabled();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Name a model" })).toBeVisible();
+    page.off("request", watch);
+    expect(writes).toEqual([]);
   });
 
   // BP-1024: a name OpenRouter does not list is said so when it is saved, with the reason, not when the PM agent is first asked
@@ -173,7 +181,7 @@ test("an instance setting is stored, and a value the instance will not take is r
     const refused = page.waitForResponse(
       (r) => r.request().method() === "PUT" && new URL(r.url()).pathname === "/api/settings" && r.status() === 400
     );
-    await page.getByRole("button", { name: "Save model" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     await refused;
     await expect(page.getByRole("alert").filter({ hasText: "OpenRouter has no model openai/gpt-9-typo" })).toBeVisible();
 

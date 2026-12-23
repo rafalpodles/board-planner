@@ -3,11 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
-import { Button } from "@/components/ui/Button";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { ModelPicker, type ModelCatalogue } from "@/components/settings/ModelPicker";
 import { APP_NAME } from "@/lib/brand";
+import { useDirtyGroup } from "@/components/settings/settings-context";
 
 export function AiModel() {
   const api = useApi();
@@ -16,7 +16,6 @@ export function AiModel() {
   const [saved, setSaved] = useState("");
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
@@ -35,19 +34,33 @@ export function AiModel() {
     load();
   }, [load]);
 
-  async function save() {
-    setBusy(true);
-    setError("");
-    try {
-      await api.put("/api/settings", { aiModel: value.trim() });
-      setSaved(value.trim());
-      toast("Model saved", "success");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the model.");
-    } finally {
-      setBusy(false);
+  const changed = !!catalogue && value.trim() !== saved;
+
+  useDirtyGroup(
+    { id: "ai-model", section: "ai-keys", label: "AI key · Model", count: Number(changed) },
+    {
+      save: async () => {
+        const next = value.trim();
+        if (!next) {
+          setError("Name a model, or pick one from the list.");
+          return;
+        }
+        setError("");
+        try {
+          await api.put("/api/settings", { aiModel: next });
+          setSaved(next);
+          setValue(next);
+          toast("Model saved", "success");
+        } catch (err) {
+          setError(err instanceof Error ? err.message : "Could not save the model.");
+        }
+      },
+      discard: () => {
+        setValue(saved);
+        setError("");
+      },
     }
-  }
+  );
 
   if (failed) return <LoadFailed testId="ai-model-error" message="Failed to read the models this key runs." onRetry={load} />;
   if (!catalogue) return null;
@@ -58,7 +71,7 @@ export function AiModel() {
       title="Model"
       description="One model for the PM agent and for drafting a task with AI. A project can name its own PM model under Settings → PM Agents."
     >
-      <div data-testid="ai-model-card" className="space-y-3">
+      <div data-testid="ai-model-card" className="space-y-3 sm:max-w-[420px]">
         {catalogue.restricted ? (
           <p className="text-sm text-text-muted" data-testid="ai-model-note">
             {APP_NAME}&apos;s key runs only models from {providers}. To use any other model or provider, add your own OpenRouter key above.
@@ -82,9 +95,6 @@ export function AiModel() {
             {error}
           </p>
         )}
-        <Button onClick={save} disabled={busy || !value.trim() || value.trim() === saved}>
-          {busy ? "Saving…" : "Save model"}
-        </Button>
       </div>
     </SettingsCard>
   );

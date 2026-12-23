@@ -197,7 +197,7 @@ test.describe("an organisation's own key", () => {
       const card = page.locator("section", { has: page.getByRole("heading", { name: "OpenRouter key" }) });
       const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/api/settings/ai-keys"));
       await card.getByLabel(/^Add your/).fill(OWN_OPENROUTER);
-      await card.getByRole("button", { name: "Save key" }).click();
+      await page.getByRole("button", { name: "Save changes" }).click();
       expect((await saved).status()).toBe(200);
       await expect(card.getByText(OWN_OPENROUTER.slice(-4), { exact: true })).toBeVisible();
     });
