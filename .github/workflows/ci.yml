@@ -619,7 +619,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - name: No needed job failed or was cancelled
+      - name: Every needed job passed, or a twin passed for a job that never started
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci-passed.ts
