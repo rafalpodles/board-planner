@@ -14,6 +14,6 @@ describe("one colour per category (BP-1205)", () => {
 
   it("draws a category nobody coloured in the muted text colour", () => {
     expect(categoryAccent([], "spike")).toBe("var(--color-text-muted)");
-    expect(defaultCategoryColor(undefined)).toBeUndefined();
+    expect(defaultCategoryColor("spike")).toBeUndefined();
   });
 });

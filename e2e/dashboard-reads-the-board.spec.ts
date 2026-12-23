@@ -284,8 +284,8 @@ test("the category chart is painted from the project's own categories", async ({
 /**
  * BP-1205. What the dashboard paints when the board has no colour of its own for a key: a task in
  * a category the board no longer carries, and one in a column the board no longer has. The
- * category gets the same default the rest of the app falls back to (idea is violet in the project
- * defaults, and the dashboard alone used to paint it amber); the column gets its status token.
+ * category gets the project default (idea is violet there, where the dashboard and Badge used to
+ * paint it amber); the column gets its status token.
  */
 test("a category or column the board does not carry falls back to the app's one colour for it", async ({
   page,

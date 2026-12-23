@@ -17,7 +17,6 @@ function NotableIcon() {
     <svg
       role="img"
       aria-label="Notable"
-      data-testid="audit-notable"
       viewBox="0 0 24 24"
       className="h-3.5 w-3.5 shrink-0"
       fill="none"
