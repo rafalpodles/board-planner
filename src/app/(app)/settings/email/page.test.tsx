@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import EmailSettingsPage from "./page";
+import { SettingsTestFrame } from "@/components/settings/settings-test-frame";
 
 /**
  * BP-469. What the screen says after a test message failed, and why the two wordings are not
@@ -54,10 +55,10 @@ function refusalWith(status: number | undefined, message: string) {
   return Object.assign(new Error(message), status === undefined ? {} : { status });
 }
 
-/** `findBy` rather than a bare render: the heading appears only once the load effect has answered. */
+/** `findBy` rather than a bare render: the card appears only once the load effect has answered. */
 async function openTheScreen() {
-  render(<EmailSettingsPage />);
-  await screen.findByRole("heading", { name: "Email" });
+  render(<SettingsTestFrame><EmailSettingsPage /></SettingsTestFrame>);
+  await screen.findByRole("heading", { name: "Mail server" });
 }
 
 async function pressSend() {
@@ -264,7 +265,11 @@ describe("an organisation's own mail server, in the cloud (BP-899)", () => {
     });
 
     expect(screen.getByTestId("smtp-password-needed")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Save changes" })).toHaveProperty("disabled", true);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    });
+    expect(api.put).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("Enter the password");
   });
 
   it("gives no change of server as the reason when the stored password simply cannot be read", async () => {

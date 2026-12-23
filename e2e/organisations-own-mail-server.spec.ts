@@ -46,7 +46,7 @@ async function fillServer(page: Page, server: { host: string; port: number; user
   await form.getByLabel("Sender name (optional)").fill(server.fromName);
 }
 
-async function save(page: Page, label = "Save mail server") {
+async function save(page: Page, label = "Save changes") {
   const answered = page.waitForResponse((response) => response.url().endsWith("/api/settings/smtp") && response.request().method() === "PUT");
   await page.getByRole("button", { name: label }).click();
   return answered;
