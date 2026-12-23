@@ -18,27 +18,54 @@ test.beforeEach(seed);
 const signIn = arriveSignedIn;
 
 /** Every control in the board's two header rows, by the name a person would use for it. */
-async function controlHeights(page: Page) {
-  return page.evaluate(() => {
+async function controlHeights(page: Page, which: "phone" | "desktop") {
+  return page.evaluate((which) => {
     const box = (el: Element | null | undefined) =>
       el ? Math.round(el.getBoundingClientRect().height) : null;
     const labelled = (label: string) => document.querySelector(`[aria-label="${label}"]`);
     const named = (text: string) =>
       [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
 
-    return {
-      filters: box(named("Filters")),
-      sort: box(document.querySelector('select[aria-label="Sort tasks by"]')?.closest("div")),
-      select: box(named("Select")),
+    const header = {
       viewToggle: box(named("Board")?.parentElement),
       refresh: box(labelled("Refresh board")),
       newTask: box(labelled("New task")),
+    };
+    const folded = {
+      sort: box(document.querySelector('select[aria-label="Sort tasks by"]')?.closest("div")),
+      select: box(named("Select")),
+    };
+    return which === "phone"
+      ? { filters: box(named("Filters")), view: box(named("View")), ...header }
+      : { filters: box(named("Filters")), ...folded, ...header };
+  }, which);
+}
+
+/** What the open View panel holds, measured the same way */
+async function viewPanelHeights(page: Page) {
+  return page.getByRole("group", { name: "View options" }).evaluate((panel) => {
+    const box = (el: Element | null | undefined) =>
+      el ? Math.round(el.getBoundingClientRect().height) : null;
+    return {
+      group: box(panel.querySelector('select[aria-label="Group tasks by"]')?.parentElement),
+      sort: box(panel.querySelector('select[aria-label="Sort tasks by"]')?.parentElement),
+      select: box([...panel.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Select")),
     };
   });
 }
 
 const PHONE = { width: 390, height: 780 };
 const DESKTOP = { width: 1280, height: 900 };
+
+function oneHeight(heights: Record<string, number | null>, count: number, where: string) {
+  // Without this, a renamed control would drop out of the map and `every` would agree
+  // with itself over an empty list.
+  expect(Object.entries(heights).filter(([, h]) => h === null), where).toEqual([]);
+  expect(Object.keys(heights)).toHaveLength(count);
+  const distinct = [...new Set(Object.values(heights))];
+  expect(distinct, `${where}: ${JSON.stringify(heights)}`).toHaveLength(1);
+  return distinct[0];
+}
 
 test("every board toolbar control is the same height, at each width", async ({ page }) => {
   await signIn(page);
@@ -47,29 +74,86 @@ test("every board toolbar control is the same height, at each width", async ({ p
   await expect(page.getByRole("heading", { name: PROJECT_NAME })).toBeVisible();
   await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
 
-  const onPhone = await controlHeights(page);
-
-  // Without this, a renamed control would drop out of the map and `every` would agree
-  // with itself over an empty list. Six controls, all found.
-  expect(Object.entries(onPhone).filter(([, h]) => h === null)).toEqual([]);
-  expect(Object.keys(onPhone)).toHaveLength(6);
-
-  const phoneHeights = [...new Set(Object.values(onPhone))];
-  expect(phoneHeights, `phone heights: ${JSON.stringify(onPhone)}`).toHaveLength(1);
+  const phone = oneHeight(await controlHeights(page, "phone"), 5, "phone heights");
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  const inPanel = oneHeight(await viewPanelHeights(page), 3, "View panel heights");
+  await page.keyboard.press("Escape");
 
   await page.setViewportSize(DESKTOP);
   // The row re-lays out on resize; the search input only exists at this width, which is the
   // control that proves the viewport change actually reached the page
   await expect(page.getByPlaceholder(/^Search tasks/)).toBeVisible();
 
-  const onDesktop = await controlHeights(page);
-  expect(Object.entries(onDesktop).filter(([, h]) => h === null)).toEqual([]);
+  const desktop = oneHeight(await controlHeights(page, "desktop"), 6, "desktop heights");
 
-  const desktopHeights = [...new Set(Object.values(onDesktop))];
-  expect(desktopHeights, `desktop heights: ${JSON.stringify(onDesktop)}`).toHaveLength(1);
+  expect(phone, "a phone keeps 44px touch targets").toBe(44);
+  expect(inPanel, "and so does everything folded into View").toBe(44);
+  expect(desktop, "the desktop row is the compact one").toBe(36);
+});
 
-  expect(phoneHeights[0], "a phone keeps 44px touch targets").toBe(44);
-  expect(desktopHeights[0], "the desktop row is the compact one").toBe(36);
+/**
+ * BP-1211. At 375px the toolbar wrapped into three rows above the first column. It is one row now,
+ * in both layouts, and with a filter set — the count badge on Filters is what widens it most.
+ */
+test.describe("at 375px", () => {
+  test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+  /** The tops of the visible items in the row that holds Filters */
+  async function rowTops(page: Page) {
+    return page
+      .getByRole("button", { name: /^Filters/ })
+      .evaluate((filters) => {
+        const row = filters.parentElement!.parentElement!;
+        return [...row.children]
+          .map((el) => el.getBoundingClientRect())
+          .filter((r) => r.width > 0 && r.height > 0)
+          .map((r) => Math.round(r.top));
+      });
+  }
+
+  for (const layout of ["Board", "List"] as const) {
+    test(`the ${layout.toLowerCase()} toolbar is one row, and nothing in it is lost`, async ({ page }) => {
+      await signIn(page);
+      await page.goto(`/projects/${PROJECT_KEY}`);
+      await page.getByRole("button", { name: layout, exact: true }).click();
+      await expect(page.getByRole("button", { name: layout, exact: true })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+
+      const dialog = page.getByRole("dialog", { name: "Filters" });
+      await page.getByRole("button", { name: "Filters", exact: true }).click();
+      await dialog.getByLabel("Priority").selectOption({ label: "High" });
+      await expect(page.getByRole("button", { name: /^Filters/ })).toContainText("1");
+      await page.getByRole("heading", { name: PROJECT_NAME }).click();
+      await expect(dialog).toBeHidden();
+
+      const tops = await rowTops(page);
+      // Filters, Views and View: fewer means one of them went missing, not that the row fits
+      expect(tops.length, `items in the row: ${tops}`).toBeGreaterThanOrEqual(3);
+      expect([...new Set(tops)], `tops: ${tops}`).toHaveLength(1);
+
+      const view = page.getByRole("button", { name: "View", exact: true });
+      await view.click();
+      const panel = page.getByRole("group", { name: "View options" });
+      await expect(panel.getByLabel("Sort tasks by")).toBeVisible();
+      await expect(panel.getByRole("button", { name: /^Sort (ascending|descending)$/ })).toBeVisible();
+      await expect(panel.getByLabel("Group tasks by")).toBeVisible();
+      await expect(panel.getByRole("button", { name: "Select", exact: true })).toBeVisible();
+      if (layout === "List") {
+        await expect(panel.getByRole("button", { name: "Choose columns" })).toBeVisible();
+      }
+      const box = await panel.boundingBox();
+      expect(box!.x, "the View panel starts on the screen").toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width, "and ends on it").toBeLessThanOrEqual(375);
+
+      await panel.getByRole("button", { name: "Select", exact: true }).click();
+      await expect(panel).toBeHidden();
+      await expect(view, "selection is on, and the button that hides Select says so").toHaveClass(
+        /border-primary/,
+      );
+    });
+  }
 });
 
 test("the board's text search is a desktop-only control", async ({ page }) => {

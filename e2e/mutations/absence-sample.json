@@ -114,8 +114,8 @@
       "file": "src/app/(app)/agents/page.tsx",
       "edits": [
         {
-          "find": "        id=\"catalog-gates\"\n        aria-labelledby=\"catalog-tab-gates\"\n        hidden={tab !== \"gates\"}",
-          "replace": "        id=\"catalog-gates\"\n        aria-labelledby=\"catalog-tab-gates\"\n        hidden={false}"
+          "find": "<TabPanel idBase=\"catalog\" id=\"gates\" selected={tab === \"gates\"}>",
+          "replace": "<TabPanel idBase=\"catalog\" id=\"gates\" selected={true}>"
         }
       ],
       "spec": "e2e/agents-catalog.spec.ts",

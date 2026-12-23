@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { PROJECT_KEY, seed } from "./seed";
 import { signIn } from "./session";
+import { openViewOptions } from "./board-toolbar";
 
 /**
  * BP-501, and BP-491 before it. Both of the board toolbar's popovers are anchored to their own
@@ -76,6 +77,8 @@ for (const width of [360, 375, 390, 414, 430, 480, 600, 639, 640]) {
       // The List toggle is what closes Filters — it lives in the row above, and its mousedown is
       // the outside click the panel listens for. Escape does not: only ColumnPicker binds it.
       await page.getByRole("button", { name: "List", exact: true }).click();
+      await openViewOptions(page);
+      expectOnScreen(await boxOf(page, "View options"), `the View panel at ${width}px`);
       await page.getByRole("button", { name: "Choose columns" }).click();
       expectOnScreen(await boxOf(page, "Columns"), `the Columns panel at ${width}px`);
     });

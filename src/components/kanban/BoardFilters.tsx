@@ -172,7 +172,6 @@ export function BoardFilters({
   const filtersPanel = usePanelClamp(showFilters);
   const popoverRef = useRef<HTMLDivElement>(null);
   const [showView, setShowView] = useState(false);
-  const viewPanel = usePanelClamp(showView);
   const viewRef = useRef<HTMLDivElement>(null);
   const viewTriggerRef = useRef<HTMLButtonElement>(null);
 
@@ -861,9 +860,9 @@ export function BoardFilters({
           Clear
         </button>
       )}
-      {/* On a phone grouping, sort, columns and Select fold into one View panel so the toolbar is
-          one row; from md the panel is display:contents and they sit in the row themselves */}
-      <div ref={viewRef} className="relative shrink-0 md:contents">
+      {/* Below md these fold into one View panel; from md the wrappers are display:contents */}
+      {/* Pinned right so the panel opens on screen unclamped: a clamp's scroll box would clip Columns */}
+      <div ref={viewRef} className="relative ml-auto shrink-0 md:contents">
         <button
           ref={viewTriggerRef}
           type="button"
@@ -895,8 +894,8 @@ export function BoardFilters({
         </button>
         <div
           id="board-view-options"
-          ref={viewPanel.ref}
-          style={showView ? viewPanel.style : undefined}
+          role="group"
+          aria-label="View options"
           className={`${
             showView
               ? "absolute right-0 top-full z-40 mt-1 flex w-64 max-w-[calc(100vw-1.5rem)] flex-col gap-3 rounded-xl border border-border bg-bg-card p-3 shadow-lg"

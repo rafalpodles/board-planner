@@ -2,6 +2,7 @@ import { test, expect, type APIRequestContext, type Page } from "@playwright/tes
 import { ADMIN_AUTH } from "./api";
 import { PROJECT_ID, PROJECT_KEY, SIBLING_TASK_TITLE, seed } from "./seed";
 import { signIn } from "./session";
+import { openViewOptions, revealViewOptions } from "./board-toolbar";
 
 /**
  * BP-491. Nine of the list's eleven columns carried a `hidden sm|md|lg:table-cell` pair, so on a
@@ -66,6 +67,8 @@ async function openList(page: Page) {
 
 /** Turns on every column the picker offers, and proves it did */
 async function tickEveryColumn(page: Page) {
+  // Left open on a phone: the Columns panel sits inside View, and the test unticks one afterwards
+  await revealViewOptions(page);
   await page.getByRole("button", { name: "Choose columns" }).click();
   const boxes = page.getByRole("group", { name: "Columns" }).getByRole("checkbox");
   const count = await boxes.count();
@@ -174,6 +177,7 @@ for (const width of [375, 390, 414, 430, 700]) {
 
     test("the column picker's panel opens on the screen", async ({ page }) => {
       await openList(page);
+      await openViewOptions(page);
       await page.getByRole("button", { name: "Choose columns" }).click();
 
       const panel = await page.getByRole("group", { name: "Columns" }).evaluate((el) => {
