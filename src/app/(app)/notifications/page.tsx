@@ -122,11 +122,13 @@ export default function NotificationsPage() {
                   title={n.title}
                   detail={n.body || undefined}
                   meta={
-                    <span className="max-w-48 truncate whitespace-nowrap">
-                      {n.actor && typeof n.actor === "object"
-                        ? `${withAiMark(n.actor.fullName, n.actor.username)} · `
-                        : ""}
-                      {timeAgo(n.createdAt)}
+                    <span className="flex items-center gap-1 whitespace-nowrap">
+                      {n.actor && typeof n.actor === "object" && (
+                        <span className="max-w-40 truncate">
+                          {withAiMark(n.actor.fullName, n.actor.username)} ·
+                        </span>
+                      )}
+                      <span className="shrink-0">{timeAgo(n.createdAt)}</span>
                     </span>
                   }
                 />

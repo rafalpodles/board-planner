@@ -5,17 +5,12 @@ interface ListRowProps {
   title: React.ReactNode;
   itemKey?: React.ReactNode;
   status?: React.ReactNode;
-  /** A second line under the title, muted */
   detail?: React.ReactNode;
-  /** Right-aligned: a Badge, a time, a count */
   meta?: React.ReactNode;
-  /** In a list that has unread rows: true draws the dot, false keeps its room so titles line up */
   unread?: boolean;
   onClick?: () => void;
 }
 
-// On a phone the title takes its own line under key, status and meta, so it is never squeezed
-// to a few characters between two badges.
 export function ListRow({ href, title, itemKey, status, detail, meta, unread, onClick }: ListRowProps) {
   return (
     <Link

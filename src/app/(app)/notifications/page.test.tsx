@@ -67,6 +67,28 @@ describe("the row", () => {
   });
 });
 
+describe("the row's time", () => {
+  it("is never what a long name truncates away", async () => {
+    api.get.mockResolvedValue([
+      {
+        ...base,
+        _id: "n7",
+        type: "comment_added",
+        task: null,
+        title: "New comment on ORB-9",
+        actor: { _id: "a2", username: "maximiliana", fullName: "Maximiliana Wolkenstein-Trautmannsdorff" },
+      },
+    ]);
+    render(<NotificationsPage />);
+
+    const row = await screen.findByRole("link", { name: /New comment on ORB-9/ });
+    const time = Array.from(row.querySelectorAll("span")).find((el) => el.textContent === "just now");
+    expect(time).toBeTruthy();
+    expect(time!.closest(".truncate")).toBeNull();
+    expect(Array.from(row.querySelectorAll(".truncate")).some((el) => el.textContent?.startsWith("Maximiliana"))).toBe(true);
+  });
+});
+
 // BP-942
 describe("who a row comes from", () => {
   it("says a notification the PM agent caused came from an AI, and a person's plainly", async () => {

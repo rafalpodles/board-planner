@@ -6,7 +6,7 @@ import { ListRow } from "./ListRow";
 afterEach(cleanup);
 
 describe("ListRow", () => {
-  it("draws key, status, title and meta in that order, as one link", () => {
+  it("puts key, status, title and meta in that DOM order, as one link", () => {
     render(
       <ListRow
         href="/projects/ORB/tasks/4"
@@ -31,11 +31,12 @@ describe("ListRow", () => {
     expect(screen.getByText("New comment").className).toContain("text-body-strong");
   });
 
-  it("gives a read row neither", () => {
+  it("gives a row in a list with no unread notion neither, nor the dot's room", () => {
     render(<ListRow href="/n" title="Old comment" />);
 
     const link = screen.getByRole("link", { name: "Old comment" });
     expect(link.querySelectorAll("span.rounded-full")).toHaveLength(0);
+    expect(link.querySelectorAll("[aria-hidden]")).toHaveLength(0);
     expect(screen.getByText("Old comment").className).not.toContain("text-body-strong");
   });
 
