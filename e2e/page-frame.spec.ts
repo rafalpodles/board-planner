@@ -163,12 +163,16 @@ test("notifications: rows are the same bordered row, and only the unread one has
   await expect(unread).toBeVisible();
   await expect(read).toBeVisible();
 
+  const keyAt: number[] = [];
   for (const row of [unread, read]) {
     const parts = await partsInOrder(row);
-    expect(parts.find((p) => p.text === PROJECT_KEY), "the row leads with its board's key").toBeTruthy();
+    const key = parts.find((p) => p.text === PROJECT_KEY);
+    expect(key, "the row leads with its board's key").toBeTruthy();
+    keyAt.push(key!.x);
     const border = await row.evaluate((el) => getComputedStyle(el).borderTopWidth);
     expect(border).toBe("1px");
   }
+  expect(keyAt[1], "a read row's key lines up with an unread one's").toBeCloseTo(keyAt[0], 0);
 
   await expect(unread.locator("span.rounded-full")).toHaveCount(1);
   await expect(read.locator("span.rounded-full")).toHaveCount(0);

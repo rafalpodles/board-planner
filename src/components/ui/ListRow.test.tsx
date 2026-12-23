@@ -39,6 +39,15 @@ describe("ListRow", () => {
     expect(screen.getByText("Old comment").className).not.toContain("text-body-strong");
   });
 
+  it("keeps the dot's room on a read row of a list that has unread ones, so the keys line up", () => {
+    render(<ListRow href="/n" itemKey="ORB" title="Read one" unread={false} />);
+
+    const first = screen.getByRole("link", { name: /Read one/ }).firstElementChild!;
+    expect(first.getAttribute("aria-hidden")).toBe("true");
+    expect(first.className).toContain("w-2");
+    expect(first.className).not.toContain("rounded-full");
+  });
+
   it("puts a detail line under the title", () => {
     render(<ListRow href="/n" title="Assigned" detail="Free to move" />);
 

@@ -61,7 +61,7 @@ describe("the row", () => {
     const read = await screen.findByRole("link", { name: /New comment on ORB-8/ });
     const textOf = (row: HTMLElement) => Array.from(row.children).map((el) => el.textContent);
     expect(textOf(unread).slice(0, 3)).toEqual(["Unread", "ORB", "Assigned"]);
-    expect(textOf(read).slice(0, 2)).toEqual(["ORB", "Comment"]);
+    expect(textOf(read).slice(0, 3)).toEqual(["", "ORB", "Comment"]);
     expect(unread.querySelectorAll("span.rounded-full")).toHaveLength(1);
     expect(read.querySelectorAll("span.rounded-full")).toHaveLength(0);
   });

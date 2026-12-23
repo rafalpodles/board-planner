@@ -9,6 +9,7 @@ interface ListRowProps {
   detail?: React.ReactNode;
   /** Right-aligned: a Badge, a time, a count */
   meta?: React.ReactNode;
+  /** In a list that has unread rows: true draws the dot, false keeps its room so titles line up */
   unread?: boolean;
   onClick?: () => void;
 }
@@ -22,11 +23,12 @@ export function ListRow({ href, title, itemKey, status, detail, meta, unread, on
       onClick={onClick}
       className="focus-ring flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-control border border-border bg-bg-card px-3 py-2.5 transition-colors hover:bg-bg-hover sm:flex-nowrap"
     >
-      {unread && (
+      {unread === true && (
         <span className="h-2 w-2 shrink-0 rounded-full bg-primary">
           <span className="sr-only">Unread</span>
         </span>
       )}
+      {unread === false && <span aria-hidden className="w-2 shrink-0" />}
       {itemKey !== undefined && (
         <span className="shrink-0 whitespace-nowrap font-mono text-key tabular-nums text-text-muted">
           {itemKey}
