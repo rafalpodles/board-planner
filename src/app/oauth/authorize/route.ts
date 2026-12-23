@@ -125,7 +125,7 @@ function htmlPage(body: string, status = 200, head = ""): Response {
       .dest code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:20px;color:var(--text);word-break:break-all}
       .warn{background:color-mix(in srgb,var(--warning) 10%,transparent);border:1px solid color-mix(in srgb,var(--warning) 40%,transparent);color:var(--text);padding:12px;border-radius:8px;font-size:12px;line-height:16px;margin-bottom:16px}
       input[type=radio],input[type=checkbox]{accent-color:var(--solid)}
-    </style></head><body><main class="auth" data-auth-card><img class="mark" src="/logo.svg" alt="${APP_NAME}" width="40" height="40"><div class="card">${body}</div></main></body></html>`,
+    </style></head><body><main class="auth" data-auth-card><img class="mark" src="/logo.svg" alt="" width="40" height="40"><div class="card">${body}</div></main></body></html>`,
     {
       status,
       headers: {

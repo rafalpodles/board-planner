@@ -19,7 +19,7 @@ describe("AuthCard (BP-1203)", () => {
     expect(card.className).toContain("p-8");
     expect(card.parentElement!.className).toContain("max-w-[400px]");
     const mark = container.querySelector("img")!;
-    expect(mark.getAttribute("alt")).toBe("Board Planner");
+    expect(mark.getAttribute("alt")).toBe("");
     expect(card.className).toContain("wrap-anywhere");
     expect(mark.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText("We will email you a link.").tagName).toBe("P");

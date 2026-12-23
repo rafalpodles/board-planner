@@ -303,7 +303,7 @@ describe("GET /oauth/authorize", () => {
     expect(css).toContain(".card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:32px");
     expect(css).toContain(".auth{width:100%;max-width:400px}");
     expect(css).not.toMatch(/#5b7cfa|#1a1d24|system-ui,-apple-system/);
-    expect(body).toContain('<main class="auth" data-auth-card><img class="mark" src="/logo.svg" alt="Board Planner" width="40" height="40"><div class="card">');
+    expect(body).toContain('<main class="auth" data-auth-card><img class="mark" src="/logo.svg" alt="" width="40" height="40"><div class="card">');
   });
 
   it("carries every colour token at the value globals.css gives it, in both themes", async () => {
