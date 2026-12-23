@@ -9,7 +9,7 @@ Board Planner has one design system for the app, the website and the docs. Any t
   - colours `bg-bg-card`, `text-text-muted`, `bg-primary-solid`, `text-on-solid`, `bg-scrim`, `bg-role-*`, `text-status-*`…;
   - radii by role: `rounded-tag`, `rounded-badge`, `rounded-control`, `rounded-container`, `rounded-dialog`, `rounded-frame`;
   - `shadow-raised` / `shadow-overlay`, `z-sticky` … `z-top`, `max-w-content-narrow|default|wide`.
-- **Shared components**: `src/components/ui/` (list it; it grows), plus `src/components/settings/SettingsCard.tsx` (SettingsCard, SettingRow, ListRow, EmptyState) and `src/components/shell/PageHeader.tsx`.
+- **Shared components**: `src/components/ui/` (list it; it grows), plus `src/components/settings/SettingsCard.tsx` (SettingsCard, ListRow, EmptyState), `src/components/settings/SettingRow.tsx` and `src/components/shell/PageHeader.tsx`.
 - **Rules, specs and the unification plan**: the owner's design-system artifact, https://claude.ai/artifact/FPMNS4FxBqr6v9YA3oDu2v. It is private to the owner, so read it with the claude-artifacts `read_file` tool, slug `747edb7a-b16e-4d67-a73a-4ab4ce820d7f`:
   - `project/README.md` (voice, colour, type, layout, shape, motion, states);
   - `project/components/<Name>/README.md` (each component's spec);
@@ -24,7 +24,7 @@ Read the README sections your change touches and the spec of every component you
 ## While building
 
 - Use the tokens and the shared components. Never hand-roll a label pill, spinner, scrim, focus ring, page header or empty state: if the shared one does not fit, extend it.
-- Write no arbitrary sizes (`text-[13px]`), palette colours (`bg-green-500`, `text-white`, `bg-black/60`) or hex literals in a component. `src/lib/design-ratchet.test.ts` refuses new ones, and its allowance (`src/lib/design-ratchet.json`) only goes down. When your change removes one, lower the count. Never raise it.
+- Write no arbitrary sizes (`text-[13px]`), large named sizes (`text-lg`, `text-xl`, `text-2xl`: use `text-title-*` or `text-metric`), palette colours (`bg-green-500`, `text-white`, `bg-black/60`) or hex literals in a component. `src/lib/design-ratchet.test.ts` refuses new ones, and its allowance (`src/lib/design-ratchet.json`) only goes down. When your change removes one, lower the count. Never raise it.
 - Sentence case, British English, "Sign in" / "Sign out", and no internal keys or setting paths on screen (README, "Voice and content").
 - A new token or a new shared component is part of the task: add it to the artifact too (tokens to `project/tokens.json` and `project/tokens.css`, a component as `project/components/<Name>/README.md` and `preview.html`), following the artifact's own `SKILL.md`. Re-read the artifact's files right before you write, so a change the owner made meanwhile is not overwritten.
 
@@ -32,11 +32,11 @@ Read the README sections your change touches and the spec of every component you
 
 Before and after on the same e2e seed, at desktop and 375px, light and dark. Two local servers, one from `main` and one from the branch, make the comparison honest:
 
-1. **Database.** Start `docker run -d --name bp<n>-mongo -p 27<n>:27017 mongo:4.4`, then seed it with `E2E_MONGODB_URI=mongodb://localhost:27<n>/bp<n>_e2e npx tsx -e 'import("./e2e/seed.ts").then(m=>m.seed()).then(()=>process.exit(0))'`.
-2. **Before-tree.** Run `git worktree add --detach <path>-before origin/main` and `npm ci` in it.
-3. **Servers.** Start one server per tree, each with the same `MONGODB_URI` and its own port:
+1. **Database.** With `N` the task number and `PORT_DB=$((20000 + N))`, start `docker run -d --name bp$N-mongo -p $PORT_DB:27017 mongo:4.4`, then seed it with `E2E_MONGODB_URI=mongodb://localhost:$PORT_DB/bp${N}_e2e npx tsx -e 'import("./e2e/seed.ts").then(m=>m.seed()).then(()=>process.exit(0))'`. The database name must end in `_e2e`.
+2. **Before-tree.** Run `git worktree add --detach ~/Documents/Projects/ClaudePlanner-worktrees/bp-$N-before origin/main` and `npm ci` in it.
+3. **Servers.** Start one server per tree, each with `MONGODB_URI=mongodb://localhost:$PORT_DB/bp${N}_e2e` (the seeded database) and its own port:
    - set `PUBLIC_ORIGIN` and `APP_ORIGIN` to `http://localhost:<port>`;
-   - set `COOKIE_ALLOW_INSECURE=1`, the e2e `ENCRYPTION_KEY` from `e2e/seed.ts`, and `E2E=1`;
+   - set `COOKIE_ALLOW_INSECURE=1`, the e2e `ENCRYPTION_KEY` from `e2e/seed.ts`, `DATA_MIGRATIONS_AFTER_MS=0` and `E2E=1`;
    - run `npx next dev -p <port>`.
 
    For `preview_start`, add the server to the main checkout's `.claude/launch.json` and remove it afterwards.
