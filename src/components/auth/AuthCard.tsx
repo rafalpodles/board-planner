@@ -17,7 +17,7 @@ interface AuthCardProps {
 
 export function AuthCard({ title, lead, children, footer, role, testId }: AuthCardProps) {
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-10">
+    <main data-auth-card className="flex min-h-dvh items-center justify-center px-4 py-10">
       <div className="w-full max-w-[400px]" data-testid={testId}>
         <Image src="/logo.svg" alt="" width={40} height={40} className="mx-auto mb-6" priority />
         <Card className="rounded-container p-8">
