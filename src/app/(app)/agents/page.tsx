@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { LoadFailed } from "@/components/ui/LoadFailed";
@@ -16,6 +16,7 @@ import {
 } from "./components/dialogs";
 import { ApiAgentBlock } from "@/types";
 import { Loading } from "@/components/ui/Spinner";
+import { Tabs, TabPanel } from "@/components/ui/Tabs";
 
 type Tab = "agents" | "gates" | "steps";
 
@@ -33,32 +34,12 @@ export default function AgentsPage() {
   const [tab, setTab] = useState<Tab>("agents");
   const [dialog, setDialog] = useState<Tab | null>(null);
   const [editing, setEditing] = useState<ApiAgentBlock | null>(null);
-  const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({
-    agents: null,
-    gates: null,
-    steps: null,
-  });
 
   const current = TABS.find((t) => t.id === tab) ?? TABS[0];
   // A step block's prompt is what runs on somebody's machine, so authoring one is instance-admin
   // (BP-345). Composing an agent out of blocks that already exist is open to everyone, so the
   // action is only withheld on the two tabs where it would 403.
   const mayAct = tab === "agents" || isAdmin;
-
-  // role="tablist" promises arrow-key navigation to assistive tech, so it has to work
-  function handleKeyDown(e: KeyboardEvent<HTMLButtonElement>) {
-    const order = TABS.map((t) => t.id);
-    const i = order.indexOf(tab);
-    let next: Tab | null = null;
-    if (e.key === "ArrowRight") next = order[(i + 1) % order.length];
-    else if (e.key === "ArrowLeft") next = order[(i - 1 + order.length) % order.length];
-    else if (e.key === "Home") next = order[0];
-    else if (e.key === "End") next = order[order.length - 1];
-    if (!next) return;
-    e.preventDefault();
-    setTab(next);
-    tabRefs.current[next]?.focus();
-  }
 
   if (store.loading) {
     return (
@@ -120,37 +101,9 @@ export default function AgentsPage() {
         />
       )}
 
-      <div role="tablist" aria-label="Catalog" className="mb-6 flex gap-6 border-b border-border">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            id={`catalog-tab-${t.id}`}
-            ref={(el) => {
-              tabRefs.current[t.id] = el;
-            }}
-            aria-selected={tab === t.id}
-            aria-controls={`catalog-${t.id}`}
-            tabIndex={tab === t.id ? 0 : -1}
-            onKeyDown={handleKeyDown}
-            onClick={() => setTab(t.id)}
-            className={`-mb-px shrink-0 border-b-2 px-0.5 pb-2.5 text-sm transition-colors ${
-              tab === t.id
-                ? "border-primary font-semibold text-text"
-                : "border-transparent text-text-muted hover:border-border hover:text-text"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Catalog" idBase="catalog" tabs={TABS} value={tab} onChange={setTab} className="mb-6" />
 
-      <div
-        role="tabpanel"
-        id="catalog-agents"
-        aria-labelledby="catalog-tab-agents"
-        hidden={tab !== "agents"}
-      >
+      <TabPanel idBase="catalog" id="agents" selected={tab === "agents"}>
         <Section title="Mine" hint="Agents you created. Only you can pick them.">
           <AgentList
             rows={store.allAgents.filter((a) => a.scope === "user")}
@@ -171,14 +124,9 @@ export default function AgentsPage() {
         <Section title="Global" hint="Ship with Board Planner. Available on every project.">
           <AgentList rows={store.allAgents.filter((a) => a.scope === "global")} empty="None." />
         </Section>
-      </div>
+      </TabPanel>
 
-      <div
-        role="tabpanel"
-        id="catalog-gates"
-        aria-labelledby="catalog-tab-gates"
-        hidden={tab !== "gates"}
-      >
+      <TabPanel idBase="catalog" id="gates" selected={tab === "gates"}>
         <Section
           title="Gates"
           hint="Checks that can stop a change. A gate never edits anything: it only says yes or no."
@@ -189,14 +137,9 @@ export default function AgentsPage() {
             onEdit={setEditing}
           />
         </Section>
-      </div>
+      </TabPanel>
 
-      <div
-        role="tabpanel"
-        id="catalog-steps"
-        aria-labelledby="catalog-tab-steps"
-        hidden={tab !== "steps"}
-      >
+      <TabPanel idBase="catalog" id="steps" selected={tab === "steps"}>
         <Section
           title="Steps"
           hint="Work an agent does. Each step is its own session, with a fresh head."
@@ -207,7 +150,7 @@ export default function AgentsPage() {
             onEdit={setEditing}
           />
         </Section>
-      </div>
+      </TabPanel>
 
       <EditBlockDialog
         block={editing}

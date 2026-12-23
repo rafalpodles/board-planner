@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiSprint, DEFAULT_PROJECT_ICON } from "@/types";
 import { Button } from "@/components/ui/Button";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import {
   ALL_TASKS,
   BACKLOG,
@@ -139,25 +140,20 @@ export function BoardHeader({
         </div>
       </div>
 
-      <div className="ml-auto flex h-11 md:h-9 shrink-0 items-center rounded-lg bg-bg-input p-0.5">
-        {(["board", "list"] as const).map((mode) => (
-          <button
-            key={mode}
-            type="button"
-            onClick={() => onViewModeChange(mode)}
-            aria-current={viewMode === mode ? "true" : undefined}
-            // Small on a narrow header on purpose: this toggle and the project's name compete for
-            // the same row, and the name is the one a reader needs. It grows back at @md.
-            className={`focus-ring rounded-md px-1.5 py-1 text-caption transition-colors @md:px-3 @md:py-1.5 @md:text-dense ${
-              viewMode === mode
-                ? "bg-bg-card font-medium text-text shadow-[0_0_0_1px_var(--color-border)]"
-                : "text-text-muted hover:text-text"
-            }`}
-          >
-            {mode === "board" ? "Board" : "List"}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        label="Layout"
+        value={viewMode}
+        onChange={onViewModeChange}
+        options={[
+          { value: "board", label: "Board" },
+          { value: "list", label: "List" },
+        ]}
+        compactFrom="md"
+        // Small on a narrow header on purpose: this toggle and the project's name compete for
+        // the same row, and the name is the one a reader needs. It grows back at @md.
+        segmentClassName="px-1.5 text-caption @md:px-3 @md:text-dense"
+        className="ml-auto"
+      />
 
       {onSummary && (
         <span className={summaryOnPhone ? "contents" : "hidden @md:contents"}>
