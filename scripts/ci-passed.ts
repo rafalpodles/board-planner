@@ -32,7 +32,7 @@ export function judge(needs: Record<string, Need>): Verdict {
         `${job} got no runner on macOS arm64 nor on Intel: GitHub had no capacity, no test failed. Re-run the failed jobs.`
       );
     } else if (twin.result === "skipped") {
-      errors.push(`${job}: cancelled after a runner took it`);
+      errors.push(`${job}: cancelled after a runner took it, or with the whole run`);
     } else {
       errors.push(`${job} got no macOS arm64 runner, and ${job}${TWIN_SUFFIX} on Intel: ${twin.result}`);
     }
