@@ -371,7 +371,7 @@ test("every kind of row reaches the morning message as a line of its own", async
       await admin.getByRole("switch", { name: `${label}: E-mail` }).check();
     }
     const written = saved(admin);
-    await admin.getByRole("button", { name: "Save" }).click();
+    await admin.getByRole("button", { name: "Save changes" }).click();
     await written;
 
     const stored = admin.waitForResponse(

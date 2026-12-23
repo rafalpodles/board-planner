@@ -77,7 +77,8 @@ async function typeName(page: Page, value: string) {
   }).toPass();
 
   // The fill is retried until React is holding exactly what was typed. Two assertions, because
-  // they answer different questions: the save bar offers Save only when the value DIFFERS from the stored
+  // they answer different questions: the required-name message leaving is React confirming it holds a
+  // name, and the save bar offers Save only when the value DIFFERS from the stored
   // one, which is React confirming it saw a change; the value check is what catches the change
   // being the wrong one.
   //
@@ -89,6 +90,7 @@ async function typeName(page: Page, value: string) {
   if (value.trim() && value.trim() !== SEEDED_NAME) {
     await expect(async () => {
       await field.fill(value);
+      await expect(nameRequired).toHaveCount(0, { timeout: 1_000 });
       await expect(save).toBeEnabled({ timeout: 1_000 });
       await expect(field).toHaveValue(value, { timeout: 1_000 });
     }).toPass();

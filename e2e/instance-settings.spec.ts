@@ -435,7 +435,7 @@ test("the collapse preference decides what the board does with its empty columns
         new URL(r.url()).pathname === "/api/users/me" &&
         r.status() === 200
     );
-    await page.getByRole("switch", { name: "Collapse empty columns" }).check({ force: true });
+    await page.getByRole("switch", { name: "Collapse empty columns" }).check();
     await page.getByRole("button", { name: "Save changes" }).click();
     await saved;
     await expectToast(page, "Preference saved");
@@ -536,7 +536,11 @@ test("the profile: the name lands in the shell, the address is guarded by the pa
 
     await fillStably(page.getByLabel("Full Name"), "   ");
     await expect(page.getByText("A name is required.")).toBeVisible();
-    await fillStably(page.getByLabel("Full Name"), "E2E Admin");
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expectToast(page, "Your name cannot be empty");
+    await reloadSettled(page);
+    await recordToasts(page);
+    await expect(page.getByLabel("Full Name")).toHaveValue("E2E Admin");
   });
 
   // The name is the one field here with no password gate — it receives no reset link — so what has

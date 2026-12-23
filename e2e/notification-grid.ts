@@ -68,7 +68,7 @@ export async function setGlobalCell(page: Page, row: string, column: string, on:
   else await cell.uncheck();
 
   const written = saved(page);
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   await written;
 }
 

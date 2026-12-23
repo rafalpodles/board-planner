@@ -242,7 +242,7 @@ test("a project override mutes one board, and turning it off gives the global gr
         /\/notifications\//.test(new URL(r.url()).pathname) &&
         r.status() < 400
     );
-    await member.getByRole("button", { name: "Save" }).click();
+    await member.getByRole("button", { name: "Save changes" }).click();
     await written;
   });
 
@@ -335,7 +335,7 @@ test("a move the reader follows is read in their own browser, not only through t
   await adminContext.close();
 });
 
-test("a personal chat connection is saved through its own form and survives the next save", async ({
+test("a personal chat connection is saved and survives the next save", async ({
   page,
 }) => {
   await signIn(page, MEMBER_USERNAME, MEMBER_PASSWORD);
@@ -355,7 +355,7 @@ test("a personal chat connection is saved through its own form and survives the 
     await expect(address).toHaveValue("https://hooks.slack.com/services/E2E/CONNECTION/one");
 
     const written = saved(page);
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     await written;
   });
 
@@ -373,7 +373,7 @@ test("a personal chat connection is saved through its own form and survives the 
   await test.step("an unrelated save leaves the stored address alone", async () => {
     await page.getByRole("switch", { name: `${ASSIGNED_ROW}: Chat` }).check();
     const written = saved(page);
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     await written;
 
     await page.reload();

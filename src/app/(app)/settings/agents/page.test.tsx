@@ -252,6 +252,7 @@ describe("the instance model", () => {
     fireEvent.blur(model);
 
     await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
     expect(api.patch).not.toHaveBeenCalled();
   });
 

@@ -76,6 +76,10 @@ describe("Settings → Single sign-on (BP-951)", () => {
     type(await field("Issuer"), "https://elsewhere.example");
     expect(screen.getByTestId("sso-issuer-changed").textContent).toContain("ends sign-in for everyone who linked the old one");
     expect(screen.getByText("Enter the client secret to save.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Enter the client secret to save.");
+    expect(api.put).not.toHaveBeenCalled();
   });
 
   // BP-1212: a blank button name is stored as the default one, so clearing the default is no change
