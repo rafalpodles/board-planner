@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useApi } from "@/hooks/use-api";
-import { GitCommitHorizontal } from "lucide-react";
+import { GitBranch } from "lucide-react";
 
 interface Branch {
   name: string;
@@ -60,7 +60,7 @@ export function GitlabActivity({ projectId, taskId }: { projectId: string; taskI
                 rel="noopener noreferrer"
                 className="flex items-center gap-2 text-sm hover:bg-bg-hover px-2 py-1.5 rounded transition-colors"
               >
-                <GitCommitHorizontal aria-hidden className="w-4 h-4 shrink-0 text-[#fc6d26]" />
+                <GitBranch aria-hidden className="w-4 h-4 shrink-0 text-[#fc6d26]" />
                 <span className="flex-1 truncate font-mono text-xs">{b.name}</span>
                 {b.lastCommitAt && (
                   <span className="text-caption text-text-muted whitespace-nowrap">

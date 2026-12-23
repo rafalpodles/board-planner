@@ -7,7 +7,7 @@ const DRAWS_ITS_OWN_SVG: Record<string, string> = {
   "components/insights/InsightsCharts.tsx": "the Insights charts",
   "components/sprints/VelocityChart.tsx": "the velocity bars",
   "components/shell/SetupGuide.tsx": "the progress ring",
-  "components/ui/BrandIcon.tsx": "brand logos from simple-icons",
+  "components/ui/BrandIcon.tsx": "brand logos from simple-icons, and the Slack and webhook marks",
   "components/tasks/PullRequestBadge.tsx": "GitHub's pull request mark",
 };
 

@@ -5,7 +5,7 @@ import { Textarea } from "./Textarea";
 import { MarkdownContent } from "./MarkdownContent";
 import { useTriggerAutocomplete, type Trigger } from "@/hooks/use-trigger-autocomplete";
 import { SuggestionList } from "@/components/ui/SuggestionList";
-import { Link, List, ListChecks } from "lucide-react";
+import { Link as LinkIcon, List, ListChecks } from "lucide-react";
 
 interface MarkdownEditorProps {
   label?: string;
@@ -73,7 +73,7 @@ const TOOLBAR: { title: string; icon: React.ReactNode; action: Action }[] = [
   {
     title: "Link",
     icon: (
-      <Link aria-hidden className="w-4 h-4" />
+      <LinkIcon aria-hidden className="w-4 h-4" />
     ),
     action: { kind: "wrap", before: "[", after: "](https://)", placeholder: "link text" },
   },
