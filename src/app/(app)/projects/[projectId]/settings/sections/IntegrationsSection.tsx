@@ -9,6 +9,7 @@ import { repositoryProvider } from "@/lib/repository";
 import { holds } from "@/lib/permissions";
 import { MAX_ADDITIONAL_REPOSITORIES } from "@/lib/repository-limits";
 import { useToast } from "@/components/ui/Toast";
+import { Tag } from "@/components/ui/Tag";
 import {
   ApiWebhook,
   ApiNotificationChannel,
@@ -874,9 +875,7 @@ export function IntegrationsSection({
                       >
                         <div className="mb-2 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <span className="rounded bg-bg-input px-2 py-0.5 text-xs font-medium text-text-muted">
-                              {ch.type === "slack" ? "Slack" : "Discord"}
-                            </span>
+                            <Tag>{ch.type === "slack" ? "Slack" : "Discord"}</Tag>
                             <span className="text-sm font-medium">
                               {ch.name}
                             </span>
