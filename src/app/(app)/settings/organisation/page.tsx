@@ -74,9 +74,7 @@ export default function OrganisationSettingsPage() {
     );
   }
   if (authLoading || !organisation) {
-    return (
-      <Loading label="Loading the organisation" />
-    );
+    return <Loading label="Loading the organisation" />;
   }
 
   const unchanged = name.trim() === organisation.name || !name.trim();

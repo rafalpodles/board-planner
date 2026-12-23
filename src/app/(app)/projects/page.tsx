@@ -23,9 +23,7 @@ export default function ProjectsPage() {
   }, [loading, loadFailed, isAdmin, projects.length, setupFirst]);
 
   if (loading || setupFirst === null) {
-    return (
-      <Loading label="Loading projects" />
-    );
+    return <Loading label="Loading projects" />;
   }
 
   const list = (

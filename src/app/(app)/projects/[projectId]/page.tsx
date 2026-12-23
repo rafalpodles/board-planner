@@ -63,9 +63,7 @@ export default function KanbanPage() {
   useDocumentTitle(boardDocumentTitle(board.project, board.tasks));
 
   if (board.loading || (!board.project && !board.loadError)) {
-    return (
-      <Loading label="Loading the board" />
-    );
+    return <Loading label="Loading the board" />;
   }
 
   if (!board.project) {

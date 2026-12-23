@@ -52,9 +52,7 @@ export default function PreferencesPage() {
   }
 
   if (!loaded) {
-    return (
-      <Loading label="Loading preferences" />
-    );
+    return <Loading label="Loading preferences" />;
   }
 
   return (

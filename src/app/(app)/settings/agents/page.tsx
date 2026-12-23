@@ -113,9 +113,7 @@ export default function AdminAgentsPage() {
   }
 
   if (authLoading || loading) {
-    return (
-      <Loading label="Loading PM agents" />
-    );
+    return <Loading label="Loading PM agents" />;
   }
   if (!isAdmin || !data || !catalogue) return null;
 

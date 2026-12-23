@@ -267,9 +267,7 @@ export function AiKeys() {
     );
   }
   if (!answer) {
-    return (
-      <Loading label="Loading the AI key" />
-    );
+    return <Loading label="Loading the AI key" />;
   }
 
   return (

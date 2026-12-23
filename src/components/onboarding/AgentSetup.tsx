@@ -105,9 +105,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
 
   if (fallback !== undefined && setup === null) {
     if (error) return <>{fallback}</>;
-    return (
-      <Loading label="Loading the setup" />
-    );
+    return <Loading label="Loading the setup" />;
   }
   if (showFallback) return <>{fallback}</>;
 

@@ -369,9 +369,7 @@ export default function AdminWorkersPage() {
   }
 
   if (authLoading || loading) {
-    return (
-      <Loading label="Loading the worker fleet" />
-    );
+    return <Loading label="Loading the worker fleet" />;
   }
   if (!isAdmin || !workers) return null;
 

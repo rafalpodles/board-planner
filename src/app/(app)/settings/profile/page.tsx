@@ -149,9 +149,7 @@ export default function ProfilePage() {
   }
 
   if (!loaded) {
-    return (
-      <Loading label="Loading your profile" />
-    );
+    return <Loading label="Loading your profile" />;
   }
 
   return (

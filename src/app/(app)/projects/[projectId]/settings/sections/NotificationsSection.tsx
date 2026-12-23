@@ -126,9 +126,7 @@ export function NotificationsSection({ project }: SectionProps) {
   }
 
   if (!loaded || !matrix) {
-    return (
-      <Loading label="Loading notification settings" />
-    );
+    return <Loading label="Loading notification settings" />;
   }
 
   return (

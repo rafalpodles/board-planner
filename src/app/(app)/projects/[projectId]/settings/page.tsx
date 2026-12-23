@@ -323,9 +323,7 @@ export default function ProjectSettingsPage() {
   }
 
   if (!project) {
-    return (
-      <Loading label="Loading project settings" />
-    );
+    return <Loading label="Loading project settings" />;
   }
 
   const activeMeta = visible.find((s) => s.id === active);

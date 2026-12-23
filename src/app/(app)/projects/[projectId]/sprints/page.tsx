@@ -28,9 +28,7 @@ import { SummaryModal } from "@/ee/ai/SummaryModal";
 import { Loading } from "@/components/ui/Spinner";
 
 function Spinner() {
-  return (
-    <Loading label="Loading sprint" />
-  );
+  return <Loading label="Loading sprint" />;
 }
 
 export default function SprintsPage() {

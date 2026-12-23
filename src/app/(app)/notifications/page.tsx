@@ -84,9 +84,7 @@ export default function NotificationsPage() {
   }
 
   if (loading) {
-    return (
-      <Loading label="Loading notifications" />
-    );
+    return <Loading label="Loading notifications" />;
   }
 
   return (

@@ -81,9 +81,7 @@ export default function EmailSettingsPage() {
   }
 
   if (authLoading || (settings === null && !failed)) {
-    return (
-      <Loading label="Loading email settings" />
-    );
+    return <Loading label="Loading email settings" />;
   }
   if (!isAdmin) return null;
 

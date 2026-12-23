@@ -42,9 +42,7 @@ interface InsightsResponse extends Insights {
 }
 
 function Spinner() {
-  return (
-    <Loading label="Loading insights" />
-  );
+  return <Loading label="Loading insights" />;
 }
 
 export default function InsightsPage() {

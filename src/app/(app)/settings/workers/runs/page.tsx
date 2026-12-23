@@ -45,9 +45,7 @@ export default function FleetRunsPage() {
   }, [isAdmin, authLoading, router, load]);
 
   if (authLoading || (runs === null && !failed)) {
-    return (
-      <Loading label="Loading run history" />
-    );
+    return <Loading label="Loading run history" />;
   }
   if (!isAdmin) return null;
 

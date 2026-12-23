@@ -16,7 +16,7 @@ export function Spinner({
     <span
       aria-hidden
       data-testid="spinner"
-      className={`inline-block shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent ${SIZES[size]} ${className}`}
+      className={`inline-block shrink-0 animate-spin motion-reduce:animate-none rounded-full border-2 border-current border-t-transparent ${SIZES[size]} ${className}`}
     />
   );
 }

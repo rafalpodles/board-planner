@@ -336,9 +336,7 @@ export default function UsersPage() {
   if (!isAdmin) return null;
 
   if (loading) {
-    return (
-      <Loading label="Loading people" />
-    );
+    return <Loading label="Loading people" />;
   }
 
   const active = users.filter((u) => !u.deactivatedAt);

@@ -37,9 +37,7 @@ export default function InstanceAuditPage() {
   }, [isAdmin, authLoading, router]);
 
   if (authLoading || (isAdmin && !answered)) {
-    return (
-      <Loading label="Loading the audit log" />
-    );
+    return <Loading label="Loading the audit log" />;
   }
   if (!isAdmin) return null;
 

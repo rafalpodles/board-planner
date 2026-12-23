@@ -297,9 +297,7 @@ export default function DashboardPage() {
   useEffect(load, [load]);
 
   if (loading) {
-    return (
-      <Loading label="Loading the dashboard" />
-    );
+    return <Loading label="Loading the dashboard" />;
   }
 
   /**

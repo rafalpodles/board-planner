@@ -160,9 +160,7 @@ export default function TokensPage() {
   }
 
   if (loading) {
-    return (
-      <Loading label="Loading API tokens" />
-    );
+    return <Loading label="Loading API tokens" />;
   }
 
   return (

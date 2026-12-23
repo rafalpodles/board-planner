@@ -85,9 +85,7 @@ export function AuthGuard({ children, bannersInShell = false }: { children: Reac
   }, [waiting, refreshUser]);
 
   if (isLoading) {
-    return (
-      <Loading label="Loading" className="min-h-screen items-center" />
-    );
+    return <Loading label="Loading" className="min-h-screen items-center" />;
   }
 
   if (suspended) return <OrganisationSuspended />;

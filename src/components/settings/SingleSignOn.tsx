@@ -331,9 +331,7 @@ export function SingleSignOn() {
     );
   }
   if (!answer) {
-    return (
-      <Loading label="Loading single sign-on" />
-    );
+    return <Loading label="Loading single sign-on" />;
   }
 
   return (

@@ -595,9 +595,7 @@ export function PmChat({
   }
 
   if (loading) {
-    return (
-      <Loading label="Loading the PM agent" />
-    );
+    return <Loading label="Loading the PM agent" />;
   }
 
   if (!project && projectFailure) {

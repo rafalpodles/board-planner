@@ -129,9 +129,7 @@ export default function NotificationsPage() {
   }
 
   if (!loaded || !matrix) {
-    return (
-      <Loading label="Loading notification settings" />
-    );
+    return <Loading label="Loading notification settings" />;
   }
 
   return (

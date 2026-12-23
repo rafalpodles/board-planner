@@ -87,9 +87,7 @@ export default function MyTasksPage() {
   }
 
   if (loading) {
-    return (
-      <Loading label="Loading your tasks" />
-    );
+    return <Loading label="Loading your tasks" />;
   }
 
   // Not the empty state: "no tasks assigned to you" is a claim about this person's work, and a

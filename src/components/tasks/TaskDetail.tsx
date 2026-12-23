@@ -228,9 +228,7 @@ export function TaskDetail({ projectId, taskId, onClose, onLoaded }: TaskDetailP
   }
 
   if (loading || !task || !project) {
-    return (
-      <Loading label="Loading the task" />
-    );
+    return <Loading label="Loading the task" />;
   }
 
   return (

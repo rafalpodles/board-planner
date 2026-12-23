@@ -17,9 +17,7 @@ export default function NewProjectPage() {
   }, [isAdmin, authLoading, router]);
 
   if (authLoading) {
-    return (
-      <Loading label="Loading" />
-    );
+    return <Loading label="Loading the project form" />;
   }
   if (!isAdmin) return null;
 
