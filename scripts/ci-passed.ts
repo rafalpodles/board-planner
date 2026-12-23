@@ -65,6 +65,7 @@ async function jobsOfThisAttempt(): Promise<Job[]> {
   const url = `${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100`;
   const response = await fetch(url, {
     headers: { authorization: `Bearer ${GITHUB_TOKEN}`, accept: "application/vnd.github+json" },
+    signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
   return ((await response.json()) as { jobs: Job[] }).jobs;
