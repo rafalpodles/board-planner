@@ -14,6 +14,7 @@ const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const CONTENT_NARROW = 768;
 const CONTENT_DEFAULT = 1152;
+const CONTENT_WIDE = 1280;
 
 const UNREAD = `${PROJECT_KEY}-3 assigned to you`;
 const READ = `${PROJECT_KEY}-2 moved to review`;
@@ -93,6 +94,13 @@ const pages = [
     landmark: (page: Page) => page.getByRole("heading", { name: "Projects", level: 1 }),
     cap: CONTENT_DEFAULT,
   },
+  ...["Dashboard", "Insights"].map((title) => ({
+    name: title.toLowerCase(),
+    path: `/projects/${PROJECT_KEY}/${title.toLowerCase()}`,
+    first: (page: Page) => page.locator("#main-content > header + div > div"),
+    landmark: (page: Page) => page.getByRole("heading", { name: title, level: 1 }),
+    cap: CONTENT_WIDE,
+  })),
 ];
 
 for (const target of pages) {

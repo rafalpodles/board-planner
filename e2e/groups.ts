@@ -108,7 +108,6 @@ export const GROUPS = {
     "project-dashboard.spec.ts",
     "my-tasks.spec.ts",
     "projects-list.spec.ts",
-    "page-frame.spec.ts",
     "onboarding-next-step.spec.ts",
     "project-audit-log.spec.ts",
     "audit-export.spec.ts",
@@ -175,6 +174,7 @@ export const GROUPS = {
     "mcp-admin-tools.spec.ts",
   ],
   people: [
+    "page-frame.spec.ts",
     "account-deletion-residue.spec.ts",
     "account-self-service.spec.ts",
     "day-zero.spec.ts",
