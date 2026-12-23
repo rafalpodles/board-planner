@@ -269,7 +269,7 @@ const SCOPED_TOKEN_NAME = "e2e narrowed to one board";
 
 /** One row of the token list, by the name it was given. */
 function tokenRow(page: Page, name: string) {
-  return page.locator("div.rounded-lg").filter({ hasText: name }).last();
+  return page.getByTestId("credential-row").filter({ hasText: name });
 }
 
 /**
@@ -329,6 +329,7 @@ test("a token created here works at once, and stops the moment it is revoked", a
         r.status() === 200
     );
     await tokenRow(page, TOKEN_NAME).getByRole("button", { name: "Revoke" }).click();
+    await page.getByRole("dialog", { name: "Revoke this token?" }).getByRole("button", { name: "Revoke" }).click();
     await revoked;
     await expectToast(page, "Token revoked");
 

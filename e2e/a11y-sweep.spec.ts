@@ -407,7 +407,7 @@ const SCREENS: Screen[] = [
   { name: "settings: audit", open: at("/settings/audit"), ready: (page) => heading(page, "Audit log") },
   { name: "settings: agents", open: at("/settings/agents"), ready: (page) => heading(page, "PM agents") },
   { name: "settings: profile", open: at("/settings/profile"), ready: (page) => heading(page, "Profile") },
-  { name: "settings: tokens", open: at("/settings/tokens"), ready: (page) => heading(page, "Create New Token") },
+  { name: "settings: tokens", open: at("/settings/tokens"), ready: (page) => heading(page, "Create a token") },
   {
     name: "settings: notifications",
     open: at("/settings/notifications"),

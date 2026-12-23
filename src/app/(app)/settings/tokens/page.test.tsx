@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import TokensPage from "./page";
 
 /**
@@ -62,6 +62,10 @@ describe("the tokens page while its load effect is running twice", () => {
 
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    });
+    expect(api.del).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Revoke" }));
     });
     expect(api.del).toHaveBeenCalledWith("/api/tokens", { id: "t1" });
     expect(screen.queryByText(TOKEN.name)).toBeNull();
