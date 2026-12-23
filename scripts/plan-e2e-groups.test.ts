@@ -1,16 +1,33 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { GROUP_NAMES } from "../e2e/groups";
 
 const ALL = `groups=${JSON.stringify(GROUP_NAMES)}`;
 
+const scratch: string[] = [];
+const scratchDir = (prefix: string) => {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  scratch.push(dir);
+  return dir;
+};
+afterAll(() => scratch.forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+
+const isolatedGitEnv = (): NodeJS.ProcessEnv => {
+  const env: NodeJS.ProcessEnv = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR"]) delete env[name];
+  return env;
+};
+
 function repoWithBranchChanging(files: string[], { withOriginMain = true } = {}): string {
-  const repo = mkdtempSync(join(tmpdir(), "plan-e2e-repo-"));
+  const repo = scratchDir("plan-e2e-repo-");
   const git = (...args: string[]) =>
-    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: repo });
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], {
+      cwd: repo,
+      env: isolatedGitEnv(),
+    });
   git("init", "-q", "-b", "main");
   writeFileSync(join(repo, "base.txt"), "base\n");
   git("add", ".");
@@ -26,13 +43,13 @@ function repoWithBranchChanging(files: string[], { withOriginMain = true } = {})
 }
 
 function plan(repo: string, env: Record<string, string> = {}): string {
-  const output = join(mkdtempSync(join(tmpdir(), "plan-e2e-out-")), "output");
+  const output = join(scratchDir("plan-e2e-out-"), "output");
   execFileSync(
     process.execPath,
     ["--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", join(import.meta.dirname, "plan-e2e-groups.ts")],
     {
       cwd: repo,
-      env: { ...process.env, GITHUB_EVENT_NAME: "push", GITHUB_REF_NAME: "some-branch", ...env, GITHUB_OUTPUT: output },
+      env: { ...isolatedGitEnv(), GITHUB_EVENT_NAME: "push", GITHUB_REF_NAME: "some-branch", ...env, GITHUB_OUTPUT: output },
     }
   );
   return readFileSync(output, "utf8");
