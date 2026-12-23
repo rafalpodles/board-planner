@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { formatPlanDate, planNotice } from "@/lib/plan-notice";
 import { TERMS_URL } from "@/lib/legal-seller";
+import { Pill } from "@/components/ui/Pill";
 import { INCLUDED_MEMBERS, type BillingSummary, type Money, type OfferSummary, type SubscriptionSummary } from "@/lib/subscription-summary";
 
 const LIVE = ["active", "trialing", "past_due", "unpaid"];
@@ -74,7 +75,7 @@ function Details({ subscription, members, memberPrice, upcoming }: { subscriptio
     <dl className="divide-y divide-border rounded-lg border border-border text-sm" data-testid="subscription-details">
       <Row label="Billing">
         {subscription.interval === "year" ? "Yearly" : "Monthly"}
-        {subscription.launch && <span className="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-caption font-semibold text-primary-on-tint">Launch price</span>}
+        {subscription.launch && <Pill tone="pro" className="ml-2">Launch price</Pill>}
       </Row>
       {members !== undefined && (
         <Row label="Members" testId="subscription-members">

@@ -22,6 +22,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { Pill } from "@/components/ui/Pill";
 
 const SUB_ICONS = {
   board: "M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2",
@@ -132,9 +133,7 @@ function SubItem({ href, icon, label, active, dot, pill }: SubItemProps) {
       <span className="flex-1 truncate">{label}</span>
       {dot && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" />}
       {pill !== undefined && (
-        <span className="shrink-0 rounded-full bg-bg-input px-1.5 text-caption text-text-muted">
-          {pill}
-        </span>
+        <Pill tone="count">{pill}</Pill>
       )}
     </>
   );

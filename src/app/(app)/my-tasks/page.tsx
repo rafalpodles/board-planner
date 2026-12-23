@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
@@ -150,12 +150,9 @@ export default function MyTasksPage() {
                     <span className="text-xs font-mono text-text-muted w-16 flex-shrink-0">
                       {project.key}-{task.taskNumber}
                     </span>
-                    <span
-                      className="chip chip-custom text-xs px-2 py-0.5 rounded-full flex-shrink-0"
-                      style={{ "--chip": statusAccent(task) } as CSSProperties}
-                    >
+                    <Badge color={statusAccent(task)} className="flex-shrink-0">
                       {task.statusLabel}
-                    </span>
+                    </Badge>
                     <span className="text-sm flex-1 truncate">{task.title}</span>
                     <div className="flex gap-1 flex-shrink-0">
                       <Badge variant="priority" value={task.priority}>

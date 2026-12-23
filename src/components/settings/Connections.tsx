@@ -6,6 +6,7 @@ import type { RepositoryProvider } from "@/lib/repository";
 import { BrandIcon, type BrandId } from "@/components/ui/BrandIcon";
 import { Button } from "@/components/ui/Button";
 import { ProBadge } from "@/components/ui/ProUpsell";
+import { Pill } from "@/components/ui/Pill";
 import { connectionHealth, formatDay, healthBadge, type ConnectionHealth } from "@/lib/connection-health";
 
 export type IntegrationId =
@@ -188,23 +189,9 @@ export function Connections({
                 {needsPro.includes(integration.id) ? (
                   <ProBadge />
                 ) : unhealthy ? (
-                  <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-caption font-semibold ${
-                      unhealthy.tone === "danger" ? "bg-danger/15 text-danger" : "bg-warning/15 text-warning"
-                    }`}
-                  >
-                    {unhealthy.label}
-                  </span>
+                  <Pill tone={unhealthy.tone === "danger" ? "danger" : "warning"}>{unhealthy.label}</Pill>
                 ) : (
-                  <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-caption font-semibold ${
-                      connected
-                        ? "bg-success/15 text-success"
-                        : "bg-bg-input text-text-muted"
-                    }`}
-                  >
-                    {connected ? "Connected" : "Not set up"}
-                  </span>
+                  <Pill tone={connected ? "on" : "neutral"}>{connected ? "Connected" : "Not set up"}</Pill>
                 )}
 
                 {/* An implied row cannot be removed here — clearing the repository URL is

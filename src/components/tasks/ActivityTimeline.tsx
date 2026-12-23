@@ -9,7 +9,7 @@ import { timeAgo } from "@/lib/time";
 import { describeLinkChange } from "@/lib/link-phrasing";
 import { PM_USERNAME, withAiMark } from "@/lib/pm/username";
 import { nameOf, peopleByUsername, type MentionablePerson } from "@/lib/mention-names";
-import { SourceBadge } from "@/components/ui/SourceBadge";
+import { ActivitySourceTag } from "@/components/ui/SourceTag";
 
 interface ActivityTimelineProps {
   projectId: string;
@@ -350,7 +350,7 @@ export function ActivityTimeline({
                 </details>
               )}
             </div>
-            <SourceBadge source={log.source} detail={log.sourceDetail} />
+            <ActivitySourceTag source={log.source} detail={log.sourceDetail} />
             <time
               dateTime={log.createdAt}
               title={new Date(log.createdAt).toLocaleString()}

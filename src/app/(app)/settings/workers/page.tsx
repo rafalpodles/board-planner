@@ -18,6 +18,7 @@ import { commandStatus, WorkerCommand } from "@/lib/worker-command-status";
 import { ApiWorker, ApiWorkerPreflight } from "@/types";
 import { HELD_BY_PLAN, UPGRADE_HREF } from "@/lib/machine-limit-copy";
 import { Loading } from "@/components/ui/Spinner";
+import { Pill } from "@/components/ui/Pill";
 
 const POLL_MS = 5_000;
 
@@ -493,9 +494,7 @@ export default function AdminWorkersPage() {
                       {worker.name}
                       {worker.condition?.state === "held" && (
                         <span data-testid="worker-held" className="mt-1 flex items-center gap-2 text-xs font-normal">
-                          <span className="rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-warning">
-                            Waiting · Free plan
-                          </span>
+                          <Pill tone="warning">Waiting · Free plan</Pill>
                           <Link href={UPGRADE_HREF} className="font-medium text-primary underline">
                             Upgrade
                           </Link>
@@ -550,9 +549,7 @@ export default function AdminWorkersPage() {
                           {worker.lastSeenAt ? timeAgo(worker.lastSeenAt) : "never"}
                         </span>
                         {worker.stale && (
-                          <span className="text-xs px-1.5 py-0.5 rounded-full border border-danger/40 bg-danger/10 text-danger">
-                            stale
-                          </span>
+                          <Pill tone="danger">stale</Pill>
                         )}
                       </div>
                     </td>

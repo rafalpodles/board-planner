@@ -6,6 +6,7 @@ import { useApi } from "@/hooks/use-api";
 import { usePollWhileVisible } from "@/hooks/use-poll-while-visible";
 import { runLook } from "@/lib/run-state";
 import { taskPath } from "@/lib/urls";
+import { Pill } from "@/components/ui/Pill";
 import type { ApiFleetMachine, FleetState } from "@/types";
 
 // A third of the board's rate: the panel sits on every page, the board on one
@@ -108,9 +109,7 @@ export function FleetPanel() {
         >
           Machines
           {working > 0 && (
-            <span className="rounded-full bg-bg-input px-1.5 text-caption font-semibold text-text">
-              {working} working
-            </span>
+            <Pill tone="count">{working} working</Pill>
           )}
         </button>
       </div>

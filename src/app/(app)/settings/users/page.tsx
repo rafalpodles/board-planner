@@ -21,6 +21,7 @@ import { LIST_REFRESH_FAILED } from "@/lib/list-refresh";
 import { avatarStyle } from "@/lib/avatar-color";
 import { timeAgo } from "@/lib/time";
 import { Loading } from "@/components/ui/Spinner";
+import { Pill } from "@/components/ui/Pill";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -407,23 +408,13 @@ export default function UsersPage() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <p className="font-medium truncate">{u.fullName}</p>
-                  <span
-                    className={`shrink-0 text-xs px-2 py-0.5 rounded-full ${
-                      u.role === "admin"
-                        ? "bg-primary/20 text-primary-on-tint"
-                        : "bg-bg-input text-text-muted"
-                    }`}
-                  >
+                  <Pill tone={u.role === "admin" ? "pro" : "neutral"}>
                     {u.role === "admin" ? "Admin" : "Member"}
-                  </span>
+                  </Pill>
                   {u.deactivatedAt ? (
-                    <span className="shrink-0 text-xs px-2 py-0.5 rounded-full bg-danger/15 text-danger">
-                      Deactivated
-                    </span>
+                    <Pill tone="danger">Deactivated</Pill>
                   ) : (
-                    <span className="shrink-0 text-xs px-2 py-0.5 rounded-full bg-success/15 text-success">
-                      Active
-                    </span>
+                    <Pill tone="on">Active</Pill>
                   )}
                 </div>
                 <p className="text-sm text-text-muted truncate">

@@ -1,8 +1,8 @@
 "use client";
 
-import { type CSSProperties } from "react";
 import { ApiSprint, SprintStatus, SPRINT_STATUS_LABELS } from "@/types";
 import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/Badge";
 import { roundForDisplay } from "@/lib/estimates";
 import { groupSprints, sprintOptionLabel } from "@/lib/sprint-selection";
 import { daysUntil, formatDateOnly } from "@/lib/date-only";
@@ -37,15 +37,9 @@ function statusBadge(status: SprintStatus) {
   };
   const accent = accents[status];
   return (
-    <span
-      data-testid="sprint-status"
-      className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-        accent ? "chip" : "bg-bg-input text-text-muted"
-      }`}
-      style={accent ? ({ "--chip": accent } as CSSProperties) : undefined}
-    >
+    <Badge accent={accent} data-testid="sprint-status">
       {SPRINT_STATUS_LABELS[status]}
-    </span>
+    </Badge>
   );
 }
 

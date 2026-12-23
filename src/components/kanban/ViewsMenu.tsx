@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ApiSavedView } from "@/types";
 import { projectPath } from "@/lib/urls";
+import { Pill } from "@/components/ui/Pill";
 
 export interface ViewSnapshot {
   filters: Record<string, unknown>;
@@ -250,9 +251,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
                       {view.name}
                     </button>
                     {view.shared && (
-                      <span className="shrink-0 rounded-full bg-primary/15 px-1.5 py-0.5 text-caption font-semibold text-primary-on-tint">
-                        Shared
-                      </span>
+                      <Pill tone="pro">Shared</Pill>
                     )}
                   </div>
                 )}

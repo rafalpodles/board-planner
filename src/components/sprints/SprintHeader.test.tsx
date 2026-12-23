@@ -52,6 +52,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("SprintHeader status", () => {
+  it("tints an active sprint with the theme's own accent, not a project colour's muted mix", () => {
+    renderHeader();
+    const status = screen.getByTestId("sprint-status");
+    expect(status.textContent).toBe("Active");
+    expect(status.className.split(/\s+/)).toContain("chip");
+    expect(status.className.split(/\s+/)).not.toContain("chip-custom");
+    expect(status.style.getPropertyValue("--chip")).toBe("var(--color-primary)");
+  });
+});
+
 describe("SprintHeader sprint picker", () => {
   it("lists every sprint grouped by status", () => {
     renderHeader();
