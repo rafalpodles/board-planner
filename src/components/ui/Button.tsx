@@ -18,6 +18,10 @@ const sizes = {
   lg: "px-6 py-3 text-base min-h-[48px]",
 };
 
+export function buttonClasses(variant: keyof typeof variants = "primary", size: keyof typeof sizes = "md") {
+  return `inline-flex items-center justify-center rounded-lg font-medium transition-colors ${variants[variant]} ${sizes[size]}`;
+}
+
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: keyof typeof variants;
   size?: keyof typeof sizes;
@@ -28,10 +32,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     return (
       <button
         ref={ref}
-        className={`inline-flex items-center justify-center rounded-lg font-medium transition-colors
+        className={`${buttonClasses(variant, size)}
           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary
           disabled:opacity-50 disabled:pointer-events-none
-          ${variants[variant]} ${sizes[size]} ${className}`}
+          ${className}`}
         {...props}
       />
     );
