@@ -18,7 +18,7 @@ interface Section {
   label: string;
   keywords: string;
   icon: string;
-  /** Absent where the page still draws its own heading */
+  /** Absent where the page still draws its own heading and keeps its own width */
   title?: string;
   description?: string;
 }
@@ -246,6 +246,7 @@ export default function SettingsLayout({
     <SettingsShell
       subtitle={isAdmin && organisation?.named ? `Your account and ${organisation.name}` : "Your account"}
       heading={heading}
+      frame={meta && !meta.title ? "full" : "default"}
       groups={groups}
       pillItems={visible.flatMap((g) => g.sections.map(navItem))}
       active={active}

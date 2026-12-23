@@ -242,7 +242,7 @@ test("a project override mutes one board, and turning it off gives the global gr
         /\/notifications\//.test(new URL(r.url()).pathname) &&
         r.status() < 400
     );
-    await member.getByRole("button", { name: "Save changes" }).click();
+    await member.getByRole("button", { name: "Save", exact: true }).click();
     await written;
   });
 

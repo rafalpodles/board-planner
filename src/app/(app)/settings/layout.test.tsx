@@ -88,6 +88,16 @@ describe("the account settings shell", () => {
     ).toBeTruthy();
   });
 
+  // Users, Audit log and Workers keep their own width until they move onto the cards
+  it("caps a converted section at the default width, and leaves a section not yet converted its own", () => {
+    shown("/settings/profile", true);
+    expect(document.querySelector("[data-settings-frame]")!.className).toMatch(/\bmax-w-content-default\b/);
+    cleanup();
+
+    shown("/settings/workers/runs", true);
+    expect(document.querySelector("[data-settings-frame]")!.className).not.toMatch(/max-w-content-default/);
+  });
+
   it("says so when nothing matches", () => {
     shown("/settings/profile");
     fireEvent.change(screen.getByLabelText("Search settings"), { target: { value: "zzz" } });
