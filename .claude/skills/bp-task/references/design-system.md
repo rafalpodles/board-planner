@@ -32,9 +32,11 @@ Read the README sections your change touches and the spec of every component you
 
 Before and after on the same e2e seed, at desktop and 375px, light and dark. Two local servers, one from `main` and one from the branch, make the comparison honest:
 
-1. **Database.** With `N` the task number and `PORT_DB=$((20000 + N))`, start `docker run -d --name bp$N-mongo -p $PORT_DB:27017 mongo:4.4`, then seed it with `E2E_MONGODB_URI=mongodb://localhost:$PORT_DB/bp${N}_e2e npx tsx -e 'import("./e2e/seed.ts").then(m=>m.seed()).then(()=>process.exit(0))'`. The database name must end in `_e2e`.
+Every command below needs `N=<task number>; PORT_DB=$((20000 + N))` in front of it: each shell call starts fresh, so variables from an earlier call are gone.
+
+1. **Database.** Start `docker run -d --name bp$N-mongo -p $PORT_DB:27017 mongo:4.4`, then seed it with `E2E_MONGODB_URI=mongodb://localhost:$PORT_DB/bp${N}_e2e npx tsx -e 'import("./e2e/seed.ts").then(m=>m.seed()).then(()=>process.exit(0))'`. The database name must end in `_e2e`.
 2. **Before-tree.** Run `git worktree add --detach ~/Documents/Projects/ClaudePlanner-worktrees/bp-$N-before origin/main` and `npm ci` in it.
-3. **Servers.** Start one server per tree, each with `MONGODB_URI=mongodb://localhost:$PORT_DB/bp${N}_e2e` (the seeded database) and its own port:
+3. **Servers.** Start one server per tree, each with `MONGODB_URI=mongodb://localhost:$PORT_DB/bp${N}_e2e` (the seeded database) and its own port. Pick ports outside 3987–3996 (Playwright's) and the `30000 + N*10` e2e block, for example `$((4000 + N % 1000))` and the next one up:
    - set `PUBLIC_ORIGIN` and `APP_ORIGIN` to `http://localhost:<port>`;
    - set `COOKIE_ALLOW_INSECURE=1`, the e2e `ENCRYPTION_KEY` from `e2e/seed.ts`, `DATA_MIGRATIONS_AFTER_MS=0` and `E2E=1`;
    - run `npx next dev -p <port>`.
