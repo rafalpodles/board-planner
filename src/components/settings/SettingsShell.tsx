@@ -22,14 +22,23 @@ export interface SettingsNavGroup {
   items: SettingsNavItem[];
 }
 
+export interface SettingsSectionHeading {
+  title: string;
+  description?: React.ReactNode;
+}
+
 interface SettingsShellProps {
   title?: string;
   subtitle?: React.ReactNode;
+  /** The open section's title and one-line description, above its cards */
+  heading?: SettingsSectionHeading;
   /** Drives the sidebar; a surface that filters it passes `pillItems` for the unfiltered row */
   groups: SettingsNavGroup[];
   active: string;
   onSelect?: (id: string) => void;
   pillItems?: SettingsNavItem[];
+  /** Narrows the nav; the shell draws the field, the caller decides what matches */
+  search?: { query: string; onChange: (query: string) => void; onSubmit?: () => void };
   sidebarTop?: React.ReactNode;
   sidebarFooter?: React.ReactNode;
   /**
@@ -78,9 +87,48 @@ function DirtyDot({ className = "" }: { className?: string }) {
  * It exists because BP-365 pinned the pill row on one surface and left the other scrolling
  * away with the page: two hand-rolled copies of one layout only ever agree by accident.
  */
+export function SettingsSearch({
+  query,
+  onChange,
+  onSubmit,
+}: NonNullable<SettingsShellProps["search"]>) {
+  return (
+    <div className="relative mb-3">
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
+      </svg>
+      <input
+        type="search"
+        value={query}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && onSubmit) {
+            e.preventDefault();
+            onSubmit();
+          }
+        }}
+        placeholder="Search settings…"
+        aria-label="Search settings"
+        className="focus-ring w-full rounded-control border border-border bg-bg-input py-2 pl-8 pr-3 text-sm placeholder:text-text-muted"
+      />
+    </div>
+  );
+}
+
 export function SettingsShell({
   title = "Settings",
   subtitle,
+  heading,
+  search,
   groups,
   active,
   onSelect,
@@ -165,18 +213,29 @@ export function SettingsShell({
     );
   }
 
+  const headingBlock = heading && (
+    <header className="mb-4">
+      <h2 className="text-title-lg">{heading.title}</h2>
+      {heading.description && (
+        <p className="max-w-[66ch] text-sm text-text-muted">{heading.description}</p>
+      )}
+    </header>
+  );
+
   return (
     <div className={bottomBar ? "-mt-2 flex flex-1 flex-col md:mt-0" : "-mt-2 pb-8 md:mt-0"}>
       <PageHeader title={title} subtitle={subtitle} />
 
       <div
-        className={`${bottomBar ? "flex flex-1 flex-col " : ""}md:grid md:grid-cols-[236px_minmax(0,1fr)] md:gap-7`}
+        data-settings-frame
+        className={`${bottomBar ? "flex flex-1 flex-col " : ""}w-full max-w-content-default md:grid md:grid-cols-[236px_minmax(0,1fr)] md:gap-7 md:px-6`}
       >
         <nav
           data-settings-nav="sidebar"
           className="hidden md:sticky md:top-4 md:block md:self-start"
           aria-label="Settings sections"
         >
+          {search && <SettingsSearch {...search} />}
           {sidebarTop}
           {groups.map((group, i) => (
             <div key={group.title ?? i} className="mb-4">
@@ -202,12 +261,18 @@ export function SettingsShell({
 
         {bottomBar ? (
           <div className="flex min-w-0 flex-1 flex-col">
-            <div>{children}</div>
+            <div>
+              {headingBlock}
+              {children}
+            </div>
             <div aria-hidden="true" data-testid="bottom-bar-spacer" className="min-h-8 flex-1" />
             {bottomBar}
           </div>
         ) : (
-          <div className="min-w-0">{children}</div>
+          <div className="min-w-0">
+            {headingBlock}
+            {children}
+          </div>
         )}
       </div>
     </div>

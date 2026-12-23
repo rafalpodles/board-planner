@@ -346,26 +346,17 @@ export default function ProjectSettingsPage() {
       active={active}
       onSelect={goToSection}
       bottomBar={<SaveBar pending={pending} total={total} onGoToSection={goToSection} />}
-      sidebarTop={
-        <div className="relative mb-3">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              const q = e.target.value.trim().toLowerCase();
-              if (!q) return;
-              const first = visible.find((s) =>
-                `${s.label} ${s.keywords}`.toLowerCase().includes(q),
-              );
-              if (first) goToSection(first.id, false);
-            }}
-            placeholder="Search settings..."
-            aria-label="Search settings"
-            className="focus-ring w-full rounded-lg border border-border bg-bg-input px-3 py-2 text-sm placeholder:text-text-muted"
-          />
-        </div>
-      }
+      heading={activeMeta && { title: activeMeta.title, description: activeMeta.blurb }}
+      search={{
+        query,
+        onChange: (next) => {
+          setQuery(next);
+          const q = next.trim().toLowerCase();
+          if (!q) return;
+          const first = visible.find((s) => `${s.label} ${s.keywords}`.toLowerCase().includes(q));
+          if (first) goToSection(first.id, false);
+        },
+      }}
       sidebarFooter={
         <>
           {matches.length === 0 && (
@@ -382,13 +373,6 @@ export default function ProjectSettingsPage() {
         </>
       }
     >
-      {activeMeta && (
-        <header className="mb-3">
-          <h2 className="text-title-lg tracking-tight">{activeMeta.title}</h2>
-          <p className="max-w-[62ch] text-sm text-text-muted">{activeMeta.blurb}</p>
-        </header>
-      )}
-
       <SettingsProvider register={register} unregister={unregister}>
         {visible.map((s) => (
           <div key={s.id} className={s.id === active ? "" : "hidden"}>
