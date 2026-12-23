@@ -175,6 +175,7 @@ export const GROUPS = {
     "mcp-admin-tools.spec.ts",
   ],
   people: [
+    "page-frame.spec.ts",
     "account-deletion-residue.spec.ts",
     "auth-card.spec.ts",
     "account-self-service.spec.ts",

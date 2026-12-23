@@ -10,6 +10,7 @@ import type { Insights } from "@/lib/insights";
 import type { Dora } from "@/lib/dora";
 import { ApiProject, ApiSprint } from "@/types";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { PageContent } from "@/components/shell/PageContent";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { ProUpsell } from "@/components/ui/ProUpsell";
@@ -118,21 +119,25 @@ export default function InsightsPage() {
 
   if (entitlement.loading) {
     return (
-      <div className="mx-auto w-full max-w-7xl">
+      <>
         {header}
-        <Spinner />
-      </div>
+        <PageContent width="wide">
+          <Spinner />
+        </PageContent>
+      </>
     );
   }
 
   if (entitlement.error) {
     return (
-      <div className="mx-auto w-full max-w-7xl">
+      <>
         {header}
-        <div data-testid="insights-error" className="rounded-xl border border-danger/40 bg-danger/10 px-4 py-6 text-center text-sm">
-          The plan could not be read, so Insights cannot be shown.
-        </div>
-      </div>
+        <PageContent width="wide">
+          <div data-testid="insights-error" className="rounded-xl border border-danger/40 bg-danger/10 px-4 py-6 text-center text-sm">
+            The plan could not be read, so Insights cannot be shown.
+          </div>
+        </PageContent>
+      </>
     );
   }
 
@@ -146,90 +151,92 @@ export default function InsightsPage() {
   const categoryOptions = (project?.categories ?? []).map((c) => ({ value: c.name, label: c.name }));
 
   return (
-    <div className="mx-auto w-full max-w-7xl">
+    <>
       {header}
+      <PageContent width="wide">
 
-      {onSample && (
-        <div className="mb-6" data-testid="insights-upsell">
-          <ProUpsell title="Insights">
-            Cycle time, lead time, throughput and ageing work for this board are part of Board Planner Pro. Below is
-            sample data, not this board&apos;s.
-          </ProUpsell>
-        </div>
-      )}
-
-      {!onSample && (
-        <div className="mb-6 flex flex-wrap items-end gap-3" data-testid="insights-filters">
-          <div className="w-full sm:w-56">
-            <Select label="Window" value={scope} onChange={(e) => setScope(e.target.value)} options={scopeOptions} />
+        {onSample && (
+          <div className="mb-6" data-testid="insights-upsell">
+            <ProUpsell title="Insights">
+              Cycle time, lead time, throughput and ageing work for this board are part of Board Planner Pro. Below is
+              sample data, not this board&apos;s.
+            </ProUpsell>
           </div>
-          <div className="w-full sm:w-48">
-            <Select
-              label="Category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              options={categoryOptions}
-              placeholder="All categories"
-            />
-          </div>
-          <div className="w-full sm:w-44">
-            <Select
-              label="Time shown"
-              value={measure}
-              onChange={(e) => setMeasure(e.target.value as Measure)}
-              options={(Object.keys(MEASURE_LABELS) as Measure[]).map((m) => ({ value: m, label: MEASURE_LABELS[m] }))}
-            />
-          </div>
-        </div>
-      )}
+        )}
 
-      {noDoneColumn && !onSample && (
-        <div data-testid="insights-no-done-column" className="mb-4 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
-          This board has no column meaning Done, so no task can count as finished. Give a column that role in Settings → Board.
-        </div>
-      )}
-
-      {failure && !loading && (
-        <div data-testid="insights-error" className="mb-4 rounded-xl border border-danger/40 bg-danger/10 px-4 py-6 text-center">
-          <p className="text-sm">{failure}</p>
-          <Button variant="secondary" className="mt-4" onClick={load}>
-            Try again
-          </Button>
-        </div>
-      )}
-
-      {!shown && loading && <Spinner />}
-
-      {shown && (
-        <SampleContext.Provider value={onSample}>
-          <div data-testid={onSample ? "insights-sample" : "insights-live"} aria-busy={loading}>
-            {!onSample && shown.empty && !noDoneColumn && (
-              <p data-testid="insights-empty" className="mb-4 text-sm text-text-muted">
-                No task finished in this window yet. Times appear once a task goes from In Progress to Done.
-              </p>
-            )}
-            {!onSample && shown.excluded.startInferred > 0 && (
-            <p data-testid="insights-start-inferred" className="mb-4 text-sm text-text-muted">
-              {tasks(shown.excluded.startInferred)} created straight into In Progress, so there is no start to measure
-              cycle time or age from.
-            </p>
-          )}
-          {!onSample && shown.excluded.noHistory + shown.excluded.gap > 0 && (
-              <p data-testid="insights-excluded" className="mb-4 text-sm text-text-muted">
-                {tasks(shown.excluded.noHistory + shown.excluded.gap)} left out because the history of moves is incomplete.
-              </p>
-            )}
-            <StatTiles insights={shown} noDoneColumn={noDoneColumn && !onSample} />
-            <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-              <TrendChart insights={shown} measure={measure} />
-              <ScatterChart insights={shown} measure={measure} projectRef={onSample ? SAMPLE_KEY : projectRef} />
-              <ThroughputChart insights={shown} noDoneColumn={noDoneColumn && !onSample} />
-              <AgingList insights={shown} projectRef={onSample ? SAMPLE_KEY : projectRef} linkTasks={!onSample} />
-              <DeploymentsPanel dora={shown.dora} />
+        {!onSample && (
+          <div className="mb-6 flex flex-wrap items-end gap-3" data-testid="insights-filters">
+            <div className="w-full sm:w-56">
+              <Select label="Window" value={scope} onChange={(e) => setScope(e.target.value)} options={scopeOptions} />
+            </div>
+            <div className="w-full sm:w-48">
+              <Select
+                label="Category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                options={categoryOptions}
+                placeholder="All categories"
+              />
+            </div>
+            <div className="w-full sm:w-44">
+              <Select
+                label="Time shown"
+                value={measure}
+                onChange={(e) => setMeasure(e.target.value as Measure)}
+                options={(Object.keys(MEASURE_LABELS) as Measure[]).map((m) => ({ value: m, label: MEASURE_LABELS[m] }))}
+              />
             </div>
           </div>
-        </SampleContext.Provider>
-      )}
-    </div>
+        )}
+
+        {noDoneColumn && !onSample && (
+          <div data-testid="insights-no-done-column" className="mb-4 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
+            This board has no column meaning Done, so no task can count as finished. Give a column that role in Settings → Board.
+          </div>
+        )}
+
+        {failure && !loading && (
+          <div data-testid="insights-error" className="mb-4 rounded-xl border border-danger/40 bg-danger/10 px-4 py-6 text-center">
+            <p className="text-sm">{failure}</p>
+            <Button variant="secondary" className="mt-4" onClick={load}>
+              Try again
+            </Button>
+          </div>
+        )}
+
+        {!shown && loading && <Spinner />}
+
+        {shown && (
+          <SampleContext.Provider value={onSample}>
+            <div data-testid={onSample ? "insights-sample" : "insights-live"} aria-busy={loading}>
+              {!onSample && shown.empty && !noDoneColumn && (
+                <p data-testid="insights-empty" className="mb-4 text-sm text-text-muted">
+                  No task finished in this window yet. Times appear once a task goes from In Progress to Done.
+                </p>
+              )}
+              {!onSample && shown.excluded.startInferred > 0 && (
+              <p data-testid="insights-start-inferred" className="mb-4 text-sm text-text-muted">
+                {tasks(shown.excluded.startInferred)} created straight into In Progress, so there is no start to measure
+                cycle time or age from.
+              </p>
+            )}
+            {!onSample && shown.excluded.noHistory + shown.excluded.gap > 0 && (
+                <p data-testid="insights-excluded" className="mb-4 text-sm text-text-muted">
+                  {tasks(shown.excluded.noHistory + shown.excluded.gap)} left out because the history of moves is incomplete.
+                </p>
+              )}
+              <StatTiles insights={shown} noDoneColumn={noDoneColumn && !onSample} />
+              <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <TrendChart insights={shown} measure={measure} />
+                <ScatterChart insights={shown} measure={measure} projectRef={onSample ? SAMPLE_KEY : projectRef} />
+                <ThroughputChart insights={shown} noDoneColumn={noDoneColumn && !onSample} />
+                <AgingList insights={shown} projectRef={onSample ? SAMPLE_KEY : projectRef} linkTasks={!onSample} />
+                <DeploymentsPanel dora={shown.dora} />
+              </div>
+            </div>
+          </SampleContext.Provider>
+        )}
+      </PageContent>
+    </>
   );
 }

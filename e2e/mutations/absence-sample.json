@@ -622,8 +622,8 @@
       "file": "src/app/(app)/projects/[projectId]/dashboard/page.tsx",
       "edits": [
         {
-          "find": "            <Button variant=\"secondary\" className=\"mt-4\" onClick={load}>\n              Try again",
-          "replace": "            <Button variant=\"secondary\" className=\"mt-4\" onClick={() => {}}>\n              Try again"
+          "find": "              <Button variant=\"secondary\" className=\"mt-4\" onClick={load}>\n                Try again",
+          "replace": "              <Button variant=\"secondary\" className=\"mt-4\" onClick={() => {}}>\n                Try again"
         }
       ],
       "spec": "e2e/dashboard-says-why.spec.ts",

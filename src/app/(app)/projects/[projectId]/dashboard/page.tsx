@@ -8,6 +8,7 @@ import { ApiProject, ROLE_LABELS, STATUS_LABELS, TaskStatus } from "@/types";
 import { columnIdsWithRole, effectiveColumns } from "@/lib/columns";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { PageContent } from "@/components/shell/PageContent";
 import { NotFoundExperience } from "@/components/not-found/NotFoundExperience";
 import { Loading } from "@/components/ui/Spinner";
 
@@ -307,20 +308,22 @@ export default function DashboardPage() {
   if (!stats) {
     if (refused) return <div data-testid="dashboard-error"><NotFoundExperience /></div>;
     return (
-      <div className="max-w-7xl mx-auto w-full">
+      <>
         <PageHeader title="Dashboard" subtitle={projectName} />
-        <div
-          data-testid="dashboard-error"
-          className="rounded-xl border border-danger/40 bg-danger/10 px-4 py-6 text-center"
-        >
-          <p className="text-sm">{failure || "The dashboard could not be loaded."}</p>
-          {!refused && (
-            <Button variant="secondary" className="mt-4" onClick={load}>
-              Try again
-            </Button>
-          )}
-        </div>
-      </div>
+        <PageContent width="wide">
+          <div
+            data-testid="dashboard-error"
+            className="rounded-xl border border-danger/40 bg-danger/10 px-4 py-6 text-center"
+          >
+            <p className="text-sm">{failure || "The dashboard could not be loaded."}</p>
+            {!refused && (
+              <Button variant="secondary" className="mt-4" onClick={load}>
+                Try again
+              </Button>
+            )}
+          </div>
+        </PageContent>
+      </>
     );
   }
 
@@ -359,105 +362,107 @@ export default function DashboardPage() {
       : null;
 
   return (
-    <div className="max-w-7xl mx-auto w-full">
+    <>
       <PageHeader title="Dashboard" subtitle={projectName} />
+      <PageContent width="wide">
 
-      {noActiveColumn && (
-        <div
-          data-testid="dashboard-no-active-column"
-          className="mb-4 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm"
-        >
-          This board has no column meaning {ROLE_LABELS.active.label}, so In Progress cannot be
-          counted. Give a column that role in Settings → Board.
-        </div>
-      )}
+        {noActiveColumn && (
+          <div
+            data-testid="dashboard-no-active-column"
+            className="mb-4 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm"
+          >
+            This board has no column meaning {ROLE_LABELS.active.label}, so In Progress cannot be
+            counted. Give a column that role in Settings → Board.
+          </div>
+        )}
 
-      {settingsFailed && (
-        <div
-          data-testid="dashboard-settings-warning"
-          className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm"
-        >
-          <span>
-            The board&apos;s own settings could not be loaded. Columns and categories show default
-            names and colours, and In Progress cannot be counted without them.
-          </span>
-          <Button variant="secondary" size="sm" onClick={load}>
-            Try again
-          </Button>
-        </div>
-      )}
+        {settingsFailed && (
+          <div
+            data-testid="dashboard-settings-warning"
+            className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm"
+          >
+            <span>
+              The board&apos;s own settings could not be loaded. Columns and categories show default
+              names and colours, and In Progress cannot be counted without them.
+            </span>
+            <Button variant="secondary" size="sm" onClick={load}>
+              Try again
+            </Button>
+          </div>
+        )}
 
-      {/* Summary cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
-        <div className="bg-bg-card border border-border rounded-lg p-4">
-          <p className="text-sm text-text-muted">Total Tasks</p>
-          <p className="text-metric tabular-nums">{stats.total}</p>
-        </div>
-        <div className="bg-bg-card border border-border rounded-lg p-4">
-          <p className="text-sm text-text-muted">Completed</p>
-          <p className="text-metric tabular-nums text-status-done">{stats.done}</p>
-        </div>
-        <div className="bg-bg-card border border-border rounded-lg p-4">
-          <p className="text-sm text-text-muted">In Progress</p>
-          <p className="text-metric tabular-nums text-status-in-progress">{inFlight ?? "-"}</p>
-        </div>
-        <div className="bg-bg-card border border-border rounded-lg p-4">
-          <p className="text-sm text-text-muted">Completion</p>
-          <p className="text-metric tabular-nums">{completionPct}%</p>
-        </div>
-      </div>
-
-      {/* Charts */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 mb-8">
-        <div className="bg-bg-card border border-border rounded-lg p-4">
-          <h2 className="font-semibold mb-4">Status Breakdown</h2>
-          <DonutChart
-            data={stats.statusBreakdown}
-            colors={columnColors}
-            labels={columnLabels}
-            emptyMessage="No tasks on the board yet. Every task counts towards its column here."
-          />
+        {/* Summary cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
+          <div className="bg-bg-card border border-border rounded-lg p-4">
+            <p className="text-sm text-text-muted">Total Tasks</p>
+            <p className="text-metric tabular-nums">{stats.total}</p>
+          </div>
+          <div className="bg-bg-card border border-border rounded-lg p-4">
+            <p className="text-sm text-text-muted">Completed</p>
+            <p className="text-metric tabular-nums text-status-done">{stats.done}</p>
+          </div>
+          <div className="bg-bg-card border border-border rounded-lg p-4">
+            <p className="text-sm text-text-muted">In Progress</p>
+            <p className="text-metric tabular-nums text-status-in-progress">{inFlight ?? "-"}</p>
+          </div>
+          <div className="bg-bg-card border border-border rounded-lg p-4">
+            <p className="text-sm text-text-muted">Completion</p>
+            <p className="text-metric tabular-nums">{completionPct}%</p>
+          </div>
         </div>
 
-        <div className="bg-bg-card border border-border rounded-lg p-4">
-          <h2 className="font-semibold mb-4">Velocity (tasks done/week)</h2>
-          <BarChart
-            data={stats.velocity.map((v) => ({ label: v.week, value: v.count }))}
-            label="Last 8 weeks"
-            emptyMessage="No tasks completed in the last 8 weeks. Each week a task reaches Done adds a bar."
-          />
-        </div>
+        {/* Charts */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 mb-8">
+          <div className="bg-bg-card border border-border rounded-lg p-4">
+            <h2 className="font-semibold mb-4">Status Breakdown</h2>
+            <DonutChart
+              data={stats.statusBreakdown}
+              colors={columnColors}
+              labels={columnLabels}
+              emptyMessage="No tasks on the board yet. Every task counts towards its column here."
+            />
+          </div>
 
-        <div className="bg-bg-card border border-border rounded-lg p-4">
-          <h2 className="font-semibold mb-4">By Category</h2>
-          <HorizontalBars
-            data={stats.categoryBreakdown}
-            colors={categoryColors}
-            emptyMessage="No tasks yet. Categories appear as soon as the board has tasks."
-          />
-        </div>
+          <div className="bg-bg-card border border-border rounded-lg p-4">
+            <h2 className="font-semibold mb-4">Velocity (tasks done/week)</h2>
+            <BarChart
+              data={stats.velocity.map((v) => ({ label: v.week, value: v.count }))}
+              label="Last 8 weeks"
+              emptyMessage="No tasks completed in the last 8 weeks. Each week a task reaches Done adds a bar."
+            />
+          </div>
 
-        <div className="bg-bg-card border border-border rounded-lg p-4">
-          <h2 className="font-semibold mb-4">By Assignee</h2>
-          <HorizontalBars
-            data={stats.assigneeBreakdown}
-            emptyMessage="Nobody is assigned yet. Assign a task to see the split per person."
-          />
-        </div>
+          <div className="bg-bg-card border border-border rounded-lg p-4">
+            <h2 className="font-semibold mb-4">By Category</h2>
+            <HorizontalBars
+              data={stats.categoryBreakdown}
+              colors={categoryColors}
+              emptyMessage="No tasks yet. Categories appear as soon as the board has tasks."
+            />
+          </div>
 
-        <div className="bg-bg-card border border-border rounded-lg p-4">
-          <h2 className="font-semibold mb-4">By Difficulty</h2>
-          <HorizontalBars
-            data={stats.difficultyBreakdown}
-            emptyMessage="No tasks yet. The S/M/L/XL split shows up once tasks exist."
-          />
-        </div>
+          <div className="bg-bg-card border border-border rounded-lg p-4">
+            <h2 className="font-semibold mb-4">By Assignee</h2>
+            <HorizontalBars
+              data={stats.assigneeBreakdown}
+              emptyMessage="Nobody is assigned yet. Assign a task to see the split per person."
+            />
+          </div>
 
-        <div className="bg-bg-card border border-border rounded-lg p-4">
-          <h2 className="font-semibold mb-4">Created vs Completed</h2>
-          <CreatedVsCompletedChart data={stats.createdOverTime} />
+          <div className="bg-bg-card border border-border rounded-lg p-4">
+            <h2 className="font-semibold mb-4">By Difficulty</h2>
+            <HorizontalBars
+              data={stats.difficultyBreakdown}
+              emptyMessage="No tasks yet. The S/M/L/XL split shows up once tasks exist."
+            />
+          </div>
+
+          <div className="bg-bg-card border border-border rounded-lg p-4">
+            <h2 className="font-semibold mb-4">Created vs Completed</h2>
+            <CreatedVsCompletedChart data={stats.createdOverTime} />
+          </div>
         </div>
-      </div>
-    </div>
+      </PageContent>
+    </>
   );
 }
