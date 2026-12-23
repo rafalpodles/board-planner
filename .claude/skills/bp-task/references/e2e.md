@@ -16,8 +16,8 @@ Own Mongo and own ports per task. Sibling sessions run suites at the same time, 
 
 ```bash
 N=560
-docker run -d --name bp$N-mongo -p 27$N:27017 mongo:4.4
-E2E_MONGODB_URI=mongodb://localhost:27$N/bp${N}_e2e E2E_PORT=$((30000 + N * 10)) npx playwright test e2e/<name>.spec.ts
+docker run -d --name bp$N-mongo -p $((20000 + N)):27017 mongo:4.4
+E2E_MONGODB_URI=mongodb://localhost:$((20000 + N))/bp${N}_e2e E2E_PORT=$((30000 + N * 10)) npx playwright test e2e/<name>.spec.ts
 ```
 
 The database name must end in `_e2e`. A run owns `E2E_PORT` through `E2E_PORT+9` — the mail server and its control port are +7 and +8 (BP-465), and GitHub's stub is +9 (BP-443). At the `30000 + N * 10` spacing above, that is the whole block with **nothing spare**, so keeping concurrent runs ten apart is now exact rather than comfortable. Outside that block, `E2E_PORT+10000` (the proxied server), `+10001` (Coda stub), `+10002` (GitLab stub, BP-695) `+10003` (OIDC provider stub, BP-828) and `+10004` (the password-sign-in-off server, BP-830, opt-in with `E2E_PASSWORDLESS_SERVER=1`) are also taken. `docker rm -fv bp$N-mongo` once the task is done — the `-v` is not optional, see `git-github.md`'s Merge section for why plain `-f` leaks a volume per container.
@@ -66,7 +66,7 @@ Next to the case the fix must refuse, assert the case that is supposed to work. 
 
 Green tests are not a look. Run the stack, drive the flow, read a screenshot.
 
-- Local stack from the task worktree: `.env.local` (gitignored) with `MONGODB_URI=mongodb://localhost:27$N/bp$N` and `PUBLIC_ORIGIN=http://localhost:<port>`, then `PORT=<port> npm run dev`. Seed an admin into `users` (bcryptjs, cost 10, `role: "admin"`) and log in at `/login`.
+- Local stack from the task worktree: `.env.local` (gitignored) with `MONGODB_URI=mongodb://localhost:<20000 + N>/bp$N` and `PUBLIC_ORIGIN=http://localhost:<port>`, then `PORT=<port> npm run dev`. Seed an admin into `users` (bcryptjs, cost 10, `role: "admin"`) and log in at `/login`. For a before/after comparison on the e2e seed, `references/design-system.md` has a two-server recipe.
 - Confirm the browser runs your build first: pick an unconditional marker from the diff and assert it in the DOM.
 - Check the phone viewport when the component has a `sm:`, `md:` or `lg:` variant. Measure against a known-good sibling, never against a label.
 - Browser pane limits: `form_input` does not fire React's onChange (native value setter plus a dispatched `input` event does); `computer{key}` may deliver nothing (dispatch a `KeyboardEvent`); coordinate clicks miss after `resize_window`. Say in the task comment which paths were driven for real and which were synthesised.
