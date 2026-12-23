@@ -302,11 +302,17 @@ export function BoardFilters({
       setShowView(false);
       viewTriggerRef.current?.focus();
     }
+    const wide = window.matchMedia("(min-width: 768px)");
+    function onWidthChange() {
+      if (wide.matches) setShowView(false);
+    }
     document.addEventListener("mousedown", onClickOutside);
     document.addEventListener("keydown", onKeyDown, true);
+    wide.addEventListener("change", onWidthChange);
     return () => {
       document.removeEventListener("mousedown", onClickOutside);
       document.removeEventListener("keydown", onKeyDown, true);
+      wide.removeEventListener("change", onWidthChange);
     };
   }, [showView]);
 

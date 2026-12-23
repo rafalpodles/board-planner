@@ -860,6 +860,26 @@ describe("the View panel", () => {
     }
   });
 
+  it("closes when the window grows past md, where its button is gone and nothing else could", () => {
+    const query = new EventTarget() as EventTarget & { matches: boolean; media: string };
+    query.matches = false;
+    query.media = "(min-width: 768px)";
+    const spy = vi.spyOn(window, "matchMedia").mockReturnValue(query as unknown as MediaQueryList);
+    try {
+      renderFilters({ selection: selection() });
+      fireEvent.click(viewButton());
+      expect(viewButton().getAttribute("aria-expanded")).toBe("true");
+
+      act(() => {
+        query.matches = true;
+        query.dispatchEvent(new Event("change"));
+      });
+      expect(viewButton().getAttribute("aria-expanded")).toBe("false");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("closes Columns first when Escape is pressed with it open inside the panel", () => {
     renderFilters({ showColumnPicker: true, onHiddenColumnsChange: vi.fn(), selection: selection() });
     fireEvent.click(viewButton());
