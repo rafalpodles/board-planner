@@ -1,11 +1,14 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { judge } from "./ci-passed";
+import { FINAL_RESULTS, judge, TWIN_SUFFIX } from "./ci-passed";
 
 const ok = { result: "success" };
 const skipped = { result: "skipped" };
-const neverStarted = { result: "cancelled", outputs: {} };
+// What `needs` says of a job GitHub discarded for want of a runner, though the API calls it cancelled
+const neverStarted = { result: "abandoned", outputs: {} };
+const cancelledWhileQueued = { result: "cancelled", outputs: {} };
 const cancelledAfterStart = { result: "cancelled", outputs: { acquired: "true" } };
 const failed = { result: "failure", outputs: { acquired: "true" } };
 
@@ -68,15 +71,19 @@ describe("the CI passed gate", () => {
     });
   });
 
+  it("takes the twin's pass for an arm64 job reported as cancelled before it started", () => {
+    expect(judge({ worker: cancelledWhileQueued, worker_on_intel: ok }).passed).toBe(true);
+  });
+
   it("fails when the arm64 job was cancelled and its twin did not run", () => {
-    expect(judge({ worker: neverStarted, worker_on_intel: skipped })).toMatchObject({
+    expect(judge({ worker: cancelledWhileQueued, worker_on_intel: skipped })).toMatchObject({
       passed: false,
       errors: ["worker: cancelled with the whole run"],
     });
   });
 
   it("fails on a cancelled job that has no twin", () => {
-    expect(judge({ app: neverStarted })).toMatchObject({ passed: false, errors: ["app: cancelled"] });
+    expect(judge({ app: cancelledWhileQueued })).toMatchObject({ passed: false, errors: ["app: cancelled"] });
   });
 
   it("fails when it is given no job at all", () => {
@@ -109,5 +116,24 @@ describe("scripts/ci-passed.ts as the job runs it", () => {
   it("exits 1 when NEEDS is missing or not JSON", () => {
     expect(run(undefined)).toBe(1);
     expect(run("not json")).toBe(1);
+  });
+});
+
+describe("the twins in ci.yml", () => {
+  const workflow = readFileSync(join(import.meta.dirname, "../.github/workflows/ci.yml"), "utf8");
+  const twins = [...workflow.matchAll(new RegExp(`^  ([a-z_]+)${TWIN_SUFFIX}:\\n((?: {4}.*\\n)*)`, "gm"))];
+
+  it("exist for both macOS jobs", () => {
+    expect(twins.map((m) => m[1]).sort()).toEqual(["smoke_worker", "worker"]);
+  });
+
+  it("start on the same results the gate treats as never started", () => {
+    const finalList = `fromJSON('${JSON.stringify(FINAL_RESULTS).replaceAll(",", ", ")}')`;
+    for (const [, primary, body] of twins) {
+      expect(body).toContain(`needs: ${primary}\n`);
+      expect(body).toContain(
+        `if: \${{ !cancelled() && !contains(${finalList}, needs.${primary}.result) && needs.${primary}.outputs.acquired != 'true' }}`
+      );
+    }
   });
 });

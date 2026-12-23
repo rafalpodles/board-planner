@@ -13,6 +13,8 @@ export interface Verdict {
 
 const passes = (need: Need) => need.result === "success" || need.result === "skipped";
 const started = (need: Need) => need.outputs?.acquired === "true";
+export const FINAL_RESULTS = ["success", "failure", "skipped"];
+const neverStarted = (need: Need) => !FINAL_RESULTS.includes(need.result) && !started(need);
 
 export function judge(needs: Record<string, Need>): Verdict {
   const errors: string[] = [];
@@ -28,11 +30,11 @@ export function judge(needs: Record<string, Need>): Verdict {
     if (passes(need)) continue;
 
     const twin = needs[job + TWIN_SUFFIX];
-    if (need.result !== "cancelled" || twin === undefined || started(need)) {
+    if (twin === undefined || !neverStarted(need)) {
       errors.push(`${job}: ${need.result}`);
     } else if (twin.result === "success") {
       warnings.push(`${job} was cancelled before it started; ${job}${TWIN_SUFFIX} ran it on Intel and passed`);
-    } else if (twin.result === "cancelled" && !started(twin)) {
+    } else if (neverStarted(twin)) {
       errors.push(
         `${job} got no runner on macOS arm64 nor on Intel: GitHub had no capacity, no test failed. Re-run the failed jobs.`
       );

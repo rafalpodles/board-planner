@@ -150,11 +150,11 @@ jobs:
   # GitHub cancels a macOS arm64 job it finds no runner for ("not acquired by Runner of type hosted"),
   # and that pool can stay short for an hour. Intel is another pool and seatbelt confines there too,
   # so the same steps run on it when the arm64 job never started, and scripts/ci-passed.ts takes this
-  # job's result in its place (BP-1202).
+  # job's result in its place (BP-1202). `needs` reports such a job as `abandoned`, not `cancelled`.
   worker_on_intel:
     name: Worker — on Intel, because no arm64 runner came
     needs: worker
-    if: ${{ !cancelled() && needs.worker.result == 'cancelled' && needs.worker.outputs.acquired != 'true' }}
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "failure", "skipped"]'), needs.worker.result) && needs.worker.outputs.acquired != 'true' }}
     runs-on: macos-15-intel
     defaults: *worker-defaults
     steps: *worker-steps
@@ -309,7 +309,7 @@ jobs:
   smoke_worker_on_intel:
     name: Smoke — the real worker against the app, on Intel, because no arm64 runner came
     needs: smoke_worker
-    if: ${{ !cancelled() && needs.smoke_worker.result == 'cancelled' && needs.smoke_worker.outputs.acquired != 'true' }}
+    if: ${{ !cancelled() && !contains(fromJSON('["success", "failure", "skipped"]'), needs.smoke_worker.result) && needs.smoke_worker.outputs.acquired != 'true' }}
     runs-on: macos-15-intel
     timeout-minutes: 30
     env: *smoke-worker-env
