@@ -17,11 +17,11 @@ const PATTERNS = {
   arbitrarySize: /(?<![\w-])text-\[(?:\d+\.?\d*|\.\d+)(?:px|rem|em|pt)\]/g,
   paletteColour: new RegExp(
     String.raw`(?<![\w-])(?:${COLOUR_UTILITIES})-(?:(?:${PALETTE_HUES})-\d{2,3}|black|white)(?:\/\d{1,3})?(?![\w-])`,
-    "g"
+    "g",
   ),
   hexLiteral: new RegExp(
     String.raw`(?<=["'\`[_]|[,:]\s?|(?:px|em|rem|%|solid|dashed|dotted|\d)\s)${HEX}|(?<=\(\s?)#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6})(?![\w-])`,
-    "g"
+    "g",
   ),
 } as const;
 
@@ -42,18 +42,41 @@ function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
     const path = join(dir, entry);
     if (statSync(path).isDirectory()) return sources(path);
-    return /\.tsx?$/.test(entry) && !/\.test\.tsx?$|\.d\.ts$/.test(entry) ? [path] : [];
+    return /\.tsx?$/.test(entry) && !/\.test\.tsx?$|\.d\.ts$/.test(entry)
+      ? [path]
+      : [];
   });
+}
+
+function attributeOf(node: ts.Node, file: ts.SourceFile): string {
+  let at: ts.Node = node.parent;
+  while (
+    ts.isJsxExpression(at) ||
+    ts.isConditionalExpression(at) ||
+    ts.isBinaryExpression(at) ||
+    ts.isParenthesizedExpression(at)
+  ) {
+    at = at.parent;
+  }
+  return ts.isJsxAttribute(at) ? at.name.getText(file) : "";
 }
 
 function stringsIn(fileName: string, text: string): string[] {
   const kind = fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  const file = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, kind);
+  const file = ts.createSourceFile(
+    fileName,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    kind,
+  );
   const found: string[] = [];
   const visit = (node: ts.Node) => {
-    if (STRING_KINDS.has(node.kind)) {
-      const attribute = ts.isJsxAttribute(node.parent) ? node.parent.name.getText(file) : "";
-      if (!NOT_A_STYLE.test(attribute)) found.push(node.getText(file));
+    if (
+      STRING_KINDS.has(node.kind) &&
+      !NOT_A_STYLE.test(attributeOf(node, file))
+    ) {
+      found.push(node.getText(file));
     }
     ts.forEachChild(node, visit);
   };
@@ -65,7 +88,10 @@ function countIn(text: string, fileName = "sample.tsx"): Counts {
   const strings = stringsIn(fileName, text);
   const counts: Counts = {};
   for (const kind of KINDS) {
-    const n = strings.reduce((sum, s) => sum + (s.match(PATTERNS[kind])?.length ?? 0), 0);
+    const n = strings.reduce(
+      (sum, s) => sum + (s.match(PATTERNS[kind])?.length ?? 0),
+      0,
+    );
     if (n > 0) counts[kind] = n;
   }
   return counts;
@@ -73,33 +99,45 @@ function countIn(text: string, fileName = "sample.tsx"): Counts {
 
 const actual: Record<string, Counts> = Object.fromEntries(
   sources(SRC)
-    .map((path) => [relative(ROOT, path), countIn(readFileSync(path, "utf8"), path)] as const)
-    .filter(([, counts]) => Object.keys(counts).length > 0)
+    .map(
+      (path) =>
+        [
+          relative(ROOT, path),
+          countIn(readFileSync(path, "utf8"), path),
+        ] as const,
+    )
+    .filter(([, counts]) => Object.keys(counts).length > 0),
 );
 const allowance = allowed as Record<string, Counts>;
 
 describe("the ratchet on values outside the design tokens (BP-1197)", () => {
   it("lets no file add an arbitrary text size, a palette colour or a hex literal", () => {
     const grown = Object.entries(actual).flatMap(([path, counts]) =>
-      KINDS.filter((kind) => (counts[kind] ?? 0) > (allowance[path]?.[kind] ?? 0)).map(
-        (kind) => `${path}: ${kind} ${counts[kind]} (allowed ${allowance[path]?.[kind] ?? 0})`
-      )
+      KINDS.filter(
+        (kind) => (counts[kind] ?? 0) > (allowance[path]?.[kind] ?? 0),
+      ).map(
+        (kind) =>
+          `${path}: ${kind} ${counts[kind]} (allowed ${allowance[path]?.[kind] ?? 0})`,
+      ),
     );
     expect(
       grown,
-      `Use the theme's tokens instead of adding to src/lib/design-ratchet.json: the named text styles (text-body, text-meta, text-caption…) and the colour tokens (bg-bg-card, text-on-solid, bg-scrim, bg-role-done…) declared in src/app/globals.css, and a colour from src/lib/palette.ts for anything a project picks.\n${grown.join("\n")}\n`
+      `Use the theme's tokens instead of adding to src/lib/design-ratchet.json: the named text styles (text-body, text-meta, text-caption…) and the colour tokens (bg-bg-card, text-on-solid, bg-scrim, bg-role-done…) declared in src/app/globals.css, and a colour from src/lib/palette.ts for anything a project picks.\n${grown.join("\n")}\n`,
     ).toEqual([]);
   });
 
   it("lists only what is still there, so the allowance can only shrink", () => {
     const stale = Object.entries(allowance).flatMap(([path, counts]) =>
-      KINDS.filter((kind) => (counts[kind] ?? 0) > (actual[path]?.[kind] ?? 0)).map(
-        (kind) => `${path}: ${kind} ${actual[path]?.[kind] ?? 0} (listed ${counts[kind]})`
-      )
+      KINDS.filter(
+        (kind) => (counts[kind] ?? 0) > (actual[path]?.[kind] ?? 0),
+      ).map(
+        (kind) =>
+          `${path}: ${kind} ${actual[path]?.[kind] ?? 0} (listed ${counts[kind]})`,
+      ),
     );
     expect(
       stale,
-      `These counts went down. Lower them in src/lib/design-ratchet.json, and remove a file once it has none.\n${stale.join("\n")}\n`
+      `These counts went down. Lower them in src/lib/design-ratchet.json, and remove a file once it has none.\n${stale.join("\n")}\n`,
     ).toEqual([]);
   });
 
@@ -113,16 +151,16 @@ describe("what the ratchet counts", () => {
   it("counts arbitrary text sizes, not other arbitrary values", () => {
     expect(
       countIn(
-        `<p className="text-[13px] text-[10.5px] md:text-[0.8rem] text-[.8rem] !text-[9pt] w-[13px] context-[13px] text-sm" />`
-      )
+        `<p className="text-[13px] text-[10.5px] md:text-[0.8rem] text-[.8rem] !text-[9pt] w-[13px] context-[13px] text-sm" />`,
+      ),
     ).toEqual({ arbitrarySize: 5 });
   });
 
   it("counts palette colour utilities with variants and opacity, not tokens", () => {
     expect(
       countIn(
-        `<p className="bg-green-500/10 hover:text-purple-500 text-white bg-black/60 border-l-red-400 border-s-red-400 drop-shadow-black bg-red-500-x bg-bg-card text-text-muted bg-primary-solid text-success" />`
-      )
+        `<p className="bg-green-500/10 hover:text-purple-500 text-white bg-black/60 border-l-red-400 border-s-red-400 drop-shadow-black bg-red-500-x bg-bg-card text-text-muted bg-primary-solid text-success" />`,
+      ),
     ).toEqual({ paletteColour: 7 });
   });
 
@@ -134,16 +172,16 @@ describe("what the ratchet counts", () => {
           `const c = "text-[#fc6d26] shadow-[0_0_0_1px_#fff]";`,
           "const d = `linear-gradient(to right, #000 0%, (#00000080)`;",
           `const e = { border: "1px solid #e5e7eb", boxShadow: "0 0 0 2px #000000" };`,
-        ].join("\n")
-      )
+        ].join("\n"),
+      ),
     ).toEqual({ hexLiteral: 8 });
   });
 
-  it("leaves prose, links and issue numbers alone", () => {
+  it("leaves JSX text, link and id attributes, and issue numbers after a word alone", () => {
     expect(
       countIn(
-        `<p title="PR #123456">Fixed in: #123 and BP-5, #456 (#123456)</p>; <a href="#add" id="#fade" placeholder="#123" />; toast("see #823 (#912)")`
-      )
+        `<p title="PR #123456">Fixed in: #123 and BP-5, #456 (#123456)</p>; <a href="#add" id="#fade" placeholder="#123" />; <a href={open ? "#add" : "#fade"} />; toast("see #823 (#912)")`,
+      ),
     ).toEqual({});
   });
 
@@ -156,13 +194,18 @@ describe("what the ratchet counts", () => {
           `const y = "text-white"; // was "#fff"`,
           `/* text-white */`,
           `<p className="text-[11px]">{/* "#000" */}</p>`,
-        ].join("\n")
-      )
+        ].join("\n"),
+      ),
     ).toEqual({ paletteColour: 2, arbitrarySize: 1 });
   });
 
   it("reads class strings built in plain TypeScript too", () => {
-    expect(countIn(`export const tone = (on: boolean) => (on ? "bg-red-500" : "text-[12px]");`, "x.ts")).toEqual({
+    expect(
+      countIn(
+        `export const tone = (on: boolean) => (on ? "bg-red-500" : "text-[12px]");`,
+        "x.ts",
+      ),
+    ).toEqual({
       arbitrarySize: 1,
       paletteColour: 1,
     });
