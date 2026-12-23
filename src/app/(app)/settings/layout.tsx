@@ -93,8 +93,8 @@ const GROUPS: SettingsGroup[] = [
       {
         id: "organisation",
         label: "Overview",
-        title: "Organisation",
-        description: "Its name, plan, people and storage.",
+        title: "Overview",
+        description: "The organisation you are in: its name, plan, people and storage.",
         keywords: "organisation name plan licence subscription storage files billing version",
         icon: "M3 21h18M5 21V7l7-4 7 4v14M9 9h1M14 9h1M9 13h1M14 13h1M9 17h1M14 17h1",
       },

@@ -6,7 +6,6 @@ import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { useOrganisation } from "@/hooks/use-organisation";
 import { ORGANISATION_NAME_MAX } from "@/lib/organisation-name";
-import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { useToast } from "@/components/ui/Toast";
@@ -16,6 +15,9 @@ import { StorageUsage } from "@/components/settings/StorageUsage";
 import { StorageFiles } from "@/components/settings/StorageFiles";
 import { BuildVersion } from "@/components/settings/BuildVersion";
 import { Loading } from "@/components/ui/Spinner";
+import { SettingsCard } from "@/components/settings/SettingsCard";
+import { SettingRow } from "@/components/settings/SettingRow";
+import { useDirtyGroup } from "@/components/settings/settings-context";
 
 export default function OrganisationSettingsPage() {
   const api = useApi();
@@ -24,7 +26,6 @@ export default function OrganisationSettingsPage() {
   const { toast } = useToast();
 
   const [name, setName] = useState("");
-  const [saving, setSaving] = useState(false);
   const [licence, setLicence] = useState<LicenceSummary | null>(null);
   const [licenceFailed, setLicenceFailed] = useState(false);
   const [filesDeleted, setFilesDeleted] = useState(0);
@@ -51,18 +52,26 @@ export default function OrganisationSettingsPage() {
     if (!authLoading && isAdmin) void loadLicence();
   }, [authLoading, isAdmin, loadLicence, planKey]);
 
-  async function save(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      await rename(name.trim());
-      toast("Organisation renamed", "success");
-    } catch (err) {
-      toast(err instanceof Error && err.message ? err.message : "Could not rename the organisation", "error");
-    } finally {
-      setSaving(false);
+  const renamed = !!organisation && isAdmin && name.trim() !== organisation.name;
+
+  useDirtyGroup(
+    { id: "organisation-name", section: "organisation", label: "Organisation · Name", count: Number(renamed) },
+    {
+      save: async () => {
+        if (!name.trim()) {
+          toast("The organisation needs a name", "error");
+          return;
+        }
+        try {
+          await rename(name.trim());
+          toast("Organisation renamed", "success");
+        } catch (err) {
+          toast(err instanceof Error && err.message ? err.message : "Could not rename the organisation", "error");
+        }
+      },
+      discard: () => setName(organisation?.name ?? ""),
     }
-  }
+  );
 
   if (failed) {
     return (
@@ -77,34 +86,27 @@ export default function OrganisationSettingsPage() {
     return <Loading label="Loading the organisation" />;
   }
 
-  const unchanged = name.trim() === organisation.name || !name.trim();
-
   return (
-    <div className="max-w-2xl space-y-8" data-testid="organisation-page">
-      <section>
-        <h2 className="text-title-md mb-4">Organisation</h2>
+    <div data-testid="organisation-page">
+      <SettingsCard title="Organisation">
         {isAdmin ? (
-          <form onSubmit={save} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-            <div className="min-w-0 flex-1">
-              <Input
-                label="Name"
-                value={name}
-                maxLength={ORGANISATION_NAME_MAX}
-                onChange={(e) => setName(e.target.value)}
-                data-testid="organisation-name-input"
-              />
-            </div>
-            <Button type="submit" disabled={unchanged || saving}>
-              {saving ? "Saving…" : "Save"}
-            </Button>
-          </form>
+          <SettingRow label="Name" htmlFor="organisationName">
+            <Input
+              id="organisationName"
+              value={name}
+              dirty={renamed}
+              error={renamed && !name.trim() ? "A name is required." : undefined}
+              maxLength={ORGANISATION_NAME_MAX}
+              onChange={(e) => setName(e.target.value)}
+              data-testid="organisation-name-input"
+            />
+          </SettingRow>
         ) : (
-          <div>
-            <p className="text-sm font-medium text-text-muted mb-1">Name</p>
-            <p className="text-sm break-words" data-testid="organisation-name">{organisation.name}</p>
-          </div>
+          <SettingRow label="Name">
+            <p className="pt-0.5 text-sm break-words" data-testid="organisation-name">{organisation.name}</p>
+          </SettingRow>
         )}
-        <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 pt-1 text-sm">
           {organisation.address && (
             <>
               <dt className="text-text-muted">Address</dt>
@@ -125,38 +127,45 @@ export default function OrganisationSettingsPage() {
           <BuildVersion />
         </dl>
         {organisation.members !== undefined && <StorageFiles onDeleted={() => setFilesDeleted((count) => count + 1)} />}
-      </section>
+      </SettingsCard>
 
       {isAdmin && (
-        <section data-testid="licence-page">
-          <h2 className="text-title-md mb-1">Licence</h2>
-          {!organisation.cloud && (
-            <p className="text-sm text-text-muted mb-6">
-              Read from <code>LICENCE_KEY</code> in the environment. To change it, set the variable and restart.
-            </p>
-          )}
-          {organisation.cloud && <Subscription />}
-          {licenceFailed ? (
-            <LoadFailed
-              testId="licence-settings-error"
-              message="Failed to read the licence, so this page cannot say which plan this organisation is on."
-              onRetry={loadLicence}
-            />
-          ) : licence === null ? (
-            <div className="h-8" />
-          ) : (
-            <LicenceDetails licence={licence} />
-          )}
-        </section>
+        <div data-testid="licence-page">
+          <SettingsCard
+            title="Licence"
+            instanceScoped
+            description={
+              organisation.cloud
+                ? undefined
+                : "Read from LICENCE_KEY in the environment. To change it, set the variable and restart."
+            }
+          >
+            {organisation.cloud && <Subscription />}
+            {licenceFailed ? (
+              <LoadFailed
+                testId="licence-settings-error"
+                message="Failed to read the licence, so this page cannot say which plan this organisation is on."
+                onRetry={loadLicence}
+              />
+            ) : licence === null ? (
+              <div className="h-8" />
+            ) : (
+              <LicenceDetails licence={licence} />
+            )}
+          </SettingsCard>
+        </div>
       )}
 
       {isAdmin && (
-        <section>
-          <h2 className="text-title-md mb-1">Export</h2>
+        <SettingsCard title="Export" instanceScoped>
           <p className="text-sm text-text-muted">
-            Everything this organisation holds, in one file: <Link href="/settings/export" className="text-primary underline">Settings → Export</Link>.
+            Everything this organisation holds, in one file:{" "}
+            <Link href="/settings/export" className="text-primary underline">
+              Settings → Export
+            </Link>
+            .
           </p>
-        </section>
+        </SettingsCard>
       )}
     </div>
   );
