@@ -25,6 +25,14 @@ async function showing(rows: ApiFleetMachine[]) {
 }
 
 describe("FleetPanel", () => {
+  // BP-1218: the drawer's group labels read like every other group label in the app
+  it("labels its group in label-caps, leaving the count beside it as it is", async () => {
+    await showing([machine({ state: "running", task: { key: "BP-7", title: "t", projectKey: "BP", taskNumber: 7 } })]);
+    const label = screen.getByText("Machines");
+    expect(label.className.split(/\s+/)).toEqual(expect.arrayContaining(["text-label-caps", "uppercase"]));
+    expect(screen.getByText("1 working").closest(".uppercase")).toBeNull();
+  });
+
   it("names the task a working machine holds, its phase, and opens it", async () => {
     await showing([
       machine({ state: "running", task: { key: "BP-7", title: "Ship it", phase: "agent", projectKey: "BP", taskNumber: 7 } }),

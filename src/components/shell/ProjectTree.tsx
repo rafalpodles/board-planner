@@ -231,7 +231,7 @@ export function ProjectTree({
       <div className="mb-1.5 ml-2.5 flex items-center gap-1">
         <Link
           href="/projects"
-          className="focus-ring inline-flex min-h-[44px] items-center rounded text-xs font-medium text-text-muted transition-colors hover:text-text md:min-h-0"
+          className="focus-ring inline-flex min-h-[44px] items-center rounded text-label-caps uppercase text-text-muted transition-colors hover:text-text md:min-h-0"
         >
           Projects
         </Link>

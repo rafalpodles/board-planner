@@ -105,9 +105,9 @@ export function FleetPanel() {
           aria-expanded={open}
           aria-controls={open ? "fleet-list" : undefined}
           onClick={() => setOpen((o) => !o)}
-          className="focus-ring inline-flex min-h-[44px] items-center gap-1.5 rounded text-xs font-medium text-text-muted transition-colors hover:text-text md:min-h-0"
+          className="focus-ring inline-flex min-h-[44px] items-center gap-1.5 rounded text-text-muted transition-colors hover:text-text md:min-h-0"
         >
-          Machines
+          <span className="text-label-caps uppercase">Machines</span>
           {working > 0 && (
             <Pill tone="count">{working} working</Pill>
           )}

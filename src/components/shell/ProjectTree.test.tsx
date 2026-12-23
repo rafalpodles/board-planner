@@ -33,6 +33,13 @@ function renderTree(over: Partial<React.ComponentProps<typeof ProjectTree>> = {}
 afterEach(cleanup);
 
 describe("ProjectTree", () => {
+  // BP-1218
+  it("labels the group in label-caps, like every other group label", () => {
+    renderTree();
+    const label = screen.getByRole("link", { name: "Projects" });
+    expect(label.className.split(/\s+/)).toEqual(expect.arrayContaining(["text-label-caps", "uppercase"]));
+  });
+
   it("lists every project with its name and key", () => {
     renderTree();
     expect(screen.getByText("Test Project")).toBeTruthy();
