@@ -57,6 +57,9 @@ test.describe("on a phone", () => {
     await page.goto(`/projects/${PROJECT_KEY}`);
     await expect(page.getByRole("button", { name: "Filters", exact: true })).toBeVisible();
     await expectTouchEmulated(page);
+    // Grouping and sort are selects, and on a phone they are in the View panel (BP-1211)
+    await page.getByRole("button", { name: "View", exact: true }).click();
+    await expect(page.getByLabel("Sort tasks by")).toBeVisible();
 
     const controls = await textEntryControls(page);
     // An empty list would satisfy the assertion below without meaning anything

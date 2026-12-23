@@ -20,6 +20,7 @@ import {
 } from "./seed";
 import { AA_TEXT, DARK_SURFACE_MAX_LUMINANCE, surfaceLuminance, textContrast } from "./colour";
 import { signIn } from "./session";
+import { withViewOptions } from "./board-toolbar";
 
 /**
  * BP-885. The board can lay its columns out in rows by assignee, priority or category; a drop into
@@ -71,7 +72,7 @@ async function openByPriority(page: Page, request: APIRequestContext, cards = SE
   await signIn(page);
   await page.goto(BOARD);
   await expect(page.locator("[data-column-body] a[href*='/tasks/']")).toHaveCount(cards);
-  await groupSelect(page).selectOption({ label: "Group: Priority" });
+  await withViewOptions(page, () => groupSelect(page).selectOption({ label: "Group: Priority" }).then(() => {}));
   await expect(headers(page)).toHaveCount(3);
 }
 

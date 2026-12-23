@@ -4,6 +4,7 @@ import { render, screen, cleanup, act, fireEvent, waitFor, within } from "@testi
 import { BoardFilters } from "./BoardFilters";
 import { ApiCustomField, ApiTask } from "@/types";
 import { UNFILED } from "@/lib/board-filters-state";
+import { registerLayer } from "@/lib/focus-trap";
 import type { ApiSavedView } from "@/types";
 
 vi.mock("@/hooks/use-api", () => ({
@@ -100,7 +101,7 @@ describe("BoardFilters", () => {
   });
 
   it("keeps sort and select outside the popover", async () => {
-    renderFilters({ extraControls: <button>Select</button> });
+    renderFilters({ selection: { active: false, count: 0, onToggle: () => {} } });
     expect(screen.getByLabelText(/Sort (ascending|descending)/)).toBeTruthy();
     expect(screen.getByText("Select")).toBeTruthy();
 
@@ -757,5 +758,168 @@ describe("applying a saved view", () => {
       const { onFilter } = named("owner");
       await waitFor(() => expect(lastShown(onFilter)).toEqual(["Assigned work"]));
     });
+  });
+});
+
+// BP-1211. At 375px the toolbar wrapped into three rows; a phone now reaches grouping, sort, columns
+// and Select through one View panel, which from md is display:contents so the same controls sit in
+// the row. One set of controls either way, so nothing can be offered on one width and not the other.
+describe("the View panel", () => {
+  const viewButton = () => screen.getByRole("button", { name: "View" });
+  const panel = () => document.getElementById("board-view-options")!;
+  const selection = (over: Partial<{ active: boolean; count: number; onToggle: () => void }> = {}) => ({
+    active: false,
+    count: 0,
+    onToggle: vi.fn(),
+    ...over,
+  });
+
+  it("holds grouping, sort, columns and Select, each once", () => {
+    renderFilters({
+      showGroupBy: true,
+      onGroupByChange: vi.fn(),
+      showColumnPicker: true,
+      onHiddenColumnsChange: vi.fn(),
+      selection: selection(),
+    });
+
+    const inside = within(panel());
+    expect(inside.getByLabelText("Group tasks by")).toBeTruthy();
+    expect(inside.getByLabelText("Sort tasks by")).toBeTruthy();
+    expect(inside.getByLabelText(/Sort (ascending|descending)/)).toBeTruthy();
+    expect(inside.getByRole("button", { name: "Choose columns" })).toBeTruthy();
+    expect(inside.getByRole("button", { name: "Select" })).toBeTruthy();
+    expect(screen.getAllByLabelText("Sort tasks by")).toHaveLength(1);
+    expect(screen.getAllByLabelText("Group tasks by")).toHaveLength(1);
+  });
+
+  it("is closed until its button opens it, and the button says so", () => {
+    renderFilters({ selection: selection() });
+
+    expect(viewButton().getAttribute("aria-expanded")).toBe("false");
+    expect(viewButton().getAttribute("aria-controls")).toBe("board-view-options");
+    expect(panel().className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(panel().className).toContain("md:contents");
+
+    fireEvent.click(viewButton());
+    expect(viewButton().getAttribute("aria-expanded")).toBe("true");
+    expect(panel().className).not.toMatch(/(^|\s)hidden(\s|$)/);
+  });
+
+  it("closes on Escape and hands focus back to its button", () => {
+    renderFilters({ selection: selection() });
+    fireEvent.click(viewButton());
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(viewButton().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(viewButton());
+  });
+
+  it("closes on a press outside it, and stays open on a press inside", () => {
+    renderFilters({ selection: selection() });
+    fireEvent.click(viewButton());
+
+    fireEvent.mouseDown(within(panel()).getByLabelText("Sort tasks by"));
+    expect(viewButton().getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.mouseDown(document.body);
+    expect(viewButton().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("turns selection on from the panel and closes it, so the board is there to pick from", () => {
+    const onToggle = vi.fn();
+    renderFilters({ selection: selection({ onToggle }) });
+    fireEvent.click(viewButton());
+
+    const select = within(panel()).getByRole("button", { name: "Select" });
+    select.focus();
+    fireEvent.click(select);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(viewButton().getAttribute("aria-expanded")).toBe("false");
+    // The panel is display:none now, so focus left on Select would fall to the page start
+    expect(document.activeElement).toBe(viewButton());
+  });
+
+  it("keeps the Escape that closes it from also reaching the board, which would end selection", () => {
+    renderFilters({ selection: selection({ active: true }) });
+    fireEvent.click(viewButton());
+    let reachedBoard = false;
+    const board = () => (reachedBoard = true);
+    document.addEventListener("keydown", board);
+    try {
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(viewButton().getAttribute("aria-expanded")).toBe("false");
+      expect(reachedBoard).toBe(false);
+    } finally {
+      document.removeEventListener("keydown", board);
+    }
+  });
+
+  it("leaves Escape to a dialog opened over it, and keeps focus in the dialog", () => {
+    renderFilters({ selection: selection() });
+    fireEvent.click(viewButton());
+    const dialog = document.createElement("div");
+    document.body.appendChild(dialog);
+    const unregister = registerLayer(dialog, { close: () => {} });
+    try {
+      const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      let reachedDialog = false;
+      document.addEventListener("keydown", () => (reachedDialog = true), { once: true });
+      document.dispatchEvent(escape);
+      expect(reachedDialog).toBe(true);
+      expect(viewButton().getAttribute("aria-expanded")).toBe("true");
+      expect(document.activeElement).not.toBe(viewButton());
+    } finally {
+      unregister();
+      dialog.remove();
+    }
+  });
+
+  it("closes when the window grows past md, where its button is gone and nothing else could", () => {
+    const query = new EventTarget() as EventTarget & { matches: boolean; media: string };
+    query.matches = false;
+    query.media = "(min-width: 768px)";
+    const spy = vi.spyOn(window, "matchMedia").mockReturnValue(query as unknown as MediaQueryList);
+    try {
+      renderFilters({ selection: selection() });
+      fireEvent.click(viewButton());
+      expect(viewButton().getAttribute("aria-expanded")).toBe("true");
+
+      act(() => {
+        query.matches = true;
+        query.dispatchEvent(new Event("change"));
+      });
+      expect(viewButton().getAttribute("aria-expanded")).toBe("false");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("closes Columns first when Escape is pressed with it open inside the panel", () => {
+    renderFilters({ showColumnPicker: true, onHiddenColumnsChange: vi.fn(), selection: selection() });
+    fireEvent.click(viewButton());
+    const columns = within(panel()).getByRole("button", { name: "Choose columns" });
+    fireEvent.click(columns);
+    expect(columns.getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(columns.getAttribute("aria-expanded")).toBe("false");
+    expect(viewButton().getAttribute("aria-expanded")).toBe("true");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(viewButton().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("shows on its button that selection is on, with the count, since Select is out of sight", () => {
+    renderFilters({ selection: selection({ active: true, count: 3 }) });
+
+    expect(screen.getByRole("button", { name: /^View/ }).textContent).toContain("3");
+    expect(within(panel()).getByRole("button", { name: "Select (3)" })).toBeTruthy();
+  });
+
+  it("offers no Select on a read-only board", () => {
+    renderFilters();
+
+    expect(within(panel()).queryByRole("button", { name: /^Select/ })).toBeNull();
   });
 });

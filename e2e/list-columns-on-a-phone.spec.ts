@@ -2,6 +2,7 @@ import { test, expect, type APIRequestContext, type Page } from "@playwright/tes
 import { ADMIN_AUTH } from "./api";
 import { PROJECT_ID, PROJECT_KEY, SIBLING_TASK_TITLE, seed } from "./seed";
 import { signIn } from "./session";
+import { openViewOptions, revealViewOptions } from "./board-toolbar";
 
 /**
  * BP-491. Nine of the list's eleven columns carried a `hidden sm|md|lg:table-cell` pair, so on a
@@ -66,6 +67,8 @@ async function openList(page: Page) {
 
 /** Turns on every column the picker offers, and proves it did */
 async function tickEveryColumn(page: Page) {
+  // Left open on a phone: the Columns panel sits inside View, and the test unticks one afterwards
+  await revealViewOptions(page);
   await page.getByRole("button", { name: "Choose columns" }).click();
   const boxes = page.getByRole("group", { name: "Columns" }).getByRole("checkbox");
   const count = await boxes.count();
@@ -163,8 +166,8 @@ test.describe("on a phone", () => {
 });
 
 /**
- * The panel's anchor is only correct at some widths, and which ones depends on whether the toolbar
- * row wrapped — 375 wraps the Columns button to the left, 390 and up do not. Measured with a fixed
+ * The panel's anchor is only correct at some widths, and which ones depended on whether the toolbar
+ * row wrapped (before BP-1211 folded Columns into View below md). Measured with a fixed
  * anchor: `right-0` opens 128px past the left edge at 375, `left-0` opens 73-113px past the right
  * edge at 390-480. A check written at one width passes whichever way the anchoring is wrong.
  */
@@ -174,6 +177,7 @@ for (const width of [375, 390, 414, 430, 700]) {
 
     test("the column picker's panel opens on the screen", async ({ page }) => {
       await openList(page);
+      await openViewOptions(page);
       await page.getByRole("button", { name: "Choose columns" }).click();
 
       const panel = await page.getByRole("group", { name: "Columns" }).evaluate((el) => {

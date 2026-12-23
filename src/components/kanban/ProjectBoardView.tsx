@@ -391,23 +391,17 @@ export function ProjectBoardView({
         pendingView={pendingView}
         onPendingViewApplied={() => setPendingView(null)}
         showColumnPicker={viewMode === "list"}
-        extraControls={
-          readOnly ? undefined : (
-            <button
-              onClick={() => {
-                setSelectionMode((on) => !on);
-                setSelectedTasks(new Set());
-              }}
-              className={`focus-ring flex h-11 md:h-9 items-center text-dense px-2.5 rounded-lg border transition-colors
-                ${selectionMode
-                  ? "border-primary bg-primary/10 text-primary-on-tint"
-                  : "border-transparent bg-bg-input text-text-muted hover:text-text"
-                }`}
-              title="Select multiple tasks, then right-click one of them"
-            >
-              {selectedTasks.size > 0 ? `Select (${selectedTasks.size})` : "Select"}
-            </button>
-          )
+        selection={
+          readOnly
+            ? undefined
+            : {
+                active: selectionMode,
+                count: selectedTasks.size,
+                onToggle: () => {
+                  setSelectionMode((on) => !on);
+                  setSelectedTasks(new Set());
+                },
+              }
         }
         onFilter={(filtered, meta) => {
           setFilteredTasks(filtered);

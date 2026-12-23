@@ -16,6 +16,7 @@ import {
   seedListVisibleDropdownField,
 } from "./seed";
 import { signIn } from "./session";
+import { openViewOptions, withViewOptions } from "./board-toolbar";
 
 /**
  * BP-884. The list can be grouped by assignee, priority, category, status or a dropdown field.
@@ -50,7 +51,7 @@ async function openList(page: Page) {
 }
 
 async function groupBy(page: Page, label: string) {
-  await groupSelect(page).selectOption({ label });
+  await withViewOptions(page, () => groupSelect(page).selectOption({ label }).then(() => {}));
 }
 
 /** The keys of the rows, in the order they are drawn. */
@@ -400,6 +401,7 @@ test("a field with a very long name does not push the toolbar past a phone scree
   await renameField(LIST_DROPDOWN_FIELD_ID, { name: "Component ".repeat(10).trim() });
   await page.setViewportSize({ width: 390, height: 800 });
   await openList(page);
+  await openViewOptions(page);
 
   await expect(groupSelect(page)).toBeVisible();
   const overflow = await page.evaluate(
