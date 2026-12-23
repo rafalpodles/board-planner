@@ -386,6 +386,8 @@ describe("Settings → AI key, the model", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove key" }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("OpenRouter key removed", "success"));
 
+    // The list is read again for the new key, and the pick survives that read
+    await waitFor(() => expect(api.get.mock.calls.filter(([url]) => url === "/api/settings/ai-models")).toHaveLength(2));
     await waitFor(() => expect(((screen.getByLabelText("Model")) as HTMLSelectElement).value).toBe("openai/gpt-4o"));
     expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
   });

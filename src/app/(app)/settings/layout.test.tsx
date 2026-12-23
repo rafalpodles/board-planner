@@ -106,6 +106,7 @@ describe("the account settings shell", () => {
 
 // BP-1212: Enter in the search opens a section in code, which the leave guard's link handler never sees
 describe("the settings search's Enter", () => {
+  beforeEach(() => router.push.mockClear());
   afterEach(() => vi.restoreAllMocks());
 
   it("asks before leaving unsaved changes, and stays when told to", () => {

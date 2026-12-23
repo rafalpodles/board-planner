@@ -41,7 +41,7 @@ interface Screen {
 const SCREENS: Screen[] = [
   { path: "/settings/users", heading: "Users", api: "/api/users" },
   { path: "/settings/email", heading: "Mail server", api: "/api/admin/email" },
-  { path: "/settings/agents", heading: "Projects", api: "/api/admin/agents" },
+  { path: "/settings/agents", heading: "Agent per project", api: "/api/admin/agents" },
   { path: "/settings/ai-keys", heading: "OpenRouter key", api: "/api/settings/ai-keys" },
   { path: "/settings/workers", heading: "Worker fleet", api: "/api/admin/workers" },
   { path: "/settings/workers/runs", heading: "Run history", api: "/api/admin/runs" },

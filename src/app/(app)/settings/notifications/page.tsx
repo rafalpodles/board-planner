@@ -211,6 +211,7 @@ export default function NotificationsPage() {
             >
               <Input
                 id="personalWebhook"
+                aria-describedby={chatConfigured ? "personalWebhook-hint" : undefined}
                 type="url"
                 value={webhookUrl}
                 dirty={delivery.isDirty("webhookUrl")}

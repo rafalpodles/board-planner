@@ -3,7 +3,7 @@
 interface SettingRowProps {
   label: string;
   hint?: string;
-  /** Set when the control is a single form element, so the label focuses it */
+  /** Set when the control is a single form element, so the label focuses it; the hint is then `${htmlFor}-hint` */
   htmlFor?: string;
   children: React.ReactNode;
 }
@@ -26,7 +26,11 @@ export function SettingRow({ label, hint, htmlFor, children }: SettingRowProps) 
         <Label htmlFor={htmlFor} className="block text-title-xs">
           {label}
         </Label>
-        {hint && <span className="mt-0.5 block text-xs text-text-muted">{hint}</span>}
+        {hint && (
+          <span id={htmlFor ? `${htmlFor}-hint` : undefined} className="mt-0.5 block text-xs text-text-muted">
+            {hint}
+          </span>
+        )}
       </div>
       <div className="min-w-0 flex-1 sm:max-w-[420px]">{children}</div>
     </div>

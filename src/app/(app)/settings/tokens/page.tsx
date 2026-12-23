@@ -236,6 +236,7 @@ export default function TokensPage() {
             <div className="flex gap-2">
               <Input
                 id="tokenName"
+                aria-describedby="tokenName-hint"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Token name (e.g. MCP Server, CI)"

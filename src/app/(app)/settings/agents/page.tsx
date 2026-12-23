@@ -202,7 +202,7 @@ export default function AdminAgentsPage() {
         . A project can name its own PM model in the table below; AI task drafting always uses the one default.
       </p>
 
-      <SettingsCard title="Projects">
+      <SettingsCard title="Agent per project">
         <div className="-m-4 overflow-x-auto">
           <table className="w-full text-sm">
             <thead>

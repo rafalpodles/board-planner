@@ -199,6 +199,7 @@ export default function ProfilePage() {
           <SettingRow label="Full name" hint="How you appear on tasks and comments." htmlFor="fullName">
             <Input
               id="fullName"
+              aria-describedby="fullName-hint"
               value={fullName}
               dirty={nameChanged}
               error={nameChanged && !fullName.trim() ? "A name is required." : undefined}
@@ -223,7 +224,7 @@ export default function ProfilePage() {
                 value={email}
                 dirty={emailChanged}
                 readOnly={passwordSignIn === false}
-                aria-describedby={passwordSignIn === false ? "emailByAdmin" : undefined}
+                aria-describedby={passwordSignIn === false ? "email-hint emailByAdmin" : "email-hint"}
                 onChange={(e) => {
                   edited.current = true;
                   setEmail(e.target.value);
@@ -280,7 +281,7 @@ export default function ProfilePage() {
           </SettingRow>
 
           {emailChanged && hasPassword === false && (
-            <p className="text-sm text-text-muted">
+            <p className="py-3 text-sm text-text-muted">
               Changing your address needs your password, and this account has none. Add one under
               Settings → Security first, or ask an administrator to change the address.
             </p>
@@ -293,6 +294,7 @@ export default function ProfilePage() {
             >
               <Input
                 id="currentPassword"
+                aria-describedby="currentPassword-hint"
                 type="password"
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}

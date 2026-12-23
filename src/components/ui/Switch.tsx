@@ -36,7 +36,7 @@ export function Switch({
     >
       {/* The real control lies over the track at zero opacity rather than off screen, so it has the
           track's size: a pointer, a test runner and a screen reader all find it where it is drawn */}
-      <span className="relative inline-flex min-h-11 shrink-0 items-center sm:mt-0.5 sm:min-h-0">
+      <span className="relative mt-0.5 inline-flex shrink-0">
         <input
           type="checkbox"
           role="switch"
@@ -49,7 +49,8 @@ export function Switch({
           aria-label={labelHidden ? label : undefined}
           aria-labelledby={labelHidden ? undefined : labelId}
           onChange={(e) => onChange(e.target.checked)}
-          className={`peer absolute inset-0 m-0 h-full w-full opacity-0 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}
+          // 44px to a finger below sm without moving the track: the hit area reaches past it
+          className={`peer absolute -inset-x-1.5 -inset-y-3 m-0 opacity-0 sm:inset-0 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}
         />
         <span
           aria-hidden
