@@ -110,11 +110,17 @@ jobs:
     # sandbox.integration.test.ts — the only evidence that the kernel actually denies the write —
     # skipped in CI, which is where it was measured to be worth the most.
     runs-on: macos-15
+    outputs:
+      acquired: ${{ steps.acquired.outputs.acquired }}
     # The root vitest config includes src/** only, so these 680-odd tests run nowhere else
-    defaults:
+    defaults: &worker-defaults
       run:
         working-directory: worker
-    steps:
+    steps: &worker-steps
+      - name: A runner took the job
+        id: acquired
+        working-directory: .
+        run: echo "acquired=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -140,6 +146,18 @@ jobs:
       - name: Build
         if: ${{ !cancelled() }}
         run: npm run build
+
+  # GitHub cancels a macOS arm64 job it finds no runner for ("not acquired by Runner of type hosted"),
+  # and that pool can stay short for an hour. Intel is another pool and seatbelt confines there too,
+  # so the same steps run on it when the arm64 job never started, and scripts/ci-passed.ts takes this
+  # job's result in its place (BP-1202).
+  worker_on_intel:
+    name: Worker — on Intel, because no arm64 runner came
+    needs: worker
+    if: ${{ !cancelled() && needs.worker.result == 'cancelled' && needs.worker.outputs.acquired != 'true' }}
+    runs-on: macos-15-intel
+    defaults: *worker-defaults
+    steps: *worker-steps
 
   # The worker's tests need a kernel that can confine, so they run on macOS above. Building it does
   # not — and the README supports running the worker on Linux with CP_ALLOW_UNCONFINED_AGENT=1, a
@@ -225,10 +243,15 @@ jobs:
     name: Smoke — the real worker against the app
     runs-on: macos-15
     timeout-minutes: 30
-    env:
+    outputs:
+      acquired: ${{ steps.acquired.outputs.acquired }}
+    env: &smoke-worker-env
       # Not the 4.4 the Linux jobs serve: MongoDB publishes no macOS arm64 build of it
       MONGODB_VERSION: 7.0.14
-    steps:
+    steps: &smoke-worker-steps
+      - name: A runner took the job
+        id: acquired
+        run: echo "acquired=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -246,8 +269,9 @@ jobs:
       - name: Download MongoDB
         if: steps.mongodb-cache.outputs.cache-hit != 'true'
         run: |
+          case "$RUNNER_ARCH" in ARM64) arch=arm64 ;; X64) arch=x86_64 ;; *) echo "::error::no MongoDB build for $RUNNER_ARCH"; exit 1 ;; esac
           mkdir -p ~/mongodb
-          curl -fsSL "https://fastdl.mongodb.org/osx/mongodb-macos-arm64-${MONGODB_VERSION}.tgz" \
+          curl -fsSL "https://fastdl.mongodb.org/osx/mongodb-macos-${arch}-${MONGODB_VERSION}.tgz" \
             | tar -xz -C ~/mongodb --strip-components=1
       - name: Start MongoDB
         run: |
@@ -274,12 +298,22 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure() || cancelled()
         with:
-          name: smoke-artifacts-worker
+          name: smoke-artifacts-${{ github.job }}
           path: |
             e2e/.artifacts
             ${{ runner.temp }}/mongod.log
           include-hidden-files: true
           retention-days: 7
+
+  # The worker job's twin, for the same reason (BP-1202)
+  smoke_worker_on_intel:
+    name: Smoke — the real worker against the app, on Intel, because no arm64 runner came
+    needs: smoke_worker
+    if: ${{ !cancelled() && needs.smoke_worker.result == 'cancelled' && needs.smoke_worker.outputs.acquired != 'true' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    env: *smoke-worker-env
+    steps: *smoke-worker-steps
 
   # The real licence service and the app together, against a Stripe stand-in (BP-979): each side's own suite stubs the
   # other, so this is the only place the signatures and answers they exchange meet. The service is a private
@@ -565,9 +599,11 @@ jobs:
       - app
       - db-integration
       - worker
+      - worker_on_intel
       - worker-linux
       - e2e_production_csp
       - smoke_worker
+      - smoke_worker_on_intel
       - smoke_licence
       - backup
       - plan_e2e
@@ -576,9 +612,14 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts/ci-passed.ts
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
       - name: No needed job failed or was cancelled
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: |
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ci-passed.ts
