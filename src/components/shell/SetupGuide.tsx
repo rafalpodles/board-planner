@@ -204,7 +204,7 @@ export function SetupGuidePanel({
                       >
                         <span
                           aria-hidden="true"
-                          className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] ${
+                          className={`mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] ${
                             step.done ? "bg-success/15 text-success" : "border border-border"
                           }`}
                         >
@@ -230,7 +230,7 @@ export function SetupGuidePanel({
         );
       })}
 
-      <p className="px-1.5 pt-2 text-caption text-text-muted">
+      <p className="px-1.5 pt-2 text-caption leading-snug text-text-muted">
         Steps tick themselves when you do them.{" "}
         <button
           type="button"

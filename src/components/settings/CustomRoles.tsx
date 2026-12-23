@@ -59,7 +59,7 @@ function PermissionGroup({
 }) {
   return (
     <fieldset className="space-y-1.5">
-      <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-muted">{title}</legend>
+      <legend className="mb-1 text-label-caps uppercase text-text-muted">{title}</legend>
       {permissions.map((p) => (
         <label key={p} className="flex items-start gap-2 text-sm">
           <input

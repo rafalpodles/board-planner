@@ -97,7 +97,7 @@ export function ShortcutHelp({ open, onClose, readOnly = false, pinViewMode }: S
           if (visible.length === 0) return null;
           return (
             <section key={title}>
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-text-muted mb-2">
+              <h3 className="text-label-caps uppercase text-text-muted mb-2">
                 {title}
               </h3>
               <dl className="space-y-2">
