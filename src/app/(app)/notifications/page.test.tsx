@@ -48,6 +48,25 @@ describe("where a row leads", () => {
   });
 });
 
+// BP-1213
+describe("the row", () => {
+  it("leads with the board's key and the kind of event, and only an unread row has the dot", async () => {
+    api.get.mockResolvedValue([
+      { ...base, _id: "n5", type: "task_assigned", task: null, title: "ORB-7 assigned to you" },
+      { ...base, _id: "n6", type: "comment_added", task: null, title: "New comment on ORB-8", read: true },
+    ]);
+    render(<NotificationsPage />);
+
+    const unread = await screen.findByRole("link", { name: /ORB-7 assigned to you/ });
+    const read = await screen.findByRole("link", { name: /New comment on ORB-8/ });
+    const textOf = (row: HTMLElement) => Array.from(row.children).map((el) => el.textContent);
+    expect(textOf(unread).slice(0, 3)).toEqual(["Unread", "ORB", "Assigned"]);
+    expect(textOf(read).slice(0, 2)).toEqual(["ORB", "Comment"]);
+    expect(unread.querySelectorAll("span.rounded-full")).toHaveLength(1);
+    expect(read.querySelectorAll("span.rounded-full")).toHaveLength(0);
+  });
+});
+
 // BP-942
 describe("who a row comes from", () => {
   it("says a notification the PM agent caused came from an AI, and a person's plainly", async () => {

@@ -108,6 +108,7 @@ export const GROUPS = {
     "project-dashboard.spec.ts",
     "my-tasks.spec.ts",
     "projects-list.spec.ts",
+    "page-frame.spec.ts",
     "onboarding-next-step.spec.ts",
     "project-audit-log.spec.ts",
     "audit-export.spec.ts",

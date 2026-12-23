@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import Link from "next/link";
 import { useApi } from "@/hooks/use-api";
 import { ApiNotification, NotificationType } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { timeAgo } from "@/lib/time";
 import { projectPath, taskPath } from "@/lib/urls";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { PageContent } from "@/components/shell/PageContent";
+import { Badge } from "@/components/ui/Badge";
+import { ListRow, ListRows } from "@/components/ui/ListRow";
 import { withAiMark } from "@/lib/pm/username";
 import { Loading } from "@/components/ui/Spinner";
 
@@ -87,17 +89,15 @@ export default function NotificationsPage() {
     return <Loading label="Loading notifications" />;
   }
 
+  const unread = notifications.filter((n) => !n.read).length;
+
   return (
-    <div className="max-w-4xl mx-auto w-full">
+    <>
       <PageHeader
         title="Notifications"
-        subtitle={
-          notifications.filter((n) => !n.read).length > 0
-            ? `${notifications.filter((n) => !n.read).length} unread`
-            : "All caught up"
-        }
+        subtitle={unread > 0 ? `${unread} unread` : "All caught up"}
         actions={
-          notifications.some((n) => !n.read) ? (
+          unread > 0 ? (
             <Button size="sm" variant="secondary" onClick={markAllRead}>
               Mark all as read
             </Button>
@@ -105,60 +105,51 @@ export default function NotificationsPage() {
         }
       />
 
-      {notifications.length === 0 ? (
-        <p className="text-text-muted text-center py-12">No notifications yet.</p>
-      ) : (
-        <div className="space-y-1">
-          {notifications.map((n) => (
-            <Link
-              key={n._id}
-              href={getNotificationHref(n)}
-              onClick={() => markAsRead(n)}
-              className={`w-full text-left px-4 py-3 rounded-lg hover:bg-bg-hover transition-colors flex items-start gap-3 block ${
-                !n.read ? "bg-primary/5" : ""
-              }`}
-            >
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-0.5">
-                  <span className={`text-sm ${!n.read ? "font-medium text-text" : "text-text-muted"}`}>
-                    {n.title}
-                  </span>
-                  {!n.read && <span className="w-2 h-2 rounded-full bg-primary shrink-0" />}
-                </div>
-                {n.body && (
-                  <p className="text-xs text-text-muted truncate">{n.body}</p>
-                )}
-                <p className="text-xs text-text-muted mt-1">
-                  <span className="inline-block bg-bg-input px-1.5 py-0.5 rounded text-caption mr-1.5">
-                    {TYPE_LABELS[n.type] || n.type}
-                  </span>
-                  {n.actor && typeof n.actor === "object" ? withAiMark(n.actor.fullName, n.actor.username) : ""}
-                  {" \u00b7 "}
-                  {timeAgo(n.createdAt)}
-                  {n.project && typeof n.project === "object" && (
-                    <span className="ml-1.5">{n.project.key}</span>
-                  )}
-                </p>
-              </div>
-            </Link>
-          ))}
+      <PageContent width="narrow">
+        {notifications.length === 0 ? (
+          <p className="py-12 text-center text-text-muted">No notifications yet.</p>
+        ) : (
+          <>
+            <ListRows>
+              {notifications.map((n) => (
+                <ListRow
+                  key={n._id}
+                  href={getNotificationHref(n)}
+                  onClick={() => markAsRead(n)}
+                  unread={!n.read}
+                  itemKey={n.project && typeof n.project === "object" ? n.project.key : undefined}
+                  status={<Badge>{TYPE_LABELS[n.type] || n.type}</Badge>}
+                  title={n.title}
+                  detail={n.body || undefined}
+                  meta={
+                    <span className="max-w-48 truncate whitespace-nowrap">
+                      {n.actor && typeof n.actor === "object"
+                        ? `${withAiMark(n.actor.fullName, n.actor.username)} · `
+                        : ""}
+                      {timeAgo(n.createdAt)}
+                    </span>
+                  }
+                />
+              ))}
+            </ListRows>
 
-          {hasMore && (
-            <div className="text-center pt-4">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  const last = notifications[notifications.length - 1];
-                  if (last) loadNotifications(last.createdAt);
-                }}
-              >
-                Load more
-              </Button>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
+            {hasMore && (
+              <div className="pt-4 text-center">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    const last = notifications[notifications.length - 1];
+                    if (last) loadNotifications(last.createdAt);
+                  }}
+                >
+                  Load more
+                </Button>
+              </div>
+            )}
+          </>
+        )}
+      </PageContent>
+    </>
   );
 }
