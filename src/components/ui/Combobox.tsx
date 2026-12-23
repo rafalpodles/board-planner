@@ -518,7 +518,7 @@ export function Combobox(props: ComboboxProps) {
                         <span id={`${optionId}-label`} className="truncate">
                           {option.label}
                         </span>
-                        <span className="flex flex-col items-start gap-1 text-[11px] leading-snug text-text-muted">
+                        <span className="flex flex-col items-start gap-1 text-caption leading-snug text-text-muted">
                           {option.description && (
                             <span
                               id={`${optionId}-description`}

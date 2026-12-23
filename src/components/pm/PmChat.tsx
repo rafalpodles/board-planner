@@ -716,12 +716,12 @@ export function PmChat({
             >
               {m.role === "assistant" && (
                 <>
-                  <p className="mb-1 mr-1.5 inline-block text-[11px] font-medium text-text-muted">PM Agent</p>
+                  <p className="mb-1 mr-1.5 inline-block text-caption font-medium text-text-muted">PM Agent</p>
                   <AiBadge />
                 </>
               )}
               {m.trigger && m.trigger.type !== "chat" && (
-                <span className="inline-flex items-center text-[10px] text-text-muted bg-bg-input rounded-full px-2 py-0.5 mb-1">
+                <span className="inline-flex items-center text-caption text-text-muted bg-bg-input rounded-full px-2 py-0.5 mb-1">
                   {m.trigger.type === "daily_review"
                     ? "Scheduled review"
                     : `Auto review: ${m.trigger.taskKey}`}
@@ -763,14 +763,14 @@ export function PmChat({
                   }
                 />
               )}
-              <p className="text-[10px] text-text-muted mt-1">{timeAgo(m.createdAt)}</p>
+              <p className="text-caption text-text-muted mt-1">{timeAgo(m.createdAt)}</p>
             </div>
           </div>
         ))}
         {working && (
           <div className="flex justify-start">
             <div className="max-w-[85%] bg-bg-card border border-border rounded-lg px-3 py-2">
-              <p className="mb-1 mr-1.5 inline-block text-[11px] font-medium text-text-muted">PM Agent</p>
+              <p className="mb-1 mr-1.5 inline-block text-caption font-medium text-text-muted">PM Agent</p>
               <AiBadge />
               <LiveAnswer handle={liveAnswer} onGrow={followLiveAnswer} mentions={people} reader={user?.username} />
               <div
@@ -819,7 +819,7 @@ export function PmChat({
               >
                 ✕
               </button>
-              <span className="mt-0.5 block text-center text-[10px] text-text-muted">
+              <span className="mt-0.5 block text-center text-caption text-text-muted">
                 ~{estimateImageTokens(p.width, p.height).toLocaleString()} tok
               </span>
             </div>

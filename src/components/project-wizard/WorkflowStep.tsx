@@ -135,7 +135,7 @@ export function WorkflowStep({ state, onChange }: WorkflowStepProps) {
 
       {state.preset === "custom" ? (
         <div>
-          <p className="mb-2 text-[13.5px] font-semibold">Columns</p>
+          <p className="mb-2 text-title-xs">Columns</p>
           <ul id="wizard-columns" className="space-y-2">
             {custom.map((col, i) => (
               <li
@@ -230,7 +230,7 @@ export function WorkflowStep({ state, onChange }: WorkflowStepProps) {
         </div>
       ) : (
         <div>
-          <p className="mb-2 text-[13.5px] font-semibold">
+          <p className="mb-2 text-title-xs">
             Columns <span className="ml-1.5 text-xs font-normal text-text-muted">{columns.length} on the board</span>
           </p>
           <ul className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
@@ -239,11 +239,11 @@ export function WorkflowStep({ state, onChange }: WorkflowStepProps) {
                 key={c.uid}
                 className="min-w-0 rounded-lg border border-border bg-bg-input/30 px-2.5 py-1.5"
               >
-                <b className="flex items-center gap-2 text-[13px]">
+                <b className="flex items-center gap-2 text-dense">
                   <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
                   {c.label}
                 </b>
-                <span className="block text-[11px] text-text-muted">
+                <span className="block text-caption text-text-muted">
                   {ROLE_LABELS[c.role].label}
                   {c.triggersPmReview ? " · PM review" : ""}
                 </span>
@@ -260,7 +260,7 @@ export function WorkflowStep({ state, onChange }: WorkflowStepProps) {
       )}
 
       <div>
-        <p className="mb-2 text-[13.5px] font-semibold">
+        <p className="mb-2 text-title-xs">
           What automation reads
           <span className="ml-1.5 text-xs font-normal text-text-muted">
             Workers and the PM agent key on roles, not names.
@@ -270,7 +270,7 @@ export function WorkflowStep({ state, onChange }: WorkflowStepProps) {
           {roleSummary(columns).map((row) => (
             <div
               key={row.role}
-              className="grid gap-1 border-b border-border px-3 py-2.5 text-[13px] last:border-b-0 sm:grid-cols-[170px_minmax(0,1fr)] sm:gap-3"
+              className="grid gap-1 border-b border-border px-3 py-2.5 text-dense last:border-b-0 sm:grid-cols-[170px_minmax(0,1fr)] sm:gap-3"
             >
               <dt className="font-semibold">
                 {row.label}

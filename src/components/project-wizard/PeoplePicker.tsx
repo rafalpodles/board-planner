@@ -248,7 +248,7 @@ export function PeoplePicker({ chosen, you, onAdd, onRelation, onRemove }: Peopl
           <span className="min-w-0 break-words text-sm">
             <b className="font-semibold">{you}</b> <small className="text-xs text-text-muted">you</small>
           </span>
-          <span className="px-2.5 text-[13px] text-text-muted sm:col-span-2">Owner</span>
+          <span className="px-2.5 text-dense text-text-muted sm:col-span-2">Owner</span>
         </li>
         {chosen.map(({ person, relation }) => (
           <li key={person._id} className={rowClass}>

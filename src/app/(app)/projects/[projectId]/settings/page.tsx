@@ -386,7 +386,7 @@ export default function ProjectSettingsPage() {
           )}
 
           {visible.length < SECTIONS.length && (
-            <p className="mt-4 px-2.5 text-[11.5px] leading-snug text-text-muted">
+            <p className="mt-4 px-2.5 text-caption leading-snug text-text-muted">
               The rest of this project&apos;s settings need a role that can change them.
             </p>
           )}

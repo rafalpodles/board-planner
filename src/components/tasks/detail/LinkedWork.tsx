@@ -125,7 +125,7 @@ export function LinkedWork({
               </span>
               {pr.provider === "gitlab" && (
                 <span
-                  className="chip chip-custom shrink-0 rounded px-2 py-0.5 text-[11px] font-medium"
+                  className="chip chip-custom shrink-0 rounded px-2 py-0.5 text-caption font-medium"
                   style={{ "--chip": "#fc6d26" } as CSSProperties}
                 >
                   GitLab

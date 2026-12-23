@@ -122,7 +122,7 @@ export function FieldsStep({ state, onChange }: FieldsStepProps) {
           <section key={g.id} aria-labelledby={modeLabelId} className="flex flex-col gap-2.5 rounded-xl border border-border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 id={modeLabelId} className="text-[13.5px] font-semibold">
+                <h3 id={modeLabelId} className="text-title-xs">
                   {g.title}
                 </h3>
                 <p className="text-xs text-text-muted">{g.hint}</p>
@@ -206,7 +206,7 @@ export function FieldsStep({ state, onChange }: FieldsStepProps) {
           </section>
         );
       })}
-      <p className="rounded-xl border border-dashed border-border px-3 py-2.5 text-[12.5px] text-text-muted">
+      <p className="rounded-xl border border-dashed border-border px-3 py-2.5 text-meta text-text-muted">
         <b className="font-semibold text-text">Custom fields and task templates</b> are configured in
         Settings → Task fields once the project exists.
       </p>

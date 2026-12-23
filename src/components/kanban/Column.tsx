@@ -158,7 +158,7 @@ export function Column({
           <span className="font-mono text-xs tabular-nums text-text-muted">
             {tasks.length}
           </span>
-          <span className="min-h-0 flex-1 truncate text-[12px] font-semibold text-text-muted [writing-mode:vertical-rl]">
+          <span className="min-h-0 flex-1 truncate text-meta font-semibold text-text-muted [writing-mode:vertical-rl]">
             {column.label}
           </span>
           <svg

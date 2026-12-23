@@ -68,7 +68,7 @@ export function AccessStep({ state, you, setup, onChange }: AccessStepProps) {
 
       {setup.state !== "ready" ? (
         <div>
-          <span className="block text-[13.5px] font-medium">PM agent</span>
+          <span className="block text-body font-medium">PM agent</span>
           <p role="status" className="mt-0.5 text-xs text-text-muted">
             {setup.state === "loading"
               ? "Checking whether the PM agent can run on this instance…"
@@ -84,7 +84,7 @@ export function AccessStep({ state, you, setup, onChange }: AccessStepProps) {
         />
       ) : (
         <div>
-          <span className="block text-[13.5px] font-medium">PM agent</span>
+          <span className="block text-body font-medium">PM agent</span>
           <p className="mt-0.5 text-xs text-text-muted">{pmUnavailable(setup.setup)}</p>
         </div>
       )}
@@ -97,7 +97,7 @@ export function AccessStep({ state, you, setup, onChange }: AccessStepProps) {
         onRemove={(id) => onChange({ people: state.people.filter((p) => p.person._id !== id) })}
       />
 
-      <p className="rounded-xl border border-dashed border-border px-3 py-2.5 text-[12.5px] text-text-muted">
+      <p className="rounded-xl border border-dashed border-border px-3 py-2.5 text-meta text-text-muted">
         All other integrations can be found in Settings → Integrations.
       </p>
     </>

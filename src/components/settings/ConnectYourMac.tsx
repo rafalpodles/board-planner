@@ -44,7 +44,7 @@ export function ConnectYourMac() {
           </div>
           <pre
             data-testid="brew-install"
-            className="overflow-x-auto rounded border border-border bg-bg px-2.5 py-2 text-[11px] leading-5 text-text select-all"
+            className="overflow-x-auto rounded border border-border bg-bg px-2.5 py-2 text-caption leading-5 text-text select-all"
           >
             {BREW_INSTALL}
           </pre>

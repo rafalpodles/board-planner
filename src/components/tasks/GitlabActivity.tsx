@@ -64,7 +64,7 @@ export function GitlabActivity({ projectId, taskId }: { projectId: string; taskI
                 </svg>
                 <span className="flex-1 truncate font-mono text-xs">{b.name}</span>
                 {b.lastCommitAt && (
-                  <span className="text-[10px] text-text-muted whitespace-nowrap">
+                  <span className="text-caption text-text-muted whitespace-nowrap">
                     {new Date(b.lastCommitAt).toLocaleDateString()}
                   </span>
                 )}
@@ -88,7 +88,7 @@ export function GitlabActivity({ projectId, taskId }: { projectId: string; taskI
               >
                 <span className="font-mono text-xs text-text-muted shrink-0">{c.shortId}</span>
                 <span className="flex-1 truncate">{c.title}</span>
-                <span className="text-[10px] text-text-muted whitespace-nowrap">{c.authorName}</span>
+                <span className="text-caption text-text-muted whitespace-nowrap">{c.authorName}</span>
               </a>
             ))}
           </div>

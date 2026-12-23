@@ -47,7 +47,7 @@ function Panel({
       <h2 id={headingId} className="mb-3 flex flex-wrap items-center gap-2 font-semibold">
         {title}
         {sample && (
-          <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-text-muted">Sample data</span>
+          <span className="rounded-full border border-border px-2 py-0.5 text-caption font-medium text-text-muted">Sample data</span>
         )}
       </h2>
       {children}

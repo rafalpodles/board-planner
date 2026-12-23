@@ -83,7 +83,7 @@ function Group({
 
   return (
     <div role="group" aria-label={title} className="mb-4">
-      <div className="mb-1 px-2 text-[10.5px] font-bold uppercase tracking-wider text-text-muted">
+      <div className="mb-1 px-2 text-label-caps uppercase text-text-muted">
         {title}
       </div>
       {sprints.map((sprint) => (
@@ -93,14 +93,14 @@ function Group({
           type="button"
           onClick={() => onSelect(sprint._id)}
           aria-current={sprint._id === selectedId ? "true" : undefined}
-          className={`focus-ring flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] transition-colors ${
+          className={`focus-ring flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-dense transition-colors ${
             sprint._id === selectedId
               ? "bg-bg-input font-semibold text-text"
               : "text-text-muted hover:bg-bg-hover hover:text-text"
           }`}
         >
           <span className="truncate">{sprint.name}</span>
-          <span className="shrink-0 text-[11px] tabular-nums text-text-muted">
+          <span className="shrink-0 text-caption tabular-nums text-text-muted">
             {counts(sprint)}
           </span>
         </button>

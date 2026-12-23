@@ -56,7 +56,7 @@ export function PlanBadge({ compact }: { compact: boolean }) {
         title={title}
         aria-label={title}
         data-testid="plan-badge"
-        className={`focus-ring mx-auto mb-2 block rounded-full bg-primary/15 px-2 py-1 text-[11px] font-semibold ${notice.kind === "pro" ? "text-primary-on-tint" : tone}`}
+        className={`focus-ring mx-auto mb-2 block rounded-full bg-primary/15 px-2 py-1 text-caption font-semibold ${notice.kind === "pro" ? "text-primary-on-tint" : tone}`}
       >
         {name}
       </Link>

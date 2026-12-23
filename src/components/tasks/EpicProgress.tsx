@@ -25,7 +25,7 @@ export function EpicProgress({
           style={{ width: `${pct}%` }}
         />
       </div>
-      <span className="whitespace-nowrap text-[11px] text-text-muted">{progressLine(progress)}</span>
+      <span className="whitespace-nowrap text-caption text-text-muted">{progressLine(progress)}</span>
     </div>
   );
 }

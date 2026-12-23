@@ -31,7 +31,7 @@ function Ring({ done, total, size }: { done: number; total: number; size: number
           strokeDashoffset={circumference * (1 - done / total)}
         />
       </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-[11px] font-semibold">{done}</span>
+      <span className="absolute inset-0 flex items-center justify-center text-caption font-semibold">{done}</span>
     </span>
   );
 }
@@ -81,7 +81,7 @@ export function SetupGuideCard({
       <span className="flex items-center gap-2.5">
         <Ring done={done} total={total} size={38} />
         <span className="min-w-0">
-          <span className="block text-[13px] font-medium">Setup guide</span>
+          <span className="block text-dense font-medium">Setup guide</span>
           <span className="block text-xs text-text-muted" data-testid="setup-guide-count">
             {done} of {total} done
           </span>
@@ -154,7 +154,7 @@ export function SetupGuidePanel({
       <div className="flex items-center gap-3 px-1 pb-2">
         <Ring done={done} total={total} size={44} />
         <div>
-          <h2 ref={heading} tabIndex={-1} className="text-[15px] font-medium">
+          <h2 ref={heading} tabIndex={-1} className="text-title-sm">
             Setup guide
           </h2>
           <p className="text-xs text-text-muted">{left === 1 ? "1 step left" : `${left} steps left`}</p>
@@ -163,8 +163,8 @@ export function SetupGuidePanel({
 
       {next && (
         <div className="mb-1 rounded-lg bg-primary/10 p-3" data-testid="setup-guide-next">
-          <p className="text-[11px] text-primary-on-tint">Do this next</p>
-          <p className="my-0.5 text-[13px] font-medium text-primary-on-tint">{STEP_COPY[next.id].title}</p>
+          <p className="text-caption text-primary-on-tint">Do this next</p>
+          <p className="my-0.5 text-dense font-medium text-primary-on-tint">{STEP_COPY[next.id].title}</p>
           <p className="mb-2 text-xs text-primary-on-tint">{STEP_COPY[next.id].why}</p>
           <StepAction step={next} projectRef={projectRef} />
         </div>
@@ -181,8 +181,8 @@ export function SetupGuidePanel({
               onClick={() => setOpen(isOpen ? null : group)}
               className="focus-ring flex min-h-[44px] w-full items-center gap-2 rounded-md px-1.5 text-left hover:bg-bg-hover md:min-h-0 md:py-2"
             >
-              <span className="text-[13px] font-medium">{GROUP_TITLES[group]}</span>
-              <span className="ml-auto text-[11px] text-text-muted">
+              <span className="text-dense font-medium">{GROUP_TITLES[group]}</span>
+              <span className="ml-auto text-caption text-text-muted">
                 {steps.filter((s) => s.done).length}/{steps.length}
               </span>
               <span aria-hidden="true" className="text-text-muted">
@@ -204,13 +204,13 @@ export function SetupGuidePanel({
                       >
                         <span
                           aria-hidden="true"
-                          className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] ${
+                          className={`mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] ${
                             step.done ? "bg-success/15 text-success" : "border border-border"
                           }`}
                         >
                           {step.done ? "✓" : ""}
                         </span>
-                        <span className={`text-[13px] ${step.done ? "text-text-muted line-through" : ""}`}>
+                        <span className={`text-dense ${step.done ? "text-text-muted line-through" : ""}`}>
                           {copy.title}
                           <span className="sr-only">{step.done ? " (done)" : " (to do)"}</span>
                         </span>
@@ -230,7 +230,7 @@ export function SetupGuidePanel({
         );
       })}
 
-      <p className="px-1.5 pt-2 text-[11px] text-text-muted">
+      <p className="px-1.5 pt-2 text-caption leading-snug text-text-muted">
         Steps tick themselves when you do them.{" "}
         <button
           type="button"

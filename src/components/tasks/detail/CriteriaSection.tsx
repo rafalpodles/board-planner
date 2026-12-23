@@ -68,7 +68,7 @@ export function CriteriaSection({ items, onChange, triggers, scope, readOnly = f
                 onChange(items.map((it, idx) => (idx === i ? { ...it, done: !it.done } : it)))
               }
               className={`focus-ring mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border-[1.5px]
-                text-[11px] font-extrabold transition-colors ${
+                text-caption font-extrabold transition-colors ${
                   item.done
                     ? "border-success bg-success text-bg"
                     : "border-border hover:border-text-muted"

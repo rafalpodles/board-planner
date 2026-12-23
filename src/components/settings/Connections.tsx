@@ -150,7 +150,7 @@ export function Connections({
   return (
     <section className="mb-4 rounded-xl border border-border bg-bg-card">
       <header className="border-b border-border px-4 py-3">
-        <h3 className="text-[15px] font-semibold">Connections</h3>
+        <h3 className="text-title-sm">Connections</h3>
         <p className="mt-0.5 text-sm text-text-muted">
           Where this board sends events, and what it reads back.
         </p>
@@ -189,7 +189,7 @@ export function Connections({
                   <ProBadge />
                 ) : unhealthy ? (
                   <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-caption font-semibold ${
                       unhealthy.tone === "danger" ? "bg-danger/15 text-danger" : "bg-warning/15 text-warning"
                     }`}
                   >
@@ -197,7 +197,7 @@ export function Connections({
                   </span>
                 ) : (
                   <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-caption font-semibold ${
                       connected
                         ? "bg-success/15 text-success"
                         : "bg-bg-input text-text-muted"

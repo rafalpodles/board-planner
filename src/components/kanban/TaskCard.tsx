@@ -17,7 +17,7 @@ import { avatarStyle } from "@/lib/avatar-color";
 // A card is a summary; past a few badges it stops being one
 const MAX_CARD_BADGES = 3;
 
-const TAG = "inline-flex items-center gap-1.5 rounded-md bg-bg-input px-1.5 py-0.5 text-[11px] text-text-muted";
+const TAG = "inline-flex items-center gap-1.5 rounded-md bg-bg-input px-1.5 py-0.5 text-caption text-text-muted";
 
 interface TaskCardProps {
   task: ApiTask;
@@ -141,7 +141,7 @@ export function TaskCard({
           <span
             data-testid={quiet ? "card-run-quiet" : "card-run-live"}
             title={`${quiet ? "No sign of life" : "Being executed"}: ${runLabel}`}
-            className={`inline-flex items-center gap-1 text-[10px] font-medium ${look.text}`}
+            className={`inline-flex items-center gap-1 text-caption font-medium ${look.text}`}
           >
             <span
               className={`w-1.5 h-1.5 rounded-full ${look.dot}`}
@@ -157,7 +157,7 @@ export function TaskCard({
         {task.archivedAt && (
           <span
             data-testid="card-archived"
-            className="chip text-[11px] px-1.5 py-0.5 rounded font-medium"
+            className="chip text-caption px-1.5 py-0.5 rounded font-medium"
             style={{ "--chip": "var(--color-text-muted)" } as CSSProperties}
           >
             Archived
@@ -169,7 +169,7 @@ export function TaskCard({
         <p
           data-testid="card-parent"
           title={`Parent: ${projectKey}-${task.parent.taskNumber} ${task.parent.title}`}
-          className="mb-0.5 flex items-center gap-1 text-[11px] text-text-muted"
+          className="mb-0.5 flex items-center gap-1 text-caption text-text-muted"
         >
           <svg aria-hidden className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
             <path d="M15 10l5 5-5 5M4 4v7a4 4 0 004 4h12" />
@@ -194,7 +194,7 @@ export function TaskCard({
           {hiddenBadges > 0 && (
             <span
               title={badges.slice(MAX_CARD_BADGES).map((b) => b.label).join(", ")}
-              className="text-[11px] px-1.5 py-0.5 text-text-muted"
+              className="text-caption px-1.5 py-0.5 text-text-muted"
             >
               +{hiddenBadges}
             </span>
@@ -244,7 +244,7 @@ export function TaskCard({
               }}
             />
           </div>
-          <span className="font-mono text-[11px] tabular-nums text-text-muted whitespace-nowrap">
+          <span className="font-mono text-caption tabular-nums text-text-muted whitespace-nowrap">
             {task.checklist.filter((i) => i.done).length}/{task.checklist.length}
           </span>
         </div>
@@ -267,7 +267,7 @@ export function TaskCard({
                 .slice(MAX_CARD_BADGES)
                 .map((pr) => `#${pr.number} ${pr.title}`)
                 .join(", ")}
-              className="text-[11px] px-1.5 py-0.5 text-text-muted"
+              className="text-caption px-1.5 py-0.5 text-text-muted"
             >
               <span aria-hidden>+{task.linkedPRs.length - MAX_CARD_BADGES}</span>
               {/* "+2" alone is a number to a screen reader; the tooltip beside it is not read */}
@@ -279,7 +279,7 @@ export function TaskCard({
         </div>
       )}
 
-      <div className="flex items-center gap-2 text-[11px] text-text-muted">
+      <div className="flex items-center gap-2 text-caption text-text-muted">
         {task.category && (
           <TaskType category={task.category} categories={projectCategories} data-testid="task-card-type" />
         )}
@@ -287,7 +287,7 @@ export function TaskCard({
           {task.dueDate && dateOnlyKey(task.dueDate) && (
             <span
               data-testid="task-card-due"
-              className={`font-mono text-[11px] tabular-nums ${dueDateClass(task.dueDate)}`}
+              className={`font-mono text-caption tabular-nums ${dueDateClass(task.dueDate)}`}
             >
               {formatDateOnly(task.dueDate, { month: "short", day: "numeric" })}
             </span>
@@ -302,7 +302,7 @@ export function TaskCard({
             <span title={task.assignee.fullName || task.assignee.username}>
               <span
                 aria-hidden
-                className="w-5 h-5 rounded-full text-text flex items-center justify-center text-[10px] font-medium"
+                className="w-5 h-5 rounded-full text-text flex items-center justify-center text-caption font-medium"
                 style={avatarStyle(task.assignee.username || task.assignee.fullName)}
               >
                 {task.assignee.fullName?.charAt(0).toUpperCase() || "?"}

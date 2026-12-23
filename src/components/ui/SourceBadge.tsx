@@ -14,7 +14,7 @@ export function SourceBadge({ source, detail, edited }: { source?: string; detai
       role="img"
       title={title}
       aria-label={title}
-      className={`inline-flex flex-shrink-0 items-center whitespace-nowrap rounded border px-1 text-[10px] font-semibold uppercase leading-4 ${tone}`}
+      className={`inline-flex flex-shrink-0 items-center whitespace-nowrap rounded border px-1 text-micro uppercase leading-4 ${tone}`}
     >
       {edited ? `Edited · ${sourceLabel(shown)}` : sourceLabel(shown)}
     </span>

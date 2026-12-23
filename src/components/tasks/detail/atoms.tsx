@@ -81,7 +81,7 @@ export function GrowingTextarea({
 
 export function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <div className="text-[11px] font-bold uppercase tracking-widest text-text-muted">
+    <div className="text-label-caps uppercase text-text-muted">
       {children}
     </div>
   );

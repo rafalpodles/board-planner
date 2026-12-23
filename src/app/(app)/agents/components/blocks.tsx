@@ -35,9 +35,9 @@ export function BlockBody({ block }: { block: ApiAgentBlock }) {
     <div className="min-w-0">
       <div className="flex items-center gap-2">
         <KindDot kind={block.kind} />
-        <span className="truncate text-[13px] font-medium">{block.name}</span>
+        <span className="truncate text-dense font-medium">{block.name}</span>
       </div>
-      <p className="mt-0.5 truncate text-[12px] text-text-muted">{block.description}</p>
+      <p className="mt-0.5 truncate text-meta text-text-muted">{block.description}</p>
     </div>
   );
 }
@@ -74,7 +74,7 @@ export function PaletteItem({
             type="button"
             onClick={toggle}
             aria-label={`Add ${block.name} to a phase`}
-            className="focus-ring shrink-0 rounded-md border border-border px-2 py-1 text-[12px] leading-none text-text-muted hover:border-border-strong hover:text-text"
+            className="focus-ring shrink-0 rounded-md border border-border px-2 py-1 text-meta leading-none text-text-muted hover:border-border-strong hover:text-text"
           >
             Add
           </button>
@@ -90,7 +90,7 @@ export function PaletteItem({
                     onAdd(bucket.id, block.key);
                     close();
                   }}
-                  className="focus-ring w-full rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-bg-hover"
+                  className="focus-ring w-full rounded-md px-2 py-1.5 text-left text-dense hover:bg-bg-hover"
                 >
                   {bucket.label}
                 </button>
@@ -114,16 +114,16 @@ export function Palette({
 }) {
   return (
     <aside className="lg:sticky lg:top-4 lg:self-start">
-      <h2 className="text-[10.5px] font-bold uppercase tracking-wider text-text-muted">Steps</h2>
-      <p className="mb-2 mt-1 text-[12px] text-text-muted">Work. Each one is a fresh session.</p>
+      <h2 className="text-label-caps uppercase text-text-muted">Steps</h2>
+      <p className="mb-2 mt-1 text-meta text-text-muted">Work. Each one is a fresh session.</p>
       <ul className="mb-5 flex flex-col gap-2">
         {steps.map((block) => (
           <PaletteItem key={block.key} block={block} onAdd={onAdd} />
         ))}
       </ul>
 
-      <h2 className="text-[10.5px] font-bold uppercase tracking-wider text-text-muted">Gates</h2>
-      <p className="mb-2 mt-1 text-[12px] text-text-muted">Checks. They only say yes or no.</p>
+      <h2 className="text-label-caps uppercase text-text-muted">Gates</h2>
+      <p className="mb-2 mt-1 text-meta text-text-muted">Checks. They only say yes or no.</p>
       <ul className="flex flex-col gap-2">
         {gates.map((block) => (
           <PaletteItem key={block.key} block={block} onAdd={onAdd} />
@@ -205,8 +205,8 @@ export function Bucket({
   return (
     <section className="mb-5">
       <div className="mb-1.5 flex items-baseline gap-2">
-        <h2 className="text-[10.5px] font-bold uppercase tracking-wider text-text-muted">{label}</h2>
-        <span className="text-[12px] text-text-muted">{hint}</span>
+        <h2 className="text-label-caps uppercase text-text-muted">{label}</h2>
+        <span className="text-meta text-text-muted">{hint}</span>
       </div>
 
       <div
@@ -235,7 +235,7 @@ export function Bucket({
         </ul>
 
         {entries.length === 0 && (
-          <p className="py-3 text-center text-[12px] text-text-muted">
+          <p className="py-3 text-center text-meta text-text-muted">
             {readOnly ? "Nothing here." : "Drag a step or a gate here."}
           </p>
         )}

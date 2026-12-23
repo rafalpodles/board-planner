@@ -119,7 +119,7 @@ interface SubItemProps {
 }
 
 function SubItem({ href, icon, label, active, dot, pill }: SubItemProps) {
-  const className = `focus-ring flex min-h-[44px] w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors md:min-h-0 ${
+  const className = `focus-ring flex min-h-[44px] w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-dense transition-colors md:min-h-0 ${
     active
       ? "bg-bg-hover font-semibold text-text"
       : "text-text-muted hover:bg-bg-hover hover:text-text"
@@ -132,7 +132,7 @@ function SubItem({ href, icon, label, active, dot, pill }: SubItemProps) {
       <span className="flex-1 truncate">{label}</span>
       {dot && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" />}
       {pill !== undefined && (
-        <span className="shrink-0 rounded-full bg-bg-input px-1.5 text-[10px] text-text-muted">
+        <span className="shrink-0 rounded-full bg-bg-input px-1.5 text-caption text-text-muted">
           {pill}
         </span>
       )}
@@ -316,7 +316,7 @@ export function ProjectTree({
                   {project.icon || DEFAULT_PROJECT_ICON}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{project.name}</span>
-                <span className="shrink-0 font-mono text-[11px] text-text-muted">
+                <span className="shrink-0 font-mono text-caption text-text-muted">
                   {project.key}
                 </span>
               </Link>
