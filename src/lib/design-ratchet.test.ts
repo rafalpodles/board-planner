@@ -160,7 +160,7 @@ describe("what the ratchet counts", () => {
   it("counts large named sizes, not the small ones or the title styles", () => {
     expect(
       countIn(
-        `<h2 className="text-lg font-semibold @md:text-xl text-2xl text-9xl text-base text-sm text-xs text-title-lg text-xl-x" />`
+        `<h2 className="text-lg font-semibold @md:text-xl text-2xl text-9xl text-base text-sm text-xs text-title-lg text-xl-x subtext-lg context-xl" />`
       )
     ).toEqual({ largeNamedSize: 5 });
   });

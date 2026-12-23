@@ -65,7 +65,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 </svg>
               </button>
               <Image src="/logo.svg" alt="" width={20} height={20} />
-              <span className="text-title-xs">{APP_NAME}</span>
+              <span className="text-title-sm">{APP_NAME}</span>
               <div className="ml-auto">
                 <SearchPageLink />
               </div>
