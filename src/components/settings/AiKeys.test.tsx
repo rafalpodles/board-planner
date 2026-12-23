@@ -374,6 +374,22 @@ describe("Settings → AI key: usage", () => {
 describe("Settings → AI key, the model", () => {
   const card = async () => within(await screen.findByTestId("ai-model-card"));
 
+  // BP-1212: the model card used to be remounted when the key changed, which dropped a pick not saved yet
+  it("keeps a model picked but not saved when the key beside it changes", async () => {
+    answerKey({ ...FREE_CLOUD, set: true, hint: "wxyz" });
+    api.put.mockResolvedValue(FREE_CLOUD);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
+    const model = (await (await card()).findByLabelText("Model")) as HTMLSelectElement;
+    fireEvent.change(model, { target: { value: "openai/gpt-4o" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove key" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove key" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("OpenRouter key removed", "success"));
+
+    await waitFor(() => expect(((screen.getByLabelText("Model")) as HTMLSelectElement).value).toBe("openai/gpt-4o"));
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+  });
+
   it("is a list of what the platform's key runs, with a note that any other model needs the organisation's own key", async () => {
     render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 

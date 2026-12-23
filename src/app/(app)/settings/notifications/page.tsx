@@ -175,55 +175,57 @@ export default function NotificationsPage() {
         title="Your chat connection"
         description="A webhook of your own, for the messages addressed to you. A project can also post to a shared team channel; that is set up in the project's Integrations page and is not affected by anything here."
       >
-        <SettingRow label="Service" hint="Where your messages go. Choose it again to disconnect.">
-          <div className="flex gap-2">
-            {PERSONAL_CHAT_KINDS.map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                aria-pressed={chatKind === kind}
-                onClick={() => {
-                  const next = chatKind === kind ? "" : kind;
-                  delivery.set("chatKind", next);
-                  // The ticks stay: with nothing connected they simply do not deliver, and they
-                  // start working again if a webhook comes back. Clearing the address field matters
-                  // though — it is about to be hidden, and sending one for no service is refused.
-                  if (!next) delivery.set("webhookUrl", "");
-                }}
-                className={`focus-ring min-h-11 rounded-control border px-3 text-sm capitalize transition-colors sm:min-h-9 ${
-                  chatKind === kind
-                    ? "border-primary bg-primary/10"
-                    : "border-border hover:border-primary"
-                }`}
-              >
-                {kind}
-              </button>
-            ))}
-          </div>
-        </SettingRow>
-
-        {chatKind && (
-          <SettingRow
-            label="Webhook address"
-            hint={chatConfigured ? "Stored, and never shown again. Type a new one to replace it." : undefined}
-            htmlFor="personalWebhook"
-          >
-            <Input
-              id="personalWebhook"
-              type="url"
-              value={webhookUrl}
-              dirty={delivery.isDirty("webhookUrl")}
-              onChange={(e) => delivery.set("webhookUrl", e.target.value)}
-              placeholder={
-                chatConfigured
-                  ? "A webhook is stored. Type a new one to replace it"
-                  : chatKind === "slack"
-                    ? "https://hooks.slack.com/services/..."
-                    : "https://discord.com/api/webhooks/..."
-              }
-            />
+        <div>
+          <SettingRow label="Service" hint="Where your messages go. Choose it again to disconnect.">
+            <div className="flex gap-2">
+              {PERSONAL_CHAT_KINDS.map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  aria-pressed={chatKind === kind}
+                  onClick={() => {
+                    const next = chatKind === kind ? "" : kind;
+                    delivery.set("chatKind", next);
+                    // The ticks stay: with nothing connected they simply do not deliver, and they
+                    // start working again if a webhook comes back. Clearing the address field matters
+                    // though — it is about to be hidden, and sending one for no service is refused.
+                    if (!next) delivery.set("webhookUrl", "");
+                  }}
+                  className={`focus-ring min-h-11 rounded-control border px-3 text-sm capitalize transition-colors sm:min-h-9 ${
+                    chatKind === kind
+                      ? "border-primary bg-primary/10"
+                      : "border-border hover:border-primary"
+                  }`}
+                >
+                  {kind}
+                </button>
+              ))}
+            </div>
           </SettingRow>
-        )}
+
+          {chatKind && (
+            <SettingRow
+              label="Webhook address"
+              hint={chatConfigured ? "Stored, and never shown again. Type a new one to replace it." : undefined}
+              htmlFor="personalWebhook"
+            >
+              <Input
+                id="personalWebhook"
+                type="url"
+                value={webhookUrl}
+                dirty={delivery.isDirty("webhookUrl")}
+                onChange={(e) => delivery.set("webhookUrl", e.target.value)}
+                placeholder={
+                  chatConfigured
+                    ? "A webhook is stored. Type a new one to replace it"
+                    : chatKind === "slack"
+                      ? "https://hooks.slack.com/services/..."
+                      : "https://discord.com/api/webhooks/..."
+                }
+              />
+            </SettingRow>
+          )}
+        </div>
       </SettingsCard>
     </>
   );

@@ -290,7 +290,7 @@ export function AiKeys() {
       <div>
         {answer.usage && (answer.usage.included || answer.usage.ownTokens > 0) && <UsageCard usage={answer.usage} hosted={answer.hosted} />}
         <KeyCard state={answer} onSaved={setAnswer} />
-        <AiModel key={`${answer.set}-${answer.hint}`} />
+        <AiModel keyVersion={`${answer.set}-${answer.hint}`} />
       </div>
     </div>
   );

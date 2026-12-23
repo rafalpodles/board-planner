@@ -53,6 +53,14 @@ describe("changing the address on Profile", () => {
 describe("saving Profile", () => {
   const save = () => fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
+  it("names each field by its row's label alone, not by the hint beside it", async () => {
+    answers(true);
+    render(<SettingsTestFrame><ProfilePage /></SettingsTestFrame>);
+
+    expect(((await screen.findByLabelText("Full name")) as HTMLInputElement).value).toBe("Ada");
+    expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe("ada@example.com");
+  });
+
   it("saves a new name from the save bar", async () => {
     answers(true);
     api.put.mockResolvedValue({ email: "ada@example.com" });

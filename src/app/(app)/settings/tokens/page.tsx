@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { ApiApiToken } from "@/types";
@@ -36,11 +36,13 @@ type Confirming =
   | { kind: "client"; client: OAuthClientRow };
 
 function CredentialRow({
+  name,
   title,
   detail,
   action,
   onAction,
 }: {
+  name: string;
   title: React.ReactNode;
   detail: React.ReactNode;
   action: string;
@@ -55,7 +57,7 @@ function CredentialRow({
         <p className="text-title-xs [overflow-wrap:anywhere]">{title}</p>
         <p className="text-xs text-text-muted [overflow-wrap:anywhere]">{detail}</p>
       </div>
-      <Button size="sm" variant="dangerSecondary" onClick={onAction}>
+      <Button size="sm" variant="dangerSecondary" aria-label={`${action} ${name}`} onClick={onAction}>
         {action}
       </Button>
     </div>
@@ -78,6 +80,7 @@ export default function TokensPage() {
   const [copied, setCopied] = useState(false);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const [revoking, setRevoking] = useState(false);
+  const lastDialog = useRef<{ title: string; message: string; confirmLabel: string; loadingLabel: string } | null>(null);
 
   useEffect(() => {
     // The reader revokes rows out of these lists and creates rows into them, so a superseded
@@ -190,7 +193,7 @@ export default function TokensPage() {
   }
 
   const dialog = (() => {
-    if (!confirming) return null;
+    if (!confirming) return lastDialog.current;
     if (confirming.kind === "token") {
       return {
         title: "Revoke this token?",
@@ -219,6 +222,8 @@ export default function TokensPage() {
     };
   })();
 
+  if (dialog) lastDialog.current = dialog;
+
   if (loading) {
     return <Loading label="Loading API tokens" />;
   }
@@ -226,56 +231,58 @@ export default function TokensPage() {
   return (
     <>
       <SettingsCard title="Create a token">
-        <SettingRow label="Name" hint="What uses it, so you can tell tokens apart later." htmlFor="tokenName">
-          <div className="flex gap-2">
-            <Input
-              id="tokenName"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Token name (e.g. MCP Server, CI)"
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  handleCreate();
-                }
-              }}
-            />
-            <Button onClick={handleCreate} disabled={!name.trim() || creating}>
-              {creating ? "Creating…" : "Create"}
-            </Button>
-          </div>
-        </SettingRow>
-
-        <SettingRow
-          label="Project access"
-          hint={
-            scope.length === 0
-              ? "No projects selected: token gets your full access (all projects)."
-              : "Token is limited to the selected projects (read/write tasks, comments, sprints) and cannot perform admin actions."
-          }
-        >
-          {projects.length === 0 ? (
-            <p className="text-sm text-text-muted">No projects available.</p>
-          ) : (
-            <div className="max-h-48 space-y-2 overflow-y-auto scroll-ring-room">
-              {projects.map((p) => (
-                <label
-                  key={p._id}
-                  className="flex min-h-11 cursor-pointer items-center gap-2 text-sm sm:min-h-0"
-                >
-                  <input
-                    type="checkbox"
-                    checked={scope.includes(p._id)}
-                    onChange={() => toggleScope(p._id)}
-                    className="focus-ring h-5 w-5 shrink-0 rounded border-border sm:h-auto sm:w-auto"
-                  />
-                  <span>{p.name}</span>
-                  <span className="font-mono text-key text-text-muted">{p.key}</span>
-                </label>
-              ))}
+        <div>
+          <SettingRow label="Name" hint="What uses it, so you can tell tokens apart later." htmlFor="tokenName">
+            <div className="flex gap-2">
+              <Input
+                id="tokenName"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Token name (e.g. MCP Server, CI)"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleCreate();
+                  }
+                }}
+              />
+              <Button onClick={handleCreate} disabled={!name.trim() || creating}>
+                {creating ? "Creating…" : "Create"}
+              </Button>
             </div>
-          )}
-        </SettingRow>
+          </SettingRow>
+
+          <SettingRow
+            label="Project access"
+            hint={
+              scope.length === 0
+                ? "No projects selected: token gets your full access (all projects)."
+                : "Token is limited to the selected projects (read/write tasks, comments, sprints) and cannot perform admin actions."
+            }
+          >
+            {projects.length === 0 ? (
+              <p className="text-sm text-text-muted">No projects available.</p>
+            ) : (
+              <div className="max-h-48 space-y-2 overflow-y-auto scroll-ring-room">
+                {projects.map((p) => (
+                  <label
+                    key={p._id}
+                    className="flex min-h-11 cursor-pointer items-center gap-2 text-sm sm:min-h-0"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={scope.includes(p._id)}
+                      onChange={() => toggleScope(p._id)}
+                      className="focus-ring h-5 w-5 shrink-0 rounded border-border sm:h-auto sm:w-auto"
+                    />
+                    <span>{p.name}</span>
+                    <span className="font-mono text-key text-text-muted">{p.key}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </SettingRow>
+        </div>
 
         {newToken && (
           <div className="rounded-control border border-warning/45 bg-warning/10 p-4">
@@ -319,6 +326,7 @@ export default function TokensPage() {
             {tokens.map((token) => (
               <CredentialRow
                 key={token._id}
+                name={token.name}
                 title={
                   <>
                     {token.name}
@@ -361,6 +369,7 @@ export default function TokensPage() {
             {connections.map((c) => (
               <CredentialRow
                 key={c._id}
+                name={c.clientName || "Unnamed app"}
                 title={
                   <>
                     {c.clientName || "Unnamed app"}
@@ -391,6 +400,7 @@ export default function TokensPage() {
               {oauthClients.map((c) => (
                 <CredentialRow
                   key={c._id}
+                  name={c.clientName || "Unnamed client"}
                   title={
                     <>
                       {c.clientName || "Unnamed client"}

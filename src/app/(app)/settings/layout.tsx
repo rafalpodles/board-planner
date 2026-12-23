@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useOrganisation } from "@/hooks/use-organisation";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
-import { useLeaveGuard } from "@/hooks/use-leave-guard";
+import { mayLeave, useLeaveGuard } from "@/hooks/use-leave-guard";
 import {
   scrollSettingsToTop,
   SettingsShell,
@@ -239,7 +239,7 @@ export default function SettingsLayout({
 
   function openFirstMatch() {
     const first = visible.flatMap((g) => g.sections).find((s) => matchesQuery(s, q));
-    if (first) router.push(`/settings/${first.id}`);
+    if (first && first.id !== active && mayLeave()) router.push(`/settings/${first.id}`);
   }
 
   return (

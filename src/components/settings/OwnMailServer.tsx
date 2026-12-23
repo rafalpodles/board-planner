@@ -82,10 +82,10 @@ function Form({ state, onSaved }: { state: OwnMailServerState; onSaved: (answer:
 
   const edits = [
     host.trim().toLowerCase() !== state.host,
-    port.trim() !== String(state.port),
+    !port.trim() || Number(port) !== state.port,
     user.trim() !== state.user,
     !!password,
-    fromAddress.trim() !== state.fromAddress,
+    fromAddress.trim().toLowerCase() !== state.fromAddress.toLowerCase(),
     fromName.trim() !== state.fromName,
   ].filter(Boolean).length;
 

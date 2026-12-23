@@ -2,14 +2,21 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import SettingsLayout from "./layout";
+import { useDirtyGroup } from "@/components/settings/settings-context";
 
-const { nav, auth } = vi.hoisted(() => ({
+function UnsavedEdit() {
+  useDirtyGroup({ id: "edit", section: "profile", label: "Profile · Details", count: 1 }, { save: async () => {}, discard: () => {} });
+  return <p>page</p>;
+}
+
+const { nav, auth, router } = vi.hoisted(() => ({
   nav: { pathname: "/settings/profile" },
   auth: { isAdmin: false },
+  router: { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+  useRouter: () => router,
 }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => auth }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
@@ -94,5 +101,42 @@ describe("the account settings shell", () => {
 
     shown("/settings/workers/6a7309535eb49af333b85a04/projects");
     expect(screen.queryByRole("heading", { level: 2, name: "Machines" })).toBeNull();
+  });
+});
+
+// BP-1212: Enter in the search opens a section in code, which the leave guard's link handler never sees
+describe("the settings search's Enter", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("asks before leaving unsaved changes, and stays when told to", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    nav.pathname = "/settings/profile";
+    auth.isAdmin = true;
+    render(
+      <SettingsLayout>
+        <UnsavedEdit />
+      </SettingsLayout>
+    );
+    const search = screen.getByLabelText("Search settings");
+    fireEvent.change(search, { target: { value: "audit" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+
+    expect(confirm).toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("opens the first match when nothing is unsaved", () => {
+    nav.pathname = "/settings/profile";
+    auth.isAdmin = true;
+    render(
+      <SettingsLayout>
+        <p>page</p>
+      </SettingsLayout>
+    );
+    const search = screen.getByLabelText("Search settings");
+    fireEvent.change(search, { target: { value: "audit" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+
+    expect(router.push).toHaveBeenCalledWith("/settings/audit");
   });
 });

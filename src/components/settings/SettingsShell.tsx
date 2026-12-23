@@ -78,15 +78,6 @@ function DirtyDot({ className = "" }: { className?: string }) {
   );
 }
 
-/**
- * The layout both settings surfaces wear: page header, sticky sidebar above md, sticky pill
- * row below it. It owns the shape and nothing else — which sections exist, who may see them
- * and how switching one works stay with the caller, because the account pages are real routes
- * and the project page keeps every section mounted for its save bar.
- *
- * It exists because BP-365 pinned the pill row on one surface and left the other scrolling
- * away with the page: two hand-rolled copies of one layout only ever agree by accident.
- */
 export function SettingsSearch({
   query,
   onChange,
@@ -124,6 +115,15 @@ export function SettingsSearch({
   );
 }
 
+/**
+ * The layout both settings surfaces wear: page header, sticky sidebar above md, sticky pill
+ * row below it. It owns the shape and nothing else — which sections exist, who may see them
+ * and how switching one works stay with the caller, because the account pages are real routes
+ * and the project page keeps every section mounted for its save bar.
+ *
+ * It exists because BP-365 pinned the pill row on one surface and left the other scrolling
+ * away with the page: two hand-rolled copies of one layout only ever agree by accident.
+ */
 export function SettingsShell({
   title = "Settings",
   subtitle,

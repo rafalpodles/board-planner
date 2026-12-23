@@ -78,6 +78,15 @@ describe("Settings → Single sign-on (BP-951)", () => {
     expect(screen.getByText("Enter the client secret to save.")).toBeTruthy();
   });
 
+  // BP-1212: a blank button name is stored as the default one, so clearing the default is no change
+  it("counts no change for a button name cleared back to the default", async () => {
+    api.get.mockResolvedValue({ ...SAVED, label: "Single sign-on" });
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
+
+    type(await field("Button name"), "");
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+  });
+
   it("sends a blank secret, as the server's word for keeping the stored one, when only the button name changed", async () => {
     api.get.mockResolvedValue(SAVED);
     api.put.mockResolvedValue({ ...SAVED, label: "Acme SSO" });

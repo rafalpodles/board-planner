@@ -98,64 +98,64 @@ export default function MachinesPage() {
       <EnrolWorkerModal open={connecting} onClose={closeDialog} title="Connect a machine" />
 
       <SettingsCard title="Your machines">
-      {failed && machines !== null && (
-        <p role="status" className="mb-3 text-sm text-warning">
-          {LIST_REFRESH_FAILED}
-        </p>
-      )}
+        {failed && machines !== null && (
+          <p role="status" className="mb-3 text-sm text-warning">
+            {LIST_REFRESH_FAILED}
+          </p>
+        )}
 
-      {failed && machines === null ? (
-        <LoadFailed message="Could not load your machines." onRetry={() => void load()} />
-      ) : machines === null ? (
-        <p className="text-sm text-text-muted">Loading…</p>
-      ) : machines.length === 0 ? (
-        <div data-testid="no-machines">
-          <EmptyState>You have not connected a machine yet.</EmptyState>
-        </div>
-      ) : (
-        <ul className="divide-y divide-border">
-          {machines.map((machine) => {
-            const state = describeState(machine);
-            return (
-              <li
-                key={machine._id}
-                data-testid="my-machine"
-                className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-sm first:pt-0 last:pb-0"
-              >
-                <div className="min-w-0 grow basis-48">
-                  <p className="break-words text-title-xs">{machine.name}</p>
-                  <p className="break-words text-xs text-text-muted">
-                    {[
-                      machine.host || "-",
-                      machine.version && `worker ${machine.version}`,
-                      machine.checkouts > 0 &&
-                        `${machine.checkouts} checkout${machine.checkouts === 1 ? "" : "s"}`,
-                      machine.lastSeenAt ? `last seen ${timeAgo(machine.lastSeenAt)}` : "never seen",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                </div>
-                <span data-testid="my-machine-state" className={`text-xs ${state.tone}`}>
-                  {state.text}
-                </span>
-                <Link
-                  href={`/settings/workers/${machine._id}/projects`}
-                  aria-label={`Choose projects for ${machine.name}`}
-                  className="text-sm text-primary underline"
+        {failed && machines === null ? (
+          <LoadFailed message="Could not load your machines." onRetry={() => void load()} />
+        ) : machines === null ? (
+          <p className="text-sm text-text-muted">Loading…</p>
+        ) : machines.length === 0 ? (
+          <div data-testid="no-machines">
+            <EmptyState>You have not connected a machine yet.</EmptyState>
+          </div>
+        ) : (
+          <ul className="divide-y divide-border">
+            {machines.map((machine) => {
+              const state = describeState(machine);
+              return (
+                <li
+                  key={machine._id}
+                  data-testid="my-machine"
+                  className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-sm first:pt-0 last:pb-0"
                 >
-                  Choose projects
-                </Link>
-                {machine.state === "held" && (
-                  <p data-testid="my-machine-held" className="basis-full text-xs text-text-muted">
-                    {HELD_BY_PLAN} <UpgradeLink />
-                  </p>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                  <div className="min-w-0 grow basis-48">
+                    <p className="break-words text-title-xs">{machine.name}</p>
+                    <p className="break-words text-xs text-text-muted">
+                      {[
+                        machine.host || "-",
+                        machine.version && `worker ${machine.version}`,
+                        machine.checkouts > 0 &&
+                          `${machine.checkouts} checkout${machine.checkouts === 1 ? "" : "s"}`,
+                        machine.lastSeenAt ? `last seen ${timeAgo(machine.lastSeenAt)}` : "never seen",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </div>
+                  <span data-testid="my-machine-state" className={`text-xs ${state.tone}`}>
+                    {state.text}
+                  </span>
+                  <Link
+                    href={`/settings/workers/${machine._id}/projects`}
+                    aria-label={`Choose projects for ${machine.name}`}
+                    className="text-sm text-primary underline"
+                  >
+                    Choose projects
+                  </Link>
+                  {machine.state === "held" && (
+                    <p data-testid="my-machine-held" className="basis-full text-xs text-text-muted">
+                      {HELD_BY_PLAN} <UpgradeLink />
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </SettingsCard>
     </>
   );

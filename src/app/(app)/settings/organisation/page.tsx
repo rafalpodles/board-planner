@@ -52,7 +52,7 @@ export default function OrganisationSettingsPage() {
     if (!authLoading && isAdmin) void loadLicence();
   }, [authLoading, isAdmin, loadLicence, planKey]);
 
-  const renamed = !!organisation && isAdmin && name.trim() !== organisation.name;
+  const renamed = !!organisation && isAdmin && name.replace(/\s+/g, " ").trim() !== organisation.name;
 
   useDirtyGroup(
     { id: "organisation-name", section: "organisation", label: "Organisation · Name", count: Number(renamed) },

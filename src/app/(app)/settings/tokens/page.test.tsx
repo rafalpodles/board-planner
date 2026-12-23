@@ -61,7 +61,7 @@ describe("the tokens page while its load effect is running twice", () => {
     await screen.findByText(TOKEN.name);
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+      fireEvent.click(screen.getByRole("button", { name: `Revoke ${TOKEN.name}` }));
     });
     expect(api.del).not.toHaveBeenCalled();
     await act(async () => {

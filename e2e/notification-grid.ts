@@ -62,6 +62,8 @@ export async function setGlobalCell(page: Page, row: string, column: string, on:
   await page.goto("/settings/notifications");
   const cell = page.getByRole("switch", { name: `${row}: ${column}` });
   await expect(cell).toBeVisible();
+  // The save bar opens only on a change, and a cell already set is none
+  if ((await cell.isChecked()) === on) return;
   if (on) await cell.check();
   else await cell.uncheck();
 

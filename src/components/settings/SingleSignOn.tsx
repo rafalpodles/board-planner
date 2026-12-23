@@ -122,7 +122,7 @@ function Form({ state, onSaved }: { state: SsoAnswer; onSaved: (answer: SsoAnswe
   }
 
   const edits = [
-    label.trim() !== (state.label ?? "Single sign-on"),
+    (label.trim() || "Single sign-on") !== (state.label || "Single sign-on"),
     issuer.trim() !== (state.issuer ?? ""),
     clientId.trim() !== (state.clientId ?? ""),
     !!clientSecret,

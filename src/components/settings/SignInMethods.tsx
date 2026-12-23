@@ -50,9 +50,9 @@ export function SignInMethods({
 
   return (
     <SettingsCard title="Sign-in providers">
-      <div className="divide-y divide-border">
+      <ul className="divide-y divide-border">
         {identities.map((identity) => (
-          <div key={identity._id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
+          <li key={identity._id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
             <div className="min-w-0 flex-1">
               <p className="text-title-xs">{identity.label}</p>
               <p className="text-xs text-text-muted break-all">{identity.email}</p>
@@ -68,9 +68,9 @@ export function SignInMethods({
             >
               Unlink
             </Button>
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
       <ConfirmDialog
         open={!!unlinking}
         onClose={() => setUnlinking(null)}

@@ -36,7 +36,7 @@ export function Switch({
     >
       {/* The real control lies over the track at zero opacity rather than off screen, so it has the
           track's size: a pointer, a test runner and a screen reader all find it where it is drawn */}
-      <span className="relative mt-0.5 inline-flex shrink-0">
+      <span className="relative inline-flex min-h-11 shrink-0 items-center sm:mt-0.5 sm:min-h-0">
         <input
           type="checkbox"
           role="switch"

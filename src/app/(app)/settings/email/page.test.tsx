@@ -281,6 +281,18 @@ describe("an organisation's own mail server, in the cloud (BP-899)", () => {
     expect(screen.queryByTestId("smtp-password-needed")).toBeNull();
   });
 
+  // BP-1212: the server stores the address lowercased, so a change of case alone saves nothing
+  it("counts no change for a from address that differs only in case, or a port written another way", async () => {
+    answer(OWN);
+    await openTheScreen();
+
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("From address"), { target: { value: "Boards@Acme.example" } });
+      fireEvent.change(screen.getByLabelText("Port"), { target: { value: "0587" } });
+    });
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+  });
+
   it("clears a delivery result once the server it went through is saved over", async () => {
     answer(OWN);
     api.post.mockResolvedValue({ to: "admin@example.test" });

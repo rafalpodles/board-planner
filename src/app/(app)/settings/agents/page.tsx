@@ -229,23 +229,27 @@ export default function AdminAgentsPage() {
                       </Link>
                     </td>
                     <td className="px-3 py-2">
-                      <Switch
-                        label={`PM agent for ${name}`}
-                        labelHidden
-                        checked={row.enabled && !row.lockedByInstance}
-                        dirty={changed.has("enabled")}
-                        disabled={row.lockedByInstance}
-                        onChange={(enabled) => edit(stored, { enabled })}
-                      />
+                      <span className="inline-flex">
+                        <Switch
+                          label={`PM agent for ${name}`}
+                          labelHidden
+                          checked={row.enabled && !row.lockedByInstance}
+                          dirty={changed.has("enabled")}
+                          disabled={row.lockedByInstance}
+                          onChange={(enabled) => edit(stored, { enabled })}
+                        />
+                      </span>
                     </td>
                     <td className="px-3 py-2">
-                      <Switch
-                        label={`Lock the PM agent off for ${name}`}
-                        labelHidden
-                        checked={row.lockedByInstance}
-                        dirty={changed.has("lockedByInstance")}
-                        onChange={(lockedByInstance) => edit(stored, { lockedByInstance })}
-                      />
+                      <span className="inline-flex">
+                        <Switch
+                          label={`Lock the PM agent off for ${name}`}
+                          labelHidden
+                          checked={row.lockedByInstance}
+                          dirty={changed.has("lockedByInstance")}
+                          onChange={(lockedByInstance) => edit(stored, { lockedByInstance })}
+                        />
+                      </span>
                     </td>
                     <td className="px-3 py-2">
                       <ModelPicker

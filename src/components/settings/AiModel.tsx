@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
 import { LoadFailed } from "@/components/ui/LoadFailed";
@@ -9,7 +9,7 @@ import { ModelPicker, type ModelCatalogue } from "@/components/settings/ModelPic
 import { APP_NAME } from "@/lib/brand";
 import { useDirtyGroup } from "@/components/settings/settings-context";
 
-export function AiModel() {
+export function AiModel({ keyVersion }: { keyVersion?: string }) {
   const api = useApi();
   const { toast } = useToast();
   const [catalogue, setCatalogue] = useState<ModelCatalogue | null>(null);
@@ -17,14 +17,18 @@ export function AiModel() {
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
   const [failed, setFailed] = useState(false);
+  const savedRef = useRef("");
 
   const load = useCallback(async () => {
     setFailed(false);
     try {
       const answer: ModelCatalogue = await api.get("/api/settings/ai-models");
       setCatalogue(answer);
+      // A choice not saved yet is kept: the list changes with the key, the reader's pick does not
+      const before = savedRef.current;
+      setValue((current) => (current.trim() === before ? answer.model : current));
+      savedRef.current = answer.model;
       setSaved(answer.model);
-      setValue(answer.model);
     } catch {
       setFailed(true);
     }
@@ -32,7 +36,7 @@ export function AiModel() {
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, keyVersion]);
 
   const changed = !!catalogue && value.trim() !== saved;
 
@@ -48,6 +52,7 @@ export function AiModel() {
         setError("");
         try {
           await api.put("/api/settings", { aiModel: next });
+          savedRef.current = next;
           setSaved(next);
           setValue(next);
           toast("Model saved", "success");
