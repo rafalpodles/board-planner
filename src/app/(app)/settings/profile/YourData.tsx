@@ -6,6 +6,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
+import { SettingsCard } from "@/components/settings/SettingsCard";
+import { SettingRow } from "@/components/settings/SettingRow";
 
 export function YourData({ asksPassword }: { asksPassword: boolean }) {
   const api = useApi();
@@ -61,32 +63,33 @@ export function YourData({ asksPassword }: { asksPassword: boolean }) {
   }
 
   return (
-    <section className="mt-10 border-t border-border pt-6" aria-labelledby="your-data">
-      <h3 id="your-data" className="text-title-sm mb-1">
-        Your data
-      </h3>
-      <p className="text-sm text-text-muted mb-4">
-        Download what this account holds about you: your details, your comments, the tasks you created, the changes
-        you made to tasks, your conversations with the PM agent, your personal agents, your sign-in sessions and the
-        apps you connected.
-      </p>
-      <Button variant="secondary" onClick={() => void download()} disabled={downloading} aria-busy={downloading}>
-        {downloading ? "Preparing…" : "Download my data"}
-      </Button>
-      {downloadError && (
-        <p role="alert" className="mt-2 text-sm text-danger">
-          {downloadError}
-        </p>
-      )}
+    <>
+      <SettingsCard title="Your data">
+        <SettingRow
+          label="A copy of your data"
+          hint="Your details, your comments, the tasks you created, the changes you made to tasks, your conversations with the PM agent, your personal agents, your sign-in sessions and the apps you connected."
+        >
+          <Button variant="secondary" onClick={() => void download()} disabled={downloading} aria-busy={downloading}>
+            {downloading ? "Preparing…" : "Download my data"}
+          </Button>
+          {downloadError && (
+            <p role="alert" className="mt-2 text-sm text-danger">
+              {downloadError}
+            </p>
+          )}
+        </SettingRow>
+      </SettingsCard>
 
-      <p className="text-sm text-text-muted mt-6 mb-4">
-        Deleting your account cannot be undone. Comments and history you wrote stay on the boards they belong to,
-        under &ldquo;Deleted user&rdquo;; your notifications, PM conversations, personal agents and sign-in
-        credentials are removed.
-      </p>
-      <Button variant="danger" onClick={() => setOpen(true)}>
-        Delete my account
-      </Button>
+      <SettingsCard title="Delete account" danger>
+        <SettingRow
+          label="Delete this account"
+          hint="This cannot be undone. Comments and history you wrote stay on the boards they belong to, under “Deleted user”; your notifications, PM conversations, personal agents and sign-in credentials are removed."
+        >
+          <Button variant="dangerSecondary" onClick={() => setOpen(true)}>
+            Delete my account
+          </Button>
+        </SettingRow>
+      </SettingsCard>
 
       <Modal open={open} onClose={close} closeDisabled={deleting} title="Delete your account?">
         <form
@@ -126,6 +129,6 @@ export function YourData({ asksPassword }: { asksPassword: boolean }) {
           </div>
         </form>
       </Modal>
-    </section>
+    </>
   );
 }

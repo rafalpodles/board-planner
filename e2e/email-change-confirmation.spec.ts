@@ -44,7 +44,7 @@ async function requestChange(page: Page, next: string, old: string) {
     await expect(page.getByLabel("Current password")).toBeVisible({ timeout: 1_000 });
   }).toPass();
   await page.getByLabel("Current password").fill(MEMBER_PASSWORD);
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
 }
 
 test.beforeEach(seed);

@@ -133,7 +133,7 @@ test("a change of address waiting for its link keeps the button away, and the en
   const next = `next-${address}`;
   await page.getByLabel("Email").fill(next);
   await page.getByLabel("Current password").fill("test1234");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status").filter({ hasText: next })).toBeVisible();
 
   await expect(page.getByTestId("confirm-address")).toHaveCount(0);
