@@ -109,6 +109,10 @@ jobs:
     # buy a green Linux job that exercises a configuration nobody runs, and would leave
     # sandbox.integration.test.ts — the only evidence that the kernel actually denies the write —
     # skipped in CI, which is where it was measured to be worth the most.
+    # Skipped only when plan_e2e answered that every changed file is UI-only (e2e/affected-worker.ts,
+    # BP-1214); a failed or silent plan runs it.
+    needs: plan_e2e
+    if: ${{ !cancelled() && (needs.plan_e2e.result != 'success' || needs.plan_e2e.outputs.worker != 'false') }}
     runs-on: macos-15
     outputs:
       acquired: ${{ steps.acquired.outputs.acquired }}
@@ -241,6 +245,8 @@ jobs:
   # macOS runner, so MongoDB comes from MongoDB's own tarball.
   smoke_worker:
     name: Smoke — the real worker against the app
+    needs: plan_e2e
+    if: ${{ !cancelled() && (needs.plan_e2e.result != 'success' || needs.plan_e2e.outputs.worker != 'false') }}
     runs-on: macos-15
     timeout-minutes: 30
     outputs:
@@ -388,10 +394,12 @@ jobs:
     # one feature area doesn't pay for all seven. See e2e/affected-groups.ts for the mapping and the
     # fail-safe rules; scripts/plan-e2e-groups.ts turns its answer into the output the matrix job
     # reads. No `npm ci` here — the script imports nothing outside this repo's own TypeScript.
+    # `worker` says whether the two macOS jobs can be affected at all (BP-1214).
     name: Plan — which e2e groups this change touches
     runs-on: ubuntu-latest
     outputs:
       groups: ${{ steps.plan.outputs.groups }}
+      worker: ${{ steps.plan.outputs.worker }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -408,8 +416,9 @@ jobs:
           STATUS=$?
           set -e
           if [ "$STATUS" -ne 0 ] || ! grep -q '^groups=' "$GITHUB_OUTPUT"; then
-            echo "::warning::could not determine affected e2e groups, running all of them"
+            echo "::warning::could not determine affected e2e groups, running all of them and the macOS worker jobs"
             echo 'groups=["tasks","task-fields","board","project","people","automation","a11y"]' >> "$GITHUB_OUTPUT"
+            echo 'worker=true' >> "$GITHUB_OUTPUT"
           fi
 
   e2e:
