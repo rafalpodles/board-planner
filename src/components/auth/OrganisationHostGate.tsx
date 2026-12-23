@@ -4,28 +4,22 @@ import { useEffect, useState } from "react";
 import { OrganisationSuspended } from "@/components/OrganisationSuspended";
 import { NotFoundExperience } from "@/components/not-found/NotFoundExperience";
 import { ORGANISATION_SUSPENDED_HEADER } from "@/lib/organisation-limit-header";
+import { AuthCard, authPrimaryLinkClass } from "@/components/auth/AuthCard";
 
 type HostState = { kind: "organisation" } | { kind: "suspended" } | { kind: "none" | "platform"; signIn: string | null };
 
 function NoOrganisationHere({ kind, signIn }: { kind: "none" | "platform"; signIn: string | null }) {
   if (kind === "none") return <NotFoundExperience kind="organisation" standalone signIn={signIn} />;
   return (
-    <div className="flex items-center justify-center min-h-screen px-4">
-      <div className="w-full max-w-sm text-center" data-testid="no-organisation-here">
-        <h1 className="text-title-md mb-2">
-          Sign in from the front page
-        </h1>
-        <p className="text-sm text-text mb-6">
-          This address signs you in to any organisation: start with your e-mail address.
-        </p>
-        <a
-          href="/?switch"
-          className="focus-ring inline-flex min-h-[44px] items-center justify-center rounded-lg bg-primary-solid px-4 py-2 text-sm font-medium text-white hover:bg-primary-solid-hover"
-        >
-          Sign in with your e-mail address
-        </a>
-      </div>
-    </div>
+    <AuthCard
+      testId="no-organisation-here"
+      title="Sign in from the front page"
+      lead="This address signs you in to any organisation: start with your e-mail address."
+    >
+      <a href="/?switch" className={authPrimaryLinkClass}>
+        Sign in with your e-mail address
+      </a>
+    </AuthCard>
   );
 }
 

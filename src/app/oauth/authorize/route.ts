@@ -88,38 +88,44 @@ function inlineScript(source: string, nonce: string | null): string {
 
 function htmlPage(body: string, status = 200, head = ""): Response {
   return new Response(
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${head}<title>${APP_NAME} | Authorize</title><style>
-      body{font-family:system-ui,-apple-system,sans-serif;background:#0f1115;color:#e6e6e6;display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;padding:16px;box-sizing:border-box}
-      .card{background:#1a1d24;border:1px solid #2a2e37;border-radius:12px;padding:32px;width:100%;max-width:380px}
-      h1{font-size:18px;margin:0 0 4px}.sub{color:#9aa0aa;font-size:13px;margin:0 0 20px;line-height:1.5}
-      label{display:block;font-size:13px;margin:14px 0 6px;color:#c3c8d1}
-      input[type=text],input[type=password]{width:100%;box-sizing:border-box;padding:10px 12px;background:#0f1115;border:1px solid #2a2e37;border-radius:8px;color:#e6e6e6;font-size:14px}
-      button{width:100%;margin-top:20px;padding:11px;border:0;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer}
-      .primary{background:#5b7cfa;color:#fff}
-      .secondary{background:#22262f;color:#c3c8d1;border:1px solid #2a2e37}
-      /* Authorize is first in the markup so implicit submission (Enter) activates it rather
+    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${head}<title>${APP_NAME} | Authorise</title><style>
+      :root{color-scheme:dark;--bg:#141415;--card:#202023;--input:#26262a;--hover:#26262a;--border:rgba(237,237,237,.1);--text:#ededed;--muted:#a1a1a6;--primary:#60a5fa;--solid:#2563eb;--solid-hover:#1d4ed8;--on-solid:#ffffff;--danger:#f87171;--warning:#fbbf24}
+      @media (prefers-color-scheme: light){:root{color-scheme:light;--bg:#fafafa;--card:#ffffff;--input:#f0f0f1;--hover:#ececee;--border:rgba(23,23,23,.12);--text:#171717;--muted:#525252;--primary:#1d4ed8;--danger:#b91c1c;--warning:#92400e}}
+      body{font-family:Geist,ui-sans-serif,system-ui,sans-serif;font-size:14px;line-height:20px;background:var(--bg);color:var(--text);display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;padding:40px 16px;box-sizing:border-box;-webkit-font-smoothing:antialiased}
+      .auth{width:100%;max-width:400px}
+      .mark{display:block;width:40px;height:40px;margin:0 auto 24px}
+      .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:32px;box-sizing:border-box;overflow-wrap:anywhere}
+      h1{font-size:24px;line-height:32px;font-weight:600;margin:0;text-align:center}.sub{color:var(--muted);margin:8px 0 24px;text-align:center}
+      label[for]{display:block;font-weight:500;margin:16px 0 4px;color:var(--muted)}
+      input[type=text],input[type=password]{width:100%;box-sizing:border-box;min-height:44px;padding:8px 12px;background:var(--input);border:1px solid var(--border);border-radius:8px;color:var(--text);font:inherit}
+      button{width:100%;min-height:48px;margin-top:24px;padding:12px 24px;border:1px solid transparent;border-radius:8px;font:inherit;font-size:16px;line-height:24px;font-weight:500;cursor:pointer;transition:background-color .15s}
+      .primary{background:var(--solid);color:var(--on-solid)}.primary:hover{background:var(--solid-hover)}
+      .secondary{background:transparent;color:var(--text);border-color:var(--border)}.secondary:hover{background:var(--hover)}
+      button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+      /* Authorise is first in the markup so implicit submission (Enter) activates it rather
          than the destructive button; the visual order is restored here (BP-383 review). */
-      .row{display:flex;flex-direction:row-reverse;gap:10px}
-      .err{background:#3a1d1d;border:1px solid #6b2b2b;color:#f0b0b0;padding:8px 12px;border-radius:8px;font-size:13px;margin-bottom:12px}
-      .app{color:#5b7cfa;font-weight:600}
-      .mode{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:14px;cursor:pointer;border:1px solid #2a2e37;border-radius:8px;padding:10px 12px}
-      .mode:has(input:checked){border-color:#5b7cfa;background:#171c2e}
-      .projects{margin-top:10px;border:1px solid #2a2e37;border-radius:8px;padding:10px;max-height:220px;overflow-y:auto}
+      .row{display:flex;flex-direction:row-reverse;gap:8px}
+      .err{background:color-mix(in srgb,var(--danger) 10%,transparent);border:1px solid color-mix(in srgb,var(--danger) 40%,transparent);color:var(--text);padding:12px;border-radius:8px;margin-bottom:16px}
+      .app{color:var(--text);font-weight:600}
+      .mode{display:flex;align-items:center;gap:8px;min-height:44px;box-sizing:border-box;margin:8px 0;cursor:pointer;border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+      .mode:has(input:checked){border-color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,transparent)}
+      .projects{margin-top:8px;border:1px solid var(--border);border-radius:8px;padding:6px 12px;max-height:220px;overflow-y:auto}
       .projects[data-ignored=true]{opacity:.4}
-      .proj{display:flex;align-items:center;gap:8px;font-size:14px;padding:5px 0;cursor:pointer}
+      .proj{display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer}
+      @media (max-width: 639px){.proj{min-height:44px;box-sizing:border-box}}
       .projects[data-ignored=true] .proj{cursor:not-allowed}
       /* A disabled control dispatches no click and bubbles nothing, so without this the square
          itself, the thing a person aims at, is the one dead spot in the list (BP-383 review). */
       .projects[data-ignored=true] input{pointer-events:none}
-      a{color:#5b7cfa}
-      .key{color:#9aa0aa;font-family:ui-monospace,monospace;font-size:12px}
-      .hint{color:#9aa0aa;font-size:12px;margin-top:10px;line-height:1.5}
-      .dest{background:#0f1115;border:1px solid #2a2e37;border-radius:8px;padding:10px 12px;margin:0 0 16px;font-size:12px;color:#9aa0aa;line-height:1.6}
-      .dest b{display:block;color:#c3c8d1;font-weight:600;margin-bottom:2px}
-      .dest code{font-family:ui-monospace,monospace;color:#e6e6e6;word-break:break-all}
-      .warn{background:#3a2f1d;border:1px solid #6b552b;color:#f0d9a8;padding:8px 12px;border-radius:8px;font-size:12px;margin-bottom:12px;line-height:1.5}
-      input[type=radio],input[type=checkbox]{accent-color:#5b7cfa}
-    </style></head><body><div class="card">${body}</div></body></html>`,
+      a{color:var(--primary)}
+      .key{color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:16px}
+      .hint{color:var(--muted);font-size:12px;line-height:16px;margin:12px 0 0}
+      .dest{background:var(--input);border:1px solid var(--border);border-radius:8px;padding:12px;margin:0 0 16px;font-size:12px;line-height:16px;color:var(--muted)}
+      .dest b{display:block;color:var(--text);font-weight:600;margin-bottom:4px}
+      .dest code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:20px;color:var(--text);word-break:break-all}
+      .warn{background:color-mix(in srgb,var(--warning) 10%,transparent);border:1px solid color-mix(in srgb,var(--warning) 40%,transparent);color:var(--text);padding:12px;border-radius:8px;font-size:12px;line-height:16px;margin-bottom:16px}
+      input[type=radio],input[type=checkbox]{accent-color:var(--solid)}
+    </style></head><body><main class="auth" data-auth-card><img class="mark" src="/logo.svg" alt="" width="40" height="40"><div class="card">${body}</div></main></body></html>`,
     {
       status,
       headers: {
@@ -136,7 +142,7 @@ function htmlPage(body: string, status = 200, head = ""): Response {
 }
 
 function errorPage(message: string, status = 400): Response {
-  return htmlPage(`<h1>Authorization error</h1><p class="sub">${escapeHtml(message)}</p>`, status);
+  return htmlPage(`<h1>Authorisation error</h1><p class="sub">${escapeHtml(message)}</p>`, status);
 }
 
 function hiddenFields(p: AuthParams): string {
@@ -160,7 +166,7 @@ function provenance(clientName: string, redirectUri: string): string {
   const label = clientName ? escapeHtml(clientName) : "An application";
   return `
     <div class="dest">
-      <b>Sends your authorization to</b>
+      <b>Sends your authorisation to</b>
       <code>${escapeHtml(originOf(redirectUri))}</code>
     </div>
     <div class="warn">
@@ -290,7 +296,7 @@ function consentForm(
           : "If you pick specific projects, this connection is limited to them (tasks, comments, sprints) and cannot perform admin actions."
       }</p>
       <div class="row">
-        <button class="primary" type="submit" name="decision" value="allow">Authorize</button>
+        <button class="primary" type="submit" name="decision" value="allow">Authorise</button>
         <button class="secondary" type="submit" name="decision" value="deny">Deny</button>
       </div>
     </form>
@@ -310,7 +316,7 @@ function returnToClient(
   target: string,
   clientName: string,
   nonce: string | null,
-  headline = "Authorized"
+  headline = "Authorised"
 ): Response {
   // Checked when the row was written, and checked again here, at the point where
   // location.replace would run a `javascript:` URI in this origin rather than ignore it the way
@@ -446,7 +452,7 @@ export async function GET(req: Request) {
       // address key would be one bucket for the whole instance, and a single caller could hold
       // the consent screen shut for everybody (BP-383 review).
       if (await isRateLimited(consentKey(session.userId), CONSENTS_PER_WINDOW)) {
-        return errorPage("Too many authorization attempts on this account. Try again later.", 429);
+        return errorPage("Too many authorisation attempts on this account. Try again later.", 429);
       }
       await recordFailedAttempt(consentKey(session.userId));
 
@@ -556,7 +562,7 @@ async function handleConsent(db: ScopedDb, req: Request, form: FormData): Promis
 
   const consent = await db.OAuthConsent.findOne({ ticketHash: sha256(ticket) });
   if (!consent || consent.expiresAt.getTime() < Date.now()) {
-    return errorPage("Your session expired. Please start the authorization again.");
+    return errorPage("Your session expired. Please start the authorisation again.");
   }
 
   // The ticket is the whole authority here, and it is minted on a GET and rendered into a page a
@@ -566,7 +572,7 @@ async function handleConsent(db: ScopedDb, req: Request, form: FormData): Promis
   const holder = await browserSession(req);
   if (!consent.session || !holder || holder.sessionId !== String(consent.session)) {
     await db.OAuthConsent.deleteOne({ _id: consent._id });
-    return errorPage("This authorization belongs to a different sign-in. Start it again.", 403);
+    return errorPage("This authorisation belongs to a different sign-in. Start it again.", 403);
   }
 
   const client = await db.OAuthClient.findOne({ clientId: consent.clientId });
@@ -586,12 +592,12 @@ async function handleConsent(db: ScopedDb, req: Request, form: FormData): Promis
   if (String(form.get("decision") || "") !== "allow") {
     const refused = await db.OAuthConsent.deleteOne({ _id: consent._id });
     if (refused?.deletedCount !== 1) {
-      return errorPage("This authorization was already completed. Start it again.");
+      return errorPage("This authorisation was already completed. Start it again.");
     }
     const denied = new URL(consent.redirectUri);
     denied.searchParams.set("error", "access_denied");
     if (consent.state) denied.searchParams.set("state", consent.state);
-    return returnToClient(denied.toString(), client.clientName, nonce, "Not authorized");
+    return returnToClient(denied.toString(), client.clientName, nonce, "Not authorised");
   }
 
   let allowedProjects: string[] = [];
@@ -622,7 +628,7 @@ async function handleConsent(db: ScopedDb, req: Request, form: FormData): Promis
   // the read above and here would otherwise mint two independently redeemable codes.
   const claimed = await db.OAuthConsent.deleteOne({ _id: consent._id });
   if (claimed?.deletedCount !== 1) {
-    return errorPage("This authorization was already completed. Start it again.");
+    return errorPage("This authorisation was already completed. Start it again.");
   }
 
   // Before the code exists, and not swallowed: a client left unapproved is one the TTL or a flood

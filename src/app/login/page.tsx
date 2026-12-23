@@ -3,12 +3,12 @@
 import { useState, useEffect, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { safeNextPath } from "@/lib/next-path";
-import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useAuth } from "@/hooks/use-auth";
 import { APP_NAME } from "@/lib/brand";
+import { AuthCard, authSecondaryLinkClass } from "@/components/auth/AuthCard";
 import { OrganisationSuspended } from "@/components/OrganisationSuspended";
 import {
   ProviderButtons,
@@ -129,7 +129,7 @@ export default function LoginPage() {
         spellCheck={false}
         required
       />
-      <p className="mt-1 text-xs text-text-muted">
+      <p className="mt-1 text-meta text-text-muted">
         Printed in the server log when the instance starts, or the BOOTSTRAP_TOKEN you set.
       </p>
     </div>
@@ -138,134 +138,129 @@ export default function LoginPage() {
   if (suspended) return <OrganisationSuspended />;
 
   return (
-    <div className="flex items-center justify-center min-h-screen px-4">
-      <div className="w-full max-w-sm">
-        <div className="flex flex-col items-center mb-8">
-          <Image src="/logo.svg" alt={APP_NAME} width={48} height={48} className="mb-3" />
-          <h1 className="text-title-xl">{hostOrganisation ? `Sign in to ${hostOrganisation}` : APP_NAME}</h1>
-        </div>
-
-        {passwordSignIn !== false && (
-          <form onSubmit={handleSubmit} className="space-y-4">
+    <AuthCard title={hostOrganisation ? `Sign in to ${hostOrganisation}` : APP_NAME}>
+      {passwordSignIn !== false && (
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <Input
+            label="Username"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            autoComplete="username"
+            required
+          />
+          <Input
+            label="Password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete={isRegister ? "new-password" : "current-password"}
+            required
+          />
+          {isRegister && (
             <Input
-              label="Username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username"
-              required
-            />
-            <Input
-              label="Password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete={isRegister ? "new-password" : "current-password"}
-              required
-            />
-            {isRegister && (
-              <Input
-                label="Full Name"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                required
-              />
-            )}
-            {isRegister && (
-              <Input
-                label="Organisation name (optional)"
-                value={organisation}
-                onChange={(e) => setOrganisation(e.target.value)}
-                placeholder="e.g. Acme"
-                maxLength={80}
-              />
-            )}
-            {isRegister && setupCodeField}
-
-            {error && (
-              <p role="alert" className="text-sm text-danger text-center">
-                {error}
-              </p>
-            )}
-
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading
-                ? "..."
-                : isRegister
-                  ? "Create Account"
-                  : "Sign In"}
-            </Button>
-          </form>
-        )}
-
-        {passwordSignIn === false && isRegister && (
-          <div className="space-y-4">
-            <Input
-              label="Username"
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-            />
-            <Input
-              label="Full Name"
-              autoComplete="name"
+              label="Full name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               required
             />
-            {setupCodeField}
-            <ProviderButtons
-              intent="bootstrap"
-              verb="Set up with"
-              divider={false}
-              extraBody={{ username, fullName, setupCode }}
+          )}
+          {isRegister && (
+            <Input
+              label="Organisation name (optional)"
+              value={organisation}
+              onChange={(e) => setOrganisation(e.target.value)}
+              placeholder="e.g. Acme"
+              maxLength={80}
             />
-          </div>
-        )}
+          )}
+          {isRegister && setupCodeField}
 
-        {!isRegister && (
-          <div className={passwordSignIn !== false ? "mt-4 space-y-3" : "space-y-3"}>
-            {ssoError && (
-              <p role="alert" className="text-sm text-danger text-center">
-                {ssoError}
-              </p>
-            )}
-            <ProviderButtons
-              intent="signin"
-              divider={passwordSignIn !== false}
-              extraBody={next ? { next } : undefined}
-            />
-          </div>
-        )}
+          {error && (
+            <p role="alert" className="text-body text-danger text-center">
+              {error}
+            </p>
+          )}
 
-        {/* Only when signing in: it answers nothing on a form that is creating an account */}
-        {!isRegister && passwordSignIn !== false && (
-          <p className="mt-4 text-center text-sm">
-            <Link href="/forgot" className="text-text-muted underline hover:text-text">
-              Forgot your password?
-            </Link>
-          </p>
-        )}
+          <Button type="submit" size="lg" className="w-full" disabled={loading}>
+            {loading
+              ? isRegister
+                ? "Creating account…"
+                : "Signing in…"
+              : isRegister
+                ? "Create account"
+                : "Sign in"}
+          </Button>
+        </form>
+      )}
 
-        {!isRegister && platformSignIn && (
-          <p className="mt-4 text-center text-sm">
-            <a href={`${platformSignIn}/?switch`} className="focus-ring inline-flex min-h-[44px] items-center text-text-muted underline hover:text-text">
-              Sign in to another organisation
-            </a>
-          </p>
-        )}
+      {passwordSignIn === false && isRegister && (
+        <div className="space-y-4">
+          <Input
+            label="Username"
+            autoComplete="username"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            required
+          />
+          <Input
+            label="Full name"
+            autoComplete="name"
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            required
+          />
+          {setupCodeField}
+          <ProviderButtons
+            intent="bootstrap"
+            verb="Set up with"
+            divider={false}
+            extraBody={{ username, fullName, setupCode }}
+          />
+        </div>
+      )}
 
-        {unclaimed && (
-          <button
-            onClick={() => setIsRegister(!isRegister)}
-            className="mt-4 w-full text-center text-sm text-text-muted hover:text-text min-h-[44px]"
-          >
-            {isRegister
-              ? "Already have an account? Sign In"
-              : "First time? Create Account"}
-          </button>
-        )}
-      </div>
-    </div>
+      {!isRegister && (
+        <div className={passwordSignIn !== false ? "mt-4 space-y-3" : "space-y-3"}>
+          {ssoError && (
+            <p role="alert" className="text-body text-danger text-center">
+              {ssoError}
+            </p>
+          )}
+          <ProviderButtons
+            intent="signin"
+            divider={passwordSignIn !== false}
+            extraBody={next ? { next } : undefined}
+          />
+        </div>
+      )}
+
+      {/* Only when signing in: it answers nothing on a form that is creating an account */}
+      {!isRegister && passwordSignIn !== false && (
+        <p className="mt-6 text-center text-body">
+          <Link href="/forgot" className={authSecondaryLinkClass}>
+            Forgot your password?
+          </Link>
+        </p>
+      )}
+
+      {!isRegister && platformSignIn && (
+        <p className="mt-4 text-center text-body">
+          <a href={`${platformSignIn}/?switch`} className={authSecondaryLinkClass}>
+            Sign in to another organisation
+          </a>
+        </p>
+      )}
+
+      {unclaimed && (
+        <button
+          onClick={() => setIsRegister(!isRegister)}
+          className="focus-ring mt-4 w-full text-center text-body text-text-muted hover:text-text min-h-[44px]"
+        >
+          {isRegister
+            ? "Already have an account? Sign in"
+            : "First time? Create account"}
+        </button>
+      )}
+    </AuthCard>
   );
 }

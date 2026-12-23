@@ -304,7 +304,7 @@ test.describe("MCP OAuth handshake", () => {
       });
 
       await page.goto(`/oauth/authorize?${query.toString()}`);
-      await expect(page.getByRole("heading", { name: "Authorization error" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Authorisation error" })).toBeVisible();
       await expect(page.getByText("Unknown client or unregistered redirect_uri.")).toBeVisible();
       // Not a sign-in form: the refusal comes before anybody is asked for a password
       await expect(page.locator("#u")).toHaveCount(0);

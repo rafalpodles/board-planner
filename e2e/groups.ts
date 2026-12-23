@@ -175,6 +175,7 @@ export const GROUPS = {
   ],
   people: [
     "account-deletion-residue.spec.ts",
+    "auth-card.spec.ts",
     "account-self-service.spec.ts",
     "day-zero.spec.ts",
     "bounded-bodies.spec.ts",

@@ -191,7 +191,7 @@ interface Screen {
 const at = (path: string) => async (page: Page) => page.goto(path);
 
 const SCREENS: Screen[] = [
-  { name: "sign-in", signedOut: true, open: at("/login"), ready: (page) => button(page, "Sign In") },
+  { name: "sign-in", signedOut: true, open: at("/login"), ready: (page) => button(page, "Sign in") },
   {
     name: "forgotten password",
     signedOut: true,

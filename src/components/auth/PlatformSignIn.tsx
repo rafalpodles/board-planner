@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, FormEvent } from "react";
-import Image from "next/image";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { APP_NAME } from "@/lib/brand";
@@ -9,6 +8,7 @@ import { latinFold } from "@/lib/identifiers";
 import { useLegalTerms } from "@/hooks/use-legal-terms";
 import { TermsCheckbox } from "@/components/legal/TermsCheckbox";
 import { acquisitionFromLanding, acquisitionQuery, type Acquisition } from "@/lib/acquisition";
+import { AuthCard, authPrimaryLinkClass, authSecondaryLinkClass } from "@/components/auth/AuthCard";
 
 interface Organisation {
   id: string;
@@ -51,7 +51,7 @@ function withAcquisition(path: string, acquisition: Acquisition | null): string 
 
 function RememberCheckbox({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <div className="flex items-start gap-2 text-sm" data-testid="remember-organisation">
+    <div className="flex items-start gap-2 text-body" data-testid="remember-organisation">
       <input
         id="remember-organisation"
         type="checkbox"
@@ -62,7 +62,7 @@ function RememberCheckbox({ checked, onChange }: { checked: boolean; onChange: (
       />
       <div>
         <label htmlFor="remember-organisation" className="font-semibold">Next time you go straight to this organisation.</label>
-        <p id="remember-organisation-note" className="text-xs text-text-muted">
+        <p id="remember-organisation-note" className="text-meta text-text-muted">
           Saves this decision in a cookie on this device.
         </p>
       </div>
@@ -235,247 +235,240 @@ export function PlatformSignIn({
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen px-4">
-      <div className="w-full max-w-sm" data-testid="platform-sign-in">
-        <div className="flex flex-col items-center mb-8">
-          <Image src="/logo.svg" alt={APP_NAME} width={48} height={48} className="mb-3" />
-          <h1 className="text-title-xl text-center">{heading}</h1>
-        </div>
+    <AuthCard testId="platform-sign-in" title={heading}>
+      {error && (
+        <p role="alert" data-testid="sign-in-error" className="mb-4 rounded-control border border-danger/40 bg-danger/10 p-3 text-body">
+          {error}
+        </p>
+      )}
 
-        {error && (
-          <p role="alert" data-testid="sign-in-error" className="mb-4 rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm">
-            {error}
-          </p>
-        )}
-
-        {step.name === "email" && (
-          <form onSubmit={submitEmail} className="space-y-4">
-            <Input
-              label="E-mail address"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-              required
-              autoFocus
-            />
-            <Button type="submit" className="w-full" disabled={busy}>
-              {busy ? "Sending…" : "Continue"}
-            </Button>
-            {canSignUp && (
-              <p className="text-center text-sm text-text-muted">
-                {signingUp ? "Already have an account? " : "New here? "}
-                <a href={withAcquisition(signingUp ? "/" : "/?start", acquisition)} className="focus-ring underline">
-                  {signingUp ? "Sign in" : "Create an organisation"}
-                </a>
-              </p>
-            )}
-            {switching && (
-              <div className="border-t border-border pt-3 text-sm">
-                {forgotten ? (
-                  <p role="status" data-testid="remembered-forgotten">Nothing is remembered on this device any more.</p>
-                ) : (
-                  <button type="button" onClick={forget} disabled={busy} className="focus-ring min-h-[44px] w-full text-text-muted underline">
-                    Stop opening my last organisation automatically
-                  </button>
-                )}
-              </div>
-            )}
-          </form>
-        )}
-
-        {step.name === "code" && (
-          <form onSubmit={submitCode} className="space-y-4">
-            <p className="text-sm">
-              We sent a code to <strong className="break-all">{step.email}</strong>.
+      {step.name === "email" && (
+        <form onSubmit={submitEmail} className="space-y-4">
+          <Input
+            label="E-mail address"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
+            required
+            autoFocus
+          />
+          <Button type="submit" size="lg" className="w-full" disabled={busy}>
+            {busy ? "Sending…" : "Continue"}
+          </Button>
+          {canSignUp && (
+            <p className="text-center text-body text-text-muted">
+              {signingUp ? "Already have an account? " : "New here? "}
+              <a href={withAcquisition(signingUp ? "/" : "/?start", acquisition)} className="focus-ring underline">
+                {signingUp ? "Sign in" : "Create an organisation"}
+              </a>
             </p>
-            <Input
-              label="Code"
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              required
-              autoFocus
-            />
-            <Button type="submit" className="w-full" disabled={busy || code.length !== 6}>
-              {busy ? "Checking…" : "Continue"}
-            </Button>
-            <button type="button" onClick={backToEmail} className="focus-ring w-full text-sm text-text-muted underline">
-              Use another e-mail address
-            </button>
-          </form>
-        )}
-
-        {step.name === "organisations" && (
-          <div className="space-y-3">
-            {step.organisations.length === 0 ? (
-              <p className="text-sm" data-testid="no-organisations">
-                No organisation has confirmed <strong className="break-all">{step.email}</strong> as an account&apos;s
-                address. If you have an account, sign in on your organisation&apos;s own address and confirm your
-                e-mail there.
-              </p>
-            ) : (
-              <>
-                <p className="text-sm">Choose an organisation:</p>
-                <ul className="space-y-2" data-testid="organisation-choices">
-                  {step.organisations.map((organisation) => (
-                    <li key={organisation.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPassword("");
-                          setError("");
-                          setStep({ name: "password", email: step.email, organisation, organisations: step.organisations, passwordSignIn: step.passwordSignIn });
-                        }}
-                        className="focus-ring flex min-h-[44px] w-full min-w-0 flex-col items-start rounded-lg border border-border px-4 py-2 text-left hover:bg-bg-hover"
-                      >
-                        <span className="w-full truncate text-sm font-medium">{organisation.name}</span>
-                        <span className="w-full truncate text-xs text-text-muted">{hostOf(organisation.origin)}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {step.passwordSignIn && (
-              <Button type="button" variant={step.organisations.length === 0 ? "primary" : "secondary"} className="w-full" onClick={createFromHere}>
-                Create an organisation
-              </Button>
-            )}
-            <button type="button" onClick={backToEmail} className="focus-ring w-full text-sm text-text-muted underline">
-              Use another e-mail address
-            </button>
-          </div>
-        )}
-
-        {step.name === "create" && (
-          <form onSubmit={submitCreate} className="space-y-4" data-testid="create-organisation">
-            <p className="text-sm break-words">
-              A new organisation, with <strong className="break-all">{step.email}</strong> as its first administrator.
-            </p>
-            <Input
-              label="Organisation name"
-              value={orgName}
-              maxLength={80}
-              onChange={(e) => {
-                setOrgName(e.target.value);
-                if (!slugEdited) setSlug(slugFrom(e.target.value));
-              }}
-              required
-              autoFocus
-            />
-            <div>
-              <Input
-                label="Organisation address"
-                value={slug}
-                maxLength={40}
-                onChange={(e) => {
-                  setSlugEdited(true);
-                  setSlug(e.target.value.toLowerCase());
-                }}
-                aria-describedby="organisation-address-hint"
-                autoCapitalize="none"
-                spellCheck={false}
-                required
-              />
-              <p id="organisation-address-hint" className="mt-1 break-all text-xs text-text-muted">
-                {slug ? `${slug}.${domain}` : `Letters, digits and hyphens, then .${domain}`}
-              </p>
-            </div>
-            <Input label="Your name" value={fullName} maxLength={80} onChange={(e) => setFullName(e.target.value)} autoComplete="name" required />
-            <Input label="Username" value={username} maxLength={32} onChange={(e) => setUsername(e.target.value.toLowerCase())} autoComplete="username" required />
-            <Input label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
-            <TermsCheckbox terms={terms} checked={acceptTerms} onChange={setAcceptTerms} />
-            <RememberCheckbox checked={remember} onChange={setRemember} />
-            <Button type="submit" className="w-full" disabled={busy || terms === undefined}>
-              {busy ? "Creating…" : "Create the organisation"}
-            </Button>
-            {signingUp ? (
-              <>
-                {step.organisations.length > 0 && (
-                  <button type="button" onClick={signInInstead} className="focus-ring w-full text-sm text-text-muted underline">
-                    {step.organisations.length === 1 ? `Sign in to ${step.organisations[0].name} instead` : "Sign in to one of your organisations instead"}
-                  </button>
-                )}
-                <button type="button" onClick={backToEmail} className="focus-ring w-full text-sm text-text-muted underline">
-                  Use another e-mail address
+          )}
+          {switching && (
+            <div className="border-t border-border pt-3 text-body">
+              {forgotten ? (
+                <p role="status" data-testid="remembered-forgotten">Nothing is remembered on this device any more.</p>
+              ) : (
+                <button type="button" onClick={forget} disabled={busy} className="focus-ring min-h-[44px] w-full text-text-muted underline">
+                  Stop opening my last organisation automatically
                 </button>
-              </>
-            ) : (
-              <button type="button" onClick={signInInstead} className="focus-ring w-full text-sm text-text-muted underline">
-                Back
-              </button>
-            )}
-          </form>
-        )}
+              )}
+            </div>
+          )}
+        </form>
+      )}
 
-        {step.name === "password" && (!step.passwordSignIn || step.organisation.ssoOnly) && (
-          <div className="space-y-3">
-            <p className="text-sm break-words">
-              <strong>{step.organisation.name}</strong> signs in through its own page.
-            </p>
-            <a
-              href={`${step.organisation.origin}/login`}
-              className="focus-ring flex min-h-[44px] w-full items-center justify-center rounded-lg bg-primary-solid px-4 py-2 text-sm font-medium text-white hover:bg-primary-solid-hover"
-            >
-              Continue on {hostOf(step.organisation.origin)}
-            </a>
-            <button type="button" onClick={backToEmail} className="focus-ring w-full text-sm text-text-muted underline">
-              Use another e-mail address
-            </button>
-          </div>
-        )}
+      {step.name === "code" && (
+        <form onSubmit={submitCode} className="space-y-4">
+          <p className="text-body">
+            We sent a code to <strong className="break-all">{step.email}</strong>.
+          </p>
+          <Input
+            label="Code"
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            required
+            autoFocus
+          />
+          <Button type="submit" size="lg" className="w-full" disabled={busy || code.length !== 6}>
+            {busy ? "Checking…" : "Continue"}
+          </Button>
+          <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
+            Use another e-mail address
+          </button>
+        </form>
+      )}
 
-        {step.name === "password" && step.passwordSignIn && !step.organisation.ssoOnly && (
-          <form onSubmit={submitPassword} className="space-y-4">
-            <p className="text-sm break-words">
-              Signing in to <strong>{step.organisation.name}</strong>{" "}
-              <span className="text-text-muted">({hostOf(step.organisation.origin)})</span> as{" "}
-              <strong className="break-all">{step.email}</strong>.
+      {step.name === "organisations" && (
+        <div className="space-y-3">
+          {step.organisations.length === 0 ? (
+            <p className="text-body" data-testid="no-organisations">
+              No organisation has confirmed <strong className="break-all">{step.email}</strong> as an account&apos;s
+              address. If you have an account, sign in on your organisation&apos;s own address and confirm your
+              e-mail there.
             </p>
-            <Input
-              label="Password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              required
-              autoFocus
-            />
-            <p className="text-xs text-text-muted" data-testid="sso-hint">
-              Used your company&apos;s single sign-on before? Choose Sign in another way. If it has stopped and you have no password, use Forgot password to set one.
-            </p>
-            <RememberCheckbox checked={remember} onChange={setRemember} />
-            <Button type="submit" className="w-full" disabled={busy}>
-              {busy ? "Signing in…" : "Sign in"}
+          ) : (
+            <>
+              <p className="text-body">Choose an organisation:</p>
+              <ul className="space-y-2" data-testid="organisation-choices">
+                {step.organisations.map((organisation) => (
+                  <li key={organisation.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPassword("");
+                        setError("");
+                        setStep({ name: "password", email: step.email, organisation, organisations: step.organisations, passwordSignIn: step.passwordSignIn });
+                      }}
+                      className="focus-ring flex min-h-[44px] w-full min-w-0 flex-col items-start rounded-control border border-border px-4 py-2 text-left hover:bg-bg-hover"
+                    >
+                      <span className="w-full truncate text-body font-medium">{organisation.name}</span>
+                      <span className="w-full truncate text-meta text-text-muted">{hostOf(organisation.origin)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {step.passwordSignIn && (
+            <Button type="button" size="lg" variant={step.organisations.length === 0 ? "primary" : "secondary"} className="w-full" onClick={createFromHere}>
+              Create an organisation
             </Button>
-            <p className="flex flex-wrap justify-between gap-2 text-sm">
-              <a href={`${step.organisation.origin}/login`} className="focus-ring text-text-muted underline">
-                Sign in another way
-              </a>
-              <a href={`${step.organisation.origin}/forgot`} className="focus-ring text-text-muted underline">
-                Forgot password?
-              </a>
+          )}
+          <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
+            Use another e-mail address
+          </button>
+        </div>
+      )}
+
+      {step.name === "create" && (
+        <form onSubmit={submitCreate} className="space-y-4" data-testid="create-organisation">
+          <p className="text-body break-words">
+            A new organisation, with <strong className="break-all">{step.email}</strong> as its first administrator.
+          </p>
+          <Input
+            label="Organisation name"
+            value={orgName}
+            maxLength={80}
+            onChange={(e) => {
+              setOrgName(e.target.value);
+              if (!slugEdited) setSlug(slugFrom(e.target.value));
+            }}
+            required
+            autoFocus
+          />
+          <div>
+            <Input
+              label="Organisation address"
+              value={slug}
+              maxLength={40}
+              onChange={(e) => {
+                setSlugEdited(true);
+                setSlug(e.target.value.toLowerCase());
+              }}
+              aria-describedby="organisation-address-hint"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+            />
+            <p id="organisation-address-hint" className="mt-1 break-all text-meta text-text-muted">
+              {slug ? `${slug}.${domain}` : `Letters, digits and hyphens, then .${domain}`}
             </p>
-            {step.organisations.length > 1 && (
-              <button
-                type="button"
-                onClick={() => setStep({ name: "organisations", email: step.email, organisations: step.organisations, passwordSignIn: step.passwordSignIn })}
-                className="focus-ring w-full text-sm text-text-muted underline"
-              >
-                Choose another organisation
+          </div>
+          <Input label="Your name" value={fullName} maxLength={80} onChange={(e) => setFullName(e.target.value)} autoComplete="name" required />
+          <Input label="Username" value={username} maxLength={32} onChange={(e) => setUsername(e.target.value.toLowerCase())} autoComplete="username" required />
+          <Input label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
+          <TermsCheckbox terms={terms} checked={acceptTerms} onChange={setAcceptTerms} />
+          <RememberCheckbox checked={remember} onChange={setRemember} />
+          <Button type="submit" size="lg" className="w-full" disabled={busy || terms === undefined}>
+            {busy ? "Creating…" : "Create the organisation"}
+          </Button>
+          {signingUp ? (
+            <>
+              {step.organisations.length > 0 && (
+                <button type="button" onClick={signInInstead} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
+                  {step.organisations.length === 1 ? `Sign in to ${step.organisations[0].name} instead` : "Sign in to one of your organisations instead"}
+                </button>
+              )}
+              <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
+                Use another e-mail address
               </button>
-            )}
-            <button type="button" onClick={backToEmail} className="focus-ring w-full text-sm text-text-muted underline">
-              Use another e-mail address
+            </>
+          ) : (
+            <button type="button" onClick={signInInstead} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
+              Back
             </button>
-            <button type="button" onClick={createFromHere} className="focus-ring w-full text-sm text-text-muted underline">
-              Create another organisation
+          )}
+        </form>
+      )}
+
+      {step.name === "password" && (!step.passwordSignIn || step.organisation.ssoOnly) && (
+        <div className="space-y-3">
+          <p className="text-body break-words">
+            <strong>{step.organisation.name}</strong> signs in through its own page.
+          </p>
+          <a
+            href={`${step.organisation.origin}/login`}
+            className={authPrimaryLinkClass}
+          >
+            Continue on {hostOf(step.organisation.origin)}
+          </a>
+          <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
+            Use another e-mail address
+          </button>
+        </div>
+      )}
+
+      {step.name === "password" && step.passwordSignIn && !step.organisation.ssoOnly && (
+        <form onSubmit={submitPassword} className="space-y-4">
+          <p className="text-body break-words">
+            Signing in to <strong>{step.organisation.name}</strong>{" "}
+            <span className="text-text-muted">({hostOf(step.organisation.origin)})</span> as{" "}
+            <strong className="break-all">{step.email}</strong>.
+          </p>
+          <Input
+            label="Password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="current-password"
+            required
+            autoFocus
+          />
+          <p className="text-meta text-text-muted" data-testid="sso-hint">
+            Used your company&apos;s single sign-on before? Choose Sign in another way. If it has stopped and you have no password, use Forgot password to set one.
+          </p>
+          <RememberCheckbox checked={remember} onChange={setRemember} />
+          <Button type="submit" size="lg" className="w-full" disabled={busy}>
+            {busy ? "Signing in…" : "Sign in"}
+          </Button>
+          <p className="flex flex-wrap justify-between gap-2 text-body">
+            <a href={`${step.organisation.origin}/login`} className={authSecondaryLinkClass}>
+              Sign in another way
+            </a>
+            <a href={`${step.organisation.origin}/forgot`} className={authSecondaryLinkClass}>
+              Forgot password?
+            </a>
+          </p>
+          {step.organisations.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setStep({ name: "organisations", email: step.email, organisations: step.organisations, passwordSignIn: step.passwordSignIn })}
+              className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0"
+            >
+              Choose another organisation
             </button>
-          </form>
-        )}
-      </div>
-    </div>
+          )}
+          <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
+            Use another e-mail address
+          </button>
+          <button type="button" onClick={createFromHere} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
+            Create another organisation
+          </button>
+        </form>
+      )}
+    </AuthCard>
   );
 }

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
+import { AuthCard, authSecondaryLinkClass } from "@/components/auth/AuthCard";
 
 function tokenFromFragment(): string {
   if (typeof window === "undefined") return "";
@@ -46,48 +47,46 @@ export default function ConfirmEmailPage() {
     }
   }
 
-  let content;
-  if (token === null) {
-    content = null;
-  } else if (!token) {
-    content = (
-      <div className="w-full max-w-sm text-center">
-        <h1 className="text-title-xl mb-2">This link is incomplete</h1>
-        <p className="text-sm text-text-muted mb-6">
-          Open the link from the email exactly as it arrived, or change the address again from your profile.
-        </p>
-      </div>
-    );
-  } else if (confirmed) {
-    content = (
-      <div role="status" className="w-full max-w-sm text-center">
-        <h1 className="text-title-xl mb-2">Address confirmed</h1>
-        <p className="text-sm text-text-muted mb-6">
-          {confirmed} is now the address on your account. Password reset links go there from now on.
-        </p>
-        <Link href="/login" className="text-sm underline">
-          Sign in
-        </Link>
-      </div>
-    );
-  } else {
-    content = (
-      <div className="w-full max-w-sm text-center">
-        <h1 className="text-title-xl mb-2">Confirm this email address</h1>
-        <p className="text-sm text-text-muted mb-6">
-          Once confirmed, it is the address on your account and receives password reset links.
-        </p>
-        {error && (
-          <p role="alert" className="text-sm text-danger mb-4">
-            {error}
-          </p>
-        )}
-        <Button onClick={() => void confirm()} className="w-full" disabled={saving}>
-          {saving ? "Confirming…" : "Confirm this address"}
-        </Button>
-      </div>
+  if (token === null) return null;
+
+  if (!token) {
+    return (
+      <AuthCard
+        title="This link is incomplete"
+        lead="Open the link from the email exactly as it arrived, or change the address again from your profile."
+      />
     );
   }
 
-  return <div className="min-h-screen flex items-center justify-center px-4">{content}</div>;
+  if (confirmed) {
+    return (
+      <AuthCard
+        role="status"
+        title="Address confirmed"
+        lead={`${confirmed} is now the address on your account. Password reset links go there from now on.`}
+      >
+        <p className="text-center text-body">
+          <Link href="/login" className={authSecondaryLinkClass}>
+            Sign in
+          </Link>
+        </p>
+      </AuthCard>
+    );
+  }
+
+  return (
+    <AuthCard
+      title="Confirm this email address"
+      lead="Once confirmed, it is the address on your account and receives password reset links."
+    >
+      {error && (
+        <p role="alert" className="mb-4 text-center text-body text-danger">
+          {error}
+        </p>
+      )}
+      <Button onClick={() => void confirm()} size="lg" className="w-full" disabled={saving}>
+        {saving ? "Confirming…" : "Confirm this address"}
+      </Button>
+    </AuthCard>
+  );
 }

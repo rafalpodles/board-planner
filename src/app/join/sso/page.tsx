@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { APP_NAME } from "@/lib/brand";
 import { useLegalTerms } from "@/hooks/use-legal-terms";
 import { TermsCheckbox } from "@/components/legal/TermsCheckbox";
+import { AuthCard, authSecondaryLinkClass } from "@/components/auth/AuthCard";
 
 interface Held {
   email: string;
@@ -69,26 +70,22 @@ function SsoSignUp() {
 
   if (failure) {
     return (
-      <div className="w-full max-w-sm text-center">
-        <h1 className="text-title-xl mb-2">This sign-up cannot be finished</h1>
-        <p role="alert" className="text-sm text-text-muted mb-6">
-          {failure}
+      <AuthCard title="This sign-up cannot be finished" lead={<p role="alert">{failure}</p>}>
+        <p className="text-center text-body">
+          <Link href="/login" className={authSecondaryLinkClass}>
+            Go to sign in
+          </Link>
         </p>
-        <Link href="/login" className="text-sm underline">
-          Go to sign in
-        </Link>
-      </div>
+      </AuthCard>
     );
   }
   if (!held) return null;
 
   return (
-    <div className="w-full max-w-sm">
-      <h1 className="text-title-xl text-center mb-2">Join {APP_NAME}</h1>
-      <p className="text-sm text-text-muted text-center mb-6">
-        {held.provider} confirmed {held.email}. Choose your username to finish. You will see boards once somebody adds
-        you to one.
-      </p>
+    <AuthCard
+      title={`Join ${APP_NAME}`}
+      lead={`${held.provider} confirmed ${held.email}. Choose your username to finish. You will see boards once somebody adds you to one.`}
+    >
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input
           label="Username"
@@ -107,24 +104,22 @@ function SsoSignUp() {
         />
         <TermsCheckbox terms={terms} checked={acceptTerms} onChange={setAcceptTerms} />
         {error && (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-body text-danger">
             {error}
           </p>
         )}
-        <Button type="submit" className="w-full" disabled={saving || terms === undefined}>
+        <Button type="submit" size="lg" className="w-full" disabled={saving || terms === undefined}>
           {saving ? "Creating your account…" : "Create my account"}
         </Button>
       </form>
-    </div>
+    </AuthCard>
   );
 }
 
 export default function SsoSignUpPage() {
   return (
-    <div className="min-h-screen flex items-center justify-center px-4">
-      <Suspense fallback={null}>
-        <SsoSignUp />
-      </Suspense>
-    </div>
+    <Suspense fallback={null}>
+      <SsoSignUp />
+    </Suspense>
   );
 }
