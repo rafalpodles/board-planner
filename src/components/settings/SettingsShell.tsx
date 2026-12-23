@@ -228,7 +228,7 @@ export function SettingsShell({
 
       <div
         data-settings-frame
-        className={`${bottomBar ? "flex flex-1 flex-col " : ""}w-full max-w-content-default md:grid md:grid-cols-[236px_minmax(0,1fr)] md:gap-7 md:px-6`}
+        className={`${bottomBar ? "flex flex-1 flex-col " : ""}max-w-content-default md:box-content md:grid md:grid-cols-[236px_minmax(0,1fr)] md:gap-7 md:px-6`}
       >
         <nav
           data-settings-nav="sidebar"
