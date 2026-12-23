@@ -22,8 +22,12 @@ describe("the CI passed gate", () => {
   });
 
   it("fails when the arm64 job ran and failed, whatever its twin did", () => {
-    for (const twin of [skipped, ok]) {
-      expect(judge({ worker: failed, worker_on_intel: twin })).toMatchObject({
+    for (const [worker, twin] of [
+      [failed, skipped],
+      [failed, ok],
+      [{ result: "failure", outputs: {} }, ok],
+    ]) {
+      expect(judge({ worker, worker_on_intel: twin })).toMatchObject({
         passed: false,
         errors: ["worker: failure"],
       });

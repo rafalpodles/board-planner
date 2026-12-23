@@ -39,7 +39,7 @@ export function judge(needs: Record<string, Need>): Verdict {
     } else if (twin.result === "skipped") {
       errors.push(`${job}: cancelled with the whole run`);
     } else {
-      errors.push(`${job} got no macOS arm64 runner, and ${job}${TWIN_SUFFIX} on Intel: ${twin.result}`);
+      errors.push(`${job} was cancelled before it started, and ${job}${TWIN_SUFFIX} on Intel: ${twin.result}`);
     }
   }
 
