@@ -48,7 +48,7 @@ const OWNED: readonly { prefix: string; groups: readonly GroupName[] }[] = [
   { prefix: "src/app/(app)/projects/[projectId]/sprints/", groups: ["board"] },
   // Automation too: the PM, MCP and worker sections of project settings are driven by its specs
   { prefix: "src/app/(app)/projects/[projectId]/settings/", groups: ["project", "automation"] },
-  { prefix: "src/app/(app)/projects/[projectId]/dashboard/", groups: ["project"] },
+  { prefix: "src/app/(app)/projects/[projectId]/dashboard/", groups: ["project", "people"] },
   { prefix: "src/app/(app)/projects/[projectId]/insights/", groups: ["people"] },
   { prefix: "src/components/insights/", groups: ["people"] },
   { prefix: "src/app/(app)/projects/[projectId]/pm/", groups: ["automation"] },
@@ -61,8 +61,8 @@ const OWNED: readonly { prefix: string; groups: readonly GroupName[] }[] = [
   { prefix: "src/app/(app)/projects/", groups: ["project"] },
   { prefix: "src/app/(app)/agents/", groups: ["project"] },
   { prefix: "src/app/(app)/my-tasks/", groups: ["project"] },
-  { prefix: "src/app/(app)/notifications/", groups: ["automation"] },
-  { prefix: "src/app/(app)/search/", groups: ["task-fields"] },
+  { prefix: "src/app/(app)/notifications/", groups: ["automation", "people"] },
+  { prefix: "src/app/(app)/search/", groups: ["task-fields", "people"] },
   // The bare settings/ catch-all is listed before its own more specific children on purpose — it
   // exercises the longest-prefix rule against a real, non-coincidental case (e2e/affected-groups.test.ts
   // asserts settings/workers/ still resolves to its own entry, not this one, despite array order).
