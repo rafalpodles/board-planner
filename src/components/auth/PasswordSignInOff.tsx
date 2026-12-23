@@ -10,7 +10,7 @@ export function PasswordSignInOff() {
     >
       <p className="text-center text-body">
         <Link href="/login" className={authSecondaryLinkClass}>
-          Go to sign-in
+          Go to sign in
         </Link>
       </p>
     </AuthCard>

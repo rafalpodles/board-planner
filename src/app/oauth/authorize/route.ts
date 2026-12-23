@@ -94,7 +94,7 @@ function htmlPage(body: string, status = 200, head = ""): Response {
       body{font-family:Geist,ui-sans-serif,system-ui,sans-serif;font-size:14px;line-height:20px;background:var(--bg);color:var(--text);display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;padding:40px 16px;box-sizing:border-box;-webkit-font-smoothing:antialiased}
       .auth{width:100%;max-width:400px}
       .mark{display:block;width:40px;height:40px;margin:0 auto 24px}
-      .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:32px;box-sizing:border-box}
+      .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:32px;box-sizing:border-box;overflow-wrap:anywhere}
       h1{font-size:24px;line-height:32px;font-weight:600;margin:0;text-align:center}.sub{color:var(--muted);margin:8px 0 24px;text-align:center}
       label[for]{display:block;font-weight:500;margin:16px 0 4px;color:var(--muted)}
       input[type=text],input[type=password]{width:100%;box-sizing:border-box;min-height:44px;padding:8px 12px;background:var(--input);border:1px solid var(--border);border-radius:8px;color:var(--text);font:inherit}
@@ -112,6 +112,7 @@ function htmlPage(body: string, status = 200, head = ""): Response {
       .projects{margin-top:8px;border:1px solid var(--border);border-radius:8px;padding:6px 12px;max-height:220px;overflow-y:auto}
       .projects[data-ignored=true]{opacity:.4}
       .proj{display:flex;align-items:center;gap:8px;padding:6px 0;cursor:pointer}
+      @media (max-width: 639px){.proj{min-height:44px;box-sizing:border-box}}
       .projects[data-ignored=true] .proj{cursor:not-allowed}
       /* A disabled control dispatches no click and bubbles nothing, so without this the square
          itself, the thing a person aims at, is the one dead spot in the list (BP-383 review). */
@@ -124,7 +125,7 @@ function htmlPage(body: string, status = 200, head = ""): Response {
       .dest code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:20px;color:var(--text);word-break:break-all}
       .warn{background:color-mix(in srgb,var(--warning) 10%,transparent);border:1px solid color-mix(in srgb,var(--warning) 40%,transparent);color:var(--text);padding:12px;border-radius:8px;font-size:12px;line-height:16px;margin-bottom:16px}
       input[type=radio],input[type=checkbox]{accent-color:var(--solid)}
-    </style></head><body><main class="auth" data-auth-card><img class="mark" src="/logo.svg" alt="" width="40" height="40"><div class="card">${body}</div></main></body></html>`,
+    </style></head><body><main class="auth" data-auth-card><img class="mark" src="/logo.svg" alt="${APP_NAME}" width="40" height="40"><div class="card">${body}</div></main></body></html>`,
     {
       status,
       headers: {

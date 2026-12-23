@@ -8,7 +8,7 @@ import { latinFold } from "@/lib/identifiers";
 import { useLegalTerms } from "@/hooks/use-legal-terms";
 import { TermsCheckbox } from "@/components/legal/TermsCheckbox";
 import { acquisitionFromLanding, acquisitionQuery, type Acquisition } from "@/lib/acquisition";
-import { AuthCard, authPrimaryLinkClass } from "@/components/auth/AuthCard";
+import { AuthCard, authPrimaryLinkClass, authSecondaryLinkClass } from "@/components/auth/AuthCard";
 
 interface Organisation {
   id: string;
@@ -295,7 +295,7 @@ export function PlatformSignIn({
           <Button type="submit" size="lg" className="w-full" disabled={busy || code.length !== 6}>
             {busy ? "Checking…" : "Continue"}
           </Button>
-          <button type="button" onClick={backToEmail} className="focus-ring w-full text-body text-text-muted underline">
+          <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
             Use another e-mail address
           </button>
         </form>
@@ -337,7 +337,7 @@ export function PlatformSignIn({
               Create an organisation
             </Button>
           )}
-          <button type="button" onClick={backToEmail} className="focus-ring w-full text-body text-text-muted underline">
+          <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
             Use another e-mail address
           </button>
         </div>
@@ -388,16 +388,16 @@ export function PlatformSignIn({
           {signingUp ? (
             <>
               {step.organisations.length > 0 && (
-                <button type="button" onClick={signInInstead} className="focus-ring w-full text-body text-text-muted underline">
+                <button type="button" onClick={signInInstead} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
                   {step.organisations.length === 1 ? `Sign in to ${step.organisations[0].name} instead` : "Sign in to one of your organisations instead"}
                 </button>
               )}
-              <button type="button" onClick={backToEmail} className="focus-ring w-full text-body text-text-muted underline">
+              <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
                 Use another e-mail address
               </button>
             </>
           ) : (
-            <button type="button" onClick={signInInstead} className="focus-ring w-full text-body text-text-muted underline">
+            <button type="button" onClick={signInInstead} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
               Back
             </button>
           )}
@@ -415,7 +415,7 @@ export function PlatformSignIn({
           >
             Continue on {hostOf(step.organisation.origin)}
           </a>
-          <button type="button" onClick={backToEmail} className="focus-ring w-full text-body text-text-muted underline">
+          <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
             Use another e-mail address
           </button>
         </div>
@@ -445,10 +445,10 @@ export function PlatformSignIn({
             {busy ? "Signing in…" : "Sign in"}
           </Button>
           <p className="flex flex-wrap justify-between gap-2 text-body">
-            <a href={`${step.organisation.origin}/login`} className="focus-ring text-text-muted underline">
+            <a href={`${step.organisation.origin}/login`} className={authSecondaryLinkClass}>
               Sign in another way
             </a>
-            <a href={`${step.organisation.origin}/forgot`} className="focus-ring text-text-muted underline">
+            <a href={`${step.organisation.origin}/forgot`} className={authSecondaryLinkClass}>
               Forgot password?
             </a>
           </p>
@@ -456,15 +456,15 @@ export function PlatformSignIn({
             <button
               type="button"
               onClick={() => setStep({ name: "organisations", email: step.email, organisations: step.organisations, passwordSignIn: step.passwordSignIn })}
-              className="focus-ring w-full text-body text-text-muted underline"
+              className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0"
             >
               Choose another organisation
             </button>
           )}
-          <button type="button" onClick={backToEmail} className="focus-ring w-full text-body text-text-muted underline">
+          <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
             Use another e-mail address
           </button>
-          <button type="button" onClick={createFromHere} className="focus-ring w-full text-body text-text-muted underline">
+          <button type="button" onClick={createFromHere} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
             Create another organisation
           </button>
         </form>

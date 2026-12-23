@@ -11,7 +11,7 @@ import { seed } from "./seed";
 test.beforeEach(seed);
 
 const PAGES = [
-  { path: "/login", heading: "Sign in to Board Planner" },
+  { path: "/login", heading: "Board Planner" },
   { path: "/forgot", heading: "Forgot your password?" },
   { path: "/reset", heading: "This link is incomplete" },
   { path: "/reset?token=not-a-real-token", heading: "Choose a new password" },
@@ -23,7 +23,9 @@ async function cardOf(page: Page) {
   const card = page.locator("[data-auth-card]");
   await expect(card).toHaveCount(1);
   await expect(card.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(card.locator("img").first()).toBeVisible();
+  const mark = card.locator("img").first();
+  await expect(mark).toBeVisible();
+  await expect.poll(() => mark.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   return card;
 }
 
@@ -91,6 +93,6 @@ test("BP-1203: the consent page wears the app's tokens in the reader's colour sc
   await page.fill("#u", "admin");
   await page.fill("#p", "not-the-password");
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.locator(".err")).toBeVisible();
+  await expect(page.locator(".err")).toContainText(/Invalid username or password|Too many failed attempts/);
   await cardOf(page);
 });

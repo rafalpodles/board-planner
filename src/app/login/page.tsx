@@ -138,9 +138,7 @@ export default function LoginPage() {
   if (suspended) return <OrganisationSuspended />;
 
   return (
-    <AuthCard
-      title={isRegister ? "Create the first account" : `Sign in to ${hostOrganisation ?? APP_NAME}`}
-    >
+    <AuthCard title={hostOrganisation ? `Sign in to ${hostOrganisation}` : APP_NAME}>
       {passwordSignIn !== false && (
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input
@@ -247,7 +245,7 @@ export default function LoginPage() {
 
       {!isRegister && platformSignIn && (
         <p className="mt-4 text-center text-body">
-          <a href={`${platformSignIn}/?switch`} className={`${authSecondaryLinkClass} inline-flex min-h-[44px] items-center`}>
+          <a href={`${platformSignIn}/?switch`} className={authSecondaryLinkClass}>
             Sign in to another organisation
           </a>
         </p>

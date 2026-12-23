@@ -106,7 +106,7 @@ function Enrol({ params }: { params: Promise<{ userCode: string }> }) {
   }
 
   if (!enrolment) {
-    return <AuthCard title="Connect this machine?" lead="Loading…" />;
+    return <AuthCard lead="Loading…" />;
   }
 
   const usable = enrolment.projects.filter((p) => p.repositoryUrl);
