@@ -11,6 +11,8 @@ import { useTheme } from "@/components/ThemeProvider";
 import { usePollWhileVisible } from "@/hooks/use-poll-while-visible";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMoreBelow } from "@/hooks/use-more-below";
+import { bottomFade } from "@/lib/scroll-fade";
 import { isNavItemActive } from "@/lib/nav-active";
 import { useProjects } from "@/hooks/use-projects";
 import { useSetupGuide } from "@/hooks/use-setup-guide";
@@ -186,6 +188,8 @@ export function Sidebar({
   });
   const [unreadCount, setUnreadCount] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
+  const [navScroller, setNavScroller] = useState<HTMLElement | null>(null);
+  const navMoreBelow = useMoreBelow(navScroller);
 
   useLayoutEffect(() => {
     const stored = readMode();
@@ -389,7 +393,11 @@ export function Sidebar({
           }}
         />
       ) : (
-      <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-2.5 pb-2.5">
+      <nav
+        ref={setNavScroller}
+        style={bottomFade(navMoreBelow)}
+        className="flex flex-1 flex-col gap-4 overflow-y-auto scroll-pb-7 px-2.5 pb-2.5"
+      >
         <div>
           {/* In the drawer this is a page like the two rows under it, because the phone's
               magnifier goes to the same page and one screen must not offer two searches.

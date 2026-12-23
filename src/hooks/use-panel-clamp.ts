@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { bottomFade, hasMoreBelow } from "@/lib/scroll-fade";
 
 /** How close a panel may come to the edge of the screen before it is pulled back */
 const GUTTER = 12;
@@ -16,13 +17,7 @@ const GUTTER = 12;
 // Matches .scroll-ring-room: a 2px outline at 2px offset, plus a pixel for rounding
 const RING_ROOM = 5;
 
-const FADE = "linear-gradient(to bottom, #000 calc(100% - 28px), transparent)";
-
 const CLIPS = new Set(["auto", "scroll", "hidden", "clip"]);
-
-function hasMoreBelow(panel: HTMLElement): boolean {
-  return panel.scrollHeight - panel.scrollTop - panel.clientHeight > 1;
-}
 
 type Bounds = { left: number; right: number; bottom: number };
 
@@ -158,8 +153,7 @@ export function usePanelClamp(open: boolean): {
       ...(maxHeight
         ? { maxHeight, overflowY: "auto" as const, scrollPaddingBlock: RING_ROOM }
         : {}),
-      // Scrollbars are hidden app-wide, so the fade is what says the panel continues
-      ...(moreBelow ? { maskImage: FADE, WebkitMaskImage: FADE } : {}),
+      ...bottomFade(moreBelow),
     },
   };
 }
