@@ -18,9 +18,9 @@ describe("SourceTag", () => {
   });
 
   it("keeps its role and sentence whatever its caller passes", () => {
-    const passed = { "aria-label": "Something else" } as Record<string, string>;
+    const passed = { role: "button", "aria-label": "Something else" } as Record<string, string>;
     render(<SourceTag title="By a worker" {...passed}>Worker</SourceTag>);
-    expect(screen.getByRole("img").getAttribute("aria-label")).toBe("By a worker");
+    expect(screen.getByRole("img", { name: "By a worker" }).getAttribute("aria-label")).toBe("By a worker");
   });
 
   it("tints a machine primary and leaves a person neutral", () => {
