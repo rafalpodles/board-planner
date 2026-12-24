@@ -560,7 +560,7 @@ export function TaskForm({
         <label className="block text-sm font-medium mb-1">Acceptance Criteria</label>
         <div className="space-y-1 mb-2">
           {checklist.map((item, i) => (
-            <div key={i} className="flex items-center gap-3.5 group sm:gap-2">
+            <div key={i} className="flex items-center gap-3.5 pl-2.5 group sm:gap-2 sm:pl-0">
               <Checkbox
                 checked={item.done}
                 aria-label={item.text || `Criterion ${i + 1}`}
