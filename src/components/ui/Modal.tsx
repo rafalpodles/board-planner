@@ -3,6 +3,8 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { topmostLayer } from "@/lib/focus-trap";
+import { X } from "lucide-react";
+import { IconButton } from "./IconButton";
 
 const UNNAMED_DIALOG_LABEL = "Dialog";
 
@@ -138,15 +140,14 @@ export function Modal({
                 confirm dialog mid-delete every other control is disabled too — the dialog would have
                 no tab stop left, and a keyboard user's focus would drop to the body mid-request. This
                 stays focusable, announces itself as unavailable, and swallows the click. */}
-            <button
-              type="button"
+            <IconButton
+              size="md"
               onClick={requestClose}
               aria-disabled={closeDisabled || undefined}
               aria-label="Close dialog"
-              className="p-2 rounded-lg hover:bg-bg-hover text-text-muted min-h-[44px] min-w-[44px] flex items-center justify-center focus-ring aria-disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:hover:bg-transparent"
             >
-              &#x2715;
-            </button>
+              <X aria-hidden className="h-4 w-4" />
+            </IconButton>
           </div>
         )}
         {/* A bare child draws its own frame, header included, and scrolls inside itself:

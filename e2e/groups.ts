@@ -67,6 +67,7 @@ export const GROUPS = {
     "focus-ring.spec.ts",
     "ios-focus-zoom.spec.ts",
     "dialog-buttons-on-a-phone.spec.ts",
+    "shared-controls-touch.spec.ts",
     "board-toolbar-geometry.spec.ts",
     "board-panels-on-the-screen.spec.ts",
     "board-move-without-drag.spec.ts",

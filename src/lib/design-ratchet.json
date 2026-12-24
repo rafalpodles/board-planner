@@ -1,16 +1,75 @@
 {
+  "src/app/(app)/agents/[agentId]/page.tsx": {
+    "rawField": 2
+  },
+  "src/app/(app)/agents/components/blocks.tsx": {
+    "rawButton": 3
+  },
+  "src/app/(app)/agents/components/lists.tsx": {
+    "rawButton": 2
+  },
+  "src/app/(app)/layout.tsx": {
+    "rawButton": 1
+  },
   "src/app/(app)/projects/[projectId]/dashboard/page.tsx": {
     "arbitrarySize": 3,
     "largeNamedSize": 1
   },
   "src/app/(app)/projects/[projectId]/settings/sections/BoardSection.tsx": {
-    "hexLiteral": 1
+    "hexLiteral": 1,
+    "rawButton": 4,
+    "rawField": 3
+  },
+  "src/app/(app)/projects/[projectId]/settings/sections/GeneralSection.tsx": {
+    "rawButton": 1,
+    "rawField": 1
+  },
+  "src/app/(app)/projects/[projectId]/settings/sections/IntegrationsSection.tsx": {
+    "rawButton": 4,
+    "rawField": 1
+  },
+  "src/app/(app)/projects/[projectId]/settings/sections/PmAgentSection.tsx": {
+    "rawButton": 2,
+    "rawField": 1
+  },
+  "src/app/(app)/projects/[projectId]/settings/sections/TaskFieldsSection.tsx": {
+    "rawButton": 1
+  },
+  "src/app/(app)/projects/[projectId]/settings/sections/WorkersSection.tsx": {
+    "rawButton": 1,
+    "rawField": 1
   },
   "src/app/(app)/projects/page.tsx": {
     "largeNamedSize": 1
   },
+  "src/app/(app)/search/page.tsx": {
+    "rawField": 1
+  },
+  "src/app/(app)/settings/notifications/page.tsx": {
+    "rawButton": 1
+  },
+  "src/app/(app)/settings/profile/page.tsx": {
+    "rawButton": 1
+  },
+  "src/app/(app)/settings/tokens/page.tsx": {
+    "rawButton": 1,
+    "rawField": 1
+  },
+  "src/app/(app)/settings/users/page.tsx": {
+    "rawButton": 2
+  },
+  "src/app/(app)/settings/workers/[workerId]/projects/page.tsx": {
+    "rawField": 1
+  },
   "src/app/(app)/settings/workers/page.tsx": {
-    "hexLiteral": 1
+    "hexLiteral": 1,
+    "rawButton": 3
+  },
+  "src/app/enrol/[userCode]/page.tsx": {
+    "rawField": 1
+  },
+  "src/app/login/page.tsx": {
+    "rawButton": 1
   },
   "src/app/oauth/authorize/route.ts": {
     "hexLiteral": 21
@@ -18,49 +77,142 @@
   "src/app/opengraph-image.tsx": {
     "hexLiteral": 1
   },
+  "src/components/auth/PlatformSignIn.tsx": {
+    "rawButton": 11,
+    "rawField": 1
+  },
   "src/components/insights/InsightsCharts.tsx": {
     "arbitrarySize": 5
   },
+  "src/components/kanban/Board.tsx": {
+    "rawButton": 2
+  },
   "src/components/kanban/BoardFilters.tsx": {
     "arbitrarySize": 2,
-    "paletteColour": 1
+    "paletteColour": 1,
+    "rawButton": 7,
+    "rawField": 14
   },
   "src/components/kanban/BoardHeader.tsx": {
     "largeNamedSize": 1,
-    "paletteColour": 1
+    "paletteColour": 1,
+    "rawButton": 3
+  },
+  "src/components/kanban/Column.tsx": {
+    "rawButton": 2
+  },
+  "src/components/kanban/ColumnPicker.tsx": {
+    "rawButton": 2,
+    "rawField": 2
   },
   "src/components/kanban/ListView.tsx": {
     "arbitrarySize": 1,
-    "paletteColour": 1
+    "paletteColour": 1,
+    "rawButton": 4
+  },
+  "src/components/kanban/OptionFilter.tsx": {
+    "rawButton": 2
   },
   "src/components/kanban/TaskCard.tsx": {
     "arbitrarySize": 1,
-    "paletteColour": 1
+    "paletteColour": 1,
+    "rawButton": 2
+  },
+  "src/components/kanban/TaskContextMenu.tsx": {
+    "rawButton": 6
   },
   "src/components/kanban/ViewsMenu.tsx": {
-    "paletteColour": 1
+    "paletteColour": 1,
+    "rawButton": 11,
+    "rawField": 4
+  },
+  "src/components/legal/TermsCheckbox.tsx": {
+    "rawField": 1
+  },
+  "src/components/not-found/NotFoundProposals.tsx": {
+    "rawButton": 1,
+    "rawField": 1
+  },
+  "src/components/pm/PmChat.tsx": {
+    "rawButton": 5,
+    "rawField": 2
   },
   "src/components/pm/PmChatWidget.tsx": {
-    "paletteColour": 1
+    "paletteColour": 1,
+    "rawButton": 2
   },
   "src/components/project-wizard/FieldsStep.tsx": {
     "paletteColour": 1,
-    "hexLiteral": 1
+    "hexLiteral": 1,
+    "rawButton": 2,
+    "rawField": 1
+  },
+  "src/components/project-wizard/PeoplePicker.tsx": {
+    "rawButton": 2,
+    "rawField": 2
   },
   "src/components/project-wizard/WizardStepper.tsx": {
-    "paletteColour": 1
+    "paletteColour": 1,
+    "rawButton": 1
   },
   "src/components/project-wizard/WorkflowStep.tsx": {
-    "hexLiteral": 1
+    "hexLiteral": 1,
+    "rawButton": 3,
+    "rawField": 4
   },
   "src/components/project-wizard/wizard-model.ts": {
     "hexLiteral": 5
   },
   "src/components/search/SearchLayer.tsx": {
-    "arbitrarySize": 1
+    "arbitrarySize": 1,
+    "rawButton": 3,
+    "rawField": 1
+  },
+  "src/components/settings/BoardGroupRoles.tsx": {
+    "rawField": 1
+  },
+  "src/components/settings/Connections.tsx": {
+    "rawButton": 4
+  },
+  "src/components/settings/CustomFieldForm.tsx": {
+    "rawButton": 1,
+    "rawField": 1
+  },
+  "src/components/settings/CustomRoles.tsx": {
+    "rawButton": 1,
+    "rawField": 1
+  },
+  "src/components/settings/InviteModal.tsx": {
+    "rawButton": 2,
+    "rawField": 1
+  },
+  "src/components/settings/ListEditor.tsx": {
+    "rawButton": 3
+  },
+  "src/components/settings/McpToolPicker.tsx": {
+    "rawField": 1
+  },
+  "src/components/settings/ModelPicker.tsx": {
+    "rawField": 1
+  },
+  "src/components/settings/SaveBar.tsx": {
+    "rawButton": 1
   },
   "src/components/settings/SectionPills.tsx": {
     "paletteColour": 1
+  },
+  "src/components/settings/SettingsShell.tsx": {
+    "rawButton": 2,
+    "rawField": 1
+  },
+  "src/components/settings/StorageFiles.tsx": {
+    "rawButton": 1
+  },
+  "src/components/settings/Subscription.tsx": {
+    "rawField": 2
+  },
+  "src/components/shell/FleetPanel.tsx": {
+    "rawButton": 1
   },
   "src/components/shell/PageHeader.tsx": {
     "largeNamedSize": 1
@@ -69,11 +221,36 @@
     "arbitrarySize": 1
   },
   "src/components/shell/ProjectTree.tsx": {
-    "arbitrarySize": 1
+    "arbitrarySize": 1,
+    "rawButton": 1
   },
   "src/components/shell/SetupGuide.tsx": {
     "arbitrarySize": 1,
-    "paletteColour": 1
+    "paletteColour": 1,
+    "rawButton": 6
+  },
+  "src/components/shell/Sidebar.tsx": {
+    "rawButton": 6
+  },
+  "src/components/sprints/PlanningPane.tsx": {
+    "rawButton": 2
+  },
+  "src/components/sprints/PlanningView.tsx": {
+    "rawField": 1
+  },
+  "src/components/sprints/SprintHeader.tsx": {
+    "rawButton": 1,
+    "rawField": 1
+  },
+  "src/components/sprints/SprintSelector.tsx": {
+    "rawButton": 2
+  },
+  "src/components/tasks/Comments.tsx": {
+    "rawButton": 5,
+    "rawField": 2
+  },
+  "src/components/tasks/CopyTaskLink.tsx": {
+    "rawButton": 1
   },
   "src/components/tasks/GitlabActivity.tsx": {
     "hexLiteral": 1
@@ -81,24 +258,59 @@
   "src/components/tasks/PullRequestBadge.tsx": {
     "hexLiteral": 1
   },
+  "src/components/tasks/TaskDetail.tsx": {
+    "rawButton": 1
+  },
+  "src/components/tasks/TaskForm.tsx": {
+    "rawButton": 1,
+    "rawField": 7
+  },
   "src/components/tasks/TaskLinks.tsx": {
-    "arbitrarySize": 1
+    "arbitrarySize": 1,
+    "rawButton": 4,
+    "rawField": 2
+  },
+  "src/components/tasks/detail/CriteriaSection.tsx": {
+    "rawButton": 2
+  },
+  "src/components/tasks/detail/DescriptionSection.tsx": {
+    "rawButton": 3
+  },
+  "src/components/tasks/detail/FieldRow.tsx": {
+    "rawButton": 2
+  },
+  "src/components/tasks/detail/InlineTitle.tsx": {
+    "rawField": 1
   },
   "src/components/tasks/detail/LinkedWork.tsx": {
-    "hexLiteral": 1
+    "hexLiteral": 1,
+    "rawButton": 2
   },
   "src/components/tasks/detail/MobileCommentBar.tsx": {
-    "paletteColour": 1
+    "paletteColour": 1,
+    "rawButton": 1
+  },
+  "src/components/tasks/detail/MobileSummary.tsx": {
+    "rawButton": 1
+  },
+  "src/components/tasks/detail/PropertyRail.tsx": {
+    "rawButton": 3,
+    "rawField": 4
   },
   "src/components/tasks/detail/StatusPill.tsx": {
     "arbitrarySize": 1
+  },
+  "src/components/tasks/detail/TaskTopBar.tsx": {
+    "rawButton": 5
+  },
+  "src/components/tasks/detail/atoms.tsx": {
+    "rawField": 1
   },
   "src/components/ui/BrandIcon.tsx": {
     "hexLiteral": 2
   },
   "src/components/ui/Button.tsx": {
-    "largeNamedSize": 1,
-    "paletteColour": 2
+    "largeNamedSize": 1
   },
   "src/components/ui/IconPicker.tsx": {
     "largeNamedSize": 2
@@ -112,6 +324,9 @@
   },
   "src/components/ui/Toast.tsx": {
     "paletteColour": 2
+  },
+  "src/ee/ai/DuplicatesCheck.tsx": {
+    "rawField": 1
   },
   "src/lib/board-config/categories.ts": {
     "hexLiteral": 1

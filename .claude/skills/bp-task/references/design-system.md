@@ -24,9 +24,10 @@ Read the README sections your change touches and the spec of every component you
 ## While building
 
 - Use the tokens and the shared components. Never hand-roll a label pill, spinner, scrim, focus ring, page header or empty state, and draw no icon by hand: if the shared one does not fit, extend it.
-- Icons come from `lucide-react`, imported by name (`import { Bell } from "lucide-react"`). They draw in `currentColor`, so they take the colour of the text beside them. Never hand-draw an icon as an inline `<svg>`: inline SVG is only for charts and the product mark. Reuse the icon already used for the same thing elsewhere; the mapping is in the artifact at https://claude.ai/artifact/FL1XQ6dSfoSgCnJWqz2Fs7. Until the migration of the existing icons (BP-1217) merges, a task that needs a new icon adds `lucide-react`, pinned, rather than drawing one.
+- Icons come from `lucide-react`, imported by name (`import { Bell } from "lucide-react"`). They draw in `currentColor`, so they take the colour of the text beside them. Never hand-draw an icon as an inline `<svg>`: inline SVG is only for charts and the product mark. Reuse the icon already used for the same thing elsewhere; the mapping is in the artifact at https://claude.ai/artifact/FL1XQ6dSfoSgCnJWqz2Fs7.
 - Group labels, the sidebar's included, use `text-label-caps` with `uppercase`.
 - Write no arbitrary sizes (`text-[13px]`), large named sizes (`text-lg`, `text-xl`, `text-2xl`: use `text-title-*` or `text-metric`), palette colours (`bg-green-500`, `text-white`, `bg-black/60`) or hex literals in a component. `src/lib/design-ratchet.test.ts` refuses new ones, and its allowance (`src/lib/design-ratchet.json`) only goes down. When your change removes one, lower the count. Never raise it.
+- Controls are the shared ones, never a raw `<button>`, `<input>`, `<select>` or `<textarea>`: see "Raw elements" below. The same ratchet counts them per file as `rawButton` and `rawField`.
 - Title Case for every label: page and dialog titles, section headings, buttons and links that act, nav items, tabs, menu items, table and column headers, form field labels. Small words stay lowercase unless first or last (a, an, the, and, but, or, nor, for, as, at, by, in, of, on, to, up, via, vs, per, with); proper nouns keep their own form (GitHub, macOS, PM, API, AI). The verb's particle is capitalised: "Sign In", "Sign Out", "Set Up".
 - Sentence style for sentences: descriptions, help text and hints, toasts and errors, confirmation bodies, empty-state text, placeholders, in-progress states ("Signing in…"). A sentence naming a screen or control uses the label's form: "Settings → Task Fields", "the Allow Writes switch".
 - Out of the rule: column names a project configures (`DEFAULT_PROJECT_COLUMNS` included), API error strings, MCP and PM tool descriptions, the OAuth consent page's titles.
@@ -34,6 +35,37 @@ Read the README sections your change touches and the spec of every component you
 - Ellipsis: the single character "…", never "...". In-progress states ("Saving…") and buttons that open a dialog ("Delete Project…") take one; placeholders take none, except a format example such as `sk-or-v1-…`.
 - British English, and no internal keys or setting paths on screen (README, "Voice and content").
 - A new token or a new shared component is part of the task: add it to the artifact too (tokens to `project/tokens.json` and `project/tokens.css`, a component as `project/components/<Name>/README.md` and `preview.html`), following the artifact's own `SKILL.md`. Re-read the artifact's files right before you write, so a change the owner made meanwhile is not overwritten.
+
+## Raw elements
+
+A raw element is right only when it is not a control of its own:
+
+- a whole card, or a row that fills its list, menu, popover or sidebar and is itself the thing to press (a task card, a menu item, a search result, a nav row, a disclosure header);
+- a part of a composite widget with its own role, focus or keys: `role="option"`, `role="tab"`, a drag handle, a colour swatch, a reaction, a toggle chip in a wrapping set of them;
+- text edited in place that has to look like the text it replaces (the task title);
+- a field with no box of its own: drawn inside another box, or joined to its neighbour in one border (the ⌘K search input, the sort select);
+- a radio, or the hidden file input behind an attach button.
+
+A raw button gets `type="button"`; anything a person can see and press gets `focus-ring` (`focus-ring-inset` in a bordered group) and 44px below `sm`. Name each one left raw, with its reason, in the PR. Everything else is a shared control:
+
+| It looks like | Use |
+| --- | --- |
+| A button with a box | `Button` `primary`, `secondary`, `ghost`; `dangerSecondary` for a destructive row action, `danger` in its confirm dialog |
+| A toolbar or filter button that can be on | `Button` `secondary`, and `selected` while it is on, with `aria-pressed` (or `aria-expanded` when it opens something) |
+| A choice of two to four | `SegmentedControl` |
+| Text to press: Show More, Clear, Retry, Cancel | `Button` `link`, `linkMuted`, `linkDanger`; `sm` is `text-meta`, `md` is `text-body` |
+| An icon alone | `IconButton`: `xs` 24px in a card or row, `sm` 36px in a toolbar, `md` 44px in a dialog or phone bar; `ghost`, `dangerGhost` (remove, delete), `secondary`, `primary`; `round` |
+| A field | `Input`, `Select` (`size="sm"` is 36px, for toolbars and dense rows), `Textarea`; `Switch` for a setting that is on or off; `Checkbox` for a choice in a form, a grid or a list, such as a selected row; `FilePicker` |
+
+- **Touch.** `IconButton` grows to 44px below `sm`, and its neighbours make room. In a dense row or card, `touchTarget="overlay"` keeps its drawn size and widens only the area a finger hits. A link-style `Button` always does that. An overlay needs its 44px free:
+  - no other control inside it, so the centres of two neighbours stand at least 44px apart: 20px between two `xs`, 16px between Edit and Delete, about 27px between two three-letter links. Otherwise use `box`, or let the link itself take the room: `className="min-w-11 sm:min-w-0"` side by side, `"min-h-11 sm:min-h-0"` in a column;
+  - room inside a scroller or an `overflow-hidden` parent, which it would stretch or which would clip it.
+- **Toolbars that turn at `md`** (the board's): `compactFrom="md"` on `IconButton`, `className="h-11 md:h-9"` on a `sm` `Button`.
+- **Links.** Add `className="underline"` inside a sentence, wherever the raw one was underlined, and wherever nothing else says a `linkMuted` can be pressed. A label that truncates goes in a `<span className="truncate">` inside the button.
+- **Fields.** Width belongs to the wrapper: `wrapperClassName="w-20 shrink-0"` or `"min-w-0 flex-1"` replaces its `w-full`. `className` reaches the field itself, and `pl-8` there makes room for a leading icon.
+- **Icons.** The Lucide icon that names the action, `aria-hidden`, `h-4 w-4` (`h-3.5 w-3.5` in `xs`). Replace a typed `✕`, `×`, `↑` or `···` with it, and keep the accessible name.
+- **`type`.** `IconButton` is `type="button"` unless told otherwise. `Button` is not: inside a form, keep the `type="button"` the raw element had.
+- **`className` on a button is for layout** (margin, width, `shrink-0`) and the classes named above. Colour, padding, size and radius come from the props: two utilities for one property are settled by Tailwind's own order, not by yours. So `hidden sm:inline-flex` does not hide a button (use `max-sm:hidden`), and `absolute` does not move a link or an overlay `IconButton` (position a wrapper).
 
 ## Checking the screen
 
