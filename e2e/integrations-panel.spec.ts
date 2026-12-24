@@ -86,9 +86,8 @@ test.describe("shared chat channels", () => {
     await saveButton(page).click();
     await created;
 
-    const active = page.getByRole("button", { name: "Enabled for Deploys" });
-    await expect(active).toHaveAttribute("aria-pressed", "true");
-    await expect(active).toHaveText("Active");
+    const active = page.getByRole("switch", { name: "Enabled for Deploys" });
+    await expect(active).toBeChecked();
 
     const disabled = page.waitForResponse(
       (r) => r.url().includes("/notifications") && r.request().method() === "PUT"
@@ -96,16 +95,12 @@ test.describe("shared chat channels", () => {
     await active.click();
     await saveButton(page).click();
     await disabled;
-    await expect(active).toHaveAttribute("aria-pressed", "false");
-    await expect(active).toHaveText("Disabled");
+    await expect(active).not.toBeChecked();
 
     // The control against a reload that merely kept the optimistic DOM state around
     await page.reload();
     await openIntegration(page, /^Team channels/);
-    await expect(page.getByRole("button", { name: "Enabled for Deploys" })).toHaveAttribute(
-      "aria-pressed",
-      "false"
-    );
+    await expect(page.getByRole("switch", { name: "Enabled for Deploys" })).not.toBeChecked();
   });
 
   test("the per-event chips persist which events are attached to a channel", async ({ page }) => {

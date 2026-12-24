@@ -445,3 +445,48 @@ describe("IntegrationsSection syncing GitLab", () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/projects/p1/gitlab/sync", {}, { relayed: true }));
   });
 });
+
+// BP-1210: an on/off setting is a Switch, and its name contains the word a person sees beside it
+describe("IntegrationsSection enable switches", () => {
+  const channel = {
+    _id: "c1",
+    type: "slack",
+    name: "Deploys",
+    webhookUrlMasked: "https://hooks.slack.com/…x",
+    events: [],
+    enabled: true,
+  };
+  const webhook = {
+    _id: "w1",
+    urlMasked: "https://example.com/…k",
+    events: [],
+    enabled: false,
+    lastAttemptAt: null,
+    lastStatus: null,
+    lastError: "",
+  };
+
+  it("names each row's switch after its row, says Enabled beside it, and flips it", async () => {
+    renderSection({ notificationChannels: [channel], webhooks: [webhook] } as never);
+    fireEvent.click(await screen.findByRole("button", { name: /^Team channels/ }));
+
+    const forChannel = screen.getByRole("switch", { name: "Enabled for Deploys" }) as HTMLInputElement;
+    expect(forChannel.checked).toBe(true);
+    expect(forChannel.closest("label")!.textContent).toBe("Enabled");
+    expect(screen.queryByText("Active")).toBeNull();
+
+    fireEvent.click(forChannel);
+    expect((screen.getByRole("switch", { name: "Enabled for Deploys" }) as HTMLInputElement).checked).toBe(false);
+    expect(screen.queryByText("Disabled")).toBeNull();
+  });
+
+  it("does the same for a webhook, named by its masked address", async () => {
+    renderSection({ notificationChannels: [channel], webhooks: [webhook] } as never);
+    fireEvent.click(await screen.findByRole("button", { name: /^Webhooks/ }));
+
+    const forWebhook = screen.getByRole("switch", { name: "Enabled for https://example.com/…k" }) as HTMLInputElement;
+    expect(forWebhook.checked).toBe(false);
+    fireEvent.click(forWebhook);
+    expect(forWebhook.checked).toBe(true);
+  });
+});

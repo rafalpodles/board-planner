@@ -37,6 +37,14 @@ describe("Switch", () => {
     expect(screen.getByRole("switch", { name: "Allow writes" })).toBeTruthy();
   });
 
+  it("takes a fuller name that contains its visible label, and still shows the label (BP-1210)", () => {
+    render(<Switch checked onChange={() => {}} label="Enabled" accessibleName="Enabled for Deploys" />);
+
+    const toggle = screen.getByRole("switch", { name: "Enabled for Deploys" });
+    expect(toggle.closest("label")!.textContent).toBe("Enabled");
+    expect(toggle.getAttribute("aria-labelledby")).toBeNull();
+  });
+
   it("has no description without a hint", () => {
     render(<Switch checked={false} onChange={() => {}} label="Required" />);
 

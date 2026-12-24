@@ -90,7 +90,7 @@ test.describe("webhooks", () => {
       if (r.url().includes("/webhooks") && r.method() !== "GET") writes.push(r.method());
     });
 
-    await page.getByRole("button", { name: `Enabled for ${BRAVO_ROW}` }).click();
+    await page.getByRole("switch", { name: `Enabled for ${BRAVO_ROW}` }).click();
     await expect(page.getByRole("button", { name: "Save changes" })).toBeVisible();
 
     await page.getByRole("button", { name: `Replace URL for ${ALPHA_ROW}` }).click();

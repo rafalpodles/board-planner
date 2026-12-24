@@ -198,7 +198,7 @@ test("a webhook edit names what changed, under the webhook's masked address", as
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await saveChanges(page);
 
-  await page.getByRole("button", { name: `Enabled for ${shown}` }).click();
+  await page.getByRole("switch", { name: `Enabled for ${shown}` }).click();
   await page.getByRole("button", { name: `comment added for ${shown}` }).click();
   await saveChanges(page);
 

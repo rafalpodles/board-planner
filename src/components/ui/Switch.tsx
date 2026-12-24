@@ -15,6 +15,8 @@ interface SwitchProps {
   labelHidden?: boolean;
   /** A hint drawn elsewhere that explains this control too, such as why it is off */
   describedBy?: string;
+  /** A name that says more than the visible label, and contains it: "Enabled for Deploys" beside "Enabled" */
+  accessibleName?: string;
 }
 
 export function Switch({
@@ -26,6 +28,7 @@ export function Switch({
   dirty,
   labelHidden,
   describedBy,
+  accessibleName,
 }: SwitchProps) {
   const hintId = useId();
   const labelId = useId();
@@ -46,8 +49,8 @@ export function Switch({
           // The wrapping <label> would otherwise name the control with its hint as well, and the same
           // hint is its description: said twice, and the name no longer the label a test or a person
           // looks for. `aria-label` names it directly when the row already shows the setting's name.
-          aria-label={labelHidden ? label : undefined}
-          aria-labelledby={labelHidden ? undefined : labelId}
+          aria-label={accessibleName ?? (labelHidden ? label : undefined)}
+          aria-labelledby={labelHidden || accessibleName ? undefined : labelId}
           onChange={(e) => onChange(e.target.checked)}
           // 44px to a finger below sm without moving the track: the hit area reaches past it
           className={`peer absolute -inset-x-1.5 -inset-y-3 m-0 opacity-0 sm:inset-0 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}

@@ -34,13 +34,11 @@ import { signIn } from "./session";
  * fully named, by placeholder or by text content. What proves this change are the per-row tests
  * in the first `describe` and the picker test below them.
  *
- * **One thing the fix gives up, deliberately.** The enable toggles show `Active`/`Disabled` and
- * are now named `Enabled for <row>`, which contains neither word — so a voice-control user reading
- * the screen cannot say what they see (WCAG 2.5.3). The two goals are incompatible while the
- * visible text IS the state: a name that contains it is a name that changes with it, which is the
- * defect BP-510 names and forbids. The ticket asks for the stable name, so that is what this does.
- * The reset button, whose visible text does not change, keeps `set · reset` at the front of its
- * name and satisfies both.
+ * **The enable toggles** were buttons showing `Active`/`Disabled` and named `Enabled for <row>`,
+ * which contained neither word (WCAG 2.5.3). Since BP-1210 they are Switches: the visible word is
+ * `Enabled`, the track carries the state, and the name `Enabled for <row>` contains the word and
+ * stays put while the state changes. The reset button, whose visible text does not change, keeps
+ * `set · reset` at the front of its name and satisfies both too.
  *
  * **What this does not cover, on the surfaces it touches.** The per-server `Enabled` and `Allow
  * writes` switches still announce identically across rows. `Switch` takes its name from its
@@ -310,7 +308,7 @@ test.describe("a settings row says which row it is", () => {
       `Delete ${CHANNEL_A}`
     );
     await expect(
-      page.getByRole("button", { name: `Enabled for ${CHANNEL_B}` })
+      page.getByRole("switch", { name: `Enabled for ${CHANNEL_B}` })
     ).toHaveAccessibleName(`Enabled for ${CHANNEL_B}`);
 
     await expect(
@@ -336,22 +334,20 @@ test.describe("a settings row says which row it is", () => {
     await signIn(page);
     await openConnection(page, /^Team channels/);
 
-    const toggle = page.getByRole("button", { name: `Enabled for ${CHANNEL_A}` });
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
-    // The premise: the visible word really is the state, and really does change. That word was
-    // the whole accessible name until this ticket, so the assertion after it is the point.
-    await expect(toggle).toHaveText("Active");
+    const toggle = page.getByRole("switch", { name: `Enabled for ${CHANNEL_A}` });
+    await expect(toggle).toBeChecked();
+    // The word beside the track is the one its name starts with, whatever the state (BP-1210)
+    const visible = toggle.locator("xpath=ancestor::label[1]");
+    await expect(visible).toHaveText("Enabled");
 
     await toggle.click();
 
-    await expect(toggle).toHaveText("Disabled");
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(toggle).not.toBeChecked();
+    await expect(visible).toHaveText("Enabled");
     // Same locator, still one match: pressing it did not rename it out from under a reader
     await expect(toggle).toHaveCount(1);
     // And it did not take the other row with it
-    await expect(
-      page.getByRole("button", { name: `Enabled for ${CHANNEL_B}` })
-    ).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByRole("switch", { name: `Enabled for ${CHANNEL_B}` })).not.toBeChecked();
   });
 
   test("a webhook row is told apart by the only thing it has — its masked URL", async ({
@@ -365,12 +361,8 @@ test.describe("a settings row says which row it is", () => {
     await expect(page.getByRole("button", { name: `Delete ${WEBHOOK_B_MASKED}` })).toHaveCount(1);
     await expect(page.getByRole("button", { name: "Delete", exact: true })).toHaveCount(0);
 
-    await expect(
-      page.getByRole("button", { name: `Enabled for ${WEBHOOK_A_MASKED}` })
-    ).toHaveAttribute("aria-pressed", "true");
-    await expect(
-      page.getByRole("button", { name: `Enabled for ${WEBHOOK_B_MASKED}` })
-    ).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByRole("switch", { name: `Enabled for ${WEBHOOK_A_MASKED}` })).toBeChecked();
+    await expect(page.getByRole("switch", { name: `Enabled for ${WEBHOOK_B_MASKED}` })).not.toBeChecked();
 
     // SecretField renders one of these per row and called every one of them "Replace"
     await expect(
@@ -413,14 +405,8 @@ test.describe("a settings row says which row it is", () => {
     await expect(first).toHaveCount(1);
     await expect(second).toHaveCount(1);
     // Seeded enabled on one row and not the other, so this says which is which
-    await expect(page.getByRole("button", { name: "Enabled for alerts (1)" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    await expect(page.getByRole("button", { name: "Enabled for alerts (2)" })).toHaveAttribute(
-      "aria-pressed",
-      "false"
-    );
+    await expect(page.getByRole("switch", { name: "Enabled for alerts (1)" })).toBeChecked();
+    await expect(page.getByRole("switch", { name: "Enabled for alerts (2)" })).not.toBeChecked();
   });
 
   /**

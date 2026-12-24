@@ -10,6 +10,7 @@ import { holds } from "@/lib/permissions";
 import { MAX_ADDITIONAL_REPOSITORIES } from "@/lib/repository-limits";
 import { useToast } from "@/components/ui/Toast";
 import { Tag } from "@/components/ui/Tag";
+import { Switch } from "@/components/ui/Switch";
 import {
   ApiWebhook,
   ApiNotificationChannel,
@@ -881,26 +882,12 @@ export function IntegrationsSection({
                             </span>
                           </div>
                           <div className="flex items-center gap-2">
-                            <button
-                              // The visible word is the state, so on its own it was the whole
-                              // accessible name: it said nothing about what pressing does, and
-                              // nothing about which channel. aria-pressed carries the state
-                              // instead, and the name stays put while the state changes.
-                              aria-label={`Enabled for ${rowName}`}
-                              aria-pressed={ch.enabled}
-                              onClick={() =>
-                                updateChannel(rowKey(ch), {
-                                  enabled: !ch.enabled,
-                                })
-                              }
-                              className={`rounded px-2 py-0.5 text-xs ${
-                                ch.enabled
-                                  ? "bg-success/15 text-success"
-                                  : "bg-bg-input text-text-muted"
-                              }`}
-                            >
-                              {ch.enabled ? "Active" : "Disabled"}
-                            </button>
+                            <Switch
+                              label="Enabled"
+                              accessibleName={`Enabled for ${rowName}`}
+                              checked={ch.enabled}
+                              onChange={(enabled) => updateChannel(rowKey(ch), { enabled })}
+                            />
                             <button
                               aria-label={`Delete ${rowName}`}
                               onClick={() => removeChannel(rowKey(ch))}
@@ -1037,22 +1024,12 @@ export function IntegrationsSection({
                             />
                           </div>
                           <div className="flex items-center gap-2">
-                            <button
-                              aria-label={`Enabled for ${rowName}`}
-                              aria-pressed={wh.enabled}
-                              onClick={() =>
-                                updateWebhook(rowKey(wh), {
-                                  enabled: !wh.enabled,
-                                })
-                              }
-                              className={`rounded px-2 py-0.5 text-xs ${
-                                wh.enabled
-                                  ? "bg-success/15 text-success"
-                                  : "bg-bg-input text-text-muted"
-                              }`}
-                            >
-                              {wh.enabled ? "Active" : "Disabled"}
-                            </button>
+                            <Switch
+                              label="Enabled"
+                              accessibleName={`Enabled for ${rowName}`}
+                              checked={wh.enabled}
+                              onChange={(enabled) => updateWebhook(rowKey(wh), { enabled })}
+                            />
                             <button
                               aria-label={`Delete ${rowName}`}
                               onClick={() => removeWebhook(rowKey(wh))}
