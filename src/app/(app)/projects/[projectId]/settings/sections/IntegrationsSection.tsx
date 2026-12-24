@@ -881,7 +881,7 @@ export function IntegrationsSection({
                               {ch.name}
                             </span>
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex shrink-0 items-center gap-4">
                             <Switch
                               label="Enabled"
                               accessibleName={`Enabled for ${rowName}`}
@@ -1023,7 +1023,7 @@ export function IntegrationsSection({
                               }
                             />
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex shrink-0 items-center gap-4">
                             <Switch
                               label="Enabled"
                               accessibleName={`Enabled for ${rowName}`}
