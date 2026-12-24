@@ -617,7 +617,7 @@ export function BoardFilters({
                     variant="linkMuted"
                     size="sm"
                     onClick={clearFilters}
-                    className="min-h-11 sm:min-h-0"
+                    className="min-h-11 underline sm:min-h-0"
                   >
                     Clear All
                   </Button>
@@ -831,7 +831,7 @@ export function BoardFilters({
           size="sm"
           onClick={clearFilters}
           // A phone clears from the Filters panel, so this row keeps to one line there
-          className="shrink-0 max-md:hidden"
+          className="shrink-0 max-md:hidden underline"
         >
           Clear
         </Button>

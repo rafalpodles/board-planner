@@ -35,7 +35,7 @@ interface ViewsMenuProps {
   onApply: (view: ApiSavedView) => void;
 }
 
-const action = "min-h-11 sm:min-h-6";
+const action = "min-h-11 underline sm:min-h-6";
 
 export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, snapshot, onApply }: ViewsMenuProps) {
   const api = useApi();
