@@ -22,7 +22,7 @@ describe("Button", () => {
       for (const size of ["sm", "md"] as const) {
         const own = split(buttonClasses(variant, size));
         expect(own.filter((c) => /^(?:sm:)?(?:p[xy]?-|min-h-|border|bg-)/.test(c))).toEqual([]);
-        expect(own).toEqual(expect.arrayContaining(["hover:underline", "relative", "after:h-11", "after:min-w-11", "sm:after:hidden"]));
+        expect(own).toEqual(expect.arrayContaining(["hover:underline", "relative", "after:h-11", "after:w-full", "after:min-w-11", "sm:after:hidden"]));
       }
     }
   );

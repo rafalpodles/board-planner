@@ -46,7 +46,7 @@ A raw element is right only when it is not a control of its own:
 - a field with no box of its own: drawn inside another box, or joined to its neighbour in one border (the ⌘K search input, the sort select);
 - a radio, or the hidden file input behind an attach button.
 
-Give it `focus-ring` (`focus-ring-inset` in a bordered group), `type="button"` and 44px below `sm`, and name it with its reason in the PR. Everything else is a shared control:
+A raw button gets `type="button"`; anything a person can see and press gets `focus-ring` (`focus-ring-inset` in a bordered group) and 44px below `sm`. Name each one left raw, with its reason, in the PR. Everything else is a shared control:
 
 | It looks like | Use |
 | --- | --- |
@@ -58,9 +58,9 @@ Give it `focus-ring` (`focus-ring-inset` in a bordered group), `type="button"` a
 | A field | `Input`, `Select` (`size="sm"` is 36px, for toolbars and dense rows), `Textarea`, `Checkbox`, `Switch` |
 
 - **Touch.** `IconButton` grows to 44px below `sm`, and its neighbours make room. In a dense row or card, `touchTarget="overlay"` keeps its drawn size and widens only the area a finger hits. A link-style `Button` always does that. An overlay needs its 44px free:
-  - no other control inside it: leave 20px between two `xs`, and 16px between short links side by side. Otherwise use `box`, or give links stacked in a column `className="min-h-11 sm:min-h-0"`;
+  - no other control inside it, so the centres of two neighbours stand at least 44px apart: 20px between two `xs`, 16px between Edit and Delete, about 27px between two three-letter links. Otherwise use `box`, or let the link itself take the room: `className="min-w-11 sm:min-w-0"` side by side, `"min-h-11 sm:min-h-0"` in a column;
   - room inside a scroller or an `overflow-hidden` parent, which it would stretch or which would clip it.
-- **Toolbars that turn at `md`** (the board's): `compactFrom="md"` on `IconButton`, `className="h-11 md:h-9"` on `Button`.
+- **Toolbars that turn at `md`** (the board's): `compactFrom="md"` on `IconButton`, `className="h-11 md:h-9"` on a `sm` `Button`.
 - **Links.** Add `className="underline"` inside a sentence, wherever the raw one was underlined, and wherever nothing else says a `linkMuted` can be pressed. A label that truncates goes in a `<span className="truncate">` inside the button.
 - **Fields.** Width belongs to the wrapper: `wrapperClassName="w-20 shrink-0"` or `"min-w-0 flex-1"` replaces its `w-full`. `className` reaches the field itself, and `pl-8` there makes room for a leading icon.
 - **Icons.** The Lucide icon that names the action, `aria-hidden`, `h-4 w-4` (`h-3.5 w-3.5` in `xs`). Replace a typed `✕`, `×`, `↑` or `···` with it, and keep the accessible name.
