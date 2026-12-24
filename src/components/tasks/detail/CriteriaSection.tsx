@@ -142,7 +142,7 @@ export function CriteriaSection({ items, onChange, triggers, scope, readOnly = f
         ))}
 
         {!readOnly && (
-        <div className="-mx-2.5 flex items-center gap-3 rounded-lg px-2.5 py-2">
+        <div className="-mx-2.5 flex items-center gap-3.5 rounded-lg px-2.5 py-2 sm:gap-3">
           <span aria-hidden className="w-4 text-center text-text-muted">
             +
           </span>

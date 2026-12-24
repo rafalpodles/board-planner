@@ -45,6 +45,19 @@ describe("the checklist box", () => {
     expect(screen.getByDisplayValue("second")).toBeTruthy();
   });
 
+  it("ticks the criterion its box names, and leaves the others", () => {
+    const { input } = mount();
+    for (const text of ["first", "second"]) {
+      fireEvent.change(input, { target: { value: text } });
+      fireEvent.keyDown(input, { key: "Enter" });
+    }
+    const box = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name });
+    fireEvent.click(box("second"));
+
+    expect(box("second").checked).toBe(true);
+    expect(box("first").checked).toBe(false);
+  });
+
   it("adds what was typed on Enter, and clears itself", () => {
     const { input } = mount();
     fireEvent.change(input, { target: { value: "tag pushed" } });
