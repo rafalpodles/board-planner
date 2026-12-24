@@ -603,6 +603,7 @@ export function ListView({
                         projectRef={projectKey}
                         taskNumber={task.taskNumber}
                         taskKey={taskKey}
+                        className="-mx-0.5"
                       />
                       <RunDot execution={task.execution} />
                     </span>
