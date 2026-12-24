@@ -12,7 +12,7 @@ describe("renderEmail", () => {
   it("carries every link the HTML has into the text part", () => {
     const { text } = renderEmail({
       ...MINIMAL,
-      heading: "Set a new password",
+      heading: "Set a New Password",
       taskCard: {
         key: "BP-142",
         title: "Session cookie survives a password change",

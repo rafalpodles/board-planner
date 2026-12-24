@@ -120,7 +120,7 @@ test.afterEach(async ({ request }) => {
 async function exportFromAcme(page: Page): Promise<Buffer> {
   await signInOn(page.context(), ACME);
   await page.goto(`${originOf(ACME)}/projects/${SHARED_KEY}/settings?section=general`);
-  const button = page.getByRole("button", { name: "Download the project export" });
+  const button = page.getByRole("button", { name: "Download the Project Export" });
   await button.scrollIntoViewIfNeeded();
   const [download] = await Promise.all([page.waitForEvent("download"), button.click()]);
   return readFileSync((await download.path())!);
@@ -143,7 +143,7 @@ test.describe("importing a project export (BP-1012)", () => {
     await signInOn(page.context(), GLOBEX);
     await page.goto(`${originOf(GLOBEX)}/projects`);
     await page.getByRole("link", { name: "Import" }).click();
-    await expect(page.getByRole("heading", { name: "Import a project" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Import a Project" })).toBeVisible();
     await chooseFile(page, file);
 
     const preview = page.getByTestId("project-import-preview");

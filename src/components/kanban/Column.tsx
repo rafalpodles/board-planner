@@ -206,7 +206,7 @@ export function Column({
               onClick={onToggleDoneWindow}
               className="focus-ring rounded text-primary-on-tint hover:underline"
             >
-              {doneWindow.showingAll ? `Show last ${doneWindow.days} days` : "Show all"}
+              {doneWindow.showingAll ? `Show Last ${doneWindow.days} Days` : "Show All"}
             </button>
           )}
         </div>

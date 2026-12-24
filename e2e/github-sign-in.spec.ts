@@ -118,7 +118,7 @@ test("a signed-in account links GitHub from its settings, then signs in with it 
   await nextPerson({ id, emails: [primary(freshAddress("personal"))] });
 
   await page.goto("/settings/security");
-  await page.getByLabel("Your password, to link a provider").fill(MEMBER_PASSWORD);
+  await page.getByLabel("Your Password, to Link a Provider").fill(MEMBER_PASSWORD);
   await page.getByRole("button", { name: "Link GitHub" }).click();
 
   await expect(page.getByTestId("toast").filter({ hasText: "Linked. You can now sign in with it." })).toHaveCount(1);
@@ -152,8 +152,8 @@ test("an invitation is accepted with GitHub, and the account then signs in with 
   await expect(page).toHaveURL(/\/invite\/sso$/);
   await expect(page.getByText(`GitHub confirmed ${email}. Choose your username to finish.`)).toBeVisible();
   await page.getByLabel("Username").fill("octo-invitee");
-  await page.getByLabel("Full name").fill("Octo Invitee");
-  await page.getByRole("button", { name: "Create my account" }).click();
+  await page.getByLabel("Full Name").fill("Octo Invitee");
+  await page.getByRole("button", { name: "Create My Account" }).click();
   await expect(page).toHaveURL(BOARD_URL);
 
   const account = await (await db()).collection("users").findOne({ username: "octo-invitee" });
@@ -188,8 +188,8 @@ test("an invitation to a verified address that is not GitHub's primary one is ac
   await expect(page).toHaveURL(/\/invite\/sso$/);
   await expect(page.getByText(`GitHub confirmed ${email}. Choose your username to finish.`)).toBeVisible();
   await page.getByLabel("Username").fill("octo-worker");
-  await page.getByLabel("Full name").fill("Octo Worker");
-  await page.getByRole("button", { name: "Create my account" }).click();
+  await page.getByLabel("Full Name").fill("Octo Worker");
+  await page.getByRole("button", { name: "Create My Account" }).click();
   await expect(page).toHaveURL(BOARD_URL);
   expect(await (await db()).collection("users").findOne({ username: "octo-worker" })).toMatchObject({
     email,

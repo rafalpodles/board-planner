@@ -49,7 +49,7 @@ export function WebhookSigningSecret({ projectId }: { projectId: string }) {
   if (!signing) {
     return (
       <Button size="sm" variant="secondary" onClick={show}>
-        Show signing secret
+        Show Signing Secret
       </Button>
     );
   }
@@ -80,7 +80,7 @@ export function WebhookSigningSecret({ projectId }: { projectId: string }) {
         open={confirming}
         onClose={() => setConfirming(false)}
         onConfirm={rotate}
-        title="Rotate signing secret"
+        title="Rotate Signing Secret"
         message="Every receiver rejects deliveries until it has the new key."
         confirmLabel="Rotate"
         loading={rotating}

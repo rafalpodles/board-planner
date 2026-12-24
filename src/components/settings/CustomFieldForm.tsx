@@ -215,7 +215,7 @@ export function CustomFieldForm({
                 ])
               }
             >
-              + Add option
+              + Add Option
             </Button>
           </div>
         </div>
@@ -231,13 +231,13 @@ export function CustomFieldForm({
         <Switch
           checked={draft.showOnCard}
           onChange={(v) => set("showOnCard", v)}
-          label="On the card"
+          label="On the Card"
           hint="Shown as a badge on the board"
         />
         <Switch
           checked={draft.showInList}
           onChange={(v) => set("showInList", v)}
-          label="In the list"
+          label="In the List"
           hint="Available as a list column: switch it on in the list's own column picker"
         />
         <Switch
@@ -256,7 +256,7 @@ export function CustomFieldForm({
 
       <div className="flex gap-2">
         <Button size="sm" onClick={submit} disabled={saving}>
-          {editing ? "Save field" : "Create field"}
+          {editing ? "Save Field" : "Create Field"}
         </Button>
         <Button variant="ghost" size="sm" onClick={onCancel} disabled={saving}>
           Cancel

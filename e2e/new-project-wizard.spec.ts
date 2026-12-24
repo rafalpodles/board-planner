@@ -38,11 +38,11 @@ test("creates the board that Review showed, with its workflow, fields and people
   await expect(heading(page, "Basics")).toBeVisible();
   await nameTheProject(page, NAME, KEY);
   await page.getByLabel("Description").fill("Airships, on a schedule.");
-  await page.getByRole("button", { name: "Choose project icon" }).click();
-  const chosenIcon = page.getByRole("dialog", { name: "Choose project icon" }).getByRole("button").nth(2);
+  await page.getByRole("button", { name: "Choose Project Icon" }).click();
+  const chosenIcon = page.getByRole("dialog", { name: "Choose Project Icon" }).getByRole("button").nth(2);
   const icon = await chosenIcon.getAttribute("aria-label");
   await chosenIcon.click();
-  await expect(page.getByRole("button", { name: "Choose project icon" })).toHaveText(icon!);
+  await expect(page.getByRole("button", { name: "Choose Project Icon" })).toHaveText(icon!);
 
   await page.getByRole("button", { name: /^Next: Workflow/ }).click();
   await expect(heading(page, "Workflow")).toBeVisible();
@@ -52,8 +52,8 @@ test("creates the board that Review showed, with its workflow, fields and people
   const review = page.getByText("Awaiting review").locator("xpath=ancestor::div[1]");
   await expect(review).toContainText("No column");
 
-  await page.getByRole("button", { name: /^Next: Task fields/ }).click();
-  await expect(heading(page, "Task fields")).toBeVisible();
+  await page.getByRole("button", { name: /^Next: Task Fields/ }).click();
+  await expect(heading(page, "Task Fields")).toBeVisible();
   await page
     .getByRole("group", { name: "Categories to start with" })
     .getByRole("button", { name: "Edit" })
@@ -63,13 +63,13 @@ test("creates the board that Review showed, with its workflow, fields and people
   await page.getByRole("button", { name: "Remove idea" }).click();
   await page
     .getByRole("group", { name: "Labels to start with" })
-    .getByRole("button", { name: "Add a few" })
+    .getByRole("button", { name: "Add a Few" })
     .click();
   await page.getByLabel("New label").fill("Security");
   await page.getByLabel("New label").press("Enter");
   await page
     .getByRole("group", { name: "Components to start with" })
-    .getByRole("button", { name: "Add a few" })
+    .getByRole("button", { name: "Add a Few" })
     .click();
   const component = page.getByLabel("New component");
   await component.fill("airframe");
@@ -80,9 +80,9 @@ test("creates the board that Review showed, with its workflow, fields and people
   await expect(page.getByRole("button", { name: "Remove envelope" })).toBeVisible();
 
   await page.getByRole("button", { name: /^Next: Automation/ }).click();
-  await expect(heading(page, "Automation & access")).toBeVisible();
+  await expect(heading(page, "Automation & Access")).toBeVisible();
   await page.getByLabel("Repository URL").fill("https://github.com/acme/zeppelin");
-  const search = page.getByLabel("Who can use this board");
+  const search = page.getByLabel("Who Can Use This Board");
   await search.fill("E2E Mem");
   await page.getByRole("option", { name: /E2E Member/ }).click();
   await page.getByLabel(`Access for ${MEMBER_USERNAME}`).selectOption("owner");
@@ -153,7 +153,7 @@ test("a board nobody was added to stays closed to the person who was not", async
   await page.goto("/projects/new?by=hand");
   await nameTheProject(page, NAME, KEY);
   await page.getByRole("button", { name: /^Next: Workflow/ }).click();
-  for (const title of ["Task fields", "Automation & access", "Review"]) {
+  for (const title of ["Task Fields", "Automation & Access", "Review"]) {
     await page.getByRole("button", { name: "Skip" }).click();
     await expect(heading(page, title)).toBeVisible();
   }
@@ -186,9 +186,9 @@ test("a person is found by typing, ten at most, and never the caller", async ({ 
   await page.getByRole("button", { name: /^Next: Workflow/ }).click();
   await page.getByRole("button", { name: "Skip" }).click();
   await page.getByRole("button", { name: "Skip" }).click();
-  await expect(heading(page, "Automation & access")).toBeVisible();
+  await expect(heading(page, "Automation & Access")).toBeVisible();
 
-  const search = page.getByLabel("Who can use this board");
+  const search = page.getByLabel("Who Can Use This Board");
   const asked: string[] = [];
   page.on("request", (r) => {
     if (new URL(r.url()).pathname === "/api/projects/setup/people") asked.push(r.url());
@@ -255,10 +255,10 @@ test("says where the AI key is when the PM agent cannot run", async ({ page }) =
   await signIn(page);
 
   const cases = [
-    { say: { pmLocked: true }, text: "The operator has switched its AI key off for this organisation. Add your own key in Settings → AI key." },
-    { say: { pmKeyUnreadable: true }, text: "The stored AI key cannot be read. Fix it in Settings → AI key." },
-    { say: { pmNeedsPlan: true }, text: "The PM agent needs a plan with managed AI, or your own key in Settings → AI key." },
-    { say: {}, text: "The PM agent needs a model key. Add one in Settings → AI key, then turn it on in the project's PM agent settings." },
+    { say: { pmLocked: true }, text: "The operator has switched its AI key off for this organisation. Add your own key in Settings → AI Key." },
+    { say: { pmKeyUnreadable: true }, text: "The stored AI key cannot be read. Fix it in Settings → AI Key." },
+    { say: { pmNeedsPlan: true }, text: "The PM agent needs a plan with managed AI, or your own key in Settings → AI Key." },
+    { say: {}, text: "The PM agent needs a model key. Add one in Settings → AI Key, then turn it on in the project's PM agent settings." },
   ];
   for (const { say, text } of cases) {
     await page.route("**/api/projects/setup", async (route) => {
@@ -268,9 +268,9 @@ test("says where the AI key is when the PM agent cannot run", async ({ page }) =
     await page.goto("/projects/new?by=hand");
     await nameTheProject(page, NAME, KEY);
     await page.getByRole("button", { name: /^Next: Workflow/ }).click();
-    await page.getByRole("button", { name: /^Next: Task fields/ }).click();
+    await page.getByRole("button", { name: /^Next: Task Fields/ }).click();
     await page.getByRole("button", { name: /^Next: Automation/ }).click();
-    await expect(heading(page, "Automation & access")).toBeVisible();
+    await expect(heading(page, "Automation & Access")).toBeVisible();
     await expect(page.getByText(text, { exact: true })).toBeVisible();
     await page.unroute("**/api/projects/setup");
   }

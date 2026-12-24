@@ -65,7 +65,7 @@ test("the filter takes several labels, matches any or all of them, and keeps the
   await test.step("a second label widens it: any of them", async () => {
     await labelGroup(page).getByRole("button", { name: "Backend", exact: true }).click();
 
-    await expect(labelGroup(page).getByRole("button", { name: "Any of them" })).toHaveAttribute("aria-pressed", "true");
+    await expect(labelGroup(page).getByRole("button", { name: "Any of Them" })).toHaveAttribute("aria-pressed", "true");
     await expect(row(page, HELD_TASK_TITLE)).toBeVisible();
     await expect(row(page, DECOY_TASK_TITLE)).toBeVisible();
     await expect(rows(page)).toHaveCount(2);
@@ -177,7 +177,7 @@ test("labels are edited from the list, several at a time", async ({ page, reques
 
   await combo.click();
   written = write();
-  await listbox.getByRole("option", { name: "Clear all" }).click();
+  await listbox.getByRole("option", { name: "Clear All" }).click();
   await written;
   expect(await storedLabels(request, 4)).toEqual([]);
 });
@@ -216,20 +216,20 @@ test.describe("a board without a Labels field", () => {
     await seedListVisibleDropdownField();
     await signIn(page);
     await page.goto(SETTINGS);
-    await expect(page.getByRole("heading", { name: "Task fields", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Task Fields", exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "+ Add a Labels field" }).click();
+    await page.getByRole("button", { name: "+ Add a Labels Field" }).click();
     await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Labels");
     await expect(page.getByLabel("Type", { exact: true })).toHaveValue("multiselect");
 
-    await page.getByRole("button", { name: "+ Add option" }).click();
+    await page.getByRole("button", { name: "+ Add Option" }).click();
     await page.getByPlaceholder("Option name").nth(0).fill("Quick win");
     const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/custom-fields"));
-    await page.getByRole("button", { name: "Create field" }).click();
+    await page.getByRole("button", { name: "Create Field" }).click();
     expect((await created).status()).toBe(201);
 
-    await expect(page.getByRole("button", { name: "+ Add field" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "+ Add a Labels field" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "+ Add Field" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "+ Add a Labels Field" })).toHaveCount(0);
     const res = await request.get(`/api/projects/${PROJECT_KEY}/custom-fields`, { headers: ADMIN_AUTH });
     const stored = (await res.json()) as { name: string; fieldType: string; filterable: boolean; showOnCard: boolean }[];
     expect(stored.map((f) => f.name)).toEqual([LIST_DROPDOWN_FIELD_NAME, "Labels"]);
@@ -244,8 +244,8 @@ test.describe("a board without a Labels field", () => {
     await seedLabelsField();
     await signIn(page);
     await page.goto(SETTINGS);
-    await expect(page.getByRole("button", { name: "+ Add field" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "+ Add Field" })).toBeVisible();
 
-    await expect(page.getByRole("button", { name: "+ Add a Labels field" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "+ Add a Labels Field" })).toHaveCount(0);
   });
 });

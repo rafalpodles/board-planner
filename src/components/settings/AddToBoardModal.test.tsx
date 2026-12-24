@@ -51,10 +51,10 @@ describe("AddToBoardModal", () => {
     api.put.mockRejectedValue(new Error("Forbidden"));
     render(<AddToBoardModal person={GRACE} onClose={vi.fn()} />);
 
-    await act(async () => button("Add to board").click());
+    await act(async () => button("Add to Board").click());
 
     expect(await screen.findByText("Forbidden")).toBeTruthy();
-    expect(button("Add to board").disabled).toBe(false);
+    expect(button("Add to Board").disabled).toBe(false);
     expect(button("Cancel").disabled).toBe(false);
   });
 
@@ -63,13 +63,13 @@ describe("AddToBoardModal", () => {
     const { rerender } = render(<AddToBoardModal person={GRACE} onClose={vi.fn()} />);
     choose("Board", "p2");
     choose("Role", "owner");
-    await act(async () => button("Add to board").click());
+    await act(async () => button("Add to Board").click());
     expect(await screen.findByText("Forbidden")).toBeTruthy();
 
     rerender(<AddToBoardModal person={null} onClose={vi.fn()} />);
     rerender(<AddToBoardModal person={ADA} onClose={vi.fn()} />);
 
-    expect(screen.getByRole("dialog", { name: "Add Ada Lovelace to a board" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Add Ada Lovelace to a Board" })).toBeTruthy();
     expect((screen.getByLabelText("Board") as HTMLSelectElement).value).toBe("p1");
     expect((screen.getByLabelText("Role") as HTMLSelectElement).value).toBe("member");
     expect(screen.queryByText("Forbidden")).toBeNull();
@@ -103,8 +103,8 @@ describe("AddToBoardModal", () => {
     rerender(<AddToBoardModal person={GRACE} onClose={vi.fn()} />);
 
     expect((screen.getByLabelText("Board") as HTMLSelectElement).value).toBe("p9");
-    expect(button("Add to board").disabled).toBe(false);
-    await act(async () => button("Add to board").click());
+    expect(button("Add to Board").disabled).toBe(false);
+    await act(async () => button("Add to Board").click());
     expect(api.put).toHaveBeenCalledWith("/api/projects/p9/members", {
       userId: "u3",
       relation: "member",

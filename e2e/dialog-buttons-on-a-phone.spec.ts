@@ -21,13 +21,13 @@ const launcher = (page: Page) => page.getByRole("button", { name: /PM chat$/ });
 
 /** Below lg the property rail is gone and Delete lives in the top bar's overflow (BP-298) */
 async function openDeleteConfirm(page: Page) {
-  const rail = page.getByRole("button", { name: /^Delete task$/ });
+  const rail = page.getByRole("button", { name: /^Delete Task$/ });
   if (await rail.count()) {
     await rail.click();
     return;
   }
   await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("option", { name: "Delete task" }).click();
+  await page.getByRole("option", { name: "Delete Task" }).click();
 }
 
 /** Whether a tap on the launcher's own square would reach the launcher */
@@ -241,7 +241,7 @@ test("a task page at desktop width does not raise the launcher", async ({ page }
   await page.setViewportSize({ width: 1280, height: 800 });
   await signIn(page);
   await page.goto(`/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_NUMBER}`);
-  await expect(page.getByRole("button", { name: /^Delete task$/ }).or(page.getByRole("button", { name: "More actions" })).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Delete Task$/ }).or(page.getByRole("button", { name: "More actions" })).first()).toBeVisible();
   await expect(launcher(page)).toBeVisible();
 
   const state = await page.evaluate(() => ({

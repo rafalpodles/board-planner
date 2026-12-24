@@ -41,11 +41,11 @@ export default function ExportSettingsPage() {
   return (
     <SettingsCard title="Download" instanceScoped>
       <SettingRow
-        label="Everything, in one file"
+        label="Everything, in One File"
         hint="A gzip-compressed file of JSON lines, one per record. A large organisation takes a while. The download is written to the audit log."
       >
         <Button onClick={download} disabled={busy} aria-busy={busy}>
-          Download the export
+          Download the Export
         </Button>
       </SettingRow>
       {failure && <LoadFailed testId="export-error" message={failure} onRetry={download} />}

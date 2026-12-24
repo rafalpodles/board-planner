@@ -130,7 +130,7 @@ describe("ActivityTimeline", () => {
     await waitFor(() => expect(screen.getByText(/edited the description/)).toBeTruthy());
 
     expect(screen.queryByText(/changed description from/)).toBeNull();
-    expect(screen.getByText("What it said before")).toBeTruthy();
+    expect(screen.getByText("What It Said Before")).toBeTruthy();
     expect(screen.getByText(/And a second line\./).textContent).toBe(before);
   });
 
@@ -141,7 +141,7 @@ describe("ActivityTimeline", () => {
     render(<ActivityTimeline projectId="TP" taskId="t1" />);
     await waitFor(() => expect(screen.getByText(/added a description/)).toBeTruthy());
 
-    expect(screen.queryByText("What it said before")).toBeNull();
+    expect(screen.queryByText("What It Said Before")).toBeNull();
   });
 
   it("reads a project field called description as that field, not the task's description", async () => {
@@ -151,7 +151,7 @@ describe("ActivityTimeline", () => {
     render(<ActivityTimeline projectId="TP" taskId="t1" />);
     await waitFor(() => expect(screen.getByText(/changed description from a to b/)).toBeTruthy());
 
-    expect(screen.queryByText("What it said before")).toBeNull();
+    expect(screen.queryByText("What It Said Before")).toBeNull();
   });
 
   it("says a description was removed when the run ended with it empty", async () => {

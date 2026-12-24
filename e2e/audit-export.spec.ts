@@ -26,7 +26,7 @@ test.beforeEach(async () => {
   const handle = await db();
   await handle.collection("instanceauditlogs").deleteMany({});
   await handle.collection("projectauditlogs").deleteMany({});
-  // 205 rows: one more than the instance log's page, so the last of them only arrives on "Load more"
+  // 205 rows: one more than the instance log's page, so the last of them only arrives on "Load More"
   await handle.collection("instanceauditlogs").insertMany([
     ...Array.from({ length: 203 }, (_, i) => ({
       organisation: DEFAULT_ORGANISATION_ID,
@@ -81,11 +81,11 @@ test("an administrator filters, pages and downloads the organisation's audit log
   await expect(rows.first()).toContainText("new-mac");
 
   const more = page.waitForResponse((r) => /\/api\/admin\/audit\?before=[a-f\d]{24}$/.test(r.url()));
-  await page.getByRole("button", { name: "Load more" }).click();
+  await page.getByRole("button", { name: "Load More" }).click();
   expect((await more).status()).toBe(200);
   await expect(rows).toHaveCount(205);
   await expect(rows.last()).toContainText("old-mac");
-  await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load More" })).toHaveCount(0);
 
   await page.getByLabel("Action", { exact: true }).selectOption("worker_disabled");
   const filtered = page.waitForResponse((r) => r.url().includes("/api/admin/audit?action=worker_disabled"));
@@ -116,7 +116,7 @@ test("an administrator filters, pages and downloads the organisation's audit log
 test("a project owner filters and downloads the project's log", async ({ page }) => {
   await signIn(page, "owner");
   await page.goto(SETTINGS);
-  const card = page.locator("section").filter({ hasText: "Recent changes" });
+  const card = page.locator("section").filter({ hasText: "Recent Changes" });
   await expect(card.locator("tbody tr")).toHaveCount(2);
 
   await card.getByLabel("Actor").fill("owner");

@@ -87,7 +87,7 @@ function Enrol({ params }: { params: Promise<{ userCode: string }> }) {
   if (error) {
     return (
       <Outcome
-        title="That code is no longer valid"
+        title="That Code Is No Longer Valid"
         detail="Enrolment codes last fifteen minutes. Start again from the app on the machine."
       />
     );
@@ -122,7 +122,7 @@ function Enrol({ params }: { params: Promise<{ userCode: string }> }) {
 
   return (
     <AuthCard
-      title="Connect this machine?"
+      title="Connect This Machine?"
       lead={
         <>
           <p>
@@ -236,7 +236,7 @@ function Enrol({ params }: { params: Promise<{ userCode: string }> }) {
           aria-describedby={enrolment.machineLimit ? "machine-limit" : undefined}
           onClick={() => decide(false)}
         >
-          {busy ? "Connecting…" : "Connect it"}
+          {busy ? "Connecting…" : "Connect It"}
         </Button>
         <Button variant="secondary" size="lg" className="w-full" disabled={busy} onClick={() => decide(true)}>
           Refuse

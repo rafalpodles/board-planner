@@ -51,7 +51,7 @@ async function makePro(request: APIRequestContext, who: OrganisationFixture) {
 async function openNewTaskForm(page: Page, who: OrganisationFixture) {
   await signInOn(page.context(), who);
   await page.goto(`${originOf(who)}/projects/${SHARED_KEY}`);
-  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByRole("button", { name: "New Task" }).click();
   const modal = page.getByRole("dialog", { name: "New Task" });
   await expect(modal).toBeVisible();
   return modal;
@@ -154,7 +154,7 @@ test.describe("a stored key that can no longer be read", () => {
       await expect(page.getByText(/The stored key cannot be read, so every call fails/)).toHaveCount(1);
 
       await page.goto(`${originOf(who)}/projects/${SHARED_KEY}`);
-      await page.getByRole("button", { name: "New task" }).click();
+      await page.getByRole("button", { name: "New Task" }).click();
       const modal = page.getByRole("dialog", { name: "New Task" });
       await expect(modal.getByTestId("ai-key-unreadable")).toContainText("AI Assist cannot run: the stored AI key cannot be read");
       await expect(modal.getByPlaceholder("Describe what you need")).toHaveCount(0);
@@ -194,17 +194,17 @@ test.describe("an organisation's own key", () => {
 
     await test.step("the admin stores the key on the organisation's own host", async () => {
       await page.goto(`${originOf(ACME)}/settings/ai-keys`);
-      const card = page.locator("section", { has: page.getByRole("heading", { name: "OpenRouter key" }) });
+      const card = page.locator("section", { has: page.getByRole("heading", { name: "OpenRouter Key" }) });
       const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/api/settings/ai-keys"));
       await card.getByLabel(/^Add your/).fill(OWN_OPENROUTER);
-      await page.getByRole("button", { name: "Save changes" }).click();
+      await page.getByRole("button", { name: "Save Changes" }).click();
       expect((await saved).status()).toBe(200);
       await expect(card.getByText(OWN_OPENROUTER.slice(-4), { exact: true })).toBeVisible();
     });
 
     await test.step("AI Assist is back, and the call is made with ACME's key, not the operator's", async () => {
       await page.goto(`${originOf(ACME)}/projects/${SHARED_KEY}`);
-      await page.getByRole("button", { name: "New task" }).click();
+      await page.getByRole("button", { name: "New Task" }).click();
       const modal = page.getByRole("dialog", { name: "New Task" });
       await expect(modal.getByTestId("ai-needs-key")).toHaveCount(0);
 

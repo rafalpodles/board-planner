@@ -1,6 +1,6 @@
 import { allowLoopbackIn } from "@/lib/github";
 
-export const SSO_LABEL_DEFAULT = "Single sign-on";
+export const SSO_LABEL_DEFAULT = "Single Sign-On";
 const MAX_FIELD = 300;
 const MAX_LABEL = 40;
 const MIN_SECRET = 12;

@@ -237,11 +237,11 @@ test.describe("choosing the coding CLI in the editor", () => {
   test("a step authored on Codex keeps its provider and the model typed for it", async ({ page }) => {
     await signIn(page);
     await openSteps(page);
-    await page.getByRole("button", { name: "New step" }).click();
-    const dialog = page.getByRole("dialog", { name: "New step" });
+    await page.getByRole("button", { name: "New Step" }).click();
+    const dialog = page.getByRole("dialog", { name: "New Step" });
     await dialog.getByPlaceholder("Write the tests").fill("Write it on Codex");
 
-    await dialog.getByLabel("Runs on").selectOption({ label: "Codex" });
+    await dialog.getByLabel("Runs On").selectOption({ label: "Codex" });
     await expect(dialog.getByText(/shell and has network access/)).toBeVisible();
     // Nothing is guessed for Codex, so creating waits for a name
     await expect(dialog.getByRole("button", { name: "Create" })).toBeDisabled();
@@ -258,8 +258,8 @@ test.describe("choosing the coding CLI in the editor", () => {
   test("a step authored without touching the choice is on Claude Code, as before", async ({ page }) => {
     await signIn(page);
     await openSteps(page);
-    await page.getByRole("button", { name: "New step" }).click();
-    const dialog = page.getByRole("dialog", { name: "New step" });
+    await page.getByRole("button", { name: "New Step" }).click();
+    const dialog = page.getByRole("dialog", { name: "New Step" });
     await dialog.getByPlaceholder("Write the tests").fill("Plain step");
     const written = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/api/agent-blocks");
     await dialog.getByRole("button", { name: "Create" }).click();
@@ -274,7 +274,7 @@ test.describe("choosing the coding CLI in the editor", () => {
     await page.getByRole("button", { name: "Claude step", exact: true }).click();
     const dialog = page.getByRole("dialog");
 
-    await dialog.getByLabel("Runs on").selectOption({ label: "Codex" });
+    await dialog.getByLabel("Runs On").selectOption({ label: "Codex" });
     await dialog.getByLabel("Model", { exact: true }).fill("gpt-5.6-luna");
     const written = page.waitForResponse((r) => r.request().method() === "PUT" && new URL(r.url()).pathname.startsWith("/api/agent-blocks/"));
     await dialog.getByRole("button", { name: "Save" }).click();
@@ -288,9 +288,9 @@ test.describe("choosing the coding CLI in the editor", () => {
     await signIn(page);
     await page.goto("/agents");
     await page.getByRole("tab", { name: "Gates" }).click();
-    await page.getByRole("button", { name: "New gate" }).click();
-    const dialog = page.getByRole("dialog", { name: "New gate" });
-    await dialog.getByLabel("What it checks").selectOption({ label: "Reviewed" });
+    await page.getByRole("button", { name: "New Gate" }).click();
+    const dialog = page.getByRole("dialog", { name: "New Gate" });
+    await dialog.getByLabel("What It Checks").selectOption({ label: "Reviewed" });
     await dialog.getByPlaceholder(/stricter/).fill("Reviewed by Codex");
     await dialog.getByLabel("Reviewer").selectOption({ label: "Codex" });
     await dialog.getByLabel("Model", { exact: true }).fill("gpt-6.1-sol");

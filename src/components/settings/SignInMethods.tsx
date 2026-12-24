@@ -49,7 +49,7 @@ export function SignInMethods({
   if (identities.length === 0) return null;
 
   return (
-    <SettingsCard title="Sign-in providers">
+    <SettingsCard title="Sign-In Providers">
       <ul className="divide-y divide-border">
         {identities.map((identity) => (
           <li key={identity._id} className="flex flex-wrap items-center gap-3 py-3 first:pt-0 last:pb-0">
@@ -75,7 +75,7 @@ export function SignInMethods({
         open={!!unlinking}
         onClose={() => setUnlinking(null)}
         onConfirm={unlink}
-        title="Unlink sign-in provider"
+        title="Unlink Sign-In Provider"
         message={`You will no longer sign in here with ${unlinking?.label ?? ""}.`}
         confirmLabel="Unlink"
         loadingLabel="Unlinking…"

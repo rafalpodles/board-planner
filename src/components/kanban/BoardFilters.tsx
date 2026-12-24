@@ -61,11 +61,11 @@ interface Filters extends BoardFilterValues {
 }
 
 const DATE_PRESETS = [
-  { value: "", label: "Any time" },
+  { value: "", label: "Any Time" },
   { value: "today", label: "Today" },
-  { value: "this_week", label: "This week" },
-  { value: "last_7", label: "Last 7 days" },
-  { value: "last_30", label: "Last 30 days" },
+  { value: "this_week", label: "This Week" },
+  { value: "last_7", label: "Last 7 Days" },
+  { value: "last_30", label: "Last 30 Days" },
   { value: "stale_14", label: "Stale (>14d)" },
 ] as const;
 
@@ -337,7 +337,7 @@ export function BoardFilters({
 
   const epicChoices = epicOptions(tasks, projectKey);
   if (filters.epic && !epicChoices.some((o) => o.value === filters.epic)) {
-    epicChoices.push({ value: filters.epic, label: "Epic (not in this view)", taskNumber: 0 });
+    epicChoices.push({ value: filters.epic, label: "Epic (Not in This View)", taskNumber: 0 });
   }
 
   const activeCount = countActiveFilters(filters) + (showArchived ? 1 : 0);
@@ -540,7 +540,7 @@ export function BoardFilters({
     chips.push({ key: `field:${field._id}`, label, colour: option?.color, fieldId: field._id });
   }
 
-  if (showArchived) chips.push({ key: "archived", label: "Archived shown" });
+  if (showArchived) chips.push({ key: "archived", label: "Archived Shown" });
   if (filters.search) chips.push({ key: "search", label: `Search: ${filters.search}` });
 
   const selectClass =
@@ -559,7 +559,7 @@ export function BoardFilters({
         />
         <input
           type="text"
-          placeholder={`Search tasks, or ${projectKey ?? "CP"}-128…`}
+          placeholder={`Search tasks, or ${projectKey ?? "CP"}-128`}
           value={filters.search}
           onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
           className="focus-ring h-11 md:h-9 w-full rounded-lg border border-transparent bg-bg-input pl-8 pr-2.5 text-dense text-text placeholder:text-text-muted"
@@ -614,7 +614,7 @@ export function BoardFilters({
                     onClick={clearFilters}
                     className="focus-ring rounded text-meta text-text-muted underline hover:text-text"
                   >
-                    Clear all
+                    Clear All
                   </button>
                 </div>
                 <div className="mb-3 flex flex-wrap gap-1.5">
@@ -649,7 +649,7 @@ export function BoardFilters({
                   onChange={(e) => setFilters((f) => ({ ...f, assignee: e.target.value }))}
                   className={selectClass}
                 >
-                  <option value="">All assignees</option>
+                  <option value="">All Assignees</option>
                   <option value={ME}>Me</option>
                   <option value={UNASSIGNED}>Unassigned</option>
                   {assignees.map((a) => (
@@ -666,7 +666,7 @@ export function BoardFilters({
                   onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value }))}
                   className={selectClass}
                 >
-                  <option value="">All categories</option>
+                  <option value="">All Categories</option>
                   {(categories.length > 0 ? categories : CATEGORIES).map((c: Category) => (
                     <option key={c} value={c}>
                       {c}
@@ -681,7 +681,7 @@ export function BoardFilters({
                   onChange={(e) => setFilters((f) => ({ ...f, priority: e.target.value }))}
                   className={selectClass}
                 >
-                  <option value="">All priorities</option>
+                  <option value="">All Priorities</option>
                   {PRIORITIES.map((p: Priority) => (
                     <option key={p} value={p}>
                       {PRIORITY_LABELS[p]}
@@ -697,7 +697,7 @@ export function BoardFilters({
                   onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}
                   className={selectClass}
                 >
-                  <option value="">All statuses</option>
+                  <option value="">All Statuses</option>
                   {statusChoices.map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
@@ -727,7 +727,7 @@ export function BoardFilters({
                     onChange={(e) => setFilters((f) => ({ ...f, epic: e.target.value }))}
                     className={selectClass}
                   >
-                    <option value="">All epics</option>
+                    <option value="">All Epics</option>
                     {epicChoices.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}
@@ -746,7 +746,7 @@ export function BoardFilters({
                   onChange={(e) => onShowArchivedChange(e.target.checked)}
                   className="focus-ring h-4 w-4"
                 />
-                Show archived
+                Show Archived
               </label>
             )}
 
@@ -790,7 +790,7 @@ export function BoardFilters({
                           value={fieldFilter(field._id).value ?? ""}
                           onChange={(e) => setFieldFilter(field._id, { value: e.target.value })}
                           aria-label={field.name}
-                          placeholder="contains…"
+                          placeholder="contains"
                           className={selectClass}
                         />
                       ) : (
@@ -906,7 +906,7 @@ export function BoardFilters({
                     .filter((o) => !groupByRows || o.value === laneGroupBy(o.value))
                     .map((o) => (
                     <option key={o.value} value={o.value}>
-                      {o.value ? `Group: ${o.label}` : "No grouping"}
+                      {o.value ? `Group: ${o.label}` : "No Grouping"}
                     </option>
                   ))}
                 </select>

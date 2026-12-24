@@ -32,7 +32,7 @@ export function ConnectYourMac() {
           <div className="mb-2 flex items-center justify-between gap-2">
             <p>Install the Board Planner Worker app with Homebrew:</p>
             <Button size="sm" variant="secondary" onClick={copy} className="shrink-0 whitespace-nowrap">
-              {copied ? "Copied!" : "Copy commands"}
+              {copied ? "Copied!" : "Copy Commands"}
             </Button>
           </div>
           <pre

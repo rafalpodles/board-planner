@@ -124,14 +124,14 @@ test.describe("the boards a reader may reach", () => {
 
     // The control for the negative below: the sidebar's "+" does exist, for somebody. Located by
     // href inside the sidebar, because an accessible name matches case-insensitively and the
-    // header's own "New Project" would answer to "New project" too
+    // header's own "New Project" would answer to "New Project" too
     await expect(page.locator('aside a[href="/projects/new"]')).toHaveCount(1);
 
     // In main, not the sidebar: the sidebar carries a second link to the same page, and the two
     // are gated separately
     await page.locator('main a[href="/projects/new"]').click();
     await expect(page).toHaveURL("/projects/new");
-    await expect(page.getByRole("heading", { level: 1, name: "Let your coding agent set this up" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Let Your Coding Agent Set This Up" })).toBeVisible();
 
     await openProjects(page, "member");
     await expect(page.locator('main a[href="/projects/new"]')).toHaveCount(0);
@@ -152,7 +152,7 @@ test("with nothing to show, the list says so — and only an admin is offered a 
     await expect(page.getByText("E2E Admin")).toHaveCount(0);
     await expect(page.getByText("No projects yet")).toHaveCount(0);
     await expect(page.getByText("0 projects", { exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Create your first project/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Create Your First Project/ })).toHaveCount(0);
 
     // The control: the board exists, and this reader is the reason it is not on screen
     await expect(card(page, PROJECT_KEY)).toHaveCount(0);
@@ -163,7 +163,7 @@ test("with nothing to show, the list says so — and only an admin is offered a 
     await signIn(page);
     await page.goto("/projects");
 
-    await expect(page.getByRole("heading", { name: "Let your coding agent set this up" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Let Your Coding Agent Set This Up" })).toBeVisible();
     await expect(page.getByTestId("setup-by-hand")).toHaveAttribute("href", "/projects/new?by=hand");
     await expect(page.getByTestId("not-on-any-board")).toHaveCount(0);
   });
@@ -206,7 +206,7 @@ test("a member typing the URL is bounced to /projects", async ({ page }) => {
   await page.goto("/projects/new");
 
   await expect(page).toHaveURL("/projects");
-  await expect(page.getByRole("heading", { name: "New project" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "New Project" })).toHaveCount(0);
 });
 
 // BP-535: the key field used to stop at 5 characters while the rule it is validated against

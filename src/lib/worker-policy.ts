@@ -35,18 +35,18 @@ export const PROJECT_POLICY_DEFAULTS = {
 export const GATE_COMMAND_FIELDS = ["installCommand", "buildCommand", "testCommand"] as const;
 
 export const POLICY_FIELD_LABELS: Record<keyof typeof PROJECT_POLICY_DEFAULTS, string> = {
-  baseBranch: "Base branch",
-  taskTimeoutMs: "Timeout for one step (ms)",
-  runCeilingMs: "Timeout for the whole run (ms)",
-  maxDiffLines: "Largest diff (lines)",
-  maxDiffFiles: "Largest diff (files)",
+  baseBranch: "Base Branch",
+  taskTimeoutMs: "Timeout for One Step (ms)",
+  runCeilingMs: "Timeout for the Whole Run (ms)",
+  maxDiffLines: "Largest Diff (lines)",
+  maxDiffFiles: "Largest Diff (files)",
   model: "Model",
-  fallbackModel: "Fallback model",
-  reviewModel: "Review model",
-  installCommand: "Install command",
-  buildCommand: "Build command",
-  testCommand: "Test command",
-  workingDirectory: "Working directory",
+  fallbackModel: "Fallback Model",
+  reviewModel: "Review Model",
+  installCommand: "Install Command",
+  buildCommand: "Build Command",
+  testCommand: "Test Command",
+  workingDirectory: "Working Directory",
 };
 
 // Moved onto the blocks that use them — the Size gate, the Reviewed gate, the steps' models — and
@@ -133,7 +133,7 @@ export function gateFieldProblem(field: string, value: string): string | null {
   const text = normaliseGateField(field, value);
   if (!text) return null;
   if (field === "workingDirectory") {
-    return isWorkingDirectory(text) ? null : "Working directory must be a path inside the repository, such as services/api, with no spaces and no part starting with a dot.";
+    return isWorkingDirectory(text) ? null : "Working Directory must be a path inside the repository, such as services/api, with no spaces and no part starting with a dot.";
   }
   const command = GATE_COMMAND_FIELDS.find((name) => name === field);
   if (!command || isGateCommand(text)) return null;

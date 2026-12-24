@@ -47,7 +47,7 @@ beforeEach(() => {
   thread = [];
 });
 
-// BP-752. A thread of exactly one page used to offer "Load older messages", which loaded nothing
+// BP-752. A thread of exactly one page used to offer "Load Older Messages", which loaded nothing
 describe("GET pm/messages paging", () => {
   it("offers no older page when the thread is exactly one page long", async () => {
     thread = threadOf(50);

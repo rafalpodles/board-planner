@@ -122,7 +122,7 @@ export function PmChatWidget() {
             <div className="flex items-center gap-3">
               <Link
                 href={`/projects/${projectId}/pm`}
-                title="Open full page"
+                title="Open Full Page"
                 onClick={() => setOpen(false)}
                 className="text-text-muted hover:text-text text-sm"
               >

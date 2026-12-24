@@ -70,7 +70,7 @@ export function DescriptionSection({
               onClick={() => setExpanded((v) => !v)}
               className="focus-ring self-start rounded-md text-sm font-medium text-primary lg:hidden"
             >
-              {expanded ? "Show less" : "Show more"}
+              {expanded ? "Show Less" : "Show More"}
             </button>
           )}
         </>

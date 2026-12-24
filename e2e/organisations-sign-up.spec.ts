@@ -8,10 +8,10 @@ test.skip(!RUN_ORGANISATIONS_SERVER, "needs the ORGANISATION_DOMAIN server — s
 const PASSWORD = "initech-password-1";
 
 async function fillTheForm(page: Page, name: string, fields: { slug?: string; username?: string } = {}) {
-  await page.getByRole("button", { name: "Create an organisation" }).click();
-  await page.getByLabel("Organisation name").fill(name);
-  if (fields.slug !== undefined) await page.getByLabel("Organisation address").fill(fields.slug);
-  await page.getByLabel("Your name").fill("Bill Lumbergh");
+  await page.getByRole("button", { name: "Create an Organisation" }).click();
+  await page.getByLabel("Organisation Name").fill(name);
+  if (fields.slug !== undefined) await page.getByLabel("Organisation Address").fill(fields.slug);
+  await page.getByLabel("Your Name").fill("Bill Lumbergh");
   if (fields.username !== undefined) await page.getByLabel("Username").fill(fields.username);
   await page.getByLabel("Password").fill(PASSWORD);
 }
@@ -29,10 +29,10 @@ test.describe("BP-673: creating an organisation from the platform host", () => {
     await expect(page.getByTestId("no-organisations")).toBeVisible();
 
     await fillTheForm(page, "Initech Systems");
-    await expect(page.getByLabel("Organisation address")).toHaveValue("initech-systems");
+    await expect(page.getByLabel("Organisation Address")).toHaveValue("initech-systems");
     await expect(page.getByLabel("Username")).toHaveValue(/^bill-/);
     await page.screenshot({ path: "e2e/.artifacts/bp673-form.png" });
-    await page.getByRole("button", { name: "Create the organisation" }).click();
+    await page.getByRole("button", { name: "Create the Organisation" }).click();
 
     await page.waitForURL(`${originOf("initech-systems")}/projects`);
     await expect(page.getByRole("button", { name: /Account menu/ })).toBeVisible();
@@ -58,7 +58,7 @@ test.describe("BP-673: creating an organisation from the platform host", () => {
       const box = page.getByRole("checkbox", { name: /Next time you go straight to this organisation/ });
       await expect(box).not.toBeChecked();
       if (ticked) await box.check();
-      await page.getByRole("button", { name: "Create the organisation" }).click();
+      await page.getByRole("button", { name: "Create the Organisation" }).click();
       await page.waitForURL(`${originOf(slug)}/projects`);
 
       const remembered = (await page.context().cookies(ORGANISATIONS_PLATFORM_ORIGIN)).filter((cookie) => cookie.name.endsWith("bp_last_organisation"));
@@ -67,7 +67,7 @@ test.describe("BP-673: creating an organisation from the platform host", () => {
 
       await page.goto(`${ORGANISATIONS_PLATFORM_ORIGIN}/`);
       if (ticked) await page.waitForURL(`${originOf(slug)}/projects`);
-      else await expect(page.getByLabel("E-mail address")).toBeVisible();
+      else await expect(page.getByLabel("E-mail Address")).toBeVisible();
     });
   }
 
@@ -77,13 +77,13 @@ test.describe("BP-673: creating an organisation from the platform host", () => {
 
     for (const slug of [ACME.slug, "login"]) {
       await fillTheForm(page, "Copycat", { slug });
-      await page.getByRole("button", { name: "Create the organisation" }).click();
+      await page.getByRole("button", { name: "Create the Organisation" }).click();
       await expect(page.getByTestId("sign-in-error")).toHaveText("That address is not available. Try another.");
       await page.getByRole("button", { name: "Back" }).click();
     }
 
     await fillTheForm(page, "Copycat", { slug: "-x" });
-    await page.getByRole("button", { name: "Create the organisation" }).click();
+    await page.getByRole("button", { name: "Create the Organisation" }).click();
     await expect(page.getByTestId("sign-in-error")).toHaveText(/3 to 40 lowercase letters/);
     expect(await withDb((db) => db.collection("organisations").countDocuments({ name: "Copycat" }))).toBe(0);
   });
@@ -93,7 +93,7 @@ test.describe("BP-673: creating an organisation from the platform host", () => {
 
     for (const name of ["Acme", "ACME", "Àcme", "login"]) {
       await fillTheForm(page, name, { slug: "namesake-ltd" });
-      await page.getByRole("button", { name: "Create the organisation" }).click();
+      await page.getByRole("button", { name: "Create the Organisation" }).click();
       await expect(page.getByTestId("sign-in-error")).toHaveText("That name is not available. Try another.");
       await page.getByRole("button", { name: "Back" }).click();
     }
@@ -106,11 +106,11 @@ test.describe("BP-673: creating an organisation from the platform host", () => {
 
     await provideAddressAndCode(page, email);
     await expect(page.getByText("Signing in to Acme")).toBeVisible();
-    await page.getByRole("button", { name: "Create another organisation" }).click();
-    await page.getByLabel("Organisation name").fill("Second Shop");
-    await page.getByLabel("Your name").fill("Boss");
+    await page.getByRole("button", { name: "Create Another Organisation" }).click();
+    await page.getByLabel("Organisation Name").fill("Second Shop");
+    await page.getByLabel("Your Name").fill("Boss");
     await page.getByLabel("Password").fill(PASSWORD);
-    await page.getByRole("button", { name: "Create the organisation" }).click();
+    await page.getByRole("button", { name: "Create the Organisation" }).click();
     await page.waitForURL(`${originOf("second-shop")}/projects`);
 
     const [acme, second] = await withDb(async (db) => [
@@ -126,28 +126,28 @@ test.describe("BP-673: creating an organisation from the platform host", () => {
     const slug = `start-${Date.now()}`;
     await page.goto(`${ORGANISATIONS_PLATFORM_ORIGIN}/`);
     await expect(page.getByRole("heading", { name: "Sign in to Board Planner" })).toBeVisible();
-    await page.getByRole("link", { name: "Create an organisation" }).click();
+    await page.getByRole("link", { name: "Create an Organisation" }).click();
     await page.waitForURL(`${ORGANISATIONS_PLATFORM_ORIGIN}/?start`);
-    await expect(page.getByRole("heading", { name: "Create your organisation" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", "/");
+    await expect(page.getByRole("heading", { name: "Create Your Organisation" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign In", exact: true })).toHaveAttribute("href", "/");
 
     await provideAddressAndCode(page, freshAddress("starter"), ORGANISATIONS_PLATFORM_ORIGIN, "/?start");
     await expect(page.getByTestId("create-organisation")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Create your organisation" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Use another e-mail address" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /instead$/ })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Create Your Organisation" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Use Another E-mail Address" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Instead$/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Back" })).toHaveCount(0);
-    await page.getByLabel("Organisation name").fill("Starter Co");
-    await page.getByLabel("Organisation address").fill(slug);
-    await page.getByLabel("Your name").fill("Peter Gibbons");
+    await page.getByLabel("Organisation Name").fill("Starter Co");
+    await page.getByLabel("Organisation Address").fill(slug);
+    await page.getByLabel("Your Name").fill("Peter Gibbons");
     await page.getByLabel("Password").fill(PASSWORD);
     await page.getByRole("checkbox", { name: /Next time you go straight to this organisation/ }).check();
-    await page.getByRole("button", { name: "Create the organisation" }).click();
+    await page.getByRole("button", { name: "Create the Organisation" }).click();
     await page.waitForURL(`${originOf(slug)}/projects`);
 
     await page.goto(`${ORGANISATIONS_PLATFORM_ORIGIN}/?start`);
-    await expect(page.getByRole("heading", { name: "Create your organisation" })).toBeVisible();
-    await expect(page.getByLabel("E-mail address")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Create Your Organisation" })).toBeVisible();
+    await expect(page.getByLabel("E-mail Address")).toBeVisible();
     await page.goto(`${ORGANISATIONS_PLATFORM_ORIGIN}/`);
     await page.waitForURL(`${originOf(slug)}/projects`);
   });
@@ -165,9 +165,9 @@ test.describe("BP-673: creating an organisation from the platform host", () => {
 
   test("a Polish name becomes a plain address", async ({ page }) => {
     await provideAddressAndCode(page, freshAddress("krakow"));
-    await page.getByRole("button", { name: "Create an organisation" }).click();
-    await page.getByLabel("Organisation name").fill("Zażółć Gęślą Kraków");
-    await expect(page.getByLabel("Organisation address")).toHaveValue("zazolc-gesla-krakow");
+    await page.getByRole("button", { name: "Create an Organisation" }).click();
+    await page.getByLabel("Organisation Name").fill("Zażółć Gęślą Kraków");
+    await expect(page.getByLabel("Organisation Address")).toHaveValue("zazolc-gesla-krakow");
   });
 
   test("it exists on the platform host only, needs a proven address, and an address creates three a day", async ({ request }) => {

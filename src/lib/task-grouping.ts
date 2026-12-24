@@ -43,7 +43,7 @@ function groupableFields(customFields: ApiCustomField[]): ApiCustomField[] {
 
 export function groupByOptions(customFields: ApiCustomField[] = []): { value: GroupBy; label: string }[] {
   return [
-    { value: "", label: "No grouping" },
+    { value: "", label: "No Grouping" },
     ...GROUP_BY_BUILT_INS.map((value) => ({ value, label: BUILT_IN_LABELS[value] })),
     ...groupableFields(customFields).map((f) => ({
       value: `${FIELD_GROUP_PREFIX}${f._id}` as GroupBy,

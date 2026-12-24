@@ -20,7 +20,7 @@ test.describe("BP-919: signing in on the platform host, e-mail first", () => {
     await provideAddressAndCode(page, email);
     await expect(page.getByText("Signing in to Acme")).toBeVisible();
     // BP-951: said to everyone here, so that somebody whose single sign-on has stopped is told how to get a password
-    await expect(page.getByTestId("sso-hint")).toContainText("Forgot password");
+    await expect(page.getByTestId("sso-hint")).toContainText("Forgot Password");
     await page.getByLabel("Password").fill(ACME.password);
     await page.getByRole("checkbox", { name: /Next time you go straight to this organisation/ }).check();
     await page.getByRole("button", { name: "Sign in" }).click();
@@ -66,7 +66,7 @@ test.describe("BP-919: signing in on the platform host, e-mail first", () => {
     await page.waitForURL(`${originOf(GLOBEX)}/projects`);
 
     await page.goto(`${ORGANISATIONS_PLATFORM_ORIGIN}/?switch`);
-    await expect(page.getByLabel("E-mail address")).toBeVisible();
+    await expect(page.getByLabel("E-mail Address")).toBeVisible();
     await page.screenshot({ path: "e2e/.artifacts/bp1009-switch.png" });
 
     await page.goto(`${ORGANISATIONS_PLATFORM_ORIGIN}/`);
@@ -85,17 +85,17 @@ test.describe("BP-919: signing in on the platform host, e-mail first", () => {
     expect((await page.context().cookies(signIn)).some((cookie) => cookie.name.endsWith("bp_last_organisation"))).toBe(true);
 
     await page.goto(`${originOf(ACME)}/login`);
-    const another = page.getByRole("link", { name: "Sign in to another organisation" });
+    const another = page.getByRole("link", { name: "Sign In to Another Organisation" });
     await expect(another).toHaveAttribute("href", `${signIn}/?switch`);
     await page.screenshot({ path: "e2e/.artifacts/bp1009-login-link.png" });
     await another.click();
     await page.waitForURL(`${signIn}/?switch`);
-    await expect(page.getByLabel("E-mail address")).toBeVisible();
+    await expect(page.getByLabel("E-mail Address")).toBeVisible();
   });
 
   test("BP-1008: the e-mail step carries no explanatory line under the field", async ({ page }) => {
     await page.goto(`${ORGANISATIONS_PLATFORM_ORIGIN}/`);
-    await expect(page.getByLabel("E-mail address")).toBeVisible();
+    await expect(page.getByLabel("E-mail Address")).toBeVisible();
     await expect(page.getByText("We will e-mail you a code")).toHaveCount(0);
     await expect(page.getByText("never need your organisation")).toHaveCount(0);
   });
@@ -113,13 +113,13 @@ test.describe("BP-919: signing in on the platform host, e-mail first", () => {
     expect(await remembered()).toEqual([]);
 
     await page.goto(`${ORGANISATIONS_PLATFORM_ORIGIN}/`);
-    await expect(page.getByLabel("E-mail address")).toBeVisible();
+    await expect(page.getByLabel("E-mail Address")).toBeVisible();
 
     await page.context().addCookies([
       { name: "__Host-bp_last_organisation", value: String(GLOBEX.organisation), domain: new URL(ORGANISATIONS_PLATFORM_ORIGIN).hostname, path: "/", httpOnly: true, secure: true, sameSite: "Lax" },
     ]);
     await page.goto(`${ORGANISATIONS_PLATFORM_ORIGIN}/?switch`);
-    await page.getByLabel("E-mail address").fill(email);
+    await page.getByLabel("E-mail Address").fill(email);
     await page.getByRole("button", { name: "Continue" }).click();
     await page.getByLabel("Code").fill(await codeSentTo(email, 1));
     await page.getByRole("button", { name: "Continue" }).click();
@@ -138,12 +138,12 @@ test.describe("BP-919: signing in on the platform host, e-mail first", () => {
     const box = page.getByRole("checkbox", { name: /Next time you go straight to this organisation/ });
     await expect(box).not.toBeChecked();
     await box.check();
-    await page.getByRole("button", { name: "Choose another organisation" }).click();
+    await page.getByRole("button", { name: "Choose Another Organisation" }).click();
     await page.getByTestId("organisation-choices").getByRole("button", { name: /Globex/ }).click();
     await expect(box).not.toBeChecked();
     await box.check();
-    await page.getByRole("button", { name: "Use another e-mail address" }).click();
-    await page.getByLabel("E-mail address").fill(email);
+    await page.getByRole("button", { name: "Use Another E-mail Address" }).click();
+    await page.getByLabel("E-mail Address").fill(email);
     await page.getByRole("button", { name: "Continue" }).click();
     await page.getByLabel("Code").fill(await codeSentTo(email, 1));
     await page.getByRole("button", { name: "Continue" }).click();
@@ -157,17 +157,17 @@ test.describe("BP-919: signing in on the platform host, e-mail first", () => {
     await page.waitForURL(`${originOf(GLOBEX)}/projects`);
     await page.goto(`${ORGANISATIONS_PLATFORM_ORIGIN}/?switch`);
     await page.screenshot({ path: "e2e/.artifacts/bp1009-forget.png" });
-    await page.getByRole("button", { name: "Stop opening my last organisation automatically" }).click();
+    await page.getByRole("button", { name: "Stop Opening My Last Organisation Automatically" }).click();
     await expect(page.getByTestId("remembered-forgotten")).toBeVisible();
     await page.goto(`${ORGANISATIONS_PLATFORM_ORIGIN}/`);
-    await expect(page.getByLabel("E-mail address")).toBeVisible();
+    await expect(page.getByLabel("E-mail Address")).toBeVisible();
     expect(page.url()).toBe(`${ORGANISATIONS_PLATFORM_ORIGIN}/`);
   });
 
   test("BP-1009: a refused forget is reported, never confirmed", async ({ page }) => {
     await page.route("**/api/sign-in/remembered", (route) => route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "Forbidden" }) }));
     await page.goto(`${ORGANISATIONS_PLATFORM_ORIGIN}/?switch`);
-    await page.getByRole("button", { name: "Stop opening my last organisation automatically" }).click();
+    await page.getByRole("button", { name: "Stop Opening My Last Organisation Automatically" }).click();
     await expect(page.getByTestId("sign-in-error")).toHaveText("Could not forget the organisation. Try again.");
     await expect(page.getByTestId("remembered-forgotten")).toHaveCount(0);
   });
@@ -190,10 +190,10 @@ test.describe("BP-919: signing in on the platform host, e-mail first", () => {
 
     await page.goto(`${originOf(ACME)}/projects`);
     await page.getByRole("button", { name: /Account menu/ }).click();
-    await page.getByRole("button", { name: "Logout" }).click();
+    await page.getByRole("button", { name: "Sign Out" }).click();
 
     await page.waitForURL(`${signIn}/?switch`);
-    await expect(page.getByLabel("E-mail address")).toBeVisible();
+    await expect(page.getByLabel("E-mail Address")).toBeVisible();
     expect(await sessionRows()).toBe(0);
   });
 
@@ -202,7 +202,7 @@ test.describe("BP-919: signing in on the platform host, e-mail first", () => {
       { name: "__Host-bp_last_organisation", value: "0123456789abcdef01234567", domain: new URL(ORGANISATIONS_PLATFORM_ORIGIN).hostname, path: "/", httpOnly: true, secure: true, sameSite: "Lax" },
     ]);
     await page.goto(`${ORGANISATIONS_PLATFORM_ORIGIN}/`);
-    await expect(page.getByLabel("E-mail address")).toBeVisible();
+    await expect(page.getByLabel("E-mail Address")).toBeVisible();
     expect(page.url()).toBe(`${ORGANISATIONS_PLATFORM_ORIGIN}/`);
 
     await withDb((db) => db.collection("organisations").updateOne({ _id: GLOBEX.organisation }, { $set: { suspendedAt: new Date() } }));
@@ -210,7 +210,7 @@ test.describe("BP-919: signing in on the platform host, e-mail first", () => {
       { name: "__Host-bp_last_organisation", value: String(GLOBEX.organisation), domain: new URL(ORGANISATIONS_PLATFORM_ORIGIN).hostname, path: "/", httpOnly: true, secure: true, sameSite: "Lax" },
     ]);
     await page.goto(`${ORGANISATIONS_PLATFORM_ORIGIN}/`);
-    await expect(page.getByLabel("E-mail address")).toBeVisible();
+    await expect(page.getByLabel("E-mail Address")).toBeVisible();
     expect(page.url()).toBe(`${ORGANISATIONS_PLATFORM_ORIGIN}/`);
   });
 
@@ -261,7 +261,7 @@ test.describe("BP-919: signing in on the platform host, e-mail first", () => {
     await expect(page).toHaveURL(`${ORGANISATIONS_PLATFORM_ORIGIN}/`);
 
     await page.goto(`${ORGANISATIONS_PLATFORM_ORIGIN}/`);
-    await page.getByLabel("E-mail address").fill(email);
+    await page.getByLabel("E-mail Address").fill(email);
     await page.getByRole("button", { name: "Continue" }).click();
     const right = await codeSentTo(email, 1);
     const wrong = right === "000000" ? "111111" : "000000";
@@ -273,7 +273,7 @@ test.describe("BP-919: signing in on the platform host, e-mail first", () => {
     await page.getByLabel("Code").fill(right);
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByTestId("sign-in-error")).toHaveText(/expired/);
-    await expect(page.getByLabel("E-mail address")).toBeVisible();
+    await expect(page.getByLabel("E-mail Address")).toBeVisible();
   });
 
   test("a handoff code works once, and never on another organisation's host", async ({ request, browser }) => {
@@ -361,10 +361,10 @@ test.describe("BP-919: signing in on the platform host, e-mail first", () => {
     await giveAddress(ACME, email);
 
     await provideAddressAndCode(page, email);
-    await expect(page.getByRole("link", { name: "Sign in another way" })).toHaveAttribute("href", `${originOf(ACME)}/login`);
-    await expect(page.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", `${originOf(ACME)}/forgot`);
-    await page.getByRole("button", { name: "Use another e-mail address" }).click();
-    await expect(page.getByLabel("E-mail address")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sign In Another Way" })).toHaveAttribute("href", `${originOf(ACME)}/login`);
+    await expect(page.getByRole("link", { name: "Forgot Password?" })).toHaveAttribute("href", `${originOf(ACME)}/forgot`);
+    await page.getByRole("button", { name: "Use Another E-mail Address" }).click();
+    await expect(page.getByLabel("E-mail Address")).toBeVisible();
   });
 
   test("an address gets five codes in fifteen minutes, then is told to wait", async ({ request }) => {

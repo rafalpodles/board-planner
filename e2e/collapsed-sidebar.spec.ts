@@ -139,7 +139,7 @@ test.describe("choosing the state", () => {
     await page.reload();
     await expect.poll(() => width(page)).toBe(RAIL_WIDTH);
 
-    await choose("Expand on hover");
+    await choose("Expand on Hover");
     await page.reload();
     await expect(sidebar(page).getByLabel("Pin sidebar open")).toHaveCount(0);
     await sidebar(page).getByRole("link", { name: "Sprints" }).hover();

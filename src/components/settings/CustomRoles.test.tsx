@@ -45,13 +45,13 @@ describe("Settings → Roles (BP-1181)", () => {
     api.post.mockResolvedValue({});
     render(<CustomRoles />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "New role" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New Role" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Reviewer" } });
-    fireEvent.change(within(dialog).getByLabelText("Start from"), { target: { value: "commenter" } });
+    fireEvent.change(within(dialog).getByLabelText("Start From"), { target: { value: "commenter" } });
     fireEvent.click(within(dialog).getByLabelText("Move tasks between columns"));
     expect((within(dialog).getByLabelText(/See the board and its tasks/) as HTMLInputElement).disabled).toBe(true);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Create role" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create Role" }));
 
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith("/api/roles", {
@@ -71,7 +71,7 @@ describe("Settings → Roles (BP-1181)", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Edit Triager" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Lead" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Save role" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save Role" }));
 
     expect((await within(dialog).findByRole("alert")).textContent).toBe("There is already a role called Lead");
     expect(api.put).toHaveBeenCalledWith(`/api/roles/${TRIAGER.value}`, {
@@ -86,12 +86,12 @@ describe("Settings → Roles (BP-1181)", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Delete Triager" }));
     const dialog = await screen.findByRole("dialog");
-    const moveTo = within(dialog).getByLabelText("Move them to") as HTMLSelectElement;
+    const moveTo = within(dialog).getByLabelText("Move Them To") as HTMLSelectElement;
     expect([...moveTo.options].map((o) => o.value)).not.toContain(TRIAGER.value);
     // Never the role it started from, which may give more than it did: the broadest built-in role within it
     expect(moveTo.value).toBe("viewer");
     fireEvent.change(moveTo, { target: { value: "commenter" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Delete role" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete Role" }));
 
     await waitFor(() => expect(api.del).toHaveBeenCalledWith(`/api/roles/${TRIAGER.value}?moveTo=commenter`));
   });
@@ -103,8 +103,8 @@ describe("Settings → Roles (BP-1181)", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Delete Triager" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).queryByLabelText("Move them to")).toBeNull();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Delete role" }));
+    expect(within(dialog).queryByLabelText("Move Them To")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete Role" }));
 
     await waitFor(() => expect(api.del).toHaveBeenCalledWith(`/api/roles/${TRIAGER.value}`));
   });
@@ -118,12 +118,12 @@ describe("Settings → Roles (BP-1181)", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Delete Triager" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Delete role" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete Role" }));
 
-    const moveTo = (await within(dialog).findByLabelText("Move them to")) as HTMLSelectElement;
+    const moveTo = (await within(dialog).findByLabelText("Move Them To")) as HTMLSelectElement;
     expect(within(dialog).getByRole("alert").textContent).toMatch(/is in use/);
     expect(moveTo.value).toBe("commenter");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Delete role" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete Role" }));
     await waitFor(() => expect(api.del).toHaveBeenLastCalledWith(`/api/roles/${TRIAGER.value}?moveTo=commenter`));
   });
 
@@ -132,7 +132,7 @@ describe("Settings → Roles (BP-1181)", () => {
     render(<CustomRoles />);
 
     expect(await screen.findByTestId("pro-upsell")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "New role" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "New Role" })).toBeNull();
   });
 
   it("after a downgrade moves holders only to a built-in role, since no role of the organisation's own may be given", async () => {
@@ -141,7 +141,7 @@ describe("Settings → Roles (BP-1181)", () => {
     render(<CustomRoles />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Delete Triager" }));
-    const moveTo = within(await screen.findByRole("dialog")).getByLabelText("Move them to") as HTMLSelectElement;
+    const moveTo = within(await screen.findByRole("dialog")).getByLabelText("Move Them To") as HTMLSelectElement;
 
     expect([...moveTo.options].map((o) => o.value)).toEqual(["owner", "member", "commenter", "viewer"]);
   });
@@ -152,7 +152,7 @@ describe("Settings → Roles (BP-1181)", () => {
 
     expect(((await screen.findByRole("button", { name: "Edit Triager" })) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Delete Triager" }) as HTMLButtonElement).disabled).toBe(false);
-    expect(screen.queryByRole("button", { name: "New role" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "New Role" })).toBeNull();
   });
 });
 

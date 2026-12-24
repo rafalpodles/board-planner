@@ -43,7 +43,7 @@ test.describe("an instance nobody has claimed", () => {
     await page.getByLabel("Username").fill("firstadmin");
     await page.getByLabel("Password").fill("test1234");
     await page.getByLabel("Full Name").fill("First Admin");
-    await page.getByLabel("Setup code").fill(BOOTSTRAP_TOKEN);
+    await page.getByLabel("Setup Code").fill(BOOTSTRAP_TOKEN);
 
     const created = page.waitForResponse(
       (res) => res.url().endsWith("/api/users") && res.request().method() === "POST"
@@ -68,8 +68,8 @@ test.describe("an instance nobody has claimed", () => {
     await page.getByLabel("Username").fill("firstadmin");
     await page.getByLabel("Password").fill("test1234");
     await page.getByLabel("Full Name").fill("First Admin");
-    await page.getByLabel("Organisation name (optional)").fill("  Rafał-org ");
-    await page.getByLabel("Setup code").fill(BOOTSTRAP_TOKEN);
+    await page.getByLabel("Organisation Name (Optional)").fill("  Rafał-org ");
+    await page.getByLabel("Setup Code").fill(BOOTSTRAP_TOKEN);
 
     const created = page.waitForResponse((res) => res.url().endsWith("/api/users") && res.request().method() === "POST");
     await page.getByRole("button", { name: "Create Account" }).click();
@@ -137,7 +137,7 @@ test.describe("an instance nobody has claimed", () => {
     await page.getByLabel("Username").fill("squatter");
     await page.getByLabel("Password").fill("test1234");
     await page.getByLabel("Full Name").fill("Squatter");
-    await page.getByLabel("Setup code").fill("a-plausible-guess");
+    await page.getByLabel("Setup Code").fill("a-plausible-guess");
 
     const refused = page.waitForResponse(
       (res) => res.url().endsWith("/api/users") && res.request().method() === "POST"

@@ -58,7 +58,7 @@ export type SidebarMode = "expanded" | "hover" | "collapsed";
 
 const MODE_OPTIONS: { value: SidebarMode; label: string }[] = [
   { value: "expanded", label: "Expanded" },
-  { value: "hover", label: "Expand on hover" },
+  { value: "hover", label: "Expand on Hover" },
   { value: "collapsed", label: "Collapsed" },
 ];
 
@@ -551,7 +551,7 @@ export function Sidebar({
                 className="focus-ring-inset flex min-h-[44px] w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm text-text-muted hover:bg-bg-hover hover:text-text md:min-h-0"
               >
                 <LogOut aria-hidden className="h-4 w-4 shrink-0" />
-                Logout
+                Sign Out
               </button>
             </div>
           )}

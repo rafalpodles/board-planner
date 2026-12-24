@@ -60,7 +60,7 @@ function renderSection(over: Partial<React.ComponentProps<typeof LinkedWork>> = 
 
 const clickRefresh = async () =>
   act(async () => {
-    screen.getByRole("button", { name: /Refresh PR status/ }).click();
+    screen.getByRole("button", { name: /Refresh PR Status/ }).click();
   });
 
 beforeEach(() => {
@@ -178,6 +178,6 @@ describe("refreshing", () => {
     expect((button as HTMLButtonElement).disabled).toBe(true);
 
     await act(async () => finish({}));
-    await waitFor(() => expect(screen.getByRole("button", { name: /Refresh PR status/ })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: /Refresh PR Status/ })).toBeTruthy());
   });
 });

@@ -75,7 +75,7 @@ describe("Subscription", () => {
     expect(await screen.findByText(/Upgrade to Pro/)).toBeTruthy();
     expect(screen.getByText(/The launch price is open/)).toBeTruthy();
     expect((screen.getByLabelText("Monthly") as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByRole("group", { name: "Billing period" })).toBeTruthy();
+    expect(screen.getByRole("group", { name: "Billing Period" })).toBeTruthy();
   });
 
   it("does not mention the launch price once it is closed", async () => {
@@ -149,14 +149,14 @@ describe("Subscription", () => {
     m.api.get.mockResolvedValue(live({ status: "past_due" }));
     render(<Subscription />);
 
-    expect((await screen.findByTestId("subscription-past-due")).textContent).toMatch(/Manage subscription.*14 days/);
+    expect((await screen.findByTestId("subscription-past-due")).textContent).toMatch(/Manage Subscription.*14 days/);
   });
 
   it("says the same of a subscription Stripe has stopped collecting on", async () => {
     m.api.get.mockResolvedValue(live({ status: "unpaid" }));
     render(<Subscription />);
 
-    expect((await screen.findByTestId("subscription-past-due")).textContent).toMatch(/Manage subscription/);
+    expect((await screen.findByTestId("subscription-past-due")).textContent).toMatch(/Manage Subscription/);
     expect(screen.queryByTestId("subscription-checkout")).toBeNull();
   });
 
@@ -538,7 +538,7 @@ describe("Subscription", () => {
 
       const box = (await screen.findByRole("checkbox", { name: "Start Pro now. If I withdraw within 14 days I pay for the days used." })) as HTMLInputElement;
       expect(box.checked).toBe(false);
-      expect(button().textContent).toBe("Subscribe with an obligation to pay");
+      expect(button().textContent).toBe("Subscribe with an Obligation to Pay");
       expect(button().disabled).toBe(true);
 
       fireEvent.click(box);

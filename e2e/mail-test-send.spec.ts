@@ -72,10 +72,10 @@ async function openTheMailScreen(page: Page) {
   // settings, and the spinner satisfies "no error is shown" just as well as success does.
   // Generous for the same reason the sends below are: on a cold run this is `next dev` compiling
   // the screen, and the default 15 s is not a statement about the product.
-  await expect(page.getByRole("heading", { name: "Mail server" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Mail Server" })).toBeVisible({ timeout: 60_000 });
 }
 
-const sendButton = (page: Page) => page.getByRole("button", { name: /Send a test message|Sending/ });
+const sendButton = (page: Page) => page.getByRole("button", { name: /Send a Test Message|Sending/ });
 
 test.beforeEach(seed);
 
@@ -137,8 +137,8 @@ test("a test message reaches the mail server, and the screen names where it went
   // quoted-printable and the separator on the wire is not the one in the source. The space itself
   // survives at this length; a longer label or value would earn a soft break and redden this for
   // the encoding rather than for the product, which is a loud failure and not a quiet pass.
-  expect(arrived[0].data).toContain("Your mail server accepted this message");
-  expect(arrived[0].data).toContain(`Requested by: ${ADMIN_USERNAME} `);
+  expect(arrived[0].data).toContain("Your Mail Server Accepted This Message");
+  expect(arrived[0].data).toContain(`Requested By: ${ADMIN_USERNAME} `);
   expect(arrived[0].from).toBe(MAIL_SERVER.from.replace(/^.*<|>$/g, ""));
 });
 

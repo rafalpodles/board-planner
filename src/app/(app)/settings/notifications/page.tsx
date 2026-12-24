@@ -144,7 +144,7 @@ export default function NotificationsPage() {
 
   return (
     <>
-      <SettingsCard title="When to tell you">
+      <SettingsCard title="When to Tell You">
         <NotificationMatrixEditor
           value={matrix}
           onChange={(next) => delivery.set("matrix", next)}
@@ -155,9 +155,9 @@ export default function NotificationsPage() {
         />
       </SettingsCard>
 
-      <SettingsCard title="E-mail digest">
+      <SettingsCard title="E-mail Digest">
         <SettingRow
-          label="Daily digest"
+          label="Daily Digest"
           hint="One message each morning listing what you have not read yet, instead of a mail per event. Password and account-security notices are never held back."
         >
           <Switch
@@ -172,7 +172,7 @@ export default function NotificationsPage() {
       </SettingsCard>
 
       <SettingsCard
-        title="Your chat connection"
+        title="Your Chat Connection"
         description="A webhook of your own, for the messages addressed to you. A project can also post to a shared team channel; that is set up in the project's Integrations page and is not affected by anything here."
       >
         <div>
@@ -205,7 +205,7 @@ export default function NotificationsPage() {
 
           {chatKind && (
             <SettingRow
-              label="Webhook address"
+              label="Webhook Address"
               hint={chatConfigured ? "Stored, and never shown again. Type a new one to replace it." : undefined}
               htmlFor="personalWebhook"
             >

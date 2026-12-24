@@ -97,11 +97,11 @@ export function DuplicatesCheck({
     <div className="flex flex-col gap-2" data-testid="duplicates-check">
       <div>
         <Button type="button" size="sm" variant="secondary" onClick={check} disabled={busy !== null || !title.trim() || entitlement.loading}>
-          {busy === "checking" ? "Checking…" : taskId ? "Find duplicates" : "Check for duplicates"}
+          {busy === "checking" ? "Checking…" : taskId ? "Find Duplicates" : "Check for Duplicates"}
         </Button>
       </div>
       {upsell && (
-        <ProUpsell title="Duplicate detection">The board&apos;s tasks that describe the same work in other words, with the reason for each.</ProUpsell>
+        <ProUpsell title="Duplicate Detection">The board&apos;s tasks that describe the same work in other words, with the reason for each.</ProUpsell>
       )}
       {error && (
         <p role="alert" className="text-sm text-danger">
@@ -131,7 +131,7 @@ export function DuplicatesCheck({
                       disabled={busy !== null || linked}
                       aria-label={`Mark as a duplicate of ${d.key}`}
                     >
-                      {linked ? "Marked" : "Mark as duplicate"}
+                      {linked ? "Marked" : "Mark as Duplicate"}
                     </Button>
                   ) : (
                     <label className="flex shrink-0 items-center gap-2">

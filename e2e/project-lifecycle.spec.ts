@@ -178,7 +178,7 @@ test.describe("renaming a board", () => {
       (r) =>
         new URL(r.url()).pathname.startsWith("/api/projects/") && r.request().method() === "PUT"
     );
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     expect((await saved).status()).toBe(200);
 
     await expect(sidebarLink(page, NEW_NAME)).toBeVisible();
@@ -226,7 +226,7 @@ test.describe("deleting a board", () => {
     await createBoard(page, NEW_NAME, NEW_KEY);
     await openSettings(page, NEW_KEY);
 
-    await page.getByRole("button", { name: "Delete project..." }).click();
+    await page.getByRole("button", { name: "Delete Project…" }).click();
     await expect(page.getByRole("dialog")).toContainText(`Delete "${NEW_NAME}"?`);
     await page.getByRole("button", { name: "Cancel" }).click();
 
@@ -244,8 +244,8 @@ test.describe("deleting a board", () => {
       (r) =>
         new URL(r.url()).pathname.startsWith("/api/projects/") && r.request().method() === "DELETE"
     );
-    await page.getByRole("button", { name: "Delete project..." }).click();
-    await page.getByRole("button", { name: "Delete project", exact: true }).click();
+    await page.getByRole("button", { name: "Delete Project…" }).click();
+    await page.getByRole("button", { name: "Delete Project", exact: true }).click();
     expect((await deleted).status()).toBe(200);
 
     await expect(page).toHaveURL(/\/projects$/);
@@ -271,14 +271,14 @@ test.describe("deleting a board", () => {
       page.getByText("The rest of this project's settings need a role that can change them.")
     ).toBeVisible();
     await expect(page.getByLabel("Project name")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Delete project..." })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Delete Project…" })).toHaveCount(0);
   });
 
   test("and the admin, on the same screen, is", async ({ page }) => {
     await signIn(page, ADMIN_USERNAME, ADMIN_PASSWORD);
     await openSettings(page, PROJECT_KEY);
 
-    await expect(page.getByRole("button", { name: "Delete project..." })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Delete Project…" })).toBeVisible();
   });
 });
 
@@ -294,7 +294,7 @@ test.describe("who can use this board", () => {
     );
     await page.getByRole("button", { name: fullName }).click();
     // Staged like the rest of the page since BP-741: nothing is granted until it is saved
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     expect((await granted).status()).toBe(200);
   }
 
@@ -340,7 +340,7 @@ test.describe("who can use this board", () => {
     await openSettings(page, PROJECT_KEY);
     const access = page.getByLabel(`Access for ${MEMBER_USERNAME}`);
     await expect(access).toHaveValue("member");
-    const save = page.getByRole("button", { name: "Save changes" });
+    const save = page.getByRole("button", { name: "Save Changes" });
 
     const writes: string[] = [];
     page.on("request", (r) => {
@@ -392,7 +392,7 @@ test.describe("who can use this board", () => {
       await admin.page
         .getByLabel(`Access for ${OUTSIDER_USERNAME}`)
         .selectOption("none");
-      await admin.page.getByRole("button", { name: "Save changes" }).click();
+      await admin.page.getByRole("button", { name: "Save Changes" }).click();
       expect((await revoked).status()).toBe(200);
 
       await outsider.page.reload();

@@ -156,7 +156,7 @@ async function dragCardInto(taskId: string, columnId: string) {
 }
 
 function heldDialog() {
-  const heading = screen.queryByRole("heading", { name: "This task is being executed" });
+  const heading = screen.queryByRole("heading", { name: "This Task Is Being Executed" });
   return heading && within(heading.closest("[role='dialog']") as HTMLElement);
 }
 
@@ -180,9 +180,9 @@ describe("Bulk delete with one task held by a worker", () => {
     await renderBoard();
     await select("TP-2", "TP-3");
     await rightClick("TP-2");
-    await click(screen.getByRole("button", { name: "Delete 2 tasks" }));
+    await click(screen.getByRole("button", { name: "Delete 2 Tasks" }));
     // The menu entry and the dialog's confirm carry the same label; the dialog's is the later one
-    const confirms = screen.getAllByRole("button", { name: "Delete 2 tasks" });
+    const confirms = screen.getAllByRole("button", { name: "Delete 2 Tasks" });
     await click(confirms[confirms.length - 1]);
   }
 
@@ -214,7 +214,7 @@ describe("Bulk delete with one task held by a worker", () => {
     // own, and its message counts the selection this same handler has just emptied — so both of
     // those read absent whether the dialog closed or not
     await waitFor(() =>
-      expect(screen.queryByRole("heading", { name: "Delete Selected Tasks" })).toBeNull()
+      expect(screen.queryByRole("heading", { name: /^Delete \d+ Tasks\?$/ })).toBeNull()
     );
   });
 });
@@ -239,7 +239,7 @@ describe("Deleting one held task from the context menu", () => {
     await deleteHeldFromMenu();
 
     await waitFor(() => expect(heldDialog()).toBeTruthy());
-    expect(heldDialog()!.getByRole("button", { name: "Delete anyway" })).toBeTruthy();
+    expect(heldDialog()!.getByRole("button", { name: "Delete Anyway" })).toBeTruthy();
     expect(toast).not.toHaveBeenCalledWith("Failed to delete task", "error");
     expect(screen.getByText("A task a worker is running")).toBeTruthy();
   });
@@ -249,7 +249,7 @@ describe("Deleting one held task from the context menu", () => {
     await waitFor(() => expect(heldDialog()).toBeTruthy());
     api.del.mockResolvedValue({});
 
-    await click(heldDialog()!.getByRole("button", { name: "Delete anyway" }));
+    await click(heldDialog()!.getByRole("button", { name: "Delete Anyway" }));
 
     await waitFor(() =>
       expect(api.del).toHaveBeenLastCalledWith("/api/projects/p1/tasks/t3", { force: true })
@@ -326,7 +326,7 @@ describe("Dragging a task a worker is running", () => {
     await dragCardInto("t3", "in_progress");
     await waitFor(() => expect(heldDialog()).toBeTruthy());
 
-    await click(heldDialog()!.getByRole("button", { name: "Move anyway" }));
+    await click(heldDialog()!.getByRole("button", { name: "Move Anyway" }));
 
     await waitFor(() =>
       expect(api.put).toHaveBeenLastCalledWith("/api/projects/p1/tasks/t3", {
@@ -372,7 +372,7 @@ describe("Moving a held task through the status endpoint", () => {
     await moveTP3ViaContextMenu();
     await waitFor(() => expect(heldDialog()).toBeTruthy());
 
-    await click(heldDialog()!.getByRole("button", { name: "Move anyway" }));
+    await click(heldDialog()!.getByRole("button", { name: "Move Anyway" }));
 
     await waitFor(() =>
       expect(api.patch).toHaveBeenLastCalledWith("/api/projects/p1/tasks/t3/status", {
@@ -421,8 +421,8 @@ describe("Archiving from the board", () => {
     await select("TP-2", "TP-3");
     await rightClick("TP-2");
 
-    expect(screen.getByRole("button", { name: "Archive 2 tasks" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Delete 2 tasks" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Archive 2 Tasks" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Delete 2 Tasks" })).toBeNull();
   });
 
   it("still offers the owner both", async () => {
@@ -454,7 +454,7 @@ describe("Archiving from the board", () => {
     await select("TP-2", "TP-3");
     await rightClick("TP-2");
 
-    await click(screen.getByRole("button", { name: "Archive 2 tasks" }));
+    await click(screen.getByRole("button", { name: "Archive 2 Tasks" }));
 
     await waitFor(() =>
       expect(toast).toHaveBeenCalledWith("Archived 1 of 2. TP-3 being executed by a worker.", "error")
@@ -472,7 +472,7 @@ describe("Archiving from the board", () => {
     await waitFor(() => expect(heldDialog()).toBeTruthy());
     expect(toast).not.toHaveBeenCalledWith("Failed to archive task", "error");
     api.post.mockResolvedValue({ archivedAt: "2026-10-05T10:00:00.000Z" });
-    await click(heldDialog()!.getByRole("button", { name: "Archive anyway" }));
+    await click(heldDialog()!.getByRole("button", { name: "Archive Anyway" }));
 
     await waitFor(() =>
       expect(api.post).toHaveBeenLastCalledWith("/api/projects/p1/tasks/t3/archive", { force: true })
@@ -492,7 +492,7 @@ describe("Archiving from the board", () => {
       return Promise.resolve([]);
     });
     await click(screen.getByText("Filters"));
-    await click(screen.getByRole("checkbox", { name: "Show archived" }));
+    await click(screen.getByRole("checkbox", { name: "Show Archived" }));
     await screen.findByTestId("card-archived");
 
     api.del.mockResolvedValue({});

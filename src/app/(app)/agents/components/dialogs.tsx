@@ -90,7 +90,7 @@ export function NewAgentDialog({
   };
 
   return (
-    <Modal open={open} onClose={close} closeDisabled={busy} title="New agent">
+    <Modal open={open} onClose={close} closeDisabled={busy} title="New Agent">
       <div className="flex flex-col gap-4">
         <Input
           label="Name"
@@ -108,11 +108,11 @@ export function NewAgentDialog({
           rows={3}
         />
         <Select
-          label="Who can use it"
+          label="Who Can Use It"
           value={scope}
           onChange={(e) => setScope(e.target.value)}
           options={[
-            { value: MINE, label: "Only me" },
+            { value: MINE, label: "Only Me" },
             ...projects.map((p) => ({ value: p._id, label: `Everyone on ${p.name}` })),
           ]}
         />
@@ -159,10 +159,10 @@ export function NewGateDialog({
   };
 
   return (
-    <Modal open={open} onClose={close} closeDisabled={busy} title="New gate">
+    <Modal open={open} onClose={close} closeDisabled={busy} title="New Gate">
       <div className="flex flex-col gap-4">
         <Select
-          label="What it checks"
+          label="What It Checks"
           value={gateKind}
           onChange={(e) => {
             setGateKind(e.target.value);
@@ -255,7 +255,7 @@ function ProviderModel({
   onChange,
   readOnly = false,
   modelLabel = "Model",
-  providerLabel = "Runs on",
+  providerLabel = "Runs On",
   storedModel,
 }: {
   provider: string;
@@ -345,7 +345,7 @@ export function NewStepDialog({
   };
 
   return (
-    <Modal open={open} onClose={close} closeDisabled={busy} title="New step">
+    <Modal open={open} onClose={close} closeDisabled={busy} title="New Step">
       <div className="flex flex-col gap-4">
         <Input
           label="Name"
@@ -363,7 +363,7 @@ export function NewStepDialog({
           rows={2}
         />
         <Textarea
-          label="What it should do"
+          label="What It Should Do"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           placeholder="Read the change already committed and write tests that would have caught it failing."
@@ -379,7 +379,7 @@ export function NewStepDialog({
         />
         <div>
           <Select
-            label="What it may touch"
+            label="What It May Touch"
             value={capability}
             onChange={(e) => setCapability(e.target.value)}
             options={CAPABILITIES.map((c) => ({ value: c.value, label: c.label }))}
@@ -514,7 +514,7 @@ export function EditBlockDialog({
         {callsModel && (
           <>
             <Textarea
-              label="What it should do"
+              label="What It Should Do"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               readOnly={readOnly}
@@ -532,7 +532,7 @@ export function EditBlockDialog({
             />
             <div>
               <Choice
-                label="What it may touch"
+                label="What It May Touch"
                 value={capability}
                 onChange={setCapability}
                 readOnly={readOnly}

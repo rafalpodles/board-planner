@@ -78,7 +78,7 @@ async function openTask(page: Page, taskNumber: number) {
 }
 
 function composer(page: Page): Locator {
-  return page.getByPlaceholder("Write a comment, @mention someone…");
+  return page.getByPlaceholder("Write a comment, @mention someone");
 }
 
 /** The write this view is about, registered before the action that triggers it. */
@@ -197,7 +197,7 @@ test("comments can be posted, edited and deleted, and say so while they last", a
       .first();
     await card.getByRole("button", { name: "Delete" }).click();
 
-    const dialog = page.getByRole("dialog", { name: "Delete Comment" });
+    const dialog = page.getByRole("dialog", { name: "Delete Comment?" });
     const deleted = taskWrite(page, "DELETE", `/tasks/${FINISHED_TASK_ID}/comments`);
     await dialog.getByRole("button", { name: "Delete" }).click();
     await expectWritten(deleted, 200);
@@ -414,7 +414,7 @@ test("Escape in a comment over the board closes the suggestions, not the task", 
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByLabel("Task title")).toHaveValue(SIBLING_TASK_TITLE);
 
-  const box = dialog.getByPlaceholder("Write a comment, @mention someone…");
+  const box = dialog.getByPlaceholder("Write a comment, @mention someone");
   await box.click();
   await box.pressSequentially("ask @mem");
   await expect(dialog.getByRole("listbox")).toBeVisible();
@@ -706,7 +706,7 @@ test("dependencies: a blocker is linked by key, shown, and removable", async ({
   await openTask(page, DECOY_TASK_NUMBER);
 
   await test.step("picking a task by its key links it as a blocker", async () => {
-    await page.getByRole("button", { name: "+ Add dependency" }).click();
+    await page.getByRole("button", { name: "+ Add Dependency" }).click();
 
     const picker = page.getByPlaceholder(/search tasks/i).locator("..");
     await picker.getByPlaceholder(/search tasks/i).fill(`${PROJECT_KEY}-${SIBLING_TASK_NUMBER}`);

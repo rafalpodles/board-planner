@@ -40,7 +40,7 @@ describe("Settings → Machines", () => {
     await screen.findByTestId("no-machines");
 
     const mac = screen.getByTestId("connect-your-mac");
-    const token = screen.getByRole("button", { name: "Connect a machine with a token" });
+    const token = screen.getByRole("button", { name: "Connect a Machine with a Token" });
     expect(mac.compareDocumentPosition(token) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(mac).getByTestId("brew-install").textContent).toContain("brew install --cask");
   });
@@ -56,7 +56,7 @@ describe("Settings → Machines", () => {
     expect(row.textContent).toContain("ada.local");
     expect(within(row).getByTestId("my-machine-state").textContent).toBe("Running");
     expect(row.textContent).toContain("1 checkout");
-    // Named for its machine: a list of identical "Choose projects" links reads as one to a screen reader
+    // Named for its machine: a list of identical "Choose Projects" links reads as one to a screen reader
     expect(
       within(row).getByRole("link", { name: "Choose projects for MacBook" }).getAttribute("href")
     ).toBe("/settings/workers/6a7309535eb49af333b85a04/projects");
@@ -85,10 +85,10 @@ describe("Settings → Machines", () => {
 
     render(<MachinesPage />);
     await screen.findByTestId("no-machines");
-    await act(async () => screen.getByRole("button", { name: "Connect a machine with a token" }).click());
+    await act(async () => screen.getByRole("button", { name: "Connect a Machine with a Token" }).click());
 
-    const dialog = screen.getByRole("dialog", { name: "Connect a machine" });
-    await act(async () => within(dialog).getByRole("button", { name: "Mint token" }).click());
+    const dialog = screen.getByRole("dialog", { name: "Connect a Machine" });
+    await act(async () => within(dialog).getByRole("button", { name: "Mint Token" }).click());
 
     expect(api.post).toHaveBeenCalledWith("/api/workers/enrolment", expect.any(Object));
     expect(within(dialog).getByText("cpe_abc")).toBeTruthy();
@@ -99,7 +99,7 @@ describe("Settings → Machines", () => {
 
     render(<MachinesPage />);
     await screen.findByTestId("no-machines");
-    await act(async () => screen.getByRole("button", { name: "Connect a machine with a token" }).click());
+    await act(async () => screen.getByRole("button", { name: "Connect a Machine with a Token" }).click());
     await act(async () => screen.getByRole("button", { name: "Cancel" }).click());
 
     expect(await screen.findByTestId("my-machine")).toBeTruthy();
@@ -121,7 +121,7 @@ describe("Settings → Machines", () => {
 
     render(<MachinesPage />);
     await screen.findByTestId("my-machine");
-    await act(async () => screen.getByRole("button", { name: "Connect a machine with a token" }).click());
+    await act(async () => screen.getByRole("button", { name: "Connect a Machine with a Token" }).click());
     await act(async () => screen.getByRole("button", { name: "Cancel" }).click());
 
     expect((await screen.findByRole("status")).textContent).toBe(
@@ -137,7 +137,7 @@ describe("Settings → Machines", () => {
       .mockResolvedValue([machine({ name: "Newer" })]);
 
     render(<MachinesPage />);
-    await act(async () => screen.getByRole("button", { name: "Connect a machine with a token" }).click());
+    await act(async () => screen.getByRole("button", { name: "Connect a Machine with a Token" }).click());
     await act(async () => screen.getByRole("button", { name: "Cancel" }).click());
     await screen.findByText("Newer");
 

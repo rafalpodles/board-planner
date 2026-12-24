@@ -20,7 +20,7 @@ interface Summary {
   sealed: string | null;
 }
 
-const KIND_LABELS: Record<Kind, string> = { standup: "Standup: the last day", sprint: "Sprint status", project: "Project status: the last week" };
+const KIND_LABELS: Record<Kind, string> = { standup: "Standup: The Last Day", sprint: "Sprint Status", project: "Project Status: The Last Week" };
 
 export function SummaryModal({
   projectId,
@@ -107,13 +107,13 @@ export function SummaryModal({
       {entitlement.loading ? (
         <p className="text-sm text-text-muted">Loading…</p>
       ) : !entitlement.entitled ? (
-        <ProUpsell title="AI summaries">
+        <ProUpsell title="AI Summaries">
           A standup, a sprint&apos;s status or the project&apos;s week, written around the figures the board counts itself.
         </ProUpsell>
       ) : (
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Select label="Summary of" value={kind} disabled={busy !== null} onChange={(e) => {
+            <Select label="Summary Of" value={kind} disabled={busy !== null} onChange={(e) => {
                 setKind(e.target.value as Kind);
                 forget();
               }} options={kinds.map((k) => ({ value: k, label: KIND_LABELS[k] }))} />
@@ -126,7 +126,7 @@ export function SummaryModal({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" onClick={write} disabled={busy !== null || (kind === "sprint" && !sprintId)}>
-              {busy === "writing" ? "Writing…" : summary ? "Write again" : "Write the summary"}
+              {busy === "writing" ? "Writing…" : summary ? "Write Again" : "Write the Summary"}
             </Button>
             {summary && (
               <Button size="sm" variant="secondary" onClick={copy} disabled={busy !== null}>
@@ -135,7 +135,7 @@ export function SummaryModal({
             )}
             {summary?.sealed && (
               <Button size="sm" variant="secondary" onClick={post} disabled={busy !== null || posted}>
-                {busy === "posting" ? "Posting…" : posted ? "Posted" : "Post to team channel"}
+                {busy === "posting" ? "Posting…" : posted ? "Posted" : "Post to Team Channel"}
               </Button>
             )}
           </div>

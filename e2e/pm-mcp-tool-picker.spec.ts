@@ -47,7 +47,7 @@ const storedAllowlist = async (name: string): Promise<string[]> => {
 };
 
 const testButton = (page: Page, name: string) =>
-  page.getByRole("button", { name: `Test connection for ${name}` });
+  page.getByRole("button", { name: `Test Connection for ${name}` });
 
 test.beforeEach(seed);
 test.beforeEach(async ({ request }) => {
@@ -90,7 +90,7 @@ test.describe("choosing an MCP server's tools", () => {
       // way a person addresses it
       (r) => r.request().method() === "PUT" && r.url().endsWith(`/api/projects/${PROJECT_KEY}`)
     );
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     await saved;
 
     // Stored as the same array of names it always was, so an allowlist written before the picker
@@ -201,7 +201,7 @@ test.describe("choosing an MCP server's tools", () => {
     const saved = page.waitForResponse(
       (r) => r.request().method() === "PUT" && r.url().endsWith(`/api/projects/${PROJECT_KEY}`)
     );
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     await saved;
 
     // wide is the only server left and still shows its own catalogue, not narrow's
@@ -215,7 +215,7 @@ test.describe("choosing an MCP server's tools", () => {
     const savedAgain = page.waitForResponse(
       (r) => r.request().method() === "PUT" && r.url().endsWith(`/api/projects/${PROJECT_KEY}`)
     );
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     await savedAgain;
     expect(await storedAllowlist("wide")).toEqual(["list_wide_thing_0"]);
   });
@@ -241,7 +241,7 @@ test.describe("choosing an MCP server's tools", () => {
     const saved = page.waitForResponse(
       (r) => r.request().method() === "PUT" && r.url().endsWith(`/api/projects/${PROJECT_KEY}`)
     );
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     await saved;
 
     // wide still shows its own catalogue, and the warning still names it
@@ -352,7 +352,7 @@ test.describe("choosing an MCP server's tools", () => {
     // one while it slides away, and its container is hidden by an overflow clip that Playwright
     // still counts as visible. The button's enabled state is the signal that discriminates
     // (BP-574 review 2).
-    const save = page.getByRole("button", { name: "Save changes" });
+    const save = page.getByRole("button", { name: "Save Changes" });
     await expect(save).toBeEnabled();
 
     // and it reaches the database when actually saved

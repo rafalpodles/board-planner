@@ -55,8 +55,8 @@ test.afterEach(async ({ request }) => {
 test("on Free the check is an upsell and the route answers 402", async ({ page }) => {
   await signIn(page, "owner");
   const modal = await openNewTask(page, "Download invoices as a CSV file", "");
-  await modal.getByRole("button", { name: "Check for duplicates" }).click();
-  await expect(modal.getByTestId("pro-upsell")).toContainText("Duplicate detection");
+  await modal.getByRole("button", { name: "Check for Duplicates" }).click();
+  await expect(modal.getByTestId("pro-upsell")).toContainText("Duplicate Detection");
   const refused = await page.request.post(DUPLICATES, { headers: SAME_ORIGIN, data: { title: "x" } });
   expect(refused.status()).toBe(402);
 });
@@ -69,7 +69,7 @@ test("a new task is offered the same work in other words, and marked a duplicate
 
   const modal = await openNewTask(page, "Download invoices as a CSV file", "stub-duplicate: TP-801\nstub-duplicate: TP-802\nstub-duplicate: TP-999");
   const checked = page.waitForResponse((r) => r.url().endsWith("/duplicates"));
-  await modal.getByRole("button", { name: "Check for duplicates" }).click();
+  await modal.getByRole("button", { name: "Check for Duplicates" }).click();
   expect((await checked).status()).toBe(200);
   const found = modal.getByRole("list", { name: "Possible duplicates" });
   await expect(found.getByRole("link", { name: "TP-801 Export invoices to CSV" })).toBeVisible();
@@ -96,7 +96,7 @@ test("a draft like nothing on the board asks no model", async ({ page, request }
   await task(801, "Export invoices to CSV");
   await signIn(page, "owner");
   const modal = await openNewTask(page, "Quantum zebra telescope", "");
-  await modal.getByRole("button", { name: "Check for duplicates" }).click();
+  await modal.getByRole("button", { name: "Check for Duplicates" }).click();
   await expect(modal.getByText("No likely duplicates on this board.")).toBeVisible();
   expect(await lastWrite()).toEqual({});
 });
@@ -108,7 +108,7 @@ test("an existing task finds its duplicate on demand and marks it through the li
   await signIn(page, "owner");
   await page.goto(`/projects/${PROJECT_KEY}/tasks/803`);
   const check = page.getByTestId("duplicates-check");
-  await check.getByRole("button", { name: "Find duplicates" }).click();
+  await check.getByRole("button", { name: "Find Duplicates" }).click();
   await expect(check.getByRole("link", { name: "TP-801 Export invoices to CSV" })).toBeVisible();
   // The task asked about is never its own candidate
   const content: string = (await lastWrite()).messages[1].content;
@@ -129,7 +129,7 @@ test("a task already linked either way is never offered, since marking would rep
   await signIn(page, "owner");
   await page.goto(`/projects/${PROJECT_KEY}/tasks/803`);
   const check = page.getByTestId("duplicates-check");
-  await check.getByRole("button", { name: "Find duplicates" }).click();
+  await check.getByRole("button", { name: "Find Duplicates" }).click();
   await expect(check.getByText("No likely duplicates on this board.")).toBeVisible();
   expect(await lastWrite()).toEqual({});
 });

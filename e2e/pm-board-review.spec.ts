@@ -28,7 +28,7 @@ async function lastModelRequest(page: Page): Promise<StubRequest> {
 
 async function runReviewNow(page: Page) {
   await page.goto(SETTINGS);
-  await expect(page.getByRole("heading", { name: "When it acts on its own" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "When It Acts on Its Own" })).toBeVisible();
   const started = page.waitForResponse((r) => r.url().endsWith("/pm/review") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Run a review now" }).click();
   return started;

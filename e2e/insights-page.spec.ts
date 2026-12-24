@@ -64,16 +64,16 @@ test("on Pro every panel draws the board's own figures, and the filters ask the 
   await expect(page.getByRole("main").locator("header")).toHaveCount(1);
   await expect(page.getByRole("main").locator("header").getByRole("link")).toHaveCount(0);
   await expect(page.getByTestId("insights-tiles")).toContainText("Throughput3finished in 12 weeks");
-  await expect(page.getByTestId("insights-tiles")).toContainText("In progress1");
+  await expect(page.getByTestId("insights-tiles")).toContainText("In Progress1");
   await expect(page.getByTestId("insights-scatter").locator("circle")).toHaveCount(3);
   await expect(page.getByTestId("insights-throughput").locator("rect")).toHaveCount(1);
   const aging = page.getByTestId("insights-aging");
   await expect(aging.getByRole("link", { name: "INS-4" })).toHaveAttribute("href", "/projects/INS/tasks/4");
   await expect(aging).toContainText("Still being built");
   await expect(page.getByTestId("insights-dora")).toContainText("Settings → Integrations");
-  await expect(page.getByText("Sample data")).toHaveCount(0);
+  await expect(page.getByText("Sample Data")).toHaveCount(0);
 
-  await page.getByTestId("insights-throughput").getByText("Show as table").click();
+  await page.getByTestId("insights-throughput").getByText("Show as Table").click();
   const weekRows = page.getByTestId("insights-throughput").getByRole("table").locator("tbody tr");
   await expect(weekRows).toHaveCount(12);
   await expect(weekRows.last().locator("td").nth(1)).toHaveText("3");
@@ -113,15 +113,15 @@ test("on Free the page shows the sample and the upsell, and never asks for insig
   await page.goto("/projects/FRE/insights");
 
   await expect(page.getByTestId("insights-upsell")).toContainText("part of Board Planner Pro");
-  await expect(page.getByTestId("insights-upsell").getByRole("link", { name: /Try Pro free/ })).toBeVisible();
+  await expect(page.getByTestId("insights-upsell").getByRole("link", { name: /Try Pro Free/ })).toBeVisible();
   await expect(page.getByTestId("insights-sample")).toBeVisible();
   await expect(page.getByTestId("insights-scatter").locator("circle")).not.toHaveCount(0);
   await expect(page.getByTestId("insights-filters")).toHaveCount(0);
   await expect(page.getByTestId("insights-aging").getByRole("link")).toHaveCount(0);
   await expect(page.getByTestId("insights-aging")).toContainText("DEMO-151");
   await expect(page.getByTestId("insights-aging")).not.toContainText("FRE-");
-  await expect(page.getByTestId("insights-trend").getByText("Sample data")).toBeVisible();
-  await expect(page.getByTestId("insights-dora").getByText("Sample data")).toBeVisible();
+  await expect(page.getByTestId("insights-trend").getByText("Sample Data")).toBeVisible();
+  await expect(page.getByTestId("insights-dora").getByText("Sample Data")).toBeVisible();
   await expect(page.getByTestId("insights-dora-figures")).toContainText("/ week");
   await page.waitForTimeout(1_000);
   expect(asked).toEqual([]);
@@ -135,7 +135,7 @@ test("the dashboard is the same on both plans, and the navigation reaches Insigh
     const stats = page.waitForResponse((res) => /\/stats$/.test(res.url()));
     await page.goto("/projects/DSH/dashboard");
     await stats;
-    await expect(page.getByRole("heading", { name: "Velocity (tasks done/week)" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Velocity (Tasks Done/Week)" })).toBeVisible();
     return page.locator("main").innerHTML();
   };
 
@@ -158,7 +158,7 @@ test("a new board says nothing has finished, and a board with no Done column say
 
   await page.goto("/projects/NEW/insights");
   await expect(page.getByTestId("insights-empty")).toContainText("No task finished in this window yet");
-  await expect(page.getByTestId("insights-tiles")).toContainText("Cycle time (median)-");
+  await expect(page.getByTestId("insights-tiles")).toContainText("Cycle Time (median)-");
   await expect(page.getByTestId("insights-no-done-column")).toHaveCount(0);
 
   await (await db()).collection("projects").updateOne(

@@ -95,7 +95,7 @@ describe("the coding-agent setup in front of the wizard (BP-1155)", () => {
     render(<NewProjectPage />);
 
     expect(await screen.findByTestId("agent-setup")).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "New project" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "New Project" })).toBeNull();
     expect(screen.getByTestId("setup-by-hand").getAttribute("href")).toBe("/projects/new?by=hand");
   });
 
@@ -105,7 +105,7 @@ describe("the coding-agent setup in front of the wizard (BP-1155)", () => {
 
     render(<NewProjectPage />);
 
-    expect(await screen.findByRole("heading", { name: "New project" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "New Project" })).toBeTruthy();
     expect(screen.queryByTestId("agent-setup")).toBeNull();
   });
 });
@@ -116,7 +116,7 @@ describe("the admin gate", () => {
   it("renders the wizard for an admin", () => {
     render(<NewProjectPage />);
 
-    expect(screen.getByRole("heading", { name: "New project" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "New Project" })).toBeTruthy();
     expect(nav.replace).not.toHaveBeenCalled();
   });
 
@@ -126,7 +126,7 @@ describe("the admin gate", () => {
     render(<NewProjectPage />);
 
     expect(nav.replace).toHaveBeenCalledWith("/projects");
-    expect(screen.queryByRole("heading", { name: "New project" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "New Project" })).toBeNull();
   });
 
   it("decides nothing while the first answer is outstanding", () => {
@@ -136,7 +136,7 @@ describe("the admin gate", () => {
     render(<NewProjectPage />);
 
     expect(nav.replace).not.toHaveBeenCalled();
-    expect(screen.queryByRole("heading", { name: "New project" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "New Project" })).toBeNull();
   });
 });
 
@@ -339,7 +339,7 @@ describe("the workflow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove Done" }));
 
     expect(screen.getByRole("alert").textContent).toMatch(/needs a column meaning Done/);
-    expect(button(/^Next: Task fields/).disabled).toBe(true);
+    expect(button(/^Next: Task Fields/).disabled).toBe(true);
   });
 
   it("adds a column to a custom board, in the role it is given", () => {
@@ -349,7 +349,7 @@ describe("the workflow", () => {
     fireEvent.click(screen.getByRole("radio", { name: /^Custom/ }));
 
     type(screen.getByLabelText("New column name"), "QA");
-    fireEvent.click(button("Add column"));
+    fireEvent.click(button("Add Column"));
     fireEvent.change(screen.getByLabelText("Role for QA"), { target: { value: "review" } });
 
     expect(screen.getAllByLabelText("Column name").map((i) => (i as HTMLInputElement).value)).toEqual([
@@ -369,7 +369,7 @@ describe("the task fields", () => {
     toFields();
 
     const group = screen.getByRole("group", { name: "Categories to start with" });
-    expect(within(group).getByRole("button", { name: "Keep defaults" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(group).getByRole("button", { name: "Keep Defaults" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("user-story")).toBeTruthy();
   });
 
@@ -379,7 +379,7 @@ describe("the task fields", () => {
     toFields();
 
     const group = screen.getByRole("group", { name: "Components to start with" });
-    fireEvent.click(within(group).getByRole("button", { name: "Add a few" }));
+    fireEvent.click(within(group).getByRole("button", { name: "Add a Few" }));
     type(screen.getByLabelText("New component"), "api");
     fireEvent.click(screen.getAllByRole("button", { name: "Add" })[0]);
     type(screen.getByLabelText("New component"), "API");
@@ -397,7 +397,7 @@ describe("the task fields", () => {
     render(<NewProjectPage />);
     toFields();
     const group = screen.getByRole("group", { name: "Components to start with" });
-    fireEvent.click(within(group).getByRole("button", { name: "Add a few" }));
+    fireEvent.click(within(group).getByRole("button", { name: "Add a Few" }));
     const field = screen.getByLabelText("New component");
 
     type(field, "api");
@@ -418,7 +418,7 @@ describe("automation and access", () => {
     render(<NewProjectPage />);
     toAccess();
 
-    expect(await screen.findByRole("switch", { name: /PM agent/ })).toBeTruthy();
+    expect(await screen.findByRole("switch", { name: /PM Agent/ })).toBeTruthy();
   });
 
   it("explains instead of offering it when the instance has no key", async () => {
@@ -426,7 +426,7 @@ describe("automation and access", () => {
     render(<NewProjectPage />);
     toAccess();
 
-    await waitFor(() => expect(screen.getByText(/needs a model key. Add one in Settings → AI key,/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/needs a model key. Add one in Settings → AI Key,/)).toBeTruthy());
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
@@ -489,12 +489,12 @@ describe("creating the project", () => {
     fireEvent.click(button("Skip"));
     fireEvent.click(
       within(screen.getByRole("group", { name: "Categories to start with" })).getByRole("button", {
-        name: "Start empty",
+        name: "Start Empty",
       })
     );
     fireEvent.click(button("Skip"));
     type(screen.getByLabelText("Repository URL"), "https://github.com/acme/orbit");
-    fireEvent.click(await screen.findByRole("switch", { name: /PM agent/ }));
+    fireEvent.click(await screen.findByRole("switch", { name: /PM Agent/ }));
     type(screen.getByRole("combobox"), "an");
     fireEvent.click(await screen.findByRole("option", { name: /Anna K/ }));
     fireEvent.change(screen.getByLabelText("Access for anna"), { target: { value: "owner" } });
@@ -636,13 +636,13 @@ describe("the custom columns", () => {
     custom();
     for (let i = 0; i < 8; i++) {
       type(screen.getByLabelText("New column name"), `Extra ${i}`);
-      fireEvent.click(button("Add column"));
+      fireEvent.click(button("Add Column"));
     }
     expect(names()).toHaveLength(12);
 
     type(screen.getByLabelText("New column name"), "One too many");
 
-    expect(button("Add column").disabled).toBe(true);
+    expect(button("Add Column").disabled).toBe(true);
     fireEvent.keyDown(screen.getByLabelText("New column name"), { key: "Enter" });
     expect(names()).toHaveLength(12);
   });
@@ -666,7 +666,7 @@ describe("the people search", () => {
 
     expect(prevented).toBe(true);
     expect(screen.getByLabelText("Access for anna")).toBeTruthy();
-    expect(stepHeading()).toBe("Automation & access");
+    expect(stepHeading()).toBe("Automation & Access");
     expect(document.activeElement).toBe(search);
   });
 
@@ -784,13 +784,13 @@ describe("the PM agent", () => {
   });
 
   it.each([
-    ["an administrator has locked it", { pmLocked: true }, /switched its AI key off for this organisation\. Add your own key in Settings → AI key\./],
-    ["the plan does not include it", { pmNeedsPlan: true }, /needs a plan with managed AI, or your own key in Settings → AI key\./],
-    ["its key cannot be read", { pmKeyUnreadable: true }, /cannot be read\. Fix it in Settings → AI key\./],
+    ["an administrator has locked it", { pmLocked: true }, /switched its AI key off for this organisation\. Add your own key in Settings → AI Key\./],
+    ["the plan does not include it", { pmNeedsPlan: true }, /needs a plan with managed AI, or your own key in Settings → AI Key\./],
+    ["its key cannot be read", { pmKeyUnreadable: true }, /cannot be read\. Fix it in Settings → AI Key\./],
     [
       "several things are wrong, the lock is what is said",
       { pmLocked: true, pmKeyUnreadable: true, pmNeedsPlan: true },
-      /switched its AI key off for this organisation\. Add your own key in Settings → AI key\./,
+      /switched its AI key off for this organisation\. Add your own key in Settings → AI Key\./,
     ],
     [
       "the key is unreadable and a plan is needed, the key is what is said",
@@ -815,8 +815,8 @@ describe("the create", () => {
     toReview();
 
     fireEvent.click(button("Create Project"));
-    fireEvent.click(button("Creating..."));
-    fireEvent.click(button("Creating..."));
+    fireEvent.click(button("Creating…"));
+    fireEvent.click(button("Creating…"));
     await act(async () => finish({ key: "ORB" }));
 
     expect(api.post).toHaveBeenCalledTimes(1);

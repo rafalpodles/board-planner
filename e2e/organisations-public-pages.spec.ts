@@ -33,7 +33,7 @@ test.describe("BP-921: public pages on a host that serves no organisation", () =
       await page.goto(`${originOf("nosuch")}${path}`);
       const screen = page.getByTestId("no-organisation-here");
       await expect(screen.getByRole("heading")).toHaveText("Right tool. Wrong address.");
-      await expect(screen.getByRole("link", { name: "Find my organisation" })).toHaveAttribute("href", `${SIGN_IN}/?switch`);
+      await expect(screen.getByRole("link", { name: "Find My Organisation" })).toHaveAttribute("href", `${SIGN_IN}/?switch`);
       await expect(page.getByLabel("Password")).toHaveCount(0);
     });
   }
@@ -52,7 +52,7 @@ test.describe("BP-921: public pages on a host that serves no organisation", () =
     expect(response?.status()).toBe(404);
     const screen = page.getByTestId("no-organisation-here");
     await expect(screen.getByRole("heading", { name: "Right tool. Wrong address." })).toBeVisible();
-    await expect(screen.getByRole("link", { name: "Find my organisation" })).toHaveAttribute("href", `${SIGN_IN}/?switch`);
+    await expect(screen.getByRole("link", { name: "Find My Organisation" })).toHaveAttribute("href", `${SIGN_IN}/?switch`);
     await expect(page.locator("aside")).toHaveCount(0);
   });
 

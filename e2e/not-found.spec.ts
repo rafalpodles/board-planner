@@ -19,7 +19,7 @@ test("an unknown route is a real 404 in the app shell, and Projects is a working
   await expect(page.locator("aside")).toHaveCount(1);
   await expect(page.locator("aside").getByRole("link", { name: "Projects", exact: true })).toBeVisible();
   await page.screenshot({ path: "e2e/.artifacts/BP-262-desktop.png" });
-  await missing.getByRole("link", { name: "Back to projects" }).click();
+  await missing.getByRole("link", { name: "Back to Projects" }).click();
   await expect(page).toHaveURL(/\/projects$/);
   await expect(page.locator("#main-content").getByRole("link", { name: PROJECT_NAME })).toBeVisible();
 });
@@ -37,7 +37,7 @@ test("a mistyped project and a deleted task show the same lost-card recovery", a
   await page.goto(`/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_NUMBER}`);
   await expect(missing.getByRole("heading", { name: HEADING })).toBeVisible();
   expect(await missing.innerText()).toBe(message);
-  await expect(missing.getByRole("link", { name: "Back to projects" })).toHaveAttribute("href", "/projects");
+  await expect(missing.getByRole("link", { name: "Back to Projects" })).toHaveAttribute("href", "/projects");
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_KEY}$`));
   await expect(page.getByRole("button", { name: "New task" })).toBeVisible();
@@ -65,7 +65,7 @@ test(`the lost card and its recovery fit a phone in ${theme} theme`, async ({ pa
     await page.goto("/not-a-route-bp262");
     await expect(page.getByTestId("missing-page").getByRole("heading", { name: HEADING })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-    const recovery = page.getByRole("link", { name: "Back to projects" });
+    const recovery = page.getByRole("link", { name: "Back to Projects" });
     await recovery.scrollIntoViewIfNeeded();
     await expect(recovery).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

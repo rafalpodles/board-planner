@@ -58,9 +58,9 @@ test.describe("BP-939: the cloud terms", () => {
 
     const email = freshAddress("bill");
     await provideAddressAndCode(page, email);
-    await page.getByRole("button", { name: "Create an organisation" }).click();
-    await page.getByLabel("Organisation name").fill("Initech Terms");
-    await page.getByLabel("Your name").fill("Bill Lumbergh");
+    await page.getByRole("button", { name: "Create an Organisation" }).click();
+    await page.getByLabel("Organisation Name").fill("Initech Terms");
+    await page.getByLabel("Your Name").fill("Bill Lumbergh");
     await page.getByLabel("Password").fill(PASSWORD);
 
     const box = page.getByTestId("accept-terms").getByRole("checkbox");
@@ -73,13 +73,13 @@ test.describe("BP-939: the cloud terms", () => {
     await page.screenshot({ path: `${SHOTS}/bp939-sign-up-phone.png`, fullPage: true });
     await page.setViewportSize({ width: 1280, height: 720 });
 
-    await page.getByRole("button", { name: "Create the organisation" }).click();
+    await page.getByRole("button", { name: "Create the Organisation" }).click();
     expect(await box.evaluate((input: HTMLInputElement) => input.validity.valueMissing)).toBe(true);
     await expect(page.getByTestId("create-organisation")).toBeVisible();
 
     await box.check();
     const created = page.waitForResponse((r) => r.url().endsWith("/api/sign-in/organisation"));
-    await page.getByRole("button", { name: "Create the organisation" }).click();
+    await page.getByRole("button", { name: "Create the Organisation" }).click();
     expect((await created).status()).toBe(201);
     await page.waitForURL(`${originOf("initech-terms")}/projects`);
 
@@ -107,14 +107,14 @@ test.describe("BP-939: the cloud terms", () => {
 
     await page.goto(`${originOf(ACME)}/invite?token=${token}`);
     await page.getByLabel("Username").fill("invitee");
-    await page.getByLabel("Full name").fill("In Vitee");
+    await page.getByLabel("Full Name").fill("In Vitee");
     await page.getByLabel("Password", { exact: true }).fill("a-long-password");
-    await page.getByLabel("Confirm password").fill("a-long-password");
+    await page.getByLabel("Confirm Password").fill("a-long-password");
     const box = page.getByTestId("accept-terms").getByRole("checkbox");
     await expect(box).not.toBeChecked();
     await box.check();
     const accepted = page.waitForResponse((r) => r.url().endsWith("/api/invitations/accept"));
-    await page.getByRole("button", { name: "Create my account" }).click();
+    await page.getByRole("button", { name: "Create My Account" }).click();
     expect((await accepted).status()).toBe(201);
     await page.waitForURL(/\/projects/);
 

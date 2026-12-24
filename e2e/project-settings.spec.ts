@@ -40,7 +40,7 @@ const SETTINGS = `/projects/${PROJECT_KEY}/settings`;
 
 test.beforeEach(seed);
 
-const saveButton = (page: Page) => page.getByRole("button", { name: "Save changes" });
+const saveButton = (page: Page) => page.getByRole("button", { name: "Save Changes" });
 const columnNames = (page: Page) => page.getByLabel("Column name");
 const roleOf = (page: Page, label: string) =>
   page.getByLabel(`What ${label} means to automation`);
@@ -56,7 +56,7 @@ async function labelsInOrder(page: Page, expected: number): Promise<string[]> {
   return columnNames(page).evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));
 }
 
-async function openSection(page: Page, name: "Board" | "Task fields") {
+async function openSection(page: Page, name: "Board" | "Task Fields") {
   await page.goto(`${SETTINGS}?section=${name === "Board" ? "board" : "fields"}`);
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 }
@@ -82,7 +82,7 @@ async function storedColumns(request: APIRequestContext): Promise<StoredColumn[]
  * Saving, and waiting for the server rather than for the strip to slide away.
  *
  * The button's own label becomes "Saving..." while the request is in flight, so
- * `getByRole("button", { name: "Save changes" })` goes hidden the instant the click lands and
+ * `getByRole("button", { name: "Save Changes" })` goes hidden the instant the click lands and
  * long before anything has been written. Four tests here read the stored board straight after
  * saving and got the board as it was — passing the click and failing the read.
  *
@@ -337,7 +337,7 @@ test.describe("Board · Columns", () => {
     await signIn(page);
     await openSection(page, "Board");
 
-    await page.getByPlaceholder("New column name...").fill("Blocked");
+    await page.getByPlaceholder("New column name").fill("Blocked");
     await page.getByRole("button", { name: "Add column" }).click();
     await roleOf(page, "Blocked").selectOption("blocked");
     await save(page, "Columns saved");
@@ -517,7 +517,7 @@ test.describe("Board · a new column that wants an id somebody is standing in", 
     const before = await storedColumns(request);
     expect(before.find((c) => c.label === "In Progress")?.id).toBe("in_progress");
 
-    await page.getByPlaceholder("New column name...").fill("In-Progress");
+    await page.getByPlaceholder("New column name").fill("In-Progress");
     await page.getByRole("button", { name: "Add column" }).click();
 
     // Up from the end to index 2, so the newcomer is processed before the column it collides
@@ -566,7 +566,7 @@ test.describe("Board · a new column that wants an id somebody is standing in", 
     await openSection(page, "Board");
 
     await page.getByRole("button", { name: "Remove To Do" }).click();
-    await page.getByPlaceholder("New column name...").fill("Todo");
+    await page.getByPlaceholder("New column name").fill("Todo");
     await page.getByRole("button", { name: "Add column" }).click();
     await saveButton(page).click();
 
@@ -670,14 +670,14 @@ test.describe("Board · Hand-off to the PM agent", () => {
   });
 });
 
-test.describe("Task fields · Categories", () => {
+test.describe("Task Fields · Categories", () => {
   const categoryNames = (page: Page) => page.getByLabel("Category name");
 
   test("a category added here is one the server holds, after a reload", async ({ page }) => {
     await signIn(page);
-    await openSection(page, "Task fields");
+    await openSection(page, "Task Fields");
 
-    await page.getByRole("button", { name: "+ Add category" }).click();
+    await page.getByRole("button", { name: "+ Add Category" }).click();
     await categoryNames(page).last().fill("spike");
     await save(page, "Categories saved");
 
@@ -692,7 +692,7 @@ test.describe("Task fields · Categories", () => {
 
   test("renaming a category carries the tasks that were using it", async ({ page, request }) => {
     await signIn(page);
-    await openSection(page, "Task fields");
+    await openSection(page, "Task Fields");
 
     const userStory = categoryNames(page).nth(2);
     await expect(userStory).toHaveValue("user-story");
@@ -724,7 +724,7 @@ test.describe("Task fields · Categories", () => {
     page,
   }) => {
     await signIn(page);
-    await openSection(page, "Task fields");
+    await openSection(page, "Task Fields");
 
     await test.step("nothing is filed under doc, so it goes", async () => {
       await page.getByRole("button", { name: "Remove doc" }).click();
@@ -770,7 +770,7 @@ test.describe("Integrations · the save bar", () => {
     await page.getByRole("button", { name: "Integrations", exact: true }).first().click();
     // The picker only appears once something is already connected; on a board with no integrations
     // the tiles are on show already. Both states are normal, so neither is assumed.
-    const picker = page.getByRole("button", { name: /Add integration/ });
+    const picker = page.getByRole("button", { name: /Add Integration/ });
     const anyWebhookShape = page.getByRole("button", { name: /Webhooks/ });
     // One of the two shapes has to be on screen before it can be read which one this is
     await expect(picker.or(anyWebhookShape).first()).toBeVisible();
@@ -931,7 +931,7 @@ test.describe("the save bar once it has closed", () => {
   test("holds nothing once a change is discarded", async ({ page }) => {
     await signIn(page, "owner");
     await page.goto(`${SETTINGS}?section=workers`);
-    const baseBranch = page.getByLabel("Base branch");
+    const baseBranch = page.getByLabel("Base Branch");
     await expect(baseBranch).toHaveValue("main");
 
     await baseBranch.fill("develop");

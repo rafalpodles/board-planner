@@ -155,11 +155,11 @@ async function startDeviceEnrolment(request: APIRequestContext, who: Organisatio
 
 async function mintFromMachinesPage(page: Page, who: OrganisationFixture) {
   await page.goto(`${originOf(who)}/settings/machines`);
-  await page.getByRole("button", { name: "Connect a machine with a token" }).click();
-  const dialog = page.getByRole("dialog", { name: "Connect a machine" });
+  await page.getByRole("button", { name: "Connect a Machine with a Token" }).click();
+  const dialog = page.getByRole("dialog", { name: "Connect a Machine" });
   const [minted] = await Promise.all([
     page.waitForResponse((r) => r.url().endsWith("/api/workers/enrolment") && r.request().method() === "POST"),
-    dialog.getByRole("button", { name: "Mint token" }).click(),
+    dialog.getByRole("button", { name: "Mint Token" }).click(),
   ]);
   return { dialog, status: minted.status() };
 }
@@ -200,7 +200,7 @@ test("on Free, the menubar's confirmation page says so before the click, and con
   await expect(notice).toContainText("which connects one machine for workers and agents, and one is already connected");
   await expect(notice.getByRole("link", { name: "Upgrade" })).toHaveAttribute("href", "/settings/organisation");
   await page.getByRole("radio").first().check();
-  await expect(page.getByRole("button", { name: "Connect it" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Connect It" })).toBeDisabled();
   await page.setViewportSize({ width: 390, height: 800 });
   const box = await notice.boundingBox();
   expect(box!.x + box!.width).toBeLessThanOrEqual(390);
@@ -231,7 +231,7 @@ test("on Free, the menubar's confirmation page says so before the click, and con
   await expect(page.getByTestId("already-registered")).toBeVisible();
   await expect(page.getByTestId("machine-limit")).toHaveCount(0);
   await page.getByRole("radio").first().check();
-  await expect(page.getByRole("button", { name: "Connect it" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Connect It" })).toBeEnabled();
 });
 
 test("on Free, the owner of the connected machine is told a token only reconnects it, and a new machine registering with it is refused and keeps it until an upgrade", async ({ page, request }) => {
@@ -336,10 +336,10 @@ test("on the trial a second machine connects through the menubar's page, and whe
 
   await signInOn(page.context(), ACME);
   await page.goto(`${originOf(ACME)}${new URL(verificationUrl).pathname}`);
-  await expect(page.getByRole("heading", { name: "Connect this machine?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Connect This Machine?" })).toBeVisible();
   await expect(page.getByTestId("machine-limit")).toHaveCount(0);
   await page.getByRole("radio").first().check();
-  await page.getByRole("button", { name: "Connect it" }).click();
+  await page.getByRole("button", { name: "Connect It" }).click();
   await expect(page.getByRole("heading", { name: "Connected" })).toBeVisible();
 
   // The machine's half, as the menubar app collects its credential

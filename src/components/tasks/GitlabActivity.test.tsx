@@ -51,7 +51,7 @@ describe("GitlabActivity", () => {
       partialError: null,
     }));
 
-    expect(screen.getByRole("heading", { name: "GitLab activity" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "GitLab Activity" })).toBeTruthy();
     expect(screen.getByText("Branches (1)")).toBeTruthy();
     expect(screen.getByText("Commits (1)")).toBeTruthy();
     expect(screen.getByRole("link", { name: /TP-3\/mirror-the-fix/ }).getAttribute("href")).toBe(
@@ -103,7 +103,7 @@ describe("GitlabActivity", () => {
       throw new Error("GitLab request failed");
     });
 
-    expect(screen.getByRole("heading", { name: "GitLab activity" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "GitLab Activity" })).toBeTruthy();
     expect(screen.getByText("GitLab request failed")).toBeTruthy();
   });
 });

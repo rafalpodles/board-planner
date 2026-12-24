@@ -205,7 +205,7 @@ function MultiEnumCell({
       options={options}
       onChange={onChange}
       label={label}
-      emptyOption="Clear all"
+      emptyOption="Clear All"
       triggerClassName="w-full rounded text-left"
     >
       {() => children}
@@ -728,7 +728,7 @@ export function ListView({
                       <EnumCell
                         value={task.sprint ?? ""}
                         options={[
-                          { value: "", label: "No sprint" },
+                          { value: "", label: "No Sprint" },
                           ...sprints.map((s) => ({ value: s._id, label: s.name })),
                         ]}
                         label={`Sprint for ${taskKey}: ${task.title}`}

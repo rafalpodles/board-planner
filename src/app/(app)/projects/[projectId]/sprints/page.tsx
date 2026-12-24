@@ -245,9 +245,9 @@ export default function SprintsPage() {
               </Button>
             )}
             {holds(board.project, "ai.use") && (
-              <Button size="sm" variant="secondary" onClick={() => setShowReleaseNotes(true)} aria-label="Release notes" title="Release notes">
+              <Button size="sm" variant="secondary" onClick={() => setShowReleaseNotes(true)} aria-label="Release notes" title="Release Notes">
                 <FileText aria-hidden className="h-4 w-4 @md:hidden" />
-                <span className="hidden @md:inline">Release notes</span>
+                <span className="hidden @md:inline">Release Notes</span>
               </Button>
             )}
             {canShowVelocity && (
@@ -269,7 +269,7 @@ export default function SprintsPage() {
           <p className="mb-4 text-text-muted">No sprints yet</p>
           {maySprint && (
             <Button size="sm" onClick={() => openForm(null)}>
-              Create your first sprint
+              Create Your First Sprint
             </Button>
           )}
         </div>
@@ -392,8 +392,8 @@ export default function SprintsPage() {
         open={!!confirmDelete}
         onClose={() => setConfirmDelete(null)}
         onConfirm={() => confirmDelete && handleDelete(confirmDelete._id)}
-        title="Delete Sprint"
-        message="Are you sure? Tasks in this sprint will be moved to backlog."
+        title={`Delete Sprint "${confirmDelete?.name ?? ""}"?`}
+        message="Its tasks stay where they are, outside any sprint."
         confirmLabel="Delete"
         loading={deletingSprint}
       />

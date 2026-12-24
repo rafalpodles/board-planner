@@ -50,7 +50,7 @@ async function openLogin(page: Page, who: OrganisationFixture) {
 async function openSettings(page: Page, who: OrganisationFixture) {
   await signInOn(page.context(), who);
   await page.goto(`${originOf(who)}/settings/sso`);
-  await expect(page.getByRole("heading", { name: "Single sign-on", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Single Sign-On", exact: true })).toBeVisible();
 }
 
 test.beforeEach(async () => {
@@ -63,16 +63,16 @@ test.describe("BP-951: an organisation's own sign-in provider", () => {
     await openSettings(page, ACME);
     await expect(page.getByTestId("sso-redirect")).toContainText(`${ORGANISATIONS_RELAY_ORIGIN}/api/auth/oidc/oidc/relay`);
 
-    await page.getByLabel("Button name").fill(SSO_LABEL);
+    await page.getByLabel("Button Name").fill(SSO_LABEL);
     await page.getByLabel("Issuer").fill(OIDC_STUB_URL);
     await page.getByLabel("Client ID").fill(SSO_CLIENT.clientId);
-    await page.getByLabel("Client secret").fill(SSO_CLIENT.clientSecret);
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByLabel("Client Secret").fill(SSO_CLIENT.clientSecret);
+    await page.getByRole("button", { name: "Save Changes" }).click();
 
     await expect(page.getByText("Sign-in provider saved")).toBeVisible();
     await expect(page.getByText("Active", { exact: true })).toBeVisible();
-    await expect(page.getByLabel("Client secret")).toHaveValue("");
-    await expect(page.getByLabel("Client secret")).toHaveAttribute("placeholder", /ending in/);
+    await expect(page.getByLabel("Client Secret")).toHaveValue("");
+    await expect(page.getByLabel("Client Secret")).toHaveAttribute("placeholder", /ending in/);
     await page.screenshot({ path: "e2e/.artifacts/bp951-settings.png" });
 
     // The secret is sealed under the organisation, and nothing the page reads says it
@@ -93,9 +93,9 @@ test.describe("BP-951: an organisation's own sign-in provider", () => {
     await visitorContext.close();
 
     // A save that leaves the secret blank keeps the stored one: the new name is offered and sign-in still works
-    await page.getByLabel("Button name").fill("Acme SSO");
+    await page.getByLabel("Button Name").fill("Acme SSO");
     const saved = page.waitForResponse((response) => response.url().endsWith("/api/settings/sso") && response.request().method() === "PUT");
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     expect((await saved).status()).toBe(200);
     const again = await browser.newContext();
     const second = await again.newPage();
@@ -191,7 +191,7 @@ test.describe("BP-951: requiring single sign-on", () => {
     await openSettings(page, ACME);
 
     await expect(page.getByTestId("sso-enforce-warning")).toContainText("nobody can sign in");
-    await page.getByRole("button", { name: "Require single sign-on" }).click();
+    await page.getByRole("button", { name: "Require Single Sign-On" }).click();
     await expect(page.getByText("Single sign-on is now required")).toBeVisible();
     await expect(page.getByText("Required", { exact: true })).toBeVisible();
     await page.screenshot({ path: "e2e/.artifacts/bp951-enforce-on.png" });
@@ -253,12 +253,12 @@ test.describe("BP-951: requiring single sign-on", () => {
       return { form: await form.text(), posted };
     };
     const closed = await authorizeOn(ACME);
-    expect(closed.form).toContain("Sign in to continue");
+    expect(closed.form).toContain("Sign In to Continue");
     expect(closed.form).not.toContain('type="password"');
     // A correct password posted to it starts no session: no redirect to the consent, no cookie
     expect(closed.posted.status()).toBe(200);
     expect(closed.posted.headers()["set-cookie"] ?? "").not.toContain("cps_");
-    expect(await closed.posted.text()).toContain("Sign in to continue");
+    expect(await closed.posted.text()).toContain("Sign In to Continue");
 
     expect(await (await request.get(`${ORGANISATIONS_API}/api/auth/oidc/providers`, { headers: asOrganisation(ACME) })).json()).toEqual([{ id: "oidc", label: SSO_LABEL }]);
     expect((await request.get(`${ORGANISATIONS_API}/api/auth/instance`, { headers: asOrganisation(ACME) })).status()).toBe(200);
@@ -311,7 +311,7 @@ test.describe("BP-951: requiring single sign-on", () => {
     await storeSso(ACME, SSO_LABEL, true);
     await openSettings(page, ACME);
 
-    await page.getByRole("button", { name: "Stop requiring single sign-on" }).click();
+    await page.getByRole("button", { name: "Stop Requiring Single Sign-On" }).click();
     await expect(page.getByText("Single sign-on is no longer required")).toBeVisible();
 
     expect((await passwordLogin(request, ACME)).status()).toBe(200);
@@ -358,12 +358,12 @@ test.describe("BP-951: an organisation's admin group", () => {
     const admin = await addMember(ACME, "admin");
     await openSettings(page, ACME);
 
-    await page.getByLabel("Admin group (optional)").fill("acme-admins");
+    await page.getByLabel("Admin Group (Optional)").fill("acme-admins");
     await expect(page.getByTestId("sso-admin-group-note")).toContainText("everybody else a member");
     const saved = page.waitForResponse((response) => response.url().endsWith("/api/settings/sso") && response.request().method() === "PUT");
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     expect((await saved).status()).toBe(200);
-    await expect(page.getByLabel("Admin group (optional)")).toHaveValue("acme-admins");
+    await expect(page.getByLabel("Admin Group (Optional)")).toHaveValue("acme-admins");
     await page.screenshot({ path: "e2e/.artifacts/bp951-admin-group.png" });
 
     await signInThrough(browser, ACME, member.email, ["staff", "acme-admins"]);
@@ -416,13 +416,13 @@ test.describe("BP-862: roles from identity provider groups", () => {
     await signInOn(page.context(), ACME);
     await page.goto(`${originOf(ACME)}/projects/${SHARED_KEY}/settings`);
 
-    await page.getByRole("button", { name: "Add a group" }).click();
+    await page.getByRole("button", { name: "Add a Group" }).click();
     await page.getByLabel("Group", { exact: true }).fill("staff");
     const saved = page.waitForResponse((response) => response.url().endsWith("/group-roles") && response.request().method() === "PUT");
-    await page.getByRole("button", { name: "Save group mapping" }).click();
+    await page.getByRole("button", { name: "Save Group Mapping" }).click();
     expect((await saved).status()).toBe(200);
     await expect(page.getByText("Group mapping saved")).toBeVisible();
-    await page.getByRole("heading", { name: "Roles from identity provider groups" }).scrollIntoViewIfNeeded();
+    await page.getByRole("heading", { name: "Roles From Identity Provider Groups" }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: "e2e/.artifacts/bp862-group-mapping.png" });
     expect((await withDb((db) => db.collection("projects").findOne({ _id: ACME.projectId })))?.groupRoleMap).toEqual([{ group: "staff", role: "member" }]);
 

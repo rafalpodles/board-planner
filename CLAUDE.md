@@ -210,7 +210,7 @@ GITHUB_API_BASE_URL=      # Optional — where GitHub's API is (default https://
 OIDC_ISSUER=              # Optional — sign-in through any OpenID Connect provider (Keycloak, Authentik,
 OIDC_CLIENT_ID=           # Entra, Okta…), all three together; the redirect URI is PUBLIC_ORIGIN +
 OIDC_CLIENT_SECRET=       # /api/auth/oidc/oidc/callback. Plain http only for an issuer on loopback
-OIDC_LABEL=               # Optional — the button's name (default "Single sign-on") (BP-828)
+OIDC_LABEL=               # Optional — the button's name (default "Single Sign-On") (BP-828)
 OIDC_ADMIN_GROUP=         # Optional — at each sign-in through OIDC_ISSUER, an account in this group is
                           # made an admin and one outside it a member, never the last active admin;
                           # no groups claim at all counts as outside (src/lib/oidc/admin-group.ts).

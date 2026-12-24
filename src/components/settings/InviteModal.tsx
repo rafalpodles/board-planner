@@ -83,7 +83,7 @@ export function InviteModal({
   }
 
   return (
-    <Modal open={open} onClose={close} closeDisabled={saving} title="Invite someone" size="lg">
+    <Modal open={open} onClose={close} closeDisabled={saving} title="Invite Someone" size="lg">
       {sent ? (
         <div role="status" className="space-y-4">
           {sent.delivery === "email" ? (
@@ -186,7 +186,7 @@ export function InviteModal({
               Cancel
             </Button>
             <Button type="submit" disabled={saving || !email.trim()}>
-              {saving ? "Sending…" : "Send invitation"}
+              {saving ? "Sending…" : "Send Invitation"}
             </Button>
           </div>
         </form>

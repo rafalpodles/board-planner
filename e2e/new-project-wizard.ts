@@ -6,7 +6,7 @@ import { expect, type Page } from "@playwright/test";
  */
 export async function skipToReview(page: Page) {
   await page.getByRole("button", { name: /^Next: Workflow/ }).click();
-  for (const title of ["Task fields", "Automation & access", "Review"]) {
+  for (const title of ["Task Fields", "Automation & Access", "Review"]) {
     await page.getByRole("button", { name: "Skip" }).click();
     await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
   }

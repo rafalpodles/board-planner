@@ -121,7 +121,7 @@ function AcceptForm() {
   if (!token) {
     return (
       <AuthCard
-        title="This link is incomplete"
+        title="This Link Is Incomplete"
         lead="Open the link from the invitation exactly as it arrived, or ask for a new one."
       />
     );
@@ -130,11 +130,11 @@ function AcceptForm() {
   if (!accepted && !isLoading && user) {
     return (
       <AuthCard
-        title="You are already signed in"
+        title="You Are Already Signed In"
         lead={`You are signed in as ${user.username}. Sign out to accept this invitation with a new account.`}
       >
         <Button onClick={() => logout()} size="lg" className="w-full">
-          Sign out
+          Sign Out
         </Button>
       </AuthCard>
     );
@@ -144,10 +144,10 @@ function AcceptForm() {
 
   if (lookup.state === "refused") {
     return (
-      <AuthCard title="This invitation cannot be used" lead={<p role="alert">{lookup.message}</p>}>
+      <AuthCard title="This Invitation Cannot Be Used" lead={<p role="alert">{lookup.message}</p>}>
         <p className="text-center text-body">
           <Link href="/login" className={authSecondaryLinkClass}>
-            Go to sign in
+            Go to Sign In
           </Link>
         </p>
       </AuthCard>
@@ -156,9 +156,9 @@ function AcceptForm() {
 
   if (lookup.state === "failed") {
     return (
-      <AuthCard title="The invitation could not be loaded" lead={<p role="alert">{lookup.message}</p>}>
+      <AuthCard title="The Invitation Could Not Be Loaded" lead={<p role="alert">{lookup.message}</p>}>
         <Button onClick={lookUp} size="lg" className="w-full">
-          Try again
+          Try Again
         </Button>
       </AuthCard>
     );
@@ -200,7 +200,7 @@ function AcceptForm() {
             required
           />
           <Input
-            label="Full name"
+            label="Full Name"
             autoComplete="name"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
@@ -217,7 +217,7 @@ function AcceptForm() {
             required
           />
           <Input
-            label="Confirm password"
+            label="Confirm Password"
             type="password"
             autoComplete="new-password"
             value={confirmPassword}
@@ -231,7 +231,7 @@ function AcceptForm() {
             </p>
           )}
           <Button type="submit" size="lg" className="w-full" disabled={saving || accepted || terms === undefined}>
-            {saving || accepted ? "Creating your account…" : "Create my account"}
+            {saving || accepted ? "Creating your account…" : "Create My Account"}
           </Button>
         </form>
       )}

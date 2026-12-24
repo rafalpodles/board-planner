@@ -55,12 +55,12 @@ test("project context, the on/off switch and the review schedule are saved and r
   await page.goto(SETTINGS_URL);
   await expect(page.getByRole("heading", { name: "MCP connections" })).toBeVisible();
 
-  const onOff = page.getByRole("switch", { name: "Run the PM agent on this project" });
+  const onOff = page.getByRole("switch", { name: "Run the PM Agent on This Project" });
   await expect(onOff).toBeChecked();
   await page.getByLabel("Project context").fill("Payments team; English only; ship on Thursdays.");
   await onOff.locator("xpath=ancestor::label[1]").click();
   await expect(onOff).not.toBeChecked();
-  const review = page.getByRole("switch", { name: "Review the board on a schedule" });
+  const review = page.getByRole("switch", { name: "Review the Board on a Schedule" });
   await expect(review).not.toBeChecked();
   await review.locator("xpath=ancestor::label[1]").click();
   await expect(review).toBeChecked();
@@ -68,7 +68,7 @@ test("project context, the on/off switch and the review schedule are saved and r
   const saved = page.waitForResponse(
     (r) => r.request().method() === "PUT" && r.url().endsWith(`/api/projects/${PROJECT_KEY}`)
   );
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await saved).ok()).toBe(true);
 
   expect(await storedPm()).toMatchObject({
@@ -81,8 +81,8 @@ test("project context, the on/off switch and the review schedule are saved and r
   await expect(page.getByRole("heading", { name: "MCP connections" })).toBeVisible();
   await expect(page.getByLabel("Project context")).toHaveValue("Payments team; English only; ship on Thursdays.");
   await expect(page.getByLabel("Tokens per day")).toHaveCount(0);
-  await expect(page.getByRole("switch", { name: "Run the PM agent on this project" })).not.toBeChecked();
-  await expect(page.getByRole("switch", { name: "Review the board on a schedule" })).toBeChecked();
+  await expect(page.getByRole("switch", { name: "Run the PM Agent on This Project" })).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "Review the Board on a Schedule" })).toBeChecked();
 });
 
 test("a thread longer than a page shows its older messages only after Load older messages", async ({ page }) => {
@@ -97,7 +97,7 @@ test("a thread longer than a page shows its older messages only after Load older
   await expect(page.getByText(label(1), { exact: true })).toHaveCount(0);
 
   const older = page.waitForResponse((r) => r.url().includes("/pm/messages?limit=50&before="));
-  await page.getByRole("button", { name: "Load older messages" }).click();
+  await page.getByRole("button", { name: "Load Older Messages" }).click();
   expect((await older).ok()).toBe(true);
 
   for (let n = 1; n <= oldest; n++) {
@@ -105,10 +105,10 @@ test("a thread longer than a page shows its older messages only after Load older
   }
   await expect(page.getByText(/^history message \d\d$/)).toHaveCount(THREAD_LENGTH);
   await expect(page.getByText(/^history message \d\d$/).first()).toHaveText(label(1));
-  await expect(page.getByRole("button", { name: "Load older messages" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load Older Messages" })).toHaveCount(0);
 });
 
-// BP-752. At exactly one page the chat offered "Load older messages", and the click loaded nothing
+// BP-752. At exactly one page the chat offered "Load Older Messages", and the click loaded nothing
 test("a thread of exactly one page offers no older messages", async ({ page }) => {
   await seedThread(PAGE_SIZE);
 
@@ -117,7 +117,7 @@ test("a thread of exactly one page offers no older messages", async ({ page }) =
   await expect(page.getByText(label(PAGE_SIZE), { exact: true })).toBeVisible();
   await expect(page.getByText(label(1), { exact: true })).toBeVisible();
   await expect(page.getByText(/^history message \d\d$/)).toHaveCount(PAGE_SIZE);
-  await expect(page.getByRole("button", { name: "Load older messages" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load Older Messages" })).toHaveCount(0);
 });
 
 // BP-787. A double click sent the same cursor twice and put the older page on screen twice
@@ -129,7 +129,7 @@ test("a double click on Load older messages shows the older page once", async ({
   await expect(page.getByText(label(THREAD_LENGTH), { exact: true })).toBeVisible();
 
   const older = page.waitForResponse((r) => r.url().includes("/pm/messages?limit=50&before="));
-  await page.getByRole("button", { name: "Load older messages" }).dblclick();
+  await page.getByRole("button", { name: "Load Older Messages" }).dblclick();
   expect((await older).ok()).toBe(true);
 
   await expect(page.getByText(label(1), { exact: true })).toBeVisible();

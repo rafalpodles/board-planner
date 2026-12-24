@@ -80,7 +80,7 @@ describe("Dashboard charts with no data", () => {
   it("explains what would fill the velocity chart instead of drawing bare axes", async () => {
     await renderDashboard();
     expect(screen.getByText(/each week a task reaches Done adds a bar/i)).toBeTruthy();
-    expect(screen.queryByText("Last 8 weeks")).toBeNull();
+    expect(screen.queryByText("Last 8 Weeks")).toBeNull();
   });
 
   it("explains what would fill created vs completed", async () => {
@@ -112,7 +112,7 @@ describe("Dashboard charts with partial data", () => {
       velocity: weeks.map((week, i) => ({ week, count: i === 7 ? 3 : 0 })),
     });
     expect(screen.queryByText(/each week a task reaches Done adds a bar/i)).toBeNull();
-    expect(screen.getByText("Last 8 weeks")).toBeTruthy();
+    expect(screen.getByText("Last 8 Weeks")).toBeTruthy();
     expect(screen.getAllByText("Jul 20").length).toBeGreaterThan(0);
   });
 
@@ -123,7 +123,7 @@ describe("Dashboard charts with partial data", () => {
       velocity: weeks.map((week, i) => ({ week, count: i })),
     });
 
-    for (const height of barStylesOf("Velocity (tasks done/week)")) {
+    for (const height of barStylesOf("Velocity (Tasks Done/Week)")) {
       expect(height).toMatch(/px$/);
     }
   });
@@ -132,7 +132,7 @@ describe("Dashboard charts with partial data", () => {
     await renderDashboard({
       velocity: weeks.map((week, i) => ({ week, count: [0, 1, 2, 4, 0, 8, 3, 0][i] })),
     });
-    const heights = barHeightsOf("Velocity (tasks done/week)");
+    const heights = barHeightsOf("Velocity (Tasks Done/Week)");
 
     expect(heights).toHaveLength(8);
     expect(heights[5]).toBeGreaterThan(heights[3]);
@@ -145,7 +145,7 @@ describe("Dashboard charts with partial data", () => {
     await renderDashboard({
       velocity: weeks.map((week, i) => ({ week, count: i === 0 ? 1 : i === 7 ? 200 : 0 })),
     });
-    const heights = barHeightsOf("Velocity (tasks done/week)");
+    const heights = barHeightsOf("Velocity (Tasks Done/Week)");
 
     expect(heights[0]).toBeGreaterThan(0);
     expect(heights[7]).toBeGreaterThan(heights[0]);
@@ -153,7 +153,7 @@ describe("Dashboard charts with partial data", () => {
 
   it("gives the only bar of a single-bucket chart the full track", async () => {
     await renderDashboard({ velocity: [{ week: "Jul 20", count: 3 }] });
-    const [only] = barHeightsOf("Velocity (tasks done/week)");
+    const [only] = barHeightsOf("Velocity (Tasks Done/Week)");
 
     expect(only).toBeGreaterThan(0);
   });
@@ -238,7 +238,7 @@ describe("Dashboard that cannot be read", () => {
     expect(error.textContent).toContain("We couldn’t find this page. The link may have changed, or this page may not be available to you.");
     expect(within(error).queryByRole("button")).toBeNull();
     expect(within(error).getByRole("heading", { name: "This one slipped off the board." })).toBeTruthy();
-    expect(within(error).getByRole("link", { name: "Back to projects" }).getAttribute("href")).toBe("/projects");
+    expect(within(error).getByRole("link", { name: "Back to Projects" }).getAttribute("href")).toBe("/projects");
   });
 
   it("keeps Try again for an outage", async () => {
@@ -247,6 +247,6 @@ describe("Dashboard that cannot be read", () => {
 
     const error = await screen.findByTestId("dashboard-error");
     expect(error.textContent).toContain("The dashboard could not be loaded: boom");
-    expect(within(error).getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(within(error).getByRole("button", { name: "Try Again" })).toBeTruthy();
   });
 });

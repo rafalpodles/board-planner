@@ -12,11 +12,11 @@ test.beforeEach(seed);
 
 const PAGES = [
   { path: "/login", heading: "Board Planner" },
-  { path: "/forgot", heading: "Forgot your password?" },
-  { path: "/reset", heading: "This link is incomplete" },
-  { path: "/reset?token=not-a-real-token", heading: "Choose a new password" },
-  { path: "/invite", heading: "This link is incomplete" },
-  { path: "/confirm-email#token=not-a-real-token", heading: "Confirm this email address" },
+  { path: "/forgot", heading: "Forgot Your Password?" },
+  { path: "/reset", heading: "This Link Is Incomplete" },
+  { path: "/reset?token=not-a-real-token", heading: "Choose a New Password" },
+  { path: "/invite", heading: "This Link Is Incomplete" },
+  { path: "/confirm-email#token=not-a-real-token", heading: "Confirm This Email Address" },
 ];
 
 async function cardOf(page: Page) {
@@ -66,7 +66,7 @@ test("BP-1203: the public pages share one AuthCard, 400px wide and centred", asy
   }
 
   await page.goto("/login");
-  const signIn = page.getByRole("button", { name: "Sign in", exact: true });
+  const signIn = page.getByRole("button", { name: "Sign In", exact: true });
   await expect(signIn).toBeVisible();
   expect((await signIn.boundingBox())?.height).toBe(48);
 });

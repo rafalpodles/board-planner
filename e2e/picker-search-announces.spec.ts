@@ -70,7 +70,7 @@ test("the picker's search box says which option the arrows are on", async ({ pag
       return id ? (document.getElementById(id)?.textContent ?? null) : null;
     });
 
-  // Read from the list rather than assumed: a multiselect panel opens with a "Clear all" row of
+  // Read from the list rather than assumed: a multiselect panel opens with a "Clear All" row of
   // its own above the field's options, and an assertion that named the field's first option would
   // have been wrong about the fixture rather than about the wiring
   const rows = await page

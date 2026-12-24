@@ -70,7 +70,7 @@ describe("NotificationsSection across a change of project", () => {
     const { rerender } = render(<NotificationsSection {...props("a")} />);
     rerender(<NotificationsSection {...props("b")} />);
     await waitFor(() =>
-      expect(screen.getByLabelText("Use my own settings for this project")).toBeTruthy()
+      expect(screen.getByLabelText("Use My Own Settings for This Project")).toBeTruthy()
     );
 
     // A answers now, with everything switched on — B's screen must not take it
@@ -100,7 +100,7 @@ describe("the e-mail column on a board's own grid", () => {
     render(<NotificationsSection {...props("a")} />);
 
     const cell = (await screen.findByLabelText(CELL)) as HTMLInputElement;
-    expect((screen.getByLabelText("Use my own settings for this project") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Use My Own Settings for This Project") as HTMLInputElement).checked).toBe(true);
     expect(cell.disabled).toBe(true);
     expect(screen.getByText(/no mail server/)).toBeTruthy();
   });

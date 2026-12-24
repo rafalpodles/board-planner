@@ -192,7 +192,7 @@ test.describe("the epic filter", () => {
 
     const panel = await openFilters(page);
     await expect(panel.getByRole("combobox", { name: "Epic", exact: true }).locator("option")).toHaveText([
-      "All epics",
+      "All Epics",
       `${PROJECT_KEY}-${alpha.taskNumber} Epic Alpha`,
       `${PROJECT_KEY}-${beta.taskNumber} Epic Beta`,
     ]);
@@ -208,7 +208,7 @@ test.describe("the epic filter", () => {
     for (const kid of betaKids) await expect(card(page, kid.taskNumber)).toBeVisible();
     for (const kid of alphaKids) await expect(card(page, kid.taskNumber)).toHaveCount(0);
 
-    await pickEpic(page, "All epics");
+    await pickEpic(page, "All Epics");
     await expect(page.locator(CARDS)).toHaveCount(everything);
   });
 

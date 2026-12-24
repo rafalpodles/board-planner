@@ -25,7 +25,7 @@ export function ProUpsell({ title, children }: { title: string; children: React.
           rel="noreferrer"
           className="focus-ring rounded text-primary underline"
         >
-          Try Pro free for 30 days<span className="sr-only"> (opens in a new tab)</span>
+          Try Pro Free for 30 Days<span className="sr-only"> (opens in a new tab)</span>
         </a>
       </p>
     </div>

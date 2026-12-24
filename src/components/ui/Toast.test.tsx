@@ -428,7 +428,7 @@ describe("where a toast lands", () => {
     render(
       <ToastProvider>
         <Raiser />
-        <Modal open onClose={() => {}} title="Delete task">
+        <Modal open onClose={() => {}} title="Delete Task">
           <p>are you sure</p>
         </Modal>
       </ToastProvider>
@@ -445,7 +445,7 @@ describe("where a toast lands", () => {
     render(
       <ToastProvider>
         <Raiser />
-        <Modal open onClose={() => {}} title="Delete task">
+        <Modal open onClose={() => {}} title="Delete Task">
           <p>are you sure</p>
         </Modal>
       </ToastProvider>
@@ -473,7 +473,7 @@ describe("a toast with an action", () => {
     dismissById = dismiss;
     raiseWithAction = () =>
       toast("Ada's account is ready.", "success", {
-        action: { label: "Add to a board", onClick: onAction },
+        action: { label: "Add to a Board", onClick: onAction },
       });
     return null;
   }
@@ -495,7 +495,7 @@ describe("a toast with an action", () => {
     const onAction = mountWithAction();
     act(() => raiseWithAction());
 
-    act(() => screen.getByRole("button", { name: "Add to a board" }).click());
+    act(() => screen.getByRole("button", { name: "Add to a Board" }).click());
 
     expect(onAction).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId("toast")).toBeNull();
@@ -511,7 +511,7 @@ describe("a toast with an action", () => {
 
       act(() => vi.advanceTimersByTime(3000));
       expect(screen.getAllByTestId("toast").map((t) => t.textContent)).toEqual([
-        "Ada's account is ready.Add to a board",
+        "Ada's account is ready.Add to a Board",
       ]);
 
       act(() => vi.advanceTimersByTime(6999));

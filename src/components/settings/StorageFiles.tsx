@@ -73,7 +73,7 @@ export function StorageFiles({ onDeleted }: { onDeleted: () => void }) {
         className="text-sm font-medium text-primary underline"
         data-testid="storage-files-toggle"
       >
-        {open ? "Hide the largest files" : "Show the largest files"}
+        {open ? "Hide the Largest Files" : "Show the Largest Files"}
       </button>
 
       {open && failed && (
@@ -130,7 +130,7 @@ export function StorageFiles({ onDeleted }: { onDeleted: () => void }) {
         open={asking !== null}
         onClose={() => setAsking(null)}
         onConfirm={() => asking && void remove(asking)}
-        title={asking ? `Delete ${asking.name}?` : "Delete file?"}
+        title={asking ? `Delete ${asking.name}?` : "Delete File?"}
         message={
           asking
             ? `This frees ${formatFileSize(asking.size)}. Anything that links to the file will show a broken attachment, and it cannot be undone.`

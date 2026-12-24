@@ -37,7 +37,7 @@ test.describe("west of UTC", () => {
     await expect(page.getByLabel("Task title")).toHaveValue(SIBLING_TASK_TITLE);
     expect(await page.evaluate(() => new Date().getDate()), "the page's clock is not pinned").toBe(15);
 
-    const dueRow = page.getByRole("button", { name: /^Due date/ });
+    const dueRow = page.getByRole("button", { name: /^Due Date/ });
     await dueRow.click();
     const saved = page.waitForResponse(
       (r) => r.request().method() === "PUT" && r.url().endsWith(`/tasks/${SIBLING_TASK_ID}`)

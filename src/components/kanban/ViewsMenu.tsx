@@ -193,7 +193,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
             <p role="alert" className="mb-2 text-meta text-danger">
               Views could not be loaded.{" "}
               <button type="button" onClick={() => void load()} className={action}>
-                Try again
+                Try Again
               </button>
             </p>
           )}
@@ -254,7 +254,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
                 <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 px-1">
                   {view.shared && (
                     <button type="button" onClick={() => void copyLink(view)} className={action}>
-                      Copy link
+                      Copy Link
                     </button>
                   )}
                   {canSave && view.canEdit && (
@@ -279,7 +279,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
                         className={action}
                         title="Replace this view with what is on screen now"
                       >
-                        Update to current
+                        Update to Current
                       </button>
                       {canShare && view.mine && (
                         <button
@@ -293,7 +293,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
                           }
                           className={action}
                         >
-                          {view.shared ? "Stop sharing" : "Share"}
+                          {view.shared ? "Stop Sharing" : "Share"}
                         </button>
                       )}
                       <button type="button" onClick={() => setRemoving(view)} className={action}>
@@ -316,7 +316,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
           >
             <p className="text-caption font-semibold text-text-muted">Save what is on screen as a view</p>
             <label className="flex flex-col gap-1">
-              <span className="text-caption text-text-muted">View name</span>
+              <span className="text-caption text-text-muted">View Name</span>
               <input
                 value={name}
                 onChange={(e) => {
@@ -334,7 +334,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
                 onChange={(e) => setWithSearch(e.target.checked)}
                 className="focus-ring h-4 w-4"
               />
-              Include the search text
+              Include the Search Text
             </label>
             {canShare && (
               <label className="flex min-h-8 cursor-pointer items-center gap-2 text-meta text-text">
@@ -344,7 +344,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
                   onChange={(e) => setShare(e.target.checked)}
                   className="focus-ring h-4 w-4"
                 />
-                Share with everyone on this board
+                Share with Everyone on This Board
               </label>
             )}
             {problem && (
@@ -357,7 +357,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
               disabled={busy || !name.trim()}
               className="focus-ring h-8 rounded-lg bg-primary-solid px-3 text-meta font-medium text-white disabled:opacity-50"
             >
-              Save view
+              Save View
             </button>
           </form>
           )}
@@ -371,7 +371,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
           if (removing) await write(() => api.del(base, { viewId: removing._id }), "View deleted");
           setRemoving(null);
         }}
-        title="Delete view"
+        title="Delete View"
         message={removing ? `Delete "${removing.name}"?${removing.shared ? " Everyone on this board loses it." : ""}` : ""}
         confirmLabel="Delete"
         loading={busy}

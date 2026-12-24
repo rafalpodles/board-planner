@@ -69,7 +69,7 @@ export function PaletteItem({
       <Popover
         align="right"
         width="w-44"
-        label={`Where to add ${block.name}`}
+        label={`Where to Add ${block.name}`}
         trigger={({ toggle }) => (
           <button
             type="button"

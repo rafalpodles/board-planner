@@ -25,7 +25,7 @@ export function MultiSelect({
   value,
   options,
   onChange,
-  placeholder = "Select...",
+  placeholder = "Select",
   required,
   disabled,
 }: MultiSelectProps) {
@@ -43,7 +43,7 @@ export function MultiSelect({
         options={options}
         onChange={onChange}
         label={ariaLabel || label || placeholder}
-        emptyOption="Clear all"
+        emptyOption="Clear All"
         disabled={disabled}
         triggerClassName="min-h-[44px] w-full rounded-lg border border-border bg-bg-input px-3 py-2 text-left text-text disabled:pointer-events-none disabled:opacity-50"
       >

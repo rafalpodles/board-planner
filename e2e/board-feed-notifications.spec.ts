@@ -66,7 +66,7 @@ async function subscribeToTheBoard(page: Page) {
   await page.goto(SETTINGS);
   await page.getByRole("button", { name: "Notifications", exact: true }).first().click();
 
-  const cell = page.getByRole("switch", { name: `${PROJECT_ROW}: In app` });
+  const cell = page.getByRole("switch", { name: `${PROJECT_ROW}: In App` });
   await expect(cell).toBeVisible();
   // Disabled until the reader takes this board off the global grid, which is what the switch means
   await expect(cell).toBeDisabled();
@@ -74,7 +74,7 @@ async function subscribeToTheBoard(page: Page) {
   const overrideSaved = page.waitForResponse(
     (r) => r.request().method() === "PUT" && /\/notifications\//.test(new URL(r.url()).pathname)
   );
-  await page.getByLabel("Use my own settings for this project").check();
+  await page.getByLabel("Use My Own Settings for This Project").check();
   await overrideSaved;
 
   await cell.check();
@@ -91,7 +91,7 @@ async function subscribeToTheBoard(page: Page) {
 /** Creates a task on the board through the form anybody would use. */
 async function createTask(page: Page, title: string) {
   await page.goto(`/projects/${PROJECT_KEY}`);
-  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByRole("button", { name: "New Task" }).click();
 
   const modal = page.getByRole("dialog", { name: "New Task" });
   // AI Assist renders only once /ai/generate-task has answered, and it adds a block above these
@@ -159,7 +159,7 @@ test("the board feed reaches the member who ticked the row and nobody else", asy
   await test.step("the row is on the global screen too, worded for a reader with many boards", async () => {
     await member.goto("/settings/notifications");
     await expect(
-      member.getByRole("switch", { name: `${GLOBAL_ROW}: In app` })
+      member.getByRole("switch", { name: `${GLOBAL_ROW}: In App` })
     ).toBeVisible();
   });
 

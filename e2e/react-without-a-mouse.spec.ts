@@ -23,7 +23,7 @@ const addReaction = (page: Page) => page.getByRole("button", { name: "Add a reac
  */
 async function comment(page: Page, body: string) {
   await page.goto(TASK);
-  const wide = page.getByRole("textbox", { name: "Write a comment, @mention someone…" });
+  const wide = page.getByRole("textbox", { name: "Write a comment, @mention someone" });
   const phone = page.getByRole("textbox", { name: "Add a comment" });
   // `count()` does not wait, so asking which composer is here before either has rendered answers
   // "the phone one" on every width

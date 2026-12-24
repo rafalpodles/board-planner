@@ -176,14 +176,14 @@ test.afterEach(async () => {
 
 async function deleteOwnAccount(page: Page) {
   await page.goto("/settings/profile");
-  await expect(page.getByRole("heading", { name: "Your data" })).toBeVisible();
-  await page.getByRole("button", { name: "Delete my account" }).click();
-  const dialog = page.getByRole("dialog", { name: "Delete your account?" });
+  await expect(page.getByRole("heading", { name: "Your Data" })).toBeVisible();
+  await page.getByRole("button", { name: "Delete My Account" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete Your Account?" });
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel("Current password").fill(MEMBER_PASSWORD);
+  await dialog.getByLabel("Current Password").fill(MEMBER_PASSWORD);
   const [deletion] = await Promise.all([
     page.waitForResponse((r) => new URL(r.url()).pathname === "/api/users/me" && r.request().method() === "DELETE"),
-    dialog.getByRole("button", { name: "Delete my account" }).click(),
+    dialog.getByRole("button", { name: "Delete My Account" }).click(),
   ]);
   expect(deletion.status()).toBe(200);
   await expect(page).toHaveURL(/\/login/);
@@ -197,10 +197,10 @@ test("the export holds the person's sessions, changes and agents; deleting remov
 
   await signIn(page, "member");
   await page.goto("/settings/profile");
-  await expect(page.getByRole("heading", { name: "Your data" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your Data" })).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Download my data" }).click(),
+    page.getByRole("button", { name: "Download My Data" }).click(),
   ]);
   const raw = readFileSync((await download.path())!, "utf8");
   const exported = JSON.parse(raw);

@@ -188,11 +188,11 @@ test("a task a worker is running cannot be dragged away without confirming", asy
 
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("heading", { name: "This task is being executed" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "This Task Is Being Executed" })).toBeVisible();
     await expect(dialog).toContainText(
       `${HELD_TASK_KEY} is being executed by ${WORKER_NAME} (phase ${RUN_PHASE})`
     );
-    await expect(dialog.getByRole("button", { name: "Move anyway" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Move Anyway" })).toBeVisible();
   });
 
   await test.step("cancelling leaves the task where it was", async () => {
@@ -210,7 +210,7 @@ test("a task a worker is running cannot be dragged away without confirming", asy
 
   await test.step("confirming moves it and releases the run", async () => {
     await dragCardToColumn(page, source.locator(`a[href="${heldCardHref}"]`), target);
-    await page.getByRole("dialog").getByRole("button", { name: "Move anyway" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Move Anyway" }).click();
 
     await expectToast(page, `${HELD_TASK_KEY} taken from the worker`);
     await expect(target.locator(`a[href="${heldCardHref}"]`)).toBeVisible();
@@ -250,7 +250,7 @@ test("the same refusal reaches the person through the right-click menu", async (
     await refusal;
 
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: "This task is being executed" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "This Task Is Being Executed" })).toBeVisible();
     await expect(dialog).toContainText(
       `${HELD_TASK_KEY} is being executed by ${WORKER_NAME} (phase ${RUN_PHASE})`
     );
@@ -267,7 +267,7 @@ test("the same refusal reaches the person through the right-click menu", async (
         res.status() === 200
     );
 
-    await page.getByRole("dialog").getByRole("button", { name: "Move anyway" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Move Anyway" }).click();
     expect((await forced).request().postDataJSON()).toMatchObject({
       status: TARGET_COLUMN.id,
       force: true,
@@ -459,15 +459,15 @@ test("a project member, holding a grant and nothing else, meets the same refusal
     await refusal;
 
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: "This task is being executed" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "This Task Is Being Executed" })).toBeVisible();
     await expect(dialog).toContainText(
       `${HELD_TASK_KEY} is being executed by ${WORKER_NAME} (phase ${RUN_PHASE})`
     );
-    await expect(dialog.getByRole("button", { name: "Move anyway" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Move Anyway" })).toBeVisible();
   });
 
   await test.step("and Move anyway is theirs to click", async () => {
-    await page.getByRole("dialog").getByRole("button", { name: "Move anyway" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Move Anyway" }).click();
 
     await expectToast(page, `${HELD_TASK_KEY} taken from the worker`);
     await expect(target.locator(`a[href="${heldCardHref}"]`)).toBeVisible();
@@ -505,7 +505,7 @@ test("the list view refuses the same move, and confirming there releases the run
     await refusal;
 
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: "This task is being executed" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "This Task Is Being Executed" })).toBeVisible();
     await expect(dialog).toContainText(
       `${HELD_TASK_KEY} is being executed by ${WORKER_NAME} (phase ${RUN_PHASE})`
     );
@@ -515,7 +515,7 @@ test("the list view refuses the same move, and confirming there releases the run
   });
 
   await test.step("confirming moves it and releases the run", async () => {
-    await page.getByRole("dialog").getByRole("button", { name: "Move anyway" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Move Anyway" }).click();
 
     await expectToast(page, `${HELD_TASK_KEY} taken from the worker`);
     await expect(status).toContainText(TARGET_COLUMN.label);
@@ -622,7 +622,7 @@ test("a run that has gone quiet still holds its task", async ({ page, request })
     await refusal;
 
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: "This task is being executed" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "This Task Is Being Executed" })).toBeVisible();
     await expect(dialog).toContainText(
       `${QUIET_TASK_KEY} is being executed by ${WORKER_NAME} (phase ${RUN_PHASE})`
     );
@@ -656,7 +656,7 @@ test("deleting a task a worker is running is refused, and confirming takes it an
   await page.goto(cardHref(HELD_TASK_NUMBER));
   // The property rail's own control, not the overflow menu: that menu is lg:hidden, so at this
   // viewport it does not exist. The component test reaches it because jsdom applies no CSS.
-  const deleteTask = page.getByRole("button", { name: "Delete task" });
+  const deleteTask = page.getByRole("button", { name: "Delete Task" });
   await expect(deleteTask).toBeVisible();
   // Again after the navigation: signIn installs the observer on the board, and going to the task
   // replaces the document with it — the first version of this asserted against an undefined array
@@ -681,7 +681,7 @@ test("deleting a task a worker is running is refused, and confirming takes it an
     await refusal;
 
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: "This task is being executed" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "This Task Is Being Executed" })).toBeVisible();
     await expect(dialog).toContainText(
       `${HELD_TASK_KEY} is being executed by ${WORKER_NAME} (phase ${RUN_PHASE})`
     );
@@ -699,7 +699,7 @@ test("deleting a task a worker is running is refused, and confirming takes it an
         res.status() === 200
     );
 
-    await page.getByRole("dialog").getByRole("button", { name: "Delete anyway" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete Anyway" }).click();
     expect((await forced).request().postDataJSON()).toMatchObject({ force: true });
 
     await expectToast(page, "Task deleted");
@@ -721,7 +721,7 @@ test("deleting a task no worker is running still goes through on the first ask",
 }) => {
   await signIn(page);
   await page.goto(cardHref(SIBLING_TASK_NUMBER));
-  const deleteTask = page.getByRole("button", { name: "Delete task" });
+  const deleteTask = page.getByRole("button", { name: "Delete Task" });
   await expect(deleteTask).toBeVisible();
 
   const deleted = page.waitForResponse(
@@ -736,7 +736,7 @@ test("deleting a task no worker is running still goes through on the first ask",
   await deleted;
 
   // No second question was asked
-  await expect(page.getByRole("heading", { name: "This task is being executed" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "This Task Is Being Executed" })).toHaveCount(0);
 
   const gone = await request.get(`/api/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_NUMBER}`, {
     headers: ADMIN_AUTH,

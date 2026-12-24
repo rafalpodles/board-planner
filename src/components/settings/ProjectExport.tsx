@@ -29,11 +29,11 @@ export function ProjectExport({ projectId, projectName }: { projectId: string; p
 
   return (
     <SettingsCard
-      title="Export project"
+      title="Export Project"
       description={`${projectName} in one file: tasks, comments, history, sprints, agents, settings and uploaded files. Tokens, webhook addresses and sign-in secrets are left out.`}
     >
       <Button onClick={download} disabled={busy} aria-busy={busy}>
-        Download the project export
+        Download the Project Export
       </Button>
       <p className="mt-2 text-sm text-text-muted">
         A gzip-compressed file of JSON lines, one per record. The download is written to this project&apos;s audit log.

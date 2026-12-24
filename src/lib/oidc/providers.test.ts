@@ -19,7 +19,7 @@ describe("which identity providers are configured", () => {
 
   it("names a generic issuer after OIDC_LABEL, or a default", () => {
     Object.assign(process.env, { OIDC_ISSUER: "https://id.example.com", OIDC_CLIENT_ID: "planner", OIDC_CLIENT_SECRET: "s" });
-    expect(publicProviders()).toEqual([{ id: "oidc", label: "Single sign-on" }]);
+    expect(publicProviders()).toEqual([{ id: "oidc", label: "Single Sign-On" }]);
 
     process.env.OIDC_LABEL = "Acme login";
     expect(publicProviders()).toEqual([{ id: "oidc", label: "Acme login" }]);

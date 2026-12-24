@@ -127,12 +127,12 @@ describe("IntegrationsSection rows holding an unsaved edit", () => {
     renderSection();
     type("https://github.com/owner/repo");
     fireEvent.click(screen.getByRole("button", { name: "Configure GitHub" }));
-    change("Access token", "ghp_unsaved");
+    change("Access Token", "ghp_unsaved");
 
     type("https://git.unknown.example/owner/repo");
 
     expect(screen.getByText("Host not recognised")).toBeTruthy();
-    expect(screen.getByLabelText("Access token")).toHaveProperty("value", "ghp_unsaved");
+    expect(screen.getByLabelText("Access Token")).toHaveProperty("value", "ghp_unsaved");
 
     fireEvent.click(screen.getByRole("button", { name: "Remove GitHub" }));
     expect(screen.queryByRole("button", { name: /GitHub$/ })).toBeNull();
@@ -204,7 +204,7 @@ describe("IntegrationsSection additional repositories", () => {
 
   it("offers no list until there is a primary repository to follow", () => {
     renderWith([]);
-    expect(screen.queryByText("Additional repositories")).toBeNull();
+    expect(screen.queryByText("Additional Repositories")).toBeNull();
   });
 
   it("lists the repositories after the primary, each with its name and address", () => {
@@ -219,7 +219,7 @@ describe("IntegrationsSection additional repositories", () => {
     renderWith([WEB]);
     expect(screen.queryByText(/holds a checkout of every one/)).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Add a repository" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a Repository" }));
 
     expect(screen.getByText(/holds a checkout of every one/)).toBeTruthy();
   });
@@ -228,7 +228,7 @@ describe("IntegrationsSection additional repositories", () => {
     const { group, replaceProject } = renderWith([WEB]);
     api.put.mockResolvedValue({ _id: "p1", repositories: [WEB, API] });
 
-    fireEvent.click(screen.getByRole("button", { name: "Add a repository" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a Repository" }));
     fireEvent.change(screen.getByLabelText("Additional repository 1 URL"), { target: { value: " https://github.com/acme/api " } });
     fireEvent.change(screen.getByLabelText("Additional repository 1 name"), { target: { value: "API" } });
     await waitFor(() => expect(group().count).toBe(1));
@@ -243,7 +243,7 @@ describe("IntegrationsSection additional repositories", () => {
     const { group } = renderWith([WEB]);
     api.put.mockResolvedValue({ _id: "p1", repositories: [WEB] });
 
-    fireEvent.click(screen.getByRole("button", { name: "Add a repository" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a Repository" }));
     await waitFor(() => expect(group().count).toBe(1));
     await group().save();
 
@@ -266,7 +266,7 @@ describe("IntegrationsSection additional repositories", () => {
     const { group } = renderWith([WEB]);
     api.put.mockRejectedValue(new Error("additionalRepositories[0].url is already listed"));
 
-    fireEvent.click(screen.getByRole("button", { name: "Add a repository" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a Repository" }));
     fireEvent.change(screen.getByLabelText("Additional repository 1 URL"), { target: { value: WEB.url } });
     await waitFor(() => expect(group().count).toBe(1));
     await group().save();
@@ -277,7 +277,7 @@ describe("IntegrationsSection additional repositories", () => {
 
   it("stops offering to add at ten repositories in all", () => {
     renderWith([WEB, ...Array.from({ length: 9 }, (_, i) => ({ id: `x${i}`, url: `https://github.com/acme/x${i}`, name: "" }))]);
-    expect(screen.queryByRole("button", { name: "Add a repository" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add a Repository" })).toBeNull();
   });
 });
 
@@ -333,16 +333,16 @@ describe("IntegrationsSection and the GitHub token's state (BP-1108)", () => {
     api.put.mockResolvedValue({ _id: "p1", githubTokenSet: true });
     api.post.mockResolvedValue({ prsLinked: 3, tasksLinked: 2, prsUnlinked: 0, autoTransitioned: 0 });
 
-    expect(screen.queryByRole("button", { name: "Save token and sync" })).toBeNull();
-    fireEvent.change(screen.getByLabelText(/Access token/), { target: { value: " github_pat_new " } });
-    expect(screen.queryByRole("button", { name: "Sync pull requests now" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Save token and sync" }));
+    expect(screen.queryByRole("button", { name: "Save Token and Sync" })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Access Token/), { target: { value: " github_pat_new " } });
+    expect(screen.queryByRole("button", { name: "Sync Pull Requests Now" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save Token and Sync" }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/projects/p1/github/sync", {}, { relayed: true }));
     expect(api.put).toHaveBeenCalledWith("/api/projects/p1", { githubToken: "github_pat_new" });
     expect(api.put.mock.invocationCallOrder[0]).toBeLessThan(api.post.mock.invocationCallOrder[0]);
     await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/projects/p1"));
-    expect((screen.getByLabelText(/Access token/) as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText(/Access Token/) as HTMLInputElement).value).toBe("");
   });
 
   it("does not sync when the token is refused, and keeps it on screen", async () => {
@@ -350,12 +350,12 @@ describe("IntegrationsSection and the GitHub token's state (BP-1108)", () => {
     openGithub();
     api.put.mockRejectedValue(new Error("GitHub accepted this token, but it cannot read o/r. Nothing was saved."));
 
-    fireEvent.change(screen.getByLabelText(/Access token/), { target: { value: "github_pat_blind" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save token and sync" }));
+    fireEvent.change(screen.getByLabelText(/Access Token/), { target: { value: "github_pat_blind" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Token and Sync" }));
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith("GitHub accepted this token, but it cannot read o/r. Nothing was saved.", "error"));
     expect(api.post).not.toHaveBeenCalled();
-    expect((screen.getByLabelText(/Access token/) as HTMLInputElement).value).toBe("github_pat_blind");
+    expect((screen.getByLabelText(/Access Token/) as HTMLInputElement).value).toBe("github_pat_blind");
   });
 });
 
@@ -373,10 +373,10 @@ describe("IntegrationsSection for a role that manages integrations but cannot sy
     fireEvent.click(screen.getByRole("button", { name: "Configure GitHub" }));
     api.put.mockResolvedValue({ _id: "p1", githubTokenSet: true });
 
-    expect(screen.queryByRole("button", { name: "Sync pull requests now" })).toBeNull();
-    fireEvent.change(screen.getByLabelText(/Access token/), { target: { value: "github_pat_new" } });
-    expect(screen.queryByRole("button", { name: "Save token and sync" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Save token" }));
+    expect(screen.queryByRole("button", { name: "Sync Pull Requests Now" })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Access Token/), { target: { value: "github_pat_new" } });
+    expect(screen.queryByRole("button", { name: "Save Token and Sync" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save Token" }));
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith("GitHub token saved", "success"));
     expect(api.put).toHaveBeenCalledWith("/api/projects/p1", { githubToken: "github_pat_new" });
@@ -393,10 +393,10 @@ describe("IntegrationsSection for a role that manages integrations but cannot sy
     fireEvent.click(screen.getByRole("button", { name: "Configure GitLab" }));
     api.put.mockResolvedValue({ _id: "p1", gitlabTokenSet: true, gitlabHost: "https://gitlab.com" });
 
-    expect(screen.queryByRole("button", { name: "Sync merge requests now" })).toBeNull();
-    fireEvent.change(screen.getByLabelText(/Access token/), { target: { value: "glpat-new" } });
-    expect(screen.queryByRole("button", { name: "Save token and sync" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Save token" }));
+    expect(screen.queryByRole("button", { name: "Sync Merge Requests Now" })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Access Token/), { target: { value: "glpat-new" } });
+    expect(screen.queryByRole("button", { name: "Save Token and Sync" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save Token" }));
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith("GitLab token saved", "success"));
     expect(api.post).not.toHaveBeenCalled();
@@ -440,7 +440,7 @@ describe("IntegrationsSection syncing GitLab", () => {
     api.post.mockResolvedValue({ prsLinked: 0, tasksLinked: 0, prsUnlinked: 0, autoTransitioned: 0 });
     fireEvent.click(screen.getByRole("button", { name: "Configure GitLab" }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Sync merge requests now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sync Merge Requests Now" }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/projects/p1/gitlab/sync", {}, { relayed: true }));
   });

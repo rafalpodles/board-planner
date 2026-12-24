@@ -45,7 +45,7 @@ export function GitlabActivity({ projectId, taskId }: { projectId: string; taskI
 
   return (
     <div>
-      <h2 className="font-semibold mb-2">GitLab activity</h2>
+      <h2 className="font-semibold mb-2">GitLab Activity</h2>
       {error && <p className="text-xs text-danger mb-2">{error}</p>}
 
       {branches.length > 0 && (

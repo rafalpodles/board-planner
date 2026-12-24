@@ -238,7 +238,7 @@ describe("TaskFieldsSection save bar", () => {
     api.post.mockResolvedValue(saved);
 
     render(<DirtyHarness initial={{ ...project, categories: [{ _id: "c1", name: "bug", color: "#ef4444" }] } as ApiProject} />);
-    fireEvent.click(screen.getByRole("button", { name: "+ Add template" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Template" }));
     fireEvent.change(screen.getByLabelText("Template name"), {
       target: { value: "Bug report" },
     });
@@ -263,7 +263,7 @@ describe("TaskFieldsSection save bar", () => {
     ]);
 
     render(<DirtyHarness initial={{ ...project, categories: [{ _id: "c1", name: "bug", color: "#ef4444" }] } as ApiProject} />);
-    fireEvent.click(screen.getByRole("button", { name: "+ Add template" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Template" }));
     fireEvent.change(screen.getByLabelText("Template name"), {
       target: { value: "Bug report" },
     });
@@ -278,7 +278,7 @@ describe("TaskFieldsSection save bar", () => {
     api.post.mockResolvedValue([{ _id: "c1", name: "Chore", color: "#64748b" }]);
 
     render(<DirtyHarness initial={project} />);
-    fireEvent.click(screen.getByRole("button", { name: "+ Add category" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Category" }));
     fireEvent.change(screen.getByLabelText("Category name"), {
       target: { value: "Chore" },
     });
@@ -294,7 +294,7 @@ describe("TaskFieldsSection save bar", () => {
     api.post.mockRejectedValue(apiError("Category name already in use", 409));
 
     render(<DirtyHarness initial={project} />);
-    fireEvent.click(screen.getByRole("button", { name: "+ Add category" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Category" }));
     fireEvent.change(screen.getByLabelText("Category name"), {
       target: { value: "Chore" },
     });
@@ -386,7 +386,7 @@ describe("TaskFieldsSection estimate field", () => {
     );
 
     fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]);
-    fireEvent.click(await screen.findByRole("button", { name: "Delete field" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Field" }));
 
     await waitFor(() => expect(screen.getByTestId("saved-estimate-field-id").textContent).toBe(""));
     expect(screen.getByTestId("pending-total").textContent).toBe("0");
@@ -404,7 +404,7 @@ describe("TaskFieldsSection estimate field", () => {
     await waitFor(() => expect(screen.getByTestId("pending-total").textContent).toBe("1"));
 
     fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[1]);
-    fireEvent.click(await screen.findByRole("button", { name: "Delete field" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Field" }));
 
     await waitFor(() => expect(screen.getByTestId("pending-total").textContent).toBe("0"));
     expect((screen.getByLabelText("Estimate field") as HTMLSelectElement).value).toBe(numberFieldId);
@@ -423,7 +423,7 @@ describe("TaskFieldsSection estimate field", () => {
 
     fireEvent.change(select, { target: { value: otherFieldId } });
     fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[1]);
-    fireEvent.click(await screen.findByRole("button", { name: "Delete field" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Field" }));
 
     await waitFor(() => expect(screen.getByTestId("pending-total").textContent).toBe("0"));
     expect(select.value).toBe(numberFieldId);
@@ -440,7 +440,7 @@ describe("TaskFieldsSection estimate field", () => {
     const select = screen.getByLabelText("Estimate field") as HTMLSelectElement;
     fireEvent.change(select, { target: { value: otherFieldId } });
     fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[1]);
-    fireEvent.click(await screen.findByRole("button", { name: "Delete field" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Field" }));
     await waitFor(() => expect(api.del).toHaveBeenCalled());
 
     fireEvent.click(screen.getByRole("button", { name: "Save all" }));
@@ -465,7 +465,7 @@ describe("TaskFieldsSection estimate field", () => {
     await waitFor(() => expect(screen.getByTestId("pending-total").textContent).toBe("1"));
 
     fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[2]);
-    fireEvent.click(await screen.findByRole("button", { name: "Delete field" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Field" }));
 
     await waitFor(() => expect(screen.queryByText("Hours")).toBeNull());
     expect((screen.getByLabelText("Estimate field") as HTMLSelectElement).value).toBe(otherFieldId);
@@ -481,10 +481,10 @@ describe("TaskFieldsSection estimate field", () => {
 
     fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Points" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save field" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Field" }));
 
     await waitFor(() => expect(api.patch).toHaveBeenCalled());
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Save field" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save Field" })).toBeNull());
     expect(screen.getByTestId("saved-estimate-field-id").textContent).toBe(numberFieldId);
     expect((screen.getByLabelText("Estimate field") as HTMLSelectElement).value).toBe(numberFieldId);
     expect(screen.getByTestId("pending-total").textContent).toBe("0");
@@ -512,7 +512,7 @@ describe("TaskFieldsSection estimate field", () => {
     await waitFor(() => expect(screen.getByTestId("pending-total").textContent).toBe("1"));
 
     fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]);
-    fireEvent.click(await screen.findByRole("button", { name: "Delete field" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Field" }));
 
     await waitFor(() => expect(screen.getByTestId("pending-total").textContent).toBe("0"));
     expect((screen.getByLabelText("Estimate field") as HTMLSelectElement).value).toBe("");
@@ -530,8 +530,8 @@ describe("TaskFieldsSection estimate field", () => {
   it("shows only the cards the reader's role may edit", () => {
     render(<TaskFieldsSection {...props} project={{ ...project, canAdmin: false, permissions: ["project.read", "template.edit"] }} />);
 
-    expect(screen.getByText("Task templates")).toBeTruthy();
-    for (const card of ["Categories", "Custom fields", "Sprint estimates"]) expect(screen.queryByText(card), card).toBeNull();
+    expect(screen.getByText("Task Templates")).toBeTruthy();
+    for (const card of ["Categories", "Custom Fields", "Sprint Estimates"]) expect(screen.queryByText(card), card).toBeNull();
   });
 
   it("offers to create a field when the project has no numeric one", () => {
@@ -641,7 +641,7 @@ describe("TaskFieldsSection estimate field", () => {
       <Harness initial={{ ...project, customFields: twoNumericFields, estimateFieldId: numberFieldId }} />
     );
     fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]);
-    fireEvent.click(await screen.findByRole("button", { name: "Delete field" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Field" }));
 
     await waitFor(() => expect(screen.getByTestId("estimate-field-id").textContent).toBe(""));
 
@@ -667,7 +667,7 @@ describe("TaskFieldsSection Labels field offer", () => {
 
   it("is offered when the board has no field called Labels, and opens the form prefilled", () => {
     render(<Harness initial={project} />);
-    fireEvent.click(screen.getByRole("button", { name: "+ Add a Labels field" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add a Labels Field" }));
 
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Labels");
     expect((screen.getByLabelText("Type") as HTMLSelectElement).value).toBe("multiselect");
@@ -677,7 +677,7 @@ describe("TaskFieldsSection Labels field offer", () => {
     for (const field of [labelsField, { ...labelsField, name: "LABELS" }, { ...labelsField, archived: true }]) {
       cleanup();
       render(<Harness initial={{ ...project, customFields: [...project.customFields, field] }} />);
-      expect(screen.queryByRole("button", { name: "+ Add a Labels field" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "+ Add a Labels Field" })).toBeNull();
     }
   });
 });

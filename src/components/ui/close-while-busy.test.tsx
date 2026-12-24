@@ -275,7 +275,7 @@ describe("a dialog with a request in flight refuses Escape", () => {
 
     render(<EnrolWorkerModal open onClose={onClose} />);
     await act(async () => {
-      screen.getByRole("button", { name: "Mint token" }).click();
+      screen.getByRole("button", { name: "Mint Token" }).click();
     });
 
     escape();
@@ -329,8 +329,8 @@ describe("a dialog with a request in flight refuses Escape", () => {
 
   it("NewGateDialog and NewStepDialog, while the block is being created", async () => {
     for (const [title, Dialog] of [
-      ["New gate", NewGateDialog],
-      ["New step", NewStepDialog],
+      ["New Gate", NewGateDialog],
+      ["New Step", NewStepDialog],
     ] as const) {
       let finish = () => {};
       const held = new Promise<void>((resolve) => (finish = resolve));

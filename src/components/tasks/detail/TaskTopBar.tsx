@@ -167,7 +167,7 @@ export function TaskTopBar({
                     close();
                   }}
                 >
-                  {watching ? "Stop watching" : "Watch for changes"}
+                  {watching ? "Stop Watching" : "Watch for Changes"}
                 </OptionItem>
               )}
               {may.create && (
@@ -187,7 +187,7 @@ export function TaskTopBar({
                     close();
                   }}
                 >
-                  Add subtask
+                  Add Subtask
                 </OptionItem>
               )}
               {may.archive && (
@@ -198,7 +198,7 @@ export function TaskTopBar({
                     close();
                   }}
                 >
-                  {archived ? "Restore task" : "Archive task"}
+                  {archived ? "Restore Task" : "Archive Task"}
                 </OptionItem>
               )}
               {canDelete && (
@@ -209,7 +209,7 @@ export function TaskTopBar({
                     close();
                   }}
                 >
-                  Delete task
+                  Delete Task
                 </OptionItem>
               )}
             </OptionList>

@@ -198,11 +198,11 @@ async function plantResetLink() {
 
 async function changeOwnPassword(page: Page, current: string, next: string) {
   await page.goto("/settings/security");
-  await page.getByLabel("Current password").fill(current);
+  await page.getByLabel("Current Password").fill(current);
   // exact, because "New password" is a substring of "Confirm new password"
-  await page.getByLabel("New password", { exact: true }).fill(next);
-  await page.getByLabel("Confirm new password").fill(next);
-  await page.getByRole("button", { name: "Change password" }).click();
+  await page.getByLabel("New Password", { exact: true }).fill(next);
+  await page.getByLabel("Confirm New Password").fill(next);
+  await page.getByRole("button", { name: "Change Password" }).click();
 }
 
 /** The server's own refusal, so a redirect is not the only evidence a session was rejected. */
@@ -302,7 +302,7 @@ test("Logout ends the session on the server, not only in the tab", async ({ page
 
   await hideDevOverlay(page);
   await page.getByRole("button", { name: /E2E Member/ }).click();
-  await page.getByRole("button", { name: "Logout" }).click();
+  await page.getByRole("button", { name: "Sign Out" }).click();
 
   await expect(page).toHaveURL(/\/login/);
   // Clearing the cookie would produce this same screen with the row still standing, and a row that
@@ -538,10 +538,10 @@ test("a reset link lets a locked-out account back in, and ends the sessions it m
     const token = await plantResetLink();
 
     await page.goto(`/reset?token=${token}`);
-    await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
-    await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
-    await page.getByRole("button", { name: "Set the password" }).click();
-    await expect(page.getByText("Your password is set")).toBeVisible();
+    await page.getByLabel("New Password", { exact: true }).fill(NEW_PASSWORD);
+    await page.getByLabel("Confirm New Password").fill(NEW_PASSWORD);
+    await page.getByRole("button", { name: "Set the Password" }).click();
+    await expect(page.getByText("Your Password Is Set")).toBeVisible();
 
     // The promise the reset screen makes, and the reason somebody who thinks their password was
     // stolen resets it at all. Nothing else in this file covers it: the account under test here

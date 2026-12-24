@@ -17,7 +17,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const press = () => fireEvent.click(screen.getByRole("button", { name: "Download the project export" }));
+const press = () => fireEvent.click(screen.getByRole("button", { name: "Download the Project Export" }));
 
 describe("the project export button (BP-1011)", () => {
   it("checks the export is allowed, then starts the download", async () => {

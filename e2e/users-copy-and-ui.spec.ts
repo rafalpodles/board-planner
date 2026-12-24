@@ -71,8 +71,8 @@ test("Security keeps the password form when the providers cannot be read", async
   await page.goto("/settings/security");
 
   await expect(page.getByText("Could not load your sign-in providers. Reload the page to try again.")).toBeVisible();
-  await expect(page.getByLabel("Current password")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Change password" })).toBeVisible();
+  await expect(page.getByLabel("Current Password")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Change Password" })).toBeVisible();
 });
 
 test("Profile tells an account with no password how to change its address", async ({ page }) => {
@@ -83,5 +83,5 @@ test("Profile tells an account with no password how to change its address", asyn
   await page.getByLabel("Email").fill("somewhere-new@example.com");
 
   await expect(page.getByText(/this account has none/)).toBeVisible();
-  await expect(page.getByLabel("Current password")).toHaveCount(0);
+  await expect(page.getByLabel("Current Password")).toHaveCount(0);
 });

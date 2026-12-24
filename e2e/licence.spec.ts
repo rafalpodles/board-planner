@@ -41,8 +41,8 @@ test.afterEach(async ({ request }) => {
 test("with no key the instance is on the Free plan, and the page says so", async ({ page, request }) => {
   await openLicenceSettings(page);
 
-  await expect(page.getByTestId("licence-free")).toContainText("Free plan");
-  await expect(page.getByRole("link", { name: "About licences" })).toHaveAttribute("href", /#licence-key$/);
+  await expect(page.getByTestId("licence-free")).toContainText("Free Plan");
+  await expect(page.getByRole("link", { name: "About Licences" })).toHaveAttribute("href", /#licence-key$/);
   expect(await planSeenByAMember(request)).toBe("free");
 });
 
@@ -53,7 +53,7 @@ test("a signed key turns the instance Pro and the page shows who it is for", asy
 
   await expect(row(page, "Customer")).toHaveText("Acme E2E Ltd");
   await expect(row(page, "Plan")).toHaveText("Pro");
-  await expect(row(page, "Days left")).toHaveText(/^(199|200)$/);
+  await expect(row(page, "Days Left")).toHaveText(/^(199|200)$/);
   await expect(page.getByTestId("licence-warning")).toHaveCount(0);
   expect(await planSeenByAMember(request)).toBe("pro");
 
@@ -70,7 +70,7 @@ test("a key bound to an organisation, even this instance's own, is refused in LI
 
   await openLicenceSettings(page);
 
-  await expect(page.getByTestId("licence-free")).toContainText("Free plan");
+  await expect(page.getByTestId("licence-free")).toContainText("Free Plan");
   await expect(page.getByTestId("licence-page")).toContainText("belongs to a cloud organisation, not to this instance");
   expect(await planSeenByAMember(request)).toBe("free");
 });
@@ -98,7 +98,7 @@ test("each kind of bad key is named, and every one leaves the instance free", as
     await openLicenceSettings(page);
 
     await expect(page.getByTestId("licence-refusal")).toContainText(says);
-    await expect(page.getByTestId("licence-free")).toContainText("Free plan");
+    await expect(page.getByTestId("licence-free")).toContainText("Free Plan");
     expect(await planSeenByAMember(request)).toBe("free");
   }
 });

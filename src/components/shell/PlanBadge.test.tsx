@@ -157,7 +157,7 @@ describe("PlanBadge (BP-930)", () => {
       render(<PlanBadge compact={false} />);
 
       expect(screen.getByTestId("plan-badge-detail").textContent).toBe("Payment failed · 11 days of grace left");
-      expect(screen.getByTestId("plan-badge-action").textContent).toBe("Update payment");
+      expect(screen.getByTestId("plan-badge-action").textContent).toBe("Update Payment");
       cleanup();
 
       state.organisation = { plan: "pro", planEndsAt: inDays(-13.5), subscription: "renewing" };

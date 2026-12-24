@@ -21,7 +21,7 @@ describe("EnrolWorkerModal", () => {
   it("points at the download before a token is minted", () => {
     render(<EnrolWorkerModal open onClose={() => {}} />);
 
-    const link = screen.getByRole("link", { name: "Getting the software" });
+    const link = screen.getByRole("link", { name: "Getting the Software" });
     expect(link.getAttribute("href")).toBe(DOWNLOAD);
     expect(link.getAttribute("target")).toBe("_blank");
   });
@@ -34,13 +34,13 @@ describe("EnrolWorkerModal", () => {
     render(<EnrolWorkerModal open onClose={() => {}} />);
 
     await act(async () => {
-      screen.getByRole("button", { name: "Mint token" }).click();
+      screen.getByRole("button", { name: "Mint Token" }).click();
     });
 
     expect(screen.getByText("cpe_abc")).toBeTruthy();
     const firstStep = screen.getAllByRole("listitem")[0];
     expect(
-      within(firstStep).getByRole("link", { name: "Getting the software" }).getAttribute("href")
+      within(firstStep).getByRole("link", { name: "Getting the Software" }).getAttribute("href")
     ).toBe(DOWNLOAD);
   });
 
@@ -52,7 +52,7 @@ describe("EnrolWorkerModal", () => {
     render(<EnrolWorkerModal open onClose={() => {}} />);
 
     await act(async () => {
-      screen.getByRole("button", { name: "Mint token" }).click();
+      screen.getByRole("button", { name: "Mint Token" }).click();
     });
 
     const steps = screen.getAllByRole("listitem");
@@ -75,7 +75,7 @@ describe("EnrolWorkerModal on a Free organisation with its one machine connected
     render(<EnrolWorkerModal open onClose={() => {}} />);
 
     await act(async () => {
-      screen.getByRole("button", { name: "Mint token" }).click();
+      screen.getByRole("button", { name: "Mint Token" }).click();
     });
 
     expect(screen.getByRole("alert").textContent).toBe(`${LIMIT} Ask an admin to upgrade to Pro.`);
@@ -89,7 +89,7 @@ describe("EnrolWorkerModal on a Free organisation with its one machine connected
     render(<EnrolWorkerModal open onClose={() => {}} />);
 
     await act(async () => {
-      screen.getByRole("button", { name: "Mint token" }).click();
+      screen.getByRole("button", { name: "Mint Token" }).click();
     });
 
     expect(screen.getByRole("link", { name: "Upgrade" }).getAttribute("href")).toBe("/settings/organisation");
@@ -100,7 +100,7 @@ describe("EnrolWorkerModal on a Free organisation with its one machine connected
     api.post.mockRejectedValue(refused());
     const { rerender } = render(<EnrolWorkerModal open onClose={() => {}} />);
     await act(async () => {
-      screen.getByRole("button", { name: "Mint token" }).click();
+      screen.getByRole("button", { name: "Mint Token" }).click();
     });
 
     await act(async () => {
@@ -116,7 +116,7 @@ describe("EnrolWorkerModal on a Free organisation with its one machine connected
     render(<EnrolWorkerModal open onClose={() => {}} />);
 
     await act(async () => {
-      screen.getByRole("button", { name: "Mint token" }).click();
+      screen.getByRole("button", { name: "Mint Token" }).click();
     });
 
     expect(toast).toHaveBeenCalledWith("too many enrolment tokens, try again later", "error");
@@ -129,7 +129,7 @@ describe("EnrolWorkerModal on a Free organisation with its one machine connected
     render(<EnrolWorkerModal open onClose={() => {}} />);
 
     await act(async () => {
-      screen.getByRole("button", { name: "Mint token" }).click();
+      screen.getByRole("button", { name: "Mint Token" }).click();
     });
 
     expect(screen.getByText("cpe_abc")).toBeTruthy();

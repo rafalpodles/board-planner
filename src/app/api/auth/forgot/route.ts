@@ -138,11 +138,11 @@ async function deliverLink(
     const { html, text } = renderEmail({
       preheader: `The link works once and expires in an hour.`,
       kicker: "Password reset",
-      heading: `Set a new password for ${user.username}`,
+      heading: `Set a New Password for ${user.username}`,
       intro: [
         "Somebody asked to reset the password for this account. The link below works once and expires an hour after it was sent.",
       ],
-      button: { label: "Choose a new password", url: link },
+      button: { label: "Choose a New Password", url: link },
       showButtonUrl: true,
       outro: [
         "If it wasn't you, nothing has changed and you can ignore this message. Your current password still works.",

@@ -235,14 +235,14 @@ async function sendEmailNotifications(n: {
           }
         : undefined,
       quote: e?.quote,
-      button: taskUrl ? { label: `Open ${e?.taskKey ?? "the task"}`, url: taskUrl } : undefined,
+      button: taskUrl ? { label: `Open ${e?.taskKey ?? "the Task"}`, url: taskUrl } : undefined,
       secondaryButton:
         n.type === "task_assigned" && origin
-          ? { label: "See my tasks", url: `${origin}/my-tasks` }
+          ? { label: "See My Tasks", url: `${origin}/my-tasks` }
           : undefined,
       footer: [reason],
       footerLinks: settingsUrl
-        ? [{ label: "Email notification settings", url: settingsUrl }]
+        ? [{ label: "Email Notification Settings", url: settingsUrl }]
         : undefined,
     });
 

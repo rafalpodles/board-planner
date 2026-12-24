@@ -40,7 +40,7 @@ export function CriteriaSection({ items, onChange, triggers, scope, readOnly = f
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
-        <SectionLabel>Acceptance criteria</SectionLabel>
+        <SectionLabel>Acceptance Criteria</SectionLabel>
         {items.length > 0 && (
           <>
             <ProgressBar done={done} total={items.length} />

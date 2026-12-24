@@ -536,7 +536,7 @@ test.describe("a board whose key is regex punctuation", () => {
     await expect(page.getByText(HELD_TASK_TITLE).first()).toBeVisible();
 
     // And the trigger still does its job — escaped, not stripped
-    const box = page.getByPlaceholder("Write a comment, @mention someone…");
+    const box = page.getByPlaceholder("Write a comment, @mention someone");
     await box.click();
     await box.pressSequentially(`Blocked by ${AWKWARD}-`);
 

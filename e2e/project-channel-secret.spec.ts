@@ -76,10 +76,10 @@ async function openTeamChannels(page: Page) {
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=integrations`);
 
   // Two shapes, both normal: a board with nothing connected shows the catalogue tiles outright,
-  // and one with a connection folds them behind "Add integration". Neither is assumed — the same
+  // and one with a connection folds them behind "Add Integration". Neither is assumed — the same
   // reasoning `project-settings.spec.ts` records for the webhooks row.
-  const picker = page.getByRole("button", { name: /Add integration/ });
-  const row = page.getByRole("button", { name: /^Team channels/ });
+  const picker = page.getByRole("button", { name: /Add Integration/ });
+  const row = page.getByRole("button", { name: /^Team Channels/ });
   await expect(picker.or(row).first()).toBeVisible();
   if (await picker.isVisible()) await picker.click();
 
@@ -93,7 +93,7 @@ async function openTeamChannels(page: Page) {
   }).toPass({ timeout: 20_000 });
 }
 
-const saveButton = (page: Page) => page.getByRole("button", { name: "Save changes" });
+const saveButton = (page: Page) => page.getByRole("button", { name: "Save Changes" });
 
 async function addChannelThroughTheForm(page: Page, name: string, url: string) {
   await page.getByLabel("New channel name").fill(name);

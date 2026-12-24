@@ -268,7 +268,7 @@ test("the new-task form calls acceptance criteria by the name the task shows the
   await page.getByRole("button", { name: "New task" }).click();
 
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("Acceptance criteria", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Acceptance Criteria", { exact: true })).toBeVisible();
   await expect(dialog.getByPlaceholder("Add criterion")).toBeVisible();
   await expect(dialog.getByText("Checklist", { exact: true })).toHaveCount(0);
 });

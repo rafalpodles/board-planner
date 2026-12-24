@@ -11,7 +11,7 @@ import { signIn } from "./session";
  * what cannot be carried is in the report, and a later export updates the same tasks.
  */
 
-const FILE_LABEL = "Import file (CSV, Excel, Jira XML or JSON)";
+const FILE_LABEL = "Import File (CSV, Excel, Jira XML or JSON)";
 const BOARD = readFileSync(path.join(__dirname, "../src/lib/import/__fixtures__/trello-board.json"), "utf8");
 const LABELS_FIELD = new mongoose.Types.ObjectId("e2e00000000000000000f866");
 
@@ -91,7 +91,7 @@ test("a Trello export imports through the mapping step, reports what it left beh
   await expect(mapping.getByLabel("List", { exact: true })).toHaveValue("status");
   await expect(mapping.getByLabel("Members", { exact: true })).toHaveValue("assignee");
   await expect(mapping.getByLabel("Labels", { exact: true })).toHaveValue("field:Labels");
-  await expect(page.getByLabel("Source name")).toHaveValue("Trello");
+  await expect(page.getByLabel("Source Name")).toHaveValue("Trello");
 
   // A list with no column of its name is matched by a person
   await mapping.getByLabel("Status “Backlog”").selectOption("todo");
@@ -102,14 +102,14 @@ test("a Trello export imports through the mapping step, reports what it left beh
   await press(page, "Check");
   const report = page.getByTestId("import-report");
   await expect(report).toContainText("Would create 9 and would update 0 of 9 tasks from Trello, with 2 comments.");
-  const left = report.locator("details", { hasText: "Not imported" });
+  const left = report.locator("details", { hasText: "Not Imported" });
   await expect(left).toContainText("Old ideas: an archived list, with its 1 card");
   await expect(left).toContainText("https://example.com/link-8: an archived card");
   await expect(left).toContainText("Audit log filter: 2 uploaded files: screenshot-3-0.png, screenshot-3-1.png");
   await expect(left).toContainText("Invoice export: the split into 2 checklists");
   await expect(left).toContainText("Backup restore: 673 of its 673 comments");
   await expect(left).toContainText("Single sign-on: its other members, as a task has one assignee: member2");
-  await expect(report.locator("details", { hasText: "Statuses with no column" })).toContainText("Ideas");
+  await expect(report.locator("details", { hasText: "Statuses with No Column" })).toContainText("Ideas");
   expect(await imported()).toHaveLength(0);
 
   await expect(report.getByText("Imported 9 tasks.")).toHaveCount(0);
@@ -171,7 +171,7 @@ test("a Trello export imports through the mapping step, reports what it left beh
   later.checklists[0].checkItems.push({ ...later.checklists[0].checkItems[2], id: "5914b29a0000000000000099", name: "Step 4", pos: 90000 });
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=import`);
   await upload(page, JSON.stringify(later), "sample-board (1).json");
-  await expect(page.getByLabel("Source name")).toHaveValue("Trello");
+  await expect(page.getByLabel("Source Name")).toHaveValue("Trello");
   await expect(mapping.getByLabel("Status “Backlog”")).toHaveValue("todo");
   await press(page, "Check");
   await expect(report).toContainText("Would create 0 and would update 9 of 9 tasks from Trello, with 2 comments.");
@@ -227,7 +227,7 @@ test("a finished card reaches a done column with its time, and its list stays on
   await press(page, "Check");
 
   const report = page.getByTestId("import-report");
-  const left = report.locator("details", { hasText: "Not imported" });
+  const left = report.locator("details", { hasText: "Not Imported" });
   await expect(left).toContainText("Search by label: its status “Doing”: it is finished, so it goes to Done");
   await expect(left).toContainText("Audit log filter: 2 uploaded files: first shot.png, screenshot-3-1.png");
   await expect(report).not.toContainText("completedAt");
@@ -342,7 +342,7 @@ test("a report longer than a page can be read to its last line", async ({ page }
   await upload(page, JSON.stringify(board));
   await press(page, "Check");
 
-  const left = page.getByTestId("import-report").locator("details", { hasText: "Not imported" });
+  const left = page.getByTestId("import-report").locator("details", { hasText: "Not Imported" });
   await left.locator("summary").click();
   await expect(left.getByRole("listitem").first()).toBeVisible();
   await expect(left.getByRole("listitem")).toHaveCount(50);
@@ -353,7 +353,7 @@ test("a report longer than a page can be read to its last line", async ({ page }
   await left.getByRole("button", { name: `Show the other ${total - 50}` }).click();
   await expect(left.getByRole("listitem")).toHaveCount(total);
   await expect(left).toContainText("Archived 60: an archived card");
-  await expect(left.getByRole("button", { name: /Show the other/ })).toHaveCount(0);
+  await expect(left.getByRole("button", { name: /Show the Other/ })).toHaveCount(0);
 });
 
 test("a Trello export with nothing open says so, and a bundle in JSON is still read as a bundle", async ({ page }) => {

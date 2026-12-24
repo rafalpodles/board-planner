@@ -51,7 +51,7 @@ describe("ActivitySourceTag", () => {
   it.each([
     ["web-ui", undefined, "Web", "Through the web app"],
     ["mcp", "Notion", "MCP", "Through MCP: Notion"],
-    ["pm-agent", "openai/gpt-6-luna", "PM agent", "By the PM agent (openai/gpt-6-luna)"],
+    ["pm-agent", "openai/gpt-6-luna", "PM Agent", "By the PM agent (openai/gpt-6-luna)"],
     ["worker", "rpo-mbp", "Worker", "By the worker rpo-mbp"],
     ["api", undefined, "API", "Through the API"],
     ["system", undefined, "System", "By Board Planner itself, with nobody acting"],

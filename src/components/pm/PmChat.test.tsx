@@ -388,7 +388,7 @@ describe("loading older messages", () => {
     let release!: () => void;
     serve(() => new Promise((resolve) => (release = () => resolve({ messages: page(1, 50), nextCursor: null }))));
     render(<PmChat projectId="p1" preloadedProject={PROJECT as never} />);
-    const button = await screen.findByRole("button", { name: "Load older messages" });
+    const button = await screen.findByRole("button", { name: "Load Older Messages" });
 
     await act(async () => {
       button.click();
@@ -402,25 +402,25 @@ describe("loading older messages", () => {
     await waitFor(() => expect(screen.getByText("message 1")).toBeTruthy());
     expect(olderRequests()).toBe(1);
     expect(screen.getAllByText("message 1")).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "Load older messages" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Load Older Messages" })).toBeNull();
   });
 
   it("says so when the older page cannot be read, and lets the reader try again", async () => {
     serve(() => Promise.reject(new Error("boom")));
     render(<PmChat projectId="p1" preloadedProject={PROJECT as never} />);
-    const button = await screen.findByRole("button", { name: "Load older messages" });
+    const button = await screen.findByRole("button", { name: "Load Older Messages" });
 
     await act(async () => button.click());
 
     expect(await screen.findByText("Could not load older messages.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Load older messages" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Load Older Messages" })).toBeTruthy();
   });
 
   it("leaves the reader where they were rather than scrolling to the bottom", async () => {
     serve(() => Promise.resolve({ messages: page(1, 50), nextCursor: null }));
     const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
     render(<PmChat projectId="p1" preloadedProject={PROJECT as never} />);
-    const button = await screen.findByRole("button", { name: "Load older messages" });
+    const button = await screen.findByRole("button", { name: "Load Older Messages" });
     // The first page's scroll is a passive effect, which can still be pending when the button shows
     await waitFor(() => expect(scroll).toHaveBeenCalled());
     const before = scroll.mock.calls.length;
@@ -435,7 +435,7 @@ describe("loading older messages", () => {
   it("keeps the older page when the newest page is read again", async () => {
     serve(() => Promise.resolve({ messages: page(1, 50), nextCursor: null }));
     render(<PmChat projectId="p1" preloadedProject={PROJECT as never} />);
-    const button = await screen.findByRole("button", { name: "Load older messages" });
+    const button = await screen.findByRole("button", { name: "Load Older Messages" });
     await act(async () => button.click());
     await waitFor(() => expect(screen.getByText("message 1")).toBeTruthy());
 
@@ -456,7 +456,7 @@ describe("loading older messages", () => {
 
     await waitFor(() => expect(screen.getByText("message 101")).toBeTruthy());
     expect(screen.getByText("message 1"), "the page read earlier is still there").toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Load older messages" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Load Older Messages" })).toBeNull();
   });
 });
 

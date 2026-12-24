@@ -137,7 +137,7 @@ async function enrolAMachine(
   const started = await machineAsksToEnrol(request, machine);
   await page.goto(started.path);
   await page.getByRole("radio").first().check();
-  await page.getByRole("button", { name: "Connect it" }).click();
+  await page.getByRole("button", { name: "Connect It" }).click();
   await expect(page.getByRole("heading", { name: "Connected" })).toBeVisible();
 
   const collected = await machineCollects(request, started.deviceCode);
@@ -220,14 +220,14 @@ test("a machine is connected by the person sitting at it, and the credential it 
   await signIn(page, MEMBER_USERNAME, MEMBER_PASSWORD);
   await page.goto(started.path);
 
-  await expect(page.getByRole("heading", { name: "Connect this machine?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Connect This Machine?" })).toBeVisible();
   await expect(page.getByText(MACHINE.name)).toBeVisible();
   // The code on the screen has to be the code on the machine — that comparison is the whole
   // security of this exchange, and it is the operator who performs it
   await expect(page.getByText(started.userCode)).toBeVisible();
 
   await page.getByRole("radio").first().check();
-  await page.getByRole("button", { name: "Connect it" }).click();
+  await page.getByRole("button", { name: "Connect It" }).click();
   await expect(page.getByRole("heading", { name: "Connected" })).toBeVisible();
 
   const collected = await machineCollects(request, started.deviceCode);
@@ -280,18 +280,18 @@ test("a member connects a machine from their own settings, finds it listed, and 
   await expect(page).toHaveURL(/\/settings\/machines$/);
   await expect(page.getByTestId("no-machines")).toBeVisible();
   const mac = page.getByTestId("connect-your-mac");
-  await expect(mac.getByRole("heading", { name: "Connect your Mac" })).toBeVisible();
+  await expect(mac.getByRole("heading", { name: "Connect Your Mac" })).toBeVisible();
   await expect(mac.getByTestId("brew-install")).toContainText(
     "brew install --cask rafalpodles/tap/board-planner-worker"
   );
 
-  await page.getByRole("button", { name: "Connect a machine with a token" }).click();
-  const dialog = page.getByRole("dialog", { name: "Connect a machine" });
+  await page.getByRole("button", { name: "Connect a Machine with a Token" }).click();
+  const dialog = page.getByRole("dialog", { name: "Connect a Machine" });
   const [minted] = await Promise.all([
     page.waitForResponse(
       (r) => new URL(r.url()).pathname === "/api/workers/enrolment" && r.request().method() === "POST"
     ),
-    dialog.getByRole("button", { name: "Mint token" }).click(),
+    dialog.getByRole("button", { name: "Mint Token" }).click(),
   ]);
   expect(minted.status(), await minted.text()).toBe(201);
   const token = (await dialog.getByText(/^cpe_[0-9a-f]+$/).innerText()).trim();
@@ -318,7 +318,7 @@ test("a member connects a machine from their own settings, finds it listed, and 
   await expect(row.getByTestId("my-machine-state")).toHaveText("Running, no checkouts yet");
   await expect(page.getByText(WORKER_NAME)).toHaveCount(0);
 
-  await row.getByRole("link", { name: "Choose projects" }).click();
+  await row.getByRole("link", { name: "Choose Projects" }).click();
   await expect(page).toHaveURL(new RegExp(`/settings/workers/${workerId}/projects$`));
   await expect(page.getByText("e2e-member-box").first()).toBeVisible();
   await expect(page.getByRole("link", { name: "Machines", exact: true }).first()).toHaveAttribute(
@@ -326,13 +326,13 @@ test("a member connects a machine from their own settings, finds it listed, and 
     "page"
   );
 
-  await page.getByRole("link", { name: "Back to machines" }).click();
+  await page.getByRole("link", { name: "Back to Machines" }).click();
   await expect(page).toHaveURL(/\/settings\/machines$/);
   await expect(page.getByTestId("my-machine")).toHaveCount(1);
 
   // At a phone's width the row still carries its way to the machine's projects, on the screen
   await page.setViewportSize({ width: 390, height: 800 });
-  const link = page.getByTestId("my-machine").getByRole("link", { name: "Choose projects" });
+  const link = page.getByTestId("my-machine").getByRole("link", { name: "Choose Projects" });
   await expect(link).toBeVisible();
   const box = await link.boundingBox();
   expect(box!.x + box!.width).toBeLessThanOrEqual(390);
@@ -365,7 +365,7 @@ test("a project that names no repository cannot be chosen, and says why", async 
   await expect(page.getByText(/No project names a repository yet/)).toBeVisible();
   await expect(page.getByRole("radio")).toHaveCount(0);
   // Nothing to choose means nothing to confirm, rather than a button that fails afterwards
-  await expect(page.getByRole("button", { name: "Connect it" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Connect It" })).toBeDisabled();
 });
 
 test("the project pick is framed as a first checkout, not as what the machine may work on", async ({
@@ -395,7 +395,7 @@ test("the project pick is framed as a first checkout, not as what the machine ma
   await expect(pick.getByRole("checkbox")).toHaveCount(0);
 
   await pick.getByRole("radio").first().check();
-  await page.getByRole("button", { name: "Connect it" }).click();
+  await page.getByRole("button", { name: "Connect It" }).click();
 
   // And the question the operator was left holding is answered where they end up, naming the screen
   // that answers it — the ticked list BP-378 added, not the Preferences pane it replaced. Settings →
@@ -494,7 +494,7 @@ test("a machine already enrolled to somebody else is refused, and the screen say
       adminPage.waitForResponse(
         (r) => r.url().includes("/approve") && r.request().method() === "POST"
       ),
-      adminPage.getByRole("button", { name: "Connect it" }).click(),
+      adminPage.getByRole("button", { name: "Connect It" }).click(),
     ]);
     expect(attempt.status(), await attempt.text()).toBe(409);
 
@@ -642,13 +642,13 @@ test("a self-hosted instance connects a person's second machine, and neither one
   await page.goto("/settings/machines");
 
   for (const name of ["e2e-member-box-1", "e2e-member-box-2"]) {
-    await page.getByRole("button", { name: "Connect a machine with a token" }).click();
-    const dialog = page.getByRole("dialog", { name: "Connect a machine" });
+    await page.getByRole("button", { name: "Connect a Machine with a Token" }).click();
+    const dialog = page.getByRole("dialog", { name: "Connect a Machine" });
     const [minted] = await Promise.all([
       page.waitForResponse(
         (r) => new URL(r.url()).pathname === "/api/workers/enrolment" && r.request().method() === "POST"
       ),
-      dialog.getByRole("button", { name: "Mint token" }).click(),
+      dialog.getByRole("button", { name: "Mint Token" }).click(),
     ]);
     expect(minted.status(), await minted.text()).toBe(201);
     await expect(dialog.getByTestId("machine-limit")).toHaveCount(0);

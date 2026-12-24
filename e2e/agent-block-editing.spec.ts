@@ -107,15 +107,15 @@ test.describe("authoring, one field at a time", () => {
   test("a step keeps everything its form was given, including what it may touch", async ({ page }) => {
     await signIn(page);
     await openCatalog(page, "Steps");
-    await page.getByRole("button", { name: "New step" }).click();
+    await page.getByRole("button", { name: "New Step" }).click();
 
-    const dialog = page.getByRole("dialog", { name: "New step" });
+    const dialog = page.getByRole("dialog", { name: "New Step" });
     await dialog.getByPlaceholder("Write the tests").fill("Write the tests first");
     await dialog.getByPlaceholder("One line, so it reads in a list").fill("Tests before code");
-    await dialog.getByLabel("What it should do").fill("Write a failing test for the task.");
+    await dialog.getByLabel("What It Should Do").fill("Write a failing test for the task.");
     // Neither default: a form that dropped either select would still store the first option
     await dialog.getByLabel("Model", { exact: true }).selectOption({ label: "Sonnet" });
-    await dialog.getByLabel("What it may touch").selectOption({ label: "Read and write" });
+    await dialog.getByLabel("What It May Touch").selectOption({ label: "Read and Write" });
     await expect(dialog.getByText("Can change files. The worker commits afterwards.")).toBeVisible();
 
     const posted = blockWrite(page, "POST");
@@ -136,14 +136,14 @@ test.describe("authoring, one field at a time", () => {
   test("a gate keeps what it checks, and the parameters that kind asks for", async ({ page }) => {
     await signIn(page);
     await openCatalog(page, "Gates");
-    await page.getByRole("button", { name: "New gate" }).click();
+    await page.getByRole("button", { name: "New Gate" }).click();
 
-    const dialog = page.getByRole("dialog", { name: "New gate" });
+    const dialog = page.getByRole("dialog", { name: "New Gate" });
     // Size is first and so the default; Reviewed is the kind whose parameters are selects
-    await dialog.getByLabel("What it checks").selectOption({ label: "Reviewed" });
+    await dialog.getByLabel("What It Checks").selectOption({ label: "Reviewed" });
     await expect(dialog.getByText("A second model reads the change with no memory of writing it.")).toBeVisible();
     await dialog.getByLabel("Name").fill("Security pass");
-    await dialog.getByLabel("Looking for").selectOption({ label: "Security" });
+    await dialog.getByLabel("Looking For").selectOption({ label: "Security" });
     await dialog.getByLabel("Model", { exact: true }).selectOption({ label: "Sonnet" });
 
     const posted = blockWrite(page, "POST");
@@ -186,7 +186,7 @@ test.describe("authoring, one field at a time", () => {
     const renamed = page.waitForResponse(
       (r) => r.request().method() === "PUT" && new URL(r.url()).pathname.startsWith("/api/agents/")
     );
-    await page.getByRole("button", { name: "Save name" }).click();
+    await page.getByRole("button", { name: "Save Name" }).click();
     expect((await renamed).status()).toBe(200);
 
     expect(await storedAgent(AGENT_NAME)).toMatchObject({
@@ -221,11 +221,11 @@ test.describe("editing a block an agent is built from", () => {
     const dialog = page.getByRole("dialog", { name: "Plan the change" });
     // The fields fill from the row in an effect; typing before it lands is typing into nothing
     await expect(dialog.getByLabel("Name")).toHaveValue("Plan the change");
-    await expect(dialog.getByLabel("What it should do")).toHaveValue("Read the code the task touches.");
+    await expect(dialog.getByLabel("What It Should Do")).toHaveValue("Read the code the task touches.");
 
     await dialog.getByLabel("Name").fill("Map the change");
     await dialog.getByLabel("Description").fill("Lists every file it will touch");
-    await dialog.getByLabel("What it should do").fill("List the files the task will change, and why.");
+    await dialog.getByLabel("What It Should Do").fill("List the files the task will change, and why.");
 
     const saved = blockWrite(page, "PUT");
     await dialog.getByRole("button", { name: "Save" }).click();
@@ -277,12 +277,12 @@ test.describe("editing a block an agent is built from", () => {
     await expect(blockRow(page, "Small changes")).toContainText("most lines 400 · most files 10");
     await page.getByRole("button", { name: "Small changes", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Small changes" });
-    await expect(dialog.getByLabel("Most lines")).toHaveValue("400");
+    await expect(dialog.getByLabel("Most Lines")).toHaveValue("400");
     // A gate has no prompt, and the form does not pretend it does
-    await expect(dialog.getByLabel("What it should do")).toHaveCount(0);
+    await expect(dialog.getByLabel("What It Should Do")).toHaveCount(0);
 
-    await dialog.getByLabel("Most lines").fill("150");
-    await dialog.getByLabel("Most files").fill("4");
+    await dialog.getByLabel("Most Lines").fill("150");
+    await dialog.getByLabel("Most Files").fill("4");
     await dialog.getByLabel("Description").fill("Keeps a change reviewable");
 
     const saved = blockWrite(page, "PUT");
@@ -318,14 +318,14 @@ test.describe("editing a block an agent is built from", () => {
     const dialog = page.getByRole("dialog", { name: "Implement (default)" });
     await expect(dialog.getByLabel("Name")).toHaveValue("Implement");
     const model = dialog.getByLabel("Model", { exact: true });
-    const touch = dialog.getByLabel("What it may touch");
+    const touch = dialog.getByLabel("What It May Touch");
     await expect(model).toHaveValue("opus");
     await expect(touch).toHaveValue("edit");
     await expect(model).toBeEnabled();
     await expect(touch).toBeEnabled();
 
     await model.selectOption({ label: "Sonnet" });
-    await touch.selectOption({ label: "Read only" });
+    await touch.selectOption({ label: "Read Only" });
     await expect(dialog.getByText("Can read the repository. Cannot change anything.")).toBeVisible();
 
     const saved = blockWrite(page, "PUT");
@@ -352,9 +352,9 @@ test.describe("editing a block an agent is built from", () => {
     const dialog = page.getByRole("dialog", { name: "Implement (default)" });
     await expect(dialog.getByLabel("Name")).toHaveValue("Implement");
     const model = dialog.getByLabel("Model", { exact: true });
-    const touch = dialog.getByLabel("What it may touch");
+    const touch = dialog.getByLabel("What It May Touch");
     await expect(model).toHaveValue("Opus");
-    await expect(touch).toHaveValue("Read and write");
+    await expect(touch).toHaveValue("Read and Write");
     await expect(dialog.getByText("Can change files. The worker commits afterwards.")).toBeVisible();
     // Readable and reachable by Tab, not dimmed and skipped the way a disabled select is
     for (const field of [model, touch]) {
@@ -363,7 +363,7 @@ test.describe("editing a block an agent is built from", () => {
     }
     await expect(dialog.getByLabel("Description")).not.toBeEditable();
     await expect(dialog.getByLabel("Name")).not.toBeEditable();
-    await expect(dialog.getByLabel("What it should do")).not.toBeEditable();
+    await expect(dialog.getByLabel("What It Should Do")).not.toBeEditable();
     await expect(dialog.getByRole("button", { name: "Save" })).toHaveCount(0);
 
     await dialog.getByRole("button", { name: "Done" }).click();
@@ -398,8 +398,8 @@ test.describe("editing a block an agent is built from", () => {
     await openCatalog(page, "Steps");
     await page.getByRole("button", { name: "Investigate", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Investigate" });
-    await expect(dialog.getByLabel("What it may touch")).toHaveValue("read-only");
-    await dialog.getByLabel("What it may touch").selectOption({ label: "Read and write" });
+    await expect(dialog.getByLabel("What It May Touch")).toHaveValue("read-only");
+    await dialog.getByLabel("What It May Touch").selectOption({ label: "Read and Write" });
 
     const refused = blockWrite(page, "PUT");
     await dialog.getByRole("button", { name: "Save" }).click();
@@ -424,7 +424,7 @@ test.describe("editing a block an agent is built from", () => {
     const dialog = page.getByRole("dialog", { name: "Push (default)" });
     await expect(dialog.getByLabel("Name")).toHaveValue("Push");
     await expect(dialog.getByText("This one is an action the worker takes.", { exact: false })).toBeVisible();
-    await expect(dialog.getByLabel("What it should do")).toHaveCount(0);
+    await expect(dialog.getByLabel("What It Should Do")).toHaveCount(0);
 
     await dialog.getByLabel("Description").fill("Pushes the branch to origin.");
     const saved = blockWrite(page, "PUT");

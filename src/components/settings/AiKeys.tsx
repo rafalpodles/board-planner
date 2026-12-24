@@ -46,7 +46,7 @@ function UsageCard({ usage, hosted }: { usage: UsageAnswer; hosted: boolean }) {
   const share = usage.limit ? Math.min(100, Math.floor((usage.used / usage.limit) * 100)) : null;
   return (
     <SettingsCard
-      title="AI usage"
+      title="AI Usage"
       description="Counted in tokens on every call of the PM agent and AI Assist. A PM turn is up to 15 model calls; AI Assist makes one."
       status={
         usage.included
@@ -101,7 +101,6 @@ function UsageCard({ usage, hosted }: { usage: UsageAnswer; hosted: boolean }) {
   );
 }
 
-const TITLE = "OpenRouter key";
 const USE =
   "Runs the PM agent (the chat, the scheduled board reviews and the review of a task that needs a person) and AI Assist, which drafts a task from a sentence.";
 
@@ -133,11 +132,11 @@ function KeyCard({ state, onSaved }: { state: AiKeysAnswer; onSaved: (answer: Ai
   }
 
   useDirtyGroup(
-    { id: "ai-key", section: "ai-keys", label: "AI key · OpenRouter key", count: Number(!!value.trim()) },
+    { id: "ai-key", section: "ai-keys", label: "AI Key · OpenRouter Key", count: Number(!!value.trim()) },
     {
       // An empty key reaches the server as "remove", so a blank is never sent
       save: async () => {
-        if (value.trim()) await send(value.trim(), `${TITLE} saved`);
+        if (value.trim()) await send(value.trim(), "OpenRouter key saved");
       },
       discard: () => {
         setValue("");
@@ -161,7 +160,7 @@ function KeyCard({ state, onSaved }: { state: AiKeysAnswer; onSaved: (answer: Ai
 
   return (
     <SettingsCard
-      title={TITLE}
+      title="OpenRouter Key"
       description={USE}
       status={{
         label: state.unreadable ? "Cannot be read" : state.set ? "Your own key" : switchedOff ? "Switched off" : state.included ? (hosted ? "Included" : "Server key") : "Not set",
@@ -189,7 +188,7 @@ function KeyCard({ state, onSaved }: { state: AiKeysAnswer; onSaved: (answer: Ai
 
       <div className="space-y-3 sm:max-w-[420px]">
         <Input
-          label={state.set ? "Replace your OpenRouter key" : "Add your OpenRouter key"}
+          label={state.set ? "Replace Your OpenRouter Key" : "Add Your OpenRouter Key"}
           type="password"
           // Not "off", which a password field ignores: this must not be filled with the admin's own login
           autoComplete="new-password"
@@ -213,7 +212,7 @@ function KeyCard({ state, onSaved }: { state: AiKeysAnswer; onSaved: (answer: Ai
         )}
         {state.set && (
           <Button type="button" variant="dangerSecondary" disabled={busy} onClick={() => setConfirmingRemoval(true)}>
-            Remove key
+            Remove Key
           </Button>
         )}
       </div>
@@ -221,8 +220,8 @@ function KeyCard({ state, onSaved }: { state: AiKeysAnswer; onSaved: (answer: Ai
       <ConfirmDialog
         open={confirmingRemoval}
         onClose={() => setConfirmingRemoval(false)}
-        onConfirm={() => send(null, `${TITLE} removed`)}
-        title="Remove the OpenRouter key?"
+        onConfirm={() => send(null, "OpenRouter key removed")}
+        title="Remove the OpenRouter Key?"
         message={`The PM agent and AI Assist stop using this key at once. ${
           state.included
             ? "They fall back to the key this instance offers."
@@ -230,7 +229,7 @@ function KeyCard({ state, onSaved }: { state: AiKeysAnswer; onSaved: (answer: Ai
               ? "On the Free plan they do not run without one."
               : "They do not run without one."
         } You will need the key to add it again.`}
-        confirmLabel="Remove key"
+        confirmLabel="Remove Key"
         loadingLabel="Removing…"
         loading={busy}
       />

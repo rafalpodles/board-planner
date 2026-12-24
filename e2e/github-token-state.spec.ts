@@ -17,7 +17,7 @@ const DEAD = "github_pat_e2e_dead";
 const FRESH = "github_pat_e2e_fresh";
 const SETTINGS = `/projects/${PROJECT_KEY}/settings?section=integrations`;
 const lastToast = (page: Page) => page.getByTestId("toast").last();
-const tokenField = (page: Page) => page.getByLabel("Access token");
+const tokenField = (page: Page) => page.getByLabel("Access Token");
 
 async function db() {
   if (mongoose.connection.readyState === 0) await mongoose.connect(E2E_MONGODB_URI);
@@ -71,10 +71,10 @@ test("a rejected token is badged, told on the board, and replaced by a typed one
   await expect(page.getByText(/^GitHub rejected this token on 18 Oct/)).toBeVisible();
 
   await tokenField(page).fill(FRESH);
-  await expect(page.getByRole("button", { name: "Sync pull requests now" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sync Pull Requests Now" })).toHaveCount(0);
   const saved = isPut(page);
   const synced = isSync(page);
-  await page.getByRole("button", { name: "Save token and sync" }).click();
+  await page.getByRole("button", { name: "Save Token and Sync" }).click();
   expect((await saved).status()).toBe(200);
   expect((await synced).status()).toBe(200);
 
@@ -89,7 +89,7 @@ test("a rejected token is badged, told on the board, and replaced by a typed one
   expect(await connection()).toMatchObject({ rejectedAt: null, login: "token-owner" });
 
   await page.goto(`/projects/${PROJECT_KEY}`);
-  await expect(page.getByRole("button", { name: /New task/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /New Task/ }).first()).toBeVisible();
   await expect(page.getByText("stopped updating")).toHaveCount(0);
 });
 
@@ -101,7 +101,7 @@ test("a token GitHub refuses is not stored, and nothing is synced on it", async 
 
   await tokenField(page).fill(FRESH);
   const saved = isPut(page);
-  await page.getByRole("button", { name: "Save token and sync" }).click();
+  await page.getByRole("button", { name: "Save Token and Sync" }).click();
   expect((await saved).status()).toBe(400);
 
   await expect(lastToast(page)).toContainText("GitHub rejected this token: it is wrong, expired or revoked. Nothing was saved.");
@@ -119,7 +119,7 @@ test("a token that cannot read the repository is refused by name", async ({ page
 
   await tokenField(page).fill(FRESH);
   const saved = isPut(page);
-  await page.getByRole("button", { name: "Save token and sync" }).click();
+  await page.getByRole("button", { name: "Save Token and Sync" }).click();
   expect((await saved).status()).toBe(400);
 
   await expect(lastToast(page)).toContainText(`GitHub accepted this token, but it cannot read ${REPOSITORY}.`);
@@ -133,7 +133,7 @@ test("a person's sync on a dead token records it, and the badge turns", async ({
   await expect(page.getByText("Connected", { exact: true })).toBeVisible();
 
   const synced = isSync(page);
-  await page.getByRole("button", { name: "Sync pull requests now" }).click();
+  await page.getByRole("button", { name: "Sync Pull Requests Now" }).click();
   expect((await synced).status()).toBe(502);
 
   await expect(lastToast(page)).toContainText("GitHub rejected this project's token");
@@ -151,7 +151,7 @@ test("a token close to its expiry is badged with the days left", async ({ page }
 
   await tokenField(page).fill(FRESH);
   const synced = isSync(page);
-  await page.getByRole("button", { name: "Save token and sync" }).click();
+  await page.getByRole("button", { name: "Save Token and Sync" }).click();
   expect((await synced).status()).toBe(200);
 
   await expect(page.getByText("Expires in 3 days")).toBeVisible();
@@ -173,7 +173,7 @@ test("a new token saved with Save changes clears the rejection at once, without 
 
   await tokenField(page).fill(FRESH);
   const saved = isPut(page);
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await saved).status()).toBe(200);
 
   await expect(page.getByText("Connected", { exact: true })).toBeVisible({ timeout: 1_000 });

@@ -130,11 +130,11 @@ test("production deployments are stored once and drawn as DORA on the Insights p
   expect(Math.round(body.dora.timeToRestore.medianMs / 60_000)).toBe(90);
 
   const figures = page.getByTestId("insights-dora-figures");
-  await expect(figures).toContainText("Change failure rate33%");
-  await expect(figures).toContainText("Lead time for changes2 h");
-  await expect(figures).toContainText("Time to restore2 h");
+  await expect(figures).toContainText("Change Failure Rate33%");
+  await expect(figures).toContainText("Lead Time for Changes2 h");
+  await expect(figures).toContainText("Time to Restore2 h");
   await expect(figures).toContainText("2 succeeded of 3 finished");
-  await page.getByTestId("insights-dora").getByText("Show as table").click();
+  await page.getByTestId("insights-dora").getByText("Show as Table").click();
   const thisWeek = page.getByTestId("insights-dora").getByRole("table").locator("tbody tr").last().locator("td");
   await expect(thisWeek.nth(1)).toHaveText("2");
   await expect(thisWeek.nth(2)).toHaveText("1");
@@ -224,5 +224,5 @@ test("a token GitHub will not list deployments for says so on the page, and Sync
   const again = await syncNow(request);
   expect(again.deployments).toMatchObject({ ran: true, inserted: 3 });
   await page.reload();
-  await expect(page.getByTestId("insights-dora-figures")).toContainText("Change failure rate33%");
+  await expect(page.getByTestId("insights-dora-figures")).toContainText("Change Failure Rate33%");
 });

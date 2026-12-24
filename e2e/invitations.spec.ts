@@ -40,12 +40,12 @@ async function signInAsAdmin(page: Page) {
 async function invite(page: Page, email: string) {
   await page.goto("/settings/users");
   await page.getByRole("button", { name: "Invite", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Invite someone" });
+  const dialog = page.getByRole("dialog", { name: "Invite Someone" });
   await dialog.getByLabel("Email").fill(email);
   await dialog.getByRole("checkbox", { name: new RegExp(PROJECT_NAME) }).check();
   const [response] = await Promise.all([
     page.waitForResponse((r) => r.url().endsWith("/api/invitations") && r.request().method() === "POST"),
-    dialog.getByRole("button", { name: "Send invitation" }).click(),
+    dialog.getByRole("button", { name: "Send Invitation" }).click(),
   ]);
   return { dialog, response };
 }
@@ -79,10 +79,10 @@ async function accept(page: Page, link: string, username: string, password = "ch
   await page.goto(link);
   await expect(page.getByRole("heading", { name: /^Join / })).toBeVisible();
   await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Full name").fill("Invited Person");
+  await page.getByLabel("Full Name").fill("Invited Person");
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByLabel("Confirm password").fill(password);
-  await page.getByRole("button", { name: "Create my account" }).click();
+  await page.getByLabel("Confirm Password").fill(password);
+  await page.getByRole("button", { name: "Create My Account" }).click();
 }
 
 test.beforeEach(async () => {
@@ -194,7 +194,7 @@ test("copy link hands the admin a new link without mailing it", async ({ page, b
     row.getByRole("button", { name: `Copy link for ${email}` }).click(),
   ]);
   expect(issued.status()).toBe(200);
-  const linkDialog = page.getByRole("dialog", { name: "New invitation link" });
+  const linkDialog = page.getByRole("dialog", { name: "New Invitation Link" });
   await expect(linkDialog.getByText(`No email was sent. Send this link to ${email} yourself.`)).toBeVisible();
   const copied = (await linkDialog.getByTestId("invitation-link").textContent())!.trim();
   expect(copied).toMatch(/\/invite\?token=cpi_[0-9a-f]+$/);
@@ -243,7 +243,7 @@ test("a username already taken keeps the link usable for another try", async ({ 
   await expect(alertOn(stranger.page)).toHaveText("Username already exists");
 
   await stranger.page.getByLabel("Username").fill("second-choice");
-  await stranger.page.getByRole("button", { name: "Create my account" }).click();
+  await stranger.page.getByRole("button", { name: "Create My Account" }).click();
   await expect(stranger.page).toHaveURL(BOARD_URL);
   await stranger.context.close();
 });
@@ -296,12 +296,12 @@ test("an administrator invitation with an owned board makes an admin who owns it
   await signInAsAdmin(page);
   await page.goto("/settings/users");
   await page.getByRole("button", { name: "Invite", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Invite someone" });
+  const dialog = page.getByRole("dialog", { name: "Invite Someone" });
   await dialog.getByLabel("Email").fill(email);
   await dialog.getByRole("button", { name: "Admin" }).click();
   await dialog.getByRole("checkbox", { name: new RegExp(PROJECT_NAME) }).check();
   await dialog.getByLabel(`Role on ${PROJECT_NAME}`).selectOption("owner");
-  await dialog.getByRole("button", { name: "Send invitation" }).click();
+  await dialog.getByRole("button", { name: "Send Invitation" }).click();
   await expect(dialog.getByRole("status")).toContainText(`Invitation sent to ${email}`);
 
   const stranger = await asStranger(browser);

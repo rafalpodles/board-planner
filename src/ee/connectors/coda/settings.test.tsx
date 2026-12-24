@@ -47,7 +47,7 @@ describe("CodaPanel", () => {
     render(<Panel project={CONFIGURED} />);
 
     expect(screen.getByLabelText("Doc ID")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sync tasks now" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sync Tasks Now" })).toBeTruthy();
     expect(screen.queryByTestId("pro-upsell")).toBeNull();
   });
 
@@ -56,12 +56,12 @@ describe("CodaPanel", () => {
 
     const { container } = render(<Panel project={CONFIGURED} />);
 
-    expect(screen.getByTestId("pro-upsell").textContent).toContain("Coda sync");
-    expect(screen.getByRole("link", { name: /^Try Pro free for 30 days/ }).getAttribute("href")).toBe(
+    expect(screen.getByTestId("pro-upsell").textContent).toContain("Coda Sync");
+    expect(screen.getByRole("link", { name: /^Try Pro Free for 30 Days/ }).getAttribute("href")).toBe(
       "https://board-planner.com/trial/"
     );
     expect(keptRow("Doc ID")).toBe("doc-1");
-    expect(keptRow("API token")).toBe("Set");
+    expect(keptRow("API Token")).toBe("Set");
     expect(container.querySelectorAll("input")).toHaveLength(0);
     expect([...container.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Disconnect"]);
   });
@@ -87,7 +87,7 @@ describe("CodaPanel", () => {
 
     render(<Panel project={{ codaTokenSet: true } as unknown as ApiProject} />);
 
-    expect(keptRow("API token")).toBe("Set");
+    expect(keptRow("API Token")).toBe("Set");
     expect(keptRow("Doc ID")).toBe("-");
   });
 

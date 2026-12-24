@@ -48,14 +48,14 @@ test("a non-last owner's own removal waits for Remove myself", async ({ page, re
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await expect(ownAccess(page)).toHaveValue("owner");
-  await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save Changes" })).toHaveCount(0);
 
   await ownAccess(page).selectOption("none");
-  await page.getByRole("button", { name: "Remove myself" }).click();
+  await page.getByRole("button", { name: "Remove Myself" }).click();
   await expect(ownAccess(page)).toHaveValue("none");
 
   const removed = membersWrite(page, "DELETE");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await removed).status()).toBe(200);
   await expect(page).toHaveURL(/\/projects$/);
 });
@@ -65,10 +65,10 @@ test("the last owner's own removal is refused and the row stays owner", async ({
   await openMembers(page);
 
   await ownAccess(page).selectOption("none");
-  await page.getByRole("button", { name: "Remove myself" }).click();
+  await page.getByRole("button", { name: "Remove Myself" }).click();
 
   const refused = membersWrite(page, "DELETE");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await refused).status()).toBe(409);
 
   await expect(page.getByText("A board must keep at least one person who can manage its members")).toBeVisible();
@@ -85,11 +85,11 @@ test("stepping down to member asks nothing and lands", async ({ page, request })
   await openMembers(page);
 
   await ownAccess(page).selectOption("member");
-  await expect(page.getByRole("button", { name: "Save changes" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Save Changes" })).toBeEnabled();
   expect(await page.getByRole("dialog").count()).toBe(0);
 
   const demoted = membersWrite(page, "PUT");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await demoted).status()).toBe(200);
   await expect(page).toHaveURL(/\/settings/);
 

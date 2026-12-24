@@ -69,8 +69,8 @@ test.afterEach(async ({ request }) => {
 test("on Free the release notes are an upsell and the route answers 402", async ({ page }) => {
   await signIn(page, "owner");
   const dialog = await openNotes(page);
-  await expect(dialog.getByTestId("pro-upsell")).toContainText("Release notes");
-  await expect(dialog.getByRole("button", { name: "Write the notes" })).toHaveCount(0);
+  await expect(dialog.getByTestId("pro-upsell")).toContainText("Release Notes");
+  await expect(dialog.getByRole("button", { name: "Write the Notes" })).toHaveCount(0);
   const refused = await page.request.post(NOTES, { headers: SAME_ORIGIN, data: { sprintId: String(SPRINT_ID) } });
   expect(refused.status()).toBe(402);
   expect(await refused.json()).toMatchObject({ feature: "ai.release_notes" });
@@ -89,9 +89,9 @@ test("on Pro a sprint's finished tasks are written into notes by a model offered
   await signIn(page, "owner");
   const dialog = await openNotes(page);
   await expect(dialog.getByLabel("Covering")).toHaveValue(String(SPRINT_ID));
-  await dialog.getByLabel("Written for").selectOption("customer");
+  await dialog.getByLabel("Written For").selectOption("customer");
   const written = page.waitForResponse((r) => r.url().endsWith("/release-notes") && r.request().method() === "POST");
-  await dialog.getByRole("button", { name: "Write the notes" }).click();
+  await dialog.getByRole("button", { name: "Write the Notes" }).click();
   expect((await written).status()).toBe(200);
 
   const notes = dialog.getByTestId("release-notes");
@@ -113,10 +113,10 @@ test("a window with nothing finished says so without asking the model", async ({
   await useLicenceKey(request, e2eLicence());
   await signIn(page, "owner");
   const dialog = await openNotes(page);
-  await dialog.getByLabel("Covering").selectOption({ label: "Between two days" });
+  await dialog.getByLabel("Covering").selectOption({ label: "Between Two Days" });
   await dialog.getByLabel("From").fill("2020-01-01");
   await dialog.getByLabel("To").fill("2020-01-31");
-  await dialog.getByRole("button", { name: "Write the notes" }).click();
+  await dialog.getByRole("button", { name: "Write the Notes" }).click();
   await expect(dialog.getByTestId("release-notes")).toContainText("Nothing reached a done column, and no pull request was merged, in 2020-01-01 to 2020-01-31.");
   expect(await (await fetch(`${PM_STUB_URL}/last-write`)).json()).toEqual({});
 });

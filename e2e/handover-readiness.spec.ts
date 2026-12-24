@@ -176,7 +176,7 @@ test.describe("a member's own task, as the board changes under it", () => {
 
     await expect(notice(page)).toHaveAttribute("data-reason", "no-machine");
     await expect(notice(page)).toContainText("You have no machine connected");
-    await expect(notice(page).getByRole("link", { name: "How to connect one" })).toHaveAttribute(
+    await expect(notice(page).getByRole("link", { name: "How to Connect One" })).toHaveAttribute(
       "href",
       "/settings/machines"
     );
@@ -494,9 +494,9 @@ test.describe("the agent picker", () => {
     const rules = page.getByRole("complementary").getByTestId("handover-rules");
     await expect(rules.getByRole("listitem").first()).toBeHidden();
 
-    await rules.getByText("How handing work to an agent works").click();
+    await rules.getByText("How Handing Work to an Agent Works").click();
     await expect(rules.getByRole("listitem")).toHaveCount(3);
-    await expect(rules.getByRole("link", { name: "Read more about execution workers" })).toHaveAttribute(
+    await expect(rules.getByRole("link", { name: "Read More About Execution Workers" })).toHaveAttribute(
       "href",
       "https://board-planner.com/docs/ai/execution-workers/"
     );

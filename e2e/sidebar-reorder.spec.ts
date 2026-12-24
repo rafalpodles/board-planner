@@ -238,7 +238,7 @@ test("a member has no rows to drag, and reordering is refused if they ask anyway
  * preference calls `refreshUser()`, which hands the provider a new `user` object and re-runs its
  * fetch effect.
  */
-const PREFERENCE = "Collapse empty columns";
+const PREFERENCE = "Collapse Empty Columns";
 
 test("a project read still in flight does not undo a reorder", async ({ page }) => {
   await signIn(page);
@@ -257,7 +257,7 @@ test("a project read still in flight does not undo a reorder", async ({ page }) 
   await late.arm;
 
   await page.getByLabel(PREFERENCE).click();
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   await expect(page.getByText("Preference saved")).toBeVisible();
   // The server has answered that read, so its payload predates everything below
   await late.issued();
@@ -307,7 +307,7 @@ test("a project read still in flight does not undo a reorder", async ({ page }) 
       response.request().method() === "GET"
   );
   await page.getByLabel(PREFERENCE).click();
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   await secondRead;
 
   await expect.poll(() => keysInSidebar(page)).toEqual(again);
@@ -339,7 +339,7 @@ test("a project read that nothing overtook is still applied", async ({ page }) =
   await late.arm;
 
   await page.getByLabel(PREFERENCE).click();
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   await late.issued();
 
   // Held, so the screen has not caught up — and the assertion below is about it catching up

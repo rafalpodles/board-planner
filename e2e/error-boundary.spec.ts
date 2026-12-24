@@ -105,7 +105,7 @@ test("Try again re-renders in place, rather than reloading the page", async ({ p
   });
 
   await page.unroute("**/api/projects");
-  await boundary(page).getByRole("button", { name: "Try again", exact: true }).click();
+  await boundary(page).getByRole("button", { name: "Try Again", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
   await expect(page.getByText("1 project", { exact: true })).toBeVisible();

@@ -164,7 +164,7 @@ export default function UsersPage() {
       toast(
         `${created.fullName}'s account is ready. They will see no board until you add them to one.`,
         "success",
-        { action: { label: "Add to a board", onClick: () => setAddingToBoard(created) } }
+        { action: { label: "Add to a Board", onClick: () => setAddingToBoard(created) } }
       )
     );
     await refreshUsers();
@@ -489,7 +489,7 @@ export default function UsersPage() {
 
           <div className="flex gap-3">
             <Button type="submit" disabled={saving}>
-              {saving ? "Creating..." : "Create User"}
+              {saving ? "Creating…" : "Create User"}
             </Button>
             <Button
               type="button"
@@ -556,7 +556,7 @@ export default function UsersPage() {
             <div className="border-t border-border pt-4">
               {currentUser?._id === editUser._id ? (
                 <>
-                  <p className="text-sm font-medium mb-1">Set a new password</p>
+                  <p className="text-sm font-medium mb-1">Set a New Password</p>
                   <p className="text-sm text-text-muted">
                     Your own password is changed under Settings → Security, where the current one is
                     required.
@@ -574,7 +574,7 @@ export default function UsersPage() {
                     htmlFor="newUserPassword"
                     className="block text-sm font-medium mb-1"
                   >
-                    Set a new password
+                    Set a New Password
                   </label>
                   <p id="newUserPasswordHelp" className="text-sm text-text-muted">
                     The password itself is never emailed; tell {editUser.fullName} yourself.{" "}
@@ -633,7 +633,7 @@ export default function UsersPage() {
                 )}
                 {editUser.email && !editUser.emailVerifiedAt && (
                   <div>
-                    <p className="text-sm font-medium mb-1">Address not confirmed</p>
+                    <p className="text-sm font-medium mb-1">Address Not Confirmed</p>
                     <p className="text-sm text-text-muted mb-2">
                       Nothing has proven that {editUser.email} reaches them, so a sign-in provider cannot sign
                       them in by it.
@@ -648,7 +648,7 @@ export default function UsersPage() {
                         closeEdit();
                       }}
                     >
-                      Confirm address
+                      Confirm Address
                     </Button>
                   </div>
                 )}
@@ -666,7 +666,7 @@ export default function UsersPage() {
                         closeEdit();
                       }}
                     >
-                      Sign out everywhere
+                      Sign Out Everywhere
                     </Button>
                   )}
                   {editUser.deactivatedAt ? (
@@ -703,7 +703,7 @@ export default function UsersPage() {
 
             <div className="flex gap-3 pt-2">
               <Button onClick={handleEditSave} disabled={editSaving}>
-                {editSaving ? "Saving..." : "Save"}
+                {editSaving ? "Saving…" : "Save"}
               </Button>
               <Button
                 variant="secondary"
@@ -734,9 +734,9 @@ export default function UsersPage() {
           setConfirmAddressError("");
         }}
         onConfirm={confirmAddress}
-        title="Confirm address"
+        title="Confirm Address"
         message={`Whoever holds ${confirmAddressOf?.email ?? ""} at a sign-in provider will be able to sign in as ${confirmAddressOf?.username ?? ""}. Confirm only if you know it is theirs.`}
-        confirmLabel="Confirm address"
+        confirmLabel="Confirm Address"
         loadingLabel="Confirming…"
         loading={confirmingAddress}
         error={confirmAddressError}
@@ -748,7 +748,7 @@ export default function UsersPage() {
           setDeactivateError("");
         }}
         onConfirm={deactivate}
-        title="Deactivate account"
+        title="Deactivate Account"
         message={`${confirmDeactivate?.fullName ?? ""} can no longer sign in, and every session, API token, connected app and enrolled machine of theirs ends. Their tasks and history stay, and you can reactivate them.`}
         confirmLabel="Deactivate"
         loadingLabel="Deactivating…"
@@ -762,13 +762,13 @@ export default function UsersPage() {
           setSignOutError("");
         }}
         onConfirm={signOutEverywhere}
-        title="Sign out everywhere"
+        title="Sign Out Everywhere"
         message={`Ends every session, API token, connected app and enrolled machine of ${confirmSignOut?.fullName ?? ""}, and unlinks their sign-in providers.${
           passwordSignIn === false
             ? " They sign back in by a confirmed address with an OpenID Connect or Google provider; GitHub alone cannot sign them in again."
             : ""
         }`}
-        confirmLabel="Sign out everywhere"
+        confirmLabel="Sign Out Everywhere"
         loadingLabel="Signing out…"
         loading={signingOut}
         error={signOutError}
@@ -780,8 +780,8 @@ export default function UsersPage() {
           setDeleteError("");
         }}
         onConfirm={handleDelete}
-        title="Delete User"
-        message={`Are you sure you want to delete "${confirmDeleteUser?.fullName}"? This action cannot be undone.`}
+        title={`Delete ${confirmDeleteUser?.fullName ?? ""}?`}
+        message="They lose access at once and their name in history is replaced. Their tasks and comments stay, and the tasks assigned to them become unassigned. This can't be undone."
         confirmLabel="Delete User"
         loading={deleting}
         error={deleteError}

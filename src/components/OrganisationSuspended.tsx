@@ -40,7 +40,7 @@ export function OrganisationSuspended() {
       </>}
     >
         <Button variant="secondary" onClick={() => void signOut()} disabled={leaving}>
-          Sign out
+          Sign Out
         </Button>
     </NotFoundExperience>
   );

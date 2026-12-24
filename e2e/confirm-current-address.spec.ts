@@ -44,10 +44,10 @@ test("an address with no proof is confirmed by the link sent to it, and the addr
   await expect(page.getByTestId("confirm-address")).toContainText("not confirmed yet");
   await page.screenshot({ path: "e2e/.artifacts/bp928-profile-unconfirmed.png" });
 
-  await page.getByRole("button", { name: "Confirm this address" }).click();
+  await page.getByRole("button", { name: "Confirm This Address" }).click();
   await expect(page.getByRole("status").filter({ hasText: `We sent a confirmation link to ${address}` })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: `We sent a confirmation link to ${address}` })).toBeFocused();
-  await expect(page.getByRole("button", { name: "Confirm this address" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Confirm This Address" })).toHaveCount(0);
   await page.screenshot({ path: "e2e/.artifacts/bp928-profile-sent.png" });
 
   await expect.poll(async () => (await mailFor(address)).length, { timeout: 30_000 }).toBe(1);
@@ -56,8 +56,8 @@ test("an address with no proof is confirmed by the link sent to it, and the addr
 
   const inbox = await browser.newPage();
   await inbox.goto(confirmLinkIn(message));
-  await inbox.getByRole("button", { name: "Confirm this address" }).click();
-  await expect(inbox.getByRole("heading", { name: "Address confirmed" })).toBeVisible();
+  await inbox.getByRole("button", { name: "Confirm This Address" }).click();
+  await expect(inbox.getByRole("heading", { name: "Address Confirmed" })).toBeVisible();
   await inbox.close();
 
   const member = await storedMember();
@@ -69,7 +69,7 @@ test("an address with no proof is confirmed by the link sent to it, and the addr
 
   await page.reload();
   await expect(page.getByTestId("address-confirmed")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Confirm this address" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Confirm This Address" })).toHaveCount(0);
   const audited = await (await db()).collection("instanceauditlogs").countDocuments({ action: "user_email_confirmed_self", detail: address });
   expect(audited).toBe(1);
 });
@@ -80,7 +80,7 @@ test("an address already confirmed by its owner offers no button and sends no ma
   await openProfile(page, address);
 
   await expect(page.getByTestId("address-confirmed")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Confirm this address" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Confirm This Address" })).toHaveCount(0);
   const direct = await page.request.post("/api/users/me/email-change", { data: {}, headers: { "sec-fetch-site": "same-origin" } });
   expect(await direct.json()).toEqual({ confirmed: true });
   expect(await mailFor(address)).toHaveLength(0);
@@ -91,12 +91,12 @@ test("an administrator's word for an address is not the owner's, so the button i
   await withAddress(address, { emailVerifiedAt: new Date(), emailVouchedByAdmin: true });
   await openProfile(page, address);
 
-  await page.getByRole("button", { name: "Confirm this address" }).click();
+  await page.getByRole("button", { name: "Confirm This Address" }).click();
   await expect.poll(async () => (await mailFor(address)).length, { timeout: 30_000 }).toBe(1);
   const inbox = await browser.newPage();
   await inbox.goto(confirmLinkIn((await mailFor(address))[0]));
-  await inbox.getByRole("button", { name: "Confirm this address" }).click();
-  await expect(inbox.getByRole("heading", { name: "Address confirmed" })).toBeVisible();
+  await inbox.getByRole("button", { name: "Confirm This Address" }).click();
+  await expect(inbox.getByRole("heading", { name: "Address Confirmed" })).toBeVisible();
   await inbox.close();
 
   const member = await storedMember();
@@ -108,7 +108,7 @@ test("a link for the address an account had proves nothing once an administrator
   const address = addressFor(testInfo);
   await withAddress(address, { emailVerifiedAt: null });
   await openProfile(page, address);
-  await page.getByRole("button", { name: "Confirm this address" }).click();
+  await page.getByRole("button", { name: "Confirm This Address" }).click();
   await expect.poll(async () => (await mailFor(address)).length, { timeout: 30_000 }).toBe(1);
   const link = confirmLinkIn((await mailFor(address))[0]);
 
@@ -120,7 +120,7 @@ test("a link for the address an account had proves nothing once an administrator
 
   const inbox = await browser.newPage();
   await inbox.goto(link);
-  await inbox.getByRole("button", { name: "Confirm this address" }).click();
+  await inbox.getByRole("button", { name: "Confirm This Address" }).click();
   await expect(inbox.getByText("This link is not valid")).toBeVisible();
   await inbox.close();
   expect((await storedMember())?.email).toBe(`moved-${address}`);
@@ -132,8 +132,8 @@ test("a change of address waiting for its link keeps the button away, and the en
   await openProfile(page, address);
   const next = `next-${address}`;
   await page.getByLabel("Email").fill(next);
-  await page.getByLabel("Current password").fill("test1234");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByLabel("Current Password").fill("test1234");
+  await page.getByRole("button", { name: "Save Changes" }).click();
   await expect(page.getByRole("status").filter({ hasText: next })).toBeVisible();
 
   await expect(page.getByTestId("confirm-address")).toHaveCount(0);
@@ -146,7 +146,7 @@ test("at phone width the unconfirmed address and its button fit the screen", asy
   await page.setViewportSize({ width: 375, height: 812 });
   await openProfile(page, address);
 
-  await expect(page.getByRole("button", { name: "Confirm this address" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Confirm This Address" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.screenshot({ path: "e2e/.artifacts/bp928-profile-phone.png" });
 });

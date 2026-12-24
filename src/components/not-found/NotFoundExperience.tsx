@@ -14,19 +14,19 @@ const copy = {
     eyebrow: "404 / PAGE NOT FOUND",
     title: "This one slipped off the board.",
     description: MISSING_PAGE_MESSAGE,
-    action: "Back to projects",
+    action: "Back to Projects",
     note: "Your next move is still on the board.",
   },
   organisation: {
     eyebrow: "404 / ORGANISATION NOT FOUND",
     title: "Right tool. Wrong address.",
     description: "There’s no organisation at this address. Check the link, or use your e-mail address to find your organisation.",
-    action: "Find my organisation",
+    action: "Find My Organisation",
     note: "A fresh start is one sign-in away.",
   },
   suspended: {
     eyebrow: "ORGANISATION / ON PAUSE",
-    title: "This organisation is suspended",
+    title: "This Organisation Is Suspended",
     description: "Its boards and data are kept, but nobody can use them until the service lifts the suspension. Contact the person who runs your account with the service.",
     action: "",
     note: "Your boards are kept while access is on hold.",
@@ -80,7 +80,7 @@ export function NotFoundExperience({
   actionLabel?: string;
 }) {
   const content = copy[kind];
-  useDocumentTitle(`${kind === "suspended" ? "Organisation suspended" : kind === "organisation" ? "Organisation not found" : "Page not found"} | ${APP_NAME}`);
+  useDocumentTitle(`${kind === "suspended" ? "Organisation Suspended" : kind === "organisation" ? "Organisation Not Found" : "Page Not Found"} | ${APP_NAME}`);
   const href = actionHref ?? (kind === "page" ? "/projects" : signIn ? `${signIn}/?switch` : "/?switch");
   const action = actionLabel ?? content.action;
 

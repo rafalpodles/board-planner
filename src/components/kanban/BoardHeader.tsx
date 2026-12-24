@@ -102,7 +102,7 @@ export function BoardHeader({
               aria-label="Change sprint scope"
               className="focus-ring max-w-[12rem] shrink-0 truncate rounded px-1 py-0.5 text-text-muted underline decoration-dotted underline-offset-2 transition-colors hover:text-text"
             >
-              {scopeLabel ?? "All tasks"}
+              {scopeLabel ?? "All Tasks"}
             </button>
           )}
 
@@ -112,9 +112,9 @@ export function BoardHeader({
               aria-label="Sprint scope"
               className="absolute left-0 top-full z-40 mt-1 w-56 overflow-hidden rounded-lg border border-border bg-bg-card py-1 shadow-lg"
             >
-              <ScopeOption label="All tasks" value={ALL_TASKS} scope={scope} onPick={pick} />
+              <ScopeOption label="All Tasks" value={ALL_TASKS} scope={scope} onPick={pick} />
               <ScopeOption
-                label="Backlog (no sprint)"
+                label="Backlog (No Sprint)"
                 value={BACKLOG}
                 scope={scope}
                 onPick={pick}
@@ -179,13 +179,13 @@ export function BoardHeader({
         <Button
           size="sm"
           onClick={onNewTask}
-          title="New task (N)"
-          aria-label="New task"
+          title="New Task (N)"
+          aria-label="New Task"
           // Button's own sm size is responsive (min-h-11 sm:min-h-[36px]); this row must not resize
           className="h-11 md:h-9 shrink-0 whitespace-nowrap"
         >
           <Plus aria-hidden className="h-4 w-4 @md:hidden" />
-          <span className="hidden @md:inline">New task</span>
+          <span className="hidden @md:inline">New Task</span>
           <kbd className="ml-1 hidden rounded bg-black/25 px-1 text-caption @xl:inline">N</kbd>
         </Button>
       )}

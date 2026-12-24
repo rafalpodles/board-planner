@@ -62,7 +62,7 @@ function trackApiRequests(page: Page) {
   return onTheWire;
 }
 
-const testButton = (page: Page) => page.getByRole("button", { name: "Test connection for figma" });
+const testButton = (page: Page) => page.getByRole("button", { name: "Test Connection for figma" });
 
 test.beforeEach(seed);
 test.beforeEach(saveRefusingServer);

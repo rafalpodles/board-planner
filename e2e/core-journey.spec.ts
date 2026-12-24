@@ -59,7 +59,7 @@ test("a person signs in, works a task on the board, saves a setting and signs ou
   await expect(page).toHaveURL(new RegExp(`${BOARD}/tasks/${taskNumber}$`));
   await expect(page.getByRole("dialog").getByRole("textbox", { name: "Task title" })).toHaveValue(TITLE);
 
-  const box = page.getByRole("textbox", { name: "Write a comment, @mention someone…" });
+  const box = page.getByRole("textbox", { name: "Write a comment, @mention someone" });
   await box.fill(COMMENT);
   const commented = answered(page, "POST", /\/tasks\/[^/]+\/comments$/);
   await page.getByRole("button", { name: "Comment", exact: true }).click();
@@ -70,13 +70,13 @@ test("a person signs in, works a task on the board, saves a setting and signs ou
   await page.goto(`${BOARD}/settings`);
   await page.getByLabel("Project name").fill(RENAMED);
   const saved = answered(page, "PUT", /^\/api\/projects\/[^/]+$/);
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await saved).status()).toBe(200);
   await page.reload();
   await expect(page.getByLabel("Project name")).toHaveValue(RENAMED);
 
   await page.getByRole("button", { name: /^Account menu:/ }).click();
-  await page.getByRole("button", { name: "Logout" }).click();
+  await page.getByRole("button", { name: "Sign Out" }).click();
   await expect(page).toHaveURL(/\/login/);
   await page.goto(BOARD);
   await expect(page).toHaveURL(/\/login/);

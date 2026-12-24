@@ -52,7 +52,7 @@ export default function ConfirmEmailPage() {
   if (!token) {
     return (
       <AuthCard
-        title="This link is incomplete"
+        title="This Link Is Incomplete"
         lead="Open the link from the email exactly as it arrived, or change the address again from your profile."
       />
     );
@@ -62,12 +62,12 @@ export default function ConfirmEmailPage() {
     return (
       <AuthCard
         role="status"
-        title="Address confirmed"
+        title="Address Confirmed"
         lead={`${confirmed} is now the address on your account. Password reset links go there from now on.`}
       >
         <p className="text-center text-body">
           <Link href="/login" className={authSecondaryLinkClass}>
-            Sign in
+            Sign In
           </Link>
         </p>
       </AuthCard>
@@ -76,7 +76,7 @@ export default function ConfirmEmailPage() {
 
   return (
     <AuthCard
-      title="Confirm this email address"
+      title="Confirm This Email Address"
       lead="Once confirmed, it is the address on your account and receives password reset links."
     >
       {error && (
@@ -85,7 +85,7 @@ export default function ConfirmEmailPage() {
         </p>
       )}
       <Button onClick={() => void confirm()} size="lg" className="w-full" disabled={saving}>
-        {saving ? "Confirming…" : "Confirm this address"}
+        {saving ? "Confirming…" : "Confirm This Address"}
       </Button>
     </AuthCard>
   );

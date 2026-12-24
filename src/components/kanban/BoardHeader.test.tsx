@@ -111,7 +111,7 @@ describe("BoardHeader", () => {
 
   it("names the scope when unscoped", () => {
     renderHeader();
-    expect(screen.getByLabelText("Change sprint scope").textContent).toBe("All tasks");
+    expect(screen.getByLabelText("Change sprint scope").textContent).toBe("All Tasks");
   });
 
   // CP-206 stripped the label, the count and the meter; only the scope survives
@@ -148,8 +148,8 @@ describe("BoardHeader", () => {
     const options = [...menu.querySelectorAll("button")].map((b) => b.textContent);
     // Completed sprints stay out, as they did in SprintSelector
     expect(options).toEqual([
-      "All tasks",
-      "Backlog (no sprint)",
+      "All Tasks",
+      "Backlog (No Sprint)",
       "Sprint 12 (Active)",
       "Sprint 13",
     ]);
@@ -167,7 +167,7 @@ describe("BoardHeader", () => {
     });
 
     expect(onScopeChange).toHaveBeenCalledWith("s2");
-    expect(screen.queryByText("Backlog (no sprint)")).toBeNull();
+    expect(screen.queryByText("Backlog (No Sprint)")).toBeNull();
   });
 
   it("truncates a long sprint name instead of letting it widen the header", () => {
@@ -207,7 +207,7 @@ describe("BoardHeader", () => {
       screen.getByLabelText("Refresh board").click();
     });
     await act(async () => {
-      screen.getByText("New task").click();
+      screen.getByText("New Task").click();
     });
 
     expect(onRefresh).toHaveBeenCalledTimes(1);
@@ -229,9 +229,9 @@ const PARTS: Record<string, () => Element> = {
   "project name": () => screen.getByRole("heading", { name: "Test Project" }),
   "scope control": () => screen.getByLabelText("Change sprint scope"),
   "view switcher": () => screen.getByText("List", { selector: "button" }),
-  "new task button": () => screen.getByLabelText("New task"),
-  "new task icon": () => screen.getByLabelText("New task").querySelector("svg")!,
-  "new task label": () => screen.getByText("New task", { selector: "span" }),
+  "new task button": () => screen.getByLabelText("New Task"),
+  "new task icon": () => screen.getByLabelText("New Task").querySelector("svg")!,
+  "new task label": () => screen.getByText("New Task", { selector: "span" }),
   refresh: () => screen.getByLabelText("Refresh board"),
   "project icon": () => screen.getByText("📋"),
   "shortcut hint": () => screen.getByText("N"),

@@ -49,10 +49,10 @@ async function selectNaming(page: Page) {
 
 async function pmSettings(page: Page) {
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=pm`);
-  await expect(page.getByRole("heading", { name: "When it acts on its own" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "When It Acts on Its Own" })).toBeVisible();
   // "How often" renders only while the schedule is on, and it is the field the ticket was found on
   await page
-    .getByRole("switch", { name: "Review the board on a schedule" })
+    .getByRole("switch", { name: "Review the Board on a Schedule" })
     .locator("xpath=ancestor::label[1]")
     .click();
   await expect(page.getByLabel("Timezone")).toBeVisible();
@@ -74,8 +74,8 @@ async function newTaskForm(page: Page) {
 async function agentComposer(page: Page) {
   await page.goto("/agents");
   await expect(page.getByRole("heading", { name: "Agents" }).first()).toBeVisible();
-  await page.getByRole("button", { name: /New agent/ }).click();
-  await expect(page.getByLabel("Who can use it")).toBeVisible();
+  await page.getByRole("button", { name: /New Agent/ }).click();
+  await expect(page.getByLabel("Who Can Use It")).toBeVisible();
 }
 
 /**
@@ -103,7 +103,7 @@ async function pmServers(page: Page) {
 
 async function customFieldForm(page: Page) {
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=fields`);
-  await page.getByRole("button", { name: "+ Add field" }).click();
+  await page.getByRole("button", { name: "+ Add Field" }).click();
   // Waits on the form's OTHER field on purpose. Waiting on the select this ticket names would make
   // its absence a "locator not found" in the helper, where the sweep below prints the offending
   // element instead — a worse message for the failure that matters.
@@ -122,15 +122,15 @@ async function integrationSettings(page: Page) {
   // Reached by accessible name since BP-510: the brand icon inside the button used to carry
   // `role="img" aria-label="Slack"`, so the name began "Slack Team channels…" and this had to be a
   // text filter. `rows-announce-apart.spec.ts` is where that is asserted directly.
-  await page.getByRole("button", { name: /^Team channels/ }).click();
+  await page.getByRole("button", { name: /^Team Channels/ }).click();
   await expect(page.getByLabel("New channel type")).toBeVisible();
 }
 
 async function dependencyPicker(page: Page) {
   await page.goto(`/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_NUMBER}`);
-  await page.getByRole("button", { name: "+ Add dependency" }).click();
+  await page.getByRole("button", { name: "+ Add Dependency" }).click();
   // The search box, not the select — same reasoning as the custom field form above
-  await expect(page.getByPlaceholder("Search tasks...")).toBeVisible();
+  await expect(page.getByPlaceholder("Search tasks")).toBeVisible();
 }
 
 const SURFACES: [string, (page: Page) => Promise<void>][] = [
@@ -179,13 +179,13 @@ test("the name is the label, and the unsaved dot is not part of it", async ({ pa
   await pmSettings(page);
 
   const howOften = page.getByLabel("How often");
-  await expect(howOften).toHaveAccessibleName("How often");
+  await expect(howOften).toHaveAccessibleName("How Often");
 
   // Dirty puts a marker span inside the same <label>, carrying title="Unsaved". It must not
   // become part of what a screen reader reads out.
   await howOften.selectOption("12");
   await expect(page.locator('span[title="Unsaved"]').first()).toBeVisible();
-  await expect(howOften).toHaveAccessibleName("How often");
+  await expect(howOften).toHaveAccessibleName("How Often");
 });
 
 /**

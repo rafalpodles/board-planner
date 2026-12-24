@@ -47,7 +47,7 @@ async function exported(page: Page): Promise<{ collection: string; document: Rec
   await page.goto("/settings/export");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Download the export" }).click(),
+    page.getByRole("button", { name: "Download the Export" }).click(),
   ]);
   const text = gunzipSync(readFileSync((await download.path())!)).toString("utf8");
   const [, ...rows] = text.trim().split("\n").map((line) => mongoose.mongo.BSON.EJSON.parse(line));

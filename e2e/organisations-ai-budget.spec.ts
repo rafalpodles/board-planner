@@ -336,7 +336,7 @@ test("a hosted Free organisation is shown no allowance it does not have, on its 
 
   await page.goto(`${originOf(ACME)}/settings/ai-keys`);
   await expect(page.getByText(/Without a key of your own it does not run on the Free plan/)).toBeVisible();
-  await expect(page.getByText("AI usage", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("AI Usage", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("progressbar")).toHaveCount(0);
 
   const list = await (await platform(request, "GET", "/api/platform/organisations")).json();

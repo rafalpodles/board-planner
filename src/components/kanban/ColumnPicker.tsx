@@ -97,7 +97,7 @@ export function ColumnPicker({ hidden, onChange, customFields = [] }: ColumnPick
           {fromProject.length > 0 && (
             <>
               <p className="mt-2 px-2 pb-1 pt-1 text-xs font-medium text-text-muted">
-                Project fields
+                Project Fields
               </p>
               {fromProject.map((column) => (
                 <label
@@ -123,7 +123,7 @@ export function ColumnPicker({ hidden, onChange, customFields = [] }: ColumnPick
               disabled={isDefault}
               className="focus-ring w-full rounded-md px-2 py-1.5 text-left text-meta text-text-muted hover:bg-bg-hover hover:text-text disabled:opacity-40 disabled:hover:bg-transparent"
             >
-              Reset to default
+              Reset to Default
             </button>
           </div>
         </div>

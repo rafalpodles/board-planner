@@ -414,7 +414,7 @@ export function Combobox(props: ComboboxProps) {
                   setQuery(e.target.value);
                   setActive(0);
                 }}
-                placeholder="Search…"
+                placeholder="Search"
                 aria-label={`Search ${label}`}
                 // This branch focuses the input, so the input is what has to carry the pattern:
                 // the arrows move a highlight in the list below, and a screen reader announces

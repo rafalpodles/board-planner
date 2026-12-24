@@ -66,7 +66,7 @@ test.afterEach(async ({ request }) => {
 test("on Free the summary is an upsell and the route answers 402", async ({ page }) => {
   await signIn(page, "owner");
   const dialog = await openSummary(page);
-  await expect(dialog.getByTestId("pro-upsell")).toContainText("AI summaries");
+  await expect(dialog.getByTestId("pro-upsell")).toContainText("AI Summaries");
   const refused = await page.request.post(SUMMARIES, { headers: SAME_ORIGIN, data: { kind: "standup" } });
   expect(refused.status()).toBe(402);
   const postRefused = await page.request.post(`${SUMMARIES}/post`, { headers: SAME_ORIGIN, data: { sealed: "anything" } });
@@ -99,7 +99,7 @@ test("a standup is the board's figures with the model's note, and posts to the t
   expect(sent.tools).toBeNull();
 
   const posted = page.waitForResponse((r) => r.url().endsWith("/summaries/post"));
-  await dialog.getByRole("button", { name: "Post to team channel" }).click();
+  await dialog.getByRole("button", { name: "Post to Team Channel" }).click();
   expect((await posted).status()).toBe(200);
   await expect(dialog.getByRole("status")).toContainText("Posted to the team channel.");
   await expect(dialog.getByRole("button", { name: "Posted" })).toBeDisabled();
@@ -114,7 +114,7 @@ test("a standup is the board's figures with the model's note, and posts to the t
   expect(forged.status()).toBe(400);
 
   // A summary of something else is not the one just written, so nothing of it stays to be posted
-  await dialog.getByLabel("Summary of").selectOption("project");
+  await dialog.getByLabel("Summary Of").selectOption("project");
   await expect(dialog.getByTestId("summary")).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: /Post|Posted/ })).toHaveCount(0);
 

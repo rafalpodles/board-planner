@@ -80,7 +80,7 @@ export function IconPicker({ value, onChange, label, dirty }: IconPickerProps) {
             ref={search}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search icons…"
+            placeholder="Search icons"
             aria-label="Search icons"
             className="focus-ring-inset w-full rounded-lg bg-bg-input px-2.5 py-2 text-sm text-text placeholder:text-text-muted"
           />

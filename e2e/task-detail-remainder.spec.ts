@@ -44,7 +44,7 @@ async function openTask(page: Page, taskNumber: number, who: "admin" | "member" 
 }
 
 function composer(page: Page) {
-  return page.getByPlaceholder("Write a comment, @mention someone…");
+  return page.getByPlaceholder("Write a comment, @mention someone");
 }
 
 function commentWrite(page: Page) {
@@ -159,7 +159,7 @@ test.describe("posting a comment", () => {
 
 test.describe("dependency types beyond blocked_by", () => {
   async function addDependency(page: Page, type: string, targetTitle: string) {
-    await page.getByRole("button", { name: "+ Add dependency" }).click();
+    await page.getByRole("button", { name: "+ Add Dependency" }).click();
     await page.getByLabel("Link type").selectOption(type);
     await page.getByLabel("Search tasks to link").fill(targetTitle);
     const linked = page.waitForResponse(
@@ -233,7 +233,7 @@ test.describe("dependency types beyond blocked_by", () => {
     await addDependency(page, "relates", "Already in review");
 
     await page.goto(taskUrl(DECOY_TASK_NUMBER));
-    await page.getByRole("button", { name: "+ Add dependency" }).click();
+    await page.getByRole("button", { name: "+ Add Dependency" }).click();
     await page.getByLabel("Link type").selectOption("relates");
     // The list loads from an effect keyed on the picker opening. Proven loaded BEFORE filtering to
     // absence, or an empty result would just as well mean the fetch had not resolved yet — a
@@ -253,18 +253,18 @@ test.describe("dependency types beyond blocked_by", () => {
 test.describe("subtasks", () => {
   test("a subtask is created and both rows appear in Linked work", async ({ page }) => {
     await openTask(page, SIBLING_TASK_NUMBER, "admin");
-    await page.getByRole("button", { name: "+ Add subtask" }).click();
-    await expect(page.getByRole("heading", { name: /New child of/ })).toBeVisible();
+    await page.getByRole("button", { name: "+ Add Subtask" }).click();
+    await expect(page.getByRole("heading", { name: /New Child of/ })).toBeVisible();
 
     const created = page.waitForResponse(
       (res) => res.request().method() === "POST" && res.url().endsWith("/tasks")
     );
-    const modal = page.getByRole("dialog").filter({ hasText: "New child of" });
+    const modal = page.getByRole("dialog").filter({ hasText: "New Child of" });
     await modal.getByLabel("Title").fill("A real subtask");
     await modal.getByRole("button", { name: "Create Task" }).click();
     await created;
 
-    await expect(page.getByRole("heading", { name: /New child of/ })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: /New Child of/ })).toHaveCount(0);
     const childrenSection = page.locator("h4", { hasText: "Children" }).locator("..");
     await expect(childrenSection.getByText("A real subtask")).toBeVisible();
 

@@ -14,14 +14,14 @@ test("a self-hosted sign-in page keeps the product's name, and the host names no
   await page.goto("/login");
 
   await expect(page.getByRole("heading", { name: "Board Planner" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /^Sign in to / })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /^Sign In to / })).toHaveCount(0);
 });
 
 test("an admin's settings and audit log say audit log and your account, not instance", async ({ page }) => {
   await signIn(page);
 
   await page.goto("/settings/audit");
-  await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
   await expect(page.getByText(/^What changed across the organisation/)).toBeVisible();
   await expect(page.getByText("This account and this instance")).toHaveCount(0);
   await expect(page.getByText("Instance audit log")).toHaveCount(0);

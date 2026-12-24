@@ -45,7 +45,7 @@ async function openHistory(page: Page): Promise<Locator> {
   await page.getByRole("tab", { name: /^History/ }).click();
   const panel = page.locator("#task-panel-history");
   await expect(panel.getByRole("time").first()).toBeVisible();
-  const showAll = panel.getByRole("button", { name: /Show all \d+ entries/ });
+  const showAll = panel.getByRole("button", { name: /Show All \d+ Entries/ });
   if (await showAll.isVisible()) await showAll.click();
   return panel;
 }

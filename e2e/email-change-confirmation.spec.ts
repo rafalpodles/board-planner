@@ -41,10 +41,10 @@ async function requestChange(page: Page, next: string, old: string) {
   await expect(email).toHaveValue(old);
   await expect(async () => {
     await email.fill(next);
-    await expect(page.getByLabel("Current password")).toBeVisible({ timeout: 1_000 });
+    await expect(page.getByLabel("Current Password")).toBeVisible({ timeout: 1_000 });
   }).toPass();
-  await page.getByLabel("Current password").fill(MEMBER_PASSWORD);
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByLabel("Current Password").fill(MEMBER_PASSWORD);
+  await page.getByRole("button", { name: "Save Changes" }).click();
 }
 
 test.beforeEach(seed);
@@ -77,7 +77,7 @@ test("a new address takes effect only once the link sent to it is confirmed", as
     if (request.url().includes("/api/auth/confirm-email")) confirmations.push(request.method());
   });
   await inbox.goto(link);
-  await expect(inbox.getByRole("heading", { name: "Confirm this email address" })).toBeVisible();
+  await expect(inbox.getByRole("heading", { name: "Confirm This Email Address" })).toBeVisible();
   // The token has left the address bar — which is also the page's effect having run, the one
   // place a request sent on opening would start
   await expect(inbox).toHaveURL(/\/confirm-email$/);
@@ -85,9 +85,9 @@ test("a new address takes effect only once the link sent to it is confirmed", as
   expect(confirmations).toEqual([]);
   expect(await storedEmail()).toBe(old);
 
-  await inbox.getByRole("button", { name: "Confirm this address" }).click();
+  await inbox.getByRole("button", { name: "Confirm This Address" }).click();
 
-  await expect(inbox.getByRole("heading", { name: "Address confirmed" })).toBeVisible();
+  await expect(inbox.getByRole("heading", { name: "Address Confirmed" })).toBeVisible();
   expect(await storedEmail()).toBe(next);
   // Now the address that lost the account is told
   await expect.poll(async () => (await mailFor(old)).length, { timeout: 30_000 }).toBe(1);
@@ -103,12 +103,12 @@ test("a link already spent cannot confirm again", async ({ page, browser }, test
 
   const inbox = await browser.newPage();
   await inbox.goto(link);
-  await inbox.getByRole("button", { name: "Confirm this address" }).click();
-  await expect(inbox.getByRole("heading", { name: "Address confirmed" })).toBeVisible();
+  await inbox.getByRole("button", { name: "Confirm This Address" }).click();
+  await expect(inbox.getByRole("heading", { name: "Address Confirmed" })).toBeVisible();
 
   const again = await browser.newPage();
   await again.goto(link);
-  await again.getByRole("button", { name: "Confirm this address" }).click();
+  await again.getByRole("button", { name: "Confirm This Address" }).click();
 
   await expect(again.getByText("This link has already been used.")).toBeVisible();
   await inbox.close();
@@ -122,12 +122,12 @@ test("cancelling a pending change keeps the address and spends the link", async 
   await expect.poll(async () => (await mailFor(next)).length, { timeout: 30_000 }).toBe(1);
   const link = confirmLinkIn((await mailFor(next))[0]);
 
-  await page.getByRole("button", { name: "Cancel this change" }).click();
+  await page.getByRole("button", { name: "Cancel This Change" }).click();
   await expect(page.getByRole("status").getByText(next)).toHaveCount(0);
 
   const inbox = await browser.newPage();
   await inbox.goto(link);
-  await inbox.getByRole("button", { name: "Confirm this address" }).click();
+  await inbox.getByRole("button", { name: "Confirm This Address" }).click();
 
   await expect(inbox.getByText(/This link is not valid/)).toBeVisible();
   expect(await storedEmail()).toBe(old);

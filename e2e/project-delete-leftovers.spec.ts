@@ -225,9 +225,9 @@ async function deleteBoardThroughSettings(page: Page) {
     (r) =>
       new URL(r.url()).pathname === `/api/projects/${PROJECT_KEY}` && r.request().method() === "DELETE"
   );
-  await page.getByRole("button", { name: "Delete project..." }).click();
+  await page.getByRole("button", { name: "Delete Project…" }).click();
   await expect(page.getByRole("dialog")).toContainText(`Delete "${PROJECT_NAME}"?`);
-  await page.getByRole("button", { name: "Delete project", exact: true }).click();
+  await page.getByRole("button", { name: "Delete Project", exact: true }).click();
   const response = await deleted;
   expect(response.status(), await response.text()).toBe(200);
   await expect(page).toHaveURL(/\/projects$/);

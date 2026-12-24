@@ -15,7 +15,7 @@ async function db() {
 
 const SHEET = ["ID,Title,Parent,Blocked by", "E-1,The epic,,", "E-2,A story,E-1,E-3", "E-3,The blocker,,", "E-4,An orphan,MISSING,"].join("\n");
 
-const card = (page: Page) => page.locator("section").filter({ has: page.getByLabel("Import file (CSV, Excel, Jira XML or JSON)") });
+const card = (page: Page) => page.locator("section").filter({ has: page.getByLabel("Import File (CSV, Excel, Jira XML or JSON)") });
 
 async function press(page: Page, name: string) {
   const answered = page.waitForResponse((r) => r.url().endsWith("/import") && r.request().method() === "POST");
@@ -39,7 +39,7 @@ test("a sheet's parents and blockers become links, the one it cannot make is lis
   await signIn(page, "owner");
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=import`);
   const upload = () =>
-    page.getByLabel("Import file (CSV, Excel, Jira XML or JSON)").setInputFiles({ name: "plan.csv", mimeType: "text/csv", buffer: Buffer.from(SHEET) });
+    page.getByLabel("Import File (CSV, Excel, Jira XML or JSON)").setInputFiles({ name: "plan.csv", mimeType: "text/csv", buffer: Buffer.from(SHEET) });
   await upload();
   const mapping = page.getByTestId("csv-mapping");
   await expect(mapping.getByLabel("Parent", { exact: true })).toHaveValue("parent");
@@ -48,7 +48,7 @@ test("a sheet's parents and blockers become links, the one it cannot make is lis
   await press(page, "Check");
   const report = page.getByTestId("import-report");
   await expect(report).toContainText("Would create 4 and would update 0 of 4 tasks from plan, with 0 comments, and 2 new links between tasks.");
-  await expect(report.locator("details", { hasText: "Not imported" })).toContainText("E-4: parent “MISSING”: no such task in this file or an earlier import");
+  await expect(report.locator("details", { hasText: "Not Imported" })).toContainText("E-4: parent “MISSING”: no such task in this file or an earlier import");
 
   await press(page, "Import");
   await expect(report).toContainText("Created 4 and updated 0 of 4 tasks from plan, with 0 comments, and 2 new links between tasks.");

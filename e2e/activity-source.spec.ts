@@ -44,7 +44,7 @@ async function openHistory(page: Page): Promise<Locator> {
   await page.getByRole("tab", { name: /^History/ }).click();
   const panel = page.locator("#task-panel-history");
   await expect(panel.getByRole("time").first()).toBeVisible();
-  const showAll = panel.getByRole("button", { name: /Show all \d+ entries/ });
+  const showAll = panel.getByRole("button", { name: /Show All \d+ Entries/ });
   if (await showAll.isVisible()) await showAll.click();
   return panel;
 }
@@ -62,7 +62,7 @@ test("each comment and history entry says where it came from", async ({ page, re
 
   await signIn(page);
   await page.goto(TASK_URL);
-  const box = page.getByRole("textbox", { name: "Write a comment, @mention someone…" });
+  const box = page.getByRole("textbox", { name: "Write a comment, @mention someone" });
   await box.fill("Typed in the browser");
   await expect(box).toHaveValue("Typed in the browser");
   const posted = page.waitForResponse(

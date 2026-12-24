@@ -76,9 +76,9 @@ test("a reporter edits and deletes their own task while it is in the backlog", a
   await title.fill("The login button does nothing on Safari");
   expect((await saved).status()).toBe(200);
 
-  await page.getByRole("button", { name: "Delete task" }).first().click();
+  await page.getByRole("button", { name: "Delete Task" }).first().click();
   const deleted = page.waitForResponse(onTask(created._id, "DELETE"));
-  await page.getByRole("dialog", { name: "Delete Task" }).getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("dialog", { name: /^Delete [A-Z][A-Z0-9]*-\d+\?$/ }).getByRole("button", { name: "Delete" }).click();
   expect((await deleted).status()).toBe(200);
 });
 
@@ -88,13 +88,13 @@ test("once the reporter's task has left the backlog it can still be edited but n
   const created = await report(page, "Exports time out");
 
   await page.goto(`/projects/${PROJECT_KEY}/tasks/${created.taskNumber}`);
-  await expect(page.getByRole("button", { name: "Delete task" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete Task" }).first()).toBeVisible();
   const moved = page.waitForResponse(onTask(created._id, "PATCH", "/status"));
   await page.getByRole("combobox", { name: "Status" }).first().click();
   await page.getByRole("option", { name: "To Do" }).click();
   expect((await moved).status()).toBe(200);
 
-  await expect(page.getByRole("button", { name: "Delete task" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete Task" })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Task title" })).toBeEditable();
 
   const refused = await page.request.delete(`/api/projects/${PROJECT_KEY}/tasks/${created._id}`, { headers: SAME_ORIGIN });
@@ -109,8 +109,8 @@ test("a reporter sees somebody else's task read-only, and the server refuses its
   await expect(page.getByRole("textbox", { name: "Task title" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Task title" })).not.toBeEditable();
   await expect(page.getByTestId("status-read-only")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Delete task" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Archive task" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete Task" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Archive Task" })).toHaveCount(0);
 
   const edit = await page.request.put(`/api/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_NUMBER}`, {
     headers: SAME_ORIGIN,

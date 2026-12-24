@@ -64,13 +64,13 @@ test("committing a project to workers is recorded, and readable afterwards", asy
 
   // ui/Switch renders its role="switch" input `sr-only`, so Playwright refuses to click it as not
   // visible. The clickable surface is the wrapping label — which is also what a person clicks.
-  const toggle = page.getByRole("switch", { name: /Let workers run tasks/ });
+  const toggle = page.getByRole("switch", { name: /Let Workers Run Tasks/ });
   await expect(toggle).toBeChecked();
 
   // The seed leaves this on, so the ordinary gesture available here turns it off. Either direction
   // is the same decision being recorded — one commits a machine to running agent-written code, the
   // other takes that back.
-  await page.getByText("Let workers run tasks for this project", { exact: true }).click();
+  await page.getByText("Let Workers Run Tasks for This Project", { exact: true }).click();
   await expect(toggle).not.toBeChecked();
   // Awaited, not merely clicked: the save bar closes on the committed draft, and reading the
   // collection off that alone races the write
@@ -78,9 +78,9 @@ test("committing a project to workers is recorded, and readable afterwards", asy
     page.waitForResponse(
       (r) => r.url().includes("/api/projects/") && r.request().method() === "PUT"
     ),
-    page.getByRole("button", { name: "Save changes" }).click(),
+    page.getByRole("button", { name: "Save Changes" }).click(),
   ]);
-  await expect(page.getByRole("button", { name: "Save changes" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Save Changes" })).toBeHidden();
 
   const rows = await auditRows();
   expect(rows).toHaveLength(1);
@@ -91,9 +91,9 @@ test("committing a project to workers is recorded, and readable afterwards", asy
   // The other half of the ticket: a row nobody can find is not an audit trail. Navigated to, not
   // goto'd — removing the nav entry left every assertion here passing.
   await page.goto("/settings/workers");
-  await page.getByRole("link", { name: "Audit log" }).first().click();
+  await page.getByRole("link", { name: "Audit Log" }).first().click();
   await expect(page).toHaveURL(/\/settings\/audit/);
-  await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
 
   // Scoped to one row rather than asserted as three loose strings: the project key also appears in
   // the sidebar, and "somewhere on the page" would not prove who did what to which project
@@ -114,7 +114,7 @@ test("changing something else about the project records nothing", async ({ page 
     page.waitForResponse(
       (r) => r.url().includes("/api/projects/") && r.request().method() === "PUT"
     ),
-    page.getByRole("button", { name: "Save changes" }).click(),
+    page.getByRole("button", { name: "Save Changes" }).click(),
   ]);
 
   // The instance log is for fleet decisions. Ordinary project edits already have their own log,
@@ -141,12 +141,12 @@ test("changing worker policy without changing whether they run records nothing",
   // Any policy field does. Reached by its label since BP-510 gave these rows one — the xpath this
   // replaces existed only because the text beside the input was a <span> with no `for`.
   // `exact` because the reset button in the same row is named after the field too.
-  await page.getByLabel("Base branch", { exact: true }).fill("develop");
+  await page.getByLabel("Base Branch", { exact: true }).fill("develop");
   await Promise.all([
     page.waitForResponse(
       (r) => r.url().includes("/api/projects/") && r.request().method() === "PUT"
     ),
-    page.getByRole("button", { name: "Save changes" }).click(),
+    page.getByRole("button", { name: "Save Changes" }).click(),
   ]);
 
   expect(await auditRows()).toHaveLength(0);
@@ -241,7 +241,7 @@ test("a machine told to stop reads as loudly as one that was locked, and a resum
   }
 
   await page.goto("/settings/audit");
-  await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audit Log" })).toBeVisible();
 
   // Which command, not that a command happened: the actions on this page are deliberately separate
   // verbs so nobody has to read the next column to find out what was done

@@ -49,7 +49,7 @@ export function MobileSummary({
         onClick={onOpenDetails}
         className={`${CHIP} focus-ring text-text-muted transition-colors hover:bg-bg-hover hover:text-text`}
       >
-        All details
+        All Details
       </button>
     </div>
   );

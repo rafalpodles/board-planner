@@ -28,7 +28,7 @@ const PHONE = { width: 375, height: 812 };
 async function openFleet(page: Page) {
   await signIn(page);
   await page.goto("/settings/workers");
-  await expect(page.getByRole("heading", { name: "Worker fleet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Worker Fleet" })).toBeVisible();
   return page.getByRole("row").filter({ hasText: WORKER_NAME }).first();
 }
 

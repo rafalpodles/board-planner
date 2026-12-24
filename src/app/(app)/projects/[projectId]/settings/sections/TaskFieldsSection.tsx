@@ -105,7 +105,7 @@ export function TaskFieldsSection({
     {
       id: "fields-categories",
       section: "fields",
-      label: "Task fields · Categories",
+      label: "Task Fields · Categories",
       count: categories.count,
     },
     {
@@ -170,7 +170,7 @@ export function TaskFieldsSection({
     {
       id: "fields-templates",
       section: "fields",
-      label: "Task fields · Templates",
+      label: "Task Fields · Templates",
       count: templates.count,
     },
     {
@@ -228,7 +228,7 @@ export function TaskFieldsSection({
     {
       id: "fields-estimate",
       section: "fields",
-      label: "Task fields · Estimate field",
+      label: "Task Fields · Estimate Field",
       count: estimate.count,
     },
     {
@@ -342,7 +342,7 @@ export function TaskFieldsSection({
           keyOf={(c, i) => c._id ?? `new-${i}`}
           nameOf={(c) => c.name || "this category"}
           reorderable={false}
-          addLabel="Add category"
+          addLabel="Add Category"
           canRemove={(c) =>
             (mayDeleteCategory || !c._id) && categories.value.categories.length > 1
           }
@@ -371,7 +371,7 @@ export function TaskFieldsSection({
                 <Input
                   value={cat.name}
                   aria-label="Category name"
-                  placeholder="Category name..."
+                  placeholder="Category name"
                   className="py-1.5"
                   onChange={(e) =>
                     categories.set(
@@ -421,7 +421,7 @@ export function TaskFieldsSection({
 
       {mayEditFields && (
       <SettingsCard
-        title="Custom fields"
+        title="Custom Fields"
         description="Extra fields carried by every task in this project. Archived fields keep the values already on tasks and stop appearing in pickers."
       >
         <div className="space-y-2">
@@ -469,7 +469,7 @@ export function TaskFieldsSection({
               size="sm"
               onClick={() => setFieldForm("new")}
             >
-              + Add field
+              + Add Field
             </Button>
             {!hasLabelsField && (
               <Button
@@ -477,7 +477,7 @@ export function TaskFieldsSection({
                 size="sm"
                 onClick={() => setFieldForm("labels")}
               >
-                + Add a Labels field
+                + Add a Labels Field
               </Button>
             )}
           </div>
@@ -487,12 +487,12 @@ export function TaskFieldsSection({
 
       {(mayEditFields || maySetEstimate) && (
       <SettingsCard
-        title="Sprint estimates"
+        title="Sprint Estimates"
         description="Which field on a task is its size."
       >
         {numericFields.length === 0 ? (
           <SettingRow
-            label="Estimate field"
+            label="Estimate Field"
             hint={estimateFieldHint(maySetEstimate && mayEditFields, false)}
           >
             <Button
@@ -501,12 +501,12 @@ export function TaskFieldsSection({
               disabled={!maySetEstimate || !mayEditFields || creatingEstimateField}
               onClick={createEstimateField}
             >
-              {creatingEstimateField ? "Creating..." : `Create "${ESTIMATE_FIELD_NAME}"`}
+              {creatingEstimateField ? "Creating…" : `Create "${ESTIMATE_FIELD_NAME}"`}
             </Button>
           </SettingRow>
         ) : (
           <SettingRow
-            label="Estimate field"
+            label="Estimate Field"
             hint={estimateFieldHint(maySetEstimate, true)}
           >
             <Select
@@ -527,7 +527,7 @@ export function TaskFieldsSection({
 
       {mayEditTemplates && (
       <SettingsCard
-        title="Task templates"
+        title="Task Templates"
         description="Pre-filled starting points for tasks people create often."
       >
         <ListEditor
@@ -537,7 +537,7 @@ export function TaskFieldsSection({
           nameOf={(t) => t.name || "this template"}
           canRemove={(t) => mayDeleteTemplate || !t._id}
           reorderable={false}
-          addLabel="Add template"
+          addLabel="Add Template"
           onAdd={() =>
             templates.set("templates", [
               ...templates.value.templates,
@@ -565,7 +565,7 @@ export function TaskFieldsSection({
                   <Input
                     value={tpl.name}
                     aria-label="Template name"
-                    placeholder="Template name..."
+                    placeholder="Template name"
                     className="py-1.5"
                     onChange={(e) => editTemplate(i, { name: e.target.value })}
                   />
@@ -596,7 +596,7 @@ export function TaskFieldsSection({
                 {open && (
                   <div className="w-full space-y-3 pt-2">
                     <Input
-                      label="Title template"
+                      label="Title Template"
                       value={tpl.title}
                       placeholder="Pre-filled title"
                       onChange={(e) =>
@@ -611,7 +611,7 @@ export function TaskFieldsSection({
                           group above has not reached `project` yet, and the save sends
                           whatever this picker holds */}
                       <Combobox
-                        label="Template category"
+                        label="Template Category"
                         value={tpl.category}
                         options={
                           categories.value.categories.length > 0

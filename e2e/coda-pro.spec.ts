@@ -26,7 +26,7 @@ async function db() {
 /** The Coda row is the catalogue tile until a board has Coda, then the list row; either opens it. */
 async function openCoda(page: Page) {
   await page.goto(SETTINGS);
-  const picker = page.getByRole("button", { name: /Add integration/ });
+  const picker = page.getByRole("button", { name: /Add Integration/ });
   const coda = page.getByRole("button", { name: /^Coda/ });
   await expect(picker.or(coda).first()).toBeVisible();
   await expect(async () => {
@@ -39,11 +39,11 @@ async function openCoda(page: Page) {
 async function configureOnPro(page: Page) {
   await openCoda(page);
   await page.getByLabel("Doc ID").fill("doc-kept");
-  await page.getByLabel("Table ID or name").fill("table-kept");
+  await page.getByLabel("Table ID or Name").fill("table-kept");
   await page.getByLabel("Host").fill(CODA_STUB_URL);
   await page.getByLabel("API token").fill("coda-e2e-token");
   const saved = page.waitForResponse((r) => r.url().endsWith(PROJECT) && r.request().method() === "PUT");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await saved).status()).toBe(200);
 }
 
@@ -62,8 +62,8 @@ test("on a free instance the Coda panel is an upsell, and its sync and settings 
   await openCoda(page);
 
   const upsell = page.getByTestId("pro-upsell").filter({ hasText: "Coda" });
-  await expect(upsell).toContainText("Coda sync");
-  await expect(upsell.getByRole("link", { name: /^Try Pro free for 30 days/ })).toHaveAttribute(
+  await expect(upsell).toContainText("Coda Sync");
+  await expect(upsell.getByRole("link", { name: /^Try Pro Free for 30 Days/ })).toHaveAttribute(
     "href",
     "https://board-planner.com/trial/"
   );
@@ -111,7 +111,7 @@ test("a configured Coda survives the drop to free, read-only, and syncs again wh
   await openCoda(page);
   await expect(page.getByLabel("Doc ID")).toHaveValue("doc-kept");
   const synced = page.waitForResponse((r) => r.url().endsWith(SYNC));
-  await page.getByRole("button", { name: "Sync tasks now" }).click();
+  await page.getByRole("button", { name: "Sync Tasks Now" }).click();
   expect((await synced).status()).toBe(200);
   await expect(page.getByTestId("toast").last()).toHaveText(/Synced \d+ tasks? to Coda/);
 });

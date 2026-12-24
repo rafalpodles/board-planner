@@ -59,13 +59,13 @@ test("every Linked work row names the other task's category in the project's col
     "background-color",
     "rgb(239, 68, 68)"
   );
-  await expect(section(page, "Blocked by").getByTestId("link-type")).toHaveText(["idea"]);
+  await expect(section(page, "Blocked By").getByTestId("link-type")).toHaveText(["idea"]);
 
   await openTask(page, bug.taskNumber);
   await expect(section(page, "Parent").getByText("The epic")).toBeVisible();
   await expect(section(page, "Parent").getByTestId("link-type")).toHaveText(["user-story"]);
 
   await openTask(page, blocker.taskNumber);
-  await expect(section(page, "Is blocking").getByText("The epic")).toBeVisible();
-  await expect(section(page, "Is blocking").getByTestId("link-type")).toHaveText(["user-story"]);
+  await expect(section(page, "Is Blocking").getByText("The epic")).toBeVisible();
+  await expect(section(page, "Is Blocking").getByTestId("link-type")).toHaveText(["user-story"]);
 });

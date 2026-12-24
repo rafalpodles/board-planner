@@ -33,7 +33,7 @@ describe("changing the address on Profile", () => {
 
     fireEvent.change(email, { target: { value: "new@example.com" } });
 
-    expect(screen.getByLabelText(/^Current password/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Current Password/)).toBeTruthy();
   });
 
   it("tells an account with no password how to change it, rather than asking for one", async () => {
@@ -45,19 +45,19 @@ describe("changing the address on Profile", () => {
     fireEvent.change(email, { target: { value: "new@example.com" } });
 
     expect(await screen.findByText(/this account has none/)).toBeTruthy();
-    expect(screen.queryByLabelText(/^Current password/)).toBeNull();
+    expect(screen.queryByLabelText(/^Current Password/)).toBeNull();
   });
 });
 
 // BP-1212. The profile saves through the settings save bar like every other settings page
 describe("saving Profile", () => {
-  const save = () => fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  const save = () => fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
 
   it("names each field by its row's label alone, not by the hint beside it", async () => {
     answers(true);
     render(<SettingsTestFrame><ProfilePage /></SettingsTestFrame>);
 
-    expect(((await screen.findByLabelText("Full name")) as HTMLInputElement).value).toBe("Ada");
+    expect(((await screen.findByLabelText("Full Name")) as HTMLInputElement).value).toBe("Ada");
     expect((screen.getByLabelText("Email") as HTMLInputElement).value).toBe("ada@example.com");
   });
 

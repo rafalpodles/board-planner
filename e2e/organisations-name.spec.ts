@@ -100,7 +100,7 @@ test.describe("BP-920: the app names the organisation you are in", () => {
 
     await page.getByLabel("Name", { exact: true }).fill("Acme Rocket Works");
     const saved = page.waitForResponse((res) => res.url().endsWith("/api/organisation") && res.request().method() === "PUT");
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     expect((await saved).status()).toBe(200);
     await expect(page.getByTestId("sidebar-organisation")).toHaveText("Acme Rocket Works");
 
@@ -119,7 +119,7 @@ test.describe("BP-920: the app names the organisation you are in", () => {
     for (const [index, name] of ["GLOBEX", "Glóbex", "login"].entries()) {
       await page.getByLabel("Name", { exact: true }).fill(name);
       const saved = page.waitForResponse((res) => res.url().endsWith("/api/organisation") && res.request().method() === "PUT");
-      await page.getByRole("button", { name: "Save changes" }).click();
+      await page.getByRole("button", { name: "Save Changes" }).click();
       expect((await saved).status()).toBe(409);
       if (index === 0) await expect(page.getByText("That name is not available. Try another.").last()).toBeVisible();
     }

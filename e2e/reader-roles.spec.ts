@@ -41,14 +41,14 @@ for (const role of ["viewer", "commenter"] as const) {
     await expect(page.getByRole("button", { name: "New task" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Select/ })).toHaveCount(0);
     await expect(page.locator('[draggable="true"]')).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "PM agent" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "PM Agent" })).toHaveCount(0);
 
     await openTask(page);
     await expect(page.getByTestId("status-read-only")).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Status" })).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "Task title" })).not.toBeEditable();
     await expect(page.getByRole("button", { name: "Duplicate", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Archive task" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Archive Task" })).toHaveCount(0);
     await expect(page.getByRole("textbox", { name: "Add criterion" })).toHaveCount(0);
     await expect(page.getByRole("combobox", { name: "Assignee" }).first()).toBeDisabled();
 
@@ -64,7 +64,7 @@ for (const role of ["viewer", "commenter"] as const) {
 
     await page.goto(`/projects/${PROJECT_KEY}/sprints`);
     await expect(page.getByRole("heading", { name: "Sprints" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /New Sprint|Create your first sprint/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /New Sprint|Create Your First Sprint/ })).toHaveCount(0);
   });
 }
 
@@ -102,5 +102,5 @@ test("a member, the control, is offered every one of those controls", async ({ p
   await expect(page.getByRole("combobox", { name: "Assignee" }).first()).toBeEnabled();
 
   await page.goto(`/projects/${PROJECT_KEY}/sprints`);
-  await expect(page.getByRole("button", { name: /New Sprint|Create your first sprint/ }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /New Sprint|Create Your First Sprint/ }).first()).toBeVisible();
 });

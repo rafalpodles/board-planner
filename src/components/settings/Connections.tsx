@@ -74,7 +74,7 @@ export const INTEGRATIONS: Definition[] = [
   {
     id: "channels",
     brand: "slack",
-    name: "Team channels",
+    name: "Team Channels",
     // Named apart from the personal grid under Notifications, which also says "Slack": this one
     // posts to a shared room and does not care who is watching what
     blurb: "Post board events to a shared Slack or Discord channel",
@@ -273,7 +273,7 @@ export function Connections({
               size="sm"
               onClick={() => setPicking(true)}
             >
-              + Add integration
+              + Add Integration
             </Button>
           )}
         </div>

@@ -193,7 +193,7 @@ async function loginForm(db: ScopedDb, p: AuthParams, clientName: string, error?
     ${provenance(clientName, p.redirectUri)}
     <form method="get" action="/login">
       <input type="hidden" name="next" value="${escapeHtml(authorizeHref(p))}">
-      <button class="primary" type="submit">Sign in to continue</button>
+      <button class="primary" type="submit">Sign In to Continue</button>
     </form>`);
   }
   return htmlPage(`
@@ -215,7 +215,7 @@ async function loginForm(db: ScopedDb, p: AuthParams, clientName: string, error?
         ? `
     <form method="get" action="/login">
       <input type="hidden" name="next" value="${escapeHtml(authorizeHref(p))}">
-      <button class="secondary" type="submit">Sign in with a provider instead</button>
+      <button class="secondary" type="submit">Sign In with a Provider Instead</button>
     </form>`
         : ""
     }`);

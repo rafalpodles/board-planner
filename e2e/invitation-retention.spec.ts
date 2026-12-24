@@ -20,12 +20,12 @@ async function db() {
 
 async function invite(page: Page, email: string) {
   await page.getByRole("button", { name: "Invite", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Invite someone" });
+  const dialog = page.getByRole("dialog", { name: "Invite Someone" });
   await dialog.getByLabel("Email").fill(email);
   await dialog.getByRole("checkbox", { name: new RegExp(PROJECT_NAME) }).check();
   const [response] = await Promise.all([
     page.waitForResponse((r) => r.url().endsWith("/api/invitations") && r.request().method() === "POST"),
-    dialog.getByRole("button", { name: "Send invitation" }).click(),
+    dialog.getByRole("button", { name: "Send Invitation" }).click(),
   ]);
   expect(response.status()).toBe(201);
   await dialog.getByRole("button", { name: "Done" }).click();

@@ -123,7 +123,7 @@ test("an admin can rename it, and the new name is what the catalog then shows", 
   const written = page.waitForResponse(
     (r) => r.request().method() === "PUT" && r.url().includes("/api/agents/") && r.ok(),
   );
-  await page.getByRole("button", { name: "Save name" }).click();
+  await page.getByRole("button", { name: "Save Name" }).click();
   await written;
 
   await expect(page.getByRole("heading", { name: "Renamed by hand" })).toBeVisible();

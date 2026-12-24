@@ -19,7 +19,7 @@ describe("AI writers whose model provider may refuse", () => {
     api.post.mockResolvedValue({ duplicates: [] });
     render(<DuplicatesCheck projectId="p1" title="Login fails" description="" />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Check for duplicates" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check for Duplicates" }));
 
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith("/api/projects/p1/duplicates", { title: "Login fails", description: "" }, { relayed: true })
@@ -30,7 +30,7 @@ describe("AI writers whose model provider may refuse", () => {
     api.post.mockResolvedValue({ text: "", sealed: "" });
     render(<SummaryModal projectId="p1" sprints={[]} initialKind="standup" initialSprintId={null} onClose={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Write the summary" }));
+    fireEvent.click(screen.getByRole("button", { name: "Write the Summary" }));
 
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith("/api/projects/p1/summaries", { kind: "standup" }, { relayed: true })
@@ -41,7 +41,7 @@ describe("AI writers whose model provider may refuse", () => {
     api.post.mockResolvedValue({ text: "", empty: true });
     render(<ReleaseNotesModal projectId="p1" sprints={[]} initialSprintId={null} onClose={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Write the notes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Write the Notes" }));
 
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith("/api/projects/p1/release-notes", expect.objectContaining({ tone: "changelog" }), { relayed: true })

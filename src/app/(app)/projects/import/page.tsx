@@ -18,7 +18,7 @@ export default function ImportProjectPage() {
 
   return (
     <div>
-      <PageHeader title="Import a project" subtitle="From a Board Planner project export" />
+      <PageHeader title="Import a Project" subtitle="From a Board Planner project export" />
       <div className="max-w-3xl pb-12">
         <ProjectImport />
       </div>

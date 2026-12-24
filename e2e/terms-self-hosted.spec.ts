@@ -47,15 +47,15 @@ test("with a version set but no ORGANISATION_DOMAIN, an invitation shows no term
 
   await page.goto(`/invite?token=${token}`);
   await page.getByLabel("Username").fill("selfhosted");
-  await page.getByLabel("Full name").fill("Self Hosted");
+  await page.getByLabel("Full Name").fill("Self Hosted");
   await page.getByLabel("Password", { exact: true }).fill("a-long-password");
-  await page.getByLabel("Confirm password").fill("a-long-password");
-  await expect(page.getByRole("button", { name: "Create my account" })).toBeVisible();
+  await page.getByLabel("Confirm Password").fill("a-long-password");
+  await expect(page.getByRole("button", { name: "Create My Account" })).toBeVisible();
   await expect(page.getByTestId("accept-terms")).toHaveCount(0);
   await expect(page.getByRole("checkbox")).toHaveCount(0);
 
   const accepted = page.waitForResponse((r) => r.url().endsWith("/api/invitations/accept"));
-  await page.getByRole("button", { name: "Create my account" }).click();
+  await page.getByRole("button", { name: "Create My Account" }).click();
   expect((await accepted).status()).toBe(201);
   await page.waitForURL(/\/projects/);
   await expect(page.getByRole("button", { name: /Account menu/ })).toBeVisible();

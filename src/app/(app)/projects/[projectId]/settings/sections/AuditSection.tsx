@@ -28,7 +28,7 @@ export function AuditSection({ projectId, active }: { projectId: string; active:
   }, [active, reload]);
 
   return (
-    <SettingsCard title="Recent changes">
+    <SettingsCard title="Recent Changes">
       <AuditFilters
         actions={ACTION_OPTIONS}
         applied={filters}
@@ -98,7 +98,7 @@ export function AuditSection({ projectId, active }: { projectId: string; active:
       {rows !== null && more && !failed && (
         <div className="mt-3 flex justify-center">
           <Button variant="secondary" size="sm" onClick={loadMore} disabled={loading}>
-            {loading ? "Loading…" : "Load more"}
+            {loading ? "Loading…" : "Load More"}
           </Button>
         </div>
       )}

@@ -17,7 +17,7 @@ test("a refused export says why on the page and saves nothing", async ({ page })
   });
 
   await page.goto("/settings/export");
-  await page.getByRole("button", { name: "Download the export" }).click();
+  await page.getByRole("button", { name: "Download the Export" }).click();
 
   await expect(page.getByTestId("export-error")).toContainText("The database is unreachable");
   await page.waitForTimeout(500);
@@ -28,7 +28,7 @@ test("a refused export says why on the page and saves nothing", async ({ page })
 test("an export that is answered is saved under the file name the server gives", async ({ page }) => {
   await signIn(page, "admin");
   await page.goto("/settings/export");
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download the export" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download the Export" }).click()]);
   expect(download.suggestedFilename()).toMatch(/-export-\d{4}-\d{2}-\d{2}\.ndjson\.gz$/);
 });
 

@@ -98,7 +98,7 @@ test("a step taken on the page the guide is looking at ticks without a reload", 
   await expect(repository).toBeVisible();
   await repository.fill(HANDOVER_REPOSITORY);
   const saved = page.waitForResponse((res) => res.request().method() === "PUT" && /\/api\/projects\/[^/]+$/.test(res.url()));
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await saved).status()).toBe(200);
 
   const done = before.steps.filter((s) => s.done).length + 1;
@@ -129,7 +129,7 @@ test("the first step opens the new-task form on the board it is already on", asy
   await removeAllTasks();
   await openBoard(page, "owner");
   await card(page).click();
-  await expect(page.getByTestId("setup-guide-next")).toContainText("Add your first tasks");
+  await expect(page.getByTestId("setup-guide-next")).toContainText("Add Your First Tasks");
 
   await page.getByTestId("setup-guide-next").getByRole("link", { name: "New task" }).click();
 

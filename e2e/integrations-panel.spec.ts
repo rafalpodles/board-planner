@@ -28,12 +28,12 @@ import { e2eLicence, useLicenceKey } from "./licence-key";
  * the real save flow proving the route actually calls it.
  *
  * **The "test button" the ticket named does not exist as its own control.** There is one Coda
- * action, "Sync tasks now", and the sync route validates the table's columns before it pushes any
+ * action, "Sync Tasks Now", and the sync route validates the table's columns before it pushes any
  * row — so a sync with the wrong columns *is* the test, and is covered as its own case below.
  */
 
 const SETTINGS = `/projects/${PROJECT_KEY}/settings?section=integrations`;
-const saveButton = (page: Page) => page.getByRole("button", { name: "Save changes" });
+const saveButton = (page: Page) => page.getByRole("button", { name: "Save Changes" });
 const lastToast = (page: Page) => page.getByTestId("toast").last();
 
 async function db() {
@@ -52,7 +52,7 @@ async function storedProject(): Promise<Record<string, unknown>> {
 /** Opens the named row in the Connections picker, adding it from the catalogue first if needed. */
 async function openIntegration(page: Page, namePattern: RegExp) {
   await page.goto(SETTINGS);
-  const picker = page.getByRole("button", { name: /Add integration/ });
+  const picker = page.getByRole("button", { name: /Add Integration/ });
   const row = page.getByRole("button", { name: namePattern });
   await expect(picker.or(row).first()).toBeVisible();
   if (!(await row.first().isVisible()) && (await picker.isVisible())) await picker.click();
@@ -74,7 +74,7 @@ test.beforeEach(seed);
 test.describe("shared chat channels", () => {
   test("adding, disabling and re-enabling a channel persists through a reload", async ({ page }) => {
     await signIn(page);
-    await openIntegration(page, /^Team channels/);
+    await openIntegration(page, /^Team Channels/);
 
     await page.getByLabel("New channel name").fill("Deploys");
     await page.getByLabel("New channel webhook URL").fill("https://hooks.slack.com/services/T0/B0/x");
@@ -99,13 +99,13 @@ test.describe("shared chat channels", () => {
 
     // The control against a reload that merely kept the optimistic DOM state around
     await page.reload();
-    await openIntegration(page, /^Team channels/);
+    await openIntegration(page, /^Team Channels/);
     await expect(page.getByRole("switch", { name: "Enabled for Deploys" })).not.toBeChecked();
   });
 
   test("the per-event chips persist which events are attached to a channel", async ({ page }) => {
     await signIn(page);
-    await openIntegration(page, /^Team channels/);
+    await openIntegration(page, /^Team Channels/);
 
     await page.getByLabel("New channel name").fill("Comments only");
     await page.getByLabel("New channel webhook URL").fill("https://hooks.slack.com/services/T0/B1/x");
@@ -127,7 +127,7 @@ test.describe("shared chat channels", () => {
     await saved;
 
     await page.reload();
-    await openIntegration(page, /^Team channels/);
+    await openIntegration(page, /^Team Channels/);
     await expect(
       page.getByRole("button", { name: "task created for Comments only" })
     ).toHaveAttribute("aria-pressed", "false");
@@ -143,7 +143,7 @@ test.describe("shared chat channels", () => {
 test.describe("a channel's masked URL", () => {
   test("survives an unrelated save, and can be deliberately replaced", async ({ page }) => {
     await signIn(page);
-    await openIntegration(page, /^Team channels/);
+    await openIntegration(page, /^Team Channels/);
 
     await page.getByLabel("New channel name").fill("Alerts");
     await page.getByLabel("New channel webhook URL").fill("https://hooks.slack.com/services/T0/B2/original");
@@ -202,7 +202,7 @@ test.describe("Coda", () => {
   async function configureCoda(page: Page, tableId: string) {
     await openIntegration(page, /^Coda/);
     await page.getByLabel("Doc ID").fill("doc-e2e");
-    await page.getByLabel("Table ID or name").fill(tableId);
+    await page.getByLabel("Table ID or Name").fill(tableId);
     await page.getByLabel("Host").fill(CODA_STUB_URL);
     await page.getByLabel("API token").fill("coda-e2e-token");
     const saved = page.waitForResponse(
@@ -217,7 +217,7 @@ test.describe("Coda", () => {
     await signIn(page);
     await configureCoda(page, "table-1");
 
-    const syncButton = page.getByRole("button", { name: "Sync tasks now" });
+    const syncButton = page.getByRole("button", { name: "Sync Tasks Now" });
     await expect(syncButton).toBeVisible();
     const synced = page.waitForResponse(
       (r) => r.url().endsWith(`/api/projects/${PROJECT_KEY}/coda/sync`)
@@ -252,7 +252,7 @@ test.describe("Coda", () => {
     await signIn(page);
     await configureCoda(page, "table-missing-columns");
 
-    await page.getByRole("button", { name: "Sync tasks now" }).click();
+    await page.getByRole("button", { name: "Sync Tasks Now" }).click();
     await expect(lastToast(page)).toContainText("Coda table is missing columns");
     await expect(lastToast(page)).toContainText("Status");
 
@@ -265,7 +265,7 @@ test.describe("GitLab", () => {
   async function configureGitlab(page: Page, host: string, token: string) {
     await openIntegration(page, /^GitLab/);
     await page.getByLabel("Host").fill(host);
-    if (token) await page.getByLabel("Access token").fill(token);
+    if (token) await page.getByLabel("Access Token").fill(token);
     const saved = page.waitForResponse(
       (r) => r.url().endsWith(`/api/projects/${PROJECT_KEY}`) && r.request().method() === "PUT"
     );
@@ -276,7 +276,7 @@ test.describe("GitLab", () => {
   test("clears the stored token when the host changes without a replacement", async ({ page }) => {
     await signIn(page);
     await configureGitlab(page, GITLAB_STUB_URL, "glpat-e2e");
-    await expect(page.getByLabel("Access token")).toHaveAttribute(
+    await expect(page.getByLabel("Access Token")).toHaveAttribute(
       "placeholder",
       "Set. Enter a new token to replace"
     );
@@ -293,9 +293,9 @@ test.describe("GitLab", () => {
     await saveButton(page).click();
     await saved;
 
-    await expect(page.getByLabel("Access token")).toHaveAttribute(
+    await expect(page.getByLabel("Access Token")).toHaveAttribute(
       "placeholder",
-      "glpat-... (needs read_api scope)"
+      "glpat-… (needs read_api scope)"
     );
     const stored = await storedProject();
     expect(stored.gitlabTokenSet).toBeFalsy();
@@ -331,7 +331,7 @@ test.describe("a refused sync", () => {
     await repoSaved;
 
     await openIntegration(page, /^GitHub/);
-    await page.getByLabel("Access token").fill("ghp_e2e");
+    await page.getByLabel("Access Token").fill("ghp_e2e");
     const tokenSaved = page.waitForResponse(
       (r) => r.url().endsWith(`/api/projects/${PROJECT_KEY}`) && r.request().method() === "PUT"
     );
@@ -339,12 +339,12 @@ test.describe("a refused sync", () => {
     await tokenSaved;
     await request.post(`${GITHUB_STUB_URL}/control`, { data: { repository: "example/board" } });
 
-    const syncButton = page.getByRole("button", { name: "Sync pull requests now" });
+    const syncButton = page.getByRole("button", { name: "Sync Pull Requests Now" });
     await syncButton.click();
     await expect(lastToast(page)).toContainText("GitHub could not be reached");
 
     // The button state: not stuck on "Syncing...", the real observable a person has past the toast
-    await expect(syncButton).toHaveText("Sync pull requests now");
+    await expect(syncButton).toHaveText("Sync Pull Requests Now");
     await expect(syncButton).toBeEnabled();
   });
 });
@@ -356,7 +356,7 @@ test.describe("the Connections picker", () => {
     await signIn(page);
     await page.goto(SETTINGS);
 
-    const picker = page.getByRole("button", { name: /Add integration/ });
+    const picker = page.getByRole("button", { name: /Add Integration/ });
     if (await picker.isVisible()) await picker.click();
     await page.getByRole("button", { name: /^Webhooks/ }).first().click();
 
@@ -370,7 +370,7 @@ test.describe("the Connections picker", () => {
     // "Webhooks…" prefix and is expected to still exist (that's what "back in the catalogue" means)
     await expect(page.getByRole("button", { name: "Collapse Webhooks" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Remove Webhooks" })).toHaveCount(0);
-    const reopened = page.getByRole("button", { name: /Add integration/ });
+    const reopened = page.getByRole("button", { name: /Add Integration/ });
     if (await reopened.isVisible()) await reopened.click();
     await expect(page.getByRole("button", { name: /^Webhooks/ })).toBeVisible();
   });

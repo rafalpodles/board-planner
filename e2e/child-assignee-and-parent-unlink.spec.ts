@@ -62,10 +62,10 @@ test("each linked row names who has the other task, and says so when nobody does
   await expect(section(page, "Parent").getByTestId("link-assignee")).toHaveAttribute("title", MEMBER_FULL_NAME);
 
   await page.goto(`/projects/${PROJECT_KEY}/tasks/${assigned.taskNumber}`);
-  await expect(section(page, "Blocked by").getByTestId("link-assignee")).toHaveAttribute("title", MEMBER_FULL_NAME);
+  await expect(section(page, "Blocked By").getByTestId("link-assignee")).toHaveAttribute("title", MEMBER_FULL_NAME);
 
   await page.goto(`/projects/${PROJECT_KEY}/tasks/${epic.taskNumber}`);
-  await expect(section(page, "Is blocking").getByTestId("link-assignee")).toHaveAttribute("title", MEMBER_FULL_NAME);
+  await expect(section(page, "Is Blocking").getByTestId("link-assignee")).toHaveAttribute("title", MEMBER_FULL_NAME);
 });
 
 test("a child drops its parent from its own page, and chooses it again with Child of", async ({ page, request }) => {
@@ -89,7 +89,7 @@ test("a child drops its parent from its own page, and chooses it again with Chil
   const afterRemoval = await request.get(`/api/projects/${PROJECT_ID}/tasks/${epic._id}`, { headers: ADMIN_AUTH });
   expect((await afterRemoval.json()).relations).toEqual([]);
 
-  await page.getByRole("button", { name: "+ Add dependency" }).click();
+  await page.getByRole("button", { name: "+ Add Dependency" }).click();
   await page.getByRole("combobox", { name: "Link type" }).selectOption("child_of");
   await page.getByRole("textbox", { name: /search tasks to link/i }).fill("The epic");
   const added = page.waitForResponse(linksOf(epic, "POST"));

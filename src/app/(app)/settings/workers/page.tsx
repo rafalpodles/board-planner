@@ -269,7 +269,7 @@ function MachineLines({
         <RowLine testId="preflight-failure" tone="danger" label="Failed:" text={describe(failed)} />
       )}
       {bindingError && (
-        <RowLine testId="binding-error-line" tone="danger" label="Binding error:" text={bindingError} />
+        <RowLine testId="binding-error-line" tone="danger" label="Binding Error:" text={bindingError} />
       )}
       {warned.length > 0 && (
         <RowLine testId="preflight-warning" tone="warning" label="Warning:" text={describe(warned)} />
@@ -394,17 +394,17 @@ export default function AdminWorkersPage() {
     <div className="max-w-6xl mx-auto">
       <div className="flex items-start justify-between gap-4 mb-6">
         <div>
-          <h2 className="text-title-md mb-1">Worker fleet</h2>
+          <h2 className="text-title-md mb-1">Worker Fleet</h2>
           <p className="text-sm text-text-muted">
             Every worker in this organisation. Only an admin can change what is on this page.
           </p>
           {/* This page can only say what a machine is doing right now: every exit clears the run
               identity it reads. What a finished run said is next door. */}
           <Link href="/settings/workers/runs" className="mt-1 inline-block text-sm text-primary underline">
-            Run history
+            Run History
           </Link>
         </div>
-        <Button onClick={() => setEnrolling(true)}>Enrol a worker</Button>
+        <Button onClick={() => setEnrolling(true)}>Enrol a Worker</Button>
       </div>
 
       <EnrolWorkerModal open={enrolling} onClose={() => setEnrolling(false)} />
@@ -465,9 +465,9 @@ export default function AdminWorkersPage() {
                 <th className="text-left px-3 py-2 font-medium">Checkouts</th>
                 <th className="text-left px-3 py-2 font-medium">Owner</th>
                 <th className="text-left px-3 py-2 font-medium">Running</th>
-                <th className="text-left px-3 py-2 font-medium">Last seen</th>
+                <th className="text-left px-3 py-2 font-medium">Last Seen</th>
                 <th className="text-left px-3 py-2 font-medium">Preflight</th>
-                <th className="text-left px-3 py-2 font-medium">Binding error</th>
+                <th className="text-left px-3 py-2 font-medium">Binding Error</th>
                 {/* BP-642: Enabled, Lock and Commands, pinned to the right edge. The nine columns
                     that describe a machine fit a laptop; three more columns of controls did not,
                     and the switch the docs call "the one to reach for when something is going

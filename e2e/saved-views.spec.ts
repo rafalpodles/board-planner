@@ -83,9 +83,9 @@ test("a person saves what is on screen, and gets all of it back from the menu", 
 
   await test.step("save it under a name", async () => {
     await openMenu(page);
-    await menu(page).getByLabel("View name").fill("Urgent by title");
+    await menu(page).getByLabel("View Name").fill("Urgent by title");
     const saved = page.waitForResponse((r) => r.url().endsWith("/views") && r.request().method() === "POST");
-    await menu(page).getByRole("button", { name: "Save view" }).click();
+    await menu(page).getByRole("button", { name: "Save View" }).click();
     expect((await saved).status()).toBe(201);
     await expect(entry(page, "Urgent by title")).toBeVisible();
   });
@@ -134,7 +134,7 @@ test("a shared view is the whole board's, opens from its link, and the link clea
     await expect(entry(page, "Urgent only")).toContainText("Shared");
     await expect(entries(page).filter({ hasText: "Admin private" })).toHaveCount(0);
     await expect(entry(page, "Urgent only").getByRole("button", { name: "Delete" })).toHaveCount(0);
-    await expect(menu(page).getByLabel("Share with everyone on this board")).toHaveCount(0);
+    await expect(menu(page).getByLabel("Share with Everyone on This Board")).toHaveCount(0);
   });
 
   await test.step("a link to a view that is not there, or is somebody's personal one, is cleaned and costs nothing", async () => {
@@ -158,12 +158,12 @@ test("a project owner shares a view, copies its link, and can take it back", asy
 
   await test.step("saves one for themselves and one for the whole board", async () => {
     await openMenu(page);
-    await menu(page).getByLabel("View name").fill("Mine for now");
-    await menu(page).getByRole("button", { name: "Save view" }).click();
+    await menu(page).getByLabel("View Name").fill("Mine for now");
+    await menu(page).getByRole("button", { name: "Save View" }).click();
     await expect(entry(page, "Mine for now")).toBeVisible();
-    await menu(page).getByLabel("View name").fill("Team cut");
-    await menu(page).getByLabel("Share with everyone on this board").check();
-    await menu(page).getByRole("button", { name: "Save view" }).click();
+    await menu(page).getByLabel("View Name").fill("Team cut");
+    await menu(page).getByLabel("Share with Everyone on This Board").check();
+    await menu(page).getByRole("button", { name: "Save View" }).click();
     await expect(entry(page, "Team cut")).toContainText("Shared");
     expect((await storedViews(request, MEMBER_AUTH)).map((v) => v.name)).toEqual(["Team cut"]);
   });
@@ -183,7 +183,7 @@ test("a project owner shares a view, copies its link, and can take it back", asy
   });
 
   await test.step("and takes it back", async () => {
-    await entry(page, "Mine for now").getByRole("button", { name: "Stop sharing" }).click();
+    await entry(page, "Mine for now").getByRole("button", { name: "Stop Sharing" }).click();
     await expect(entry(page, "Mine for now")).not.toContainText("Shared");
     expect((await storedViews(request, MEMBER_AUTH)).map((v) => v.name)).toEqual(["Team cut"]);
   });
@@ -269,13 +269,13 @@ test("a person renames, updates and deletes their own view from the menu", async
   await page.getByRole("dialog", { name: "Filters" }).getByLabel("Priority").selectOption({ label: "Low" });
   await page.getByRole("button", { name: /^Filters/ }).click();
   await openMenu(page);
-  await entry(page, "Kept").getByRole("button", { name: "Update to current" }).click();
+  await entry(page, "Kept").getByRole("button", { name: "Update to Current" }).click();
   await expect
     .poll(async () => (await storedViews(request, MEMBER_AUTH))[0])
     .toMatchObject({ sortField: "title", viewMode: "list", filters: { priority: "low" } });
 
   await entry(page, "Kept").getByRole("button", { name: "Delete" }).click();
-  await page.getByRole("dialog", { name: "Delete view" }).getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("dialog", { name: "Delete View" }).getByRole("button", { name: "Delete", exact: true }).click();
   await expect(entries(page)).toHaveCount(0);
   expect(await storedViews(request, MEMBER_AUTH)).toEqual([]);
 });
@@ -285,8 +285,8 @@ test("a name is refused the second time and the refusal is shown", async ({ page
   await openList(page);
   await openMenu(page);
 
-  await menu(page).getByLabel("View name").fill("taken");
-  await menu(page).getByRole("button", { name: "Save view" }).click();
+  await menu(page).getByLabel("View Name").fill("taken");
+  await menu(page).getByRole("button", { name: "Save View" }).click();
 
   await expect(menu(page).getByRole("alert")).toContainText("already exists");
   expect(await storedViews(request, MEMBER_AUTH)).toHaveLength(1);
@@ -338,12 +338,12 @@ test("the search text comes with a view only when asked, and the Me choice is in
   await page.getByRole("button", { name: /^Filters/ }).click();
 
   await openMenu(page);
-  await menu(page).getByLabel("View name").fill("No search");
-  await menu(page).getByRole("button", { name: "Save view" }).click();
+  await menu(page).getByLabel("View Name").fill("No search");
+  await menu(page).getByRole("button", { name: "Save View" }).click();
   await expect(entry(page, "No search")).toBeVisible();
-  await menu(page).getByLabel("View name").fill("With search");
-  await menu(page).getByLabel("Include the search text").check();
-  await menu(page).getByRole("button", { name: "Save view" }).click();
+  await menu(page).getByLabel("View Name").fill("With search");
+  await menu(page).getByLabel("Include the Search Text").check();
+  await menu(page).getByRole("button", { name: "Save View" }).click();
   await expect(entry(page, "With search")).toBeVisible();
 
   const stored = await storedViews(request, MEMBER_AUTH);

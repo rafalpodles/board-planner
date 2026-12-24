@@ -345,7 +345,7 @@ describe("GET /oauth/authorize", () => {
       const body = await (await GET(authorizeGet())).text();
 
       expect(body).toContain('type="password"');
-      expect(body).toContain("Sign in with a provider instead");
+      expect(body).toContain("Sign In with a Provider Instead");
       expect(body).toMatch(/<form method="get" action="\/login">\s*<input type="hidden" name="next" value="\/oauth\/authorize\?/);
     } finally {
       for (const key of ["OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET"]) delete process.env[key];
@@ -355,7 +355,7 @@ describe("GET /oauth/authorize", () => {
   it("offers no provider sign-in with none set up", async () => {
     const body = await (await GET(authorizeGet())).text();
 
-    expect(body).not.toContain("Sign in with a provider instead");
+    expect(body).not.toContain("Sign In with a Provider Instead");
   });
 
   // BP-383: the browser already holds a session cookie, and typing the password again proves
@@ -849,7 +849,7 @@ describe("with the organisation requiring single sign-on (BP-951)", () => {
     const html = await (await GET(authorizeGet())).text();
 
     expect(html).not.toContain('type="password"');
-    expect(html).toContain("Sign in to continue");
+    expect(html).toContain("Sign In to Continue");
     expect(html).toContain('action="/login"');
     expect(html).toMatch(/name="next" value="\/oauth\/authorize\?/);
   });
@@ -863,7 +863,7 @@ describe("with the organisation requiring single sign-on (BP-951)", () => {
     expect(response.status).toBe(200);
     expect(verifyCredentials).not.toHaveBeenCalled();
     expect(createSession).not.toHaveBeenCalled();
-    expect(html).toContain("Sign in to continue");
+    expect(html).toContain("Sign In to Continue");
     expect(html).not.toContain('type="password"');
   });
 

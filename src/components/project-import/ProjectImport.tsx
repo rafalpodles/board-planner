@@ -129,8 +129,8 @@ export function ProjectImport() {
   return (
     <div className="space-y-6">
       <SettingsCard
-        title="Export file"
-        description="The file that Export project downloads, under Project settings → General, in this organisation or another one. It comes in as a new board with its tasks, comments, history, sprints and files."
+        title="Export File"
+        description="The file that Export Project downloads, under Project settings → General, in this organisation or another one. It comes in as a new board with its tasks, comments, history, sprints and files."
       >
         <FilePicker
           accept=".gz,application/gzip"
@@ -156,7 +156,7 @@ export function ProjectImport() {
       {preview && (
         <div data-testid="project-import-preview" className="space-y-6">
           <SettingsCard
-            title="The new board"
+            title="The New Board"
             description={`${count(preview.counts.tasks, "task")}, ${count(preview.counts.comments, "comment")}, ${count(preview.counts.history, "history entry", "history entries")}, ${count(preview.counts.sprints, "sprint")} and ${count(preview.counts.files, "file")} (${formatStorage(preview.counts.fileBytes)}).`}
           >
             <div className="grid gap-4 sm:grid-cols-2">
@@ -210,7 +210,7 @@ export function ProjectImport() {
                             options={[
                               ...active.map((account) => ({ value: account._id, label: `${account.fullName} (${account.username})` })),
                               ...inactiveMatch,
-                              { value: PLACEHOLDER, label: "A placeholder account" },
+                              { value: PLACEHOLDER, label: "A Placeholder Account" },
                             ]}
                           />
                         </div>
@@ -223,7 +223,7 @@ export function ProjectImport() {
           )}
 
           {preview.leftOut.length > 0 && (
-            <SettingsCard title="Not imported" description="An export carries these, or a new board starts without them.">
+            <SettingsCard title="Not Imported" description="An export carries these, or a new board starts without them.">
               <ul className="list-disc space-y-1 pl-5 text-sm text-text-muted">
                 {preview.leftOut.map((note) => (
                   <li key={note}>{note}</li>
@@ -239,7 +239,7 @@ export function ProjectImport() {
           )}
 
           <Button onClick={runImport} disabled={busy !== null || !!keyProblem || !key} aria-busy={busy === "importing"} data-testid="project-import-run">
-            {busy === "importing" ? "Importing…" : "Import the board"}
+            {busy === "importing" ? "Importing…" : "Import the Board"}
           </Button>
         </div>
       )}

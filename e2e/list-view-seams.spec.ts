@@ -19,7 +19,7 @@ import { signIn } from "./session";
 /**
  * BP-470. The seams left after BP-491/BP-493/BP-449/BP-455 closed the list view's larger gaps: the
  * pointer path of the grip's drag (the keyboard sensor is covered elsewhere), clicking a column
- * header to sort, `Reset to default`, a hidden column surviving a real reload, and inline editing
+ * header to sort, `Reset to Default`, a hidden column surviving a real reload, and inline editing
  * of category/sprint/a project dropdown field (status/assignee/priority are covered elsewhere).
  */
 
@@ -168,16 +168,16 @@ test.describe("list view, desktop", () => {
   }) => {
     await openList(page);
     await openColumnPicker(page);
-    await expect(page.getByRole("button", { name: "Reset to default" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Reset to Default" })).toBeDisabled();
     await expect(sortHeader(page, "Category")).toHaveCount(0);
 
     await page.getByRole("checkbox", { name: "Category", exact: true }).check();
     await expect(sortHeader(page, "Category")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Reset to default" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Reset to Default" })).toBeEnabled();
 
-    await page.getByRole("button", { name: "Reset to default" }).click();
+    await page.getByRole("button", { name: "Reset to Default" }).click();
     await expect(sortHeader(page, "Category")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Reset to default" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Reset to Default" })).toBeDisabled();
   });
 
   test("a hidden column is still hidden after a reload", async ({ page }) => {

@@ -18,11 +18,11 @@ import { emitBoardRefresh } from "@/lib/board-refresh";
 type PickerType = DependencyType | "child_of";
 
 const DEPENDENCY_LABELS: { value: PickerType; label: string }[] = [
-  { value: "blocked_by", label: "Blocked by" },
-  { value: "relates", label: "Relates to" },
+  { value: "blocked_by", label: "Blocked By" },
+  { value: "relates", label: "Relates To" },
   { value: "duplicates", label: "Duplicates" },
-  { value: "parent_of", label: "Parent of" },
-  { value: "child_of", label: "Child of" },
+  { value: "parent_of", label: "Parent Of" },
+  { value: "child_of", label: "Child Of" },
 ];
 
 interface Column {
@@ -364,7 +364,7 @@ export function TaskLinks({
       {blockedBy.length > 0 && (
         <div>
           <h4 className="text-xs font-medium text-text-muted mb-1">
-            Blocked by
+            Blocked By
           </h4>
           <div className="space-y-1.5">
             {blockedBy.map((t) => (
@@ -388,7 +388,7 @@ export function TaskLinks({
       {blocking.length > 0 && (
         <div>
           <h4 className="text-xs font-medium text-text-muted mb-1">
-            Is blocking
+            Is Blocking
           </h4>
           <div className="space-y-1.5">
             {blocking.map((t) => (
@@ -405,9 +405,9 @@ export function TaskLinks({
       )}
 
       {([
-        { heading: "Relates to", items: relatesTo, removable: true, type: "relates" as DependencyType },
+        { heading: "Relates To", items: relatesTo, removable: true, type: "relates" as DependencyType },
         { heading: "Duplicates", items: duplicates, removable: true, type: "duplicates" as DependencyType },
-        { heading: "Duplicated by", items: duplicatedBy, removable: false, type: "duplicates" as DependencyType },
+        { heading: "Duplicated By", items: duplicatedBy, removable: false, type: "duplicates" as DependencyType },
         { heading: "Children", items: children, removable: true, type: "parent_of" as DependencyType },
         { heading: "Parent", items: parents, removable: true, type: "parent_of" as DependencyType },
       ] as const).map((section) =>
@@ -458,7 +458,7 @@ export function TaskLinks({
             aria-label="Search tasks to link"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search tasks..."
+            placeholder="Search tasks"
             className="focus-ring w-full bg-bg-input border border-border rounded px-2 py-1 text-sm"
             autoFocus
           />
@@ -504,14 +504,14 @@ export function TaskLinks({
         onClose={() => setHeldMove(null)}
         onConfirm={forceHeldMove}
         loading={forcingMove}
-        loadingLabel="Moving..."
-        title="This task is being executed"
+        loadingLabel="Moving…"
+        title="This Task Is Being Executed"
         message={
           heldMove
             ? `${heldMove.taskKey} is being executed by ${heldMove.conflict.workerName || heldMove.conflict.workerId || "a worker"} (phase ${heldMove.conflict.phase}). Moving it takes the task off that worker and its work is lost.`
             : ""
         }
-        confirmLabel="Move anyway"
+        confirmLabel="Move Anyway"
       />
     </div>
   );
@@ -524,7 +524,7 @@ function AddDependencyButton({ onClick }: { onClick: () => void }) {
       onClick={onClick}
       className="focus-ring rounded text-sm text-text-muted transition-colors hover:text-text"
     >
-      + Add dependency
+      + Add Dependency
     </button>
   );
 }

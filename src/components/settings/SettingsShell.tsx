@@ -102,7 +102,7 @@ export function SettingsSearch({
             onSubmit();
           }
         }}
-        placeholder="Search settings…"
+        placeholder="Search settings"
         aria-label="Search settings"
         className="focus-ring w-full rounded-control border border-border bg-bg-input py-2 pl-8 pr-3 text-sm placeholder:text-text-muted"
       />

@@ -33,15 +33,15 @@ const switchFor = (name: string) => screen.findByRole("switch", { name: new RegE
 // BP-1212: a switch is held until the save bar saves it
 async function toggle(name: string) {
   fireEvent.click(await switchFor(name));
-  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
 }
 
 describe("Settings → Single sign-on, Google and GitHub (BP-1027)", () => {
   it("shows one switch per provider, each on until it is switched off", async () => {
     render(<SettingsTestFrame><SignInProviders /></SettingsTestFrame>);
 
-    expect((await switchFor("Sign in with Google")).checked).toBe(true);
-    expect((await switchFor("Sign in with GitHub")).checked).toBe(true);
+    expect((await switchFor("Sign In with Google")).checked).toBe(true);
+    expect((await switchFor("Sign In with GitHub")).checked).toBe(true);
   });
 
   it("shows nothing where the instance is not the cloud", async () => {
@@ -63,9 +63,9 @@ describe("Settings → Single sign-on, Google and GitHub (BP-1027)", () => {
   it("holds a switched provider until it is saved", async () => {
     render(<SettingsTestFrame><SignInProviders /></SettingsTestFrame>);
 
-    fireEvent.click(await switchFor("Sign in with Google"));
+    fireEvent.click(await switchFor("Sign In with Google"));
 
-    expect((await switchFor("Sign in with Google")).checked).toBe(false);
+    expect((await switchFor("Sign In with Google")).checked).toBe(false);
     expect(api.put).not.toHaveBeenCalled();
   });
 
@@ -73,11 +73,11 @@ describe("Settings → Single sign-on, Google and GitHub (BP-1027)", () => {
     api.put.mockResolvedValue(GOOGLE_OFF);
     render(<SettingsTestFrame><SignInProviders /></SettingsTestFrame>);
 
-    await toggle("Sign in with Google");
+    await toggle("Sign In with Google");
 
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/settings/sign-in-providers", { provider: "google", enabled: false, confirm: false }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Sign-in with Google turned off", "success"));
-    expect((await switchFor("Sign in with Google")).checked).toBe(false);
+    expect((await switchFor("Sign In with Google")).checked).toBe(false);
   });
 
   it("asks before switching off a provider somebody could only sign in through, naming how many, and then does it", async () => {
@@ -85,11 +85,11 @@ describe("Settings → Single sign-on, Google and GitHub (BP-1027)", () => {
     api.put.mockRejectedValueOnce(refusal).mockResolvedValueOnce(GOOGLE_OFF);
     render(<SettingsTestFrame><SignInProviders /></SettingsTestFrame>);
 
-    await toggle("Sign in with Google");
+    await toggle("Sign In with Google");
 
     expect(await screen.findByText(/2 members sign in only through Google/)).toBeTruthy();
     expect(api.put).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn Off" }));
 
     await waitFor(() => expect(api.put).toHaveBeenLastCalledWith("/api/settings/sign-in-providers", { provider: "google", enabled: false, confirm: true }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Sign-in with Google turned off", "success"));
@@ -99,23 +99,23 @@ describe("Settings → Single sign-on, Google and GitHub (BP-1027)", () => {
     api.put.mockRejectedValueOnce(Object.assign(new Error("1 member signs in only through Google."), { status: 409, body: { affected: 1 } }));
     render(<SettingsTestFrame><SignInProviders /></SettingsTestFrame>);
 
-    await toggle("Sign in with Google");
+    await toggle("Sign In with Google");
     await screen.findByText(/1 member signs in only through Google/);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(api.put).toHaveBeenCalledTimes(1);
-    expect((await switchFor("Sign in with Google")).checked).toBe(true);
+    expect((await switchFor("Sign In with Google")).checked).toBe(true);
   });
 
   it("says why when the save failed for any other reason, and keeps the change unsaved", async () => {
     api.put.mockRejectedValueOnce(Object.assign(new Error("Interactive admin session required"), { status: 403, body: {} }));
     render(<SettingsTestFrame><SignInProviders /></SettingsTestFrame>);
 
-    await toggle("Sign in with GitHub");
+    await toggle("Sign In with GitHub");
 
     expect((await screen.findByRole("alert")).textContent).toBe("Interactive admin session required");
-    expect((await switchFor("Sign in with GitHub")).checked).toBe(false);
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+    expect((await switchFor("Sign In with GitHub")).checked).toBe(false);
+    expect(screen.getByRole("button", { name: "Save Changes" })).toBeTruthy();
   });
 
   it("says Google and GitHub are closed while single sign-on is required", async () => {
@@ -131,18 +131,18 @@ describe("Settings → Single sign-on, Google and GitHub (BP-1027)", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /retry|try again/i }));
 
-    expect((await switchFor("Sign in with Google")).checked).toBe(true);
+    expect((await switchFor("Sign In with Google")).checked).toBe(true);
   });
 
   it("keeps its switches enabled while a save runs, so a keyboard user keeps their place, and ignores a second change meanwhile", async () => {
     let finish: (answer: unknown) => void = () => {};
     api.put.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
     render(<SettingsTestFrame><SignInProviders /></SettingsTestFrame>);
-    const google = await switchFor("Sign in with Google");
-    const github = await switchFor("Sign in with GitHub");
+    const google = await switchFor("Sign In with Google");
+    const github = await switchFor("Sign In with GitHub");
 
     fireEvent.click(google);
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
     expect(google.disabled).toBe(false);
     expect(github.disabled).toBe(false);
@@ -157,11 +157,11 @@ describe("Settings → Single sign-on, Google and GitHub (BP-1027)", () => {
     api.put.mockRejectedValueOnce(Object.assign(new Error("2 members sign in only through Google."), { status: 409, body: { affected: 2 } }));
     render(<SettingsTestFrame><SignInProviders /></SettingsTestFrame>);
 
-    await toggle("Sign in with Google");
+    await toggle("Sign In with Google");
 
     const question = await screen.findByText(/2 members sign in only through Google/);
     expect(question.textContent).toContain("Their open sessions stay active");
-    expect(question.textContent).toContain("Forgot password");
+    expect(question.textContent).toContain("Forgot Password");
   });
 
   it("does not suggest a password where none signs in", async () => {
@@ -169,7 +169,7 @@ describe("Settings → Single sign-on, Google and GitHub (BP-1027)", () => {
     api.put.mockRejectedValueOnce(Object.assign(new Error("2 members sign in only through Google."), { status: 409, body: { affected: 2 } }));
     render(<SettingsTestFrame><SignInProviders /></SettingsTestFrame>);
 
-    await toggle("Sign in with Google");
+    await toggle("Sign In with Google");
 
     expect((await screen.findByText(/2 members sign in only through Google/)).textContent).not.toContain("password");
   });
@@ -180,9 +180,9 @@ describe("Settings → Single sign-on, Google and GitHub (BP-1027)", () => {
       .mockRejectedValueOnce(Object.assign(new Error("Interactive admin session required"), { status: 403, body: {} }));
     render(<SettingsTestFrame><SignInProviders /></SettingsTestFrame>);
 
-    await toggle("Sign in with Google");
+    await toggle("Sign In with Google");
     await screen.findByText(/1 member signs in only through Google/);
-    fireEvent.click(screen.getByRole("button", { name: "Turn off" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn Off" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("Interactive admin session required");
     expect(screen.getByText(/1 member signs in only through Google/)).toBeTruthy();
@@ -192,7 +192,7 @@ describe("Settings → Single sign-on, Google and GitHub (BP-1027)", () => {
     api.get.mockResolvedValue({ ...BOTH_ON, enforced: true });
     render(<SettingsTestFrame><SignInProviders /></SettingsTestFrame>);
 
-    await switchFor("Sign in with Google");
+    await switchFor("Sign In with Google");
 
     expect(screen.getAllByText("Switched on, but closed while your own single sign-on is required.")).toHaveLength(2);
   });

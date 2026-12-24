@@ -82,7 +82,7 @@ export function SignInProviders() {
   );
 
   useDirtyGroup(
-    { id: "sign-in-providers", section: "sso", label: "Single sign-on · Sign-in providers", count: changed.length },
+    { id: "sign-in-providers", section: "sso", label: "Single Sign-On · Sign-In Providers", count: changed.length },
     {
       save: async () => {
         for (const provider of changed) {
@@ -126,7 +126,7 @@ export function SignInProviders() {
                 dirty={changed.includes(provider)}
                 // Not disabled while it saves: a control that becomes disabled drops keyboard focus
                 onChange={(on) => busy === null && setStaged((prev) => ({ ...prev, [provider.id]: on }))}
-                label={`Sign in with ${provider.label}`}
+                label={`Sign In with ${provider.label}`}
                 hint={
                   !(staged[provider.id] ?? provider.enabled)
                     ? `${provider.label} is not offered to anybody in this organisation.`
@@ -146,10 +146,10 @@ export function SignInProviders() {
           setWarning(null);
         }}
         onConfirm={() => warning && set(warning.id, warning.label, false, true)}
-        title={`Turn off ${warning?.label ?? "sign-in"}?`}
-        message={`${warning?.message ?? ""} Their open sessions stay active. To let them back in, turn ${warning?.label ?? "it"} on again${answer.passwordSignIn === false ? "." : ", or they can use Forgot password to set a password."}`}
+        title={`Turn Off ${warning?.label ?? "Sign-In"}?`}
+        message={`${warning?.message ?? ""} Their open sessions stay active. To let them back in, turn ${warning?.label ?? "it"} on again${answer.passwordSignIn === false ? "." : ", or they can use Forgot Password to set a password."}`}
         error={warning?.error}
-        confirmLabel="Turn off"
+        confirmLabel="Turn Off"
         loadingLabel="Turning off…"
         loading={busy !== null}
       />

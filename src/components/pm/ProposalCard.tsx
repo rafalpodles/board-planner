@@ -62,7 +62,7 @@ export function ProposalCard({
       className="mt-2 rounded-lg border border-border bg-bg-input px-3 py-2"
     >
       <p className="text-xs font-medium text-text">
-        {several ? `Proposed board changes (${proposal.operations.length})` : "Proposed board change"}
+        {several ? `Proposed Board Changes (${proposal.operations.length})` : "Proposed Board Change"}
       </p>
       <ul className="mt-1 space-y-0.5 text-sm text-text">
         {proposal.operations.map((op, i) => (
@@ -79,7 +79,7 @@ export function ProposalCard({
           {several && <p className="mt-1 text-xs text-text-muted">Applied together, in this order.</p>}
           <div className="mt-2 flex flex-wrap gap-2">
             <Button size="sm" onClick={() => decide("apply")} disabled={busy !== null}>
-              {busy === "apply" ? "Applying…" : several ? "Apply all" : "Apply"}
+              {busy === "apply" ? "Applying…" : several ? "Apply All" : "Apply"}
             </Button>
             <Button size="sm" variant="secondary" onClick={() => decide("dismiss")} disabled={busy !== null}>
               Dismiss

@@ -115,7 +115,7 @@ describe("ProjectTree", () => {
         } as Partial<ApiProject> & { _id: string; key: string }),
       ],
     });
-    expect(screen.queryByText("PM agent")).toBeNull();
+    expect(screen.queryByText("PM Agent")).toBeNull();
   });
 
   it("shows PM agent when the project is not locked", () => {
@@ -128,7 +128,7 @@ describe("ProjectTree", () => {
         } as Partial<ApiProject> & { _id: string; key: string }),
       ],
     });
-    expect(screen.getByText("PM agent")).toBeTruthy();
+    expect(screen.getByText("PM Agent")).toBeTruthy();
   });
 
   it.each(["viewer", "commenter"] as const)("leaves PM agent out for a %s, whose role has no PM chat (BP-1180)", (role) => {
@@ -143,7 +143,7 @@ describe("ProjectTree", () => {
       ],
     });
     expect(screen.getByText("Board")).toBeTruthy();
-    expect(screen.queryByText("PM agent")).toBeNull();
+    expect(screen.queryByText("PM Agent")).toBeNull();
   });
 
   /**
@@ -183,16 +183,16 @@ describe("ProjectTree", () => {
       isAdmin: false,
       projects: [project({ _id: "1", key: "TP", canAdmin: true })],
     });
-    expect(screen.queryByLabelText("New project")).toBeNull();
+    expect(screen.queryByLabelText("New Project")).toBeNull();
   });
 
   it("offers New project only to admins", () => {
     renderTree();
-    expect(screen.getByLabelText("New project")).toBeTruthy();
+    expect(screen.getByLabelText("New Project")).toBeTruthy();
 
     cleanup();
     renderTree({ isAdmin: false });
-    expect(screen.queryByLabelText("New project")).toBeNull();
+    expect(screen.queryByLabelText("New Project")).toBeNull();
   });
 
   // Import/export was deleted in CP-205; the sub-nav is links only now
@@ -205,7 +205,7 @@ describe("ProjectTree", () => {
   it("renders every sub-nav entry as a link, never a button", async () => {
     const { container } = renderTree();
     const subNav = [...container.querySelectorAll("a, button")].filter((el) =>
-      ["Board", "Sprints", "Dashboard", "Insights", "PM agent", "Settings"].includes(el.textContent?.trim() || "")
+      ["Board", "Sprints", "Dashboard", "Insights", "PM Agent", "Settings"].includes(el.textContent?.trim() || "")
     );
     expect(subNav.length).toBeGreaterThan(0);
     expect(subNav.every((el) => el.tagName === "A")).toBe(true);

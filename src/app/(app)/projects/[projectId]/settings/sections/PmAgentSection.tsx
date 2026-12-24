@@ -54,13 +54,13 @@ interface McpTransient {
 }
 
 const REVIEW_INTERVALS = [
-  { value: "24", label: "Once a day" },
-  { value: "12", label: "Every 12 hours" },
-  { value: "8", label: "Every 8 hours" },
-  { value: "6", label: "Every 6 hours" },
-  { value: "4", label: "Every 4 hours" },
-  { value: "3", label: "Every 3 hours" },
-  { value: "2", label: "Every 2 hours" },
+  { value: "24", label: "Once a Day" },
+  { value: "12", label: "Every 12 Hours" },
+  { value: "8", label: "Every 8 Hours" },
+  { value: "6", label: "Every 6 Hours" },
+  { value: "4", label: "Every 4 Hours" },
+  { value: "3", label: "Every 3 Hours" },
+  { value: "2", label: "Every 2 Hours" },
 ];
 
 function pmDraftFrom(p: ApiProject) {
@@ -342,7 +342,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
   }
 
   useDirtyGroup(
-    { id: "pm-agent", section: "pm", label: "PM agent", count: draft.count },
+    { id: "pm-agent", section: "pm", label: "PM Agent", count: draft.count },
     { save: async () => void (await savePm()), discard: draft.discard }
   );
 
@@ -480,7 +480,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
 
   if (!project.pmAvailable && project.pmKeyUnreadable) {
     return (
-      <SettingsCard title="PM agent">
+      <SettingsCard title="PM Agent">
         <AiKeyUnreadable what="The PM agent" />
       </SettingsCard>
     );
@@ -488,7 +488,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
 
   if (!project.pmAvailable && project.pmLocked) {
     return (
-      <SettingsCard title="PM agent">
+      <SettingsCard title="PM Agent">
         <AiLocked what="The PM agent" />
       </SettingsCard>
     );
@@ -496,7 +496,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
 
   if (!project.pmAvailable && project.pmNeedsPlan) {
     return (
-      <SettingsCard title="PM agent">
+      <SettingsCard title="PM Agent">
         <AiNeedsKey what="The PM agent" />
       </SettingsCard>
     );
@@ -504,7 +504,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
 
   if (!project.pmAvailable) {
     return (
-      <SettingsCard title="PM agent">
+      <SettingsCard title="PM Agent">
         <p className="text-sm text-text-muted">{pmNeedsKey(cloud)}</p>
       </SettingsCard>
     );
@@ -524,11 +524,11 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
         </div>
       )}
       {isAdmin ? (
-        <SettingsCard title="Availability & usage" instanceScoped>
+        <SettingsCard title="Availability & Usage" instanceScoped>
           <Switch
             checked={draft.value.enabled}
             onChange={(v) => draft.set("enabled", v)}
-            label="Run the PM agent on this project"
+            label="Run the PM Agent on This Project"
             hint="Turns on chat and, if you allow it below, autonomous turns."
           />
           {usage && (
@@ -597,10 +597,10 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
         </div>
       )}
 
-      <SettingsCard title="What the agent knows">
+      <SettingsCard title="What the Agent Knows">
         <div>
           <Textarea
-            label="Project context"
+            label="Project Context"
             value={draft.value.contextNotes}
             dirty={draft.isDirty("contextNotes")}
             onChange={(e) => draft.set("contextNotes", e.target.value)}
@@ -614,7 +614,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
         </div>
         <div>
           <label className="mb-1 flex items-center gap-2 text-sm font-medium text-text-muted">
-            Documentation links
+            Documentation Links
             {draft.isDirty("links") && <span className="h-1.5 w-1.5 rounded-full bg-warning" />}
           </label>
           <div className="space-y-2">
@@ -651,7 +651,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
               aria-label="New link URL"
               value={newLinkUrl}
               onChange={(e) => setNewLinkUrl(e.target.value)}
-              placeholder="https://..."
+              placeholder="https://…"
             />
             <Button
               variant="secondary"
@@ -673,20 +673,20 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
       </SettingsCard>
 
       <SettingsCard
-        title="When it acts on its own"
+        title="When It Acts on Its Own"
         description="Autonomous turns post into the PM chat thread, and every call they make is counted in tokens."
       >
         <Switch
           checked={draft.value.dailyReview}
           onChange={(v) => draft.set("dailyReview", v)}
-          label="Review the board on a schedule"
+          label="Review the Board on a Schedule"
           hint={`Flags tasks with no acceptance criteria, tasks stuck in one column and likely duplicates, then posts a report into the PM chat thread. It refines task text but never moves or creates tasks.`}
         />
         {draft.value.dailyReview && (
           <div className="ml-6 space-y-2 border-l-2 border-border pl-4">
             <div className="grid gap-4 sm:grid-cols-3">
               <Input
-                label="First review at"
+                label="First Review At"
                 type="number"
                 min={0}
                 max={23}
@@ -695,7 +695,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                 onChange={(e) => draft.set("reviewHour", e.target.value)}
               />
               <Select
-                label="How often"
+                label="How Often"
                 options={REVIEW_INTERVALS}
                 value={draft.value.reviewInterval}
                 dirty={draft.isDirty("reviewInterval")}
@@ -727,7 +727,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
         )}
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="secondary" onClick={() => void runReviewNow()} disabled={reviewStarting}>
-            {reviewStarting ? "Starting…" : "Run a review now"}
+            {reviewStarting ? "Starting…" : "Run a Review Now"}
           </Button>
           <p className="text-xs text-text-muted">
             One review of the board as it is, without waiting for the schedule. It is a PM turn like any other.
@@ -736,14 +736,14 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
         <Switch
           checked={draft.value.handleNhr}
           onChange={(v) => draft.set("handleNhr", v)}
-          label={'Review tasks that land in "Needs human review"'}
+          label={'Review Tasks That Land in "Needs human review"'}
           hint="Queued as they arrive, one turn each. It answers in a comment; it never moves or assigns the task."
         />
       </SettingsCard>
 
       {holds(project, "pm.manage") && (
         <SettingsCard
-          title="MCP connections"
+          title="MCP Connections"
           description={
             isAdmin
               ? "External MCP servers the agent may read at the start of a turn. Writing is off unless you allow it per server."
@@ -807,8 +807,8 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                       }
                       className="rounded-lg border border-border bg-bg-input min-h-11 px-2 py-1.5 text-sm sm:min-h-0"
                     >
-                      <option value="none">No auth</option>
-                      <option value="bearer">Bearer token</option>
+                      <option value="none">No Auth</option>
+                      <option value="bearer">Bearer Token</option>
                       <option value="oauth">OAuth</option>
                     </select>
                   )}
@@ -844,7 +844,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                           size="sm"
                           aria-label={`${
                             transient[catalogKey(server)]?.connecting
-                              ? "Redirecting..."
+                              ? "Redirecting…"
                               : server.oauthStatus === "connected"
                                 ? "Reconnect"
                                 : "Connect"
@@ -853,7 +853,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                           onClick={() => connectOauth(i)}
                         >
                           {transient[catalogKey(server)]?.connecting
-                            ? "Redirecting..."
+                            ? "Redirecting…"
                             : server.oauthStatus === "connected"
                               ? "Reconnect"
                               : "Connect"}
@@ -914,7 +914,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                     <Switch
                       checked={server.allowWrites}
                       onChange={(v) => updateServer(i, { allowWrites: v })}
-                      label="Allow writes"
+                      label="Allow Writes"
                     />
                   )}
                   {holds(project, "pm.manage") && (
@@ -922,12 +922,12 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                       variant="secondary"
                       size="sm"
                       aria-label={`${
-                        transient[catalogKey(server)]?.testing ? "Testing..." : "Test connection"
+                        transient[catalogKey(server)]?.testing ? "Testing…" : "Test Connection"
                       } for ${rowName}`}
                       disabled={transient[catalogKey(server)]?.testing || !server.url.trim()}
                       onClick={() => testServer(i)}
                     >
-                      {transient[catalogKey(server)]?.testing ? "Testing..." : "Test connection"}
+                      {transient[catalogKey(server)]?.testing ? "Testing…" : "Test Connection"}
                     </Button>
                   )}
                 </div>
@@ -968,7 +968,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                 ])
               }
             >
-              Add MCP server
+              Add MCP Server
             </Button>
           )}
         </SettingsCard>

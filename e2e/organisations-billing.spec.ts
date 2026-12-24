@@ -146,7 +146,7 @@ test("a Free organisation's admin chooses a period and is sent to Stripe, with w
   await expect(page.getByTestId("subscription-price")).toHaveText("$29 per month plus VAT, renews until cancelled.");
   await expect(page.getByTestId("subscription-withdrawal-right")).toHaveText("You can withdraw within 14 days. Terms");
   await expect(panel.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "https://board-planner.com/legal/terms");
-  await expect(page.getByTestId("subscription-checkout")).toHaveText("Subscribe with an obligation to pay");
+  await expect(page.getByTestId("subscription-checkout")).toHaveText("Subscribe with an Obligation to Pay");
   await expect(page.getByTestId("subscription-checkout")).toBeDisabled();
   const consent = panel.getByRole("checkbox", { name: "Start Pro now. If I withdraw within 14 days I pay for the days used." });
   await expect(consent).not.toBeChecked();
@@ -228,7 +228,7 @@ test("a failed payment and a cancellation are said on the page", async ({ page }
   statusAnswer = { code: 200, body: running({ status: "past_due", cancelAtPeriodEnd: true }) };
   await open(page);
 
-  await expect(page.getByTestId("subscription-past-due")).toContainText("Manage subscription");
+  await expect(page.getByTestId("subscription-past-due")).toContainText("Manage Subscription");
   await expect(page.getByTestId("subscription-cancelling")).toContainText("ends with the paid period");
 });
 

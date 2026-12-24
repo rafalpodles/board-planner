@@ -33,7 +33,7 @@ describe("SetupGuideCard", () => {
     render(<SetupGuideCard guide={guide(["tasks"])} compact={false} onOpen={vi.fn()} />);
 
     expect(screen.getByTestId("setup-guide-count").textContent).toBe("1 of 5 done");
-    expect(screen.getByTestId("setup-guide-card").textContent).toContain("Invite your team");
+    expect(screen.getByTestId("setup-guide-card").textContent).toContain("Invite Your Team");
   });
 
   it("opens on a click", () => {
@@ -49,7 +49,7 @@ describe("SetupGuideCard", () => {
     render(<SetupGuideCard guide={guide(["tasks"])} compact onOpen={vi.fn()} />);
 
     const button = screen.getByTestId("setup-guide-card");
-    expect(button.getAttribute("aria-label")).toBe("Setup guide, 1 of 5 done. Next: Invite your team");
+    expect(button.getAttribute("aria-label")).toBe("Setup Guide, 1 of 5 done. Next: Invite Your Team");
     expect(screen.queryByTestId("setup-guide-count")).toBeNull();
   });
 });
@@ -64,7 +64,7 @@ describe("SetupGuidePanel", () => {
     render_(guide(["tasks"]));
 
     const next = screen.getByTestId("setup-guide-next");
-    expect(next.textContent).toContain("Invite your team");
+    expect(next.textContent).toContain("Invite Your Team");
     expect(next.querySelector("a")?.getAttribute("href")).toBe("/projects/ORB/settings?section=general");
   });
 
@@ -89,7 +89,7 @@ describe("SetupGuidePanel", () => {
     render_(guide([]));
 
     fireEvent.click(screen.getByRole("button", { name: /Connections/ }));
-    fireEvent.click(screen.getByText("Link a repository"));
+    fireEvent.click(screen.getByText("Link a Repository"));
 
     expect(screen.getByText("Pull requests show up on their tasks, with CI status.")).toBeTruthy();
   });
@@ -149,7 +149,7 @@ describe("where the steps send you", () => {
     const link = screen.getByTestId("setup-guide-next").querySelector("a")!;
     expect(link.getAttribute("href")).toBe("https://board-planner.com/docs/ai/claude-code-and-mcp/");
     expect(link.getAttribute("target")).toBe("_blank");
-    expect(screen.getByTestId("setup-guide-next").textContent).toContain("Connect an MCP client");
+    expect(screen.getByTestId("setup-guide-next").textContent).toContain("Connect an MCP Client");
   });
 
   describe("focus", () => {
@@ -157,7 +157,7 @@ describe("where the steps send you", () => {
 
     it("goes to the heading only when the person has just opened the panel", () => {
       render(<SetupGuidePanel guide={g} projectRef="ORB" onClose={vi.fn()} onHide={vi.fn()} focusOnMount />);
-      expect(document.activeElement?.textContent?.trim()).toBe("Setup guide");
+      expect(document.activeElement?.textContent?.trim()).toBe("Setup Guide");
     });
 
     it("stays where it was when the panel comes back by itself after a failed read", () => {

@@ -38,7 +38,7 @@ const settingsSchema = new Schema<ISettings>({
         clientId: { type: String, required: true, maxlength: 300 },
         clientSecret: { type: String, required: true },
         clientSecretHint: { type: String, default: "" },
-        label: { type: String, default: "Single sign-on", maxlength: 40 },
+        label: { type: String, default: "Single Sign-On", maxlength: 40 },
         enforced: { type: Boolean, default: false },
         adminGroup: { type: String, maxlength: 200 },
         groupsClaim: { type: String, maxlength: 100 },

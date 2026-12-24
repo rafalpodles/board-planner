@@ -410,7 +410,7 @@ describe("the way back from a machine's projects", () => {
   it("leads a machine's owner back to their own machines", async () => {
     render(<MachineProjectsPage />);
 
-    const back = await screen.findByRole("link", { name: "Back to machines" });
+    const back = await screen.findByRole("link", { name: "Back to Machines" });
     expect(back.getAttribute("href")).toBe("/settings/machines");
   });
 
@@ -418,7 +418,7 @@ describe("the way back from a machine's projects", () => {
     auth.isAdmin = true;
     render(<MachineProjectsPage />);
 
-    const back = await screen.findByRole("link", { name: "Back to machines" });
+    const back = await screen.findByRole("link", { name: "Back to Machines" });
     expect(back.getAttribute("href")).toBe("/settings/workers");
   });
 });

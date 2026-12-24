@@ -55,7 +55,7 @@ async function postWhileAReadIsInFlight(page: Page, which: "wide" | "phone", tex
 
   const box =
     which === "wide"
-      ? page.getByRole("textbox", { name: "Write a comment, @mention someone…" })
+      ? page.getByRole("textbox", { name: "Write a comment, @mention someone" })
       : page.getByRole("textbox", { name: "Add a comment" });
   await expect(box).toBeVisible();
   await expect.poll(race.heldReads).toBeGreaterThan(0);
@@ -104,7 +104,7 @@ test("an ordinary post still shows the comment once and empties the box", async 
   await page.setViewportSize(DESKTOP);
   await signIn(page);
   await page.goto(TASK);
-  const box = page.getByRole("textbox", { name: "Write a comment, @mention someone…" });
+  const box = page.getByRole("textbox", { name: "Write a comment, @mention someone" });
   await expect(box).toBeVisible();
   await box.fill("Said once, unhurried");
   const posted = page.waitForResponse(

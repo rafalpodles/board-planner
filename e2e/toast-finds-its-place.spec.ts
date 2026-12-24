@@ -21,13 +21,13 @@ async function raiseAToast(page: Page) {
   // Below lg the property rail is gone and Delete lives in the top bar's overflow (BP-298).
   // Settled on before the branch is chosen: a non-retrying count taken a tick early picks the
   // wrong one and then waits thirty seconds for a control that was never going to be there.
-  const rail = page.getByRole("button", { name: /^Delete task$/ });
+  const rail = page.getByRole("button", { name: /^Delete Task$/ });
   const overflow = page.getByRole("button", { name: "More actions" });
   await expect(rail.or(overflow).first()).toBeVisible();
   if (await rail.isVisible()) await rail.click();
   else {
     await overflow.click();
-    await page.getByRole("option", { name: "Delete task" }).click();
+    await page.getByRole("option", { name: "Delete Task" }).click();
   }
   await page.getByRole("dialog").getByRole("button", { name: /^Delete$/ }).click();
   await expect(page.getByTestId("toast").first()).toBeVisible();

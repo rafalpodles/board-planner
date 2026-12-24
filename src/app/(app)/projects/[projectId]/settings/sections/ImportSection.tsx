@@ -46,7 +46,7 @@ function Listed<T>({ title, items, line }: { title: string; items: T[]; line: (i
       </ul>
       {items.length > LISTED && !everything && (
         <Button variant="secondary" size="sm" className="mt-2" onClick={() => setEverything(true)}>
-          Show the other {items.length - LISTED}
+          Show the Other {items.length - LISTED}
         </Button>
       )}
     </details>
@@ -77,12 +77,12 @@ function Report({ report }: { report: ImportReport }) {
         {report.links > 0 && `, and ${report.links} new ${report.links === 1 ? "link" : "links"} between tasks`}.
       </p>
       <Listed title="Skipped" items={report.skipped} line={(s) => `${s.id}: ${s.reason}`} />
-      <Listed title="Values left out" items={report.dropped} line={(d) => `${d.id} · ${d.field} “${d.value}”: ${d.reason}`} />
-      <Listed title="Shortened to fit" items={report.truncated} line={(t) => `${t.id} · ${t.field}`} />
-      <Listed title="Statuses with no column (placed where new tasks go)" items={report.unmapped.statuses} line={(s) => s} />
-      <Listed title="People with no account here (left unassigned)" items={report.unmapped.users} line={(s) => s} />
-      <Listed title="Types with no category (given the default)" items={report.unmapped.types} line={(s) => s} />
-      <Listed title="Not imported" items={report.notImported} line={(n) => `${n.id}: ${n.what}`} />
+      <Listed title="Values Left Out" items={report.dropped} line={(d) => `${d.id} · ${d.field} “${d.value}”: ${d.reason}`} />
+      <Listed title="Shortened to Fit" items={report.truncated} line={(t) => `${t.id} · ${t.field}`} />
+      <Listed title="Statuses with No Column (Placed Where New Tasks Go)" items={report.unmapped.statuses} line={(s) => s} />
+      <Listed title="People with No Account Here (Left Unassigned)" items={report.unmapped.users} line={(s) => s} />
+      <Listed title="Types with No Category (Given the Default)" items={report.unmapped.types} line={(s) => s} />
+      <Listed title="Not Imported" items={report.notImported} line={(n) => `${n.id}: ${n.what}`} />
     </div>
   );
 }
@@ -218,10 +218,10 @@ export function ImportSection({ projectId, project, patchProject }: Pick<Section
   const columnsAdded = useCallback((columns: ApiProjectColumn[]) => patchProject({ columns }), [patchProject]);
 
   return (
-    <SettingsCard title="Import tasks">
+    <SettingsCard title="Import Tasks">
       <div className="space-y-4">
         <FilePicker
-          label="Import file (CSV, Excel, Jira XML or JSON)"
+          label="Import File (CSV, Excel, Jira XML or JSON)"
           accept="application/json,.json,text/csv,.csv,.tsv,.txt,.xlsx,.xml"
           onChange={choose}
           disabled={busy !== null}

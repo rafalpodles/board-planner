@@ -63,7 +63,7 @@ export default function GlobalError({
       data-testid="error-boundary"
       className="flex min-h-[50vh] flex-col items-center justify-center gap-4 px-4"
     >
-      <h2 className="text-title-lg text-danger">Something went wrong</h2>
+      <h2 className="text-title-lg text-danger">Something Went Wrong</h2>
       <p className="max-w-lg text-center text-sm break-words text-text-muted">{message}</p>
 
       <details className="w-full max-w-lg rounded-lg border border-border">
@@ -75,7 +75,7 @@ export default function GlobalError({
         </pre>
         <div className="border-t border-border px-4 py-2">
           <Button type="button" variant="secondary" size="sm" aria-label="Copy details" onClick={copy}>
-            {copyResult || "Copy details"}
+            {copyResult || "Copy Details"}
             <span aria-live="polite" className="sr-only">
               {copyResult}
             </span>
@@ -85,12 +85,12 @@ export default function GlobalError({
 
       <div className="flex items-center gap-3">
         <Button type="button" onClick={() => (retry ?? reset)()}>
-          Try again
+          Try Again
         </Button>
         {/* The boundary replaces the whole shell — sidebar, navigation and all — so without this
             the only way out of a failure that repeats is the browser's back button */}
         <Link href="/projects" className="focus-ring rounded-lg px-3 py-2 text-sm text-text-muted hover:text-text">
-          Go to projects
+          Go to Projects
         </Link>
       </div>
     </div>

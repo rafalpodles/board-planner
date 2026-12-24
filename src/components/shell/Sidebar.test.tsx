@@ -259,7 +259,7 @@ describe("Sidebar", () => {
       const pressed = Array.from(group.querySelectorAll("button")).filter(
         (b) => b.getAttribute("aria-pressed") === "true",
       );
-      expect(pressed.map((b) => b.textContent)).toEqual(["Expand on hover"]);
+      expect(pressed.map((b) => b.textContent)).toEqual(["Expand on Hover"]);
 
       await act(async () => {
         screen.getByText("Collapsed").click();
@@ -293,7 +293,7 @@ describe("Sidebar", () => {
     );
     expect(screen.getByLabelText("Board").getAttribute("href")).toBe("/projects/TP");
     expect(screen.getByLabelText("Mobile App").getAttribute("href")).toBe("/projects/MOB");
-    expect(screen.getByLabelText("All projects").getAttribute("href")).toBe("/projects");
+    expect(screen.getByLabelText("All Projects").getAttribute("href")).toBe("/projects");
   });
 });
 
@@ -510,7 +510,7 @@ describe("signing out with unsaved work on screen", () => {
     renderSidebar();
 
     await act(async () => screen.getByRole("button", { name: /Owner Name/ }).click());
-    await act(async () => screen.getByRole("button", { name: "Logout" }).click());
+    await act(async () => screen.getByRole("button", { name: "Sign Out" }).click());
 
     expect(confirm).toHaveBeenCalledWith("Leave without saving?");
     expect(auth.logout).not.toHaveBeenCalled();
@@ -536,7 +536,7 @@ describe("Logout (BP-1023)", () => {
   async function logOut() {
     renderSidebar();
     await act(async () => screen.getByRole("button", { name: /Owner Name/ }).click());
-    await act(async () => screen.getByRole("button", { name: "Logout" }).click());
+    await act(async () => screen.getByRole("button", { name: "Sign Out" }).click());
   }
 
   it("goes to the e-mail step of the hosted sign-in, not back to the organisation the person is leaving", async () => {
@@ -591,7 +591,7 @@ describe("Sidebar and the setup guide", () => {
 
     fireEvent.click(await screen.findByTestId("setup-guide-close"));
 
-    expect(screen.getByTestId("setup-guide-card").getAttribute("aria-label")).toMatch(/^Setup guide/);
+    expect(screen.getByTestId("setup-guide-card").getAttribute("aria-label")).toMatch(/^Setup Guide/);
     expect(localStorage.getItem("sidebar-mode")).toBe("collapsed");
     expect(document.activeElement).toBe(screen.getByTestId("setup-guide-card"));
   });
@@ -601,7 +601,7 @@ describe("Sidebar and the setup guide", () => {
 
     fireEvent.click(await screen.findByTestId("setup-guide-card"));
 
-    expect(document.activeElement?.textContent?.trim()).toBe("Setup guide");
+    expect(document.activeElement?.textContent?.trim()).toBe("Setup Guide");
   });
 
   it("closes the guide when the sidebar is collapsed with its own button", async () => {

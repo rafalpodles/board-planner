@@ -32,7 +32,7 @@ async function openAgents(page: Page) {
 
 async function saveChanges(page: Page) {
   const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/admin/agents/"));
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await saved).status()).toBe(200);
 }
 
@@ -40,7 +40,7 @@ async function saveChanges(page: Page) {
 async function reviewRefusal(page: Page): Promise<string> {
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=pm`);
   const answered = page.waitForResponse((r) => r.url().endsWith("/pm/review") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Run a review now" }).click();
+  await page.getByRole("button", { name: "Run a Review Now" }).click();
   const response = await answered;
   expect(response.status()).toBe(409);
   return (await response.json()).error;

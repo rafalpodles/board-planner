@@ -27,7 +27,7 @@ async function openMembers(page: Page) {
 // Access is staged behind the page's Save bar since BP-741, so a change reaches the server here
 async function makeOwner(page: Page) {
   await page.getByLabel(`Access for ${MEMBER_USERNAME}`).selectOption("owner");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
 }
 
 /**
@@ -108,7 +108,7 @@ test("a refused grant still says the access was not updated", async ({ page }) =
 
   // The choice stays on screen, still unsaved, to be tried again — and the server moved nothing
   await expect(page.getByLabel(`Access for ${MEMBER_USERNAME}`)).toHaveValue("owner");
-  await expect(page.getByRole("button", { name: "Save changes" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Save Changes" })).toBeEnabled();
   await page.unroute("**/api/projects/*/members");
   page.once("dialog", (dialog) => dialog.accept());
   await page.reload();

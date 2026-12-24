@@ -73,7 +73,7 @@ export function SignUpDomains() {
   return (
     <section className="mt-8" aria-labelledby="sign-up-domains">
       <h2 id="sign-up-domains" className="text-title-md mb-1">
-        Sign-up by domain
+        Sign-Up by Domain
       </h2>
       <p className="text-sm text-text-muted mb-3">
         {providers
@@ -94,7 +94,7 @@ export function SignUpDomains() {
           />
         </div>
         <Button type="submit" variant="secondary" disabled={saving || text === asText(saved.domains)}>
-          {saving ? "Saving…" : "Save domains"}
+          {saving ? "Saving…" : "Save Domains"}
         </Button>
       </form>
       {publicMail.length > 0 && (

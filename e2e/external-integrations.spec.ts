@@ -134,7 +134,7 @@ test.describe("repository sync", () => {
     async function openGitHubCard() {
       await page.goto(SETTINGS);
       await page.getByRole("button", { name: "Integrations", exact: true }).first().click();
-      const picker = page.getByRole("button", { name: /Add integration/ });
+      const picker = page.getByRole("button", { name: /Add Integration/ });
       // Three shapes, not two: the picker on a board with nothing connected, the GitHub row
       // beside the connected ones, and the opened card's own body. Which one this is cannot be
       // read until one of them is on screen — an isVisible() before that answers false
@@ -152,7 +152,7 @@ test.describe("repository sync", () => {
       await expect(cardBody).toBeVisible();
     }
 
-    const syncButton = page.getByRole("button", { name: "Sync pull requests now" });
+    const syncButton = page.getByRole("button", { name: "Sync Pull Requests Now" });
 
     await openGitHubCard();
     await expect(syncButton).toHaveCount(0);

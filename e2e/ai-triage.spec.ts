@@ -75,8 +75,8 @@ test.afterEach(async ({ request }) => {
 test("on Free the setting is an upsell, and turning triage on or acting on a suggestion answers 402", async ({ page }) => {
   await signIn(page, "owner");
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=triage`);
-  await expect(page.getByTestId("pro-upsell").filter({ hasText: "AI triage" })).toBeVisible();
-  await expect(page.getByLabel("AI triage")).toHaveCount(0);
+  await expect(page.getByTestId("pro-upsell").filter({ hasText: "AI Triage" })).toBeVisible();
+  await expect(page.getByLabel("AI Triage")).toHaveCount(0);
 
   const turnedOn = await page.request.put(PROJECT, { headers: SAME_ORIGIN, data: { triageMode: "suggest" } });
   expect(turnedOn.status()).toBe(402);
@@ -88,7 +88,7 @@ test("a read of the task that was under way when a suggestion was dismissed does
   await useLicenceKey(request, e2eLicence());
   await signIn(page, "owner");
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=triage`);
-  await page.getByLabel("AI triage").selectOption("suggest");
+  await page.getByLabel("AI Triage").selectOption("suggest");
   const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith(PROJECT));
   await page.getByRole("button", { name: "Save" }).click();
   expect((await saved).status()).toBe(200);
@@ -131,7 +131,7 @@ test("suggest mode shows what the board offers to apply or dismiss, and drops wh
   await useLicenceKey(request, e2eLicence());
   await signIn(page, "owner");
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=triage`);
-  await page.getByLabel("AI triage").selectOption("suggest");
+  await page.getByLabel("AI Triage").selectOption("suggest");
   const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith(PROJECT));
   await page.getByRole("button", { name: "Save" }).click();
   expect((await saved).status()).toBe(200);

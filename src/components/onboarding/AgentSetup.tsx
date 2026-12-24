@@ -154,7 +154,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
         </div>
       )}
       <h1 className="text-title-xl text-text">
-        {forBoard ? `Let your coding agent connect this Mac${boardKey ? ` to ${boardKey}` : ""}` : "Let your coding agent set this up"}
+        {forBoard ? `Let Your Coding Agent Connect This Mac${boardKey ? ` to ${boardKey}` : ""}` : "Let Your Coding Agent Set This Up"}
       </h1>
       <p className="mt-2 max-w-3xl text-sm text-text-muted">
         {forBoard
@@ -183,10 +183,10 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
         <section className="min-w-0 rounded-xl border border-border bg-bg-card p-5" aria-labelledby="prompt-title">
           <div className="flex items-center gap-3">
             <h2 id="prompt-title" className="flex-1 text-title-sm text-text">
-              Paste into your coding agent
+              Paste Into Your Coding Agent
             </h2>
             <Button onClick={copy} disabled={!setup} data-testid="copy-prompt">
-              {copied ? "Copied" : "Copy prompt"}
+              {copied ? "Copied" : "Copy Prompt"}
             </Button>
           </div>
           <pre
@@ -200,12 +200,12 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
             {forBoard ? (
               boardKey && (
                 <Link href={projectPath(boardKey)} className="text-primary underline" data-testid="setup-skip">
-                  Open the board instead
+                  Open the Board Instead
                 </Link>
               )
             ) : (
               <Link href={BY_HAND_HREF} className="text-primary underline" data-testid="setup-by-hand">
-                Set it up by hand instead
+                Set It Up by Hand Instead
               </Link>
             )}
           </p>
@@ -217,7 +217,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
           aria-live="polite"
         >
           <h2 id="progress-title" className="text-title-sm text-text">
-            What your agent has done
+            What Your Agent Has Done
           </h2>
           <ol className="mt-3">
             {(setup?.steps ?? []).map((step) => (
@@ -228,7 +228,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
             <p className="mt-4 text-sm text-text-muted" data-testid="setup-finished">
               {asksForTask ? "Its first task is no longer waiting to start." : `${setup.projectKey}'s tasks can run on this Mac now.`}{" "}
               <Link href={projectPath(setup.projectKey)} className="text-primary underline">
-                Open the board
+                Open the Board
               </Link>
             </p>
           )}

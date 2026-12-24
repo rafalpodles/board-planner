@@ -122,7 +122,7 @@ export default function LoginPage() {
   const setupCodeField = (
     <div>
       <Input
-        label="Setup code"
+        label="Setup Code"
         value={setupCode}
         onChange={(e) => setSetupCode(e.target.value)}
         autoComplete="off"
@@ -138,7 +138,7 @@ export default function LoginPage() {
   if (suspended) return <OrganisationSuspended />;
 
   return (
-    <AuthCard title={hostOrganisation ? `Sign in to ${hostOrganisation}` : APP_NAME}>
+    <AuthCard title={hostOrganisation ? `Sign In to ${hostOrganisation}` : APP_NAME}>
       {passwordSignIn !== false && (
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input
@@ -158,7 +158,7 @@ export default function LoginPage() {
           />
           {isRegister && (
             <Input
-              label="Full name"
+              label="Full Name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               required
@@ -166,7 +166,7 @@ export default function LoginPage() {
           )}
           {isRegister && (
             <Input
-              label="Organisation name (optional)"
+              label="Organisation Name (Optional)"
               value={organisation}
               onChange={(e) => setOrganisation(e.target.value)}
               placeholder="e.g. Acme"
@@ -187,8 +187,8 @@ export default function LoginPage() {
                 ? "Creating account…"
                 : "Signing in…"
               : isRegister
-                ? "Create account"
-                : "Sign in"}
+                ? "Create Account"
+                : "Sign In"}
           </Button>
         </form>
       )}
@@ -203,7 +203,7 @@ export default function LoginPage() {
             required
           />
           <Input
-            label="Full name"
+            label="Full Name"
             autoComplete="name"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
@@ -212,7 +212,7 @@ export default function LoginPage() {
           {setupCodeField}
           <ProviderButtons
             intent="bootstrap"
-            verb="Set up with"
+            verb="Set Up with"
             divider={false}
             extraBody={{ username, fullName, setupCode }}
           />
@@ -238,7 +238,7 @@ export default function LoginPage() {
       {!isRegister && passwordSignIn !== false && (
         <p className="mt-6 text-center text-body">
           <Link href="/forgot" className={authSecondaryLinkClass}>
-            Forgot your password?
+            Forgot Your Password?
           </Link>
         </p>
       )}
@@ -246,7 +246,7 @@ export default function LoginPage() {
       {!isRegister && platformSignIn && (
         <p className="mt-4 text-center text-body">
           <a href={`${platformSignIn}/?switch`} className={authSecondaryLinkClass}>
-            Sign in to another organisation
+            Sign In to Another Organisation
           </a>
         </p>
       )}
@@ -257,8 +257,8 @@ export default function LoginPage() {
           className="focus-ring mt-4 w-full text-center text-body text-text-muted hover:text-text min-h-[44px]"
         >
           {isRegister
-            ? "Already have an account? Sign in"
-            : "First time? Create account"}
+            ? "Already have an account? Sign In"
+            : "First time? Create Account"}
         </button>
       )}
     </AuthCard>

@@ -172,12 +172,12 @@ async function sendDigest(
       hidden > 0
         ? [`And ${atLeast ? "at least " : ""}${hidden} more waiting on the board.`]
         : undefined,
-    button: origin ? { label: "Open my tasks", url: `${origin}/my-tasks` } : undefined,
+    button: origin ? { label: "Open My Tasks", url: `${origin}/my-tasks` } : undefined,
     footer: [
       "You get one digest a day instead of a mail for every event, because that is what you asked for.",
     ],
     footerLinks: settingsUrl
-      ? [{ label: "Email notification settings", url: settingsUrl }]
+      ? [{ label: "Email Notification Settings", url: settingsUrl }]
       : undefined,
   });
 

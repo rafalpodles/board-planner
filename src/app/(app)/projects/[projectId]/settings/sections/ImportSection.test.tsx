@@ -30,7 +30,7 @@ async function choose() {
   render(<ImportSection projectId="p1" project={{} as ApiProject} patchProject={vi.fn()} />);
   const file = new File([BUNDLE], "bundle.json", { type: "application/json" });
   Object.defineProperty(file, "arrayBuffer", { value: async () => new TextEncoder().encode(BUNDLE).buffer });
-  fireEvent.change(screen.getByLabelText(/Import file/), { target: { files: [file] } });
+  fireEvent.change(screen.getByLabelText(/Import File/), { target: { files: [file] } });
   await screen.findByText("Check first. Import opens once the check has passed.");
 }
 

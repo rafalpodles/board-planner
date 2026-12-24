@@ -60,7 +60,7 @@ const stub = async (path: string) => (await fetch(`${PM_STUB_URL}${path}`)).json
 
 async function generateOnScreen(page: Page) {
   await page.goto(`${originOf(GLOBEX)}/projects/${SHARED_KEY}`);
-  await page.getByRole("button", { name: "New task" }).click();
+  await page.getByRole("button", { name: "New Task" }).click();
   const modal = page.getByRole("dialog", { name: "New Task" });
   const answered = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/ai/generate-task"));
   await modal.getByPlaceholder("Describe what you need").fill(SCRIPTED);
@@ -111,7 +111,7 @@ test("on the platform's key a model off the list is refused with the models that
   await test.step("the owner's Run a review now", async () => {
     await page.goto(`${originOf(GLOBEX)}/projects/${SHARED_KEY}/settings?section=pm`);
     const answered = page.waitForResponse((r) => r.url().endsWith("/pm/review") && r.request().method() === "POST");
-    await page.getByRole("button", { name: "Run a review now" }).click();
+    await page.getByRole("button", { name: "Run a Review Now" }).click();
     expect((await answered).status()).toBe(403);
     await expect(page.getByText(refusal(PM_MODEL), { exact: true })).toBeVisible();
   });
@@ -124,7 +124,7 @@ test("on the platform's key a model off the list is refused with the models that
     await page.goto(`${originOf(GLOBEX)}/settings/ai-keys`);
     await selectStably(page.getByLabel("Model", { exact: true }), "openai/gpt-4o-mini");
     const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/api/settings"));
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     expect((await saved).status()).toBe(200);
 
     const { response } = await generateOnScreen(page);
@@ -166,7 +166,7 @@ test("AI Assist and a PM agent that names no model of its own run on the one mod
   await expect(page.getByLabel("Default model")).toHaveCount(0);
   await selectStably(page.getByLabel("Model", { exact: true }), "openai/gpt-4o-mini");
   const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/api/settings"));
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await saved).status()).toBe(200);
   await page.goto(`${originOf(GLOBEX)}/settings/agents`);
   await expect(page.getByLabel(`PM model for ${SHARED_KEY}`, { exact: false }).locator("option").first()).toHaveText("Default: openai/gpt-4o-mini");
@@ -242,13 +242,13 @@ test("on the organisation's own key any model OpenRouter lists can be chosen, an
 
   const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/api/settings"));
   await fillStably(model, "anthropic/claude-haiku-5.5");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await saved).status()).toBe(200);
   expect((await stored()).settings?.aiModel).toBe("anthropic/claude-haiku-5.5");
 
   const typo = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/api/settings"));
   await fillStably(model, "anthropic/claude-haiku-9");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await typo).status()).toBe(400);
   await expect(page.getByRole("alert").filter({ hasText: "OpenRouter has no model anthropic/claude-haiku-9" })).toBeVisible();
   expect((await stored()).settings?.aiModel).toBe("anthropic/claude-haiku-5.5");
@@ -261,8 +261,8 @@ test("the own key cannot be removed while a model only it runs is in use, and ca
 
   const attempt = async () => {
     const answered = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/api/settings/ai-keys"));
-    await page.getByRole("button", { name: "Remove key" }).first().click();
-    await page.getByRole("dialog").getByRole("button", { name: "Remove key" }).click();
+    await page.getByRole("button", { name: "Remove Key" }).first().click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove Key" }).click();
     return answered;
   };
 
@@ -283,19 +283,19 @@ test("the own key cannot be removed while a model only it runs is in use, and ca
 test("a key OpenRouter rejects is refused when saved and stored nowhere, and one it accepts is stored", async ({ page }) => {
   await signInOn(page.context(), GLOBEX);
   await page.goto(`${originOf(GLOBEX)}/settings/ai-keys`);
-  const field = page.getByLabel("Add your OpenRouter key");
+  const field = page.getByLabel("Add Your OpenRouter Key");
   const save = () => page.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/api/settings/ai-keys"));
 
   const rejected = save();
   await fillStably(field, "sk-or-v1-rejected-0123456789");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await rejected).status()).toBe(400);
   await expect(page.getByRole("alert").filter({ hasText: "OpenRouter does not accept this key" })).toBeVisible();
   expect((await stored()).settings?.openrouterKey).toBeUndefined();
 
   const accepted = save();
   await fillStably(field, "sk-or-v1-accepted-0123456789");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await accepted).status()).toBe(200);
   expect((await stored()).settings?.openrouterKey).toMatch(/^enc:v3:/);
 });

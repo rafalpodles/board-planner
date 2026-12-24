@@ -49,10 +49,10 @@ async function askThePm(page: Page, prompt: string, replies: number) {
 }
 
 async function saveKey(page: Page, value: string) {
-  const card = page.locator("section", { has: page.getByRole("heading", { name: "OpenRouter key" }) });
+  const card = page.locator("section", { has: page.getByRole("heading", { name: "OpenRouter Key" }) });
   const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/api/settings/ai-keys"));
   await card.getByLabel(/^(Add|Replace) your/).fill(value);
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await saved).status()).toBe(200);
   return card;
 }
@@ -69,14 +69,14 @@ test.afterEach(async ({ request }) => {
 test("the PM agent is called with the key the admin stored, and with the server's again once it is removed", async ({ page }) => {
   await signIn(page, "admin");
   await page.goto("/settings/ai-keys");
-  await expect(page.getByRole("heading", { name: "AI key", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "AI Key", exact: true })).toBeVisible();
 
   await test.step("the key is stored sealed, and the page shows only how it ends", async () => {
     const card = await saveKey(page, OWN_OPENROUTER);
 
     await expect(card.getByText(OWN_OPENROUTER.slice(-4), { exact: true })).toBeVisible();
     // A password field's value is not in the markup, so the field itself is what is read
-    await expect(page.getByLabel("Replace your OpenRouter key")).toHaveValue("");
+    await expect(page.getByLabel("Replace Your OpenRouter Key")).toHaveValue("");
     const row = await storedKeys();
     expect(row?.openrouterKey).toMatch(/^enc:v3:/);
     expect(row?.openrouterKey).not.toContain(OWN_OPENROUTER);
@@ -90,10 +90,10 @@ test("the PM agent is called with the key the admin stored, and with the server'
   await test.step("control: with the key removed the same turn uses the server's", async () => {
     await page.goto("/settings/ai-keys");
     const removed = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/api/settings/ai-keys"));
-    await page.getByRole("button", { name: "Remove key" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Remove key" }).click();
+    await page.getByRole("button", { name: "Remove Key" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove Key" }).click();
     expect((await removed).status()).toBe(200);
-    await expect(page.getByRole("button", { name: "Remove key" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Remove Key" })).toHaveCount(0);
     expect((await storedKeys())?.openrouterKey).toBeUndefined();
 
     await askThePm(page, "And now?", 2);
@@ -108,7 +108,7 @@ test("AI Assist is called with the same key the admin stored, and with the serve
 
   const generate = async () => {
     await page.goto(`/projects/${PROJECT_KEY}`);
-    await page.getByRole("button", { name: "New task" }).click();
+    await page.getByRole("button", { name: "New Task" }).click();
     const modal = page.getByRole("dialog", { name: "New Task" });
     const generated = page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/ai/generate-task"));
     await modal.getByPlaceholder("Describe what you need").fill(`a task <<${JSON.stringify({ title: "Own key", description: "d", category: "bug", acceptanceCriteria: "" })}>>`);
@@ -121,8 +121,8 @@ test("AI Assist is called with the same key the admin stored, and with the serve
 
   await page.goto("/settings/ai-keys");
   const removed = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/api/settings/ai-keys"));
-  await page.getByRole("button", { name: "Remove key" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Remove key" }).click();
+  await page.getByRole("button", { name: "Remove Key" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove Key" }).click();
   expect((await removed).status()).toBe(200);
 
   await generate();
@@ -153,10 +153,10 @@ test("a key that is too short is refused on screen, and nothing is stored", asyn
   await signIn(page, "admin");
   await page.goto("/settings/ai-keys");
 
-  const card = page.locator("section", { has: page.getByRole("heading", { name: "OpenRouter key" }) });
+  const card = page.locator("section", { has: page.getByRole("heading", { name: "OpenRouter Key" }) });
   const refused = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/api/settings/ai-keys"));
-  await card.getByLabel("Add your OpenRouter key").fill("short");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await card.getByLabel("Add Your OpenRouter Key").fill("short");
+  await page.getByRole("button", { name: "Save Changes" }).click();
 
   expect((await refused).status()).toBe(400);
   await expect(card.getByRole("alert")).toContainText(/must be 20 to 300 printable characters/);

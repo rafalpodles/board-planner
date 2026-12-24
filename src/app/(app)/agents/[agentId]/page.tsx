@@ -178,7 +178,7 @@ export default function AgentDetailPage() {
         <p className="text-dense text-text-muted">
           No agent with that id.{" "}
           <Link href="/agents" className="text-primary">
-            Back to agents
+            Back to Agents
           </Link>
           .
         </p>
@@ -276,7 +276,7 @@ export default function AgentDetailPage() {
             className="focus-ring min-h-11 flex-[2] rounded-lg border border-border bg-bg-input px-2.5 text-sm"
           />
           <Button size="sm" type="submit" disabled={!naming.name.trim()}>
-            Save name
+            Save Name
           </Button>
           <Button size="sm" type="button" variant="secondary" onClick={() => setNaming(null)}>
             Cancel

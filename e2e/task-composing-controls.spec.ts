@@ -259,7 +259,7 @@ test.describe("the new-task form", () => {
 
     await test.step("the template fills the title, category, description and checklist", async () => {
       const picker = modal.getByLabel("Template");
-      await expect(picker.locator("option", { hasText: "Select a template..." })).toHaveCount(1);
+      await expect(picker.locator("option", { hasText: "Select a template" })).toHaveCount(1);
       await picker.selectOption({ label: TEMPLATE_NAME });
       await expect(modal.getByLabel("Title")).toHaveValue("Release: ");
       await expect(modal.getByLabel("Category")).toHaveValue("doc");
@@ -288,7 +288,7 @@ test.describe("the new-task form", () => {
       expect(posts, "Enter in an empty checklist box created the task").toBe(0);
       await expect(modal).toBeVisible();
       const rows = modal
-        .getByText("Acceptance criteria", { exact: true })
+        .getByText("Acceptance Criteria", { exact: true })
         .locator("xpath=..")
         .locator("input[type='text']:not([placeholder])");
       await expect(rows).toHaveCount(3);

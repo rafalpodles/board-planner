@@ -136,7 +136,7 @@ test.describe("a list of my work, across boards", () => {
   test("Hide done takes the finished work off the list, and gives it back", async ({ page }) => {
     await openMyTasks(page);
 
-    const hideDone = page.getByLabel("Hide done");
+    const hideDone = page.getByLabel("Hide Done");
     await expect(hideDone).toBeChecked();
     // Its column is `shipped`, so only a filter reading the column's ROLE hides it
     expect(MINE_DONE_COLUMN.id).not.toBe("done");
@@ -245,7 +245,7 @@ test("with nothing assigned, and with nothing left to do, the page says which", 
   await expect(page.getByText("All your tasks are done.")).toBeVisible();
   await expect(page.getByText("No tasks assigned to you")).toHaveCount(0);
 
-  await page.getByLabel("Hide done").uncheck();
+  await page.getByLabel("Hide Done").uncheck();
   await expect(page.getByText(MINE_ONLY_DONE_TITLE)).toBeVisible();
   await expect(page.getByText("1 task", { exact: true })).toBeVisible();
 });

@@ -27,8 +27,8 @@ export function ProjectRail({ projects, pathname }: ProjectRailProps) {
     <div className="flex flex-col gap-px">
       <Link
         href="/projects"
-        title="All projects"
-        aria-label="All projects"
+        title="All Projects"
+        aria-label="All Projects"
         aria-current={onProjectList ? "page" : undefined}
         className={`${ROW} ${
           onProjectList

@@ -2,17 +2,17 @@
 
 export const pmUnavailable = (cloud: boolean) =>
   cloud
-    ? "The PM agent is unavailable right now. Try again in a moment, or ask an admin to add your own key under Settings → AI key."
+    ? "The PM agent is unavailable right now. Try again in a moment, or ask an admin to add your own key under Settings → AI Key."
     : "The PM agent needs an AI key, and this instance has none. An admin can add one under Settings → AI Key.";
 
 export const pmNeedsKey = (cloud: boolean) =>
   cloud
-    ? "The PM agent is not available for this organisation right now. Ask an admin to add your own key under Settings → AI key, or try again later."
-    : "Set the OPENROUTER_API_KEY environment variable on the server to enable the PM agent, or have an admin add a key in Settings → AI key.";
+    ? "The PM agent is not available for this organisation right now. Ask an admin to add your own key under Settings → AI Key, or try again later."
+    : "Set the OPENROUTER_API_KEY environment variable on the server to enable the PM agent, or have an admin add a key in Settings → AI Key.";
 
 export const signUpNeedsProvider = (cloud: boolean) =>
   cloud
-    ? "Needs single sign-on set up for this organisation, under Settings → Single sign-on."
+    ? "Needs single sign-on set up for this organisation, under Settings → Single Sign-On."
     : "Needs single sign-on or Google sign-in configured on this instance.";
 
 export const invitationNoMail = (cloud: boolean, email: string) =>

@@ -84,7 +84,7 @@ test.describe("the sprint scope in the board's header", () => {
     // Every seeded task: four from seed(), and the planning fixture's three
     await openBoard(page, 7);
     const scope = page.getByRole("button", { name: "Change sprint scope" });
-    await expect(scope).toHaveText("All tasks");
+    await expect(scope).toHaveText("All Tasks");
 
     await test.step("the active sprint", async () => {
       const fetched = scopeFetch(page, String(PLANNING_SPRINT_ID));
@@ -99,7 +99,7 @@ test.describe("the sprint scope in the board's header", () => {
 
     await test.step("the backlog", async () => {
       const fetched = scopeFetch(page, "backlog");
-      await pick(page, "Backlog (no sprint)");
+      await pick(page, "Backlog (No Sprint)");
       expect((await fetched).status()).toBe(200);
       await expect(page).toHaveURL(/\?sprint=backlog$/);
       await expect(scope).toHaveText("Backlog", { timeout: 1_000 });
@@ -120,20 +120,20 @@ test.describe("the sprint scope in the board's header", () => {
 
     await test.step("and back to everything", async () => {
       const fetched = scopeFetch(page, null);
-      await pick(page, "All tasks");
+      await pick(page, "All Tasks");
       expect((await fetched).status()).toBe(200);
       await expect(page).toHaveURL(new RegExp(`${BOARD}$`));
       await expect(page.locator(CARDS)).toHaveCount(7, { timeout: 1_000 });
     });
 
     // The scope is the URL's, so it survives a reload and the menu marks where it is
-    await pick(page, "Backlog (no sprint)");
+    await pick(page, "Backlog (No Sprint)");
     await expect(page).toHaveURL(/\?sprint=backlog$/);
     await page.reload();
     await expect(scope).toHaveText("Backlog");
     await scope.click();
     await expect(
-      page.getByRole("menu", { name: "Sprint scope" }).getByRole("button", { name: "Backlog (no sprint)" })
+      page.getByRole("menu", { name: "Sprint scope" }).getByRole("button", { name: "Backlog (No Sprint)" })
     ).toHaveAttribute("aria-current", "true");
     await expect(card(page, PLANNING_BACKLOG_TASK_NUMBER)).toBeVisible();
     await expect(card(page, PLANNING_SPRINT_TASK_NUMBER)).toHaveCount(0);
@@ -165,7 +165,7 @@ test.describe("the filter panel's text operator", () => {
     await openBoard(page, 4);
     await page.getByRole("button", { name: "Filters", exact: true }).click();
     const panel = page.getByRole("dialog", { name: "Filters" });
-    const contains = panel.getByPlaceholder("contains…");
+    const contains = panel.getByPlaceholder("contains");
     await expect(contains).toHaveAccessibleName(FIELDS.notes.name);
 
     await contains.fill("FREEZE");

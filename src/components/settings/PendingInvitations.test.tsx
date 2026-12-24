@@ -71,7 +71,7 @@ describe("pending invitations", () => {
   it("renders nothing for an empty list", () => {
     render(<PendingInvitations invitations={[]} onChanged={vi.fn()} />);
 
-    expect(screen.queryByText("Pending invitations")).toBeNull();
+    expect(screen.queryByText("Pending Invitations")).toBeNull();
   });
 
   // BP-843. Boards a resend left out are named, since nobody chose to drop them

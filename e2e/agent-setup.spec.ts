@@ -125,7 +125,7 @@ test("each row ticks as the agent's work lands, and Run hands the first task to 
  */
 
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name });
-const NEW_BOARD_HEADING = "Let your coding agent set this up";
+const NEW_BOARD_HEADING = "Let Your Coding Agent Set This Up";
 const BOARD_HEADING = `Let your coding agent connect this Mac to ${PROJECT_KEY}`;
 
 async function ownMachine(owner: mongoose.Types.ObjectId) {
@@ -164,7 +164,7 @@ test("New project starts from the coding agent, with the wizard one link away", 
 
   await page.getByTestId("setup-by-hand").click();
   await expect(page).toHaveURL(/\/projects\/new\?by=hand$/);
-  await expect(page.getByRole("heading", { name: "New project" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "New Project" })).toBeVisible();
 });
 
 test("an existing board's setup asks for the agent and this Mac, and creates no board", async ({ page }) => {
@@ -249,6 +249,6 @@ test("an admin whose machine has finished a run gets New project's wizard straig
   await finishedRunOn(ADMIN_ID);
   await signIn(page, "admin");
   await page.goto("/projects/new");
-  await expect(page.getByRole("heading", { name: "New project" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "New Project" })).toBeVisible();
   await expect(heading(page, NEW_BOARD_HEADING)).toHaveCount(0);
 });

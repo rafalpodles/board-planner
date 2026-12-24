@@ -55,7 +55,7 @@ export function BasicsStep({ state, problem, onName, onKey, onChange }: BasicsSt
       <div>
         <span className="mb-1 block text-sm font-medium text-text-muted">Icon</span>
         <IconPicker
-          label="Choose project icon"
+          label="Choose Project Icon"
           value={state.icon}
           onChange={(icon) => onChange({ icon })}
         />

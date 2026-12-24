@@ -74,7 +74,7 @@ test("a contractor edits the task in their hands and sees every other task read-
   const mine = await openTask(page, SIBLING_TASK_NUMBER);
   const title = page.getByRole("textbox", { name: "Task title" });
   await expect(title).toBeEditable();
-  await expect(page.getByRole("button", { name: "Delete task" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete Task" })).toHaveCount(0);
   const saved = page.waitForResponse(putOn(mine._id));
   await title.fill("Free to move, now with a note");
   expect((await saved).status()).toBe(200);

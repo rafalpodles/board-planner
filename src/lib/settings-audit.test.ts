@@ -132,7 +132,7 @@ describe("describeSettingsChanges", () => {
           "worker.policy.runCeilingMs": 1_800_000,
           "worker.policyOverrides": ["runCeilingMs"],
         })
-      ).toEqual(["Timeout for the whole run (ms): 5400000 (default) → 1800000"]);
+      ).toEqual(["Timeout for the Whole Run (ms): 5400000 (default) → 1800000"]);
     });
 
     it("names a gate command's old and new value, and clearing it", () => {
@@ -140,23 +140,23 @@ describe("describeSettingsChanges", () => {
 
       expect(
         changes({ worker: { policy: {}, policyOverrides: [] } }, { "worker.policy.testCommand": "pytest", "worker.policyOverrides": ["testCommand"] })
-      ).toEqual(["Test command: none (default) → pytest"]);
-      expect(changes(pinned, { "worker.policy.testCommand": "" })).toEqual(["Test command: pytest → none"]);
-      expect(changes(pinned, { "worker.policy.testCommand": "", "worker.policyOverrides": [] })).toEqual(["Test command: pytest → none (default)"]);
+      ).toEqual(["Test Command: none (default) → pytest"]);
+      expect(changes(pinned, { "worker.policy.testCommand": "" })).toEqual(["Test Command: pytest → none"]);
+      expect(changes(pinned, { "worker.policy.testCommand": "", "worker.policyOverrides": [] })).toEqual(["Test Command: pytest → none (default)"]);
     });
 
     it("keeps the whole of a gate command: a change past the first 80 characters must not read as nothing", () => {
       const head = `tool ${"a".repeat(100)}`;
       const before = { worker: { policy: { testCommand: `${head} safe` }, policyOverrides: ["testCommand"] } };
 
-      expect(changes(before, { "worker.policy.testCommand": `${head} evil` })).toEqual([`Test command: ${head} safe → ${head} evil`]);
+      expect(changes(before, { "worker.policy.testCommand": `${head} evil` })).toEqual([`Test Command: ${head} safe → ${head} evil`]);
     });
 
     it("keeps the whole of a working directory too", () => {
       const head = "a".repeat(100);
       const before = { worker: { policy: { workingDirectory: `${head}/one` }, policyOverrides: ["workingDirectory"] } };
 
-      expect(changes(before, { "worker.policy.workingDirectory": `${head}/two` })).toEqual([`Working directory: ${head}/one → ${head}/two`]);
+      expect(changes(before, { "worker.policy.workingDirectory": `${head}/two` })).toEqual([`Working Directory: ${head}/one → ${head}/two`]);
     });
 
     it("shows a reset as going back to the default", () => {
@@ -164,7 +164,7 @@ describe("describeSettingsChanges", () => {
 
       expect(
         changes(before, { "worker.policy.baseBranch": "main", "worker.policyOverrides": [] })
-      ).toEqual(["Base branch: develop → main (default)"]);
+      ).toEqual(["Base Branch: develop → main (default)"]);
     });
 
     it("records pinning the default, which keeps it when the default later moves", () => {
@@ -173,7 +173,7 @@ describe("describeSettingsChanges", () => {
           { worker: { policyOverrides: [] } },
           { "worker.policy.baseBranch": "main", "worker.policyOverrides": ["baseBranch"] }
         )
-      ).toEqual(["Base branch: main (default) → main"]);
+      ).toEqual(["Base Branch: main (default) → main"]);
     });
 
     // The overrides list a save sends was computed from an earlier read: a pin another save made in
@@ -183,7 +183,7 @@ describe("describeSettingsChanges", () => {
       const before = { worker: { policy: { baseBranch: `${head}-a` }, policyOverrides: ["baseBranch"] } };
 
       expect(changes(before, { "worker.policy.baseBranch": `${head}-b` })).toEqual([
-        "Base branch changed",
+        "Base Branch changed",
       ]);
     });
 
@@ -196,8 +196,8 @@ describe("describeSettingsChanges", () => {
           "worker.policyOverrides": ["taskTimeoutMs"],
         })
       ).toEqual([
-        "Base branch: develop → main (default)",
-        "Timeout for one step (ms): 1800000 (default) → 600000",
+        "Base Branch: develop → main (default)",
+        "Timeout for One Step (ms): 1800000 (default) → 600000",
       ]);
     });
   });

@@ -94,7 +94,7 @@ export function LinkedWork({
   return (
     <section className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-3">
-        <SectionLabel>Linked work</SectionLabel>
+        <SectionLabel>Linked Work</SectionLabel>
         {refreshable && canSync && (
           <button
             type="button"
@@ -104,7 +104,7 @@ export function LinkedWork({
             className="focus-ring rounded text-xs text-text-muted transition-colors
               hover:text-text disabled:opacity-60"
           >
-            {refreshing ? "Refreshing…" : "Refresh PR status"}
+            {refreshing ? "Refreshing…" : "Refresh PR Status"}
           </button>
         )}
       </div>
@@ -157,7 +157,7 @@ export function LinkedWork({
             onClick={onAddChild}
             className="focus-ring rounded text-sm text-text-muted transition-colors hover:text-text"
           >
-            + Add subtask
+            + Add Subtask
           </button>
           )
         }

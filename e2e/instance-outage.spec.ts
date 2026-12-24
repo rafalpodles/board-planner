@@ -67,7 +67,7 @@ test("a session that cannot be resolved is an outage, not a sign-out", async ({ 
   });
   await restore(request);
   const before = asks.length;
-  await page.getByRole("button", { name: "Try again now" }).click();
+  await page.getByRole("button", { name: "Try Again Now" }).click();
   await expect.poll(() => asks.length, { timeout: 2_000 }).toBe(before + 1);
 
   // Back where they were, with the session they never lost — no sign-in in between. The driver

@@ -41,7 +41,7 @@ export function AiModel({ keyVersion }: { keyVersion?: string }) {
   const changed = !!catalogue && value.trim() !== saved;
 
   useDirtyGroup(
-    { id: "ai-model", section: "ai-keys", label: "AI key · Model", count: Number(changed) },
+    { id: "ai-model", section: "ai-keys", label: "AI Key · Model", count: Number(changed) },
     {
       save: async () => {
         const next = value.trim();

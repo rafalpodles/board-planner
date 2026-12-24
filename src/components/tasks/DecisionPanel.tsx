@@ -302,7 +302,7 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
 
   return (
     <section className="flex flex-col gap-3" data-testid="decision-panel">
-      <SectionLabel>Refused change</SectionLabel>
+      <SectionLabel>Refused Change</SectionLabel>
 
       {/* bg-bg-card, not bg-bg-input: the two chips below use bg-bg-hover, which is the SAME colour
           as bg-bg-input in both themes, and text-danger falls to 3.74:1 on it. */}
@@ -329,7 +329,7 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
           {/* Accept and abandon announce themselves through ConfirmDialog's own loading label;
               decline has no dialog, so its only feedback was a word on a button that had just
               left the tab order. */}
-          {busy === "decline" && <span className="sr-only">Declining...</span>}
+          {busy === "decline" && <span className="sr-only">Declining…</span>}
         </div>
 
         {/* Only while it is true. Once the record is settled the headline says what happened, and
@@ -485,7 +485,7 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
             {/* The host, visibly. The url is worker-supplied and its shape is checked but its
                 host is not, and a clipped url in a tooltip is invisible on a touch screen and to
                 a screen reader — which is where somebody would have noticed an odd one. */}
-            Open the pull request on {hostOf(decision.prUrl)}
+            Open the Pull Request on {hostOf(decision.prUrl)}
           </a>
         )}
 
@@ -513,7 +513,7 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
                 onClick={() => setAsking("accept")}
                 disabled={busy !== null}
               >
-                {state === "pending" ? "Accept and push" : "Try again"}
+                {state === "pending" ? "Accept and Push" : "Try Again"}
               </Button>
             )}
             {state === "pending" && (
@@ -525,7 +525,7 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
                 onClick={() => answer("decline")}
                 disabled={busy !== null}
               >
-                {busy === "decline" ? "Declining..." : "Decline"}
+                {busy === "decline" ? "Declining…" : "Decline"}
               </Button>
             )}
             <Button
@@ -534,7 +534,7 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
               onClick={() => setAsking("abandon")}
               disabled={busy !== null}
             >
-              Give up
+              Give Up
             </Button>
           </div>
         )}
@@ -551,10 +551,10 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
         open={asking === "accept"}
         onClose={() => setAsking(null)}
         onConfirm={() => answer("accept")}
-        title="Accept this change?"
+        title="Accept This Change?"
         message={acceptWarning(decision.workerName || FALLBACK_MACHINE)}
-        confirmLabel="Accept and push"
-        loadingLabel="Accepting..."
+        confirmLabel="Accept and Push"
+        loadingLabel="Accepting…"
         loading={busy === "accept"}
       />
 
@@ -562,10 +562,10 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
         open={asking === "abandon"}
         onClose={() => setAsking(null)}
         onConfirm={() => answer("abandon")}
-        title="Give up on this change?"
+        title="Give Up on This Change?"
         message={abandonWarning(state, decision.workerName || FALLBACK_MACHINE)}
-        confirmLabel="Give up on it"
-        loadingLabel="Giving up..."
+        confirmLabel="Give Up on It"
+        loadingLabel="Giving up…"
         loading={busy === "abandon"}
       />
     </section>

@@ -11,8 +11,8 @@ import { taskPath } from "@/lib/urls";
 export type Measure = "cycleTime" | "leadTime";
 
 export const MEASURE_LABELS: Record<Measure, string> = {
-  cycleTime: "Cycle time",
-  leadTime: "Lead time",
+  cycleTime: "Cycle Time",
+  leadTime: "Lead Time",
 };
 
 const WIDTH = 480;
@@ -48,7 +48,7 @@ function Panel({
       <h2 id={headingId} className="mb-3 flex flex-wrap items-center gap-2 font-semibold">
         {title}
         {sample && (
-          <Pill>Sample data</Pill>
+          <Pill>Sample Data</Pill>
         )}
       </h2>
       {children}
@@ -67,7 +67,7 @@ export function EmptyPanel({ message }: { message: string }) {
 function AsTable({ caption, head, rows }: { caption: string; head: string[]; rows: (string | number)[][] }) {
   return (
     <details className="mt-3 text-xs">
-      <summary className="focus-ring w-fit cursor-pointer rounded py-1 text-text-muted hover:text-text">Show as table</summary>
+      <summary className="focus-ring w-fit cursor-pointer rounded py-1 text-text-muted hover:text-text">Show as Table</summary>
       <div className="mt-2 overflow-x-auto">
         <table className="w-full text-left">
           <caption className="sr-only">{caption}</caption>
@@ -136,15 +136,15 @@ export function StatTiles({ insights, noDoneColumn }: { insights: Insights; noDo
   };
   return (
     <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4" data-testid="insights-tiles">
-      {tile("Cycle time (median)", formatDuration(summary.cycleTime?.medianMs), spreadNote(summary.cycleTime))}
-      {tile("Lead time (median)", formatDuration(summary.leadTime?.medianMs), spreadNote(summary.leadTime))}
+      {tile("Cycle Time (median)", formatDuration(summary.cycleTime?.medianMs), spreadNote(summary.cycleTime))}
+      {tile("Lead Time (median)", formatDuration(summary.leadTime?.medianMs), spreadNote(summary.leadTime))}
       {tile(
         "Throughput",
         noDoneColumn ? "-" : String(summary.throughput),
         noDoneColumn ? "No Done column" : `finished in ${window.weeks} ${window.weeks === 1 ? "week" : "weeks"}`
       )}
       {tile(
-        "In progress",
+        "In Progress",
         String(agingWip.tasks.length),
         over === null ? "No finished work to compare with" : `${over} running longer than 85% of finished tasks took`
       )}
@@ -155,7 +155,7 @@ export function StatTiles({ insights, noDoneColumn }: { insights: Insights; noDo
 export function TrendChart({ insights, measure }: { insights: Insights; measure: Measure }) {
   const weeks = insights.weekly;
   const values = weeks.map((w) => w[measure]);
-  const title = `${MEASURE_LABELS[measure]} per week`;
+  const title = `${MEASURE_LABELS[measure]} per Week`;
   if (!values.some(Boolean)) {
     return (
       <Panel title={title} testId="insights-trend">
@@ -237,7 +237,7 @@ export function ScatterChart({
   measure: Measure;
   projectRef: string;
 }) {
-  const title = `${MEASURE_LABELS[measure]} of each finished task`;
+  const title = `${MEASURE_LABELS[measure]} of Each Finished Task`;
   const points = insights.finished.points.filter((p) => valueOf(p, measure) !== null);
   if (points.length === 0) {
     return (
@@ -321,7 +321,7 @@ function valueOf(point: FinishedPoint, measure: Measure): number | null {
 
 export function ThroughputChart({ insights, noDoneColumn }: { insights: Insights; noDoneColumn: boolean }) {
   const weeks = insights.weekly;
-  const title = "Throughput per week";
+  const title = "Throughput per Week";
   if (noDoneColumn || !weeks.some((w) => w.throughput > 0)) {
     return (
       <Panel title={title} testId="insights-throughput">
@@ -381,7 +381,7 @@ export function AgingList({
   linkTasks: boolean;
 }) {
   const { tasks, referenceP85Ms } = insights.agingWip;
-  const title = "Work in progress, oldest first";
+  const title = "Work in Progress, Oldest First";
   if (tasks.length === 0) {
     return (
       <Panel title={title} testId="insights-aging">
@@ -470,24 +470,24 @@ export function DeploymentsPanel({ dora }: { dora: Dora | null }) {
     <Panel title={title} testId="insights-dora">
       <div className="mb-3 grid grid-cols-2 gap-2" data-testid="insights-dora-figures">
         {figure(
-          "Deployment frequency",
+          "Deployment Frequency",
           dora.deploymentsPerWeek === null ? "-" : `${dora.deploymentsPerWeek} / week`,
           `${dora.successes} succeeded of ${dora.deployments} finished`
         )}
         {figure(
-          "Lead time for changes",
+          "Lead Time for Changes",
           formatDuration(dora.leadTimeForChanges?.medianMs),
           dora.leadTimeForChanges
             ? `median of ${dora.leadTimeForChanges.count} merged ${dora.leadTimeForChanges.count === 1 ? "change" : "changes"}`
             : "No deployed change was linked to a task"
         )}
         {figure(
-          "Change failure rate",
+          "Change Failure Rate",
           dora.changeFailureRate === null ? "-" : `${Math.round(dora.changeFailureRate * 100)}%`,
           `${dora.deployments - dora.successes} of ${dora.deployments} finished deployments failed`
         )}
         {figure(
-          "Time to restore",
+          "Time to Restore",
           formatDuration(dora.timeToRestore?.medianMs),
           dora.unrestored > 0
             ? dora.timeToRestore

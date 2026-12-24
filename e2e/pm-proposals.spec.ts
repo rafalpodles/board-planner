@@ -122,7 +122,7 @@ test("several changes proposed in one answer are applied together, in order (BP-
   await expect(card).toContainText('Add category "infra"');
   expect(await platformValues()).toEqual(["iOS", "Web"]);
 
-  await card.getByRole("button", { name: "Apply all" }).click();
+  await card.getByRole("button", { name: "Apply All" }).click();
   await expect(card).toHaveAttribute("data-proposal-status", "applied");
 
   expect(await platformValues()).toEqual(["Apple", "Web"]);

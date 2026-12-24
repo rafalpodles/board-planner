@@ -125,7 +125,7 @@ async function typeValue(page: Page, field: string, value: string) {
 async function openHistory(page: Page): Promise<Locator> {
   await page.goto(TASK_URL);
   await page.getByRole("tab", { name: /^History/ }).click();
-  // "Show all" exists only above five entries, so whether it is there has to be read AFTER the
+  // "Show All" exists only above five entries, so whether it is there has to be read AFTER the
   // entries arrive. isVisible() does not wait, and answers false on a panel that is still
   // fetching — leaving the history truncated and the assertion below hunting for a row that was
   // never expanded into view. The first row is the signal; the empty-state line is absent while
@@ -134,7 +134,7 @@ async function openHistory(page: Page): Promise<Locator> {
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("time").first()).toBeVisible();
 
-  const showAll = page.getByRole("button", { name: /Show all \d+ entries/ });
+  const showAll = page.getByRole("button", { name: /Show All \d+ Entries/ });
   if (await showAll.isVisible()) await showAll.click();
   // Scoped on purpose: the rail alongside shows each field's *current* name and value, so a
   // page-wide assertion about a renamed field would be answered by the rail, not by the history.

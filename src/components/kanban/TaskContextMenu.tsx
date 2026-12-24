@@ -126,7 +126,7 @@ export function TaskContextMenu({
           {sprints.length > 0 && (
             <>
               <div className="px-3 py-1.5 text-xs text-text-muted font-medium">
-                Move to sprint
+                Move to Sprint
               </div>
               {sprints.map((s) => (
                 <button
@@ -149,7 +149,7 @@ export function TaskContextMenu({
               onClick={() => { onSprintChange(null); onClose(); }}
               className="w-full text-left px-3 py-1.5 hover:bg-bg-input transition-colors text-text-muted"
             >
-              Remove from sprint
+              Remove From Sprint
             </button>
           )}
         </>
@@ -170,7 +170,7 @@ export function TaskContextMenu({
           onClick={() => { onArchive(); onClose(); }}
           className="w-full text-left px-3 py-1.5 hover:bg-bg-input transition-colors"
         >
-          {selectedCount > 1 ? `Archive ${selectedCount} tasks` : archived ? "Restore" : "Archive"}
+          {selectedCount > 1 ? `Archive ${selectedCount} Tasks` : archived ? "Restore" : "Archive"}
         </button>
       )}
       {canDelete && (
@@ -178,7 +178,7 @@ export function TaskContextMenu({
           onClick={() => { onDelete(); onClose(); }}
           className="w-full text-left px-3 py-1.5 hover:bg-bg-input transition-colors text-danger"
         >
-          {selectedCount > 1 ? `Delete ${selectedCount} tasks` : "Delete"}
+          {selectedCount > 1 ? `Delete ${selectedCount} Tasks` : "Delete"}
         </button>
       )}
     </div>

@@ -119,7 +119,7 @@ export function BoardInvitations({ projectId, held }: { projectId: string; held:
 
   return (
     <SettingsCard
-      title="Invite by email"
+      title="Invite by Email"
       description={
         passwordSignIn === false
           ? "For somebody without an account. They sign in with a provider from the link, choose a username and land on this board."
@@ -207,7 +207,7 @@ export function BoardInvitations({ projectId, held }: { projectId: string; held:
         open={!!removing}
         onClose={() => setRemoving(null)}
         onConfirm={remove}
-        title="Withdraw invitation"
+        title="Withdraw Invitation"
         message={`${removing?.email ?? ""} will no longer join this board through their invitation.`}
         confirmLabel="Withdraw"
         loadingLabel="Withdrawing…"

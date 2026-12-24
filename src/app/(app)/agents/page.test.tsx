@@ -56,14 +56,14 @@ describe("who is offered the catalog's actions", () => {
     isAdmin.value = false;
     await openTab("Agents");
 
-    expect(screen.queryByRole("button", { name: "New agent" })).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "New Agent" })).not.toBeNull();
   });
 
   it.each(["Gates", "Steps"])("withholds the %s action from a non-admin, and says who authors", async (tab) => {
     isAdmin.value = false;
     await openTab(tab);
 
-    expect(screen.queryByRole("button", { name: `New ${tab.toLowerCase().slice(0, -1)}` })).toBeNull();
+    expect(screen.queryByRole("button", { name: `New ${tab.slice(0, -1)}` })).toBeNull();
     expect(screen.getByText(/admin authors/i)).not.toBeNull();
   });
 
@@ -71,7 +71,7 @@ describe("who is offered the catalog's actions", () => {
   it.each(["Gates", "Steps"])("offers the %s action to an admin", async (tab) => {
     await openTab(tab);
 
-    const name = `New ${tab.toLowerCase().slice(0, -1)}`;
+    const name = `New ${tab.slice(0, -1)}`;
     expect(screen.queryByRole("button", { name })).not.toBeNull();
     expect(screen.queryByText(/admin authors/i)).toBeNull();
   });
@@ -123,9 +123,9 @@ describe("editing a step shows what it runs as", () => {
     await openStep(IMPLEMENT);
 
     expect(select("Model").value).toBe("opus");
-    expect(select("What it may touch").value).toBe("edit");
+    expect(select("What It May Touch").value).toBe("edit");
     expect(select("Model").disabled).toBe(false);
-    expect(select("What it may touch").disabled).toBe(false);
+    expect(select("What It May Touch").disabled).toBe(false);
     expect(screen.getByText("Can change files. The worker commits afterwards.")).not.toBeNull();
 
     fireEvent.change(select("Model"), { target: { value: "sonnet" } });
@@ -146,7 +146,7 @@ describe("editing a step shows what it runs as", () => {
     // Read-only fields rather than disabled selects: those are dimmed and skipped by Tab
     for (const [label, shown] of [
       ["Model", "Opus"],
-      ["What it may touch", "Read and write"],
+      ["What It May Touch", "Read and Write"],
     ]) {
       const field = screen.getByLabelText(label) as HTMLInputElement;
       expect(field.tagName, label).toBe("INPUT");
@@ -159,7 +159,7 @@ describe("editing a step shows what it runs as", () => {
     expect(name.readOnly).toBe(true);
     expect(name.required).toBe(false);
     expect((screen.getByLabelText("Description") as HTMLTextAreaElement).readOnly).toBe(true);
-    expect((screen.getByLabelText("What it should do") as HTMLTextAreaElement).readOnly).toBe(true);
+    expect((screen.getByLabelText("What It Should Do") as HTMLTextAreaElement).readOnly).toBe(true);
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(screen.getByRole("button", { name: "Done" })).not.toBeNull();
   });
@@ -168,7 +168,7 @@ describe("editing a step shows what it runs as", () => {
     await openStep(PUSH);
 
     expect(screen.queryByLabelText("Model")).toBeNull();
-    expect(screen.queryByLabelText("What it may touch")).toBeNull();
+    expect(screen.queryByLabelText("What It May Touch")).toBeNull();
     expect(screen.getByText(/calls no model/)).not.toBeNull();
   });
 
@@ -187,7 +187,7 @@ describe("a refusal from the server", () => {
     );
     await openStep({ ...IMPLEMENT, capability: "read-only" });
 
-    fireEvent.change(select("What it may touch"), { target: { value: "edit" } });
+    fireEvent.change(select("What It May Touch"), { target: { value: "edit" } });
     await act(async () => screen.getByRole("button", { name: "Save" }).click());
 
     // Announced: focus stays on Save, so text that is only painted is never heard
@@ -195,7 +195,7 @@ describe("a refusal from the server", () => {
       "This would break Careful: Nothing pushes the work."
     );
     expect(screen.queryByRole("dialog")).not.toBeNull();
-    expect(select("What it may touch").value).toBe("edit");
+    expect(select("What It May Touch").value).toBe("edit");
   });
 });
 
@@ -203,7 +203,7 @@ describe("a refusal while creating a block", () => {
   it("is announced, and the dialog keeps what was typed", async () => {
     catalog.addBlock.mockRejectedValue(new Error("model must be a model name such as opus or sonnet"));
     await openTab("Steps");
-    await act(async () => screen.getByRole("button", { name: "New step" }).click());
+    await act(async () => screen.getByRole("button", { name: "New Step" }).click());
 
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Write the tests" } });
     await act(async () => screen.getByRole("button", { name: "Create" }).click());
@@ -234,7 +234,7 @@ describe("a gate, for a reader who may not change it", () => {
     await openTab("Gates");
     await act(async () => screen.getByRole("button", { name: "Size" }).click());
 
-    const lines = screen.getByLabelText("Most lines") as HTMLInputElement;
+    const lines = screen.getByLabelText("Most Lines") as HTMLInputElement;
     expect(lines.value).toBe("400");
     expect(lines.readOnly).toBe(true);
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
@@ -255,7 +255,7 @@ describe("a gate, for a reader who may not change it", () => {
     await openTab("Gates");
     await act(async () => screen.getByRole("button", { name: "Reviewed" }).click());
 
-    const focus = screen.getByLabelText("Looking for") as HTMLInputElement;
+    const focus = screen.getByLabelText("Looking For") as HTMLInputElement;
     expect(focus.tagName).toBe("INPUT");
     expect(focus.value).toBe("Security");
     expect(focus.readOnly).toBe(true);
@@ -286,7 +286,7 @@ describe("a gate, for a reader who may not change it", () => {
     await openTab("Gates");
     await act(async () => screen.getByRole("button", { name: "Size" }).click());
 
-    expect((screen.getByLabelText("Most lines") as HTMLInputElement).readOnly).toBe(false);
+    expect((screen.getByLabelText("Most Lines") as HTMLInputElement).readOnly).toBe(false);
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeNull();
   });
 });
@@ -320,7 +320,7 @@ describe("choosing the coding CLI of a step", () => {
   it("shows an admin Claude Code for a step stored before the choice existed, with its model list", async () => {
     await openStep({ ...IMPLEMENT, provider: undefined as never });
 
-    expect(select("Runs on").value).toBe("claude");
+    expect(select("Runs On").value).toBe("claude");
     expect(select("Model").value).toBe("opus");
     expect(screen.queryByText(CODEX_NOTE)).toBeNull();
   });
@@ -329,7 +329,7 @@ describe("choosing the coding CLI of a step", () => {
     catalog.updateBlock.mockResolvedValue(undefined);
     await openStep(IMPLEMENT);
 
-    fireEvent.change(select("Runs on"), { target: { value: "codex" } });
+    fireEvent.change(select("Runs On"), { target: { value: "codex" } });
 
     expect(field("Model").tagName).toBe("INPUT");
     expect(field("Model").value).toBe("");
@@ -347,7 +347,7 @@ describe("choosing the coding CLI of a step", () => {
     await openStep({ ...IMPLEMENT, provider: "codex", model: "gpt-5" });
     expect(field("Model").value).toBe("gpt-5");
 
-    fireEvent.change(select("Runs on"), { target: { value: "claude" } });
+    fireEvent.change(select("Runs On"), { target: { value: "claude" } });
 
     expect(select("Model").value).toBe("opus");
   });
@@ -368,9 +368,9 @@ describe("choosing the coding CLI of a step", () => {
     isAdmin.value = false;
     await openStep({ ...IMPLEMENT, provider: "codex", model: "gpt-5" });
 
-    expect(field("Runs on").tagName).toBe("INPUT");
-    expect(field("Runs on").value).toBe("Codex");
-    expect(field("Runs on").readOnly).toBe(true);
+    expect(field("Runs On").tagName).toBe("INPUT");
+    expect(field("Runs On").value).toBe("Codex");
+    expect(field("Runs On").readOnly).toBe(true);
     expect(field("Model").readOnly).toBe(true);
   });
 
@@ -386,15 +386,15 @@ describe("choosing the coding CLI of a step", () => {
 
     expect(
       blockSummary({ ...IMPLEMENT, kind: "gate", gateKind: "review", params: { focus: "general", provider: "codex", model: "gpt-5" } })
-    ).toBe("looking for Anything wrong · reviewer Codex · model gpt-5");
+    ).toBe("looking for Anything Wrong · reviewer Codex · model gpt-5");
   });
 
   it("creates a step on Codex only once it names a model", async () => {
     catalog.addBlock.mockResolvedValue(undefined);
     await openTab("Steps");
-    await act(async () => screen.getByRole("button", { name: "New step" }).click());
+    await act(async () => screen.getByRole("button", { name: "New Step" }).click());
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Write it on Codex" } });
-    fireEvent.change(select("Runs on"), { target: { value: "codex" } });
+    fireEvent.change(select("Runs On"), { target: { value: "codex" } });
 
     expect((screen.getByRole("button", { name: "Create" }) as HTMLButtonElement).disabled).toBe(true);
 
@@ -408,8 +408,8 @@ describe("choosing the coding CLI of a step", () => {
     catalog.updateBlock.mockResolvedValue(undefined);
     await openStep({ ...IMPLEMENT, model: "claude-haiku-4-5" });
 
-    fireEvent.change(select("Runs on"), { target: { value: "codex" } });
-    fireEvent.change(select("Runs on"), { target: { value: "claude" } });
+    fireEvent.change(select("Runs On"), { target: { value: "codex" } });
+    fireEvent.change(select("Runs On"), { target: { value: "claude" } });
 
     expect(select("Model").value).toBe("claude-haiku-4-5");
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Implement it" } });
@@ -423,10 +423,10 @@ describe("choosing the coding CLI of a step", () => {
   it("keeps what was typed for Codex when the provider is flipped to Claude and back", async () => {
     await openStep(IMPLEMENT);
 
-    fireEvent.change(select("Runs on"), { target: { value: "codex" } });
+    fireEvent.change(select("Runs On"), { target: { value: "codex" } });
     fireEvent.change(field("Model"), { target: { value: "gpt-5" } });
-    fireEvent.change(select("Runs on"), { target: { value: "claude" } });
-    fireEvent.change(select("Runs on"), { target: { value: "codex" } });
+    fireEvent.change(select("Runs On"), { target: { value: "claude" } });
+    fireEvent.change(select("Runs On"), { target: { value: "codex" } });
 
     expect(field("Model").value).toBe("gpt-5");
   });
@@ -434,7 +434,7 @@ describe("choosing the coding CLI of a step", () => {
   it("shows a provider the form does not offer as it is stored, not as the first one", async () => {
     await openStep({ ...IMPLEMENT, provider: "gemini" as never });
 
-    expect(select("Runs on").value).toBe("gemini");
+    expect(select("Runs On").value).toBe("gemini");
   });
 
   it("ties the Codex note to the model field it explains", async () => {
@@ -447,7 +447,7 @@ describe("choosing the coding CLI of a step", () => {
   it("creates a step on Claude Code by default, as before", async () => {
     catalog.addBlock.mockResolvedValue(undefined);
     await openTab("Steps");
-    await act(async () => screen.getByRole("button", { name: "New step" }).click());
+    await act(async () => screen.getByRole("button", { name: "New Step" }).click());
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Plain" } });
     await act(async () => screen.getByRole("button", { name: "Create" }).click());
 
@@ -471,8 +471,8 @@ describe("choosing the reviewer of the Reviewed gate", () => {
 
   it("offers Claude Code and Codex, with the model beside the reviewer chosen", async () => {
     await openTab("Gates");
-    await act(async () => screen.getByRole("button", { name: "New gate" }).click());
-    fireEvent.change(select("What it checks"), { target: { value: "review" } });
+    await act(async () => screen.getByRole("button", { name: "New Gate" }).click());
+    fireEvent.change(select("What It Checks"), { target: { value: "review" } });
 
     expect(select("Reviewer").value).toBe("claude");
     expect(select("Model").value).toBe("opus");
@@ -486,8 +486,8 @@ describe("choosing the reviewer of the Reviewed gate", () => {
   it("creates a review on Codex with its provider and model among the parameters", async () => {
     catalog.addBlock.mockResolvedValue(undefined);
     await openTab("Gates");
-    await act(async () => screen.getByRole("button", { name: "New gate" }).click());
-    fireEvent.change(select("What it checks"), { target: { value: "review" } });
+    await act(async () => screen.getByRole("button", { name: "New Gate" }).click());
+    fireEvent.change(select("What It Checks"), { target: { value: "review" } });
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Reviewed on Codex" } });
     fireEvent.change(select("Reviewer"), { target: { value: "codex" } });
     expect((screen.getByRole("button", { name: "Create" }) as HTMLButtonElement).disabled).toBe(true);
@@ -504,8 +504,8 @@ describe("choosing the reviewer of the Reviewed gate", () => {
   it("sends a pasted model name without its surrounding spaces", async () => {
     catalog.addBlock.mockResolvedValue(undefined);
     await openTab("Gates");
-    await act(async () => screen.getByRole("button", { name: "New gate" }).click());
-    fireEvent.change(select("What it checks"), { target: { value: "review" } });
+    await act(async () => screen.getByRole("button", { name: "New Gate" }).click());
+    fireEvent.change(select("What It Checks"), { target: { value: "review" } });
     fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Padded" } });
     fireEvent.change(select("Reviewer"), { target: { value: "codex" } });
     fireEvent.change(field("Model"), { target: { value: "  gpt-5.5 " } });

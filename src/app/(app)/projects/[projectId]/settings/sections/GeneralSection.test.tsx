@@ -453,7 +453,7 @@ describe("GeneralSection member access", () => {
       fireEvent.change(await screen.findByLabelText("Access for alice"), {
         target: { value: "none" },
       });
-      fireEvent.click(await screen.findByRole("button", { name: "Remove myself" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Remove Myself" }));
 
       await save();
 
@@ -487,7 +487,7 @@ describe("GeneralSection member access", () => {
       const select = await screen.findByLabelText("Access for alice");
 
       fireEvent.change(select, { target: { value: "none" } });
-      fireEvent.click(await screen.findByRole("button", { name: "Remove myself" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Remove Myself" }));
 
       await waitFor(() => expect(accessGroup()?.count).toBe(1));
       expect(select).toHaveProperty("value", "none");
@@ -518,7 +518,7 @@ describe("GeneralSection member access", () => {
       renderSection({ currentUserId: "u1" });
       const select = await screen.findByLabelText("Access for alice");
       fireEvent.change(select, { target: { value: "none" } });
-      fireEvent.click(await screen.findByRole("button", { name: "Remove myself" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Remove Myself" }));
       await waitFor(() => expect(accessGroup()?.count).toBe(1));
 
       await save();
@@ -897,8 +897,8 @@ describe("GeneralSection and the sidebar's project list", () => {
     routerReplace.mockImplementation(() => order.push("replace"));
     renderSection();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Delete project..." }));
-    fireEvent.click(await screen.findByRole("button", { name: "Delete project" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Project…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Project" }));
 
     await waitFor(() => expect(routerReplace).toHaveBeenCalledWith("/projects"));
     expect(order).toEqual(["reload", "replace"]);
@@ -908,8 +908,8 @@ describe("GeneralSection and the sidebar's project list", () => {
     api.del.mockRejectedValue(new Error("nope"));
     renderSection();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Delete project..." }));
-    fireEvent.click(await screen.findByRole("button", { name: "Delete project" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Project…" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Project" }));
 
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Failed to delete project", "error"));
     expect(reloadProjects).not.toHaveBeenCalled();

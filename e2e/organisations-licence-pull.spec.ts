@@ -112,12 +112,12 @@ test.describe("BP-897: each organisation pulls its licence from the licence serv
 test.describe("BP-929: signing up an organisation pulls its licence at once", () => {
   async function signUp(page: import("@playwright/test").Page, name: string, slug: string) {
     await provideAddressAndCode(page, freshAddress("trial"));
-    await page.getByRole("button", { name: "Create an organisation" }).click();
-    await page.getByLabel("Organisation name").fill(name);
-    await page.getByLabel("Organisation address").fill(slug);
-    await page.getByLabel("Your name").fill("Bill Lumbergh");
+    await page.getByRole("button", { name: "Create an Organisation" }).click();
+    await page.getByLabel("Organisation Name").fill(name);
+    await page.getByLabel("Organisation Address").fill(slug);
+    await page.getByLabel("Your Name").fill("Bill Lumbergh");
     await page.getByLabel("Password").fill("initech-password-1");
-    await page.getByRole("button", { name: "Create the organisation" }).click();
+    await page.getByRole("button", { name: "Create the Organisation" }).click();
     await page.waitForURL(`${originOf(slug)}/projects`);
   }
 
