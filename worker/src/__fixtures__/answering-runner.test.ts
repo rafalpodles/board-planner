@@ -3,6 +3,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CommandResult, createRunner, Runner } from "../exec.js";
+import { SANDBOX_COMMAND } from "../sandbox.js";
 import { answering, inLaunchServicesDump } from "./answering-runner.js";
 
 let dir: string;
@@ -43,6 +44,14 @@ describe("answering", () => {
 
     await expect(answering(runner).run("x", [], { cwd: dir, timeoutMs: 1 })).rejects.toThrow("no reaper");
   });
+
+  it("throws when sandbox-exec could not start the command, and not when the command itself was refused", async () => {
+    const saying = (code: number, stderr: string): Runner => ({ run: async () => ({ code, stdout: "", stderr, timedOut: false }) });
+    const run = (runner: Runner) => answering(runner).run(SANDBOX_COMMAND, [], { cwd: dir, timeoutMs: 1 });
+
+    await expect(run(saying(71, "sandbox-exec: execvp() of 'x' failed: No such file or directory\n"))).rejects.toThrow("did not start it");
+    expect(await run(saying(1, "/bin/sh: x: Operation not permitted\n"))).toMatchObject({ code: 1 });
+  });
 });
 
 describe("inLaunchServicesDump", () => {
@@ -76,8 +85,8 @@ describe("inLaunchServicesDump", () => {
     await expect(asked(`${OTHER}\necho 'no database' >&2\nexit 4`)).rejects.toThrow("failed (exit 4): no database");
   });
 
-  it("throws when a finished dump listed nothing", async () => {
-    await expect(asked("exit 0")).rejects.toThrow("listed no bundle at all");
+  it.each(["exit 0", "echo 'path: /Applications/Probe.app'"])("throws when a finished dump listed no bundle: %s", async (body) => {
+    await expect(asked(body)).rejects.toThrow("listed no bundle at all");
   });
 
   it("throws when the end of the dump did not arrive", async () => {

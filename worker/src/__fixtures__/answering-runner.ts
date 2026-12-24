@@ -1,9 +1,13 @@
 import { CommandResult, Runner } from "../exec.js";
+import { SANDBOX_COMMAND } from "../sandbox.js";
 
-function noAnswer(result: CommandResult, timeoutMs: number): string | undefined {
+function noAnswer(command: string, result: CommandResult, timeoutMs: number): string | undefined {
   if (result.machineFault) return `the machine's fault: ${result.machineFault}`;
   if (result.timedOut) return `killed at its ${timeoutMs} ms limit`;
   if (result.code === -1) return `it never started, or a signal ended it: ${result.stderr.trim() || "nothing on stderr"}`;
+  if (command === SANDBOX_COMMAND && result.code !== 0 && result.stderr.startsWith("sandbox-exec: ")) {
+    return `sandbox-exec did not start it: ${result.stderr.trim()}`;
+  }
   return undefined;
 }
 
@@ -13,7 +17,7 @@ export function answering(runner: Runner): Runner {
   return {
     async run(command, args, opts) {
       const result = await runner.run(command, args, opts);
-      const reason = noAnswer(result, opts.timeoutMs);
+      const reason = noAnswer(command, result, opts.timeoutMs);
       if (reason) throw new Error(`no answer, ${reason}, from: ${[command, ...args].join(" ").slice(-200)}`);
       return result;
     },

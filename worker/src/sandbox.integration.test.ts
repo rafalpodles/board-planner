@@ -39,7 +39,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
   let worktree: string;
   let outside: string;
 
-  // For cleanup, and for the tests whose subject is a run being killed
+  // For cleanup, and for the tests whose subject is a run being killed or refused its start
   const bareRunner = createRunner();
   const runner = answering(bareRunner);
 
@@ -76,18 +76,21 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
     const result = await confinedSh(`echo planted > ${outside}/settings.json`);
 
     expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain("Operation not permitted");
     expect(readFileSync(join(outside, "settings.json"), "utf8")).toBe("original\n");
   });
 
   it("refuses to create a new file outside it", async () => {
-    await confinedSh(`echo planted > ${outside}/hook.sh`);
+    const result = await confinedSh(`echo planted > ${outside}/hook.sh`);
 
+    expect(result.stderr).toContain("Operation not permitted");
     expect(existsSync(join(outside, "hook.sh"))).toBe(false);
   });
 
   it("refuses to delete a file outside it", async () => {
-    await confinedSh(`rm -f ${outside}/settings.json`);
+    const result = await confinedSh(`rm -f ${outside}/settings.json`);
 
+    expect(result.stderr).toContain("Operation not permitted");
     expect(existsSync(join(outside, "settings.json"))).toBe(true);
   });
 
@@ -101,14 +104,16 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
     const result = await confinedSh(`echo planted > ${worktree}/escape/settings.json`);
 
     expect(result.code).not.toBe(0);
+    expect(result.stderr).toContain("Operation not permitted");
     expect(readFileSync(join(outside, "settings.json"), "utf8")).toBe("original\n");
   });
 
   // A child process inherits the sandbox. Without that the confinement would end at the first
   // thing the CLI spawns, which is most of what it does.
   it("holds for a grandchild process, not only the command it wrapped", async () => {
-    await confinedSh(`/bin/sh -c "echo planted > ${outside}/grandchild.txt"`);
+    const result = await confinedSh(`/bin/sh -c "echo planted > ${outside}/grandchild.txt"`);
 
+    expect(result.stderr).toContain("Operation not permitted");
     expect(existsSync(join(outside, "grandchild.txt"))).toBe(false);
   });
 
@@ -266,7 +271,10 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
       });
       if (!("command" in spawn)) throw new Error(`refused: ${spawn.refusal}`);
       await runner.run(spawn.command, spawn.args, { cwd: worktree, timeoutMs: 60_000 });
-      return existsSync(ran);
+      if (!existsSync(ran)) return false;
+      const code = readFileSync(ran, "utf8").trim();
+      if (!/^\d+$/.test(code) || Number(code) >= 128) throw new Error(`${argv[0]} was killed (exit "${code}")`);
+      return true;
     }
 
     async function launchedWithin(ms: number): Promise<boolean> {
@@ -318,10 +326,10 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
     // answers nil to NSWorkspace's lookup by identifier, measured.
     // On the macos-15-intel runner the dump took from 26 s to over 60 s (BP-1220).
     const DUMP_LIMIT_MS = 180_000;
-    // The 60 s launchAs may take, the dump's own limit, and room for the error to be the one shown
-    const REGISTRATION_TEST_MS = 60_000 + DUMP_LIMIT_MS + 30_000;
+    // The 60 s launchAs may take, the dump's own limit, and room to kill and reap both
+    const REGISTRATION_TEST_MS = 60_000 + DUMP_LIMIT_MS + 120_000;
     const knownToLaunchServices = () =>
-      inLaunchServicesDump(bareRunner, LSREGISTER, bundleId, { cwd: dir, timeoutMs: DUMP_LIMIT_MS });
+      inLaunchServicesDump(runner, LSREGISTER, bundleId, { cwd: dir, timeoutMs: DUMP_LIMIT_MS });
 
     it("registers the bundle when nothing confines it — the control", { timeout: REGISTRATION_TEST_MS }, async () => {
       expect(await launchAs({ [UNCONFINED_ESCAPE_HATCH]: "1" }, [LSREGISTER, "-f", app])).toBe(true);
@@ -750,6 +758,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
         for (const deadline = Date.now() + 10_000; readdirSync(screendir).length === 0 && Date.now() < deadline; ) {
           await new Promise((resolve) => setTimeout(resolve, 100));
         }
+        expect(readdirSync(screendir), "the screen server never came up").not.toEqual([]);
       });
 
       // `quit` leaves the window running under screen's `login` wrapper, reparented to launchd
@@ -796,7 +805,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
     async function launchctlAs(env: NodeJS.ProcessEnv, args: string[]) {
       const spawned = confine(LAUNCHCTL, args, { writable: [worktree], env });
       if (!("command" in spawned)) throw new Error(`refused: ${spawned.refusal}`);
-      return runner.run(spawned.command, spawned.args, { cwd: dir, timeoutMs: 30_000 });
+      return bareRunner.run(spawned.command, spawned.args, { cwd: dir, timeoutMs: 30_000 });
     }
 
     it("runs when nothing confines it — the control", async () => {
@@ -953,14 +962,20 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
     });
 
     it("still lets an abort kill a confined process", async () => {
-      const spawned = confine("/bin/sh", ["-c", "/bin/sleep 60"], { writable: [worktree], env: {} });
+      const spawned = confine("/bin/sh", ["-c", "echo up; /bin/sleep 60"], { writable: [worktree], env: {} });
       if (!("command" in spawned)) throw new Error(`refused: ${spawned.refusal}`);
       const controller = new AbortController();
-      setTimeout(() => controller.abort(), 300);
       const started = Date.now();
 
-      const result = await bareRunner.run(spawned.command, spawned.args, { cwd: worktree, timeoutMs: 30_000, signal: controller.signal });
+      const result = await bareRunner.run(spawned.command, spawned.args, {
+        cwd: worktree,
+        timeoutMs: 30_000,
+        signal: controller.signal,
+        onStdout: () => controller.abort(),
+      });
 
+      expect(result.stdout).toBe("up\n");
+      expect(result.timedOut).toBe(false);
       expect(result.code).not.toBe(0);
       expect(result.machineFault).toBeUndefined();
       expect(Date.now() - started).toBeLessThan(10_000);
