@@ -29,7 +29,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
         />
         <span
           aria-hidden
-          className="pointer-events-none h-4 w-4 rounded-tag border border-border bg-bg-input transition-colors
+          className="pointer-events-none h-4 w-4 rounded-tag border border-text-muted bg-bg-input transition-colors
             peer-checked:border-primary-solid peer-checked:bg-primary-solid
             peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2
             peer-focus-visible:outline-primary peer-disabled:opacity-50"

@@ -362,6 +362,7 @@ export default function UsersPage() {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <SegmentedControl
           label="Show"
+          className="max-w-full overflow-x-auto"
           value={statusFilter}
           onChange={setStatusFilter}
           options={STATUS_FILTERS.map(([value, label]) => ({

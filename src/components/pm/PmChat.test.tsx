@@ -20,7 +20,8 @@ const { api } = vi.hoisted(() => ({
 
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
 vi.mock("@/hooks/use-open-task", () => ({ useOpenTask: () => vi.fn() }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ isAdmin: true, user: { username: "member" } }) }));
+const auth = vi.hoisted(() => ({ isAdmin: true }));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ isAdmin: auth.isAdmin, user: { username: "member" } }) }));
 vi.mock("@/lib/board-refresh", () => ({ emitBoardRefresh: vi.fn(), subscribeBoardRefresh: () => () => {} }));
 vi.mock("@/hooks/use-poll-while-visible", () => ({ usePollWhileVisible: () => {} }));
 const media = vi.hoisted(() => ({ wide: true }));
@@ -245,7 +246,19 @@ describe("a PM page where the key is the problem", () => {
     expect(screen.queryByText(/OPENROUTER_API_KEY/)).toBeNull();
     // The reader here is an admin, so the sentence comes with the one action that fills it
     expect(screen.getByRole("link", { name: "Add an AI Key" }).getAttribute("href")).toBe("/settings/ai-keys");
-    expect(screen.queryByRole("link", { name: "Go to settings" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Go to Settings" })).toBeNull();
+  });
+
+  it("offers a member, who cannot add a key, the sentence alone", async () => {
+    auth.isAdmin = false;
+    try {
+      render(<PmChat projectId="p1" preloadedProject={{ ...PROJECT, pmAvailable: false } as never} />);
+
+      expect(await screen.findByText(/An admin can add one under Settings → AI Key/)).toBeTruthy();
+      expect(screen.queryByRole("link", { name: "Add an AI Key" })).toBeNull();
+    } finally {
+      auth.isAdmin = true;
+    }
   });
 
   it("tells a viewer their role has no PM agent, instead of a composer that would be refused (BP-1180)", async () => {
@@ -1022,7 +1035,7 @@ describe("the PM page's frame", () => {
     expect(await screen.findByRole("heading", { name: "PM Agent", level: 1 })).toBeTruthy();
     const empty = screen.getByText("The PM agent is disabled for this project; enable it in settings.").closest("p")!;
     expect(empty.className).toContain("border-dashed");
-    expect(within(empty).getByRole("link", { name: "Go to settings" }).getAttribute("href")).toBe("/projects/p1/settings?section=pm");
+    expect(within(empty).getByRole("link", { name: "Go to Settings" }).getAttribute("href")).toBe("/projects/p1/settings?section=pm");
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 

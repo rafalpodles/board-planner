@@ -686,7 +686,7 @@ export function PmChat({
             href={`/projects/${projectId}/settings?section=pm`}
             className="focus-ring mt-3 inline-block rounded-control text-primary hover:underline"
           >
-            Go to settings
+            Go to Settings
           </Link>
         )}
       </EmptyState>

@@ -54,11 +54,12 @@ test("a name too long for any card still truncates rather than breaking the row"
   await expect(name).toBeVisible();
   expect(await overflows(name)).toBe(true);
 
-  // And the row it sits in did not grow to fit it — the row is the same width as its neighbour,
-  // which is the thing `truncate` is there to protect
-  const widths = await page
-    .getByTestId("user-row")
-    .evaluateAll((els) => els.map((el) => (el as HTMLElement).clientWidth));
-  expect(widths.length).toBeGreaterThan(1);
-  expect(new Set(widths).size).toBe(1);
+  // And neither its row nor the list grew to fit it, which is the thing `truncate` is there to
+  // protect: every row's content fits inside the row, and the list inside the settings column
+  const rows = page.getByTestId("user-row");
+  expect(await rows.count()).toBeGreaterThan(1);
+  const overflowing = await rows.evaluateAll((els) =>
+    els.filter((el) => el.scrollWidth > el.clientWidth || el.parentElement!.scrollWidth > el.parentElement!.clientWidth).length
+  );
+  expect(overflowing).toBe(0);
 });

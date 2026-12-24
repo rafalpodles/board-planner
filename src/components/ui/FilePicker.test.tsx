@@ -61,3 +61,29 @@ describe("FilePicker", () => {
     );
   });
 });
+
+describe("FilePicker cleared by its caller", () => {
+  it("forgets the name when the caller empties the input to allow the same file again", () => {
+    render(
+      <FilePicker
+        label="Export file"
+        onClick={(event) => {
+          event.currentTarget.value = "";
+        }}
+      />
+    );
+    const input = screen.getByLabelText("Export file");
+    choose(input, "board.ndjson.gz");
+    expect(screen.getByTestId("file-picker-name").textContent).toBe("board.ndjson.gz");
+
+    fireEvent.click(input);
+
+    expect(screen.getByTestId("file-picker-name").textContent).toBe("No file chosen");
+  });
+
+  it("opens from its visible label too", () => {
+    render(<FilePicker label="Import file" />);
+    expect(screen.getByText("Import file").tagName).toBe("LABEL");
+    expect(screen.getByText("Import file").getAttribute("for")).toBe(screen.getByLabelText("Import file").id);
+  });
+});

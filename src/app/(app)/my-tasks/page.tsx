@@ -99,7 +99,7 @@ export default function MyTasksPage() {
         subtitle={loading || failed ? undefined : count}
         actions={
           <Checkbox
-            label="Hide done"
+            label="Hide Done"
             checked={hideDone}
             onChange={(e) => setHideDone(e.target.checked)}
           />
@@ -122,7 +122,7 @@ export default function MyTasksPage() {
           <EmptyState page>
             {tasks.length === 0
               ? "No tasks assigned to you. A task appears here once somebody assigns it to you."
-              : "All your tasks are done. Clear Hide done to see them."}
+              : "All your tasks are done. Clear Hide Done to see them."}
           </EmptyState>
         ) : (
           <div className="space-y-6">

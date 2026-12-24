@@ -334,7 +334,7 @@ test.describe("a settings row says which row it is", () => {
     await signIn(page);
     await openConnection(page, /^Team channels/);
 
-    const toggle = page.getByRole("switch", { name: `Enabled for ${CHANNEL_A}` });
+    const toggle = page.getByRole("switch", { name: `Enabled for ${CHANNEL_A}`, exact: true });
     await expect(toggle).toBeChecked();
     // The word beside the track is the one its name starts with, whatever the state (BP-1210)
     const visible = toggle.locator("xpath=ancestor::label[1]");

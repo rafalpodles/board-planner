@@ -26,6 +26,8 @@ describe("readable audit lines", () => {
       "Changed: the team's deploy channel, and its events",
       "Admin console",
       "single sign-on: Google, GitHub",
+      "url: https://example.com/hook",
+      "state: done",
     ]) {
       expect(readableAuditLine(line)).toBe(line);
     }

@@ -56,7 +56,7 @@ describe("Checkbox", () => {
     expect(drawn.className.split(/\s+/)).toEqual(
       expect.arrayContaining([
         "rounded-tag",
-        "border-border",
+        "border-text-muted",
         "bg-bg-input",
         "peer-checked:bg-primary-solid",
         "peer-focus-visible:outline-primary",

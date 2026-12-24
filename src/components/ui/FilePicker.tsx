@@ -19,6 +19,7 @@ export const FilePicker = forwardRef<HTMLInputElement, FilePickerProps>(
       id,
       disabled,
       onChange,
+      onClick,
       className = "",
       "aria-describedby": describedBy,
       ...props
@@ -41,9 +42,9 @@ export const FilePicker = forwardRef<HTMLInputElement, FilePickerProps>(
     return (
       <div className={`w-full ${className}`}>
         {label && (
-          <span id={labelId} className="mb-1 block text-sm font-medium text-text-muted">
+          <label id={labelId} htmlFor={inputId} className="mb-1 block text-sm font-medium text-text-muted">
             {label}
-          </span>
+          </label>
         )}
         <div className="flex min-w-0 items-center gap-3">
           {/* The real control lies over the button at zero opacity, so a click, a keypress, a test
@@ -57,6 +58,12 @@ export const FilePicker = forwardRef<HTMLInputElement, FilePickerProps>(
               aria-labelledby={label ? labelId : undefined}
               aria-describedby={[nameId, describedBy ?? ""].filter(Boolean).join(" ")}
               onChange={changed}
+              onClick={(event) => {
+                onClick?.(event);
+                // A caller that clears the input to allow the same file again leaves nothing chosen
+                // if the dialog is then cancelled, and no change event says so
+                if (!event.currentTarget.value) setChosen(null);
+              }}
               className={`peer absolute inset-0 m-0 h-full w-full opacity-0 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}
               {...props}
             />
