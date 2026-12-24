@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Search } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import {
   SectionPillsNav,
@@ -87,18 +88,10 @@ export function SettingsSearch({
 }: NonNullable<SettingsShellProps["search"]>) {
   return (
     <div className="relative mb-3">
-      <svg
-        aria-hidden="true"
+      <Search
+        aria-hidden
         className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M21 21l-4.35-4.35M11 18a7 7 0 100-14 7 7 0 000 14z" />
-      </svg>
+      />
       <input
         type="search"
         value={query}
