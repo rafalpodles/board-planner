@@ -43,7 +43,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
     <button
       ref={ref}
       type={type}
-      className={`focus-ring inline-flex shrink-0 items-center justify-center transition-colors
+      className={`focus-ring outline-primary inline-flex shrink-0 items-center justify-center transition-colors
         disabled:opacity-50 disabled:pointer-events-none aria-disabled:cursor-not-allowed aria-disabled:opacity-50
         ${round ? "rounded-full" : "rounded-control"} ${variants[variant]} ${sizes[size][touchTarget]}
         ${touchTarget === "overlay" ? OVERLAY : ""} ${className}`}

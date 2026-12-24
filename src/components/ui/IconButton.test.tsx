@@ -44,7 +44,8 @@ describe("IconButton", () => {
 
   it("carries the house focus ring", () => {
     render(<IconButton aria-label="Remove" />);
-    expect(classes()).toContain("focus-ring");
+    // The colour is set at rest too, or transition-colors fades the ring in from the icon's grey
+    expect(classes()).toEqual(expect.arrayContaining(["focus-ring", "outline-primary"]));
   });
 
   it("does not submit the form it stands in unless asked to", () => {
