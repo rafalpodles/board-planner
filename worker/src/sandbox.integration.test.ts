@@ -20,6 +20,7 @@ import { dirname, join } from "node:path";
 import { confine } from "./sandbox.js";
 import { childEnv, UNCONFINED_ESCAPE_HATCH } from "./env.js";
 import { createRunner } from "./exec.js";
+import { answering, inLaunchServicesDump } from "./__fixtures__/answering-runner.js";
 
 /**
  * The profile driven through the real kernel. Every claim in sandbox.ts is about what seatbelt
@@ -38,7 +39,9 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
   let worktree: string;
   let outside: string;
 
-  const runner = createRunner();
+  // For cleanup, and for the tests whose subject is a run being killed
+  const bareRunner = createRunner();
+  const runner = answering(bareRunner);
 
   async function confinedSh(script: string) {
     // env: {} so the operator's own risk acceptance cannot switch off the thing under test
@@ -164,8 +167,13 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
       return domain;
     }
 
-    const readDomain = (domain: string) =>
-      runner.run("/usr/bin/defaults", ["read", domain], { cwd: worktree, timeoutMs: 30_000 });
+    async function readDomain(domain: string): Promise<string> {
+      const read = await runner.run("/usr/bin/defaults", ["read", domain], { cwd: worktree, timeoutMs: 30_000 });
+      if (read.code !== 0 && !read.stderr.includes("does not exist")) {
+        throw new Error(`defaults read failed (exit ${read.code}): ${read.stderr}`);
+      }
+      return read.stdout;
+    }
 
     // Through a shell that also writes inside the worktree, which is the liveness half: a profile
     // that failed to compile, or a `defaults` that never started, writes no preference either.
@@ -185,7 +193,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
 
     afterEach(async () => {
       for (const domain of domains.splice(0)) {
-        await runner.run("/usr/bin/defaults", ["delete", domain], { cwd: worktree, timeoutMs: 30_000 });
+        await bareRunner.run("/usr/bin/defaults", ["delete", domain], { cwd: worktree, timeoutMs: 30_000 });
       }
     });
 
@@ -195,7 +203,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
       const ran = await writeAs(domain, { [UNCONFINED_ESCAPE_HATCH]: "1" }, "unconfined.txt");
 
       expect(ran, "the command never ran, so this proves nothing").toBe(true);
-      expect((await readDomain(domain)).stdout).toContain("planted");
+      expect(await readDomain(domain)).toContain("planted");
     });
 
     it("leaves no preference behind under the profile", async () => {
@@ -204,7 +212,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
       const ran = await writeAs(domain, {}, "confined.txt");
 
       expect(ran, "the command never ran, so this proves nothing").toBe(true);
-      expect((await readDomain(domain)).stdout).not.toContain("planted");
+      expect(await readDomain(domain)).not.toContain("planted");
     });
   });
 
@@ -247,7 +255,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
     });
 
     afterEach(async () => {
-      await runner.run(LSREGISTER, ["-u", app], { cwd: dir, timeoutMs: 60_000 });
+      await bareRunner.run(LSREGISTER, ["-u", app], { cwd: dir, timeoutMs: 60_000 });
     }, 90_000);
 
     async function launchAs(env: NodeJS.ProcessEnv, argv: string[]) {
@@ -294,7 +302,8 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
       // Registered first: for a bundle LaunchServices already knows — one Spotlight indexed, or an
       // earlier run opened — RunningBoard is the path left once CoreServicesUIAgent is denied.
       it(`launches nothing through ${route} under the profile, even for a registered bundle`, async () => {
-        await register();
+        const registered = await register();
+        expect(registered.code, registered.stderr).toBe(0);
 
         const ran = await launchAs({}, argv());
 
@@ -307,20 +316,19 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
     // next click on such a link starts, unconfined.
     // By dump rather than by bundle id: a bundle under a temp directory is registered and still
     // answers nil to NSWorkspace's lookup by identifier, measured.
-    const knownToLaunchServices = async () =>
-      (
-        await runner.run("/bin/sh", ["-c", `${LSREGISTER} -dump | grep -c "^identifier: *${bundleId}$"`], {
-          cwd: dir,
-          timeoutMs: 60_000,
-        })
-      ).stdout.trim() !== "0";
+    // On the macos-15-intel runner the dump took from 26 s to over 60 s (BP-1220).
+    const DUMP_LIMIT_MS = 180_000;
+    // The 60 s launchAs may take, the dump's own limit, and room for the error to be the one shown
+    const REGISTRATION_TEST_MS = 60_000 + DUMP_LIMIT_MS + 30_000;
+    const knownToLaunchServices = () =>
+      inLaunchServicesDump(bareRunner, LSREGISTER, bundleId, { cwd: dir, timeoutMs: DUMP_LIMIT_MS });
 
-    it("registers the bundle when nothing confines it — the control", async () => {
+    it("registers the bundle when nothing confines it — the control", { timeout: REGISTRATION_TEST_MS }, async () => {
       expect(await launchAs({ [UNCONFINED_ESCAPE_HATCH]: "1" }, [LSREGISTER, "-f", app])).toBe(true);
       expect(await knownToLaunchServices()).toBe(true);
     });
 
-    it("cannot register the bundle under the profile", async () => {
+    it("cannot register the bundle under the profile", { timeout: REGISTRATION_TEST_MS }, async () => {
       expect(await launchAs({}, [LSREGISTER, "-f", app])).toBe(true);
       expect(await knownToLaunchServices()).toBe(false);
     });
@@ -358,7 +366,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
       const label = `com.board-planner.worker.launch-probe.${process.pid}`;
 
       afterEach(async () => {
-        await runner.run("/bin/launchctl", ["remove", label], { cwd: dir, timeoutMs: 30_000 });
+        await bareRunner.run("/bin/launchctl", ["remove", label], { cwd: dir, timeoutMs: 30_000 });
       }, 60_000);
 
       const submitAs = (env: NodeJS.ProcessEnv) =>
@@ -698,7 +706,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
       });
 
       afterEach(async () => {
-        await runner.run(TMUX!, ["-S", socket, "kill-server"], { cwd: dir, timeoutMs: 30_000 });
+        await bareRunner.run(TMUX!, ["-S", socket, "kill-server"], { cwd: dir, timeoutMs: 30_000 });
       });
 
       async function runShellAs(env: NodeJS.ProcessEnv, marker: string) {
@@ -746,7 +754,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
 
       // `quit` leaves the window running under screen's `login` wrapper, reparented to launchd
       afterEach(async () => {
-        await runner.run(SCREEN, ["-S", session, "-X", "quit"], { cwd: dir, timeoutMs: 30_000, env });
+        await bareRunner.run(SCREEN, ["-S", session, "-X", "quit"], { cwd: dir, timeoutMs: 30_000, env });
         try {
           process.kill(Number(readFileSync(windowPid, "utf8")), "SIGKILL");
         } catch {
@@ -937,7 +945,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
       if (!("command" in spawned)) throw new Error(`refused: ${spawned.refusal}`);
       const started = Date.now();
 
-      const result = await runner.run(spawned.command, spawned.args, { cwd: worktree, timeoutMs: 500 });
+      const result = await bareRunner.run(spawned.command, spawned.args, { cwd: worktree, timeoutMs: 500 });
 
       expect(result.timedOut).toBe(true);
       expect(result.machineFault).toBeUndefined();
@@ -951,7 +959,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
       setTimeout(() => controller.abort(), 300);
       const started = Date.now();
 
-      const result = await runner.run(spawned.command, spawned.args, { cwd: worktree, timeoutMs: 30_000, signal: controller.signal });
+      const result = await bareRunner.run(spawned.command, spawned.args, { cwd: worktree, timeoutMs: 30_000, signal: controller.signal });
 
       expect(result.code).not.toBe(0);
       expect(result.machineFault).toBeUndefined();

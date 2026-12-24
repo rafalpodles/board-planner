@@ -17,7 +17,7 @@ export default defineConfig({
         test: {
           name: "integration",
           include: [integrationFiles],
-          // macos-15-intel, the fallback runner (BP-1202), runs these up to five times slower than arm64
+          // macos-15-intel, the fallback runner (BP-1202), ran single tests up to 7.6 times slower than arm64
           testTimeout: 30_000,
           hookTimeout: 30_000,
         },

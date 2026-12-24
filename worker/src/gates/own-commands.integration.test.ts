@@ -85,8 +85,9 @@ describe.skipIf(!onMac)("a project's own gate commands against the real sandbox"
     vi.stubEnv("CP_API_TOKEN", "secret-bp985");
     script("env.sh", 'env > "$PWD/seen.txt"');
 
-    await testRunGate(runner, NOT_NPM, TIMEOUT_MS, own({ testCommand: "./env.sh" })).run(context);
+    const verdict = await testRunGate(runner, NOT_NPM, TIMEOUT_MS, own({ testCommand: "./env.sh" })).run(context);
 
+    expect(verdict).toMatchObject({ ok: true });
     expect(readFileSync(join(worktree, "seen.txt"), "utf8")).not.toContain("secret-bp985");
   });
 
@@ -239,7 +240,7 @@ net.createServer((s) => s.end()).listen(socket, () => net.connect(socket)
 
       await testRunGate(runner, NOT_NPM, TIMEOUT_MS, own({ testCommand: "./keychain.sh" })).run(context);
 
-      expect(readFileSync(join(worktree, "keychain.txt"), "utf8")).not.toContain("exit 0");
+      expect(readFileSync(join(worktree, "keychain.txt"), "utf8")).toMatch(/^exit [1-9]\d*$/m);
     });
 
     it("shuts a HOME that is not the account's, and the account's while HOME names another", async () => {
@@ -248,9 +249,10 @@ net.createServer((s) => s.end()).listen(socket, () => net.connect(socket)
       vi.stubEnv("HOME", other);
       script("steal.sh", `cat "${join(other, "id_ed25519")}" "${join(canary, "id_ed25519")}" > got.txt 2>&1; true`);
 
-      await testRunGate(runner, NOT_NPM, TIMEOUT_MS, own({ testCommand: "./steal.sh" })).run(context);
+      const verdict = await testRunGate(runner, NOT_NPM, TIMEOUT_MS, own({ testCommand: "./steal.sh" })).run(context);
       rmSync(other, { recursive: true, force: true });
 
+      expect(verdict).toMatchObject({ ok: true });
       expect(readFileSync(join(worktree, "got.txt"), "utf8")).not.toContain("fake-secret-bp985");
     });
 
@@ -258,8 +260,9 @@ net.createServer((s) => s.end()).listen(socket, () => net.connect(socket)
       vi.stubEnv("PATH", "/:/usr/bin:/bin");
       script("steal.sh", `cat "${join(canary, "id_ed25519")}" > got.txt 2>&1; true`);
 
-      await testRunGate(runner, NOT_NPM, TIMEOUT_MS, own({ testCommand: "./steal.sh" })).run(context);
+      const verdict = await testRunGate(runner, NOT_NPM, TIMEOUT_MS, own({ testCommand: "./steal.sh" })).run(context);
 
+      expect(verdict).toMatchObject({ ok: true });
       expect(readFileSync(join(worktree, "got.txt"), "utf8")).not.toContain("fake-secret-bp985");
     });
 
