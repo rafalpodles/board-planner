@@ -267,7 +267,7 @@ export function Comments({
                 )}
               </div>
               {canComment && isOwnComment(comment) && editingId !== comment._id && (
-                <div className="ml-auto flex gap-3 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
+                <div className="ml-auto flex gap-4 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
                   <Button
                     type="button"
                     variant="linkMuted"
@@ -348,6 +348,7 @@ export function Comments({
                     key={emoji}
                     type="button"
                     disabled={!canComment}
+                    aria-pressed={hasOwn}
                     onClick={() => toggleReaction(comment._id, emoji)}
                     title={users.join(", ")}
                     className="focus-ring inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-xs sm:min-h-0 sm:min-w-0"

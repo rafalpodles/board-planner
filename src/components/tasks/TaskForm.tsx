@@ -438,16 +438,15 @@ export function TaskForm({
             <div>
               <label htmlFor={intervalId} className="mb-1 block text-sm font-medium text-text-muted">Every</label>
               <div className="flex items-center gap-2">
-                <div className="w-20">
-                  <Input
-                    id={intervalId}
-                    type="number"
-                    min={1}
-                    max={MAX_RECURRENCE_INTERVAL}
-                    value={recurrenceInterval}
-                    onChange={(e) => setRecurrenceInterval(clampInterval(e.target.value))}
-                  />
-                </div>
+                <Input
+                  id={intervalId}
+                  type="number"
+                  min={1}
+                  max={MAX_RECURRENCE_INTERVAL}
+                  value={recurrenceInterval}
+                  onChange={(e) => setRecurrenceInterval(clampInterval(e.target.value))}
+                  wrapperClassName="w-20 shrink-0"
+                />
                 <span className="text-sm text-text-muted">
                   {recurrenceFreq === "daily" ? "day(s)" : recurrenceFreq === "weekly" ? "week(s)" : "month(s)"}
                 </span>

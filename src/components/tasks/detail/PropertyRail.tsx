@@ -934,21 +934,20 @@ export function PropertyRail({
                 <>
                   <label className="flex items-center gap-2 px-2.5 text-sm text-text-muted sm:py-2">
                     Every
-                    <span className="w-16">
-                      <Input
-                        type="number"
-                        size="sm"
-                        min={1}
-                        max={MAX_RECURRENCE_INTERVAL}
-                        value={draft.recurrence.interval}
-                        onChange={(e) =>
-                          set("recurrence", {
-                            ...draft.recurrence!,
-                            interval: clampInterval(e.target.value),
-                          })
-                        }
-                      />
-                    </span>
+                    <Input
+                      type="number"
+                      size="sm"
+                      min={1}
+                      max={MAX_RECURRENCE_INTERVAL}
+                      value={draft.recurrence.interval}
+                      onChange={(e) =>
+                        set("recurrence", {
+                          ...draft.recurrence!,
+                          interval: clampInterval(e.target.value),
+                        })
+                      }
+                      wrapperClassName="w-16 shrink-0"
+                    />
                     {RECURRENCE_UNITS[draft.recurrence.frequency]}s
                   </label>
                   <label className="flex items-center gap-2 px-2.5 text-sm text-text-muted sm:py-2">

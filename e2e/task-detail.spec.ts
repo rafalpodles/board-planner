@@ -708,11 +708,10 @@ test("dependencies: a blocker is linked by key, shown, and removable", async ({
   await test.step("picking a task by its key links it as a blocker", async () => {
     await page.getByRole("button", { name: "+ Add Dependency" }).click();
 
-    const picker = page.getByPlaceholder(/search tasks/i).locator("..");
-    await picker.getByPlaceholder(/search tasks/i).fill(`${PROJECT_KEY}-${SIBLING_TASK_NUMBER}`);
+    await page.getByPlaceholder(/search tasks/i).fill(`${PROJECT_KEY}-${SIBLING_TASK_NUMBER}`);
 
     const linked = taskWrite(page, "POST", `/tasks/${DECOY_TASK_ID}/links`);
-    await picker.getByRole("button", { name: SIBLING_TASK_TITLE }).click();
+    await page.getByRole("button", { name: SIBLING_TASK_TITLE }).click();
     expect((await linked).status()).toBe(200);
 
     await expect(page.getByText("Dependency added")).toBeVisible(); // toast

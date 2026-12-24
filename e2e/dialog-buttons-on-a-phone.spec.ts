@@ -121,6 +121,10 @@ test("the comment bar's Post button keeps its own centre at phone width", async 
   await expect(post).toBeVisible();
   await expect(launcher(page)).toBeVisible();
 
+  // A disabled button takes no pointer, so `elementFromPoint` would name what is behind it
+  await page.getByLabel("Add a comment").fill("a draft");
+  await expect(post).toBeEnabled();
+
   const geometry = await page.evaluate(() => {
     const postEl = document.querySelector('[aria-label="Post comment"]')!;
     const fabEl = document.querySelector('[aria-label="Open PM chat"]')!;

@@ -94,7 +94,7 @@ export function LinkedWork({
 
   return (
     <section className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 max-sm:mb-1.5">
         <SectionLabel>Linked Work</SectionLabel>
         {refreshable && canSync && (
           <Button

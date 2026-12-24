@@ -82,12 +82,7 @@ test.describe("comment reactions", () => {
     const chip = comment.getByRole("button", { name: /👍/ });
     await expect(chip).toBeVisible();
     await expect(chip).toContainText("1");
-    // The reader's own reaction is highlighted — asserted against the class the component
-    // switches on `hasOwn`, not against a screenshot. Anchored to a whole class token: the
-    // unhighlighted state's own class list contains "hover:border-primary/50", which a bare
-    // substring match on "border-primary" would wrongly count as the highlight.
-    const OWN_REACTION_CLASS = /(?:^|\s)border-primary(?:\s|$)/;
-    await expect(chip).toHaveClass(OWN_REACTION_CLASS);
+    await expect(chip).toHaveAttribute("aria-pressed", "true");
 
     // A second person reacting with the same emoji groups onto the same chip rather than adding
     // a second one, and does not turn on the highlight for the first reader.
@@ -97,7 +92,7 @@ test.describe("comment reactions", () => {
     const memberComment = memberPage.locator("div.group", { hasText: "reaction target" });
     const memberChip = memberComment.getByRole("button", { name: /👍/ });
     await expect(memberChip).toContainText("1");
-    await expect(memberChip).not.toHaveClass(OWN_REACTION_CLASS);
+    await expect(memberChip).toHaveAttribute("aria-pressed", "false");
     const memberPatched = memberPage.waitForResponse(
       (res) => res.request().method() === "PATCH" && res.url().includes("/comments/")
     );
@@ -118,7 +113,7 @@ test.describe("comment reactions", () => {
     await chipAfterReload.click();
     await toggledOff;
     await expect(chipAfterReload).toContainText("1");
-    await expect(chipAfterReload).not.toHaveClass(OWN_REACTION_CLASS);
+    await expect(chipAfterReload).toHaveAttribute("aria-pressed", "false");
   });
 
   test("the reaction picker offers a fixed emoji set", async ({ page }) => {
