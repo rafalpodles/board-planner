@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ApiAgent, ApiAgentBlock } from "@/types";
 import { BUCKETS, CAPABILITIES, gateKindByKey } from "../catalog";
+import { X } from "lucide-react";
 
 function DefaultBadge() {
   return (
@@ -59,9 +60,7 @@ function DeleteButton({ label, onDelete }: { label: string; onDelete: () => Prom
         }}
         className="focus-ring shrink-0 rounded p-1 text-text-muted transition-colors hover:text-danger disabled:opacity-50"
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-4 w-4">
-          <path d="M6 18L18 6M6 6l12 12" strokeLinecap="round" />
-        </svg>
+        <X aria-hidden className="h-4 w-4" />
       </button>
       {error && <p className="mt-1 w-full text-meta text-danger">{error}</p>}
     </>

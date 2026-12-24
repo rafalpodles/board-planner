@@ -15,6 +15,7 @@ import {
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { Column } from "./Column";
 import type { DoneWindowNotice } from "@/lib/done-window";
+import { ChevronRight } from "lucide-react";
 
 interface BoardProps {
   tasks: ApiTask[];
@@ -294,15 +295,10 @@ export function Board({
                       onClick={() => onToggleLane?.(lane.key)}
                       className="focus-ring sticky left-0 flex min-h-9 max-w-[calc(100vw-2rem)] items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-text hover:bg-bg-input"
                     >
-                      <svg
+                      <ChevronRight
                         aria-hidden
                         className={`h-3 w-3 shrink-0 text-text-muted transition-transform ${folded ? "" : "rotate-90"}`}
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                      </svg>
+                      />
                       {lane.color && (
                         <span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: lane.color }} />
                       )}

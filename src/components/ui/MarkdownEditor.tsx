@@ -5,6 +5,7 @@ import { Textarea } from "./Textarea";
 import { MarkdownContent } from "./MarkdownContent";
 import { useTriggerAutocomplete, type Trigger } from "@/hooks/use-trigger-autocomplete";
 import { SuggestionList } from "@/components/ui/SuggestionList";
+import { Link as LinkIcon, List, ListChecks } from "lucide-react";
 
 interface MarkdownEditorProps {
   label?: string;
@@ -53,9 +54,7 @@ const TOOLBAR: { title: string; icon: React.ReactNode; action: Action }[] = [
   {
     title: "Bulleted list",
     icon: (
-      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h.01M4 12h.01M4 18h.01M8 6h12M8 12h12M8 18h12" />
-      </svg>
+      <List aria-hidden className="w-4 h-4" />
     ),
     action: { kind: "prefix", prefix: "- ", placeholder: "list item" },
   },
@@ -67,18 +66,14 @@ const TOOLBAR: { title: string; icon: React.ReactNode; action: Action }[] = [
   {
     title: "Task list",
     icon: (
-      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-      </svg>
+      <ListChecks aria-hidden className="w-4 h-4" />
     ),
     action: { kind: "prefix", prefix: "- [ ] ", placeholder: "todo item" },
   },
   {
     title: "Link",
     icon: (
-      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 010 5.656l-3 3a4 4 0 01-5.656-5.656l1.5-1.5m4.5-4.5l1.5-1.5a4 4 0 015.656 5.656l-3 3" />
-      </svg>
+      <LinkIcon aria-hidden className="w-4 h-4" />
     ),
     action: { kind: "wrap", before: "[", after: "](https://)", placeholder: "link text" },
   },

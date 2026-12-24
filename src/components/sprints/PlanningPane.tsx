@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ApiTask } from "@/types";
 import { TaskCard } from "@/components/kanban/TaskCard";
 import { taskPath } from "@/lib/urls";
+import { Minus, Plus } from "lucide-react";
 
 interface PlanningPaneProps {
   title: string;
@@ -20,15 +21,6 @@ interface PlanningPaneProps {
   onRetry?: () => void;
   testId?: string;
   estimate?: { total: number; label: string };
-}
-
-function ActionIcon({ kind }: { kind: "add" | "remove" }) {
-  const d = kind === "add" ? "M12 5v14M5 12h14" : "M5 12h14";
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" className="h-4 w-4">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={d} />
-    </svg>
-  );
 }
 
 export function PlanningPane({
@@ -125,7 +117,11 @@ export function PlanningPane({
                 onClick={() => action.onClick(task)}
                 className="focus-ring shrink-0 rounded-md border border-border p-1.5 text-text-muted transition-colors hover:bg-bg-hover hover:text-text"
               >
-                <ActionIcon kind={actionIcon} />
+                {actionIcon === "add" ? (
+                  <Plus aria-hidden className="h-4 w-4" />
+                ) : (
+                  <Minus aria-hidden className="h-4 w-4" />
+                )}
               </button>
             </div>
           ))}

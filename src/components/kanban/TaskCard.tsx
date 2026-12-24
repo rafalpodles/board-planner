@@ -14,6 +14,7 @@ import { EpicProgress } from "@/components/tasks/EpicProgress";
 import { TaskType } from "@/components/tasks/TaskType";
 import { avatarStyle } from "@/lib/avatar-color";
 import { Tag } from "@/components/ui/Tag";
+import { CornerDownRight, Ellipsis, RefreshCw } from "lucide-react";
 
 // A card is a summary; past a few badges it stops being one
 const MAX_CARD_BADGES = 3;
@@ -130,9 +131,7 @@ export function TaskCard({
       <div className={`flex flex-wrap items-center gap-2 mb-1.5 ${checkboxShown ? "pr-14" : "pr-8"}`}>
         <span className="text-xs font-mono tabular-nums text-text-muted flex items-center gap-1">
           {task.recurrence && (
-            <svg className="w-3 h-3 text-text-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-            </svg>
+            <RefreshCw aria-hidden className="w-3 h-3 text-text-muted" />
           )}
           {projectKey}-{task.taskNumber}
         </span>
@@ -170,9 +169,7 @@ export function TaskCard({
           title={`Parent: ${projectKey}-${task.parent.taskNumber} ${task.parent.title}`}
           className="mb-0.5 flex items-center gap-1 text-caption text-text-muted"
         >
-          <svg aria-hidden className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24">
-            <path d="M15 10l5 5-5 5M4 4v7a4 4 0 004 4h12" />
-          </svg>
+          <CornerDownRight aria-hidden className="h-3 w-3 shrink-0" />
           <span className="sr-only">Parent </span>
           <span className="shrink-0 font-mono tabular-nums">{projectKey}-{task.parent.taskNumber}</span>
           <span aria-hidden className="shrink-0">·</span>
@@ -332,11 +329,7 @@ export function TaskCard({
           }}
           className="focus-ring flex h-5 w-5 items-center justify-center rounded text-text-muted transition-colors hover:bg-bg-hover hover:text-text md:hidden"
         >
-          <svg className="h-4 w-4" fill="currentColor" viewBox="0 0 20 20" aria-hidden>
-            <circle cx="10" cy="4" r="1.6" />
-            <circle cx="10" cy="10" r="1.6" />
-            <circle cx="10" cy="16" r="1.6" />
-          </svg>
+          <Ellipsis aria-hidden className="h-4 w-4" />
         </button>
       )}
       <CopyTaskLink

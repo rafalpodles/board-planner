@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ApiSavedView } from "@/types";
 import { projectPath } from "@/lib/urls";
 import { Pill } from "@/components/ui/Pill";
+import { ChevronDown } from "lucide-react";
 
 export interface ViewSnapshot {
   filters: Record<string, unknown>;
@@ -170,15 +171,10 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
         className="focus-ring flex h-11 md:h-9 items-center gap-1.5 rounded-lg border border-transparent bg-bg-input px-2.5 text-dense font-medium text-text-muted transition-colors hover:text-text"
       >
         Views
-        <svg
+        <ChevronDown
+          aria-hidden
           className={`h-3 w-3 transition-transform ${open ? "rotate-180" : ""}`}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2}
-          viewBox="0 0 24 24"
-        >
-          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-        </svg>
+        />
       </button>
 
       {open && (

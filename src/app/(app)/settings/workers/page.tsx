@@ -19,6 +19,7 @@ import { ApiWorker, ApiWorkerPreflight } from "@/types";
 import { HELD_BY_PLAN, UPGRADE_HREF } from "@/lib/machine-limit-copy";
 import { Loading } from "@/components/ui/Spinner";
 import { Pill } from "@/components/ui/Pill";
+import { Pause, Play, Square, Trash2, type LucideIcon } from "lucide-react";
 
 const POLL_MS = 5_000;
 
@@ -182,14 +183,14 @@ function StateChip({
 function CommandIcon({
   label,
   title,
-  children,
+  icon: Glyph,
   onClick,
   disabled,
   danger,
 }: {
   label: string;
   title?: string;
-  children: ReactNode;
+  icon: LucideIcon;
   onClick: () => void;
   disabled?: boolean;
   danger?: boolean;
@@ -205,9 +206,7 @@ function CommandIcon({
         danger ? "hover:bg-danger/10 hover:text-danger" : "hover:bg-bg-hover hover:text-text"
       }`}
     >
-      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="h-4 w-4">
-        {children}
-      </svg>
+      <Glyph aria-hidden className="h-4 w-4" />
     </button>
   );
 }
@@ -599,34 +598,29 @@ export default function AdminWorkersPage() {
                             }
                             disabled={savingId === worker._id || !worker.stale}
                             onClick={() => setDeleting(worker)}
-                          >
-                            <path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z" />
-                          </CommandIcon>
+                            icon={Trash2}
+                          />
                         </div>
                         <div className="flex items-center gap-0.5">
                           <CommandIcon
                             label="Pause"
                             disabled={savingId === worker._id}
                             onClick={() => sendCommand(worker, "pause")}
-                          >
-                            <rect x="6" y="5" width="3.5" height="14" rx="1" />
-                            <rect x="14.5" y="5" width="3.5" height="14" rx="1" />
-                          </CommandIcon>
+                            icon={Pause}
+                          />
                           <CommandIcon
                             label="Resume"
                             disabled={savingId === worker._id}
                             onClick={() => sendCommand(worker, "resume")}
-                          >
-                            <path d="M8 5.5v13l11-6.5z" />
-                          </CommandIcon>
+                            icon={Play}
+                          />
                           <CommandIcon
                             label="Stop"
                             danger
                             disabled={savingId === worker._id}
                             onClick={() => sendCommand(worker, "stop")}
-                          >
-                            <rect x="6" y="6" width="12" height="12" rx="2" />
-                          </CommandIcon>
+                            icon={Square}
+                          />
                         </div>
                       </div>
                     </td>

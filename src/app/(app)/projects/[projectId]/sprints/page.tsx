@@ -26,6 +26,7 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import { ReleaseNotesModal } from "@/ee/ai/ReleaseNotesModal";
 import { SummaryModal } from "@/ee/ai/SummaryModal";
 import { Loading } from "@/components/ui/Spinner";
+import { FileText } from "lucide-react";
 
 function Spinner() {
   return <Loading label="Loading sprint" />;
@@ -245,9 +246,7 @@ export default function SprintsPage() {
             )}
             {holds(board.project, "ai.use") && (
               <Button size="sm" variant="secondary" onClick={() => setShowReleaseNotes(true)} aria-label="Release notes" title="Release notes">
-                <svg aria-hidden className="h-4 w-4 @md:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 4h7l4 4v12H7zM14 4v4h4M10 13h5M10 17h5" />
-                </svg>
+                <FileText aria-hidden className="h-4 w-4 @md:hidden" />
                 <span className="hidden @md:inline">Release notes</span>
               </Button>
             )}

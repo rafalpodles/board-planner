@@ -47,6 +47,7 @@ import { daysUntil, dueDateClass, formatDateOnly } from "@/lib/date-only";
 import { RunDot } from "@/components/kanban/RunDot";
 import { PullRequestBadge } from "@/components/tasks/PullRequestBadge";
 import { TaskGroup } from "@/lib/task-grouping";
+import { ArrowDown, ArrowUp, ChevronRight, GripVertical } from "lucide-react";
 
 interface ListViewProps {
   tasks: ApiTask[];
@@ -350,30 +351,12 @@ export function ListView({
           className="focus-ring inline-flex select-none items-center gap-0.5 rounded font-medium transition-colors hover:text-text"
         >
           {label}
-          {active && (
-            <svg
-              className="w-3 h-3"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              {sortDir === "asc" ? (
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M5 15l7-7 7 7"
-                />
-              ) : (
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M19 9l-7 7-7-7"
-                />
-              )}
-            </svg>
-          )}
+          {active &&
+            (sortDir === "asc" ? (
+              <ArrowUp aria-hidden className="h-3 w-3" />
+            ) : (
+              <ArrowDown aria-hidden className="h-3 w-3" />
+            ))}
         </button>
       </th>
     );
@@ -491,15 +474,10 @@ export function ListView({
                         onClick={() => onToggleGroup?.(group.key)}
                         className="focus-ring-inset sticky left-0 flex min-h-9 items-center gap-2 px-2 py-1.5 text-left text-xs text-text"
                       >
-                        <svg
+                        <ChevronRight
                           aria-hidden
                           className={`h-3 w-3 shrink-0 text-text-muted transition-transform ${collapsed ? "" : "rotate-90"}`}
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                        </svg>
+                        />
                         {group.color && (
                           <span
                             aria-hidden
@@ -585,9 +563,7 @@ export function ListView({
                         {...handleProps}
                         className="focus-ring flex w-4 cursor-grab touch-none select-none justify-center text-text-muted opacity-0 transition-opacity hover:text-text focus-visible:opacity-100 group-hover/row:opacity-100 active:cursor-grabbing"
                       >
-                        <svg className="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 24 24">
-                          <path d="M9 5h2v2H9zm0 6h2v2H9zm0 6h2v2H9zm4-12h2v2h-2zm0 6h2v2h-2zm0 6h2v2h-2z" />
-                        </svg>
+                        <GripVertical aria-hidden className="h-3.5 w-3.5" />
                       </button>
                     </td>
                   )}

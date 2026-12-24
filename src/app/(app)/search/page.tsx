@@ -11,6 +11,7 @@ import { ListRow, ListRows } from "@/components/ui/ListRow";
 import { useProjects } from "@/hooks/use-projects";
 import { MIN_QUERY, SearchHit, columnOf, useSearch } from "@/components/search/use-search";
 import { Loading } from "@/components/ui/Spinner";
+import { Search } from "lucide-react";
 
 interface Group {
   key: string;
@@ -83,19 +84,10 @@ function SearchContent() {
             the same request a second time — the defect BP-406 fixed here once already. */}
         <form onSubmit={(e) => e.preventDefault()} className="mb-6">
           <div className="relative">
-            <svg
+            <Search
+              aria-hidden
               className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-text-muted"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-              />
-            </svg>
+            />
             <input
               ref={inputRef}
               type="text"

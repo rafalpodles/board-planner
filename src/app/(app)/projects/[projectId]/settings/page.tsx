@@ -31,6 +31,19 @@ import { SettingsStats } from "./sections/types";
 import { BoardLoadFailed } from "@/components/ui/LoadFailed";
 import { useLeaveGuard } from "@/hooks/use-leave-guard";
 import { Loading } from "@/components/ui/Spinner";
+import {
+  Bell,
+  Bot,
+  Columns3,
+  History,
+  Import,
+  Laptop,
+  Link2,
+  SlidersHorizontal,
+  Sparkles,
+  Tag,
+  type LucideIcon,
+} from "lucide-react";
 
 interface SectionMeta {
   id: string;
@@ -42,21 +55,8 @@ interface SectionMeta {
   icon: React.ReactNode;
 }
 
-function Icon({ d }: { d: string }) {
-  return (
-    <svg
-      className="h-4 w-4 shrink-0"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d={d} />
-    </svg>
-  );
+function sectionIcon(Glyph: LucideIcon) {
+  return <Glyph aria-hidden className="h-4 w-4 shrink-0" />;
 }
 
 // The sections that print a task or usage count
@@ -71,7 +71,7 @@ const SECTIONS: SectionMeta[] = [
       "What this project is called, who can change its settings, how to take a copy out and how to remove it.",
     keywords: "name key icon description owner admins access role roles delete rename export download backup copy",
     access: ["project.settings", "member.manage", "project.export", "project.delete"],
-    icon: <Icon d="M4 6h16M4 12h16M4 18h10" />,
+    icon: sectionIcon(SlidersHorizontal),
   },
   {
     id: "board",
@@ -82,7 +82,7 @@ const SECTIONS: SectionMeta[] = [
     keywords:
       "columns status role backlog approved active review blocked done order",
     access: "column.manage",
-    icon: <Icon d="M5 4v16M12 4v11M19 4v7" />,
+    icon: sectionIcon(Columns3),
   },
   {
     id: "fields",
@@ -93,9 +93,7 @@ const SECTIONS: SectionMeta[] = [
     keywords:
       "categories custom fields templates tags dropdown required estimate velocity story points size sprint",
     access: ["field.edit", "category.edit", "template.edit"],
-    icon: (
-      <Icon d="M20.6 13.4L12 22l-9-9V3h10l7.6 7.6a2 2 0 010 2.8zM7.5 7.5h.01" />
-    ),
+    icon: sectionIcon(Tag),
   },
   {
     id: "notifications",
@@ -106,9 +104,7 @@ const SECTIONS: SectionMeta[] = [
     keywords: "notifications email in-app slack discord mute per project personal grid matrix",
     // Deliberately not projectAdmin: this is the reader's own preference, so every member has one
     access: "project.read",
-    icon: (
-      <Icon d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 00-4-5.7V5a2 2 0 10-4 0v.3C7.7 6.2 6 8.4 6 11v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-    ),
+    icon: sectionIcon(Bell),
   },
   {
     id: "integrations",
@@ -119,9 +115,7 @@ const SECTIONS: SectionMeta[] = [
     keywords:
       "github gitlab token webhook slack discord notifications pull request merge sync repo",
     access: "integration.manage",
-    icon: (
-      <Icon d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7" />
-    ),
+    icon: sectionIcon(Link2),
   },
   {
     id: "workers",
@@ -131,7 +125,7 @@ const SECTIONS: SectionMeta[] = [
       "Whether autonomous workers may run this project's approved tasks, and how they should behave.",
     keywords: "worker agent autonomous merge branch diff model gates checkout repository lock",
     access: "worker.manage",
-    icon: <Icon d="M4 7h16M4 12h16M4 17h7" />,
+    icon: sectionIcon(Laptop),
   },
   {
     id: "pm",
@@ -142,9 +136,7 @@ const SECTIONS: SectionMeta[] = [
     keywords:
       "pm agent autonomy board review frequency interval schedule model context notes mcp openrouter usage timezone links",
     access: "pm.manage",
-    icon: (
-      <Icon d="M12 7V4M6 7h12a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2V9a2 2 0 012-2zM9 13h.01M15 13h.01" />
-    ),
+    icon: sectionIcon(Bot),
   },
   {
     id: "triage",
@@ -153,7 +145,7 @@ const SECTIONS: SectionMeta[] = [
     blurb: "Suggestions for who should take a new task and how to file it, from the task's own text.",
     keywords: "ai triage assignee category suggest auto apply new task intake pro",
     access: "project.settings",
-    icon: <Icon d="M12 3l1.9 4.6L18.5 9l-4.6 1.9L12 15.5l-1.9-4.6L5.5 9l4.6-1.4L12 3zM18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9L18 15z" />,
+    icon: sectionIcon(Sparkles),
   },
   {
     id: "import",
@@ -163,7 +155,7 @@ const SECTIONS: SectionMeta[] = [
       "Bring tasks in from another tracker. Check shows what would happen without writing anything; importing tells nobody and can be run again to update.",
     keywords: "import migrate jira bundle json move tasks bulk",
     access: "project.import",
-    icon: <Icon d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" />,
+    icon: sectionIcon(Import),
   },
   {
     id: "audit",
@@ -172,7 +164,7 @@ const SECTIONS: SectionMeta[] = [
     blurb: "Every settings change on this project, newest first.",
     keywords: "audit log history changes who when activity",
     access: "audit.read",
-    icon: <Icon d="M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2" />,
+    icon: sectionIcon(History),
   },
 ];
 

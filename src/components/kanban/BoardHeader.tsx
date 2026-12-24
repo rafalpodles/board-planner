@@ -9,6 +9,7 @@ import {
   BACKLOG,
   sprintScopeLabel,
 } from "@/lib/sprint-scope";
+import { AlignLeft, Plus, RefreshCw } from "lucide-react";
 
 interface BoardHeaderProps {
   projectName: string;
@@ -158,9 +159,7 @@ export function BoardHeader({
       {onSummary && (
         <span className={summaryOnPhone ? "contents" : "hidden @md:contents"}>
           <Button size="sm" variant="secondary" onClick={onSummary} aria-label="Summary" title="Summary" className="h-11 md:h-9 shrink-0 whitespace-nowrap">
-            <svg aria-hidden className="h-4 w-4 @md:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h10M4 18h7" />
-            </svg>
+            <AlignLeft aria-hidden className="h-4 w-4 @md:hidden" />
             <span className="hidden @md:inline">Summary</span>
           </Button>
         </span>
@@ -173,14 +172,7 @@ export function BoardHeader({
         aria-label="Refresh board"
         className="focus-ring flex h-11 md:h-9 shrink-0 items-center justify-center rounded-lg px-2 text-text-muted transition-colors hover:bg-bg-card hover:text-text"
       >
-        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-          />
-        </svg>
+        <RefreshCw aria-hidden className="h-4 w-4" />
       </button>
 
       {onNewTask && (
@@ -192,15 +184,7 @@ export function BoardHeader({
           // Button's own sm size is responsive (min-h-11 sm:min-h-[36px]); this row must not resize
           className="h-11 md:h-9 shrink-0 whitespace-nowrap"
         >
-          <svg
-            aria-hidden
-            className="h-4 w-4 @md:hidden"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 5v14M5 12h14" />
-          </svg>
+          <Plus aria-hidden className="h-4 w-4 @md:hidden" />
           <span className="hidden @md:inline">New task</span>
           <kbd className="ml-1 hidden rounded bg-black/25 px-1 text-caption @xl:inline">N</kbd>
         </Button>

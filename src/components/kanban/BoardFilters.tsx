@@ -54,6 +54,7 @@ import {
   sortedFields,
   taskMatchesLabelSearch,
 } from "@/lib/custom-fields";
+import { ChevronDown, Search } from "lucide-react";
 
 interface Filters extends BoardFilterValues {
   search: string;
@@ -552,19 +553,10 @@ export function BoardFilters({
           Hidden on a phone: the header's magnifier opens the same search, and this is the widest
           thing in the row — keeping both spends a third of the screen on one job twice. */}
       <div className="relative hidden min-w-0 max-w-[200px] flex-[1_1_120px] md:block">
-        <svg
+        <Search
+          aria-hidden
           className="pointer-events-none absolute left-2.5 top-1/2 h-[15px] w-[15px] -translate-y-1/2 text-text-muted"
-          fill="none"
-          stroke="currentColor"
-          viewBox="0 0 24 24"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-          />
-        </svg>
+        />
         <input
           type="text"
           placeholder={`Search tasks, or ${projectKey ?? "CP"}-128…`}
@@ -592,15 +584,10 @@ export function BoardFilters({
               {activeCount}
             </span>
           )}
-          <svg
+          <ChevronDown
+            aria-hidden
             className={`h-3 w-3 transition-transform ${showFilters ? "rotate-180" : ""}`}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-          </svg>
+          />
         </button>
 
         {showFilters && (
@@ -890,16 +877,10 @@ export function BoardFilters({
               {selection.count}
             </span>
           )}
-          <svg
+          <ChevronDown
             aria-hidden
             className={`h-3 w-3 transition-transform ${showView ? "rotate-180" : ""}`}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            viewBox="0 0 24 24"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-          </svg>
+          />
         </button>
         <div
           id="board-view-options"
