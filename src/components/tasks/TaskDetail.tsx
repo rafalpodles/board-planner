@@ -634,13 +634,9 @@ function TaskDetailView({
                     {autoSaveState === "error" && !may.edit ? (
                       <span className="text-danger">⚠ {(autoSaveError || "Save failed").replace(/\.$/, "")}</span>
                     ) : autoSaveState === "error" ? (
-                      <button
-                        type="button"
-                        onClick={retry}
-                        className="focus-ring rounded text-danger hover:underline"
-                      >
+                      <Button type="button" variant="linkDanger" size="sm" onClick={retry}>
                         ⚠ {(autoSaveError || "Save failed").replace(/\.$/, "")}. Retry
-                      </button>
+                      </Button>
                     ) : autoSaveState === "saving" ? (
                       "Saving…"
                     ) : (

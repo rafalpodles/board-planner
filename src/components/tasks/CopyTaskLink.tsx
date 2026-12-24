@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { taskPath } from "@/lib/urls";
 import { Check, Copy } from "lucide-react";
+import { IconButton } from "@/components/ui/IconButton";
 
 const FEEDBACK_MS = 2000;
 
@@ -46,8 +47,9 @@ export function CopyTaskLink({ projectRef, taskNumber, taskKey, className = "" }
     result === "copied" ? "Copied!" : result === "failed" ? "Copy failed" : `Copy link to ${taskKey}`;
 
   return (
-    <button
-      type="button"
+    <IconButton
+      size="xs"
+      touchTarget="overlay"
       aria-label={`Copy link to ${taskKey}`}
       title={label}
       onClick={(e) => {
@@ -62,23 +64,16 @@ export function CopyTaskLink({ projectRef, taskNumber, taskKey, className = "" }
         e.stopPropagation();
         e.nativeEvent.stopImmediatePropagation();
       }}
-      className={`focus-ring relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded
-        text-text-muted opacity-60 transition-colors hover:bg-bg-hover hover:text-text hover:opacity-100
-        focus-visible:opacity-100
-        after:absolute after:left-1/2 after:top-1/2 after:h-9 after:w-9 after:-translate-x-1/2
-        after:-translate-y-1/2 after:content-[''] sm:after:hidden
-        ${result === "copied" ? "text-success opacity-100" : ""}
-        ${result === "failed" ? "text-danger opacity-100" : ""}
-        ${className}`}
+      className={className}
     >
       {result === "copied" ? (
-        <Check aria-hidden className="h-3.5 w-3.5" />
+        <Check aria-hidden className="h-3.5 w-3.5 text-success" />
       ) : (
-        <Copy aria-hidden className="h-3.5 w-3.5" />
+        <Copy aria-hidden className={`h-3.5 w-3.5 ${result === "failed" ? "text-danger" : ""}`} />
       )}
       <span aria-live="polite" className="sr-only">
         {result === "idle" ? "" : label}
       </span>
-    </button>
+    </IconButton>
   );
 }

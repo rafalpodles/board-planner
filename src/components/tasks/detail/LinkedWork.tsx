@@ -3,6 +3,7 @@
 import { useState, type CSSProperties } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
+import { Button } from "@/components/ui/Button";
 import { ApiProjectCategory, ApiTask, ApiUserSummary } from "@/types";
 import { TaskLinks } from "@/components/tasks/TaskLinks";
 import { PullRequestState } from "@/components/tasks/PullRequestBadge";
@@ -96,16 +97,16 @@ export function LinkedWork({
       <div className="flex items-center justify-between gap-3">
         <SectionLabel>Linked Work</SectionLabel>
         {refreshable && canSync && (
-          <button
+          <Button
             type="button"
+            variant="linkMuted"
+            size="sm"
             onClick={refresh}
             disabled={refreshing}
             aria-busy={refreshing}
-            className="focus-ring rounded text-xs text-text-muted transition-colors
-              hover:text-text disabled:opacity-60"
           >
             {refreshing ? "Refreshing…" : "Refresh PR Status"}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -152,13 +153,9 @@ export function LinkedWork({
         users={users}
         actions={
           canCreate && (
-          <button
-            type="button"
-            onClick={onAddChild}
-            className="focus-ring rounded text-sm text-text-muted transition-colors hover:text-text"
-          >
+          <Button type="button" variant="linkMuted" onClick={onAddChild} className="min-h-11 sm:min-h-0">
             + Add Subtask
-          </button>
+          </Button>
           )
         }
       />

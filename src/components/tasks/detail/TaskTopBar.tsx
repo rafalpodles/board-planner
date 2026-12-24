@@ -2,6 +2,9 @@
 
 import Link from "next/link";
 import { Popover } from "@/components/ui/Popover";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { ChevronLeft, Ellipsis, X } from "lucide-react";
 import { projectPath } from "@/lib/urls";
 import { CopyTaskLink } from "../CopyTaskLink";
 import { StatusPill } from "./StatusPill";
@@ -62,9 +65,6 @@ export function TaskTopBar({
   onClose,
   may,
 }: TaskTopBarProps) {
-  const ghost =
-    "focus-ring rounded-lg border border-border px-2.5 py-1.5 text-xs text-text-muted transition-colors hover:bg-bg-hover hover:text-text";
-
   // Not sticky, deliberately: a sticky header is still part of the scrolled content, so it
   // travels the length of any padding above it before it engages, loses the card's border and
   // corner when it does, and an elastic overscroll drags it along with everything else. The
@@ -75,15 +75,9 @@ export function TaskTopBar({
       className="@container flex shrink-0 items-center gap-3 border-b border-border
         bg-bg-card px-4 py-2.5 sm:px-5"
     >
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Back"
-        className="focus-ring -ml-2 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg
-          text-text-muted hover:text-text sm:hidden"
-      >
-        ‹
-      </button>
+      <IconButton size="md" onClick={onClose} aria-label="Back" className="-ml-2 sm:hidden">
+        <ChevronLeft aria-hidden className="h-4 w-4" />
+      </IconButton>
 
       <div className="flex min-w-0 items-center gap-2 font-mono text-xs text-text-muted">
         <Link
@@ -126,15 +120,15 @@ export function TaskTopBar({
       <div className="flex-1 @min-[600px]:hidden" />
 
       {may.watch && (
-        <button type="button" onClick={onToggleWatch} className={`hidden lg:block ${ghost}`}>
+        <Button type="button" variant="secondary" size="sm" onClick={onToggleWatch} className="shrink-0 max-lg:hidden">
           {watching ? "Watching" : "Watch"}
           {watcherCount > 0 && <span className="ml-1">({watcherCount})</span>}
-        </button>
+        </Button>
       )}
       {may.create && (
-        <button type="button" onClick={onDuplicate} className={`hidden lg:block ${ghost}`}>
+        <Button type="button" variant="secondary" size="sm" onClick={onDuplicate} className="shrink-0 max-lg:hidden">
           Duplicate
-        </button>
+        </Button>
       )}
 
       {/* Everything in here has its own control once there is room — Watch and Duplicate
@@ -146,16 +140,16 @@ export function TaskTopBar({
           label="More actions"
           align="right"
           trigger={({ toggle, open }) => (
-            <button
-              type="button"
+            <IconButton
+              variant="secondary"
+              size="md"
               onClick={toggle}
               aria-haspopup="menu"
               aria-expanded={open}
               aria-label="More actions"
-              className={`${ghost} flex min-h-[44px] min-w-[44px] items-center justify-center`}
             >
-              ···
-            </button>
+              <Ellipsis aria-hidden className="h-4 w-4" />
+            </IconButton>
           )}
         >
           {({ close }) => (
@@ -219,14 +213,9 @@ export function TaskTopBar({
       )}
 
       <span aria-hidden className="hidden h-5 w-px bg-border sm:block" />
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Close task"
-        className="focus-ring hidden rounded-lg px-2 py-1 text-text-muted transition-colors hover:bg-bg-hover hover:text-text sm:block"
-      >
-        ✕
-      </button>
+      <IconButton onClick={onClose} aria-label="Close task" className="max-sm:hidden">
+        <X aria-hidden className="h-4 w-4" />
+      </IconButton>
     </div>
   );
 }

@@ -23,6 +23,7 @@ import { EXECUTION_DOCS_URL } from "@/lib/docs-urls";
 import { Switch } from "@/components/ui/Switch";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import { Avatar, PriorityBars, SectionLabel } from "./atoms";
 import {
   ComboboxRow,
@@ -863,20 +864,21 @@ export function PropertyRail({
           }
           panel={() => (
             <div className="flex flex-col gap-2 p-1">
-              <input
+              <Input
                 type="date"
+                size="sm"
                 value={draft.dueDate || ""}
                 onChange={(e) => set("dueDate", e.target.value || null)}
-                className="focus-ring w-full rounded-lg border border-border bg-bg-input px-3 py-2 text-sm"
               />
               {draft.dueDate && (
-                <button
+                <Button
                   type="button"
+                  variant="linkMuted"
                   onClick={() => set("dueDate", null)}
-                  className="focus-ring rounded-lg px-2 py-1.5 text-left text-sm text-text-muted hover:bg-bg-hover"
+                  className="min-h-11 self-start sm:min-h-0"
                 >
                   Clear
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -931,25 +933,28 @@ export function PropertyRail({
                 <>
                   <label className="flex items-center gap-2 px-2.5 py-2 text-sm text-text-muted">
                     Every
-                    <input
-                      type="number"
-                      min={1}
-                      max={MAX_RECURRENCE_INTERVAL}
-                      value={draft.recurrence.interval}
-                      onChange={(e) =>
-                        set("recurrence", {
-                          ...draft.recurrence!,
-                          interval: clampInterval(e.target.value),
-                        })
-                      }
-                      className="focus-ring w-16 rounded-lg border border-border bg-bg-input px-2 py-1 text-sm"
-                    />
+                    <span className="w-16">
+                      <Input
+                        type="number"
+                        size="sm"
+                        min={1}
+                        max={MAX_RECURRENCE_INTERVAL}
+                        value={draft.recurrence.interval}
+                        onChange={(e) =>
+                          set("recurrence", {
+                            ...draft.recurrence!,
+                            interval: clampInterval(e.target.value),
+                          })
+                        }
+                      />
+                    </span>
                     {RECURRENCE_UNITS[draft.recurrence.frequency]}s
                   </label>
                   <label className="flex items-center gap-2 px-2.5 py-2 text-sm text-text-muted">
                     Until
-                    <input
+                    <Input
                       type="date"
+                      size="sm"
                       aria-label="Repeats until"
                       value={draft.recurrence.endDate ?? ""}
                       onChange={(e) =>
@@ -958,7 +963,6 @@ export function PropertyRail({
                           endDate: e.target.value || null,
                         })
                       }
-                      className="focus-ring rounded-lg border border-border bg-bg-input px-2 py-1 text-sm"
                     />
                   </label>
                 </>
@@ -998,26 +1002,24 @@ export function PropertyRail({
           </div>
         )}
         {canArchive && (
-        <button
-          type="button"
-          onClick={archived ? onRestore : onArchive}
-          className={`focus-ring -mx-2.5 rounded-lg px-2.5 text-left text-sm text-text-muted transition-colors hover:bg-bg-hover hover:text-text ${
-            touch ? "min-h-[44px]" : "py-1.5"
-          }`}
-        >
-          {archived ? "Restore Task" : "Archive Task"}
-        </button>
+          <Button
+            type="button"
+            variant="linkMuted"
+            onClick={archived ? onRestore : onArchive}
+            className={`self-start ${touch ? "min-h-11" : ""}`}
+          >
+            {archived ? "Restore Task" : "Archive Task"}
+          </Button>
         )}
         {canDelete && (
-          <button
+          <Button
             type="button"
+            variant="linkDanger"
             onClick={onDelete}
-            className={`focus-ring -mx-2.5 rounded-lg px-2.5 text-left text-sm text-danger transition-colors hover:bg-danger/10 ${
-              touch ? "min-h-[44px]" : "py-1.5"
-            }`}
+            className={`self-start ${touch ? "min-h-11" : ""}`}
           >
             Delete Task
-          </button>
+          </Button>
         )}
       </div>
     </div>

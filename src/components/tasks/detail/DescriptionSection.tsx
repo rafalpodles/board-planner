@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/ui/Button";
 import { MarkdownContent } from "@/components/ui/MarkdownContent";
 import { MarkdownEditor } from "@/components/ui/MarkdownEditor";
 import { SectionLabel } from "./atoms";
@@ -40,14 +41,9 @@ export function DescriptionSection({
       <div className="flex items-center justify-between">
         <SectionLabel>Description</SectionLabel>
         {!readOnly && (
-        <button
-          type="button"
-          onClick={() => setEditing((v) => !v)}
-          className="focus-ring rounded-md border border-border px-2.5 py-1 text-xs text-text-muted
-            transition-colors hover:bg-bg-hover hover:text-text"
-        >
+        <Button type="button" variant="secondary" size="sm" onClick={() => setEditing((v) => !v)}>
           {editing ? "Done" : "Edit"}
-        </button>
+        </Button>
         )}
       </div>
 
@@ -65,25 +61,22 @@ export function DescriptionSection({
             <MarkdownContent scope={scope}>{value}</MarkdownContent>
           </div>
           {collapsible && (
-            <button
+            <Button
               type="button"
+              variant="link"
               onClick={() => setExpanded((v) => !v)}
-              className="focus-ring self-start rounded-md text-sm font-medium text-primary lg:hidden"
+              className="self-start lg:hidden"
             >
               {expanded ? "Show Less" : "Show More"}
-            </button>
+            </Button>
           )}
         </>
       ) : readOnly ? (
         <p className="text-sm text-text-muted">No description.</p>
       ) : (
-        <button
-          type="button"
-          onClick={() => setEditing(true)}
-          className="focus-ring -mx-1.5 rounded-lg px-1.5 py-1 text-left text-sm text-text-muted hover:bg-bg-hover"
-        >
+        <Button type="button" variant="linkMuted" onClick={() => setEditing(true)} className="self-start">
           Add a description…
-        </button>
+        </Button>
       )}
     </section>
   );

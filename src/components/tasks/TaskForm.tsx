@@ -10,6 +10,8 @@ import { Switch } from "@/components/ui/Switch";
 import { MarkdownEditor } from "@/components/ui/MarkdownEditor";
 import { DuplicatesCheck } from "@/ee/ai/DuplicatesCheck";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { X } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import {
   ApiUserSummary,
@@ -76,7 +78,7 @@ export function TaskForm({
   mayAssign = true,
 }: TaskFormProps) {
   const [title, setTitle] = useState("");
-  const dueDateId = useId();
+  const intervalId = useId();
   const [description, setDescription] = useState("");
   const [duplicateOf, setDuplicateOf] = useState<string[]>([]);
   const [priority, setPriority] = useState<Priority>("medium");
@@ -287,13 +289,13 @@ export function TaskForm({
             AI Assist <AiTag title="Uses an AI model" />
           </label>
           <div className="flex gap-2">
-            <input
+            <Input
               type="text"
+              size="sm"
               value={aiPrompt}
               maxLength={AI_PROMPT_MAX_LENGTH}
               onChange={(e) => setAiPrompt(e.target.value)}
               placeholder="Describe what you need, e.g. 'add dark mode toggle'"
-              className="focus-ring flex-1 bg-bg border border-border rounded px-3 py-1.5 text-sm"
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
@@ -416,16 +418,7 @@ export function TaskForm({
             placeholder="Unassigned"
           />
         )}
-        <div>
-          <label htmlFor={dueDateId} className="block text-sm font-medium mb-1">Due Date</label>
-          <input
-            id={dueDateId}
-            type="date"
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-            className="focus-ring w-full bg-bg-input border border-border rounded px-3 py-1.5 text-sm min-h-[44px]"
-          />
-        </div>
+        <Input label="Due Date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -443,29 +436,29 @@ export function TaskForm({
         {recurrenceFreq && (
           <>
             <div>
-              <label className="block text-sm font-medium mb-1">Every</label>
+              <label htmlFor={intervalId} className="mb-1 block text-sm font-medium text-text-muted">Every</label>
               <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={1}
-                  max={MAX_RECURRENCE_INTERVAL}
-                  value={recurrenceInterval}
-                  onChange={(e) => setRecurrenceInterval(clampInterval(e.target.value))}
-                  className="focus-ring w-16 sm:w-20 bg-bg-input border border-border rounded px-3 py-1.5 text-sm min-h-[44px]"
-                />
+                <div className="w-20">
+                  <Input
+                    id={intervalId}
+                    type="number"
+                    min={1}
+                    max={MAX_RECURRENCE_INTERVAL}
+                    value={recurrenceInterval}
+                    onChange={(e) => setRecurrenceInterval(clampInterval(e.target.value))}
+                  />
+                </div>
                 <span className="text-sm text-text-muted">
                   {recurrenceFreq === "daily" ? "day(s)" : recurrenceFreq === "weekly" ? "week(s)" : "month(s)"}
                 </span>
               </div>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Repeats Until</label>
-              <input
+              <Input
+                label="Repeats Until"
                 type="date"
-                aria-label="Repeats until"
                 value={recurrenceEnd}
                 onChange={(e) => setRecurrenceEnd(e.target.value)}
-                className="focus-ring w-full bg-bg-input border border-border rounded px-3 py-1.5 text-sm min-h-[44px]"
               />
               <p className="mt-1 text-xs text-text-muted">Leave empty for a series with no end</p>
             </div>
@@ -590,28 +583,30 @@ export function TaskForm({
                     )
                   )
                 }
-                className="focus-ring flex-1 bg-transparent border-b border-transparent focus:border-border text-sm py-0.5"
+                className="focus-ring min-h-11 min-w-0 flex-1 border-b border-transparent bg-transparent py-0.5 text-sm focus:border-border sm:min-h-0"
               />
-              <button
-                type="button"
+              <IconButton
+                variant="dangerGhost"
+                size="xs"
+                aria-label={`Remove criterion ${i + 1}`}
                 onClick={() =>
                   setChecklist((prev) => prev.filter((_, idx) => idx !== i))
                 }
-                className="text-text-muted hover:text-danger opacity-0 group-hover:opacity-100 transition-opacity text-xs min-w-[24px] min-h-[24px]"
+                className="group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:hover)]:opacity-0"
               >
-                &times;
-              </button>
+                <X aria-hidden className="h-3.5 w-3.5" />
+              </IconButton>
             </div>
           ))}
         </div>
         <div className="flex gap-2">
-          <input
+          <Input
             type="text"
+            size="sm"
             value={newChecklistItem}
             onChange={(e) => setNewChecklistItem(e.target.value)}
             placeholder="Add criterion"
             aria-label="Add criterion"
-            className="focus-ring flex-1 bg-bg-input border border-border rounded px-3 py-1.5 text-sm"
             onKeyDown={(e) => {
               // Safari reports the composition-ending Enter as keyCode 229 with isComposing false
               if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;

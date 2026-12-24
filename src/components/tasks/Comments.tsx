@@ -5,6 +5,8 @@ import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { ApiComment, ApiReaction } from "@/types";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { SmilePlus } from "lucide-react";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { Popover } from "@/components/ui/Popover";
 import { Textarea } from "@/components/ui/Textarea";
@@ -265,22 +267,26 @@ export function Comments({
                 )}
               </div>
               {canComment && isOwnComment(comment) && editingId !== comment._id && (
-                <div className="ml-auto flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <button
+                <div className="ml-auto flex gap-3 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
+                  <Button
+                    type="button"
+                    variant="linkMuted"
+                    size="sm"
                     onClick={() => {
                       setEditingId(comment._id);
                       setEditBody(comment.body);
                     }}
-                    className="text-xs text-text-muted hover:text-text"
                   >
                     Edit
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="linkDanger"
+                    size="sm"
                     onClick={() => setConfirmDeleteId(comment._id)}
-                    className="text-xs text-text-muted hover:text-danger"
                   >
                     Delete
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
@@ -294,7 +300,7 @@ export function Comments({
                     onPick={editMention.choose}
                     onHover={editMention.setIndex}
                   />
-                  <textarea
+                  <Textarea
                     ref={editTextareaRef}
                     value={editBody}
                     maxLength={COMMENT_BODY_MAX_LENGTH}
@@ -306,7 +312,6 @@ export function Comments({
                     onBlur={() => setTimeout(editMention.close, 150)}
                     rows={3}
                     autoFocus
-                    className="focus-ring w-full rounded-lg border border-border bg-bg-input px-3 py-2 text-text min-h-[88px] placeholder:text-text-muted resize-y"
                   />
                 </div>
                 <div className="flex gap-2">
@@ -341,10 +346,11 @@ export function Comments({
                 ([emoji, { count, users, hasOwn }]) => (
                   <button
                     key={emoji}
+                    type="button"
                     disabled={!canComment}
                     onClick={() => toggleReaction(comment._id, emoji)}
                     title={users.join(", ")}
-                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-xs border transition-colors cursor-pointer ${
+                    className={`focus-ring inline-flex min-h-11 min-w-11 items-center justify-center gap-1 px-1.5 py-0.5 rounded-full text-xs border transition-colors cursor-pointer sm:min-h-0 sm:min-w-0 ${
                       hasOwn
                         ? "border-primary bg-primary/15 text-primary-on-tint"
                         : "border-border bg-bg hover:border-primary/50"
@@ -361,17 +367,15 @@ export function Comments({
               {canComment && (
               <Popover width="w-auto"
                 trigger={({ toggle, open }) => (
-                  <button
-                    type="button"
+                  <IconButton
+                    size="xs"
+                    round
                     onClick={toggle}
                     aria-expanded={open}
                     aria-label="Add a reaction"
-                    // 44px on a phone, the minimum from BP-365: this is the control the ticket is
-                    // about, and a 22px target is barely one for the audience it was reopened for
-                    className="text-text-muted hover:text-text text-xs px-1.5 py-0.5 rounded-full border border-transparent hover:border-border transition-colors cursor-pointer min-h-11 min-w-11 sm:min-h-0 sm:min-w-0"
                   >
-                    +
-                  </button>
+                    <SmilePlus aria-hidden className="h-3.5 w-3.5" />
+                  </IconButton>
                 )}
               >
                 {({ close }) => (
@@ -385,7 +389,7 @@ export function Comments({
                           toggleReaction(comment._id, emoji);
                           close();
                         }}
-                        className="hover:bg-bg-hover rounded p-1 text-sm cursor-pointer"
+                        className="focus-ring-inset flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded p-1 text-sm hover:bg-bg-hover sm:min-h-0 sm:min-w-0"
                       >
                         {emoji}
                       </button>
@@ -436,7 +440,7 @@ export function Comments({
               onPick={newMention.choose}
               onHover={newMention.setIndex}
             />
-            <textarea
+            <Textarea
               ref={textareaRef}
               value={body}
               maxLength={COMMENT_BODY_MAX_LENGTH}
@@ -455,7 +459,6 @@ export function Comments({
               onBlur={() => setTimeout(newMention.close, 150)}
               placeholder="Write a comment, @mention someone"
               rows={2}
-              className="focus-ring min-h-[44px] w-full resize-y rounded-xl border border-border bg-bg-input px-3 py-2.5 text-text placeholder:text-text-muted"
             />
           </div>
           <div className="flex items-center gap-3">

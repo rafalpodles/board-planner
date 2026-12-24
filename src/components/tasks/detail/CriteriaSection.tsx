@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { GrowingTextarea, ProgressBar, SectionLabel } from "./atoms";
+import { ProgressBar, SectionLabel } from "./atoms";
 import type { ChecklistDraftItem } from "./useTaskEditor";
 import type { Trigger } from "@/hooks/use-trigger-autocomplete";
 import { AutocompleteTextarea } from "@/components/ui/AutocompleteTextarea";
+import { IconButton } from "@/components/ui/IconButton";
+import { X } from "lucide-react";
 import type { ReferenceScope } from "@/lib/task-references";
 import { MarkdownContent } from "@/components/ui/MarkdownContent";
 
@@ -134,14 +136,15 @@ export function CriteriaSection({ items, onChange, triggers, scope, readOnly = f
               )
             )}
             {!readOnly && (
-            <button
-              type="button"
+            <IconButton
+              variant="dangerGhost"
+              size="xs"
               aria-label={`Remove criterion ${i + 1}`}
               onClick={() => onChange(items.filter((_, idx) => idx !== i))}
-              className="focus-ring shrink-0 rounded px-1 text-text-muted opacity-0 transition-opacity hover:text-danger group-hover:opacity-100"
+              className="-my-2 focus-visible:opacity-100 group-hover:opacity-100 sm:-my-0.5 [@media(hover:hover)]:opacity-0"
             >
-              &times;
-            </button>
+              <X aria-hidden className="h-3.5 w-3.5" />
+            </IconButton>
             )}
           </div>
         ))}

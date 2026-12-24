@@ -276,7 +276,7 @@ test.describe("the new-task form", () => {
       await input.press("Enter");
       await expect(input).toHaveValue("");
       await input.fill("announcement sent");
-      await input.locator("xpath=following-sibling::button").click();
+      await modal.getByRole("button", { name: "Add", exact: true }).click();
       await expect(input).toHaveValue("");
       // An empty entry adds nothing, and is not taken as the form's submit either
       let posts = 0;
