@@ -88,43 +88,24 @@
     "rawButton": 2
   },
   "src/components/kanban/BoardFilters.tsx": {
-    "arbitrarySize": 2,
-    "paletteColour": 1,
-    "rawButton": 7,
-    "rawField": 14
+    "arbitrarySize": 1
   },
   "src/components/kanban/BoardHeader.tsx": {
     "largeNamedSize": 1,
     "paletteColour": 1,
-    "rawButton": 3
-  },
-  "src/components/kanban/Column.tsx": {
-    "rawButton": 2
-  },
-  "src/components/kanban/ColumnPicker.tsx": {
-    "rawButton": 2,
-    "rawField": 2
+    "rawButton": 1
   },
   "src/components/kanban/ListView.tsx": {
-    "arbitrarySize": 1,
-    "paletteColour": 1,
-    "rawButton": 4
+    "rawButton": 2
   },
   "src/components/kanban/OptionFilter.tsx": {
-    "rawButton": 2
-  },
-  "src/components/kanban/TaskCard.tsx": {
-    "arbitrarySize": 1,
-    "paletteColour": 1,
-    "rawButton": 2
+    "rawButton": 1
   },
   "src/components/kanban/TaskContextMenu.tsx": {
     "rawButton": 6
   },
   "src/components/kanban/ViewsMenu.tsx": {
-    "paletteColour": 1,
-    "rawButton": 11,
-    "rawField": 4
+    "rawButton": 1
   },
   "src/components/legal/TermsCheckbox.tsx": {
     "rawField": 1

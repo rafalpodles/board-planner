@@ -68,6 +68,8 @@ function displayAt(el: Element, boardWidth: number): string {
     const split = cls.lastIndexOf(":");
     const utility = split === -1 ? cls : cls.slice(split + 1);
     if (!DISPLAY_UTILITIES.has(utility)) continue;
+    // A pseudo-element's display, such as a link button's wider touch area, hides nothing here
+    if (/(^|:)(before|after):/.test(cls)) continue;
     if (split === -1) {
       if (from <= 0) {
         display = utility;
@@ -176,8 +178,10 @@ describe("BoardHeader", () => {
       sprints: [{ _id: "s4", name: "Sprint 2026-Q3 hardening and cleanup", status: "planned" } as ApiSprint],
     });
     const trigger = screen.getByLabelText("Change sprint scope");
-    expect(trigger.className).toContain("truncate");
     expect(trigger.className).toContain("max-w-");
+    // On the text, not the button: clipping the button would clip its 44px touch area with it
+    expect(trigger.className).not.toContain("truncate");
+    expect(screen.getByText("Sprint 2026-Q3 hardening and cleanup").className).toContain("truncate");
   });
 
   it("has exactly two view segments and marks the current one", () => {

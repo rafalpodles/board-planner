@@ -464,8 +464,9 @@ describe("BoardFilters and archived tasks", () => {
     await openPopover();
 
     const label = screen.getByRole("checkbox", { name: "Show Archived" }).closest("label")!;
-    expect(label.className).toContain("min-h-11");
-    expect(label.className).toContain("sm:min-h-[36px]");
+    // A 20px line and 12px of padding each way is 44px, and 8px each way is the 36px of a mouse row
+    expect(label.className).toContain("py-3");
+    expect(label.className).toContain("sm:py-2");
   });
 
   it("offers nothing where the host does not load archived tasks", async () => {
