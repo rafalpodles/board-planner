@@ -118,6 +118,7 @@ describe.skipIf(!onMac)("the test gate against the real sandbox", () => {
 
     // The suite fails because the write was denied, which is also how the operator finds out
     expect(result.ok).toBe(false);
+    expect(result.reason).toContain("EPERM");
     expect(readFileSync(join(outside, "settings.json"), "utf8")).toBe("original\n");
   });
 
@@ -128,6 +129,7 @@ describe.skipIf(!onMac)("the test gate against the real sandbox", () => {
     const result = await testRunGate(runner, npmPath, 120_000).run(context());
 
     expect(result.ok).toBe(false);
+    expect(result.reason).toContain("EPERM");
     expect(existsSync(planted)).toBe(false);
   });
 
@@ -147,6 +149,7 @@ describe.skipIf(!onMac)("the test gate against the real sandbox", () => {
       const result = await testRunGate(runner, npmPath, 120_000).run(context());
 
       expect(result.ok).toBe(false);
+      expect(result.reason).toContain("EPERM");
       expect(readFileSync(planted, "utf8")).toBe("original\n");
     } finally {
       rmSync(home, { recursive: true, force: true });

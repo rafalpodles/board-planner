@@ -44,6 +44,8 @@ function backgroundingStep(dir: string): string {
   ].join("\n");
 }
 
+const BACKGROUNDED = ["disowned", "nohup", "respawn", "setsid"];
+
 describe.skipIf(!onMac)("a confined spawn leaves nothing running behind it", () => {
   let dir: string;
   let worktree: string;
@@ -77,14 +79,15 @@ describe.skipIf(!onMac)("a confined spawn leaves nothing running behind it", () 
 
     expect(result.code).toBe(0);
     expect(result.machineFault).toBeUndefined();
-    expect(Object.keys(sizes(worktree)).sort()).toEqual(["disowned", "nohup", "respawn", "setsid"]);
+    expect(Object.keys(sizes(worktree)).sort()).toEqual(BACKGROUNDED);
     await expectNothingWritten();
   }, 30_000);
 
   it("kills them when the step times out", async () => {
-    const result = await confinedSh(createRunner(), `${backgroundingStep(worktree)}\nsleep 60`, 3000);
+    const result = await confinedSh(createRunner(), `${backgroundingStep(worktree)}\nsleep 60`, 6000);
 
     expect(result.timedOut).toBe(true);
+    expect(Object.keys(sizes(worktree)).sort()).toEqual(BACKGROUNDED);
     expect(result.machineFault).toBeUndefined();
     await expectNothingWritten();
   }, 30_000);
@@ -96,7 +99,8 @@ describe.skipIf(!onMac)("a confined spawn leaves nothing running behind it", () 
     const neverReaps: Reaper = { ready: async () => "", reap: async () => ({ ok: true, killed: 0 }) };
     const crashed = createRunner({ reaper: neverReaps });
     expect(await crashed.reapLeftovers?.(stateDir)).toBe("");
-    await confinedSh(crashed, backgroundingStep(worktree));
+    expect((await confinedSh(crashed, backgroundingStep(worktree))).code).toBe(0);
+    expect(Object.keys(sizes(worktree)).sort()).toEqual(BACKGROUNDED);
 
     const anotherWorker = createRunner();
     expect(await anotherWorker.reapLeftovers?.(join(dir, "other-state"))).toBe("");
@@ -115,7 +119,9 @@ describe.skipIf(!onMac)("a confined spawn leaves nothing running behind it", () 
     try {
       await new Promise((resolve) => sibling.stdout.once("data", resolve));
 
-      await confinedSh(createRunner(), "true");
+      const result = await confinedSh(createRunner(), "true");
+      expect(result.code, result.stderr).toBe(0);
+      expect(result.machineFault).toBeUndefined();
 
       expect(sibling.exitCode).toBeNull();
       expect(sibling.signalCode).toBeNull();
