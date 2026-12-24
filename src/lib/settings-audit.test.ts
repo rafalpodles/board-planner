@@ -40,7 +40,7 @@ describe("describeSettingsChanges", () => {
   it("reads a field missing from an older document as its default", () => {
     expect(
       changes({ name: "Orbit" }, { codaHost: "https://coda.io", codaDocId: "doc-1" })
-    ).toEqual(["Coda doc: none → doc-1"]);
+    ).toEqual(["Coda Doc: none → doc-1"]);
     expect(changes({ worker: {} }, { "worker.enabled": true })).toEqual(["Workers: off → on"]);
   });
 
@@ -235,8 +235,8 @@ describe("describeSettingsChanges", () => {
       };
 
       expect(changes({ pm }, { pm: next })).toEqual([
-        "PM scheduled review: off → on",
-        "PM first review at: 9 → 7",
+        "PM Scheduled Review: off → on",
+        "PM First Review At: 9 → 7",
       ]);
     });
 
@@ -312,7 +312,7 @@ describe("describeSettingsChanges", () => {
           { pm: { ...pm, mcpServers: [connected] } },
           { pm: { ...pm, contextNotes: "New notes", mcpServers: [reordered] } }
         )
-      ).toEqual(["PM project context: none → New notes"]);
+      ).toEqual(["PM Project Context: none → New notes"]);
     });
 
     it("records a link moved to another page of the same site", () => {
@@ -331,8 +331,8 @@ describe("describeSettingsChanges", () => {
 
     it("reads a project that never had a PM block as starting from the defaults", () => {
       expect(changes({}, { pm: { ...pm, mcpServers: [], links: [] } })).toEqual([
-        "PM agent: off → on",
-        "PM model: none → kimi",
+        "PM Agent: off → on",
+        "PM Model: none → kimi",
       ]);
     });
 
@@ -342,8 +342,8 @@ describe("describeSettingsChanges", () => {
 
     it("reads an admin's single-field change the same way", () => {
       expect(changes({ pm: { model: "a" } }, { "pm.model": "b", "pm.enabled": true })).toEqual([
-        "PM agent: off → on",
-        "PM model: a → b",
+        "PM Agent: off → on",
+        "PM Model: a → b",
       ]);
     });
   });

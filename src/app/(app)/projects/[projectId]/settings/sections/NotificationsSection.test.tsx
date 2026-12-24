@@ -120,7 +120,7 @@ describe("the switch to a board's own grid", () => {
     api.get.mockResolvedValue(prefs("a", grid(false)));
     render(<NotificationsSection {...props("a")} />);
 
-    const box = (await screen.findByRole("checkbox", { name: "Use my own settings for this project" })) as HTMLInputElement;
+    const box = (await screen.findByRole("checkbox", { name: "Use My Own Settings for This Project" })) as HTMLInputElement;
     expect(box.checked).toBe(true);
     expect(box.className.split(/\s+/)).toContain("opacity-0");
     expect((box.nextElementSibling as HTMLElement).className).toContain("rounded-tag");

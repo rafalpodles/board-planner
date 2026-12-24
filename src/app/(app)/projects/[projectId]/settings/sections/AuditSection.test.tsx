@@ -40,7 +40,7 @@ describe("AuditSection", () => {
     render(<AuditSection projectId="TP" active />);
 
     const cell = await screen.findByTestId("audit-detail");
-    expect(cell.textContent).toBe("Admin console\nChanged: PM agent, PM agent settings");
+    expect(cell.textContent).toBe("Admin console\nChanged: PM Agent, PM Agent Settings");
   });
 
   // BP-742: one line per changed setting, each with its value after the arrow, and none cut off

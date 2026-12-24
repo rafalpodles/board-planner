@@ -176,7 +176,7 @@ export const POST = withAdmin(async (request, { user, db }) => {
   }
 
   const chosen = [
-    ...(setup.pmEnabled ? ["PM agent: enabled at creation"] : []),
+    ...(setup.pmEnabled ? ["PM Agent: enabled at creation"] : []),
     ...(setup.repositoryUrl ? [`Repository: ${setup.repositoryUrl}`] : []),
   ];
   if (chosen.length > 0) {

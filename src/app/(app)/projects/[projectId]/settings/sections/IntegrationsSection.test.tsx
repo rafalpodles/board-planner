@@ -468,7 +468,7 @@ describe("IntegrationsSection enable switches", () => {
 
   it("names each row's switch after its row, says Enabled beside it, and flips it", async () => {
     renderSection({ notificationChannels: [channel], webhooks: [webhook] } as never);
-    fireEvent.click(await screen.findByRole("button", { name: /^Team channels/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Team Channels/ }));
 
     const forChannel = screen.getByRole("switch", { name: "Enabled for Deploys" }) as HTMLInputElement;
     expect(forChannel.checked).toBe(true);
