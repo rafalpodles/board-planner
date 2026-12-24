@@ -13,11 +13,13 @@ describe("readable audit lines", () => {
 
   it("puts words on a key this build has no label for, rather than its path", () => {
     expect(settingLabel("pm.autonomy.someNewThing")).toBe("Some new thing");
+    expect(settingLabel("constructor")).toBe("Constructor");
     expect(readableAuditLine("Changed: swimlaneField")).toBe("Changed: Swimlane field");
   });
 
   it("names the instance's AI model setting in an older instance row", () => {
     expect(readableAuditLine("aiModel: openai/gpt-6-luna")).toBe("AI model: openai/gpt-6-luna");
+    expect(readableAuditLine("openrouterKey: set")).toBe("OpenRouter key: set");
   });
 
   it("leaves a sentence alone, colons and commas included", () => {
@@ -28,6 +30,7 @@ describe("readable audit lines", () => {
       "single sign-on: Google, GitHub",
       "url: https://example.com/hook",
       "state: done",
+      "toString: a → b",
     ]) {
       expect(readableAuditLine(line)).toBe(line);
     }

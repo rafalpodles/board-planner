@@ -38,7 +38,11 @@ const ROOT_LABELS: Record<string, string> = {
 
 const INSTANCE_SETTING_LABELS: Record<string, string> = {
   aiModel: "AI model",
+  openrouterKey: "OpenRouter key",
 };
+
+const own = (labels: Record<string, string>, key: string) =>
+  Object.hasOwn(labels, key) ? labels[key] : undefined;
 
 function words(key: string): string {
   const spaced = key
@@ -50,7 +54,7 @@ function words(key: string): string {
 }
 
 export function settingLabel(key: string): string {
-  return SETTING_LABELS[key] ?? ROOT_LABELS[key] ?? INSTANCE_SETTING_LABELS[key] ?? words(key);
+  return own(SETTING_LABELS, key) ?? own(ROOT_LABELS, key) ?? own(INSTANCE_SETTING_LABELS, key) ?? words(key);
 }
 
 /** "Changed: pm.enabled, pm.model" as "Changed: PM agent, PM model" */
@@ -76,7 +80,7 @@ export function readableAuditLine(line: string): string {
     .split(", ")
     .map((part) => {
       const pair = /^([a-z][A-Za-z0-9.]*): (.*)$/.exec(part);
-      return pair && (pair[1] in INSTANCE_SETTING_LABELS || pair[1] in SETTING_LABELS)
+      return pair && (own(INSTANCE_SETTING_LABELS, pair[1]) || own(SETTING_LABELS, pair[1]))
         ? `${settingLabel(pair[1])}: ${pair[2]}`
         : part;
     })
