@@ -608,7 +608,7 @@ export function BoardFilters({
           >
             {chips.length > 0 && (
               <>
-                <div className="mb-2 flex items-center justify-between">
+                <div className="flex items-center justify-between sm:mb-2">
                   <span className="text-xs font-medium text-text-muted">
                     Active
                   </span>
@@ -745,11 +745,11 @@ export function BoardFilters({
                       />
                     </div>
                   ) : (
-                    <Field key={field._id} label={field.name}>
+                    <Field key={field._id} label={field.name} wide={field.fieldType === "date"}>
                       {field.fieldType === "number" || field.fieldType === "date" ? (
                         // From/to rather than one box: a range is what people want from
                         // a number, and one input cannot express it
-                        <div className="flex items-center gap-1">
+                        <div className="grid grid-cols-2 gap-1">
                           <Input
                             size="sm"
                             type={field.fieldType === "date" ? "date" : "number"}
@@ -956,9 +956,9 @@ export function BoardFilters({
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, wide = false, children }: { label: string; wide?: boolean; children: React.ReactNode }) {
   return (
-    <label className="flex flex-col gap-1">
+    <label className={`flex flex-col gap-1 ${wide ? "col-span-2" : ""}`}>
       <span className="text-caption text-text-muted">{label}</span>
       {children}
     </label>

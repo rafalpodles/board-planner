@@ -173,6 +173,7 @@ export function BoardHeader({
         onClick={onRefresh}
         title="Refresh board (R)"
         aria-label="Refresh board"
+        className="max-md:-mx-1.5"
       >
         <RefreshCw aria-hidden className="h-4 w-4" />
       </IconButton>

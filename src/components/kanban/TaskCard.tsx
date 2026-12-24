@@ -15,7 +15,7 @@ import { TaskType } from "@/components/tasks/TaskType";
 import { avatarStyle } from "@/lib/avatar-color";
 import { Tag } from "@/components/ui/Tag";
 import { IconButton } from "@/components/ui/IconButton";
-import { Check, CornerDownRight, Ellipsis, RefreshCw } from "lucide-react";
+import { CornerDownRight, Ellipsis, RefreshCw, Square, SquareCheck } from "lucide-react";
 
 // A card is a summary; past a few badges it stops being one
 const MAX_CARD_BADGES = 3;
@@ -348,12 +348,15 @@ export function TaskCard({
         <IconButton
           size="xs"
           touchTarget="overlay"
-          variant={selected ? "primary" : "secondary"}
           aria-label={`Select ${projectKey}-${task.taskNumber}`}
           aria-pressed={selected}
           onClick={() => onSelect?.(task._id)}
         >
-          {selected && <Check aria-hidden className="h-3.5 w-3.5" />}
+          {selected ? (
+            <SquareCheck aria-hidden className="h-4 w-4 text-primary" />
+          ) : (
+            <Square aria-hidden className="h-4 w-4" />
+          )}
         </IconButton>
       </span>
     )}

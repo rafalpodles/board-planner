@@ -49,7 +49,7 @@ import { daysUntil, dueDateClass, formatDateOnly } from "@/lib/date-only";
 import { RunDot } from "@/components/kanban/RunDot";
 import { PullRequestBadge } from "@/components/tasks/PullRequestBadge";
 import { TaskGroup } from "@/lib/task-grouping";
-import { ArrowDown, ArrowUp, Check, ChevronRight, GripVertical } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, GripVertical, Square, SquareCheck } from "lucide-react";
 
 interface ListViewProps {
   tasks: ApiTask[];
@@ -344,7 +344,7 @@ export function ListView({
         aria-sort={
           active ? (sortDir === "asc" ? "ascending" : "descending") : "none"
         }
-        className={`text-left px-2 py-2 font-medium ${className || ""}`}
+        className={`text-left px-2 py-3.5 font-medium sm:py-2 ${className || ""}`}
       >
         <Button
           type="button"
@@ -572,19 +572,24 @@ export function ListView({
                     </td>
                   )}
                   {selectionActive && (
-                    <td className="px-2 py-2">
+                    // Clipped to the row: the button's touch area is taller, and would take a tap meant for the next row
+                    <td className="overflow-hidden px-2 py-2">
                       <IconButton
                         size="xs"
                         touchTarget="overlay"
-                        variant={selected ? "primary" : "secondary"}
                         aria-label={`Select ${taskKey}`}
                         aria-pressed={selected}
                         onClick={(e) => {
                           e.stopPropagation();
                           onTaskSelect?.(task._id);
                         }}
+                        className="-my-0.5 align-middle"
                       >
-                        {selected && <Check aria-hidden className="h-3.5 w-3.5" />}
+                        {selected ? (
+                          <SquareCheck aria-hidden className="h-4 w-4 text-primary" />
+                        ) : (
+                          <Square aria-hidden className="h-4 w-4" />
+                        )}
                       </IconButton>
                     </td>
                   )}
