@@ -464,6 +464,7 @@ export function Comments({
               onBlur={() => setTimeout(newMention.close, 150)}
               placeholder="Write a comment, @mention someone"
               rows={2}
+              className="min-h-[70px]!"
             />
           </div>
           <div className="flex items-center gap-3">
