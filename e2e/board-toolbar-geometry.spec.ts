@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { PROJECT_KEY, PROJECT_NAME, seed } from "./seed";
+import { FIELDS, PROJECT_KEY, PROJECT_NAME, seed, seedCustomFields, makeFieldFilterable } from "./seed";
 import { signIn as arriveSignedIn } from "./session";
 
 /**
@@ -33,6 +33,7 @@ async function controlHeights(page: Page, which: "phone" | "desktop") {
     };
     const folded = {
       sort: box(document.querySelector('select[aria-label="Sort tasks by"]')?.closest("div")),
+      direction: box(document.querySelector('button[aria-label^="Sort "]')),
       select: box(named("Select")),
     };
     return which === "phone"
@@ -49,12 +50,14 @@ async function viewPanelHeights(page: Page) {
     return {
       group: box(panel.querySelector('select[aria-label="Group tasks by"]')?.parentElement),
       sort: box(panel.querySelector('select[aria-label="Sort tasks by"]')?.parentElement),
+      direction: box(panel.querySelector('button[aria-label^="Sort "]')),
       select: box([...panel.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Select")),
     };
   });
 }
 
 const PHONE = { width: 390, height: 780 };
+const BETWEEN_SM_AND_MD = { width: 700, height: 900 };
 const DESKTOP = { width: 1280, height: 900 };
 
 function oneHeight(heights: Record<string, number | null>, where: string) {
@@ -78,6 +81,15 @@ test("every board toolbar control is the same height, at each width", async ({ p
   const inPanel = oneHeight(await viewPanelHeights(page), "View panel heights");
   await page.keyboard.press("Escape");
 
+  // The shared controls shrink at sm by default; this row does it at md, all of it at once (BP-1223)
+  await page.setViewportSize(BETWEEN_SM_AND_MD);
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  const between = oneHeight(
+    { ...(await controlHeights(page, "phone")), ...(await viewPanelHeights(page)) },
+    "heights between sm and md",
+  );
+  await page.keyboard.press("Escape");
+
   await page.setViewportSize(DESKTOP);
   // The row re-lays out on resize; the search input only exists at this width, which is the
   // control that proves the viewport change actually reached the page
@@ -94,6 +106,7 @@ test("every board toolbar control is the same height, at each width", async ({ p
 
   expect(phone, "a phone keeps 44px touch targets").toBe(44);
   expect(inPanel, "and so does everything folded into View").toBe(44);
+  expect(between, "the row has not shrunk yet between sm and md").toBe(44);
   expect(desktop, "the desktop row is the compact one").toBe(36);
 });
 
@@ -160,6 +173,26 @@ test.describe("at 375px", () => {
       );
     });
   }
+});
+
+test("a date range filter keeps both of its dates inside the Filters panel on a phone", async ({ page }) => {
+  await seedCustomFields();
+  await makeFieldFilterable(FIELDS.target._id);
+  await signIn(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`/projects/${PROJECT_KEY}`);
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+
+  const panel = page.getByRole("dialog", { name: "Filters" });
+  const right = async (name: string) => {
+    const box = (await panel.getByLabel(name, { exact: true }).boundingBox())!;
+    return box.x + box.width;
+  };
+  await expect(panel.getByLabel(`${FIELDS.target.name} to`, { exact: true })).toBeVisible();
+  const panelBox = (await panel.boundingBox())!;
+  expect(await right(`${FIELDS.target.name} from`)).toBeLessThan(await right(`${FIELDS.target.name} to`));
+  expect(await right(`${FIELDS.target.name} to`)).toBeLessThanOrEqual(panelBox.x + panelBox.width);
+  expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test("the board's text search is a desktop-only control", async ({ page }) => {

@@ -139,6 +139,25 @@ describe("ListView accessible names", () => {
   });
 });
 
+describe("ListView selection", () => {
+  it("names each row's select button, says whether it is on, and leaves the row's own click alone", () => {
+    const onTaskSelect = vi.fn();
+    const onTaskClick = vi.fn();
+    const view = { selectionMode: true, onTaskSelect, onTaskClick };
+    const { rerender } = renderList({ ...view, selectedTasks: new Set() });
+    const box = () => screen.getByRole("button", { name: "Select CP-191" });
+    expect(box().getAttribute("aria-pressed")).toBe("false");
+    act(() => box().click());
+    expect(onTaskSelect.mock.calls).toEqual([["t1"]]);
+    expect(onTaskClick).not.toHaveBeenCalled();
+
+    rerender(
+      <ListView tasks={tasks} projectKey="CP" sprints={sprints} {...view} selectedTasks={new Set(["t1"])} />
+    );
+    expect(box().getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
 // The list used to re-sort its rows with private state, silently discarding the
 // order the filter bar had just produced — the filter-bar sort control was inert
 describe("ListView sort ownership", () => {

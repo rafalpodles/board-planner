@@ -441,6 +441,15 @@ export async function seedCustomFields(values: Record<string, unknown> = {}) {
   await mongoose.disconnect();
 }
 
+/** Offers one of the fields above in the board's Filters panel */
+export async function makeFieldFilterable(fieldId: mongoose.Types.ObjectId) {
+  const db = (await connect()).db!;
+  await db
+    .collection("projects")
+    .updateOne({ _id: PROJECT_ID, "customFields._id": fieldId }, { $set: { "customFields.$.filterable": true } });
+  await mongoose.disconnect();
+}
+
 /** Writes fields straight onto a task row, for states the API refuses to produce */
 export async function setTaskRow(taskId: mongoose.Types.ObjectId, set: Record<string, unknown>) {
   const db = (await connect()).db!;
