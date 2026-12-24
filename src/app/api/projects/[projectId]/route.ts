@@ -43,6 +43,7 @@ import { checkGitlabToken, parseGitlabRepo } from "@/lib/gitlab";
 import { freshConnection, hideConnectionIdentity } from "@/lib/repository-connection";
 import { repositoriesOfProvider } from "@/lib/repo-match";
 import type { RepositoryFields } from "@/lib/repository";
+import { changedLine } from "@/lib/audit-readable";
 
 const MAX_DEPLOYMENT_ENVIRONMENT = 255;
 
@@ -558,7 +559,7 @@ export const PUT = withProjectPermission("project.read", async (request, { param
     // The list mirrors repositoryUrl here, which is described already
     changes = describeSettingsChanges(images.before, images.after.toObject(), Object.keys(updates).filter((k) => !UNAUDITED.has(k)));
   } catch {
-    changes = [`Changed: ${Object.keys(updates).filter((k) => !UNAUDITED.has(k)).join(", ")}`];
+    changes = [changedLine(Object.keys(updates).filter((k) => !UNAUDITED.has(k)))];
   }
   if (body.additionalRepositories !== undefined || typeof updates.repositoryUrl === "string") {
     changes.push(

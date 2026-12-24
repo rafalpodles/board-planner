@@ -5,6 +5,7 @@ import { withAuth, withAdmin } from "@/lib/middleware";
 import { getSettings, updateSettings } from "@/models/settings";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import { refuseModel } from "@/lib/model-check";
+import { settingLabel } from "@/lib/audit-readable";
 
 const MAX_MODEL_LENGTH = 100;
 
@@ -51,7 +52,7 @@ export const PUT = withAdmin(async (request, { user, db }) => {
     user: user._id,
     actorUsername: user.username,
     detail: Object.entries(updates)
-      .map(([key, value]) => `${key}: ${value}`)
+      .map(([key, value]) => `${settingLabel(key)}: ${value}`)
       .join(", "),
   });
 
