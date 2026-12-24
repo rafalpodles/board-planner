@@ -360,20 +360,21 @@ export default function UsersPage() {
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <SegmentedControl
-          label="Show"
-          className="max-w-full overflow-x-auto"
-          value={statusFilter}
-          onChange={setStatusFilter}
-          options={STATUS_FILTERS.map(([value, label]) => ({
-            value,
-            label: (
-              <>
-                {label} <span className="tabular-nums">{counts[value]}</span>
-              </>
-            ),
-          }))}
-        />
+        <div className="scroll-ring-room max-w-full overflow-x-auto">
+          <SegmentedControl
+            label="Show"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={STATUS_FILTERS.map(([value, label]) => ({
+              value,
+              label: (
+                <>
+                  {label} <span className="tabular-nums">{counts[value]}</span>
+                </>
+              ),
+            }))}
+          />
+        </div>
         <div className="ml-auto flex gap-2">
           {passwordSignIn !== false && (
             <Button size="sm" variant="secondary" onClick={() => setShowNew(true)}>
