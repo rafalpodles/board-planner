@@ -50,6 +50,14 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
     return runner.run(spawn.command, spawn.args, { cwd: worktree, timeoutMs: 30_000 });
   }
 
+  // What a confined shell wrote as `echo $? > marker` after the command under test
+  function innerCommandRan(marker: string, command: string, notRunFrom = 128): boolean {
+    if (!existsSync(marker)) return false;
+    const code = readFileSync(marker, "utf8").trim();
+    if (!/^\d+$/.test(code) || Number(code) >= notRunFrom) throw new Error(`${command} was killed or never ran (exit "${code}")`);
+    return true;
+  }
+
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "bp349-"));
     worktree = join(dir, "worktree");
@@ -188,12 +196,12 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
     async function writeAs(domain: string, env: NodeJS.ProcessEnv, ran: string) {
       const spawn = confine(
         "/bin/sh",
-        ["-c", `/usr/bin/defaults write ${domain} planted yes; echo ran > ${join(worktree, ran)}`],
+        ["-c", `/usr/bin/defaults write ${domain} planted yes; echo $? > ${join(worktree, ran)}`],
         { writable: [worktree], env },
       );
       if (!("command" in spawn)) throw new Error(`refused: ${spawn.refusal}`);
       await runner.run(spawn.command, spawn.args, { cwd: worktree, timeoutMs: 30_000 });
-      return existsSync(join(worktree, ran));
+      return innerCommandRan(join(worktree, ran), "defaults write", 126);
     }
 
     afterEach(async () => {
@@ -271,10 +279,8 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
       });
       if (!("command" in spawn)) throw new Error(`refused: ${spawn.refusal}`);
       await runner.run(spawn.command, spawn.args, { cwd: worktree, timeoutMs: 60_000 });
-      if (!existsSync(ran)) return false;
-      const code = readFileSync(ran, "utf8").trim();
-      if (!/^\d+$/.test(code) || Number(code) >= 128) throw new Error(`${argv[0]} was killed (exit "${code}")`);
-      return true;
+      // Not from 126: that is the profile refusing to start launchctl
+      return innerCommandRan(ran, argv[0]);
     }
 
     async function launchedWithin(ms: number): Promise<boolean> {
@@ -326,7 +332,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
     // answers nil to NSWorkspace's lookup by identifier, measured.
     // On the macos-15-intel runner the dump took from 26 s to over 60 s (BP-1220).
     const DUMP_LIMIT_MS = 180_000;
-    // The 60 s launchAs may take, the dump's own limit, and room to kill and reap both
+    // The 60 s launchAs may take, the dump's own limit, and room to kill both and reap the first
     const REGISTRATION_TEST_MS = 60_000 + DUMP_LIMIT_MS + 120_000;
     const knownToLaunchServices = () =>
       inLaunchServicesDump(runner, LSREGISTER, bundleId, { cwd: dir, timeoutMs: DUMP_LIMIT_MS });
