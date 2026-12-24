@@ -14,7 +14,7 @@ export function answering(runner: Runner): Runner {
     async run(command, args, opts) {
       const result = await runner.run(command, args, opts);
       const reason = noAnswer(result, opts.timeoutMs);
-      if (reason) throw new Error(`no answer from ${[command, ...args].join(" ").slice(0, 300)}: ${reason}`);
+      if (reason) throw new Error(`no answer, ${reason}, from: ${[command, ...args].join(" ").slice(-200)}`);
       return result;
     },
   };
