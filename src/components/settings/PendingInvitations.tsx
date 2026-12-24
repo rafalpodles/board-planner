@@ -93,7 +93,7 @@ export function PendingInvitations({
       {invitations.length > 0 && (
         <section className="mt-8" aria-labelledby="pending-invitations">
           <h3 id="pending-invitations" className="text-title-sm mb-3">
-            Pending invitations
+            Pending Invitations
           </h3>
           <ul className="divide-y divide-border rounded-lg border border-border">
             {invitations.map((invitation) => (
@@ -152,7 +152,7 @@ export function PendingInvitations({
                     disabled={!!busy}
                     onClick={() => reissue(invitation, "link")}
                   >
-                    Copy link
+                    Copy Link
                   </Button>
                   <Button
                     size="sm"
@@ -176,7 +176,7 @@ export function PendingInvitations({
       <Modal
         open={!!linkFor}
         onClose={() => setLinkFor(null)}
-        title="New invitation link"
+        title="New Invitation Link"
         size="lg"
       >
         {linkFor && linkFor.delivery === "link" && (
@@ -200,7 +200,7 @@ export function PendingInvitations({
         open={!!revoking}
         onClose={() => setRevoking(null)}
         onConfirm={revoke}
-        title="Revoke invitation"
+        title="Revoke Invitation"
         message={`The link sent to ${revoking?.email ?? ""} will stop working.`}
         confirmLabel="Revoke"
         loadingLabel="Revoking…"

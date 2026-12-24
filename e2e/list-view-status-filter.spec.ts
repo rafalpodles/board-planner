@@ -67,7 +67,7 @@ test("the list narrows to a status role and says so when nothing matches", async
   });
 
   await test.step("and the way back brings every task with it", async () => {
-    await page.getByRole("button", { name: "Clear filters" }).click();
+    await page.getByRole("button", { name: "Clear Filters" }).click();
 
     await expect(rows(page)).toHaveCount(4);
     await expect(page.getByText("No tasks match the filters")).toHaveCount(0);

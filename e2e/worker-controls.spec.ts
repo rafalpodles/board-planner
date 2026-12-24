@@ -375,7 +375,7 @@ test("owner, running and last seen read under their own headers", async ({ page 
   await expect(under("Owner")).toContainText("E2E Admin");
   await expect(under("Running")).toContainText(HELD_TASK_KEY);
   // A cold dev server can take a minute to get here; staleness is five away
-  await expect(under("Last seen")).toHaveText(/^[34]m ago$/);
+  await expect(under("Last Seen")).toHaveText(/^[34]m ago$/);
 });
 
 test("Pause reads as asked until the machine acknowledges it over heartbeat, and as done only then", async ({
@@ -674,15 +674,15 @@ test("an admin mints a single-use enrolment token, and a machine spends it on a 
 }) => {
   await signIn(page);
   await page.goto("/settings/workers");
-  await page.getByRole("button", { name: "Enrol a worker" }).click();
-  const dialog = page.getByRole("dialog", { name: "Enrol a worker" });
-  await dialog.getByLabel("Label (optional)").fill("build-box-2");
+  await page.getByRole("button", { name: "Enrol a Worker" }).click();
+  const dialog = page.getByRole("dialog", { name: "Enrol a Worker" });
+  await dialog.getByLabel("Label (Optional)").fill("build-box-2");
   const [minted] = await Promise.all([
     page.waitForResponse(
       (r) =>
         new URL(r.url()).pathname === "/api/workers/enrolment" && r.request().method() === "POST"
     ),
-    dialog.getByRole("button", { name: "Mint token" }).click(),
+    dialog.getByRole("button", { name: "Mint Token" }).click(),
   ]);
   expect(minted.status(), await minted.text()).toBe(201);
 
@@ -748,10 +748,10 @@ test("the Enrol dialog sends a machine with nothing installed to the download, a
   const download = "https://board-planner.com/docs/ai/execution-workers/#getting-the-software";
   await signIn(page);
   await page.goto("/settings/workers");
-  await page.getByRole("button", { name: "Enrol a worker" }).click();
-  const dialog = page.getByRole("dialog", { name: "Enrol a worker" });
+  await page.getByRole("button", { name: "Enrol a Worker" }).click();
+  const dialog = page.getByRole("dialog", { name: "Enrol a Worker" });
 
-  await expect(dialog.getByRole("link", { name: "Getting the software" })).toHaveAttribute(
+  await expect(dialog.getByRole("link", { name: "Getting the Software" })).toHaveAttribute(
     "href",
     download
   );
@@ -761,14 +761,14 @@ test("the Enrol dialog sends a machine with nothing installed to the download, a
       (r) =>
         new URL(r.url()).pathname === "/api/workers/enrolment" && r.request().method() === "POST"
     ),
-    dialog.getByRole("button", { name: "Mint token" }).click(),
+    dialog.getByRole("button", { name: "Mint Token" }).click(),
   ]);
   expect(minted.status()).toBe(201);
   await expect(dialog.getByText(/^cpe_[0-9a-f]+$/)).toBeVisible();
 
   const firstStep = dialog.getByRole("listitem").first();
   await expect(firstStep).toContainText("Install the worker");
-  await expect(firstStep.getByRole("link", { name: "Getting the software" })).toHaveAttribute(
+  await expect(firstStep.getByRole("link", { name: "Getting the Software" })).toHaveAttribute(
     "href",
     download
   );
@@ -970,9 +970,9 @@ test("a plain member is bounced off every admin-only worker screen, and the rout
   await signIn(page, "member");
 
   for (const [path, heading] of [
-    ["/settings/workers", "Worker fleet"],
+    ["/settings/workers", "Worker Fleet"],
     ["/settings/workers/runs", "Run history"],
-    ["/settings/agents", "PM agents"],
+    ["/settings/agents", "PM Agents"],
   ] as const) {
     await page.goto(path);
     await expect(page, path).toHaveURL(/\/projects$/);
@@ -1419,7 +1419,7 @@ test("a failed check and a binding error are read under the row without scrollin
   const failure = page.getByTestId("preflight-failure");
   const binding = page.getByTestId("binding-error-line");
   await expect(failure).toHaveText("Failed: gh (not signed in: run gh auth login)");
-  await expect(binding).toHaveText(`Binding error: ${refusal}`);
+  await expect(binding).toHaveText(`Binding Error: ${refusal}`);
   await expect(failure).toHaveClass(/text-danger/);
   await expect(binding).toHaveClass(/text-danger/);
 

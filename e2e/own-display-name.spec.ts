@@ -55,7 +55,7 @@ const signIn = (page: Page, username: string = ADMIN_USERNAME, password = ADMIN_
 // Not introduced by this change: the address field beside it has always had the same window.
 async function typeName(page: Page, value: string) {
   const field = page.getByLabel("Full Name");
-  const save = page.getByRole("button", { name: "Save changes" });
+  const save = page.getByRole("button", { name: "Save Changes" });
   const nameRequired = page.getByText("A name is required.");
 
   // The screen's own load, waited for before anything is typed. It fetches a fresh copy of the
@@ -130,7 +130,7 @@ async function saveName(page: Page, expected: string) {
 
   const [response] = await Promise.all([
     savedName(page),
-    page.getByRole("button", { name: "Save changes" }).click(),
+    page.getByRole("button", { name: "Save Changes" }).click(),
   ]);
   expect((await response.json()).fullName, "the save answered 200 but with the old name").toBe(
     expected
@@ -191,11 +191,11 @@ test("Save is not offered when nothing has changed", async ({ page }) => {
 
   // The load has landed — the same wait typeName makes before it types
   await expect(page.getByLabel("Full Name")).toHaveValue(SEEDED_NAME);
-  await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save Changes" })).toHaveCount(0);
 
   // The control: it is offered the moment something does change
   await typeName(page, "Anna Nowak");
-  await expect(page.getByRole("button", { name: "Save changes" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Save Changes" })).toBeEnabled();
 });
 
 /**
@@ -271,7 +271,7 @@ test("a blank name is refused, and the stored one is left alone", async ({ page 
   page.on("request", (r) => {
     if (r.method() === "PUT" && new URL(r.url()).pathname === "/api/users/me") puts.push(r.url());
   });
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   await expect(page.getByText("Your name cannot be empty")).toBeVisible();
   expect(puts).toEqual([]);
   expect(await storedName()).toBe(SEEDED_NAME);
@@ -336,7 +336,7 @@ test("saving the name alone never asks for a password", async ({ page }) => {
 
   await typeName(page, NEW_NAME);
 
-  await expect(page.getByLabel("Current password")).toHaveCount(0);
+  await expect(page.getByLabel("Current Password")).toHaveCount(0);
   await saveName(page, NEW_NAME);
   await expect.poll(storedName).toBe(NEW_NAME);
 });

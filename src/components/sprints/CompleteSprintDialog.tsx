@@ -40,7 +40,7 @@ export function CompleteSprintDialog({
               onComplete(true);
             }}
           >
-            {completing && pressed === "backlog" ? "Completing..." : "Move to Backlog"}
+            {completing && pressed === "backlog" ? "Completing…" : "Move to Backlog"}
           </Button>
           <Button
             variant="secondary"
@@ -50,7 +50,7 @@ export function CompleteSprintDialog({
               onComplete(false);
             }}
           >
-            {completing && pressed === "keep" ? "Completing..." : "Keep in Sprint"}
+            {completing && pressed === "keep" ? "Completing…" : "Keep in Sprint"}
           </Button>
           <Button variant="ghost" disabled={completing} onClick={onClose}>
             Cancel

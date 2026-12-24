@@ -154,7 +154,7 @@ export function PeoplePicker({ chosen, you, onAdd, onRelation, onRemove }: Peopl
   return (
     <div>
       <label htmlFor={`${listId}-search`} className="mb-1 block text-sm font-medium text-text-muted">
-        Who can use this board
+        Who Can Use This Board
       </label>
       <div
         ref={wrapper}
@@ -175,7 +175,7 @@ export function PeoplePicker({ chosen, you, onAdd, onRelation, onRemove }: Peopl
           aria-describedby={`${listId}-hint`}
           autoComplete="off"
           value={query}
-          placeholder="Add a person by username or name…"
+          placeholder="Add a person by username or name"
           onChange={(e) => {
             setQuery(e.target.value);
             setDismissed(false);

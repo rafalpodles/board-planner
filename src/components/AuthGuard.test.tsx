@@ -99,7 +99,7 @@ describe("AuthGuard", () => {
 
     renderGuard();
 
-    expect(screen.getByRole("status").textContent).toContain("This organisation is suspended");
+    expect(screen.getByRole("status").textContent).toContain("This Organisation Is Suspended");
     expect(screen.queryByTestId("app")).toBeNull();
     expect(nav.replace).not.toHaveBeenCalled();
   });
@@ -116,7 +116,7 @@ describe("AuthGuard", () => {
     expect(screen.getByTestId("suspended-address").textContent).toBe("acme.board-planner.com");
     expect(screen.getByRole("link", { name: "contact@board-planner.com" }).getAttribute("href")).toBe("mailto:contact@board-planner.com");
     await act(async () => {
-      screen.getByRole("button", { name: "Sign out" }).click();
+      screen.getByRole("button", { name: "Sign Out" }).click();
     });
     expect(auth.logout).toHaveBeenCalledTimes(1);
     expect(assign).toHaveBeenCalledWith("/login");
@@ -131,7 +131,7 @@ describe("AuthGuard", () => {
 
     renderGuard();
     await act(async () => {
-      screen.getByRole("button", { name: "Sign out" }).click();
+      screen.getByRole("button", { name: "Sign Out" }).click();
     });
 
     expect(assign).toHaveBeenCalledWith("https://login.board-planner.com");
@@ -147,7 +147,7 @@ describe("AuthGuard", () => {
     });
 
     const { rerender } = renderGuard();
-    expect(screen.getByRole("status").textContent).toContain("This organisation is suspended");
+    expect(screen.getByRole("status").textContent).toContain("This Organisation Is Suspended");
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);

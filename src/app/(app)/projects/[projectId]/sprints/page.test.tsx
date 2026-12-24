@@ -267,7 +267,7 @@ describe("Sprints tab", () => {
   it("keeps the empty state when a project has no sprints", async () => {
     await renderSprints([]);
     expect(screen.getByText("No sprints yet")).toBeTruthy();
-    expect(screen.getByText("Create your first sprint")).toBeTruthy();
+    expect(screen.getByText("Create Your First Sprint")).toBeTruthy();
   });
 
   it("asks for the selected sprint's tasks and nothing else", async () => {
@@ -357,7 +357,7 @@ describe("Sprints tab", () => {
     expect(screen.getByTestId("sprint-progress").textContent).toBe("4/8");
 
     await act(async () => {
-      fireEvent.change(screen.getByPlaceholderText("Search tasks, or TP-128…"), {
+      fireEvent.change(screen.getByPlaceholderText("Search tasks, or TP-128"), {
         target: { value: "Task 1" },
       });
     });
@@ -913,7 +913,7 @@ describe("Sprint header with archived tasks shown", () => {
       return Promise.resolve([]);
     });
     await click(screen.getByText("Filters"));
-    await click(screen.getByRole("checkbox", { name: "Show archived" }));
+    await click(screen.getByRole("checkbox", { name: "Show Archived" }));
     await screen.findByTestId("card-archived");
 
     expect(screen.getByTestId("sprint-progress").textContent).toBe("4/8");
@@ -946,7 +946,7 @@ describe("Sprint header estimate", () => {
     expect(screen.getByTestId("sprint-estimate-progress").textContent).toBe("8/20 Story points");
 
     await act(async () => {
-      fireEvent.change(screen.getByPlaceholderText("Search tasks, or TP-128…"), {
+      fireEvent.change(screen.getByPlaceholderText("Search tasks, or TP-128"), {
         target: { value: "Task 1" },
       });
     });

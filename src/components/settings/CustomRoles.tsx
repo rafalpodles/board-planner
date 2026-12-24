@@ -120,7 +120,7 @@ function RoleEditor({
   }
 
   return (
-    <Modal open onClose={onClose} title={draft.id ? "Edit role" : "New role"} size="lg" closeDisabled={saving}>
+    <Modal open onClose={onClose} title={draft.id ? "Edit Role" : "New Role"} size="lg" closeDisabled={saving}>
       <form onSubmit={save} className="space-y-4">
         <Input
           label="Name"
@@ -131,7 +131,7 @@ function RoleEditor({
         />
         {!draft.id && (
           <Select
-            label="Start from"
+            label="Start From"
             value={draft.basedOn}
             options={ROLE_ORDER.map((r) => ({ value: r, label: ROLE_LABELS[r] }))}
             onChange={(e) => {
@@ -154,7 +154,7 @@ function RoleEditor({
             Cancel
           </Button>
           <Button type="submit" disabled={saving || !draft.name.trim()}>
-            {saving ? "Saving…" : draft.id ? "Save role" : "Create role"}
+            {saving ? "Saving…" : draft.id ? "Save Role" : "Create Role"}
           </Button>
         </div>
       </form>
@@ -208,7 +208,7 @@ function DeleteRole({
           <>
             <p className="text-sm">{role.label} is in use: {useCount(use)}. Everyone who holds it moves to the role you choose.</p>
             <Select
-              label="Move them to"
+              label="Move Them To"
               value={moveTo}
               options={roles.filter((r) => r.value !== role.value).map((r) => ({ value: r.value, label: r.label }))}
               onChange={(e) => setMoveTo(e.target.value)}
@@ -227,7 +227,7 @@ function DeleteRole({
             Cancel
           </Button>
           <Button type="button" variant="danger" onClick={remove} disabled={deleting}>
-            {deleting ? "Deleting…" : "Delete role"}
+            {deleting ? "Deleting…" : "Delete Role"}
           </Button>
         </div>
       </div>
@@ -244,7 +244,7 @@ export function CustomRoles() {
   if (roles.loading) return null;
   if (roles.failed) {
     return (
-      <SettingsCard title="Board roles">
+      <SettingsCard title="Board Roles">
         <p role="alert" className="text-sm text-danger">
           Could not load the roles.{" "}
           <button type="button" className="underline" onClick={() => void roles.reload()}>
@@ -257,12 +257,12 @@ export function CustomRoles() {
 
   return (
     <SettingsCard
-      title="Board roles"
+      title="Board Roles"
       instanceScoped
       description="Owner, Member, Commenter and Viewer are built in. A role of your own picks exactly the permissions it holds, and is offered wherever a board role is chosen."
     >
       {!roles.available && custom.length === 0 ? (
-        <ProUpsell title="Roles of your own">Choose exactly what a role on a board may do.</ProUpsell>
+        <ProUpsell title="Roles of Your Own">Choose exactly what a role on a board may do.</ProUpsell>
       ) : (
         <>
           {custom.length === 0 ? (
@@ -299,10 +299,10 @@ export function CustomRoles() {
             <Button
               onClick={() => setDraft({ id: null, name: "", basedOn: "member", permissions: presetPermissions("member") })}
             >
-              New role
+              New Role
             </Button>
           ) : (
-            <ProUpsell title="Roles of your own">Your plan no longer includes them: they can be deleted, not created or changed.</ProUpsell>
+            <ProUpsell title="Roles of Your Own">Your plan no longer includes them: they can be deleted, not created or changed.</ProUpsell>
           )}
         </>
       )}

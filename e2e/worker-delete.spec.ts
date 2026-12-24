@@ -53,7 +53,7 @@ function fleetRow(page: Page, name: string) {
 async function openFleet(page: Page) {
   await signIn(page);
   await page.goto("/settings/workers");
-  await expect(page.getByRole("heading", { name: "Worker fleet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Worker Fleet" })).toBeVisible();
 }
 
 async function enrolLostLaptop(request: APIRequestContext) {

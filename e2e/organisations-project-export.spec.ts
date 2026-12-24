@@ -181,7 +181,7 @@ test.describe("exporting one project (BP-1011)", () => {
   test("its owner takes the project out from the settings page: its rows collection by collection, and nothing of another board or organisation", async ({ page }) => {
     await signInWithToken(page.context(), ACME, OWNER.session);
     await page.goto(`${originOf(ACME)}/projects/${SHARED_KEY}/settings?section=general`);
-    const card = page.getByRole("button", { name: "Download the project export" });
+    const card = page.getByRole("button", { name: "Download the Project Export" });
     await expect(page.getByText("Loading who can use this board")).toHaveCount(0);
     await card.scrollIntoViewIfNeeded();
     await expect(card).toBeVisible();
@@ -246,13 +246,13 @@ test.describe("exporting one project (BP-1011)", () => {
     await signInWithToken(page.context(), ACME, MEMBER.session);
     await page.goto(`${originOf(ACME)}/projects/${SHARED_KEY}/settings`);
     await expect(page.getByText("The rest of this project's settings need a role that can change them.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Download the project export" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download the Project Export" })).toHaveCount(0);
     await page.context().clearCookies();
 
     await page.setViewportSize({ width: 390, height: 844 });
     await signInWithToken(page.context(), ACME, OWNER.session);
     await page.goto(`${originOf(ACME)}/projects/${SHARED_KEY}/settings?section=general`);
-    const button = page.getByRole("button", { name: "Download the project export" });
+    const button = page.getByRole("button", { name: "Download the Project Export" });
     await button.scrollIntoViewIfNeeded();
     await expect(button).toBeVisible();
     const box = (await button.boundingBox())!;

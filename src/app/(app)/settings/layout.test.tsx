@@ -75,7 +75,7 @@ describe("the account settings shell", () => {
     shown("/settings/profile", true);
     fireEvent.change(screen.getByLabelText("Search settings"), { target: { value: "openrouter" } });
 
-    expect(sidebar().textContent).toContain("AI key");
+    expect(sidebar().textContent).toContain("AI Key");
     expect(sidebar().textContent).not.toContain("Profile");
     expect(pills().textContent).toContain("Profile");
   });
@@ -106,7 +106,7 @@ describe("the account settings shell", () => {
 
   it("titles the open section, but not a page under it", () => {
     shown("/settings/tokens");
-    expect(screen.getByRole("heading", { level: 2, name: "API tokens" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: "API Tokens" })).toBeTruthy();
     cleanup();
 
     shown("/settings/workers/6a7309535eb49af333b85a04/projects");

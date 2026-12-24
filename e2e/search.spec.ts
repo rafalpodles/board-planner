@@ -295,7 +295,7 @@ test.describe("the ⌘K layer", () => {
     await query(page, SEARCH_WORD);
 
     const arrived = page.waitForResponse(searchFor(SEARCH_WORD));
-    await layerOf(page).getByRole("link", { name: "See all results" }).click();
+    await layerOf(page).getByRole("link", { name: "See All Results" }).click();
     await arrived;
 
     await expect(page).toHaveURL(new RegExp(`/search\\?q=${SEARCH_WORD}$`));
@@ -333,8 +333,8 @@ test.describe("the ⌘K layer", () => {
     await query(page, SEARCH_WORD);
 
     await expect(options(page).filter({ hasText: OTHER_HIT_TITLE })).toHaveCount(1);
-    await expect(layerOf(page).getByText("In this project")).toBeVisible();
-    await expect(layerOf(page).getByText("Other projects")).toBeVisible();
+    await expect(layerOf(page).getByText("In This Project")).toBeVisible();
+    await expect(layerOf(page).getByText("Other Projects")).toBeVisible();
   });
 
   test("the member, with no grant on it, does not", async ({ page }) => {
@@ -348,7 +348,7 @@ test.describe("the ⌘K layer", () => {
     await expect(options(page).filter({ hasText: BODY_HIT_TITLE })).toHaveCount(1);
 
     await expect(options(page).filter({ hasText: OTHER_HIT_TITLE })).toHaveCount(0);
-    await expect(layerOf(page).getByText("Other projects")).toBeHidden();
+    await expect(layerOf(page).getByText("Other Projects")).toBeHidden();
   });
 
   test("a key lookup does not reach the same number on another board", async ({ page }) => {

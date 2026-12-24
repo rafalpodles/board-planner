@@ -40,7 +40,7 @@ describe("the e-mail column", () => {
     // What was ticked stays on screen: the stored grid is not rewritten by being unreachable
     expect(column(": E-mail").every((box) => box.checked)).toBe(true);
     expect(column(": E-mail").every((box) => box.getAttribute("aria-describedby") === hint.id)).toBe(true);
-    expect(column(": In app").every((box) => !box.disabled)).toBe(true);
+    expect(column(": In App").every((box) => !box.disabled)).toBe(true);
     expect(screen.getByText("unavailable")).toBeTruthy();
   });
 

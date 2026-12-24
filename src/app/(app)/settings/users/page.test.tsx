@@ -268,7 +268,7 @@ describe("the users page, after a save that is followed by a refetch", () => {
     expect(toast).toHaveBeenCalledWith(
       "Grace Hopper's account is ready. They will see no board until you add them to one.",
       "success",
-      { action: { label: "Add to a board", onClick: expect.any(Function) } }
+      { action: { label: "Add to a Board", onClick: expect.any(Function) } }
     );
     expect(toast).toHaveBeenCalledWith(LIST_REFRESH_FAILED, "error");
     expect(screen.queryByRole("dialog", { name: "New User" })).toBeNull();
@@ -299,7 +299,7 @@ describe("adding a new account to a board", () => {
     const { action } = await createGrace();
 
     act(() => action.onClick());
-    const dialog = await screen.findByRole("dialog", { name: "Add Grace Hopper to a board" });
+    const dialog = await screen.findByRole("dialog", { name: "Add Grace Hopper to a Board" });
     expect(dialog).toBeTruthy();
 
     const board = screen.getByLabelText("Board") as HTMLSelectElement;
@@ -311,7 +311,7 @@ describe("adding a new account to a board", () => {
       role.dispatchEvent(new Event("change", { bubbles: true }));
     });
     await act(async () => {
-      screen.getByRole("button", { name: "Add to board" }).click();
+      screen.getByRole("button", { name: "Add to Board" }).click();
     });
 
     expect(api.put).toHaveBeenCalledWith("/api/projects/p2/members", {
@@ -320,7 +320,7 @@ describe("adding a new account to a board", () => {
     });
     expect(toast).toHaveBeenCalledWith("Grace Hopper is now an owner of Orbit", "success");
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Add Grace Hopper to a board" })).toBeNull()
+      expect(screen.queryByRole("dialog", { name: "Add Grace Hopper to a Board" })).toBeNull()
     );
   });
 
@@ -339,9 +339,9 @@ describe("adding a new account to a board", () => {
     const { action } = await createGrace();
 
     act(() => action.onClick());
-    await screen.findByRole("dialog", { name: "Add Grace Hopper to a board" });
+    await screen.findByRole("dialog", { name: "Add Grace Hopper to a Board" });
     await act(async () => {
-      screen.getByRole("button", { name: "Add to board" }).click();
+      screen.getByRole("button", { name: "Add to Board" }).click();
     });
 
     expect(api.put).toHaveBeenCalledWith("/api/projects/p1/members", {
@@ -349,7 +349,7 @@ describe("adding a new account to a board", () => {
       relation: "member",
     });
     expect(await screen.findByText("Forbidden")).toBeTruthy();
-    expect(screen.getByRole("dialog", { name: "Add Grace Hopper to a board" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Add Grace Hopper to a Board" })).toBeTruthy();
   });
 });
 
@@ -372,7 +372,7 @@ describe("the users page, when a delete is refused", () => {
   it("keeps the dialog open and shows the server's reason in it", async () => {
     await refuseDelete();
 
-    const dialog = screen.getByRole("dialog", { name: "Delete User" });
+    const dialog = screen.getByRole("dialog", { name: "Delete Ada?" });
     expect(dialog.querySelector('[role="alert"]')?.textContent).toBe(REFUSAL);
     expect(toast).not.toHaveBeenCalledWith("User deleted", "success");
   });
@@ -380,13 +380,13 @@ describe("the users page, when a delete is refused", () => {
   it("does not carry the reason into the next time the dialog opens", async () => {
     await refuseDelete();
     act(() => screen.getByRole("button", { name: "Cancel" }).click());
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete User" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Delete Ada?" })).toBeNull());
 
     act(() => screen.getByText("Ada").click());
     await screen.findByRole("dialog", { name: /Edit Ada/ });
     act(() => screen.getByRole("button", { name: "Delete" }).click());
 
-    const dialog = await screen.findByRole("dialog", { name: "Delete User" });
+    const dialog = await screen.findByRole("dialog", { name: "Delete Ada?" });
     expect(dialog.querySelector('[role="alert"]')).toBeNull();
   });
 });
@@ -417,8 +417,8 @@ describe("the users page with password sign-in off (BP-830)", () => {
 
     act(() => screen.getByText("Ada").click());
     await screen.findByRole("dialog", { name: /Edit Ada/ });
-    expect(screen.queryByLabelText("Set a new password")).toBeNull();
-    expect(screen.getByRole("button", { name: "Sign out everywhere" })).toBeTruthy();
+    expect(screen.queryByLabelText("Set a New Password")).toBeNull();
+    expect(screen.getByRole("button", { name: "Sign Out Everywhere" })).toBeTruthy();
   });
 
   // Drawn as on until the answer comes: the default, and never a blank where the button was
@@ -443,15 +443,15 @@ describe("the users page with password sign-in off (BP-830)", () => {
     await screen.findByText("Ada");
     act(() => screen.getByText("Ada").click());
     await screen.findByRole("dialog", { name: /Edit Ada/ });
-    act(() => screen.getByRole("button", { name: "Confirm address" }).click());
+    act(() => screen.getByRole("button", { name: "Confirm Address" }).click());
     // Said before it is done: a confirmed address opens the account to whoever holds it at a provider
-    const ask = await screen.findByRole("dialog", { name: "Confirm address" });
+    const ask = await screen.findByRole("dialog", { name: "Confirm Address" });
     expect(ask.textContent).toContain("Whoever holds ada@example.com at a sign-in provider will be able to sign in as ada");
     expect(api.put).not.toHaveBeenCalled();
-    await act(async () => within(ask).getByRole("button", { name: "Confirm address" }).click());
+    await act(async () => within(ask).getByRole("button", { name: "Confirm Address" }).click());
 
     expect(api.put).toHaveBeenCalledWith("/api/users/u2", { confirmEmail: true });
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Confirm address" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Confirm Address" })).toBeNull());
   });
 });
 
@@ -463,11 +463,11 @@ describe("the account actions in the edit dialog", () => {
     await screen.findByText("Ada");
     act(() => screen.getByText("Ada").click());
     await screen.findByRole("dialog", { name: /Edit Ada/ });
-    act(() => screen.getByRole("button", { name: "Sign out everywhere" }).click());
-    const ask = await screen.findByRole("dialog", { name: "Sign out everywhere" });
+    act(() => screen.getByRole("button", { name: "Sign Out Everywhere" }).click());
+    const ask = await screen.findByRole("dialog", { name: "Sign Out Everywhere" });
     const readsBefore = api.get.mock.calls.filter(([path]) => path === "/api/users").length;
 
-    await act(async () => within(ask).getByRole("button", { name: "Sign out everywhere" }).click());
+    await act(async () => within(ask).getByRole("button", { name: "Sign Out Everywhere" }).click());
 
     await waitFor(() =>
       expect(api.get.mock.calls.filter(([path]) => path === "/api/users").length).toBeGreaterThan(readsBefore)
@@ -484,7 +484,7 @@ describe("the account actions in the edit dialog", () => {
     await screen.findByText("Ada");
     act(() => screen.getByText("Ada").click());
     const dialog = await screen.findByRole("dialog", { name: /Edit Ada/ });
-    const actions = ["Confirm address", "Sign out everywhere", "Deactivate", "Delete"];
+    const actions = ["Confirm Address", "Sign Out Everywhere", "Deactivate", "Delete"];
     for (const name of actions) {
       expect((within(dialog).getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(false);
     }
@@ -496,7 +496,7 @@ describe("the account actions in the edit dialog", () => {
       expect((within(dialog).getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
     }
     // Said to a screen reader too, which otherwise hears only that they are dimmed
-    for (const name of ["Confirm address", "Sign out everywhere", "Deactivate"]) {
+    for (const name of ["Confirm Address", "Sign Out Everywhere", "Deactivate"]) {
       expect(within(dialog).getByRole("button", { name }).getAttribute("aria-describedby")).toBe("unsavedEditHint");
     }
   });

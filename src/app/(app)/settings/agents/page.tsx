@@ -131,7 +131,7 @@ export default function AdminAgentsPage() {
   }
 
   useDirtyGroup(
-    { id: "agents-governance", section: "agents", label: "PM agents", count },
+    { id: "agents-governance", section: "agents", label: "PM Agents", count },
     {
       save: async () => {
         for (const row of pending) await saveRow(row);
@@ -197,19 +197,19 @@ export default function AdminAgentsPage() {
       <p className="mb-6 text-sm text-text-muted" data-testid="ai-model-moved">
         The model for the PM agent and for drafting a task with AI is set next to the key:{" "}
         <Link href="/settings/ai-keys" className="underline">
-          Settings → AI key
+          Settings → AI Key
         </Link>
         . A project can name its own PM model in the table below; AI task drafting always uses the one default.
       </p>
 
-      <SettingsCard title="Agent per project">
+      <SettingsCard title="Agent per Project">
         <div className="-m-4 overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border bg-bg-input text-meta text-text-muted">
                 <th className="px-4 py-2 text-left font-medium">Project</th>
-                <th className="px-3 py-2 text-left font-medium">Agent on</th>
-                <th className="px-3 py-2 text-left font-medium">Locked off</th>
+                <th className="px-3 py-2 text-left font-medium">Agent On</th>
+                <th className="px-3 py-2 text-left font-medium">Locked Off</th>
                 <th className="px-3 py-2 text-left font-medium">Model</th>
                 <th className="px-4 py-2 text-left font-medium">Autonomy</th>
               </tr>

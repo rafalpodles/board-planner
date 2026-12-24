@@ -82,15 +82,15 @@ describe("deleting a comment", () => {
         ? new Promise((resolve) => (releaseReload = resolve))
         : Promise.resolve([])
     );
-    const confirm = screen.getByRole("dialog", { name: "Delete Comment" });
+    const confirm = screen.getByRole("dialog", { name: "Delete Comment?" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Delete Comment" })).toBeNull()
+      expect(screen.queryByRole("dialog", { name: "Delete Comment?" })).toBeNull()
     );
 
     // The reload has not answered yet. The confirmation opened now is about the other comment.
     fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]);
-    const reopened = await screen.findByRole("dialog", { name: "Delete Comment" });
+    const reopened = await screen.findByRole("dialog", { name: "Delete Comment?" });
     expect(reopened.getAttribute("aria-busy")).toBeNull();
     expect((within(reopened).getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(
       false

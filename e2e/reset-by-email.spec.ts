@@ -41,9 +41,9 @@ async function plantLink(overrides: Record<string, unknown> = {}) {
 
 async function chooseNewPassword(page: Page, password: string) {
   // exact, because "New password" is a substring of "Confirm new password"
-  await page.getByLabel("New password", { exact: true }).fill(password);
-  await page.getByLabel("Confirm new password").fill(password);
-  await page.getByRole("button", { name: "Set the password" }).click();
+  await page.getByLabel("New Password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm New Password").fill(password);
+  await page.getByRole("button", { name: "Set the Password" }).click();
 }
 
 async function setNewPassword(page: Page, token: string, password: string) {
@@ -72,20 +72,20 @@ test("somebody who forgot asks on the form, gets the mail, and signs in with wha
   await (await db()).collection("users").updateOne({ _id: MEMBER_ID }, { $set: { email: address } });
 
   await page.goto("/login");
-  await page.getByRole("link", { name: "Forgot your password?" }).click();
-  await page.getByLabel("Username or email").fill(MEMBER_USERNAME);
+  await page.getByRole("link", { name: "Forgot Your Password?" }).click();
+  await page.getByLabel("Username or Email").fill(MEMBER_USERNAME);
   const asked = page.waitForResponse(
     (response) => new URL(response.url()).pathname === "/api/auth/forgot" && response.request().method() === "POST"
   );
-  await page.getByRole("button", { name: "Send the link" }).click();
+  await page.getByRole("button", { name: "Send the Link" }).click();
   expect((await asked).status()).toBe(200);
-  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Check Your Email" })).toBeVisible();
 
   await expect.poll(async () => (await mailFor(address)).length).toBe(1);
   const [message] = await mailFor(address);
   await page.goto(resetLinkIn(message));
   await chooseNewPassword(page, "chosen-from-the-email");
-  await expect(page.getByText("Your password is set")).toBeVisible();
+  await expect(page.getByText("Your Password Is Set")).toBeVisible();
 
   await signIn(page, MEMBER_USERNAME, "chosen-from-the-email");
   await expect(page).toHaveURL(/\/projects/);
@@ -95,7 +95,7 @@ test("a link sets a new password, and the account signs in with it", async ({ pa
   const token = await plantLink();
   await setNewPassword(page, token, "chosen-after-the-email");
 
-  await expect(page.getByText("Your password is set")).toBeVisible();
+  await expect(page.getByText("Your Password Is Set")).toBeVisible();
 
   await signIn(page, MEMBER_USERNAME, "chosen-after-the-email");
   await expect(page).toHaveURL(/\/projects/);
@@ -108,7 +108,7 @@ test("a link sets a new password, and the account signs in with it", async ({ pa
 test("the old password stops working once the link is used", async ({ page, request }) => {
   const token = await plantLink();
   await setNewPassword(page, token, "chosen-after-the-email");
-  await expect(page.getByText("Your password is set")).toBeVisible();
+  await expect(page.getByText("Your Password Is Set")).toBeVisible();
 
   // The status, not the words: the sign-in screen prints "Invalid credentials" for any failed
   // response, so asserting the text would pass just as happily on a 500
@@ -125,7 +125,7 @@ test("the old password stops working once the link is used", async ({ page, requ
 test("a link works once and never again", async ({ page }) => {
   const token = await plantLink();
   await setNewPassword(page, token, "the-first-password");
-  await expect(page.getByText("Your password is set")).toBeVisible();
+  await expect(page.getByText("Your Password Is Set")).toBeVisible();
 
   await setNewPassword(page, token, "a-second-password-attempt");
 
@@ -174,10 +174,10 @@ test("the reset ends a session the account already had", async ({ browser }) => 
 
 test("the sign-in screen offers the way in when a password is forgotten", async ({ page }) => {
   await page.goto("/login");
-  await page.getByRole("link", { name: "Forgot your password?" }).click();
+  await page.getByRole("link", { name: "Forgot Your Password?" }).click();
 
   await expect(page).toHaveURL(/\/forgot/);
-  await expect(page.getByRole("heading", { name: "Forgot your password?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Forgot Your Password?" })).toBeVisible();
 });
 
 // No mail server is the state a self-hosted instance starts in. Somebody left waiting for a message
@@ -199,25 +199,25 @@ test("an instance with no mail server says so instead of promising a link", asyn
   );
 
   await page.goto("/forgot");
-  await page.getByLabel("Username or email").fill(MEMBER_USERNAME);
-  await page.getByRole("button", { name: "Send the link" }).click();
+  await page.getByLabel("Username or Email").fill(MEMBER_USERNAME);
+  await page.getByRole("button", { name: "Send the Link" }).click();
 
   await expect(page.getByText(/cannot send email/)).toBeVisible();
   // The heading only changes on success, so this is what proves nothing was promised
-  await expect(page.getByRole("heading", { name: "Forgot your password?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Forgot Your Password?" })).toBeVisible();
 });
 
 test("a mistyped confirmation is caught before anything is spent", async ({ page }) => {
   const token = await plantLink();
   await page.goto(`/reset?token=${token}`);
-  await page.getByLabel("New password", { exact: true }).fill("first-attempt-typed");
-  await page.getByLabel("Confirm new password").fill("second-attempt-typed");
-  await page.getByRole("button", { name: "Set the password" }).click();
+  await page.getByLabel("New Password", { exact: true }).fill("first-attempt-typed");
+  await page.getByLabel("Confirm New Password").fill("second-attempt-typed");
+  await page.getByRole("button", { name: "Set the Password" }).click();
 
   await expect(page.getByText("The passwords do not match")).toBeVisible();
   // And the link is still good afterwards, which is the part worth proving
   await setNewPassword(page, token, "the-password-that-sticks");
-  await expect(page.getByText("Your password is set")).toBeVisible();
+  await expect(page.getByText("Your Password Is Set")).toBeVisible();
 });
 
 // Not about the reset, but it is what this slice tripped over and nothing else guards it. The
@@ -244,7 +244,7 @@ test("a wrong password is refused, and the refusal is counted", async ({ request
 test("a reset link with no token explains itself rather than failing oddly", async ({ page }) => {
   await page.goto("/reset");
 
-  await expect(page.getByText("This link is incomplete")).toBeVisible();
+  await expect(page.getByText("This Link Is Incomplete")).toBeVisible();
 });
 
 // BP-847: with no client address every caller shared one bucket, so a couple of hundred asks from

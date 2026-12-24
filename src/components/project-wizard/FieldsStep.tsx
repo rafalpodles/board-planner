@@ -26,7 +26,7 @@ const GROUPS: {
     id: "categories",
     title: "Categories",
     hint: "Used to tint cards and filter the board.",
-    modes: [["default", "Keep defaults"], ["empty", "Start empty"], ["custom", "Edit"]],
+    modes: [["default", "Keep Defaults"], ["empty", "Start Empty"], ["custom", "Edit"]],
     placeholder: "New category",
     max: MAX_CATEGORIES,
     maxLength: CATEGORY_NAME_MAX_LENGTH,
@@ -35,7 +35,7 @@ const GROUPS: {
     id: "components",
     title: "Components",
     hint: "The parts of the product a task touches.",
-    modes: [["empty", "Start empty"], ["custom", "Add a few"]],
+    modes: [["empty", "Start Empty"], ["custom", "Add a Few"]],
     placeholder: "New component",
     max: 100,
     maxLength: MAX_OPTION_VALUE_LENGTH,
@@ -44,7 +44,7 @@ const GROUPS: {
     id: "labels",
     title: "Labels",
     hint: "Free-form tags on a task.",
-    modes: [["empty", "Start empty"], ["custom", "Add a few"]],
+    modes: [["empty", "Start Empty"], ["custom", "Add a Few"]],
     placeholder: "New label",
     max: 100,
     maxLength: MAX_OPTION_VALUE_LENGTH,
@@ -146,7 +146,7 @@ export function FieldsStep({ state, onChange }: FieldsStepProps) {
             <ul className="flex min-h-7 flex-wrap items-center gap-1.5">
               {names.length === 0 && (
                 <li className="text-xs text-text-muted">
-                  {mode === "empty" ? "None. Add them later in Settings → Task fields." : "Nothing yet."}
+                  {mode === "empty" ? "None. Add them later in Settings → Task Fields." : "Nothing yet."}
                 </li>
               )}
               {names.map((name, i) => {
@@ -205,7 +205,7 @@ export function FieldsStep({ state, onChange }: FieldsStepProps) {
       })}
       <p className="rounded-xl border border-dashed border-border px-3 py-2.5 text-meta text-text-muted">
         <b className="font-semibold text-text">Custom fields and task templates</b> are configured in
-        Settings → Task fields once the project exists.
+        Settings → Task Fields once the project exists.
       </p>
     </>
   );

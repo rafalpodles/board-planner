@@ -294,7 +294,7 @@ describe("POST /api/projects — a project created with its setup", () => {
       NEW_PROJECT_ID,
       ADMIN._id,
       "settings_updated",
-      ["PM agent: enabled at creation", "Repository: https://github.com/acme/web"]
+      ["PM Agent: enabled at creation", "Repository: https://github.com/acme/web"]
     );
   });
 

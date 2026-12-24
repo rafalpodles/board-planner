@@ -196,7 +196,7 @@ export default function ProfilePage() {
             <p className="pt-0.5 text-sm text-text-muted">{user?.username}</p>
           </SettingRow>
 
-          <SettingRow label="Full name" hint="How you appear on tasks and comments." htmlFor="fullName">
+          <SettingRow label="Full Name" hint="How you appear on tasks and comments." htmlFor="fullName">
             <Input
               id="fullName"
               aria-describedby="fullName-hint"
@@ -256,7 +256,7 @@ export default function ProfilePage() {
                     address is yours.
                   </p>
                   <Button type="button" variant="secondary" size="sm" onClick={() => void confirmAddress()} disabled={confirming}>
-                    {confirming ? "Sending…" : "Confirm this address"}
+                    {confirming ? "Sending…" : "Confirm This Address"}
                   </Button>
                 </div>
               )}
@@ -273,7 +273,7 @@ export default function ProfilePage() {
                     {savedEmail ? ` until then, ${savedEmail} stays on your account.` : " until then, your account has no address."}
                   </p>
                   <button type="button" onClick={() => void cancelPending()} className="mt-2 text-xs underline">
-                    Cancel this change
+                    Cancel This Change
                   </button>
                 </div>
               )}
@@ -288,7 +288,7 @@ export default function ProfilePage() {
           )}
           {emailChanged && hasPassword !== false && (
             <SettingRow
-              label="Current password"
+              label="Current Password"
               hint="This address is where a password reset link is sent, so changing it needs your password. The new address gets a link to confirm it, and the current one stays in use until then."
               htmlFor="currentPassword"
             >

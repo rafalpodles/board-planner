@@ -44,7 +44,7 @@ export function PlanBadge({ compact }: { compact: boolean }) {
     notice.kind === "free" || (trial && (notice.kind === "ending" || notice.kind === "pro"))
       ? "Upgrade"
       : notice.kind === "grace" && notice.paymentFailed
-        ? "Update payment"
+        ? "Update Payment"
         : notice.kind === "ending" || notice.kind === "grace"
           ? "Renew"
           : null;

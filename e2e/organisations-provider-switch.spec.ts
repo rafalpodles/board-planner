@@ -59,7 +59,7 @@ async function openLogin(page: Page, who: OrganisationFixture) {
 // An absence on a page that fetches what it shows is true before it has rendered: ask the server what it offers, then let the page settle
 async function expectNoGitHub(page: Page, who: OrganisationFixture) {
   expect(await (await page.request.get(`${originOf(who)}/api/auth/oidc/providers`)).json()).not.toContainEqual(expect.objectContaining({ id: "github" }));
-  await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign In", exact: true })).toBeVisible();
   await page.waitForTimeout(1_000);
   await expect(page.getByRole("button", { name: "Continue with GitHub" })).toHaveCount(0);
 }
@@ -71,11 +71,11 @@ async function openSettings(page: Page) {
 }
 
 const switchSaved = (page: Page) => page.waitForResponse((response) => response.url().endsWith("/api/settings/sign-in-providers") && response.request().method() === "PUT");
-const github = (page: Page) => page.getByTestId("sign-in-providers").getByRole("switch", { name: /^Sign in with GitHub/ });
+const github = (page: Page) => page.getByTestId("sign-in-providers").getByRole("switch", { name: /^Sign In with GitHub/ });
 // A person clicks the label, then saves
 const clickGitHub = async (page: Page) => {
-  await page.getByTestId("sign-in-providers").getByText("Sign in with GitHub", { exact: true }).click();
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByTestId("sign-in-providers").getByText("Sign In with GitHub", { exact: true }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
 };
 
 test.beforeEach(async () => {
@@ -176,7 +176,7 @@ test.describe("BP-1027: switching GitHub off for an organisation", () => {
     await clickGitHub(page);
     await expect(page.getByRole("dialog")).toContainText("1 member signs in only through GitHub");
     const off = switchSaved(page);
-    await page.getByRole("dialog").getByRole("button", { name: "Turn off" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Turn Off" }).click();
     expect((await off).status()).toBe(200);
     await expect(github(page)).not.toBeChecked();
     expect(await disabled(ACME)).toEqual(["github"]);

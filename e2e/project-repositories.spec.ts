@@ -28,7 +28,7 @@ async function saveRepository(page: Page, url: string) {
   const saved = page.waitForResponse(
     (r) => r.url().endsWith(`/api/projects/${PROJECT_KEY}`) && r.request().method() === "PUT"
   );
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   const response = await saved;
   expect(response.status()).toBe(200);
   return response.json();
@@ -72,7 +72,7 @@ async function saveChanges(page: Page) {
   const saved = page.waitForResponse(
     (r) => r.url().endsWith(`/api/projects/${PROJECT_KEY}`) && r.request().method() === "PUT"
   );
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   return saved;
 }
 
@@ -93,7 +93,7 @@ test("a second repository is added on Integrations, survives a reload and is rem
   const [primary] = await stored();
   await expect(page.getByLabel("Additional repository 1 URL")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Add a repository" }).click();
+  await page.getByRole("button", { name: "Add a Repository" }).click();
   await page.getByLabel("Additional repository 1 name").fill("API");
   await page.getByLabel("Additional repository 1 URL").fill("https://github.com/acme/api");
   await expect(page.getByText(/holds a checkout of every one/)).toBeVisible();
@@ -124,7 +124,7 @@ test("the screen says why a repository that is already listed is refused, and st
   await page.goto(SETTINGS);
   await saveRepository(page, "https://github.com/acme/web");
 
-  await page.getByRole("button", { name: "Add a repository" }).click();
+  await page.getByRole("button", { name: "Add a Repository" }).click();
   await page.getByLabel("Additional repository 1 URL").fill("git@github.com:acme/web.git");
   const refused = await saveChanges(page);
 
@@ -146,7 +146,7 @@ test("a list whose entries were stored without a name still saves, so a hand-mad
   await signIn(page);
   await page.goto(SETTINGS);
 
-  await page.getByRole("button", { name: "Add a repository" }).click();
+  await page.getByRole("button", { name: "Add a Repository" }).click();
   await page.getByLabel("Additional repository 1 URL").fill("https://github.com/acme/api");
   const saved = await saveChanges(page);
 

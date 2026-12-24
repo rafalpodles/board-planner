@@ -52,13 +52,13 @@ export default function FleetRunsPage() {
   return (
     <div className="max-w-6xl mx-auto">
       <div className="mb-6">
-        <h2 className="text-title-md mb-1">Run history</h2>
+        <h2 className="text-title-md mb-1">Run History</h2>
         <p className="text-sm text-text-muted">
           Every run that has finished in this organisation, newest first, with what it said on the way
           out. A project&apos;s own recent runs are on that project, under Workers.
         </p>
         <Link href="/settings/workers" className="mt-2 inline-block text-sm text-text-muted underline">
-          Back to the fleet
+          Back to the Fleet
         </Link>
       </div>
 

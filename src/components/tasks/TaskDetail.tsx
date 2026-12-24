@@ -802,7 +802,7 @@ function TaskDetailView({
       <Modal
         open={detailsOpen}
         onClose={() => setDetailsOpen(false)}
-        title="All details"
+        title="All Details"
         size="md"
       >
         <PropertyRail
@@ -842,7 +842,7 @@ function TaskDetailView({
         open={addingChild}
         onClose={() => setAddingChild(false)}
         closeDisabled={addingChildSaving}
-        title={`New child of ${taskKey}`}
+        title={`New Child of ${taskKey}`}
         size="lg"
       >
         <TaskForm
@@ -869,8 +869,8 @@ function TaskDetailView({
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
         onConfirm={() => handleDelete()}
-        title="Delete Task"
-        message={`Are you sure you want to delete ${taskKey} "${task.title}"? This action cannot be undone.`}
+        title={`Delete ${taskKey}?`}
+        message={`"${task.title}", its comments and its history are removed. This can't be undone.`}
         loading={deleting}
       />
 
@@ -883,13 +883,13 @@ function TaskDetailView({
         // land on. `handleDelete` clears this the same way it clears the first confirmation, on
         // every exit (BP-588).
         onConfirm={() => handleDelete(true)}
-        title="This task is being executed"
+        title="This Task Is Being Executed"
         message={
           heldDelete
             ? `${taskKey} is being executed by ${heldDelete.workerName || heldDelete.workerId || "a worker"} (phase ${heldDelete.phase}). Deleting it takes the task off that worker, and the task and its comments are gone for good.`
             : ""
         }
-        confirmLabel="Delete anyway"
+        confirmLabel="Delete Anyway"
         loading={deleting}
       />
 
@@ -897,14 +897,14 @@ function TaskDetailView({
         open={!!heldArchive}
         onClose={() => setHeldArchive(null)}
         onConfirm={() => handleArchive(true)}
-        title="This task is being executed"
+        title="This Task Is Being Executed"
         message={
           heldArchive
             ? `${taskKey} is being executed by ${heldArchive.workerName || heldArchive.workerId || "a worker"} (phase ${heldArchive.phase}). Archiving it takes the task off that worker and its work is lost.`
             : ""
         }
-        confirmLabel="Archive anyway"
-        loadingLabel="Archiving..."
+        confirmLabel="Archive Anyway"
+        loadingLabel="Archiving…"
         loading={archiving}
       />
 
@@ -913,14 +913,14 @@ function TaskDetailView({
         onClose={() => setHeldStatus(null)}
         onConfirm={forceHeldStatus}
         loading={forcingStatus}
-        loadingLabel="Moving..."
-        title="This task is being executed"
+        loadingLabel="Moving…"
+        title="This Task Is Being Executed"
         message={
           heldStatus
             ? `${taskKey} is being executed by ${heldStatus.conflict.workerName || heldStatus.conflict.workerId || "a worker"} (phase ${heldStatus.conflict.phase}). Moving it takes the task off that worker and its work is lost.`
             : ""
         }
-        confirmLabel="Move anyway"
+        confirmLabel="Move Anyway"
       />
     </div>
   );

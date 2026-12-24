@@ -62,7 +62,7 @@ async function saveRepository(page: Page, url: string) {
   await field.fill(url);
   await expect(field).toHaveValue(url);
   const saved = page.waitForResponse((r) => r.url().endsWith(`/api/projects/${PROJECT_KEY}`) && r.request().method() === "PUT");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await saved).status()).toBe(200);
 }
 

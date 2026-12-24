@@ -45,7 +45,7 @@ export async function deliverInvitation(mail: InvitationMail): Promise<Invitatio
       value: b.relation,
     })),
     proseRows: true,
-    button: { label: "Accept the invitation", url: link },
+    button: { label: "Accept the Invitation", url: link },
     showButtonUrl: true,
     outro: ["The link works once and expires seven days after it was sent."],
     footer: [

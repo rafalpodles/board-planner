@@ -93,7 +93,7 @@ test.beforeEach(seed);
  * NOT `expect(panel.getByText("No history yet")).toBeHidden()`: that line is gated on
  * `!failed && !reading && logs.length === 0`, so while the read is in flight it is absent — and
  * `toBeHidden` passes on an element that is not there. The assertion held before the fetch, during
- * it and after it, which also left the "Show all" read below racing a list that had not loaded.
+ * it and after it, which also left the "Show All" read below racing a list that had not loaded.
  * Waiting for the first row is a signal only an answered read can give.
  */
 async function openHistory(page: Page, taskNumber: number) {
@@ -102,7 +102,7 @@ async function openHistory(page: Page, taskNumber: number) {
   const panel = page.locator("#task-panel-history");
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("time").first()).toBeVisible();
-  const showAll = page.getByRole("button", { name: /Show all \d+ entries/ });
+  const showAll = page.getByRole("button", { name: /Show All \d+ Entries/ });
   if (await showAll.isVisible()) await showAll.click();
   return panel;
 }
@@ -120,7 +120,7 @@ async function parent(request: APIRequestContext, parentId: string, childId: str
 async function reParentThroughTheUI(page: Page) {
   await signIn(page);
   await page.goto(taskUrl(DECOY_TASK_NUMBER));
-  await page.getByRole("button", { name: "+ Add dependency" }).click();
+  await page.getByRole("button", { name: "+ Add Dependency" }).click();
 
   await page.getByLabel("Link type").selectOption("parent_of");
   await page.getByLabel("Search tasks to link").fill(`${PROJECT_KEY}-${SIBLING_TASK_NUMBER}`);
@@ -194,7 +194,7 @@ test.describe("a re-parent through the UI", () => {
     await page.getByRole("tab", { name: /^History/ }).click();
     await expect(page.locator("#task-panel-history")).toBeVisible();
 
-    await page.getByRole("button", { name: "+ Add dependency" }).click();
+    await page.getByRole("button", { name: "+ Add Dependency" }).click();
     await page.getByLabel("Link type").selectOption("relates");
     await page.getByLabel("Search tasks to link").fill(`${PROJECT_KEY}-${SIBLING_TASK_NUMBER}`);
     const linked = page.waitForResponse(
@@ -381,8 +381,8 @@ test.describe("deleting a task", () => {
 
     await signIn(page);
     await page.goto(taskUrl(FINISHED_TASK_NUMBER));
-    await page.getByRole("button", { name: "Delete task" }).click();
-    const dialog = page.getByRole("dialog", { name: "Delete Task" });
+    await page.getByRole("button", { name: "Delete Task" }).click();
+    const dialog = page.getByRole("dialog", { name: /^Delete [A-Z][A-Z0-9]*-\d+\?$/ });
     const deleted = page.waitForResponse(
       (r) => r.request().method() === "DELETE" && r.url().endsWith(`/tasks/${FINISHED_TASK_ID}`)
     );

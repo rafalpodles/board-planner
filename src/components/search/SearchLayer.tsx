@@ -13,7 +13,7 @@ import { STATUS_LABELS } from "@/types";
 import { MIN_QUERY, SearchHit, columnOf, groupOf, useSearch } from "./use-search";
 import { Search } from "lucide-react";
 
-const GROUP_LABELS = { current: "In this project", other: "Other projects" } as const;
+const GROUP_LABELS = { current: "In This Project", other: "Other Projects" } as const;
 
 interface Run {
   group: string;
@@ -288,7 +288,7 @@ export function SearchLayer({ open, onOpen, onClose }: SearchLayerProps) {
               onClick={onClose}
               className="focus-ring rounded px-1 py-0.5 text-text-muted underline-offset-2 hover:text-text hover:underline"
             >
-              See all results
+              See All Results
             </Link>
           )}
         </div>

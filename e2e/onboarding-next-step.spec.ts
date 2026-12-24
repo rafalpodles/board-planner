@@ -55,11 +55,11 @@ test("a new account is offered a board from the toast, and its owner hears about
 
   const toast = page.getByTestId("toast").filter({ hasText: "Grace Hopper's account is ready" });
   await expect(toast).toHaveText(
-    "Grace Hopper's account is ready. They will see no board until you add them to one.Add to a board"
+    "Grace Hopper's account is ready. They will see no board until you add them to one.Add to a Board"
   );
-  await toast.getByRole("button", { name: "Add to a board" }).click();
+  await toast.getByRole("button", { name: "Add to a Board" }).click();
 
-  const picker = page.getByRole("dialog", { name: "Add Grace Hopper to a board" });
+  const picker = page.getByRole("dialog", { name: "Add Grace Hopper to a Board" });
   await picker.getByLabel("Board").selectOption({ label: `${PROJECT_NAME} (${PROJECT_KEY})` });
   await picker.getByLabel("Role").selectOption("member");
   const granted = page.waitForResponse(
@@ -67,7 +67,7 @@ test("a new account is offered a board from the toast, and its owner hears about
       /^\/api\/projects\/[^/]+\/members$/.test(new URL(r.url()).pathname) &&
       r.request().method() === "PUT"
   );
-  await picker.getByRole("button", { name: "Add to board" }).click();
+  await picker.getByRole("button", { name: "Add to Board" }).click();
   expect((await granted).status()).toBe(200);
   await expect(picker).toHaveCount(0);
   await expect(
@@ -118,7 +118,7 @@ test("a role change on the board's settings reaches the person's bell", async ({
       r.request().method() === "PUT"
   );
   await access.selectOption("owner");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await changed).status()).toBe(200);
 
   const member = await (await browser.newContext()).newPage();
@@ -133,7 +133,7 @@ test("somebody who unticked the row is not rung, though the event is recorded", 
   const outsider = await (await browser.newContext()).newPage();
   await signInThroughForm(outsider, OUTSIDER_USERNAME, OUTSIDER_PASSWORD);
   await expect(outsider.getByTestId("not-on-any-board")).toBeVisible();
-  await setGlobalCell(outsider, BOARD_ACCESS_ROW, "In app", false);
+  await setGlobalCell(outsider, BOARD_ACCESS_ROW, "In App", false);
 
   await signIn(page);
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=general`);
@@ -144,7 +144,7 @@ test("somebody who unticked the row is not rung, though the event is recorded", 
       r.request().method() === "PUT"
   );
   await page.getByRole("button", { name: "E2E Outsider" }).click();
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await granted).status()).toBe(200);
 
   // The dispatch is fire-and-forget; the stored row is the signal it has run, and it is stored

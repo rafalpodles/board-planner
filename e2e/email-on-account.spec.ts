@@ -216,5 +216,5 @@ test("the email screen says plainly when no mail server is configured", async ({
   await page.goto("/settings/email");
 
   await expect(page.getByText("No mail server is configured.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Send a test message" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Send a Test Message" })).toBeDisabled();
 });

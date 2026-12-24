@@ -94,7 +94,7 @@ function SearchContent() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               aria-label="Search tasks and projects"
-              placeholder="Search tasks by title, description, or key (e.g. CP-12)…"
+              placeholder="Search tasks by title, description, or key (e.g. CP-12)"
               className="focus-ring w-full rounded-control border border-border bg-bg-input py-2.5 pl-10 pr-4
                 text-text placeholder:text-text-muted"
             />

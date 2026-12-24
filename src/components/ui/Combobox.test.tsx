@@ -69,11 +69,11 @@ const resized = () => observers.forEach((cb) => cb());
 
 function open(trigger: { top: number; bottom: number; left?: number }) {
   render(
-    <Combobox options={OPTIONS} label="Template category" onChange={() => {}} value="a">
+    <Combobox options={OPTIONS} label="Template Category" onChange={() => {}} value="a">
       {(picked) => <span>{picked?.label ?? "None"}</span>}
     </Combobox>
   );
-  const button = screen.getByRole("combobox", { name: "Template category" });
+  const button = screen.getByRole("combobox", { name: "Template Category" });
   stateRect(button, trigger);
   fireEvent.click(button);
   return document.querySelector<HTMLElement>('[role="listbox"]')!.parentElement!;
@@ -131,7 +131,7 @@ describe("where the panel lands", () => {
     expect(panel.style.top).toBe("144px");
 
     stateViewport(400);
-    stateRect(screen.getByRole("combobox", { name: "Template category" }), {
+    stateRect(screen.getByRole("combobox", { name: "Template Category" }), {
       top: 300,
       bottom: 340,
     });
@@ -214,7 +214,7 @@ describe("where the panel lands", () => {
     const panel = open({ top: 100, bottom: 140 });
     expect(panel.style.top).toBe("144px");
 
-    const trigger = screen.getByRole("combobox", { name: "Template category" });
+    const trigger = screen.getByRole("combobox", { name: "Template Category" });
     stateRect(trigger, { top: 100, bottom: 180 });
     act(() => {
       resized();
@@ -242,7 +242,7 @@ describe("where the panel lands", () => {
     const bar = pinnedBar({ top: 630, bottom: 700 });
     open({ top: 100, bottom: 140 });
 
-    expect(observed).toContain(screen.getByRole("combobox", { name: "Template category" }));
+    expect(observed).toContain(screen.getByRole("combobox", { name: "Template Category" }));
     expect(observed).toContain(bar);
   });
 

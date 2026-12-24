@@ -38,7 +38,7 @@ export async function codeSentTo(email: string, previous = 0): Promise<string> {
 export async function provideAddressAndCode(page: Page, email: string, origin = ORGANISATIONS_PLATFORM_ORIGIN, path = "/") {
   const before = (await mailFor(email)).length;
   await page.goto(`${origin}${path}`);
-  await page.getByLabel("E-mail address").fill(email);
+  await page.getByLabel("E-mail Address").fill(email);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByText(`We sent a code to ${email}`)).toBeVisible();
   await page.getByLabel("Code").fill(await codeSentTo(email, before));

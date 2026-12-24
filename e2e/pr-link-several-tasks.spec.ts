@@ -44,9 +44,9 @@ async function github(request: APIRequestContext, pulls: unknown[]) {
 
 async function syncFromSettings(page: Page) {
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=integrations`);
-  const picker = page.getByRole("button", { name: /Add integration/ });
+  const picker = page.getByRole("button", { name: /Add Integration/ });
   const row = page.getByRole("button", { name: /^GitHub/ });
-  const syncButton = page.getByRole("button", { name: "Sync pull requests now" });
+  const syncButton = page.getByRole("button", { name: "Sync Pull Requests Now" });
   await expect(picker.or(row).first()).toBeVisible();
   await expect(async () => {
     if ((await row.first().getAttribute("aria-expanded")) !== "true") await row.first().click();

@@ -54,7 +54,7 @@ export function SetupGuideCard({
     if (focusOnMount) button.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const label = `Setup guide, ${done} of ${total} done${next ? `. Next: ${STEP_COPY[next.id].title}` : ""}`;
+  const label = `Setup Guide, ${done} of ${total} done${next ? `. Next: ${STEP_COPY[next.id].title}` : ""}`;
   if (compact) {
     return (
       <button
@@ -81,7 +81,7 @@ export function SetupGuideCard({
       <span className="flex items-center gap-2.5">
         <Ring done={done} total={total} size={38} />
         <span className="min-w-0">
-          <span className="block text-dense font-medium">Setup guide</span>
+          <span className="block text-dense font-medium">Setup Guide</span>
           <span className="block text-xs text-text-muted" data-testid="setup-guide-count">
             {done} of {total} done
           </span>
@@ -149,13 +149,13 @@ export function SetupGuidePanel({
         data-testid="setup-guide-close"
         className="focus-ring flex min-h-[44px] items-center gap-1 self-start rounded px-1 text-xs text-text-muted hover:text-text md:min-h-0"
       >
-        <span aria-hidden="true">←</span> Back to projects
+        <span aria-hidden="true">←</span> Back to Projects
       </button>
       <div className="flex items-center gap-3 px-1 pb-2">
         <Ring done={done} total={total} size={44} />
         <div>
           <h2 ref={heading} tabIndex={-1} className="text-title-sm">
-            Setup guide
+            Setup Guide
           </h2>
           <p className="text-xs text-text-muted">{left === 1 ? "1 step left" : `${left} steps left`}</p>
         </div>
@@ -163,7 +163,7 @@ export function SetupGuidePanel({
 
       {next && (
         <div className="mb-1 rounded-lg bg-primary/10 p-3" data-testid="setup-guide-next">
-          <p className="text-caption text-primary-on-tint">Do this next</p>
+          <p className="text-caption text-primary-on-tint">Do This Next</p>
           <p className="my-0.5 text-dense font-medium text-primary-on-tint">{STEP_COPY[next.id].title}</p>
           <p className="mb-2 text-xs text-primary-on-tint">{STEP_COPY[next.id].why}</p>
           <StepAction step={next} projectRef={projectRef} />
@@ -238,7 +238,7 @@ export function SetupGuidePanel({
           data-testid="setup-guide-hide"
           className="focus-ring inline-flex min-h-[44px] items-center rounded text-primary hover:underline md:min-h-0"
         >
-          Hide guide
+          Hide Guide
         </button>
       </p>
     </div>

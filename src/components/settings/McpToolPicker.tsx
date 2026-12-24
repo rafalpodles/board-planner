@@ -141,7 +141,7 @@ export function McpToolPicker({ rowName, catalog, allowlist, allowWrites, onChan
                   aria-label={`Use every tool from ${rowName}`}
                   onClick={() => onChange("")}
                 >
-                  Use all tools
+                  Use All Tools
                 </Button>
               )}
             </div>
@@ -204,7 +204,7 @@ export function McpToolPicker({ rowName, catalog, allowlist, allowWrites, onChan
                         )}
                         {unreachable && (
                           <span className="text-caption text-text-muted">
-                            needs Allow writes
+                            needs Allow Writes
                           </span>
                         )}
                         {/* The cap notice sits above a scrolling list, so with 50 ticked it is

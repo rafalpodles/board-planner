@@ -26,10 +26,10 @@ interface AccessStepProps {
 }
 
 function pmUnavailable(pm: WizardSetup): string {
-  if (pm.pmLocked) return "The operator has switched its AI key off for this organisation. Add your own key in Settings → AI key.";
-  if (pm.pmKeyUnreadable) return "The stored AI key cannot be read. Fix it in Settings → AI key.";
-  if (pm.pmNeedsPlan) return "The PM agent needs a plan with managed AI, or your own key in Settings → AI key.";
-  return "The PM agent needs a model key. Add one in Settings → AI key, then turn it on in the project's PM agent settings.";
+  if (pm.pmLocked) return "The operator has switched its AI key off for this organisation. Add your own key in Settings → AI Key.";
+  if (pm.pmKeyUnreadable) return "The stored AI key cannot be read. Fix it in Settings → AI Key.";
+  if (pm.pmNeedsPlan) return "The PM agent needs a plan with managed AI, or your own key in Settings → AI Key.";
+  return "The PM agent needs a model key. Add one in Settings → AI Key, then turn it on in the project's PM agent settings.";
 }
 
 export function AccessStep({ state, you, setup, onChange }: AccessStepProps) {
@@ -68,7 +68,7 @@ export function AccessStep({ state, you, setup, onChange }: AccessStepProps) {
 
       {setup.state !== "ready" ? (
         <div>
-          <span className="block text-body font-medium">PM agent</span>
+          <span className="block text-body font-medium">PM Agent</span>
           <p role="status" className="mt-0.5 text-xs text-text-muted">
             {setup.state === "loading"
               ? "Checking whether the PM agent can run on this instance…"
@@ -79,12 +79,12 @@ export function AccessStep({ state, you, setup, onChange }: AccessStepProps) {
         <Switch
           checked={state.pmEnabled}
           onChange={(pmEnabled) => onChange({ pmEnabled })}
-          label="PM agent"
-          hint="Answers questions about the board and drafts tasks. Autonomous reviews stay off until you enable them in Settings → PM agent."
+          label="PM Agent"
+          hint="Answers questions about the board and drafts tasks. Autonomous reviews stay off until you enable them in Settings → PM Agent."
         />
       ) : (
         <div>
-          <span className="block text-body font-medium">PM agent</span>
+          <span className="block text-body font-medium">PM Agent</span>
           <p className="mt-0.5 text-xs text-text-muted">{pmUnavailable(setup.setup)}</p>
         </div>
       )}

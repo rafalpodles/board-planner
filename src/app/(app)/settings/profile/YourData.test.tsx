@@ -22,9 +22,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const open = () => fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+const open = () => fireEvent.click(screen.getByRole("button", { name: "Delete My Account" }));
 const dialog = () => screen.getByRole("dialog");
-const confirm = () => within(dialog()).getByRole("button", { name: "Delete my account" }) as HTMLButtonElement;
+const confirm = () => within(dialog()).getByRole("button", { name: "Delete My Account" }) as HTMLButtonElement;
 
 describe("deleting from Your data", () => {
   it("offers nothing destructive until asked, and asks for the password before it will delete", async () => {
@@ -35,7 +35,7 @@ describe("deleting from Your data", () => {
 
     await screen.findByRole("dialog");
     expect(confirm().disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Current password"), { target: { value: "correct horse" } });
+    fireEvent.change(screen.getByLabelText("Current Password"), { target: { value: "correct horse" } });
     expect(confirm().disabled).toBe(false);
   });
 
@@ -43,7 +43,7 @@ describe("deleting from Your data", () => {
     api.del.mockResolvedValue({ ok: true });
     render(<YourData asksPassword />);
     open();
-    fireEvent.change(await screen.findByLabelText("Current password"), { target: { value: "correct horse" } });
+    fireEvent.change(await screen.findByLabelText("Current Password"), { target: { value: "correct horse" } });
 
     fireEvent.click(confirm());
 
@@ -56,7 +56,7 @@ describe("deleting from Your data", () => {
     api.del.mockResolvedValue({ ok: true });
     render(<YourData asksPassword />);
     open();
-    const field = await screen.findByLabelText("Current password");
+    const field = await screen.findByLabelText("Current Password");
 
     fireEvent.submit(field.closest("form")!);
     expect(api.del).not.toHaveBeenCalled();
@@ -82,7 +82,7 @@ describe("deleting from Your data", () => {
     open();
 
     await screen.findByRole("dialog");
-    expect(screen.queryByLabelText("Current password")).toBeNull();
+    expect(screen.queryByLabelText("Current Password")).toBeNull();
     expect(screen.getByText(/signed in within the last 10 minutes/)).toBeTruthy();
     expect(confirm().disabled).toBe(false);
     expect(api.del).not.toHaveBeenCalled();
@@ -92,7 +92,7 @@ describe("deleting from Your data", () => {
     api.del.mockRejectedValue(new Error("You are the only one who can manage the members of Alpha (AL). Give somebody there a role that can, before deleting your account."));
     render(<YourData asksPassword />);
     open();
-    fireEvent.change(await screen.findByLabelText("Current password"), { target: { value: "correct horse" } });
+    fireEvent.change(await screen.findByLabelText("Current Password"), { target: { value: "correct horse" } });
 
     fireEvent.click(confirm());
 
@@ -100,14 +100,14 @@ describe("deleting from Your data", () => {
     expect(logout).not.toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
     await waitFor(() => expect(confirm().disabled).toBe(false));
-    expect(confirm().textContent).toBe("Delete my account");
+    expect(confirm().textContent).toBe("Delete My Account");
   });
 
   it("is not left on Deleting… when cancelled after a refusal, and starts clean when reopened", async () => {
     api.del.mockRejectedValue(new Error("Current password is incorrect"));
     render(<YourData asksPassword />);
     open();
-    fireEvent.change(await screen.findByLabelText("Current password"), { target: { value: "nope" } });
+    fireEvent.change(await screen.findByLabelText("Current Password"), { target: { value: "nope" } });
     fireEvent.click(confirm());
     await screen.findByRole("alert");
 
@@ -116,12 +116,12 @@ describe("deleting from Your data", () => {
     open();
 
     expect(screen.queryByRole("alert")).toBeNull();
-    expect((screen.getByLabelText("Current password") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("Current Password") as HTMLInputElement).value).toBe("");
   });
 });
 
 describe("downloading from Your data", () => {
-  const click = () => fireEvent.click(screen.getByRole("button", { name: "Download my data" }));
+  const click = () => fireEvent.click(screen.getByRole("button", { name: "Download My Data" }));
 
   it("says why when the server refuses", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "This action requires an interactive session" }), { status: 403 })));
@@ -148,6 +148,6 @@ describe("downloading from Your data", () => {
     click();
     await screen.findByRole("alert");
 
-    await waitFor(() => expect((screen.getByRole("button", { name: "Download my data" }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Download My Data" }) as HTMLButtonElement).disabled).toBe(false));
   });
 });

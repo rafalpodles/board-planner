@@ -69,7 +69,7 @@ export function configuredProviders(): OidcProvider[] {
       id: "oidc",
       kind: "oidc",
       linksByAddress: true,
-      label: OIDC_LABEL?.trim() || "Single sign-on",
+      label: OIDC_LABEL?.trim() || "Single Sign-On",
       issuer: OIDC_ISSUER.trim(),
       clientId: OIDC_CLIENT_ID,
       clientSecret: OIDC_CLIENT_SECRET,
@@ -161,7 +161,7 @@ async function organisationSso(db: ScopedDb, stored?: Pick<ISettings, "sso"> | n
     }
     return null;
   }
-  const provider: OidcProvider = { id: "oidc", kind: "oidc", linksByAddress: true, label: sso.label || "Single sign-on", issuer: sso.issuer, clientId: sso.clientId, clientSecret, own: true, adminGroup: sso.adminGroup || undefined, groupsClaim: sso.groupsClaim || undefined };
+  const provider: OidcProvider = { id: "oidc", kind: "oidc", linksByAddress: true, label: sso.label || "Single Sign-On", issuer: sso.issuer, clientId: sso.clientId, clientSecret, own: true, adminGroup: sso.adminGroup || undefined, groupsClaim: sso.groupsClaim || undefined };
   return { provider, enforced: sso.enforced === true };
 }
 

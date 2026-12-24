@@ -47,7 +47,7 @@ describe("sign-up by domain", () => {
     await act(async () => answers[0]({ ...ANSWER, domains: ["stale.example"] }));
 
     expect(input.value).toBe("typed.example");
-    expect((screen.getByRole("button", { name: "Save domains" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Save Domains" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("saves the list however it was separated, and shows what was stored", async () => {
@@ -56,7 +56,7 @@ describe("sign-up by domain", () => {
     const input = (await screen.findByLabelText("Domains")) as HTMLInputElement;
 
     fireEvent.change(input, { target: { value: "corp.example,  lab.example Lab.example" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save domains" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Domains" }));
 
     await waitFor(() => expect(input.value).toBe("corp.example, lab.example"));
     expect(api.put).toHaveBeenCalledWith("/api/admin/sign-up", { domains: ["corp.example", "lab.example", "Lab.example"] });
@@ -69,7 +69,7 @@ describe("sign-up by domain", () => {
     const input = (await screen.findByLabelText("Domains")) as HTMLInputElement;
 
     fireEvent.change(input, { target: { value: "*.corp.example" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save domains" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Domains" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe('"*.corp.example" is not a domain name');
     expect(input.value).toBe("*.corp.example");
@@ -81,7 +81,7 @@ describe("sign-up by domain", () => {
 
     expect(await screen.findByText(/Needs single sign-on or Google sign-in/)).toBeTruthy();
     expect((screen.getByLabelText("Domains") as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByRole("button", { name: "Save domains" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Save Domains" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("points an organisation at its own single sign-on, not at a server's configuration, in the cloud", async () => {
@@ -90,7 +90,7 @@ describe("sign-up by domain", () => {
       api.get.mockResolvedValue({ ...ANSWER, domains: [], providers: [] });
       render(<SignUpDomains />);
 
-      expect(await screen.findByText("Needs single sign-on set up for this organisation, under Settings → Single sign-on.")).toBeTruthy();
+      expect(await screen.findByText("Needs single sign-on set up for this organisation, under Settings → Single Sign-On.")).toBeTruthy();
       expect(screen.queryByText(/configured on this instance/)).toBeNull();
     } finally {
       hosted.cloud = false;
@@ -136,7 +136,7 @@ describe("sign-up by domain", () => {
 
     expect(input.disabled).toBe(false);
     fireEvent.change(input, { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save domains" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Domains" }));
 
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/admin/sign-up", { domains: [] }));
   });

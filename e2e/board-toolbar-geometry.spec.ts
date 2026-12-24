@@ -29,7 +29,7 @@ async function controlHeights(page: Page, which: "phone" | "desktop") {
     const header = {
       viewToggle: box(named("Board")?.parentElement),
       refresh: box(labelled("Refresh board")),
-      newTask: box(labelled("New task")),
+      newTask: box(labelled("New Task")),
     };
     const folded = {
       sort: box(document.querySelector('select[aria-label="Sort tasks by"]')?.closest("div")),

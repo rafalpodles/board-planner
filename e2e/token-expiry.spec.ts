@@ -74,7 +74,7 @@ test.describe("a GitLab token is checked before it is stored", () => {
 
   async function saveGitlab(page: Page, token: string) {
     await page.goto(SETTINGS);
-    const picker = page.getByRole("button", { name: /Add integration/ });
+    const picker = page.getByRole("button", { name: /Add Integration/ });
     const row = page.getByRole("button", { name: /^GitLab/ });
     await expect(picker.or(row).first()).toBeVisible();
     await expect(async () => {
@@ -83,9 +83,9 @@ test.describe("a GitLab token is checked before it is stored", () => {
       await expect(page.getByLabel("Host")).toBeVisible({ timeout: 1_000 });
     }).toPass({ timeout: 20_000 });
     await page.getByLabel("Host").fill(GITLAB_STUB_URL);
-    await page.getByLabel("Access token").fill(token);
+    await page.getByLabel("Access Token").fill(token);
     const saved = page.waitForResponse((r) => r.url().endsWith(`/api/projects/${PROJECT_KEY}`) && r.request().method() === "PUT");
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     return saved;
   }
 

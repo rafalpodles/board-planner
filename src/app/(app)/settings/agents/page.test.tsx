@@ -91,7 +91,7 @@ describe("the page's read", () => {
   });
 });
 
-const saveBar = () => screen.getByRole("button", { name: "Save changes" });
+const saveBar = () => screen.getByRole("button", { name: "Save Changes" });
 
 // BP-471: the row's save answered with every field as stored, and the merge took all of them
 describe("a governance row while one field's save is in flight", () => {
@@ -142,7 +142,7 @@ describe("the instance model", () => {
     render(<SettingsTestFrame><AdminAgentsPage /></SettingsTestFrame>);
 
     const note = await screen.findByTestId("ai-model-moved");
-    expect(within(note).getByRole("link", { name: "Settings → AI key" }).getAttribute("href")).toBe("/settings/ai-keys");
+    expect(within(note).getByRole("link", { name: "Settings → AI Key" }).getAttribute("href")).toBe("/settings/ai-keys");
     expect(screen.queryByLabelText("Model", { exact: true })).toBeNull();
     expect(screen.queryByRole("button", { name: "Save model" })).toBeNull();
   });
@@ -252,7 +252,7 @@ describe("the instance model", () => {
     fireEvent.blur(model);
 
     await act(async () => {});
-    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save Changes" })).toBeNull();
     expect(api.patch).not.toHaveBeenCalled();
   });
 

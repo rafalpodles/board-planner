@@ -21,7 +21,7 @@ vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ user: { _id: "u1", username: "member" }, refreshUser: vi.fn() }),
 }));
 
-const LABEL = "Collapse empty columns";
+const LABEL = "Collapse Empty Columns";
 const box = () => screen.getByLabelText(LABEL) as HTMLInputElement;
 
 beforeEach(() => {
@@ -61,7 +61,7 @@ describe("the preferences page while its load effect is running twice", () => {
       fireEvent.click(box());
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
     });
     expect(api.put).toHaveBeenCalledWith("/api/users/me", { collapseEmptyColumns: false });
     expect(box().checked).toBe(false);
@@ -120,9 +120,9 @@ describe("the preferences page's save", () => {
       fireEvent.click(box());
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
     });
     expect(api.put).toHaveBeenCalledWith("/api/users/me", { collapseEmptyColumns: false });
-    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save Changes" })).toBeNull();
   });
 });

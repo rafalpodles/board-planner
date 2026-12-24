@@ -74,7 +74,7 @@ async function openSettings(page: Page) {
 }
 
 async function addOauthServer(page: Page, organisation: string, client?: { id: string; secret: string }) {
-  await page.getByRole("button", { name: "Add MCP server" }).click();
+  await page.getByRole("button", { name: "Add MCP Server" }).click();
   await page.getByLabel("Name for Server 1").fill(ROW);
   await page.getByLabel(`URL for ${ROW}`).fill(serverUrl(organisation));
   await page.getByLabel(`Authentication for ${ROW}`).selectOption("oauth");
@@ -115,7 +115,7 @@ async function testConnection(page: Page) {
   const answered = page.waitForResponse(
     (r) => r.url().endsWith("/pm/mcp-test") && "authToken" in (r.request().postDataJSON() ?? {})
   );
-  await page.getByRole("button", { name: `Test connection for ${ROW}` }).click();
+  await page.getByRole("button", { name: `Test Connection for ${ROW}` }).click();
   await answered;
 }
 
@@ -273,7 +273,7 @@ test("a client typed by hand is the one the token request carries; an unknown on
   await expect(page.getByLabel(`Client secret for ${ROW}`)).toHaveValue("");
   await page.getByLabel(`Client ID for ${ROW}`).fill("another-client");
   const saved = page.waitForResponse((r) => r.request().method() === "PUT" && /\/api\/projects\/[^/]+$/.test(r.url()));
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await saved).ok()).toBe(true);
   expect(await storedOauth()).toMatchObject({
     clientId: "another-client",

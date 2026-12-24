@@ -94,7 +94,7 @@ export function TriagePanel({
 
   return (
     <section className="flex flex-col gap-2.5" data-testid="triage-panel">
-      <SectionLabel>AI triage</SectionLabel>
+      <SectionLabel>AI Triage</SectionLabel>
       {waiting ? (
         <p className="text-sm text-text-muted">Reading the task…</p>
       ) : (

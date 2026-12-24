@@ -25,7 +25,7 @@ const boardUrl = `/projects/${PROJECT_KEY}`;
 async function openFields(page: Page) {
   await signIn(page);
   await page.goto(`${SETTINGS}?section=fields`);
-  await expect(page.getByRole("heading", { name: "Task fields", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Task Fields", exact: true })).toBeVisible();
   await recordToasts(page);
 }
 
@@ -78,7 +78,7 @@ function selectLabelled(scope: Locator | Page, label: string): Locator {
   return scope.locator(`div:has(> label:text-is('${label}')) > select`);
 }
 
-const saveButton = (page: Page) => page.getByRole("button", { name: "Save changes" });
+const saveButton = (page: Page) => page.getByRole("button", { name: "Save Changes" });
 
 function fieldWrite(page: Page, method: string) {
   return page.waitForResponse(
@@ -96,7 +96,7 @@ test.describe("custom fields", () => {
     request,
   }) => {
     await openFields(page);
-    await page.getByRole("button", { name: "+ Add field" }).click();
+    await page.getByRole("button", { name: "+ Add Field" }).click();
 
     await page.getByLabel("Name", { exact: true }).fill("Component");
     await page.getByLabel("Type", { exact: true }).selectOption("dropdown");
@@ -107,7 +107,7 @@ test.describe("custom fields", () => {
         if (req.method() === "POST" && req.url().includes("/custom-fields")) posts += 1;
       };
       page.on("request", count);
-      await page.getByRole("button", { name: "Create field" }).click();
+      await page.getByRole("button", { name: "Create Field" }).click();
       await expect(page.getByText("A choice field needs at least one option.")).toBeVisible();
       page.off("request", count);
       expect(posts, "the refusal is the form's, not the server's").toBe(0);
@@ -115,15 +115,15 @@ test.describe("custom fields", () => {
     });
 
     await test.step("with options and Required, it is created and the row describes it", async () => {
-      await page.getByRole("button", { name: "+ Add option" }).click();
+      await page.getByRole("button", { name: "+ Add Option" }).click();
       await page.getByPlaceholder("Option name").nth(0).fill("Web");
-      await page.getByRole("button", { name: "+ Add option" }).click();
+      await page.getByRole("button", { name: "+ Add Option" }).click();
       await page.getByPlaceholder("Option name").nth(1).fill("iOS");
       await page.getByText("Required", { exact: true }).click();
       await expect(page.getByRole("switch", { name: "Required" })).toBeChecked();
 
       const created = fieldWrite(page, "POST");
-      await page.getByRole("button", { name: "Create field" }).click();
+      await page.getByRole("button", { name: "Create Field" }).click();
       expect((await created).status()).toBe(201);
 
       const row = fieldRow(page, "Component");
@@ -138,24 +138,24 @@ test.describe("custom fields", () => {
       await fieldRow(page, "Component").getByRole("button", { name: "Edit" }).click();
       await expect(page.getByLabel("Type", { exact: true })).toBeDisabled();
       await page.getByLabel("Name", { exact: true }).fill("Platform");
-      await page.getByText("On the card", { exact: true }).click();
-      await expect(page.getByRole("switch", { name: "On the card" })).toBeChecked();
+      await page.getByText("On the Card", { exact: true }).click();
+      await expect(page.getByRole("switch", { name: "On the Card" })).toBeChecked();
 
       const saved = fieldWrite(page, "PATCH");
-      await page.getByRole("button", { name: "Save field" }).click();
+      await page.getByRole("button", { name: "Save Field" }).click();
       expect((await saved).status()).toBe(200);
 
-      await expect(fieldRow(page, "Platform")).toContainText("On card");
+      await expect(fieldRow(page, "Platform")).toContainText("On Card");
       const [stored] = await storedFields(request);
       expect(stored).toMatchObject({ name: "Platform", showOnCard: true, required: true, fieldType: "dropdown" });
     });
 
     await test.step("a second field with the same name is refused, and the first is untouched", async () => {
-      await page.getByRole("button", { name: "+ Add field" }).click();
+      await page.getByRole("button", { name: "+ Add Field" }).click();
       await page.getByLabel("Name", { exact: true }).fill("Platform");
       await page.getByLabel("Type", { exact: true }).selectOption("text");
       const refused = fieldWrite(page, "POST");
-      await page.getByRole("button", { name: "Create field" }).click();
+      await page.getByRole("button", { name: "Create Field" }).click();
       expect((await refused).status()).toBe(409);
       // The form shows the server's refusal inline, under the name
       await expect(page.getByText("Field with this name already exists")).toBeVisible();
@@ -197,7 +197,7 @@ test.describe("custom fields", () => {
       await expect(dialog).toContainText("Used by 1 task. Archiving hides the field and keeps their values.");
 
       const archived = fieldWrite(page, "PATCH");
-      await dialog.getByRole("button", { name: "Archive instead" }).click();
+      await dialog.getByRole("button", { name: "Archive Instead" }).click();
       expect((await archived).status()).toBe(200);
       await expect(dialog).toBeHidden();
 
@@ -210,7 +210,7 @@ test.describe("custom fields", () => {
       await fieldRow(page, "Difficulty").getByRole("button", { name: "Delete" }).click();
       const dialog = page.getByRole("dialog", { name: "Delete “Difficulty”?" });
       const deleted = fieldWrite(page, "DELETE");
-      await dialog.getByRole("button", { name: "Delete field" }).click();
+      await dialog.getByRole("button", { name: "Delete Field" }).click();
       expect((await deleted).status()).toBe(200);
 
       await expect(page.locator('span:text-is("Difficulty")')).toHaveCount(0);
@@ -227,10 +227,10 @@ test.describe("custom fields", () => {
     await openFields(page);
 
     await fieldRow(page, "Difficulty").getByRole("button", { name: "Edit" }).click();
-    await page.getByText("On the card", { exact: true }).click();
-    await page.getByText("In the list", { exact: true }).click();
+    await page.getByText("On the Card", { exact: true }).click();
+    await page.getByText("In the List", { exact: true }).click();
     const saved = fieldWrite(page, "PATCH");
-    await page.getByRole("button", { name: "Save field" }).click();
+    await page.getByRole("button", { name: "Save Field" }).click();
     expect((await saved).status()).toBe(200);
 
     await page.goto(boardUrl);
@@ -289,11 +289,11 @@ test.describe("custom fields", () => {
     });
 
     await test.step("another numeric field waits for Save, and Discard takes it back (BP-785)", async () => {
-      await page.getByRole("button", { name: "+ Add field" }).click();
+      await page.getByRole("button", { name: "+ Add Field" }).click();
       await page.getByLabel("Name", { exact: true }).fill("Hours");
       await page.getByLabel("Type", { exact: true }).selectOption("number");
       const created = fieldWrite(page, "POST");
-      await page.getByRole("button", { name: "Create field" }).click();
+      await page.getByRole("button", { name: "Create Field" }).click();
       expect((await created).status()).toBe(201);
       const hours = (await storedFields(request)).find((f) => f.name === "Hours")!;
 
@@ -303,7 +303,7 @@ test.describe("custom fields", () => {
       });
       await picker.selectOption({ label: "Hours" });
       await expect(page.getByText("1 unsaved change")).toBeVisible();
-      await expect(page.getByRole("button", { name: "Task fields · Estimate field" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Task Fields · Estimate Field" })).toBeVisible();
 
       await page.getByRole("button", { name: "Discard" }).click();
       await expect(picker).toHaveValue(pointsId);
@@ -313,7 +313,7 @@ test.describe("custom fields", () => {
 
       await picker.selectOption({ label: "Hours" });
       const designated = projectWritten();
-      await page.getByRole("button", { name: "Save changes" }).click();
+      await page.getByRole("button", { name: "Save Changes" }).click();
       expect((await designated).status()).toBe(200);
       expect((await storedProject(request)).estimateFieldId).toBe(hours._id);
       await expect(page.getByText(/unsaved change/)).toHaveCount(0);
@@ -346,20 +346,20 @@ test.describe("who may remove a saved option", () => {
     await seedCustomFields();
     await signIn(page, "member");
     await page.goto(`${SETTINGS}?section=fields`);
-    await expect(page.getByRole("heading", { name: "Task fields", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Task Fields", exact: true })).toBeVisible();
 
     await fieldRow(page, "Difficulty").getByRole("button", { name: "Edit" }).click();
     await expect(page.getByPlaceholder("Option name")).toHaveCount(2);
     await expect(page.getByRole("button", { name: "Remove S" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Remove L" })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "+ Add option" }).click();
+    await page.getByRole("button", { name: "+ Add Option" }).click();
     await page.getByPlaceholder("Option name").last().fill("XL");
     // A row the member added themselves can still be taken back before saving
     await expect(page.getByRole("button", { name: "Remove XL" })).toBeVisible();
 
     const saved = fieldWrite(page, "PATCH");
-    await page.getByRole("button", { name: "Save field" }).click();
+    await page.getByRole("button", { name: "Save Field" }).click();
     expect((await saved).status()).toBe(200);
     const difficulty = (await storedFields(request)) as unknown as { name: string; options: { value: string }[] }[];
     expect(difficulty.find((f) => f.name === "Difficulty")?.options.map((o) => o.value)).toEqual(["S", "L", "XL"]);
@@ -390,7 +390,7 @@ test.describe("who may remove a saved option", () => {
       await fieldRow(page, "Platforms").getByRole("button", { name: "Edit" }).click();
       await page.getByRole("button", { name: "Remove iOS" }).click();
       const saved = fieldWrite(page, "PATCH");
-      await page.getByRole("button", { name: "Save field" }).click();
+      await page.getByRole("button", { name: "Save Field" }).click();
       expect((await saved).status()).toBe(200);
 
       const values = (await readTask(request, SIBLING_TASK_NUMBER)).customFieldValues;
@@ -402,7 +402,7 @@ test.describe("who may remove a saved option", () => {
       await fieldRow(page, "Difficulty").getByRole("button", { name: "Edit" }).click();
       await page.getByRole("button", { name: "Remove L" }).click();
       const saved = fieldWrite(page, "PATCH");
-      await page.getByRole("button", { name: "Save field" }).click();
+      await page.getByRole("button", { name: "Save Field" }).click();
       expect((await saved).status()).toBe(200);
 
       const values = (await readTask(request, SIBLING_TASK_NUMBER)).customFieldValues;
@@ -428,7 +428,7 @@ test.describe("task templates", () => {
     await openFields(page);
 
     await test.step("adding one and saving stores every part of it", async () => {
-      await page.getByRole("button", { name: "+ Add template" }).click();
+      await page.getByRole("button", { name: "+ Add Template" }).click();
       const nameInput = page.getByLabel("Template name");
       await nameInput.fill("Bug report");
       // The row's own button reads Edit until it is open and Done after, so the row is found
@@ -437,15 +437,15 @@ test.describe("task templates", () => {
         "xpath=ancestor::div[.//button[normalize-space()='Edit' or normalize-space()='Done']][1]"
       );
       await row.getByRole("button", { name: "Edit" }).click();
-      await row.getByLabel("Title template").fill("Bug: ");
+      await row.getByLabel("Title Template").fill("Bug: ");
       // "doc", not the seed's first category: a new template defaults to that one, so picking it
       // would prove nothing about the picker
-      const picker = row.getByRole("combobox", { name: "Template category" });
+      const picker = row.getByRole("combobox", { name: "Template Category" });
       // Clicked where it stands, at the bottom edge of the settings container. Until BP-532 that
       // closed the picker on the same click and this needed a scroll to the middle first; the
       // plain click is now the test, and this is the settings surface it covers
       await picker.click();
-      const options = page.getByRole("listbox", { name: "Template category" });
+      const options = page.getByRole("listbox", { name: "Template Category" });
       await expect(options).toBeVisible();
       await options.getByRole("option", { name: /^\s*doc\s*$/ }).click();
       await expect(picker).toContainText("doc");
@@ -510,7 +510,7 @@ test.describe("task templates", () => {
       const row = templateRow(page, 0);
       await expect(row.locator('input[aria-label="Template name"]')).toHaveValue("Bug report");
       await row.getByRole("button", { name: "Edit" }).click();
-      await row.getByLabel("Title template").fill("Defect: ");
+      await row.getByLabel("Title Template").fill("Defect: ");
 
       const renamed = page.waitForResponse(
         (res) => res.request().method() === "PATCH" && res.url().endsWith("/categories")
@@ -533,7 +533,7 @@ test.describe("task templates", () => {
     });
 
     await test.step("a second template with the same name is refused and stays on screen to fix", async () => {
-      await page.getByRole("button", { name: "+ Add template" }).click();
+      await page.getByRole("button", { name: "+ Add Template" }).click();
       const fresh = page.getByLabel("Template name").last();
       await fresh.fill("Bug report");
       const refused = page.waitForResponse(
@@ -624,10 +624,10 @@ test.describe("board columns", () => {
 test("a swatch panel wider than the screen keeps its left end on it", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await openFields(page);
-  await page.getByRole("button", { name: "+ Add field" }).click();
+  await page.getByRole("button", { name: "+ Add Field" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Component");
   await page.getByLabel("Type", { exact: true }).selectOption("dropdown");
-  await page.getByRole("button", { name: "+ Add option" }).click();
+  await page.getByRole("button", { name: "+ Add Option" }).click();
 
   await page.getByRole("button", { name: "Colour for this option" }).click();
   const grid = page.getByRole("group", { name: "Colour for this option" });
@@ -659,7 +659,7 @@ test("a picker at the bottom of a settings section does not cover the save bar",
   await page.setViewportSize({ width: 1280, height: 720 });
   await openFields(page);
 
-  await page.getByRole("button", { name: "+ Add template" }).click();
+  await page.getByRole("button", { name: "+ Add Template" }).click();
   const nameInput = page.getByLabel("Template name");
   await nameInput.fill("Bug report");
   const row = nameInput.locator(
@@ -670,8 +670,8 @@ test("a picker at the bottom of a settings section does not cover the save bar",
   const unsaved = page.getByText(/unsaved change/);
   await expect(unsaved).toBeVisible();
 
-  await row.getByRole("combobox", { name: "Template category" }).click();
-  await expect(page.getByRole("listbox", { name: "Template category" })).toBeVisible();
+  await row.getByRole("combobox", { name: "Template Category" }).click();
+  await expect(page.getByRole("listbox", { name: "Template Category" })).toBeVisible();
 
   const verdict = await page.evaluate(() => {
     const bar = document.querySelector("[data-pinned-bottom-bar]")!.getBoundingClientRect();

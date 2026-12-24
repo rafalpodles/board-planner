@@ -127,9 +127,9 @@ describe("the fleet console's owner column", () => {
     expect(under("Checkouts")).toBe("none reported");
     expect(under("Owner")).toContain("Owner Name");
     expect(under("Running")).toBe("-");
-    expect(under("Last seen")).toBe("5m ago");
+    expect(under("Last Seen")).toBe("5m ago");
     expect(under("Preflight")).toBe("not reported");
-    expect(under("Binding error")).toBe("");
+    expect(under("Binding Error")).toBe("");
     // BP-642 folded Enabled, Lock and Commands into one pinned cell: three columns' worth of
     // controls did not fit a laptop beside the nine that describe the machine. BP-693 then took
     // Lock with it, being a second kill switch for the same 403. The commands are icons and carry
@@ -388,7 +388,7 @@ describe("what the rightmost columns hold, said under the row", () => {
     render(<WorkersPage />);
 
     const line = await screen.findByTestId("binding-error-line");
-    expect(line.textContent).toBe(`Binding error: ${BINDING}`);
+    expect(line.textContent).toBe(`Binding Error: ${BINDING}`);
     expect(line.className).toContain("text-danger");
     expect(spansTheTable(line)).toBe(true);
     expect(screen.queryByTestId("preflight-failure")).toBeNull();

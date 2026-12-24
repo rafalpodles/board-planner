@@ -15,9 +15,9 @@ import {
 } from "@/lib/sprint-defaults";
 
 const DURATION_OPTIONS = [
-  { value: "7", label: "1 week" },
-  { value: "14", label: "2 weeks" },
-  { value: "21", label: "3 weeks" },
+  { value: "7", label: "1 Week" },
+  { value: "14", label: "2 Weeks" },
+  { value: "21", label: "3 Weeks" },
 ];
 
 export interface SprintFormValues {
@@ -141,14 +141,14 @@ export function SprintFormModal({
           </p>
         )}
         <Input
-          label="Goal (optional)"
+          label="Goal (Optional)"
           value={goal}
           onChange={(e) => setGoal(e.target.value)}
           placeholder="What do we want to achieve?"
         />
         <div className="flex gap-3">
           <Button type="submit" disabled={saving}>
-            {saving ? "Saving..." : editing ? "Update" : "Create"}
+            {saving ? "Saving…" : editing ? "Update" : "Create"}
           </Button>
           <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
             Cancel

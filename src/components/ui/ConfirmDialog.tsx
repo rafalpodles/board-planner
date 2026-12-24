@@ -28,7 +28,7 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel = "Delete",
-  loadingLabel = "Deleting...",
+  loadingLabel = "Deleting…",
   loading = false,
   error,
 }: ConfirmDialogProps) {

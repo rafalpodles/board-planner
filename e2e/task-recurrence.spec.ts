@@ -791,7 +791,7 @@ test.describe("duplicating one of these", () => {
 
     const copy = await copyCreatedBy(page, () =>
       // `exact`, because Playwright matches an accessible name by substring: this fixture's sprint
-      // is called "Sprint Duplicate" and the menu offers it under "Move to sprint", so the loose
+      // is called "Sprint Duplicate" and the menu offers it under "Move to Sprint", so the loose
       // form resolves to two buttons and the click refuses. The task-screen case above already
       // says `exact` for the same reason; this one was missed, and it is red on `main`.
       page

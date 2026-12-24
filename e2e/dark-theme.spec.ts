@@ -133,7 +133,7 @@ test("the board, a task, the dashboard and settings all paint dark, with readabl
     await expectReadable("a section description", main.getByText(/^What this project is called/));
     const nav = main.getByRole("navigation", { name: "Settings sections" });
     await expectReadable("the selected section", nav.getByRole("button", { name: "General" }));
-    await expectReadable("another section", nav.getByRole("button", { name: "Task fields" }));
+    await expectReadable("another section", nav.getByRole("button", { name: "Task Fields" }));
     await expectReadable("the nav's group label", nav.getByRole("heading", { name: "Project" }));
   });
 });

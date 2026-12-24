@@ -203,24 +203,24 @@ describe("A read-only ProjectBoardView's other write paths", () => {
     const { rerender } = render(
       <ProjectBoardView board={makeBoard({ tasks, confirmContextDelete: "t1" })} />
     );
-    expect(screen.getByRole("heading", { name: "Delete Task" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /^Delete [A-Z][A-Z0-9]*-\d+\?$/ })).toBeTruthy();
 
     rerender(
       <ProjectBoardView board={makeBoard({ tasks, confirmContextDelete: "t1" })} readOnly />
     );
-    expect(screen.queryByRole("heading", { name: "Delete Task" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /^Delete [A-Z][A-Z0-9]*-\d+\?$/ })).toBeNull();
   });
 
   it("closes an already-open bulk-delete confirmation once readOnly turns on", () => {
     const { rerender } = render(
       <ProjectBoardView board={makeBoard({ tasks, confirmBulkDelete: true })} />
     );
-    expect(screen.getByRole("heading", { name: "Delete Selected Tasks" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: /^Delete \d+ Tasks\?$/ })).toBeTruthy();
 
     rerender(
       <ProjectBoardView board={makeBoard({ tasks, confirmBulkDelete: true })} readOnly />
     );
-    expect(screen.queryByRole("heading", { name: "Delete Selected Tasks" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /^Delete \d+ Tasks\?$/ })).toBeNull();
   });
 });
 
@@ -439,8 +439,8 @@ describe("ProjectBoardView's emptyState prop", () => {
       />
     );
 
-    expect(screen.getByRole("button", { name: "Moving..." })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Deleting..." })).toBeNull();
+    expect(screen.getByRole("button", { name: "Moving…" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Deleting…" })).toBeNull();
   });
 });
 
@@ -492,7 +492,7 @@ describe("The list view with a filter that matches nothing", () => {
 
     expect(screen.getByText("No tasks match the search")).toBeTruthy();
     expect(screen.queryByText("No tasks match the filters")).toBeNull();
-    expect(screen.getByRole("button", { name: "Clear search" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Clear Search" })).toBeTruthy();
   });
 
   it("offers a way back that actually brings the rows back", () => {
@@ -502,7 +502,7 @@ describe("The list view with a filter that matches nothing", () => {
     });
     filterToNothing();
 
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear Filters" }));
 
     expect(screen.getByText("A bug")).toBeTruthy();
     expect(screen.queryByText("No tasks match the filters")).toBeNull();
@@ -676,7 +676,7 @@ describe("ProjectBoardView's rows on the board", () => {
 
     const select = (await screen.findByLabelText("Group tasks by")) as HTMLSelectElement;
     expect(screen.queryAllByTestId("board-lane-header")).toHaveLength(0);
-    expect([...select.options].map((o) => o.text)).toEqual(["No grouping", "Group: Assignee", "Group: Priority", "Group: Category"]);
+    expect([...select.options].map((o) => o.text)).toEqual(["No Grouping", "Group: Assignee", "Group: Priority", "Group: Category"]);
     expect(select.value).toBe("");
   });
 
@@ -789,7 +789,7 @@ describe("ProjectBoardView and the reader's role (BP-1180)", () => {
     render(<ProjectBoardView board={as([...permissions], { tasks })} />);
     fireEvent.click(screen.getByRole("button", { name: "Views" }));
     await screen.findByRole("dialog", { name: "Views" });
-    expect(!!screen.queryByRole("button", { name: "Save view" })).toBe(saves);
+    expect(!!screen.queryByRole("button", { name: "Save View" })).toBe(saves);
   });
 
   it("offers a member every one of them", () => {

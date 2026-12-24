@@ -45,7 +45,7 @@ function projectWrite(page: Page): Promise<Response> {
 }
 
 async function saveBar(page: Page, written: Promise<Response>) {
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   const response = await written;
   expect(response.status(), await response.text()).toBe(200);
 }
@@ -56,11 +56,11 @@ const boardHeader = (page: Page): Locator =>
 test.describe("General · Identity", () => {
   test("the icon is found through the picker's search, saved, and shown on the board", async ({ page }) => {
     await openSection(page, "general", "General");
-    const trigger = page.getByRole("button", { name: "Project icon" });
+    const trigger = page.getByRole("button", { name: "Project Icon" });
     await expect(trigger).toHaveText("📋");
     await trigger.click();
 
-    const picker = page.getByRole("dialog", { name: "Project icon" });
+    const picker = page.getByRole("dialog", { name: "Project Icon" });
     const search = picker.getByLabel("Search icons");
     await expect(search).toBeFocused();
 
@@ -89,8 +89,8 @@ test.describe("General · Identity", () => {
 
     // And the picker marks it as the chosen one when it opens again
     await page.goto(`${SETTINGS}?section=general`);
-    await page.getByRole("button", { name: "Project icon" }).click();
-    await expect(page.getByRole("dialog", { name: "Project icon" }).getByRole("button", { name: "🐛" })).toHaveAttribute(
+    await page.getByRole("button", { name: "Project Icon" }).click();
+    await expect(page.getByRole("dialog", { name: "Project Icon" }).getByRole("button", { name: "🐛" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
@@ -157,7 +157,7 @@ test.describe("Board · columns", () => {
     const written = page.waitForResponse(
       (r) => r.request().method() === "PUT" && r.url().endsWith("/columns")
     );
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     expect((await written).status()).toBe(200);
 
     const columns = ((await storedProject())?.columns ?? []) as { id: string; order: number }[];
@@ -179,7 +179,7 @@ test.describe("Board · columns", () => {
 test.describe("Task fields · Filterable", () => {
   test("switching it on puts the field in the board's filter panel, and nothing else", async ({ page }) => {
     await seedCustomFields();
-    await openSection(page, "fields", "Task fields");
+    await openSection(page, "fields", "Task Fields");
 
     const row = page
       .locator(`span:text-is("${FIELDS.notes.name}")`)
@@ -193,7 +193,7 @@ test.describe("Task fields · Filterable", () => {
     const saved = page.waitForResponse(
       (r) => r.request().method() === "PATCH" && r.url().includes("/custom-fields")
     );
-    await page.getByRole("button", { name: "Save field" }).click();
+    await page.getByRole("button", { name: "Save Field" }).click();
     expect((await saved).status()).toBe(200);
 
     const fields = ((await storedProject())?.customFields ?? []) as { name: string; filterable: boolean }[];
@@ -212,7 +212,7 @@ test.describe("Task fields · Filterable", () => {
   });
 });
 
-test.describe("Workers · Default agent", () => {
+test.describe("Workers · Default Agent", () => {
   test("is set and cleared through its picker, and the store follows both", async ({ page }) => {
     await mongoose.connect(E2E_MONGODB_URI);
     const { seedAgents } = await import("@/lib/agent-seed");
@@ -231,7 +231,7 @@ test.describe("Workers · Default agent", () => {
 
     const agentWrite = () =>
       page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/agent"));
-    const save = page.getByRole("button", { name: "Save changes" });
+    const save = page.getByRole("button", { name: "Save Changes" });
 
     // BP-740: staged like everything else on the page — nothing is written until Save, and
     // Discard puts it back

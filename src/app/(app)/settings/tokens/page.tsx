@@ -196,7 +196,7 @@ export default function TokensPage() {
     if (!confirming) return lastDialog.current;
     if (confirming.kind === "token") {
       return {
-        title: "Revoke this token?",
+        title: "Revoke This Token?",
         message: `Anything using “${confirming.token.name}” stops working at once. This cannot be undone.`,
         confirmLabel: "Revoke",
         loadingLabel: "Revoking…",
@@ -204,7 +204,7 @@ export default function TokensPage() {
     }
     if (confirming.kind === "connection") {
       return {
-        title: "Revoke this connection?",
+        title: "Revoke This Connection?",
         message: `“${confirming.connection.clientName || "Unnamed app"}” loses access at once, and has to be connected again to come back.`,
         confirmLabel: "Revoke",
         loadingLabel: "Revoking…",
@@ -212,7 +212,7 @@ export default function TokensPage() {
     }
     const name = confirming.client.clientName || confirming.client.clientId;
     return {
-      title: "Delete this client?",
+      title: "Delete This Client?",
       message:
         confirming.client.tokenCount > 0
           ? `“${name}” has ${confirming.client.tokenCount} active connection(s). Deleting it revokes them.`
@@ -230,7 +230,7 @@ export default function TokensPage() {
 
   return (
     <>
-      <SettingsCard title="Create a token">
+      <SettingsCard title="Create a Token">
         <div>
           <SettingRow label="Name" hint="What uses it, so you can tell tokens apart later." htmlFor="tokenName">
             <div className="flex gap-2">
@@ -254,7 +254,7 @@ export default function TokensPage() {
           </SettingRow>
 
           <SettingRow
-            label="Project access"
+            label="Project Access"
             hint={
               scope.length === 0
                 ? "No projects selected: token gets your full access (all projects)."
@@ -307,7 +307,7 @@ export default function TokensPage() {
               </Button>
             </div>
             <p className="mt-2 text-xs text-text-muted">
-              Usage: <code>Authorization: Bearer {newToken.substring(0, 11)}...</code>
+              Usage: <code>Authorization: Bearer {newToken.substring(0, 11)}…</code>
             </p>
             <button
               onClick={() => setNewToken(null)}
@@ -319,7 +319,7 @@ export default function TokensPage() {
         )}
       </SettingsCard>
 
-      <SettingsCard title="Your tokens">
+      <SettingsCard title="Your Tokens">
         {tokens.length === 0 ? (
           <EmptyState>No tokens yet.</EmptyState>
         ) : (
@@ -340,7 +340,7 @@ export default function TokensPage() {
                 }
                 detail={
                   <>
-                    <code>{token.prefix}...</code>
+                    <code>{token.prefix}…</code>
                     {" \u00b7 "}
                     Created {new Date(token.createdAt).toLocaleDateString()}
                     {token.lastUsedAt && (
@@ -360,7 +360,7 @@ export default function TokensPage() {
       </SettingsCard>
 
       <SettingsCard
-        title="Connected apps (OAuth)"
+        title="Connected Apps (OAuth)"
         description="Remote MCP connectors you authorized. Revoke to cut off access immediately."
       >
         {connections.length === 0 ? (
@@ -390,7 +390,7 @@ export default function TokensPage() {
 
       {isAdmin && (
         <SettingsCard
-          title="OAuth clients"
+          title="OAuth Clients"
           instanceScoped
           description="Apps registered via Dynamic Client Registration. Deleting a client revokes all its connections."
         >
@@ -412,7 +412,7 @@ export default function TokensPage() {
                   }
                   detail={
                     <>
-                      <code>{c.clientId.substring(0, 16)}...</code>
+                      <code>{c.clientId.substring(0, 16)}…</code>
                       {" · "}
                       Registered {new Date(c.createdAt).toLocaleDateString()}
                     </>

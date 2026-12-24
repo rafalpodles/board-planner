@@ -156,7 +156,7 @@ test("an owner sets a board up over MCP, and the app shows it and works with it"
     await expect(page.getByLabel("Column name").last()).toHaveValue("Quality check");
 
     await page.goto(`${SETTINGS}?section=fields`);
-    await expect(page.getByRole("heading", { name: "Task fields", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Task Fields", exact: true })).toBeVisible();
     await expect(page.locator('span:text-is("Size")')).toBeVisible();
     await expect(page.getByText("Choice · 3 options")).toBeVisible();
     const categoryNames = await page.getByLabel("Category name").evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));

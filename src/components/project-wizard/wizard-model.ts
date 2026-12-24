@@ -13,8 +13,8 @@ import {
 export const STEPS = [
   { id: "basics", title: "Basics", description: "Name it, pick its task key and an icon.", optional: false },
   { id: "workflow", title: "Workflow", description: "Choose the columns tasks move through.", optional: true },
-  { id: "fields", title: "Task fields", description: "Categories, components and labels to start with.", optional: true },
-  { id: "access", title: "Automation & access", description: "Connect the repository and choose who can use the board.", optional: true },
+  { id: "fields", title: "Task Fields", description: "Categories, components and labels to start with.", optional: true },
+  { id: "access", title: "Automation & Access", description: "Connect the repository and choose who can use the board.", optional: true },
   { id: "review", title: "Review", description: "Check everything, then create the project.", optional: false },
 ] as const;
 

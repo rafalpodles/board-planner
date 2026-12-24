@@ -70,7 +70,7 @@ export function BoardGroupRoles({ projectId, held }: { projectId: string; held: 
 
   return (
     <SettingsCard
-      title="Roles from identity provider groups"
+      title="Roles From Identity Provider Groups"
       description="At each sign-in through your identity provider, a person in a group below gets that role on this board. Leaving the group removes only what the group gave: a role set by hand is never touched, and the last person who can manage the board's members is never removed. It is read at sign-in only."
     >
       <div className="space-y-2" data-testid="group-roles">
@@ -113,10 +113,10 @@ export function BoardGroupRoles({ projectId, held }: { projectId: string; held: 
       )}
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="secondary" disabled={busy || rows.length >= 50} onClick={() => setRows([...rows, { group: "", role: roles.firstGivable(held) ?? "viewer" }])}>
-          Add a group
+          Add a Group
         </Button>
         <Button type="button" disabled={busy || !dirty || !complete} onClick={save}>
-          {busy ? "Saving…" : "Save group mapping"}
+          {busy ? "Saving…" : "Save Group Mapping"}
         </Button>
       </div>
     </SettingsCard>

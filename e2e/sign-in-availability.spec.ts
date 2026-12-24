@@ -82,7 +82,7 @@ test("an account with no password connects an MCP client through a provider", as
 
     await member.page.goto(`/oauth/authorize?${query}`);
     await expect(member.page.locator('input[type="password"]')).toBeVisible();
-    await member.page.getByRole("button", { name: "Sign in with a provider instead" }).click();
+    await member.page.getByRole("button", { name: "Sign In with a Provider Instead" }).click();
     await expect(member.page).toHaveURL(/\/login\?next=/);
     await member.page.getByRole("button", { name: `Continue with ${OIDC_STUB_LABEL}` }).click();
 

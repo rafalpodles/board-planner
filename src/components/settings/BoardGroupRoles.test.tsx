@@ -49,10 +49,10 @@ describe("Roles from identity provider groups (BP-862)", () => {
     api.put.mockResolvedValue({ map: [{ group: "leads", role: "owner" }], hasProvider: true });
     render(<BoardGroupRoles projectId="p1" held={null} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Add a group" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add a Group" }));
     fireEvent.change(screen.getByLabelText("Group"), { target: { value: " leads " } });
     fireEvent.change(screen.getByLabelText(/^Role for/), { target: { value: "owner" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save group mapping" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Group Mapping" }));
 
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/projects/p1/group-roles", { map: [{ group: "leads", role: "owner" }] }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Group mapping saved", "success"));
@@ -60,10 +60,10 @@ describe("Roles from identity provider groups (BP-862)", () => {
 
   it("offers to save only a change, and only a complete one", async () => {
     render(<BoardGroupRoles projectId="p1" held={null} />);
-    const save = await screen.findByRole("button", { name: "Save group mapping" });
+    const save = await screen.findByRole("button", { name: "Save Group Mapping" });
     expect((save as HTMLButtonElement).disabled).toBe(true);
 
-    fireEvent.click(screen.getByRole("button", { name: "Add a group" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a Group" }));
     expect((save as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Group"), { target: { value: "staff" } });
     expect((save as HTMLButtonElement).disabled).toBe(false);
@@ -75,7 +75,7 @@ describe("Roles from identity provider groups (BP-862)", () => {
     render(<BoardGroupRoles projectId="p1" held={null} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Remove staff" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save group mapping" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Group Mapping" }));
 
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/projects/p1/group-roles", { map: [] }));
   });
@@ -86,7 +86,7 @@ describe("Roles from identity provider groups (BP-862)", () => {
     render(<BoardGroupRoles projectId="p1" held={null} />);
 
     fireEvent.change(await screen.findByLabelText("Group"), { target: { value: "staffers" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save group mapping" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Group Mapping" }));
 
     expect((await screen.findByRole("alert")).textContent).toContain("Your plan does not include this");
   });
@@ -97,7 +97,7 @@ describe("Roles from identity provider groups (BP-862)", () => {
 
     expect(await screen.findByTestId("group-roles-error")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /try again|retry/i }));
-    expect(await screen.findByRole("button", { name: "Add a group" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Add a Group" })).toBeTruthy();
   });
 });
 

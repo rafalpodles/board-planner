@@ -127,7 +127,7 @@ export default function InstanceAuditPage() {
       {logs !== null && more && !failed && (
         <div className="mt-3 flex justify-center">
           <Button variant="secondary" size="sm" onClick={loadMore} disabled={loading}>
-            {loading ? "Loading…" : "Load more"}
+            {loading ? "Loading…" : "Load More"}
           </Button>
         </div>
       )}

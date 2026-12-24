@@ -44,14 +44,14 @@ describe("OptionFilter", () => {
   it("offers any/all only once two are picked, and says which is chosen", () => {
     const onChange = vi.fn();
     const { rerender } = render(<OptionFilter field={labels} filter={{ values: ["a"] }} onChange={onChange} />);
-    expect(screen.queryByRole("button", { name: "All of them" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "All of Them" })).toBeNull();
 
     rerender(<OptionFilter field={labels} filter={{ values: ["a", "b"] }} onChange={onChange} />);
-    expect(screen.getByRole("button", { name: "Any of them" }).getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(screen.getByRole("button", { name: "All of them" }));
+    expect(screen.getByRole("button", { name: "Any of Them" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "All of Them" }));
     expect(onChange).toHaveBeenLastCalledWith({ mode: "all" });
 
     rerender(<OptionFilter field={labels} filter={{ values: ["a", "b"], mode: "all" }} onChange={onChange} />);
-    expect(screen.getByRole("button", { name: "All of them" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "All of Them" }).getAttribute("aria-pressed")).toBe("true");
   });
 });

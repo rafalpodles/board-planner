@@ -106,7 +106,7 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
   );
 
   useDirtyGroup(
-    { id: "board-done-window", section: "board", label: "Board · Done tasks", count: windowDraft.dirtyKeys.length },
+    { id: "board-done-window", section: "board", label: "Board · Done Tasks", count: windowDraft.dirtyKeys.length },
     {
       save: async () => {
         try {
@@ -281,7 +281,7 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
         <Input
           value={newLabel}
           onChange={(e) => setNewLabel(e.target.value)}
-          placeholder="New column name..."
+          placeholder="New column name"
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
@@ -290,16 +290,16 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
           }}
         />
         <Button variant="secondary" disabled={!newLabel.trim()} onClick={addColumn}>
-          Add column
+          Add Column
         </Button>
       </div>
     </SettingsCard>
 
     <SettingsCard
-      title="Hand-off to the PM agent"
+      title="Hand-Off to the PM Agent"
       description="The one column that means a human or the PM agent needs to look at this."
     >
-      <SettingRow label="Escalation column" hint="Two things land here">
+      <SettingRow label="Escalation Column" hint="Two things land here">
         <div>
           <select
             value={explicit ? escalation : ""}
@@ -351,10 +351,10 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
     </SettingsCard>
 
     <SettingsCard
-      title="Done tasks on the board"
+      title="Done Tasks on the Board"
       description="Older done tasks stay in the list view, search and their own links."
     >
-      <SettingRow label="Show done tasks" hint="By the last time they changed">
+      <SettingRow label="Show Done Tasks" hint="By the last time they changed">
         <select
           value={windowDraft.value.doneWindowDays}
           aria-label="Show done tasks"

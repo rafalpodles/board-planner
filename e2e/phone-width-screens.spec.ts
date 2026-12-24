@@ -152,7 +152,7 @@ const SCREENS: Screen[] = [
     path: "/agents",
     prepare: seedCatalog,
     landmark: (page) => page.getByRole("link", { name: /Default/ }),
-    actions: (page) => ({ "New agent": button(page, "New agent") }),
+    actions: (page) => ({ "New Agent": button(page, "New Agent") }),
   },
   {
     name: "agent detail",
@@ -166,7 +166,7 @@ const SCREENS: Screen[] = [
     path: "/notifications",
     prepare: seedUnreadNotification,
     landmark: (page) => page.getByText(`${PROJECT_KEY}-3 assigned to you`),
-    actions: (page) => ({ "Mark all as read": button(page, "Mark all as read") }),
+    actions: (page) => ({ "Mark All as Read": button(page, "Mark All as Read") }),
   },
   {
     name: "my tasks",
@@ -199,8 +199,8 @@ const SCREENS: Screen[] = [
   {
     name: "instance email",
     path: "/settings/email",
-    landmark: (page) => heading(page, "Mail server"),
-    actions: (page) => ({ "Send a test message": button(page, "Send a test message") }),
+    landmark: (page) => heading(page, "Mail Server"),
+    actions: (page) => ({ "Send a Test Message": button(page, "Send a Test Message") }),
     // A 192px label column left the sender's address 120px, broken every few letters
     alsoHolds: async (page) => {
       const row = page.locator("dl > div").filter({ has: page.getByText("From", { exact: true }) });
@@ -215,7 +215,7 @@ const SCREENS: Screen[] = [
     name: "worker fleet",
     path: "/settings/workers",
     landmark: (page) => page.getByRole("row").filter({ hasText: WORKER_NAME }).first(),
-    actions: (page) => ({ "Enrol a worker": button(page, "Enrol a worker") }),
+    actions: (page) => ({ "Enrol a Worker": button(page, "Enrol a Worker") }),
   },
 ];
 

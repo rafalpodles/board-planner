@@ -362,16 +362,16 @@ describe("SearchLayer", () => {
     await act(async () => void type("mobile"));
 
     await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(2));
-    expect(screen.getByText("In this project")).toBeTruthy();
-    expect(screen.getByText("Other projects")).toBeTruthy();
+    expect(screen.getByText("In This Project")).toBeTruthy();
+    expect(screen.getByText("Other Projects")).toBeTruthy();
     expect(screen.getAllByRole("option")[0].textContent).toContain("Mobile App");
 
     // a listbox owes its options a group, not a bare div, or the heading is
     // decoration and the grouping never reaches a screen reader
     const groups = screen.getAllByRole("group");
     expect(groups.map((g) => g.getAttribute("aria-label"))).toEqual([
-      "In this project",
-      "Other projects",
+      "In This Project",
+      "Other Projects",
     ]);
     for (const option of screen.getAllByRole("option")) {
       expect(option.parentElement?.getAttribute("role")).toBe("group");
@@ -384,8 +384,8 @@ describe("SearchLayer", () => {
     await act(async () => void type("mobile"));
 
     await waitFor(() => expect(screen.getByRole("option")).toBeTruthy());
-    expect(screen.queryByText("In this project")).toBeNull();
-    expect(screen.queryByText("Other projects")).toBeNull();
+    expect(screen.queryByText("In This Project")).toBeNull();
+    expect(screen.queryByText("Other Projects")).toBeNull();
   });
 
   // Columns are project-defined, so the generic STATUS_LABELS map renders an
@@ -519,7 +519,7 @@ describe("SearchLayer", () => {
     renderLayer();
     await act(async () => void type("login bug"));
     expect(
-      screen.getByRole("link", { name: "See all results" }).getAttribute("href")
+      screen.getByRole("link", { name: "See All Results" }).getAttribute("href")
     ).toBe("/search?q=login%20bug");
   });
   /**

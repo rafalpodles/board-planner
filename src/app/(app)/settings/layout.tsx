@@ -88,8 +88,8 @@ const GROUPS: SettingsGroup[] = [
       },
       {
         id: "tokens",
-        label: "API tokens",
-        title: "API tokens",
+        label: "API Tokens",
+        title: "API Tokens",
         description:
           "Tokens for programmatic access (MCP server, CI, scripts), and the apps you connected. Tokens use Bearer authentication.",
         keywords: "api tokens bearer mcp oauth connected apps clients revoke",
@@ -149,23 +149,23 @@ const GROUPS: SettingsGroup[] = [
       },
       {
         id: "agents",
-        label: "PM agents",
-        title: "PM agents",
+        label: "PM Agents",
+        title: "PM Agents",
         description: "Every project in this organisation. Only an admin can change what is on this page.",
         keywords: "pm agent model autonomy lock project",
         icon: Bot,
       },
       {
         id: "ai-keys",
-        label: "AI key",
-        title: "AI key",
+        label: "AI Key",
+        title: "AI Key",
         keywords: "ai key openrouter model managed budget",
         icon: Sparkles,
       },
       {
         id: "sso",
-        label: "Single sign-on",
-        title: "Single sign-on",
+        label: "Single Sign-On",
+        title: "Single Sign-On",
         description: "How the people in this organisation sign in.",
         keywords: "sso single sign-on oidc provider google github domains sign-up",
         icon: LogIn,
@@ -178,8 +178,8 @@ const GROUPS: SettingsGroup[] = [
       },
       {
         id: "audit",
-        label: "Audit log",
-        title: "Audit log",
+        label: "Audit Log",
+        title: "Audit Log",
         description:
           "What changed across the organisation and who changed it: machines, accounts and how they are signed into. Each project keeps its own log of its settings.",
         keywords: "audit log history changes who when",

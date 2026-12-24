@@ -31,18 +31,18 @@ const sourceFrom = (fileName: string) =>
   fileName.replace(/\.[^.]+$/, "").replace(/\s*\(\d+\)$/, "").trim().slice(0, SOURCE_MAX) || "CSV";
 
 const BUILT_IN: { value: CsvTarget; label: string }[] = [
-  { value: "ignore", label: "Leave out" },
-  { value: "id", label: "ID (matches a re-upload)" },
+  { value: "ignore", label: "Leave Out" },
+  { value: "id", label: "ID (Matches a Re-upload)" },
   { value: "title", label: "Title" },
   { value: "description", label: "Description" },
   { value: "status", label: "Status" },
   { value: "assignee", label: "Assignee" },
   { value: "priority", label: "Priority" },
   { value: "category", label: "Category" },
-  { value: "dueDate", label: "Due date" },
+  { value: "dueDate", label: "Due Date" },
   { value: "createdAt", label: "Created" },
   { value: "completedAt", label: "Completed" },
-  { value: "comment", label: "Comment (one per column)" },
+  { value: "comment", label: "Comment (One per Column)" },
   { value: "parent", label: "Parent" },
   { value: "blockedBy", label: "Blocked by (IDs)" },
 ];
@@ -243,12 +243,12 @@ export function CsvMapping({
 
   const labels = headerLabels(table.headers);
   const columnOptions = [
-    { value: AUTOMATIC, label: "Not matched (listed in the report)" },
+    { value: AUTOMATIC, label: "Not Matched (Listed in the Report)" },
     ...columns.map((c) => ({ value: c.id, label: c.label })),
   ];
   const userOptions = [
-    { value: AUTOMATIC, label: "By username or e-mail" },
-    { value: UNASSIGNED, label: "Not on this board" },
+    { value: AUTOMATIC, label: "By Username or E-mail" },
+    { value: UNASSIGNED, label: "Not on This Board" },
     ...(members ?? []).map((m) => ({ value: m.username, label: m.fullName ? `${m.fullName} (${m.username})` : m.username })),
   ];
 
@@ -338,7 +338,7 @@ export function CsvMapping({
                     aria-label={`Add column “${value}”`}
                     onClick={() => addColumn(value)}
                   >
-                    {adding === value ? "Adding…" : "Add column"}
+                    {adding === value ? "Adding…" : "Add Column"}
                   </Button>
                 </div>
               )}
@@ -394,7 +394,7 @@ export function CsvMapping({
 
       <div className="max-w-xs">
         <Input
-          label="Source name"
+          label="Source Name"
           value={source}
           maxLength={SOURCE_MAX}
           disabled={disabled}

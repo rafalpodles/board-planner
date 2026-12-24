@@ -132,8 +132,8 @@ describe("TaskDetail", () => {
     await loaded();
     expect(screen.getByTestId("task-links")).toBeTruthy();
     expect(screen.getByTestId("gitlab")).toBeTruthy();
-    expect(screen.getByText("Linked work")).toBeTruthy();
-    expect(screen.getByText("Acceptance criteria")).toBeTruthy();
+    expect(screen.getByText("Linked Work")).toBeTruthy();
+    expect(screen.getByText("Acceptance Criteria")).toBeTruthy();
     expect(screen.getByText("Description")).toBeTruthy();
   });
 
@@ -295,22 +295,22 @@ describe("TaskDetail", () => {
 
     await act(async () => screen.getByRole("combobox", { name: "Status" }).click());
     await act(async () => screen.getByRole("option", { name: /In Progress/i }).click());
-    expect(screen.getByText("This task is being executed")).toBeTruthy();
+    expect(screen.getByText("This Task Is Being Executed")).toBeTruthy();
 
     await act(async () => {
-      screen.getByRole("button", { name: "Move anyway" }).click();
+      screen.getByRole("button", { name: "Move Anyway" }).click();
     });
 
-    expect(screen.queryByText("This task is being executed")).not.toBeNull();
+    expect(screen.queryByText("This Task Is Being Executed")).not.toBeNull();
     // And it says what it is doing: this dialog moves a task, it does not delete one
-    const confirm = screen.getByRole("button", { name: "Moving..." });
+    const confirm = screen.getByRole("button", { name: "Moving…" });
     expect((confirm as HTMLButtonElement).disabled).toBe(true);
 
     await act(async () => {
       release();
       await Promise.resolve();
     });
-    await waitFor(() => expect(screen.queryByText("This task is being executed")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("This Task Is Being Executed")).toBeNull());
   });
 
   it("counts the acceptance criteria that are done", async () => {
@@ -325,13 +325,13 @@ describe("TaskDetail", () => {
     await loaded();
     expect(screen.getAllByText("Details").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Assignee").length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: "All details" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "All Details" })).toBeTruthy();
   });
 
   it("opens the details sheet from the mobile summary", async () => {
     renderDetail();
     await loaded();
-    await act(async () => screen.getByRole("button", { name: "All details" }).click());
+    await act(async () => screen.getByRole("button", { name: "All Details" }).click());
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 
@@ -358,7 +358,7 @@ describe("TaskDetail", () => {
       expect(screen.queryByRole("textbox", { name: "Add criterion" })).toBeNull();
       expect(screen.queryByRole("button", { name: /^Watch/ })).toBeNull();
       expect(screen.queryByRole("button", { name: "Duplicate" })).toBeNull();
-      expect(screen.queryAllByRole("button", { name: "Archive task" })).toHaveLength(0);
+      expect(screen.queryAllByRole("button", { name: "Archive Task" })).toHaveLength(0);
       expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
       expect(screen.queryByText("stub: post from the phone bar")).toBeNull();
       expect(screen.getByTestId("activity-panel").dataset.canComment).toBe("false");
@@ -367,7 +367,7 @@ describe("TaskDetail", () => {
       expect(fieldsets.every((f) => f.disabled)).toBe(true);
       expect(screen.getByRole("combobox", { name: "Assignee" }).closest("fieldset")?.disabled).toBe(true);
       expect(screen.queryByText("All changes saved")).toBeNull();
-      expect(screen.queryByText("Linked work")).toBeNull();
+      expect(screen.queryByText("Linked Work")).toBeNull();
     });
 
     it("lets a commenter comment and watch, and still not edit or move the task", async () => {
@@ -435,7 +435,7 @@ describe("TaskDetail", () => {
       expect(screen.getByRole("button", { name: "Duplicate" })).toBeTruthy();
       expect(screen.getByTestId("activity-panel").dataset.canComment).toBe("true");
       expect(screen.getByText("All changes saved")).toBeTruthy();
-      expect(screen.getByText("Linked work")).toBeTruthy();
+      expect(screen.getByText("Linked Work")).toBeTruthy();
     });
   });
 
@@ -460,20 +460,20 @@ describe("TaskDetail", () => {
       renderDetail();
       await loaded();
 
-      expect(screen.queryAllByRole("button", { name: "Delete task" })).toHaveLength(0);
+      expect(screen.queryAllByRole("button", { name: "Delete Task" })).toHaveLength(0);
       // The control: the same member still has the way out that is theirs
-      expect(screen.getAllByRole("button", { name: "Archive task" }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole("button", { name: "Archive Task" }).length).toBeGreaterThan(0);
       const menu = await overflow();
-      expect(menu.queryByRole("option", { name: "Delete task" })).toBeNull();
-      expect(menu.getByRole("option", { name: "Archive task" })).toBeTruthy();
+      expect(menu.queryByRole("option", { name: "Delete Task" })).toBeNull();
+      expect(menu.getByRole("option", { name: "Archive Task" })).toBeTruthy();
     });
 
     it("renders Delete for the owner", async () => {
       renderDetail();
       await loaded();
 
-      expect(screen.getAllByRole("button", { name: "Delete task" }).length).toBeGreaterThan(0);
-      expect((await overflow()).getByRole("option", { name: "Delete task" })).toBeTruthy();
+      expect(screen.getAllByRole("button", { name: "Delete Task" }).length).toBeGreaterThan(0);
+      expect((await overflow()).getByRole("option", { name: "Delete Task" })).toBeTruthy();
     });
 
     it("archives without a confirmation, shows the banner, and says so in History", async () => {
@@ -483,7 +483,7 @@ describe("TaskDetail", () => {
       expect(screen.queryByTestId("archived-banner")).toBeNull();
       const before = Number(screen.getByTestId("activity-panel").dataset.historyKey);
 
-      await act(async () => screen.getAllByRole("button", { name: "Archive task" })[0].click());
+      await act(async () => screen.getAllByRole("button", { name: "Archive Task" })[0].click());
 
       expect(api.post).toHaveBeenCalledWith("/api/projects/TP/tasks/t1/archive", {});
       await waitFor(() => expect(screen.getByTestId("archived-banner")).toBeTruthy());
@@ -499,7 +499,7 @@ describe("TaskDetail", () => {
 
       const banner = screen.getByTestId("archived-banner");
       expect(banner.textContent).toMatch(/hidden from the board and every list/);
-      expect(screen.queryByRole("button", { name: "Archive task" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Archive Task" })).toBeNull();
 
       await act(async () => within(banner).getByRole("button", { name: "Restore" }).click());
 
@@ -555,11 +555,11 @@ describe("TaskDetail", () => {
       renderDetail();
       await loaded();
 
-      await act(async () => screen.getAllByRole("button", { name: "Archive task" })[0].click());
+      await act(async () => screen.getAllByRole("button", { name: "Archive Task" })[0].click());
       expect(screen.getByText(/being executed by mac \(phase agent\)/)).toBeTruthy();
       expect(toast).not.toHaveBeenCalledWith("Failed to archive task", "error");
 
-      await act(async () => screen.getByRole("button", { name: "Archive anyway" }).click());
+      await act(async () => screen.getByRole("button", { name: "Archive Anyway" }).click());
 
       expect(api.post).toHaveBeenLastCalledWith("/api/projects/TP/tasks/t1/archive", { force: true });
       await waitFor(() => expect(screen.getByTestId("archived-banner")).toBeTruthy());
@@ -569,15 +569,15 @@ describe("TaskDetail", () => {
   it("keeps delete out of the main surface and behind a confirmation", async () => {
     renderDetail();
     await loaded();
-    const del = screen.getAllByRole("button", { name: "Delete task" })[0];
+    const del = screen.getAllByRole("button", { name: "Delete Task" })[0];
     await act(async () => del.click());
-    expect(screen.getByText(/cannot be undone/)).toBeTruthy();
+    expect(screen.getByText(/can't be undone/)).toBeTruthy();
     expect(api.del).not.toHaveBeenCalled();
   });
 
   /**
-   * BP-298. The property rail holding "Delete task" only appears at lg, and below it the same
-   * button sits at the foot of the "All details" sheet, under every field on the task — so a
+   * BP-298. The property rail holding "Delete Task" only appears at lg, and below it the same
+   * button sits at the foot of the "All Details" sheet, under every field on the task — so a
    * phone or a tablet had no delete anyone could find. The overflow menu is that affordance:
    * two taps from an open task, and through the same confirmation as the rail.
    */
@@ -602,14 +602,14 @@ describe("TaskDetail", () => {
 
     await act(async () => screen.getByRole("button", { name: "More actions" }).click());
     const menu = within(screen.getByRole("listbox", { name: "More actions" }));
-    await act(async () => menu.getByRole("option", { name: "Delete task" }).click());
+    await act(async () => menu.getByRole("option", { name: "Delete Task" }).click());
     await act(async () => screen.getByRole("button", { name: "Delete" }).click());
 
     // The refusal names the worker and its phase rather than saying the delete failed
     expect(screen.getByText(/being executed by mac \(phase agent\)/)).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
 
-    await act(async () => screen.getByRole("button", { name: "Delete anyway" }).click());
+    await act(async () => screen.getByRole("button", { name: "Delete Anyway" }).click());
 
     expect(api.del).toHaveBeenLastCalledWith("/api/projects/TP/tasks/t1", { force: true });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -637,32 +637,32 @@ describe("TaskDetail", () => {
 
     await act(async () => screen.getByRole("button", { name: "More actions" }).click());
     const menu = within(screen.getByRole("listbox", { name: "More actions" }));
-    await act(async () => menu.getByRole("option", { name: "Delete task" }).click());
+    await act(async () => menu.getByRole("option", { name: "Delete Task" }).click());
     await act(async () => screen.getByRole("button", { name: "Delete" }).click());
-    expect(screen.getByText("This task is being executed")).toBeTruthy();
+    expect(screen.getByText("This Task Is Being Executed")).toBeTruthy();
 
     await act(async () => {
-      screen.getByRole("button", { name: "Delete anyway" }).click();
+      screen.getByRole("button", { name: "Delete Anyway" }).click();
     });
 
     expect(
-      screen.queryByText("This task is being executed"),
+      screen.queryByText("This Task Is Being Executed"),
       "the dialog stays up for the write it started"
     ).not.toBeNull();
     // Up is not the point; busy is. Without `loading` reaching it the dialog would stay open and
     // still offer a second click, and Escape would take it away mid-write
-    const confirm = screen.getByRole("button", { name: "Deleting..." });
+    const confirm = screen.getByRole("button", { name: "Deleting…" });
     expect((confirm as HTMLButtonElement).disabled).toBe(true);
     await act(async () => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
-    expect(screen.queryByText("This task is being executed")).not.toBeNull();
+    expect(screen.queryByText("This Task Is Being Executed")).not.toBeNull();
 
     await act(async () => {
       release();
       await Promise.resolve();
     });
-    await waitFor(() => expect(screen.queryByText("This task is being executed")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("This Task Is Being Executed")).toBeNull());
   });
 
   // And it closes once the answer is in, rather than hanging over the task it did not delete.
@@ -680,15 +680,15 @@ describe("TaskDetail", () => {
 
     await act(async () => screen.getByRole("button", { name: "More actions" }).click());
     const menu = within(screen.getByRole("listbox", { name: "More actions" }));
-    await act(async () => menu.getByRole("option", { name: "Delete task" }).click());
+    await act(async () => menu.getByRole("option", { name: "Delete Task" }).click());
     await act(async () => screen.getByRole("button", { name: "Delete" }).click());
 
     await act(async () => {
-      screen.getByRole("button", { name: "Delete anyway" }).click();
+      screen.getByRole("button", { name: "Delete Anyway" }).click();
     });
 
     expect(api.del).toHaveBeenLastCalledWith("/api/projects/TP/tasks/t1", { force: true });
-    expect(screen.queryByText("This task is being executed")).toBeNull();
+    expect(screen.queryByText("This Task Is Being Executed")).toBeNull();
   });
 
   it("offers delete from the overflow menu, behind the same confirmation", async () => {
@@ -699,10 +699,10 @@ describe("TaskDetail", () => {
 
     await act(async () => screen.getByRole("button", { name: "More actions" }).click());
     const menu = within(screen.getByRole("listbox", { name: "More actions" }));
-    await act(async () => menu.getByRole("option", { name: "Delete task" }).click());
+    await act(async () => menu.getByRole("option", { name: "Delete Task" }).click());
 
     expect(api.del).not.toHaveBeenCalled();
-    expect(screen.getByText(/cannot be undone/)).toBeTruthy();
+    expect(screen.getByText(/can't be undone/)).toBeTruthy();
 
     await act(async () => screen.getByRole("button", { name: "Delete" }).click());
 
@@ -717,11 +717,11 @@ describe("TaskDetail", () => {
 
     await act(async () => screen.getByRole("button", { name: "More actions" }).click());
     const menu = within(screen.getByRole("listbox", { name: "More actions" }));
-    await act(async () => menu.getByRole("option", { name: "Delete task" }).click());
+    await act(async () => menu.getByRole("option", { name: "Delete Task" }).click());
     await act(async () => screen.getByRole("button", { name: "Cancel" }).click());
 
     expect(api.del).not.toHaveBeenCalled();
-    expect(screen.queryByText(/cannot be undone/)).toBeNull();
+    expect(screen.queryByText(/can't be undone/)).toBeNull();
   });
 
   // Columns are per project since CP-128, so sending a literal "planned" is a 400 in any
@@ -828,8 +828,8 @@ describe("TaskDetail for a role that may act only on the tasks it created (BP-11
 
     expect((screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement).readOnly).toBe(false);
     expect(screen.queryByTestId("status-read-only")).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Archive task" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("button", { name: "Delete task" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Archive Task" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Delete Task" }).length).toBeGreaterThan(0);
   });
 
   it("tells Linked work which other tasks the reporter may change links on: only its own", async () => {
@@ -848,7 +848,7 @@ describe("TaskDetail for a role that may act only on the tasks it created (BP-11
     await loaded();
 
     expect((screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement).readOnly).toBe(false);
-    expect(screen.queryAllByRole("button", { name: "Delete task" })).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: "Delete Task" })).toHaveLength(0);
   });
 
   it("shows somebody else's task read-only, with no archive or delete", async () => {
@@ -859,12 +859,12 @@ describe("TaskDetail for a role that may act only on the tasks it created (BP-11
     await act(async () => screen.getByRole("button", { name: "More actions" }).click());
     const menu = within(screen.getByRole("listbox", { name: "More actions" }));
     expect(menu.getByRole("option", { name: /^Watch/ })).toBeTruthy();
-    expect(menu.queryByRole("option", { name: "Add subtask" })).toBeNull();
+    expect(menu.queryByRole("option", { name: "Add Subtask" })).toBeNull();
 
     expect((screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement).readOnly).toBe(true);
     expect(screen.getByTestId("status-read-only")).toBeTruthy();
-    expect(screen.queryAllByRole("button", { name: "Archive task" })).toHaveLength(0);
-    expect(screen.queryAllByRole("button", { name: "Delete task" })).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: "Archive Task" })).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: "Delete Task" })).toHaveLength(0);
   });
 });
 
@@ -890,8 +890,8 @@ describe("TaskDetail for a role that may act only on the tasks assigned to it (B
     expect((screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement).readOnly).toBe(false);
     expect(screen.queryByTestId("status-read-only")).toBeNull();
     expect(screen.getByRole("combobox", { name: "Assignee" }).closest("fieldset")?.disabled ?? false).toBe(false);
-    expect(screen.getAllByRole("button", { name: "Archive task" }).length).toBeGreaterThan(0);
-    expect(screen.queryAllByRole("button", { name: "Delete task" })).toHaveLength(0);
+    expect(screen.getAllByRole("button", { name: "Archive Task" }).length).toBeGreaterThan(0);
+    expect(screen.queryAllByRole("button", { name: "Delete Task" })).toHaveLength(0);
   });
 
   it("turns read-only, rather than lost, when somebody else took the task while it was open", async () => {
@@ -921,7 +921,7 @@ describe("TaskDetail for a role that may act only on the tasks assigned to it (B
     expect((screen.getByRole("textbox", { name: "Task title" }) as HTMLTextAreaElement).readOnly).toBe(true);
     expect(screen.getByTestId("status-read-only")).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Assignee" }).closest("fieldset")?.disabled).toBe(true);
-    expect(screen.queryAllByRole("button", { name: "Archive task" })).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: "Archive Task" })).toHaveLength(0);
   });
 });
 
@@ -942,7 +942,7 @@ describe("TaskDetail, moving a task a worker is running", () => {
     await act(async () => screen.getByRole("combobox", { name: "Status" }).click());
     await act(async () => screen.getByRole("option", { name: /In Progress/i }).click());
 
-    expect(screen.getByText("This task is being executed")).toBeTruthy();
+    expect(screen.getByText("This Task Is Being Executed")).toBeTruthy();
     expect(screen.getByText(/mac-mini/)).toBeTruthy();
     expect(screen.getByText(/phase agent/)).toBeTruthy();
   });
@@ -955,7 +955,7 @@ describe("TaskDetail, moving a task a worker is running", () => {
 
     await act(async () => screen.getByRole("combobox", { name: "Status" }).click());
     await act(async () => screen.getByRole("option", { name: /In Progress/i }).click());
-    await act(async () => screen.getByRole("button", { name: "Move anyway" }).click());
+    await act(async () => screen.getByRole("button", { name: "Move Anyway" }).click());
 
     expect(api.patch).toHaveBeenLastCalledWith("/api/projects/TP/tasks/t1/status", {
       status: "in_progress",
@@ -973,7 +973,7 @@ describe("TaskDetail, moving a task a worker is running", () => {
     await act(async () => screen.getByRole("combobox", { name: "Status" }).click());
     await act(async () => screen.getByRole("option", { name: /In Progress/i }).click());
     expect(emitBoardRefresh).not.toHaveBeenCalled();
-    await act(async () => screen.getByRole("button", { name: "Move anyway" }).click());
+    await act(async () => screen.getByRole("button", { name: "Move Anyway" }).click());
 
     expect(emitBoardRefresh).toHaveBeenCalledWith("TP");
   });
@@ -987,7 +987,7 @@ describe("TaskDetail, moving a task a worker is running", () => {
     await act(async () => screen.getByRole("combobox", { name: "Status" }).click());
     await act(async () => screen.getByRole("option", { name: /In Progress/i }).click());
 
-    expect(screen.queryByText("This task is being executed")).toBeNull();
+    expect(screen.queryByText("This Task Is Being Executed")).toBeNull();
   });
 });
 
@@ -1034,7 +1034,7 @@ describe("TaskDetail, the agent picker's project default", () => {
   it("offers it first on the mobile sheet too", async () => {
     renderDetail();
     await loaded();
-    await act(async () => screen.getByRole("button", { name: "All details" }).click());
+    await act(async () => screen.getByRole("button", { name: "All Details" }).click());
 
     const dialog = within(screen.getByRole("dialog"));
     await act(async () => dialog.getByRole("combobox", { name: "Agent" }).click());
@@ -1108,7 +1108,7 @@ describe("TaskDetail, the Agent row's handover notice", () => {
   it("reaches the mobile sheet too", async () => {
     renderDetail();
     await loaded();
-    await act(async () => screen.getByRole("button", { name: "All details" }).click());
+    await act(async () => screen.getByRole("button", { name: "All Details" }).click());
 
     const notice = within(screen.getByRole("dialog")).getByTestId("handover-notice");
     expect(notice.dataset.reason).toBe("assigned-by-someone-else");
@@ -1149,7 +1149,7 @@ describe("TaskDetail, the Agent row's handover notice", () => {
     serve(inTheBacklog);
     renderDetail();
     await loaded();
-    await act(async () => screen.getByRole("button", { name: "All details" }).click());
+    await act(async () => screen.getByRole("button", { name: "All Details" }).click());
 
     expect(
       within(screen.getByRole("dialog")).getByTestId("handover-notice").dataset.reason
@@ -1204,7 +1204,7 @@ describe("TaskDetail, the Agent row's handover notice", () => {
     serve(selfAssigned, readyBoard, noRepository);
     renderDetail();
     await loaded();
-    await act(async () => screen.getByRole("button", { name: "All details" }).click());
+    await act(async () => screen.getByRole("button", { name: "All Details" }).click());
 
     expect(
       within(screen.getByRole("dialog")).getByTestId("handover-notice").dataset.reason
@@ -1522,7 +1522,7 @@ describe("TaskDetail, whether the rail knows who is reading", () => {
   const theirs = { assignee: { _id: "u2", username: "claude", fullName: "Claude Code" } };
 
   async function openSheet() {
-    await act(async () => screen.getByRole("button", { name: "All details" }).click());
+    await act(async () => screen.getByRole("button", { name: "All Details" }).click());
     return screen.getByRole("dialog");
   }
 
@@ -1614,10 +1614,10 @@ describe("TaskDetail, the subtask dialog while its create is in flight", () => {
     await act(async () => screen.getByRole("button", { name: "More actions" }).click());
     await act(async () => {
       within(screen.getByRole("listbox", { name: "More actions" }))
-        .getByRole("option", { name: "Add subtask" })
+        .getByRole("option", { name: "Add Subtask" })
         .click();
     });
-    const dialog = screen.getByRole("dialog", { name: /New child of/ });
+    const dialog = screen.getByRole("dialog", { name: /New Child of/ });
 
     await act(async () => {
       within(dialog).getByRole("button", { name: "stub: start the write" }).click();
@@ -1628,7 +1628,7 @@ describe("TaskDetail, the subtask dialog while its create is in flight", () => {
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
       );
     });
-    expect(screen.getByRole("dialog", { name: /New child of/ })).toBe(dialog);
+    expect(screen.getByRole("dialog", { name: /New Child of/ })).toBe(dialog);
 
     await act(async () => {
       within(dialog).getByRole("button", { name: "stub: finish the write" }).click();
@@ -1639,7 +1639,7 @@ describe("TaskDetail, the subtask dialog while its create is in flight", () => {
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
       );
     });
-    expect(screen.queryByRole("dialog", { name: /New child of/ })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: /New Child of/ })).toBeNull();
   });
 });
 
@@ -1815,7 +1815,7 @@ describe("TaskDetail telling the history panel it wrote there", () => {
     const before = key();
 
     await act(async () => screen.getByRole("button", { name: "More actions" }).click());
-    await act(async () => within(screen.getByRole("listbox", { name: "More actions" })).getByRole("option", { name: "Add subtask" }).click());
+    await act(async () => within(screen.getByRole("listbox", { name: "More actions" })).getByRole("option", { name: "Add Subtask" }).click());
     await act(async () => screen.getByRole("button", { name: "stub: saved" }).click());
 
     expect(key()).toBeGreaterThan(before);
@@ -1850,7 +1850,7 @@ describe("TaskDetail, the browser tab's title", () => {
     });
     renderDetail();
     await screen.findByText("We couldn’t find this page. The link may have changed, or this page may not be available to you.");
-    await waitFor(() => expect(document.title).toBe(`Page not found | ${APP_NAME}`));
+    await waitFor(() => expect(document.title).toBe(`Page Not Found | ${APP_NAME}`));
   });
 
   it("gives the tab back to the board beneath it when it closes", async () => {

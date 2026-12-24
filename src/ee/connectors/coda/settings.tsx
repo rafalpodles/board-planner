@@ -160,7 +160,7 @@ function CodaOnFree({ project, disconnect }: { project: ApiProject; disconnect: 
   const configured = !!(project.codaDocId || project.codaTokenSet);
   return (
     <>
-      <ProUpsell title="Coda sync">Mirroring this board into a Coda table is part of Board Planner Pro.</ProUpsell>
+      <ProUpsell title="Coda Sync">Mirroring this board into a Coda table is part of Board Planner Pro.</ProUpsell>
       {configured && (
         <>
           <p className="text-sm text-text-muted">These settings are kept for when this instance has Pro.</p>
@@ -169,7 +169,7 @@ function CodaOnFree({ project, disconnect }: { project: ApiProject; disconnect: 
               ["Doc ID", project.codaDocId || "-"],
               ["Table", project.codaTableId || "-"],
               ["Host", project.codaHost || DEFAULT_HOST],
-              ["API token", project.codaTokenSet ? "Set" : "Not set"],
+              ["API Token", project.codaTokenSet ? "Set" : "Not set"],
             ].map(([label, value]) => (
               <div key={label} className="flex gap-4 px-4 py-2">
                 <dt className="w-24 shrink-0 text-text-muted sm:w-48">{label}</dt>
@@ -212,7 +212,7 @@ function CodaForm({
           placeholder="from the doc URL, e.g. dNc_5Xy0abc"
         />
         <Input
-          label="Table ID or name"
+          label="Table ID or Name"
           value={draft.value.codaTableId}
           dirty={draft.isDirty("codaTableId")}
           onChange={(e) => draft.set("codaTableId", e.target.value)}
@@ -234,7 +234,7 @@ function CodaForm({
           </p>
         )}
       <Input
-        label="API token"
+        label="API Token"
         type="password"
         value={draft.value.codaToken}
         dirty={draft.isDirty("codaToken")}
@@ -268,7 +268,7 @@ function CodaForm({
               }
             }}
           >
-            {syncing ? "Syncing..." : "Sync tasks now"}
+            {syncing ? "Syncing…" : "Sync Tasks Now"}
           </Button>
         )}
         {disconnect}

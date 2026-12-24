@@ -136,7 +136,7 @@ async function nextProviderSignIn() {
 }
 
 // Disabled until the terms have answered, and axe skips a disabled control's contrast
-const accountForm = (page: Page) => button(page, "Create my account").and(page.locator(":enabled"));
+const accountForm = (page: Page) => button(page, "Create My Account").and(page.locator(":enabled"));
 
 async function machineAsksToEnrol(page: Page) {
   const asked = await page.request.post("/api/workers/enrolment/device", {
@@ -191,24 +191,24 @@ interface Screen {
 const at = (path: string) => async (page: Page) => page.goto(path);
 
 const SCREENS: Screen[] = [
-  { name: "sign-in", signedOut: true, open: at("/login"), ready: (page) => button(page, "Sign in") },
+  { name: "sign-in", signedOut: true, open: at("/login"), ready: (page) => button(page, "Sign In") },
   {
     name: "forgotten password",
     signedOut: true,
     open: at("/forgot"),
-    ready: (page) => heading(page, "Forgot your password?"),
+    ready: (page) => heading(page, "Forgot Your Password?"),
   },
   {
     name: "new password",
     signedOut: true,
     open: at("/reset?token=cpr_read-only-when-the-form-is-sent"),
-    ready: (page) => heading(page, "Choose a new password"),
+    ready: (page) => heading(page, "Choose a New Password"),
   },
   {
     name: "confirm an address",
     signedOut: true,
     open: at("/confirm-email#token=cpe_read-only-when-the-button-is-pressed"),
-    ready: (page) => button(page, "Confirm this address"),
+    ready: (page) => button(page, "Confirm This Address"),
   },
   {
     name: "invitation",
@@ -251,9 +251,9 @@ const SCREENS: Screen[] = [
     ready: (page) => page.getByRole("radio"),
   },
   { name: "projects", open: at("/projects"), ready: (page) => page.getByRole("link", { name: PROJECT_NAME }).first() },
-  { name: "new project", open: at("/projects/new?by=hand"), ready: (page) => heading(page, "New project") },
-  { name: "agent setup", open: at("/projects/new"), ready: (page) => heading(page, "Let your coding agent set this up") },
-  { name: "agent setup for a board", open: at(`/setup/agent?project=${PROJECT_KEY}`), ready: (page) => heading(page, `Let your coding agent connect this Mac to ${PROJECT_KEY}`) },
+  { name: "new project", open: at("/projects/new?by=hand"), ready: (page) => heading(page, "New Project") },
+  { name: "agent setup", open: at("/projects/new"), ready: (page) => heading(page, "Let Your Coding Agent Set This Up") },
+  { name: "agent setup for a board", open: at(`/setup/agent?project=${PROJECT_KEY}`), ready: (page) => heading(page, `Let Your Coding Agent Connect This Mac to ${PROJECT_KEY}`) },
   { name: "board", open: at(BOARD), ready: firstCard },
   {
     name: "list",
@@ -267,7 +267,7 @@ const SCREENS: Screen[] = [
     name: "new task dialog",
     open: async (page) => {
       await onTheBoard(page);
-      await page.getByRole("button", { name: "New task" }).click();
+      await page.getByRole("button", { name: "New Task" }).click();
     },
     // AI Assist renders last, once its availability check has answered
     ready: (page) => page.getByRole("dialog", { name: "New Task" }).getByPlaceholder("Describe what you need"),
@@ -350,13 +350,13 @@ const SCREENS: Screen[] = [
     [
       ["general", "General"],
       ["board", "Board"],
-      ["fields", "Task fields"],
-      ["notifications", "My notifications"],
+      ["fields", "Task Fields"],
+      ["notifications", "My Notifications"],
       ["integrations", "Integrations"],
       ["workers", "Workers"],
-      ["pm", "PM agent"],
+      ["pm", "PM Agent"],
       ["import", "Import"],
-      ["audit", "Audit log"],
+      ["audit", "Audit Log"],
     ] as const
   ).map(([section, title]) => ({
     name: `project settings: ${section}`,
@@ -396,30 +396,30 @@ const SCREENS: Screen[] = [
     open: at("/settings/users"),
     ready: (page) => page.getByText("@member", { exact: true }),
   },
-  { name: "settings: email", open: at("/settings/email"), ready: (page) => heading(page, "Mail server") },
+  { name: "settings: email", open: at("/settings/email"), ready: (page) => heading(page, "Mail Server") },
   {
     name: "settings: worker fleet",
     open: at("/settings/workers"),
     ready: (page) => page.getByRole("row").filter({ hasText: WORKER_NAME }).first(),
   },
-  { name: "settings: run history", open: at("/settings/workers/runs"), ready: (page) => heading(page, "Run history") },
+  { name: "settings: run history", open: at("/settings/workers/runs"), ready: (page) => heading(page, "Run History") },
   { name: "settings: machines", open: at("/settings/machines"), ready: (page) => heading(page, "Machines") },
-  { name: "settings: audit", open: at("/settings/audit"), ready: (page) => heading(page, "Audit log") },
+  { name: "settings: audit", open: at("/settings/audit"), ready: (page) => heading(page, "Audit Log") },
   { name: "settings: agents", open: at("/settings/agents"), ready: (page) => page.getByRole("switch", { name: /^PM agent for / }).first() },
   { name: "settings: profile", open: at("/settings/profile"), ready: (page) => heading(page, "Details") },
-  { name: "settings: tokens", open: at("/settings/tokens"), ready: (page) => heading(page, "Create a token") },
+  { name: "settings: tokens", open: at("/settings/tokens"), ready: (page) => heading(page, "Create a Token") },
   {
     name: "settings: notifications",
     open: at("/settings/notifications"),
-    ready: (page) => heading(page, "When to tell you"),
+    ready: (page) => heading(page, "When to Tell You"),
   },
-  { name: "settings: security", open: at("/settings/security"), ready: (page) => heading(page, "Change password") },
-  { name: "settings: preferences", open: at("/settings/preferences"), ready: (page) => page.getByRole("switch", { name: "Collapse empty columns" }) },
-  { name: "settings: AI key", open: at("/settings/ai-keys"), ready: (page) => heading(page, "OpenRouter key") },
+  { name: "settings: security", open: at("/settings/security"), ready: (page) => heading(page, "Change Password") },
+  { name: "settings: preferences", open: at("/settings/preferences"), ready: (page) => page.getByRole("switch", { name: "Collapse Empty Columns" }) },
+  { name: "settings: AI key", open: at("/settings/ai-keys"), ready: (page) => heading(page, "OpenRouter Key") },
   { name: "settings: export", open: at("/settings/export"), ready: (page) => heading(page, "Export") },
   // The licence screen is the organisation's: /settings/licence redirects there
   { name: "settings: organisation", open: at("/settings/organisation"), ready: (page) => heading(page, "Licence") },
-  { name: "settings: single sign-on", open: at("/settings/sso"), ready: (page) => heading(page, "Single sign-on") },
+  { name: "settings: single sign-on", open: at("/settings/sso"), ready: (page) => heading(page, "Single Sign-On") },
 ];
 
 test.beforeEach(seed);

@@ -110,7 +110,7 @@ test("the board lays its columns out in rows, in order, with counts and the task
 
   await test.step("the board offers rows for three choices only", async () => {
     const options = await groupSelect(page).locator("option").allTextContents();
-    expect(options).toEqual(["No grouping", "Group: Assignee", "Group: Priority", "Group: Category"]);
+    expect(options).toEqual(["No Grouping", "Group: Assignee", "Group: Priority", "Group: Category"]);
   });
 });
 
@@ -216,7 +216,7 @@ test("a task a worker is running asks first, and the whole move waits for the an
   await test.step("the drop into another row is refused with a question", async () => {
     await dragTo(page, source, body(cell(page, "v:urgent", "in_review")));
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: "This task is being executed" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "This Task Is Being Executed" })).toBeVisible();
     expect(await stored(request, HELD_TASK_NUMBER)).toMatchObject({ priority: "medium", status: "in_progress" });
   });
 
@@ -229,9 +229,9 @@ test("a task a worker is running asks first, and the whole move waits for the an
 
   await test.step("confirming retries the same move, row value included, with force", async () => {
     await dragTo(page, cardIn(cell(page, "v:medium", "in_progress"), HELD_TASK_NUMBER), body(cell(page, "v:urgent", "in_review")));
-    await expect(page.getByRole("dialog").getByRole("button", { name: "Move anyway" })).toBeVisible();
+    await expect(page.getByRole("dialog").getByRole("button", { name: "Move Anyway" })).toBeVisible();
     const retried = taskPut(page, HELD_TASK_ID);
-    await page.getByRole("dialog").getByRole("button", { name: "Move anyway" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Move Anyway" }).click();
     const sent = (await retried).request().postDataJSON();
     expect(sent).toMatchObject({ priority: "urgent", status: "in_review", force: true });
     expect(await stored(request, HELD_TASK_NUMBER)).toMatchObject({ priority: "urgent", status: "in_review" });

@@ -247,7 +247,7 @@ test("the tab drops its count when a reload of the comments fails", async ({ pag
     }
   );
 
-  const box = page.getByRole("textbox", { name: "Write a comment, @mention someone…" });
+  const box = page.getByRole("textbox", { name: "Write a comment, @mention someone" });
   await expect(box).toBeVisible();
   await box.fill("A remark nobody will be able to count");
   failing = true;
@@ -363,7 +363,7 @@ test("the agent editor keeps the agent on screen when a reload fails, and Retry 
   const renamed = page.waitForResponse(
     (r) => r.request().method() === "PUT" && r.url().endsWith(`/api/agents/${PERSONAL_AGENT_ID}`)
   );
-  await page.getByRole("button", { name: "Save name" }).click();
+  await page.getByRole("button", { name: "Save Name" }).click();
   expect((await renamed).status()).toBe(200);
 
   await expect(page.getByTestId("agent-editor-stale")).toBeVisible();
@@ -388,7 +388,7 @@ test("the agent editor shows a rename with no banner when the reload answers", a
 
   await page.getByRole("button", { name: "Rename" }).click();
   await page.getByRole("textbox", { name: "Agent name" }).fill("Renamed and read back");
-  await page.getByRole("button", { name: "Save name" }).click();
+  await page.getByRole("button", { name: "Save Name" }).click();
 
   await expect(page.getByRole("heading", { name: "Renamed and read back" })).toBeVisible();
   await expect(page.getByTestId("agent-editor-stale")).toHaveCount(0);

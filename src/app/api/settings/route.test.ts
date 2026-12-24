@@ -108,7 +108,7 @@ describe("PUT /api/settings", () => {
       action: "instance_settings_changed",
       user: "admin-1",
       actorUsername: "root",
-      detail: "AI model: some/model",
+      detail: "AI Model: some/model",
     });
   });
 });

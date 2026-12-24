@@ -92,7 +92,7 @@ function MachineLink({ children }: { children: string }) {
 function ConnectMachineLink() {
   return (
     <Link href="/settings/machines" className="underline">
-      How to connect one
+      How to Connect One
     </Link>
   );
 }
@@ -378,7 +378,7 @@ function AcceptHandover({ onAccept }: { onAccept: () => Promise<void> }) {
         }
       }}
     >
-      {accepting ? "Accepting…" : "Accept and run it on my machine"}
+      {accepting ? "Accepting…" : "Accept and Run It on My Machine"}
     </Button>
   );
 }
@@ -499,7 +499,7 @@ function HandoverRules() {
   return (
     <details data-testid="handover-rules" className="mt-1 text-xs text-muted">
       <summary className="focus-ring cursor-pointer rounded select-none hover:text-text">
-        How handing work to an agent works
+        How Handing Work to an Agent Works
       </summary>
       <ol className="mt-1 flex list-decimal flex-col gap-1 pl-4">
         <li>
@@ -520,7 +520,7 @@ function HandoverRules() {
         rel="noreferrer"
         className="mt-1 inline-block underline hover:text-text"
       >
-        Read more about execution workers
+        Read More About Execution Workers
       </a>
     </details>
   );
@@ -856,7 +856,7 @@ export function PropertyRail({
         </ComboboxRow>
 
         <PickerRow
-          label="Due date"
+          label="Due Date"
           touch={touch}
           value={
             draft.dueDate ? formatDate(draft.dueDate) : <EmptyValue>Add date</EmptyValue>
@@ -891,7 +891,7 @@ export function PropertyRail({
               value: s._id,
               label: s.status === "active" ? `${s.name} · active` : s.name,
             }))}
-            emptyOption="No sprint (backlog)"
+            emptyOption="No Sprint (Backlog)"
             onChange={(sprintId) => set("sprint", sprintId || null)}
           >
             {() => (sprint ? sprint.name : <EmptyValue>Backlog</EmptyValue>)}
@@ -972,7 +972,7 @@ export function PropertyRail({
       {fields.length > 0 && (
         <div className="flex flex-col gap-1">
           <div className="mb-1">
-            <SectionLabel>Custom fields</SectionLabel>
+            <SectionLabel>Custom Fields</SectionLabel>
           </div>
           {fields.map((field) => (
             <CustomFieldRow
@@ -1005,7 +1005,7 @@ export function PropertyRail({
             touch ? "min-h-[44px]" : "py-1.5"
           }`}
         >
-          {archived ? "Restore task" : "Archive task"}
+          {archived ? "Restore Task" : "Archive Task"}
         </button>
         )}
         {canDelete && (
@@ -1016,7 +1016,7 @@ export function PropertyRail({
               touch ? "min-h-[44px]" : "py-1.5"
             }`}
           >
-            Delete task
+            Delete Task
           </button>
         )}
       </div>
@@ -1096,7 +1096,7 @@ function CustomFieldRow({ field, value, onChange, touch }: CustomFieldRowProps) 
         align="start"
         value={picked}
         options={choices}
-        emptyOption="Clear all"
+        emptyOption="Clear All"
         onChange={onChange}
       >
         {(selected) =>

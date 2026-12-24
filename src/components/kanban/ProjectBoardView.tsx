@@ -123,6 +123,7 @@ export function ProjectBoardView({
     (holds(project, "task.edit.own") || holds(project, "task.edit.assigned") || holds(project, "task.delete.own"));
   const menuOnTask = (task: ApiTask) => Object.values(mayOn(task)).some(Boolean);
   const menuAllowed = !readOnly || actsOnTheirOwn;
+  const contextDeleteTask = confirmContextDelete ? tasks.find((t) => t._id === confirmContextDelete) : undefined;
   const openMenu = (taskId: string, x: number, y: number) => {
     const task = tasks.find((t) => t._id === taskId);
     if (task && menuOnTask(task)) setContextMenu({ taskId, x, y });
@@ -472,7 +473,7 @@ export function ProjectBoardView({
                 {filterMeta.activeCount > 0 ? "No tasks match the filters" : "No tasks match the search"}
               </h2>
               <Button size="sm" variant="secondary" onClick={filterMeta.clearAll}>
-                {filterMeta.activeCount > 0 ? "Clear filters" : "Clear search"}
+                {filterMeta.activeCount > 0 ? "Clear Filters" : "Clear Search"}
               </Button>
             </div>
           ) : (
@@ -581,8 +582,8 @@ export function ProjectBoardView({
         open={menuAllowed && !!confirmContextDelete}
         onClose={() => setConfirmContextDelete(null)}
         onConfirm={() => confirmContextDelete && handleContextDelete(confirmContextDelete)}
-        title="Delete Task"
-        message="Are you sure you want to delete this task? This action cannot be undone."
+        title={contextDeleteTask ? `Delete ${project.key}-${contextDeleteTask.taskNumber}?` : "Delete Task?"}
+        message={`${contextDeleteTask ? `"${contextDeleteTask.title}"` : "The task"}, its comments and its history are removed. This can't be undone.`}
         confirmLabel="Delete"
         loading={deleting}
       />
@@ -598,13 +599,13 @@ export function ProjectBoardView({
         }}
         onConfirm={forceHeldDelete}
         loading={forcing}
-        title="This task is being executed"
+        title="This Task Is Being Executed"
         message={
           heldDelete
             ? `${heldDelete.taskKey} is being executed by ${heldDelete.conflict.workerName || heldDelete.conflict.workerId || "a worker"} (phase ${heldDelete.conflict.phase}). Deleting it takes the task off that worker, and the task and its comments are gone for good.`
             : ""
         }
-        confirmLabel="Delete anyway"
+        confirmLabel="Delete Anyway"
       />
 
       <ConfirmDialog
@@ -615,14 +616,14 @@ export function ProjectBoardView({
         }}
         onConfirm={forceHeldArchive}
         loading={forcing}
-        title="This task is being executed"
+        title="This Task Is Being Executed"
         message={
           heldArchive
             ? `${heldArchive.taskKey} is being executed by ${heldArchive.conflict.workerName || heldArchive.conflict.workerId || "a worker"} (phase ${heldArchive.conflict.phase}). Archiving it takes the task off that worker and its work is lost.`
             : ""
         }
-        confirmLabel="Archive anyway"
-        loadingLabel="Archiving..."
+        confirmLabel="Archive Anyway"
+        loadingLabel="Archiving…"
       />
 
       {/* The move was refused because a worker is running the task. Taking it costs that run,
@@ -635,14 +636,14 @@ export function ProjectBoardView({
         }}
         onConfirm={forceHeldMove}
         loading={forcing}
-        loadingLabel="Moving..."
-        title="This task is being executed"
+        loadingLabel="Moving…"
+        title="This Task Is Being Executed"
         message={
           heldMove
             ? `${heldMove.taskKey} is being executed by ${heldMove.conflict.workerName || heldMove.conflict.workerId || "a worker"} (phase ${heldMove.conflict.phase}). Moving it takes the task off that worker and its work is lost.`
             : ""
         }
-        confirmLabel="Move anyway"
+        confirmLabel="Move Anyway"
       />
 
       {mayCreate && (
@@ -672,9 +673,9 @@ export function ProjectBoardView({
         open={!readOnly && confirmBulkDelete}
         onClose={() => setConfirmBulkDelete(false)}
         onConfirm={handleBulkDelete}
-        title="Delete Selected Tasks"
-        message={`Are you sure you want to delete ${selectedTasks.size} task${selectedTasks.size === 1 ? "" : "s"}? This action cannot be undone.`}
-        confirmLabel={`Delete ${selectedTasks.size} task${selectedTasks.size === 1 ? "" : "s"}`}
+        title={`Delete ${selectedTasks.size} ${selectedTasks.size === 1 ? "Task" : "Tasks"}?`}
+        message={`${selectedTasks.size === 1 ? "It is removed with its comments and history" : "They are removed with their comments and history"}. This can't be undone.`}
+        confirmLabel={`Delete ${selectedTasks.size} ${selectedTasks.size === 1 ? "Task" : "Tasks"}`}
         loading={bulkDeleting}
       />
     </>

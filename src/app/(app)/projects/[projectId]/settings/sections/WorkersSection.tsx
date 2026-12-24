@@ -110,7 +110,7 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
     {
       id: "workers-agent",
       section: "workers",
-      label: "Workers · Default agent",
+      label: "Workers · Default Agent",
       count: defaultAgent.count,
     },
     {
@@ -237,17 +237,17 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
         </div>
       )}
       {isAdmin && (
-        <SettingsCard title="Admin lock" instanceScoped>
+        <SettingsCard title="Admin Lock" instanceScoped>
           <Switch
             checked={!!draft.value.lockedByInstance}
             onChange={(v) => draft.set("lockedByInstance", v)}
-            label="Lock workers off for this project"
+            label="Lock Workers Off for This Project"
             hint="Wins over the project owner's switch below."
           />
         </SettingsCard>
       )}
       <SettingsCard
-        title="Autonomous workers"
+        title="Autonomous Workers"
         description="A worker claims approved tasks, runs the coding agent in its own checkout, and opens a pull request. Nothing runs until you enable it here."
       >
         {!project.repositoryUrl ? (
@@ -265,19 +265,19 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
               checked={!!draft.value.enabled}
               disabled={!canEdit || (locked && !isAdmin && !project.worker?.enabled)}
               onChange={(v) => draft.set("enabled", v)}
-              label="Let workers run tasks for this project"
+              label="Let Workers Run Tasks for This Project"
               hint="A task goes to the machine of the person it is assigned to, once it names an agent."
             />
             <p className="mt-3 text-sm text-text-muted">
               Your coding agent can connect a Mac to this board from one prompt.{" "}
               <Link href={agentSetupHref(project.key)} className="font-medium underline" data-testid="workers-agent-setup">
-                Set up with your coding agent
+                Set Up with Your Coding Agent
               </Link>
             </p>
 
             {isAdmin && (
               <div className="mt-4">
-                <p className="text-sm font-medium mb-2">Machines offering this repository</p>
+                <p className="text-sm font-medium mb-2">Machines Offering This Repository</p>
                 {workers === null ? (
                   <p className="text-sm text-text-muted">Loading…</p>
                 ) : offering.length === 0 ? (
@@ -345,7 +345,7 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
       </SettingsCard>
 
       <SettingsCard
-        title="How work is done here"
+        title="How Work Is Done Here"
         description="These describe this repository, so every machine serving it runs under the same values. A field you have not set follows the default."
       >
         <p className="mb-3 text-xs text-text-muted">
@@ -442,7 +442,7 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
             htmlFor={defaultAgentId}
             className="mb-2 flex items-center gap-2 text-sm font-medium"
           >
-            Default agent
+            Default Agent
             {defaultAgent.count > 0 && (
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warning" title="Unsaved" />
             )}
@@ -486,13 +486,13 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
           <p className="mt-1 text-xs text-text-muted">
             {offeredDefaults.find((a) => a._id === defaultAgent.value.agentId)?.description ?? ""}{" "}
             <Link href="/agents" className="text-primary hover:underline">
-              Manage agents
+              Manage Agents
             </Link>
           </p>
         </div>
 
         <div className="mt-6">
-          <p className="text-sm font-medium mb-2">Recent runs</p>
+          <p className="text-sm font-medium mb-2">Recent Runs</p>
           {runs.length === 0 ? (
             <p className="text-xs text-text-muted">Nothing has run yet.</p>
           ) : (

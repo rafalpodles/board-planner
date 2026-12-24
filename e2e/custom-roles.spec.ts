@@ -35,13 +35,13 @@ async function memberRelation(): Promise<string> {
 }
 
 async function createRole(page: Page, name: string, from: string, tick: string[]) {
-  await page.getByRole("button", { name: "New role" }).click();
+  await page.getByRole("button", { name: "New Role" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: "Name" }).fill(name);
-  await dialog.getByLabel("Start from").selectOption({ label: from });
+  await dialog.getByLabel("Start From").selectOption({ label: from });
   for (const label of tick) await dialog.getByLabel(label).check();
   const created = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/roles" && r.request().method() === "POST");
-  await dialog.getByRole("button", { name: "Create role" }).click();
+  await dialog.getByRole("button", { name: "Create Role" }).click();
   expect((await created).status()).toBe(201);
   await expect(page.getByText(name, { exact: true })).toBeVisible();
 }
@@ -51,7 +51,7 @@ async function giveMember(page: Page, roleLabel: string) {
   const access = page.getByLabel(`Access for ${MEMBER_USERNAME}`);
   await access.selectOption({ label: roleLabel });
   const saved = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith("/members") && r.request().method() === "PUT");
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await saved).status()).toBe(200);
   await expect(page.getByText("Access updated")).toBeVisible();
 }
@@ -69,8 +69,8 @@ test("on the free plan Roles offers Pro and creating one answers 402", async ({ 
   await signIn(page, "admin");
   await page.goto("/settings/roles");
 
-  await expect(page.getByTestId("pro-upsell")).toContainText("Roles of your own");
-  await expect(page.getByRole("button", { name: "New role" })).toHaveCount(0);
+  await expect(page.getByTestId("pro-upsell")).toContainText("Roles of Your Own");
+  await expect(page.getByRole("button", { name: "New Role" })).toHaveCount(0);
 
   const refused = await request.post("/api/roles", {
     headers: ADMIN_AUTH,
@@ -156,9 +156,9 @@ test("a member manager on a custom role cannot take an owner's role away, and a 
   await page.getByRole("button", { name: "Delete Gatekeeper" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("1 on boards");
-  await dialog.getByLabel("Move them to").selectOption({ label: "Commenter" });
+  await dialog.getByLabel("Move Them To").selectOption({ label: "Commenter" });
   const deleted = page.waitForResponse((r) => new URL(r.url()).pathname.startsWith("/api/roles/") && r.request().method() === "DELETE");
-  await dialog.getByRole("button", { name: "Delete role" }).click();
+  await dialog.getByRole("button", { name: "Delete Role" }).click();
   expect((await deleted).status()).toBe(200);
   await expect(page.getByText("Gatekeeper", { exact: true })).toHaveCount(0);
   expect(await memberRelation()).toBe("commenter");

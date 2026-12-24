@@ -21,9 +21,9 @@ import { Tabs, TabPanel } from "@/components/ui/Tabs";
 type Tab = "agents" | "gates" | "steps";
 
 const TABS: { id: Tab; label: string; action: string }[] = [
-  { id: "agents", label: "Agents", action: "New agent" },
-  { id: "gates", label: "Gates", action: "New gate" },
-  { id: "steps", label: "Steps", action: "New step" },
+  { id: "agents", label: "Agents", action: "New Agent" },
+  { id: "gates", label: "Gates", action: "New Gate" },
+  { id: "steps", label: "Steps", action: "New Step" },
 ];
 
 export default function AgentsPage() {
@@ -112,7 +112,7 @@ export default function AgentsPage() {
           />
         </Section>
         <Section
-          title="Per project"
+          title="Per Project"
           hint="Created by a project owner, and usable only on that project."
         >
           <AgentList

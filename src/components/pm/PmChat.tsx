@@ -706,7 +706,7 @@ export function PmChat({
         {nextCursor && (
           <div className="text-center">
             <button onClick={loadOlder} className="text-xs text-text-muted hover:text-text cursor-pointer">
-              Load older messages
+              Load Older Messages
             </button>
             {olderFailed && (
               <p role="status" className="mt-1 text-xs text-danger">

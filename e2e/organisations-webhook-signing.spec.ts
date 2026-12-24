@@ -34,9 +34,9 @@ async function revealOnScreen(page: Page, who: OrganisationFixture): Promise<str
       await page.getByRole("button", { name: /^Webhooks/ }).first().click();
     }
     await row.first().click();
-    await expect(page.getByRole("button", { name: "Show signing secret" })).toBeVisible({ timeout: 2_000 });
+    await expect(page.getByRole("button", { name: "Show Signing Secret" })).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
-  await page.getByRole("button", { name: "Show signing secret" }).click();
+  await page.getByRole("button", { name: "Show Signing Secret" }).click();
   const shown = page.getByTestId("webhook-signing-secret");
   await expect(shown).toHaveText(/^[0-9a-f]{64}$/);
   return (await shown.textContent())!;
@@ -86,7 +86,7 @@ test.describe("BP-669: each project signs its webhook deliveries with its own ke
 
     await test.step("rotating on screen retires the old key: the next delivery verifies with the new one only", async () => {
       await page.getByRole("button", { name: "Rotate" }).click();
-      const dialog = page.getByRole("dialog", { name: "Rotate signing secret" });
+      const dialog = page.getByRole("dialog", { name: "Rotate Signing Secret" });
       await expect(dialog).toBeVisible();
       await expect(page.getByTestId("webhook-signing-secret")).toHaveText(shown);
       await dialog.getByRole("button", { name: "Rotate" }).click();

@@ -315,7 +315,7 @@ export function Comments({
                     onClick={() => handleEdit(comment._id)}
                     disabled={editLoading || !editBody.trim()}
                   >
-                    {editLoading ? "Saving..." : "Save"}
+                    {editLoading ? "Saving…" : "Save"}
                   </Button>
                   <Button
                     size="sm"
@@ -453,14 +453,14 @@ export function Comments({
                 newMention.onKeyDown(e);
               }}
               onBlur={() => setTimeout(newMention.close, 150)}
-              placeholder="Write a comment, @mention someone…"
+              placeholder="Write a comment, @mention someone"
               rows={2}
               className="focus-ring min-h-[44px] w-full resize-y rounded-xl border border-border bg-bg-input px-3 py-2.5 text-text placeholder:text-text-muted"
             />
           </div>
           <div className="flex items-center gap-3">
             <Button type="submit" size="sm" disabled={loading || !body.trim()}>
-              {loading ? "Posting..." : "Comment"}
+              {loading ? "Posting…" : "Comment"}
             </Button>
             <span className="text-xs text-text-muted">⌘↵ to send</span>
           </div>
@@ -472,8 +472,8 @@ export function Comments({
         open={!!confirmDeleteId}
         onClose={() => setConfirmDeleteId(null)}
         onConfirm={() => confirmDeleteId && handleDelete(confirmDeleteId)}
-        title="Delete Comment"
-        message="Are you sure you want to delete this comment?"
+        title="Delete Comment?"
+        message="It is removed for everyone. This can't be undone."
         confirmLabel="Delete"
         loading={deleteLoading}
       />

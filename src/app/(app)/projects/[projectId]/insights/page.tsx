@@ -180,7 +180,7 @@ export default function InsightsPage() {
             </div>
             <div className="w-full sm:w-44">
               <Select
-                label="Time shown"
+                label="Time Shown"
                 value={measure}
                 onChange={(e) => setMeasure(e.target.value as Measure)}
                 options={(Object.keys(MEASURE_LABELS) as Measure[]).map((m) => ({ value: m, label: MEASURE_LABELS[m] }))}
@@ -199,7 +199,7 @@ export default function InsightsPage() {
           <div data-testid="insights-error" className="mb-4 rounded-xl border border-danger/40 bg-danger/10 px-4 py-6 text-center">
             <p className="text-sm">{failure}</p>
             <Button variant="secondary" className="mt-4" onClick={load}>
-              Try again
+              Try Again
             </Button>
           </div>
         )}

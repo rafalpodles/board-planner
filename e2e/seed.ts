@@ -329,7 +329,7 @@ export async function seedSecondHeldTask() {
 }
 
 // BP-529. A sprint that closed with this task still in it, and never swept to the backlog — the
-// one situation where "Remove from sprint" is needed, and the board has no *open* sprint to pair
+// one situation where "Remove From Sprint" is needed, and the board has no *open* sprint to pair
 // it with.
 export const STRANDED_SPRINT_ID = id("e2e00000000000000000c105");
 export const STRANDED_SPRINT_NAME = "Sprint 2";

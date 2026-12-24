@@ -95,7 +95,7 @@ export default function EmailSettingsPage() {
 
   if (failed || settings === null) {
     return (
-      <SettingsCard title="Mail server" description={source}>
+      <SettingsCard title="Mail Server" description={source}>
         <LoadFailed
           testId="email-settings-error"
           message="Failed to read the mail settings, so this page cannot say whether a mail server is configured."
@@ -119,7 +119,7 @@ export default function EmailSettingsPage() {
   return (
     <>
       <SettingsCard
-        title="Mail server"
+        title="Mail Server"
         description={source}
         status={{ label: settings.configured || own?.active ? "Configured" : "Not configured", on: !!(settings.configured || own?.active) }}
       >
@@ -161,7 +161,7 @@ export default function EmailSettingsPage() {
         )}
 
         <SettingRow
-          label="Test message"
+          label="Test Message"
           hint={currentUser?.email ? `It goes to ${currentUser.email}, the address on your profile.` : undefined}
         >
           <Button
@@ -169,7 +169,7 @@ export default function EmailSettingsPage() {
             onClick={handleTest}
             disabled={sending || !settings.configured || !currentUser?.email}
           >
-            {sending ? "Sending…" : "Send a test message"}
+            {sending ? "Sending…" : "Send a Test Message"}
           </Button>
           {/* Naming the address is also how the page stops offering a button that can only fail:
               without one the server refuses, and a round trip to learn that is a round trip wasted */}

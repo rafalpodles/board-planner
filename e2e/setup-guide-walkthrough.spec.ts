@@ -57,7 +57,7 @@ async function expectTicked(page: Page, id: string, doneCount: number, total: nu
   }
 }
 
-const saveChanges = (page: Page) => page.getByRole("button", { name: "Save changes" });
+const saveChanges = (page: Page) => page.getByRole("button", { name: "Save Changes" });
 
 async function saved(page: Page, action: () => Promise<void>, match: (url: URL, method: string) => boolean) {
   const answered = page.waitForResponse((r) => match(new URL(r.url()), r.request().method()));
@@ -114,7 +114,7 @@ test("an owner who is no instance admin takes all twelve steps", async ({ page }
 
   await test.step("fields: a category is added", async () => {
     await page.goto(`/projects/${PROJECT_KEY}/settings?section=fields`);
-    await page.getByRole("button", { name: "+ Add category" }).click();
+    await page.getByRole("button", { name: "+ Add Category" }).click();
     await page.getByLabel("Category name").last().fill("support");
     await saved(
       page,
@@ -126,7 +126,7 @@ test("an owner who is no instance admin takes all twelve steps", async ({ page }
 
   await test.step("sprint: one is made", async () => {
     await page.goto(`/projects/${PROJECT_KEY}/sprints`);
-    await page.getByRole("button", { name: /New Sprint|Create your first sprint/ }).first().click();
+    await page.getByRole("button", { name: /New Sprint|Create Your First Sprint/ }).first().click();
     await saved(
       page,
       () => page.getByRole("dialog").getByRole("button", { name: "Create" }).click(),
@@ -147,9 +147,9 @@ test("an owner who is no instance admin takes all twelve steps", async ({ page }
   });
 
   await test.step("channel: a Slack channel is added", async () => {
-    await page.getByRole("button", { name: "+ Add integration" }).click();
-    await page.getByRole("button", { name: /^Team channels/ }).click();
-    await page.getByPlaceholder("Channel name...").fill("team-orbit");
+    await page.getByRole("button", { name: "+ Add Integration" }).click();
+    await page.getByRole("button", { name: /^Team Channels/ }).click();
+    await page.getByPlaceholder("Channel name").fill("team-orbit");
     await page.getByPlaceholder(/^https:\/\/hooks\.slack\.com/).fill("https://hooks.slack.com/services/T000/B000/e2e");
     await page.getByRole("button", { name: "Add", exact: true }).first().click();
     await saved(
@@ -161,7 +161,7 @@ test("an owner who is no instance admin takes all twelve steps", async ({ page }
   });
 
   await test.step("webhook: an endpoint is added", async () => {
-    await page.getByRole("button", { name: "+ Add integration" }).click();
+    await page.getByRole("button", { name: "+ Add Integration" }).click();
     await page.getByRole("button", { name: /^Webhooks/ }).click();
     await page.getByPlaceholder("https://example.com/webhook").fill("https://example.com/webhook");
     await page
@@ -179,8 +179,8 @@ test("an owner who is no instance admin takes all twelve steps", async ({ page }
 
   await test.step("mcp: a client is connected, and the guide sends the reader to the docs for how", async () => {
     await card(page).click();
-    await expect(page.getByTestId("setup-guide-next")).toContainText("Connect an MCP client");
-    await expect(page.getByTestId("setup-guide-next").getByRole("link", { name: "How to connect" })).toHaveAttribute(
+    await expect(page.getByTestId("setup-guide-next")).toContainText("Connect an MCP Client");
+    await expect(page.getByTestId("setup-guide-next").getByRole("link", { name: "How to Connect" })).toHaveAttribute(
       "href",
       "https://board-planner.com/docs/ai/claude-code-and-mcp/"
     );
@@ -191,7 +191,7 @@ test("an owner who is no instance admin takes all twelve steps", async ({ page }
 
   await test.step("runs: the owner lets workers run tasks", async () => {
     await page.goto(`/projects/${PROJECT_KEY}/settings?section=workers`);
-    await page.getByText(/Let workers run tasks/).click();
+    await page.getByText(/Let Workers Run Tasks/).click();
     await saved(
       page,
       () => saveChanges(page).click(),
@@ -247,7 +247,7 @@ test("an instance admin has two steps more: the AI key counts when the server ha
 
   await test.step("pm: the agent is turned on for the board", async () => {
     await page.goto(`/projects/${PROJECT_KEY}/settings?section=pm`);
-    await page.getByText(/Run the PM agent on this project/).click();
+    await page.getByText(/Run the PM Agent on This Project/).click();
     await saved(
       page,
       () => saveChanges(page).click(),

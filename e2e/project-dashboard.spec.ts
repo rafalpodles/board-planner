@@ -359,7 +359,7 @@ test.describe("a board with tasks on it", () => {
     await signIn(page);
     await openDashboard(page);
 
-    const columns = chart(page, "Velocity (tasks done/week)").locator("h2 + div > div > div");
+    const columns = chart(page, "Velocity (Tasks Done/Week)").locator("h2 + div > div > div");
     await expect(columns).toHaveCount(8);
 
     // `d.value || ""` — a week with no completion gets a blank, never a nought
@@ -505,7 +505,7 @@ test.describe("the other reader of the same endpoint", () => {
   test("counts the tasks a field would take with it, before it is deleted", async ({ page }) => {
     await signIn(page);
     await page.goto(`/projects/${PROJECT_KEY}/settings?section=fields`);
-    await expect(page.getByRole("heading", { name: "Task fields", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Task Fields", exact: true })).toBeVisible();
 
     await fieldRow(page, "Difficulty").getByRole("button", { name: "Delete" }).click();
     // Six of the seven tasks carry a Difficulty; the seventh is the one outside the window
@@ -518,7 +518,7 @@ test.describe("the other reader of the same endpoint", () => {
   test("and says so plainly when a field holds nothing", async ({ page }) => {
     await signIn(page);
     await page.goto(`/projects/${PROJECT_KEY}/settings?section=fields`);
-    await expect(page.getByRole("heading", { name: "Task fields", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Task Fields", exact: true })).toBeVisible();
 
     // The control for the test above: same dialog, same board, a field nobody has filled in
     await fieldRow(page, "Notes").getByRole("button", { name: "Delete" }).click();
@@ -625,7 +625,7 @@ test.describe("read on a phone, and read by nobody", () => {
 
     for (const heading of [
       "Status Breakdown",
-      "Velocity (tasks done/week)",
+      "Velocity (Tasks Done/Week)",
       "By Category",
       "By Assignee",
       "By Difficulty",

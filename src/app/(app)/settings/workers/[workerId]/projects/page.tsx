@@ -263,7 +263,7 @@ export default function MachineProjectsPage() {
           {saving ? "Saving…" : "Save"}
         </Button>
         <Link href={isAdmin ? "/settings/workers" : "/settings/machines"} className="text-sm text-text-muted underline">
-          Back to machines
+          Back to Machines
         </Link>
       </div>
     </div>

@@ -146,7 +146,7 @@ export function ProjectWizard() {
   return (
     <div className="mx-auto w-full max-w-[720px]">
       <PageHeader
-        title="New project"
+        title="New Project"
         subtitle={`Step ${step + 1} of ${STEPS.length} · ${current.title}`}
         actions={
           <Link href="/projects/import">
@@ -217,7 +217,7 @@ export function ProjectWizard() {
                 aria-disabled={creating || undefined}
                 className="max-sm:flex-1 aria-disabled:pointer-events-none aria-disabled:opacity-50"
               >
-                {creating ? "Creating..." : "Create Project"}
+                {creating ? "Creating…" : "Create Project"}
               </Button>
             ) : (
               <>

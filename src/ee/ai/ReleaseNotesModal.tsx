@@ -77,11 +77,11 @@ export function ReleaseNotesModal({
   }
 
   return (
-    <Modal open onClose={onClose} title="Release notes" size="lg" closeDisabled={busy}>
+    <Modal open onClose={onClose} title="Release Notes" size="lg" closeDisabled={busy}>
       {entitlement.loading ? (
         <p className="text-sm text-text-muted">Loading…</p>
       ) : !entitlement.entitled ? (
-        <ProUpsell title="Release notes">
+        <ProUpsell title="Release Notes">
           Notes written from the tasks finished in a sprint or between two days, and the pull requests merged with them.
         </ProUpsell>
       ) : (
@@ -92,15 +92,15 @@ export function ReleaseNotesModal({
               value={covering}
               disabled={busy}
               onChange={(e) => setCovering(e.target.value)}
-              options={[...sprints.map((s) => ({ value: s._id, label: s.name })), { value: DATES, label: "Between two days" }]}
+              options={[...sprints.map((s) => ({ value: s._id, label: s.name })), { value: DATES, label: "Between Two Days" }]}
             />
             <Select
-              label="Written for"
+              label="Written For"
               value={tone}
               disabled={busy}
               onChange={(e) => setTone(e.target.value as "changelog" | "customer")}
               options={[
-                { value: "changelog", label: "Developers (changelog)" },
+                { value: "changelog", label: "Developers (Changelog)" },
                 { value: "customer", label: "Customers" },
               ]}
             />
@@ -113,7 +113,7 @@ export function ReleaseNotesModal({
           )}
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" onClick={write} disabled={busy || (covering === DATES && (!from || !to))}>
-              {busy ? "Writing…" : notes ? "Write again" : "Write the notes"}
+              {busy ? "Writing…" : notes ? "Write Again" : "Write the Notes"}
             </Button>
             {notes && !notes.empty && (
               <Button size="sm" variant="secondary" onClick={copy}>

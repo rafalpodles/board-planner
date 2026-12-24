@@ -67,7 +67,7 @@ const archiveRequest = (page: Page, method: "POST" | "DELETE") =>
 async function archiveFromThePage(page: Page, number: number) {
   await openTask(page, number);
   const answered = archiveRequest(page, "POST");
-  await page.getByRole("button", { name: "Archive task" }).first().click();
+  await page.getByRole("button", { name: "Archive Task" }).first().click();
   expect((await answered).status()).toBe(200);
   await expect(page.getByTestId("archived-banner")).toBeVisible();
 }
@@ -122,7 +122,7 @@ test.describe("a member archives a task", () => {
     await page.goto(board);
     await expect(cardFor(page, BETA.number)).toBeVisible();
     await page.getByText("Filters").click();
-    await page.getByRole("checkbox", { name: "Show archived" }).check();
+    await page.getByRole("checkbox", { name: "Show Archived" }).check();
     const archivedCard = cardFor(page, ALPHA.number);
     await expect(archivedCard).toBeVisible();
     await expect(archivedCard.getByTestId("card-archived")).toBeVisible();
@@ -177,8 +177,8 @@ test.describe("deleting is the board owner's", () => {
   test("a member is not offered Delete anywhere, and the server refuses it and points at Archive", async ({ page }) => {
     await signIn(page, "member");
     await openTask(page, BETA.number);
-    await expect(page.getByRole("button", { name: "Archive task" }).first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Delete task" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Archive Task" }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Delete Task" })).toHaveCount(0);
 
     await page.goto(board);
     await expect(cardFor(page, BETA.number)).toBeVisible();
@@ -198,8 +198,8 @@ test.describe("deleting is the board owner's", () => {
     await openTask(page, GAMMA.number);
     await recordToasts(page);
 
-    await page.getByRole("button", { name: "Delete task" }).first().click();
-    const dialog = page.getByRole("dialog", { name: "Delete Task" });
+    await page.getByRole("button", { name: "Delete Task" }).first().click();
+    const dialog = page.getByRole("dialog", { name: /^Delete [A-Z][A-Z0-9]*-\d+\?$/ });
     await expect(dialog).toBeVisible();
     const answered = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().endsWith(`/tasks/${ids.get(GAMMA.number)}`));
     await dialog.getByRole("button", { name: "Delete", exact: true }).click();
@@ -216,8 +216,8 @@ test.describe("a task a worker is running", () => {
     await signIn(page, "member");
     await openTask(page, HELD_TASK_NUMBER);
 
-    await page.getByRole("button", { name: "Archive task" }).first().click();
-    const dialog = page.getByRole("dialog", { name: "This task is being executed" });
+    await page.getByRole("button", { name: "Archive Task" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "This Task Is Being Executed" });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(WORKER_NAME);
     await expect(page.getByTestId("archived-banner")).toHaveCount(0);
@@ -226,10 +226,10 @@ test.describe("a task a worker is running", () => {
     await expect(dialog).toBeHidden();
     expect((await storedTask(HELD_TASK_NUMBER)).archivedAt ?? null).toBeNull();
 
-    await page.getByRole("button", { name: "Archive task" }).first().click();
+    await page.getByRole("button", { name: "Archive Task" }).first().click();
     await expect(dialog).toBeVisible();
     const forced = archiveRequest(page, "POST");
-    await dialog.getByRole("button", { name: "Archive anyway" }).click();
+    await dialog.getByRole("button", { name: "Archive Anyway" }).click();
     expect((await forced).status()).toBe(200);
     await expect(page.getByTestId("archived-banner")).toBeVisible();
     expect((await storedTask(HELD_TASK_NUMBER)).archivedAt).toBeTruthy();

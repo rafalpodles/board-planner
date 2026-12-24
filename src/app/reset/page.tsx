@@ -65,7 +65,7 @@ function ResetForm() {
   const askForANewLink = (
     <p className="mt-6 text-center text-body">
       <Link href="/forgot" className={authSecondaryLinkClass}>
-        Ask for a new link
+        Ask for a New Link
       </Link>
     </p>
   );
@@ -73,7 +73,7 @@ function ResetForm() {
   if (!token) {
     return (
       <AuthCard
-        title="This link is incomplete"
+        title="This Link Is Incomplete"
         lead="Open the link from the email exactly as it arrived, or ask for a new one."
       >
         {askForANewLink}
@@ -85,23 +85,23 @@ function ResetForm() {
     return (
       <AuthCard
         role="status"
-        title="Your password is set"
+        title="Your Password Is Set"
         // "Every other session" would be wrong here — nobody is signed in on this screen, and
         // whoever knew the old password has just been signed out too, which is usually the point
         lead="You have been signed out everywhere (every device, API token, connected app such as Claude Code, and machine you enrolled) and your sign-in providers were unlinked. Sign in with your new password and set those up again."
       >
         <Button onClick={() => router.push("/login")} size="lg" className="w-full">
-          Sign in
+          Sign In
         </Button>
       </AuthCard>
     );
   }
 
   return (
-    <AuthCard title="Choose a new password">
+    <AuthCard title="Choose a New Password">
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input
-          label="New password"
+          label="New Password"
           type="password"
           autoComplete="new-password"
           autoFocus
@@ -111,7 +111,7 @@ function ResetForm() {
           required
         />
         <Input
-          label="Confirm new password"
+          label="Confirm New Password"
           type="password"
           autoComplete="new-password"
           value={confirmPassword}
@@ -126,7 +126,7 @@ function ResetForm() {
         )}
 
         <Button type="submit" size="lg" className="w-full" disabled={saving || !newPassword}>
-          {saving ? "Setting…" : "Set the password"}
+          {saving ? "Setting…" : "Set the Password"}
         </Button>
       </form>
       {askForANewLink}

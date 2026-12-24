@@ -44,7 +44,7 @@ export default function ForgotPasswordPage() {
   const backToSignIn = (
     <p className="mt-6 text-center text-body">
       <Link href="/login" className={authSecondaryLinkClass}>
-        Back to sign in
+        Back to Sign In
       </Link>
     </p>
   );
@@ -53,7 +53,7 @@ export default function ForgotPasswordPage() {
     return (
       <AuthCard
         role="status"
-        title="Check your email"
+        title="Check Your Email"
         // Deliberately says nothing about whether the account exists — a sign-in screen that
         // refuses to confirm an account would be pointless if this screen confirmed it
         lead="If that account exists and has an email address, a link is on its way. The link works once and expires in an hour."
@@ -69,10 +69,10 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <AuthCard title="Forgot your password?" lead={`${APP_NAME} will email you a link to set a new password.`}>
+    <AuthCard title="Forgot Your Password?" lead={`${APP_NAME} will email you a link to set a new password.`}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <Input
-          label="Username or email"
+          label="Username or Email"
           autoComplete="username"
           autoFocus
           value={identifier}
@@ -87,7 +87,7 @@ export default function ForgotPasswordPage() {
         )}
 
         <Button type="submit" size="lg" className="w-full" disabled={sending || !identifier.trim()}>
-          {sending ? "Sending…" : "Send the link"}
+          {sending ? "Sending…" : "Send the Link"}
         </Button>
       </form>
       {backToSignIn}

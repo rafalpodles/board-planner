@@ -5,12 +5,12 @@ import { AuthCard, authSecondaryLinkClass } from "@/components/auth/AuthCard";
 export function PasswordSignInOff() {
   return (
     <AuthCard
-      title="Passwords are not used here"
+      title="Passwords Are Not Used Here"
       lead="Sign-in here uses a provider only, so there is no password to reset."
     >
       <p className="text-center text-body">
         <Link href="/login" className={authSecondaryLinkClass}>
-          Go to sign in
+          Go to Sign In
         </Link>
       </p>
     </AuthCard>

@@ -27,7 +27,7 @@ async function imported() {
   return (await db()).collection("tasks").find({ project: PROJECT_ID, "externalRef.source": "Jira" }).sort({ "externalRef.id": 1 }).toArray();
 }
 
-const card = (page: Page) => page.locator("section").filter({ has: page.getByLabel("Import file (CSV, Excel, Jira XML or JSON)") });
+const card = (page: Page) => page.locator("section").filter({ has: page.getByLabel("Import File (CSV, Excel, Jira XML or JSON)") });
 
 async function press(page: Page, name: string) {
   const answered = page.waitForResponse((r) => r.url().endsWith("/import") && r.request().method() === "POST");
@@ -70,7 +70,7 @@ test.afterEach(async () => {
 test("a Jira export imports with comments, labels, dates and priorities, and a second export updates it", async ({ page }) => {
   await signIn(page, "owner");
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=import`);
-  await page.getByLabel("Import file (CSV, Excel, Jira XML or JSON)").setInputFiles({ name: "Jira.csv", mimeType: "text/csv", buffer: Buffer.from(JIRA) });
+  await page.getByLabel("Import File (CSV, Excel, Jira XML or JSON)").setInputFiles({ name: "Jira.csv", mimeType: "text/csv", buffer: Buffer.from(JIRA) });
 
   const mapping = page.getByTestId("csv-mapping");
   await expect(mapping).toContainText("Recognised as a Jira export");
@@ -80,7 +80,7 @@ test("a Jira export imports with comments, labels, dates and priorities, and a s
   await expect(mapping.getByLabel("Comment (column 17)")).toHaveValue("comment");
   await expect(mapping.getByLabel("Labels (column 13)")).toHaveValue("field:Labels");
   await expect(mapping.getByLabel("Labels (column 14)")).toHaveValue("field:Labels");
-  await expect(page.getByLabel("Source name")).toHaveValue("Jira");
+  await expect(page.getByLabel("Source Name")).toHaveValue("Jira");
   // Jira exports a display name, so the person is matched by hand
   await mapping.getByLabel("Person “Maya Kowalska”").selectOption(MEMBER_USERNAME);
   // A comment's author is in the People list too, by the account id Jira's CSV gives
@@ -89,7 +89,7 @@ test("a Jira export imports with comments, labels, dates and priorities, and a s
   await press(page, "Check");
   const report = page.getByTestId("import-report");
   await expect(report).toContainText("Would create 2 and would update 0 of 2 tasks from Jira, with 2 comments.");
-  await expect(report.locator("details", { hasText: "Not imported" })).toContainText("ORB-12: parent");
+  await expect(report.locator("details", { hasText: "Not Imported" })).toContainText("ORB-12: parent");
   expect(await imported()).toHaveLength(0);
 
   await press(page, "Import");
@@ -120,9 +120,9 @@ test("a Jira export imports with comments, labels, dates and priorities, and a s
   // Exported again a week later: Jira names the file "Jira (1).csv", and nothing is made twice
   await page.reload();
   await page
-    .getByLabel("Import file (CSV, Excel, Jira XML or JSON)")
+    .getByLabel("Import File (CSV, Excel, Jira XML or JSON)")
     .setInputFiles({ name: "Jira (1).csv", mimeType: "text/csv", buffer: Buffer.from(JIRA.replace("Sign in with Google", "Sign in with Google and GitHub")) });
-  await expect(page.getByLabel("Source name")).toHaveValue("Jira");
+  await expect(page.getByLabel("Source Name")).toHaveValue("Jira");
   await expect(mapping.getByLabel("Person “Maya Kowalska”")).toHaveValue(MEMBER_USERNAME);
   await expect(mapping.getByLabel("Comment (column 17)")).toHaveValue("comment");
   await expect(mapping.getByLabel("Labels (column 14)")).toHaveValue("field:Labels");
@@ -150,7 +150,7 @@ test("a Jira Excel export imports through the same mapping, its wiki text turned
 
   await signIn(page, "owner");
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=import`);
-  await page.getByLabel("Import file (CSV, Excel, Jira XML or JSON)").setInputFiles({
+  await page.getByLabel("Import File (CSV, Excel, Jira XML or JSON)").setInputFiles({
     name: "ORB-40_Export_15-10-2026.xlsx",
     mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     buffer: Buffer.from(workbook),
@@ -160,11 +160,11 @@ test("a Jira Excel export imports through the same mapping, its wiki text turned
   await expect(mapping.getByLabel("Parent key", { exact: true })).toHaveValue("parent");
   await expect(mapping.getByLabel("Parent", { exact: true })).toHaveValue("ignore");
   // Named "Jira" whatever the file, so a CSV or XML export of the same issues later updates them
-  await expect(page.getByLabel("Source name")).toHaveValue("Jira");
+  await expect(page.getByLabel("Source Name")).toHaveValue("Jira");
 
   await press(page, "Check");
   const report = page.getByTestId("import-report");
-  await expect(report.locator("details", { hasText: "Not imported" })).toContainText("ORB-40: parent");
+  await expect(report.locator("details", { hasText: "Not Imported" })).toContainText("ORB-40: parent");
   await press(page, "Import");
   await expect(report).toContainText("Created 1");
   const [task] = await (await db()).collection("tasks").find({ project: PROJECT_ID, "externalRef.id": "ORB-40" }).toArray();
@@ -180,7 +180,7 @@ test("a Jira Excel export imports through the same mapping, its wiki text turned
 test("an old binary .xls is refused with a way forward, not read as text", async ({ page }) => {
   await signIn(page, "owner");
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=import`);
-  await page.getByLabel("Import file (CSV, Excel, Jira XML or JSON)").setInputFiles({
+  await page.getByLabel("Import File (CSV, Excel, Jira XML or JSON)").setInputFiles({
     name: "old.xls",
     mimeType: "application/vnd.ms-excel",
     buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0, 0, 0, 0x3e, 0]),
@@ -188,7 +188,7 @@ test("an old binary .xls is refused with a way forward, not read as text", async
   await expect(card(page)).toContainText("This is not a text file. Save it as .xlsx or .csv and try again.");
 
   // Older Jira's "Excel" export is a web page named .xls
-  await page.getByLabel("Import file (CSV, Excel, Jira XML or JSON)").setInputFiles({
+  await page.getByLabel("Import File (CSV, Excel, Jira XML or JSON)").setInputFiles({
     name: "Jira.xls",
     mimeType: "application/vnd.ms-excel",
     buffer: Buffer.from("<html><body><table><tr><th>Summary</th></tr><tr><td>x</td></tr></table></body></html>"),
@@ -222,10 +222,10 @@ test("a Jira XML export imports with its comments named by their authors and its
 
   await signIn(page, "owner");
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=import`);
-  await page.getByLabel("Import file (CSV, Excel, Jira XML or JSON)").setInputFiles({ name: "SearchRequest.xml", mimeType: "text/xml", buffer: Buffer.from(xml) });
+  await page.getByLabel("Import File (CSV, Excel, Jira XML or JSON)").setInputFiles({ name: "SearchRequest.xml", mimeType: "text/xml", buffer: Buffer.from(xml) });
   const mapping = page.getByTestId("csv-mapping");
   await expect(mapping).toContainText("Recognised as a Jira export.");
-  await expect(page.getByLabel("Source name")).toHaveValue("Jira");
+  await expect(page.getByLabel("Source Name")).toHaveValue("Jira");
   await mapping.getByLabel("Person “Maya Kowalska”").selectOption(MEMBER_USERNAME);
 
   await press(page, "Check");

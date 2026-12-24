@@ -99,7 +99,7 @@ export default function NotificationsPage() {
         actions={
           unread > 0 ? (
             <Button size="sm" variant="secondary" onClick={markAllRead}>
-              Mark all as read
+              Mark All as Read
             </Button>
           ) : undefined
         }
@@ -145,7 +145,7 @@ export default function NotificationsPage() {
                     if (last) loadNotifications(last.createdAt);
                   }}
                 >
-                  Load more
+                  Load More
                 </Button>
               </div>
             )}

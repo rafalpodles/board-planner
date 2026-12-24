@@ -79,25 +79,25 @@ export default function MachinesPage() {
   return (
     <>
       <div data-testid="connect-your-mac">
-        <SettingsCard title="Connect your Mac">
+        <SettingsCard title="Connect Your Mac">
           <ConnectYourMac />
         </SettingsCard>
       </div>
 
-      <SettingsCard title="Connect another machine">
+      <SettingsCard title="Connect Another Machine">
         <SettingRow
-          label="With a token"
+          label="With a Token"
           hint="A Linux box or a container is connected with a single-use token instead."
         >
           <Button variant="secondary" onClick={() => setConnecting(true)}>
-            Connect a machine with a token
+            Connect a Machine with a Token
           </Button>
         </SettingRow>
       </SettingsCard>
 
-      <EnrolWorkerModal open={connecting} onClose={closeDialog} title="Connect a machine" />
+      <EnrolWorkerModal open={connecting} onClose={closeDialog} title="Connect a Machine" />
 
-      <SettingsCard title="Your machines">
+      <SettingsCard title="Your Machines">
         {failed && machines !== null && (
           <p role="status" className="mb-3 text-sm text-warning">
             {LIST_REFRESH_FAILED}
@@ -144,7 +144,7 @@ export default function MachinesPage() {
                     aria-label={`Choose projects for ${machine.name}`}
                     className="text-sm text-primary underline"
                   >
-                    Choose projects
+                    Choose Projects
                   </Link>
                   {machine.state === "held" && (
                     <p data-testid="my-machine-held" className="basis-full text-xs text-text-muted">

@@ -52,11 +52,11 @@ async function signInAsAdmin(page: Page) {
 async function openMemberInUserSettings(page: Page) {
   await page.goto("/settings/users");
   await page.getByText(`@${MEMBER_USERNAME}`, { exact: true }).first().click();
-  await expect(page.getByLabel("Set a new password")).toBeVisible();
+  await expect(page.getByLabel("Set a New Password")).toBeVisible();
 }
 
 async function setMemberPassword(page: Page, password = NEW_PASSWORD): Promise<Response> {
-  await page.getByLabel("Set a new password").fill(password);
+  await page.getByLabel("Set a New Password").fill(password);
   const [response] = await Promise.all([
     page.waitForResponse(
       (r) => /\/api\/users\/\w+$/.test(new URL(r.url()).pathname) && r.request().method() === "PUT"
@@ -151,7 +151,7 @@ test("an admin is not offered the field on their own account", async ({ page }) 
   await expect(page.getByText(/Your own password is changed under Settings/)).toBeVisible();
   // The field itself, not just the control beside it: a version that renders the input and drops
   // the button would pass a button-only assertion
-  await expect(page.getByLabel("Set a new password")).toHaveCount(0);
+  await expect(page.getByLabel("Set a New Password")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Show", exact: true })).toHaveCount(0);
 });
 

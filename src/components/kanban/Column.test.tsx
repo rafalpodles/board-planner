@@ -47,14 +47,14 @@ describe("Column, holding back older done tasks (BP-1163)", () => {
     renderColumn({ doneWindow: { days: 14, hidden: 37, showingAll: false }, onToggleDoneWindow });
 
     expect(screen.getByTestId("done-window-notice").textContent).toContain("Showing last 14 days · 37 older tasks hidden");
-    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show All" }));
     expect(onToggleDoneWindow).toHaveBeenCalledTimes(1);
   });
 
   it("offers the window back once every done task is shown", () => {
     renderColumn({ doneWindow: { days: 14, hidden: 0, showingAll: true }, onToggleDoneWindow: () => {} });
 
-    expect(screen.getByRole("button", { name: "Show last 14 days" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show Last 14 Days" })).toBeTruthy();
   });
 
   it("says nothing when the window hides nothing", () => {

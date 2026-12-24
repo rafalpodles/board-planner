@@ -32,7 +32,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const keyField = (verb: "Add" | "Replace" = "Add") => screen.findByLabelText(`${verb} your OpenRouter key`) as Promise<HTMLInputElement>;
+const keyField = (verb: "Add" | "Replace" = "Add") => screen.findByLabelText(`${verb} Your OpenRouter Key`) as Promise<HTMLInputElement>;
 
 describe("Settings → AI key", () => {
   it("says it is one key, for the PM agent and for AI Assist", async () => {
@@ -46,7 +46,7 @@ describe("Settings → AI key", () => {
   it("leaves its heading to the settings shell, which titles it in the singular", async () => {
     render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
-    expect(await screen.findByRole("heading", { name: "OpenRouter key" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "OpenRouter Key" })).toBeTruthy();
     expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
   });
 
@@ -84,9 +84,9 @@ describe("Settings → AI key", () => {
     render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect(await screen.findByText("abcd")).toBeTruthy();
-    expect(screen.getByLabelText("Replace your OpenRouter key")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Remove key" })).toBeTruthy();
-    expect(screen.queryByLabelText("Add your OpenRouter key")).toBeNull();
+    expect(screen.getByLabelText("Replace Your OpenRouter Key")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove Key" })).toBeTruthy();
+    expect(screen.queryByLabelText("Add Your OpenRouter Key")).toBeNull();
   });
 
   it("does not print an empty hint when a key was stored without one", async () => {
@@ -112,7 +112,7 @@ describe("Settings → AI key", () => {
     const field = await keyField();
 
     fireEvent.change(field, { target: { value: "  sk-or-v1-0123456789  " } });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
 
     await waitFor(() => expect(screen.getByText("6789")).toBeTruthy());
     expect(api.put).toHaveBeenCalledWith("/api/settings/ai-keys", { openrouterKey: "sk-or-v1-0123456789" });
@@ -125,10 +125,10 @@ describe("Settings → AI key", () => {
     render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
     const field = await keyField();
 
-    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save Changes" })).toBeNull();
     fireEvent.change(field, { target: { value: "     " } });
     // An empty string reaches the server as "remove", so a blank must not be sent at all
-    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save Changes" })).toBeNull();
     expect(api.put).not.toHaveBeenCalled();
   });
 
@@ -137,13 +137,13 @@ describe("Settings → AI key", () => {
     api.put.mockResolvedValue(FREE_CLOUD);
     render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Remove key" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Key" }));
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText(/Remove the OpenRouter key\?/)).toBeTruthy();
+    expect(within(dialog).getByText(/Remove the OpenRouter Key\?/)).toBeTruthy();
     expect(dialog.textContent).toMatch(/On the Free plan they do not run without one/);
     expect(api.put).not.toHaveBeenCalled();
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Remove key" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove Key" }));
 
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/settings/ai-keys", { openrouterKey: null }));
     expect(toast).toHaveBeenCalledWith("OpenRouter key removed", "success");
@@ -153,7 +153,7 @@ describe("Settings → AI key", () => {
     answerKey({ ...FREE_CLOUD, set: true, hint: "wxyz" });
     render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Remove key" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Key" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Cancel/ }));
 
     expect(api.put).not.toHaveBeenCalled();
@@ -165,7 +165,7 @@ describe("Settings → AI key", () => {
     const field = await keyField();
 
     fireEvent.change(field, { target: { value: "bad key" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
 
     const alert = await screen.findByText(/must be 20 to 300 printable characters/);
     expect(alert.getAttribute("role")).toBe("alert");
@@ -320,7 +320,7 @@ describe("Settings → AI key: usage", () => {
     render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     await screen.findByText(/Without a key of your own it does not run on the Free plan/);
-    expect(screen.queryByText("AI usage")).toBeNull();
+    expect(screen.queryByText("AI Usage")).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
@@ -382,14 +382,14 @@ describe("Settings → AI key, the model", () => {
     const model = (await (await card()).findByLabelText("Model")) as HTMLSelectElement;
     fireEvent.change(model, { target: { value: "openai/gpt-4o" } });
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove key" }));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove key" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove Key" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove Key" }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("OpenRouter key removed", "success"));
 
     // The list is read again for the new key, and the pick survives that read
     await waitFor(() => expect(api.get.mock.calls.filter(([url]) => url === "/api/settings/ai-models")).toHaveLength(2));
     await waitFor(() => expect(((screen.getByLabelText("Model")) as HTMLSelectElement).value).toBe("openai/gpt-4o"));
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save Changes" })).toBeTruthy();
   });
 
   it("is a list of what the platform's key runs, with a note that any other model needs the organisation's own key", async () => {
@@ -430,21 +430,21 @@ describe("Settings → AI key, the model", () => {
     // Not the first option, which is what a select with no match for its value falls back to
     expect(model.value).toBe("openai/gpt-6-luna");
     expect(model.selectedOptions[0].textContent).toBe("OpenAI: GPT-6 Luna");
-    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save Changes" })).toBeNull();
   });
 
   it("saves the one chosen as aiModel, only once it differs from what is saved", async () => {
     api.put.mockResolvedValue({ aiModel: "openai/gpt-4o" });
     render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
     const model = await (await card()).findByLabelText("Model");
-    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save Changes" })).toBeNull();
 
     fireEvent.change(model, { target: { value: "openai/gpt-4o" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
 
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/settings", { aiModel: "openai/gpt-4o" }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Model saved", "success"));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save Changes" })).toBeNull());
   });
 
   it("says why when the server refuses the model, and keeps the choice unsaved", async () => {
@@ -454,11 +454,11 @@ describe("Settings → AI key, the model", () => {
     const model = await (await card()).findByLabelText("Model");
 
     fireEvent.change(model, { target: { value: "openai/gpt-9-typo" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
 
     expect((await screen.findByText(/OpenRouter has no model openai\/gpt-9-typo/)).getAttribute("role")).toBe("alert");
     expect(toast).not.toHaveBeenCalledWith("Model saved", "success");
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save Changes" })).toBeTruthy();
   });
 
   it("is a field with OpenRouter's models offered, and the own key said to run any, when the key in use is the organisation's own", async () => {
@@ -487,7 +487,7 @@ describe("Settings → AI key, the model", () => {
     expect(reads()).toBe(1);
 
     fireEvent.change(await keyField(), { target: { value: "sk-or-v1-0123456789abcdef" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
 
     await waitFor(() => expect(reads()).toBe(2));
   });
@@ -497,8 +497,8 @@ describe("Settings → AI key, the model", () => {
     api.put.mockRejectedValue(new Error("Your own key is what runs anthropic/claude-haiku-5.5, and Board Planner's key does not. Choose a model it runs under Model, or keep your key."));
     render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Remove key" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove key" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Key" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove Key" }));
 
     expect((await screen.findByText(/Your own key is what runs anthropic\/claude-haiku-5\.5/)).getAttribute("role")).toBe("alert");
     expect(screen.getByText(/A key ending in/)).toBeTruthy();

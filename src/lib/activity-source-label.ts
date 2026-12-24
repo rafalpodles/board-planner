@@ -2,8 +2,8 @@ import type { ShownActivitySource } from "@/types";
 
 const LABELS: Record<ShownActivitySource, string> = {
   "web-ui": "Web",
-  "pm-agent": "PM agent",
-  "ai-triage": "AI triage",
+  "pm-agent": "PM Agent",
+  "ai-triage": "AI Triage",
   worker: "Worker",
   mcp: "MCP",
   api: "API",

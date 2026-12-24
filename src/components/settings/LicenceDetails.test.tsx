@@ -34,8 +34,8 @@ describe("LicenceDetails", () => {
   it("shows the Free plan and where to get a licence when no key is set", () => {
     const { container } = render(<LicenceDetails licence={{ configured: false }} />);
 
-    expect(screen.getByText("Free plan")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "About licences" }).getAttribute("href")).toContain("#licence-key");
+    expect(screen.getByText("Free Plan")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "About Licences" }).getAttribute("href")).toContain("#licence-key");
     expect(screen.queryByRole("alert")).toBeNull();
     noEditableControl(container);
   });
@@ -48,7 +48,7 @@ describe("LicenceDetails", () => {
   ] as const)("names %s and stays on the Free plan", (verdict, words) => {
     render(<LicenceDetails licence={{ configured: true, verdict }} />);
 
-    expect(screen.getByText("Free plan")).toBeTruthy();
+    expect(screen.getByText("Free Plan")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain(words);
   });
 
@@ -69,7 +69,7 @@ describe("LicenceDetails", () => {
       render(<LicenceDetails licence={{ configured: false, managedByPlatform: true }} />);
 
       expect(screen.getByText("The plan is managed by Board Planner.")).toBeTruthy();
-      expect(screen.queryByRole("link", { name: "About licences" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "About Licences" })).toBeNull();
     });
 
     it.each([
@@ -105,7 +105,7 @@ describe("LicenceDetails", () => {
     expect(row("Features")).toBe("All");
     expect(row("Issued")).toBe("January 1, 2026");
     expect(row("Expires")).toBe("January 1, 2027");
-    expect(row("Days left")).toBe("200");
+    expect(row("Days Left")).toBe("200");
     expect(screen.queryByTestId("licence-warning")).toBeNull();
     noEditableControl(container);
   });
@@ -138,7 +138,7 @@ describe("LicenceDetails", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "This licence expired on January 1, 2027. It stays in force until January 15, 2027, then this instance moves to the Free plan. No data is removed."
     );
-    expect(row("Days left")).toBe("0");
+    expect(row("Days Left")).toBe("0");
   });
 
   it("says a trial ended and that nothing was removed, with no grace period in it", () => {

@@ -31,7 +31,7 @@ describe("OrganisationHostGate (BP-921)", () => {
   it("says the organisation is suspended when its host answers so", async () => {
     answer(503, { suspended: true }, { "x-organisation-suspended": "1" });
     render(<OrganisationHostGate><p>the form</p></OrganisationHostGate>);
-    expect(await screen.findByRole("heading", { name: "This organisation is suspended" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "This Organisation Is Suspended" })).toBeTruthy();
   });
 
   it("keeps the page on a 404 that names no host, such as an older server's", async () => {

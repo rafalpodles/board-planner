@@ -31,7 +31,7 @@ interface SsoAnswer {
   redirectUri?: string | null;
 }
 
-const TITLE = "Your identity provider";
+const TITLE = "Your Identity Provider";
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 // Removal is allowed on any plan: what an organisation stored stays stored after a downgrade, and it can take it away.
@@ -44,8 +44,8 @@ function RemovalDialog({ open, busy, onClose, onRemove }: { open: boolean; busy:
         await onRemove();
         onClose();
       }}
-      title="Remove your identity provider?"
-      message="Signing in with it stops at once. People who only ever signed in through it use Forgot password to set a password. You will need the client secret to add it again."
+      title="Remove Your Identity Provider?"
+      message="Signing in with it stops at once. People who only ever signed in through it use Forgot Password to set a password. You will need the client secret to add it again."
       confirmLabel="Remove"
       loadingLabel="Removing…"
       loading={busy}
@@ -92,7 +92,7 @@ function Form({ state, onSaved }: { state: SsoAnswer; onSaved: (answer: SsoAnswe
   const api = useApi();
   const { toast } = useToast();
   const errorId = useId();
-  const [label, setLabel] = useState(state.label ?? "Single sign-on");
+  const [label, setLabel] = useState(state.label ?? "Single Sign-On");
   const [issuer, setIssuer] = useState(state.issuer ?? "");
   const [clientId, setClientId] = useState(state.clientId ?? "");
   const [clientSecret, setClientSecret] = useState("");
@@ -122,7 +122,7 @@ function Form({ state, onSaved }: { state: SsoAnswer; onSaved: (answer: SsoAnswe
   }
 
   const edits = [
-    (label.trim() || "Single sign-on") !== (state.label || "Single sign-on"),
+    (label.trim() || "Single Sign-On") !== (state.label || "Single Sign-On"),
     issuer.trim() !== (state.issuer ?? ""),
     clientId.trim() !== (state.clientId ?? ""),
     !!clientSecret,
@@ -131,7 +131,7 @@ function Form({ state, onSaved }: { state: SsoAnswer; onSaved: (answer: SsoAnswe
   ].filter(Boolean).length;
 
   useDirtyGroup(
-    { id: "sso-provider", section: "sso", label: "Single sign-on · Your identity provider", count: edits },
+    { id: "sso-provider", section: "sso", label: "Single Sign-On · Your Identity Provider", count: edits },
     {
       save: async () => {
         if (!issuer.trim() || !clientId.trim()) {
@@ -148,7 +148,7 @@ function Form({ state, onSaved }: { state: SsoAnswer; onSaved: (answer: SsoAnswe
         );
       },
       discard: () => {
-        setLabel(state.label ?? "Single sign-on");
+        setLabel(state.label ?? "Single Sign-On");
         setIssuer(state.issuer ?? "");
         setClientId(state.clientId ?? "");
         setClientSecret("");
@@ -162,7 +162,7 @@ function Form({ state, onSaved }: { state: SsoAnswer; onSaved: (answer: SsoAnswe
   return (
     <>
       <div className="space-y-3 sm:max-w-[560px]" data-testid="sso-form">
-        <Input label="Button name" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={40} placeholder="Acme login" />
+        <Input label="Button Name" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={40} placeholder="Acme login" />
         <Input
           label="Issuer"
           value={issuer}
@@ -174,7 +174,7 @@ function Form({ state, onSaved }: { state: SsoAnswer; onSaved: (answer: SsoAnswe
         />
         <Input label="Client ID" value={clientId} onChange={(e) => setClientId(e.target.value)} spellCheck={false} autoComplete="off" required />
         <Input
-          label="Client secret"
+          label="Client Secret"
           type="password"
           // Not "off", which a password field ignores: this must not be filled with the admin's own login
           autoComplete="new-password"
@@ -189,8 +189,8 @@ function Form({ state, onSaved }: { state: SsoAnswer; onSaved: (answer: SsoAnswe
           aria-describedby={error ? errorId : undefined}
         />
         {state.set && !needsSecret && <p className="text-xs text-text-muted">Leave the client secret blank to keep the stored one.</p>}
-        <Input label="Admin group (optional)" value={adminGroup} onChange={(e) => setAdminGroup(e.target.value)} maxLength={200} spellCheck={false} autoComplete="off" placeholder="board-planner-admins" />
-        <Input label="Groups claim (optional)" value={groupsClaim} onChange={(e) => setGroupsClaim(e.target.value)} maxLength={100} spellCheck={false} autoComplete="off" placeholder="groups" />
+        <Input label="Admin Group (Optional)" value={adminGroup} onChange={(e) => setAdminGroup(e.target.value)} maxLength={200} spellCheck={false} autoComplete="off" placeholder="board-planner-admins" />
+        <Input label="Groups Claim (Optional)" value={groupsClaim} onChange={(e) => setGroupsClaim(e.target.value)} maxLength={100} spellCheck={false} autoComplete="off" placeholder="groups" />
         {adminGroup.trim() && (
           <p className="text-xs text-text-muted" data-testid="sso-admin-group-note">
             At each sign-in through this provider, people in this group become administrators and everybody else a member. The last administrator is never demoted. It is read at sign-in only, so a person already signed in keeps their role until they sign in again.
@@ -247,7 +247,7 @@ function Enforcement({ state, onSaved }: { state: SsoAnswer; onSaved: (answer: S
 
   return (
     <SettingsCard
-      title="Require single sign-on"
+      title="Require Single Sign-On"
       description={`Everybody signs in only through ${state.label || "your provider"}. Password, Google and GitHub sign-in stop working for this organisation.`}
       status={{ label: enforced ? "Required" : "Not required", on: enforced }}
     >
@@ -261,11 +261,11 @@ function Enforcement({ state, onSaved }: { state: SsoAnswer; onSaved: (answer: S
       )}
       {enforced ? (
         <Button type="button" variant="secondary" disabled={busy} onClick={() => set(false)}>
-          {busy ? "Saving…" : "Stop requiring single sign-on"}
+          {busy ? "Saving…" : "Stop Requiring Single Sign-On"}
         </Button>
       ) : (
         <Button type="button" disabled={busy} onClick={() => set(true)}>
-          {busy ? "Saving…" : "Require single sign-on"}
+          {busy ? "Saving…" : "Require Single Sign-On"}
         </Button>
       )}
     </SettingsCard>

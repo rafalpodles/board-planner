@@ -601,7 +601,7 @@
       "spec": "e2e/confirm-current-address.spec.ts",
       "grep": "an address with no proof is confirmed by the link sent to it, and the address does not move",
       "probe": "/settings/profile",
-      "assertion": "confirm-current-address:72 \"Confirm this address\" toHaveCount(0) once confirmed"
+      "assertion": "confirm-current-address:72 \"Confirm This Address\" toHaveCount(0) once confirmed"
     },
     {
       "id": "s44-label-search-matches-everything",
@@ -622,8 +622,8 @@
       "file": "src/app/(app)/projects/[projectId]/dashboard/page.tsx",
       "edits": [
         {
-          "find": "              <Button variant=\"secondary\" className=\"mt-4\" onClick={load}>\n                Try again",
-          "replace": "              <Button variant=\"secondary\" className=\"mt-4\" onClick={() => {}}>\n                Try again"
+          "find": "              <Button variant=\"secondary\" className=\"mt-4\" onClick={load}>\n                Try Again",
+          "replace": "              <Button variant=\"secondary\" className=\"mt-4\" onClick={() => {}}>\n                Try Again"
         }
       ],
       "spec": "e2e/dashboard-says-why.spec.ts",

@@ -19,6 +19,6 @@ export default async function NotFound() {
   }
   if (host.kind === "suspended") return <OrganisationSuspended />;
   if (host.kind === "none") return <NotFoundExperience kind="organisation" standalone signIn={platformSignInOrigin()} />;
-  if (host.kind === "platform") return <NotFoundExperience standalone actionHref="/?switch" actionLabel="Back to sign in" />;
+  if (host.kind === "platform") return <NotFoundExperience standalone actionHref="/?switch" actionLabel="Back to Sign In" />;
   return <AppLayout><NotFoundExperience /></AppLayout>;
 }

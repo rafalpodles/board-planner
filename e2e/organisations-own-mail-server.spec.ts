@@ -33,7 +33,7 @@ async function openEmailSettings(page: Page, who: OrganisationFixture) {
   const own = page.waitForResponse((response) => response.url().endsWith("/api/settings/smtp") && response.request().method() === "GET");
   await page.goto(`${originOf(who)}/settings/email`);
   expect((await own).status()).toBe(200);
-  await expect(page.getByRole("heading", { name: "Your own mail server" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your Own Mail Server" })).toBeVisible();
 }
 
 async function fillServer(page: Page, server: { host: string; port: number; user: string; password: string; fromAddress: string; fromName: string }) {
@@ -42,11 +42,11 @@ async function fillServer(page: Page, server: { host: string; port: number; user
   await form.getByLabel("Port").fill(String(server.port));
   await form.getByLabel("Username").fill(server.user);
   await form.getByLabel("Password").fill(server.password);
-  await form.getByLabel("From address").fill(server.fromAddress);
-  await form.getByLabel("Sender name (optional)").fill(server.fromName);
+  await form.getByLabel("From Address").fill(server.fromAddress);
+  await form.getByLabel("Sender Name (Optional)").fill(server.fromName);
 }
 
-async function save(page: Page, label = "Save changes") {
+async function save(page: Page, label = "Save Changes") {
   const answered = page.waitForResponse((response) => response.url().endsWith("/api/settings/smtp") && response.request().method() === "PUT");
   await page.getByRole("button", { name: label }).click();
   return answered;
@@ -65,8 +65,8 @@ async function askForReset(page: Page, who: OrganisationFixture) {
   const tab = await visitor.newPage();
   await tab.goto(`${originOf(who)}/forgot`);
   const answered = tab.waitForResponse((response) => response.url().endsWith("/api/auth/forgot"));
-  await tab.getByLabel("Username or email").fill(addressOf(who));
-  await tab.getByRole("button", { name: "Send the link" }).click();
+  await tab.getByLabel("Username or Email").fill(addressOf(who));
+  await tab.getByRole("button", { name: "Send the Link" }).click();
   expect((await answered).status()).toBeLessThan(300);
   await visitor.close();
 }
@@ -102,7 +102,7 @@ test.describe("BP-899: an organisation's own mail server", () => {
     // The delivery test leaves through it
     const test = await nextMailFor(addressOf(ACME), async () => {
       const sent = page.waitForResponse((response) => response.url().endsWith("/api/admin/email") && response.request().method() === "POST");
-      await page.getByRole("button", { name: "Send a test message" }).click();
+      await page.getByRole("button", { name: "Send a Test Message" }).click();
       expect((await sent).status()).toBe(200);
     });
     expect(test.user).toBe(OWN.user);

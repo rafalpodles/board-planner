@@ -48,7 +48,7 @@ import { signIn as arriveSignedIn, signInThroughForm } from "./session";
  *
  * What this file does NOT cover, so the next reader does not assume it: the badge is only ever
  * read after a reload, so the thirty-second poll that keeps it moving for somebody sitting on the
- * board is not exercised; and pagination (`before`, `limit`, "Load more") needs more rows than
+ * board is not exercised; and pagination (`before`, `limit`, "Load More") needs more rows than
  * these tests create.
  *
  * ## Mutation registry
@@ -245,7 +245,7 @@ async function comment(page: Page, text: string) {
       r.url().includes(`/tasks/${SIBLING_TASK_ID}/comments`) &&
       r.status() < 400
   );
-  await page.getByPlaceholder("Write a comment, @mention someone…").fill(text);
+  await page.getByPlaceholder("Write a comment, @mention someone").fill(text);
   await page.getByRole("button", { name: "Comment" }).click();
   await posted;
 }

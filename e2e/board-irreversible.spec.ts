@@ -281,9 +281,9 @@ test.describe("delete", () => {
     await test.step("cancelling the dialog deletes nothing", async () => {
       const menu = await openMenuOn(page, FINISHED_TASK_NUMBER);
       await menu.getByRole("button", { name: "Delete", exact: true }).click();
-      const dialog = page.getByRole("dialog", { name: "Delete Task" });
+      const dialog = page.getByRole("dialog", { name: /^Delete [A-Z][A-Z0-9]*-\d+\?$/ });
       await expect(dialog).toBeVisible();
-      await expect(dialog).toContainText("This action cannot be undone.");
+      await expect(dialog).toContainText("its comments and its history are removed. This can't be undone.");
       await dialog.getByRole("button", { name: "Cancel" }).click();
       await expect(dialog).toBeHidden();
 
@@ -295,7 +295,7 @@ test.describe("delete", () => {
       const deleted = taskWrite(page, "DELETE", FINISHED_TASK_ID);
       const menu = await openMenuOn(page, FINISHED_TASK_NUMBER);
       await menu.getByRole("button", { name: "Delete", exact: true }).click();
-      await page.getByRole("dialog", { name: "Delete Task" }).getByRole("button", { name: "Delete" }).click();
+      await page.getByRole("dialog", { name: /^Delete [A-Z][A-Z0-9]*-\d+\?$/ }).getByRole("button", { name: "Delete" }).click();
       expect((await deleted).status()).toBe(200);
 
       await expectToast(page, "Task deleted");
@@ -331,12 +331,12 @@ test.describe("delete", () => {
 
     const menu = await openMenuOn(page, FINISHED_TASK_NUMBER);
     await menu.getByRole("button", { name: "Delete", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Delete Task" });
+    const dialog = page.getByRole("dialog", { name: /^Delete [A-Z][A-Z0-9]*-\d+\?$/ });
 
     const deleted = taskWrite(page, "DELETE", FINISHED_TASK_ID);
     await dialog.getByRole("button", { name: "Delete", exact: true }).dblclick();
     // The guard showing itself while the request is in flight — the same wiring as bulk delete
-    await expect(dialog.getByRole("button", { name: "Deleting..." })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: "Deleting…" })).toBeDisabled();
     expect((await deleted).status()).toBe(200);
 
     expect(deleteRequests).toBe(1);
@@ -369,7 +369,7 @@ test.describe("delete", () => {
     const deleted = taskWrite(page, "DELETE", FINISHED_TASK_ID);
     const menu = await openMenuOn(page, FINISHED_TASK_NUMBER);
     await menu.getByRole("button", { name: "Delete", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Delete Task" });
+    const dialog = page.getByRole("dialog", { name: /^Delete [A-Z][A-Z0-9]*-\d+\?$/ });
     await dialog.getByRole("button", { name: "Delete", exact: true }).click();
     await requestSent;
 
@@ -391,18 +391,17 @@ test.describe("delete", () => {
     await page.goto(taskUrl(FINISHED_TASK_NUMBER));
     await expect(page.getByLabel("Task title")).toHaveValue(FINISHED_TASK_TITLE);
 
-    await page.getByRole("button", { name: "Delete task" }).click();
-    const dialog = page.getByRole("dialog", { name: "Delete Task" });
-    await expect(dialog).toContainText(
-      `Are you sure you want to delete ${PROJECT_KEY}-${FINISHED_TASK_NUMBER} "${FINISHED_TASK_TITLE}"?`
-    );
+    await page.getByRole("button", { name: "Delete Task" }).click();
+    const dialog = page.getByRole("dialog", { name: /^Delete [A-Z][A-Z0-9]*-\d+\?$/ });
+    await expect(dialog).toHaveAccessibleName(`Delete ${PROJECT_KEY}-${FINISHED_TASK_NUMBER}?`);
+    await expect(dialog).toContainText(`"${FINISHED_TASK_TITLE}", its comments and its history are removed.`);
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toBeHidden();
     await expect(page).toHaveURL(new RegExp(`${taskUrl(FINISHED_TASK_NUMBER)}$`));
     expect((await readTask(request, FINISHED_TASK_NUMBER)).status).toBe(200);
 
     const deleted = taskWrite(page, "DELETE", FINISHED_TASK_ID);
-    await page.getByRole("button", { name: "Delete task" }).click();
+    await page.getByRole("button", { name: "Delete Task" }).click();
     await dialog.getByRole("button", { name: "Delete" }).click();
     expect((await deleted).status()).toBe(200);
 
@@ -425,8 +424,8 @@ test.describe("delete", () => {
     await expect(page.getByLabel("Task title")).toBeVisible();
 
     await page.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("option", { name: "Delete task" }).click();
-    const dialog = page.getByRole("dialog", { name: "Delete Task" });
+    await page.getByRole("option", { name: "Delete Task" }).click();
+    const dialog = page.getByRole("dialog", { name: /^Delete [A-Z][A-Z0-9]*-\d+\?$/ });
     await expect(dialog).toContainText(`${PROJECT_KEY}-${DECOY_TASK_NUMBER}`);
 
     const deleted = taskWrite(page, "DELETE", DECOY_TASK_ID);
@@ -439,7 +438,7 @@ test.describe("delete", () => {
 
   /**
    * BP-337. A delete takes strictly more off a worker than a move does — the task, not just the
-   * column — so it asks separately, and "Delete anyway" is the person's force. The first dialog
+   * column — so it asks separately, and "Delete Anyway" is the person's force. The first dialog
    * is the ordinary one; the server's 409 is what turns it into the second.
    */
   test("a task a worker holds is kept until a person says Delete anyway", async ({
@@ -455,10 +454,10 @@ test.describe("delete", () => {
       const refused = taskWrite(page, "DELETE", HELD_TASK_ID);
       const menu = await openMenuOn(page, HELD_TASK_NUMBER);
       await menu.getByRole("button", { name: "Delete", exact: true }).click();
-      await page.getByRole("dialog", { name: "Delete Task" }).getByRole("button", { name: "Delete" }).click();
+      await page.getByRole("dialog", { name: /^Delete [A-Z][A-Z0-9]*-\d+\?$/ }).getByRole("button", { name: "Delete" }).click();
       expect((await refused).status()).toBe(409);
 
-      const held = page.getByRole("dialog", { name: "This task is being executed" });
+      const held = page.getByRole("dialog", { name: "This Task Is Being Executed" });
       await expect(held).toContainText(heldWording);
       await held.getByRole("button", { name: "Cancel" }).click();
       await expect(held).toBeHidden();
@@ -473,7 +472,7 @@ test.describe("delete", () => {
       const refused = taskWrite(page, "DELETE", HELD_TASK_ID);
       const menu = await openMenuOn(page, HELD_TASK_NUMBER);
       await menu.getByRole("button", { name: "Delete", exact: true }).click();
-      await page.getByRole("dialog", { name: "Delete Task" }).getByRole("button", { name: "Delete" }).click();
+      await page.getByRole("dialog", { name: /^Delete [A-Z][A-Z0-9]*-\d+\?$/ }).getByRole("button", { name: "Delete" }).click();
       expect((await refused).status()).toBe(409);
 
       const forced = page.waitForResponse(
@@ -483,8 +482,8 @@ test.describe("delete", () => {
           res.request().postDataJSON()?.force === true
       );
       await page
-        .getByRole("dialog", { name: "This task is being executed" })
-        .getByRole("button", { name: "Delete anyway" })
+        .getByRole("dialog", { name: "This Task Is Being Executed" })
+        .getByRole("button", { name: "Delete Anyway" })
         .click();
       expect((await forced).status()).toBe(200);
 
@@ -502,10 +501,11 @@ test.describe("bulk delete", () => {
 
     const menu = await openMenuOn(page, SIBLING_TASK_NUMBER);
     await expect(menu).toContainText("2 tasks selected");
-    await menu.getByRole("button", { name: "Delete 2 tasks", exact: true }).click();
+    await menu.getByRole("button", { name: "Delete 2 Tasks", exact: true }).click();
 
-    const dialog = page.getByRole("dialog", { name: "Delete Selected Tasks" });
-    await expect(dialog).toContainText("Are you sure you want to delete 2 tasks?");
+    const dialog = page.getByRole("dialog", { name: /^Delete \d+ Tasks\?$/ });
+    await expect(dialog).toHaveAccessibleName("Delete 2 Tasks?");
+    await expect(dialog).toContainText("They are removed with their comments and history.");
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toBeHidden();
 
@@ -519,9 +519,9 @@ test.describe("bulk delete", () => {
       taskWrite(page, "DELETE", FINISHED_TASK_ID),
     ];
     await (await openMenuOn(page, SIBLING_TASK_NUMBER))
-      .getByRole("button", { name: "Delete 2 tasks", exact: true })
+      .getByRole("button", { name: "Delete 2 Tasks", exact: true })
       .click();
-    await dialog.getByRole("button", { name: "Delete 2 tasks", exact: true }).click();
+    await dialog.getByRole("button", { name: "Delete 2 Tasks", exact: true }).click();
     for (const res of await Promise.all(deletes)) expect(res.status()).toBe(200);
 
     await expectToast(page, "Deleted 2 tasks");
@@ -538,11 +538,11 @@ test.describe("bulk delete", () => {
     const refused = taskWrite(page, "DELETE", HELD_TASK_ID);
     const deleted = taskWrite(page, "DELETE", DECOY_TASK_ID);
     await (await openMenuOn(page, DECOY_TASK_NUMBER))
-      .getByRole("button", { name: "Delete 2 tasks", exact: true })
+      .getByRole("button", { name: "Delete 2 Tasks", exact: true })
       .click();
     await page
-      .getByRole("dialog", { name: "Delete Selected Tasks" })
-      .getByRole("button", { name: "Delete 2 tasks", exact: true })
+      .getByRole("dialog", { name: /^Delete \d+ Tasks\?$/ })
+      .getByRole("button", { name: "Delete 2 Tasks", exact: true })
       .click();
     expect((await refused).status()).toBe(409);
     expect((await deleted).status()).toBe(200);
@@ -597,7 +597,7 @@ test.describe("sprints from the card menu", () => {
     await test.step("and out again", async () => {
       const written = taskWrite(page, "PUT", PLANNING_BACKLOG_TASK_ID);
       const menu = await openMenuOn(page, PLANNING_BACKLOG_TASK_NUMBER);
-      await menu.getByRole("button", { name: "Remove from sprint" }).click();
+      await menu.getByRole("button", { name: "Remove From Sprint" }).click();
       expect((await written).status()).toBe(200);
       await expectToast(page, "Moved to backlog");
       expect((await readTask(request, PLANNING_BACKLOG_TASK_NUMBER)).body.sprint).toBeNull();
@@ -662,7 +662,7 @@ test.describe("sprints from the card menu", () => {
     const succeeded = taskWrite(page, "PUT", PLANNING_SPRINT_TASK_ID);
     const failed = taskWrite(page, "PUT", PLANNING_SPRINT_DONE_TASK_ID);
     const menu = await openMenuOn(page, PLANNING_SPRINT_DONE_TASK_NUMBER);
-    await menu.getByRole("button", { name: "Remove from sprint" }).click();
+    await menu.getByRole("button", { name: "Remove From Sprint" }).click();
     expect((await succeeded).status()).toBe(200);
     expect((await failed).status()).toBe(500);
 
@@ -704,7 +704,7 @@ test.describe("sprints from the card menu", () => {
     await test.step("a single card", async () => {
       const written = taskWrite(page, "PUT", SIBLING_TASK_ID);
       const menu = await openMenuOn(page, SIBLING_TASK_NUMBER);
-      await menu.getByRole("button", { name: "Remove from sprint" }).click();
+      await menu.getByRole("button", { name: "Remove From Sprint" }).click();
       expect((await written).status()).toBe(200);
       await expectToast(page, "Moved to backlog");
 
@@ -723,7 +723,7 @@ test.describe("sprints from the card menu", () => {
       ];
       const menu = await openMenuOn(page, PLANNING_SPRINT_DONE_TASK_NUMBER);
       await expect(menu).toContainText("2 tasks selected");
-      await menu.getByRole("button", { name: "Remove from sprint" }).click();
+      await menu.getByRole("button", { name: "Remove From Sprint" }).click();
       for (const res of await Promise.all(writes)) expect(res.status()).toBe(200);
       await expectToast(page, "Moved 2 tasks to backlog");
 
@@ -741,8 +741,8 @@ test.describe("sprints from the card menu", () => {
 });
 
 // BP-529. The sibling scenario the block above never hits: a task whose sprint already closed,
-// on a board with no open sprint left to pair it with. "Move to sprint" has nothing to offer —
-// that part is right — but that used to take "Remove from sprint" down with it, which is exactly
+// on a board with no open sprint left to pair it with. "Move to Sprint" has nothing to offer —
+// that part is right — but that used to take "Remove From Sprint" down with it, which is exactly
 // the button this task needs.
 test.describe("a sprint that closed with the task still in it", () => {
   test.beforeEach(async () => {
@@ -756,8 +756,8 @@ test.describe("a sprint that closed with the task still in it", () => {
     await openBoard(page, SEEDED_TASKS + 1);
 
     const menu = await openMenuOn(page, STRANDED_TASK_NUMBER);
-    await expect(menu.getByText("Move to sprint")).toHaveCount(0);
-    const removeButton = menu.getByRole("button", { name: "Remove from sprint" });
+    await expect(menu.getByText("Move to Sprint")).toHaveCount(0);
+    const removeButton = menu.getByRole("button", { name: "Remove From Sprint" });
     await expect(removeButton).toBeVisible();
 
     const written = taskWrite(page, "PUT", STRANDED_TASK_ID);

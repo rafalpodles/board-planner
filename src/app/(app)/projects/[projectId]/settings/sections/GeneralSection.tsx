@@ -321,7 +321,7 @@ export function GeneralSection({
           </SettingRow>
           <SettingRow label="Icon" hint="Sidebar, project cards, search results">
             <IconPicker
-              label="Project icon"
+              label="Project Icon"
               value={identity.value.icon}
               dirty={identity.isDirty("icon")}
               onChange={(v) => identity.set("icon", v)}
@@ -344,7 +344,7 @@ export function GeneralSection({
 
       {mayManageMembers && (
       <SettingsCard
-        title="Who can use this board"
+        title="Who Can Use This Board"
         description="Each person's role decides what they can do here. Admins always have full access and are listed for reference."
       >
         {membersRead === "loading" && (
@@ -368,7 +368,7 @@ export function GeneralSection({
             <Input
               value={candidateQuery}
               onChange={(e) => setCandidateQuery(e.target.value)}
-              placeholder="Add a person by username or name…"
+              placeholder="Add a person by username or name"
               aria-label="Add person"
               disabled={savingAccess}
             />
@@ -425,7 +425,7 @@ export function GeneralSection({
                         {role.label}
                       </option>
                     ))}
-                    <option value="none">No access</option>
+                    <option value="none">No Access</option>
                   </select>
                 )}
               </ListRow>
@@ -440,9 +440,9 @@ export function GeneralSection({
         open={confirmingSelfRemoval}
         onClose={() => setConfirmingSelfRemoval(false)}
         onConfirm={confirmSelfRemoval}
-        title="Remove yourself from this board?"
+        title="Remove Yourself From This Board?"
         message={`Once saved, you immediately lose access to ${project.name}. Only somebody who manages this board's members, or an admin, can add you back.`}
-        confirmLabel="Remove myself"
+        confirmLabel="Remove Myself"
       />
 
       {mayManageMembers && membersRead === "loaded" && <BoardInvitations projectId={projectId} held={held} />}
@@ -452,12 +452,12 @@ export function GeneralSection({
 
       {holds(project, "project.delete") && (
         <SettingsCard
-          title="Delete project"
+          title="Delete Project"
           danger
           description={`Removes ${project.name}, its tasks, sprints and comments. This can't be undone.`}
         >
           <DangerAction
-            label="Delete project..."
+            label="Delete Project…"
             title={`Delete "${project.name}"?`}
             message="The project, its sprints, its comments and its history go with it."
             usage={
@@ -465,7 +465,7 @@ export function GeneralSection({
                 ? `${stats.total === 1 ? "1 task" : `${stats.total} tasks`} will be deleted and cannot be restored.`
                 : undefined
             }
-            confirmLabel="Delete project"
+            confirmLabel="Delete Project"
             onConfirm={handleDelete}
           />
         </SettingsCard>

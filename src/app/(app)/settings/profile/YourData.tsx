@@ -64,13 +64,13 @@ export function YourData({ asksPassword }: { asksPassword: boolean }) {
 
   return (
     <>
-      <SettingsCard title="Your data">
+      <SettingsCard title="Your Data">
         <SettingRow
-          label="A copy of your data"
+          label="A Copy of Your Data"
           hint="Your details, your comments, the tasks you created, the changes you made to tasks, your conversations with the PM agent, your personal agents, your sign-in sessions and the apps you connected."
         >
           <Button variant="secondary" onClick={() => void download()} disabled={downloading} aria-busy={downloading}>
-            {downloading ? "Preparing…" : "Download my data"}
+            {downloading ? "Preparing…" : "Download My Data"}
           </Button>
           {downloadError && (
             <p role="alert" className="mt-2 text-sm text-danger">
@@ -80,18 +80,18 @@ export function YourData({ asksPassword }: { asksPassword: boolean }) {
         </SettingRow>
       </SettingsCard>
 
-      <SettingsCard title="Delete account" danger>
+      <SettingsCard title="Delete Account" danger>
         <SettingRow
-          label="Delete this account"
+          label="Delete This Account"
           hint="This cannot be undone. Comments and history you wrote stay on the boards they belong to, under “Deleted user”; your notifications, PM conversations, personal agents and sign-in credentials are removed."
         >
           <Button variant="dangerSecondary" onClick={() => setOpen(true)}>
-            Delete my account
+            Delete My Account
           </Button>
         </SettingRow>
       </SettingsCard>
 
-      <Modal open={open} onClose={close} closeDisabled={deleting} title="Delete your account?">
+      <Modal open={open} onClose={close} closeDisabled={deleting} title="Delete Your Account?">
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -106,7 +106,7 @@ export function YourData({ asksPassword }: { asksPassword: boolean }) {
           </p>
           {asksPassword && (
             <Input
-              label="Current password"
+              label="Current Password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -124,7 +124,7 @@ export function YourData({ asksPassword }: { asksPassword: boolean }) {
               Cancel
             </Button>
             <Button type="submit" variant="danger" size="sm" disabled={deleting || (asksPassword && !password)}>
-              {deleting ? "Deleting…" : "Delete my account"}
+              {deleting ? "Deleting…" : "Delete My Account"}
             </Button>
           </div>
         </form>

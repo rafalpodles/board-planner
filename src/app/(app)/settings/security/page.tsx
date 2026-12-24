@@ -80,7 +80,7 @@ export default function SecurityPage() {
         extraBody={asksPassword ? { currentPassword: linkPassword } : undefined}
         wrap={(buttons) => (
           <SettingsCard
-            title={methods.identities.length === 0 ? "Sign-in providers" : "Link another provider"}
+            title={methods.identities.length === 0 ? "Sign-In Providers" : "Link Another Provider"}
             description="Sign in here with an account you already have elsewhere."
           >
             <div className="sm:max-w-[420px]">{buttons}</div>
@@ -92,7 +92,7 @@ export default function SecurityPage() {
               id="linkPassword"
               type="password"
               autoComplete="current-password"
-              label="Your password, to link a provider"
+              label="Your Password, to Link a Provider"
               value={linkPassword}
               onChange={(e) => setLinkPassword(e.target.value)}
             />
@@ -155,7 +155,7 @@ export default function SecurityPage() {
               <>
                 This account has no password. To add one, use{" "}
                 <Link href="/forgot" className="underline">
-                  Forgot your password
+                  Forgot Your Password
                 </Link>
                 ; the link goes to your address.
               </>
@@ -171,13 +171,13 @@ export default function SecurityPage() {
   return (
     <>
       <SettingsCard
-        title="Change password"
+        title="Change Password"
         description={`You stay signed in on this device. Every other device, API token, connected app such as Claude Code, and machine you enrolled is signed out and has to be set up again.${
           methods?.identities.length ? " Your sign-in providers are unlinked too." : ""
         }`}
       >
         <form onSubmit={handleSubmit}>
-          <SettingRow label="Current password" htmlFor="currentPassword">
+          <SettingRow label="Current Password" htmlFor="currentPassword">
             <Input
               id="currentPassword"
               type="password"
@@ -188,7 +188,7 @@ export default function SecurityPage() {
             />
           </SettingRow>
 
-          <SettingRow label="New password" htmlFor="newPassword">
+          <SettingRow label="New Password" htmlFor="newPassword">
             <Input
               id="newPassword"
               type="password"
@@ -204,7 +204,7 @@ export default function SecurityPage() {
             </p>
           </SettingRow>
 
-          <SettingRow label="Confirm new password" htmlFor="confirmPassword">
+          <SettingRow label="Confirm New Password" htmlFor="confirmPassword">
             <Input
               id="confirmPassword"
               type="password"
@@ -219,7 +219,7 @@ export default function SecurityPage() {
 
           <div className="flex justify-end pt-3">
             <Button type="submit" disabled={saving || !currentPassword || !newPassword}>
-              {saving ? "Changing…" : "Change password"}
+              {saving ? "Changing…" : "Change Password"}
             </Button>
           </div>
         </form>

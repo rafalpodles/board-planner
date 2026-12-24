@@ -13,11 +13,11 @@ function NoOrganisationHere({ kind, signIn }: { kind: "none" | "platform"; signI
   return (
     <AuthCard
       testId="no-organisation-here"
-      title="Sign in from the front page"
+      title="Sign In From the Front Page"
       lead="This address signs you in to any organisation: start with your e-mail address."
     >
       <a href="/?switch" className={authPrimaryLinkClass}>
-        Sign in with your e-mail address
+        Sign In with Your E-mail Address
       </a>
     </AuthCard>
   );

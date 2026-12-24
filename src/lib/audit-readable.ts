@@ -4,41 +4,41 @@ export const SETTING_LABELS: Record<string, string> = {
   description: "Description",
   icon: "Icon",
   repositoryUrl: "Repository",
-  deploymentEnvironment: "Deployment environment",
-  triageMode: "AI triage",
-  doneWindowDays: "Done tasks on the board (days, 0 is all)",
-  gitlabHost: "GitLab host",
-  codaHost: "Coda host",
-  codaDocId: "Coda doc",
-  codaTableId: "Coda table",
+  deploymentEnvironment: "Deployment Environment",
+  triageMode: "AI Triage",
+  doneWindowDays: "Done Tasks on the Board (days, 0 is all)",
+  gitlabHost: "GitLab Host",
+  codaHost: "Coda Host",
+  codaDocId: "Coda Doc",
+  codaTableId: "Coda Table",
   "worker.enabled": "Workers",
-  "worker.lockedByInstance": "Workers locked by an admin",
-  "pm.enabled": "PM agent",
-  "pm.lockedByInstance": "PM agent locked by an admin",
-  "pm.model": "PM model",
-  "pm.contextNotes": "PM project context",
-  "pm.autonomy.dailyReview": "PM scheduled review",
-  "pm.autonomy.reviewHour": "PM first review at",
-  "pm.autonomy.reviewIntervalHours": "PM review every (hours)",
-  "pm.autonomy.timezone": "PM timezone",
-  "pm.autonomy.handleNeedsHumanReview": 'PM reviews "Needs human review"',
+  "worker.lockedByInstance": "Workers Locked by an Admin",
+  "pm.enabled": "PM Agent",
+  "pm.lockedByInstance": "PM Agent Locked by an Admin",
+  "pm.model": "PM Model",
+  "pm.contextNotes": "PM Project Context",
+  "pm.autonomy.dailyReview": "PM Scheduled Review",
+  "pm.autonomy.reviewHour": "PM First Review At",
+  "pm.autonomy.reviewIntervalHours": "PM Review Every (hours)",
+  "pm.autonomy.timezone": "PM Timezone",
+  "pm.autonomy.handleNeedsHumanReview": 'PM Reviews "Needs human review"',
 };
 
 // A whole subtree written at once, which older rows name by its root alone ("Changed: pm")
 const ROOT_LABELS: Record<string, string> = {
-  pm: "PM agent settings",
-  worker: "Worker settings",
+  pm: "PM Agent Settings",
+  worker: "Worker Settings",
   columns: "Columns",
   categories: "Categories",
-  customFields: "Task fields",
-  notificationChannels: "Team channels",
+  customFields: "Task Fields",
+  notificationChannels: "Team Channels",
   webhooks: "Webhooks",
   repositories: "Repositories",
 };
 
 const INSTANCE_SETTING_LABELS: Record<string, string> = {
-  aiModel: "AI model",
-  openrouterKey: "OpenRouter key",
+  aiModel: "AI Model",
+  openrouterKey: "OpenRouter Key",
 };
 
 const own = (labels: Record<string, string>, key: string) =>
@@ -48,16 +48,15 @@ function words(key: string): string {
   const spaced = key
     .split(".")
     .pop()!
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .toLowerCase();
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+  return spaced.replace(/(^| )[a-z]/g, (c) => c.toUpperCase());
 }
 
 export function settingLabel(key: string): string {
   return own(SETTING_LABELS, key) ?? own(ROOT_LABELS, key) ?? own(INSTANCE_SETTING_LABELS, key) ?? words(key);
 }
 
-/** "Changed: pm.enabled, pm.model" as "Changed: PM agent, PM model" */
+/** "Changed: pm.enabled, pm.model" as "Changed: PM Agent, PM Model" */
 export function changedLine(keys: string[]): string {
   return `Changed: ${keys.map(settingLabel).join(", ")}`;
 }

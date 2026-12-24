@@ -89,10 +89,10 @@ function SsoAcceptance() {
 
   if (failure) {
     return (
-      <AuthCard title="This invitation cannot be accepted this way" lead={<p role="alert">{failure}</p>}>
+      <AuthCard title="This Invitation Cannot Be Accepted This Way" lead={<p role="alert">{failure}</p>}>
         <p className="text-center text-body">
           <Link href="/login" className={authSecondaryLinkClass}>
-            Go to sign in
+            Go to Sign In
           </Link>
         </p>
       </AuthCard>
@@ -115,7 +115,7 @@ function SsoAcceptance() {
           required
         />
         <Input
-          label="Full name"
+          label="Full Name"
           autoComplete="name"
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
@@ -128,7 +128,7 @@ function SsoAcceptance() {
           </p>
         )}
         <Button type="submit" size="lg" className="w-full" disabled={saving || terms === undefined}>
-          {saving ? "Creating your account…" : "Create my account"}
+          {saving ? "Creating your account…" : "Create My Account"}
         </Button>
       </form>
     </AuthCard>

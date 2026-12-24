@@ -147,7 +147,7 @@ test.describe("creating and editing a sprint from the form", () => {
     const startDate = await startInput.inputValue();
     const endDate = await endInput.inputValue();
     await form.getByLabel("Name").fill("Sprint Zeppelin");
-    await form.getByLabel("Goal (optional)").fill("Moor the airship");
+    await form.getByLabel("Goal (Optional)").fill("Moor the airship");
 
     const created = sprintWrite(page, "POST");
     await form.getByRole("button", { name: "Create" }).click();
@@ -274,10 +274,10 @@ test.describe("creating and editing a sprint from the form", () => {
     await page.getByRole("button", { name: "Edit", exact: true }).click();
     const form = page.getByRole("dialog", { name: "Edit Sprint" });
     await expect(form.getByLabel("Name")).toHaveValue(LIFECYCLE_CURRENT_NAME);
-    await expect(form.getByLabel("Goal (optional)")).toHaveValue(LIFECYCLE_CURRENT_GOAL);
+    await expect(form.getByLabel("Goal (Optional)")).toHaveValue(LIFECYCLE_CURRENT_GOAL);
 
     await form.getByLabel("Name").fill("Sprint 7 — mast week");
-    await form.getByLabel("Goal (optional)").fill("Raise the mast");
+    await form.getByLabel("Goal (Optional)").fill("Raise the mast");
     const saved = sprintWrite(page, "PUT");
     await form.getByRole("button", { name: "Update" }).click();
     expect((await saved).status()).toBe(200);
@@ -331,7 +331,8 @@ test.describe("creating and editing a sprint from the form", () => {
     await test.step("cancelling leaves the sprint and its tasks exactly where they were", async () => {
       await page.getByRole("button", { name: `Delete sprint ${LIFECYCLE_CURRENT_NAME}` }).click();
       const confirm = page.getByRole("dialog", { name: "Delete Sprint" });
-      await expect(confirm).toContainText("Tasks in this sprint will be moved to backlog");
+      await expect(confirm).toHaveAccessibleName(`Delete Sprint "${LIFECYCLE_CURRENT_NAME}"?`);
+      await expect(confirm).toContainText("Its tasks stay where they are, outside any sprint.");
       await confirm.getByRole("button", { name: "Cancel" }).click();
       await expect(confirm).toHaveCount(0);
       expect((await storedSprint(LIFECYCLE_CURRENT_ID))?.name).toBe(LIFECYCLE_CURRENT_NAME);

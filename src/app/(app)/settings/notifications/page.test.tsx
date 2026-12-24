@@ -138,7 +138,7 @@ describe("the notifications page while its load effect is running twice", () => 
     });
     expect(api.put).not.toHaveBeenCalled();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
     });
     expect(api.put).toHaveBeenCalledWith("/api/users/me", { emailDigest: true });
 

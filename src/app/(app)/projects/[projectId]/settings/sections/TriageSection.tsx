@@ -13,8 +13,8 @@ import { SectionProps } from "./types";
 
 const MODES: { value: TriageMode; label: string }[] = [
   { value: "off", label: "Off" },
-  { value: "suggest", label: "Suggest on the task" },
-  { value: "auto", label: "Apply, with an undo" },
+  { value: "suggest", label: "Suggest on the Task" },
+  { value: "auto", label: "Apply, with an Undo" },
 ];
 
 export function TriageSection({ projectId, project, replaceProject }: SectionProps) {
@@ -24,7 +24,7 @@ export function TriageSection({ projectId, project, replaceProject }: SectionPro
   const draft = useDraft({ triageMode: project.triageMode ?? "off" });
 
   useDirtyGroup(
-    { id: "triage", section: "triage", label: "AI triage", count: draft.dirtyKeys.length },
+    { id: "triage", section: "triage", label: "AI Triage", count: draft.dirtyKeys.length },
     {
       save: async () => {
         try {
@@ -44,14 +44,14 @@ export function TriageSection({ projectId, project, replaceProject }: SectionPro
   if (!entitlement.entitled) {
     return (
       <>
-        <ProUpsell title="AI triage">
+        <ProUpsell title="AI Triage">
           Each new task gets a suggested assignee, category and choice fields, with the reason for each.
         </ProUpsell>
         {/* A board kept its mode through a downgrade; turning it off needs no plan */}
         {project.triageMode && project.triageMode !== "off" && (
           <div className="mt-4 max-w-sm">
             <Select
-              label="AI triage"
+              label="AI Triage"
               value={draft.value.triageMode}
               onChange={(e) => draft.set("triageMode", e.target.value as TriageMode)}
               options={MODES.filter((m) => m.value === "off" || m.value === project.triageMode)}
@@ -63,10 +63,10 @@ export function TriageSection({ projectId, project, replaceProject }: SectionPro
   }
 
   return (
-    <SettingsCard title="New tasks" status={{ label: draft.value.triageMode === "off" ? "Off" : "On", on: draft.value.triageMode !== "off" }}>
+    <SettingsCard title="New Tasks" status={{ label: draft.value.triageMode === "off" ? "Off" : "On", on: draft.value.triageMode !== "off" }}>
       <div className="max-w-sm">
         <Select
-          label="AI triage"
+          label="AI Triage"
           value={draft.value.triageMode}
           onChange={(e) => draft.set("triageMode", e.target.value as TriageMode)}
           options={MODES}

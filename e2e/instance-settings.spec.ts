@@ -152,7 +152,7 @@ test("an instance setting is stored, and a value the instance will not take is r
   await test.step("a new model is saved and is still there after a reload", async () => {
     const saved = settingsWrite(page);
     await fillStably(model, "gpt-4o-mini-2026");
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     await saved;
     await expectToast(page, "Model saved");
 
@@ -169,7 +169,7 @@ test("an instance setting is stored, and a value the instance will not take is r
     };
     page.on("request", watch);
     await fillStably(page.getByLabel("Model", { exact: true }), "   ");
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Name a model" })).toBeVisible();
     page.off("request", watch);
     expect(writes).toEqual([]);
@@ -181,7 +181,7 @@ test("an instance setting is stored, and a value the instance will not take is r
     const refused = page.waitForResponse(
       (r) => r.request().method() === "PUT" && new URL(r.url()).pathname === "/api/settings" && r.status() === 400
     );
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     await refused;
     await expect(page.getByRole("alert").filter({ hasText: "OpenRouter has no model openai/gpt-9-typo" })).toBeVisible();
 
@@ -228,10 +228,10 @@ test("changing your own password: the new one signs in and the old one stops", a
   await recordToasts(page);
 
   await test.step("the wrong current password is refused, in the server's words", async () => {
-    await page.getByLabel("Current password").fill("not-the-password");
-    await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
-    await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
-    await page.getByRole("button", { name: "Change password" }).click();
+    await page.getByLabel("Current Password").fill("not-the-password");
+    await page.getByLabel("New Password", { exact: true }).fill(NEW_PASSWORD);
+    await page.getByLabel("Confirm New Password").fill(NEW_PASSWORD);
+    await page.getByRole("button", { name: "Change Password" }).click();
 
     await expect(page.getByText("Current password is incorrect")).toBeVisible();
   });
@@ -243,10 +243,10 @@ test("changing your own password: the new one signs in and the old one stops", a
         new URL(r.url()).pathname === "/api/users/me/password" &&
         r.status() === 200
     );
-    await page.getByLabel("Current password").fill(MEMBER_PASSWORD);
-    await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
-    await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
-    await page.getByRole("button", { name: "Change password" }).click();
+    await page.getByLabel("Current Password").fill(MEMBER_PASSWORD);
+    await page.getByLabel("New Password", { exact: true }).fill(NEW_PASSWORD);
+    await page.getByLabel("Confirm New Password").fill(NEW_PASSWORD);
+    await page.getByRole("button", { name: "Change Password" }).click();
     await changed;
     await expectToast(page, "Password changed");
   });
@@ -324,7 +324,7 @@ test("a token created here works at once, and stops the moment it is revoked", a
 
   await test.step("the list shows it, by prefix and scope, without the secret", async () => {
     await expect(tokenRow(page, TOKEN_NAME)).toBeVisible();
-    await expect(tokenRow(page, TOKEN_NAME).getByText(`${secret.slice(0, 11)}...`)).toBeVisible();
+    await expect(tokenRow(page, TOKEN_NAME).getByText(`${secret.slice(0, 11)}…`)).toBeVisible();
     await expect(tokenRow(page, TOKEN_NAME).getByText("· All projects")).toBeVisible();
     await expect(tokenRow(page, TOKEN_NAME)).not.toContainText(secret);
   });
@@ -337,7 +337,7 @@ test("a token created here works at once, and stops the moment it is revoked", a
         r.status() === 200
     );
     await tokenRow(page, TOKEN_NAME).getByRole("button", { name: "Revoke" }).click();
-    await page.getByRole("dialog", { name: "Revoke this token?" }).getByRole("button", { name: "Revoke" }).click();
+    await page.getByRole("dialog", { name: "Revoke This Token?" }).getByRole("button", { name: "Revoke" }).click();
     await revoked;
     await expectToast(page, "Token revoked");
 
@@ -435,8 +435,8 @@ test("the collapse preference decides what the board does with its empty columns
         new URL(r.url()).pathname === "/api/users/me" &&
         r.status() === 200
     );
-    await page.getByRole("switch", { name: "Collapse empty columns" }).check();
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("switch", { name: "Collapse Empty Columns" }).check();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     await saved;
     await expectToast(page, "Preference saved");
 
@@ -450,7 +450,7 @@ test("the collapse preference decides what the board does with its empty columns
     await expect(page.getByRole("button", { name: `Expand ${EMPTY_COLUMN}` })).toBeVisible();
 
     await openSettled(page, "/settings/preferences");
-    await expect(page.getByLabel("Collapse empty columns")).toBeChecked();
+    await expect(page.getByLabel("Collapse Empty Columns")).toBeChecked();
   });
 });
 
@@ -520,7 +520,7 @@ test("the profile: the name lands in the shell, the address is guarded by the pa
     await answerNoMailServer(page);
     await page.goto("/settings/email");
     await expect(page.getByText("No mail server is configured.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Send a test message" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Send a Test Message" })).toBeDisabled();
     await expect(page.getByText(/Add an address to/)).toBeVisible();
   });
 
@@ -536,7 +536,7 @@ test("the profile: the name lands in the shell, the address is guarded by the pa
 
     await fillStably(page.getByLabel("Full Name"), "   ");
     await expect(page.getByText("A name is required.")).toBeVisible();
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     await expectToast(page, "Your name cannot be empty");
     await reloadSettled(page);
     await recordToasts(page);
@@ -554,7 +554,7 @@ test("the profile: the name lands in the shell, the address is guarded by the pa
         r.status() === 200
     );
     await fillStably(page.getByLabel("Full Name"), NEW_NAME);
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     await saved;
     await expectToast(page, "Profile updated");
 
@@ -582,8 +582,8 @@ test("the profile: the name lands in the shell, the address is guarded by the pa
     // Re-armed after the reloads above: the observer that collects toasts does not survive one
     await recordToasts(page);
     await fillStably(page.getByLabel("Email"), ADDRESS);
-    await fillStably(page.getByLabel("Current password"), "not-the-password");
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await fillStably(page.getByLabel("Current Password"), "not-the-password");
+    await page.getByRole("button", { name: "Save Changes" }).click();
     await expectToast(page, "Current password is incorrect");
 
     await reloadSettled(page);
@@ -601,16 +601,16 @@ test("the profile: the name lands in the shell, the address is guarded by the pa
     );
     await recordToasts(page);
     await fillStably(page.getByLabel("Email"), ADDRESS);
-    await fillStably(page.getByLabel("Current password"), ADMIN_PASSWORD);
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await fillStably(page.getByLabel("Current Password"), ADMIN_PASSWORD);
+    await page.getByRole("button", { name: "Save Changes" }).click();
     await saved;
     await expectToast(page, `We sent a confirmation link to ${ADDRESS}`);
 
     await expect.poll(async () => (await mailFor(ADDRESS)).length, { timeout: 30_000 }).toBe(earlier + 1);
     const link = confirmLinkIn((await mailFor(ADDRESS)).at(-1)!);
     await page.goto(link);
-    await page.getByRole("button", { name: "Confirm this address" }).click();
-    await expect(page.getByRole("heading", { name: "Address confirmed" })).toBeVisible();
+    await page.getByRole("button", { name: "Confirm This Address" }).click();
+    await expect(page.getByRole("heading", { name: "Address Confirmed" })).toBeVisible();
 
     await openSettled(page, "/settings/profile");
     await expect(page.getByLabel("Email")).toHaveValue(ADDRESS);

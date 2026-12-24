@@ -50,7 +50,7 @@ async function seedTwoWebhooks() {
 
 async function openWebhooks(page: Page, expectedRow = ALPHA_ROW) {
   await page.goto(SETTINGS);
-  const picker = page.getByRole("button", { name: /Add integration/ });
+  const picker = page.getByRole("button", { name: /Add Integration/ });
   const webhooksRow = page.getByRole("button", { name: /Webhooks/ });
   await expect(picker.or(webhooksRow).first()).toBeVisible();
   const replace = page.getByRole("button", { name: `Replace URL for ${expectedRow}` });
@@ -91,7 +91,7 @@ test.describe("webhooks", () => {
     });
 
     await page.getByRole("switch", { name: `Enabled for ${BRAVO_ROW}` }).click();
-    await expect(page.getByRole("button", { name: "Save changes" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save Changes" })).toBeVisible();
 
     await page.getByRole("button", { name: `Replace URL for ${ALPHA_ROW}` }).click();
     const field = page.getByRole("textbox", { name: `URL for ${ALPHA_ROW}`, exact: true });
@@ -107,7 +107,7 @@ test.describe("webhooks", () => {
     expect((await storedWebhooks()).map((w) => w.url)).toEqual([ALPHA.url, BRAVO.url]);
 
     await page.getByRole("button", { name: "Discard" }).click();
-    await expect(page.getByRole("button", { name: "Save changes" })).toBeHidden();
+    await expect(page.getByRole("button", { name: "Save Changes" })).toBeHidden();
 
     const replaced = webhookWrite(page, "PUT");
     await page.getByRole("button", { name: `Save URL for ${ALPHA_ROW}` }).click();
@@ -130,7 +130,7 @@ test.describe("webhooks", () => {
 
     await page.getByRole("button", { name: `Delete ${ALPHA_ROW}` }).click();
     const removed = webhookWrite(page, "DELETE");
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     expect((await removed).status()).toBe(200);
 
     const stored = await storedWebhooks();
@@ -212,26 +212,26 @@ test.describe("OAuth credentials", () => {
     await expectWorks(request, survivor.accessToken);
 
     await openTokens(page);
-    const connections = section(page, "Connected apps (OAuth)").getByRole("button", { name: "Revoke" });
+    const connections = section(page, "Connected Apps (OAuth)").getByRole("button", { name: "Revoke" });
     await expect(connections).toHaveCount(2);
 
     const deleted = page.waitForResponse(
       (r) => r.request().method() === "DELETE" && new URL(r.url()).pathname === "/api/oauth/connections"
     );
-    await row(page, "Connected apps (OAuth)", FIRST).getByRole("button", { name: "Revoke" }).click();
-    await page.getByRole("dialog", { name: "Revoke this connection?" }).getByRole("button", { name: "Revoke" }).click();
+    await row(page, "Connected Apps (OAuth)", FIRST).getByRole("button", { name: "Revoke" }).click();
+    await page.getByRole("dialog", { name: "Revoke This Connection?" }).getByRole("button", { name: "Revoke" }).click();
     expect((await deleted).status()).toBe(200);
 
-    await expect(row(page, "Connected apps (OAuth)", FIRST)).toHaveCount(0);
+    await expect(row(page, "Connected Apps (OAuth)", FIRST)).toHaveCount(0);
     await expect(connections).toHaveCount(1);
-    await expect(row(page, "Connected apps (OAuth)", SECOND)).toBeVisible();
+    await expect(row(page, "Connected Apps (OAuth)", SECOND)).toBeVisible();
 
     await expectDead(request, revoked);
     await expectWorks(request, survivor.accessToken);
     await expectRefreshes(request, survivor);
 
     await page.reload();
-    await expect(row(page, "Connected apps (OAuth)", SECOND)).toBeVisible();
+    await expect(row(page, "Connected Apps (OAuth)", SECOND)).toBeVisible();
     await expect(connections).toHaveCount(1);
   });
 
@@ -247,30 +247,30 @@ test.describe("OAuth credentials", () => {
     await expectWorks(request, survivor.accessToken);
 
     await openTokens(page);
-    const clients = section(page, "OAuth clients").getByRole("button", { name: "Delete" });
+    const clients = section(page, "OAuth Clients").getByRole("button", { name: "Delete" });
     await expect(clients).toHaveCount(2);
 
     const deleted = page.waitForResponse(
       (r) => r.request().method() === "DELETE" && new URL(r.url()).pathname === "/api/oauth/clients"
     );
-    await row(page, "OAuth clients", FIRST).getByRole("button", { name: "Delete" }).click();
-    const confirm = page.getByRole("dialog", { name: "Delete this client?" });
+    await row(page, "OAuth Clients", FIRST).getByRole("button", { name: "Delete" }).click();
+    const confirm = page.getByRole("dialog", { name: "Delete This Client?" });
     await expect(confirm).toContainText(FIRST);
     await confirm.getByRole("button", { name: "Delete" }).click();
     expect((await deleted).status()).toBe(200);
 
-    await expect(row(page, "OAuth clients", FIRST)).toHaveCount(0);
+    await expect(row(page, "OAuth Clients", FIRST)).toHaveCount(0);
     await expect(clients).toHaveCount(1);
-    await expect(row(page, "Connected apps (OAuth)", FIRST)).toHaveCount(0);
+    await expect(row(page, "Connected Apps (OAuth)", FIRST)).toHaveCount(0);
 
     await expectDead(request, revoked);
     await expectWorks(request, survivor.accessToken);
     await expectRefreshes(request, survivor);
 
     await page.reload();
-    await expect(row(page, "OAuth clients", SECOND)).toBeVisible();
+    await expect(row(page, "OAuth Clients", SECOND)).toBeVisible();
     await expect(clients).toHaveCount(1);
-    await expect(section(page, "Connected apps (OAuth)").getByRole("button", { name: "Revoke" })).toHaveCount(1);
+    await expect(section(page, "Connected Apps (OAuth)").getByRole("button", { name: "Revoke" })).toHaveCount(1);
   });
 
   // BP-747. issueTokens now checks the client still exists before handing back a fresh pair. The

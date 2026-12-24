@@ -50,7 +50,7 @@ export const POST = withAdmin(async (_request, { user, db }) => {
   const { html, text } = renderEmail({
     preheader: `Delivery works from ${(own?.host ?? (!settings.managedByPlatform && settings.host)) || "this deployment"}.`,
     kicker: "Delivery test",
-    heading: "Your mail server accepted this message",
+    heading: "Your Mail Server Accepted This Message",
     alert: {
       tone: "success",
       lines: [
@@ -60,7 +60,7 @@ export const POST = withAdmin(async (_request, { user, db }) => {
     rows: [
       ...(host ? [{ label: "Host", value: host }] : []),
       { label: "From", value: own ? own.fromAddress : settings.from },
-      { label: "Requested by", value: `${admin?.username ?? ""} · ${new Date().toUTCString()}` },
+      { label: "Requested By", value: `${admin?.username ?? ""} · ${new Date().toUTCString()}` },
       { label: "Instance", value: (await originFor(db)) ?? "not configured" },
     ],
     footer: [

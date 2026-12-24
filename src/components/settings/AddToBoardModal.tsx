@@ -67,7 +67,7 @@ export function AddToBoardModal({
       open={!!person}
       onClose={onClose}
       closeDisabled={saving}
-      title={person ? `Add ${person.fullName} to a board` : ""}
+      title={person ? `Add ${person.fullName} to a Board` : ""}
     >
       {loadFailed ? (
         <LoadFailed message="The boards could not be loaded." onRetry={reload} busy={retrying} />
@@ -99,7 +99,7 @@ export function AddToBoardModal({
               Cancel
             </Button>
             <Button type="submit" disabled={saving || !projectId}>
-              {saving ? "Adding…" : "Add to board"}
+              {saving ? "Adding…" : "Add to Board"}
             </Button>
           </div>
         </form>

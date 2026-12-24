@@ -64,7 +64,7 @@ async function save(page: Page) {
   const saved = page.waitForResponse(
     (r) => r.request().method() === "PUT" && r.url().endsWith(`/api/projects/${PROJECT_KEY}`)
   );
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await saved).ok()).toBe(true);
 }
 
@@ -96,7 +96,7 @@ test("a server added through the form is stored, survives a reload and connects"
   await signIn(page, "admin");
   await openSettings(page);
 
-  await page.getByRole("button", { name: "Add MCP server" }).click();
+  await page.getByRole("button", { name: "Add MCP Server" }).click();
   await page.getByLabel("Name for Server 1").fill("stubby");
   await page.getByLabel("URL for stubby").fill(`${MCP_SERVER_STUB_URL}/narrow`);
   await save(page);
@@ -109,7 +109,7 @@ test("a server added through the form is stored, survives a reload and connects"
   await expect(page.getByLabel("Name for stubby")).toHaveValue("stubby");
   await expect(page.getByLabel("URL for stubby")).toHaveValue(`${MCP_SERVER_STUB_URL}/narrow`);
 
-  await page.getByRole("button", { name: "Test connection for stubby" }).click();
+  await page.getByRole("button", { name: "Test Connection for stubby" }).click();
   await expect(page.getByText("✓ Connected: 3 tools offered. Tick the ones the agent should get.")).toBeVisible();
 });
 
@@ -149,7 +149,7 @@ test("a connection that cannot be reached says so", async ({ page }) => {
   await signIn(page, "admin");
   await openSettings(page);
 
-  await page.getByRole("button", { name: "Test connection for stubby" }).click();
+  await page.getByRole("button", { name: "Test Connection for stubby" }).click();
 
   await expect(page.getByText(/^✗ /)).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText(/✓ Connected/)).toHaveCount(0);
@@ -166,7 +166,7 @@ test("with writes off a turn gets the server's reads and not its write; allowing
   ]);
 
   await openSettings(page);
-  await page.getByRole("switch", { name: "Allow writes", exact: true }).locator("xpath=ancestor::label[1]").click();
+  await page.getByRole("switch", { name: "Allow Writes", exact: true }).locator("xpath=ancestor::label[1]").click();
   await save(page);
   expect((await storedServers())[0].allowWrites).toBe(true);
 
@@ -199,7 +199,7 @@ test("an OAuth connection shows whether it is connected or needs signing in agai
   await expect(page.getByRole("button", { name: "Connect stubby" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Disconnect stubby" })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Test connection for stubby" }).click();
+  await page.getByRole("button", { name: "Test Connection for stubby" }).click();
   await expect(connectFirst).toBeVisible();
 
   await seedServer({ authType: "oauth", oauth: { status: "connected", accessToken: "enc:v2:not-real" } });
@@ -209,7 +209,7 @@ test("an OAuth connection shows whether it is connected or needs signing in agai
   await expect(page.getByRole("button", { name: "Reconnect stubby" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Disconnect stubby" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Test connection for stubby" }).click();
+  await page.getByRole("button", { name: "Test Connection for stubby" }).click();
   await expect(connectFirst).toBeVisible();
   expect(mcpTestStatuses.length).toBeGreaterThan(0);
   expect(mcpTestStatuses).not.toContain(500);

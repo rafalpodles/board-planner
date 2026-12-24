@@ -114,15 +114,15 @@ test.afterEach(async () => {
 
 async function openProfile(page: Page) {
   await page.goto("/settings/profile");
-  await expect(page.getByRole("heading", { name: "Your data" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your Data" })).toBeVisible();
 }
 
 function confirmation(page: Page) {
-  return page.getByRole("dialog", { name: "Delete your account?" });
+  return page.getByRole("dialog", { name: "Delete Your Account?" });
 }
 
 async function startDeleting(page: Page) {
-  await page.getByRole("button", { name: "Delete my account" }).click();
+  await page.getByRole("button", { name: "Delete My Account" }).click();
   await expect(confirmation(page)).toBeVisible();
 }
 
@@ -132,7 +132,7 @@ test("a person downloads their data, deletes their account, and nothing that nam
 
   const [download] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Download my data" }).click(),
+    page.getByRole("button", { name: "Download My Data" }).click(),
   ]);
   expect(download.suggestedFilename()).toMatch(new RegExp(`^${MEMBER_USERNAME}-data-\\d{4}-\\d{2}-\\d{2}\\.json$`));
   const raw = readFileSync((await download.path())!, "utf8");
@@ -148,11 +148,11 @@ test("a person downloads their data, deletes their account, and nothing that nam
 
   await startDeleting(page);
   const dialog = confirmation(page);
-  await expect(dialog.getByRole("button", { name: "Delete my account" })).toBeDisabled();
-  await dialog.getByLabel("Current password").fill(MEMBER_PASSWORD);
+  await expect(dialog.getByRole("button", { name: "Delete My Account" })).toBeDisabled();
+  await dialog.getByLabel("Current Password").fill(MEMBER_PASSWORD);
   const [deletion] = await Promise.all([
     page.waitForResponse((r) => new URL(r.url()).pathname === "/api/users/me" && r.request().method() === "DELETE"),
-    dialog.getByRole("button", { name: "Delete my account" }).click(),
+    dialog.getByRole("button", { name: "Delete My Account" }).click(),
   ]);
   expect(deletion.status()).toBe(200);
   await expect(page).toHaveURL(/\/login/);
@@ -199,10 +199,10 @@ test("a wrong password keeps the account, and says so", async ({ page }) => {
   await openProfile(page);
   await startDeleting(page);
   const dialog = confirmation(page);
-  await dialog.getByLabel("Current password").fill("not-the-password");
+  await dialog.getByLabel("Current Password").fill("not-the-password");
   const [refusal] = await Promise.all([
     page.waitForResponse((r) => new URL(r.url()).pathname === "/api/users/me" && r.request().method() === "DELETE"),
-    dialog.getByRole("button", { name: "Delete my account" }).click(),
+    dialog.getByRole("button", { name: "Delete My Account" }).click(),
   ]);
   expect(refusal.status()).toBe(400);
   await expect(dialog.getByRole("alert")).toHaveText("Current password is incorrect");
@@ -215,10 +215,10 @@ test("the only owner of a board is told which one to hand over, and keeps the ac
   await openProfile(page);
   await startDeleting(page);
   const dialog = confirmation(page);
-  await dialog.getByLabel("Current password").fill(OWNER_PASSWORD);
+  await dialog.getByLabel("Current Password").fill(OWNER_PASSWORD);
   const [refusal] = await Promise.all([
     page.waitForResponse((r) => new URL(r.url()).pathname === "/api/users/me" && r.request().method() === "DELETE"),
-    dialog.getByRole("button", { name: "Delete my account" }).click(),
+    dialog.getByRole("button", { name: "Delete My Account" }).click(),
   ]);
   expect(refusal.status()).toBe(409);
   await expect(dialog.getByRole("alert")).toContainText(`the only one who can manage the members of ${PROJECT_NAME} (${PROJECT_KEY})`);

@@ -245,7 +245,7 @@ describe("PropertyRail", () => {
 
   it("renders a group from the project's custom fields", async () => {
     const set = renderRail({ customFields: [field({})] });
-    expect(screen.getByText("Custom fields")).toBeTruthy();
+    expect(screen.getByText("Custom Fields")).toBeTruthy();
     await openRow("Team");
     await pick(/Platform/);
     expect(set).toHaveBeenCalledWith("customFieldValues", { f1: "o1" });
@@ -253,7 +253,7 @@ describe("PropertyRail", () => {
 
   it("leaves the custom fields group out when the project defines none", () => {
     renderRail();
-    expect(screen.queryByText("Custom fields")).toBeNull();
+    expect(screen.queryByText("Custom Fields")).toBeNull();
   });
 
   // Losing the marker along with the form would make a required field look optional
@@ -274,7 +274,7 @@ describe("PropertyRail", () => {
         }),
       ],
     });
-    expect(screen.getByText("Custom fields")).toBeTruthy();
+    expect(screen.getByText("Custom Fields")).toBeTruthy();
     await openRow("Difficulty");
     await pick(/^XL$/);
     expect(set).toHaveBeenCalledWith("customFieldValues", { f2: "XL" });
@@ -376,7 +376,7 @@ describe("PropertyRail", () => {
     const onDelete = vi.fn();
     renderRail({ onDelete });
     expect(screen.getByText(/Reported by Claude Code/)).toBeTruthy();
-    screen.getByRole("button", { name: "Delete task" }).click();
+    screen.getByRole("button", { name: "Delete Task" }).click();
     expect(onDelete).toHaveBeenCalled();
   });
 
@@ -386,8 +386,8 @@ describe("PropertyRail", () => {
     const onArchive = vi.fn();
     renderRail({ canDelete: false, onArchive });
 
-    expect(screen.queryByRole("button", { name: "Delete task" })).toBeNull();
-    screen.getByRole("button", { name: "Archive task" }).click();
+    expect(screen.queryByRole("button", { name: "Delete Task" })).toBeNull();
+    screen.getByRole("button", { name: "Archive Task" }).click();
     expect(onArchive).toHaveBeenCalled();
   });
 
@@ -395,8 +395,8 @@ describe("PropertyRail", () => {
     const onRestore = vi.fn();
     renderRail({ archived: true, onRestore });
 
-    expect(screen.queryByRole("button", { name: "Archive task" })).toBeNull();
-    screen.getByRole("button", { name: "Restore task" }).click();
+    expect(screen.queryByRole("button", { name: "Archive Task" })).toBeNull();
+    screen.getByRole("button", { name: "Restore Task" }).click();
     expect(onRestore).toHaveBeenCalled();
   });
 });
@@ -891,7 +891,7 @@ describe("the agent picker says when nothing will run the task", () => {
     const notice = screen.getByTestId("handover-notice");
     expect(notice.dataset.reason).toBe("assigned-by-someone-else");
     expect(notice.textContent).toMatch(/Krzysiek handed this to you; accept it to run it on your machine/i);
-    expect(screen.getByTestId("accept-handover").textContent).toBe("Accept and run it on my machine");
+    expect(screen.getByTestId("accept-handover").textContent).toBe("Accept and Run It on My Machine");
   });
 
   // The fallback nothing asserted: an assignedBy the server answered as a bare id has no name to
@@ -1127,7 +1127,7 @@ describe("the hand-over notice, with the board judged too", () => {
 
     expect(notice().dataset.reason).toBe("no-machine");
     expect(notice().textContent).toContain("You have no machine connected");
-    expect(screen.getByRole("link", { name: "How to connect one" }).getAttribute("href")).toBe("/settings/machines");
+    expect(screen.getByRole("link", { name: "How to Connect One" }).getAttribute("href")).toBe("/settings/machines");
   });
 
   it("tells the assignee their machine has gone quiet, with where to look", () => {
@@ -1539,7 +1539,7 @@ describe("the Agent row explains itself", () => {
 
     const rules = screen.getByTestId("handover-rules") as HTMLDetailsElement;
     expect(rules.open).toBe(false);
-    expect(rules.querySelector("summary")?.textContent).toBe("How handing work to an agent works");
+    expect(rules.querySelector("summary")?.textContent).toBe("How Handing Work to an Agent Works");
     expect(rules.querySelectorAll("li")).toHaveLength(3);
     expect(rules.querySelector("a")?.getAttribute("href")).toBe(
       "https://board-planner.com/docs/ai/execution-workers/"

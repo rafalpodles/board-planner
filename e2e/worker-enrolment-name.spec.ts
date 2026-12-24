@@ -26,7 +26,7 @@ import { signIn as arriveSignedIn } from "./session";
  * person is asked to trust before anything is granted at all on this unauthenticated path — and a
  * bidi-override or zero-width character survives a filter that only strips characters that break a
  * line. It doesn't break a line; it makes the string paint as something other than what it is,
- * which is a worse lie for a name a person is about to click "Connect it" on. `isControlCodePoint`
+ * which is a worse lie for a name a person is about to click "Connect It" on. `isControlCodePoint`
  * now strips that family too, and the two routes that first receive an anonymous name
  * (`/api/workers/enrolment/device`, `/api/workers/register`) strip it at intake, before the value
  * is ever stored or rendered — not only where it becomes `fullName`.
@@ -81,9 +81,9 @@ test("a control character in a machine's enrolled name never reaches a person's 
   // an API, because this half of the flow has a UI and CLAUDE.md's rule is to drive it.
   await signIn(page);
   await page.goto(`/enrol/${userCode}`);
-  await expect(page.getByText("Connect this machine?")).toBeVisible();
+  await expect(page.getByText("Connect This Machine?")).toBeVisible();
   await page.getByRole("radio").first().check();
-  await page.getByRole("button", { name: "Connect it" }).click();
+  await page.getByRole("button", { name: "Connect It" }).click();
   await expect(page.getByText("Connected")).toBeVisible();
 
   // 3. The device's own poll for its credential. Nothing in the UI reaches this — it is the
@@ -156,7 +156,7 @@ test("a bidi-override character in the enrolled name is stripped before the cons
 
   await signIn(page);
   await page.goto(`/enrol/${userCode}`);
-  await expect(page.getByText("Connect this machine?")).toBeVisible();
+  await expect(page.getByText("Connect This Machine?")).toBeVisible();
 
   // The exact element the ticket's own review named: rendered raw, before approval, before
   // workerDisplayName runs at all — the ONLY sanitisation that can reach it is at intake.

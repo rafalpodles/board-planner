@@ -23,9 +23,16 @@ Read the README sections your change touches and the spec of every component you
 
 ## While building
 
-- Use the tokens and the shared components. Never hand-roll a label pill, spinner, scrim, focus ring, page header or empty state: if the shared one does not fit, extend it.
+- Use the tokens and the shared components. Never hand-roll a label pill, spinner, scrim, focus ring, page header or empty state, and draw no icon by hand: if the shared one does not fit, extend it.
+- Icons come from `lucide-react`, imported by name (`import { Bell } from "lucide-react"`). They draw in `currentColor`, so they take the colour of the text beside them. Never hand-draw an icon as an inline `<svg>`: inline SVG is only for charts and the product mark. Reuse the icon already used for the same thing elsewhere; the mapping is in the artifact at https://claude.ai/artifact/FL1XQ6dSfoSgCnJWqz2Fs7. Until the migration of the existing icons (BP-1217) merges, a task that needs a new icon adds `lucide-react`, pinned, rather than drawing one.
+- Group labels, the sidebar's included, use `text-label-caps` with `uppercase`.
 - Write no arbitrary sizes (`text-[13px]`), large named sizes (`text-lg`, `text-xl`, `text-2xl`: use `text-title-*` or `text-metric`), palette colours (`bg-green-500`, `text-white`, `bg-black/60`) or hex literals in a component. `src/lib/design-ratchet.test.ts` refuses new ones, and its allowance (`src/lib/design-ratchet.json`) only goes down. When your change removes one, lower the count. Never raise it.
-- Sentence case, British English, "Sign in" / "Sign out", and no internal keys or setting paths on screen (README, "Voice and content").
+- Title Case for every label: page and dialog titles, section headings, buttons and links that act, nav items, tabs, menu items, table and column headers, form field labels. Small words stay lowercase unless first or last (a, an, the, and, but, or, nor, for, as, at, by, in, of, on, to, up, via, vs, per, with); proper nouns keep their own form (GitHub, macOS, PM, API, AI). The verb's particle is capitalised: "Sign In", "Sign Out", "Set Up".
+- Sentence style for sentences: descriptions, help text and hints, toasts and errors, confirmation bodies, empty-state text, placeholders, in-progress states ("Signing in…"). A sentence naming a screen or control uses the label's form: "Settings → Task Fields", "the Allow Writes switch".
+- Out of the rule: column names a project configures (`DEFAULT_PROJECT_COLUMNS` included), API error strings, MCP and PM tool descriptions, the OAuth consent page's titles.
+- A delete confirmation's title says what goes ("Delete BP-12?", "Delete 3 Tasks?"), and its body says what goes with it, checked against the handler, ending "This can't be undone." when it can't.
+- Ellipsis: the single character "…", never "...". In-progress states ("Saving…") and buttons that open a dialog ("Delete Project…") take one; placeholders take none, except a format example such as `sk-or-v1-…`.
+- British English, and no internal keys or setting paths on screen (README, "Voice and content").
 - A new token or a new shared component is part of the task: add it to the artifact too (tokens to `project/tokens.json` and `project/tokens.css`, a component as `project/components/<Name>/README.md` and `preview.html`), following the artifact's own `SKILL.md`. Re-read the artifact's files right before you write, so a change the owner made meanwhile is not overwritten.
 
 ## Checking the screen

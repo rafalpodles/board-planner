@@ -16,7 +16,7 @@ const POLL_TIMES = 10;
 
 type Interval = "month" | "year";
 
-const ORDER_BUTTON_LABEL = "Subscribe with an obligation to pay";
+const ORDER_BUTTON_LABEL = "Subscribe with an Obligation to Pay";
 const IMMEDIATE_START_CONSENT = "Start Pro now. If I withdraw within 14 days I pay for the days used.";
 
 export const isLiveSubscription = (subscription: SubscriptionSummary | null): subscription is SubscriptionSummary =>
@@ -31,7 +31,7 @@ function PeriodChoice({ offer, interval, onChange, disabled }: { offer: OfferSum
   const saving = offer ? 12 * offer.month.base.amount - offer.year.base.amount : 0;
   return (
     <fieldset className="grid gap-3 sm:grid-cols-2" disabled={disabled}>
-      <legend className="sr-only">Billing period</legend>
+      <legend className="sr-only">Billing Period</legend>
       {(["month", "year"] as const).map((value) => (
         <label
           key={value}
@@ -82,7 +82,7 @@ function Details({ subscription, members, memberPrice, upcoming }: { subscriptio
           <span className="tabular-nums">{members}</span>, {INCLUDED_MEMBERS} included
         </Row>
       )}
-      <Row label={`Billed above ${INCLUDED_MEMBERS}`} testId="subscription-billed">
+      <Row label={`Billed Above ${INCLUDED_MEMBERS}`} testId="subscription-billed">
         {subscription.extraMembers === 0 ? (
           "None"
         ) : (
@@ -96,7 +96,7 @@ function Details({ subscription, members, memberPrice, upcoming }: { subscriptio
         {end ?? "-"}
       </Row>
       {upcoming && end && !subscription.cancelAtPeriodEnd && (
-        <Row label="Next invoice" testId="subscription-next-invoice">
+        <Row label="Next Invoice" testId="subscription-next-invoice">
           {money(upcoming)} on {end}
         </Row>
       )}
@@ -219,7 +219,7 @@ export function Subscription() {
         <>
           {(subscription.status === "past_due" || subscription.status === "unpaid") && (
             <p role="alert" className="rounded-lg border border-danger p-4 text-sm text-danger" data-testid="subscription-past-due">
-              The last payment failed. Update the payment method under Manage subscription: Pro stays on for 14 days after the paid period ends.
+              The last payment failed. Update the payment method under Manage Subscription: Pro stays on for 14 days after the paid period ends.
             </p>
           )}
           {subscription.cancelAtPeriodEnd && (
@@ -229,7 +229,7 @@ export function Subscription() {
           )}
           <Details subscription={subscription} members={organisation.members} memberPrice={billing.available ? billing.memberPrice : null} upcoming={billing.available ? billing.upcoming : null} />
           <Button variant="secondary" onClick={() => go("portal")} disabled={busy !== null} data-testid="subscription-manage">
-            {busy === "portal" ? "Opening…" : "Manage subscription"}
+            {busy === "portal" ? "Opening…" : "Manage Subscription"}
           </Button>
         </>
       ) : (

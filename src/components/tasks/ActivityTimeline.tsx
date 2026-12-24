@@ -343,7 +343,7 @@ export function ActivityTimeline({
               {describeAction(log, people)}
               {log.action === "updated" && log.field === "description" && !log.customField && log.oldValue && (
                 <details className="mt-1">
-                  <summary className="cursor-pointer text-xs text-primary">What it said before</summary>
+                  <summary className="cursor-pointer text-xs text-primary">What It Said Before</summary>
                   <p className="mt-1 max-h-60 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-bg-input p-2 text-xs text-text">
                     {log.oldValue}
                   </p>
@@ -367,7 +367,7 @@ export function ActivityTimeline({
           onClick={() => setExpanded(!expanded)}
           className="text-xs text-primary hover:underline mt-2"
         >
-          {expanded ? "Show less" : `Show all ${logs.length} entries`}
+          {expanded ? "Show Less" : `Show All ${logs.length} Entries`}
         </button>
       )}
     </div>

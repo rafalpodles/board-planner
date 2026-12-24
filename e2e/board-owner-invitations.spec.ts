@@ -36,7 +36,7 @@ const alertOn = (page: Page) => page.locator('[role="alert"]:not(#__next-route-a
 
 async function inviteFromBoard(page: Page, email: string, relation: "member" | "owner" = "member") {
   await page.goto(`/projects/${PROJECT_KEY}/settings`);
-  const card = page.locator("section").filter({ hasText: "Invite by email" });
+  const card = page.locator("section").filter({ hasText: "Invite by Email" });
   await card.getByLabel("Email to invite").fill(email);
   await card.getByLabel("Role on this board").selectOption(relation);
   const [response] = await Promise.all([
@@ -72,10 +72,10 @@ async function accept(browser: Browser, link: string, username: string) {
   await page.goto(link);
   await expect(page.getByRole("heading", { name: /^Join / })).toBeVisible();
   await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Full name").fill("Invited By An Owner");
+  await page.getByLabel("Full Name").fill("Invited By An Owner");
   await page.getByLabel("Password", { exact: true }).fill("chosen-by-the-invitee");
-  await page.getByLabel("Confirm password").fill("chosen-by-the-invitee");
-  await page.getByRole("button", { name: "Create my account" }).click();
+  await page.getByLabel("Confirm Password").fill("chosen-by-the-invitee");
+  await page.getByRole("button", { name: "Create My Account" }).click();
   return { context, page };
 }
 
@@ -204,7 +204,7 @@ test("an owner withdraws an invitation from the board, and its link stops workin
     page.getByRole("dialog").getByRole("button", { name: "Withdraw" }).click(),
   ]);
   expect(withdrawn.status()).toBe(200);
-  await expect(card.getByText("Invite by email")).toBeVisible();
+  await expect(card.getByText("Invite by Email")).toBeVisible();
   await expect(card.getByTestId("board-invitation")).toHaveCount(0);
   await expect(alertOn(page)).toHaveCount(0);
 

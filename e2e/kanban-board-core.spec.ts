@@ -372,7 +372,7 @@ test("filters narrow the board, combine, and survive a reload", async ({ page, r
 
   await signIn(page);
 
-  const search = page.getByPlaceholder("Search tasks, or TP-128…");
+  const search = page.getByPlaceholder("Search tasks, or TP-128");
   const cards = page.locator(CARDS);
 
   await test.step("text search narrows by title", async () => {
@@ -407,7 +407,7 @@ test("filters narrow the board, combine, and survive a reload", async ({ page, r
     await expect(cards).toHaveCount(0);
     await expect(page.getByText("Drop tasks here")).toHaveCount(7);
 
-    await popover.getByRole("button", { name: "Clear all" }).click();
+    await popover.getByRole("button", { name: "Clear All" }).click();
     await expect(cards).toHaveCount(SEEDED_TASKS);
   });
 

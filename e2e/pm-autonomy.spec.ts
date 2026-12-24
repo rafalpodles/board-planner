@@ -57,9 +57,9 @@ async function storedPm(): Promise<Record<string, unknown>> {
 test.beforeEach(seed);
 
 const scheduleSwitch = (page: Page) =>
-  page.getByRole("switch", { name: "Review the board on a schedule" });
+  page.getByRole("switch", { name: "Review the Board on a Schedule" });
 const escalationSwitch = (page: Page) =>
-  page.getByRole("switch", { name: 'Review tasks that land in "Needs human review"' });
+  page.getByRole("switch", { name: 'Review Tasks That Land in "Needs human review"' });
 
 /** The interval picker, reached the way a person reaches it */
 const reviewInterval = (page: Page) => page.getByLabel("How often");
@@ -72,21 +72,21 @@ async function flip(toggle: ReturnType<typeof scheduleSwitch>) {
 
 async function openPmSettings(page: Page) {
   await page.goto(SETTINGS);
-  await expect(page.getByRole("heading", { name: "When it acts on its own" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "When It Acts on Its Own" })).toBeVisible();
 }
 
 /**
  * Saves and waits for the server, not for the button.
  *
  * `SaveBar` relabels its button to "Saving..." while the request is in flight, so waiting for
- * "Save changes" to disappear returns at click time and the assertion after it reads the state
+ * "Save Changes" to disappear returns at click time and the assertion after it reads the state
  * before the write.
  */
 async function saveSettings(page: Page) {
   const saved = page.waitForResponse(
     (r) => r.request().method() === "PUT" && r.url().includes("/api/projects/") && r.ok()
   );
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   await saved;
 }
 
@@ -96,12 +96,12 @@ test.describe("the autonomy form", () => {
     await openPmSettings(page);
 
     await expect(scheduleSwitch(page)).not.toBeChecked();
-    await expect(page.getByLabel("First review at")).toHaveCount(0);
+    await expect(page.getByLabel("First Review At")).toHaveCount(0);
     await expect(page.getByLabel("Timezone")).toHaveCount(0);
 
     await flip(scheduleSwitch(page));
 
-    await expect(page.getByLabel("First review at")).toBeVisible();
+    await expect(page.getByLabel("First Review At")).toBeVisible();
     await expect(reviewInterval(page)).toBeVisible();
     await expect(page.getByLabel("Timezone")).toBeVisible();
   });
@@ -118,7 +118,7 @@ test.describe("the autonomy form", () => {
     await reviewInterval(page).selectOption("12");
     await expect(page.getByText(/2 reviews a day, at 09:00, 21:00 in Europe\/Warsaw/)).toBeVisible();
 
-    await page.getByLabel("First review at").fill("7");
+    await page.getByLabel("First Review At").fill("7");
     await expect(page.getByText(/2 reviews a day, at 07:00, 19:00 in Europe\/Warsaw/)).toBeVisible();
 
     await reviewInterval(page).selectOption("6");
@@ -132,7 +132,7 @@ test.describe("the autonomy form", () => {
     await openPmSettings(page);
 
     await flip(scheduleSwitch(page));
-    await page.getByLabel("First review at").fill("7");
+    await page.getByLabel("First Review At").fill("7");
     await reviewInterval(page).selectOption("12");
     await page.getByLabel("Timezone").fill("Europe/London");
     await saveSettings(page);
@@ -149,7 +149,7 @@ test.describe("the autonomy form", () => {
     // And the form shows it again on the way back in, rather than only in its own state
     await page.reload();
     await expect(scheduleSwitch(page)).toBeChecked();
-    await expect(page.getByLabel("First review at")).toHaveValue("7");
+    await expect(page.getByLabel("First Review At")).toHaveValue("7");
     await expect(page.getByLabel("Timezone")).toHaveValue("Europe/London");
   });
 
@@ -181,7 +181,7 @@ test.describe("the autonomy form", () => {
     page.on("request", (r) => {
       if (r.method() === "PUT" && r.url().includes("/api/projects/")) sent += 1;
     });
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     await page.waitForTimeout(700);
     expect(sent, "the form posted a body the server would refuse").toBe(0);
 
@@ -406,19 +406,19 @@ test.describe("when the agent is not available", () => {
     await expect(
       page.getByText("The PM agent is disabled for this project; enable it in settings.")
     ).toBeVisible();
-    await expect(page.getByRole("link", { name: "Go to settings" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Go to Settings" })).toBeVisible();
     await expect(page.getByPlaceholder(/Message the PM/)).toHaveCount(0);
   });
 
   test("an instance lock says so, and deliberately offers no link", async ({ page }) => {
-    // Project settings cannot clear an instance lock, so a "Go to settings" link would be a
+    // Project settings cannot clear an instance lock, so a "Go to Settings" link would be a
     // dead end. The absence is the feature, which is why it is asserted rather than assumed.
     await pmSettings({ lockedByInstance: true });
     await signIn(page);
     await page.goto(`/projects/${PROJECT_KEY}/pm`);
 
     await expect(page.getByText(/cannot be re-enabled from project settings/)).toBeVisible();
-    await expect(page.getByRole("link", { name: "Go to settings" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Go to Settings" })).toHaveCount(0);
     await expect(page.getByPlaceholder(/Message the PM/)).toHaveCount(0);
   });
 });
@@ -452,7 +452,7 @@ test.describe("the chat that follows you around", () => {
     await box.fill('From the widget <<{"say":"Answered in the corner."}>>');
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await expect(
-      page.getByText("PM Agent", { exact: true }).last().locator("xpath=..")
+      page.getByText("PM Agent", { exact: true }).locator("xpath=self::*[not(ancestor::aside)]").last().locator("xpath=..")
     ).toContainText("Answered in the corner.");
 
     await page.getByRole("button", { name: "Close PM chat" }).click();

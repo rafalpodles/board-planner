@@ -70,7 +70,7 @@ describe("NotificationsSection across a change of project", () => {
     const { rerender } = render(<NotificationsSection {...props("a")} />);
     rerender(<NotificationsSection {...props("b")} />);
     await waitFor(() =>
-      expect(screen.getByLabelText("Use my own settings for this project")).toBeTruthy()
+      expect(screen.getByLabelText("Use My Own Settings for This Project")).toBeTruthy()
     );
 
     // A answers now, with everything switched on — B's screen must not take it
@@ -100,7 +100,7 @@ describe("the e-mail column on a board's own grid", () => {
     render(<NotificationsSection {...props("a")} />);
 
     const cell = (await screen.findByLabelText(CELL)) as HTMLInputElement;
-    expect((screen.getByLabelText("Use my own settings for this project") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Use My Own Settings for This Project") as HTMLInputElement).checked).toBe(true);
     expect(cell.disabled).toBe(true);
     expect(screen.getByText(/no mail server/)).toBeTruthy();
   });
@@ -120,7 +120,7 @@ describe("the switch to a board's own grid", () => {
     api.get.mockResolvedValue(prefs("a", grid(false)));
     render(<NotificationsSection {...props("a")} />);
 
-    const box = (await screen.findByRole("checkbox", { name: "Use my own settings for this project" })) as HTMLInputElement;
+    const box = (await screen.findByRole("checkbox", { name: "Use My Own Settings for This Project" })) as HTMLInputElement;
     expect(box.checked).toBe(true);
     expect(box.className.split(/\s+/)).toContain("opacity-0");
     expect((box.nextElementSibling as HTMLElement).className).toContain("rounded-tag");

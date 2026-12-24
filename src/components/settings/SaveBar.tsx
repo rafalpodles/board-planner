@@ -107,7 +107,7 @@ export function SaveBar({ pending, total, onGoToSection }: SaveBarProps) {
                 Discard
               </Button>
               <Button size="sm" className="whitespace-nowrap" disabled={saving || !open} onClick={saveAll}>
-                {saving ? "Saving..." : "Save changes"}
+                {saving ? "Saving…" : "Save Changes"}
               </Button>
             </div>
           </div>

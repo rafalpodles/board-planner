@@ -216,10 +216,10 @@ export function PlatformSignIn({
 
   const heading =
     signingUp && (step.name === "email" || step.name === "code" || step.name === "create")
-      ? "Create your organisation"
+      ? "Create Your Organisation"
       : step.name === "create"
-        ? "Create an organisation"
-        : `Sign in to ${APP_NAME}`;
+        ? "Create an Organisation"
+        : `Sign In to ${APP_NAME}`;
 
   const submitCreate = (e: FormEvent) => {
     e.preventDefault();
@@ -245,7 +245,7 @@ export function PlatformSignIn({
       {step.name === "email" && (
         <form onSubmit={submitEmail} className="space-y-4">
           <Input
-            label="E-mail address"
+            label="E-mail Address"
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -260,7 +260,7 @@ export function PlatformSignIn({
             <p className="text-center text-body text-text-muted">
               {signingUp ? "Already have an account? " : "New here? "}
               <a href={withAcquisition(signingUp ? "/" : "/?start", acquisition)} className="focus-ring underline">
-                {signingUp ? "Sign in" : "Create an organisation"}
+                {signingUp ? "Sign In" : "Create an Organisation"}
               </a>
             </p>
           )}
@@ -270,7 +270,7 @@ export function PlatformSignIn({
                 <p role="status" data-testid="remembered-forgotten">Nothing is remembered on this device any more.</p>
               ) : (
                 <button type="button" onClick={forget} disabled={busy} className="focus-ring min-h-[44px] w-full text-text-muted underline">
-                  Stop opening my last organisation automatically
+                  Stop Opening My Last Organisation Automatically
                 </button>
               )}
             </div>
@@ -296,7 +296,7 @@ export function PlatformSignIn({
             {busy ? "Checking…" : "Continue"}
           </Button>
           <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
-            Use another e-mail address
+            Use Another E-mail Address
           </button>
         </form>
       )}
@@ -334,11 +334,11 @@ export function PlatformSignIn({
           )}
           {step.passwordSignIn && (
             <Button type="button" size="lg" variant={step.organisations.length === 0 ? "primary" : "secondary"} className="w-full" onClick={createFromHere}>
-              Create an organisation
+              Create an Organisation
             </Button>
           )}
           <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
-            Use another e-mail address
+            Use Another E-mail Address
           </button>
         </div>
       )}
@@ -349,7 +349,7 @@ export function PlatformSignIn({
             A new organisation, with <strong className="break-all">{step.email}</strong> as its first administrator.
           </p>
           <Input
-            label="Organisation name"
+            label="Organisation Name"
             value={orgName}
             maxLength={80}
             onChange={(e) => {
@@ -361,7 +361,7 @@ export function PlatformSignIn({
           />
           <div>
             <Input
-              label="Organisation address"
+              label="Organisation Address"
               value={slug}
               maxLength={40}
               onChange={(e) => {
@@ -377,23 +377,23 @@ export function PlatformSignIn({
               {slug ? `${slug}.${domain}` : `Letters, digits and hyphens, then .${domain}`}
             </p>
           </div>
-          <Input label="Your name" value={fullName} maxLength={80} onChange={(e) => setFullName(e.target.value)} autoComplete="name" required />
+          <Input label="Your Name" value={fullName} maxLength={80} onChange={(e) => setFullName(e.target.value)} autoComplete="name" required />
           <Input label="Username" value={username} maxLength={32} onChange={(e) => setUsername(e.target.value.toLowerCase())} autoComplete="username" required />
           <Input label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required />
           <TermsCheckbox terms={terms} checked={acceptTerms} onChange={setAcceptTerms} />
           <RememberCheckbox checked={remember} onChange={setRemember} />
           <Button type="submit" size="lg" className="w-full" disabled={busy || terms === undefined}>
-            {busy ? "Creating…" : "Create the organisation"}
+            {busy ? "Creating…" : "Create the Organisation"}
           </Button>
           {signingUp ? (
             <>
               {step.organisations.length > 0 && (
                 <button type="button" onClick={signInInstead} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
-                  {step.organisations.length === 1 ? `Sign in to ${step.organisations[0].name} instead` : "Sign in to one of your organisations instead"}
+                  {step.organisations.length === 1 ? `Sign In to ${step.organisations[0].name} Instead` : "Sign In to One of Your Organisations Instead"}
                 </button>
               )}
               <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
-                Use another e-mail address
+                Use Another E-mail Address
               </button>
             </>
           ) : (
@@ -416,7 +416,7 @@ export function PlatformSignIn({
             Continue on {hostOf(step.organisation.origin)}
           </a>
           <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
-            Use another e-mail address
+            Use Another E-mail Address
           </button>
         </div>
       )}
@@ -438,18 +438,18 @@ export function PlatformSignIn({
             autoFocus
           />
           <p className="text-meta text-text-muted" data-testid="sso-hint">
-            Used your company&apos;s single sign-on before? Choose Sign in another way. If it has stopped and you have no password, use Forgot password to set one.
+            Used your company&apos;s single sign-on before? Choose Sign In Another Way. If it has stopped and you have no password, use Forgot Password to set one.
           </p>
           <RememberCheckbox checked={remember} onChange={setRemember} />
           <Button type="submit" size="lg" className="w-full" disabled={busy}>
-            {busy ? "Signing in…" : "Sign in"}
+            {busy ? "Signing in…" : "Sign In"}
           </Button>
           <p className="flex flex-wrap justify-between gap-2 text-body">
             <a href={`${step.organisation.origin}/login`} className={authSecondaryLinkClass}>
-              Sign in another way
+              Sign In Another Way
             </a>
             <a href={`${step.organisation.origin}/forgot`} className={authSecondaryLinkClass}>
-              Forgot password?
+              Forgot Password?
             </a>
           </p>
           {step.organisations.length > 1 && (
@@ -458,14 +458,14 @@ export function PlatformSignIn({
               onClick={() => setStep({ name: "organisations", email: step.email, organisations: step.organisations, passwordSignIn: step.passwordSignIn })}
               className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0"
             >
-              Choose another organisation
+              Choose Another Organisation
             </button>
           )}
           <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
-            Use another e-mail address
+            Use Another E-mail Address
           </button>
           <button type="button" onClick={createFromHere} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
-            Create another organisation
+            Create Another Organisation
           </button>
         </form>
       )}

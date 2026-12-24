@@ -382,7 +382,7 @@ describe("Stacked modals", () => {
     return (
       <Modal open onClose={onOuterClose} title="Task">
         <button>Add child</button>
-        <Modal open={innerOpen} onClose={onInnerClose} title="New child">
+        <Modal open={innerOpen} onClose={onInnerClose} title="New Child">
           <button>Create</button>
         </Modal>
       </Modal>
@@ -413,7 +413,7 @@ describe("Stacked modals", () => {
 
   it("wraps Tab inside the innermost dialog, never back out to the outer one", () => {
     render(<Nested innerOpen onInnerClose={() => {}} onOuterClose={() => {}} />);
-    const inner = screen.getByRole("dialog", { name: "New child" });
+    const inner = screen.getByRole("dialog", { name: "New Child" });
 
     screen.getByRole("button", { name: "Create" }).focus();
     const event = press("Tab");

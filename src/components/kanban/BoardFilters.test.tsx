@@ -123,9 +123,9 @@ describe("BoardFilters", () => {
     expect(screen.getByText("1")).toBeTruthy();
 
     await act(async () => {
-      screen.getByText("Clear all").click();
+      screen.getByText("Clear All").click();
     });
-    expect(screen.queryByText("Clear all")).toBeNull();
+    expect(screen.queryByText("Clear All")).toBeNull();
   });
 
   describe("the status filter", () => {
@@ -169,7 +169,7 @@ describe("BoardFilters", () => {
       await openPopover();
       const status = statusSelect();
       expect([...status.options].map((o) => o.textContent)).toEqual([
-        "All statuses",
+        "All Statuses",
         "Ideas & backlog",
         "In progress",
         "Awaiting review",
@@ -361,7 +361,7 @@ describe("BoardFilters", () => {
       priority.dispatchEvent(new Event("change", { bubbles: true }));
     });
     await act(async () => {
-      screen.getByText("Clear all").click();
+      screen.getByText("Clear All").click();
     });
 
     expect((screen.getByPlaceholderText(/Search tasks/) as HTMLInputElement).value).toBe("chore");
@@ -454,7 +454,7 @@ describe("BoardFilters and archived tasks", () => {
     renderFilters({ onShowArchivedChange });
     await openPopover();
 
-    await act(async () => screen.getByRole("checkbox", { name: "Show archived" }).click());
+    await act(async () => screen.getByRole("checkbox", { name: "Show Archived" }).click());
 
     expect(onShowArchivedChange).toHaveBeenCalledWith(true);
   });
@@ -463,7 +463,7 @@ describe("BoardFilters and archived tasks", () => {
     renderFilters({ onShowArchivedChange: vi.fn() });
     await openPopover();
 
-    const label = screen.getByRole("checkbox", { name: "Show archived" }).closest("label")!;
+    const label = screen.getByRole("checkbox", { name: "Show Archived" }).closest("label")!;
     expect(label.className).toContain("min-h-11");
     expect(label.className).toContain("sm:min-h-[36px]");
   });
@@ -472,7 +472,7 @@ describe("BoardFilters and archived tasks", () => {
     renderFilters();
     await openPopover();
 
-    expect(screen.queryByRole("checkbox", { name: "Show archived" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Show Archived" })).toBeNull();
   });
 
   it("counts it as an active filter, says so in a chip, and clears it with the rest", async () => {
@@ -481,9 +481,9 @@ describe("BoardFilters and archived tasks", () => {
     await openPopover();
 
     const popover = within(screen.getByRole("dialog", { name: "Filters" }));
-    expect(popover.getByText("Archived shown")).toBeTruthy();
-    expect((popover.getByRole("checkbox", { name: "Show archived" }) as HTMLInputElement).checked).toBe(true);
-    await act(async () => popover.getByRole("button", { name: "Clear all" }).click());
+    expect(popover.getByText("Archived Shown")).toBeTruthy();
+    expect((popover.getByRole("checkbox", { name: "Show Archived" }) as HTMLInputElement).checked).toBe(true);
+    await act(async () => popover.getByRole("button", { name: "Clear All" }).click());
 
     expect(onShowArchivedChange).toHaveBeenCalledWith(false);
   });
@@ -527,7 +527,7 @@ describe("BoardFilters epic", () => {
     const { unmount } = renderFilters({ tasks: epics });
     await openPopover();
     const select = screen.getByLabelText("Epic") as HTMLSelectElement;
-    expect([...select.options].map((o) => o.textContent)).toEqual(["All epics", "TP-10 Epic one", "TP-20 Epic two"]);
+    expect([...select.options].map((o) => o.textContent)).toEqual(["All Epics", "TP-10 Epic one", "TP-20 Epic two"]);
     unmount();
 
     renderFilters();
@@ -587,7 +587,7 @@ describe("BoardFilters epic", () => {
     await openPopover();
     expect(screen.getByLabelText("Remove Epic filter")).toBeTruthy();
     expect([...(screen.getByLabelText("Epic") as HTMLSelectElement).options].map((o) => o.textContent)).toContain(
-      "Epic (not in this view)"
+      "Epic (Not in This View)"
     );
     await act(async () => {
       screen.getByLabelText("Remove Epic filter").click();

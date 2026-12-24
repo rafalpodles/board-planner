@@ -20,8 +20,8 @@ interface Props {
 
 const FLAG_CHIPS = [
   { key: "required", label: "Required" },
-  { key: "showOnCard", label: "On card" },
-  { key: "showInList", label: "In list" },
+  { key: "showOnCard", label: "On Card" },
+  { key: "showInList", label: "In List" },
   { key: "filterable", label: "Filterable" },
 ] as const;
 
@@ -106,9 +106,9 @@ export function CustomFieldEditor({
             alternative={
               field.archived
                 ? undefined
-                : { label: "Archive instead", onSelect: toggleArchived }
+                : { label: "Archive Instead", onSelect: toggleArchived }
             }
-            confirmLabel="Delete field"
+            confirmLabel="Delete Field"
             disabled={busy}
             onConfirm={onDelete}
           />

@@ -25,11 +25,11 @@ async function tell(organisation: Types.ObjectId, label: string, endsAt: Date): 
       heading: `Your trial ends on ${date}`,
       intro: [
         `${label} has single sign-on with your own identity provider on ${APP_NAME}. It is part of Pro and of the trial, so it stops being offered when the trial ends, unless you choose Pro.`,
-        "What you entered stays saved and comes back with Pro. Until then people sign in with an e-mailed code and a password; anyone who only ever signed in through single sign-on sets one with Forgot password.",
+        "What you entered stays saved and comes back with Pro. Until then people sign in with an e-mailed code and a password; anyone who only ever signed in through single sign-on sets one with Forgot Password.",
       ],
       rows: [
         { label: "Organisation", value: label },
-        { label: "Trial ends", value: date },
+        { label: "Trial Ends", value: date },
       ],
       button: origin ? { label: "Choose Pro", url: `${origin}/settings/organisation` } : undefined,
       footer: ["Sent to the administrators of an organisation whose trial includes single sign-on."],

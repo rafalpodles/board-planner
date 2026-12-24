@@ -220,7 +220,7 @@ export function WorkflowStep({ state, onChange }: WorkflowStepProps) {
               onClick={add}
               disabled={!newLabel.trim() || custom.length >= MAX_COLUMNS}
             >
-              Add column
+              Add Column
             </Button>
           </div>
           <p className="mt-2 text-xs text-text-muted">

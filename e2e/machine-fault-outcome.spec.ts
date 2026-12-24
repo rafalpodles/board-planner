@@ -182,7 +182,7 @@ test("a project's own run list does not name a machine it cannot show", async ({
 
   await signIn(page);
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=workers`);
-  await expect(page.getByText("Recent runs")).toBeVisible();
+  await expect(page.getByText("Recent Runs")).toBeVisible();
 
   const row = page.locator("tr", { hasText: HELD_TASK_KEY }).first();
   await expect(row.getByText("Didn't finish")).toBeVisible();

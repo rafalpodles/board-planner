@@ -135,7 +135,7 @@ export function NotificationsSection({ project }: SectionProps) {
       <Checkbox
         id="overrideNotifications"
         className="mb-5"
-        label="Use my own settings for this project"
+        label="Use My Own Settings for This Project"
         checked={overriding}
         onChange={(e) => toggleOverride(e.target.checked)}
       />
@@ -163,7 +163,7 @@ export function NotificationsSection({ project }: SectionProps) {
       {overriding && (
         <div className="mt-6">
           <Button onClick={save} disabled={saving}>
-            {saving ? "Saving..." : "Save"}
+            {saving ? "Saving…" : "Save"}
           </Button>
         </div>
       )}

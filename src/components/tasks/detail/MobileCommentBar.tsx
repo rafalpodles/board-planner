@@ -66,7 +66,7 @@ export function MobileCommentBar({
         triggers={triggers}
         onChange={setBody}
         aria-label="Add a comment"
-        placeholder="Add a comment…"
+        placeholder="Add a comment"
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();

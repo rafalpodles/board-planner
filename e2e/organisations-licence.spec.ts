@@ -89,11 +89,11 @@ test.describe("BP-891: each organisation carries its own licence", () => {
 
     await page.context().clearCookies();
     await openLicence(page, GLOBEX);
-    await expect(page.getByTestId("licence-free")).toContainText("Free plan");
+    await expect(page.getByTestId("licence-free")).toContainText("Free Plan");
     // BP-922: nothing here to set or restart, and no self-hosted guide to read
     await expect(page.getByTestId("licence-free")).toContainText("The plan is managed by Board Planner.");
     await expect(page.getByTestId("licence-page")).not.toContainText("LICENCE_KEY");
-    await expect(page.getByRole("link", { name: "About licences" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "About Licences" })).toHaveCount(0);
   });
 
   test("a LICENCE_KEY on the instance changes nobody's plan", async ({ request }) => {
@@ -285,7 +285,7 @@ test.describe("BP-983: the key of a subscription", () => {
     await openApp(page);
 
     await expect(page.getByTestId("plan-badge-detail")).toHaveText(/^Payment failed · (10|11) days of grace left$/);
-    await expect(page.getByTestId("plan-badge-action")).toHaveText("Update payment");
+    await expect(page.getByTestId("plan-badge-action")).toHaveText("Update Payment");
     await page.screenshot({ path: "e2e/.artifacts/bp983-payment-failed.png" });
 
     await page.getByTestId("plan-badge-action").click();

@@ -70,10 +70,10 @@ function SsoSignUp() {
 
   if (failure) {
     return (
-      <AuthCard title="This sign-up cannot be finished" lead={<p role="alert">{failure}</p>}>
+      <AuthCard title="This Sign-Up Cannot Be Finished" lead={<p role="alert">{failure}</p>}>
         <p className="text-center text-body">
           <Link href="/login" className={authSecondaryLinkClass}>
-            Go to sign in
+            Go to Sign In
           </Link>
         </p>
       </AuthCard>
@@ -96,7 +96,7 @@ function SsoSignUp() {
           required
         />
         <Input
-          label="Full name"
+          label="Full Name"
           autoComplete="name"
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
@@ -109,7 +109,7 @@ function SsoSignUp() {
           </p>
         )}
         <Button type="submit" size="lg" className="w-full" disabled={saving || terms === undefined}>
-          {saving ? "Creating your account…" : "Create my account"}
+          {saving ? "Creating your account…" : "Create My Account"}
         </Button>
       </form>
     </AuthCard>

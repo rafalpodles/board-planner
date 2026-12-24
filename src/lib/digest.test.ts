@@ -493,7 +493,7 @@ describe("digestTick", () => {
     // Each line keeps the link the per-event mail would have carried
     expect(sent().text).toContain("https://app.example.com/projects/BP/tasks/1");
     expect(sent().html).toContain('href="https://app.example.com/projects/BP/tasks/2"');
-    expect(sent().text).toContain("Open my tasks: https://app.example.com/my-tasks");
+    expect(sent().text).toContain("Open My Tasks: https://app.example.com/my-tasks");
     expect(sent().headers?.["List-Unsubscribe"]).toBe(
       "<https://app.example.com/settings/notifications>"
     );

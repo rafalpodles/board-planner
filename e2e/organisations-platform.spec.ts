@@ -215,7 +215,7 @@ test.describe("BP-892: the platform operator is the licence service, not an orga
     await expect(page.getByText("Sent by the service's own mail server.")).toBeVisible();
     await expect(page.getByText("Provided by the service")).toBeVisible();
     await expect(page.getByText(MAIL_SERVER.from)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Send a test message" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Send a Test Message" })).toBeEnabled();
     const shown = await page.locator("main").innerText();
     expect(shown).not.toContain(`${MAIL_SERVER.host}:${MAIL_SERVER.port}`);
     expect(shown).not.toContain("Username");
@@ -230,11 +230,11 @@ test.describe("BP-892: the platform operator is the licence service, not an orga
 test.describe("BP-1135: the operator sees where each new organisation came from", () => {
   async function createFromTheForm(page: Page, slug: string) {
     await expect(page.getByTestId("create-organisation")).toBeVisible();
-    await page.getByLabel("Organisation name").fill(`Source ${slug}`);
-    await page.getByLabel("Organisation address").fill(slug);
-    await page.getByLabel("Your name").fill("Samir Nagheenanajar");
+    await page.getByLabel("Organisation Name").fill(`Source ${slug}`);
+    await page.getByLabel("Organisation Address").fill(slug);
+    await page.getByLabel("Your Name").fill("Samir Nagheenanajar");
     await page.getByLabel("Password").fill("source-password-1");
-    await page.getByRole("button", { name: "Create the organisation" }).click();
+    await page.getByRole("button", { name: "Create the Organisation" }).click();
     await page.waitForURL(`${originOf(slug)}/projects`);
   }
 
@@ -267,15 +267,15 @@ test.describe("BP-1135: the operator sees where each new organisation came from"
     const slug = `referred-${Date.now()}`;
     const email = freshAddress("referred");
     await page.goto(`${ORGANISATIONS_PLATFORM_ORIGIN}/?start`, { referer: "https://news.ycombinator.com/item?id=42" });
-    const signIn = page.getByRole("link", { name: "Sign in", exact: true });
+    const signIn = page.getByRole("link", { name: "Sign In", exact: true });
     await expect(signIn).toHaveAttribute("href", "/?ref=news.ycombinator.com");
     await signIn.click();
     await page.waitForURL(`${ORGANISATIONS_PLATFORM_ORIGIN}/?ref=news.ycombinator.com`);
-    const create = page.getByRole("link", { name: "Create an organisation" });
+    const create = page.getByRole("link", { name: "Create an Organisation" });
     await expect(create).toHaveAttribute("href", "/?start&ref=news.ycombinator.com");
     await create.click();
     await page.waitForURL(`${ORGANISATIONS_PLATFORM_ORIGIN}/?start&ref=news.ycombinator.com`);
-    await page.getByLabel("E-mail address").fill(email);
+    await page.getByLabel("E-mail Address").fill(email);
     await page.getByRole("button", { name: "Continue" }).click();
     await page.getByLabel("Code").fill(await codeSentTo(email));
     await page.getByRole("button", { name: "Continue" }).click();

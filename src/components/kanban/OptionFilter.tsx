@@ -57,7 +57,7 @@ export function OptionFilter({ field, filter, onChange }: OptionFilterProps) {
                 mode === choice ? "bg-primary/15 text-primary-on-tint" : "text-text-muted hover:text-text"
               }`}
             >
-              {choice === "any" ? "Any of them" : "All of them"}
+              {choice === "any" ? "Any of Them" : "All of Them"}
             </button>
           ))}
         </div>

@@ -47,7 +47,7 @@ describe("SaveBar's buttons", () => {
     render(<SaveBar pending={[group]} total={1} onGoToSection={vi.fn()} />);
 
     const discard = screen.getByRole("button", { name: "Discard" });
-    const save = screen.getByRole("button", { name: "Save changes" });
+    const save = screen.getByRole("button", { name: "Save Changes" });
     const pair = discard.parentElement!;
     expect(save.parentElement).toBe(pair);
     expect(pair.children).toHaveLength(2);
@@ -57,7 +57,7 @@ describe("SaveBar's buttons", () => {
   it("never break their own labels", () => {
     render(<SaveBar pending={[group]} total={1} onGoToSection={vi.fn()} />);
 
-    for (const name of ["Discard", "Save changes"]) {
+    for (const name of ["Discard", "Save Changes"]) {
       expect(screen.getByRole("button", { name }).className).toMatch(/\bwhitespace-nowrap\b/);
     }
   });
@@ -87,7 +87,7 @@ describe("SaveBar once it has closed", () => {
     fireEvent.transitionEnd(container.firstElementChild!);
 
     expect(summary()).toBeNull();
-    expect(screen.queryByRole("button", { name: "Save changes", hidden: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save Changes", hidden: true })).toBeNull();
   });
 
   it("is not emptied by a transition that ends on something inside it", () => {
@@ -128,7 +128,7 @@ describe("SaveBar once it has closed", () => {
 
     expect(summary()).toContain("2 unsaved changes");
     expect(
-      (screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement).disabled
+      (screen.getByRole("button", { name: "Save Changes" }) as HTMLButtonElement).disabled
     ).toBe(false);
   });
 });

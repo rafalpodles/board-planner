@@ -287,7 +287,7 @@ test.describe("the catalog as it ships", () => {
     await expect(page.getByRole("button", { name: "New agent" })).toBeVisible();
 
     await page.getByRole("tab", { name: "Gates" }).click();
-    await expect(page.getByRole("button", { name: "New gate" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "New Gate" })).toHaveCount(0);
     await expect(page.getByText("An admin authors gates")).toBeVisible();
 
     await page.getByRole("tab", { name: "Steps" }).click();
@@ -321,10 +321,10 @@ test.describe("composing one", () => {
 
     await page.getByRole("button", { name: "New agent" }).click();
     await page.getByLabel("Name").fill("Board-wide");
-    await selectBelow(page, "Who can use it").selectOption({ label: `Everyone on ${PROJECT_NAME}` });
+    await selectBelow(page, "Who Can Use It").selectOption({ label: `Everyone on ${PROJECT_NAME}` });
     await page.getByRole("button", { name: "Create" }).click();
 
-    const perProject = section(page, "Per project");
+    const perProject = section(page, "Per Project");
     await expect(perProject.getByText("Board-wide")).toBeVisible();
     await expect(perProject.getByText(PROJECT_NAME)).toBeVisible();
 
@@ -342,7 +342,7 @@ test.describe("composing one", () => {
 
     await page.getByRole("button", { name: "New agent" }).click();
     await page.getByLabel("Name").fill("Not mine to give");
-    await selectBelow(page, "Who can use it").selectOption({ label: `Everyone on ${PROJECT_NAME}` });
+    await selectBelow(page, "Who Can Use It").selectOption({ label: `Everyone on ${PROJECT_NAME}` });
     await page.getByRole("button", { name: "Create" }).click();
 
     await expect(
@@ -355,7 +355,7 @@ test.describe("composing one", () => {
     // (`Footer` only closes once onCreate resolves), which is what makes a second attempt possible
     // at all. Asserted, so a change there fails here rather than in a confusing missing-button.
     await expect(page.getByLabel("Name")).toHaveValue("Not mine to give");
-    await selectBelow(page, "Who can use it").selectOption({ label: "Only me" });
+    await selectBelow(page, "Who Can Use It").selectOption({ label: "Only Me" });
     await page.getByRole("button", { name: "Create" }).click();
     await expect(section(page, "Mine").getByText("Not mine to give")).toBeVisible();
     expect(await storedAgent("Not mine to give")).toMatchObject({ scope: "user" });
@@ -1140,7 +1140,7 @@ test.describe("handing a task to one", () => {
     await openCatalog(page);
     await page.getByRole("button", { name: "New agent" }).click();
     await page.getByLabel("Name").fill("Board-wide reviewer");
-    await selectBelow(page, "Who can use it").selectOption({ label: `Everyone on ${PROJECT_NAME}` });
+    await selectBelow(page, "Who Can Use It").selectOption({ label: `Everyone on ${PROJECT_NAME}` });
     await page.getByRole("button", { name: "Create" }).click();
     await makeRunnable("Board-wide reviewer");
 
@@ -1237,7 +1237,7 @@ test.describe("an agent with nothing in it", () => {
     await openCatalog(page);
     await page.getByRole("button", { name: "New agent" }).click();
     await page.getByLabel("Name").fill("Still a draft");
-    await selectBelow(page, "Who can use it").selectOption({ label: `Everyone on ${PROJECT_NAME}` });
+    await selectBelow(page, "Who Can Use It").selectOption({ label: `Everyone on ${PROJECT_NAME}` });
     await page.getByRole("button", { name: "Create" }).click();
 
     await page.goto(`/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_NUMBER}`);
@@ -1263,7 +1263,7 @@ test.describe("an agent with nothing in it", () => {
     await openCatalog(page);
     await page.getByRole("button", { name: "New agent" }).click();
     await page.getByLabel("Name").fill("Still a draft");
-    await selectBelow(page, "Who can use it").selectOption({ label: `Everyone on ${PROJECT_NAME}` });
+    await selectBelow(page, "Who Can Use It").selectOption({ label: `Everyone on ${PROJECT_NAME}` });
     await page.getByRole("button", { name: "Create" }).click();
     await makeRunnable("Still a draft");
 
@@ -1314,7 +1314,7 @@ test.describe("what else points at what", () => {
     await signIn(page);
     await openCatalog(page);
     await page.getByRole("tab", { name: "Gates" }).click();
-    await page.getByRole("button", { name: "New gate" }).click();
+    await page.getByRole("button", { name: "New Gate" }).click();
     await page.getByLabel("Name").fill("Nobody uses me");
     await page.getByRole("button", { name: "Create" }).click();
     await expect(page.getByRole("button", { name: "Nobody uses me", exact: true })).toBeVisible();
@@ -1343,7 +1343,7 @@ test.describe("what else points at what", () => {
     await signIn(page);
     await openCatalog(page);
     await page.getByRole("tab", { name: "Gates" }).click();
-    await page.getByRole("button", { name: "New gate" }).click();
+    await page.getByRole("button", { name: "New Gate" }).click();
     await page.getByLabel("Name").fill("House style");
     await page.getByRole("button", { name: "Create" }).click();
     await expect(page.getByRole("button", { name: "House style", exact: true })).toBeVisible();
@@ -1398,7 +1398,7 @@ test.describe("what else points at what", () => {
     await signIn(page);
     await openCatalog(page);
     await page.getByRole("tab", { name: "Gates" }).click();
-    await page.getByRole("button", { name: "New gate" }).click();
+    await page.getByRole("button", { name: "New Gate" }).click();
     await page.getByLabel("Name").fill("Old school");
     await page.getByRole("button", { name: "Create" }).click();
     await expect(page.getByRole("button", { name: "Old school", exact: true })).toBeVisible();
@@ -1452,7 +1452,7 @@ test.describe("what else points at what", () => {
     await openCatalog(page);
 
     await page.getByRole("tab", { name: "Gates" }).click();
-    await page.getByRole("button", { name: "New gate" }).click();
+    await page.getByRole("button", { name: "New Gate" }).click();
     await page.getByLabel("Name").fill("House style");
     await page.getByRole("button", { name: "Create" }).click();
     await expect(page.getByRole("button", { name: "House style", exact: true })).toBeVisible();

@@ -188,7 +188,7 @@ test("the morning message carries the day the reader banked, and reaches only th
       (r) => r.request().method() === "PUT" && r.url().includes("/api/users/me") && r.status() < 400
     );
     await member.getByLabel(DIGEST_BOX).check();
-    await member.getByRole("button", { name: "Save changes" }).click();
+    await member.getByRole("button", { name: "Save Changes" }).click();
     await stored;
   });
 
@@ -279,7 +279,7 @@ test("a row the reader has already opened is not repeated in the morning", async
       (r) => r.request().method() === "PUT" && r.url().includes("/api/users/me") && r.status() < 400
     );
     await member.getByLabel(DIGEST_BOX).check();
-    await member.getByRole("button", { name: "Save changes" }).click();
+    await member.getByRole("button", { name: "Save Changes" }).click();
     await stored;
   });
 
@@ -371,14 +371,14 @@ test("every kind of row reaches the morning message as a line of its own", async
       await admin.getByRole("switch", { name: `${label}: E-mail` }).check();
     }
     const written = saved(admin);
-    await admin.getByRole("button", { name: "Save changes" }).click();
+    await admin.getByRole("button", { name: "Save Changes" }).click();
     await written;
 
     const stored = admin.waitForResponse(
       (r) => r.request().method() === "PUT" && r.url().includes("/api/users/me") && r.status() < 400
     );
     await admin.getByLabel(DIGEST_BOX).check();
-    await admin.getByRole("button", { name: "Save changes" }).click();
+    await admin.getByRole("button", { name: "Save Changes" }).click();
     await stored;
   });
 
@@ -409,7 +409,7 @@ test("every kind of row reaches the morning message as a line of its own", async
         /\/tasks\/[^/]+\/comments$/.test(new URL(r.url()).pathname) &&
         r.status() < 400
     );
-    await member.getByPlaceholder("Write a comment, @mention someone…").fill(text);
+    await member.getByPlaceholder("Write a comment, @mention someone").fill(text);
     await member.getByRole("button", { name: "Comment" }).click();
     await posted;
   };
@@ -420,7 +420,7 @@ test("every kind of row reaches the morning message as a line of its own", async
 
   const other = `${PROJECT_KEY}-${SIBLING_TASK_NUMBER}`;
   await test.step("and links it to another task", async () => {
-    await member.getByRole("button", { name: "+ Add dependency" }).click();
+    await member.getByRole("button", { name: "+ Add Dependency" }).click();
     await member.getByLabel("Link type").selectOption("relates");
     await member.getByLabel("Search tasks to link").fill(other);
     const linked = member.waitForResponse(
@@ -517,7 +517,7 @@ test("a refused delivery is tried again at the next tick, not lost with the day"
       (r) => r.request().method() === "PUT" && r.url().includes("/api/users/me") && r.status() < 400
     );
     await member.getByLabel(DIGEST_BOX).check();
-    await member.getByRole("button", { name: "Save changes" }).click();
+    await member.getByRole("button", { name: "Save Changes" }).click();
     await stored;
   });
 

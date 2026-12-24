@@ -268,7 +268,7 @@ test.describe("a settings row says which row it is", () => {
     await expect(page.getByLabel("URL for zenith")).toHaveValue("https://zenith.example/mcp");
     await expect(page.getByLabel("Tool allowlist for acme")).toHaveCount(1);
 
-    for (const name of ["Remove acme", "Remove zenith", "Test connection for acme"]) {
+    for (const name of ["Remove acme", "Remove zenith", "Test Connection for acme"]) {
       await expect(page.getByRole("button", { name, exact: true }), name).toHaveCount(1);
     }
   });
@@ -293,7 +293,7 @@ test.describe("a settings row says which row it is", () => {
   test("a channel's delete and event chips name the channel", async ({ page }) => {
     await withTwoOfEverything();
     await signIn(page);
-    await openConnection(page, /^Team channels/);
+    await openConnection(page, /^Team Channels/);
 
     await expect(page.getByRole("button", { name: `Delete ${CHANNEL_A}` })).toHaveCount(1);
     await expect(page.getByRole("button", { name: `Delete ${CHANNEL_B}` })).toHaveCount(1);
@@ -332,7 +332,7 @@ test.describe("a settings row says which row it is", () => {
   }) => {
     await withTwoOfEverything();
     await signIn(page);
-    await openConnection(page, /^Team channels/);
+    await openConnection(page, /^Team Channels/);
 
     const toggle = page.getByRole("switch", { name: `Enabled for ${CHANNEL_A}`, exact: true });
     await expect(toggle).toBeChecked();
@@ -394,7 +394,7 @@ test.describe("a settings row says which row it is", () => {
   test("two channels sharing a name are still told apart", async ({ page }) => {
     await withCollidingRows();
     await signIn(page);
-    await openConnection(page, /^Team channels/);
+    await openConnection(page, /^Team Channels/);
 
     // Both rows really do carry the same name on screen: the premise, not the assertion
     await expect(page.getByText("alerts", { exact: true })).toHaveCount(2);
@@ -460,32 +460,32 @@ test.describe("a settings row says which row it is", () => {
 
     // The <span> beside each of these was not a label, so the inputs had no name at all.
     // `exact` because the reset button beside each one now names the same field.
-    await expect(page.getByLabel("Base branch", { exact: true })).toHaveValue("main");
-    await expect(page.getByLabel("Timeout for one step (ms)", { exact: true })).toHaveValue(
+    await expect(page.getByLabel("Base Branch", { exact: true })).toHaveValue("main");
+    await expect(page.getByLabel("Timeout for One Step (ms)", { exact: true })).toHaveValue(
       "1800000"
     );
 
     // The visible text stays at the front of the name, so a voice-control user reading the screen
     // can still say what they see (WCAG 2.5.3) — the field is what follows it
-    await expect(page.getByRole("button", { name: "set · reset Base branch" })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "set · reset Base Branch" })).toHaveCount(1);
     await expect(
-      page.getByRole("button", { name: "set · reset Timeout for one step (ms)" })
+      page.getByRole("button", { name: "set · reset Timeout for One Step (ms)" })
     ).toHaveCount(1);
     // `title` is a tooltip and never became the name; the text content did, on both buttons
     await expect(page.getByRole("button", { name: "set · reset", exact: true })).toHaveCount(0);
 
     // It still resets the field it names, not its neighbour
-    await page.getByRole("button", { name: "set · reset Base branch" }).click();
-    await expect(page.getByRole("button", { name: "set · reset Base branch" })).toHaveCount(0);
+    await page.getByRole("button", { name: "set · reset Base Branch" }).click();
+    await expect(page.getByRole("button", { name: "set · reset Base Branch" })).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "set · reset Timeout for one step (ms)" })
+      page.getByRole("button", { name: "set · reset Timeout for One Step (ms)" })
     ).toHaveCount(1);
   });
 
   test("the task search box keeps its name once somebody types into it", async ({ page }) => {
     await signIn(page);
     await page.goto(`/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_NUMBER}`);
-    await page.getByRole("button", { name: "+ Add dependency" }).click();
+    await page.getByRole("button", { name: "+ Add Dependency" }).click();
 
     const search = page.getByLabel("Search tasks to link");
     await expect(search).toHaveCount(1);
@@ -503,7 +503,7 @@ test.describe("a settings row says which row it is", () => {
 /**
  * The one item in BP-510 that is not about repeated rows, and whose stated cause was wrong. The
  * ticket said the card's title and blurb "sit in elements that contribute no accessible name";
- * they are plain spans and contribute perfectly well. What broke `/^Team channels/` is that
+ * they are plain spans and contribute perfectly well. What broke `/^Team Channels/` is that
  * `BrandIcon` carried `role="img" aria-label="Slack"` *inside* the button, so the name began with
  * the vendor rather than with the card.
  */
@@ -512,7 +512,7 @@ test.describe("a Connections card is announced by its own name", () => {
     await signIn(page);
     await page.goto(`/projects/${PROJECT_KEY}/settings?section=integrations`);
 
-    const card = page.getByRole("button", { name: /^Team channels/ });
+    const card = page.getByRole("button", { name: /^Team Channels/ });
     await expect(card).toHaveCount(1);
     // The specific thing that used to be first, named so the failure says which half broke
     await expect(card).not.toHaveAccessibleName(/^Slack/);
@@ -525,7 +525,7 @@ test.describe("a Connections card is announced by its own name", () => {
 
     // A configured row is a different button in a different branch of Connections — the icon sits
     // outside it there, which is why this half has always worked and is the control for the other
-    const card = page.getByRole("button", { name: /^Team channels/ });
+    const card = page.getByRole("button", { name: /^Team Channels/ });
     await expect(card).toHaveCount(1);
     await card.click();
     await expect(page.getByLabel("New channel type")).toBeVisible();
@@ -543,13 +543,13 @@ test.describe("no control inside these cards is anonymous", () => {
       "the MCP connections card",
       async (page) => {
         await pmSection(page);
-        return card(page, "MCP connections");
+        return card(page, "MCP Connections");
       },
     ],
     [
       "an expanded team-channels card",
       async (page) => {
-        await openConnection(page, /^Team channels/);
+        await openConnection(page, /^Team Channels/);
         await expect(page.getByLabel("New channel type")).toBeVisible();
         return card(page, "Connections");
       },
@@ -566,8 +566,8 @@ test.describe("no control inside these cards is anonymous", () => {
       "the worker policy card",
       async (page) => {
         await page.goto(`/projects/${PROJECT_KEY}/settings?section=workers`);
-        await expect(page.getByLabel("Base branch", { exact: true })).toBeVisible();
-        return card(page, "How work is done here");
+        await expect(page.getByLabel("Base Branch", { exact: true })).toBeVisible();
+        return card(page, "How Work Is Done Here");
       },
     ],
   ];
@@ -599,5 +599,5 @@ test("the per-server switches are still the same name on every row", async ({ pa
   await pmSection(page);
 
   await expect(page.getByRole("switch", { name: "Enabled", exact: true })).toHaveCount(2);
-  await expect(page.getByRole("switch", { name: "Allow writes", exact: true })).toHaveCount(2);
+  await expect(page.getByRole("switch", { name: "Allow Writes", exact: true })).toHaveCount(2);
 });

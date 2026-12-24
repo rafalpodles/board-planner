@@ -30,7 +30,7 @@ async function openAuditLog(page: Page): Promise<StoredRow[]> {
     (response) => response.url().endsWith("/audit") && response.request().method() === "GET"
   );
   await page.goto(`${SETTINGS}?section=audit`);
-  await expect(page.getByRole("heading", { name: "Audit log", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audit Log", exact: true })).toBeVisible();
   const response = await read;
   expect(response.status()).toBe(200);
   // Before anything else can navigate: a response whose page has gone no longer has a body
@@ -52,17 +52,17 @@ interface StoredRow {
  * looking at — six of them, on a board whose log holds one.
  */
 function rows(page: Page): Locator {
-  return page.locator("section").filter({ hasText: "Recent changes" }).locator("tbody tr");
+  return page.locator("section").filter({ hasText: "Recent Changes" }).locator("tbody tr");
 }
 
 const cells = (row: Locator) => row.locator("td");
 
 async function addCategory(page: Page, name: string) {
   await page.goto(`${SETTINGS}?section=fields`);
-  await expect(page.getByRole("heading", { name: "Task fields", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "+ Add category" }).click();
+  await expect(page.getByRole("heading", { name: "Task Fields", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "+ Add Category" }).click();
   await page.getByLabel("Category name").last().fill(name);
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   await expect(page.getByText("Categories saved")).toBeVisible();
 }
 
@@ -130,10 +130,10 @@ test("each change is its own row, newest first", async ({ page }) => {
 });
 
 const saveChanges = async (page: Page) => {
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   // The button is "Saving..." until every group has answered, and hidden once the bar has closed;
   // waiting on the first label alone returns at click time and the next navigation aborts the save
-  await expect(page.getByRole("button", { name: /^(Save changes|Saving\.\.\.)$/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^(Save Changes|Saving…)$/ })).toHaveCount(0);
 };
 
 async function detailsOnceStored(page: Page, count: number): Promise<StoredRow[]> {
@@ -159,27 +159,27 @@ test("a settings save names each value before and after, and never a token", asy
   await page.goto(`${SETTINGS}?section=integrations`);
   await page.getByLabel("Repository URL").fill("https://github.com/orbit-dev/orbit");
   await page.getByRole("button", { name: /^GitHub/ }).first().click();
-  await page.getByLabel("Access token").fill(TOKEN);
+  await page.getByLabel("Access Token").fill(TOKEN);
   await saveChanges(page);
 
   await page.goto(`${SETTINGS}?section=workers`);
-  await page.getByLabel("Base branch").fill("develop");
-  await page.getByLabel("Timeout for one step (ms)").fill("600000");
+  await page.getByLabel("Base Branch").fill("develop");
+  await page.getByLabel("Timeout for One Step (ms)").fill("600000");
   await saveChanges(page);
 
   const stored = await detailsOnceStored(page, 3);
   expect(stored.map((row) => row.detail).sort()).toEqual([
-    "Base branch: main (default) → develop\nTimeout for one step (ms): 1800000 (default) → 600000",
+    "Base Branch: main (default) → develop\nTimeout for One Step (ms): 1800000 (default) → 600000",
     "GitHub token set",
     "Repository: none → https://github.com/orbit-dev/orbit",
   ]);
   expect(JSON.stringify(stored)).not.toContain(TOKEN);
 
   // One save, one row, a line per setting — rendered as lines, not run together into one
-  const workersRow = page.getByTestId("audit-detail").filter({ hasText: "Base branch" });
+  const workersRow = page.getByTestId("audit-detail").filter({ hasText: "Base Branch" });
   expect(await workersRow.evaluate((cell) => (cell as HTMLElement).innerText.split("\n"))).toEqual([
-    "Base branch: main (default) → develop",
-    "Timeout for one step (ms): 1800000 (default) → 600000",
+    "Base Branch: main (default) → develop",
+    "Timeout for One Step (ms): 1800000 (default) → 600000",
   ]);
 
   // On screen whole, the value after the arrow included: truncated, the cell used to end first
@@ -203,7 +203,7 @@ test("a webhook edit names what changed, under the webhook's masked address", as
 
   await page.goto(`${SETTINGS}?section=integrations`);
   // The catalogue shows its tiles until something is connected, and a picker after
-  const picker = page.getByRole("button", { name: /Add integration/ });
+  const picker = page.getByRole("button", { name: /Add Integration/ });
   const webhooksTile = page.getByRole("button", { name: /Webhooks/ }).first();
   await expect(picker.or(webhooksTile).first()).toBeVisible();
   if (await picker.isVisible()) await picker.click();
@@ -296,11 +296,11 @@ test("a member is not shown the log at all", async ({ page }) => {
   // The control, and it has to come first: this screen renders a bare spinner while it loads, so
   // every assertion below would pass against a page that had not arrived yet. Asking for a section
   // this reader may not have falls back to the first one they may
-  await expect(page.getByRole("heading", { name: "Task fields", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Task Fields", exact: true })).toBeVisible();
 
-  await expect(page.getByRole("heading", { name: "Audit log", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Audit log" })).toHaveCount(0);
-  await expect(page.getByText("Recent changes")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Audit Log", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Audit Log" })).toHaveCount(0);
+  await expect(page.getByText("Recent Changes")).toHaveCount(0);
   await expect(rows(page)).toHaveCount(0);
 
   // The endpoint now refuses what the screen already withholds (BP-549) — a member holds a
@@ -327,7 +327,7 @@ const AUDIT_READ = "**/api/projects/*/audit";
 // Scoped to the card, like rows() above: the settings screen mounts every section at once and
 // hides the inactive ones, and a future copy tweak that lines up the toast text with the panel
 // text would otherwise make an unscoped getByText match both and fail on strict mode.
-const auditCard = (page: Page) => page.locator("section").filter({ hasText: "Recent changes" });
+const auditCard = (page: Page) => page.locator("section").filter({ hasText: "Recent Changes" });
 const spinner = (page: Page) => auditCard(page).getByRole("status", { name: "Loading the audit log" });
 const emptyState = (page: Page) => auditCard(page).getByText("No settings changes recorded yet.");
 const failurePanel = (page: Page) => auditCard(page).getByText("Failed to load the audit log.");
@@ -345,7 +345,7 @@ test("the card does not call the log empty while its read is still out", async (
   });
 
   await page.goto(`${SETTINGS}?section=audit`);
-  await expect(page.getByRole("heading", { name: "Audit log", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Audit Log", exact: true })).toBeVisible();
 
   // The bug first, so a red run names it: the read is not back, and the card must not answer a
   // question nobody can answer yet. Then what it shows instead — which also keeps the assertion

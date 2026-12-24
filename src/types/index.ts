@@ -606,7 +606,7 @@ export const FIELD_TYPE_LABELS: Record<CustomFieldType, { label: string; hint: s
   text: { label: "Text", hint: "Free text" },
   number: { label: "Number", hint: "A numeric value" },
   date: { label: "Date", hint: "A single date" },
-  checkbox: { label: "Yes / no", hint: "A tick box" },
+  checkbox: { label: "Yes / No", hint: "A tick box" },
 };
 
 export const DEFAULT_OPTION_COLOR = "#64748b";
@@ -1715,11 +1715,11 @@ export type SortDir = "asc" | "desc";
 export type SortKey = SortField | (string & {});
 
 export const SORT_OPTIONS: { value: SortField; label: string; defaultDir: SortDir }[] = [
-  { value: "manual", label: "Manual order", defaultDir: "asc" },
+  { value: "manual", label: "Manual Order", defaultDir: "asc" },
   { value: "key", label: "Key", defaultDir: "asc" },
-  { value: "updatedAt", label: "Last updated", defaultDir: "desc" },
+  { value: "updatedAt", label: "Last Updated", defaultDir: "desc" },
   { value: "createdAt", label: "Created", defaultDir: "desc" },
-  { value: "dueDate", label: "Due date", defaultDir: "asc" },
+  { value: "dueDate", label: "Due Date", defaultDir: "asc" },
   { value: "priority", label: "Priority", defaultDir: "asc" },
   { value: "category", label: "Category", defaultDir: "asc" },
   { value: "title", label: "Title", defaultDir: "asc" },

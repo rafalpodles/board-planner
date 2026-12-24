@@ -80,7 +80,7 @@ export function projectSections(project: ApiProject, pathname: string): ProjectS
           {
             href: `${base}/pm`,
             icon: Bot,
-            label: "PM agent",
+            label: "PM Agent",
             active: isNavItemActive(pathname, `${base}/pm`),
             dot: project.pm?.enabled,
           },
@@ -238,8 +238,8 @@ export function ProjectTree({
         {isAdmin && (
           <Link
             href="/projects/new"
-            title="New project"
-            aria-label="New project"
+            title="New Project"
+            aria-label="New Project"
             className="focus-ring ml-auto mr-2.5 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-text-muted transition-colors hover:bg-bg-hover hover:text-text md:min-h-0 md:min-w-0 md:p-0.5"
           >
             <SubIcon icon={Plus} />

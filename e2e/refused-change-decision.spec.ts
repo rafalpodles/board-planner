@@ -201,7 +201,7 @@ test("giving up says it deletes the work, and asks before it does", async ({ pag
     (response) =>
       response.url().includes(`/tasks/${HELD_TASK_ID}/decision`) && response.request().method() === "POST"
   );
-  await dialog.getByRole("button", { name: "Give up on it" }).click();
+  await dialog.getByRole("button", { name: "Give Up on It" }).click();
   expect((await answered).status()).toBe(200);
 
   await expect.poll(async () => (await storedDecision())?.state).toBe("abandoned");

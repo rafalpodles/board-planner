@@ -58,12 +58,12 @@ function refusalWith(status: number | undefined, message: string) {
 /** `findBy` rather than a bare render: the card appears only once the load effect has answered. */
 async function openTheScreen() {
   render(<SettingsTestFrame><EmailSettingsPage /></SettingsTestFrame>);
-  await screen.findByRole("heading", { name: "Mail server" });
+  await screen.findByRole("heading", { name: "Mail Server" });
 }
 
 async function pressSend() {
   await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: /Send a test message/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Send a Test Message/ }));
   });
 }
 
@@ -88,7 +88,7 @@ describe("the mail screen, once it has a mail server", () => {
 
     await openTheScreen();
 
-    expect(screen.getByRole("button", { name: /Send a test message/ })).toHaveProperty(
+    expect(screen.getByRole("button", { name: /Send a Test Message/ })).toHaveProperty(
       "disabled",
       true
     );
@@ -231,7 +231,7 @@ describe("an organisation's own mail server, in the cloud (BP-899)", () => {
     expect(screen.getByTestId("email-own-server").textContent).toContain("smtp.acme.example:587");
     expect(screen.getByTestId("email-own-server").textContent).toContain("Acme boards <boards@acme.example>");
     expect(screen.queryByText("Provided by the service")).toBeNull();
-    expect(screen.getByRole("heading", { name: "Your own mail server" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Your Own Mail Server" })).toBeTruthy();
   });
 
   it("goes back to the service's server, and offers Pro, once the plan no longer includes it", async () => {
@@ -266,7 +266,7 @@ describe("an organisation's own mail server, in the cloud (BP-899)", () => {
 
     expect(screen.getByTestId("smtp-password-needed")).toBeTruthy();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
     });
     expect(api.put).not.toHaveBeenCalled();
     expect(screen.getByRole("alert").textContent).toContain("Enter the password");
@@ -287,10 +287,10 @@ describe("an organisation's own mail server, in the cloud (BP-899)", () => {
     await openTheScreen();
 
     await act(async () => {
-      fireEvent.change(screen.getByLabelText("From address"), { target: { value: "Boards@Acme.example" } });
+      fireEvent.change(screen.getByLabelText("From Address"), { target: { value: "Boards@Acme.example" } });
       fireEvent.change(screen.getByLabelText("Port"), { target: { value: "0587" } });
     });
-    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save Changes" })).toBeNull();
   });
 
   it("clears a delivery result once the server it went through is saved over", async () => {
@@ -303,10 +303,10 @@ describe("an organisation's own mail server, in the cloud (BP-899)", () => {
     expect(screen.getByText("Accepted for delivery to admin@example.test")).toBeTruthy();
 
     await act(async () => {
-      fireEvent.change(screen.getByLabelText("Sender name (optional)"), { target: { value: "Acme" } });
+      fireEvent.change(screen.getByLabelText("Sender Name (Optional)"), { target: { value: "Acme" } });
     });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
     });
 
     expect(api.put).toHaveBeenCalledWith("/api/settings/smtp", expect.objectContaining({ fromName: "Acme" }));
@@ -317,6 +317,6 @@ describe("an organisation's own mail server, in the cloud (BP-899)", () => {
     await openTheScreen();
 
     expect(api.get).not.toHaveBeenCalledWith("/api/settings/smtp");
-    expect(screen.queryByRole("heading", { name: "Your own mail server" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Your Own Mail Server" })).toBeNull();
   });
 });

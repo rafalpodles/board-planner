@@ -298,7 +298,7 @@ describe("the gate commands", () => {
   ])("refuses the command %j, which no shell will read", (command) => {
     const parsed = parseProjectWorkerConfig({ policy: { buildCommand: command } });
 
-    expect(parsed).toMatchObject({ ok: false, error: expect.stringContaining("Build command must be a program name or ./path") });
+    expect(parsed).toMatchObject({ ok: false, error: expect.stringContaining("Build Command must be a program name or ./path") });
   });
 
   it("takes a working directory with a trailing slash, the way people type it", () => {
@@ -316,7 +316,7 @@ describe("the gate commands", () => {
   it.each(["../outside", "a/../../outside", "/etc", ".git", "a/.hidden", "a//b", "a b"])("refuses the working directory %j", (workingDirectory) => {
     expect(parseProjectWorkerConfig({ policy: { workingDirectory } })).toMatchObject({
       ok: false,
-      error: expect.stringContaining("Working directory must be a path inside the repository"),
+      error: expect.stringContaining("Working Directory must be a path inside the repository"),
     });
   });
 

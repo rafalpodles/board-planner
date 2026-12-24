@@ -768,7 +768,7 @@ test("link_tasks builds a parent and its child, and unlink_tasks takes it apart"
   });
   accepted(alsoBlocked);
   await page.reload();
-  const blockedBy = page.getByRole("heading", { name: "Blocked by", level: 4, exact: true });
+  const blockedBy = page.getByRole("heading", { name: "Blocked By", level: 4, exact: true });
   await expect(blockedBy).toBeVisible();
   await expect(blockedBy.locator("..").getByText(SIBLING_TASK_KEY, { exact: true })).toBeVisible();
   await expect(children).toBeVisible();
@@ -777,7 +777,7 @@ test("link_tasks builds a parent and its child, and unlink_tasks takes it apart"
   await page.goto(taskUrl(SIBLING_TASK_NUMBER));
   const parent = page.getByRole("heading", { name: "Parent", level: 4, exact: true });
   await expect(parent).toBeVisible();
-  // Scoped: the same key is also under "Is blocking" on this page, and an unscoped match would be
+  // Scoped: the same key is also under "Is Blocking" on this page, and an unscoped match would be
   // satisfied by either — which is to say by neither in particular
   await expect(parent.locator("..").getByText(HELD_TASK_KEY, { exact: true })).toBeVisible();
 

@@ -70,7 +70,7 @@ async function newProject(page: Page): Promise<void> {
 async function newProjectAccess(page: Page): Promise<void> {
   await newProject(page);
   await page.getByRole("button", { name: /^Next: Workflow/ }).click();
-  await page.getByRole("button", { name: /^Next: Task fields/ }).click();
+  await page.getByRole("button", { name: /^Next: Task Fields/ }).click();
   await page.getByRole("button", { name: /^Next: Automation/ }).click();
   await page.getByLabel("Repository URL").fill("https://github.com/acme/mobile-companion");
   await page.getByLabel("Who can use this board").fill("ma");

@@ -26,12 +26,12 @@ interface EnrolWorkerModalProps {
 function GettingTheSoftware() {
   return (
     <a href={GETTING_THE_SOFTWARE_URL} target="_blank" rel="noreferrer" className="text-primary underline">
-      Getting the software
+      Getting the Software
     </a>
   );
 }
 
-export function EnrolWorkerModal({ open, onClose, title = "Enrol a worker" }: EnrolWorkerModalProps) {
+export function EnrolWorkerModal({ open, onClose, title = "Enrol a Worker" }: EnrolWorkerModalProps) {
   const api = useApi();
   const { toast } = useToast();
 
@@ -95,7 +95,7 @@ export function EnrolWorkerModal({ open, onClose, title = "Enrol a worker" }: En
             Nothing installed on that machine yet? Download it: <GettingTheSoftware />.
           </p>
           <Input
-            label="Label (optional)"
+            label="Label (Optional)"
             value={label}
             maxLength={ENROLMENT_LABEL_MAX}
             onChange={(e) => setLabel(e.target.value)}
@@ -117,7 +117,7 @@ export function EnrolWorkerModal({ open, onClose, title = "Enrol a worker" }: En
               Cancel
             </Button>
             <Button onClick={mint} disabled={minting}>
-              {minting ? "Minting…" : "Mint token"}
+              {minting ? "Minting…" : "Mint Token"}
             </Button>
           </div>
         </div>
@@ -148,7 +148,7 @@ export function EnrolWorkerModal({ open, onClose, title = "Enrol a worker" }: En
           </div>
 
           <div className="border border-border rounded-lg p-4 space-y-3 text-sm">
-            <p className="font-medium">On the worker machine</p>
+            <p className="font-medium">On the Worker Machine</p>
             <ol className="list-decimal pl-5 space-y-2 text-text-muted">
               <li>
                 Install the worker from the latest release: see <GettingTheSoftware />.

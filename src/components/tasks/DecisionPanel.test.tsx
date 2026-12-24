@@ -153,7 +153,7 @@ describe("what accepting consents to", () => {
   it("says the push runs CI, before anything is posted", async () => {
     panel();
 
-    fireEvent.click(screen.getByRole("button", { name: "Accept and push" }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept and Push" }));
 
     expect(screen.getByText(/runs this repository's CI/)).toBeTruthy();
     // Whose account it spends, which is the half a machine name alone hides — and it is not
@@ -166,9 +166,9 @@ describe("what accepting consents to", () => {
   it("posts the verdict once confirmed, and reloads the task", async () => {
     const onAnswered = panel();
 
-    fireEvent.click(screen.getByRole("button", { name: "Accept and push" }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept and Push" }));
     const confirm = screen.getByRole("dialog");
-    fireEvent.click(within(confirm).getByRole("button", { name: "Accept and push" }));
+    fireEvent.click(within(confirm).getByRole("button", { name: "Accept and Push" }));
 
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith("/api/projects/p1/tasks/t1/decision", { verdict: "accept" })
@@ -185,7 +185,7 @@ describe("what accepting consents to", () => {
     panel();
 
     expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Give up" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Give Up" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /delete/i })).toBeNull();
   });
 
@@ -219,7 +219,7 @@ describe("a change that may not be accepted here", () => {
   it("offers no Accept, and says why that family is different", () => {
     panel(workflow);
 
-    expect(screen.queryByRole("button", { name: "Accept and push" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Accept and Push" })).toBeNull();
     expect(screen.getByTestId("decision-unacceptable").textContent).toContain(
       ".github/workflows/ci.yml"
     );
@@ -262,7 +262,7 @@ describe("once it has been answered", () => {
     panel({ state: "accepted", workerLastSeenAt: new Date(NOW - 30 * 60_000).toISOString() });
 
     expect(screen.getByTestId("decision-machine-quiet")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Give up/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Give Up/ })).toBeTruthy();
   });
 
   it("says nothing about liveness while the machine is answering promptly", () => {
@@ -305,7 +305,7 @@ describe("once it has been answered", () => {
   it.each(["refused", "failed"] as const)("offers another go after a %s settlement", (state) => {
     panel({ state, error: "remote hung up" });
 
-    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Try Again" })).toBeTruthy();
     expect(screen.getByTestId("decision-error").textContent).toContain("remote hung up");
   });
 
@@ -406,7 +406,7 @@ describe("giving up", () => {
   it("says it deletes the work, and asks first", async () => {
     panel();
 
-    fireEvent.click(screen.getByRole("button", { name: "Give up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Give Up" }));
 
     expect(screen.getByRole("dialog").textContent).toContain("removes the worktree");
     expect(post).not.toHaveBeenCalled();
@@ -415,9 +415,9 @@ describe("giving up", () => {
   it("posts only once confirmed", async () => {
     panel();
 
-    fireEvent.click(screen.getByRole("button", { name: "Give up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Give Up" }));
     const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Give up on it" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Give Up on It" }));
 
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith("/api/projects/p1/tasks/t1/decision", {
@@ -432,7 +432,7 @@ describe("giving up", () => {
     (state) => {
       panel({ state });
 
-      expect(screen.getByRole("button", { name: "Give up" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Give Up" })).toBeTruthy();
     }
   );
 });
@@ -620,7 +620,7 @@ describe("when the machine is not coming back", () => {
 
     // The control: the panel says why, and offers the way out
     expect(screen.getByTestId("decision-machine-quiet")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Give up" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Give Up" })).toBeTruthy();
   });
 
   // The control for the one above: while the machine is answering, the fast interval is the one
@@ -645,7 +645,7 @@ describe("what giving up is warned to cost", () => {
   ] as const)("describes the moment it is offered at, on %s", (state, said) => {
     panel({ state });
 
-    fireEvent.click(screen.getByRole("button", { name: "Give up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Give Up" }));
 
     expect(screen.getByRole("dialog").textContent).toContain(said);
   });
@@ -660,7 +660,7 @@ describe("what giving up is warned to cost", () => {
     (state) => {
       panel({ state });
 
-      fireEvent.click(screen.getByRole("button", { name: "Give up" }));
+      fireEvent.click(screen.getByRole("button", { name: "Give Up" }));
 
       const said = screen.getByRole("dialog").textContent ?? "";
       // The machine's real name, verbatim. Capitalising whatever `workerName` holds — rather than
@@ -689,7 +689,7 @@ describe("while a verdict is in flight", () => {
 
     // Scoped to the live region: the button says it too, and the button is what is NOT announced
     const live = screen.getByRole("status");
-    await waitFor(() => expect(within(live).getByText("Declining...")).toBeTruthy());
+    await waitFor(() => expect(within(live).getByText("Declining…")).toBeTruthy());
     resolvePost({});
   });
 });
@@ -703,7 +703,7 @@ describe("the pull request it opened", () => {
     panel({ state: "delivered", prUrl: "https://github.com/owner/repo/pull/42" });
     const link = screen.getByTestId("decision-pr");
 
-    expect(link.textContent).toBe("Open the pull request on github.com");
+    expect(link.textContent).toBe("Open the Pull Request on github.com");
     expect(link.getAttribute("href")).toBe("https://github.com/owner/repo/pull/42");
     expect(link.getAttribute("title")).toBe("https://github.com/owner/repo/pull/42");
   });
@@ -808,7 +808,7 @@ describe("a machine that comes back", () => {
   });
 });
 
-// "Accepting pushes…" points at a verb nothing offers when the button says "Try again"
+// "Accepting pushes…" points at a verb nothing offers when the button says "Try Again"
 describe("what the file count is named for", () => {
   it.each([
     ["pending", "Accepting pushes the whole commit"],
@@ -831,7 +831,7 @@ describe("a machine the fleet no longer names", () => {
   it("reads as a sentence wherever it lands", () => {
     panel({ state: "accepted", workerName: undefined });
 
-    fireEvent.click(screen.getByRole("button", { name: "Give up" }));
+    fireEvent.click(screen.getByRole("button", { name: "Give Up" }));
     const said = screen.getByRole("dialog").textContent ?? "";
 
     expect(said).toContain("accepted and that machine may be pushing it");
@@ -842,7 +842,7 @@ describe("a machine the fleet no longer names", () => {
   it("still says whose account the push spends", () => {
     panel({ workerName: undefined });
 
-    fireEvent.click(screen.getByRole("button", { name: "Accept and push" }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept and Push" }));
 
     expect(screen.getByRole("dialog").textContent).toContain(
       "whichever GitHub account that machine pushes as"
@@ -931,7 +931,7 @@ describe("states the panel has to stay coherent in", () => {
     (state) => {
       panel({ state, error: "remote hung up" });
 
-      fireEvent.click(screen.getByRole("button", { name: "Give up" }));
+      fireEvent.click(screen.getByRole("button", { name: "Give Up" }));
       const said = screen.getByRole("dialog").textContent ?? "";
 
       expect(said).toContain("accepted and the push did not go through");
@@ -950,9 +950,9 @@ describe("states the panel has to stay coherent in", () => {
     const said = screen.getByTestId("decision-machine-quiet").textContent ?? "";
     expect(said).toContain("giving up does not");
     // The control: all three buttons really are on screen, so the sentence is about this state
-    expect(screen.getByRole("button", { name: "Accept and push" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Accept and Push" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Give up" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Give Up" })).toBeTruthy();
   });
 
   // Nothing to choose between on a state the machine owns — the only button is Give up
@@ -1013,7 +1013,7 @@ describe("what the warning may claim", () => {
     expect(screen.getByTestId("decision-machine-quiet").textContent).toContain(
       "Accepting and declining both wait for it"
     );
-    expect(screen.getByRole("button", { name: "Accept and push" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Accept and Push" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
   });
 
@@ -1027,12 +1027,12 @@ describe("what the warning may claim", () => {
     const said = screen.getByTestId("decision-machine-quiet").textContent ?? "";
     expect(said).toContain("Declining waits for it");
     expect(said).not.toContain("Accepting");
-    expect(screen.queryByRole("button", { name: "Accept and push" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Accept and Push" })).toBeNull();
     expect(screen.getByRole("button", { name: "Decline" })).toBeTruthy();
   });
 
   /**
-   * Decline is gated to `pending`, and the accept button reads "Try again" everywhere else — so
+   * Decline is gated to `pending`, and the accept button reads "Try Again" everywhere else — so
    * the old sentence named one button that had gone and called the other by a verb it no longer
    * uses.
    */
@@ -1044,7 +1044,7 @@ describe("what the warning may claim", () => {
       const said = screen.getByTestId("decision-machine-quiet").textContent ?? "";
       expect(said).toContain("Trying again waits for it");
       expect(said).not.toContain("declining");
-      expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Try Again" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Decline" })).toBeNull();
     }
   );
@@ -1098,7 +1098,7 @@ describe("a record that arrived incomplete", () => {
       "The change itself is not on this record"
     );
     // Not suppressed: whether this may be accepted is the server's word, not the component's
-    expect(screen.getByRole("button", { name: "Accept and push" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Accept and Push" })).toBeTruthy();
   });
 
   it("says nothing of the sort when the diff is there", () => {

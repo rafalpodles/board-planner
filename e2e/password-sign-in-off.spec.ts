@@ -77,7 +77,7 @@ test("the sign-in page offers the providers and no password, and the password en
 
   await expect(page.getByRole("button", { name: `Continue with ${OIDC_STUB_LABEL}` })).toBeVisible();
   await expect(page.getByLabel("Password")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Forgot your password?" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Forgot Your Password?" })).toHaveCount(0);
   const refused = await page.request.post(at("/api/auth/login"), {
     data: { username: MEMBER_USERNAME, password: "test1234" },
     headers: { origin: PASSWORDLESS_BASE_URL },
@@ -113,7 +113,7 @@ test("an MCP client is authorized through a provider sign-in that comes back to 
     const email = freshAddress("admin");
     await (await db()).collection("users").updateOne({ _id: ADMIN_ID }, { $set: { email, emailVerifiedAt: new Date() } });
     await nextPerson({ sub: `mcp-${randomBytes(4).toString("hex")}`, email });
-    await page.getByRole("button", { name: "Sign in to continue" }).click();
+    await page.getByRole("button", { name: "Sign In to Continue" }).click();
     await expect(page).toHaveURL(/\/login\?next=/);
     await page.getByRole("button", { name: `Continue with ${OIDC_STUB_LABEL}` }).click();
 
@@ -148,13 +148,13 @@ test("an invitation is accepted with a provider only", async ({ page }) => {
 
   await expect(page.getByRole("button", { name: `Accept with ${OIDC_STUB_LABEL}` })).toBeVisible();
   await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Create my account" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Create My Account" })).toHaveCount(0);
 });
 
 test("the forgotten-password and reset pages say passwords are not used", async ({ page }) => {
   for (const path of ["/forgot", "/reset?token=cpr_anything"]) {
     await page.goto(at(path));
-    await expect(page.getByRole("heading", { name: "Passwords are not used here" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Passwords Are Not Used Here" })).toBeVisible();
     await expect(page.locator('input[type="password"], input[type="text"]')).toHaveCount(0);
   }
 });
@@ -166,9 +166,9 @@ test("Security asks for no password, and will not unlink the only provider thoug
 
   await page.goto(at("/settings/security"));
   await expect(page.getByRole("button", { name: `Unlink ${OIDC_STUB_LABEL}` })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Change password" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Change Password" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Link GitHub" })).toBeVisible();
-  await expect(page.getByLabel("Your password, to link a provider")).toHaveCount(0);
+  await expect(page.getByLabel("Your Password, to Link a Provider")).toHaveCount(0);
 
   await page.getByRole("button", { name: `Unlink ${OIDC_STUB_LABEL}` }).click();
   const [refused] = await Promise.all([
@@ -202,7 +202,7 @@ test("an administrator is offered no account with a password and no password to 
   await expect(page.getByRole("button", { name: "New User" })).toHaveCount(0);
   await page.getByText(`@${MEMBER_USERNAME}`, { exact: true }).first().click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByLabel("Set a new password")).toHaveCount(0);
+  await expect(page.getByLabel("Set a New Password")).toHaveCount(0);
 });
 
 test("an empty instance is set up with a provider, its first account an administrator", async ({ browser }) => {
@@ -215,8 +215,8 @@ test("an empty instance is set up with a provider, its first account an administ
   await page.getByRole("button", { name: "First time? Create Account" }).click();
   await page.getByLabel("Username").fill("operator");
   await page.getByLabel("Full Name").fill("Ola Operator");
-  await page.getByLabel("Setup code").fill(BOOTSTRAP_TOKEN);
-  await page.getByRole("button", { name: `Set up with ${OIDC_STUB_LABEL}` }).click();
+  await page.getByLabel("Setup Code").fill(BOOTSTRAP_TOKEN);
+  await page.getByRole("button", { name: `Set Up with ${OIDC_STUB_LABEL}` }).click();
 
   await expect(page).toHaveURL(/\/projects/);
   expect(await (await page.request.get(at("/api/auth/me"))).json()).toMatchObject({ username: "operator", role: "admin" });
@@ -234,8 +234,8 @@ test("a wrong setup code stops the setup before the provider is asked", async ({
   await page.getByRole("button", { name: "First time? Create Account" }).click();
   await page.getByLabel("Username").fill("operator");
   await page.getByLabel("Full Name").fill("Ola Operator");
-  await page.getByLabel("Setup code").fill("a-plausible-guess");
-  await page.getByRole("button", { name: `Set up with ${OIDC_STUB_LABEL}` }).click();
+  await page.getByLabel("Setup Code").fill("a-plausible-guess");
+  await page.getByRole("button", { name: `Set Up with ${OIDC_STUB_LABEL}` }).click();
 
   await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toContainText(
     "The setup code is missing or wrong."
@@ -271,8 +271,8 @@ test("an account with an unproven address is let in once an administrator confir
   await signInAs(admin.page, ADMIN_ID);
   await admin.page.goto(at("/settings/users"));
   await admin.page.getByText(`@${MEMBER_USERNAME}`, { exact: true }).first().click();
-  await admin.page.getByRole("button", { name: "Confirm address" }).click();
-  await admin.page.getByRole("dialog").getByRole("button", { name: "Confirm address" }).click();
+  await admin.page.getByRole("button", { name: "Confirm Address" }).click();
+  await admin.page.getByRole("dialog").getByRole("button", { name: "Confirm Address" }).click();
   await expect
     .poll(async () => (await (await db()).collection("users").findOne({ _id: MEMBER_ID }))?.emailVerifiedAt ?? null)
     .not.toBeNull();

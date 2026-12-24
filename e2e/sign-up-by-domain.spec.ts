@@ -66,7 +66,7 @@ test("a late answer to the page's own read does not wipe the domains somebody ha
   await page.goto("/settings/users");
   const domains = page.getByLabel("Domains");
   await domains.fill(DOMAIN);
-  await expect(page.getByRole("button", { name: "Save domains" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Save Domains" })).toBeEnabled();
   expect(reads, "the page reads twice in development, and the first read is the one held").toBe(2);
 
   const late = page.waitForResponse((r) => r.url().endsWith("/api/admin/sign-up") && r.request().method() === "GET" && r.status() === 200);
@@ -75,14 +75,14 @@ test("a late answer to the page's own read does not wipe the domains somebody ha
   await page.waitForTimeout(300);
 
   await expect(domains).toHaveValue(DOMAIN);
-  await expect(page.getByRole("button", { name: "Save domains" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Save Domains" })).toBeEnabled();
 });
 
 test("an administrator opens sign-up to a domain, and a newcomer there makes their own account", async ({ page, browser }) => {
   await signIn(page);
   await page.goto("/settings/users");
   await page.getByLabel("Domains").fill(`  ${DOMAIN.toUpperCase()} `);
-  await page.getByRole("button", { name: "Save domains" }).click();
+  await page.getByRole("button", { name: "Save Domains" }).click();
   await expect(page.getByLabel("Domains")).toHaveValue(DOMAIN);
 
   const email = `grace-${randomBytes(3).toString("hex")}@${DOMAIN}`;
@@ -90,10 +90,10 @@ test("an administrator opens sign-up to a domain, and a newcomer there makes the
   const newcomer = await arriveThroughProvider(browser);
   await expect(newcomer.page).toHaveURL(/\/join\/sso$/);
   await expect(newcomer.page.getByText(`${OIDC_STUB_LABEL} confirmed ${email}.`)).toBeVisible();
-  await expect(newcomer.page.getByLabel("Full name")).toHaveValue("Grace Hopper");
+  await expect(newcomer.page.getByLabel("Full Name")).toHaveValue("Grace Hopper");
   const username = `grace${randomBytes(3).toString("hex")}`;
   await newcomer.page.getByLabel("Username").fill(username);
-  await newcomer.page.getByRole("button", { name: "Create my account" }).click();
+  await newcomer.page.getByRole("button", { name: "Create My Account" }).click();
   await expect(newcomer.page).toHaveURL(/\/projects$/);
   expect((await (await newcomer.page.request.get("/api/auth/me")).json()).username).toBe(username);
 
@@ -139,7 +139,7 @@ test("a domain closed while the newcomer chooses a username makes no account", a
 
   await setDomains([]);
   await newcomer.page.getByLabel("Username").fill(`late${randomBytes(3).toString("hex")}`);
-  await newcomer.page.getByRole("button", { name: "Create my account" }).click();
+  await newcomer.page.getByRole("button", { name: "Create My Account" }).click();
 
   await expect(newcomer.page.locator('[role="alert"]:not(#__next-route-announcer__)')).toHaveText(
     "Sign-up is no longer open to that address. Ask an administrator for an invitation."
@@ -171,8 +171,8 @@ test("a newcomer with a pending invitation accepts it, keeping the role it names
   await expect(newcomer.page).toHaveURL(/\/invite\/sso$/);
   const username = `invited${randomBytes(3).toString("hex")}`;
   await newcomer.page.getByLabel("Username").fill(username);
-  await newcomer.page.getByLabel("Full name").fill("Invited Person");
-  await newcomer.page.getByRole("button", { name: "Create my account" }).click();
+  await newcomer.page.getByLabel("Full Name").fill("Invited Person");
+  await newcomer.page.getByRole("button", { name: "Create My Account" }).click();
   await expect(newcomer.page).toHaveURL(/\/projects/);
   await newcomer.context.close();
 

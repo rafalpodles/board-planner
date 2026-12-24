@@ -20,7 +20,7 @@ const SETTINGS = `/projects/${PROJECT_KEY}/settings`;
 test.beforeEach(seed);
 
 const launcher = (page: Page) => page.getByRole("button", { name: /PM chat$/ });
-const saveButton = (page: Page) => page.getByRole("button", { name: "Save changes" });
+const saveButton = (page: Page) => page.getByRole("button", { name: "Save Changes" });
 
 /** Dirties the section so the bar opens, without saving anything */
 async function makeDirty(page: Page) {
@@ -47,7 +47,7 @@ async function rightEdgeOf(page: Page) {
     const r = el.getBoundingClientRect();
     const at = document.elementFromPoint(r.right - 3, r.top + r.height / 2);
     if (!at) return "nothing";
-    if (at === el || el.contains(at)) return "Save changes";
+    if (at === el || el.contains(at)) return "Save Changes";
     // The launcher's own svg is what a point lands on, so name the control rather than the tag
     return at.closest("[aria-label]")?.getAttribute("aria-label") ?? at.tagName;
   });
@@ -61,7 +61,7 @@ for (const width of [420, 700, 1023, 1280]) {
     await makeDirty(page);
     await expect(launcher(page)).toBeVisible();
 
-    expect(await rightEdgeOf(page)).toBe("Save changes");
+    expect(await rightEdgeOf(page)).toBe("Save Changes");
 
     // The boxes, not only the probed point: a launcher that overlapped Save somewhere other than
     // its right edge would pass the check above. Through the locator, because the bar's own
@@ -119,7 +119,7 @@ for (const [width, height] of [
     await signIn(page);
     await makeDirty(page);
 
-    for (const name of ["Discard", "Save changes"]) {
+    for (const name of ["Discard", "Save Changes"]) {
       expect(await launcherOver(page, name), `${name}, at the top`).toBe(0);
     }
 
@@ -127,7 +127,7 @@ for (const [width, height] of [
     expect(await main.evaluate((el) => el.scrollHeight > el.clientHeight + 100)).toBe(true);
     await scrollToTheEnd(page);
 
-    for (const name of ["Discard", "Save changes"]) {
+    for (const name of ["Discard", "Save Changes"]) {
       expect(await launcherOver(page, name), `${name}, at the end`).toBe(0);
     }
   });
@@ -153,12 +153,12 @@ for (const [width, height] of [
     await signIn(page);
     await makeDirty(page);
     const nav = width < 768 ? '[data-settings-nav="pills"]' : '[data-settings-nav="sidebar"]';
-    await page.locator(nav).getByRole("button", { name: "Audit log" }).click();
-    await expect(page.getByRole("heading", { name: "Audit log", level: 2 })).toBeVisible();
+    await page.locator(nav).getByRole("button", { name: "Audit Log" }).click();
+    await expect(page.getByRole("heading", { name: "Audit Log", level: 2 })).toBeVisible();
 
     await scrollToTheEnd(page);
 
-    for (const name of ["Discard", "Save changes"]) {
+    for (const name of ["Discard", "Save Changes"]) {
       expect(await launcherOver(page, name), name).toBe(0);
     }
   });

@@ -121,7 +121,7 @@ test("a signed-in account links a provider from its settings, then signs in with
   await nextPerson({ sub, email: freshAddress("personal") });
 
   await page.goto("/settings/security");
-  await page.getByLabel("Your password, to link a provider").fill(MEMBER_PASSWORD);
+  await page.getByLabel("Your Password, to Link a Provider").fill(MEMBER_PASSWORD);
   await page.getByRole("button", { name: `Link ${OIDC_STUB_LABEL}` }).click();
 
   await expect(page.getByTestId("toast").filter({ hasText: "Linked. You can now sign in with it." })).toHaveCount(1);
@@ -236,8 +236,8 @@ test("an invitation is accepted with the provider, and the account then signs in
   await expect(page).toHaveURL(/\/invite\/sso$/);
   await expect(page.getByText(`${OIDC_STUB_LABEL} confirmed ${email}. Choose your username to finish.`)).toBeVisible();
   await page.getByLabel("Username").fill("sso-invitee");
-  await page.getByLabel("Full name").fill("Sso Invitee");
-  await page.getByRole("button", { name: "Create my account" }).click();
+  await page.getByLabel("Full Name").fill("Sso Invitee");
+  await page.getByRole("button", { name: "Create My Account" }).click();
   await expect(page).toHaveURL(BOARD_URL);
 
   const handle = await db();
@@ -298,12 +298,12 @@ test("changing the password unlinks every provider", async ({ page }) => {
   await page.goto("/settings/security");
   await expect(page.getByRole("button", { name: `Unlink ${OIDC_STUB_LABEL}` })).toBeVisible();
   await expect(page.getByText("Your sign-in providers are unlinked too.")).toBeVisible();
-  await page.getByLabel("Current password", { exact: true }).fill(MEMBER_PASSWORD);
-  await page.getByLabel("New password", { exact: true }).fill("a-fresh-password-1");
-  await page.getByLabel("Confirm new password").fill("a-fresh-password-1");
+  await page.getByLabel("Current Password", { exact: true }).fill(MEMBER_PASSWORD);
+  await page.getByLabel("New Password", { exact: true }).fill("a-fresh-password-1");
+  await page.getByLabel("Confirm New Password").fill("a-fresh-password-1");
   const [changed] = await Promise.all([
     page.waitForResponse((r) => r.url().endsWith("/api/users/me/password")),
-    page.getByRole("button", { name: "Change password" }).click(),
+    page.getByRole("button", { name: "Change Password" }).click(),
   ]);
   expect(changed.status()).toBe(200);
   await expect(page.getByRole("button", { name: `Link ${OIDC_STUB_LABEL}` })).toBeVisible();

@@ -66,11 +66,11 @@ export default function PreferencesPage() {
   return (
     <SettingsCard title="Board">
       <SettingRow
-        label="Collapse empty columns"
+        label="Collapse Empty Columns"
         hint="A column with no tasks shrinks to a narrow rail so the columns that hold work get the width. Click a rail to open it for the rest of the session."
       >
         <Switch
-          label="Collapse empty columns"
+          label="Collapse Empty Columns"
           labelHidden
           checked={draft.value.collapseEmptyColumns}
           dirty={draft.isDirty("collapseEmptyColumns")}

@@ -189,7 +189,7 @@ test.describe("the comment bar, at phone width", () => {
     // The desktop composer, which is both the gate for "the comments have rendered" and the thing
     // the bar would be sitting on top of if the rule below were dropped. Not the heading: the task
     // screen renders `<Comments hideHeading>`, so that branch could never match.
-    await expect(page.getByPlaceholder("Write a comment, @mention someone…")).toBeVisible();
+    await expect(page.getByPlaceholder("Write a comment, @mention someone")).toBeVisible();
 
     const bar = page.getByLabel("Add a comment");
     await expect(bar).toHaveCount(1);

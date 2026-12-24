@@ -37,7 +37,7 @@ function RemovalDialog({ open, busy, onClose, onRemove }: { open: boolean; busy:
         await onRemove();
         onClose();
       }}
-      title="Remove your mail server?"
+      title="Remove Your Mail Server?"
       message="Mail to your people goes through the service's own server again, from its address. You will need the password to add it again."
       confirmLabel="Remove"
       loadingLabel="Removing…"
@@ -90,7 +90,7 @@ function Form({ state, onSaved }: { state: OwnMailServerState; onSaved: (answer:
   ].filter(Boolean).length;
 
   useDirtyGroup(
-    { id: "email-own-server", section: "email", label: "Email · Your own mail server", count: edits },
+    { id: "email-own-server", section: "email", label: "Email · Your Own Mail Server", count: edits },
     {
       save: async () => {
         if (!complete) {
@@ -147,8 +147,8 @@ function Form({ state, onSaved }: { state: OwnMailServerState; onSaved: (answer:
             Enter the password to save: it is asked for again when the host, port or username changes.
           </p>
         )}
-        <Input label="From address" type="email" value={fromAddress} onChange={(e) => setFromAddress(e.target.value)} placeholder="boards@example.com" spellCheck={false} autoComplete="off" required />
-        <Input label="Sender name (optional)" value={fromName} onChange={(e) => setFromName(e.target.value)} maxLength={80} placeholder="Acme boards" autoComplete="off" />
+        <Input label="From Address" type="email" value={fromAddress} onChange={(e) => setFromAddress(e.target.value)} placeholder="boards@example.com" spellCheck={false} autoComplete="off" required />
+        <Input label="Sender Name (Optional)" value={fromName} onChange={(e) => setFromName(e.target.value)} maxLength={80} placeholder="Acme boards" autoComplete="off" />
         <p className="text-xs text-text-muted">Saving signs in to your server first. Nothing is stored unless it accepts.</p>
         {error && (
           <p id={errorId} role="alert" className="text-sm text-danger break-words">
@@ -217,7 +217,7 @@ export function OwnMailServer({ state, onSaved }: { state: OwnMailServerState; o
 
   return (
     <SettingsCard
-      title="Your own mail server"
+      title="Your Own Mail Server"
       description="Notifications, digests, invitations and password resets for your people go out through your SMTP server, from your address."
       status={status}
     >

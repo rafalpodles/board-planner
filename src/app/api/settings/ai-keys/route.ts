@@ -94,7 +94,7 @@ export const PUT = withAdmin(async (request, { user, db }) => {
       );
     }
     update = { $unset: { openrouterKey: 1, openrouterKeyHint: 1 } };
-    changed = "OpenRouter key: removed";
+    changed = "OpenRouter Key: removed";
   } else {
     if (!validKey(incoming)) {
       return NextResponse.json(
@@ -112,7 +112,7 @@ export const PUT = withAdmin(async (request, { user, db }) => {
       return NextResponse.json({ error: "OpenRouter does not accept this key. Check that it is copied whole and has not been revoked." }, { status: 400 });
     }
     update = { $set: { openrouterKey: encryptSecret(incoming, db.organisation), openrouterKeyHint: incoming.slice(-4) } };
-    changed = "OpenRouter key: set";
+    changed = "OpenRouter Key: set";
   }
 
   const write = () => db.Settings.findOneAndUpdate({}, update, { upsert: true });

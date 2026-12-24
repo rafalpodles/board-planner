@@ -75,11 +75,11 @@ describe("the invitation page", () => {
 
     render(<InvitePage />);
 
-    expect(await screen.findByText("This invitation cannot be used")).toBeTruthy();
+    expect(await screen.findByText("This Invitation Cannot Be Used")).toBeTruthy();
     expect(
       screen.getByText("This invitation has expired. Ask whoever invited you for a new one.")
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try Again" })).toBeNull();
   });
 
   // The token has already left the address bar, so a reload cannot recover it: an outage must not
@@ -89,10 +89,10 @@ describe("the invitation page", () => {
 
     render(<InvitePage />);
 
-    expect(await screen.findByText("The invitation could not be loaded")).toBeTruthy();
-    expect(screen.queryByText("This invitation cannot be used")).toBeNull();
+    expect(await screen.findByText("The Invitation Could Not Be Loaded")).toBeTruthy();
+    expect(screen.queryByText("This Invitation Cannot Be Used")).toBeNull();
 
-    await act(async () => screen.getByRole("button", { name: "Try again" }).click());
+    await act(async () => screen.getByRole("button", { name: "Try Again" }).click());
 
     expect(await screen.findByText(/Grace invited ada@example.com/)).toBeTruthy();
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ token: "cpi_held" });
@@ -104,8 +104,8 @@ describe("the invitation page", () => {
     render(<InvitePage />);
 
     expect(await screen.findByText("Too many attempts. Try again in 15 minutes.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
-    expect(screen.queryByText("This invitation cannot be used")).toBeNull();
+    expect(screen.getByRole("button", { name: "Try Again" })).toBeTruthy();
+    expect(screen.queryByText("This Invitation Cannot Be Used")).toBeNull();
   });
 });
 
@@ -120,7 +120,7 @@ describe("the invitation page with password sign-in off (BP-830)", () => {
 
     expect(await screen.findByRole("button", { name: "Accept with Acme" })).toBeTruthy();
     expect(screen.queryByLabelText("Password")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Create my account" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create My Account" })).toBeNull();
   });
 });
 
@@ -145,9 +145,9 @@ describe("the invitation page with the cloud terms published (BP-939)", () => {
     expect(screen.queryByRole("link", { name: "Polski" })).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Username"), { target: { value: "ada" } });
-    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Ada" } });
+    fireEvent.change(screen.getByLabelText("Full Name"), { target: { value: "Ada" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "a-long-password" } });
-    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "a-long-password" } });
+    fireEvent.change(screen.getByLabelText("Confirm Password"), { target: { value: "a-long-password" } });
     fireEvent.click(box);
     fetchMock.mockReturnValue(answer(201, { username: "ada", landing: null }));
     await act(async () => fireEvent.submit(box.form!));
@@ -172,9 +172,9 @@ describe("after the invitation is accepted (BP-1155)", () => {
     render(<InvitePage />);
     const name = await screen.findByLabelText("Username");
     fireEvent.change(name, { target: { value: "ada" } });
-    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Ada" } });
+    fireEvent.change(screen.getByLabelText("Full Name"), { target: { value: "Ada" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "a-long-password" } });
-    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "a-long-password" } });
+    fireEvent.change(screen.getByLabelText("Confirm Password"), { target: { value: "a-long-password" } });
     fetchMock.mockReturnValue(answer(201, { username: "ada", landing }));
     await act(async () => fireEvent.submit((name as HTMLInputElement).form!));
   }

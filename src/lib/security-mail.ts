@@ -80,9 +80,9 @@ export async function notifyPasswordChanged(n: PasswordChangedNotice): Promise<v
       { label: "Account", value: n.username },
       { label: "Changed", value: new Date().toUTCString() },
       ...(n.from ? [{ label: "Request", value: n.from }] : []),
-      ...(byAdmin && n.actor ? [{ label: "Changed by", value: n.actor }] : []),
+      ...(byAdmin && n.actor ? [{ label: "Changed By", value: n.actor }] : []),
     ],
-    button: await buttonTo(n.organisation, `Sign in to ${APP_NAME}`, "/login"),
+    button: await buttonTo(n.organisation, `Sign In to ${APP_NAME}`, "/login"),
     footer: [
       "Sent because the password on this account changed. This notice cannot be turned off.",
     ],
@@ -122,8 +122,8 @@ export async function notifyAddressChanged(n: AddressChangedNotice): Promise<voi
     rows: [
       { label: "Account", value: n.username },
       { label: "Changed", value: new Date().toUTCString() },
-      { label: "Changed by", value: n.actor ?? "the account itself" },
-      { label: "New address", value: maskAddress(n.newEmail) },
+      { label: "Changed By", value: n.actor ?? "the account itself" },
+      { label: "New Address", value: maskAddress(n.newEmail) },
     ],
     outro: ["If you made this change yourself, there's nothing to do."],
     footer: ["Sent once, to the previous address on the account. This notice cannot be turned off."],
@@ -162,7 +162,7 @@ export async function notifyCredentialCreated(n: CredentialCreatedNotice): Promi
       { label: "Account", value: n.username },
     ],
     outro: ["If you didn't do this, delete it; it works as you until you do."],
-    button: await buttonTo(n.organisation, "Review your tokens", "/settings/tokens"),
+    button: await buttonTo(n.organisation, "Review Your Tokens", "/settings/tokens"),
     footer: [
       "Sent because a credential was created on this account. This notice cannot be turned off.",
     ],
@@ -185,7 +185,7 @@ export async function notifyIdentityLinked(n: IdentityLinkedNotice): Promise<voi
     heading,
     rows: [
       { label: "Provider", value: n.provider },
-      { label: "Signed in as", value: n.providerEmail || "-" },
+      { label: "Signed In As", value: n.providerEmail || "-" },
       { label: "Linked", value: new Date().toUTCString() },
       { label: "Account", value: n.username },
     ],
@@ -194,7 +194,7 @@ export async function notifyIdentityLinked(n: IdentityLinkedNotice): Promise<voi
         ? "If you didn't do this, change your password: that unlinks every provider, this one included."
         : "If you didn't do this, unlink it under Settings → Security, and ask an administrator to sign you out everywhere.",
     ],
-    button: await buttonTo(n.organisation, "Review sign-in providers", "/settings/security"),
+    button: await buttonTo(n.organisation, "Review Sign-In Providers", "/settings/security"),
     footer: ["Sent because a sign-in provider was linked to this account. This notice cannot be turned off."],
   }));
 }
@@ -215,14 +215,14 @@ export async function sendAddressConfirmation(n: AddressConfirmationNotice): Pro
   await deliver(n.organisation, n.email, `Confirm your email address for ${APP_NAME}`, () => ({
     preheader: `Confirm this address to use it for the account ${n.username}.`,
     kicker: "Account security",
-    heading: "Confirm this email address",
+    heading: "Confirm This Email Address",
     intro: [
       n.alreadyOnTheAccount
         ? `The account ${n.username} already uses this address, and its owner asked to confirm it. Confirming proves the address is yours, and the link works for 24 hours.`
         : `The account ${n.username} asked to use this address. It takes effect only once you confirm it here, and the link works for 24 hours.`,
     ],
     rows: [{ label: "Account", value: n.username }],
-    button: { label: "Confirm this address", url: n.confirmUrl },
+    button: { label: "Confirm This Address", url: n.confirmUrl },
     outro: ["If you did not ask for this, ignore this message. Nothing changes unless the link is followed."],
     footer: ["Sent once, to the address being confirmed."],
   }));

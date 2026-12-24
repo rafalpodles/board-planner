@@ -127,9 +127,9 @@ test("Escape closes the bulk-delete confirm and leaves the selection it is about
   await card(page).click({ modifiers: ["Shift"] });
   await cardFor(page, SIBLING_TASK_NUMBER).click({ modifiers: ["Shift"] });
   await card(page).click({ button: "right" });
-  await page.getByRole("button", { name: /^Delete 2 tasks/ }).click();
+  await page.getByRole("button", { name: /^Delete 2 Tasks/ }).click();
 
-  const confirm = page.getByRole("dialog", { name: "Delete Selected Tasks" });
+  const confirm = page.getByRole("dialog", { name: /^Delete \d+ Tasks\?$/ });
   await expect(confirm).toBeVisible();
 
   // Escape used to reach the board and not the dialog, so the confirm stayed open over an emptied
@@ -426,9 +426,9 @@ test("a dialog that never overflows gets no extra tab stop", async ({ page }) =>
   await card(page).click({ modifiers: ["Shift"] });
   await cardFor(page, SIBLING_TASK_NUMBER).click({ modifiers: ["Shift"] });
   await card(page).click({ button: "right" });
-  await page.getByRole("button", { name: /^Delete 2 tasks/ }).click();
+  await page.getByRole("button", { name: /^Delete 2 Tasks/ }).click();
 
-  const confirm = page.getByRole("dialog", { name: "Delete Selected Tasks" });
+  const confirm = page.getByRole("dialog", { name: /^Delete \d+ Tasks\?$/ });
   await expect(confirm).toBeVisible();
 
   await page.keyboard.press("Tab");

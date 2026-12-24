@@ -93,10 +93,10 @@ describe("WorkersSection", () => {
     renderSection(true);
     await waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
 
-    const test = screen.getByLabelText("Test command") as HTMLInputElement;
+    const test = screen.getByLabelText("Test Command") as HTMLInputElement;
     expect(test.value).toBe("");
     expect(test.placeholder).toBe("npm test");
-    expect((screen.getByLabelText("Working directory") as HTMLInputElement).placeholder).toBe("the repository's root");
+    expect((screen.getByLabelText("Working Directory") as HTMLInputElement).placeholder).toBe("the repository's root");
     expect(screen.getByTestId("gate-commands-hint").textContent).toContain("cannot read the home folder");
   });
 
@@ -104,25 +104,25 @@ describe("WorkersSection", () => {
     renderSection(true);
     await waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
 
-    fireEvent.change(screen.getByLabelText("Test command"), { target: { value: "go test ./..." } });
+    fireEvent.change(screen.getByLabelText("Test Command"), { target: { value: "go test ./..." } });
 
-    expect((screen.getByLabelText("Build command") as HTMLInputElement).placeholder).toBe("needed by the Builds gate");
-    expect((screen.getByLabelText("Install command") as HTMLInputElement).placeholder).toBe("needed by the Builds gate");
-    expect((screen.getByLabelText("Working directory") as HTMLInputElement).placeholder).toBe("the repository's root");
+    expect((screen.getByLabelText("Build Command") as HTMLInputElement).placeholder).toBe("needed by the Builds gate");
+    expect((screen.getByLabelText("Install Command") as HTMLInputElement).placeholder).toBe("needed by the Builds gate");
+    expect((screen.getByLabelText("Working Directory") as HTMLInputElement).placeholder).toBe("the repository's root");
 
-    fireEvent.change(screen.getByLabelText("Install command"), { target: { value: "go mod download" } });
-    expect((screen.getByLabelText("Build command") as HTMLInputElement).placeholder).toBe("none");
+    fireEvent.change(screen.getByLabelText("Install Command"), { target: { value: "go mod download" } });
+    expect((screen.getByLabelText("Build Command") as HTMLInputElement).placeholder).toBe("none");
   });
 
   it("says what is wrong on the row, tied to the field", async () => {
     renderSection(true);
     await waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
 
-    const test = screen.getByLabelText("Test command") as HTMLInputElement;
+    const test = screen.getByLabelText("Test Command") as HTMLInputElement;
     fireEvent.change(test, { target: { value: "make && curl evil.example" } });
 
     expect(test.getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByText(/^Test command must be a program name/)).toBeTruthy();
+    expect(screen.getByText(/^Test Command must be a program name/)).toBeTruthy();
     expect(test.getAttribute("aria-describedby")).toContain(screen.getByTestId("gate-commands-hint").id);
   });
 
@@ -309,7 +309,7 @@ describe("the project's default agent", () => {
   // Found by the heading beside it, not by one of its options: keying on "No default" made every
   // test in here go red when that option was removed, so one mutation lit four lamps.
   function picker() {
-    const heading = screen.getByText("Default agent");
+    const heading = screen.getByText("Default Agent");
     return heading.parentElement!.querySelector("select") as HTMLSelectElement;
   }
 
@@ -520,29 +520,29 @@ describe("WorkersSection for a project owner who is not an admin", () => {
   it("lets the owner edit the timeouts and the base branch", () => {
     renderWith(false);
 
-    expect((screen.getByLabelText("Base branch") as HTMLInputElement).disabled).toBe(false);
-    expect((screen.getByLabelText("Timeout for one step (ms)") as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByLabelText("Base Branch") as HTMLInputElement).disabled).toBe(false);
+    expect((screen.getByLabelText("Timeout for One Step (ms)") as HTMLInputElement).disabled).toBe(false);
   });
 
   it("lets the owner pick the default agent", () => {
     renderWith(false);
 
-    expect((screen.getByLabelText("Default agent") as HTMLSelectElement).disabled).toBe(false);
+    expect((screen.getByLabelText("Default Agent") as HTMLSelectElement).disabled).toBe(false);
   });
 
   it("keeps every control read-only for somebody who cannot administer the project", () => {
     renderWith(false, { canAdmin: false, permissions: [...WORK_PERMISSIONS] });
 
     expect(enableSwitch().disabled).toBe(true);
-    expect((screen.getByLabelText("Base branch") as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByLabelText("Default agent") as HTMLSelectElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Base Branch") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("Default Agent") as HTMLSelectElement).disabled).toBe(true);
   });
 
   it("does not ask the instance-admin fleet endpoint, which would refuse the owner", () => {
     renderWith(false);
 
     expect(api.get).not.toHaveBeenCalledWith("/api/admin/workers");
-    expect(screen.queryByText("Machines offering this repository")).toBeNull();
+    expect(screen.queryByText("Machines Offering This Repository")).toBeNull();
   });
 
   it("offers the owner no lock switch", () => {

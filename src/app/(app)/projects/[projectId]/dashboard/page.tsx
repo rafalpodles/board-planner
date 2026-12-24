@@ -303,7 +303,7 @@ export default function DashboardPage() {
             <p className="text-sm">{failure || "The dashboard could not be loaded."}</p>
             {!refused && (
               <Button variant="secondary" className="mt-4" onClick={load}>
-                Try again
+                Try Again
               </Button>
             )}
           </div>
@@ -375,7 +375,7 @@ export default function DashboardPage() {
               names and colours, and In Progress cannot be counted without them.
             </span>
             <Button variant="secondary" size="sm" onClick={load}>
-              Try again
+              Try Again
             </Button>
           </div>
         )}
@@ -413,10 +413,10 @@ export default function DashboardPage() {
           </div>
 
           <div className="bg-bg-card border border-border rounded-lg p-4">
-            <h2 className="font-semibold mb-4">Velocity (tasks done/week)</h2>
+            <h2 className="font-semibold mb-4">Velocity (Tasks Done/Week)</h2>
             <BarChart
               data={stats.velocity.map((v) => ({ label: v.week, value: v.count }))}
-              label="Last 8 weeks"
+              label="Last 8 Weeks"
               emptyMessage="No tasks completed in the last 8 weeks. Each week a task reaches Done adds a bar."
             />
           </div>

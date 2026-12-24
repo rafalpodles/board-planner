@@ -52,7 +52,7 @@ describe("telling an ending trial that its single sign-on stops with it (BP-951)
     expect(mail.to).toBe("boss@acme.test");
     expect(mail.subject).toContain("7 November 2026");
     expect(mail.text).toContain("stays saved and comes back with Pro");
-    expect(mail.text).toContain("Forgot password");
+    expect(mail.text).toContain("Forgot Password");
     expect(mail.text).toContain("https://acme.board.example/settings/organisation");
     expect(settingsUpdateOne).toHaveBeenCalledWith({ ssoTrialNoticeFor: { $ne: ENDS } }, { $set: { ssoTrialNoticeFor: ENDS } });
   });

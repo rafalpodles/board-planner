@@ -34,14 +34,14 @@ describe("ProjectRail", () => {
 
   it("keeps the way to the projects list", () => {
     renderRail("/projects");
-    const all = screen.getByLabelText("All projects");
+    const all = screen.getByLabelText("All Projects");
     expect(all.getAttribute("href")).toBe("/projects");
     expect(all.getAttribute("aria-current")).toBe("page");
   });
 
   it("marks All projects as current only when no project owns the route", () => {
     renderRail("/projects/TP/sprints");
-    expect(screen.getByLabelText("All projects").getAttribute("aria-current")).toBeNull();
+    expect(screen.getByLabelText("All Projects").getAttribute("aria-current")).toBeNull();
   });
 
   it("opens the sections of the project the route is on, and no other project's", () => {
@@ -52,7 +52,7 @@ describe("ProjectRail", () => {
       "/projects/TP/sprints",
     );
     expect(within(sections).getByLabelText("Dashboard")).toBeTruthy();
-    expect(within(sections).getByLabelText("PM agent")).toBeTruthy();
+    expect(within(sections).getByLabelText("PM Agent")).toBeTruthy();
     expect(within(sections).getByLabelText("Settings")).toBeTruthy();
     expect(screen.queryByRole("group", { name: "Mobile App sections" })).toBeNull();
     expect(screen.getAllByLabelText("Board").length).toBe(1);
@@ -89,7 +89,7 @@ describe("ProjectRail", () => {
     renderRail("/projects/TP", [
       project({ _id: "1", key: "TP", name: "Test Project", pm: { lockedByInstance: true } } as never),
     ]);
-    expect(screen.queryByLabelText("PM agent")).toBeNull();
+    expect(screen.queryByLabelText("PM Agent")).toBeNull();
     expect(screen.getByLabelText("Settings")).toBeTruthy();
   });
 

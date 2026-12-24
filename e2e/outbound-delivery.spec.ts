@@ -31,7 +31,7 @@ interface Delivery {
 const SETTINGS = `/projects/${PROJECT_KEY}/settings?section=integrations`;
 const ASSIGNED_ROW = "A task is assigned to you";
 const saveButton = (page: Page) =>
-  page.getByRole("button", { name: "Save changes" });
+  page.getByRole("button", { name: "Save Changes" });
 const lastToast = (page: Page) => page.getByTestId("toast").last();
 
 async function deliveries(path: string): Promise<Delivery[]> {
@@ -207,7 +207,7 @@ test("an address this instance may not post to is refused when it is saved, not 
   expect(project?.webhooks ?? []).toHaveLength(0);
 
   await test.step("the team channel form refuses it the same way", async () => {
-    await openConnection(page, /^Team channels/);
+    await openConnection(page, /^Team Channels/);
     await page.getByLabel("New channel name").fill("Private");
     await page
       .getByLabel("New channel webhook URL")
@@ -250,7 +250,7 @@ test("a team channel announces the board to a room, with no recipient in it", as
   const path = "/team-channel";
   await signIn(page);
 
-  await openConnection(page, /^Team channels/);
+  await openConnection(page, /^Team Channels/);
   await page.getByLabel("New channel name").fill("Announcements");
   await page
     .getByLabel("New channel webhook URL")
@@ -295,7 +295,7 @@ test("a ticked chat cell posts to the reader's own Slack or Discord, and unticki
     await signInThroughForm(bystander, BYSTANDER_USERNAME, BYSTANDER_PASSWORD);
 
     await test.step("the board also has a team channel, the recipient-less control", async () => {
-      await openConnection(admin, /^Team channels/);
+      await openConnection(admin, /^Team Channels/);
       await admin.getByLabel("New channel name").fill("Room");
       await admin
         .getByLabel("New channel webhook URL")

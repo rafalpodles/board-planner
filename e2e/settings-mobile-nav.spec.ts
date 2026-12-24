@@ -52,7 +52,7 @@ const SURFACES = [
     name: "project settings",
     url: `/projects/${PROJECT_KEY}/settings?section=board`,
     // The project page keeps every section mounted, so its switcher is a button
-    pill: { role: "button" as const, name: "Audit log" },
+    pill: { role: "button" as const, name: "Audit Log" },
     // The height comes from content the page fetches after it mounts, so measuring on
     // "the pills are visible" measures an empty page and finds nothing to scroll
     ready: "Drag to reorder",
@@ -105,7 +105,7 @@ test("the pill you tap is the pill you can still see", async ({ page }) => {
   await page.goto(`/projects/${PROJECT_KEY}/settings`);
 
   const row = page.locator('[data-settings-nav="pills"]');
-  await row.getByRole("button", { name: "Audit log" }).click();
+  await row.getByRole("button", { name: "Audit Log" }).click();
 
   await expect(page).toHaveURL(/section=audit/);
   const visible = await row.evaluate((nav) => {

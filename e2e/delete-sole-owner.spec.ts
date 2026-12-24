@@ -43,8 +43,8 @@ async function confirmDelete(page: Page, fullName: string, userId: mongoose.Type
   await page.goto("/settings/users");
   await page.getByText(fullName, { exact: true }).click();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Delete User" });
-  await expect(dialog.getByText(`Are you sure you want to delete "${fullName}"?`)).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: `Delete ${fullName}?` });
+  await expect(dialog.getByText("Their tasks and comments stay", { exact: false })).toBeVisible();
 
   const answered = page.waitForResponse(
     (res) => res.url().includes(`/api/users/${userId}`) && res.request().method() === "DELETE"

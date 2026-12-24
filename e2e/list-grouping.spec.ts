@@ -167,7 +167,7 @@ test("J and K walk the rows in the order they are drawn and skip a collapsed gro
   const order = await drawn(page);
 
   await test.step("the drawn order is not the ungrouped one", async () => {
-    await groupBy(page, "No grouping");
+    await groupBy(page, "No Grouping");
     await expect(headers(page)).toHaveCount(0);
     expect(await drawn(page)).not.toEqual(order);
     await groupBy(page, "Group: Status");
@@ -266,7 +266,7 @@ test("rows cannot be reordered while grouped, and the grips come back ungrouped"
   await expect(headers(page)).toHaveCount(2);
   await expect(grips).toHaveCount(0);
 
-  await groupBy(page, "No grouping");
+  await groupBy(page, "No Grouping");
   await expect(headers(page)).toHaveCount(0);
   await expect(grips).toHaveCount(4);
 });

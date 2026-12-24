@@ -54,7 +54,7 @@ function planName(plan: string): string {
 function FreePlan({ reason, managed }: { reason?: string; managed?: boolean }) {
   return (
     <div className="rounded-lg border border-border p-4 text-sm" data-testid="licence-free">
-      <p className="font-medium">Free plan</p>
+      <p className="font-medium">Free Plan</p>
       {reason && (
         <p role="alert" className="mt-1 text-danger" data-testid="licence-refusal">
           {reason}
@@ -65,7 +65,7 @@ function FreePlan({ reason, managed }: { reason?: string; managed?: boolean }) {
           "The plan is managed by Board Planner."
         ) : (
           <a href={LICENCE_DOCS_URL} target="_blank" rel="noreferrer" className="underline">
-            About licences
+            About Licences
           </a>
         )}
       </p>
@@ -169,7 +169,7 @@ export function LicenceDetails({ licence }: { licence: LicenceSummary }) {
     ["Features", licence.plan === "pro" ? "All" : licence.features.join(", ") || "None"],
     ["Issued", formatDate(licence.issuedAt)],
     ["Expires", formatDate(licence.expiresAt)],
-    ["Days left", licence.daysLeft > 0 ? String(licence.daysLeft) : "0"],
+    ["Days Left", licence.daysLeft > 0 ? String(licence.daysLeft) : "0"],
   ];
 
   return (

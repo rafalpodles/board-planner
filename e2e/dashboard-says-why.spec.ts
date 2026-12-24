@@ -77,7 +77,7 @@ test("a missing dashboard uses the same neutral recovery as a refused dashboard"
 
   await expect(errorBanner(page)).toContainText("We couldn’t find this page. The link may have changed, or this page may not be available to you.");
   await expect(errorBanner(page).getByRole("heading", { name: "This one slipped off the board." })).toBeVisible();
-  await expect(errorBanner(page).getByRole("link", { name: "Back to projects" })).toHaveAttribute("href", "/projects");
+  await expect(errorBanner(page).getByRole("link", { name: "Back to Projects" })).toHaveAttribute("href", "/projects");
   // A reader without a grant must not learn whether the project exists.
   await expect(errorBanner(page)).not.toContainText("do not have access");
 });

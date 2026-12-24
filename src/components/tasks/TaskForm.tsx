@@ -273,7 +273,7 @@ export function TaskForm({
             }
           }}
           options={taskTemplates.map((t) => ({ value: t._id, label: t.name }))}
-          placeholder="Select a template..."
+          placeholder="Select a template"
         />
       )}
 
@@ -308,7 +308,7 @@ export function TaskForm({
               onClick={handleAiGenerate}
               disabled={aiLoading || !aiPrompt.trim()}
             >
-              {aiLoading ? "Generating..." : "Generate"}
+              {aiLoading ? "Generating…" : "Generate"}
             </Button>
           </div>
           <p className="text-xs text-text-muted">
@@ -336,7 +336,7 @@ export function TaskForm({
             aiInsights.suggestedBlocking.length > 0) && (
             <div className="bg-warning/10 border border-warning/30 rounded-lg p-3 space-y-1">
               <p className="text-sm font-medium text-warning">
-                Suggested dependencies
+                Suggested Dependencies
               </p>
               {aiInsights.suggestedBlockedBy.length > 0 && (
                 <p className="text-xs text-text-muted">
@@ -459,7 +459,7 @@ export function TaskForm({
               </div>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Repeats until</label>
+              <label className="block text-sm font-medium mb-1">Repeats Until</label>
               <input
                 type="date"
                 aria-label="Repeats until"
@@ -512,7 +512,7 @@ export function TaskForm({
                     setCustomFieldValues((prev) => ({ ...prev, [field._id]: e.target.value }))
                   }
                   options={orderedOptions(field).map((o) => ({ value: o.id, label: o.value }))}
-                  placeholder="Select..."
+                  placeholder="Select"
                   required={field.required}
                 />
               );
@@ -564,7 +564,7 @@ export function TaskForm({
       />
 
       <div>
-        <label className="block text-sm font-medium mb-1">Acceptance criteria</label>
+        <label className="block text-sm font-medium mb-1">Acceptance Criteria</label>
         <div className="space-y-1 mb-2">
           {checklist.map((item, i) => (
             <div key={i} className="flex items-center gap-2 group">
@@ -649,7 +649,7 @@ export function TaskForm({
 
       <div className="flex gap-3 items-center">
         <Button type="submit" disabled={busy}>
-          {loading ? "Saving..." : "Create Task"}
+          {loading ? "Saving…" : "Create Task"}
         </Button>
         <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>
           Cancel

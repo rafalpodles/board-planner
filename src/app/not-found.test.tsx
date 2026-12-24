@@ -33,14 +33,14 @@ describe("unmatched routes (BP-262)", () => {
   it("keeps the app shell and project recovery on a served organisation", async () => {
     host.kind = "organisation";
     render(await NotFound());
-    expect(screen.getByTestId("app-shell").contains(screen.getByRole("link", { name: "Back to projects" }))).toBe(true);
+    expect(screen.getByTestId("app-shell").contains(screen.getByRole("link", { name: "Back to Projects" }))).toBe(true);
   });
 
   it("never mounts the authenticated shell on unknown and suspended hosts", async () => {
     host.kind = "none";
     const { unmount } = render(await NotFound());
     expect(screen.queryByTestId("app-shell")).toBeNull();
-    expect(screen.getByRole("link", { name: "Find my organisation" }).getAttribute("href")).toBe("https://login.board-planner.com/?switch");
+    expect(screen.getByRole("link", { name: "Find My Organisation" }).getAttribute("href")).toBe("https://login.board-planner.com/?switch");
     unmount();
     host.kind = "suspended";
     render(await NotFound());
@@ -51,7 +51,7 @@ describe("unmatched routes (BP-262)", () => {
   it("takes a platform visitor back to sign-in rather than protected projects", async () => {
     host.kind = "platform";
     render(await NotFound());
-    expect(screen.getByRole("link", { name: "Back to sign in" }).getAttribute("href")).toBe("/?switch");
+    expect(screen.getByRole("link", { name: "Back to Sign In" }).getAttribute("href")).toBe("/?switch");
     expect(screen.queryByTestId("app-shell")).toBeNull();
   });
 });

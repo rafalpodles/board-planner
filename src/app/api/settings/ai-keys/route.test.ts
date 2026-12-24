@@ -82,7 +82,7 @@ describe("PUT /api/settings/ai-keys", () => {
 
     const entry = logInstanceAudit.mock.calls[0][1];
     expect(entry).toMatchObject({ action: "instance_settings_changed", actorUsername: "root" });
-    expect(entry.detail).toBe("OpenRouter key: set");
+    expect(entry.detail).toBe("OpenRouter Key: set");
     expect(JSON.stringify(entry)).not.toContain(KEY);
   });
 
@@ -92,7 +92,7 @@ describe("PUT /api/settings/ai-keys", () => {
     await put({ openrouterKey: null });
 
     expect(row).toEqual({});
-    expect(logInstanceAudit.mock.calls[1][1].detail).toBe("OpenRouter key: removed");
+    expect(logInstanceAudit.mock.calls[1][1].detail).toBe("OpenRouter Key: removed");
 
     await put({ openrouterKey: KEY });
     await put({ openrouterKey: "" });

@@ -115,7 +115,7 @@ describe("a server that may not write", () => {
 
     const write = screen.getByLabelText("notion-update-page for notion");
     expect(write.getAttribute("aria-disabled")).toBe("true");
-    expect(screen.getByText("needs Allow writes")).toBeTruthy();
+    expect(screen.getByText("needs Allow Writes")).toBeTruthy();
   });
 
   it("counts only what the turn will carry", () => {
@@ -306,11 +306,11 @@ describe("a tool the turn would drop", () => {
     const box = screen.getByLabelText("notion-update-page for notion");
     const described = document.getElementById(box.getAttribute("aria-describedby") ?? "");
     expect(described?.textContent).toContain("writes");
-    expect(described?.textContent).toContain("needs Allow writes");
+    expect(described?.textContent).toContain("needs Allow Writes");
   });
 });
 
-describe("Use all tools", () => {
+describe("Use All Tools", () => {
   it("is offered only when something is ticked, and clears the list", () => {
     const onChange = setup("notion-search", CATALOG);
 

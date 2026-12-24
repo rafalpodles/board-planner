@@ -40,12 +40,12 @@ interface Screen {
 
 const SCREENS: Screen[] = [
   { path: "/settings/users", heading: "Users", api: "/api/users" },
-  { path: "/settings/email", heading: "Mail server", api: "/api/admin/email" },
-  { path: "/settings/agents", heading: "Agent per project", api: "/api/admin/agents" },
-  { path: "/settings/ai-keys", heading: "OpenRouter key", api: "/api/settings/ai-keys" },
-  { path: "/settings/workers", heading: "Worker fleet", api: "/api/admin/workers" },
-  { path: "/settings/workers/runs", heading: "Run history", api: "/api/admin/runs" },
-  { path: "/settings/audit", heading: "Audit log", api: "/api/admin/audit" },
+  { path: "/settings/email", heading: "Mail Server", api: "/api/admin/email" },
+  { path: "/settings/agents", heading: "Agent per Project", api: "/api/admin/agents" },
+  { path: "/settings/ai-keys", heading: "OpenRouter Key", api: "/api/settings/ai-keys" },
+  { path: "/settings/workers", heading: "Worker Fleet", api: "/api/admin/workers" },
+  { path: "/settings/workers/runs", heading: "Run History", api: "/api/admin/runs" },
+  { path: "/settings/audit", heading: "Audit Log", api: "/api/admin/audit" },
 ];
 
 /**
@@ -110,12 +110,15 @@ test.describe("the administration screens", () => {
     const answers = adminAnswers(page);
 
     for (const screen of SCREENS) {
+      // The heading is drawn before the fetch lands, and leaving then would abort it
+      const served = page.waitForResponse((r) => new URL(r.url()).pathname === screen.api && r.status() === 200);
       await page.goto(screen.path);
       await expect(page).toHaveURL(screen.path);
       await expect(
         page.getByRole("heading", { name: screen.heading }),
         `${screen.path} did not render for an admin`
       ).toBeVisible();
+      await served;
     }
 
     // By path rather than by count: these screens poll, so the same endpoint answers more than
@@ -133,7 +136,7 @@ test.describe("the administration screens", () => {
     await signIn(page, "admin");
     await page.goto("/settings/profile");
     await expect(nav(page).getByRole("heading", { name: "Administration" })).toBeVisible();
-    for (const label of ["Users", "Roles", "Email", "PM agents", "AI key", "Workers", "Audit log", "Overview"]) {
+    for (const label of ["Users", "Roles", "Email", "PM Agents", "AI Key", "Workers", "Audit Log", "Overview"]) {
       await expect(nav(page).getByRole("link", { name: label, exact: true })).toBeVisible();
     }
 
@@ -148,7 +151,7 @@ test.describe("the administration screens", () => {
     await expect(nav(memberPage).getByRole("link", { name: "Security" })).toBeVisible();
     await expect(nav(memberPage).getByRole("link", { name: "Overview", exact: true })).toBeVisible();
     await expect(nav(memberPage).getByRole("heading", { name: "Administration" })).toHaveCount(0);
-    for (const label of ["Users", "Roles", "Email", "PM agents", "AI key", "Workers", "Audit log"]) {
+    for (const label of ["Users", "Roles", "Email", "PM Agents", "AI Key", "Workers", "Audit Log"]) {
       await expect(nav(memberPage).getByRole("link", { name: label, exact: true })).toHaveCount(0);
     }
 
@@ -282,7 +285,7 @@ test.describe("deleting a user", () => {
 
     // The dialog is the subject: a Delete that went straight through would pass every assertion
     // below it and take the confirm step with it
-    await expect(page.getByText('Are you sure you want to delete "E2E Member"?')).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Delete E2E Member?" })).toBeVisible();
 
     const deleted = page.waitForResponse(
       (res) => res.url().includes(`/api/users/${MEMBER_ID}`) && res.request().method() === "DELETE"
@@ -421,7 +424,7 @@ test.describe("deleting a user", () => {
     await expect(comment.getByText("Deleted user")).toBeVisible();
 
     await page.goto(`/projects/${PROJECT_KEY}/settings`);
-    await expect(page.getByRole("heading", { name: "Who can use this board" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Who Can Use This Board" })).toBeVisible();
     await expect(page.getByText(RENAMED)).toHaveCount(0);
 
     await page.goto("/settings/audit");

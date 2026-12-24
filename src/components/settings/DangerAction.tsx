@@ -68,7 +68,7 @@ export function DangerAction({
             </Button>
           )}
           <Button variant="danger" size="sm" disabled={busy} onClick={() => run(onConfirm)}>
-            {busy ? "Working..." : (confirmLabel ?? label)}
+            {busy ? "Working…" : (confirmLabel ?? label)}
           </Button>
         </div>
       </Modal>

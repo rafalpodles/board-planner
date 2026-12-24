@@ -57,7 +57,7 @@ function MailHint({ reason, withDigest }: { reason: MailUnavailable; withDigest:
 }
 
 const COLUMNS = [
-  { key: "inApp", label: "In app" },
+  { key: "inApp", label: "In App" },
   { key: "email", label: "E-mail" },
   { key: "chat", label: "Chat" },
 ] as const;
@@ -105,7 +105,7 @@ export function NotificationMatrixEditor({
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border">
-            <th className="py-2 pr-4 text-left text-meta font-medium text-text-muted">Tell me when</th>
+            <th className="py-2 pr-4 text-left text-meta font-medium text-text-muted">Tell Me When</th>
             {COLUMNS.map((c) => (
               <th key={c.key} className="w-20 py-2 text-center text-meta font-medium text-text-muted">
                 {c.label}

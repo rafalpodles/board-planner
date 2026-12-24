@@ -141,7 +141,7 @@ describe("the add-dependency picker", () => {
     render(
       <TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} />
     );
-    fireEvent.click(screen.getByRole("button", { name: "+ Add dependency" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Dependency" }));
     // The list loads from an effect keyed on the picker opening
     await screen.findByRole("textbox", { name: /search tasks to link/i });
   }
@@ -298,7 +298,7 @@ describe("a child's parent", () => {
   it("can be chosen from the child with Child of, written on the parent", async () => {
     api.get.mockResolvedValue([{ _id: "epic", taskNumber: 9, title: "Pick me as parent", status: "todo" }]);
     render(<TaskLinks projectId="p1" projectKey="TP" task={baseTask()} onChanged={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "+ Add dependency" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Dependency" }));
     fireEvent.change(screen.getByRole("combobox", { name: "Link type" }), { target: { value: "child_of" } });
 
     fireEvent.click(await screen.findByRole("button", { name: /pick me as parent/i }));
@@ -317,7 +317,7 @@ describe("a child's parent", () => {
     ]);
     const task = baseTask({ relatedFrom: [{ task: parent, type: "parent_of" }] });
     render(<TaskLinks projectId="p1" projectKey="TP" task={task} onChanged={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "+ Add dependency" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Dependency" }));
 
     fireEvent.change(screen.getByRole("combobox", { name: "Link type" }), { target: { value: "child_of" } });
     await screen.findByRole("button", { name: /some other task/i });
@@ -381,7 +381,7 @@ describe("for a reader who may edit only the tasks they created (BP-1184)", () =
       { _id: "theirs", taskNumber: 5, title: "Somebody else's", status: "planned", createdBy: { _id: "u2" } },
     ]);
     render(<TaskLinks projectId="p1" projectKey="TP" task={baseTask()} onChanged={() => {}} mayEditTask={mine} />);
-    fireEvent.click(screen.getByRole("button", { name: "+ Add dependency" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Add Dependency" }));
 
     for (const type of ["child_of", "parent_of"]) {
       fireEvent.change(screen.getByRole("combobox", { name: "Link type" }), { target: { value: type } });
@@ -488,7 +488,7 @@ describe("editing a linked task from its row (BP-1187)", () => {
 
     fireEvent.click(screen.getByRole("combobox", { name: "Status of TP-4: To Do" }));
     fireEvent.click(await screen.findByRole("option", { name: /In Progress/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Move anyway" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Move Anyway" }));
 
     await vi.waitFor(() =>
       expect(api.patch).toHaveBeenLastCalledWith("/api/projects/p1/tasks/child/status", {
@@ -610,7 +610,7 @@ describe("editing a linked task from its row (BP-1187)", () => {
     fireEvent.click(await screen.findByRole("option", { name: /In Progress/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
 
-    await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Move anyway" })).toBeNull());
+    await vi.waitFor(() => expect(screen.queryByRole("button", { name: "Move Anyway" })).toBeNull());
     expect(api.patch).toHaveBeenCalledTimes(1);
   });
 });

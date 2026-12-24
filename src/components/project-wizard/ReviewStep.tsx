@@ -98,7 +98,7 @@ export function ReviewStep({ state, you, githubWebBase, error, onEdit }: ReviewS
         ]}
       />
       <Group
-        title="Task fields"
+        title="Task Fields"
         onEdit={() => onEdit(2)}
         rows={[
           ["Categories", list(categories)],
@@ -107,7 +107,7 @@ export function ReviewStep({ state, you, githubWebBase, error, onEdit }: ReviewS
         ]}
       />
       <Group
-        title="Automation & access"
+        title="Automation & Access"
         onEdit={() => onEdit(3)}
         rows={[
           [
@@ -122,7 +122,7 @@ export function ReviewStep({ state, you, githubWebBase, error, onEdit }: ReviewS
               <span className="text-text-muted">Not connected</span>
             ),
           ],
-          ["PM agent", state.pmEnabled ? "On, autonomy off" : "Off"],
+          ["PM Agent", state.pmEnabled ? "On, autonomy off" : "Off"],
           ["Access", shown],
         ]}
       />

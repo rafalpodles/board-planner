@@ -77,10 +77,10 @@ async function openTask(page: Page) {
 
 async function syncMergeRequests(page: Page) {
   await page.goto(`/projects/${GITLAB_PROJECT_KEY}/settings?section=integrations`);
-  const picker = page.getByRole("button", { name: /Add integration/ });
+  const picker = page.getByRole("button", { name: /Add Integration/ });
   const row = page.getByRole("button", { name: /^GitLab/ });
   await expect(picker.or(row).first()).toBeVisible();
-  const syncButton = page.getByRole("button", { name: "Sync merge requests now" });
+  const syncButton = page.getByRole("button", { name: "Sync Merge Requests Now" });
   await expect(async () => {
     if ((await row.first().getAttribute("aria-expanded")) !== "true") await row.first().click();
     await expect(syncButton).toBeVisible({ timeout: 2_000 });
@@ -98,7 +98,7 @@ async function syncMergeRequests(page: Page) {
 const section = (page: Page) =>
   page
     .locator("div")
-    .filter({ has: page.getByRole("heading", { name: "GitLab activity", exact: true }) })
+    .filter({ has: page.getByRole("heading", { name: "GitLab Activity", exact: true }) })
     .last();
 
 test.beforeEach(async ({ request }) => {

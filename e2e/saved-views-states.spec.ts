@@ -82,7 +82,7 @@ test("on a phone the menu stays inside the screen, and nothing scrolls the page 
   expect(overflow).toBeLessThanOrEqual(0);
   expect(await menu(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   expect(await page.locator("#main-content").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-  const save = menu(page).getByRole("button", { name: "Save view" });
+  const save = menu(page).getByRole("button", { name: "Save View" });
   await save.scrollIntoViewIfNeeded();
   const reach = (await save.boundingBox())!;
   expect(reach.x + reach.width).toBeLessThanOrEqual(390);
@@ -154,12 +154,12 @@ test("two tabs saving the same name at once keep one view, and the other tab is 
         const page = await context.newPage();
         await page.goto(BOARD);
         await trigger(page).click();
-        await menu(page).getByLabel("View name").fill("Same name");
+        await menu(page).getByLabel("View Name").fill("Same name");
         return page;
       })
     );
 
-    await Promise.all(pages.map((page) => menu(page).getByRole("button", { name: "Save view" }).click()));
+    await Promise.all(pages.map((page) => menu(page).getByRole("button", { name: "Save View" }).click()));
 
     await expect.poll(async () => (await (await request.get(`/api/projects/${PROJECT_KEY}/views`, { headers: ADMIN_AUTH })).json()).length).toBe(1);
     const refusals = async () => {

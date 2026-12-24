@@ -61,7 +61,7 @@ test("cancelling at the provider while linking comes back to Security, not to si
   await stubSignsIn({ email: fresh("member"), deny: true });
   await signIn(page, "member");
   await page.goto("/settings/security");
-  await page.getByLabel("Your password, to link a provider").fill(MEMBER_PASSWORD);
+  await page.getByLabel("Your Password, to Link a Provider").fill(MEMBER_PASSWORD);
   await page.getByRole("button", { name: `Link ${OIDC_STUB_LABEL}` }).click();
 
   await expect(page).toHaveURL(/\/settings\/security/);
@@ -78,8 +78,8 @@ test("an invitee whose domain is not open accepts with a provider, without the l
   await expect(page).toHaveURL(/\/invite\/sso$/);
   const username = `invitee${randomBytes(3).toString("hex")}`;
   await page.getByLabel("Username").fill(username);
-  await page.getByLabel("Full name").fill("Invited Person");
-  await page.getByRole("button", { name: "Create my account" }).click();
+  await page.getByLabel("Full Name").fill("Invited Person");
+  await page.getByRole("button", { name: "Create My Account" }).click();
   await expect(page).toHaveURL(/\/projects/);
 
   const account = await (await db()).collection("users").findOne({ email });
@@ -93,7 +93,7 @@ test("a board owner's invitation leaves an administrator's lapsed one for the ad
 
   await signIn(page, "owner");
   await page.goto(`/projects/${PROJECT_KEY}/settings`);
-  const card = page.locator("section").filter({ hasText: "Invite by email" });
+  const card = page.locator("section").filter({ hasText: "Invite by Email" });
   await card.getByLabel("Email to invite").fill(email);
   await card.getByRole("button", { name: "Invite", exact: true }).click();
 

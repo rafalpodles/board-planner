@@ -143,7 +143,7 @@ test("an owner reshapes the board over MCP, and the settings screens show it", a
 
   await test.step("the field, its option, the category and the template read as they were set", async () => {
     await page.goto(`${SETTINGS}?section=fields`);
-    await expect(page.getByRole("heading", { name: "Task fields", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Task Fields", exact: true })).toBeVisible();
     await expect(page.locator('span:text-is("T-shirt")')).toBeVisible();
     await expect(page.getByText("Choice · 1 option")).toBeVisible();
     const categories = await page.getByLabel("Category name").evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value));

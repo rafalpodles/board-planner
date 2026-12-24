@@ -26,7 +26,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           href="#main-content"
           className="focus-ring sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:border focus:border-border focus:bg-bg-card focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-text"
         >
-          Skip to content
+          Skip to Content
         </a>
         <div className="flex">
           <Sidebar

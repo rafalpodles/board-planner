@@ -148,7 +148,7 @@ test("the digest holds the immediate message back, and only for the reader who a
       (r) => r.request().method() === "PUT" && r.url().includes("/api/users/me") && r.status() < 400
     );
     await member.getByLabel("Collect the e-mail column into one daily digest").check();
-    await member.getByRole("button", { name: "Save changes" }).click();
+    await member.getByRole("button", { name: "Save Changes" }).click();
     await stored;
     await member.reload();
     await expect(
@@ -226,7 +226,7 @@ test("a project override mutes one board, and turning it off gives the global gr
     const override = member.waitForResponse(
       (r) => r.request().method() === "PUT" && /\/notifications\//.test(new URL(r.url()).pathname)
     );
-    await member.getByLabel("Use my own settings for this project").check();
+    await member.getByLabel("Use My Own Settings for This Project").check();
     await override;
 
     // Seeded from the global grid, so it arrives ticked and enabled — this is the click that
@@ -263,12 +263,12 @@ test("a project override mutes one board, and turning it off gives the global gr
         /\/notifications\//.test(new URL(r.url()).pathname) &&
         r.status() < 400
     );
-    await member.getByLabel("Use my own settings for this project").uncheck();
+    await member.getByLabel("Use My Own Settings for This Project").uncheck();
     await removed;
 
     await member.reload();
     await member.getByRole("button", { name: "Notifications", exact: true }).first().click();
-    await expect(member.getByLabel("Use my own settings for this project")).not.toBeChecked();
+    await expect(member.getByLabel("Use My Own Settings for This Project")).not.toBeChecked();
   });
 
   const restored = "The global grid again";
@@ -293,7 +293,7 @@ test("a move the reader follows is read in their own browser, not only through t
   await signIn(admin, ADMIN_USERNAME, ADMIN_PASSWORD);
 
   await test.step("the member asks to hear about moves, in the bell and by mail", async () => {
-    await setGlobalCell(member, MOVED_ROW, "In app", true);
+    await setGlobalCell(member, MOVED_ROW, "In App", true);
     await setGlobalCell(member, MOVED_ROW, "E-mail", true);
   });
 
@@ -355,7 +355,7 @@ test("a personal chat connection is saved and survives the next save", async ({
     await expect(address).toHaveValue("https://hooks.slack.com/services/E2E/CONNECTION/one");
 
     const written = saved(page);
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     await written;
   });
 
@@ -373,7 +373,7 @@ test("a personal chat connection is saved and survives the next save", async ({
   await test.step("an unrelated save leaves the stored address alone", async () => {
     await page.getByRole("switch", { name: `${ASSIGNED_ROW}: Chat` }).check();
     const written = saved(page);
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save Changes" }).click();
     await written;
 
     await page.reload();
@@ -418,7 +418,7 @@ test("the e-mail column is open to an account with an address, and closed to one
 
   await test.step("a reader with a mailbox can tick it", async () => {
     await member.goto("/settings/notifications");
-    await expect(member.getByRole("switch", { name: `${ASSIGNED_ROW}: In app` })).toBeEnabled();
+    await expect(member.getByRole("switch", { name: `${ASSIGNED_ROW}: In App` })).toBeEnabled();
     await expect(member.getByRole("switch", { name: `${ASSIGNED_ROW}: E-mail` })).toBeEnabled();
     await expect(member.getByLabel(DIGEST_BOX)).toBeEnabled();
     await expect(member.getByText(NO_ADDRESS)).toHaveCount(0);
@@ -426,7 +426,7 @@ test("the e-mail column is open to an account with an address, and closed to one
 
   await test.step("a reader with none cannot, and is told why", async () => {
     await admin.goto("/settings/notifications");
-    await expect(admin.getByRole("switch", { name: `${ASSIGNED_ROW}: In app` })).toBeEnabled();
+    await expect(admin.getByRole("switch", { name: `${ASSIGNED_ROW}: In App` })).toBeEnabled();
     await expect(admin.getByRole("switch", { name: `${ASSIGNED_ROW}: E-mail` })).toBeDisabled();
     await expect(admin.getByLabel(DIGEST_BOX)).toBeDisabled();
     await expect(admin.getByText(NO_ADDRESS)).toHaveCount(1);
@@ -441,10 +441,10 @@ test("the e-mail column is open to an account with an address, and closed to one
     const override = admin.waitForResponse(
       (r) => r.request().method() === "PUT" && /\/notifications\//.test(new URL(r.url()).pathname)
     );
-    await admin.getByLabel("Use my own settings for this project").check();
+    await admin.getByLabel("Use My Own Settings for This Project").check();
     await override;
 
-    await expect(admin.getByRole("switch", { name: `${ASSIGNED_ROW}: In app` })).toBeEnabled();
+    await expect(admin.getByRole("switch", { name: `${ASSIGNED_ROW}: In App` })).toBeEnabled();
     await expect(admin.getByRole("switch", { name: `${ASSIGNED_ROW}: E-mail` })).toBeDisabled();
     await expect(admin.getByText(NO_ADDRESS)).toBeVisible();
   });

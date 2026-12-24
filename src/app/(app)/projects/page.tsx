@@ -69,7 +69,7 @@ export default function ProjectsPage() {
             <p className="mb-4">No projects yet</p>
             {isAdmin && (
               <Link href="/projects/new">
-                <Button>Create your first project</Button>
+                <Button>Create Your First Project</Button>
               </Link>
             )}
           </div>

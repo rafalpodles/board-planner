@@ -96,6 +96,7 @@ async function openMyTasks(page: Page, who: "admin" | "member" = "admin") {
   await signIn(page, who);
   await page.goto("/my-tasks");
   await expect(page.getByRole("heading", { name: "My Tasks" })).toBeVisible();
+  await expect(page.getByText("Loading your tasks")).toHaveCount(0);
 }
 
 test.describe("a list of my work, across boards", () => {
@@ -136,7 +137,7 @@ test.describe("a list of my work, across boards", () => {
   test("Hide done takes the finished work off the list, and gives it back", async ({ page }) => {
     await openMyTasks(page);
 
-    const hideDone = page.getByLabel("Hide done");
+    const hideDone = page.getByLabel("Hide Done");
     await expect(hideDone).toBeChecked();
     // Its column is `shipped`, so only a filter reading the column's ROLE hides it
     expect(MINE_DONE_COLUMN.id).not.toBe("done");
@@ -245,7 +246,7 @@ test("with nothing assigned, and with nothing left to do, the page says which", 
   await expect(page.getByText("All your tasks are done.")).toBeVisible();
   await expect(page.getByText("No tasks assigned to you")).toHaveCount(0);
 
-  await page.getByLabel("Hide done").uncheck();
+  await page.getByLabel("Hide Done").uncheck();
   await expect(page.getByText(MINE_ONLY_DONE_TITLE)).toBeVisible();
   await expect(page.getByText("1 task", { exact: true })).toBeVisible();
 });
@@ -265,8 +266,8 @@ test("a task whose board is gone costs that row, not the page", async ({ page })
   // and that shape is `project: null`.
   await deleteProjectRow(SECOND_PROJECT_ID);
 
-  // Through the helper, which waits for the heading: the page renders a spinner and nothing else
-  // until the fetch lands, so a one-shot read of the rows would find none of them
+  // Through the helper, which waits for the loading state to go: the heading is drawn before the
+  // fetch lands, so a one-shot read of the rows would find none of them
   await openMyTasks(page);
 
   // The control: every task on the board that still exists is here, so a page that rendered

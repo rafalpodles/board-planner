@@ -44,7 +44,7 @@ describe("ProposalCard", () => {
   it("asks to apply several changes together", () => {
     show(pending(['Add column "QA"', 'Add column "Design"']));
 
-    expect(screen.getByRole("button", { name: "Apply all" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Apply All" })).toBeTruthy();
     expect(screen.getByText("Applied together, in this order.")).toBeTruthy();
   });
 
@@ -66,7 +66,7 @@ describe("ProposalCard", () => {
     get.mockResolvedValue({ messages: [{ _id: "m1", proposal: fresh }] });
     const onDecided = show(pending(["A", "B"]));
 
-    fireEvent.click(screen.getByRole("button", { name: "Apply all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply All" }));
 
     await waitFor(() => expect(onDecided).toHaveBeenCalledWith(fresh));
     expect(emitBoardRefresh).toHaveBeenCalledWith("p1");

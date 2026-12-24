@@ -67,8 +67,8 @@ async function criterion(request: APIRequestContext, taskId: string, text: strin
 async function deleteTaskInTheBoard(page: Page, number: number, taskId: string) {
   await page.goto(`/projects/${PROJECT_KEY}/tasks/${number}`);
   await expect(page.getByTestId("task-top-bar")).toBeVisible();
-  await page.getByRole("button", { name: "Delete task" }).first().click();
-  const dialog = page.getByRole("dialog", { name: "Delete Task" });
+  await page.getByRole("button", { name: "Delete Task" }).first().click();
+  const dialog = page.getByRole("dialog", { name: /^Delete [A-Z][A-Z0-9]*-\d+\?$/ });
   await expect(dialog).toBeVisible();
   const answered = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().endsWith(`/tasks/${taskId}`));
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
@@ -113,7 +113,7 @@ test.describe("BP-1054: a file goes with the last thing that names it", () => {
     await page.goto(`/projects/${PROJECT_KEY}/tasks/${task.number}`);
     const card = page.locator("#main-content div.bg-bg-input").filter({ has: page.getByRole("button", { name: "Delete" }) }).first();
     await card.getByRole("button", { name: "Delete" }).click();
-    const dialog = page.getByRole("dialog", { name: "Delete Comment" });
+    const dialog = page.getByRole("dialog", { name: "Delete Comment?" });
     const answered = page.waitForResponse((r) => r.request().method() === "DELETE" && r.url().includes(`/tasks/${task.id}/comments`));
     await dialog.getByRole("button", { name: "Delete" }).click();
     expect((await answered).status()).toBe(200);
@@ -133,8 +133,8 @@ test.describe("BP-1054: a file goes with the last thing that names it", () => {
     const deleted = page.waitForResponse(
       (r) => new URL(r.url()).pathname === `/api/projects/${PROJECT_KEY}` && r.request().method() === "DELETE"
     );
-    await page.getByRole("button", { name: "Delete project..." }).click();
-    await page.getByRole("button", { name: "Delete project", exact: true }).click();
+    await page.getByRole("button", { name: "Delete Project…" }).click();
+    await page.getByRole("button", { name: "Delete Project", exact: true }).click();
     expect((await deleted).status()).toBe(200);
 
     await expect.poll(() => stored(first)).toBe(false);

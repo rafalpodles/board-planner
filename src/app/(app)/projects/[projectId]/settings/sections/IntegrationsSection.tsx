@@ -140,7 +140,7 @@ export function IntegrationsSection({
     {
       id: "integrations-more-repositories",
       section: "integrations",
-      label: "Integrations · Additional repositories",
+      label: "Integrations · Additional Repositories",
       count: more.count,
     },
     {
@@ -228,7 +228,7 @@ export function IntegrationsSection({
     {
       id: "integrations-channels",
       section: "integrations",
-      label: "Integrations · Team channels",
+      label: "Integrations · Team Channels",
       count: channels.count,
     },
     {
@@ -564,7 +564,7 @@ export function IntegrationsSection({
   return (
     <>
       <SettingsCard
-        title="Where the code lives"
+        title="Where the Code Lives"
         // Only once something is typed: an empty field is not a failure to recognise
         status={
           repository.value.repositoryUrl.trim()
@@ -597,7 +597,7 @@ export function IntegrationsSection({
         </SettingRow>
         {repository.value.repositoryUrl.trim() && (
           <SettingRow
-            label="Additional repositories"
+            label="Additional Repositories"
             hint="A task of this project runs in all of them"
           >
             <div className="space-y-2">
@@ -648,7 +648,7 @@ export function IntegrationsSection({
                     more.set("rows", [...more.value.rows, { key: makeTempId(), url: "", name: "" }])
                   }
                 >
-                  Add a repository
+                  Add a Repository
                 </Button>
               )}
               {more.value.rows.length > 0 && (
@@ -692,7 +692,7 @@ export function IntegrationsSection({
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div>
                       <Input
-                        label="Access token"
+                        label="Access Token"
                         type="password"
                         value={github.value.githubToken}
                         dirty={github.isDirty("githubToken")}
@@ -702,7 +702,7 @@ export function IntegrationsSection({
                         placeholder={
                           project.githubTokenSet
                             ? "Set. Enter a new token to replace"
-                            : "github_pat_... or ghp_..."
+                            : "github_pat_… or ghp_…"
                         }
                       />
                       <p className="mt-1 text-xs text-text-muted">
@@ -720,7 +720,7 @@ export function IntegrationsSection({
                     </div>
                     <div>
                       <Input
-                        label="Production environment"
+                        label="Production Environment"
                         value={github.value.deploymentEnvironment}
                         dirty={github.isDirty("deploymentEnvironment")}
                         onChange={(e) =>
@@ -738,7 +738,7 @@ export function IntegrationsSection({
                     {githubTokenTyped ? (
                       <>
                         <Button size="sm" disabled={githubSyncing} onClick={saveGithubTokenAndSync}>
-                          {githubSyncing ? "Saving..." : maySync ? "Save token and sync" : "Save token"}
+                          {githubSyncing ? "Saving…" : maySync ? "Save Token and Sync" : "Save Token"}
                         </Button>
                         <span className="text-xs text-text-muted">
                           Checks the token with GitHub before it is stored.
@@ -747,7 +747,7 @@ export function IntegrationsSection({
                     ) : (
                       project.githubTokenSet && maySync && (
                         <Button size="sm" variant="secondary" disabled={githubSyncing} onClick={syncGithub}>
-                          {githubSyncing ? "Syncing..." : "Sync pull requests now"}
+                          {githubSyncing ? "Syncing…" : "Sync Pull Requests Now"}
                         </Button>
                       )
                     )}
@@ -788,7 +788,7 @@ export function IntegrationsSection({
                       </p>
                     )}
                   <Input
-                    label="Access token"
+                    label="Access Token"
                     type="password"
                     value={gitlab.value.gitlabToken}
                     dirty={gitlab.isDirty("gitlabToken")}
@@ -796,14 +796,14 @@ export function IntegrationsSection({
                     placeholder={
                       project.gitlabTokenSet
                         ? "Set. Enter a new token to replace"
-                        : "glpat-... (needs read_api scope)"
+                        : "glpat-… (needs read_api scope)"
                     }
                   />
                   <div className="flex flex-wrap gap-2">
                     {gitlab.value.gitlabToken.trim() && project.repositoryProvider === "gitlab" ? (
                       <>
                         <Button size="sm" disabled={gitlabSyncing} onClick={saveGitlabTokenAndSync}>
-                          {gitlabSyncing ? "Saving..." : maySync ? "Save token and sync" : "Save token"}
+                          {gitlabSyncing ? "Saving…" : maySync ? "Save Token and Sync" : "Save Token"}
                         </Button>
                         <span className="self-center text-xs text-text-muted">
                           Checks the token with GitLab before it is stored.
@@ -814,7 +814,7 @@ export function IntegrationsSection({
                       maySync &&
                       project.repositoryProvider === "gitlab" && (
                         <Button size="sm" variant="secondary" disabled={gitlabSyncing} onClick={syncGitlab}>
-                          {gitlabSyncing ? "Syncing..." : "Sync merge requests now"}
+                          {gitlabSyncing ? "Syncing…" : "Sync Merge Requests Now"}
                         </Button>
                       )
                     )}
@@ -904,8 +904,8 @@ export function IntegrationsSection({
                             masked={ch.webhookUrlMasked}
                             placeholder={
                               ch.type === "slack"
-                                ? "https://hooks.slack.com/services/..."
-                                : "https://discord.com/api/webhooks/..."
+                                ? "https://hooks.slack.com/services/…"
+                                : "https://discord.com/api/webhooks/…"
                             }
                             onReplace={(webhookUrl) =>
                               replaceChannelUrl(ch._id, webhookUrl)
@@ -965,7 +965,7 @@ export function IntegrationsSection({
                         aria-label="New channel name"
                         value={newChannelName}
                         onChange={(e) => setNewChannelName(e.target.value)}
-                        placeholder="Channel name..."
+                        placeholder="Channel name"
                       />
                     </div>
                     <div className="flex gap-2">
@@ -975,8 +975,8 @@ export function IntegrationsSection({
                         onChange={(e) => setNewChannelUrl(e.target.value)}
                         placeholder={
                           newChannelType === "slack"
-                            ? "https://hooks.slack.com/services/..."
-                            : "https://discord.com/api/webhooks/..."
+                            ? "https://hooks.slack.com/services/…"
+                            : "https://discord.com/api/webhooks/…"
                         }
                         onKeyDown={(e) => {
                           if (e.key === "Enter") {

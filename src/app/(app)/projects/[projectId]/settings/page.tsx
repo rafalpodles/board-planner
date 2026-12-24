@@ -86,8 +86,8 @@ const SECTIONS: SectionMeta[] = [
   },
   {
     id: "fields",
-    label: "Task fields",
-    title: "Task fields",
+    label: "Task Fields",
+    title: "Task Fields",
     blurb:
       "The vocabulary tasks are described with: what they are, what part of the product they touch, and any extra fields you need.",
     keywords:
@@ -98,7 +98,7 @@ const SECTIONS: SectionMeta[] = [
   {
     id: "notifications",
     label: "Notifications",
-    title: "My notifications",
+    title: "My Notifications",
     blurb:
       "What this project sends to you. Personal: each member has their own, and it overrides the global grid for this board only.",
     keywords: "notifications email in-app slack discord mute per project personal grid matrix",
@@ -129,8 +129,8 @@ const SECTIONS: SectionMeta[] = [
   },
   {
     id: "pm",
-    label: "PM agent",
-    title: "PM agent",
+    label: "PM Agent",
+    title: "PM Agent",
     blurb:
       "A chat-driven project manager that can review the board on its own and act on tasks.",
     keywords:
@@ -140,8 +140,8 @@ const SECTIONS: SectionMeta[] = [
   },
   {
     id: "triage",
-    label: "AI triage",
-    title: "AI triage",
+    label: "AI Triage",
+    title: "AI Triage",
     blurb: "Suggestions for who should take a new task and how to file it, from the task's own text.",
     keywords: "ai triage assignee category suggest auto apply new task intake pro",
     access: "project.settings",
@@ -159,8 +159,8 @@ const SECTIONS: SectionMeta[] = [
   },
   {
     id: "audit",
-    label: "Audit log",
-    title: "Audit log",
+    label: "Audit Log",
+    title: "Audit Log",
     blurb: "Every settings change on this project, newest first.",
     keywords: "audit log history changes who when activity",
     access: "audit.read",

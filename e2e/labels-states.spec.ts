@@ -106,8 +106,8 @@ test("a picked label and the filter's own text are readable in the dark theme", 
   await option(page, "Backend").click();
   await page.mouse.move(0, 0);
 
-  // TODO(BP-997): the selected "Any of them" reads at 4.42:1 in the dark theme; add it once that is fixed
-  for (const target of [option(page, "Frontend"), option(page, "Design"), labelGroup(page).getByRole("button", { name: "Any of them" }), labelGroup(page).getByRole("button", { name: "All of them" })]) {
+  // TODO(BP-997): the selected "Any of Them" reads at 4.42:1 in the dark theme; add it once that is fixed
+  for (const target of [option(page, "Frontend"), option(page, "Design"), labelGroup(page).getByRole("button", { name: "Any of Them" }), labelGroup(page).getByRole("button", { name: "All of them" })]) {
     await expect(target).toBeVisible();
     const painted = await target.evaluate((element) => {
       const backgrounds: string[] = [];

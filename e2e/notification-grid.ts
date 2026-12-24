@@ -68,7 +68,7 @@ export async function setGlobalCell(page: Page, row: string, column: string, on:
   else await cell.uncheck();
 
   const written = saved(page);
-  await page.getByRole("button", { name: "Save changes" }).click();
+  await page.getByRole("button", { name: "Save Changes" }).click();
   await written;
 }
 
@@ -80,7 +80,7 @@ export async function setGlobalCell(page: Page, row: string, column: string, on:
  */
 export async function assignANewTask(admin: Page, title: string, assignee: string) {
   await admin.goto(`/projects/${PROJECT_KEY}`);
-  await admin.getByRole("button", { name: "New task" }).click();
+  await admin.getByRole("button", { name: "New Task" }).click();
 
   const modal = admin.getByRole("dialog", { name: "New Task" });
   await expect(modal.getByPlaceholder("Describe what you need")).toBeVisible();

@@ -34,8 +34,8 @@ describe("Settings → Security", () => {
     render(<SecurityPage />);
 
     expect(await screen.findByText("Could not load your sign-in providers. Reload the page to try again.")).toBeTruthy();
-    expect(screen.getByLabelText("Current password")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Change password" })).toBeTruthy();
+    expect(screen.getByLabelText("Current Password")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Change Password" })).toBeTruthy();
   });
 
   it("offers no password form from a failed read where passwords sign nobody in", async () => {
@@ -45,7 +45,7 @@ describe("Settings → Security", () => {
     render(<SecurityPage />);
 
     expect(await screen.findByText("Could not load your sign-in providers. Reload the page to try again.")).toBeTruthy();
-    expect(screen.queryByLabelText("Current password")).toBeNull();
+    expect(screen.queryByLabelText("Current Password")).toBeNull();
   });
 
   it("sends an account with no password to Forgot your password while mail goes out", async () => {
@@ -53,7 +53,7 @@ describe("Settings → Security", () => {
 
     render(<SecurityPage />);
 
-    expect(await screen.findByRole("link", { name: "Forgot your password" })).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Forgot Your Password" })).toBeTruthy();
   });
 
   it("sends it to an administrator instead when this instance sends no mail", async () => {
@@ -62,6 +62,6 @@ describe("Settings → Security", () => {
     render(<SecurityPage />);
 
     expect(await screen.findByText(/this instance sends no mail\. Ask an administrator to set one\./)).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Forgot your password" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Forgot Your Password" })).toBeNull();
   });
 });

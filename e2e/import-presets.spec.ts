@@ -13,7 +13,7 @@ async function db() {
   return mongoose.connection.db!;
 }
 
-const card = (page: Page) => page.locator("section").filter({ has: page.getByLabel("Import file (CSV, Excel, Jira XML or JSON)") });
+const card = (page: Page) => page.locator("section").filter({ has: page.getByLabel("Import File (CSV, Excel, Jira XML or JSON)") });
 
 async function press(page: Page, name: string) {
   const answered = page.waitForResponse((r) => r.url().endsWith("/import") && r.request().method() === "POST");
@@ -22,7 +22,7 @@ async function press(page: Page, name: string) {
 }
 
 async function upload(page: Page, name: string, text: string) {
-  await page.getByLabel("Import file (CSV, Excel, Jira XML or JSON)").setInputFiles({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
+  await page.getByLabel("Import File (CSV, Excel, Jira XML or JSON)").setInputFiles({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
 }
 
 test.beforeEach(async () => {
@@ -47,7 +47,7 @@ test("an Asana export is recognised and imports with its sections and dependenci
   );
   const mapping = page.getByTestId("csv-mapping");
   await expect(mapping).toContainText("Recognised as an Asana export.");
-  await expect(page.getByLabel("Source name")).toHaveValue("Asana");
+  await expect(page.getByLabel("Source Name")).toHaveValue("Asana");
   await expect(mapping.getByLabel("Section/Column", { exact: true })).toHaveValue("status");
   await expect(mapping.getByLabel("Blocked By (Dependencies)", { exact: true })).toHaveValue("blockedBy");
 

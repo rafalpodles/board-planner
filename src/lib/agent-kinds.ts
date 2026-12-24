@@ -65,8 +65,8 @@ export const GATE_KINDS: GateKind[] = [
     name: "Size",
     description: "Refuses a change larger than the limit.",
     params: [
-      { key: "maxLines", label: "Most lines", type: "number", placeholder: "400" },
-      { key: "maxFiles", label: "Most files", type: "number", placeholder: "10" },
+      { key: "maxLines", label: "Most Lines", type: "number", placeholder: "400" },
+      { key: "maxFiles", label: "Most Files", type: "number", placeholder: "10" },
     ],
     defaults: { maxLines: "400", maxFiles: "10" },
   },
@@ -108,12 +108,12 @@ export const GATE_KINDS: GateKind[] = [
     params: [
       {
         key: "focus",
-        label: "Looking for",
+        label: "Looking For",
         type: "select",
         options: [
-          { value: "general", label: "Anything wrong" },
+          { value: "general", label: "Anything Wrong" },
           { value: "security", label: "Security" },
-          { value: "acceptance", label: "Acceptance criteria" },
+          { value: "acceptance", label: "Acceptance Criteria" },
         ],
       },
       { key: "provider", label: "Reviewer", type: "select", options: [...PROVIDERS] },
@@ -125,8 +125,8 @@ export const GATE_KINDS: GateKind[] = [
 
 // What a step may touch. The worker owns these: the UI names one, it never composes a tool list.
 export const CAPABILITIES = [
-  { value: "read-only", label: "Read only", hint: "Can read the repository. Cannot change anything." },
-  { value: "edit", label: "Read and write", hint: "Can change files. The worker commits afterwards." },
+  { value: "read-only", label: "Read Only", hint: "Can read the repository. Cannot change anything." },
+  { value: "edit", label: "Read and Write", hint: "Can change files. The worker commits afterwards." },
 ] as const;
 
 export function gateKindByKey(key: string): GateKind | undefined {

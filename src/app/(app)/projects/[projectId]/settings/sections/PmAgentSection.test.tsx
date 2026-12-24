@@ -99,8 +99,8 @@ describe("PmAgentSection MCP connections — owner (not admin)", () => {
 
     // BP-510: two servers put two buttons called "Test connection" on the card, and nothing in
     // either name said which server it would reach
-    expect(screen.getByRole("button", { name: "Test connection for jira" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Test connection for notion" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Test Connection for jira" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Test Connection for notion" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reconnect notion" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Disconnect notion" })).toBeTruthy();
   });
@@ -120,11 +120,11 @@ describe("PmAgentSection MCP connections — owner (not admin)", () => {
     expect(screen.queryByPlaceholderText("Token set. Leave empty to keep")).toBeNull();
     expect(screen.queryByPlaceholderText("Tool allowlist, comma-separated (empty = all)")).toBeNull();
     expect(screen.queryByLabelText("Enabled")).toBeNull();
-    expect(screen.queryByLabelText("Allow writes")).toBeNull();
+    expect(screen.queryByLabelText("Allow Writes")).toBeNull();
     // Named per row since BP-510, so this asks for the name the admin case asserts is there
     expect(screen.queryByLabelText("Remove jira")).toBeNull();
     expect(screen.queryByLabelText(/^Remove /)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Add MCP server" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add MCP Server" })).toBeNull();
   });
 });
 
@@ -137,11 +137,11 @@ describe("PmAgentSection MCP connections — admin", () => {
     expect(screen.getByPlaceholderText("Token set. Leave empty to keep")).toBeTruthy();
     expect(screen.getAllByPlaceholderText("Tool allowlist, comma-separated (empty = all)")).toHaveLength(2);
     expect(screen.getAllByLabelText("Enabled")).toHaveLength(2);
-    expect(screen.getAllByLabelText("Allow writes")).toHaveLength(2);
-    expect(screen.getByRole("button", { name: "Add MCP server" })).toBeTruthy();
+    expect(screen.getAllByLabelText("Allow Writes")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Add MCP Server" })).toBeTruthy();
 
-    expect(screen.getByRole("button", { name: "Test connection for jira" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Test connection for notion" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Test Connection for jira" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Test Connection for notion" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Reconnect notion" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Disconnect notion" })).toBeTruthy();
   });
@@ -162,7 +162,7 @@ describe("PmAgentSection MCP connections — plain member (neither owner nor adm
   it("renders nothing, since project.canAdmin gates the whole card", () => {
     renderSection(false, { canAdmin: false, permissions: [...WORK_PERMISSIONS] });
 
-    expect(screen.queryByText("MCP connections")).toBeNull();
+    expect(screen.queryByText("MCP Connections")).toBeNull();
   });
 });
 
@@ -481,7 +481,7 @@ describe("when the PM agent cannot run for want of a key", () => {
   it("tells an instance with no key to set it, or to have an admin add one", () => {
     renderUnavailable({});
 
-    expect(screen.getByText(/environment variable on the server/).textContent).toMatch(/Settings → AI key/);
+    expect(screen.getByText(/environment variable on the server/).textContent).toMatch(/Settings → AI Key/);
   });
 });
 
@@ -653,7 +653,7 @@ describe("an MCP server's refusal is not this instance's outage", () => {
     api.post.mockResolvedValue({ count: 0, tools: [] });
     renderSection(false);
 
-    fireEvent.click(screen.getByRole("button", { name: "Test connection for jira" }));
+    fireEvent.click(screen.getByRole("button", { name: "Test Connection for jira" }));
 
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(
