@@ -42,6 +42,16 @@ describe("IconButton", () => {
     expect(classes()).not.toContain("size-11");
   });
 
+  it("stays 44px up to md beside a toolbar that turns there, by either way of reaching it", () => {
+    const { rerender } = render(<IconButton aria-label="Refresh" compactFrom="md" />);
+    expect(classes()).toEqual(expect.arrayContaining(["size-11", "md:size-9"]));
+    expect(classes()).not.toContain("sm:size-9");
+
+    rerender(<IconButton aria-label="Refresh" compactFrom="md" touchTarget="overlay" />);
+    expect(classes()).toEqual(expect.arrayContaining(["size-9", "after:size-11", "md:after:hidden"]));
+    expect(classes()).not.toContain("sm:after:hidden");
+  });
+
   it("carries the house focus ring", () => {
     render(<IconButton aria-label="Remove" />);
     // The colour is set at rest too, or transition-colors fades the ring in from the icon's grey

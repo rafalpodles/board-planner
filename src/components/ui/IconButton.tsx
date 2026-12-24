@@ -12,14 +12,15 @@ const variants = {
 };
 
 const sizes = {
-  xs: { box: "size-11 sm:size-6", overlay: "size-6" },
-  sm: { box: "size-11 sm:size-9", overlay: "size-9" },
-  md: { box: "size-11", overlay: "size-11" },
+  xs: { box: { sm: "size-11 sm:size-6", md: "size-11 md:size-6" }, overlay: "size-6" },
+  sm: { box: { sm: "size-11 sm:size-9", md: "size-11 md:size-9" }, overlay: "size-9" },
+  md: { box: { sm: "size-11", md: "size-11" }, overlay: "size-11" },
 };
 
 const OVERLAY =
   "relative after:absolute after:left-1/2 after:top-1/2 after:size-11 after:-translate-x-1/2 " +
-  "after:-translate-y-1/2 after:content-[''] sm:after:hidden";
+  "after:-translate-y-1/2 after:content-['']";
+const overlayEnds = { sm: "sm:after:hidden", md: "md:after:hidden" };
 
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   "aria-label": string;
@@ -27,17 +28,28 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** 24, 36 or 44px to a pointer */
   size?: keyof typeof sizes;
   /**
-   * How it reaches 44px below sm. `box` grows the button itself, so neighbours make room. `overlay`
+   * How it reaches 44px on a phone. `box` grows the button itself, so neighbours make room. `overlay`
    * keeps its drawn size and widens only the area a finger hits: for one button alone in a dense
    * row or card, never for two side by side, whose areas would overlap.
    */
   touchTarget?: "box" | "overlay";
+  /** The breakpoint from which 44px gives way to its own size; `md` beside a toolbar that turns there */
+  compactFrom?: "sm" | "md";
   round?: boolean;
 }
 
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
   (
-    { variant = "ghost", size = "sm", touchTarget = "box", round = false, type = "button", className = "", ...props },
+    {
+      variant = "ghost",
+      size = "sm",
+      touchTarget = "box",
+      compactFrom = "sm",
+      round = false,
+      type = "button",
+      className = "",
+      ...props
+    },
     ref
   ) => (
     <button
@@ -45,8 +57,9 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(
       type={type}
       className={`focus-ring outline-primary inline-flex shrink-0 items-center justify-center transition-colors
         disabled:opacity-50 disabled:pointer-events-none aria-disabled:cursor-not-allowed aria-disabled:opacity-50
-        ${round ? "rounded-full" : "rounded-control"} ${variants[variant]} ${sizes[size][touchTarget]}
-        ${touchTarget === "overlay" ? OVERLAY : ""} ${className}`}
+        ${round ? "rounded-full" : "rounded-control"} ${variants[variant]}
+        ${touchTarget === "overlay" ? `${sizes[size].overlay} ${OVERLAY} ${overlayEnds[compactFrom]}` : sizes[size].box[compactFrom]}
+        ${className}`}
       {...props}
     />
   )
