@@ -87,3 +87,16 @@ describe("FilePicker cleared by its caller", () => {
     expect(screen.getByText("Import file").getAttribute("for")).toBe(screen.getByLabelText("Import file").id);
   });
 });
+
+describe("FilePicker opened again", () => {
+  it("keeps the name when nothing emptied the input, as a cancelled dialog leaves it", () => {
+    render(<FilePicker label="Import file" />);
+    const input = screen.getByLabelText("Import file") as HTMLInputElement;
+    choose(input, "plan.csv");
+    Object.defineProperty(input, "value", { configurable: true, get: () => "C:\\fakepath\\plan.csv", set: () => {} });
+
+    fireEvent.click(input);
+
+    expect(screen.getByTestId("file-picker-name").textContent).toBe("plan.csv");
+  });
+});
