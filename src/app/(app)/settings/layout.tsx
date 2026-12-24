@@ -126,6 +126,8 @@ const GROUPS: SettingsGroup[] = [
       {
         id: "users",
         label: "Users",
+        title: "Users",
+        description: "Everyone in this organisation, and the invitations still open. Choose a person to change their role, address or password.",
         keywords: "users people invite invitations groups roles deactivate",
         icon: Users,
       },
@@ -177,6 +179,9 @@ const GROUPS: SettingsGroup[] = [
       {
         id: "audit",
         label: "Audit log",
+        title: "Audit log",
+        description:
+          "What changed across the organisation and who changed it: machines, accounts and how they are signed into. Each project keeps its own log of its settings.",
         keywords: "audit log history changes who when",
         icon: History,
       },

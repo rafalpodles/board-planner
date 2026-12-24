@@ -230,11 +230,8 @@ test.describe("promotion", () => {
     // The list is re-read after the save, so the pill is the screen's own account of the change
     await expect(
       page
-        // `.last()` on the container, not on the text: every ancestor div holding "@member" matches,
-        // up to the one wrapping the whole shell — which also contains the sidebar's "E2E Admin",
-        // the nav's "Administration" and the admin's own role pill
-        .locator("div", { has: page.getByText("@member") })
-        .last()
+        .getByTestId("user-row")
+        .filter({ has: page.getByText("@member", { exact: true }) })
         .getByText("Admin", { exact: true })
     ).toBeVisible();
 

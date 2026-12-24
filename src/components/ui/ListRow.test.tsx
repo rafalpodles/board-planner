@@ -56,3 +56,28 @@ describe("ListRow", () => {
     expect(title.nextElementSibling?.textContent).toBe("Free to move");
   });
 });
+
+// BP-1218: a list of people opens each one in a dialog, not on a page of its own
+describe("ListRow without an address", () => {
+  it("is a button that calls onClick, with its leading slot first", () => {
+    let opened = 0;
+    render(
+      <ListRow
+        leading={<span>EM</span>}
+        title="E2E Member"
+        detail="@member"
+        meta={<span>Member</span>}
+        testId="user-row"
+        onClick={() => (opened += 1)}
+      />
+    );
+
+    const row = screen.getByRole("button", { name: /E2E Member/ });
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(row.getAttribute("type")).toBe("button");
+    expect(row.getAttribute("data-testid")).toBe("user-row");
+    expect(Array.from(row.children).map((el) => el.textContent)).toEqual(["EM", "E2E Member@member", "Member"]);
+    row.click();
+    expect(opened).toBe(1);
+  });
+});

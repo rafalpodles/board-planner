@@ -44,9 +44,15 @@ export function AuditFilters({
   }
 
   return (
-    <form onSubmit={submit} aria-label="Filter the audit log" className="mb-4 space-y-3">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <form
+      onSubmit={submit}
+      aria-label="Filter the audit log"
+      className="mb-4 flex flex-wrap items-end gap-2"
+    >
+      <div className="w-full max-w-full sm:w-40">
         <Input label="From" type="date" value={draft.from} onChange={(e) => set("from")(e.target.value)} />
+      </div>
+      <div className="w-full max-w-full sm:w-40">
         <Input
           label="To"
           type="date"
@@ -54,6 +60,8 @@ export function AuditFilters({
           onChange={(e) => set("to")(e.target.value)}
           error={invalidRange ? "Must not be before From" : undefined}
         />
+      </div>
+      <div className="w-full max-w-full sm:w-42">
         <Select
           label="Action"
           placeholder="Any action"
@@ -61,6 +69,8 @@ export function AuditFilters({
           value={draft.action}
           onChange={(e) => set("action")(e.target.value)}
         />
+      </div>
+      <div className="w-full max-w-full sm:w-32">
         <Input
           label="Actor"
           placeholder="Username"
@@ -69,7 +79,7 @@ export function AuditFilters({
           onChange={(e) => set("actor")(e.target.value)}
         />
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex items-center gap-2">
         <Button type="submit" size="sm" disabled={invalidRange}>
           Apply
         </Button>
@@ -84,24 +94,24 @@ export function AuditFilters({
         >
           Clear
         </Button>
-        <span className="ml-auto flex flex-wrap items-center gap-2 text-sm text-text-muted">
-          Export
-          <a
-            className="focus-ring rounded-lg border border-border bg-bg-input px-3 py-1.5 text-text hover:bg-bg-hover"
-            href={`${exportUrl}${auditQuery(applied, { format: "csv" })}`}
-            download
-          >
-            CSV
-          </a>
-          <a
-            className="focus-ring rounded-lg border border-border bg-bg-input px-3 py-1.5 text-text hover:bg-bg-hover"
-            href={`${exportUrl}${auditQuery(applied, { format: "ndjson" })}`}
-            download
-          >
-            NDJSON
-          </a>
-        </span>
       </div>
+      <span className="flex flex-wrap items-center gap-2 text-sm text-text-muted sm:ml-auto">
+        Export
+        <a
+          className="focus-ring rounded-lg border border-border bg-bg-input px-3 py-1.5 text-text hover:bg-bg-hover"
+          href={`${exportUrl}${auditQuery(applied, { format: "csv" })}`}
+          download
+        >
+          CSV
+        </a>
+        <a
+          className="focus-ring rounded-lg border border-border bg-bg-input px-3 py-1.5 text-text hover:bg-bg-hover"
+          href={`${exportUrl}${auditQuery(applied, { format: "ndjson" })}`}
+          download
+        >
+          NDJSON
+        </a>
+      </span>
     </form>
   );
 }

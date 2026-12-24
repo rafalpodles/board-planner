@@ -12,6 +12,7 @@ import { ApiInstanceAuditLog, INSTANCE_AUDIT_ACTIONS } from "@/types";
 import { auditActionLabel, auditActor, auditIsNotable } from "@/lib/instance-audit-view";
 import { Loading } from "@/components/ui/Spinner";
 import { TriangleAlert } from "lucide-react";
+import { readableAuditLine } from "@/lib/audit-readable";
 
 function NotableIcon() {
   return (
@@ -50,18 +51,7 @@ export default function InstanceAuditPage() {
   if (!isAdmin) return null;
 
   return (
-    <div className="max-w-6xl mx-auto">
-      <div className="mb-6">
-        <h2 className="text-title-md mb-1">Audit log</h2>
-        <p className="text-sm text-text-muted">
-          Organisation-wide actions: stopping a machine, enrolling one, committing a project to
-          workers, an account created, made an administrator or deleted, and anything that changes
-          how an account is signed into: a password set for somebody, a reset by email, or an
-          address moved, whether by an administrator or by the account itself. Each project keeps
-          its own log of its own settings, under that project.
-        </p>
-      </div>
-
+    <div>
       <AuditFilters actions={ACTION_OPTIONS} applied={filters} onApply={apply} exportUrl="/api/admin/audit/export" />
 
       {logs === null && !failed ? (
@@ -114,9 +104,9 @@ export default function InstanceAuditPage() {
                       past its container */}
                   <td
                     className="w-full align-top text-text-muted sm:table-cell sm:max-w-0 sm:truncate sm:px-3 sm:py-2"
-                    title={log.detail || undefined}
+                    title={log.detail ? readableAuditLine(log.detail) : undefined}
                   >
-                    {log.detail}
+                    {log.detail ? readableAuditLine(log.detail) : ""}
                   </td>
                 </tr>
               ))}

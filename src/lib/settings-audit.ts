@@ -8,33 +8,11 @@ import {
 } from "@/lib/worker-policy";
 import { maskSecretUrl } from "@/lib/project-secrets";
 import { normalizeOptions } from "@/lib/custom-fields";
+import { SETTING_LABELS } from "@/lib/audit-readable";
 
 type Stored = Record<string, unknown>;
 
-const LABELS: Record<string, string> = {
-  name: "Name",
-  description: "Description",
-  icon: "Icon",
-  repositoryUrl: "Repository",
-  deploymentEnvironment: "Deployment environment",
-  triageMode: "AI triage",
-  doneWindowDays: "Done tasks on the board (days, 0 is all)",
-  gitlabHost: "GitLab host",
-  codaHost: "Coda host",
-  codaDocId: "Coda doc",
-  codaTableId: "Coda table",
-  "worker.enabled": "Workers",
-  "worker.lockedByInstance": "Workers locked by an admin",
-  "pm.enabled": "PM agent",
-  "pm.lockedByInstance": "PM agent locked by an admin",
-  "pm.model": "PM model",
-  "pm.contextNotes": "PM project context",
-  "pm.autonomy.dailyReview": "PM scheduled review",
-  "pm.autonomy.reviewHour": "PM first review at",
-  "pm.autonomy.reviewIntervalHours": "PM review every (hours)",
-  "pm.autonomy.timezone": "PM timezone",
-  "pm.autonomy.handleNeedsHumanReview": 'PM reviews "Needs human review"',
-};
+const LABELS = SETTING_LABELS;
 
 const TOKENS: Record<string, string> = {
   githubToken: "GitHub token",

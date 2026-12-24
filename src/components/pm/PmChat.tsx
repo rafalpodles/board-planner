@@ -32,6 +32,9 @@ import { toolStatus } from "./tool-status";
 import { ProposalCard } from "./ProposalCard";
 import { Loading, Spinner } from "@/components/ui/Spinner";
 import { CircleStop, Paperclip } from "lucide-react";
+import { PageHeader } from "@/components/shell/PageHeader";
+import { PageContent } from "@/components/shell/PageContent";
+import { EmptyState } from "@/components/settings/SettingsCard";
 
 const WRITING = "PM is writing…";
 const MAX_ATTACHMENTS = 4;
@@ -122,7 +125,7 @@ export function PmChat({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const people = useMentionablePeople(projectId);
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const triggers = useEditorTriggers(projectId, project?.key, people);
   const mention = useTriggerAutocomplete(triggers, inputRef, setInput);
   const [liveActions, setLiveActions] = useState<{ tool: string; taskKey?: string; summary: string }[]>([]);
@@ -596,12 +599,36 @@ export function PmChat({
     );
   }
 
+  // On its own page the agent sits under the page's header, at the conversation width; in the corner
+  // panel the panel's own title bar names it
+  const framed = (body: React.ReactNode, fill = false) =>
+    showTitle ? (
+      <>
+        <PageHeader title="PM Agent" subtitle={project?.name} />
+        <PageContent width="narrow" fill={fill}>
+          {body}
+        </PageContent>
+      </>
+    ) : (
+      body
+    );
+
+  const unavailable = (body: React.ReactNode) =>
+    showTitle ? (
+      framed(body)
+    ) : (
+      <div className="mx-auto max-w-md space-y-3 px-4 py-10 text-center">
+        <h1 className="text-title-lg">PM Agent</h1>
+        {body}
+      </div>
+    );
+
   if (loading) {
-    return <Loading label="Loading the PM agent" />;
+    return framed(<Loading label="Loading the PM agent" />);
   }
 
   if (!project && projectFailure) {
-    return (
+    return framed(
       <BoardLoadFailed
         reason={projectFailure}
         onRetry={() => {
@@ -614,72 +641,62 @@ export function PmChat({
   }
 
   if (project && !holds(project, "pm.chat")) {
-    return (
-      <div className="px-4 py-10 text-center space-y-3">
-        <h1 className="text-title-lg">PM Agent</h1>
-        <p className="text-sm text-text-muted">
-          Your role on this board does not include the PM agent. A board owner can change it under the
-          project&apos;s Settings → General.
-        </p>
-      </div>
+    return unavailable(
+      <EmptyState page={showTitle}>
+        Your role on this board does not include the PM agent. A board owner can change it under the
+        project&apos;s Settings → General.
+      </EmptyState>
     );
   }
 
   if (!project?.pmAvailable && project?.pmKeyUnreadable) {
-    return (
-      <div className="mx-auto max-w-md px-4 py-10 space-y-3">
-        <h1 className="text-title-lg text-center">PM Agent</h1>
-        <AiKeyUnreadable what="The PM agent" />
-      </div>
-    );
+    return unavailable(<AiKeyUnreadable what="The PM agent" />);
   }
 
   if (!project?.pmAvailable && project?.pmLocked) {
-    return (
-      <div className="mx-auto max-w-md px-4 py-10 space-y-3">
-        <h1 className="text-title-lg text-center">PM Agent</h1>
-        <AiLocked what="The PM agent" />
-      </div>
-    );
+    return unavailable(<AiLocked what="The PM agent" />);
   }
 
   if (!project?.pmAvailable && project?.pmNeedsPlan) {
-    return (
-      <div className="mx-auto max-w-md px-4 py-10 space-y-3">
-        <h1 className="text-title-lg text-center">PM Agent</h1>
-        <AiNeedsKey what="The PM agent" />
-      </div>
-    );
+    return unavailable(<AiNeedsKey what="The PM agent" />);
   }
 
   if (!project?.pmAvailable || !isPmRunnable(project?.pm)) {
     const locked = isPmLockedByInstance(project?.pm);
-    return (
-      <div className="px-4 py-10 text-center space-y-3">
-        <h1 className="text-title-lg">PM Agent</h1>
-        <p className="text-sm text-text-muted">
+    return unavailable(
+      <EmptyState page={showTitle}>
+        <span className="block">
           {!project?.pmAvailable
             ? pmUnavailable(cloud)
             : locked
               ? `${pmDisabledReason(project?.pm)}; it cannot be re-enabled from project settings.`
               : "The PM agent is disabled for this project; enable it in settings."}
-        </p>
-        {/* Project settings cannot clear an instance lock, so sending someone there is a dead end */}
-        {!locked && (
-          <Link href={`/projects/${projectId}/settings`} className="text-primary text-sm hover:underline">
-            Go to settings
+        </span>
+        {!project?.pmAvailable && isAdmin && (
+          <Link
+            href="/settings/ai-keys"
+            className="focus-ring mt-3 inline-block rounded-control text-primary hover:underline"
+          >
+            Add an AI Key
           </Link>
         )}
-      </div>
+        {/* Project settings cannot clear an instance lock, so sending someone there is a dead end */}
+        {project?.pmAvailable && !locked && (
+          <Link
+            href={`/projects/${projectId}/settings?section=pm`}
+            className="focus-ring mt-3 inline-block rounded-control text-primary hover:underline"
+          >
+            Go to Settings
+          </Link>
+        )}
+      </EmptyState>
     );
   }
 
-  return (
-    <div className="flex flex-col h-full min-h-0 px-3">
-      {showTitle && (
-        <h1 className="text-title-md py-2 border-b border-border">PM: {project.name}</h1>
-      )}
+  return framed(
+    <div className={`flex h-full min-h-0 flex-1 flex-col ${showTitle ? "" : "px-3"}`}>
       <div
+        data-testid="pm-thread"
         className="flex-1 overflow-y-auto py-4 space-y-4 min-h-0"
         onScroll={(e) => {
           const el = e.currentTarget;
@@ -939,6 +956,7 @@ export function PmChat({
           />
         )}
       </Modal>
-    </div>
+    </div>,
+    true
   );
 }

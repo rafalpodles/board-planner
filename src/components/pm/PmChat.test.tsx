@@ -20,7 +20,8 @@ const { api } = vi.hoisted(() => ({
 
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
 vi.mock("@/hooks/use-open-task", () => ({ useOpenTask: () => vi.fn() }));
-vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ isAdmin: true, user: { username: "member" } }) }));
+const auth = vi.hoisted(() => ({ isAdmin: true }));
+vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ isAdmin: auth.isAdmin, user: { username: "member" } }) }));
 vi.mock("@/lib/board-refresh", () => ({ emitBoardRefresh: vi.fn(), subscribeBoardRefresh: () => () => {} }));
 vi.mock("@/hooks/use-poll-while-visible", () => ({ usePollWhileVisible: () => {} }));
 const media = vi.hoisted(() => ({ wide: true }));
@@ -238,10 +239,26 @@ describe("a PM page where the key is the problem", () => {
     expect(screen.queryByText(/OPENROUTER_API_KEY/)).toBeNull();
   });
 
-  it("still blames the server's configuration when nothing says otherwise", async () => {
+  it("says the instance has no key and where an admin adds one, without naming a server setting", async () => {
     render(<PmChat projectId="p1" preloadedProject={{ ...PROJECT, pmAvailable: false } as never} />);
 
-    expect(await screen.findByText(/OPENROUTER_API_KEY missing/)).toBeTruthy();
+    expect(await screen.findByText(/An admin can add one under Settings → AI Key/)).toBeTruthy();
+    expect(screen.queryByText(/OPENROUTER_API_KEY/)).toBeNull();
+    // The reader here is an admin, so the sentence comes with the one action that fills it
+    expect(screen.getByRole("link", { name: "Add an AI Key" }).getAttribute("href")).toBe("/settings/ai-keys");
+    expect(screen.queryByRole("link", { name: "Go to Settings" })).toBeNull();
+  });
+
+  it("offers a member, who cannot add a key, the sentence alone", async () => {
+    auth.isAdmin = false;
+    try {
+      render(<PmChat projectId="p1" preloadedProject={{ ...PROJECT, pmAvailable: false } as never} />);
+
+      expect(await screen.findByText(/An admin can add one under Settings → AI Key/)).toBeTruthy();
+      expect(screen.queryByRole("link", { name: "Add an AI Key" })).toBeNull();
+    } finally {
+      auth.isAdmin = true;
+    }
   });
 
   it("tells a viewer their role has no PM agent, instead of a composer that would be refused (BP-1180)", async () => {
@@ -996,5 +1013,37 @@ describe("a change the PM proposed (BP-1174)", () => {
     expect(api.post).toHaveBeenCalledWith("/api/projects/p1/pm/proposals/m1", { decision: "apply" });
     expect((await screen.findByRole("region", { name: "Proposed board change" })).textContent).toContain("Applied");
     expect(within(screen.getByRole("region", { name: "Proposed board change" })).queryByRole("button")).toBeNull();
+  });
+});
+
+// BP-1218
+describe("the PM page's frame", () => {
+  it("names the page PM Agent with the board beneath, above the conversation", async () => {
+    render(<PmChat projectId="p1" preloadedProject={PROJECT as never} showTitle />);
+
+    const header = (await screen.findByRole("heading", { name: "PM Agent", level: 1 })).closest("header")!;
+    expect(within(header).getByText("Board")).toBeTruthy();
+    expect(screen.getByRole("textbox")).toBeTruthy();
+    expect(screen.getByTestId("pm-thread").closest(".max-w-content-narrow")).toBeTruthy();
+  });
+
+  it("keeps the header over a state with nothing to send, and says it in an EmptyState", async () => {
+    render(
+      <PmChat projectId="p1" preloadedProject={{ ...PROJECT, pm: { enabled: false, lockedByInstance: false } } as never} showTitle />
+    );
+
+    expect(await screen.findByRole("heading", { name: "PM Agent", level: 1 })).toBeTruthy();
+    const empty = screen.getByText("The PM agent is disabled for this project; enable it in settings.").closest("p")!;
+    expect(empty.className).toContain("border-dashed");
+    expect(within(empty).getByRole("link", { name: "Go to Settings" }).getAttribute("href")).toBe("/projects/p1/settings?section=pm");
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("draws no page header in the corner panel", async () => {
+    render(<PmChat projectId="p1" preloadedProject={PROJECT as never} />);
+
+    await screen.findByRole("textbox");
+    expect(screen.queryByRole("banner")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "PM Agent" })).toBeNull();
   });
 });

@@ -18,7 +18,7 @@ async function db() {
 }
 
 const memberCard = (page: Page) =>
-  page.locator("div").filter({ has: page.getByText(`@${MEMBER_USERNAME}`, { exact: true }) }).last();
+  page.getByTestId("user-row").filter({ has: page.getByText(`@${MEMBER_USERNAME}`, { exact: true }) });
 
 async function fresh(browser: Browser) {
   const context = await browser.newContext();

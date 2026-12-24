@@ -3,6 +3,7 @@
 import { ChangeEvent, useCallback, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { Button } from "@/components/ui/Button";
+import { FilePicker } from "@/components/ui/FilePicker";
 import { useToast } from "@/components/ui/Toast";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import type { ImportReport } from "@/lib/import/engine";
@@ -219,16 +220,12 @@ export function ImportSection({ projectId, project, patchProject }: Pick<Section
   return (
     <SettingsCard title="Import tasks">
       <div className="space-y-4">
-        <label className="block text-sm">
-          <span className="mb-1 block font-medium text-text-muted">Import file (CSV, Excel, Jira XML or JSON)</span>
-          <input
-            type="file"
-            accept="application/json,.json,text/csv,.csv,.tsv,.txt,.xlsx,.xml"
-            onChange={choose}
-            disabled={busy !== null}
-            className="block w-full text-sm file:mr-3 file:rounded-lg file:border file:border-border file:bg-bg-input file:px-3 file:py-1.5 file:text-text"
-          />
-        </label>
+        <FilePicker
+          label="Import file (CSV, Excel, Jira XML or JSON)"
+          accept="application/json,.json,text/csv,.csv,.tsv,.txt,.xlsx,.xml"
+          onChange={choose}
+          disabled={busy !== null}
+        />
         {fileError && <p className="text-sm text-danger">{fileError}</p>}
         {table && (
           <CsvMapping

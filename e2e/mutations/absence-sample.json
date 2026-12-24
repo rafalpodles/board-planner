@@ -408,8 +408,8 @@
       "file": "src/app/(app)/my-tasks/page.tsx",
       "edits": [
         {
-          "find": "  if (failed) {\n    return (\n      <LoadFailed\n        testId=\"my-tasks-error\"",
-          "replace": "  if (false) {\n    return (\n      <LoadFailed\n        testId=\"my-tasks-error\""
+          "find": "        ) : failed ? (\n          // Not the empty state",
+          "replace": "        ) : false ? (\n          // Not the empty state"
         }
       ],
       "spec": "e2e/my-tasks.spec.ts",

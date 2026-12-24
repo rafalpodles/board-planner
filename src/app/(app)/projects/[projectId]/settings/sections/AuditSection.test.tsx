@@ -33,6 +33,16 @@ describe("AuditSection", () => {
     await waitFor(() => expect(screen.getByText("owner")).toBeTruthy());
   });
 
+  // BP-1218: an older row named its settings by their stored path
+  it("reads an older row's setting paths as their labels", async () => {
+    const lines = ["Admin console", "Changed: pm.enabled, pm"];
+    api.get.mockResolvedValue([{ ...entry, detail: lines.join("\n"), lines }]);
+    render(<AuditSection projectId="TP" active />);
+
+    const cell = await screen.findByTestId("audit-detail");
+    expect(cell.textContent).toBe("Admin console\nChanged: PM agent, PM agent settings");
+  });
+
   // BP-742: one line per changed setting, each with its value after the arrow, and none cut off
   it("shows every line of a multi-setting change", async () => {
     const lines = ["Workers: off → on", "Repository: none → https://github.com/orbit-dev/orbit"];

@@ -17,7 +17,7 @@ function overflows(name: Locator) {
 }
 
 function cardName(page: Page, fullName: string) {
-  return page.locator("p.font-medium", { hasText: fullName }).first();
+  return page.getByTestId("user-row").getByText(fullName, { exact: true });
 }
 
 test.beforeEach(async () => {
@@ -43,7 +43,7 @@ test("a name too long for any card still truncates rather than breaking the row"
   await signIn(page);
   await page.goto("/settings/users");
 
-  const enormous = "Aleksandra Wielkopolska-Nowakowska von Habsburg-Lothringen";
+  const enormous = "Aleksandra Wielkopolska-Nowakowska von Habsburg-Lothringen zu Sachsen-Coburg";
   await page.getByRole("button", { name: "New User" }).click();
   await page.getByLabel("Username").fill("aleksandra");
   await page.getByLabel("Password", { exact: true }).fill("a-starting-password");
@@ -54,10 +54,12 @@ test("a name too long for any card still truncates rather than breaking the row"
   await expect(name).toBeVisible();
   expect(await overflows(name)).toBe(true);
 
-  // And the row it sits in did not grow to fit it — the card is the same width as its neighbour,
-  // which is the thing `truncate` is there to protect
-  const widths = await page
-    .locator("p.font-medium")
-    .evaluateAll((els) => els.map((el) => (el.parentElement as HTMLElement).clientWidth));
-  expect(new Set(widths).size).toBe(1);
+  // And neither its row nor the list grew to fit it, which is the thing `truncate` is there to
+  // protect: every row's content fits inside the row, and the list inside the settings column
+  const rows = page.getByTestId("user-row");
+  expect(await rows.count()).toBeGreaterThan(1);
+  const overflowing = await rows.evaluateAll((els) =>
+    els.filter((el) => el.scrollWidth > el.clientWidth || el.parentElement!.scrollWidth > el.parentElement!.clientWidth).length
+  );
+  expect(overflowing).toBe(0);
 });

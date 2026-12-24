@@ -7,6 +7,7 @@ import { refuseModel } from "@/lib/model-check";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { describeSettingsChanges } from "@/lib/settings-audit";
 import { projectWriteImages } from "@/lib/project-write-images";
+import { changedLine } from "@/lib/audit-readable";
 
 const MAX_MODEL_LENGTH = 100;
 
@@ -86,7 +87,7 @@ export const PATCH = withAdmin(async (request, { params, user, db }) => {
     project = images.after.toObject();
     changes = describeSettingsChanges(images.before, project, Object.keys(updates));
   } catch {
-    changes = [`Changed: ${Object.keys(updates).join(", ")}`];
+    changes = [changedLine(Object.keys(updates))];
   }
   if (changes.length > 0) {
     await logProjectAudit(db, projectId, String(user._id), "settings_updated", [

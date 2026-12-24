@@ -7,7 +7,6 @@ import { useRouter } from "next/navigation";
 import { ApiInvitation, ApiUser } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { Card } from "@/components/ui/Card";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
@@ -22,6 +21,9 @@ import { avatarStyle } from "@/lib/avatar-color";
 import { timeAgo } from "@/lib/time";
 import { Loading } from "@/components/ui/Spinner";
 import { Pill } from "@/components/ui/Pill";
+import { ListRow, ListRows } from "@/components/ui/ListRow";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { EmptyState } from "@/components/settings/SettingsCard";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -357,79 +359,78 @@ export default function UsersPage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h2 className="text-title-md">Users</h2>
-        <div className="flex gap-2">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="scroll-ring-room max-w-full overflow-x-auto">
+          <SegmentedControl
+            label="Show"
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={STATUS_FILTERS.map(([value, label]) => ({
+              value,
+              label: (
+                <span className="whitespace-nowrap">
+                  {label} <span className="tabular-nums">{counts[value]}</span>
+                </span>
+              ),
+            }))}
+          />
+        </div>
+        <div className="ml-auto flex gap-2">
           {passwordSignIn !== false && (
-            <Button variant="secondary" onClick={() => setShowNew(true)}>
+            <Button size="sm" variant="secondary" onClick={() => setShowNew(true)}>
               New User
             </Button>
           )}
-          <Button onClick={() => setShowInvite(true)}>Invite</Button>
+          <Button size="sm" onClick={() => setShowInvite(true)}>
+            Invite
+          </Button>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 mb-4" role="group" aria-label="Show">
-        {STATUS_FILTERS.map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={statusFilter === value}
-            onClick={() => setStatusFilter(value)}
-            className={`px-3 py-1.5 min-h-11 sm:min-h-0 rounded-lg text-sm border transition-colors ${
-              statusFilter === value ? "border-primary bg-primary/20 text-primary-on-tint" : "border-border text-text-muted hover:border-text"
-            }`}
-          >
-            {label} <span className="tabular-nums">{counts[value]}</span>
-          </button>
-        ))}
-      </div>
-
       {shownUsers.length === 0 && !(showInvitations && invitations.length > 0) && (
-        <p className="text-sm text-text-muted">Nobody here.</p>
+        <EmptyState>Nobody here.</EmptyState>
       )}
 
-      {/* auto-fill rather than a fixed 1/2/3: at this content width three columns left each card
-          145px for a name and its role pill, which needs 165px, so every ordinary name truncated
-          while a whole empty column sat beside it (BP-351) */}
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(min(260px,100%),1fr))] gap-4">
-        {shownUsers.map((u) => (
-          <Card
-            key={u._id}
-            onClick={() => openEdit(u)}
-          >
-            <div className="flex items-center gap-3">
-              <div
-                className="w-10 h-10 rounded-full text-text flex items-center justify-center text-sm font-medium flex-shrink-0"
-                style={avatarStyle(u.username || u.fullName)}
-              >
-                {u.fullName.charAt(0).toUpperCase()}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <p className="font-medium truncate">{u.fullName}</p>
-                  <Pill tone={u.role === "admin" ? "pro" : "neutral"}>
-                    {u.role === "admin" ? "Admin" : "Member"}
-                  </Pill>
-                  {u.deactivatedAt ? (
-                    <Pill tone="danger">Deactivated</Pill>
-                  ) : (
-                    <Pill tone="on">Active</Pill>
-                  )}
-                </div>
-                <p className="text-sm text-text-muted truncate">
-                  @{u.username}
-                </p>
-                <p className="text-xs text-text-muted">
-                  {u.lastActiveAt ? `Last active ${timeAgo(u.lastActiveAt)}` : "No sign-in recorded"}
-                  {" · "}
-                  {u.signInMethods && u.signInMethods.length > 0 ? u.signInMethods.join(", ") : "No way to sign in"}
-                </p>
-              </div>
-            </div>
-          </Card>
-        ))}
-      </div>
+      {shownUsers.length > 0 && (
+        <div className="mb-4">
+          <ListRows>
+            {shownUsers.map((u) => (
+              <ListRow
+                key={u._id}
+                testId="user-row"
+                onClick={() => openEdit(u)}
+                leading={
+                  <span
+                    aria-hidden
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-meta font-bold text-text"
+                    style={avatarStyle(u.username || u.fullName)}
+                  >
+                    {u.fullName.charAt(0).toUpperCase()}
+                  </span>
+                }
+                title={u.fullName}
+                detail={
+                  <>
+                    <span>@{u.username}</span>
+                    {" · "}
+                    {u.lastActiveAt ? `Last active ${timeAgo(u.lastActiveAt)}` : "No sign-in recorded"}
+                    {" · "}
+                    {u.signInMethods && u.signInMethods.length > 0 ? u.signInMethods.join(", ") : "No way to sign in"}
+                  </>
+                }
+                meta={
+                  <>
+                    <Pill tone={u.role === "admin" ? "pro" : "neutral"}>
+                      {u.role === "admin" ? "Admin" : "Member"}
+                    </Pill>
+                    {u.deactivatedAt ? <Pill tone="danger">Deactivated</Pill> : <Pill tone="on">Active</Pill>}
+                  </>
+                }
+              />
+            ))}
+          </ListRows>
+        </div>
+      )}
 
       {showInvitations && <PendingInvitations invitations={invitations} onChanged={refreshInvitations} />}
 

@@ -242,7 +242,7 @@ test("with nothing assigned, and with nothing left to do, the page says which", 
   await page.reload();
 
   // A different sentence, and the one that would be wrong on an empty account
-  await expect(page.getByText("All tasks are done!")).toBeVisible();
+  await expect(page.getByText("All your tasks are done.")).toBeVisible();
   await expect(page.getByText("No tasks assigned to you")).toHaveCount(0);
 
   await page.getByLabel("Hide done").uncheck();

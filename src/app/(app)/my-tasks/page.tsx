@@ -10,6 +10,10 @@ import { PRIORITY_LABELS, DEFAULT_PROJECT_ICON, ColumnRole, Priority, TaskStatus
 import { ROLE_ORDER } from "@/lib/columns";
 import { projectPath, taskPath } from "@/lib/urls";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { PageContent } from "@/components/shell/PageContent";
+import { ListRow, ListRows } from "@/components/ui/ListRow";
+import { Checkbox } from "@/components/ui/Checkbox";
+import { EmptyState } from "@/components/settings/SettingsCard";
 import { Loading } from "@/components/ui/Spinner";
 
 interface MyTask {
@@ -86,87 +90,75 @@ export default function MyTasksPage() {
     grouped[pid].tasks.push(task);
   }
 
-  if (loading) {
-    return <Loading label="Loading your tasks" />;
-  }
-
-  // Not the empty state: "no tasks assigned to you" is a claim about this person's work, and a
-  // request that never answered supports no claim about it at all
-  if (failed) {
-    return (
-      <LoadFailed
-        testId="my-tasks-error"
-        className="py-16"
-        message="Failed to load your tasks."
-        onRetry={load}
-      />
-    );
-  }
+  const count = sorted.length === 1 ? "1 task" : `${sorted.length} tasks`;
 
   return (
-    <div className="max-w-4xl mx-auto w-full">
+    <>
       <PageHeader
         title="My Tasks"
-        subtitle={sorted.length === 1 ? "1 task" : `${sorted.length} tasks`}
+        subtitle={loading || failed ? undefined : count}
         actions={
-          <label className="flex cursor-pointer items-center gap-2 text-sm text-text-muted">
-            <input
-              type="checkbox"
-              checked={hideDone}
-              onChange={(e) => setHideDone(e.target.checked)}
-              className="focus-ring rounded border-border"
-            />
-            Hide done
-          </label>
+          <Checkbox
+            label="Hide Done"
+            checked={hideDone}
+            onChange={(e) => setHideDone(e.target.checked)}
+          />
         }
       />
 
-      {sorted.length === 0 ? (
-        <div className="text-center py-12 text-text-muted">
-          <p>{tasks.length === 0 ? "No tasks assigned to you" : "All tasks are done!"}</p>
-        </div>
-      ) : (
-        <div className="space-y-6">
-          {Object.values(grouped).map(({ project, tasks: projectTasks }) => (
-            <div key={project._id}>
-              <Link
-                href={projectPath(project.key)}
-                className="text-sm font-medium text-text-muted hover:text-text mb-2 flex items-center gap-2"
-              >
-                <span aria-hidden="true">{project.icon || DEFAULT_PROJECT_ICON}</span>
-                <span className="font-mono text-xs bg-bg-input px-2 py-0.5 rounded">
-                  {project.key}
-                </span>
-                {project.name}
-              </Link>
+      <PageContent width="narrow">
+        {loading ? (
+          <Loading label="Loading your tasks" />
+        ) : failed ? (
+          // Not the empty state: "no tasks assigned to you" is a claim about this person's work, and a
+          // request that never answered supports no claim about it at all
+          <LoadFailed
+            testId="my-tasks-error"
+            className="py-16"
+            message="Failed to load your tasks."
+            onRetry={load}
+          />
+        ) : sorted.length === 0 ? (
+          <EmptyState page>
+            {tasks.length === 0
+              ? "No tasks assigned to you. A task appears here once somebody assigns it to you."
+              : "All your tasks are done. Clear Hide Done to see them."}
+          </EmptyState>
+        ) : (
+          <div className="space-y-6">
+            {Object.values(grouped).map(({ project, tasks: projectTasks }) => (
+              <section key={project._id} aria-label={project.name}>
+                <Link
+                  href={projectPath(project.key)}
+                  className="focus-ring mb-2 inline-flex items-center gap-2 rounded-control text-title-xs text-text-muted transition-colors hover:text-text"
+                >
+                  <span aria-hidden="true">{project.icon || DEFAULT_PROJECT_ICON}</span>
+                  <span className="font-mono text-key">{project.key}</span>
+                  {project.name}
+                </Link>
 
-              <div className="space-y-1">
-                {projectTasks.map((task) => (
-                  <Link
-                    key={task._id}
-                    href={taskPath(project.key, task.taskNumber)}
-                    className="w-full text-left flex items-center gap-3 px-3 py-2.5 rounded-lg border border-border bg-bg-card hover:border-primary/50 transition-colors block"
-                  >
-                    <span className="text-xs font-mono text-text-muted w-16 flex-shrink-0">
-                      {project.key}-{task.taskNumber}
-                    </span>
-                    <Badge color={statusAccent(task)} className="flex-shrink-0">
-                      {task.statusLabel}
-                    </Badge>
-                    <span className="text-sm flex-1 truncate">{task.title}</span>
-                    <div className="flex gap-1 flex-shrink-0">
-                      <Badge variant="priority" value={task.priority}>
-                        {PRIORITY_LABELS[task.priority] ?? task.priority}
-                      </Badge>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+                <ListRows>
+                  {projectTasks.map((task) => (
+                    <ListRow
+                      key={task._id}
+                      href={taskPath(project.key, task.taskNumber)}
+                      itemKey={`${project.key}-${task.taskNumber}`}
+                      status={<Badge color={statusAccent(task)}>{task.statusLabel}</Badge>}
+                      title={task.title}
+                      meta={
+                        <Badge variant="priority" value={task.priority}>
+                          {PRIORITY_LABELS[task.priority] ?? task.priority}
+                        </Badge>
+                      }
+                    />
+                  ))}
+                </ListRows>
+              </section>
+            ))}
+          </div>
+        )}
+      </PageContent>
+    </>
   );
 }
 

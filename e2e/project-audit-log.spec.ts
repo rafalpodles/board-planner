@@ -66,6 +66,20 @@ async function addCategory(page: Page, name: string) {
   await expect(page.getByText("Categories saved")).toBeVisible();
 }
 
+test("the four filters share one row on a desktop", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await signIn(page);
+  await openAuditLog(page);
+
+  const filters = page.getByRole("form", { name: "Filter the audit log" });
+  const tops: number[] = [];
+  for (const name of ["From", "To", "Action", "Actor"]) {
+    const box = await filters.getByLabel(name, { exact: true }).boundingBox();
+    tops.push(Math.round(box!.y));
+  }
+  expect(new Set(tops).size, `the fields sit at ${tops.join(", ")}`).toBe(1);
+});
+
 test("a change made on the settings screen becomes a row naming who made it", async ({ page }) => {
   await signIn(page);
 
@@ -198,7 +212,7 @@ test("a webhook edit names what changed, under the webhook's masked address", as
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await saveChanges(page);
 
-  await page.getByRole("button", { name: `Enabled for ${shown}` }).click();
+  await page.getByRole("switch", { name: `Enabled for ${shown}` }).click();
   await page.getByRole("button", { name: `comment added for ${shown}` }).click();
   await saveChanges(page);
 

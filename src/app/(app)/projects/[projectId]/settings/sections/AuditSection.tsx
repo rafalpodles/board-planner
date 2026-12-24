@@ -9,6 +9,7 @@ import { PROJECT_AUDIT_PAGE } from "@/lib/audit-page-size";
 import { ApiProjectAuditLog, PROJECT_AUDIT_ACTIONS } from "@/types";
 import { SettingsCard, EmptyState } from "@/components/settings/SettingsCard";
 import { Loading } from "@/components/ui/Spinner";
+import { readableAuditLine } from "@/lib/audit-readable";
 
 const ACTION_OPTIONS = PROJECT_AUDIT_ACTIONS.map((action) => ({ value: action, label: action.replace(/_/g, " ") }));
 
@@ -77,7 +78,7 @@ export function AuditSection({ projectId, active }: { projectId: string; active:
                     data-testid="audit-detail"
                     className="w-full whitespace-pre-line break-words align-top text-text sm:table-cell sm:max-w-0 sm:py-1.5"
                   >
-                    {log.lines?.length ? log.lines.join("\n") : (log.detail ?? "").replace(/\s+/g, " ")}
+                    {log.lines?.length ? log.lines.map(readableAuditLine).join("\n") : readableAuditLine((log.detail ?? "").replace(/\s+/g, " "))}
                   </td>
                 </tr>
               ))}

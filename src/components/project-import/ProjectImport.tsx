@@ -6,6 +6,7 @@ import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { useProjects } from "@/hooks/use-projects";
 import { Button } from "@/components/ui/Button";
+import { FilePicker } from "@/components/ui/FilePicker";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { SettingsCard } from "@/components/settings/SettingsCard";
@@ -131,8 +132,7 @@ export function ProjectImport() {
         title="Export file"
         description="The file that Export project downloads, under Project settings → General, in this organisation or another one. It comes in as a new board with its tasks, comments, history, sprints and files."
       >
-        <input
-          type="file"
+        <FilePicker
           accept=".gz,application/gzip"
           aria-label="Project export file"
           data-testid="project-import-file"
@@ -141,7 +141,6 @@ export function ProjectImport() {
           }}
           onChange={choose}
           disabled={busy !== null}
-          className="block w-full text-sm file:mr-3 file:rounded-lg file:border file:border-border file:bg-transparent file:px-3 file:py-2 file:text-sm file:text-text"
         />
         <p role="status" className="mt-2 text-sm text-text-muted">
           {busy === "reading" ? "Reading the file…" : ""}
