@@ -50,7 +50,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
     return runner.run(spawn.command, spawn.args, { cwd: worktree, timeoutMs: 30_000 });
   }
 
-  // What a confined shell wrote as `echo $? > marker` after the command under test
+  // What a shell wrote as `echo $? > marker` after the command under test
   function innerCommandRan(marker: string, command: string, notRunFrom = 128): boolean {
     if (!existsSync(marker)) return false;
     const code = readFileSync(marker, "utf8").trim();
@@ -190,9 +190,8 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
 
     // Through a shell that also writes inside the worktree, which is the liveness half: a profile
     // that failed to compile, or a `defaults` that never started, writes no preference either.
-    // Measured, that case cannot be told apart by the exit code or by stderr — a `defaults write`
-    // of a domain this machine has seen and deleted before exits 0 and says nothing at all, while
-    // writing nothing.
+    // Only that is read from the exit code, never the refusal: measured, a `defaults write` of a
+    // domain this machine has seen and deleted before exits 0 while writing nothing.
     async function writeAs(domain: string, env: NodeJS.ProcessEnv, ran: string) {
       const spawn = confine(
         "/bin/sh",
