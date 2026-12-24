@@ -594,7 +594,7 @@ export function ListView({
                     </td>
                   )}
                   <td
-                    className="px-2 py-2 font-mono text-xs text-text-muted max-w-24"
+                    className="overflow-hidden px-2 py-2 font-mono text-xs text-text-muted max-w-24"
                     title={taskKey}
                   >
                     <span className="flex items-center gap-1.5">
@@ -603,7 +603,7 @@ export function ListView({
                         projectRef={projectKey}
                         taskNumber={task.taskNumber}
                         taskKey={taskKey}
-                        className="-mx-0.5"
+                        className="-m-0.5"
                       />
                       <RunDot execution={task.execution} />
                     </span>

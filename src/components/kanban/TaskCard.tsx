@@ -129,7 +129,7 @@ export function TaskCard({
         activate(e.shiftKey);
       }}
     >
-      <div className={`flex flex-wrap items-center gap-2 mb-1.5 ${checkboxShown ? "pr-28 sm:pr-18 md:pr-14" : "pr-16 sm:pr-11 md:pr-8"}`}>
+      <div className={`flex flex-wrap items-center gap-2 mb-1.5 ${checkboxShown ? "pr-28 sm:pr-19 md:pr-14" : "pr-16 sm:pr-12 md:pr-8"}`}>
         <span className="text-xs font-mono tabular-nums text-text-muted flex items-center gap-1">
           {task.recurrence && (
             <RefreshCw aria-hidden className="w-3 h-3 text-text-muted" />
