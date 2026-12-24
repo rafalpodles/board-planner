@@ -293,7 +293,7 @@ export function Board({
                       aria-expanded={!folded}
                       aria-label={`${lane.label}, ${laneCount(lane)} ${laneCount(lane) === 1 ? "task" : "tasks"}`}
                       onClick={() => onToggleLane?.(lane.key)}
-                      className="focus-ring sticky left-0 flex min-h-9 max-w-[calc(100vw-2rem)] items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-text hover:bg-bg-input"
+                      className="focus-ring sticky left-0 flex min-h-11 max-w-[calc(100vw-2rem)] items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-text hover:bg-bg-input sm:min-h-9"
                     >
                       <ChevronRight
                         aria-hidden

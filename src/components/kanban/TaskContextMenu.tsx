@@ -99,7 +99,7 @@ export function TaskContextMenu({
       role="menu"
       data-testid="task-context-menu"
       style={style}
-      className="bg-bg-card border border-border rounded-lg shadow-lg py-1 min-w-[160px] text-sm"
+      className="bg-bg-card border border-border rounded-lg shadow-lg py-1 min-w-[160px] max-h-[calc(100dvh-1rem)] overflow-y-auto text-sm"
     >
       {selectedCount > 1 && (
         <div className="px-3 py-1.5 text-xs font-medium text-primary border-b border-border mb-1">
@@ -113,9 +113,10 @@ export function TaskContextMenu({
       )}
       {canMove && effectiveColumns(columns).filter((c) => selectedCount > 1 || c.id !== currentStatus).map((c) => (
         <button
+          type="button"
           key={c.id}
           onClick={() => { onStatusChange(c.id); onClose(); }}
-          className="w-full text-left px-3 py-1.5 hover:bg-bg-input transition-colors"
+          className="focus-ring-inset min-h-11 w-full px-3 py-1.5 text-left transition-colors hover:bg-bg-input sm:min-h-0"
         >
           {c.label}
         </button>
@@ -130,10 +131,11 @@ export function TaskContextMenu({
               </div>
               {sprints.map((s) => (
                 <button
+                  type="button"
                   key={s._id}
                   disabled={selectedCount === 1 && s._id === currentSprint}
                   onClick={() => { onSprintChange(s._id); onClose(); }}
-                  className="w-full text-left px-3 py-1.5 hover:bg-bg-input transition-colors
+                  className="focus-ring-inset min-h-11 w-full px-3 py-1.5 text-left transition-colors hover:bg-bg-input sm:min-h-0
                     disabled:opacity-40 disabled:hover:bg-transparent disabled:cursor-default"
                 >
                   {s.name}
@@ -146,8 +148,9 @@ export function TaskContextMenu({
           )}
           {(currentSprint || selectedCount > 1) && (
             <button
+              type="button"
               onClick={() => { onSprintChange(null); onClose(); }}
-              className="w-full text-left px-3 py-1.5 hover:bg-bg-input transition-colors text-text-muted"
+              className="focus-ring-inset min-h-11 w-full px-3 py-1.5 text-left transition-colors hover:bg-bg-input sm:min-h-0 text-text-muted"
             >
               Remove From Sprint
             </button>
@@ -159,24 +162,27 @@ export function TaskContextMenu({
       )}
       {selectedCount === 1 && canDuplicate && (
         <button
+          type="button"
           onClick={() => { onDuplicate(); onClose(); }}
-          className="w-full text-left px-3 py-1.5 hover:bg-bg-input transition-colors"
+          className="focus-ring-inset min-h-11 w-full px-3 py-1.5 text-left transition-colors hover:bg-bg-input sm:min-h-0"
         >
           Duplicate
         </button>
       )}
       {canArchive && (
         <button
+          type="button"
           onClick={() => { onArchive(); onClose(); }}
-          className="w-full text-left px-3 py-1.5 hover:bg-bg-input transition-colors"
+          className="focus-ring-inset min-h-11 w-full px-3 py-1.5 text-left transition-colors hover:bg-bg-input sm:min-h-0"
         >
           {selectedCount > 1 ? `Archive ${selectedCount} Tasks` : archived ? "Restore" : "Archive"}
         </button>
       )}
       {canDelete && (
         <button
+          type="button"
           onClick={() => { onDelete(); onClose(); }}
-          className="w-full text-left px-3 py-1.5 hover:bg-bg-input transition-colors text-danger"
+          className="focus-ring-inset min-h-11 w-full px-3 py-1.5 text-left transition-colors hover:bg-bg-input sm:min-h-0 text-danger"
         >
           {selectedCount > 1 ? `Delete ${selectedCount} Tasks` : "Delete"}
         </button>

@@ -14,7 +14,8 @@ import { EpicProgress } from "@/components/tasks/EpicProgress";
 import { TaskType } from "@/components/tasks/TaskType";
 import { avatarStyle } from "@/lib/avatar-color";
 import { Tag } from "@/components/ui/Tag";
-import { CornerDownRight, Ellipsis, RefreshCw } from "lucide-react";
+import { IconButton } from "@/components/ui/IconButton";
+import { Check, CornerDownRight, Ellipsis, RefreshCw } from "lucide-react";
 
 // A card is a summary; past a few badges it stops being one
 const MAX_CARD_BADGES = 3;
@@ -128,7 +129,7 @@ export function TaskCard({
         activate(e.shiftKey);
       }}
     >
-      <div className={`flex flex-wrap items-center gap-2 mb-1.5 ${checkboxShown ? "pr-14" : "pr-8"}`}>
+      <div className={`flex flex-wrap items-center gap-2 mb-1.5 ${checkboxShown ? "pr-28 sm:pr-18 md:pr-14" : "pr-16 sm:pr-11 md:pr-8"}`}>
         <span className="text-xs font-mono tabular-nums text-text-muted flex items-center gap-1">
           {task.recurrence && (
             <RefreshCw aria-hidden className="w-3 h-3 text-text-muted" />
@@ -313,12 +314,15 @@ export function TaskCard({
         the button carries `relative` for its own touch target, and Tailwind's
         position utilities are ordered so `relative` would win over an `absolute`
         passed in here */}
-    <span className={`absolute top-2 flex items-center gap-1 ${checkboxShown ? "right-9" : "right-2"}`}>
+    <span
+      className={`absolute top-2 flex items-center gap-5 sm:gap-1 ${checkboxShown ? "right-13 sm:right-9" : "right-2"}`}
+    >
       {/* The board's drag is native HTML5, which a touch browser never starts, so a phone
           had no way to move a card at all. Opens the same menu right-click does. */}
       {onContextMenu && offersMenu && (
-        <button
-          type="button"
+        <IconButton
+          size="xs"
+          touchTarget="overlay"
           aria-label={`Actions for ${projectKey}-${task.taskNumber}`}
           aria-haspopup="menu"
           onClick={(e) => {
@@ -327,10 +331,10 @@ export function TaskCard({
             const r = e.currentTarget.getBoundingClientRect();
             onContextMenu(task._id, r.left, r.bottom);
           }}
-          className="focus-ring flex h-5 w-5 items-center justify-center rounded text-text-muted transition-colors hover:bg-bg-hover hover:text-text md:hidden"
+          className="md:hidden"
         >
           <Ellipsis aria-hidden className="h-4 w-4" />
-        </button>
+        </IconButton>
       )}
       <CopyTaskLink
         projectRef={projectKey}
@@ -340,21 +344,18 @@ export function TaskCard({
     </span>
 
     {checkboxShown && (
-      <button
-        type="button"
-        aria-label={`Select ${projectKey}-${task.taskNumber}`}
-        aria-pressed={selected}
-        onClick={() => onSelect?.(task._id)}
-        className={`absolute top-2 right-2 w-5 h-5 rounded border flex items-center justify-center
-          transition-colors text-[10px]
-          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary
-          ${selected
-            ? "bg-primary-solid border-primary text-white"
-            : "border-border bg-bg-input text-transparent hover:border-primary/50"
-          }`}
-      >
-        {selected && "✓"}
-      </button>
+      <span className="absolute right-2 top-2 flex">
+        <IconButton
+          size="xs"
+          touchTarget="overlay"
+          variant={selected ? "primary" : "secondary"}
+          aria-label={`Select ${projectKey}-${task.taskNumber}`}
+          aria-pressed={selected}
+          onClick={() => onSelect?.(task._id)}
+        >
+          {selected && <Check aria-hidden className="h-3.5 w-3.5" />}
+        </IconButton>
+      </span>
     )}
     </div>
   );

@@ -8,6 +8,9 @@ import { useToast } from "@/components/ui/Toast";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ApiSavedView } from "@/types";
 import { projectPath } from "@/lib/urls";
+import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
+import { Input } from "@/components/ui/Input";
 import { Pill } from "@/components/ui/Pill";
 import { ChevronDown } from "lucide-react";
 
@@ -32,10 +35,7 @@ interface ViewsMenuProps {
   onApply: (view: ApiSavedView) => void;
 }
 
-const field =
-  "focus-ring h-8 w-full rounded-lg border border-border bg-bg-input px-2 text-meta text-text";
-const action =
-  "focus-ring min-h-6 rounded px-1.5 py-1 text-meta text-text-muted underline hover:text-text";
+const action = "min-h-11 sm:min-h-6";
 
 export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, snapshot, onApply }: ViewsMenuProps) {
   const api = useApi();
@@ -159,8 +159,10 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
         if (open && e.relatedTarget && !root.current?.contains(e.relatedTarget as Node)) setOpen(false);
       }}
     >
-      <button
+      <Button
         type="button"
+        size="sm"
+        variant="secondary"
         ref={trigger}
         onClick={() => {
           setOpen((v) => !v);
@@ -168,14 +170,14 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
         }}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="focus-ring flex h-11 md:h-9 items-center gap-1.5 rounded-lg border border-transparent bg-bg-input px-2.5 text-dense font-medium text-text-muted transition-colors hover:text-text"
+        className="h-11 gap-1.5 md:h-9"
       >
         Views
         <ChevronDown
           aria-hidden
           className={`h-3 w-3 transition-transform ${open ? "rotate-180" : ""}`}
         />
-      </button>
+      </Button>
 
       {open && (
         <div
@@ -192,9 +194,9 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
           {failed && (
             <p role="alert" className="mb-2 text-meta text-danger">
               Views could not be loaded.{" "}
-              <button type="button" onClick={() => void load()} className={action}>
+              <Button type="button" variant="link" size="sm" onClick={() => void load()} className="underline">
                 Try Again
-              </button>
+              </Button>
             </p>
           )}
 
@@ -211,26 +213,26 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
               <li key={view._id} data-testid="saved-view" className="rounded-lg border border-border p-1.5">
                 {renaming?.id === view._id ? (
                   <form
-                    className="flex gap-1"
+                    className="flex items-center gap-3 px-1"
                     onSubmit={async (e) => {
                       e.preventDefault();
                       if (await write(() => api.put(base, { viewId: view._id, name: renaming.name }), "View renamed")) setRenaming(null);
                     }}
                   >
-                    <input
+                    <Input
+                      size="sm"
                       autoFocus
                       aria-label={`New name for ${view.name}`}
                       maxLength={100}
                       value={renaming.name}
                       onChange={(e) => setRenaming({ id: view._id, name: e.target.value })}
-                      className={field}
                     />
-                    <button type="submit" disabled={busy} className={action}>
+                    <Button type="submit" variant="link" size="sm" disabled={busy} className={action}>
                       Save
-                    </button>
-                    <button type="button" onClick={() => setRenaming(null)} className={action}>
+                    </Button>
+                    <Button type="button" variant="linkMuted" size="sm" onClick={() => setRenaming(null)} className={action}>
                       Cancel
-                    </button>
+                    </Button>
                   </form>
                 ) : (
                   <div className="flex items-center gap-1.5">
@@ -241,7 +243,7 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
                         setOpen(false);
                         trigger.current?.focus();
                       }}
-                      className="focus-ring min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-dense font-medium text-text hover:bg-bg-input"
+                      className="focus-ring min-h-11 min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-dense font-medium text-text hover:bg-bg-input sm:min-h-0"
                       title={view.name}
                     >
                       {view.name}
@@ -251,23 +253,27 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
                     )}
                   </div>
                 )}
-                <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 px-1">
+                <div className="mt-0.5 flex flex-wrap gap-x-3 px-1">
                   {view.shared && (
-                    <button type="button" onClick={() => void copyLink(view)} className={action}>
+                    <Button type="button" variant="linkMuted" size="sm" onClick={() => void copyLink(view)} className={action}>
                       Copy Link
-                    </button>
+                    </Button>
                   )}
                   {canSave && view.canEdit && (
                     <>
-                      <button
+                      <Button
                         type="button"
+                        variant="linkMuted"
+                        size="sm"
                         onClick={() => setRenaming({ id: view._id, name: view.name })}
                         className={action}
                       >
                         Rename
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        variant="linkMuted"
+                        size="sm"
                         disabled={busy}
                         onClick={() =>
                           void write(
@@ -280,10 +286,12 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
                         title="Replace this view with what is on screen now"
                       >
                         Update to Current
-                      </button>
+                      </Button>
                       {canShare && view.mine && (
-                        <button
+                        <Button
                           type="button"
+                          variant="linkMuted"
+                          size="sm"
                           disabled={busy}
                           onClick={() =>
                             void write(
@@ -294,11 +302,11 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
                           className={action}
                         >
                           {view.shared ? "Stop Sharing" : "Share"}
-                        </button>
+                        </Button>
                       )}
-                      <button type="button" onClick={() => setRemoving(view)} className={action}>
+                      <Button type="button" variant="linkDanger" size="sm" onClick={() => setRemoving(view)} className={action}>
                         Delete
-                      </button>
+                      </Button>
                     </>
                   )}
                 </div>
@@ -317,48 +325,38 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
             <p className="text-caption font-semibold text-text-muted">Save what is on screen as a view</p>
             <label className="flex flex-col gap-1">
               <span className="text-caption text-text-muted">View Name</span>
-              <input
+              <Input
+                size="sm"
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);
                   setProblem("");
                 }}
                 maxLength={100}
-                className={field}
               />
             </label>
-            <label className="flex min-h-8 cursor-pointer items-center gap-2 text-meta text-text">
-              <input
-                type="checkbox"
-                checked={withSearch}
-                onChange={(e) => setWithSearch(e.target.checked)}
-                className="focus-ring h-4 w-4"
-              />
-              Include the Search Text
-            </label>
+            <Checkbox
+              label="Include the Search Text"
+              checked={withSearch}
+              onChange={(e) => setWithSearch(e.target.checked)}
+              className="py-3 sm:py-1.5"
+            />
             {canShare && (
-              <label className="flex min-h-8 cursor-pointer items-center gap-2 text-meta text-text">
-                <input
-                  type="checkbox"
-                  checked={share}
-                  onChange={(e) => setShare(e.target.checked)}
-                  className="focus-ring h-4 w-4"
-                />
-                Share with Everyone on This Board
-              </label>
+              <Checkbox
+                label="Share with Everyone on This Board"
+                checked={share}
+                onChange={(e) => setShare(e.target.checked)}
+                className="py-3 sm:py-1.5"
+              />
             )}
             {problem && (
               <p role="alert" className="text-meta text-danger">
                 {problem}
               </p>
             )}
-            <button
-              type="submit"
-              disabled={busy || !name.trim()}
-              className="focus-ring h-8 rounded-lg bg-primary-solid px-3 text-meta font-medium text-white disabled:opacity-50"
-            >
+            <Button type="submit" size="sm" disabled={busy || !name.trim()}>
               Save View
-            </button>
+            </Button>
           </form>
           )}
         </div>

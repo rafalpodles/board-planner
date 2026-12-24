@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiSprint, DEFAULT_PROJECT_ICON } from "@/types";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import {
   ALL_TASKS,
@@ -95,15 +96,17 @@ export function BoardHeader({
             </span>
           )}
           {sprints.length > 0 && (
-            <button
+            <Button
               type="button"
+              variant="linkMuted"
+              size="sm"
               onClick={() => setScopeOpen((v) => !v)}
               aria-expanded={scopeOpen}
               aria-label="Change sprint scope"
-              className="focus-ring max-w-[12rem] shrink-0 truncate rounded px-1 py-0.5 text-text-muted underline decoration-dotted underline-offset-2 transition-colors hover:text-text"
+              className="max-w-[12rem] shrink-0 underline decoration-dotted"
             >
-              {scopeLabel ?? "All Tasks"}
-            </button>
+              <span className="truncate">{scopeLabel ?? "All Tasks"}</span>
+            </Button>
           )}
 
           {scopeOpen && (
@@ -165,15 +168,14 @@ export function BoardHeader({
         </span>
       )}
 
-      <button
-        type="button"
+      <IconButton
+        compactFrom="md"
         onClick={onRefresh}
         title="Refresh board (R)"
         aria-label="Refresh board"
-        className="focus-ring flex h-11 md:h-9 shrink-0 items-center justify-center rounded-lg px-2 text-text-muted transition-colors hover:bg-bg-card hover:text-text"
       >
         <RefreshCw aria-hidden className="h-4 w-4" />
-      </button>
+      </IconButton>
 
       {onNewTask && (
         <Button
@@ -209,7 +211,7 @@ function ScopeOption({
       type="button"
       onClick={() => onPick(value)}
       aria-current={scope === value ? "true" : undefined}
-      className={`focus-ring-inset block w-full truncate px-3 py-1.5 text-left text-dense transition-colors hover:bg-bg-hover ${
+      className={`focus-ring-inset block min-h-11 w-full truncate px-3 py-1.5 text-left text-dense transition-colors hover:bg-bg-hover sm:min-h-0 ${
         scope === value ? "font-semibold text-text" : "text-text-muted"
       }`}
     >

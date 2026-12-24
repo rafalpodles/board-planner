@@ -6,6 +6,8 @@ import { AnyColumn } from "@/lib/columns";
 import type { LaneRef } from "@/lib/task-grouping";
 import { TaskCard } from "./TaskCard";
 import type { DoneWindowNotice } from "@/lib/done-window";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 interface ColumnProps {
@@ -177,15 +179,16 @@ export function Column({
           </span>
           {/* Only an empty column can return to the rail, so only it offers the way back */}
           {tasks.length === 0 && onToggleCollapsed && (
-            <button
-              type="button"
+            <IconButton
+              size="xs"
+              touchTarget="overlay"
               onClick={onToggleCollapsed}
               title={`Collapse ${column.label}`}
               aria-label={`Collapse ${column.label}`}
-              className="focus-ring rounded p-0.5 text-text-muted transition-colors hover:bg-bg-hover hover:text-text"
+              className="-my-0.5"
             >
               <ChevronLeft aria-hidden className="h-3.5 w-3.5" />
-            </button>
+            </IconButton>
           )}
         </div>
       </div>
@@ -201,13 +204,9 @@ export function Column({
               : `Showing last ${doneWindow.days} days · ${doneWindow.hidden} older ${doneWindow.hidden === 1 ? "task" : "tasks"} hidden`}
           </span>
           {onToggleDoneWindow && (
-            <button
-              type="button"
-              onClick={onToggleDoneWindow}
-              className="focus-ring rounded text-primary-on-tint hover:underline"
-            >
+            <Button type="button" variant="link" size="sm" onClick={onToggleDoneWindow}>
               {doneWindow.showingAll ? `Show Last ${doneWindow.days} Days` : "Show All"}
-            </button>
+            </Button>
           )}
         </div>
       )}

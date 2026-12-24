@@ -40,6 +40,8 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { reorderedIds } from "@/lib/reorder";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { Combobox, ComboboxOption } from "@/components/ui/Combobox";
 import { categoryColor, categoryTint } from "@/lib/category-colors";
 import { timeAgo } from "@/lib/time";
@@ -47,7 +49,7 @@ import { daysUntil, dueDateClass, formatDateOnly } from "@/lib/date-only";
 import { RunDot } from "@/components/kanban/RunDot";
 import { PullRequestBadge } from "@/components/tasks/PullRequestBadge";
 import { TaskGroup } from "@/lib/task-grouping";
-import { ArrowDown, ArrowUp, ChevronRight, GripVertical } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, ChevronRight, GripVertical } from "lucide-react";
 
 interface ListViewProps {
   tasks: ApiTask[];
@@ -344,11 +346,13 @@ export function ListView({
         }
         className={`text-left px-2 py-2 font-medium ${className || ""}`}
       >
-        <button
+        <Button
           type="button"
+          variant="linkMuted"
+          size="sm"
           onClick={() => handleSort(column)}
           aria-label={`Sort by ${label}`}
-          className="focus-ring inline-flex select-none items-center gap-0.5 rounded font-medium transition-colors hover:text-text"
+          className="select-none gap-0.5"
         >
           {label}
           {active &&
@@ -357,7 +361,7 @@ export function ListView({
             ) : (
               <ArrowDown aria-hidden className="h-3 w-3" />
             ))}
-        </button>
+        </Button>
       </th>
     );
   }
@@ -472,7 +476,7 @@ export function ListView({
                         type="button"
                         aria-expanded={!collapsed}
                         onClick={() => onToggleGroup?.(group.key)}
-                        className="focus-ring-inset sticky left-0 flex min-h-9 items-center gap-2 px-2 py-1.5 text-left text-xs text-text"
+                        className="focus-ring-inset sticky left-0 flex min-h-11 items-center gap-2 px-2 py-1.5 text-left text-xs text-text sm:min-h-9"
                       >
                         <ChevronRight
                           aria-hidden
@@ -569,20 +573,19 @@ export function ListView({
                   )}
                   {selectionActive && (
                     <td className="px-2 py-2">
-                      <button
+                      <IconButton
+                        size="xs"
+                        touchTarget="overlay"
+                        variant={selected ? "primary" : "secondary"}
+                        aria-label={`Select ${taskKey}`}
+                        aria-pressed={selected}
                         onClick={(e) => {
                           e.stopPropagation();
                           onTaskSelect?.(task._id);
                         }}
-                        className={`w-5 h-5 rounded border flex items-center justify-center transition-colors text-[10px]
-                          ${
-                            selected
-                              ? "bg-primary-solid border-primary text-white"
-                              : "border-border bg-bg-input text-transparent hover:border-primary/50"
-                          }`}
                       >
-                        {selected && "✓"}
-                      </button>
+                        {selected && <Check aria-hidden className="h-3.5 w-3.5" />}
+                      </IconButton>
                     </td>
                   )}
                   <td
