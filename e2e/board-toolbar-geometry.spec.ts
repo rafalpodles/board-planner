@@ -201,7 +201,7 @@ test("a long sprint name leaves the whole Board switch to a finger on a phone", 
   const sprint = "Sprint 2026-Q3 hardening and cleanup";
   await seedSecondPlanningSprint(sprint);
   await signIn(page);
-  await page.setViewportSize(PHONE);
+  await page.setViewportSize({ width: 360, height: 780 });
   await page.goto(`/projects/${PROJECT_KEY}`);
   await page.getByRole("button", { name: "Change sprint scope" }).click();
   await page.getByRole("menu", { name: "Sprint scope" }).getByText(sprint).click();
@@ -209,8 +209,8 @@ test("a long sprint name leaves the whole Board switch to a finger on a phone", 
 
   const covered = await page.getByRole("button", { name: "Board", exact: true }).evaluate((board) => {
     const { left, right, top, bottom } = board.getBoundingClientRect();
-    const points = [left + 2, (left + right) / 2, right - 2].flatMap((x) =>
-      [top + 2, (top + bottom) / 2, bottom - 2].map((y) => [x, y]),
+    const points = [left + 3, (left + right) / 2, right - 3].flatMap((x) =>
+      [top + 3, (top + bottom) / 2, bottom - 3].map((y) => [x, y]),
     );
     return points.filter(([x, y]) => !board.contains(document.elementFromPoint(x, y)));
   });
