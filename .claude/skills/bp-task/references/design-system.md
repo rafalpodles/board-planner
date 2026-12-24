@@ -55,7 +55,7 @@ A raw button gets `type="button"`; anything a person can see and press gets `foc
 | A choice of two to four | `SegmentedControl` |
 | Text to press: Show More, Clear, Retry, Cancel | `Button` `link`, `linkMuted`, `linkDanger`; `sm` is `text-meta`, `md` is `text-body` |
 | An icon alone | `IconButton`: `xs` 24px in a card or row, `sm` 36px in a toolbar, `md` 44px in a dialog or phone bar; `ghost`, `dangerGhost` (remove, delete), `secondary`, `primary`; `round` |
-| A field | `Input`, `Select` (`size="sm"` is 36px, for toolbars and dense rows), `Textarea`; `Checkbox` or `Switch` (a setting that is on or off is a `Switch`); `FilePicker` |
+| A field | `Input`, `Select` (`size="sm"` is 36px, for toolbars and dense rows), `Textarea`; `Switch` for a setting that is on or off; `Checkbox` for a choice in a form, a grid or a list, such as a selected row; `FilePicker` |
 
 - **Touch.** `IconButton` grows to 44px below `sm`, and its neighbours make room. In a dense row or card, `touchTarget="overlay"` keeps its drawn size and widens only the area a finger hits. A link-style `Button` always does that. An overlay needs its 44px free:
   - no other control inside it, so the centres of two neighbours stand at least 44px apart: 20px between two `xs`, 16px between Edit and Delete, about 27px between two three-letter links. Otherwise use `box`, or let the link itself take the room: `className="min-w-11 sm:min-w-0"` side by side, `"min-h-11 sm:min-h-0"` in a column;
