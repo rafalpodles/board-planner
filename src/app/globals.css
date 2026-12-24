@@ -278,7 +278,7 @@ body {
   outline-offset: 2px;
 }
 
-/* Sits flush inside a bordered group (the sort control), where an offset outline
+/* Sits flush inside a bordered group (a menu's rows), where an offset outline
    would be cropped by the parent's rounding */
 .focus-ring-inset:focus-visible {
   outline: 2px solid var(--color-primary);

@@ -62,7 +62,7 @@ export function ColumnPicker({ hidden, onChange, customFields = [] }: ColumnPick
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label="Choose columns"
-        className="h-11 gap-1.5 md:h-9"
+        className="h-11 gap-1.5 max-md:w-full md:h-9"
       >
         Columns
         {!isDefault && (

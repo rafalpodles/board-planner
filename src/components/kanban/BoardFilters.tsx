@@ -608,7 +608,7 @@ export function BoardFilters({
           >
             {chips.length > 0 && (
               <>
-                <div className="flex items-center justify-between sm:mb-2">
+                <div className="mb-2.5 flex items-center justify-between sm:mb-2">
                   <span className="text-xs font-medium text-text-muted">
                     Active
                   </span>
@@ -873,18 +873,17 @@ export function BoardFilters({
           {showGroupBy && onGroupByChange && (
             <label className="flex flex-col gap-1 md:contents">
               <span className="text-caption text-text-muted md:hidden">Group</span>
-              <span className="shrink-0 md:ml-auto md:max-w-[min(16rem,60vw)]">
-                <Select
-                  size="sm"
-                  value={groupByRows ? laneGroupBy(groupBy) : groupBy}
-                  aria-label="Group tasks by"
-                  onChange={(e) => onGroupByChange(e.target.value as GroupBy)}
-                  options={groupByOptions(customFields)
-                    .filter((o) => !groupByRows || o.value === laneGroupBy(o.value))
-                    .map((o) => ({ value: o.value, label: o.value ? `Group: ${o.label}` : "No Grouping" }))}
-                  className="h-11 truncate md:h-9"
-                />
-              </span>
+              <Select
+                size="sm"
+                value={groupByRows ? laneGroupBy(groupBy) : groupBy}
+                aria-label="Group tasks by"
+                onChange={(e) => onGroupByChange(e.target.value as GroupBy)}
+                options={groupByOptions(customFields)
+                  .filter((o) => !groupByRows || o.value === laneGroupBy(o.value))
+                  .map((o) => ({ value: o.value, label: o.value ? `Group: ${o.label}` : "No Grouping" }))}
+                wrapperClassName="shrink-0 md:ml-auto md:max-w-[min(16rem,60vw)]"
+                className="h-11 truncate md:h-9"
+              />
             </label>
           )}
           <div className="flex flex-col gap-1 md:contents">
@@ -939,6 +938,7 @@ export function BoardFilters({
               type="button"
               size="sm"
               variant={selection.active ? "selected" : "secondary"}
+              aria-pressed={selection.active}
               onClick={() => {
                 selection.onToggle();
                 setShowView(false);

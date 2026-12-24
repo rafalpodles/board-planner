@@ -83,10 +83,10 @@ export function BoardHeader({
           ref={scopeRef}
           className="relative flex items-center gap-1.5 text-caption leading-tight text-text-muted"
         >
-          {/* The description truncates and the scope does not: one is prose, the
-              other is the control that decides which tasks the board is showing */}
+          {/* The description gives way first: it is prose, and the scope is the control that decides
+              which tasks the board is showing */}
           {projectDescription && (
-            <span className="truncate" title={projectDescription}>
+            <span className="max-w-max grow basis-0 truncate" title={projectDescription}>
               {projectDescription}
             </span>
           )}
@@ -103,7 +103,7 @@ export function BoardHeader({
               onClick={() => setScopeOpen((v) => !v)}
               aria-expanded={scopeOpen}
               aria-label="Change sprint scope"
-              className="max-w-[12rem] shrink-0 underline decoration-dotted"
+              className="min-w-0 max-w-[12rem] underline decoration-dotted"
             >
               <span className="truncate">{scopeLabel ?? "All Tasks"}</span>
             </Button>
