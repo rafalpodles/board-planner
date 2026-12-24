@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import {
   mailUnavailable,
   MailAvailability,
@@ -131,18 +132,13 @@ export function NotificationsSection({ project }: SectionProps) {
 
   return (
     <div className="max-w-2xl">
-      <div className="mb-5 flex items-center gap-3">
-        <input
-          type="checkbox"
-          id="overrideNotifications"
-          checked={overriding}
-          onChange={(e) => toggleOverride(e.target.checked)}
-          className="focus-ring rounded border-border"
-        />
-        <label htmlFor="overrideNotifications" className="text-sm cursor-pointer">
-          Use my own settings for this project
-        </label>
-      </div>
+      <Checkbox
+        id="overrideNotifications"
+        className="mb-5"
+        label="Use my own settings for this project"
+        checked={overriding}
+        onChange={(e) => toggleOverride(e.target.checked)}
+      />
 
       {!overriding && (
         <p className="mb-4 text-xs text-text-muted">
