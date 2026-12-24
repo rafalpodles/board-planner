@@ -11,9 +11,6 @@
   "src/app/(app)/layout.tsx": {
     "rawButton": 1
   },
-  "src/app/(app)/my-tasks/page.tsx": {
-    "rawField": 1
-  },
   "src/app/(app)/projects/[projectId]/dashboard/page.tsx": {
     "arbitrarySize": 3,
     "largeNamedSize": 1
@@ -27,14 +24,8 @@
     "rawButton": 1,
     "rawField": 1
   },
-  "src/app/(app)/projects/[projectId]/settings/sections/ImportSection.tsx": {
-    "rawField": 1
-  },
   "src/app/(app)/projects/[projectId]/settings/sections/IntegrationsSection.tsx": {
-    "rawButton": 6,
-    "rawField": 1
-  },
-  "src/app/(app)/projects/[projectId]/settings/sections/NotificationsSection.tsx": {
+    "rawButton": 4,
     "rawField": 1
   },
   "src/app/(app)/projects/[projectId]/settings/sections/PmAgentSection.tsx": {
@@ -65,7 +56,7 @@
     "rawField": 1
   },
   "src/app/(app)/settings/users/page.tsx": {
-    "rawButton": 3
+    "rawButton": 2
   },
   "src/app/(app)/settings/workers/[workerId]/projects/page.tsx": {
     "rawField": 1
@@ -149,9 +140,6 @@
   "src/components/pm/PmChatWidget.tsx": {
     "paletteColour": 1,
     "rawButton": 2
-  },
-  "src/components/project-import/ProjectImport.tsx": {
-    "rawField": 1
   },
   "src/components/project-wizard/FieldsStep.tsx": {
     "paletteColour": 1,

@@ -24,7 +24,7 @@ Read the README sections your change touches and the spec of every component you
 ## While building
 
 - Use the tokens and the shared components. Never hand-roll a label pill, spinner, scrim, focus ring, page header or empty state, and draw no icon by hand: if the shared one does not fit, extend it.
-- Icons come from `lucide-react`, imported by name (`import { Bell } from "lucide-react"`). They draw in `currentColor`, so they take the colour of the text beside them. Never hand-draw an icon as an inline `<svg>`: inline SVG is only for charts and the product mark. Reuse the icon already used for the same thing elsewhere; the mapping is in the artifact at https://claude.ai/artifact/FL1XQ6dSfoSgCnJWqz2Fs7. Until the migration of the existing icons (BP-1217) merges, a task that needs a new icon adds `lucide-react`, pinned, rather than drawing one.
+- Icons come from `lucide-react`, imported by name (`import { Bell } from "lucide-react"`). They draw in `currentColor`, so they take the colour of the text beside them. Never hand-draw an icon as an inline `<svg>`: inline SVG is only for charts and the product mark. Reuse the icon already used for the same thing elsewhere; the mapping is in the artifact at https://claude.ai/artifact/FL1XQ6dSfoSgCnJWqz2Fs7.
 - Group labels, the sidebar's included, use `text-label-caps` with `uppercase`.
 - Write no arbitrary sizes (`text-[13px]`), large named sizes (`text-lg`, `text-xl`, `text-2xl`: use `text-title-*` or `text-metric`), palette colours (`bg-green-500`, `text-white`, `bg-black/60`) or hex literals in a component. `src/lib/design-ratchet.test.ts` refuses new ones, and its allowance (`src/lib/design-ratchet.json`) only goes down. When your change removes one, lower the count. Never raise it.
 - Controls are the shared ones, never a raw `<button>`, `<input>`, `<select>` or `<textarea>`: see "Raw elements" below. The same ratchet counts them per file as `rawButton` and `rawField`.
@@ -55,7 +55,7 @@ A raw button gets `type="button"`; anything a person can see and press gets `foc
 | A choice of two to four | `SegmentedControl` |
 | Text to press: Show More, Clear, Retry, Cancel | `Button` `link`, `linkMuted`, `linkDanger`; `sm` is `text-meta`, `md` is `text-body` |
 | An icon alone | `IconButton`: `xs` 24px in a card or row, `sm` 36px in a toolbar, `md` 44px in a dialog or phone bar; `ghost`, `dangerGhost` (remove, delete), `secondary`, `primary`; `round` |
-| A field | `Input`, `Select` (`size="sm"` is 36px, for toolbars and dense rows), `Textarea`, `Checkbox`, `Switch` |
+| A field | `Input`, `Select` (`size="sm"` is 36px, for toolbars and dense rows), `Textarea`; `Checkbox` or `Switch` (a setting that is on or off is a `Switch`); `FilePicker` |
 
 - **Touch.** `IconButton` grows to 44px below `sm`, and its neighbours make room. In a dense row or card, `touchTarget="overlay"` keeps its drawn size and widens only the area a finger hits. A link-style `Button` always does that. An overlay needs its 44px free:
   - no other control inside it, so the centres of two neighbours stand at least 44px apart: 20px between two `xs`, 16px between Edit and Delete, about 27px between two three-letter links. Otherwise use `box`, or let the link itself take the room: `className="min-w-11 sm:min-w-0"` side by side, `"min-h-11 sm:min-h-0"` in a column;

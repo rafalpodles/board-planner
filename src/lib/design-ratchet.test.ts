@@ -172,7 +172,7 @@ describe("the ratchet on values outside the design tokens and raw controls (BP-1
     );
     expect(
       grown,
-      `Use the theme's tokens instead of adding to src/lib/design-ratchet.json: the named text styles (text-body, text-meta, text-caption…, and text-title-sm…xl or text-metric instead of text-base…text-4xl) and the colour tokens (bg-bg-card, text-on-solid, bg-scrim, bg-role-done…) declared in src/app/globals.css, and a colour from src/lib/palette.ts for anything a project picks. For rawButton use Button or IconButton, and for rawField Input, Select, Textarea, Checkbox or Switch, all in src/components/ui; .claude/skills/bp-task/references/design-system.md says when a raw element is right.\n${grown.join("\n")}\n`,
+      `Use the theme's tokens instead of adding to src/lib/design-ratchet.json: the named text styles (text-body, text-meta, text-caption…, and text-title-sm…xl or text-metric instead of text-base…text-4xl) and the colour tokens (bg-bg-card, text-on-solid, bg-scrim, bg-role-done…) declared in src/app/globals.css, and a colour from src/lib/palette.ts for anything a project picks. For rawButton use Button or IconButton, and for rawField Input, Select, Textarea, Checkbox, Switch or FilePicker, all in src/components/ui; .claude/skills/bp-task/references/design-system.md says when a raw element is right.\n${grown.join("\n")}\n`,
     ).toEqual([]);
   });
 
