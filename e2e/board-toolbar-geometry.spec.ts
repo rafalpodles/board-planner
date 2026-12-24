@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { FIELDS, PROJECT_KEY, PROJECT_NAME, seed, seedCustomFields, makeFieldFilterable } from "./seed";
+import { FIELDS, PROJECT_KEY, PROJECT_NAME, seed, seedCustomFields, seedSecondPlanningSprint, makeFieldFilterable } from "./seed";
 import { signIn as arriveSignedIn } from "./session";
 
 /**
@@ -184,15 +184,37 @@ test("a date range filter keeps both of its dates inside the Filters panel on a 
   await page.getByRole("button", { name: "Filters", exact: true }).click();
 
   const panel = page.getByRole("dialog", { name: "Filters" });
-  const right = async (name: string) => {
-    const box = (await panel.getByLabel(name, { exact: true }).boundingBox())!;
-    return box.x + box.width;
-  };
-  await expect(panel.getByLabel(`${FIELDS.target.name} to`, { exact: true })).toBeVisible();
+  const to = panel.getByLabel(`${FIELDS.target.name} to`, { exact: true });
+  await expect(to).toBeVisible();
   const panelBox = (await panel.boundingBox())!;
-  expect(await right(`${FIELDS.target.name} from`)).toBeLessThan(await right(`${FIELDS.target.name} to`));
-  expect(await right(`${FIELDS.target.name} to`)).toBeLessThanOrEqual(panelBox.x + panelBox.width);
+  const fromBox = (await panel.getByLabel(`${FIELDS.target.name} from`, { exact: true }).boundingBox())!;
+  const toBox = (await to.boundingBox())!;
+  expect(fromBox.x + fromBox.width).toBeLessThanOrEqual(toBox.x);
+  expect(toBox.x + toBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width);
+  // Half a column each cuts the date off behind its own picker icon
+  expect(fromBox.width, "room for a whole date").toBeGreaterThan(130);
+  expect(toBox.width, "room for a whole date").toBeGreaterThan(130);
   expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test("a long sprint name leaves the whole Board switch to a finger on a phone", async ({ page }) => {
+  const sprint = "Sprint 2026-Q3 hardening and cleanup";
+  await seedSecondPlanningSprint(sprint);
+  await signIn(page);
+  await page.setViewportSize(PHONE);
+  await page.goto(`/projects/${PROJECT_KEY}`);
+  await page.getByRole("button", { name: "Change sprint scope" }).click();
+  await page.getByRole("menu", { name: "Sprint scope" }).getByText(sprint).click();
+  await expect(page.getByRole("button", { name: "Change sprint scope" })).toHaveText(sprint);
+
+  const covered = await page.getByRole("button", { name: "Board", exact: true }).evaluate((board) => {
+    const { left, right, top, bottom } = board.getBoundingClientRect();
+    const points = [left + 2, (left + right) / 2, right - 2].flatMap((x) =>
+      [top + 2, (top + bottom) / 2, bottom - 2].map((y) => [x, y]),
+    );
+    return points.filter(([x, y]) => !board.contains(document.elementFromPoint(x, y)));
+  });
+  expect(covered, "points of Board that another control takes").toEqual([]);
 });
 
 test("the board's text search is a desktop-only control", async ({ page }) => {

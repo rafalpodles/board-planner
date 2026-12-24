@@ -223,10 +223,10 @@ describe("TaskCard copy link", () => {
   // position passed to the button itself loses to the one it carries for its touch target
   it("clears the checkbox's corner rather than sitting under it", () => {
     const corner = () =>
-      screen.getByRole("button", { name: "Copy link to TP-7" }).parentElement!.className;
+      screen.getByRole("button", { name: "Copy link to TP-7" }).parentElement!.className.split(/\s+/);
     renderCard({ onSelect: vi.fn(), selectionActive: true });
     expect(corner()).toContain("absolute");
-    expect(corner()).toContain("right-9");
+    expect(corner()).toEqual(expect.arrayContaining(["right-13", "sm:right-9"]));
     cleanup();
     renderCard();
     expect(corner()).toContain("absolute");

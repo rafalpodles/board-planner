@@ -110,6 +110,11 @@ describe("BoardFilters", () => {
     expect(popover.textContent).not.toContain("Select");
   });
 
+  it.each([true, false])("says on the Select button that selection mode is %s", (active) => {
+    renderFilters({ selection: { active, count: 0, onToggle: () => {} } });
+    expect(screen.getByRole("button", { name: "Select", pressed: active })).toBeTruthy();
+  });
+
   it("counts set filters on the pill and drops the count when cleared", async () => {
     renderFilters();
     await openPopover();

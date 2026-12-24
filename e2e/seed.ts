@@ -659,13 +659,13 @@ export const PLANNING_SECOND_SPRINT_NAME = "Sprint Beta";
  * resets it, so a switch is the only way to see the planning view on screen while the incoming
  * sprint's tasks are still in flight.
  */
-export async function seedSecondPlanningSprint() {
+export async function seedSecondPlanningSprint(name = PLANNING_SECOND_SPRINT_NAME) {
   const db = (await connect()).db!;
   const now = new Date();
   await db.collection("sprints").insertOne({
     _id: PLANNING_SECOND_SPRINT_ID,
     project: PROJECT_ID,
-    name: PLANNING_SECOND_SPRINT_NAME,
+    name,
     startDate: new Date(now.getTime() + 15 * 86_400_000),
     endDate: new Date(now.getTime() + 29 * 86_400_000),
     goal: "",
