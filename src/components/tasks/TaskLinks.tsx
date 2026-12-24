@@ -704,7 +704,7 @@ function LinkRow({
           touchTarget="overlay"
           onClick={onRemove}
           aria-label={`Unlink ${taskKey}`}
-          className="focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
+          className="-mr-2 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
         >
           <X aria-hidden className="h-3.5 w-3.5" />
         </IconButton>

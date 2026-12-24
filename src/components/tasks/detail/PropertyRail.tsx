@@ -903,6 +903,7 @@ export function PropertyRail({
         <PickerRow
           label="Repeats"
           touch={touch}
+          width="w-64"
           value={recurrenceLabel(draft.recurrence) || <EmptyValue>Never</EmptyValue>}
           panel={() => (
             <div className="flex flex-col gap-1">
@@ -931,7 +932,7 @@ export function PropertyRail({
               </OptionList>
               {draft.recurrence && (
                 <>
-                  <label className="flex items-center gap-2 px-2.5 py-2 text-sm text-text-muted">
+                  <label className="flex items-center gap-2 px-2.5 text-sm text-text-muted sm:py-2">
                     Every
                     <span className="w-16">
                       <Input
@@ -950,7 +951,7 @@ export function PropertyRail({
                     </span>
                     {RECURRENCE_UNITS[draft.recurrence.frequency]}s
                   </label>
-                  <label className="flex items-center gap-2 px-2.5 py-2 text-sm text-text-muted">
+                  <label className="flex items-center gap-2 px-2.5 text-sm text-text-muted sm:py-2">
                     Until
                     <Input
                       type="date"

@@ -141,7 +141,7 @@ export function CriteriaSection({ items, onChange, triggers, scope, readOnly = f
               size="xs"
               aria-label={`Remove criterion ${i + 1}`}
               onClick={() => onChange(items.filter((_, idx) => idx !== i))}
-              className="-my-2 focus-visible:opacity-100 group-hover:opacity-100 sm:-my-0.5 [@media(hover:hover)]:opacity-0"
+              className="-mb-1 -mr-2.5 -mt-3 focus-visible:opacity-100 group-hover:opacity-100 sm:-mt-0.5 sm:mb-0.5 sm:mr-0 [@media(hover:hover)]:opacity-0"
             >
               <X aria-hidden className="h-3.5 w-3.5" />
             </IconButton>

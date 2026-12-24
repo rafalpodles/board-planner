@@ -1089,3 +1089,29 @@ test("emptying an acceptance criterion is refused, and the stored one survives",
     expect(stored.map((i) => i.text)).toEqual(["the build passes"]);
   });
 });
+
+test("a touch screen shows the controls a mouse finds by hovering", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  try {
+    await openTask(page, FINISHED_TASK_NUMBER);
+    await addCriterion(page, String(FINISHED_TASK_ID), "the build passes");
+
+    const posted = taskWrite(page, "POST", `/tasks/${FINISHED_TASK_ID}/comments`);
+    await page.getByRole("textbox", { name: "Add a comment" }).fill("Seen from a phone");
+    await page.getByRole("button", { name: "Post comment" }).click();
+    await expectWritten(posted, 201);
+
+    const remove = page.getByRole("button", { name: "Remove criterion 1" });
+    await expect(remove).toHaveCSS("opacity", "1");
+    const box = (await remove.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+
+    const card = page.locator("#main-content div.bg-bg-input", { hasText: "Seen from a phone" }).first();
+    await expect(card.getByRole("button", { name: "Edit" }).locator("xpath=..")).toHaveCSS("opacity", "1");
+    await card.getByRole("button", { name: "Delete" }).tap();
+    await expect(page.getByRole("dialog", { name: "Delete Comment" })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});

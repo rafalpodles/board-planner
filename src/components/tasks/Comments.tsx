@@ -350,14 +350,18 @@ export function Comments({
                     disabled={!canComment}
                     onClick={() => toggleReaction(comment._id, emoji)}
                     title={users.join(", ")}
-                    className={`focus-ring inline-flex min-h-11 min-w-11 items-center justify-center gap-1 px-1.5 py-0.5 rounded-full text-xs border transition-colors cursor-pointer sm:min-h-0 sm:min-w-0 ${
-                      hasOwn
-                        ? "border-primary bg-primary/15 text-primary-on-tint"
-                        : "border-border bg-bg hover:border-primary/50"
-                    }`}
+                    className="focus-ring inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-xs sm:min-h-0 sm:min-w-0"
                   >
-                    <span>{emoji}</span>
-                    <span>{count}</span>
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 transition-colors ${
+                        hasOwn
+                          ? "border-primary bg-primary/15 text-primary-on-tint"
+                          : "border-border bg-bg hover:border-primary/50"
+                      }`}
+                    >
+                      <span>{emoji}</span>
+                      <span>{count}</span>
+                    </span>
                   </button>
                 )
               )}
