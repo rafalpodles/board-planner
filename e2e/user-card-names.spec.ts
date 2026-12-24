@@ -17,7 +17,7 @@ function overflows(name: Locator) {
 }
 
 function cardName(page: Page, fullName: string) {
-  return page.locator("p.font-medium", { hasText: fullName }).first();
+  return page.getByTestId("user-row").getByText(fullName, { exact: true });
 }
 
 test.beforeEach(async () => {
@@ -54,10 +54,11 @@ test("a name too long for any card still truncates rather than breaking the row"
   await expect(name).toBeVisible();
   expect(await overflows(name)).toBe(true);
 
-  // And the row it sits in did not grow to fit it — the card is the same width as its neighbour,
+  // And the row it sits in did not grow to fit it — the row is the same width as its neighbour,
   // which is the thing `truncate` is there to protect
   const widths = await page
-    .locator("p.font-medium")
-    .evaluateAll((els) => els.map((el) => (el.parentElement as HTMLElement).clientWidth));
+    .getByTestId("user-row")
+    .evaluateAll((els) => els.map((el) => (el as HTMLElement).clientWidth));
+  expect(widths.length).toBeGreaterThan(1);
   expect(new Set(widths).size).toBe(1);
 });

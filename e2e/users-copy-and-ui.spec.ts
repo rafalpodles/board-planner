@@ -18,7 +18,7 @@ async function db() {
 }
 
 const memberCard = (page: import("@playwright/test").Page) =>
-  page.locator("div").filter({ has: page.getByText(`@${MEMBER_USERNAME}`, { exact: true }) }).last();
+  page.getByTestId("user-row").filter({ has: page.getByText(`@${MEMBER_USERNAME}`, { exact: true }) });
 
 test.beforeEach(async () => {
   await seed();

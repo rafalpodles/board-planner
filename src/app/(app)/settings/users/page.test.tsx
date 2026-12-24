@@ -540,8 +540,26 @@ describe("who the list shows, and how they sign in (BP-831)", () => {
     render(<UsersPage />);
     await screen.findByText("Ada");
 
-    expect(screen.getByText("Last active 3d ago · Password, Acme SSO")).toBeTruthy();
-    expect(screen.getByText("No sign-in recorded · No way to sign in")).toBeTruthy();
+    const rows = screen.getAllByTestId("user-row").map((row) => row.textContent);
+    expect(rows.some((text) => text?.includes("· Last active 3d ago · Password, Acme SSO"))).toBe(true);
+    expect(rows.some((text) => text?.includes("· No sign-in recorded · No way to sign in"))).toBe(true);
+  });
+
+  // BP-1218
+  it("lists people as rows that open the person, under a segmented filter", async () => {
+    render(<UsersPage />);
+    await screen.findByText("Ada");
+
+    const show = screen.getByRole("group", { name: "Show" });
+    expect(within(show).getByRole("button", { name: "All 4" }).getAttribute("aria-current")).toBe("true");
+    act(() => within(show).getByRole("button", { name: "Active 2" }).click());
+    expect(within(show).getByRole("button", { name: "Active 2" }).getAttribute("aria-current")).toBe("true");
+    expect(within(show).getByRole("button", { name: "All 4" }).getAttribute("aria-current")).toBeNull();
+
+    const ada = screen.getAllByTestId("user-row").find((row) => row.textContent?.includes("Ada"))!;
+    expect(ada.tagName).toBe("BUTTON");
+    act(() => ada.click());
+    expect(screen.getByRole("dialog", { name: "Edit Ada" })).toBeTruthy();
   });
 
   it("filters by status, counting each", async () => {
