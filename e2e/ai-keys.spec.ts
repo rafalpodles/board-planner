@@ -51,7 +51,7 @@ async function askThePm(page: Page, prompt: string, replies: number) {
 async function saveKey(page: Page, value: string) {
   const card = page.locator("section", { has: page.getByRole("heading", { name: "OpenRouter Key" }) });
   const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/api/settings/ai-keys"));
-  await card.getByLabel(/^(Add|Replace) your/).fill(value);
+  await card.getByLabel(/^(Add|Replace) Your/).fill(value);
   await page.getByRole("button", { name: "Save Changes" }).click();
   expect((await saved).status()).toBe(200);
   return card;

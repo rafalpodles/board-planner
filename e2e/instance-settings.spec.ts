@@ -324,7 +324,7 @@ test("a token created here works at once, and stops the moment it is revoked", a
 
   await test.step("the list shows it, by prefix and scope, without the secret", async () => {
     await expect(tokenRow(page, TOKEN_NAME)).toBeVisible();
-    await expect(tokenRow(page, TOKEN_NAME).getByText(`${secret.slice(0, 11)}...`)).toBeVisible();
+    await expect(tokenRow(page, TOKEN_NAME).getByText(`${secret.slice(0, 11)}…`)).toBeVisible();
     await expect(tokenRow(page, TOKEN_NAME).getByText("· All projects")).toBeVisible();
     await expect(tokenRow(page, TOKEN_NAME)).not.toContainText(secret);
   });

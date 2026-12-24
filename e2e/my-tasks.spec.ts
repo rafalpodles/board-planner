@@ -96,6 +96,7 @@ async function openMyTasks(page: Page, who: "admin" | "member" = "admin") {
   await signIn(page, who);
   await page.goto("/my-tasks");
   await expect(page.getByRole("heading", { name: "My Tasks" })).toBeVisible();
+  await expect(page.getByText("Loading your tasks")).toHaveCount(0);
 }
 
 test.describe("a list of my work, across boards", () => {
@@ -265,8 +266,8 @@ test("a task whose board is gone costs that row, not the page", async ({ page })
   // and that shape is `project: null`.
   await deleteProjectRow(SECOND_PROJECT_ID);
 
-  // Through the helper, which waits for the heading: the page renders a spinner and nothing else
-  // until the fetch lands, so a one-shot read of the rows would find none of them
+  // Through the helper, which waits for the loading state to go: the heading is drawn before the
+  // fetch lands, so a one-shot read of the rows would find none of them
   await openMyTasks(page);
 
   // The control: every task on the board that still exists is here, so a page that rendered

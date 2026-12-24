@@ -110,12 +110,15 @@ test.describe("the administration screens", () => {
     const answers = adminAnswers(page);
 
     for (const screen of SCREENS) {
+      // The heading is drawn before the fetch lands, and leaving then would abort it
+      const served = page.waitForResponse((r) => new URL(r.url()).pathname === screen.api && r.status() === 200);
       await page.goto(screen.path);
       await expect(page).toHaveURL(screen.path);
       await expect(
         page.getByRole("heading", { name: screen.heading }),
         `${screen.path} did not render for an admin`
       ).toBeVisible();
+      await served;
     }
 
     // By path rather than by count: these screens poll, so the same endpoint answers more than
