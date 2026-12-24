@@ -1,17 +1,19 @@
 "use client";
 
 import { SelectHTMLAttributes, forwardRef, useId } from "react";
+import { FieldSize, fieldSizes } from "./field-size";
 
-interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
+interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "size"> {
   label?: string;
   error?: string;
   options: { value: string; label: string }[];
   placeholder?: string;
   dirty?: boolean;
+  size?: FieldSize;
 }
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
-  ({ label, error, options, placeholder, dirty, className = "", id, ...props }, ref) => {
+  ({ label, error, options, placeholder, dirty, size = "md", className = "", id, ...props }, ref) => {
     const generated = useId();
     const selectId = id ?? generated;
     return (
@@ -34,7 +36,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
         <select
           ref={ref}
           id={selectId}
-          className={`focus-ring w-full rounded-lg border bg-bg-input px-3 py-2 text-text min-h-[44px]
+          className={`focus-ring w-full rounded-lg border bg-bg-input text-text ${fieldSizes[size]}
             disabled:opacity-50 disabled:pointer-events-none
             ${error ? "border-danger" : dirty ? "border-warning/60" : "border-border"}
             ${className}`}

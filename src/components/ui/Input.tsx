@@ -1,15 +1,17 @@
 "use client";
 
 import { InputHTMLAttributes, forwardRef, useId } from "react";
+import { FieldSize, fieldSizes } from "./field-size";
 
-interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
+interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
   label?: string;
   error?: string;
   dirty?: boolean;
+  size?: FieldSize;
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, dirty, className = "", id, "aria-describedby": describedBy, ...props }, ref) => {
+  ({ label, error, dirty, size = "md", className = "", id, "aria-describedby": describedBy, ...props }, ref) => {
     const generated = useId();
     const inputId = id ?? generated;
     const errorId = `${inputId}-error`;
@@ -33,7 +35,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
         <input
           ref={ref}
           id={inputId}
-          className={`focus-ring w-full rounded-lg border bg-bg-input px-3 py-2 text-text min-h-[44px]
+          className={`focus-ring w-full rounded-lg border bg-bg-input text-text ${fieldSizes[size]}
             placeholder:text-text-muted
             ${error ? "border-danger" : dirty ? "border-warning/60" : "border-border"}
             ${className}`}

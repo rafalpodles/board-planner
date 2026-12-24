@@ -3,6 +3,7 @@
 import { isErasedLabel } from "@/lib/erased-label";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
+import { Button } from "@/components/ui/Button";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { ApiActivityLog, DELETED_AGENT, LinkDirection, STATUS_LABELS, TaskStatus } from "@/types";
 import { timeAgo } from "@/lib/time";
@@ -363,12 +364,9 @@ export function ActivityTimeline({
       </div>
 
       {logs.length > 5 && (
-        <button
-          onClick={() => setExpanded(!expanded)}
-          className="text-xs text-primary hover:underline mt-2"
-        >
+        <Button variant="link" size="sm" onClick={() => setExpanded(!expanded)} className="mt-2">
           {expanded ? "Show Less" : `Show All ${logs.length} Entries`}
-        </button>
+        </Button>
       )}
     </div>
   );
