@@ -368,9 +368,9 @@ export default function UsersPage() {
             options={STATUS_FILTERS.map(([value, label]) => ({
               value,
               label: (
-                <>
+                <span className="whitespace-nowrap">
                   {label} <span className="tabular-nums">{counts[value]}</span>
-                </>
+                </span>
               ),
             }))}
           />

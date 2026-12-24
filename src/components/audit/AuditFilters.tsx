@@ -49,10 +49,10 @@ export function AuditFilters({
       aria-label="Filter the audit log"
       className="mb-4 flex flex-wrap items-end gap-2"
     >
-      <div className="w-full sm:w-40">
+      <div className="w-full max-w-full sm:w-40">
         <Input label="From" type="date" value={draft.from} onChange={(e) => set("from")(e.target.value)} />
       </div>
-      <div className="w-full sm:w-40">
+      <div className="w-full max-w-full sm:w-40">
         <Input
           label="To"
           type="date"
@@ -61,7 +61,7 @@ export function AuditFilters({
           error={invalidRange ? "Must not be before From" : undefined}
         />
       </div>
-      <div className="w-full sm:w-44">
+      <div className="w-full max-w-full sm:w-42">
         <Select
           label="Action"
           placeholder="Any action"
@@ -70,7 +70,7 @@ export function AuditFilters({
           onChange={(e) => set("action")(e.target.value)}
         />
       </div>
-      <div className="w-full sm:w-36">
+      <div className="w-full max-w-full sm:w-32">
         <Input
           label="Actor"
           placeholder="Username"

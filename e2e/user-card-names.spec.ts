@@ -43,7 +43,7 @@ test("a name too long for any card still truncates rather than breaking the row"
   await signIn(page);
   await page.goto("/settings/users");
 
-  const enormous = "Aleksandra Wielkopolska-Nowakowska von Habsburg-Lothringen";
+  const enormous = "Aleksandra Wielkopolska-Nowakowska von Habsburg-Lothringen zu Sachsen-Coburg";
   await page.getByRole("button", { name: "New User" }).click();
   await page.getByLabel("Username").fill("aleksandra");
   await page.getByLabel("Password", { exact: true }).fill("a-starting-password");

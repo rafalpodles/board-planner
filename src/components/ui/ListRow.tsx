@@ -16,7 +16,7 @@ interface ListRowProps {
 }
 
 const ROW =
-  "focus-ring flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-control border border-border bg-bg-card px-3 py-2.5 transition-colors hover:bg-bg-hover sm:flex-nowrap";
+  "focus-ring flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-control border border-border bg-bg-card px-3 py-2.5 transition-colors hover:bg-bg-hover";
 
 export function ListRow({
   href,
@@ -30,6 +30,7 @@ export function ListRow({
   onClick,
   testId,
 }: ListRowProps) {
+  const row = leading !== undefined ? ROW : `${ROW} sm:flex-nowrap`;
   const parts = (
     <>
       {unread === true && (
@@ -46,7 +47,7 @@ export function ListRow({
       )}
       {status !== undefined && <span className="flex shrink-0 items-center">{status}</span>}
       <span
-        className={`min-w-0 ${leading !== undefined ? "flex-1" : "order-last basis-full sm:order-none sm:flex-1 sm:basis-auto"}`}
+        className={`min-w-0 ${leading !== undefined ? "flex-1 basis-24" : "order-last basis-full sm:order-none sm:flex-1 sm:basis-auto"}`}
       >
         <span className={`block truncate text-text ${unread ? "text-body-strong" : "text-body"}`}>
           {title}
@@ -56,7 +57,7 @@ export function ListRow({
         )}
       </span>
       {meta !== undefined && (
-        <span className="ml-auto flex shrink-0 items-center gap-2 text-meta text-text-muted">
+        <span className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 text-meta text-text-muted">
           {meta}
         </span>
       )}
@@ -64,11 +65,11 @@ export function ListRow({
   );
 
   return href ? (
-    <Link href={href} onClick={onClick} data-testid={testId} className={ROW}>
+    <Link href={href} onClick={onClick} data-testid={testId} className={row}>
       {parts}
     </Link>
   ) : (
-    <button type="button" onClick={onClick} data-testid={testId} className={`${ROW} w-full cursor-pointer text-left`}>
+    <button type="button" onClick={onClick} data-testid={testId} className={`${row} w-full cursor-pointer text-left`}>
       {parts}
     </button>
   );

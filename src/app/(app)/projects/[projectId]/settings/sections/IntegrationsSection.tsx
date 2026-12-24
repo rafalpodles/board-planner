@@ -874,14 +874,14 @@ export function IntegrationsSection({
                         key={rowKey(ch)}
                         className="rounded-lg border border-border p-3"
                       >
-                        <div className="mb-2 flex items-center justify-between gap-2">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <Tag>{ch.type === "slack" ? "Slack" : "Discord"}</Tag>
                             <span className="text-sm font-medium">
                               {ch.name}
                             </span>
                           </div>
-                          <div className="flex shrink-0 items-center gap-4">
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                             <Switch
                               label="Enabled"
                               accessibleName={`Enabled for ${rowName}`}
@@ -1011,8 +1011,8 @@ export function IntegrationsSection({
                         key={rowKey(wh)}
                         className="rounded-lg border border-border p-3"
                       >
-                        <div className="mb-2 flex items-center justify-between gap-2">
-                          <div className="min-w-0 max-w-[380px] flex-1">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0 max-w-[380px] flex-1 basis-52">
                             <SecretField
                               disabled={!wh._id}
                               label={`URL for ${rowName}`}
@@ -1023,7 +1023,7 @@ export function IntegrationsSection({
                               }
                             />
                           </div>
-                          <div className="flex shrink-0 items-center gap-4">
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                             <Switch
                               label="Enabled"
                               accessibleName={`Enabled for ${rowName}`}
