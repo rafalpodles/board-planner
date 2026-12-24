@@ -1106,7 +1106,7 @@ test("a touch screen shows the controls a mouse finds by hovering", async ({ bro
     const card = page.locator("#main-content div.bg-bg-input", { hasText: "Seen from a phone" }).first();
     await expect(card.getByRole("button", { name: "Edit" }).locator("xpath=..")).toHaveCSS("opacity", "1");
     await card.getByRole("button", { name: "Delete" }).tap();
-    await expect(page.getByRole("dialog", { name: "Delete Comment" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Delete Comment?" })).toBeVisible();
   } finally {
     await context.close();
   }
