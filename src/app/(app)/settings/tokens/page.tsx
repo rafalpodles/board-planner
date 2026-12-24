@@ -307,7 +307,7 @@ export default function TokensPage() {
               </Button>
             </div>
             <p className="mt-2 text-xs text-text-muted">
-              Usage: <code>Authorization: Bearer {newToken.substring(0, 11)}...</code>
+              Usage: <code>Authorization: Bearer {newToken.substring(0, 11)}…</code>
             </p>
             <button
               onClick={() => setNewToken(null)}
@@ -340,7 +340,7 @@ export default function TokensPage() {
                 }
                 detail={
                   <>
-                    <code>{token.prefix}...</code>
+                    <code>{token.prefix}…</code>
                     {" \u00b7 "}
                     Created {new Date(token.createdAt).toLocaleDateString()}
                     {token.lastUsedAt && (
@@ -412,7 +412,7 @@ export default function TokensPage() {
                   }
                   detail={
                     <>
-                      <code>{c.clientId.substring(0, 16)}...</code>
+                      <code>{c.clientId.substring(0, 16)}…</code>
                       {" · "}
                       Registered {new Date(c.createdAt).toLocaleDateString()}
                     </>
