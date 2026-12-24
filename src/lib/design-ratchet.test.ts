@@ -191,6 +191,17 @@ describe("the ratchet on values outside the design tokens and raw controls (BP-1
     ).toEqual([]);
   });
 
+  it("holds only kinds it counts, each with a count above zero", () => {
+    const odd = Object.entries(allowance).flatMap(([path, counts]) => {
+      const entries = Object.entries(counts);
+      return entries.length === 0 ||
+        entries.some(([kind, n]) => !KINDS.includes(kind as Kind) || !(n > 0))
+        ? [path]
+        : [];
+    });
+    expect(odd).toEqual([]);
+  });
+
   it("is sorted by path", () => {
     const paths = Object.keys(allowance);
     expect(paths).toEqual([...paths].sort());

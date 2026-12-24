@@ -29,8 +29,8 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: keyof typeof sizes;
   /**
    * How it reaches 44px on a phone. `box` grows the button itself, so neighbours make room. `overlay`
-   * keeps its drawn size and widens only the area a finger hits: for one button alone in a dense
-   * row or card, never for two side by side, whose areas would overlap.
+   * keeps its drawn size and widens only the area a finger hits: for a dense row or card with no
+   * other control inside those 44px, and with room for them inside any scroller or clipping parent.
    */
   touchTarget?: "box" | "overlay";
   /** The breakpoint from which 44px gives way to its own size; `md` beside a toolbar that turns there */

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { Input } from "./Input";
 import { Select } from "./Select";
+import { Textarea } from "./Textarea";
 
 afterEach(cleanup);
 
@@ -19,5 +20,17 @@ describe("the size of a field", () => {
     rerender(field("sm"));
     expect(classes()).toEqual(expect.arrayContaining(["min-h-11", "sm:min-h-9"]));
     expect(screen.getByLabelText("Field").hasAttribute("size")).toBe(false);
+  });
+
+  it.each([
+    ["Input", (wrapper?: string) => <Input aria-label="Field" wrapperClassName={wrapper} />],
+    ["Select", (wrapper?: string) => <Select aria-label="Field" wrapperClassName={wrapper} options={[]} />],
+    ["Textarea", (wrapper?: string) => <Textarea aria-label="Field" wrapperClassName={wrapper} />],
+  ] as const)("%s fills its parent unless its wrapper is given a width of its own", (_, field) => {
+    const { container, rerender } = render(field());
+    expect((container.firstElementChild as HTMLElement).className).toBe("w-full");
+
+    rerender(field("w-20 shrink-0"));
+    expect((container.firstElementChild as HTMLElement).className).toBe("w-20 shrink-0");
   });
 });

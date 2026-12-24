@@ -29,10 +29,11 @@ const boxSizes = {
 const linkSizes = { sm: "text-meta", md: "text-body", lg: "text-body" };
 
 // The text keeps its own height, so a link sits in a line of text or a tight row; below sm only the
-// area a finger can hit grows to 44px. Links stacked closer than that need a min-h-11 of their own.
+// area a finger can hit grows, to 44px each way at least. Links closer than that need room of their own.
 const LINK =
   "relative rounded-tag hover:underline underline-offset-2 " +
-  "after:absolute after:inset-x-0 after:top-1/2 after:h-11 after:-translate-y-1/2 after:content-[''] sm:after:hidden";
+  "after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-full after:min-w-11 " +
+  "after:-translate-x-1/2 after:-translate-y-1/2 after:content-[''] sm:after:hidden";
 
 type ButtonVariant = keyof typeof boxVariants | keyof typeof linkVariants;
 type ButtonSize = keyof typeof boxSizes;

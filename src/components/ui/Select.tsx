@@ -10,14 +10,16 @@ interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "siz
   placeholder?: string;
   dirty?: boolean;
   size?: FieldSize;
+  /** Replaces the full width of the box around the label and field, e.g. "w-20 shrink-0" or "min-w-0 flex-1" */
+  wrapperClassName?: string;
 }
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
-  ({ label, error, options, placeholder, dirty, size = "md", className = "", id, ...props }, ref) => {
+  ({ label, error, options, placeholder, dirty, size = "md", wrapperClassName = "w-full", className = "", id, ...props }, ref) => {
     const generated = useId();
     const selectId = id ?? generated;
     return (
-      <div className="w-full">
+      <div className={wrapperClassName}>
         {label && (
           <label
             htmlFor={selectId}

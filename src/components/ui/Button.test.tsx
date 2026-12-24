@@ -22,7 +22,7 @@ describe("Button", () => {
       for (const size of ["sm", "md"] as const) {
         const own = split(buttonClasses(variant, size));
         expect(own.filter((c) => /^(?:sm:)?(?:p[xy]?-|min-h-|border|bg-)/.test(c))).toEqual([]);
-        expect(own).toEqual(expect.arrayContaining(["hover:underline", "relative", "after:h-11", "sm:after:hidden"]));
+        expect(own).toEqual(expect.arrayContaining(["hover:underline", "relative", "after:h-11", "after:min-w-11", "sm:after:hidden"]));
       }
     }
   );
@@ -30,6 +30,14 @@ describe("Button", () => {
   it("gives a link the text size its size names", () => {
     expect(split(buttonClasses("link", "sm"))).toContain("text-meta");
     expect(split(buttonClasses("link", "md"))).toContain("text-body");
+  });
+
+  it("tells the kinds of link apart, and an on toolbar button from an off one", () => {
+    expect(split(buttonClasses("link"))).toContain("text-primary");
+    expect(split(buttonClasses("linkMuted"))).toContain("text-text-muted");
+    expect(split(buttonClasses("linkDanger"))).toContain("text-danger");
+    expect(split(buttonClasses("selected"))).toEqual(expect.arrayContaining(["border-primary", "text-primary-on-tint"]));
+    expect(split(buttonClasses("secondary"))).toEqual(expect.arrayContaining(["border-border", "text-text"]));
   });
 
   it("widens the hit area of links only", () => {

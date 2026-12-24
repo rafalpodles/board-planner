@@ -8,15 +8,17 @@ interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size">
   error?: string;
   dirty?: boolean;
   size?: FieldSize;
+  /** Replaces the full width of the box around the label and field, e.g. "w-20 shrink-0" or "min-w-0 flex-1" */
+  wrapperClassName?: string;
 }
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(
-  ({ label, error, dirty, size = "md", className = "", id, "aria-describedby": describedBy, ...props }, ref) => {
+  ({ label, error, dirty, size = "md", wrapperClassName = "w-full", className = "", id, "aria-describedby": describedBy, ...props }, ref) => {
     const generated = useId();
     const inputId = id ?? generated;
     const errorId = `${inputId}-error`;
     return (
-      <div className="w-full">
+      <div className={wrapperClassName}>
         {label && (
           <label
             htmlFor={inputId}

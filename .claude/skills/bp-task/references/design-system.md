@@ -41,9 +41,10 @@ Read the README sections your change touches and the spec of every component you
 A raw element is right only when it is not a control of its own:
 
 - a whole card, or a row that fills its list, menu, popover or sidebar and is itself the thing to press (a task card, a menu item, a search result, a nav row, a disclosure header);
-- a part of a composite widget with its own role, focus or keys: `role="option"`, `role="tab"`, a drag handle, a colour swatch, a reaction;
+- a part of a composite widget with its own role, focus or keys: `role="option"`, `role="tab"`, a drag handle, a colour swatch, a reaction, a toggle chip in a wrapping set of them;
 - text edited in place that has to look like the text it replaces (the task title);
-- a field drawn inside another field's box (the ⌘K search input).
+- a field with no box of its own: drawn inside another box, or joined to its neighbour in one border (the ⌘K search input, the sort select);
+- a radio, or the hidden file input behind an attach button.
 
 Give it `focus-ring` (`focus-ring-inset` in a bordered group), `type="button"` and 44px below `sm`, and name it with its reason in the PR. Everything else is a shared control:
 
@@ -56,10 +57,15 @@ Give it `focus-ring` (`focus-ring-inset` in a bordered group), `type="button"` a
 | An icon alone | `IconButton`: `xs` 24px in a card or row, `sm` 36px in a toolbar, `md` 44px in a dialog or phone bar; `ghost`, `dangerGhost` (remove, delete), `secondary`, `primary`; `round` |
 | A field | `Input`, `Select` (`size="sm"` is 36px, for toolbars and dense rows), `Textarea`, `Checkbox`, `Switch` |
 
-- **Touch.** `IconButton` grows to 44px below `sm`, and its neighbours make room. For one alone in a dense row or card, `touchTarget="overlay"` keeps its drawn size and widens only the area a finger hits; never use it for two side by side. In a toolbar that turns at `md` (the board's), pass `compactFrom="md"`; a `Button` there takes `className="h-11 md:h-9"`. A link-style `Button` always works that way, so links stacked closer than 44px need `className="min-h-11 sm:min-h-0"`. A link inside a sentence also gets `className="underline"`.
+- **Touch.** `IconButton` grows to 44px below `sm`, and its neighbours make room. In a dense row or card, `touchTarget="overlay"` keeps its drawn size and widens only the area a finger hits. A link-style `Button` always does that. An overlay needs its 44px free:
+  - no other control inside it: leave 20px between two `xs`, and 16px between short links side by side. Otherwise use `box`, or give links stacked in a column `className="min-h-11 sm:min-h-0"`;
+  - room inside a scroller or an `overflow-hidden` parent, which it would stretch or which would clip it.
+- **Toolbars that turn at `md`** (the board's): `compactFrom="md"` on `IconButton`, `className="h-11 md:h-9"` on `Button`.
+- **Links.** Add `className="underline"` inside a sentence, wherever the raw one was underlined, and wherever nothing else says a `linkMuted` can be pressed. A label that truncates goes in a `<span className="truncate">` inside the button.
+- **Fields.** Width belongs to the wrapper: `wrapperClassName="w-20 shrink-0"` or `"min-w-0 flex-1"` replaces its `w-full`. `className` reaches the field itself, and `pl-8` there makes room for a leading icon.
 - **Icons.** The Lucide icon that names the action, `aria-hidden`, `h-4 w-4` (`h-3.5 w-3.5` in `xs`). Replace a typed `✕`, `×`, `↑` or `···` with it, and keep the accessible name.
 - **`type`.** `IconButton` is `type="button"` unless told otherwise. `Button` is not: inside a form, keep the `type="button"` the raw element had.
-- **`className` is for layout only** (margin, width, `shrink-0`). Colour, padding, size and radius come from the props: two utilities for one property are settled by Tailwind's own order, not by yours. So `hidden sm:inline-flex` does not hide a button (use `max-sm:hidden`), and `absolute` does not move a link or an overlay `IconButton` (position a wrapper).
+- **`className` on a button is for layout** (margin, width, `shrink-0`) and the classes named above. Colour, padding, size and radius come from the props: two utilities for one property are settled by Tailwind's own order, not by yours. So `hidden sm:inline-flex` does not hide a button (use `max-sm:hidden`), and `absolute` does not move a link or an overlay `IconButton` (position a wrapper).
 
 ## Checking the screen
 

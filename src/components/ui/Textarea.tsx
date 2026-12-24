@@ -9,10 +9,12 @@ interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
   error?: string;
   dirty?: boolean;
   onFileUpload?: (file: File) => Promise<string>;
+  /** Replaces the full width of the box around the label and field, e.g. "w-20 shrink-0" or "min-w-0 flex-1" */
+  wrapperClassName?: string;
 }
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ label, error, dirty, className = "", onFileUpload, onChange, id, ...props }, ref) => {
+  ({ label, error, dirty, wrapperClassName = "w-full", className = "", onFileUpload, onChange, id, ...props }, ref) => {
     const generated = useId();
     const textareaId = id ?? generated;
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -105,7 +107,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
     );
 
     return (
-      <div className="w-full">
+      <div className={wrapperClassName}>
         {label && (
           <label
             htmlFor={textareaId}

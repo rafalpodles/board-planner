@@ -52,6 +52,14 @@ describe("IconButton", () => {
     expect(classes()).not.toContain("sm:after:hidden");
   });
 
+  it("is a control-radius square, or round when asked", () => {
+    const { rerender } = render(<IconButton aria-label="Send" />);
+    expect(classes()).toContain("rounded-control");
+    rerender(<IconButton aria-label="Send" round />);
+    expect(classes()).toContain("rounded-full");
+    expect(classes()).not.toContain("rounded-control");
+  });
+
   it("carries the house focus ring", () => {
     render(<IconButton aria-label="Remove" />);
     // The colour is set at rest too, or transition-colors fades the ring in from the icon's grey
