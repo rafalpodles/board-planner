@@ -7,6 +7,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { Switch } from "@/components/ui/Switch";
 import { SettingsCard } from "@/components/settings/SettingsCard";
+import { useDirtyGroup } from "@/components/settings/settings-context";
 
 interface ProviderAnswer {
   hosted: boolean;
@@ -30,6 +31,7 @@ export function SignInProviders() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState<Warning | null>(null);
+  const [staged, setStaged] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -44,14 +46,19 @@ export function SignInProviders() {
     load();
   }, [load]);
 
-  async function set(id: string, label: string, enabled: boolean, confirm = false) {
+  const unstage = (id: string) =>
+    setStaged((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => key !== id)));
+
+  async function set(id: string, label: string, enabled: boolean, confirm = false): Promise<boolean> {
     setBusy(id);
     setError("");
     setWarning((open) => (open ? { ...open, error: undefined } : open));
     try {
       setAnswer(await api.put("/api/settings/sign-in-providers", { provider: id, enabled, confirm }));
       setWarning(null);
+      unstage(id);
       toast(`Sign-in with ${label} turned ${enabled ? "on" : "off"}`, "success");
+      return true;
     } catch (err) {
       const refusal = err as { status?: number; body?: { affected?: number } };
       const message = err instanceof Error ? err.message : "Could not save.";
@@ -64,14 +71,31 @@ export function SignInProviders() {
         setWarning(null);
         setError(message);
       }
+      return false;
     } finally {
       setBusy(null);
     }
   }
 
+  const changed = (answer?.providers ?? []).filter(
+    (provider) => provider.id in staged && staged[provider.id] !== provider.enabled
+  );
+
+  useDirtyGroup(
+    { id: "sign-in-providers", section: "sso", label: "Single sign-on · Sign-in providers", count: changed.length },
+    {
+      save: async () => {
+        for (const provider of changed) {
+          if (!(await set(provider.id, provider.label, staged[provider.id]))) return;
+        }
+      },
+      discard: () => setStaged({}),
+    }
+  );
+
   if (failed) {
     return (
-      <div className="max-w-2xl">
+      <div>
         <LoadFailed testId="sign-in-providers-error" message="Failed to read which sign-in providers are on." onRetry={load} />
       </div>
     );
@@ -79,7 +103,7 @@ export function SignInProviders() {
   if (!answer?.hosted || !answer.providers || answer.providers.length === 0) return null;
 
   return (
-    <div className="max-w-2xl" data-testid="sign-in-providers">
+    <div data-testid="sign-in-providers">
       <SettingsCard
         title={new Intl.ListFormat("en", { type: "conjunction" }).format(answer.providers.map((provider) => provider.label))}
         description="Choose which of the shared sign-in providers your people are offered. Turning one off hides its button and refuses it on the server; accounts, links and open sessions stay as they are."
@@ -98,12 +122,13 @@ export function SignInProviders() {
           {answer.providers.map((provider) => (
             <li key={provider.id}>
               <Switch
-                checked={provider.enabled}
+                checked={staged[provider.id] ?? provider.enabled}
+                dirty={changed.includes(provider)}
                 // Not disabled while it saves: a control that becomes disabled drops keyboard focus
-                onChange={(on) => busy === null && set(provider.id, provider.label, on)}
+                onChange={(on) => busy === null && setStaged((prev) => ({ ...prev, [provider.id]: on }))}
                 label={`Sign in with ${provider.label}`}
                 hint={
-                  !provider.enabled
+                  !(staged[provider.id] ?? provider.enabled)
                     ? `${provider.label} is not offered to anybody in this organisation.`
                     : answer.enforced
                       ? "Switched on, but closed while your own single sign-on is required."
@@ -116,7 +141,10 @@ export function SignInProviders() {
       </SettingsCard>
       <ConfirmDialog
         open={!!warning}
-        onClose={() => setWarning(null)}
+        onClose={() => {
+          if (warning) unstage(warning.id);
+          setWarning(null);
+        }}
         onConfirm={() => warning && set(warning.id, warning.label, false, true)}
         title={`Turn off ${warning?.label ?? "sign-in"}?`}
         message={`${warning?.message ?? ""} Their open sessions stay active. To let them back in, turn ${warning?.label ?? "it"} on again${answer.passwordSignIn === false ? "." : ", or they can use Forgot password to set a password."}`}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { ApiApiToken } from "@/types";
@@ -9,6 +9,9 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { Loading } from "@/components/ui/Spinner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { SettingsCard, EmptyState } from "@/components/settings/SettingsCard";
+import { SettingRow } from "@/components/settings/SettingRow";
 
 interface OAuthConnection {
   _id: string;
@@ -27,6 +30,40 @@ interface OAuthClientRow {
   tokenCount: number;
 }
 
+type Confirming =
+  | { kind: "token"; token: ApiApiToken }
+  | { kind: "connection"; connection: OAuthConnection }
+  | { kind: "client"; client: OAuthClientRow };
+
+function CredentialRow({
+  name,
+  title,
+  detail,
+  action,
+  onAction,
+}: {
+  name: string;
+  title: React.ReactNode;
+  detail: React.ReactNode;
+  action: string;
+  onAction: () => void;
+}) {
+  return (
+    <div
+      data-testid="credential-row"
+      className="flex flex-wrap items-center gap-3 border-b border-border py-3 first:pt-0 last:border-b-0 last:pb-0"
+    >
+      <div className="min-w-0 flex-1">
+        <p className="text-title-xs [overflow-wrap:anywhere]">{title}</p>
+        <p className="text-xs text-text-muted [overflow-wrap:anywhere]">{detail}</p>
+      </div>
+      <Button size="sm" variant="dangerSecondary" aria-label={`${action} ${name}`} onClick={onAction}>
+        {action}
+      </Button>
+    </div>
+  );
+}
+
 export default function TokensPage() {
   const api = useApi();
   const { isAdmin } = useAuth();
@@ -41,6 +78,9 @@ export default function TokensPage() {
   const [creating, setCreating] = useState(false);
   const [newToken, setNewToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [confirming, setConfirming] = useState<Confirming | null>(null);
+  const [revoking, setRevoking] = useState(false);
+  const lastDialog = useRef<{ title: string; message: string; confirmLabel: string; loadingLabel: string } | null>(null);
 
   useEffect(() => {
     // The reader revokes rows out of these lists and creates rows into them, so a superseded
@@ -120,261 +160,282 @@ export default function TokensPage() {
     }
   }
 
-  async function handleRevoke(id: string) {
+  async function revoke(target: Confirming) {
+    setRevoking(true);
     try {
-      await api.del("/api/tokens", { id });
-      setTokens((prev) => prev.filter((t) => t._id !== id));
-      toast("Token revoked", "success");
+      if (target.kind === "token") {
+        await api.del("/api/tokens", { id: target.token._id });
+        setTokens((prev) => prev.filter((t) => t._id !== target.token._id));
+        toast("Token revoked", "success");
+      } else if (target.kind === "connection") {
+        await api.del("/api/oauth/connections", { id: target.connection._id });
+        setConnections((prev) => prev.filter((c) => c._id !== target.connection._id));
+        toast("Connection revoked", "success");
+      } else {
+        await api.del("/api/oauth/clients", { id: target.client._id });
+        setOauthClients((prev) => prev.filter((c) => c._id !== target.client._id));
+        setConnections((prev) => prev.filter((c) => c.clientId !== target.client.clientId));
+        toast("Client deleted", "success");
+      }
     } catch {
-      toast("Failed to revoke token", "error");
+      toast(
+        target.kind === "token"
+          ? "Failed to revoke token"
+          : target.kind === "connection"
+            ? "Failed to revoke connection"
+            : "Failed to delete client",
+        "error"
+      );
+    } finally {
+      setRevoking(false);
+      setConfirming(null);
     }
   }
 
-  async function handleRevokeConnection(id: string) {
-    try {
-      await api.del("/api/oauth/connections", { id });
-      setConnections((prev) => prev.filter((c) => c._id !== id));
-      toast("Connection revoked", "success");
-    } catch {
-      toast("Failed to revoke connection", "error");
+  const dialog = (() => {
+    if (!confirming) return lastDialog.current;
+    if (confirming.kind === "token") {
+      return {
+        title: "Revoke this token?",
+        message: `Anything using “${confirming.token.name}” stops working at once. This cannot be undone.`,
+        confirmLabel: "Revoke",
+        loadingLabel: "Revoking…",
+      };
     }
-  }
+    if (confirming.kind === "connection") {
+      return {
+        title: "Revoke this connection?",
+        message: `“${confirming.connection.clientName || "Unnamed app"}” loses access at once, and has to be connected again to come back.`,
+        confirmLabel: "Revoke",
+        loadingLabel: "Revoking…",
+      };
+    }
+    const name = confirming.client.clientName || confirming.client.clientId;
+    return {
+      title: "Delete this client?",
+      message:
+        confirming.client.tokenCount > 0
+          ? `“${name}” has ${confirming.client.tokenCount} active connection(s). Deleting it revokes them.`
+          : `“${name}” is removed, and an app using it has to register again.`,
+      confirmLabel: "Delete",
+      loadingLabel: "Deleting…",
+    };
+  })();
 
-  async function handleDeleteClient(row: OAuthClientRow) {
-    if (
-      row.tokenCount > 0 &&
-      !window.confirm(
-        `“${row.clientName || row.clientId}” has ${row.tokenCount} active connection(s). Deleting it revokes them. Continue?`
-      )
-    ) {
-      return;
-    }
-    try {
-      await api.del("/api/oauth/clients", { id: row._id });
-      setOauthClients((prev) => prev.filter((c) => c._id !== row._id));
-      setConnections((prev) => prev.filter((c) => c.clientId !== row.clientId));
-      toast("Client deleted", "success");
-    } catch {
-      toast("Failed to delete client", "error");
-    }
-  }
+  if (dialog) lastDialog.current = dialog;
 
   if (loading) {
     return <Loading label="Loading API tokens" />;
   }
 
   return (
-    <div>
-      <h2 className="text-title-md mb-6">API Tokens</h2>
-
-      <p className="text-sm text-text-muted mb-6">
-        Use API tokens for programmatic access (MCP server, CI, scripts).
-        Tokens use <code>Bearer</code> authentication.
-      </p>
-
-      {/* Create token */}
-      <div className="bg-bg-card border border-border rounded-lg p-4 mb-6">
-        <h2 className="font-semibold mb-3">Create New Token</h2>
-        <div className="flex gap-2">
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Token name (e.g. MCP Server, CI)"
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                handleCreate();
-              }
-            }}
-          />
-          <Button onClick={handleCreate} disabled={!name.trim() || creating}>
-            {creating ? "Creating..." : "Create"}
-          </Button>
-        </div>
-
-        <div className="mt-4">
-          <label className="block text-sm font-medium mb-2">Project access</label>
-          {projects.length === 0 ? (
-            <p className="text-sm text-text-muted">No projects available.</p>
-          ) : (
-            <div className="space-y-2 max-h-48 overflow-y-auto scroll-ring-room">
-              {projects.map((p) => (
-                <label
-                  key={p._id}
-                  className="flex min-h-11 cursor-pointer items-center gap-2 text-sm sm:min-h-0"
-                >
-                  <input
-                    type="checkbox"
-                    checked={scope.includes(p._id)}
-                    onChange={() => toggleScope(p._id)}
-                    className="focus-ring h-5 w-5 shrink-0 rounded border-border sm:h-auto sm:w-auto"
-                  />
-                  <span>{p.name}</span>
-                  <span className="text-text-muted font-mono text-xs">{p.key}</span>
-                </label>
-              ))}
-            </div>
-          )}
-          <p className="text-xs text-text-muted mt-2">
-            {scope.length === 0
-              ? "No projects selected: token gets your full access (all projects)."
-              : "Token is limited to the selected projects (read/write tasks, comments, sprints) and cannot perform admin actions."}
-          </p>
-        </div>
-      </div>
-
-      {/* Show new token once */}
-      {newToken && (
-        <div className="bg-warning/10 border border-warning/30 rounded-lg p-4 mb-6">
-          <p className="text-sm font-medium text-warning mb-2">
-            Copy your token now. It won&apos;t be shown again.
-          </p>
-          <div className="flex gap-2">
-            <code className="flex-1 bg-bg text-sm px-3 py-2 rounded border border-border break-all select-all">
-              {newToken}
-            </code>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                navigator.clipboard.writeText(newToken);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-              }}
-            >
-              {copied ? "Copied!" : "Copy"}
-            </Button>
-          </div>
-          <p className="text-xs text-text-muted mt-2">
-            Usage: <code>Authorization: Bearer {newToken.substring(0, 11)}...</code>
-          </p>
-          <button
-            onClick={() => setNewToken(null)}
-            className="text-xs text-text-muted hover:text-text mt-2"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* Token list */}
-      {tokens.length === 0 ? (
-        <p className="text-text-muted text-center py-8">No tokens yet.</p>
-      ) : (
-        <div className="space-y-2">
-          {tokens.map((token) => (
-            <div
-              key={token._id}
-              className="flex items-center justify-between bg-bg-card border border-border rounded-lg px-4 py-3"
-            >
-              <div>
-                <p className="text-sm font-medium">
-                  {token.name}
-                  <span className="ml-2 text-xs font-normal text-text-muted">
-                    {token.allowedProjects && token.allowedProjects.length > 0
-                      ? `\u00b7 ${projectKeys(token.allowedProjects)}`
-                      : "\u00b7 All projects"}
-                  </span>
-                </p>
-                <p className="text-xs text-text-muted">
-                  <code>{token.prefix}...</code>
-                  {" \u00b7 "}
-                  Created {new Date(token.createdAt).toLocaleDateString()}
-                  {token.lastUsedAt && (
-                    <>
-                      {" \u00b7 "}
-                      Last used {new Date(token.lastUsedAt).toLocaleDateString()}
-                    </>
-                  )}
-                </p>
-              </div>
-              <Button
-                size="sm"
-                variant="danger"
-                onClick={() => handleRevoke(token._id)}
-              >
-                Revoke
+    <>
+      <SettingsCard title="Create a token">
+        <div>
+          <SettingRow label="Name" hint="What uses it, so you can tell tokens apart later." htmlFor="tokenName">
+            <div className="flex gap-2">
+              <Input
+                id="tokenName"
+                aria-describedby="tokenName-hint"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Token name (e.g. MCP Server, CI)"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleCreate();
+                  }
+                }}
+              />
+              <Button onClick={handleCreate} disabled={!name.trim() || creating}>
+                {creating ? "Creating…" : "Create"}
               </Button>
             </div>
-          ))}
-        </div>
-      )}
+          </SettingRow>
 
-      {/* OAuth connections */}
-      <div className="mt-8">
-        <h2 className="text-title-md mb-1">Connected apps (OAuth)</h2>
-        <p className="text-sm text-text-muted mb-3">
-          Remote MCP connectors you authorized. Revoke to cut off access immediately.
-        </p>
-        {connections.length === 0 ? (
-          <p className="text-text-muted text-sm py-4">No active connections.</p>
-        ) : (
-          <div className="space-y-2">
-            {connections.map((c) => (
-              <div
-                key={c._id}
-                className="flex items-center justify-between bg-bg-card border border-border rounded-lg px-4 py-3"
-              >
-                <div>
-                  <p className="text-sm font-medium">
-                    {c.clientName || "Unnamed app"}
-                    <span className="ml-2 text-xs font-normal text-text-muted">
-                      {c.allowedProjects.length > 0
-                        ? `· ${projectKeys(c.allowedProjects)}`
-                        : "· All projects"}
-                    </span>
-                  </p>
-                  <p className="text-xs text-text-muted">
-                    Connected {new Date(c.createdAt).toLocaleDateString()}
-                  </p>
-                </div>
-                <Button size="sm" variant="danger" onClick={() => handleRevokeConnection(c._id)}>
-                  Revoke
-                </Button>
+          <SettingRow
+            label="Project access"
+            hint={
+              scope.length === 0
+                ? "No projects selected: token gets your full access (all projects)."
+                : "Token is limited to the selected projects (read/write tasks, comments, sprints) and cannot perform admin actions."
+            }
+          >
+            {projects.length === 0 ? (
+              <p className="text-sm text-text-muted">No projects available.</p>
+            ) : (
+              <div className="max-h-48 space-y-2 overflow-y-auto scroll-ring-room">
+                {projects.map((p) => (
+                  <label
+                    key={p._id}
+                    className="flex min-h-11 cursor-pointer items-center gap-2 text-sm sm:min-h-0"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={scope.includes(p._id)}
+                      onChange={() => toggleScope(p._id)}
+                      className="focus-ring h-5 w-5 shrink-0 rounded border-border sm:h-auto sm:w-auto"
+                    />
+                    <span>{p.name}</span>
+                    <span className="font-mono text-key text-text-muted">{p.key}</span>
+                  </label>
+                ))}
               </div>
+            )}
+          </SettingRow>
+        </div>
+
+        {newToken && (
+          <div className="rounded-control border border-warning/45 bg-warning/10 p-4">
+            <p className="mb-2 text-sm font-medium text-warning">
+              Copy your token now. It won&apos;t be shown again.
+            </p>
+            <div className="flex gap-2">
+              <code className="flex-1 select-all break-all rounded-control border border-border bg-bg px-3 py-2 text-sm">
+                {newToken}
+              </code>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  navigator.clipboard.writeText(newToken);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                }}
+              >
+                {copied ? "Copied!" : "Copy"}
+              </Button>
+            </div>
+            <p className="mt-2 text-xs text-text-muted">
+              Usage: <code>Authorization: Bearer {newToken.substring(0, 11)}...</code>
+            </p>
+            <button
+              onClick={() => setNewToken(null)}
+              className="mt-2 text-xs text-text-muted hover:text-text"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+      </SettingsCard>
+
+      <SettingsCard title="Your tokens">
+        {tokens.length === 0 ? (
+          <EmptyState>No tokens yet.</EmptyState>
+        ) : (
+          <div>
+            {tokens.map((token) => (
+              <CredentialRow
+                key={token._id}
+                name={token.name}
+                title={
+                  <>
+                    {token.name}
+                    <span className="ml-2 text-xs font-normal text-text-muted">
+                      {token.allowedProjects && token.allowedProjects.length > 0
+                        ? `\u00b7 ${projectKeys(token.allowedProjects)}`
+                        : "\u00b7 All projects"}
+                    </span>
+                  </>
+                }
+                detail={
+                  <>
+                    <code>{token.prefix}...</code>
+                    {" \u00b7 "}
+                    Created {new Date(token.createdAt).toLocaleDateString()}
+                    {token.lastUsedAt && (
+                      <>
+                        {" \u00b7 "}
+                        Last used {new Date(token.lastUsedAt).toLocaleDateString()}
+                      </>
+                    )}
+                  </>
+                }
+                action="Revoke"
+                onAction={() => setConfirming({ kind: "token", token })}
+              />
             ))}
           </div>
         )}
-      </div>
+      </SettingsCard>
 
-      {/* OAuth clients (admin) */}
+      <SettingsCard
+        title="Connected apps (OAuth)"
+        description="Remote MCP connectors you authorized. Revoke to cut off access immediately."
+      >
+        {connections.length === 0 ? (
+          <EmptyState>No active connections.</EmptyState>
+        ) : (
+          <div>
+            {connections.map((c) => (
+              <CredentialRow
+                key={c._id}
+                name={c.clientName || "Unnamed app"}
+                title={
+                  <>
+                    {c.clientName || "Unnamed app"}
+                    <span className="ml-2 text-xs font-normal text-text-muted">
+                      {c.allowedProjects.length > 0 ? `· ${projectKeys(c.allowedProjects)}` : "· All projects"}
+                    </span>
+                  </>
+                }
+                detail={<>Connected {new Date(c.createdAt).toLocaleDateString()}</>}
+                action="Revoke"
+                onAction={() => setConfirming({ kind: "connection", connection: c })}
+              />
+            ))}
+          </div>
+        )}
+      </SettingsCard>
+
       {isAdmin && (
-        <div className="mt-8">
-          <h2 className="text-title-md mb-1">OAuth clients</h2>
-          <p className="text-sm text-text-muted mb-3">
-            Apps registered via Dynamic Client Registration. Deleting a client revokes all its connections.
-          </p>
+        <SettingsCard
+          title="OAuth clients"
+          instanceScoped
+          description="Apps registered via Dynamic Client Registration. Deleting a client revokes all its connections."
+        >
           {oauthClients.length === 0 ? (
-            <p className="text-text-muted text-sm py-4">No registered clients.</p>
+            <EmptyState>No registered clients.</EmptyState>
           ) : (
-            <div className="space-y-2">
+            <div>
               {oauthClients.map((c) => (
-                <div
+                <CredentialRow
                   key={c._id}
-                  className="flex items-center justify-between bg-bg-card border border-border rounded-lg px-4 py-3"
-                >
-                  <div>
-                    <p className="text-sm font-medium">
+                  name={c.clientName || "Unnamed client"}
+                  title={
+                    <>
                       {c.clientName || "Unnamed client"}
                       <span className="ml-2 text-xs font-normal text-text-muted">
                         {`· ${c.tokenCount} connection(s)`}
                       </span>
-                    </p>
-                    <p className="text-xs text-text-muted">
+                    </>
+                  }
+                  detail={
+                    <>
                       <code>{c.clientId.substring(0, 16)}...</code>
                       {" · "}
                       Registered {new Date(c.createdAt).toLocaleDateString()}
-                    </p>
-                  </div>
-                  <Button size="sm" variant="danger" onClick={() => handleDeleteClient(c)}>
-                    Delete
-                  </Button>
-                </div>
+                    </>
+                  }
+                  action="Delete"
+                  onAction={() => setConfirming({ kind: "client", client: c })}
+                />
               ))}
             </div>
           )}
-        </div>
+        </SettingsCard>
       )}
-    </div>
+
+      <ConfirmDialog
+        open={!!confirming}
+        onClose={() => setConfirming(null)}
+        onConfirm={() => confirming && void revoke(confirming)}
+        title={dialog?.title ?? ""}
+        message={dialog?.message ?? ""}
+        confirmLabel={dialog?.confirmLabel}
+        loadingLabel={dialog?.loadingLabel}
+        loading={revoking}
+      />
+    </>
   );
 }

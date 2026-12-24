@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/Button";
 import { LoadFailed } from "@/components/ui/LoadFailed";
+import { SettingsCard } from "@/components/settings/SettingsCard";
+import { SettingRow } from "@/components/settings/SettingRow";
 
 export default function ExportSettingsPage() {
   const router = useRouter();
@@ -37,24 +39,16 @@ export default function ExportSettingsPage() {
   if (authLoading || !isAdmin) return null;
 
   return (
-    <div className="max-w-2xl">
-      <h2 className="text-title-md mb-1">Export</h2>
-      <p className="text-sm text-text-muted mb-6">
-        Everything this organisation holds, in one file: boards, tasks, comments, people, settings and
-        uploaded files. Passwords, sign-in tokens and links still in flight are left out.
-      </p>
-      <Button onClick={download} disabled={busy} aria-busy={busy}>
-        Download the export
-      </Button>
-      <p className="mt-2 text-sm text-text-muted">
-        A gzip-compressed file of JSON lines, one per record. A large organisation takes a while. The download
-        is written to the audit log.
-      </p>
-      {failure && (
-        <div className="mt-4">
-          <LoadFailed testId="export-error" message={failure} onRetry={download} />
-        </div>
-      )}
-    </div>
+    <SettingsCard title="Download" instanceScoped>
+      <SettingRow
+        label="Everything, in one file"
+        hint="A gzip-compressed file of JSON lines, one per record. A large organisation takes a while. The download is written to the audit log."
+      >
+        <Button onClick={download} disabled={busy} aria-busy={busy}>
+          Download the export
+        </Button>
+      </SettingRow>
+      {failure && <LoadFailed testId="export-error" message={failure} onRetry={download} />}
+    </SettingsCard>
   );
 }

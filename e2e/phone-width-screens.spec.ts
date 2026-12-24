@@ -199,7 +199,7 @@ const SCREENS: Screen[] = [
   {
     name: "instance email",
     path: "/settings/email",
-    landmark: (page) => heading(page, "Email"),
+    landmark: (page) => heading(page, "Mail server"),
     actions: (page) => ({ "Send a test message": button(page, "Send a test message") }),
     // A 192px label column left the sender's address 120px, broken every few letters
     alsoHolds: async (page) => {

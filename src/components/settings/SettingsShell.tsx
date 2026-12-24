@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Search } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import {
   SectionPillsNav,
@@ -22,14 +23,25 @@ export interface SettingsNavGroup {
   items: SettingsNavItem[];
 }
 
+export interface SettingsSectionHeading {
+  title: string;
+  description?: React.ReactNode;
+}
+
 interface SettingsShellProps {
   title?: string;
   subtitle?: React.ReactNode;
+  /** The open section's title and one-line description, above its cards */
+  heading?: SettingsSectionHeading;
   /** Drives the sidebar; a surface that filters it passes `pillItems` for the unfiltered row */
   groups: SettingsNavGroup[];
   active: string;
   onSelect?: (id: string) => void;
   pillItems?: SettingsNavItem[];
+  /** `full` keeps a section's own width until it moves onto the cards: the content then spans the page */
+  frame?: "default" | "full";
+  /** Narrows the nav; the shell draws the field, the caller decides what matches */
+  search?: { query: string; onChange: (query: string) => void; onSubmit?: () => void };
   sidebarTop?: React.ReactNode;
   sidebarFooter?: React.ReactNode;
   /**
@@ -69,6 +81,35 @@ function DirtyDot({ className = "" }: { className?: string }) {
   );
 }
 
+export function SettingsSearch({
+  query,
+  onChange,
+  onSubmit,
+}: NonNullable<SettingsShellProps["search"]>) {
+  return (
+    <div className="relative mb-3">
+      <Search
+        aria-hidden
+        className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
+      />
+      <input
+        type="search"
+        value={query}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && onSubmit) {
+            e.preventDefault();
+            onSubmit();
+          }
+        }}
+        placeholder="Search settings…"
+        aria-label="Search settings"
+        className="focus-ring w-full rounded-control border border-border bg-bg-input py-2 pl-8 pr-3 text-sm placeholder:text-text-muted"
+      />
+    </div>
+  );
+}
+
 /**
  * The layout both settings surfaces wear: page header, sticky sidebar above md, sticky pill
  * row below it. It owns the shape and nothing else — which sections exist, who may see them
@@ -81,6 +122,9 @@ function DirtyDot({ className = "" }: { className?: string }) {
 export function SettingsShell({
   title = "Settings",
   subtitle,
+  heading,
+  frame = "default",
+  search,
   groups,
   active,
   onSelect,
@@ -165,18 +209,29 @@ export function SettingsShell({
     );
   }
 
+  const headingBlock = heading && (
+    <header className="mb-4">
+      <h2 className="text-title-lg">{heading.title}</h2>
+      {heading.description && (
+        <p className="max-w-[66ch] text-sm text-text-muted">{heading.description}</p>
+      )}
+    </header>
+  );
+
   return (
     <div className={bottomBar ? "-mt-2 flex flex-1 flex-col md:mt-0" : "-mt-2 pb-8 md:mt-0"}>
       <PageHeader title={title} subtitle={subtitle} />
 
       <div
-        className={`${bottomBar ? "flex flex-1 flex-col " : ""}md:grid md:grid-cols-[236px_minmax(0,1fr)] md:gap-7`}
+        data-settings-frame
+        className={`${bottomBar ? "flex flex-1 flex-col " : ""}${frame === "default" ? "max-w-content-default md:box-content md:px-6 " : ""}md:grid md:grid-cols-[236px_minmax(0,1fr)] md:gap-7`}
       >
         <nav
           data-settings-nav="sidebar"
           className="hidden md:sticky md:top-4 md:block md:self-start"
           aria-label="Settings sections"
         >
+          {search && <SettingsSearch {...search} />}
           {sidebarTop}
           {groups.map((group, i) => (
             <div key={group.title ?? i} className="mb-4">
@@ -202,12 +257,18 @@ export function SettingsShell({
 
         {bottomBar ? (
           <div className="flex min-w-0 flex-1 flex-col">
-            <div>{children}</div>
+            <div>
+              {headingBlock}
+              {children}
+            </div>
             <div aria-hidden="true" data-testid="bottom-bar-spacer" className="min-h-8 flex-1" />
             {bottomBar}
           </div>
         ) : (
-          <div className="min-w-0">{children}</div>
+          <div className="min-w-0">
+            {headingBlock}
+            {children}
+          </div>
         )}
       </div>
     </div>

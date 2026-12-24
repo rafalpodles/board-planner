@@ -244,7 +244,7 @@ export function CustomRoles() {
   if (roles.loading) return null;
   if (roles.failed) {
     return (
-      <SettingsCard title="Roles">
+      <SettingsCard title="Board roles">
         <p role="alert" className="text-sm text-danger">
           Could not load the roles.{" "}
           <button type="button" className="underline" onClick={() => void roles.reload()}>
@@ -257,7 +257,7 @@ export function CustomRoles() {
 
   return (
     <SettingsCard
-      title="Roles"
+      title="Board roles"
       instanceScoped
       description="Owner, Member, Commenter and Viewer are built in. A role of your own picks exactly the permissions it holds, and is offered wherever a board role is chosen."
     >
@@ -268,11 +268,11 @@ export function CustomRoles() {
           {custom.length === 0 ? (
             <EmptyState>No roles of your own yet.</EmptyState>
           ) : (
-            <ul className="divide-y divide-border rounded-lg border border-border">
+            <ul className="divide-y divide-border">
               {custom.map((role) => (
-                <li key={role.value} className="flex flex-wrap items-center gap-2 px-3 py-2.5">
+                <li key={role.value} className="flex flex-wrap items-center gap-2 py-2.5 first:pt-0 last:pb-0">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{role.label}</p>
+                    <p className="truncate text-title-xs">{role.label}</p>
                     <p className="text-xs text-text-muted">
                       {role.permissions.length} permissions · {useCount(role.use)}
                     </p>
@@ -288,7 +288,7 @@ export function CustomRoles() {
                   >
                     Edit
                   </Button>
-                  <Button size="sm" variant="secondary" aria-label={`Delete ${role.label}`} onClick={() => setDeleting(role)}>
+                  <Button size="sm" variant="dangerSecondary" aria-label={`Delete ${role.label}`} onClick={() => setDeleting(role)}>
                     Delete
                   </Button>
                 </li>

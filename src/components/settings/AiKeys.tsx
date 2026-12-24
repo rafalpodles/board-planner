@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
@@ -11,6 +11,7 @@ import { LoadFailed } from "@/components/ui/LoadFailed";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { AiModel } from "@/components/settings/AiModel";
 import { Loading } from "@/components/ui/Spinner";
+import { useDirtyGroup } from "@/components/settings/settings-context";
 
 interface AiKeysAnswer {
   hosted: boolean;
@@ -131,12 +132,19 @@ function KeyCard({ state, onSaved }: { state: AiKeysAnswer; onSaved: (answer: Ai
     }
   }
 
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    // An empty key reaches the server as "remove", so a blank is never sent
-    if (!value.trim()) return;
-    return send(value.trim(), `${TITLE} saved`);
-  };
+  useDirtyGroup(
+    { id: "ai-key", section: "ai-keys", label: "AI key · OpenRouter key", count: Number(!!value.trim()) },
+    {
+      // An empty key reaches the server as "remove", so a blank is never sent
+      save: async () => {
+        if (value.trim()) await send(value.trim(), `${TITLE} saved`);
+      },
+      discard: () => {
+        setValue("");
+        setError("");
+      },
+    }
+  );
 
   const switchedOff = state.included && Boolean(state.usage?.locked);
   const fallback = switchedOff
@@ -179,7 +187,7 @@ function KeyCard({ state, onSaved }: { state: AiKeysAnswer; onSaved: (answer: Ai
         <p className="text-sm text-text-muted">{fallback}</p>
       )}
 
-      <form onSubmit={save} className="space-y-3">
+      <div className="space-y-3 sm:max-w-[420px]">
         <Input
           label={state.set ? "Replace your OpenRouter key" : "Add your OpenRouter key"}
           type="password"
@@ -203,17 +211,12 @@ function KeyCard({ state, onSaved }: { state: AiKeysAnswer; onSaved: (answer: Ai
             {error}
           </p>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={busy || value.trim().length === 0}>
-            {busy ? "Saving…" : state.set ? "Replace key" : "Save key"}
+        {state.set && (
+          <Button type="button" variant="dangerSecondary" disabled={busy} onClick={() => setConfirmingRemoval(true)}>
+            Remove key
           </Button>
-          {state.set && (
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirmingRemoval(true)}>
-              Remove key
-            </Button>
-          )}
-        </div>
-      </form>
+        )}
+      </div>
 
       <ConfirmDialog
         open={confirmingRemoval}
@@ -256,8 +259,7 @@ export function AiKeys() {
   // The heading waits for the answer, as the neighbouring screens' do: it is what says the page has loaded
   if (failed) {
     return (
-      <div className="max-w-2xl">
-        <h2 className="text-title-md mb-1">AI key</h2>
+      <div>
         <LoadFailed
           testId="ai-keys-error"
           message="Failed to read the AI key, so this page cannot say which key runs the AI."
@@ -271,9 +273,8 @@ export function AiKeys() {
   }
 
   return (
-    <div className="max-w-2xl">
-      <h2 className="text-title-md mb-1">AI key</h2>
-      <p className="mb-4 text-sm text-text-muted">
+    <div>
+      <p className="mb-4 max-w-[66ch] text-sm text-text-muted">
         {answer.hosted
           ? "Your own key is used first, on every plan. Pro and the trial can also use ours."
           : "Your own key is used first. Without one, the key the server was set up with is used."}{" "}
@@ -286,10 +287,10 @@ export function AiKeys() {
           </>
         )}
       </p>
-      <div className="space-y-4">
+      <div>
         {answer.usage && (answer.usage.included || answer.usage.ownTokens > 0) && <UsageCard usage={answer.usage} hosted={answer.hosted} />}
         <KeyCard state={answer} onSaved={setAnswer} />
-        <AiModel key={`${answer.set}-${answer.hint}`} />
+        <AiModel keyVersion={`${answer.set}-${answer.hint}`} />
       </div>
     </div>
   );

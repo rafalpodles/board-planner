@@ -6,6 +6,8 @@ const variants = {
   primary: "bg-primary-solid hover:bg-primary-solid-hover text-white",
   secondary: "bg-transparent hover:bg-bg-hover text-text border border-border",
   danger: "bg-danger-solid hover:bg-danger-solid-hover text-white",
+  // A destructive row action: the solid danger button belongs to the dialog it opens
+  dangerSecondary: "bg-transparent hover:bg-bg-hover text-danger border border-border",
   ghost: "hover:bg-bg-hover text-text-muted hover:text-text",
 };
 

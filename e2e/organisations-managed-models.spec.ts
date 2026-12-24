@@ -124,7 +124,7 @@ test("on the platform's key a model off the list is refused with the models that
     await page.goto(`${originOf(GLOBEX)}/settings/ai-keys`);
     await selectStably(page.getByLabel("Model", { exact: true }), "openai/gpt-4o-mini");
     const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/api/settings"));
-    await page.getByRole("button", { name: "Save model" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     expect((await saved).status()).toBe(200);
 
     const { response } = await generateOnScreen(page);
@@ -166,7 +166,7 @@ test("AI Assist and a PM agent that names no model of its own run on the one mod
   await expect(page.getByLabel("Default model")).toHaveCount(0);
   await selectStably(page.getByLabel("Model", { exact: true }), "openai/gpt-4o-mini");
   const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/api/settings"));
-  await page.getByRole("button", { name: "Save model" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   expect((await saved).status()).toBe(200);
   await page.goto(`${originOf(GLOBEX)}/settings/agents`);
   await expect(page.getByLabel(`PM model for ${SHARED_KEY}`, { exact: false }).locator("option").first()).toHaveText("Default: openai/gpt-4o-mini");
@@ -242,13 +242,13 @@ test("on the organisation's own key any model OpenRouter lists can be chosen, an
 
   const saved = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/api/settings"));
   await fillStably(model, "anthropic/claude-haiku-5.5");
-  await page.getByRole("button", { name: "Save model" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   expect((await saved).status()).toBe(200);
   expect((await stored()).settings?.aiModel).toBe("anthropic/claude-haiku-5.5");
 
   const typo = page.waitForResponse((r) => r.request().method() === "PUT" && r.url().endsWith("/api/settings"));
   await fillStably(model, "anthropic/claude-haiku-9");
-  await page.getByRole("button", { name: "Save model" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   expect((await typo).status()).toBe(400);
   await expect(page.getByRole("alert").filter({ hasText: "OpenRouter has no model anthropic/claude-haiku-9" })).toBeVisible();
   expect((await stored()).settings?.aiModel).toBe("anthropic/claude-haiku-5.5");
@@ -288,14 +288,14 @@ test("a key OpenRouter rejects is refused when saved and stored nowhere, and one
 
   const rejected = save();
   await fillStably(field, "sk-or-v1-rejected-0123456789");
-  await page.getByRole("button", { name: "Save key" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   expect((await rejected).status()).toBe(400);
   await expect(page.getByRole("alert").filter({ hasText: "OpenRouter does not accept this key" })).toBeVisible();
   expect((await stored()).settings?.openrouterKey).toBeUndefined();
 
   const accepted = save();
   await fillStably(field, "sk-or-v1-accepted-0123456789");
-  await page.getByRole("button", { name: "Save key" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   expect((await accepted).status()).toBe(200);
   expect((await stored()).settings?.openrouterKey).toMatch(/^enc:v3:/);
 });

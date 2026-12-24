@@ -72,7 +72,7 @@ async function openTheMailScreen(page: Page) {
   // settings, and the spinner satisfies "no error is shown" just as well as success does.
   // Generous for the same reason the sends below are: on a cold run this is `next dev` compiling
   // the screen, and the default 15 s is not a statement about the product.
-  await expect(page.getByRole("heading", { name: "Email" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("heading", { name: "Mail server" })).toBeVisible({ timeout: 60_000 });
 }
 
 const sendButton = (page: Page) => page.getByRole("button", { name: /Send a test message|Sending/ });

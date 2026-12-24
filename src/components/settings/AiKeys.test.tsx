@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { AiKeys } from "./AiKeys";
+import { SettingsTestFrame } from "./settings-test-frame";
 
 const { api, toast } = vi.hoisted(() => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() },
@@ -35,28 +36,29 @@ const keyField = (verb: "Add" | "Replace" = "Add") => screen.findByLabelText(`${
 
 describe("Settings → AI key", () => {
   it("says it is one key, for the PM agent and for AI Assist", async () => {
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect(await screen.findByText(/Runs the PM agent .* and AI Assist/)).toBeTruthy();
     expect(document.querySelectorAll("input[type=password]")).toHaveLength(1);
     expect(screen.queryByText(/OpenAI key/)).toBeNull();
   });
 
-  it("is headed in the singular", async () => {
-    render(<AiKeys />);
+  it("leaves its heading to the settings shell, which titles it in the singular", async () => {
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
-    expect((await screen.findByRole("heading", { level: 2 })).textContent).toBe("AI key");
+    expect(await screen.findByRole("heading", { name: "OpenRouter key" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
   });
 
   it("says a Free cloud organisation without a key gets no AI", async () => {
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect(await screen.findByText(/it does not run on the Free plan/)).toBeTruthy();
   });
 
   it("says a Pro organisation with no key of its own, on a service with none to offer, gets no AI either, without naming the Free plan", async () => {
     answerKey({ ...FREE_CLOUD, plan: "pro" });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect(await screen.findByText(/this service has no key to offer/)).toBeTruthy();
     expect(screen.queryByText(/Free plan/)).toBeNull();
@@ -64,14 +66,14 @@ describe("Settings → AI key", () => {
 
   it("says a plan that includes managed AI covers an organisation with no key of its own", async () => {
     answerKey({ ...FREE_CLOUD, plan: "pro", included: true });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect(await screen.findByText(/runs on ours, which your plan includes/)).toBeTruthy();
   });
 
   it("does not claim the key is free of limits, which this screen does not decide", async () => {
     answerKey({ ...FREE_CLOUD, set: true, hint: "abcd" });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
     await screen.findByText("abcd");
 
     expect(document.body.textContent).not.toMatch(/caps? it|uncapped|no limit/i);
@@ -79,17 +81,17 @@ describe("Settings → AI key", () => {
 
   it("shows a stored key by its last four characters only, and offers to replace or remove it", async () => {
     answerKey({ ...FREE_CLOUD, set: true, hint: "abcd" });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect(await screen.findByText("abcd")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Replace key" })).toBeTruthy();
+    expect(screen.getByLabelText("Replace your OpenRouter key")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Remove key" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Save key" })).toBeNull();
+    expect(screen.queryByLabelText("Add your OpenRouter key")).toBeNull();
   });
 
   it("does not print an empty hint when a key was stored without one", async () => {
     answerKey({ ...FREE_CLOUD, set: true, hint: "" });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect(await screen.findByText(/A key is stored\./)).toBeTruthy();
     expect(screen.queryByText(/ending in/)).toBeNull();
@@ -97,7 +99,7 @@ describe("Settings → AI key", () => {
 
   it("says a stored key that cannot be opened is broken, and asks for it again rather than showing it as set", async () => {
     answerKey({ ...FREE_CLOUD, set: true, hint: "abcd", unreadable: true });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect((await screen.findByRole("alert")).textContent).toMatch(/cannot be read, so every call fails/);
     expect(screen.getByText("Cannot be read")).toBeTruthy();
@@ -106,11 +108,11 @@ describe("Settings → AI key", () => {
 
   it("saves the key typed, trimmed, empties the field, and keeps nothing of the key on the page", async () => {
     api.put.mockResolvedValue({ ...FREE_CLOUD, set: true, hint: "6789" });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
     const field = await keyField();
 
     fireEvent.change(field, { target: { value: "  sk-or-v1-0123456789  " } });
-    fireEvent.click(screen.getByRole("button", { name: "Save key" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(screen.getByText("6789")).toBeTruthy());
     expect(api.put).toHaveBeenCalledWith("/api/settings/ai-keys", { openrouterKey: "sk-or-v1-0123456789" });
@@ -120,21 +122,20 @@ describe("Settings → AI key", () => {
   });
 
   it("offers nothing to save until something is typed, and a field of spaces is nothing", async () => {
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
     const field = await keyField();
 
-    expect((screen.getByRole("button", { name: "Save key" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
     fireEvent.change(field, { target: { value: "     " } });
     // An empty string reaches the server as "remove", so a blank must not be sent at all
-    expect((screen.getByRole("button", { name: "Save key" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.submit(field.closest("form")!);
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
     expect(api.put).not.toHaveBeenCalled();
   });
 
   it("asks before removing the key, and sends null only once confirmed", async () => {
     answerKey({ ...FREE_CLOUD, set: true, hint: "wxyz" });
     api.put.mockResolvedValue(FREE_CLOUD);
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     fireEvent.click(await screen.findByRole("button", { name: "Remove key" }));
     const dialog = screen.getByRole("dialog");
@@ -150,7 +151,7 @@ describe("Settings → AI key", () => {
 
   it("leaves the key where it is when the removal is called off", async () => {
     answerKey({ ...FREE_CLOUD, set: true, hint: "wxyz" });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     fireEvent.click(await screen.findByRole("button", { name: "Remove key" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Cancel/ }));
@@ -160,11 +161,11 @@ describe("Settings → AI key", () => {
 
   it("says why a save was refused, in an alert tied to the field, keeps what was typed, and clears it on the next keystroke", async () => {
     api.put.mockRejectedValue(new Error("openrouterKey must be 20 to 300 printable characters with no spaces"));
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
     const field = await keyField();
 
     fireEvent.change(field, { target: { value: "bad key" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save key" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     const alert = await screen.findByText(/must be 20 to 300 printable characters/);
     expect(alert.getAttribute("role")).toBe("alert");
@@ -178,7 +179,7 @@ describe("Settings → AI key", () => {
   });
 
   it("keeps a password manager from filling the admin's own login into a key", async () => {
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
     const field = await keyField();
 
     expect(field.type).toBe("password");
@@ -187,7 +188,7 @@ describe("Settings → AI key", () => {
 
   it("does not paint an empty state over a page it failed to load", async () => {
     api.get.mockRejectedValue(new Error("boom"));
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect(await screen.findByTestId("ai-keys-error")).toBeTruthy();
     expect(screen.queryByText(/it does not run on the Free plan/)).toBeNull();
@@ -195,7 +196,7 @@ describe("Settings → AI key", () => {
 
   it("describes a self-hosted server's own key, not a plan", async () => {
     answerKey({ hosted: false, plan: "free", set: false, hint: "", unreadable: false, included: true, usage: NO_USAGE });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect(await screen.findByText(/runs on the key this server was set up with/)).toBeTruthy();
     expect(screen.getByText("Server key")).toBeTruthy();
@@ -204,7 +205,7 @@ describe("Settings → AI key", () => {
 
   it("says a self-hosted server with no key anywhere does not run", async () => {
     answerKey({ hosted: false, plan: "free", set: false, hint: "", unreadable: false, included: false, usage: NO_USAGE });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect(await screen.findByText(/no key was set on the server/)).toBeTruthy();
   });
@@ -231,7 +232,7 @@ describe("Settings → AI key: usage", () => {
 
   it("says how much of the month's allowance is used and when it renews, with the bar and the share", async () => {
     answerKey({ ...PRO_CLOUD, usage: usage() });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     const month = await screen.findByTestId("ai-usage-month");
     expect(month.textContent).toBe("4,200,000 of 15,000,000 tokens used this month. It renews on 1 November 2026 (UTC).");
@@ -242,43 +243,43 @@ describe("Settings → AI key: usage", () => {
 
   it("says how many PM turns and model calls the month held, beside the tokens, and in the singular for one", async () => {
     answerKey({ ...PRO_CLOUD, usage: usage() });
-    const { unmount } = render(<AiKeys />);
+    const { unmount } = render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
     expect((await screen.findByTestId("ai-usage-activity")).textContent).toBe("120 PM turns this month, and 1,340 model calls on this service's key.");
     unmount();
 
     answerKey({ ...PRO_CLOUD, usage: usage({ turns: 1, calls: 1 }) });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
     expect((await screen.findByTestId("ai-usage-activity")).textContent).toBe("1 PM turn this month, and 1 model call on this service's key.");
   });
 
   it("says a month with no PM turns had none, and counts the singular of each on its own number", async () => {
     answerKey({ ...PRO_CLOUD, usage: usage({ turns: 0, calls: 12 }) });
-    const { unmount } = render(<AiKeys />);
+    const { unmount } = render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
     expect((await screen.findByTestId("ai-usage-activity")).textContent).toBe("0 PM turns this month, and 12 model calls on this service's key.");
     unmount();
 
     answerKey({ ...PRO_CLOUD, usage: usage({ turns: 1, calls: 2 }) });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
     expect((await screen.findByTestId("ai-usage-activity")).textContent).toBe("1 PM turn this month, and 2 model calls on this service's key.");
   });
 
   it("says a trial's turns are the trial's", async () => {
     answerKey({ ...PRO_CLOUD, usage: usage({ scope: "trial", used: 100, limit: 3_000_000, resetsAt: null, dailyCeiling: 600_000, turns: 9, calls: 30 }) });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect((await screen.findByTestId("ai-usage-activity")).textContent).toBe("9 PM turns in your trial, and 30 model calls on this service's key.");
   });
 
   it("says what a turn and a call are, since the two are easily read as one", async () => {
     answerKey({ ...PRO_CLOUD, usage: usage() });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect(await screen.findByText(/A PM turn is up to 15 model calls; AI Assist makes one\./)).toBeTruthy();
   });
 
   it("says nothing of turns where the answer did not count them", async () => {
     answerKey({ ...PRO_CLOUD, usage: usage({ turns: null }) });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     await screen.findByTestId("ai-usage-month");
     expect(screen.queryByTestId("ai-usage-activity")).toBeNull();
@@ -286,7 +287,7 @@ describe("Settings → AI key: usage", () => {
 
   it("says a trial's allowance is for the trial, with nothing renewing", async () => {
     answerKey({ ...PRO_CLOUD, usage: usage({ scope: "trial", used: 3_000_000, limit: 3_000_000, resetsAt: null, dailyCeiling: 600_000 }) });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect((await screen.findByTestId("ai-usage-month")).textContent).toBe("3,000,000 of 3,000,000 tokens used in your trial.");
     expect(screen.getByText("100% used")).toBeTruthy();
@@ -294,7 +295,7 @@ describe("Settings → AI key: usage", () => {
 
   it("counts and shows tokens where nothing limits them, with no bar", async () => {
     answerKey({ hosted: false, plan: "free", set: false, hint: "", unreadable: false, included: true, usage: usage({ limit: null, resetsAt: null, dailyCeiling: null, used: 12_345, today: 300 }) });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect((await screen.findByTestId("ai-usage-month")).textContent).toBe("12,345 tokens used this month, and nothing limits them.");
     expect(screen.getByText("Not limited")).toBeTruthy();
@@ -304,19 +305,19 @@ describe("Settings → AI key: usage", () => {
 
   it("shows what an own key used apart, and says it is never limited, only when it used any", async () => {
     answerKey({ ...PRO_CLOUD, usage: usage({ ownTokens: 77_000, ownCalls: 41 }) });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
     expect((await screen.findByTestId("ai-usage-own")).textContent).toBe("Your own key: 77,000 tokens in 41 calls this month, counted and never limited.");
 
     cleanup();
     answerKey({ ...PRO_CLOUD, usage: usage({ ownTokens: 0 }) });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
     await screen.findByTestId("ai-usage-month");
     expect(screen.queryByTestId("ai-usage-own")).toBeNull();
   });
 
   it("shows a Free cloud organisation no allowance, which it does not have, and no card at all while it has used no key of its own", async () => {
     answerKey({ ...FREE_CLOUD, usage: usage({ included: false, limit: null, dailyCeiling: null, resetsAt: null }) });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     await screen.findByText(/Without a key of your own it does not run on the Free plan/);
     expect(screen.queryByText("AI usage")).toBeNull();
@@ -325,7 +326,7 @@ describe("Settings → AI key: usage", () => {
 
   it("shows only what its own key used, where the service's key is not one it may use", async () => {
     answerKey({ ...FREE_CLOUD, set: true, hint: "abcd", usage: usage({ included: false, limit: null, dailyCeiling: null, resetsAt: null, ownTokens: 4_000, ownCalls: 1, locked: true }) });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect((await screen.findByTestId("ai-usage-own")).textContent).toBe("Your own key: 4,000 tokens in 1 call this month, counted and never limited.");
     expect(screen.queryByTestId("ai-usage-month")).toBeNull();
@@ -337,14 +338,14 @@ describe("Settings → AI key: usage", () => {
 
   it("rounds the share down, so a month that is not yet spent is not shown as spent", async () => {
     answerKey({ ...PRO_CLOUD, usage: usage({ used: 14_950_000 }) });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect(await screen.findByText("99% used")).toBeTruthy();
   });
 
   it("says on the key card too that ours is switched off, so it does not promise what the operator took away", async () => {
     answerKey({ ...PRO_CLOUD, usage: usage({ locked: true }) });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect(await screen.findByText(/the operator has switched ours off for this organisation/)).toBeTruthy();
     expect(screen.queryByText(/which your plan includes/)).toBeNull();
@@ -353,7 +354,7 @@ describe("Settings → AI key: usage", () => {
 
   it("does not take the own key's word away: a stored key still reads as used first while the lock is on", async () => {
     answerKey({ ...PRO_CLOUD, set: true, hint: "abcd", usage: usage({ locked: true }) });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect(await screen.findByText("Your own key")).toBeTruthy();
     expect(screen.getByText(/It is used first/)).toBeTruthy();
@@ -361,7 +362,7 @@ describe("Settings → AI key: usage", () => {
 
   it("says the operator has switched the key off, and offers the own key as the way on", async () => {
     answerKey({ ...PRO_CLOUD, usage: usage({ locked: true }) });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     const alert = await screen.findByTestId("ai-usage-locked");
     expect(alert.textContent).toMatch(/The operator has switched off the use of its key for this organisation\. Add your own key below to keep going\./);
@@ -373,8 +374,26 @@ describe("Settings → AI key: usage", () => {
 describe("Settings → AI key, the model", () => {
   const card = async () => within(await screen.findByTestId("ai-model-card"));
 
+  // BP-1212: the model card used to be remounted when the key changed, which dropped a pick not saved yet
+  it("keeps a model picked but not saved when the key beside it changes", async () => {
+    answerKey({ ...FREE_CLOUD, set: true, hint: "wxyz" });
+    api.put.mockResolvedValue(FREE_CLOUD);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
+    const model = (await (await card()).findByLabelText("Model")) as HTMLSelectElement;
+    fireEvent.change(model, { target: { value: "openai/gpt-4o" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove key" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove key" }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith("OpenRouter key removed", "success"));
+
+    // The list is read again for the new key, and the pick survives that read
+    await waitFor(() => expect(api.get.mock.calls.filter(([url]) => url === "/api/settings/ai-models")).toHaveLength(2));
+    await waitFor(() => expect(((screen.getByLabelText("Model")) as HTMLSelectElement).value).toBe("openai/gpt-4o"));
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+  });
+
   it("is a list of what the platform's key runs, with a note that any other model needs the organisation's own key", async () => {
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     const model = (await (await card()).findByLabelText("Model")) as HTMLSelectElement;
 
@@ -392,7 +411,7 @@ describe("Settings → AI key, the model", () => {
       models: [{ id: "anthropic/claude-haiku-5.5", name: "Anthropic: Claude Haiku 5.5" }, ...PLATFORM_MODELS.models],
       providers: [{ id: "openai", label: "OpenAI" }, { id: "anthropic", label: "Anthropic" }, { id: "google", label: "Google" }, { id: "mistralai", label: "Mistral" }],
     };
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     const model = (await (await card()).findByLabelText("Model")) as HTMLSelectElement;
 
@@ -404,49 +423,47 @@ describe("Settings → AI key, the model", () => {
 
   it("shows a model saved as a bare name, from before OpenRouter, as the option that carries it, and keeps Save off", async () => {
     models = { ...PLATFORM_MODELS, model: "gpt-6-luna" };
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     const model = (await (await card()).findByLabelText("Model")) as HTMLSelectElement;
 
     // Not the first option, which is what a select with no match for its value falls back to
     expect(model.value).toBe("openai/gpt-6-luna");
     expect(model.selectedOptions[0].textContent).toBe("OpenAI: GPT-6 Luna");
-    expect((screen.getByRole("button", { name: "Save model" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
   });
 
   it("saves the one chosen as aiModel, only once it differs from what is saved", async () => {
     api.put.mockResolvedValue({ aiModel: "openai/gpt-4o" });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
     const model = await (await card()).findByLabelText("Model");
-    const save = screen.getByRole("button", { name: "Save model" }) as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
 
     fireEvent.change(model, { target: { value: "openai/gpt-4o" } });
-    expect(save.disabled).toBe(false);
-    fireEvent.click(save);
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/settings", { aiModel: "openai/gpt-4o" }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Model saved", "success"));
-    expect(save.disabled).toBe(true);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull());
   });
 
   it("says why when the server refuses the model, and keeps the choice unsaved", async () => {
     api.put.mockRejectedValue(new Error("OpenRouter has no model openai/gpt-9-typo. Check the name against openrouter.ai/models."));
     models = { ...PLATFORM_MODELS, restricted: false, providers: null };
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
     const model = await (await card()).findByLabelText("Model");
 
     fireEvent.change(model, { target: { value: "openai/gpt-9-typo" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save model" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect((await screen.findByText(/OpenRouter has no model openai\/gpt-9-typo/)).getAttribute("role")).toBe("alert");
     expect(toast).not.toHaveBeenCalledWith("Model saved", "success");
-    expect((screen.getByRole("button", { name: "Save model" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
   });
 
   it("is a field with OpenRouter's models offered, and the own key said to run any, when the key in use is the organisation's own", async () => {
     models = { ...PLATFORM_MODELS, restricted: false, providers: null, models: [{ id: "anthropic/claude-haiku-5.5", name: "Anthropic: Claude Haiku 5.5" }] };
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     const model = (await (await card()).findByLabelText("Model")) as HTMLInputElement;
 
@@ -457,20 +474,20 @@ describe("Settings → AI key, the model", () => {
 
   it("is a field to type in when OpenRouter's list cannot be read", async () => {
     models = { ...PLATFORM_MODELS, models: null };
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     expect(((await (await card()).findByLabelText("Model")) as HTMLInputElement).tagName).toBe("INPUT");
   });
 
   it("is read again once the key is saved, since which models run depends on the key", async () => {
     api.put.mockResolvedValue({ ...FREE_CLOUD, set: true, hint: "wxyz" });
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
     await card();
     const reads = () => api.get.mock.calls.filter(([url]) => url === "/api/settings/ai-models").length;
     expect(reads()).toBe(1);
 
     fireEvent.change(await keyField(), { target: { value: "sk-or-v1-0123456789abcdef" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save key" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(reads()).toBe(2));
   });
@@ -478,7 +495,7 @@ describe("Settings → AI key, the model", () => {
   it("says why a key cannot be removed while its model is in use, and keeps the key", async () => {
     answerKey({ ...FREE_CLOUD, plan: "pro", set: true, hint: "wxyz" });
     api.put.mockRejectedValue(new Error("Your own key is what runs anthropic/claude-haiku-5.5, and Board Planner's key does not. Choose a model it runs under Model, or keep your key."));
-    render(<AiKeys />);
+    render(<SettingsTestFrame><AiKeys /></SettingsTestFrame>);
 
     fireEvent.click(await screen.findByRole("button", { name: "Remove key" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove key" }));

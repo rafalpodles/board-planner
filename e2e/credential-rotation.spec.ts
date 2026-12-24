@@ -196,9 +196,9 @@ test.describe("OAuth credentials", () => {
   }
 
   const section = (page: Page, heading: string) =>
-    page.locator("div.mt-8").filter({ has: page.getByRole("heading", { name: heading }) });
+    page.locator("section").filter({ has: page.getByRole("heading", { name: heading }) });
   const row = (page: Page, heading: string, name: string) =>
-    section(page, heading).locator("div.rounded-lg").filter({ hasText: name });
+    section(page, heading).getByTestId("credential-row").filter({ hasText: name });
 
   test("revoking one connected app kills its token and leaves the other working", async ({
     page,
@@ -219,6 +219,7 @@ test.describe("OAuth credentials", () => {
       (r) => r.request().method() === "DELETE" && new URL(r.url()).pathname === "/api/oauth/connections"
     );
     await row(page, "Connected apps (OAuth)", FIRST).getByRole("button", { name: "Revoke" }).click();
+    await page.getByRole("dialog", { name: "Revoke this connection?" }).getByRole("button", { name: "Revoke" }).click();
     expect((await deleted).status()).toBe(200);
 
     await expect(row(page, "Connected apps (OAuth)", FIRST)).toHaveCount(0);
@@ -249,17 +250,14 @@ test.describe("OAuth credentials", () => {
     const clients = section(page, "OAuth clients").getByRole("button", { name: "Delete" });
     await expect(clients).toHaveCount(2);
 
-    const confirmed: string[] = [];
-    page.once("dialog", (dialog) => {
-      confirmed.push(dialog.message());
-      void dialog.accept();
-    });
     const deleted = page.waitForResponse(
       (r) => r.request().method() === "DELETE" && new URL(r.url()).pathname === "/api/oauth/clients"
     );
     await row(page, "OAuth clients", FIRST).getByRole("button", { name: "Delete" }).click();
+    const confirm = page.getByRole("dialog", { name: "Delete this client?" });
+    await expect(confirm).toContainText(FIRST);
+    await confirm.getByRole("button", { name: "Delete" }).click();
     expect((await deleted).status()).toBe(200);
-    expect(confirmed).toEqual([expect.stringContaining(FIRST)]);
 
     await expect(row(page, "OAuth clients", FIRST)).toHaveCount(0);
     await expect(clients).toHaveCount(1);

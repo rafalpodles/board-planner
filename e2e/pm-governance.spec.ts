@@ -21,11 +21,19 @@ async function storedPm(): Promise<Record<string, unknown>> {
   }
 }
 
-const row = (page: Page) => page.getByRole("row").filter({ hasText: PROJECT_NAME });
+const agentSwitch = (page: Page) => page.getByRole("switch", { name: `PM agent for ${PROJECT_KEY}: ${PROJECT_NAME}` });
+const lockSwitch = (page: Page) =>
+  page.getByRole("switch", { name: `Lock the PM agent off for ${PROJECT_KEY}: ${PROJECT_NAME}` });
 
 async function openAgents(page: Page) {
   await page.goto("/settings/agents");
-  await expect(row(page).getByRole("button", { name: /^(On|Off)$/ })).toBeVisible();
+  await expect(agentSwitch(page)).toBeVisible();
+}
+
+async function saveChanges(page: Page) {
+  const saved = page.waitForResponse((r) => r.request().method() === "PATCH" && r.url().includes("/api/admin/agents/"));
+  await page.getByRole("button", { name: "Save changes" }).click();
+  expect((await saved).status()).toBe(200);
 }
 
 /** The project's own "Run a review now", which answers with why the agent cannot run */
@@ -44,14 +52,16 @@ test("switching a project's agent off on its row stops it, and on again brings i
   await signIn(page);
   await openAgents(page);
 
-  await row(page).getByRole("button", { name: "On", exact: true }).click();
-  await expect(row(page).getByRole("button", { name: "Off", exact: true })).toBeVisible();
+  await agentSwitch(page).uncheck();
+  await saveChanges(page);
+  await expect(agentSwitch(page)).not.toBeChecked();
   await expect.poll(async () => (await storedPm()).enabled).toBe(false);
   expect(await reviewRefusal(page)).toBe("PM agent is not enabled for this project");
 
   await openAgents(page);
-  await row(page).getByRole("button", { name: "Off", exact: true }).click();
-  await expect(row(page).getByRole("button", { name: "On", exact: true })).toBeVisible();
+  await agentSwitch(page).check();
+  await saveChanges(page);
+  await expect(agentSwitch(page)).toBeChecked();
   await expect.poll(async () => (await storedPm()).enabled).toBe(true);
 });
 
@@ -59,16 +69,18 @@ test("the lock on a project's row holds its agent off, whatever the project's ow
   await signIn(page);
   await openAgents(page);
 
-  await row(page).getByRole("button", { name: "Lock", exact: true }).click();
-  await expect(row(page).getByRole("button", { name: "Locked", exact: true })).toBeVisible();
+  await lockSwitch(page).check();
+  await saveChanges(page);
+  await expect(lockSwitch(page)).toBeChecked();
   // The on/off switch is not the project's to flip while it is locked
-  await expect(row(page).getByRole("button", { name: /^(On|Off)$/ })).toBeDisabled();
+  await expect(agentSwitch(page)).toBeDisabled();
   expect(await storedPm()).toMatchObject({ lockedByInstance: true, enabled: true });
   expect(await reviewRefusal(page)).toBe("PM agent is disabled for this project by an admin");
 
   await openAgents(page);
-  await row(page).getByRole("button", { name: "Locked", exact: true }).click();
-  await expect(row(page).getByRole("button", { name: "Lock", exact: true })).toBeVisible();
+  await lockSwitch(page).uncheck();
+  await saveChanges(page);
+  await expect(lockSwitch(page)).not.toBeChecked();
   await expect.poll(async () => (await storedPm()).lockedByInstance).toBe(false);
 });
 
@@ -79,6 +91,7 @@ test("a model typed into the row is stored and shown again after a reload, and t
 
   await model.fill("e2e/governed-model");
   await model.blur();
+  await saveChanges(page);
 
   await expect.poll(async () => storedPm()).toMatchObject({ model: "e2e/governed-model" });
   await page.reload();

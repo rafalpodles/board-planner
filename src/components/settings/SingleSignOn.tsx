@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { Loading } from "@/components/ui/Spinner";
+import { useDirtyGroup } from "@/components/settings/settings-context";
 
 interface SsoAnswer {
   hosted: boolean;
@@ -34,7 +35,6 @@ const TITLE = "Your identity provider";
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 // Removal is allowed on any plan: what an organisation stored stays stored after a downgrade, and it can take it away.
-// The dialog stands outside the form: its buttons would otherwise submit it.
 function RemovalDialog({ open, busy, onClose, onRemove }: { open: boolean; busy: boolean; onClose: () => void; onRemove: () => Promise<void> }) {
   return (
     <ConfirmDialog
@@ -80,7 +80,7 @@ function RemoveStored({ onSaved }: { onSaved: (answer: SsoAnswer) => void }) {
           {error}
         </p>
       )}
-      <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirming(true)}>
+      <Button type="button" variant="dangerSecondary" disabled={busy} onClick={() => setConfirming(true)}>
         Remove
       </Button>
       <RemovalDialog open={confirming} busy={busy} onClose={() => setConfirming(false)} onRemove={remove} />
@@ -121,14 +121,47 @@ function Form({ state, onSaved }: { state: SsoAnswer; onSaved: (answer: SsoAnswe
     }
   }
 
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    return send(() => api.put("/api/settings/sso", { issuer: issuer.trim(), clientId: clientId.trim(), clientSecret, label: label.trim(), adminGroup: adminGroup.trim(), groupsClaim: groupsClaim.trim() }), "Sign-in provider saved");
-  };
+  const edits = [
+    (label.trim() || "Single sign-on") !== (state.label || "Single sign-on"),
+    issuer.trim() !== (state.issuer ?? ""),
+    clientId.trim() !== (state.clientId ?? ""),
+    !!clientSecret,
+    adminGroup.trim() !== (state.adminGroup ?? ""),
+    groupsClaim.trim() !== (state.groupsClaim ?? ""),
+  ].filter(Boolean).length;
+
+  useDirtyGroup(
+    { id: "sso-provider", section: "sso", label: "Single sign-on · Your identity provider", count: edits },
+    {
+      save: async () => {
+        if (!issuer.trim() || !clientId.trim()) {
+          setError("Enter the issuer and the client ID.");
+          return;
+        }
+        if (needsSecret && !clientSecret) {
+          setError("Enter the client secret to save.");
+          return;
+        }
+        await send(
+          () => api.put("/api/settings/sso", { issuer: issuer.trim(), clientId: clientId.trim(), clientSecret, label: label.trim(), adminGroup: adminGroup.trim(), groupsClaim: groupsClaim.trim() }),
+          "Sign-in provider saved"
+        );
+      },
+      discard: () => {
+        setLabel(state.label ?? "Single sign-on");
+        setIssuer(state.issuer ?? "");
+        setClientId(state.clientId ?? "");
+        setClientSecret("");
+        setAdminGroup(state.adminGroup ?? "");
+        setGroupsClaim(state.groupsClaim ?? "");
+        setError("");
+      },
+    }
+  );
 
   return (
     <>
-      <form onSubmit={save} className="space-y-3" data-testid="sso-form">
+      <div className="space-y-3 sm:max-w-[560px]" data-testid="sso-form">
         <Input label="Button name" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={40} placeholder="Acme login" />
         <Input
           label="Issuer"
@@ -176,17 +209,17 @@ function Form({ state, onSaved }: { state: SsoAnswer; onSaved: (answer: SsoAnswe
             {error}
           </p>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={busy || !issuer.trim() || !clientId.trim() || (needsSecret && !clientSecret)}>
-            {busy ? "Checking…" : state.set ? "Save changes" : "Save provider"}
+        {busy && (
+          <p role="status" className="text-sm text-text-muted">
+            Checking…
+          </p>
+        )}
+        {state.set && (
+          <Button type="button" variant="dangerSecondary" disabled={busy} onClick={() => setConfirming(true)}>
+            Remove
           </Button>
-          {state.set && (
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirming(true)}>
-              Remove
-            </Button>
-          )}
-        </div>
-      </form>
+        )}
+      </div>
       <RemovalDialog open={confirming} busy={busy} onClose={() => setConfirming(false)} onRemove={() => send(() => api.del("/api/settings/sso"), "Sign-in provider removed")} />
     </>
   );
@@ -324,8 +357,7 @@ export function SingleSignOn() {
 
   if (failed) {
     return (
-      <div className="max-w-2xl">
-        <h2 className="text-title-md mb-1">Single sign-on</h2>
+      <div>
         <LoadFailed testId="sso-error" message="Failed to read the sign-in provider, so this page cannot say how people sign in." onRetry={load} />
       </div>
     );
@@ -335,17 +367,18 @@ export function SingleSignOn() {
   }
 
   return (
-    <div className="max-w-2xl">
-      <h2 className="text-title-md mb-1">Single sign-on</h2>
+    <div>
       {answer.hosted ? (
-        <div className="space-y-4">
+        <div>
           <Card state={answer} onSaved={setAnswer} />
           {answer.active && <Enforcement state={answer} onSaved={setAnswer} />}
         </div>
       ) : (
-        <p className="mb-4 text-sm text-text-muted" data-testid="sso-environment">
-          On this instance the identity provider is set with environment variables, not here. The sign-in providers guide says how.
-        </p>
+        <SettingsCard title={TITLE}>
+          <p className="text-sm text-text-muted" data-testid="sso-environment">
+            On this instance the identity provider is set with environment variables, not here. The sign-in providers guide says how.
+          </p>
+        </SettingsCard>
       )}
     </div>
   );

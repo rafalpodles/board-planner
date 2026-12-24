@@ -10,6 +10,8 @@ import { LoadFailed } from "@/components/ui/LoadFailed";
 import { useToast } from "@/components/ui/Toast";
 import { OwnMailServer, type OwnMailServerState } from "@/components/settings/OwnMailServer";
 import { Loading } from "@/components/ui/Spinner";
+import { SettingsCard } from "@/components/settings/SettingsCard";
+import { SettingRow } from "@/components/settings/SettingRow";
 
 type EmailSettings =
   | { managedByPlatform: false; configured: boolean; host: string; port: number; user: string; from: string }
@@ -85,136 +87,133 @@ export default function EmailSettingsPage() {
   }
   if (!isAdmin) return null;
 
-  const header = (
-    <>
-      <h2 className="text-title-md mb-1">Email</h2>
-      <p className="text-sm text-text-muted mb-6">
-        {own?.active
-          ? "Sent through your own mail server. This screen shows whether it works."
-          : settings?.managedByPlatform
-          ? "Sent by the service's own mail server. This screen shows whether it works."
-          : "Configured in the environment, not here. This screen shows whether it works."}
-      </p>
-    </>
-  );
+  const source = own?.active
+    ? "Sent through your own mail server. This screen shows whether it works."
+    : settings?.managedByPlatform
+      ? "Sent by the service's own mail server. This screen shows whether it works."
+      : "Configured in the environment, not here. This screen shows whether it works.";
 
   if (failed || settings === null) {
     return (
-      <div className="max-w-2xl">
-        {header}
+      <SettingsCard title="Mail server" description={source}>
         <LoadFailed
           testId="email-settings-error"
           message="Failed to read the mail settings, so this page cannot say whether a mail server is configured."
           onRetry={load}
         />
-      </div>
+      </SettingsCard>
     );
   }
 
+  const rows = (pairs: string[][], testId?: string) => (
+    <dl className="divide-y divide-border text-sm" data-testid={testId}>
+      {pairs.map(([label, value]) => (
+        <div key={label} className="flex gap-4 py-2 first:pt-0 last:pb-0">
+          <dt className="w-24 shrink-0 text-text-muted sm:w-48">{label}</dt>
+          <dd className="min-w-0 break-all">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+
   return (
-    <div className="max-w-2xl">
-      {header}
-
-      {own?.active ? (
-        <dl className="mb-6 divide-y divide-border rounded-lg border border-border text-sm" data-testid="email-own-server">
-          {[
-            ["Server", `${own.host}:${own.port}`],
-            ["Username", own.user],
-            ["From", own.fromName ? `${own.fromName} <${own.fromAddress}>` : own.fromAddress],
-          ].map(([label, value]) => (
-            <div key={label} className="flex gap-4 px-4 py-2">
-              <dt className="w-24 shrink-0 text-text-muted sm:w-48">{label}</dt>
-              <dd className="min-w-0 break-all">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : settings.managedByPlatform && !settings.configured ? (
-        <div className="mb-6 rounded-lg border border-border p-4 text-sm">
-          <p className="font-medium">Mail is not available on this service yet.</p>
-          <p className="mt-1 text-text-muted">Until it is, no email is sent.</p>
-        </div>
-      ) : settings.configured ? (
-        <dl className="mb-6 divide-y divide-border rounded-lg border border-border text-sm">
-          {(settings.managedByPlatform
-            ? [
-                ["Server", "Provided by the service"],
-                ["From", settings.from],
-              ]
-            : [
-                ["Server", `${settings.host}:${settings.port}`],
-                ["Username", settings.user],
-                ["From", settings.from],
-              ]
-          ).map(([label, value]) => (
-            <div key={label} className="flex gap-4 px-4 py-2">
-              <dt className="w-24 shrink-0 text-text-muted sm:w-48">{label}</dt>
-              <dd className="min-w-0 break-all">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        <div className="mb-6 rounded-lg border border-border p-4 text-sm">
-          <p className="font-medium">No mail server is configured.</p>
-          <p className="mt-1 text-text-muted">
-            Set <code>SMTP_HOST</code>, <code>SMTP_USER</code> and <code>SMTP_PASS</code> in the
-            environment, then restart. Until then no email is sent.
-          </p>
-        </div>
-      )}
-
-      <Button
-        onClick={handleTest}
-        disabled={sending || !settings.configured || !currentUser?.email}
+    <>
+      <SettingsCard
+        title="Mail server"
+        description={source}
+        status={{ label: settings.configured || own?.active ? "Configured" : "Not configured", on: !!(settings.configured || own?.active) }}
       >
-        {sending ? "Sending…" : "Send a test message"}
-      </Button>
-      {/* Naming the address is also how the page stops offering a button that can only fail:
-          without one the server refuses, and a round trip to learn that is a round trip wasted */}
-      <p className="mt-2 text-sm text-text-muted">
-        {currentUser?.email ? (
-          `It goes to ${currentUser.email}, the address on your profile.`
+        {own?.active ? (
+          rows(
+            [
+              ["Server", `${own.host}:${own.port}`],
+              ["Username", own.user],
+              ["From", own.fromName ? `${own.fromName} <${own.fromAddress}>` : own.fromAddress],
+            ],
+            "email-own-server"
+          )
+        ) : settings.managedByPlatform && !settings.configured ? (
+          <div className="text-sm">
+            <p className="font-medium">Mail is not available on this service yet.</p>
+            <p className="mt-1 text-text-muted">Until it is, no email is sent.</p>
+          </div>
+        ) : settings.configured ? (
+          rows(
+            settings.managedByPlatform
+              ? [
+                  ["Server", "Provided by the service"],
+                  ["From", settings.from],
+                ]
+              : [
+                  ["Server", `${settings.host}:${settings.port}`],
+                  ["Username", settings.user],
+                  ["From", settings.from],
+                ]
+          )
         ) : (
-          <>
-            Add an address to{" "}
-            <Link href="/settings/profile" className="underline">
-              your profile
-            </Link>{" "}
-            first; the test goes there and nowhere else.
-          </>
-        )}
-      </p>
-
-      {result && (
-        <div
-          role={result.ok ? "status" : "alert"}
-          className={`mt-4 rounded-lg border p-4 text-sm ${
-            result.ok ? "border-border" : "border-danger"
-          }`}
-        >
-          <p className={result.ok ? "font-medium" : "font-medium text-danger"}>{result.heading}</p>
-          {result.message && (
-            <p className="mt-1 break-words text-text-muted">{result.message}</p>
-          )}
-          {result.ok && (
+          <div className="text-sm">
+            <p className="font-medium">No mail server is configured.</p>
             <p className="mt-1 text-text-muted">
-              If it does not arrive, check the spam folder and your mail provider&apos;s logs.
+              Set <code>SMTP_HOST</code>, <code>SMTP_USER</code> and <code>SMTP_PASS</code> in the
+              environment, then restart. Until then no email is sent.
+            </p>
+          </div>
+        )}
+
+        <SettingRow
+          label="Test message"
+          hint={currentUser?.email ? `It goes to ${currentUser.email}, the address on your profile.` : undefined}
+        >
+          <Button
+            variant="secondary"
+            onClick={handleTest}
+            disabled={sending || !settings.configured || !currentUser?.email}
+          >
+            {sending ? "Sending…" : "Send a test message"}
+          </Button>
+          {/* Naming the address is also how the page stops offering a button that can only fail:
+              without one the server refuses, and a round trip to learn that is a round trip wasted */}
+          {!currentUser?.email && (
+            <p className="mt-2 text-sm text-text-muted">
+              Add an address to{" "}
+              <Link href="/settings/profile" className="underline">
+                your profile
+              </Link>{" "}
+              first; the test goes there and nowhere else.
             </p>
           )}
-        </div>
-      )}
+
+          {result && (
+            <div
+              role={result.ok ? "status" : "alert"}
+              className={`mt-4 rounded-control border p-4 text-sm ${
+                result.ok ? "border-border" : "border-danger"
+              }`}
+            >
+              <p className={result.ok ? "font-medium" : "font-medium text-danger"}>{result.heading}</p>
+              {result.message && (
+                <p className="mt-1 break-words text-text-muted">{result.message}</p>
+              )}
+              {result.ok && (
+                <p className="mt-1 text-text-muted">
+                  If it does not arrive, check the spam folder and your mail provider&apos;s logs.
+                </p>
+              )}
+            </div>
+          )}
+        </SettingRow>
+      </SettingsCard>
 
       {own && (
-        <div className="mt-8">
-          <OwnMailServer
-            state={own}
-            onSaved={(answer) => {
-              setOwn(answer);
-              // A delivery result is about the server it went through, which this save may have replaced
-              setResult(null);
-            }}
-          />
-        </div>
+        <OwnMailServer
+          state={own}
+          onSaved={(answer) => {
+            setOwn(answer);
+            // A delivery result is about the server it went through, which this save may have replaced
+            setResult(null);
+          }}
+        />
       )}
-    </div>
+    </>
   );
 }

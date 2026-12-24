@@ -3,12 +3,12 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import PreferencesPage from "./page";
+import { SettingsTestFrame } from "@/components/settings/settings-test-frame";
 
 /**
  * BP-601, the shape BP-465 measured on the notifications screen. Strict Mode — what `next dev`
- * serves — runs the mount effect twice, so two reads are in flight; the switch saves on change,
- * so a superseded answer landing after the save leaves the screen showing the opposite of what
- * the server now holds.
+ * serves — runs the mount effect twice, so two reads are in flight; a superseded answer landing
+ * after the save leaves the screen showing the opposite of what the server now holds.
  */
 
 const { api } = vi.hoisted(() => ({
@@ -49,7 +49,9 @@ describe("the preferences page while its load effect is running twice", () => {
 
     render(
       <StrictMode>
-        <PreferencesPage />
+        <SettingsTestFrame>
+          <PreferencesPage />
+        </SettingsTestFrame>
       </StrictMode>
     );
 
@@ -57,6 +59,9 @@ describe("the preferences page while its load effect is running twice", () => {
 
     await act(async () => {
       fireEvent.click(box());
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     });
     expect(api.put).toHaveBeenCalledWith("/api/users/me", { collapseEmptyColumns: false });
     expect(box().checked).toBe(false);
@@ -80,10 +85,44 @@ describe("the preferences page while its load effect is running twice", () => {
 
     render(
       <StrictMode>
-        <PreferencesPage />
+        <SettingsTestFrame>
+          <PreferencesPage />
+        </SettingsTestFrame>
       </StrictMode>
     );
 
     await waitFor(() => expect(box().checked).toBe(false));
+  });
+});
+
+describe("the preferences page's save", () => {
+  it("holds a flipped switch in the save bar until it is saved, and discards it back", async () => {
+    api.get.mockResolvedValue({ collapseEmptyColumns: true });
+    render(
+      <SettingsTestFrame>
+        <PreferencesPage />
+      </SettingsTestFrame>
+    );
+    await waitFor(() => expect(box().checked).toBe(true));
+
+    await act(async () => {
+      fireEvent.click(box());
+    });
+    expect(api.put).not.toHaveBeenCalled();
+    expect(screen.getByText("1 unsaved change")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    });
+    expect(box().checked).toBe(true);
+
+    await act(async () => {
+      fireEvent.click(box());
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    });
+    expect(api.put).toHaveBeenCalledWith("/api/users/me", { collapseEmptyColumns: false });
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
   });
 });

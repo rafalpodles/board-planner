@@ -60,13 +60,15 @@ export function saved(page: Page) {
 /** Sets one cell of the reader's own global grid, through the screen. */
 export async function setGlobalCell(page: Page, row: string, column: string, on: boolean) {
   await page.goto("/settings/notifications");
-  const cell = page.getByRole("checkbox", { name: `${row}: ${column}` });
+  const cell = page.getByRole("switch", { name: `${row}: ${column}` });
   await expect(cell).toBeVisible();
+  // The save bar opens only on a change, and a cell already set is none
+  if ((await cell.isChecked()) === on) return;
   if (on) await cell.check();
   else await cell.uncheck();
 
   const written = saved(page);
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   await written;
 }
 

@@ -50,15 +50,17 @@ const signIn = (page: Page, username: string = ADMIN_USERNAME, password = ADMIN_
 // The field is on screen before React has hydrated it, and a fill inside that window is dropped —
 // silently, and in a way the DOM cannot show, because Playwright's own write is still sitting in
 // `value` while React's state holds the old name. Reading the value back therefore proves nothing.
-// Save going disabled on an empty name is React's state answering, so that is what this waits for.
+// The "name is required" message under an emptied field is React's state answering, so that is what
+// this waits for.
 // Not introduced by this change: the address field beside it has always had the same window.
 async function typeName(page: Page, value: string) {
   const field = page.getByLabel("Full Name");
-  const save = page.getByRole("button", { name: "Save" });
+  const save = page.getByRole("button", { name: "Save changes" });
+  const nameRequired = page.getByText("A name is required.");
 
   // The screen's own load, waited for before anything is typed. It fetches a fresh copy of the
   // account and calls setFullName with it, so a fill that lands first would be overwritten — and
-  // Save could not show that, being disabled only on an *empty* name. The field is `useState("")`
+  // the required-name message could not show that, appearing only on an *empty* name. The field is `useState("")`
   // until that response sets it, so a non-empty value here is the response and nothing else.
   //
   // Insurance, not a demonstrated fix. BP-435 saw a save answer 200 having written nothing, and
@@ -71,11 +73,12 @@ async function typeName(page: Page, value: string) {
   // full expect timeout on the first attempt spends fifteen seconds to learn one thing
   await expect(async () => {
     await field.fill("");
-    await expect(save).toBeDisabled({ timeout: 1_000 });
+    await expect(nameRequired).toBeVisible({ timeout: 1_000 });
   }).toPass();
 
   // The fill is retried until React is holding exactly what was typed. Two assertions, because
-  // they answer different questions: Save is enabled only when the value DIFFERS from the stored
+  // they answer different questions: the required-name message leaving is React confirming it holds a
+  // name, and the save bar offers Save only when the value DIFFERS from the stored
   // one, which is React confirming it saw a change; the value check is what catches the change
   // being the wrong one.
   //
@@ -87,6 +90,7 @@ async function typeName(page: Page, value: string) {
   if (value.trim() && value.trim() !== SEEDED_NAME) {
     await expect(async () => {
       await field.fill(value);
+      await expect(nameRequired).toHaveCount(0, { timeout: 1_000 });
       await expect(save).toBeEnabled({ timeout: 1_000 });
       await expect(field).toHaveValue(value, { timeout: 1_000 });
     }).toPass();
@@ -126,7 +130,7 @@ async function saveName(page: Page, expected: string) {
 
   const [response] = await Promise.all([
     savedName(page),
-    page.getByRole("button", { name: "Save" }).click(),
+    page.getByRole("button", { name: "Save changes" }).click(),
   ]);
   expect((await response.json()).fullName, "the save answered 200 but with the old name").toBe(
     expected
@@ -187,11 +191,11 @@ test("Save is not offered when nothing has changed", async ({ page }) => {
 
   // The load has landed — the same wait typeName makes before it types
   await expect(page.getByLabel("Full Name")).toHaveValue(SEEDED_NAME);
-  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
 
   // The control: it is offered the moment something does change
   await typeName(page, "Anna Nowak");
-  await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Save changes" })).toBeEnabled();
 });
 
 /**
@@ -261,9 +265,15 @@ test("a blank name is refused, and the stored one is left alone", async ({ page 
 
   await typeName(page, "   ");
 
-  // Refused before the request is made — the Save button is the gate, so there is no round trip
-  // to wait for and no toast to read
-  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  // Refused before the request is made: the field says why, and Save asks nothing of the server
+  await expect(page.getByText("A name is required.")).toBeVisible();
+  const puts: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "PUT" && new URL(r.url()).pathname === "/api/users/me") puts.push(r.url());
+  });
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Your name cannot be empty")).toBeVisible();
+  expect(puts).toEqual([]);
   expect(await storedName()).toBe(SEEDED_NAME);
 });
 

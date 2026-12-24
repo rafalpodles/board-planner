@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import EmailSettingsPage from "./page";
+import { SettingsTestFrame } from "@/components/settings/settings-test-frame";
 
 /**
  * BP-469. What the screen says after a test message failed, and why the two wordings are not
@@ -54,10 +55,10 @@ function refusalWith(status: number | undefined, message: string) {
   return Object.assign(new Error(message), status === undefined ? {} : { status });
 }
 
-/** `findBy` rather than a bare render: the heading appears only once the load effect has answered. */
+/** `findBy` rather than a bare render: the card appears only once the load effect has answered. */
 async function openTheScreen() {
-  render(<EmailSettingsPage />);
-  await screen.findByRole("heading", { name: "Email" });
+  render(<SettingsTestFrame><EmailSettingsPage /></SettingsTestFrame>);
+  await screen.findByRole("heading", { name: "Mail server" });
 }
 
 async function pressSend() {
@@ -264,7 +265,11 @@ describe("an organisation's own mail server, in the cloud (BP-899)", () => {
     });
 
     expect(screen.getByTestId("smtp-password-needed")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Save changes" })).toHaveProperty("disabled", true);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    });
+    expect(api.put).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toContain("Enter the password");
   });
 
   it("gives no change of server as the reason when the stored password simply cannot be read", async () => {
@@ -274,6 +279,18 @@ describe("an organisation's own mail server, in the cloud (BP-899)", () => {
 
     expect(screen.getByRole("alert").textContent).toContain("Enter it again below");
     expect(screen.queryByTestId("smtp-password-needed")).toBeNull();
+  });
+
+  // BP-1212: the server stores the address lowercased, so a change of case alone saves nothing
+  it("counts no change for a from address that differs only in case, or a port written another way", async () => {
+    answer(OWN);
+    await openTheScreen();
+
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("From address"), { target: { value: "Boards@Acme.example" } });
+      fireEvent.change(screen.getByLabelText("Port"), { target: { value: "0587" } });
+    });
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
   });
 
   it("clears a delivery result once the server it went through is saved over", async () => {

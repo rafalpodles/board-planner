@@ -104,13 +104,13 @@ async function connectPersonalChat(
   await written;
 
   await page.reload();
-  const cell = page.getByRole("checkbox", { name: `${ASSIGNED_ROW}: Chat` });
+  const cell = page.getByRole("switch", { name: `${ASSIGNED_ROW}: Chat` });
   await expect(cell).toBeEnabled();
 }
 
 async function setChatCell(page: Page, on: boolean) {
   await page.goto("/settings/notifications");
-  const cell = page.getByRole("checkbox", { name: `${ASSIGNED_ROW}: Chat` });
+  const cell = page.getByRole("switch", { name: `${ASSIGNED_ROW}: Chat` });
   await expect(cell).toBeEnabled();
   if (on) await cell.check();
   else await cell.uncheck();

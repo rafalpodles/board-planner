@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useId, useState } from "react";
+import { useId, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SettingsCard } from "@/components/settings/SettingsCard";
+import { useDirtyGroup } from "@/components/settings/settings-context";
 
 export interface OwnMailServerState {
   hosted: true;
@@ -79,17 +80,47 @@ function Form({ state, onSaved }: { state: OwnMailServerState; onSaved: (answer:
     }
   }
 
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    return send(
-      () => api.put("/api/settings/smtp", { host: host.trim(), port: Number(port), user: user.trim(), password, fromAddress: fromAddress.trim(), fromName: fromName.trim() }),
-      "Mail server saved"
-    );
-  };
+  const edits = [
+    host.trim().toLowerCase() !== state.host,
+    !port.trim() || Number(port) !== state.port,
+    user.trim() !== state.user,
+    !!password,
+    fromAddress.trim().toLowerCase() !== state.fromAddress.toLowerCase(),
+    fromName.trim() !== state.fromName,
+  ].filter(Boolean).length;
+
+  useDirtyGroup(
+    { id: "email-own-server", section: "email", label: "Email · Your own mail server", count: edits },
+    {
+      save: async () => {
+        if (!complete) {
+          setError(
+            needsPassword && !password
+              ? "Enter the password: it is asked for again when the host, port or username changes."
+              : "Fill in the host, port, username and from address."
+          );
+          return;
+        }
+        await send(
+          () => api.put("/api/settings/smtp", { host: host.trim(), port: Number(port), user: user.trim(), password, fromAddress: fromAddress.trim(), fromName: fromName.trim() }),
+          "Mail server saved"
+        );
+      },
+      discard: () => {
+        setHost(state.host);
+        setPort(String(state.port));
+        setUser(state.user);
+        setPassword("");
+        setFromAddress(state.fromAddress);
+        setFromName(state.fromName);
+        setError("");
+      },
+    }
+  );
 
   return (
     <>
-      <form onSubmit={save} className="space-y-3" data-testid="smtp-form">
+      <div className="space-y-3 sm:max-w-[560px]" data-testid="smtp-form">
         <div className="grid gap-3 sm:grid-cols-[1fr_7rem]">
           <Input label="Host" value={host} onChange={(e) => setHost(e.target.value)} placeholder="smtp.example.com" spellCheck={false} autoComplete="off" required />
           <Input label="Port" value={port} onChange={(e) => setPort(e.target.value)} inputMode="numeric" placeholder="587" autoComplete="off" required />
@@ -124,17 +155,17 @@ function Form({ state, onSaved }: { state: OwnMailServerState; onSaved: (answer:
             {error}
           </p>
         )}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={busy || !complete}>
-            {busy ? "Checking…" : state.set ? "Save changes" : "Save mail server"}
+        {busy && (
+          <p role="status" className="text-sm text-text-muted">
+            Checking…
+          </p>
+        )}
+        {state.set && (
+          <Button type="button" variant="dangerSecondary" disabled={busy} onClick={() => setConfirming(true)}>
+            Remove
           </Button>
-          {state.set && (
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirming(true)}>
-              Remove
-            </Button>
-          )}
-        </div>
-      </form>
+        )}
+      </div>
       <RemovalDialog open={confirming} busy={busy} onClose={() => setConfirming(false)} onRemove={() => send(() => api.del("/api/settings/smtp"), "Mail server removed")} />
     </>
   );
@@ -167,7 +198,7 @@ function RemoveStored({ onSaved }: { onSaved: (answer: OwnMailServerState) => vo
           {error}
         </p>
       )}
-      <Button type="button" variant="secondary" disabled={busy} onClick={() => setConfirming(true)}>
+      <Button type="button" variant="dangerSecondary" disabled={busy} onClick={() => setConfirming(true)}>
         Remove
       </Button>
       <RemovalDialog open={confirming} busy={busy} onClose={() => setConfirming(false)} onRemove={remove} />

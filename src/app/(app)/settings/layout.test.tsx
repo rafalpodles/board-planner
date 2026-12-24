@@ -1,17 +1,25 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import SettingsLayout from "./layout";
+import { useDirtyGroup } from "@/components/settings/settings-context";
 
-const { nav, auth } = vi.hoisted(() => ({
+function UnsavedEdit() {
+  useDirtyGroup({ id: "edit", section: "profile", label: "Profile · Details", count: 1 }, { save: async () => {}, discard: () => {} });
+  return <p>page</p>;
+}
+
+const { nav, auth, router } = vi.hoisted(() => ({
   nav: { pathname: "/settings/profile" },
   auth: { isAdmin: false },
+  router: { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => nav.pathname,
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+  useRouter: () => router,
 }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => auth }));
+vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
 function shown(pathname: string, isAdmin = false) {
   nav.pathname = pathname;
@@ -54,5 +62,92 @@ describe("the settings nav", () => {
 
     expect(current().length).toBeGreaterThan(0);
     expect(current().every((link) => link.textContent === "Workers")).toBe(true);
+  });
+});
+
+// BP-1212. One shell for both settings surfaces: a search over the sections, the section's own
+// heading above the page, and every section in the phone's pill row whatever the search says
+describe("the account settings shell", () => {
+  const sidebar = () => document.querySelector('[data-settings-nav="sidebar"]')!;
+  const pills = () => document.querySelector('[data-settings-nav="pills"]')!;
+
+  it("narrows the sidebar to the sections a search names, and leaves the pills whole", () => {
+    shown("/settings/profile", true);
+    fireEvent.change(screen.getByLabelText("Search settings"), { target: { value: "openrouter" } });
+
+    expect(sidebar().textContent).toContain("AI key");
+    expect(sidebar().textContent).not.toContain("Profile");
+    expect(pills().textContent).toContain("Profile");
+  });
+
+  // A PM hand-over runs only for the person who asked for it (task-service's claim filter)
+  it("says which tasks a machine takes, above the machines page", () => {
+    shown("/settings/machines");
+    expect(
+      screen.getByText(/tasks you assigned to yourself \(or asked the PM agent to assign to you\) that name an agent/)
+    ).toBeTruthy();
+  });
+
+  // Users, Audit log and Workers keep their own width until they move onto the cards
+  it("caps a converted section at the default width, and leaves a section not yet converted its own", () => {
+    shown("/settings/profile", true);
+    expect(document.querySelector("[data-settings-frame]")!.className).toMatch(/\bmax-w-content-default\b/);
+    cleanup();
+
+    shown("/settings/workers/runs", true);
+    expect(document.querySelector("[data-settings-frame]")!.className).not.toMatch(/max-w-content-default/);
+  });
+
+  it("says so when nothing matches", () => {
+    shown("/settings/profile");
+    fireEvent.change(screen.getByLabelText("Search settings"), { target: { value: "zzz" } });
+    expect(sidebar().textContent).toContain("Nothing matches");
+  });
+
+  it("titles the open section, but not a page under it", () => {
+    shown("/settings/tokens");
+    expect(screen.getByRole("heading", { level: 2, name: "API tokens" })).toBeTruthy();
+    cleanup();
+
+    shown("/settings/workers/6a7309535eb49af333b85a04/projects");
+    expect(screen.queryByRole("heading", { level: 2, name: "Machines" })).toBeNull();
+  });
+});
+
+// BP-1212: Enter in the search opens a section in code, which the leave guard's link handler never sees
+describe("the settings search's Enter", () => {
+  beforeEach(() => router.push.mockClear());
+  afterEach(() => vi.restoreAllMocks());
+
+  it("asks before leaving unsaved changes, and stays when told to", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    nav.pathname = "/settings/profile";
+    auth.isAdmin = true;
+    render(
+      <SettingsLayout>
+        <UnsavedEdit />
+      </SettingsLayout>
+    );
+    const search = screen.getByLabelText("Search settings");
+    fireEvent.change(search, { target: { value: "audit" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+
+    expect(confirm).toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("opens the first match when nothing is unsaved", () => {
+    nav.pathname = "/settings/profile";
+    auth.isAdmin = true;
+    render(
+      <SettingsLayout>
+        <p>page</p>
+      </SettingsLayout>
+    );
+    const search = screen.getByLabelText("Search settings");
+    fireEvent.change(search, { target: { value: "audit" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+
+    expect(router.push).toHaveBeenCalledWith("/settings/audit");
   });
 });

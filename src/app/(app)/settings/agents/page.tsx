@@ -6,7 +6,9 @@ import Link from "next/link";
 import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/components/ui/Toast";
-import { Button } from "@/components/ui/Button";
+import { Switch } from "@/components/ui/Switch";
+import { SettingsCard } from "@/components/settings/SettingsCard";
+import { useDirtyGroup } from "@/components/settings/settings-context";
 import { ModelPicker, type ModelCatalogue } from "@/components/settings/ModelPicker";
 import { DEFAULT_PROJECT_ICON } from "@/types";
 import { projectPath } from "@/lib/urls";
@@ -28,6 +30,12 @@ interface AgentRow {
   };
 }
 
+type Governed = Pick<AgentRow, "enabled" | "lockedByInstance" | "model">;
+type Edits = Record<string, Partial<Governed>>;
+
+const changedFields = (row: AgentRow, edit: Partial<Governed> | undefined) =>
+  Object.entries(edit ?? {}).filter(([field, value]) => row[field as keyof Governed] !== value);
+
 interface AgentsResponse {
   pmAvailable: boolean;
   pmNeedsPlan?: boolean;
@@ -45,9 +53,8 @@ export default function AdminAgentsPage() {
 
   const [data, setData] = useState<AgentsResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [savingId, setSavingId] = useState<string | null>(null);
+  const [edits, setEdits] = useState<Edits>({});
   const [catalogue, setCatalogue] = useState<ModelCatalogue | null>(null);
-  const savedModels = useRef<Record<string, string>>({});
 
   const inflight = useRef<Promise<void> | null>(null);
 
@@ -62,7 +69,6 @@ export default function AdminAgentsPage() {
         ]);
         setData(res);
         setCatalogue(models);
-        savedModels.current = Object.fromEntries(res.projects.map((p) => [p._id, p.model]));
       } catch {
         toast("Failed to load agents", "error");
       } finally {
@@ -83,8 +89,17 @@ export default function AdminAgentsPage() {
     load();
   }, [isAdmin, authLoading, load, router]);
 
-  async function patch(row: AgentRow, changes: Partial<AgentRow>) {
-    setSavingId(row._id);
+  function edit(row: AgentRow, change: Partial<Governed>) {
+    setEdits((prev) => ({ ...prev, [row._id]: { ...prev[row._id], ...change } }));
+  }
+
+  const pending = (data?.projects ?? []).flatMap((row) =>
+    changedFields(row, edits[row._id]).length > 0 ? [row] : []
+  );
+  const count = pending.reduce((sum, row) => sum + changedFields(row, edits[row._id]).length, 0);
+
+  async function saveRow(row: AgentRow) {
+    const changes = Object.fromEntries(changedFields(row, edits[row._id])) as Partial<Governed>;
     try {
       const updated = await api.patch(`/api/admin/agents/${row._id}`, changes);
       // Only the fields this request changed: the answer also carries the row's other fields as
@@ -95,22 +110,35 @@ export default function AdminAgentsPage() {
           .filter((field) => field in answer)
           .map((field) => [field, answer[field]])
       );
-      if (typeof confirmed.model === "string") savedModels.current[row._id] = confirmed.model;
       setData((prev) =>
         prev
-          ? {
-              ...prev,
-              projects: prev.projects.map((p) => (p._id === row._id ? { ...p, ...confirmed } : p)),
-            }
+          ? { ...prev, projects: prev.projects.map((p) => (p._id === row._id ? { ...p, ...confirmed } : p)) }
           : prev
       );
+      // An edit made while the request was out is still the reader's, so only what was sent is let go
+      setEdits((prev) => {
+        const left = Object.fromEntries(
+          Object.entries(prev[row._id] ?? {}).filter(
+            ([field, value]) => changes[field as keyof Governed] !== value
+          )
+        );
+        return { ...prev, [row._id]: left };
+      });
     } catch (err) {
       toast(err instanceof Error ? err.message : "Update failed", "error");
       load();
-    } finally {
-      setSavingId(null);
     }
   }
+
+  useDirtyGroup(
+    { id: "agents-governance", section: "agents", label: "PM agents", count },
+    {
+      save: async () => {
+        for (const row of pending) await saveRow(row);
+      },
+      discard: () => setEdits({}),
+    }
+  );
 
   if (authLoading || loading) {
     return <Loading label="Loading PM agents" />;
@@ -118,11 +146,7 @@ export default function AdminAgentsPage() {
   if (!isAdmin || !data || !catalogue) return null;
 
   return (
-    <div className="w-full max-w-5xl mx-auto">
-      <h2 className="text-title-md mb-1">PM agents</h2>
-      <p className="text-sm text-text-muted mb-6">
-        Every project in this organisation. Only an admin can change what is on this page.
-      </p>
+    <div>
 
       {!data.pmAvailable && (
         <div className="mb-6 flex gap-3 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
@@ -178,90 +202,79 @@ export default function AdminAgentsPage() {
         . A project can name its own PM model in the table below; AI task drafting always uses the one default.
       </p>
 
-      <div className="border border-border rounded-lg overflow-hidden">
-        <div className="overflow-x-auto">
+      <SettingsCard title="Agent per project">
+        <div className="-m-4 overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="bg-bg-input text-text-muted text-xs border-b border-border">
-                <th className="text-left px-3 py-2 font-medium">Project</th>
-                <th className="text-left px-3 py-2 font-medium">Agent</th>
-                <th className="text-left px-3 py-2 font-medium">Model</th>
-                <th className="text-left px-3 py-2 font-medium">Autonomy</th>
+              <tr className="border-b border-border bg-bg-input text-meta text-text-muted">
+                <th className="px-4 py-2 text-left font-medium">Project</th>
+                <th className="px-3 py-2 text-left font-medium">Agent on</th>
+                <th className="px-3 py-2 text-left font-medium">Locked off</th>
+                <th className="px-3 py-2 text-left font-medium">Model</th>
+                <th className="px-4 py-2 text-left font-medium">Autonomy</th>
               </tr>
             </thead>
             <tbody>
-              {data.projects.map((row) => (
-                <tr key={row._id} className="border-b border-border last:border-b-0">
-                  <td className="px-3 py-2">
-                    <Link href={projectPath(row.key)} className="hover:underline flex items-center gap-2">
-                      <span aria-hidden="true">{row.icon || DEFAULT_PROJECT_ICON}</span>
-                      <span className="font-mono text-xs bg-bg-input px-1.5 py-0.5 rounded">{row.key}</span>
-                      <span className="truncate">{row.name}</span>
-                    </Link>
-                  </td>
-                  <td className="px-3 py-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant={row.enabled && !row.lockedByInstance ? "primary" : "secondary"}
-                        disabled={savingId === row._id || row.lockedByInstance}
-                        onClick={() => patch(row, { enabled: !row.enabled })}
-                      >
-                        {row.enabled ? "On" : "Off"}
-                      </Button>
-                      <button
-                        onClick={() => patch(row, { lockedByInstance: !row.lockedByInstance })}
-                        disabled={savingId === row._id}
-                        className={`inline-flex min-h-11 cursor-pointer items-center rounded border px-3 text-xs transition-colors sm:min-h-0 sm:px-2 sm:py-1 ${
-                          row.lockedByInstance
-                            ? "border-danger bg-danger/10 text-danger"
-                            : "border-border text-text-muted hover:text-text"
-                        }`}
-                        title={
-                          row.lockedByInstance
-                            ? "Locked off: the project cannot turn this agent on"
-                            : "Lock this agent off for the project"
-                        }
-                      >
-                        {row.lockedByInstance ? "Locked" : "Lock"}
-                      </button>
-                    </div>
-                  </td>
-                  <td className="px-3 py-2">
-                    <ModelPicker
-                      ariaLabel={`PM model for ${row.key}: ${row.name}`}
-                      value={row.model}
-                      catalogue={catalogue}
-                      emptyLabel={`Default: ${openrouterModel(data.defaults.aiModel)}`}
-                      placeholder={openrouterModel(data.defaults.aiModel)}
-                      className="min-w-[12rem] text-xs"
-                      onChange={(model) =>
-                        setData((prev) =>
-                          prev
-                            ? {
-                                ...prev,
-                                projects: prev.projects.map((p) => (p._id === row._id ? { ...p, model } : p)),
-                              }
-                            : prev
-                        )
-                      }
-                      onCommit={(model) => {
-                        if (model !== savedModels.current[row._id]) patch(row, { model });
-                      }}
-                    />
-                  </td>
-                  <td className="px-3 py-2 text-xs text-text-muted whitespace-nowrap">
-                    {row.autonomy.dailyReview
-                      ? `Reviews every ${row.autonomy.reviewIntervalHours}h`
-                      : "Manual only"}
-                    {row.autonomy.handleNeedsHumanReview && " · handles review queue"}
-                  </td>
-                </tr>
-              ))}
+              {data.projects.map((stored) => {
+                const row = { ...stored, ...edits[stored._id] };
+                const changed = new Set(changedFields(stored, edits[stored._id]).map(([field]) => field));
+                const name = `${row.key}: ${row.name}`;
+                return (
+                  <tr key={row._id} className="border-b border-border last:border-b-0">
+                    <td className="px-4 py-2">
+                      <Link href={projectPath(row.key)} className="flex items-center gap-2 hover:underline">
+                        <span aria-hidden="true">{row.icon || DEFAULT_PROJECT_ICON}</span>
+                        <span className="rounded-tag bg-bg-input px-1.5 py-0.5 font-mono text-key">{row.key}</span>
+                        <span className="truncate">{row.name}</span>
+                      </Link>
+                    </td>
+                    <td className="px-3 py-2">
+                      <span className="inline-flex">
+                        <Switch
+                          label={`PM agent for ${name}`}
+                          labelHidden
+                          checked={row.enabled && !row.lockedByInstance}
+                          dirty={changed.has("enabled")}
+                          disabled={row.lockedByInstance}
+                          onChange={(enabled) => edit(stored, { enabled })}
+                        />
+                      </span>
+                    </td>
+                    <td className="px-3 py-2">
+                      <span className="inline-flex">
+                        <Switch
+                          label={`Lock the PM agent off for ${name}`}
+                          labelHidden
+                          checked={row.lockedByInstance}
+                          dirty={changed.has("lockedByInstance")}
+                          onChange={(lockedByInstance) => edit(stored, { lockedByInstance })}
+                        />
+                      </span>
+                    </td>
+                    <td className="px-3 py-2">
+                      <ModelPicker
+                        ariaLabel={`PM model for ${name}`}
+                        value={row.model}
+                        catalogue={catalogue}
+                        emptyLabel={`Default: ${openrouterModel(data.defaults.aiModel)}`}
+                        placeholder={openrouterModel(data.defaults.aiModel)}
+                        className="min-w-[12rem] text-xs"
+                        onChange={(model) => edit(stored, { model })}
+                      />
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-2 text-xs text-text-muted">
+                      {row.autonomy.dailyReview
+                        ? `Reviews every ${row.autonomy.reviewIntervalHours}h`
+                        : "Manual only"}
+                      {row.autonomy.handleNeedsHumanReview && " · handles review queue"}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-      </div>
+      </SettingsCard>
     </div>
   );
 }

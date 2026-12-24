@@ -5,6 +5,7 @@ import { mailOff } from "@/lib/cloud-copy";
 import { useId } from "react";
 import Link from "next/link";
 import { NOTIFICATION_TYPES, NotificationMatrix, NotificationType } from "@/types";
+import { Switch } from "@/components/ui/Switch";
 
 const ROW_LABEL: Record<NotificationType, string> = {
   task_assigned: "A task is assigned to you",
@@ -104,9 +105,9 @@ export function NotificationMatrixEditor({
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border">
-            <th className="py-2 pr-4 text-left font-medium text-text-muted">Tell me when</th>
+            <th className="py-2 pr-4 text-left text-meta font-medium text-text-muted">Tell me when</th>
             {COLUMNS.map((c) => (
-              <th key={c.key} className="w-20 py-2 text-center font-medium text-text-muted">
+              <th key={c.key} className="w-20 py-2 text-center text-meta font-medium text-text-muted">
                 {c.label}
                 {c.key === "chat" && chatDisabled && (
                   <span className="block text-caption font-normal">not connected</span>
@@ -135,15 +136,16 @@ export function NotificationMatrixEditor({
                       : undefined;
                 return (
                   <td key={c.key} className="py-2.5 text-center">
-                    <input
-                      type="checkbox"
-                      aria-label={`${labelOf(type)}: ${c.label}`}
-                      checked={!!value[type]?.[c.key]}
-                      disabled={off}
-                      aria-describedby={describedBy}
-                      onChange={() => toggle(type, c.key)}
-                      className="focus-ring rounded border-border disabled:opacity-40"
-                    />
+                    <span className="inline-flex">
+                      <Switch
+                        label={`${labelOf(type)}: ${c.label}`}
+                        labelHidden
+                        checked={!!value[type]?.[c.key]}
+                        disabled={off}
+                        describedBy={describedBy}
+                        onChange={() => toggle(type, c.key)}
+                      />
+                    </span>
                   </td>
                 );
               })}

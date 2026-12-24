@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import NotificationsPage from "./page";
+import { SettingsTestFrame } from "@/components/settings/settings-test-frame";
 import { NotificationMatrix, NotificationType } from "@/types";
 
 /**
@@ -76,7 +77,9 @@ describe("the notifications page while its load effect is running twice", () => 
 
     render(
       <StrictMode>
-        <NotificationsPage />
+        <SettingsTestFrame>
+          <NotificationsPage />
+        </SettingsTestFrame>
       </StrictMode>
     );
 
@@ -101,9 +104,8 @@ describe("the notifications page while its load effect is running twice", () => 
     );
   });
 
-  // The digest box is the one control on this screen that does not wait for Save: `toggleDigest`
-  // PUTs on change. So a superseded answer cannot undo a save here — it leaves the box showing
-  // the opposite of what was just stored, which is the worse failure of the two.
+  // A superseded answer landing after the digest was saved would leave the box showing the
+  // opposite of what was just stored.
   it("does not leave the digest box disagreeing with what it just stored", async () => {
     let releaseSuperseded!: () => void;
     const held = new Promise<void>((resolve) => {
@@ -120,7 +122,9 @@ describe("the notifications page while its load effect is running twice", () => 
 
     render(
       <StrictMode>
-        <NotificationsPage />
+        <SettingsTestFrame>
+          <NotificationsPage />
+        </SettingsTestFrame>
       </StrictMode>
     );
 
@@ -131,6 +135,10 @@ describe("the notifications page while its load effect is running twice", () => 
 
     await act(async () => {
       fireEvent.click(digest);
+    });
+    expect(api.put).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     });
     expect(api.put).toHaveBeenCalledWith("/api/users/me", { emailDigest: true });
 
@@ -165,7 +173,9 @@ describe("the notifications page while its load effect is running twice", () => 
 
     render(
       <StrictMode>
-        <NotificationsPage />
+        <SettingsTestFrame>
+          <NotificationsPage />
+        </SettingsTestFrame>
       </StrictMode>
     );
 
@@ -189,7 +199,9 @@ describe("the notifications page while its load effect is running twice", () => 
 
     render(
       <StrictMode>
-        <NotificationsPage />
+        <SettingsTestFrame>
+          <NotificationsPage />
+        </SettingsTestFrame>
       </StrictMode>
     );
 
@@ -218,7 +230,7 @@ describe("the e-mail column on the global grid", () => {
 
   it("is closed, with the reason, on an instance with no mail server", async () => {
     withMail({ server: false, address: true });
-    render(<NotificationsPage />);
+    render(<SettingsTestFrame><NotificationsPage /></SettingsTestFrame>);
 
     const cell = (await screen.findByLabelText(ASSIGNED_EMAIL)) as HTMLInputElement;
     expect(cell.disabled).toBe(true);
@@ -227,7 +239,7 @@ describe("the e-mail column on the global grid", () => {
 
   it("is closed for an account with no address", async () => {
     withMail({ server: true, address: false });
-    render(<NotificationsPage />);
+    render(<SettingsTestFrame><NotificationsPage /></SettingsTestFrame>);
 
     const cell = (await screen.findByLabelText(ASSIGNED_EMAIL)) as HTMLInputElement;
     expect(cell.disabled).toBe(true);
@@ -236,7 +248,7 @@ describe("the e-mail column on the global grid", () => {
 
   it("is open when both are there", async () => {
     withMail({ server: true, address: true });
-    render(<NotificationsPage />);
+    render(<SettingsTestFrame><NotificationsPage /></SettingsTestFrame>);
 
     const cell = (await screen.findByLabelText(ASSIGNED_EMAIL)) as HTMLInputElement;
     expect(cell.disabled).toBe(false);
@@ -245,7 +257,7 @@ describe("the e-mail column on the global grid", () => {
   // The digest is the same column collected into one message, so it closes on the same grounds
   it("closes the digest box too, keeping a stored tick, and says why", async () => {
     withMail({ server: false, address: true }, true);
-    render(<NotificationsPage />);
+    render(<SettingsTestFrame><NotificationsPage /></SettingsTestFrame>);
 
     const digest = (await screen.findByLabelText(DIGEST)) as HTMLInputElement;
     expect(digest.disabled).toBe(true);
@@ -254,12 +266,12 @@ describe("the e-mail column on the global grid", () => {
     const reason = screen.getAllByText(/no mail server/);
     expect(reason).toHaveLength(1);
     expect(digest.getAttribute("aria-describedby")).toBe(reason[0].id);
-    expect(screen.getByText(DIGEST).className).not.toMatch(/cursor-pointer/);
+    expect((screen.getByLabelText(DIGEST) as HTMLInputElement).className).not.toMatch(/cursor-pointer/);
   });
 
   it("closes the digest box for an account with no address", async () => {
     withMail({ server: true, address: false });
-    render(<NotificationsPage />);
+    render(<SettingsTestFrame><NotificationsPage /></SettingsTestFrame>);
 
     const digest = (await screen.findByLabelText(DIGEST)) as HTMLInputElement;
     expect(digest.disabled).toBe(true);
@@ -268,11 +280,11 @@ describe("the e-mail column on the global grid", () => {
 
   it("leaves the digest box open when mail can be sent", async () => {
     withMail({ server: true, address: true });
-    render(<NotificationsPage />);
+    render(<SettingsTestFrame><NotificationsPage /></SettingsTestFrame>);
 
     const digest = (await screen.findByLabelText(DIGEST)) as HTMLInputElement;
     expect(digest.disabled).toBe(false);
     expect(digest.hasAttribute("aria-describedby")).toBe(false);
-    expect(screen.getByText(DIGEST).className).toMatch(/cursor-pointer/);
+    expect(digest.className).toMatch(/cursor-pointer/);
   });
 });

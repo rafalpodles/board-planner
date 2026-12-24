@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { SingleSignOn } from "./SingleSignOn";
+import { SettingsTestFrame } from "./settings-test-frame";
 
 const { api, toast } = vi.hoisted(() => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() },
@@ -28,7 +29,7 @@ const type = (el: HTMLInputElement, value: string) => fireEvent.change(el, { tar
 
 describe("Settings → Single sign-on (BP-951)", () => {
   it("shows the redirect URI to register and a form on a plan that includes it", async () => {
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     expect((await screen.findByTestId("sso-redirect")).textContent).toContain("https://acme.board.example/api/auth/oidc/oidc/callback");
     expect(await field("Issuer")).toBeTruthy();
@@ -37,13 +38,13 @@ describe("Settings → Single sign-on (BP-951)", () => {
 
   it("sends what was typed, with the secret, and says it was saved", async () => {
     api.put.mockResolvedValue(SAVED);
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     type(await field("Button name"), "Acme login");
     type(await field("Issuer"), "https://login.acme.example");
     type(await field("Client ID"), "acme-app");
     type(await field("Client secret"), "s3cret-value-1234");
-    fireEvent.click(screen.getByRole("button", { name: "Save provider" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(api.put).toHaveBeenCalledWith("/api/settings/sso", { issuer: "https://login.acme.example", clientId: "acme-app", clientSecret: "s3cret-value-1234", label: "Acme login", adminGroup: "", groupsClaim: "" }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith("Sign-in provider saved", "success"));
@@ -51,35 +52,49 @@ describe("Settings → Single sign-on (BP-951)", () => {
     expect(((await field("Client secret")) as HTMLInputElement).value).toBe("");
   });
 
-  it("does not offer to save a new provider without its secret", async () => {
-    render(<SingleSignOn />);
+  it("does not send a new provider without its secret, and says what is missing", async () => {
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     type(await field("Issuer"), "https://login.acme.example");
     type(await field("Client ID"), "acme-app");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
-    expect((screen.getByRole("button", { name: "Save provider" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((await screen.findByRole("alert")).textContent).toBe("Enter the client secret to save.");
+    expect(api.put).not.toHaveBeenCalled();
   });
 
   it("lets a stored secret stay when only the button name changes, and asks for it again when the issuer changes", async () => {
     api.get.mockResolvedValue(SAVED);
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     const secret = await field("Client secret");
     expect(secret.placeholder).toContain("ending in 1234");
     type(await field("Button name"), "Acme SSO");
-    expect((screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
     expect(screen.queryByTestId("sso-issuer-changed")).toBeNull();
 
     type(await field("Issuer"), "https://elsewhere.example");
-    expect((screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId("sso-issuer-changed").textContent).toContain("ends sign-in for everyone who linked the old one");
     expect(screen.getByText("Enter the client secret to save.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Enter the client secret to save.");
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  // BP-1212: a blank button name is stored as the default one, so clearing the default is no change
+  it("counts no change for a button name cleared back to the default", async () => {
+    api.get.mockResolvedValue({ ...SAVED, label: "Single sign-on" });
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
+
+    type(await field("Button name"), "");
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
   });
 
   it("sends a blank secret, as the server's word for keeping the stored one, when only the button name changed", async () => {
     api.get.mockResolvedValue(SAVED);
     api.put.mockResolvedValue({ ...SAVED, label: "Acme SSO" });
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     type(await field("Button name"), "Acme SSO");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -89,22 +104,22 @@ describe("Settings → Single sign-on (BP-951)", () => {
 
   it("asks for the secret again when the stored one cannot be read, even for the same issuer", async () => {
     api.get.mockResolvedValue({ ...SAVED, unreadable: true, active: false });
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     expect(((await field("Client secret")) as HTMLInputElement).placeholder).toBe("");
-    expect((screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
     type(await field("Client secret"), "s3cret-value-1234");
-    expect((screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
   });
 
   it("says what the server refused, and keeps what was typed", async () => {
     api.put.mockRejectedValue(new Error("Could not read the provider's discovery document."));
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     type(await field("Issuer"), "https://login.acme.example");
     type(await field("Client ID"), "acme-app");
     type(await field("Client secret"), "s3cret-value-1234");
-    fireEvent.click(screen.getByRole("button", { name: "Save provider" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect((await screen.findByRole("alert")).textContent).toContain("discovery document");
     expect(((await field("Issuer")) as HTMLInputElement).value).toBe("https://login.acme.example");
@@ -113,7 +128,7 @@ describe("Settings → Single sign-on (BP-951)", () => {
 
   it("on Free says it is in Pro and the trial, keeps showing what was saved, and offers no form", async () => {
     api.get.mockResolvedValue({ ...SAVED, plan: "free", available: false, active: false });
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     expect((await screen.findByTestId("sso-upgrade")).textContent).toMatch(/included in Pro and in the trial/);
     expect(screen.getByTestId("sso-upgrade").textContent).toMatch(/comes back with Pro/);
@@ -126,7 +141,7 @@ describe("Settings → Single sign-on (BP-951)", () => {
   it("lets a Free organisation take away what it stored, since removal has no plan", async () => {
     api.get.mockResolvedValue({ ...SAVED, plan: "free", available: false, active: false });
     api.del.mockResolvedValue({ ...PRO_EMPTY, plan: "free", available: false });
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Remove" }).at(-1)!);
@@ -137,14 +152,14 @@ describe("Settings → Single sign-on (BP-951)", () => {
 
   it("on a trial says until when it is included", async () => {
     api.get.mockResolvedValue({ ...PRO_EMPTY, trial: true, trialEndsAt: "2026-11-09T21:59:59.000Z" });
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     expect((await screen.findByTestId("sso-trial")).textContent).toContain("9 November 2026 (UTC)");
   });
 
   it("says a secret sealed under a key the server no longer has has to be entered again", async () => {
     api.get.mockResolvedValue({ ...SAVED, unreadable: true, active: false });
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     expect((await screen.findByRole("alert")).textContent).toContain("cannot be read");
     expect(screen.getByText("Cannot be read")).toBeTruthy();
@@ -153,7 +168,7 @@ describe("Settings → Single sign-on (BP-951)", () => {
   it("removes the provider after a confirmation that says how people then sign in", async () => {
     api.get.mockResolvedValue(SAVED);
     api.del.mockResolvedValue(PRO_EMPTY);
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
     expect(screen.getByText(/use Forgot password to set a password/)).toBeTruthy();
@@ -167,7 +182,7 @@ describe("Settings → Single sign-on (BP-951)", () => {
 
   it("does nothing when the confirmation is cancelled, and saves nothing either", async () => {
     api.get.mockResolvedValue(SAVED);
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -178,7 +193,7 @@ describe("Settings → Single sign-on (BP-951)", () => {
 
   it("says where the provider is set when the instance is not the cloud", async () => {
     api.get.mockResolvedValue({ hosted: false });
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     expect((await screen.findByTestId("sso-environment")).textContent).toContain("environment variables");
     expect(screen.queryByTestId("sso-form")).toBeNull();
@@ -186,7 +201,7 @@ describe("Settings → Single sign-on (BP-951)", () => {
 
   it("says so when the answer cannot be read, and tries again", async () => {
     api.get.mockRejectedValueOnce(new Error("boom"));
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     expect(await screen.findByTestId("sso-error")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /try again|retry/i }));
@@ -196,7 +211,7 @@ describe("Settings → Single sign-on (BP-951)", () => {
 
 describe("Require single sign-on (BP-951)", () => {
   it("is not offered before a provider is set up and active", async () => {
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
     await field("Issuer");
 
     expect(screen.queryByTestId("sso-enforce-warning")).toBeNull();
@@ -205,7 +220,7 @@ describe("Require single sign-on (BP-951)", () => {
   it("warns that a wrong setup locks everybody out, and requires it with one click", async () => {
     api.get.mockResolvedValue(SAVED);
     api.put.mockResolvedValue({ ...SAVED, enforced: true });
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     expect((await screen.findByTestId("sso-enforce-warning")).textContent).toContain("nobody can sign in");
     fireEvent.click(screen.getByRole("button", { name: "Require single sign-on" }));
@@ -217,7 +232,7 @@ describe("Require single sign-on (BP-951)", () => {
   it("says why when the server refuses it", async () => {
     api.get.mockResolvedValue(SAVED);
     api.put.mockRejectedValue(new Error("Set up your single sign-on provider first"));
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     fireEvent.click(await screen.findByRole("button", { name: "Require single sign-on" }));
 
@@ -228,7 +243,7 @@ describe("Require single sign-on (BP-951)", () => {
   it("stops requiring it with one click, since that is the way back", async () => {
     api.get.mockResolvedValue({ ...SAVED, enforced: true });
     api.put.mockResolvedValue({ ...SAVED, enforced: false });
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     fireEvent.click(await screen.findByRole("button", { name: "Stop requiring single sign-on" }));
 
@@ -238,7 +253,7 @@ describe("Require single sign-on (BP-951)", () => {
 
   it("is not offered where the plan does not include the provider", async () => {
     api.get.mockResolvedValue({ ...SAVED, available: false, active: false, enforced: false });
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
     await screen.findByTestId("sso-upgrade");
 
     expect(screen.queryByTestId("sso-enforce-warning")).toBeNull();
@@ -249,7 +264,7 @@ describe("Admin group (BP-951)", () => {
   it("says what the group does once one is typed, and sends it with the claim", async () => {
     api.get.mockResolvedValue(SAVED);
     api.put.mockResolvedValue({ ...SAVED, adminGroup: "acme-admins", groupsClaim: "roles" });
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     expect(screen.queryByTestId("sso-admin-group-note")).toBeNull();
     type(await field("Admin group (optional)"), "acme-admins");
@@ -262,7 +277,7 @@ describe("Admin group (BP-951)", () => {
 
   it("shows the stored group", async () => {
     api.get.mockResolvedValue({ ...SAVED, adminGroup: "acme-admins", groupsClaim: "roles" });
-    render(<SingleSignOn />);
+    render(<SettingsTestFrame><SingleSignOn /></SettingsTestFrame>);
 
     expect(((await field("Admin group (optional)")) as HTMLInputElement).value).toBe("acme-admins");
     expect(((await field("Groups claim (optional)")) as HTMLInputElement).value).toBe("roles");

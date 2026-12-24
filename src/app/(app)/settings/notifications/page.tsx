@@ -4,7 +4,6 @@ import { useState, useEffect, useId } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/components/ui/Toast";
-import { Button } from "@/components/ui/Button";
 import {
   mailUnavailable,
   MailAvailability,
@@ -12,6 +11,12 @@ import {
 } from "@/components/settings/NotificationMatrix";
 import { NotificationMatrix, PERSONAL_CHAT_KINDS, PersonalChatKind } from "@/types";
 import { Loading } from "@/components/ui/Spinner";
+import { Switch } from "@/components/ui/Switch";
+import { Input } from "@/components/ui/Input";
+import { SettingsCard } from "@/components/settings/SettingsCard";
+import { SettingRow } from "@/components/settings/SettingRow";
+import { useDirtyGroup } from "@/components/settings/settings-context";
+import { useDraft } from "@/hooks/use-draft";
 
 
 function messageOf(err: unknown, fallback: string): string {
@@ -30,16 +35,18 @@ export default function NotificationsPage() {
   const { user, refreshUser } = useAuth();
   const { toast } = useToast();
 
-  const [matrix, setMatrix] = useState<NotificationMatrix | null>(null);
-  const [chatKind, setChatKind] = useState<PersonalChatKind | "">("");
-  const [webhookUrl, setWebhookUrl] = useState("");
+  const delivery = useDraft<{ matrix: NotificationMatrix | null; chatKind: PersonalChatKind | ""; webhookUrl: string }>({
+    matrix: null,
+    chatKind: "",
+    webhookUrl: "",
+  });
+  const digest = useDraft({ emailDigest: false });
   const [chatConfigured, setChatConfigured] = useState(false);
   const [mail, setMail] = useState<MailAvailability | undefined>();
-  const [emailDigest, setEmailDigest] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
 
+  const { matrix, chatKind, webhookUrl } = delivery.value;
   const unavailable = mailUnavailable(mail);
   const mailHintId = useId();
 
@@ -50,10 +57,8 @@ export default function NotificationsPage() {
     if (!user) return;
     // React runs a mount effect twice under Strict Mode, so a second read is already in flight
     // when the first one paints the screen, and without the flag the slower answer lands on top
-    // of whatever has been ticked or typed since. The grid and the chat fields are held unsaved
-    // until Save, so `save()` then PUTs the server's values back as the reader's; the digest box
-    // writes on the spot, so a late answer there leaves it disagreeing with what was stored
-    // (BP-465).
+    // of whatever has been ticked or typed since, and the save then carries the server's values
+    // as the reader's (BP-465).
     let ignore = false;
     Promise.all([
       api.get("/api/users/me/notifications"),
@@ -61,11 +66,10 @@ export default function NotificationsPage() {
     ])
       .then(([prefs, me]: [Loaded, { emailDigest?: boolean }]) => {
         if (ignore) return;
-        setMatrix(prefs.defaults);
-        setChatKind(prefs.chat.kind);
+        delivery.commit({ matrix: prefs.defaults, chatKind: prefs.chat.kind, webhookUrl: "" });
         setChatConfigured(prefs.chat.configured);
         setMail(prefs.email);
-        setEmailDigest(me.emailDigest ?? false);
+        digest.commit({ emailDigest: me.emailDigest ?? false });
       })
       .catch(() => {
         if (!ignore) setLoadFailed(true);
@@ -79,52 +83,58 @@ export default function NotificationsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function save() {
-    if (!matrix) return;
-    setSaving(true);
-    try {
-      await api.put("/api/users/me/notifications", {
-        defaults: matrix,
-        chat: {
-          kind: chatKind,
-          // A blank field on a screen that already has a webhook means "leave it alone", not
-          // "delete it" — the stored value never comes back here to be resent
-          webhookUrl: webhookUrl.trim() || (chatConfigured ? "__kept__" : ""),
-        },
-      });
-      setWebhookUrl("");
-      setChatConfigured(chatConfigured || !!webhookUrl.trim());
-      toast("Notification settings saved", "success");
-    } catch (err) {
-      // The server's refusals name what to do — "connect Slack or Discord first", "that service
-      // needs its own webhook address". Swallowing them left every one reading as a shrug.
-      toast(messageOf(err, "Failed to save notification settings"), "error");
-    } finally {
-      setSaving(false);
+  useDirtyGroup(
+    { id: "notifications-delivery", section: "notifications", label: "Notifications · Delivery", count: delivery.count },
+    {
+      save: async () => {
+        const next = delivery.value;
+        if (!next.matrix) return;
+        try {
+          await api.put("/api/users/me/notifications", {
+            defaults: next.matrix,
+            chat: {
+              kind: next.chatKind,
+              // A blank field on a screen that already has a webhook means "leave it alone", not
+              // "delete it" — the stored value never comes back here to be resent
+              webhookUrl: next.webhookUrl.trim() || (chatConfigured ? "__kept__" : ""),
+            },
+          });
+          delivery.commit({ ...next, webhookUrl: "" });
+          setChatConfigured(chatConfigured || !!next.webhookUrl.trim());
+          toast("Notification settings saved", "success");
+        } catch (err) {
+          // The server's refusals name what to do — "connect Slack or Discord first", "that service
+          // needs its own webhook address". Swallowing them left every one reading as a shrug.
+          toast(messageOf(err, "Failed to save notification settings"), "error");
+        }
+      },
+      discard: delivery.discard,
     }
-  }
+  );
 
-  async function toggleDigest(next: boolean) {
-    const previous = emailDigest;
-    setEmailDigest(next);
-    try {
-      await api.put("/api/users/me", { emailDigest: next });
-      await refreshUser();
-    } catch (err) {
-      setEmailDigest(previous);
-      toast(messageOf(err, "Failed to save preference"), "error");
+  useDirtyGroup(
+    { id: "notifications-digest", section: "notifications", label: "Notifications · Digest", count: digest.count },
+    {
+      save: async () => {
+        const next = digest.value;
+        try {
+          await api.put("/api/users/me", next);
+          digest.commit(next);
+          await refreshUser();
+        } catch (err) {
+          toast(messageOf(err, "Failed to save preference"), "error");
+        }
+      },
+      discard: digest.discard,
     }
-  }
+  );
 
   if (loadFailed || (loaded && !matrix)) {
     return (
-      <div className="w-full max-w-2xl mx-auto">
-        <h2 className="text-title-md mb-6">Notifications</h2>
-        <p className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm">
-          Your notification settings could not be loaded, so they cannot be saved from here right
-          now. Reload the page to try again.
-        </p>
-      </div>
+      <p className="rounded-container border border-danger/40 bg-danger/10 p-3 text-sm">
+        Your notification settings could not be loaded, so they cannot be saved from here right
+        now. Reload the page to try again.
+      </p>
     );
   }
 
@@ -133,94 +143,91 @@ export default function NotificationsPage() {
   }
 
   return (
-    <div className="w-full max-w-2xl mx-auto">
-      <h2 className="text-title-md mb-1">Notifications</h2>
-      <p className="mb-6 text-sm text-text-muted">
-        These apply in every project, unless a project&apos;s own Notifications page says otherwise.
-      </p>
-
-      <NotificationMatrixEditor
-        value={matrix}
-        onChange={setMatrix}
-        chatDisabled={!chatReady}
-        chatDisabledHint="Connect Slack or Discord below before sending anything there."
-        emailUnavailable={unavailable}
-        emailHintId={mailHintId}
-      />
-
-      <div className="mt-6 flex items-center gap-3">
-        <input
-          type="checkbox"
-          id="emailDigest"
-          checked={emailDigest}
-          disabled={!!unavailable}
-          aria-describedby={unavailable ? mailHintId : undefined}
-          onChange={(e) => toggleDigest(e.target.checked)}
-          className="focus-ring rounded border-border disabled:opacity-40"
+    <>
+      <SettingsCard title="When to tell you">
+        <NotificationMatrixEditor
+          value={matrix}
+          onChange={(next) => delivery.set("matrix", next)}
+          chatDisabled={!chatReady}
+          chatDisabledHint="Connect Slack or Discord below before sending anything there."
+          emailUnavailable={unavailable}
+          emailHintId={mailHintId}
         />
-        <label htmlFor="emailDigest" className={`text-sm ${unavailable ? "" : "cursor-pointer"}`}>
-          Collect the e-mail column into one daily digest
-        </label>
-      </div>
-      <p className="mt-2 text-xs text-text-muted">
-        One message each morning listing what you have not read yet, instead of a mail per event.
-        Password and account-security notices are never held back.
-      </p>
+      </SettingsCard>
 
-      <h3 className="mt-10 mb-1 text-sm font-semibold">Your chat connection</h3>
-      <p className="mb-4 text-xs text-text-muted">
-        A webhook of your own, for the messages addressed to you. A project can also post to a
-        shared team channel; that is set up in the project&apos;s Integrations page and is not
-        affected by anything here.
-      </p>
-
-      <div className="space-y-3">
-        <div className="flex gap-2">
-          {PERSONAL_CHAT_KINDS.map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              onClick={() => {
-                const next = chatKind === kind ? "" : kind;
-                setChatKind(next);
-                // The ticks stay: with nothing connected they simply do not deliver, and they
-                // start working again if a webhook comes back. Clearing the address field matters
-                // though — it is about to be hidden, and sending one for no service is refused.
-                if (!next) setWebhookUrl("");
-              }}
-              className={`focus-ring rounded-lg border px-3 py-1.5 text-sm capitalize transition-colors ${
-                chatKind === kind
-                  ? "border-primary bg-primary/10"
-                  : "border-border hover:border-primary"
-              }`}
-            >
-              {kind}
-            </button>
-          ))}
-        </div>
-
-        {chatKind && (
-          <input
-            type="url"
-            value={webhookUrl}
-            onChange={(e) => setWebhookUrl(e.target.value)}
-            placeholder={
-              chatConfigured
-                ? "A webhook is stored. Type a new one to replace it"
-                : chatKind === "slack"
-                  ? "https://hooks.slack.com/services/..."
-                  : "https://discord.com/api/webhooks/..."
-            }
-            className="focus-ring w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm"
+      <SettingsCard title="E-mail digest">
+        <SettingRow
+          label="Daily digest"
+          hint="One message each morning listing what you have not read yet, instead of a mail per event. Password and account-security notices are never held back."
+        >
+          <Switch
+            label="Collect the e-mail column into one daily digest"
+            checked={digest.value.emailDigest}
+            dirty={digest.isDirty("emailDigest")}
+            disabled={!!unavailable}
+            describedBy={unavailable ? mailHintId : undefined}
+            onChange={(next) => digest.set("emailDigest", next)}
           />
-        )}
-      </div>
+        </SettingRow>
+      </SettingsCard>
 
-      <div className="mt-8">
-        <Button onClick={save} disabled={saving}>
-          {saving ? "Saving..." : "Save"}
-        </Button>
-      </div>
-    </div>
+      <SettingsCard
+        title="Your chat connection"
+        description="A webhook of your own, for the messages addressed to you. A project can also post to a shared team channel; that is set up in the project's Integrations page and is not affected by anything here."
+      >
+        <div>
+          <SettingRow label="Service" hint="Where your messages go. Choose it again to disconnect.">
+            <div className="flex gap-2">
+              {PERSONAL_CHAT_KINDS.map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  aria-pressed={chatKind === kind}
+                  onClick={() => {
+                    const next = chatKind === kind ? "" : kind;
+                    delivery.set("chatKind", next);
+                    // The ticks stay: with nothing connected they simply do not deliver, and they
+                    // start working again if a webhook comes back. Clearing the address field matters
+                    // though — it is about to be hidden, and sending one for no service is refused.
+                    if (!next) delivery.set("webhookUrl", "");
+                  }}
+                  className={`focus-ring min-h-11 rounded-control border px-3 text-sm capitalize transition-colors sm:min-h-9 ${
+                    chatKind === kind
+                      ? "border-primary bg-primary/10"
+                      : "border-border hover:border-primary"
+                  }`}
+                >
+                  {kind}
+                </button>
+              ))}
+            </div>
+          </SettingRow>
+
+          {chatKind && (
+            <SettingRow
+              label="Webhook address"
+              hint={chatConfigured ? "Stored, and never shown again. Type a new one to replace it." : undefined}
+              htmlFor="personalWebhook"
+            >
+              <Input
+                id="personalWebhook"
+                aria-describedby={chatConfigured ? "personalWebhook-hint" : undefined}
+                type="url"
+                value={webhookUrl}
+                dirty={delivery.isDirty("webhookUrl")}
+                onChange={(e) => delivery.set("webhookUrl", e.target.value)}
+                placeholder={
+                  chatConfigured
+                    ? "A webhook is stored. Type a new one to replace it"
+                    : chatKind === "slack"
+                      ? "https://hooks.slack.com/services/..."
+                      : "https://discord.com/api/webhooks/..."
+                }
+              />
+            </SettingRow>
+          )}
+        </div>
+      </SettingsCard>
+    </>
   );
 }

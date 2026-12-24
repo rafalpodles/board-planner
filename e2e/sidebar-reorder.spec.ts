@@ -257,6 +257,7 @@ test("a project read still in flight does not undo a reorder", async ({ page }) 
   await late.arm;
 
   await page.getByLabel(PREFERENCE).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Preference saved")).toBeVisible();
   // The server has answered that read, so its payload predates everything below
   await late.issued();
@@ -306,6 +307,7 @@ test("a project read still in flight does not undo a reorder", async ({ page }) 
       response.request().method() === "GET"
   );
   await page.getByLabel(PREFERENCE).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   await secondRead;
 
   await expect.poll(() => keysInSidebar(page)).toEqual(again);
@@ -337,6 +339,7 @@ test("a project read that nothing overtook is still applied", async ({ page }) =
   await late.arm;
 
   await page.getByLabel(PREFERENCE).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
   await late.issued();
 
   // Held, so the screen has not caught up — and the assertion below is about it catching up

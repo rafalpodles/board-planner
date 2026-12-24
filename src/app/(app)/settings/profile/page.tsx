@@ -11,6 +11,9 @@ import Link from "next/link";
 import { usePasswordSignIn } from "@/hooks/use-password-sign-in";
 import { YourData } from "./YourData";
 import { Loading } from "@/components/ui/Spinner";
+import { SettingsCard } from "@/components/settings/SettingsCard";
+import { SettingRow } from "@/components/settings/SettingRow";
+import { useDirtyGroup } from "@/components/settings/settings-context";
 
 export default function ProfilePage() {
   const api = useApi();
@@ -25,7 +28,6 @@ export default function ProfilePage() {
   // Changing the address asks for the password, which an account made through a provider lacks
   const [hasPassword, setHasPassword] = useState<boolean | null>(null);
   const passwordSignIn = usePasswordSignIn();
-  const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [pendingEmail, setPendingEmail] = useState("");
@@ -107,8 +109,20 @@ export default function ProfilePage() {
     }
   }
 
-  async function handleSave() {
-    setSaving(true);
+  async function save() {
+    if (!fullName.trim()) {
+      toast("Your name cannot be empty", "error");
+      return;
+    }
+    if (emailChanged && !currentPassword.trim()) {
+      toast(
+        hasPassword === false
+          ? "Changing your address needs a password, and this account has none"
+          : "Enter your current password to change your address",
+        "error"
+      );
+      return;
+    }
     try {
       const saved: { email?: string; pendingEmail?: string } = await api.put("/api/users/me", {
         email,
@@ -143,150 +157,163 @@ export default function ProfilePage() {
       // failure leaves somebody retyping a password that was right
       const message = err instanceof Error ? err.message : "";
       toast(message || "Failed to update profile", "error");
-    } finally {
-      setSaving(false);
     }
   }
+
+  function discard() {
+    setFullName(savedFullName);
+    setEmail(savedEmail);
+    setCurrentPassword("");
+    edited.current = false;
+  }
+
+  useDirtyGroup(
+    {
+      id: "profile-details",
+      section: "profile",
+      label: "Profile · Details",
+      count: Number(nameChanged) + Number(emailChanged),
+    },
+    { save, discard }
+  );
 
   if (!loaded) {
     return <Loading label="Loading your profile" />;
   }
 
   return (
-    <div className="w-full max-w-md mx-auto">
-      <h2 className="text-title-md mb-6">Profile</h2>
-
+    <>
       {loadFailed && (
-        <p className="mb-4 rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm">
+        <p className="mb-4 rounded-container border border-danger/40 bg-danger/10 p-3 text-sm">
           Your profile could not be loaded, so it cannot be saved from here right now. Reload the
           page to try again.
         </p>
       )}
 
-      <div className="space-y-4">
+      <SettingsCard title="Details">
         <div>
-          <label className="block text-sm font-medium text-text-muted mb-1">Username</label>
-          <p className="text-sm text-text-muted">{user?.username}</p>
-        </div>
+          <SettingRow label="Username" hint="Your sign-in name. It cannot change.">
+            <p className="pt-0.5 text-sm text-text-muted">{user?.username}</p>
+          </SettingRow>
 
-        <Input
-          label="Full Name"
-          value={fullName}
-          onChange={(e) => {
-            edited.current = true;
-            setFullName(e.target.value);
-          }}
-          maxLength={FULL_NAME_MAX_LENGTH}
-          placeholder="How you appear on tasks and comments"
-        />
+          <SettingRow label="Full name" hint="How you appear on tasks and comments." htmlFor="fullName">
+            <Input
+              id="fullName"
+              aria-describedby="fullName-hint"
+              value={fullName}
+              dirty={nameChanged}
+              error={nameChanged && !fullName.trim() ? "A name is required." : undefined}
+              onChange={(e) => {
+                edited.current = true;
+                setFullName(e.target.value);
+              }}
+              maxLength={FULL_NAME_MAX_LENGTH}
+              placeholder="How you appear on tasks and comments"
+            />
+          </SettingRow>
 
-        <Input
-          label="Email"
-          type="email"
-          value={email}
-          readOnly={passwordSignIn === false}
-          aria-describedby={passwordSignIn === false ? "emailByAdmin" : undefined}
-          onChange={(e) => {
-            edited.current = true;
-            setEmail(e.target.value);
-          }}
-          placeholder="your@email.com"
-        />
-        {passwordSignIn === false && (
-          <p id="emailByAdmin" className="-mt-2 text-xs text-text-muted">
-            An administrator changes it.
-          </p>
-        )}
+          <SettingRow
+            label="Email"
+            hint="Where mail and a password reset link reach you."
+            htmlFor="email"
+          >
+            <div className="space-y-2">
+              <Input
+                id="email"
+                type="email"
+                value={email}
+                dirty={emailChanged}
+                readOnly={passwordSignIn === false}
+                aria-describedby={passwordSignIn === false ? "email-hint emailByAdmin" : "email-hint"}
+                onChange={(e) => {
+                  edited.current = true;
+                  setEmail(e.target.value);
+                }}
+                placeholder="your@email.com"
+              />
+              {passwordSignIn === false && (
+                <p id="emailByAdmin" className="text-xs text-text-muted">
+                  An administrator changes it.
+                </p>
+              )}
 
-        <div
-          ref={confirmationStatus}
-          role="status"
-          tabIndex={-1}
-          className={confirmationSentTo ? "-mt-2 text-sm text-text-muted [overflow-wrap:anywhere]" : "sr-only"}
-        >
-          {confirmationSentTo && (
-            <>
-              We sent a confirmation link to <strong>{confirmationSentTo}</strong>. Open it to confirm.
-            </>
+              <div
+                ref={confirmationStatus}
+                role="status"
+                tabIndex={-1}
+                className={confirmationSentTo ? "text-sm text-text-muted [overflow-wrap:anywhere]" : "sr-only"}
+              >
+                {confirmationSentTo && (
+                  <>
+                    We sent a confirmation link to <strong>{confirmationSentTo}</strong>. Open it to confirm.
+                  </>
+                )}
+              </div>
+              {!emailChanged && savedEmail && !pendingEmail && confirmed === false && !confirmationSentTo && (
+                <div className="space-y-2" data-testid="confirm-address">
+                  <p className="text-xs text-text-muted">
+                    This address is not confirmed yet. We will send a link to it, and following the link proves the
+                    address is yours.
+                  </p>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => void confirmAddress()} disabled={confirming}>
+                    {confirming ? "Sending…" : "Confirm this address"}
+                  </Button>
+                </div>
+              )}
+              {!emailChanged && savedEmail && confirmed === true && (
+                <p className="text-xs text-text-muted" data-testid="address-confirmed">
+                  This address is confirmed.
+                </p>
+              )}
+
+              {pendingEmail && (
+                <div role="status" className="rounded-control border border-border bg-bg-input p-3 text-sm [overflow-wrap:anywhere]">
+                  <p>
+                    Waiting for <strong>{pendingEmail}</strong> to be confirmed. Open the link we sent there;
+                    {savedEmail ? ` until then, ${savedEmail} stays on your account.` : " until then, your account has no address."}
+                  </p>
+                  <button type="button" onClick={() => void cancelPending()} className="mt-2 text-xs underline">
+                    Cancel this change
+                  </button>
+                </div>
+              )}
+            </div>
+          </SettingRow>
+
+          {emailChanged && hasPassword === false && (
+            <p className="py-3 text-sm text-text-muted">
+              Changing your address needs your password, and this account has none. Add one under
+              Settings → Security first, or ask an administrator to change the address.
+            </p>
+          )}
+          {emailChanged && hasPassword !== false && (
+            <SettingRow
+              label="Current password"
+              hint="This address is where a password reset link is sent, so changing it needs your password. The new address gets a link to confirm it, and the current one stays in use until then."
+              htmlFor="currentPassword"
+            >
+              <Input
+                id="currentPassword"
+                aria-describedby="currentPassword-hint"
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                autoComplete="current-password"
+              />
+            </SettingRow>
           )}
         </div>
-        {!emailChanged && savedEmail && !pendingEmail && confirmed === false && !confirmationSentTo && (
-          <div className="-mt-2 space-y-2" data-testid="confirm-address">
-            <p className="text-xs text-text-muted">
-              This address is not confirmed yet. We will send a link to it, and following the link proves the
-              address is yours.
-            </p>
-            <Button type="button" variant="secondary" onClick={() => void confirmAddress()} disabled={confirming}>
-              {confirming ? "Sending…" : "Confirm this address"}
-            </Button>
-          </div>
-        )}
-        {!emailChanged && savedEmail && confirmed === true && (
-          <p className="-mt-2 text-xs text-text-muted" data-testid="address-confirmed">
-            This address is confirmed.
-          </p>
-        )}
-
-        {emailChanged && hasPassword === false && (
-          <p className="text-sm text-text-muted">
-            Changing your address needs your password, and this account has none. Add one under
-            Settings → Security first, or ask an administrator to change the address.
-          </p>
-        )}
-        {emailChanged && hasPassword !== false && (
-          <div className="space-y-2 rounded-lg border border-border bg-surface-muted p-3">
-            <Input
-              label="Current password"
-              type="password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              autoComplete="current-password"
-            />
-            <p className="text-xs text-text-muted">
-              This address is where a password reset link is sent, so changing it needs your
-              password. The new address gets a link to confirm it, and the current one stays in
-              use until then.
-            </p>
-          </div>
-        )}
-
-        {pendingEmail && (
-          <div role="status" className="rounded-lg border border-border bg-surface-muted p-3 text-sm [overflow-wrap:anywhere]">
-            <p>
-              Waiting for <strong>{pendingEmail}</strong> to be confirmed. Open the link we sent there;
-              {savedEmail ? ` until then, ${savedEmail} stays on your account.` : " until then, your account has no address."}
-            </p>
-            <button type="button" onClick={() => void cancelPending()} className="mt-2 text-xs underline">
-              Cancel this change
-            </button>
-          </div>
-        )}
 
         <p className="text-xs text-text-muted">
-          Which events reach you, and through which channel, is now a grid on the{" "}
+          Which events reach you, and through which channel, is a grid on the{" "}
           <Link href="/settings/notifications" className="underline">
             Notifications
           </Link>{" "}
-          page: one switch for e-mail could not say &quot;mentions yes, status changes no&quot;.
+          page.
         </p>
-
-        <Button
-          onClick={handleSave}
-          disabled={
-            saving ||
-            loadFailed ||
-            !fullName.trim() ||
-            // Nothing to save is not something to offer: the route writes only what differs, so
-            // this used to answer 200 having written nothing
-            (!nameChanged && !emailChanged) ||
-            (emailChanged && !currentPassword.trim())
-          }
-        >
-          {saving ? "Saving..." : "Save"}
-        </Button>
-      </div>
+      </SettingsCard>
 
       <YourData asksPassword={passwordSignIn !== false && hasPassword !== false} />
-    </div>
+    </>
   );
 }

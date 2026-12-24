@@ -152,7 +152,7 @@ test("an instance setting is stored, and a value the instance will not take is r
   await test.step("a new model is saved and is still there after a reload", async () => {
     const saved = settingsWrite(page);
     await fillStably(model, "gpt-4o-mini-2026");
-    await page.getByRole("button", { name: "Save model" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     await saved;
     await expectToast(page, "Model saved");
 
@@ -163,8 +163,16 @@ test("an instance setting is stored, and a value the instance will not take is r
   // The control on the step above: a screen that saves everything it is given passes that one and
   // fails this, and a screen that saves nothing fails that one and passes this.
   await test.step("a blank model cannot be saved", async () => {
+    const writes: string[] = [];
+    const watch = (r: import("@playwright/test").Request) => {
+      if (r.method() === "PUT" && new URL(r.url()).pathname === "/api/settings") writes.push(r.url());
+    };
+    page.on("request", watch);
     await fillStably(page.getByLabel("Model", { exact: true }), "   ");
-    await expect(page.getByRole("button", { name: "Save model" })).toBeDisabled();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Name a model" })).toBeVisible();
+    page.off("request", watch);
+    expect(writes).toEqual([]);
   });
 
   // BP-1024: a name OpenRouter does not list is said so when it is saved, with the reason, not when the PM agent is first asked
@@ -173,7 +181,7 @@ test("an instance setting is stored, and a value the instance will not take is r
     const refused = page.waitForResponse(
       (r) => r.request().method() === "PUT" && new URL(r.url()).pathname === "/api/settings" && r.status() === 400
     );
-    await page.getByRole("button", { name: "Save model" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     await refused;
     await expect(page.getByRole("alert").filter({ hasText: "OpenRouter has no model openai/gpt-9-typo" })).toBeVisible();
 
@@ -269,7 +277,7 @@ const SCOPED_TOKEN_NAME = "e2e narrowed to one board";
 
 /** One row of the token list, by the name it was given. */
 function tokenRow(page: Page, name: string) {
-  return page.locator("div.rounded-lg").filter({ hasText: name }).last();
+  return page.getByTestId("credential-row").filter({ hasText: name });
 }
 
 /**
@@ -329,6 +337,7 @@ test("a token created here works at once, and stops the moment it is revoked", a
         r.status() === 200
     );
     await tokenRow(page, TOKEN_NAME).getByRole("button", { name: "Revoke" }).click();
+    await page.getByRole("dialog", { name: "Revoke this token?" }).getByRole("button", { name: "Revoke" }).click();
     await revoked;
     await expectToast(page, "Token revoked");
 
@@ -426,7 +435,8 @@ test("the collapse preference decides what the board does with its empty columns
         new URL(r.url()).pathname === "/api/users/me" &&
         r.status() === 200
     );
-    await page.getByLabel("Collapse empty columns").check();
+    await page.getByRole("switch", { name: "Collapse empty columns" }).check();
+    await page.getByRole("button", { name: "Save changes" }).click();
     await saved;
     await expectToast(page, "Preference saved");
 
@@ -525,8 +535,12 @@ test("the profile: the name lands in the shell, the address is guarded by the pa
     await expect(page.getByLabel("Full Name")).toHaveValue("E2E Admin");
 
     await fillStably(page.getByLabel("Full Name"), "   ");
-    await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
-    await fillStably(page.getByLabel("Full Name"), "E2E Admin");
+    await expect(page.getByText("A name is required.")).toBeVisible();
+    await page.getByRole("button", { name: "Save changes" }).click();
+    await expectToast(page, "Your name cannot be empty");
+    await reloadSettled(page);
+    await recordToasts(page);
+    await expect(page.getByLabel("Full Name")).toHaveValue("E2E Admin");
   });
 
   // The name is the one field here with no password gate — it receives no reset link — so what has
@@ -540,7 +554,7 @@ test("the profile: the name lands in the shell, the address is guarded by the pa
         r.status() === 200
     );
     await fillStably(page.getByLabel("Full Name"), NEW_NAME);
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     await saved;
     await expectToast(page, "Profile updated");
 
@@ -551,7 +565,7 @@ test("the profile: the name lands in the shell, the address is guarded by the pa
     await expect(page.getByRole("button", { name: new RegExp(NEW_NAME) })).toBeVisible();
   });
 
-  // The blank name is refused by the button above, so the button is all that step can speak for.
+  // The blank name is refused by the screen above, so the screen is all that step can speak for.
   // Only a request the screen cannot make asks the instance the same question.
   await test.step("the instance refuses a blank name as well, not just the button", async () => {
     const refused = await page.request.put("/api/users/me", {
@@ -569,7 +583,7 @@ test("the profile: the name lands in the shell, the address is guarded by the pa
     await recordToasts(page);
     await fillStably(page.getByLabel("Email"), ADDRESS);
     await fillStably(page.getByLabel("Current password"), "not-the-password");
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     await expectToast(page, "Current password is incorrect");
 
     await reloadSettled(page);
@@ -588,7 +602,7 @@ test("the profile: the name lands in the shell, the address is guarded by the pa
     await recordToasts(page);
     await fillStably(page.getByLabel("Email"), ADDRESS);
     await fillStably(page.getByLabel("Current password"), ADMIN_PASSWORD);
-    await page.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     await saved;
     await expectToast(page, `We sent a confirmation link to ${ADDRESS}`);
 
@@ -602,7 +616,7 @@ test("the profile: the name lands in the shell, the address is guarded by the pa
     await expect(page.getByLabel("Email")).toHaveValue(ADDRESS);
   });
 
-  // The Save button is disabled without a password, so the screen can never ask this. The route
+  // The screen refuses to save a new address without a password, so it can never ask this. The route
   // has to answer it anyway: the address is where a reset link lands, and a borrowed session that
   // could repoint it silently would keep the account for good.
   await test.step("the route refuses an address change that brings no password at all", async () => {

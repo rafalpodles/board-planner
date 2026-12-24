@@ -496,8 +496,8 @@
       "file": "src/app/(app)/settings/organisation/page.tsx",
       "edits": [
         {
-          "find": "        {isAdmin ? (\n          <form onSubmit={save}",
-          "replace": "        {true ? (\n          <form onSubmit={save}"
+          "find": "        {isAdmin ? (\n          <SettingRow label=\"Name\" htmlFor=\"organisationName\">",
+          "replace": "        {true ? (\n          <SettingRow label=\"Name\" htmlFor=\"organisationName\">"
         }
       ],
       "spec": "e2e/organisations-name.spec.ts",

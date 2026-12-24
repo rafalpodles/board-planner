@@ -13,6 +13,8 @@ import { timeAgo } from "@/lib/time";
 import type { ApiMyMachine } from "@/types";
 import { HELD_BY_PLAN } from "@/lib/machine-limit-copy";
 import { UpgradeLink } from "@/components/settings/UpgradeLink";
+import { SettingsCard, EmptyState } from "@/components/settings/SettingsCard";
+import { SettingRow } from "@/components/settings/SettingRow";
 
 const POLL_MS = 15_000;
 
@@ -75,86 +77,86 @@ export default function MachinesPage() {
   }
 
   return (
-    <div className="max-w-3xl">
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 grow basis-48">
-          <h2 className="mb-1 text-title-md">Machines</h2>
-          <p className="text-sm text-text-muted">
-            The machines you connected. A machine takes only tasks you assigned to yourself (or asked
-            the PM agent to assign to you) that name an agent, in projects you can reach.
-          </p>
-        </div>
+    <>
+      <div data-testid="connect-your-mac">
+        <SettingsCard title="Connect your Mac">
+          <ConnectYourMac />
+        </SettingsCard>
       </div>
 
-      <ConnectYourMac />
-
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 text-sm text-text-muted">
-        <p className="min-w-0 grow basis-48">A Linux box or a container is connected with a single-use token instead.</p>
-        <Button variant="secondary" onClick={() => setConnecting(true)}>
-          Connect a machine with a token
-        </Button>
-      </div>
+      <SettingsCard title="Connect another machine">
+        <SettingRow
+          label="With a token"
+          hint="A Linux box or a container is connected with a single-use token instead."
+        >
+          <Button variant="secondary" onClick={() => setConnecting(true)}>
+            Connect a machine with a token
+          </Button>
+        </SettingRow>
+      </SettingsCard>
 
       <EnrolWorkerModal open={connecting} onClose={closeDialog} title="Connect a machine" />
 
-      {failed && machines !== null && (
-        <p role="status" className="mb-3 text-sm text-warning">
-          {LIST_REFRESH_FAILED}
-        </p>
-      )}
+      <SettingsCard title="Your machines">
+        {failed && machines !== null && (
+          <p role="status" className="mb-3 text-sm text-warning">
+            {LIST_REFRESH_FAILED}
+          </p>
+        )}
 
-      {failed && machines === null ? (
-        <LoadFailed message="Could not load your machines." onRetry={() => void load()} />
-      ) : machines === null ? (
-        <p className="text-sm text-text-muted">Loading…</p>
-      ) : machines.length === 0 ? (
-        <p data-testid="no-machines" className="text-sm text-text-muted">
-          You have not connected a machine yet.
-        </p>
-      ) : (
-        <ul className="divide-y divide-border rounded-lg border border-border bg-bg-card">
-          {machines.map((machine) => {
-            const state = describeState(machine);
-            return (
-              <li
-                key={machine._id}
-                data-testid="my-machine"
-                className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-sm"
-              >
-                <div className="min-w-0 grow basis-48">
-                  <p className="break-words font-medium">{machine.name}</p>
-                  <p className="break-words text-xs text-text-muted">
-                    {[
-                      machine.host || "-",
-                      machine.version && `worker ${machine.version}`,
-                      machine.checkouts > 0 &&
-                        `${machine.checkouts} checkout${machine.checkouts === 1 ? "" : "s"}`,
-                      machine.lastSeenAt ? `last seen ${timeAgo(machine.lastSeenAt)}` : "never seen",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                </div>
-                <span data-testid="my-machine-state" className={`text-xs ${state.tone}`}>
-                  {state.text}
-                </span>
-                <Link
-                  href={`/settings/workers/${machine._id}/projects`}
-                  aria-label={`Choose projects for ${machine.name}`}
-                  className="text-sm text-primary underline"
+        {failed && machines === null ? (
+          <LoadFailed message="Could not load your machines." onRetry={() => void load()} />
+        ) : machines === null ? (
+          <p className="text-sm text-text-muted">Loading…</p>
+        ) : machines.length === 0 ? (
+          <div data-testid="no-machines">
+            <EmptyState>You have not connected a machine yet.</EmptyState>
+          </div>
+        ) : (
+          <ul className="divide-y divide-border">
+            {machines.map((machine) => {
+              const state = describeState(machine);
+              return (
+                <li
+                  key={machine._id}
+                  data-testid="my-machine"
+                  className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-sm first:pt-0 last:pb-0"
                 >
-                  Choose projects
-                </Link>
-                {machine.state === "held" && (
-                  <p data-testid="my-machine-held" className="basis-full text-xs text-text-muted">
-                    {HELD_BY_PLAN} <UpgradeLink />
-                  </p>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
+                  <div className="min-w-0 grow basis-48">
+                    <p className="break-words text-title-xs">{machine.name}</p>
+                    <p className="break-words text-xs text-text-muted">
+                      {[
+                        machine.host || "-",
+                        machine.version && `worker ${machine.version}`,
+                        machine.checkouts > 0 &&
+                          `${machine.checkouts} checkout${machine.checkouts === 1 ? "" : "s"}`,
+                        machine.lastSeenAt ? `last seen ${timeAgo(machine.lastSeenAt)}` : "never seen",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </div>
+                  <span data-testid="my-machine-state" className={`text-xs ${state.tone}`}>
+                    {state.text}
+                  </span>
+                  <Link
+                    href={`/settings/workers/${machine._id}/projects`}
+                    aria-label={`Choose projects for ${machine.name}`}
+                    className="text-sm text-primary underline"
+                  >
+                    Choose projects
+                  </Link>
+                  {machine.state === "held" && (
+                    <p data-testid="my-machine-held" className="basis-full text-xs text-text-muted">
+                      {HELD_BY_PLAN} <UpgradeLink />
+                    </p>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </SettingsCard>
+    </>
   );
 }
