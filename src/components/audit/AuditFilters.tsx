@@ -47,7 +47,7 @@ export function AuditFilters({
     <form
       onSubmit={submit}
       aria-label="Filter the audit log"
-      className="mb-4 flex flex-wrap items-start gap-x-3 gap-y-2"
+      className="mb-4 flex flex-wrap items-end gap-2"
     >
       <div className="w-full sm:w-40">
         <Input label="From" type="date" value={draft.from} onChange={(e) => set("from")(e.target.value)} />
@@ -61,7 +61,7 @@ export function AuditFilters({
           error={invalidRange ? "Must not be before From" : undefined}
         />
       </div>
-      <div className="w-full sm:w-52">
+      <div className="w-full sm:w-44">
         <Select
           label="Action"
           placeholder="Any action"
@@ -70,7 +70,7 @@ export function AuditFilters({
           onChange={(e) => set("action")(e.target.value)}
         />
       </div>
-      <div className="w-full sm:w-40">
+      <div className="w-full sm:w-36">
         <Input
           label="Actor"
           placeholder="Username"
@@ -79,8 +79,7 @@ export function AuditFilters({
           onChange={(e) => set("actor")(e.target.value)}
         />
       </div>
-      {/* Level with the fields rather than their labels: the label row is 24px tall */}
-      <div className="flex flex-wrap items-center gap-2 sm:mt-6">
+      <div className="flex items-center gap-2">
         <Button type="submit" size="sm" disabled={invalidRange}>
           Apply
         </Button>
@@ -96,7 +95,7 @@ export function AuditFilters({
           Clear
         </Button>
       </div>
-      <span className="flex flex-wrap items-center gap-2 text-sm text-text-muted sm:ml-auto sm:mt-6">
+      <span className="flex flex-wrap items-center gap-2 text-sm text-text-muted sm:ml-auto">
         Export
         <a
           className="focus-ring rounded-lg border border-border bg-bg-input px-3 py-1.5 text-text hover:bg-bg-hover"
