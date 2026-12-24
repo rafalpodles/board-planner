@@ -671,10 +671,7 @@ test("acceptance criteria tick, count, persist and reach the card", async ({ pag
   await test.step("what the counter says survives a reload", async () => {
     await page.reload();
     await expect(detail.getByText("1/2")).toBeVisible();
-    await expect(page.getByRole("checkbox", { name: "the build passes" })).toHaveAttribute(
-      "aria-checked",
-      "true"
-    );
+    await expect(page.getByRole("checkbox", { name: "the build passes" })).toBeChecked();
   });
 
   await test.step("removing one leaves the other", async () => {

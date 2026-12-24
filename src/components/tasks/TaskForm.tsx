@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/Switch";
 import { MarkdownEditor } from "@/components/ui/MarkdownEditor";
 import { DuplicatesCheck } from "@/ee/ai/DuplicatesCheck";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { IconButton } from "@/components/ui/IconButton";
 import { X } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
@@ -559,10 +560,10 @@ export function TaskForm({
         <label className="block text-sm font-medium mb-1">Acceptance Criteria</label>
         <div className="space-y-1 mb-2">
           {checklist.map((item, i) => (
-            <div key={i} className="flex items-center gap-2 group">
-              <input
-                type="checkbox"
+            <div key={i} className="flex items-center gap-3.5 group sm:gap-2">
+              <Checkbox
                 checked={item.done}
+                aria-label={item.text || `Criterion ${i + 1}`}
                 onChange={() =>
                   setChecklist((prev) =>
                     prev.map((it, idx) =>
@@ -570,7 +571,6 @@ export function TaskForm({
                     )
                   )
                 }
-                className="focus-ring rounded border-border"
               />
               <input
                 type="text"

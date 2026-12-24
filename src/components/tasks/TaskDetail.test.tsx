@@ -249,15 +249,15 @@ describe("TaskDetail", () => {
 
     await act(async () => screen.getByRole("combobox", { name: "Status" }).click());
     await act(async () => screen.getByRole("option", { name: /In Progress/i }).click());
-    const second = () => screen.getByRole("checkbox", { name: "Second criterion" });
+    const second = () => screen.getByRole<HTMLInputElement>("checkbox", { name: "Second criterion" });
     await act(async () => second().click());
     await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1), { timeout: 2_000 });
     await act(async () => {});
-    expect(second().getAttribute("aria-checked")).toBe("true");
+    expect(second().checked).toBe(true);
 
     await act(async () => release({ ...task } as typeof task));
 
-    expect(second().getAttribute("aria-checked")).toBe("true");
+    expect(second().checked).toBe(true);
     expect(taskReads).toBe(2);
   });
 

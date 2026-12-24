@@ -255,13 +255,10 @@
     "hexLiteral": 1
   },
   "src/components/tasks/TaskForm.tsx": {
-    "rawField": 2
+    "rawField": 1
   },
   "src/components/tasks/TaskLinks.tsx": {
     "arbitrarySize": 1,
-    "rawButton": 1
-  },
-  "src/components/tasks/detail/CriteriaSection.tsx": {
     "rawButton": 1
   },
   "src/components/tasks/detail/FieldRow.tsx": {

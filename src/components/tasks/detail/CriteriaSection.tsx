@@ -5,6 +5,7 @@ import { ProgressBar, SectionLabel } from "./atoms";
 import type { ChecklistDraftItem } from "./useTaskEditor";
 import type { Trigger } from "@/hooks/use-trigger-autocomplete";
 import { AutocompleteTextarea } from "@/components/ui/AutocompleteTextarea";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { IconButton } from "@/components/ui/IconButton";
 import { X } from "lucide-react";
 import type { ReferenceScope } from "@/lib/task-references";
@@ -57,27 +58,18 @@ export function CriteriaSection({ items, onChange, triggers, scope, readOnly = f
         {items.map((item, i) => (
           <div
             key={item.clientKey || item._id || `new-${i}`}
-            className="group -mx-2.5 flex items-start gap-3 rounded-lg px-2.5 py-2 transition-colors hover:bg-bg-hover"
+            className="group -mx-2.5 flex items-start gap-3.5 rounded-lg px-2.5 py-2 transition-colors hover:bg-bg-hover sm:gap-3"
           >
-            <button
-              type="button"
-              role="checkbox"
-              aria-checked={item.done}
+            <Checkbox
+              checked={item.done}
               aria-label={item.text}
               aria-readonly={readOnly || undefined}
               disabled={readOnly}
-              onClick={() =>
+              onChange={() =>
                 onChange(items.map((it, idx) => (idx === i ? { ...it, done: !it.done } : it)))
               }
-              className={`focus-ring mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border-[1.5px]
-                text-caption font-extrabold transition-colors ${
-                  item.done
-                    ? "border-success bg-success text-bg"
-                    : "border-border hover:border-text-muted"
-                }`}
-            >
-              {item.done ? "✓" : ""}
-            </button>
+              className="mt-0.5"
+            />
             {editing === i && !readOnly ? (
               <AutocompleteTextarea
                 value={item.text}

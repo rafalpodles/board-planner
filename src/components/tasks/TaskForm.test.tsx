@@ -28,7 +28,7 @@ describe("the fields' names", () => {
 
     expect((screen.getByLabelText("Due Date") as HTMLInputElement).type).toBe("date");
     expect((screen.getByLabelText("Every") as HTMLInputElement).type).toBe("number");
-    expect((screen.getByLabelText("Repeats until") as HTMLInputElement).type).toBe("date");
+    expect((screen.getByLabelText("Repeats Until") as HTMLInputElement).type).toBe("date");
   });
 });
 
