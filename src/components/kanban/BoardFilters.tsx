@@ -549,7 +549,7 @@ export function BoardFilters({
   if (filters.search) chips.push({ key: "search", label: `Search: ${filters.search}` });
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 md:gap-2 md:px-6 md:pt-4 md:pb-2">
+    <div className="flex flex-wrap items-center gap-1.5 py-1.5 md:gap-2 md:pt-4 md:pb-2">
       {/* Basis below the target width so the row fits before anything wraps;
           it grows back up to 200px whenever there is room.
           Hidden on a phone: the header's magnifier opens the same search, and this is the widest
@@ -995,7 +995,7 @@ function FilterChip({
     >
       {initial && (
         <span
-          className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-semibold ${
+          className={`flex h-4 w-4 items-center justify-center rounded-full text-micro ${
             initialKey ? "text-text" : "bg-primary/25"
           }`}
           style={avatarStyle(initialKey)}

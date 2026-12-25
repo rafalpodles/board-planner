@@ -67,11 +67,11 @@ export function BoardHeader({
 
   return (
     // z-30 keeps the scope menu over the board: @container makes the header a stacking context
-    <header className="@container relative z-30 flex h-14 shrink-0 items-center gap-2 @md:gap-3 border-b border-border bg-bg px-3 @md:px-6">
+    <header className="@container relative z-30 flex h-14 shrink-0 items-center gap-2 @2xl:gap-3 border-b border-border bg-bg px-2 md:px-6">
       <div className="min-w-0">
         {/* Own row: centred on the title+scope block the icon hangs below the title */}
         <div className="flex items-center gap-2">
-          <span aria-hidden className="hidden shrink-0 text-2xl leading-none @md:inline">
+          <span aria-hidden className="hidden shrink-0 text-2xl leading-none @2xl:inline">
             {projectIcon || DEFAULT_PROJECT_ICON}
           </span>
           {/* 24px fits five characters in the ~90px a narrow header leaves the title */}
@@ -154,16 +154,16 @@ export function BoardHeader({
         ]}
         compactFrom="md"
         // Small on a narrow header on purpose: this toggle and the project's name compete for
-        // the same row, and the name is the one a reader needs. It grows back at @md.
-        segmentClassName="px-1.5 text-caption @md:px-3 @md:text-dense"
+        // the same row, and the name is the one a reader needs. It grows back at @2xl.
+        segmentClassName="px-1.5 text-caption @2xl:px-3 @2xl:text-dense"
         className="ml-auto"
       />
 
       {onSummary && (
         <span className={summaryOnPhone ? "contents" : "hidden @md:contents"}>
           <Button size="sm" variant="secondary" onClick={onSummary} aria-label="Summary" title="Summary" className="h-11 md:h-9 shrink-0 whitespace-nowrap">
-            <AlignLeft aria-hidden className="h-4 w-4 @md:hidden" />
-            <span className="hidden @md:inline">Summary</span>
+            <AlignLeft aria-hidden className="h-4 w-4 @2xl:hidden" />
+            <span className="hidden @2xl:inline">Summary</span>
           </Button>
         </span>
       )}
@@ -187,9 +187,9 @@ export function BoardHeader({
           // Button's own sm size is responsive (min-h-11 sm:min-h-[36px]); this row must not resize
           className="h-11 md:h-9 shrink-0 whitespace-nowrap"
         >
-          <Plus aria-hidden className="h-4 w-4 @md:hidden" />
-          <span className="hidden @md:inline">New Task</span>
-          <kbd className="ml-1 hidden rounded bg-black/25 px-1 text-caption @xl:inline">N</kbd>
+          <Plus aria-hidden className="h-4 w-4 @2xl:hidden" />
+          <span className="hidden @2xl:inline">New Task</span>
+          <kbd className="ml-1 hidden rounded bg-black/25 px-1 text-caption @2xl:inline">N</kbd>
         </Button>
       )}
     </header>

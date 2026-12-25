@@ -2,6 +2,7 @@ const WIDTHS = {
   narrow: "max-w-content-narrow",
   default: "max-w-content-default",
   wide: "max-w-content-wide",
+  full: "",
 } as const;
 
 export type PageWidth = keyof typeof WIDTHS;
@@ -17,7 +18,7 @@ export function PageContent({
   children: React.ReactNode;
 }) {
   return (
-    <div className={`w-full px-6 ${fill ? "flex min-h-0 flex-1 flex-col" : ""}`}>
+    <div className={`w-full px-2 md:px-6 ${fill ? "flex min-h-0 flex-1 flex-col" : ""}`}>
       <div className={`${WIDTHS[width]} ${fill ? "flex min-h-0 w-full flex-1 flex-col" : ""}`}>{children}</div>
     </div>
   );

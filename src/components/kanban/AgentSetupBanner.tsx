@@ -40,7 +40,7 @@ export function AgentSetupBanner({ project, looksEmpty }: { project: ApiProject;
     <div
       role="status"
       data-testid="agent-setup-banner"
-      className="mx-3 mt-3 sm:mx-6 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-sm"
+      className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-sm"
     >
       <span>No machine runs this board yet. Your coding agent can connect this Mac and add a first task.</span>
       <Link href={agentSetupHref(project.key)} className="focus-ring shrink-0 rounded font-medium text-primary underline">

@@ -167,14 +167,15 @@ describe("SettingsShell", () => {
     expect(cls).toContain("bg-bg");
     expect(cls).toContain("border-b");
 
-    // The offset, the pull-out and the pay-back all cancel main's padding, so they are one
-    // number in four places — changing one and missing the others is the way this breaks.
-    // What the number has to *be* is main's own padding, which only the browser can measure:
+    // The offset and the pull-up cancel main's own padding; the pull-out and the pay-back cancel the
+    // whole gutter. Each is one number in two places — changing one and missing the other is the way
+    // this breaks. What they have to *be* only the browser can measure:
     // `e2e/settings-mobile-nav.spec.ts`.
     const step = (pattern: RegExp) => cls.match(pattern)?.[1];
-    const sizes = [step(/-top-(\d+)/), step(/-mx-(\d+)/), step(/-mt-(\d+)/), step(/ px-(\d+)/)];
-    expect(sizes, cls).not.toContain(undefined);
-    expect(new Set(sizes), cls).toHaveProperty("size", 1);
+    expect(step(/ -top-(\d+)/), cls).toBeDefined();
+    expect(step(/ -mt-(\d+)/), cls).toBe(step(/ -top-(\d+)/));
+    expect(step(/ -mx-(\d+)/), cls).toBeDefined();
+    expect(step(/ px-(\d+)/), cls).toBe(step(/ -mx-(\d+)/));
   });
 });
 

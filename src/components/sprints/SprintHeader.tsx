@@ -176,25 +176,27 @@ export function SprintHeader({
           )}
           {onSummary && (
             <Button size="sm" variant="ghost" onClick={onSummary} aria-label="Sprint summary" title="Sprint summary">
-              <AlignLeft aria-hidden className="h-4 w-4 sm:hidden" />
-              <span className="hidden sm:inline">Summary</span>
+              <AlignLeft aria-hidden className="h-4 w-4 lg:hidden" />
+              <span className="hidden lg:inline">Summary</span>
             </Button>
           )}
-          {onEdit && (
-            <Button size="sm" variant="ghost" onClick={onEdit}>
-              Edit
-            </Button>
-          )}
-          {onDelete && (
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={`Delete sprint ${sprint.name}`}
-              onClick={onDelete}
-            >
-              <Trash2 aria-hidden className="h-4 w-4 text-danger" />
-            </Button>
-          )}
+          <span className="inline-flex shrink-0">
+            {onEdit && (
+              <Button size="sm" variant="ghost" onClick={onEdit}>
+                Edit
+              </Button>
+            )}
+            {onDelete && (
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Delete sprint ${sprint.name}`}
+                onClick={onDelete}
+              >
+                <Trash2 aria-hidden className="h-4 w-4 text-danger" />
+              </Button>
+            )}
+          </span>
         </div>
       </div>
 

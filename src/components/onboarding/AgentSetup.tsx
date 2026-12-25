@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { PageContent } from "@/components/shell/PageContent";
+import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useApi } from "@/hooks/use-api";
@@ -145,18 +147,12 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
   const boardKey = setup?.projectKey ?? null;
   const asksForTask = setup?.steps.some((step) => step.key === "task") ?? true;
 
-  return (
-    <div className={embedded ? "mx-auto w-full max-w-5xl" : "mx-auto w-full max-w-5xl px-4 py-8 sm:px-6"} data-testid="agent-setup">
-      {!embedded && (
-        <div className="mb-8 flex items-center gap-2">
-          <Image src="/logo.svg" alt="" width={24} height={24} />
-          <span className="text-sm font-semibold text-text">{APP_NAME}</span>
-        </div>
-      )}
-      <h1 className="text-title-xl text-text">
-        {forBoard ? `Let Your Coding Agent Connect This Mac${boardKey ? ` to ${boardKey}` : ""}` : "Let Your Coding Agent Set This Up"}
-      </h1>
-      <p className="mt-2 max-w-3xl text-sm text-text-muted">
+  const title = forBoard
+    ? `Let Your Coding Agent Connect This Mac${boardKey ? ` to ${boardKey}` : ""}`
+    : "Let Your Coding Agent Set This Up";
+  const body = (
+    <>
+      <p className="max-w-3xl text-sm text-text-muted">
         {forBoard
           ? "Open your coding agent in a checkout of this board's repository, and paste this prompt. It installs the Board Planner skill, connects to the board and connects this Mac. You watch it here."
           : "Open your coding agent in the repository you want on a board, and paste this prompt. It installs the Board Planner skill, creates the board and connects this Mac. You watch it here."}
@@ -239,6 +235,26 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
           )}
         </section>
       </div>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div data-testid="agent-setup">
+        <PageHeader title={title} />
+        <PageContent width="default">{body}</PageContent>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6" data-testid="agent-setup">
+      <div className="mb-8 flex items-center gap-2">
+        <Image src="/logo.svg" alt="" width={24} height={24} />
+        <span className="text-sm font-semibold text-text">{APP_NAME}</span>
+      </div>
+      <h1 className="mb-2 text-title-xl text-text">{title}</h1>
+      {body}
     </div>
   );
 }

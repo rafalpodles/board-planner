@@ -97,6 +97,45 @@ for (const target of PAGES) {
   });
 }
 
+/** Where the header's title row and the content right under the header start */
+async function leftEdges(page: Page) {
+  return page.locator("#main-content header").first().evaluate((header) => {
+    const under = header.nextElementSibling!;
+    const inner = under.getBoundingClientRect().left + parseFloat(getComputedStyle(under).paddingLeft);
+    return { title: header.querySelector("h1")!.parentElement!.getBoundingClientRect().left, content: inner };
+  });
+}
+
+const PHONE_GUTTER = 16;
+const ONE_GUTTER = [
+  { path: `/projects/${PROJECT_KEY}`, ready: (page: Page) => page.getByRole("button", { name: /^Filters/ }) },
+  { path: `/projects/${PROJECT_KEY}/sprints`, ready: (page: Page) => page.getByRole("heading", { name: "Sprints", level: 1 }) },
+  { path: "/agents", ready: (page: Page) => page.getByRole("tab", { name: "Agents" }) },
+  { path: "/projects/import", ready: (page: Page) => page.getByRole("heading", { name: "Import a Project", level: 1 }) },
+  { path: "/projects/new", ready: (page: Page) => page.getByTestId("setup-prompt") },
+  { path: "/projects/new?by=hand", ready: (page: Page) => page.getByLabel("Project Name") },
+  { path: "/settings/profile", ready: (page: Page) => page.getByRole("heading", { name: "Details", exact: true }) },
+  { path: "/my-tasks", ready: (page: Page) => page.getByRole("heading", { name: "My Tasks", level: 1 }) },
+];
+
+for (const { path, ready } of ONE_GUTTER) {
+  test(`${path}: title and content share one left edge, on a desktop and on a phone`, async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await signIn(page);
+    await page.goto(path);
+    await expect(ready(page)).toBeVisible();
+    const desktop = await leftEdges(page);
+    expect(desktop.content).toBeCloseTo(desktop.title, 0);
+
+    await page.setViewportSize(PHONE);
+    await expect(page.getByRole("button", { name: "Open navigation" })).toBeVisible();
+    const phone = await leftEdges(page);
+    expect(phone.title).toBeCloseTo(PHONE_GUTTER, 0);
+    expect(phone.content).toBeCloseTo(PHONE_GUTTER, 0);
+    await expectNoHorizontalPageScroll(page);
+  });
+}
+
 /** The row's own parts, in the order they are drawn left to right */
 async function partsInOrder(row: Locator) {
   const parts = row.locator(":scope > span");

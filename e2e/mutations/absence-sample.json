@@ -240,8 +240,8 @@
       "file": "src/app/(app)/layout.tsx",
       "edits": [
         {
-          "find": "              onClick={() => setNavOpen(false)}\n              className=\"fixed inset-0 z-40 bg-scrim md:hidden\"",
-          "replace": "              onClick={() => {}}\n              className=\"fixed inset-0 z-40 bg-scrim md:hidden\""
+          "find": "              onClick={() => setNavOpen(false)}\n              className=\"fixed inset-0 z-50 bg-scrim md:hidden\"",
+          "replace": "              onClick={() => {}}\n              className=\"fixed inset-0 z-50 bg-scrim md:hidden\""
         }
       ],
       "spec": "e2e/narrow-navigation.spec.ts",
@@ -422,8 +422,8 @@
       "file": "src/app/(app)/agents/[agentId]/page.tsx",
       "edits": [
         {
-          "find": "      {!mayEdit && (\n        <p\n          data-testid=\"agent-read-only\"",
-          "replace": "      {true && (\n        <p\n          data-testid=\"agent-read-only\""
+          "find": "        {!mayEdit && (\n          <p\n            data-testid=\"agent-read-only\"",
+          "replace": "        {true && (\n          <p\n            data-testid=\"agent-read-only\""
         }
       ],
       "spec": "e2e/agent-editor-permissions.spec.ts",
