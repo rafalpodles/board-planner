@@ -380,8 +380,8 @@
       "file": "src/hooks/use-project-board.ts",
       "edits": [
         {
-          "find": "prev.map((t) => (movedIds.has(t._id) ? { ...t, status: status as ApiTask[\"status\"] } : t))",
-          "replace": "prev.map((t) => (ids.includes(t._id) ? { ...t, status: status as ApiTask[\"status\"] } : t))"
+          "find": "prev.map((t) => (movedIds.has(t._id) ? { ...t, status: status as ApiBoardTask[\"status\"] } : t))",
+          "replace": "prev.map((t) => (ids.includes(t._id) ? { ...t, status: status as ApiBoardTask[\"status\"] } : t))"
         }
       ],
       "spec": "e2e/run-conflict.spec.ts",

@@ -62,7 +62,7 @@
       "file": "src/hooks/use-project-board.ts",
       "edits": [
         {
-          "find": "    setTasks((prev) =>\n      prev.map((t) =>\n        t._id === taskId\n          ? { ...t, status: status as ApiTask[\"status\"], order: newOrder, ...optimisticLane }\n          : t\n      )\n    );\n\n    const body = {",
+          "find": "    setTasks((prev) =>\n      prev.map((t) =>\n        t._id === taskId\n          ? { ...t, status: status as ApiBoardTask[\"status\"], order: newOrder, ...optimisticLane }\n          : t\n      )\n    );\n\n    const body = {",
           "replace": "    const body = {"
         },
         {
@@ -80,7 +80,7 @@
       "file": "src/hooks/use-project-board.ts",
       "edits": [
         {
-          "find": "    setTasks((prev) =>\n      prev.map((t) =>\n        t._id === taskId\n          ? { ...t, status: status as ApiTask[\"status\"], order: newOrder, ...optimisticLane }\n          : t\n      )\n    );\n\n    const body = {",
+          "find": "    setTasks((prev) =>\n      prev.map((t) =>\n        t._id === taskId\n          ? { ...t, status: status as ApiBoardTask[\"status\"], order: newOrder, ...optimisticLane }\n          : t\n      )\n    );\n\n    const body = {",
           "replace": "    const body = {"
         },
         {
