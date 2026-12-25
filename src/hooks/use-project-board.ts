@@ -100,7 +100,7 @@ function withIncomingRelations(tasks: ApiBoardTask[]): ApiBoardTask[] {
 // Ages, overdue marks and date filters are worked out while drawing, so an unchanged board is still
 // drawn again now and then
 const REPAINT_MS = 60_000;
-// A connection that died without saying so must not hold the board for long
+// A load this old may be on a dead connection, so another is sent beside it; it still counts if it lands
 const STALLED_LOAD_MS = 30_000;
 
 function keptIfSame<T>(shown: T, read: T): T {
@@ -234,9 +234,10 @@ export function useProjectBoard(
           .join("&")}`;
   const view = `${projectId} ${tasksUrl}`;
 
-  const loadData = useCallback(async () => {
-    const seq = ++loadSeq.current;
-    inFlight.current = { seq, view, since: Date.now() };
+  const runLoad = useCallback(async (seq: number) => {
+    const load = { seq, view, since: Date.now() };
+    inFlight.current = load;
+    let landed = false;
     // The scope this request was issued for, so what lands is never labelled with a scope
     // chosen after it left
     const requestScope = scope;
@@ -253,6 +254,9 @@ export function useProjectBoard(
       // A slower earlier request must not overwrite what a later one already applied,
       // nor report that loading finished — it never applied anything, it was overtaken
       if (seq !== loadSeq.current) return;
+      landed = true;
+      // Two loads share a sequence once the first has stalled, and only the first to land applies
+      ++loadSeq.current;
       setProject((shown) => keptIfSame(shown, proj));
       if (tasksUrl === null || requestScope === null) {
         setTasks([]);
@@ -275,7 +279,7 @@ export function useProjectBoard(
       setSprints((shown) => keptIfSame(shown, sprintList));
       setLoadFailure(null);
     } catch (err) {
-      if (seq !== loadSeq.current) return;
+      if (!landed && seq !== loadSeq.current) return;
       setLoadFailure(err);
       // A refused board is taken off the screen, so the page says so in place of it
       if (boardRefusal(err)) {
@@ -286,19 +290,21 @@ export function useProjectBoard(
         toast("Failed to load board data", "error");
       }
     } finally {
-      if (inFlight.current?.seq === seq) inFlight.current = null;
-      if (seq === loadSeq.current) setLoading(false);
+      if (inFlight.current === load) inFlight.current = null;
+      if (landed || seq === loadSeq.current) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, scope, tasksUrl]);
+
+  const loadData = useCallback(() => runLoad(++loadSeq.current), [runLoad]);
 
   // A load slower than the interval was overtaken by the next one every time, so a slow connection
   // never got a board at all. One a write has overtaken applies nothing, and is not waited for
   const pollData = useCallback(() => {
     const load = inFlight.current;
-    const awaited = load?.view === view && load.seq === loadSeq.current && Date.now() - load.since < STALLED_LOAD_MS;
-    if (!awaited) loadData();
-  }, [loadData, view]);
+    if (load?.view !== view || load.seq !== loadSeq.current) loadData();
+    else if (Date.now() - load.since >= STALLED_LOAD_MS) runLoad(load.seq);
+  }, [loadData, runLoad, view]);
 
   // Once, not on the board poll: the roster does not change while you work
   useEffect(() => {

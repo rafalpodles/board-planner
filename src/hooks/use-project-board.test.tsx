@@ -1038,10 +1038,12 @@ describe("a poll while a load is still on its way (BP-1229)", () => {
     expect(orderOnScreen(), "the old scope's list landed late").toBe("t1:0,t2:1");
   });
 
-  it("gives up on a load that has been silent for half a minute", async () => {
-    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
-    try {
-      slowTasks();
+  describe("once a load has been silent for half a minute", () => {
+    async function stalled() {
+      const reads = [held<unknown>(), held<unknown>()];
+      let asked = 0;
+      api.get.mockImplementation((path: string) => (path.includes("/tasks") ? reads[asked++].promise : defaultGet(path)));
+      const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
       render(<Probe />);
       await settled();
       now.mockReturnValue(1_000_000 + 29_999);
@@ -1050,9 +1052,32 @@ describe("a poll while a load is still on its way (BP-1229)", () => {
       now.mockReturnValue(1_000_000 + 30_000);
       await act(async () => poll.tick());
       expect(taskReads()).toBe(2);
-    } finally {
-      now.mockRestore();
+      return reads;
     }
+    afterEach(() => vi.restoreAllMocks());
+
+    it("sends another, which puts the board on screen if the first never answers", async () => {
+      const [, second] = await stalled();
+      await act(async () => second.release([task("t1", 0)]));
+      expect(orderOnScreen()).toBe("t1:0");
+      expect(board.loading).toBe(false);
+    });
+
+    it("still takes the first if that lands sooner, and then not the second", async () => {
+      const [first, second] = await stalled();
+      await act(async () => first.release([task("t1", 0)]));
+      expect(orderOnScreen()).toBe("t1:0");
+      expect(board.loading).toBe(false);
+      await act(async () => second.release([task("t9", 0)]));
+      expect(orderOnScreen()).toBe("t1:0");
+    });
+
+    it("takes neither after a write", async () => {
+      const [first, second] = await stalled();
+      await act(async () => board.handleReorder(["t2", "t1"]));
+      await act(async () => (first.release([task("t9", 0)]), second.release([task("t9", 0)])));
+      expect(orderOnScreen()).not.toContain("t9");
+    });
   });
 });
 
