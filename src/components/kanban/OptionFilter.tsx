@@ -38,7 +38,7 @@ export function OptionFilter({ field, filter, onChange }: OptionFilterProps) {
               onClick={() => toggle(option.id)}
               style={{ "--chip": option.color } as CSSProperties}
               className={`focus-ring chip chip-custom min-h-11 max-w-full truncate rounded-full px-2 py-0.5 text-meta max-sm:px-3.5 sm:min-h-0 ${
-                on ? "ring-2 ring-primary font-semibold" : "opacity-80 hover:opacity-100"
+                on ? "ring-2 ring-primary font-semibold" : ""
               }`}
             >
               {on && <Check aria-hidden className="mr-1 inline h-3 w-3" />}

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Textarea } from "./Textarea";
+import { Button } from "./Button";
+import { IconButton } from "./IconButton";
 import { MarkdownContent } from "./MarkdownContent";
 import { useTriggerAutocomplete, type Trigger } from "@/hooks/use-trigger-autocomplete";
 import { SuggestionList } from "@/components/ui/SuggestionList";
@@ -209,31 +211,29 @@ export function MarkdownEditor({
 
       <div className="flex items-center gap-0.5 flex-wrap border border-border border-b-0 rounded-t-lg bg-bg-card px-1.5 py-1">
         {TOOLBAR.map((item) => (
-          <button
+          <IconButton
             key={item.title}
-            type="button"
+            size="xs"
             title={item.title}
+            aria-label={item.title}
             disabled={preview}
             // Without this the button takes focus on mousedown and the textarea
             // selection is gone by the time the click handler runs
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => apply(item.action)}
-            className="w-7 h-7 flex items-center justify-center rounded text-text-muted
-              hover:text-text hover:bg-bg-input transition-colors cursor-pointer
-              disabled:opacity-40 disabled:cursor-default"
           >
             {item.icon}
-          </button>
+          </IconButton>
         ))}
-        <button
+        <Button
           type="button"
+          variant="linkMuted"
+          size="sm"
           onClick={() => setPreview((p) => !p)}
-          className={`ml-auto text-xs px-2 py-1 rounded transition-colors cursor-pointer ${
-            preview ? "chip" : "text-text-muted hover:text-text hover:bg-bg-input"
-          }`}
+          className="ml-auto min-h-11 px-2 sm:min-h-0"
         >
           {preview ? "Edit" : "Preview"}
-        </button>
+        </Button>
       </div>
 
       {preview ? (

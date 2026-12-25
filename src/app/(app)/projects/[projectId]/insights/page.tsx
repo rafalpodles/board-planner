@@ -145,7 +145,7 @@ export default function InsightsPage() {
   const shown = onSample ? sample : data;
 
   const scopeOptions = [
-    ...WINDOWS.map((w) => ({ value: w, label: `Last ${w} weeks` })),
+    ...WINDOWS.map((w) => ({ value: w, label: `Last ${w} Weeks` })),
     ...sprints.map((s) => ({ value: s._id, label: `Sprint: ${s.name}` })),
   ];
   const categoryOptions = (project?.categories ?? []).map((c) => ({ value: c.name, label: c.name }));
@@ -175,7 +175,7 @@ export default function InsightsPage() {
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
                 options={categoryOptions}
-                placeholder="All categories"
+                placeholder="All Categories"
               />
             </div>
             <div className="w-full sm:w-44">

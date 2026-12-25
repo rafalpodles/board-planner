@@ -107,6 +107,10 @@ function DonutChart({
 const BAR_TRACK_PX = 112;
 const MIN_VISIBLE_BAR_PX = 4;
 
+const AXIS_LABEL =
+  "flex w-0 flex-1 justify-center whitespace-nowrap text-caption text-text-muted " +
+  "@max-xs:not-first:not-last:invisible @max-xs:first:justify-start @max-xs:last:justify-end";
+
 function BarChart({
   data,
   label,
@@ -129,7 +133,7 @@ function BarChart({
       <div className="flex items-end gap-1">
         {data.map((d, i) => (
           <div key={i} className="flex-1 flex flex-col items-center gap-1">
-            <span className="text-[10px] text-text-muted">{d.value || ""}</span>
+            <span className="text-caption text-text-muted">{d.value || ""}</span>
             <div
               className="w-full bg-primary rounded-t transition-all"
               style={{ height: barHeight(d.value) }}
@@ -137,9 +141,9 @@ function BarChart({
           </div>
         ))}
       </div>
-      <div className="flex gap-1 mt-1">
+      <div className="@container mt-1 flex gap-1">
         {data.map((d, i) => (
-          <span key={i} className="flex-1 text-[9px] text-text-muted text-center truncate">
+          <span key={i} className={AXIS_LABEL}>
             {d.label}
           </span>
         ))}
@@ -209,9 +213,9 @@ function CreatedVsCompletedChart({ data }: { data: Stats["createdOverTime"] }) {
           </div>
         ))}
       </div>
-      <div className="flex gap-1">
+      <div className="@container flex gap-1">
         {data.map((d, i) => (
-          <span key={i} className="flex-1 text-[9px] text-text-muted text-center truncate">
+          <span key={i} className={AXIS_LABEL}>
             {d.week}
           </span>
         ))}

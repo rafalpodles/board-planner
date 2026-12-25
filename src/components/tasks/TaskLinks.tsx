@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
-import { X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
+import { TOUCH_OVERLAY } from "@/components/ui/touch";
 import { useToast } from "@/components/ui/Toast";
 import { taskPath } from "@/lib/urls";
 import { useOpenTask } from "@/hooks/use-open-task";
@@ -578,7 +579,7 @@ function AssigneePicker({
         onChange={(username) => {
           if (username !== current) onChange(username || null);
         }}
-        triggerClassName="flex items-center rounded-full"
+        triggerClassName={`flex items-center rounded-full ${TOUCH_OVERLAY}`}
       >
         {() => (
           <Avatar
@@ -613,7 +614,7 @@ function StatusPicker({
       onChange={(next) => {
         if (next !== status) onChange(next);
       }}
-      triggerClassName="shrink-0 rounded"
+      triggerClassName={`shrink-0 rounded ${TOUCH_OVERLAY}`}
     >
       {() => (
         <span
@@ -621,9 +622,7 @@ function StatusPicker({
           style={{ "--chip": column?.color || "var(--color-text-muted)" } as CSSProperties}
         >
           {column?.label || status}
-          <span aria-hidden className="text-[9px] opacity-60">
-            ▾
-          </span>
+          <ChevronDown aria-hidden className="h-3 w-3 shrink-0 opacity-60" />
         </span>
       )}
     </Combobox>
@@ -653,7 +652,7 @@ function TypePicker({
         onChange={(next) => {
           if (next !== category) onChange(next);
         }}
-        triggerClassName="min-w-0 rounded text-left"
+        triggerClassName={`min-w-0 rounded text-left ${TOUCH_OVERLAY}`}
       >
         {() => (
           <TaskType

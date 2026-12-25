@@ -178,7 +178,7 @@ export function TaskCard({
         </p>
       )}
 
-      <h3 className={`text-sm font-medium leading-5 mb-3 line-clamp-2 ${task.archivedAt ? "text-text-muted" : ""}`}>{task.title}</h3>
+      <h3 className={`text-sm font-medium leading-5 mb-3 line-clamp-2 wrap-anywhere ${task.archivedAt ? "text-text-muted" : ""}`}>{task.title}</h3>
 
       {shownBadges.length > 0 && (
         <div className="flex flex-wrap gap-1 mb-2">
@@ -274,7 +274,7 @@ export function TaskCard({
         </div>
       )}
 
-      <div className="flex items-center gap-2 text-caption text-text-muted">
+      <div className="flex flex-wrap items-center gap-2 text-caption text-text-muted">
         {task.category && (
           <TaskType category={task.category} categories={projectCategories} data-testid="task-card-type" />
         )}

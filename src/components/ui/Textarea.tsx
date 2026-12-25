@@ -1,6 +1,7 @@
 "use client";
 
 import { TextareaHTMLAttributes, forwardRef, useRef, useState, useCallback, ClipboardEvent, DragEvent, useId } from "react";
+import { IconButton } from "./IconButton";
 import { Spinner } from "./Spinner";
 import { Paperclip } from "lucide-react";
 
@@ -138,21 +139,23 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           />
           {onFileUpload && (
             <>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploading}
-                aria-label="Attach a file"
-                aria-busy={uploading}
-                className="absolute bottom-2 right-2 text-text-muted hover:text-text p-1 rounded transition-colors"
-                title="Attach file (or paste/drop)"
-              >
-                {uploading ? (
-                  <Spinner size="md" />
-                ) : (
-                  <Paperclip aria-hidden className="w-4 h-4" />
-                )}
-              </button>
+              <span className="absolute bottom-2 right-2 inline-flex">
+                <IconButton
+                  size="xs"
+                  touchTarget="overlay"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploading}
+                  aria-label="Attach a file"
+                  aria-busy={uploading}
+                  title="Attach file (or paste/drop)"
+                >
+                  {uploading ? (
+                    <Spinner size="md" />
+                  ) : (
+                    <Paperclip aria-hidden className="w-4 h-4" />
+                  )}
+                </IconButton>
+              </span>
               <input
                 ref={fileInputRef}
                 type="file"

@@ -97,7 +97,7 @@ export function TaskTopBar({
         <span aria-hidden className="hidden opacity-40 sm:inline">
           /
         </span>
-        <span className="text-text">{taskKey}</span>
+        <span className="shrink-0 whitespace-nowrap text-text">{taskKey}</span>
         <CopyTaskLink projectRef={projectRef} taskNumber={taskNumber} taskKey={taskKey} />
       </div>
 
