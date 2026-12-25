@@ -9,7 +9,7 @@ import { createTask, taskPopulateFields } from "@/lib/task-service";
 import { recipientsWithAccess } from "@/lib/grants";
 import { noBoardAccess } from "@/lib/assignee-refusal";
 import { withApiExecutions } from "@/lib/task-execution-view";
-import { BOARD_TASK_SELECT, boardTaskPopulateFields, toBoardTask } from "@/lib/board-task";
+import { BOARD_TASK_SELECT, boardTaskPopulateFields, linkedTaskIds, toBoardTask } from "@/lib/board-task";
 import { parentsOf } from "@/lib/task-parents";
 import { epicClauses, epicProgressFor } from "@/lib/epics";
 import { columnIdsWithRole, getColumnIds } from "@/lib/columns";
@@ -345,12 +345,14 @@ export const GET = withProjectPermission("project.read", async (request, { param
   if (view === "summary") query = query.select(SUMMARY_FIELDS);
   if (view === "board") query = query.select(BOARD_TASK_SELECT);
   if (paged) query = query.skip(offset).limit(limit);
-  const tasks = await (view === "summary"
+  const list = view === "summary"
     ? query.populate([
         { path: "assignee", select: "username fullName" },
         { path: "sprint", select: "name" },
       ])
-    : query.populate(view === "board" ? boardTaskPopulateFields : taskPopulateFields));
+    : query.populate(view === "board" ? boardTaskPopulateFields : taskPopulateFields);
+  // Plain rows for the board: building a document for each task was most of what its answer cost (BP-1235)
+  const tasks = await (view === "board" ? (list.lean() as unknown as typeof list) : list);
   const total = paged ? await db.Task.countDocuments(filter) : undefined;
 
   // A card shows its parent, and the link lives on the parent's document — so it is resolved from
@@ -358,9 +360,10 @@ export const GET = withProjectPermission("project.read", async (request, { param
   // task holds itself, and not left to the browser's own reverse derivation, which only sees the
   // tasks this response carried: under ?sprint= the parent usually is not one of them.
   const taskIds = tasks.map((task) => String(task._id));
-  const [parents, progress] = await Promise.all([
+  const [parents, progress, linked] = await Promise.all([
     parentsOf(db, projectId, taskIds),
     epicProgressFor(db, projectId, taskIds),
+    view === "board" ? linkedTaskIds(db, tasks as unknown as Record<string, unknown>[]) : new Set<string>(),
   ]);
 
   // The board loads every task, so a raw document here would publish each one's whole execution
@@ -372,7 +375,7 @@ export const GET = withProjectPermission("project.read", async (request, { param
   const listed = published.map((task) => {
     const counted = progress.get(String(task._id));
     const whole = { ...task, parent: parents.get(String(task._id)) ?? null, ...(counted ? { progress: counted } : {}) };
-    return view === "board" ? toBoardTask(whole) : whole;
+    return view === "board" ? toBoardTask(whole, linked) : whole;
   });
   const page = paged ? { total, limit, offset } : {};
   const body = doneWindow
