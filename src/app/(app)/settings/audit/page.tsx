@@ -72,8 +72,7 @@ export default function InstanceAuditPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <tbody>
-              {/* Five columns, four of them nowrap, inside an overflow-hidden card: on a phone
-                  every row was sliced mid-word with nothing to scroll. Below sm the row is a
+              {/* Five columns, four of them nowrap, do not fit a phone. Below sm the row is a
                   wrapping block instead, and only the table shape is kept for wider screens. */}
               {logs.map((log) => (
                 <tr

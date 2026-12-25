@@ -147,7 +147,7 @@ export function SprintHeader({
             server enforces nothing about completed sprints. Reopening one is a separate
             question nobody has decided, so Activate/Complete stay withheld; Edit and Delete
             are ordinary sprint metadata edits and stay available regardless. */}
-        <div className="flex min-w-0 flex-wrap items-center gap-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-0.5 sm:gap-1">
           {!closed && (
             <>
               {canPlan && (
@@ -163,26 +163,26 @@ export function SprintHeader({
                 />
               )}
               {sprint.status === "planned" && onActivate && (
-                <Button size="sm" variant="secondary" onClick={onActivate}>
+                <Button size="sm" variant="secondary" onClick={onActivate} className="max-sm:px-2">
                   Activate
                 </Button>
               )}
               {sprint.status === "active" && onComplete && (
-                <Button size="sm" variant="secondary" onClick={onComplete}>
+                <Button size="sm" variant="secondary" onClick={onComplete} className="max-sm:px-2">
                   Complete
                 </Button>
               )}
             </>
           )}
           {onSummary && (
-            <Button size="sm" variant="ghost" onClick={onSummary} aria-label="Sprint summary" title="Sprint summary">
-              <AlignLeft aria-hidden className="h-4 w-4 lg:hidden" />
-              <span className="hidden lg:inline">Summary</span>
+            <Button size="sm" variant="ghost" onClick={onSummary} aria-label="Sprint summary" title="Sprint summary" className="max-sm:px-2">
+              <AlignLeft aria-hidden className="h-4 w-4 xl:hidden" />
+              <span className="hidden xl:inline">Summary</span>
             </Button>
           )}
           <span className="inline-flex shrink-0">
             {onEdit && (
-              <Button size="sm" variant="ghost" onClick={onEdit}>
+              <Button size="sm" variant="ghost" onClick={onEdit} className="max-sm:px-2">
                 Edit
               </Button>
             )}
@@ -192,6 +192,7 @@ export function SprintHeader({
                 variant="ghost"
                 aria-label={`Delete sprint ${sprint.name}`}
                 onClick={onDelete}
+                className="max-sm:px-2"
               >
                 <Trash2 aria-hidden className="h-4 w-4 text-danger" />
               </Button>

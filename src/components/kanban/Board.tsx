@@ -215,7 +215,7 @@ export function Board({
   }
 
   return (
-    <div className="relative lg:h-full">
+    <div className="lg:h-full">
       {paged && boardColumns.length > 1 && (
         <div
           role="group"
@@ -232,9 +232,10 @@ export function Board({
               data-testid={`column-dot-${column.id}`}
               // The dot is 8px because that is what reads well; the button around it is 44px tall
               // and as wide as an even share of the row, so a board of many columns narrows them
-              // rather than pushing the first and the last off the screen. These are the only pointer controls on the mobile
-              // board, and at 8px with 8px between them they were the smallest in the app —
-              // small enough that WCAG 2.2's spacing exemption does not apply either.
+              // rather than pushing the first and the last off the screen. These are the only
+              // pointer controls on the mobile board, and at 8px with 8px between them they were
+              // the smallest in the app — small enough that WCAG 2.2's spacing exemption does not
+              // apply either.
               className="focus-ring grid min-h-11 min-w-6 max-w-12 flex-1 place-items-center rounded-full"
             >
               <span
@@ -252,7 +253,7 @@ export function Board({
         ref={scrollerRef}
         // pt-4 matches pb-4: without it the columns' coloured top border lands on
         // the exact pixel row as the filter bar's divider, reading as one thick line
-        className="overflow-x-auto py-2 overscroll-x-contain md:py-4 lg:h-full"
+        className="overflow-x-auto py-2 overscroll-x-contain md:scroll-px-10 md:px-10 md:py-4 lg:h-full"
         style={{
           WebkitOverflowScrolling: "touch",
           // Paging owns the horizontal gesture, so the browser must not also pan the row —

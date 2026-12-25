@@ -120,10 +120,12 @@ export function NotificationsSection({ project }: SectionProps) {
 
   if (loadFailed || (loaded && !matrix)) {
     return (
-      <p className="max-w-2xl rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm">
-        Your notification settings could not be loaded, so they cannot be changed from here right
-        now. Reload the page to try again.
-      </p>
+      <SettingsCard title="When to Tell You">
+        <p className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm">
+          Your notification settings could not be loaded, so they cannot be changed from here right
+          now. Reload the page to try again.
+        </p>
+      </SettingsCard>
     );
   }
 

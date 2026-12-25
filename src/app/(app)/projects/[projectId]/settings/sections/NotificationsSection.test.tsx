@@ -126,3 +126,12 @@ describe("the switch to a board's own grid", () => {
     expect((box.nextElementSibling as HTMLElement).className).toContain("rounded-tag");
   });
 });
+
+it("says a failed read in the card its grid would have been in", async () => {
+  api.get.mockRejectedValue(new Error("down"));
+  render(<NotificationsSection {...props("a")} />);
+
+  const said = await screen.findByText(/could not be loaded/);
+  const card = screen.getByRole("heading", { name: "When to Tell You" }).closest("section");
+  expect(card?.contains(said)).toBe(true);
+});

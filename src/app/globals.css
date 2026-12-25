@@ -380,7 +380,7 @@ body {
   --tw-prose-td-borders: var(--color-border);
   overflow-wrap: break-word;
 }
-.prose :where(code, pre) {
+.prose :where(code, pre):not(:where(h1, h2, h3, h4) *) {
   font-size: var(--text-code);
 }
 

@@ -233,7 +233,7 @@ export default function SprintsPage() {
   if (!initialLoadDone) return <Spinner />;
 
   return (
-    <div className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
+    <div className="lg:-mx-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden lg:px-4">
       <PageHeader
         title="Sprints"
         subtitle={
@@ -283,13 +283,13 @@ export default function SprintsPage() {
             No sprints yet
           </EmptyState>
         ) : (
-          <div className="lg:flex lg:min-h-0 lg:flex-1 lg:gap-5 lg:overflow-hidden">
+          <div className="lg:-mr-10 lg:flex lg:min-h-0 lg:flex-1 lg:overflow-hidden">
             <SprintSelector
               sprints={board.sprints}
               selectedId={scope}
               onSelect={(id) => router.push(sprintUrl(id, view))}
             />
-            <div className="min-w-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
+            <div className="min-w-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden lg:pl-5 lg:pr-10">
               {selected ? (
                 <>
                   <SprintHeader

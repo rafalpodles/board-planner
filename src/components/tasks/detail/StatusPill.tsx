@@ -47,7 +47,7 @@ export function StatusPill({ columns, status, onChange, readOnly = false }: Stat
       onChange={(next) => {
         if (next !== status) onChange(next);
       }}
-      triggerClassName={`min-w-0 rounded-lg sm:shrink-0 ${TOUCH_OVERLAY}`}
+      triggerClassName={`min-w-0 rounded-lg ${TOUCH_OVERLAY}`}
     >
       {() => (
         // The tint lives here rather than on the trigger: `.chip` resolves `--chip` on

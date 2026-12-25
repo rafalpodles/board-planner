@@ -72,7 +72,7 @@ export default function KanbanPage() {
   }
 
   return (
-    <div className="lg:flex-1 lg:min-h-0 lg:flex lg:flex-col lg:overflow-hidden">
+    <div className="lg:-mx-4 lg:flex-1 lg:min-h-0 lg:flex lg:flex-col lg:overflow-hidden lg:px-4">
       <BoardHeader
         projectName={board.project.name}
         projectIcon={board.project.icon}

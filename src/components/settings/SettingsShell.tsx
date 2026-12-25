@@ -237,9 +237,9 @@ export function SettingsShell({
         </nav>
 
         {/* A sticky offset is measured from the scrollport's content box, so these numbers have to
-            equal the padding on the app's `main` — `p-2`, and `px-4 py-6` from `md` — and the frame's own gutter. Get them
-            wrong and the row parks off the top edge; `e2e/settings-mobile-nav.spec.ts` is what
-            catches it. */}
+            equal the padding on the app's `main` — `p-2`, and `px-4 py-6` from `md` — and the
+            frame's own gutter. Get them wrong and the row parks off the top edge;
+            `e2e/settings-mobile-nav.spec.ts` is what catches it. */}
         <SectionPillsNav className="sticky -top-2 z-30 -mx-4 -mt-2 mb-3 border-b border-border bg-bg px-4 py-3 md:-top-6 md:-mx-10 md:px-10 lg:hidden">
           {pills.map(pill)}
         </SectionPillsNav>
