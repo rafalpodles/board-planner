@@ -1038,16 +1038,16 @@ describe("a poll while a load is still on its way (BP-1229)", () => {
     expect(orderOnScreen(), "the old scope's list landed late").toBe("t1:0,t2:1");
   });
 
-  it("gives up on a load that has been silent for two minutes", async () => {
+  it("gives up on a load that has been silent for half a minute", async () => {
     const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
     try {
       slowTasks();
       render(<Probe />);
       await settled();
-      now.mockReturnValue(1_000_000 + 119_999);
+      now.mockReturnValue(1_000_000 + 29_999);
       await act(async () => poll.tick());
       expect(taskReads()).toBe(1);
-      now.mockReturnValue(1_000_000 + 120_000);
+      now.mockReturnValue(1_000_000 + 30_000);
       await act(async () => poll.tick());
       expect(taskReads()).toBe(2);
     } finally {
@@ -1076,13 +1076,14 @@ describe("a board nothing has happened to (BP-1230)", () => {
 
   it("names the list it shows, and keeps the very same board when the server says it is current", async () => {
     await mounted();
-    const { tasks, project } = board;
+    const { tasks, project, sprints } = board;
 
     await act(async () => poll.tick());
 
     expect(asked).toEqual([undefined, "v1"]);
     expect(board.tasks).toBe(tasks);
     expect(board.project).toBe(project);
+    expect(board.sprints).toBe(sprints);
   });
 
   it("takes a list that has changed, and names that one next", async () => {
@@ -1150,5 +1151,18 @@ describe("duplicating from the board (BP-1230)", () => {
       "/api/projects/p1/tasks",
       expect.objectContaining({ title: "Copy of t1", description: "Why", checklist: [{ text: "Works", done: false }] })
     );
+  });
+});
+
+describe("the links a card counts from the other side (BP-1230)", () => {
+  it("names the task that holds the relation, not the one it points at", async () => {
+    api.get.mockImplementation((path: string) =>
+      path.includes("/tasks")
+        ? Promise.resolve([{ ...task("t1", 0), relations: [{ type: "relates", task: { _id: "t2" } }] }, task("t2", 1)])
+        : defaultGet(path)
+    );
+    await mounted();
+
+    expect(board.tasks.map((t) => t.relatedFrom)).toEqual([[], [{ type: "relates", task: { _id: "t1" } }]]);
   });
 });

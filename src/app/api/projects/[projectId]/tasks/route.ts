@@ -33,7 +33,7 @@ const isCalendarDay = (value: string) => {
 /** What a card in a list needs, and what an agent reading a board needs to pick work from it. */
 const SUMMARY_FIELDS = "taskNumber title status priority assignee dueDate sprint order updatedAt archivedAt generatedBy";
 
-/** The board polls this every ten seconds, and most polls find what the last one did */
+/** The board polls this every ten seconds, mostly to find nothing new. A live run's age keeps the tag moving */
 function answerTagged(request: Request, body: unknown): NextResponse {
   const json = JSON.stringify(body);
   // Weak: the compression middleware may gzip the body after this

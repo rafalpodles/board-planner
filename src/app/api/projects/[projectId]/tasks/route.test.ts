@@ -959,6 +959,7 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
     blockedBy: [{ _id: "t3" }],
     linkedPRs: [{ _id: "p1", updatedAt: "2026-12-25", number: 4, title: "PR", state: "open", url: "https://example.test/4" }],
     customFieldValues: { f1: "x" },
+    recurrence: { _id: "rec1", frequency: "weekly", interval: 1, endDate: null, anchorDay: 3 },
   };
   const select = vi.fn();
 
@@ -981,6 +982,8 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
     const [card] = await response.json();
 
     expect(select).toHaveBeenCalledWith("-description -checklist.text");
+    expect(populated.at(-1)).toContainEqual({ path: "blockedBy", select: "_id" });
+    expect(card.recurrence).toEqual({ frequency: "weekly", interval: 1, endDate: null });
     expect(card).toMatchObject({ _id: "t1", taskNumber: 7, title: "On the board", status: "todo", parent: null });
     expect(card).not.toHaveProperty("description");
     expect(card).not.toHaveProperty("watchers");
@@ -1006,7 +1009,11 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
 
   it("is the same list when only what a read makes up has changed", async () => {
     const tag = (await GET(request("?view=board"), ctx())).headers.get("etag");
-    const again = { ...stored, linkedPRs: [{ ...stored.linkedPRs[0], _id: "p2", updatedAt: "2026-12-26" }] };
+    const again = {
+      ...stored,
+      linkedPRs: [{ ...stored.linkedPRs[0], _id: "p2", updatedAt: "2026-12-26" }],
+      recurrence: { ...stored.recurrence, _id: "rec2" },
+    };
     listed = [{ ...again, toObject: () => ({ ...again }) }];
 
     expect((await GET(request("?view=board"), ctx())).headers.get("etag")).toBe(tag);

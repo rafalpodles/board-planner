@@ -72,7 +72,7 @@ const nextConfig: NextConfig = {
       },
       {
         // Next workaround: the type a route handler sets reaches the compression middleware as an array,
-        // which it takes for incompressible; set here it is a string. JSON-only path, 1.7 MB on a big board
+        // which it takes for incompressible; set here it is a string. JSON-only path, up to megabytes
         source: "/api/projects/:projectId/tasks",
         headers: [{ key: "Content-Type", value: "application/json" }],
       },

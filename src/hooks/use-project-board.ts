@@ -100,8 +100,8 @@ function withIncomingRelations(tasks: ApiBoardTask[]): ApiBoardTask[] {
 // Ages, overdue marks and date filters are worked out while drawing, so an unchanged board is still
 // drawn again now and then
 const REPAINT_MS = 60_000;
-// A connection that died without saying so must not end the polling for good
-const STALLED_LOAD_MS = 120_000;
+// A connection that died without saying so must not hold the board for long
+const STALLED_LOAD_MS = 30_000;
 
 function keptIfSame<T>(shown: T, read: T): T {
   return JSON.stringify(shown) === JSON.stringify(read) ? shown : read;

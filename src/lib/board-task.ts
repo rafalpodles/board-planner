@@ -1,4 +1,4 @@
-import type { ApiBoardLinkedPR, ApiBoardTask } from "@/types";
+import type { ApiBoardLinkedPR, ApiBoardTask, ApiRecurrence } from "@/types";
 
 export const BOARD_TASK_SELECT = "-description -checklist.text";
 
@@ -25,7 +25,6 @@ const COPIED = [
   "progress",
   "sprint",
   "customFieldValues",
-  "recurrence",
   "order",
   "execution",
   "archivedAt",
@@ -44,6 +43,8 @@ const LINK_COPIED = [
   "ciLabel",
 ] as const satisfies readonly (keyof ApiBoardLinkedPR)[];
 
+const RECURRENCE_COPIED = ["frequency", "interval", "endDate"] as const satisfies readonly (keyof ApiRecurrence)[];
+
 type StoredRelation = { type: string; task?: { _id: unknown } | null };
 
 const pick = (from: Record<string, unknown>, fields: readonly string[]) =>
@@ -55,8 +56,9 @@ export function toBoardTask(task: Record<string, unknown>): Record<string, unkno
   const links = (task.linkedPRs ?? []) as Record<string, unknown>[];
   return {
     ...pick(task, COPIED),
-    // Not the row whole: one stored without its own _id or updatedAt is given new ones at every read,
-    // and the list would never read as unchanged
+    // Neither subdocument whole: one stored without its own _id is given a new one at every read, and
+    // the list would never read as unchanged
+    recurrence: task.recurrence ? pick(task.recurrence as Record<string, unknown>, RECURRENCE_COPIED) : null,
     linkedPRs: links.map((link) => pick(link, LINK_COPIED)),
     checklist: checklist.map(({ done }) => ({ done: !!done })),
     relations: relations.map(({ type, task: linked }) => ({ type, task: linked ? { _id: linked._id } : null })),

@@ -82,6 +82,7 @@ test("a board with a run on it is read whole at each poll, since the run's age i
   await signIn(page);
   await page.goto(BOARD);
   await expect(card(page)).toBeVisible();
+  await expect(page.getByTestId("card-run-live")).toHaveCount(1);
 
   await pauseClock(page);
   const polled = boardRead(page);

@@ -278,7 +278,7 @@ describe("Sprints tab", () => {
 
   it("asks for no tasks at all until a sprint has been resolved", async () => {
     await renderSprints([]);
-    expect(api.get).not.toHaveBeenCalledWith(expect.stringContaining("/tasks"), expect.anything());
+    expect(api.get.mock.calls.filter(([url]) => String(url).includes("/tasks"))).toEqual([]);
   });
 
   it("puts the resolved sprint in the URL without adding a history entry", async () => {
