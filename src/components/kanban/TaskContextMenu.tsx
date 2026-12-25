@@ -99,7 +99,7 @@ export function TaskContextMenu({
       role="menu"
       data-testid="task-context-menu"
       style={style}
-      className="grid max-w-80 bg-bg-card border border-border rounded-lg shadow-lg py-1 min-w-[160px] max-h-[calc(100dvh-1rem)] overflow-y-auto text-sm"
+      className="grid max-w-80 grid-cols-[minmax(0,1fr)] break-words bg-bg-card border border-border rounded-lg shadow-lg py-1 min-w-[160px] max-h-[calc(100dvh-1rem)] overflow-y-auto text-sm"
     >
       {selectedCount > 1 && (
         <div className="px-3 py-1.5 text-xs font-medium text-primary border-b border-border mb-1">

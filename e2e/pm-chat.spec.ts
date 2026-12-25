@@ -982,12 +982,16 @@ test.describe("attaching a screenshot", () => {
   });
 });
 
-test("an answer's list keeps its bullets", async ({ page }) => {
+test("an answer's list keeps its bullets, as dark as a numbered list's numbers", async ({ page }) => {
   await signIn(page);
   await openChat(page);
   await say(page, "What is left?", { say: "Two things:\n\n- the invoice preview\n- the plan downgrade" });
   const item = reply(page).getByRole("listitem").filter({ hasText: "the plan downgrade" });
   await expect(item).toHaveCSS("list-style-type", "disc");
+  const [bullets, numbers] = await item.evaluate((el) =>
+    ["--tw-prose-bullets", "--tw-prose-counters"].map((name) => getComputedStyle(el).getPropertyValue(name))
+  );
+  expect(bullets).toBe(numbers);
 });
 
 test.describe("whose conversation it is", () => {

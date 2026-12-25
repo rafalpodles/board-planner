@@ -191,7 +191,10 @@ const widget = (tool: string, args: object) => async (page: Page) => {
     const refusal = page.frameLocator("iframe").getByRole("alert");
     if (await refusal.count()) throw new Error(`the ${tool} view shows: ${await refusal.innerText()}`);
   } finally {
-    await page.context().request.delete(`${BASE}/api/tokens`, { headers: { Origin: BASE }, data: { id: minted._id } });
+    const deleted = await page
+      .context()
+      .request.delete(`${BASE}/api/tokens`, { headers: { Origin: BASE }, data: { id: minted._id } });
+    if (!deleted.ok()) throw new Error(`the docs-screens token was not deleted: ${deleted.status()}`);
   }
 };
 const widgetRoot = (page: Page) => page.frameLocator("iframe").locator("#root");

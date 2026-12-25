@@ -208,7 +208,7 @@ test("at phone width nothing is pinned and the scroller fades its own edge inste
   await expect.poll(() => maskOf(page)).toBe("none");
 });
 
-test("a wide window shows every column at once", async ({ page }) => {
+test("a wide window shows every column of an idle machine at once", async ({ page }) => {
   await page.setViewportSize({ width: 1760, height: 950 });
   await openFleet(page);
 
