@@ -3,10 +3,17 @@
 import { SelectHTMLAttributes, forwardRef, useId } from "react";
 import { FieldSize, fieldSizes } from "./field-size";
 
+interface SelectOption {
+  value: string;
+  label: string;
+}
+
 interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "size"> {
   label?: string;
   error?: string;
-  options: { value: string; label: string }[];
+  options: SelectOption[];
+  /** Listed after `options`, each under its own heading */
+  groups?: { label: string; options: SelectOption[] }[];
   placeholder?: string;
   dirty?: boolean;
   size?: FieldSize;
@@ -14,8 +21,14 @@ interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "siz
   wrapperClassName?: string;
 }
 
+const renderOption = (opt: SelectOption) => (
+  <option key={opt.value} value={opt.value}>
+    {opt.label}
+  </option>
+);
+
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
-  ({ label, error, options, placeholder, dirty, size = "md", wrapperClassName = "w-full", className = "", id, ...props }, ref) => {
+  ({ label, error, options, groups, placeholder, dirty, size = "md", wrapperClassName = "w-full", className = "", id, ...props }, ref) => {
     const generated = useId();
     const selectId = id ?? generated;
     return (
@@ -49,10 +62,11 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
               {placeholder}
             </option>
           )}
-          {options.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
+          {options.map(renderOption)}
+          {groups?.map((group) => (
+            <optgroup key={group.label} label={group.label}>
+              {group.options.map(renderOption)}
+            </optgroup>
           ))}
         </select>
         {error && <p className="mt-1 text-sm text-danger">{error}</p>}

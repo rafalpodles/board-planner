@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef } from "react";
+import { ArrowDown, ArrowUp, GripVertical, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { moveItem } from "@/lib/reorder";
 
 interface ListEditorProps<T> {
@@ -82,9 +84,7 @@ export function ListEditor<T>({
             className="flex flex-wrap items-center gap-2.5 border-b border-border px-3 py-2.5 last:border-b-0"
           >
             {reorderable && (
-              <span aria-hidden className="cursor-grab select-none text-text-muted">
-                ⠿
-              </span>
+              <GripVertical aria-hidden className="h-4 w-4 shrink-0 cursor-grab text-text-muted" />
             )}
 
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
@@ -95,35 +95,33 @@ export function ListEditor<T>({
               {reorderable && (
                 <>
                   {/* The grip is pointer-only, so the same move has to be reachable by key */}
-                  <button
-                    type="button"
+                  <IconButton
+                    size="xs"
                     onClick={() => move(i, i - 1)}
                     disabled={i === 0}
                     aria-label={`Move ${name} up`}
-                    className="focus-ring inline-flex h-11 w-11 items-center justify-center rounded text-text-muted sm:h-6 sm:w-auto sm:px-1 hover:text-text disabled:opacity-30"
                   >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
+                    <ArrowUp aria-hidden className="h-3.5 w-3.5" />
+                  </IconButton>
+                  <IconButton
+                    size="xs"
                     onClick={() => move(i, i + 1)}
                     disabled={i === items.length - 1}
                     aria-label={`Move ${name} down`}
-                    className="focus-ring inline-flex h-11 w-11 items-center justify-center rounded text-text-muted sm:h-6 sm:w-auto sm:px-1 hover:text-text disabled:opacity-30"
                   >
-                    ↓
-                  </button>
+                    <ArrowDown aria-hidden className="h-3.5 w-3.5" />
+                  </IconButton>
                 </>
               )}
               {removable && (
-                <button
-                  type="button"
+                <IconButton
+                  size="xs"
+                  variant="dangerGhost"
                   onClick={() => onChange(items.filter((_, idx) => idx !== i))}
                   aria-label={`Remove ${name}`}
-                  className="focus-ring inline-flex h-11 w-11 items-center justify-center rounded text-text-muted sm:h-6 sm:w-auto sm:px-1 hover:text-danger"
                 >
-                  ✕
-                </button>
+                  <X aria-hidden className="h-3.5 w-3.5" />
+                </IconButton>
               )}
             </div>
           </div>

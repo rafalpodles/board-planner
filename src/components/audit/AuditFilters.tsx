@@ -61,9 +61,10 @@ export function AuditFilters({
           error={invalidRange ? "Must not be before From" : undefined}
         />
       </div>
-      <div className="w-full max-w-full sm:w-42">
+      <div className="w-full max-w-full sm:w-auto sm:min-w-42">
         <Select
           label="Action"
+          className="sm:field-sizing-content"
           placeholder="Any action"
           options={actions}
           value={draft.action}

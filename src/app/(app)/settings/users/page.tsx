@@ -513,31 +513,16 @@ export default function UsersPage() {
         {editUser && (
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium mb-1">Role</label>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditRole("admin")}
-                  className={`px-4 py-2 rounded-lg text-sm border transition-colors ${
-                    editRole === "admin"
-                      ? "border-primary bg-primary/20 text-primary-on-tint"
-                      : "border-border text-text-muted hover:border-text"
-                  }`}
-                >
-                  Admin
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditRole("member")}
-                  className={`px-4 py-2 rounded-lg text-sm border transition-colors ${
-                    editRole === "member"
-                      ? "border-primary bg-primary/20 text-primary-on-tint"
-                      : "border-border text-text-muted hover:border-text"
-                  }`}
-                >
-                  Member
-                </button>
-              </div>
+              <p className="mb-1 text-sm font-medium">Role</p>
+              <SegmentedControl
+                label="Role"
+                options={[
+                  { value: "admin", label: "Admin" },
+                  { value: "member", label: "Member" },
+                ]}
+                value={editRole}
+                onChange={setEditRole}
+              />
             </div>
 
             <div className="border-t border-border pt-4">

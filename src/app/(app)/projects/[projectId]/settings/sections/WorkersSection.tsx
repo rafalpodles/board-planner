@@ -5,7 +5,9 @@ import { useEffect, useId, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useDraft } from "@/hooks/use-draft";
 import { useToast } from "@/components/ui/Toast";
+import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { useDirtyGroup } from "@/components/settings/settings-context";
@@ -81,7 +83,6 @@ function draftFrom(project: ApiProject): Draft {
 
 export function WorkersSection({ projectId, project, replaceProject, isAdmin }: SectionProps) {
   // A <p> beside a control is not its name (BP-498)
-  const defaultAgentId = useId();
   // One useId for the whole policy list; the field name makes each row's id unique
   const policyFieldId = useId();
   const gateHintId = useId();
@@ -405,21 +406,24 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
                     {leftNpm && isCommand(field) && !String(value).trim() ? "not set" : "default"}
                   </span>
                 ) : (
-                  <button
-                    type="button"
-                    disabled={!canEdit}
-                    onClick={() => resetField(field)}
-                    className="text-xs text-primary hover:underline sm:w-24 text-left disabled:text-text-muted disabled:no-underline"
-                    // One per pinned field, and "set · reset" is the same on every one of them.
-                    // `title` is a tooltip, not a name — the aria-label below is what wins, and it
-                    // keeps the visible text at the FRONT: WCAG 2.5.3 asks that what a
-                    // voice-control user can see is what they can say, so "click set reset" still
-                    // reaches this button.
-                    aria-label={`set · reset ${label}`}
-                    title="Follow the default again"
-                  >
-                    set · reset
-                  </button>
+                  <span className="inline-flex sm:w-24">
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      disabled={!canEdit}
+                      onClick={() => resetField(field)}
+                      // One per pinned field, and "set · reset" is the same on every one of them.
+                      // `title` is a tooltip, not a name — the aria-label below is what wins, and it
+                      // keeps the visible text at the FRONT: WCAG 2.5.3 asks that what a
+                      // voice-control user can see is what they can say, so "click set reset" still
+                      // reaches this button.
+                      aria-label={`set · reset ${label}`}
+                      title="Follow the default again"
+                    >
+                      set · reset
+                    </Button>
+                  </span>
                 )}
               </div>
             );
@@ -438,41 +442,30 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
         description="Offered first when somebody picks the agent for a task here. It runs nothing by itself; a task with no agent chosen is one a person is doing."
       >
         <div className="max-w-md">
-          <label
-            htmlFor={defaultAgentId}
-            className="mb-2 flex items-center gap-2 text-sm font-medium"
-          >
-            Default Agent
-            {defaultAgent.count > 0 && (
-              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warning" title="Unsaved" />
-            )}
-          </label>
-          <select
-            id={defaultAgentId}
+          <Select
+            label="Default Agent"
+            dirty={defaultAgent.count > 0}
             value={defaultAgent.value.agentId}
             disabled={!canEdit || !agentsRead}
             aria-busy={store.loading || undefined}
             onChange={(e) => defaultAgent.set("agentId", e.target.value)}
-            className={`focus-ring w-full rounded-lg border bg-bg-input min-h-11 px-2 py-1.5 text-sm sm:min-h-0 ${
-              defaultAgent.count > 0 ? "border-warning/60" : "border-border"
-            }`}
-          >
-            <option value="">No default: the task picker starts empty</option>
-            {chosenAgentUnlisted && (
-              <option value={defaultAgent.value.agentId}>
-                {store.failed
-                  ? "An agent: the list could not be loaded"
-                  : store.loading
-                    ? "Loading…"
-                    : "An agent this board no longer offers"}
-              </option>
-            )}
-            {offeredDefaults.map((a) => (
-              <option key={a._id} value={a._id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "No default: the task picker starts empty" },
+              ...(chosenAgentUnlisted
+                ? [
+                    {
+                      value: defaultAgent.value.agentId,
+                      label: store.failed
+                        ? "An agent: the list could not be loaded"
+                        : store.loading
+                          ? "Loading…"
+                          : "An agent this board no longer offers",
+                    },
+                  ]
+                : []),
+              ...offeredDefaults.map((a) => ({ value: a._id, label: a.name })),
+            ]}
+          />
           {store.failed && (
             <LoadFailed
               variant="row"

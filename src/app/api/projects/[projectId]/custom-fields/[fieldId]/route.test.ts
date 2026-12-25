@@ -173,7 +173,7 @@ describe("DELETE /api/projects/:projectId/custom-fields/:fieldId", () => {
 
     expect(logProjectAudit).toHaveBeenCalledWith(scopedToDefaultOrganisation(), PROJECT_ID, "u1", "settings_updated", [
       "Custom field removed: Points",
-      "Estimate field: Points → none",
+      "Estimate Field: Points → none",
     ]);
   });
 
@@ -255,7 +255,7 @@ describe("PATCH /api/projects/:projectId/custom-fields/:fieldId", () => {
       "Custom field Points · Name: Points → Story Points",
       "Custom field Points · Required: off → on",
       "Custom field Points · Archived: off → on",
-      "Estimate field: Points → none",
+      "Estimate Field: Points → none",
     ]);
   });
 
@@ -415,7 +415,7 @@ describe("a field id sent in upper case", () => {
     );
     expect(logProjectAudit).toHaveBeenCalledWith(scopedToDefaultOrganisation(), PROJECT_ID, "u1", "settings_updated", [
       "Custom field removed: Points",
-      "Estimate field: Points → none",
+      "Estimate Field: Points → none",
     ]);
   });
 

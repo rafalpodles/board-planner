@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { Input } from "@/components/ui/Input";
 import {
   SectionPillsNav,
   pillClass,
   useScrollActivePillIntoView,
 } from "./SectionPills";
+import { SettingsHeading, type SettingsSectionHeading } from "./SettingsHeading";
 
 export interface SettingsNavItem {
   id: string;
@@ -23,11 +25,6 @@ export interface SettingsNavGroup {
   items: SettingsNavItem[];
 }
 
-export interface SettingsSectionHeading {
-  title: string;
-  description?: React.ReactNode;
-}
-
 interface SettingsShellProps {
   title?: string;
   subtitle?: React.ReactNode;
@@ -38,8 +35,6 @@ interface SettingsShellProps {
   active: string;
   onSelect?: (id: string) => void;
   pillItems?: SettingsNavItem[];
-  /** `full` keeps a section's own width until it moves onto the cards: the content then spans the page */
-  frame?: "default" | "full";
   /** Narrows the nav; the shell draws the field, the caller decides what matches */
   search?: { query: string; onChange: (query: string) => void; onSubmit?: () => void };
   sidebarTop?: React.ReactNode;
@@ -92,8 +87,9 @@ export function SettingsSearch({
         aria-hidden
         className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
       />
-      <input
+      <Input
         type="search"
+        size="sm"
         value={query}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
@@ -104,15 +100,15 @@ export function SettingsSearch({
         }}
         placeholder="Search settings"
         aria-label="Search settings"
-        className="focus-ring w-full rounded-control border border-border bg-bg-input py-2 pl-8 pr-3 text-sm placeholder:text-text-muted"
+        className="pl-8"
       />
     </div>
   );
 }
 
 /**
- * The layout both settings surfaces wear: page header, sticky sidebar above md, sticky pill
- * row below it. It owns the shape and nothing else — which sections exist, who may see them
+ * The layout both settings surfaces wear: page header, sticky sidebar from lg, sticky pill
+ * row below it: beside the app's own sidebar, a second one at 768px left a row 160px. It owns the shape and nothing else — which sections exist, who may see them
  * and how switching one works stay with the caller, because the account pages are real routes
  * and the project page keeps every section mounted for its save bar.
  *
@@ -123,7 +119,6 @@ export function SettingsShell({
   title = "Settings",
   subtitle,
   heading,
-  frame = "default",
   search,
   groups,
   active,
@@ -139,7 +134,7 @@ export function SettingsShell({
 
   function sidebarItem(item: SettingsNavItem) {
     const isActive = item.id === active;
-    const className = `flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors ${
+    const className = `focus-ring flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors ${
       isActive
         ? "bg-primary/15 font-semibold text-text"
         : "text-text-muted hover:bg-bg-hover hover:text-text"
@@ -167,6 +162,7 @@ export function SettingsShell({
     ) : (
       <button
         key={item.id}
+        type="button"
         onClick={() => onSelect?.(item.id)}
         aria-current={isActive ? "page" : undefined}
         className={className}
@@ -199,6 +195,7 @@ export function SettingsShell({
     ) : (
       <button
         key={item.id}
+        type="button"
         ref={isActive ? activePill : undefined}
         onClick={() => onSelect?.(item.id)}
         aria-current={isActive ? "page" : undefined}
@@ -209,14 +206,7 @@ export function SettingsShell({
     );
   }
 
-  const headingBlock = heading && (
-    <header className="mb-4">
-      <h2 className="text-title-lg">{heading.title}</h2>
-      {heading.description && (
-        <p className="max-w-[66ch] text-sm text-text-muted">{heading.description}</p>
-      )}
-    </header>
-  );
+  const headingBlock = heading && <SettingsHeading {...heading} />;
 
   return (
     <div className={bottomBar ? "-mt-2 flex flex-1 flex-col md:mt-0" : "-mt-2 pb-8 md:mt-0"}>
@@ -224,11 +214,11 @@ export function SettingsShell({
 
       <div
         data-settings-frame
-        className={`${bottomBar ? "flex flex-1 flex-col " : ""}${frame === "default" ? "max-w-content-default md:box-content md:px-6 " : ""}md:grid md:grid-cols-[236px_minmax(0,1fr)] md:gap-7`}
+        className={`${bottomBar ? "flex flex-1 flex-col " : ""}max-w-content-default lg:box-content lg:grid lg:grid-cols-[236px_minmax(0,1fr)] lg:gap-7 lg:px-6`}
       >
         <nav
           data-settings-nav="sidebar"
-          className="hidden md:sticky md:top-4 md:block md:self-start"
+          className="hidden lg:sticky lg:top-4 lg:block lg:self-start"
           aria-label="Settings sections"
         >
           {search && <SettingsSearch {...search} />}
@@ -246,12 +236,11 @@ export function SettingsShell({
           {sidebarFooter}
         </nav>
 
-        {/* A sticky offset is measured from the scrollport's content box, so these four numbers
-            have to equal the padding on the app's `main` — `p-2` everywhere this row is on
-            screen, since both it and main's larger desktop padding turn over at `md`. Get them
+        {/* A sticky offset is measured from the scrollport's content box, so these numbers have to
+            equal the padding on the app's `main` — `p-2`, and `px-4 py-6` from `md`. Get them
             wrong and the row parks off the top edge; `e2e/settings-mobile-nav.spec.ts` is what
             catches it. */}
-        <SectionPillsNav className="sticky -top-2 z-30 -mx-2 -mt-2 mb-3 border-b border-border bg-bg px-2 py-3 md:hidden">
+        <SectionPillsNav className="sticky -top-2 z-30 -mx-2 -mt-2 mb-3 border-b border-border bg-bg px-2 py-3 md:-top-6 md:-mx-4 md:px-4 lg:hidden">
           {pills.map(pill)}
         </SectionPillsNav>
 

@@ -82,14 +82,18 @@ export function SaveBar({ pending, total, onGoToSection }: SaveBarProps) {
                 ? "1 unsaved change"
                 : `${view.total} unsaved changes`}
               {view.label && (
-                <button
-                  type="button"
-                  onClick={() => onGoToSection(view.section)}
-                  className="flex min-h-11 items-center text-xs text-text-muted hover:text-text hover:underline sm:min-h-0"
-                >
-                  {view.label}
-                  {view.more > 0 ? ` and ${view.more} more` : ""}
-                </button>
+                <div className="max-sm:py-3.5">
+                  <Button
+                    type="button"
+                    variant="linkMuted"
+                    size="sm"
+                    className="text-left"
+                    onClick={() => onGoToSection(view.section)}
+                  >
+                    {view.label}
+                    {view.more > 0 ? ` and ${view.more} more` : ""}
+                  </Button>
+                </div>
               )}
             </div>
             {/* -ml-3 takes back the gap, or beside a long label it wraps onto a row of its own */}

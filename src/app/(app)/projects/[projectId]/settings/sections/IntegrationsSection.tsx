@@ -21,6 +21,7 @@ import {
 } from "@/types";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import { Select } from "@/components/ui/Select";
 import { SecretField } from "@/components/ui/SecretField";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { ConnectionStatus } from "@/components/settings/ConnectionStatus";
@@ -888,13 +889,15 @@ export function IntegrationsSection({
                               checked={ch.enabled}
                               onChange={(enabled) => updateChannel(rowKey(ch), { enabled })}
                             />
-                            <button
+                            <Button
+                              type="button"
+                              variant="linkDanger"
+                              size="sm"
                               aria-label={`Delete ${rowName}`}
                               onClick={() => removeChannel(rowKey(ch))}
-                              className="text-xs text-text-muted hover:text-danger"
                             >
                               Delete
-                            </button>
+                            </Button>
                           </div>
                         </div>
                         <div className="mb-2">
@@ -916,6 +919,7 @@ export function IntegrationsSection({
                           {WEBHOOK_EVENTS.map((evt) => (
                             <button
                               key={evt}
+                              type="button"
                               aria-label={`${evt.replace(/_/g, " ")} for ${rowName}`}
                               aria-pressed={ch.events.includes(evt)}
                               onClick={() =>
@@ -923,7 +927,7 @@ export function IntegrationsSection({
                                   events: toggleEvent(ch.events, evt),
                                 })
                               }
-                              className={`rounded-full border px-2 py-0.5 text-xs transition-colors ${
+                              className={`focus-ring min-h-11 rounded-full border px-2 py-0.5 text-xs transition-colors max-sm:px-3.5 sm:min-h-0 ${
                                 ch.events.includes(evt)
                                   ? "border-primary bg-primary/10 text-primary-on-tint"
                                   : "border-border text-text-muted"
@@ -945,7 +949,7 @@ export function IntegrationsSection({
                   </div>
                   <div className="space-y-2">
                     <div className="flex gap-2">
-                      <select
+                      <Select
                         aria-label="New channel type"
                         value={newChannelType}
                         onChange={(e) =>
@@ -953,14 +957,12 @@ export function IntegrationsSection({
                             e.target.value as NotificationChannelType,
                           )
                         }
-                        className="rounded-lg border border-border bg-bg-input px-3 py-2 text-sm"
-                      >
-                        {NOTIFICATION_CHANNEL_TYPES.map((t) => (
-                          <option key={t} value={t}>
-                            {t === "slack" ? "Slack" : "Discord"}
-                          </option>
-                        ))}
-                      </select>
+                        wrapperClassName="w-auto shrink-0"
+                        options={NOTIFICATION_CHANNEL_TYPES.map((t) => ({
+                          value: t,
+                          label: t === "slack" ? "Slack" : "Discord",
+                        }))}
+                      />
                       <Input
                         aria-label="New channel name"
                         value={newChannelName}
@@ -1030,19 +1032,22 @@ export function IntegrationsSection({
                               checked={wh.enabled}
                               onChange={(enabled) => updateWebhook(rowKey(wh), { enabled })}
                             />
-                            <button
+                            <Button
+                              type="button"
+                              variant="linkDanger"
+                              size="sm"
                               aria-label={`Delete ${rowName}`}
                               onClick={() => removeWebhook(rowKey(wh))}
-                              className="text-xs text-text-muted hover:text-danger"
                             >
                               Delete
-                            </button>
+                            </Button>
                           </div>
                         </div>
                         <div className="flex flex-wrap gap-1">
                           {WEBHOOK_EVENTS.map((evt) => (
                             <button
                               key={evt}
+                              type="button"
                               aria-label={`${evt.replace(/_/g, " ")} for ${rowName}`}
                               aria-pressed={wh.events.includes(evt)}
                               onClick={() =>
@@ -1050,7 +1055,7 @@ export function IntegrationsSection({
                                   events: toggleEvent(wh.events, evt),
                                 })
                               }
-                              className={`rounded-full border px-2 py-0.5 text-xs transition-colors ${
+                              className={`focus-ring min-h-11 rounded-full border px-2 py-0.5 text-xs transition-colors max-sm:px-3.5 sm:min-h-0 ${
                                 wh.events.includes(evt)
                                   ? "border-primary bg-primary/10 text-primary-on-tint"
                                   : "border-border text-text-muted"

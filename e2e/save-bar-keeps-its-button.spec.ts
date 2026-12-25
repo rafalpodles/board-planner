@@ -103,8 +103,7 @@ async function launcherOver(page: Page, name: string) {
  * the end of the page the bar stopped sticking and rested on the padding under it, higher than the
  * launcher's raise allows for — and the launcher sat on Save changes, or on Discard on a phone.
  */
-// 800 and 768: with the app sidebar open the content column is about 250px there, too narrow for
-// both buttons on one row (review)
+// 800 and 768: the app sidebar is open there and the sections are still pills
 for (const [width, height] of [
   [1280, 600],
   [800, 800],
@@ -152,7 +151,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await signIn(page);
     await makeDirty(page);
-    const nav = width < 768 ? '[data-settings-nav="pills"]' : '[data-settings-nav="sidebar"]';
+    const nav = width < 1024 ? '[data-settings-nav="pills"]' : '[data-settings-nav="sidebar"]';
     await page.locator(nav).getByRole("button", { name: "Audit Log" }).click();
     await expect(page.getByRole("heading", { name: "Audit Log", level: 2 })).toBeVisible();
 

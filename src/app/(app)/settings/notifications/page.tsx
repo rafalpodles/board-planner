@@ -12,6 +12,7 @@ import {
 import { NotificationMatrix, PERSONAL_CHAT_KINDS, PersonalChatKind } from "@/types";
 import { Loading } from "@/components/ui/Spinner";
 import { Switch } from "@/components/ui/Switch";
+import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingRow } from "@/components/settings/SettingRow";
@@ -179,9 +180,11 @@ export default function NotificationsPage() {
           <SettingRow label="Service" hint="Where your messages go. Choose it again to disconnect.">
             <div className="flex gap-2">
               {PERSONAL_CHAT_KINDS.map((kind) => (
-                <button
+                <Button
                   key={kind}
                   type="button"
+                  size="sm"
+                  variant={chatKind === kind ? "selected" : "secondary"}
                   aria-pressed={chatKind === kind}
                   onClick={() => {
                     const next = chatKind === kind ? "" : kind;
@@ -191,14 +194,10 @@ export default function NotificationsPage() {
                     // though — it is about to be hidden, and sending one for no service is refused.
                     if (!next) delivery.set("webhookUrl", "");
                   }}
-                  className={`focus-ring min-h-11 rounded-control border px-3 text-sm capitalize transition-colors sm:min-h-9 ${
-                    chatKind === kind
-                      ? "border-primary bg-primary/10"
-                      : "border-border hover:border-primary"
-                  }`}
+                  className="capitalize"
                 >
                   {kind}
-                </button>
+                </Button>
               ))}
             </div>
           </SettingRow>

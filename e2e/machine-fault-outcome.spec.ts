@@ -157,8 +157,8 @@ test("the run history shows a machine fault apart from a release, and marks only
   // And the colour, which is what an operator scanning the column actually reads. The class is
   // asserted rather than the computed colour: text-danger and text-success are the two tokens the
   // page picks between, and a screenshot cannot say which branch ran.
-  await expect(faultRow.locator("td.text-danger")).toHaveCount(1);
-  await expect(releaseRow.locator("td.text-success")).toHaveCount(1);
+  await expect(faultRow.getByText("Machine fault")).toHaveClass(/text-danger/);
+  await expect(releaseRow.getByText("Released")).toHaveClass(/text-success/);
 });
 
 /**

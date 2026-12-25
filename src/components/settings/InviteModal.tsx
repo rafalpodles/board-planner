@@ -4,7 +4,9 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useProjects } from "@/hooks/use-projects";
 import { Modal } from "@/components/ui/Modal";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
 import { LoadFailed } from "@/components/ui/LoadFailed";
@@ -14,9 +16,6 @@ import { useRoles } from "@/hooks/use-roles";
 
 type Sent = { invitation: ApiInvitation } & InvitationDelivery;
 
-const ROLE_BUTTON = "px-4 py-2 rounded-lg text-sm border transition-colors";
-const ROLE_ON = "border-primary bg-primary/20 text-primary-on-tint";
-const ROLE_OFF = "border-border text-text-muted hover:border-text";
 
 export function InviteModal({
   open,
@@ -111,27 +110,18 @@ export function InviteModal({
           />
           <div>
             <p className="block text-sm font-medium mb-1">Role</p>
-            <div className="flex gap-2" role="group" aria-label="Role">
-              <button
-                type="button"
-                aria-pressed={role === "member"}
-                onClick={() => setRole("member")}
-                className={`${ROLE_BUTTON} ${role === "member" ? ROLE_ON : ROLE_OFF}`}
-              >
-                Member
-              </button>
-              <button
-                type="button"
-                aria-pressed={role === "admin"}
-                onClick={() => setRole("admin")}
-                className={`${ROLE_BUTTON} ${role === "admin" ? ROLE_ON : ROLE_OFF}`}
-              >
-                Admin
-              </button>
-            </div>
+            <SegmentedControl
+              label="Role"
+              options={[
+                { value: "member", label: "Member" },
+                { value: "admin", label: "Admin" },
+              ]}
+              value={role}
+              onChange={setRole}
+            />
           </div>
 
-          <fieldset>
+          <fieldset className="min-w-0">
             <legend className="block text-sm font-medium mb-1">Boards</legend>
             {loadFailed ? (
               <LoadFailed message="The boards could not be loaded." onRetry={reload} busy={retrying} />
@@ -143,16 +133,16 @@ export function InviteModal({
                   const relation = boards[p._id];
                   return (
                     <li key={p._id} className="flex flex-wrap items-center gap-3 px-3 py-2">
-                      <label className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={!!relation}
-                          onChange={() => toggleBoard(p._id)}
-                        />
-                        <span className="truncate">
-                          {p.name} <span className="text-text-muted">({p.key})</span>
-                        </span>
-                      </label>
+                      <Checkbox
+                        checked={!!relation}
+                        onChange={() => toggleBoard(p._id)}
+                        className="min-w-0 flex-1 max-sm:py-2"
+                        label={
+                          <span className="block truncate">
+                            {p.name} <span className="text-text-muted">({p.key})</span>
+                          </span>
+                        }
+                      />
                       {relation && (
                         <div className="w-36 shrink-0">
                           <Select

@@ -92,10 +92,10 @@ describe("describeSettingsChanges", () => {
     ];
 
     expect(changes({ customFields, estimateFieldId: FIELD_A }, { estimateFieldId: FIELD_B })).toEqual(
-      ["Estimate field: Points → Hours"]
+      ["Estimate Field: Points → Hours"]
     );
     expect(changes({ customFields, estimateFieldId: FIELD_A }, { estimateFieldId: "" })).toEqual([
-      "Estimate field: Points → none",
+      "Estimate Field: Points → none",
     ]);
   });
 
