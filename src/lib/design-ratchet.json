@@ -227,11 +227,7 @@
     "rawButton": 2
   },
   "src/components/tasks/Comments.tsx": {
-    "rawButton": 5,
-    "rawField": 2
-  },
-  "src/components/tasks/CopyTaskLink.tsx": {
-    "rawButton": 1
+    "rawButton": 2
   },
   "src/components/tasks/GitlabActivity.tsx": {
     "hexLiteral": 1
@@ -239,23 +235,12 @@
   "src/components/tasks/PullRequestBadge.tsx": {
     "hexLiteral": 1
   },
-  "src/components/tasks/TaskDetail.tsx": {
-    "rawButton": 1
-  },
   "src/components/tasks/TaskForm.tsx": {
-    "rawButton": 1,
-    "rawField": 7
+    "rawField": 1
   },
   "src/components/tasks/TaskLinks.tsx": {
     "arbitrarySize": 1,
-    "rawButton": 4,
-    "rawField": 2
-  },
-  "src/components/tasks/detail/CriteriaSection.tsx": {
-    "rawButton": 2
-  },
-  "src/components/tasks/detail/DescriptionSection.tsx": {
-    "rawButton": 3
+    "rawButton": 1
   },
   "src/components/tasks/detail/FieldRow.tsx": {
     "rawButton": 2
@@ -264,25 +249,13 @@
     "rawField": 1
   },
   "src/components/tasks/detail/LinkedWork.tsx": {
-    "hexLiteral": 1,
-    "rawButton": 2
-  },
-  "src/components/tasks/detail/MobileCommentBar.tsx": {
-    "paletteColour": 1,
-    "rawButton": 1
-  },
-  "src/components/tasks/detail/MobileSummary.tsx": {
-    "rawButton": 1
+    "hexLiteral": 1
   },
   "src/components/tasks/detail/PropertyRail.tsx": {
-    "rawButton": 3,
-    "rawField": 4
+    "rawField": 1
   },
   "src/components/tasks/detail/StatusPill.tsx": {
     "arbitrarySize": 1
-  },
-  "src/components/tasks/detail/TaskTopBar.tsx": {
-    "rawButton": 5
   },
   "src/components/tasks/detail/atoms.tsx": {
     "rawField": 1

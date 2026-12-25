@@ -5,6 +5,8 @@ import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
 import { useEditorTriggers } from "@/hooks/use-editor-triggers";
 import { AutocompleteTextarea } from "@/components/ui/AutocompleteTextarea";
+import { IconButton } from "@/components/ui/IconButton";
+import { ArrowUp } from "lucide-react";
 
 interface MobileCommentBarProps {
   projectId: string;
@@ -76,17 +78,16 @@ export function MobileCommentBar({
         className="focus-ring max-h-32 min-h-[44px] flex-1 rounded-2xl border border-border bg-bg-input
           px-4 py-3 text-sm text-text placeholder:text-text-muted"
       />
-      <button
-        type="button"
+      <IconButton
+        variant="primary"
+        size="md"
+        round
         onClick={post}
         disabled={!body.trim() || posting}
         aria-label="Post comment"
-        className="focus-ring flex h-11 w-11 shrink-0 items-center justify-center rounded-full
-          bg-primary-solid text-white transition-opacity hover:bg-primary-solid-hover
-          disabled:opacity-40"
       >
-        ↑
-      </button>
+        <ArrowUp aria-hidden className="h-4 w-4" />
+      </IconButton>
     </div>
   );
 }

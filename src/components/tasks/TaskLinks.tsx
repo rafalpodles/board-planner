@@ -4,6 +4,10 @@ import { useState, useEffect, type CSSProperties, type ReactNode } from "react";
 import { useApi } from "@/hooks/use-api";
 import { ApiProjectCategory, ApiTask, ApiTaskLink, ApiUserSummary, DependencyType, RunConflict } from "@/types";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
+import { X } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import { taskPath } from "@/lib/urls";
 import { useOpenTask } from "@/hooks/use-open-task";
@@ -437,20 +441,16 @@ export function TaskLinks({
 
       {readOnly ? null : showPicker ? (
         <div className="border border-border rounded-lg p-2 space-y-2">
-          <select
+          <Select
+            size="sm"
             aria-label="Link type"
             value={pickerType}
             onChange={(e) => setPickerType(e.target.value as PickerType)}
-            className="focus-ring w-full bg-bg-input border border-border rounded px-2 py-1 text-sm cursor-pointer"
-          >
-            {DEPENDENCY_LABELS.map((d) => (
-              <option key={d.value} value={d.value}>
-                {d.label}
-              </option>
-            ))}
-          </select>
-          <input
+            options={DEPENDENCY_LABELS}
+          />
+          <Input
             type="text"
+            size="sm"
             // A placeholder is not a name, and it is gone the moment somebody types.
             // "to link" rather than the placeholder's bare "Search tasks": the shell's own search
             // is called "Search tasks and projects", and two boxes whose names are prefixes of
@@ -459,15 +459,15 @@ export function TaskLinks({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search tasks"
-            className="focus-ring w-full bg-bg-input border border-border rounded px-2 py-1 text-sm"
             autoFocus
           />
           <div className="max-h-40 overflow-y-auto space-y-1">
             {filteredTasks.map((t) => (
               <button
                 key={t._id}
+                type="button"
                 onClick={() => addLink(t._id)}
-                className="w-full text-left flex items-center gap-2 text-sm px-2 py-1 rounded hover:bg-bg-input transition-colors"
+                className="focus-ring-inset flex min-h-11 w-full items-center gap-2 rounded px-2 py-1 text-left text-sm transition-colors hover:bg-bg-input sm:min-h-0"
               >
                 <span className="font-mono text-xs text-text-muted">
                   {projectKey}-{t.taskNumber}
@@ -519,13 +519,9 @@ export function TaskLinks({
 
 function AddDependencyButton({ onClick }: { onClick: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="focus-ring rounded text-sm text-text-muted transition-colors hover:text-text"
-    >
+    <Button type="button" variant="linkMuted" onClick={onClick} className="min-h-11 sm:min-h-0">
       + Add Dependency
-    </button>
+    </Button>
   );
 }
 
@@ -684,13 +680,9 @@ function LinkRow({
 }: LinkRowProps) {
   return (
     <div className="@container group flex items-center gap-3 rounded-lg border border-border bg-bg-input/40 px-3 py-2.5 text-sm">
-      <button
-        type="button"
-        onClick={onOpen}
-        className="focus-ring shrink-0 rounded font-mono text-xs text-primary hover:underline"
-      >
-        {taskKey}
-      </button>
+      <Button type="button" variant="link" size="sm" onClick={onOpen} className="shrink-0">
+        <span className="font-mono">{taskKey}</span>
+      </Button>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
         <span className={`min-w-0 truncate sm:flex-1 ${archived ? "text-text-muted" : ""}`}>{title}</span>
         {category}
@@ -706,14 +698,16 @@ function LinkRow({
       {assignee}
       {status}
       {onRemove && (
-        <button
-          type="button"
+        <IconButton
+          variant="dangerGhost"
+          size="xs"
+          touchTarget="overlay"
           onClick={onRemove}
           aria-label={`Unlink ${taskKey}`}
-          className="focus-ring shrink-0 rounded px-1 text-text-muted transition-opacity hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
+          className="-mr-2 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
         >
-          &times;
-        </button>
+          <X aria-hidden className="h-3.5 w-3.5" />
+        </IconButton>
       )}
     </div>
   );

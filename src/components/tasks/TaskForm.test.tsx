@@ -21,7 +21,43 @@ function mount() {
   return { onSaved, input: screen.getByPlaceholderText("Add criterion") };
 }
 
+describe("the fields' names", () => {
+  it("ties each date and the interval to the label beside it", () => {
+    mount();
+    fireEvent.change(screen.getByLabelText("Repeats"), { target: { value: "weekly" } });
+
+    expect((screen.getByLabelText("Due Date") as HTMLInputElement).type).toBe("date");
+    expect((screen.getByLabelText("Every") as HTMLInputElement).type).toBe("number");
+    expect((screen.getByLabelText("Repeats Until") as HTMLInputElement).type).toBe("date");
+  });
+});
+
 describe("the checklist box", () => {
+  it("removes the criterion its button names, and leaves the others", () => {
+    const { input } = mount();
+    for (const text of ["first", "second"]) {
+      fireEvent.change(input, { target: { value: text } });
+      fireEvent.keyDown(input, { key: "Enter" });
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Remove criterion 1" }));
+
+    expect(screen.queryByDisplayValue("first")).toBeNull();
+    expect(screen.getByDisplayValue("second")).toBeTruthy();
+  });
+
+  it("ticks the criterion its box names, and leaves the others", () => {
+    const { input } = mount();
+    for (const text of ["first", "second"]) {
+      fireEvent.change(input, { target: { value: text } });
+      fireEvent.keyDown(input, { key: "Enter" });
+    }
+    const box = (name: string) => screen.getByRole<HTMLInputElement>("checkbox", { name });
+    fireEvent.click(box("second"));
+
+    expect(box("second").checked).toBe(true);
+    expect(box("first").checked).toBe(false);
+  });
+
   it("adds what was typed on Enter, and clears itself", () => {
     const { input } = mount();
     fireEvent.change(input, { target: { value: "tag pushed" } });

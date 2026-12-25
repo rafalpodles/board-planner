@@ -671,10 +671,7 @@ test("acceptance criteria tick, count, persist and reach the card", async ({ pag
   await test.step("what the counter says survives a reload", async () => {
     await page.reload();
     await expect(detail.getByText("1/2")).toBeVisible();
-    await expect(page.getByRole("checkbox", { name: "the build passes" })).toHaveAttribute(
-      "aria-checked",
-      "true"
-    );
+    await expect(page.getByRole("checkbox", { name: "the build passes" })).toBeChecked();
   });
 
   await test.step("removing one leaves the other", async () => {
@@ -708,11 +705,10 @@ test("dependencies: a blocker is linked by key, shown, and removable", async ({
   await test.step("picking a task by its key links it as a blocker", async () => {
     await page.getByRole("button", { name: "+ Add Dependency" }).click();
 
-    const picker = page.getByPlaceholder(/search tasks/i).locator("..");
-    await picker.getByPlaceholder(/search tasks/i).fill(`${PROJECT_KEY}-${SIBLING_TASK_NUMBER}`);
+    await page.getByPlaceholder(/search tasks/i).fill(`${PROJECT_KEY}-${SIBLING_TASK_NUMBER}`);
 
     const linked = taskWrite(page, "POST", `/tasks/${DECOY_TASK_ID}/links`);
-    await picker.getByRole("button", { name: SIBLING_TASK_TITLE }).click();
+    await page.getByRole("button", { name: SIBLING_TASK_TITLE }).click();
     expect((await linked).status()).toBe(200);
 
     await expect(page.getByText("Dependency added")).toBeVisible(); // toast
@@ -1088,4 +1084,30 @@ test("emptying an acceptance criterion is refused, and the stored one survives",
     const stored = (await readTask(request, FINISHED_TASK_NUMBER)).checklist as ChecklistItem[];
     expect(stored.map((i) => i.text)).toEqual(["the build passes"]);
   });
+});
+
+test("a touch screen shows the controls a mouse finds by hovering", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  try {
+    await openTask(page, FINISHED_TASK_NUMBER);
+    await addCriterion(page, String(FINISHED_TASK_ID), "the build passes");
+
+    const posted = taskWrite(page, "POST", `/tasks/${FINISHED_TASK_ID}/comments`);
+    await page.getByRole("textbox", { name: "Add a comment" }).fill("Seen from a phone");
+    await page.getByRole("button", { name: "Post comment" }).click();
+    await expectWritten(posted, 201);
+
+    const remove = page.getByRole("button", { name: "Remove criterion 1" });
+    await expect(remove).toHaveCSS("opacity", "1");
+    const box = (await remove.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+
+    const card = page.locator("#main-content div.bg-bg-input", { hasText: "Seen from a phone" }).first();
+    await expect(card.getByRole("button", { name: "Edit" }).locator("xpath=..")).toHaveCSS("opacity", "1");
+    await card.getByRole("button", { name: "Delete" }).tap();
+    await expect(page.getByRole("dialog", { name: "Delete Comment?" })).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });

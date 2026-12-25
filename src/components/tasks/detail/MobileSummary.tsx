@@ -1,6 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
+import { Button } from "@/components/ui/Button";
 import { ApiProjectCategory, ApiUserSummary, PRIORITY_LABELS } from "@/types";
 import { categoryAccent } from "@/lib/category-colors";
 import { Avatar, PriorityBars } from "./atoms";
@@ -44,13 +45,9 @@ export function MobileSummary({
         <Avatar name={assignee?.fullName} username={assignee?.username} size={18} />
         {assignee ? assignee.fullName : "Unassigned"}
       </span>
-      <button
-        type="button"
-        onClick={onOpenDetails}
-        className={`${CHIP} focus-ring text-text-muted transition-colors hover:bg-bg-hover hover:text-text`}
-      >
+      <Button type="button" variant="link" size="sm" onClick={onOpenDetails} className="self-center">
         All Details
-      </button>
+      </Button>
     </div>
   );
 }

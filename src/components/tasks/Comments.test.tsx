@@ -505,6 +505,23 @@ describe("adding a reaction without a mouse", () => {
       { emoji: "👍" }
     );
   });
+
+  it("says which reactions are the reader's own", async () => {
+    serve([
+      {
+        ...comment,
+        reactions: [
+          { emoji: "👍", user: auth.user },
+          { emoji: "🎉", user: author },
+        ],
+      },
+    ]);
+    render(<Comments projectId="TP" taskId="t1" />);
+
+    const own = await screen.findByRole("button", { name: /👍/ });
+    expect(own.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: /🎉/ }).getAttribute("aria-pressed")).toBe("false");
+  });
 });
 
 // BP-800. A read already in flight when a comment is posted can answer with the saved comment before

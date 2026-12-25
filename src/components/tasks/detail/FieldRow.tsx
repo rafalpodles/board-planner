@@ -218,7 +218,7 @@ export function OptionItem({
       role="option"
       aria-selected={selected}
       onClick={onClick}
-      className={`focus-ring flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm
+      className={`focus-ring flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm sm:min-h-0
         transition-colors ${
           danger
             ? "text-danger hover:bg-danger/10"
