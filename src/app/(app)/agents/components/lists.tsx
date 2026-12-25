@@ -48,6 +48,7 @@ function DeleteButton({ label, onDelete }: { label: string; onDelete: () => Prom
       <IconButton
         variant="dangerGhost"
         size="xs"
+        touchTarget="overlay"
         disabled={busy}
         aria-label={`Delete ${label}`}
         onClick={async (e) => {

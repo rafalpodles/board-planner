@@ -19,7 +19,7 @@ const { api } = vi.hoisted(() => ({
 
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/projects/TP/sprints" }));
-vi.mock("next/link", () => ({ default: ({ children }: { children: React.ReactNode }) => children }));
+vi.mock("next/link", () => ({ default: (props: React.ComponentProps<"a">) => <a {...props} onClick={(e) => { e.preventDefault(); props.onClick?.(e); }} /> }));
 const chat = vi.hoisted(() => ({ consumesEscape: false }));
 vi.mock("./PmChat", () => ({
   PmChat: () =>
@@ -308,5 +308,18 @@ describe("the chat's own keyboard", () => {
     await open();
     expect(screen.getAllByRole("button", { name: "Close PM chat" })).toHaveLength(1);
     expect(fab().getAttribute("aria-label")).toBe("Hide PM chat");
+  });
+});
+
+describe("the panel's header", () => {
+  it("names its link to the full page, and leaves the panel closed behind it", async () => {
+    render(<PmChatWidget />);
+    await waitFor(() => expect(launcher()).not.toBeNull());
+    fireEvent.click(launcher()!);
+
+    const link = screen.getByRole("link", { name: "Open Full Page" });
+    expect(link.getAttribute("href")).toBe("/projects/TP/pm");
+    fireEvent.click(link);
+    expect(screen.queryByTestId("pm-chat-panel")).toBeNull();
   });
 });

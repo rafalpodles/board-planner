@@ -830,7 +830,7 @@ export function PmChat({
                 alt="Attachment preview"
                 className="h-16 w-16 rounded border border-border object-cover"
               />
-              <span className="absolute -right-2 -top-2 flex rounded-full border border-border bg-bg-card">
+              <span className="absolute -right-2 -top-2 z-10 flex rounded-full border border-border bg-bg-card">
                 <IconButton
                   variant="dangerGhost"
                   size="xs"
