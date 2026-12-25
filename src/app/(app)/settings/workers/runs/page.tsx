@@ -59,102 +59,106 @@ export default function FleetRunsPage() {
       />
 
       <SettingsCard title="Finished Runs">
-      {failed || runs === null ? (
-        // Not the empty state: "nothing has finished yet" is a claim about every run on this
-        // instance, and a read that never answered supports none
-        <LoadFailed
-          testId="fleet-runs-error"
-          message="Failed to load the run history."
-          onRetry={load}
-        />
-      ) : runs.length === 0 ? (
-        <EmptyState>Nothing has finished yet.</EmptyState>
-      ) : (
-        <div data-testid="fleet-runs" className="@container -m-4 overflow-x-auto rounded-b-xl">
-          <table className="w-full text-sm">
-            <thead className="hidden @xl:table-header-group">
-              <tr className="border-b border-border bg-bg-input text-xs text-text-muted">
-                <th className="px-4 py-2 text-left font-medium">Ended</th>
-                <th className="px-2 py-2 text-left font-medium">Task</th>
-                <th className="px-2 py-2 text-left font-medium">Agent and Machine</th>
-                <th className="w-px whitespace-nowrap px-2 py-2 text-right font-medium">Took</th>
-                <th className="w-px whitespace-nowrap px-4 py-2 text-right font-medium">Cost</th>
-              </tr>
-            </thead>
-            <tbody>
-              {runs.map((run) => [
-                <tr
-                  key={run._id}
-                  data-testid="fleet-run"
-                  className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 px-4 pb-1.5 pt-3 @xl:table-row @xl:p-0"
-                >
-                  <td
-                    className={`w-full ${CELL} @xl:w-auto @xl:pl-4 ${endedBadly(run) ? "text-danger" : "text-success"}`}
+        {failed || runs === null ? (
+          // Not the empty state: "nothing has finished yet" is a claim about every run on this
+          // instance, and a read that never answered supports none
+          <LoadFailed
+            testId="fleet-runs-error"
+            message="Failed to load the run history."
+            onRetry={load}
+          />
+        ) : runs.length === 0 ? (
+          <EmptyState>Nothing has finished yet.</EmptyState>
+        ) : (
+          <div data-testid="fleet-runs" className="@container -m-4 overflow-x-auto rounded-b-xl">
+            <table className="w-full text-sm">
+              <thead className="hidden @xl:table-header-group">
+                <tr className="border-b border-border bg-bg-input text-xs text-text-muted">
+                  <th className="px-4 py-2 text-left font-medium">Ended</th>
+                  <th className="px-2 py-2 text-left font-medium">Task</th>
+                  <th className="px-2 py-2 text-left font-medium">Agent and Machine</th>
+                  <th className="w-px whitespace-nowrap px-2 py-2 text-right font-medium">Took</th>
+                  <th className="w-px whitespace-nowrap px-4 py-2 text-right font-medium">Cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {runs.map((run) => [
+                  <tr
+                    key={run._id}
+                    data-testid="fleet-run"
+                    className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 px-4 pb-1.5 pt-3 @xl:table-row @xl:p-0"
                   >
-                    <span className="font-medium [overflow-wrap:anywhere]">{endState(run)}</span>
-                    <span
-                      className="ml-2 whitespace-nowrap text-xs text-text-muted @xl:ml-0 @xl:block"
-                      title={new Date(run.finishedAt).toLocaleString()}
+                    <td
+                      className={`w-full ${CELL} @xl:w-auto @xl:pl-4`}
                     >
-                      {timeAgo(run.finishedAt)}
-                    </span>
-                  </td>
-                  <td className={`w-full ${CELL} @xl:w-auto`}>
-                    <NamedValue label="Task">
-                      <span className="font-mono text-xs">{run.taskKey}</span>
-                    </NamedValue>
-                    <NamedValue label="Project" second>
-                      {run.projectDeleted ? (
-                        <span className="italic">Deleted project</span>
-                      ) : (
-                        run.projectName || run.projectKey
-                      )}
-                    </NamedValue>
-                  </td>
-                  {/* A run written before the machine reported itself, or by hand through the
-                      API, has no worker — and a blank is the honest answer for it */}
-                  <td className={`w-full ${CELL} @xl:w-auto`}>
-                    <NamedValue label="Agent">{run.agentName}</NamedValue>
-                    <NamedValue label="Machine" second>
-                      {run.workerName}
-                    </NamedValue>
-                  </td>
-                  <td className={`${CELL} whitespace-nowrap text-text-muted @xl:text-right`}>
-                    <NarrowLabel>Took</NarrowLabel>
-                    {run.minutes} min
-                  </td>
-                  <td className={`${CELL} whitespace-nowrap text-text-muted @xl:pr-4 @xl:text-right`}>
-                    <NarrowLabel>Cost</NarrowLabel>${run.costUsd.toFixed(2)}
-                  </td>
-                </tr>,
-                <tr
-                  key={`${run._id}-detail`}
-                  className="flex border-b border-border px-4 pb-3 last:border-b-0 @xl:table-row @xl:p-0"
-                >
-                  <td colSpan={5} className="w-full min-w-0 @xl:table-cell @xl:px-4 @xl:pb-3 @xl:pt-0">
-                    {run.detail ? (
-                      <p
-                        data-testid="run-detail"
-                        className="max-h-40 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded border border-border bg-bg-input px-2 py-1.5 text-xs text-text-muted"
+                      <span
+                        className={`font-medium [overflow-wrap:anywhere] ${endedBadly(run) ? "text-danger" : "text-success"}`}
                       >
-                        {run.detail}
-                      </p>
-                    ) : (
-                      <p data-testid="run-detail-empty" className="text-xs text-text-muted">
-                        {/* A refusal puts its reason in the gate's name, so the empty detail on
-                            one is expected rather than missing */}
-                        {run.refusedBy
-                          ? `The ${run.refusedBy} gate refused it and said nothing further.`
-                          : "Nothing was recorded about how this run ended."}
-                      </p>
-                    )}
-                  </td>
-                </tr>,
-              ])}
-            </tbody>
-          </table>
-        </div>
-      )}
+                        {endState(run)}
+                      </span>
+                      <span
+                        className="ml-2 whitespace-nowrap text-xs text-text-muted @xl:ml-0 @xl:block"
+                        title={new Date(run.finishedAt).toLocaleString()}
+                      >
+                        {timeAgo(run.finishedAt)}
+                      </span>
+                    </td>
+                    <td className={`w-full ${CELL} @xl:w-auto`}>
+                      <NamedValue label="Task">
+                        <span className="font-mono text-xs">{run.taskKey}</span>
+                      </NamedValue>
+                      <NamedValue label="Project" second>
+                        {run.projectDeleted ? (
+                          <span className="italic">Deleted project</span>
+                        ) : (
+                          run.projectName || run.projectKey
+                        )}
+                      </NamedValue>
+                    </td>
+                    {/* A run written before the machine reported itself, or by hand through the
+                        API, has no worker — and a blank is the honest answer for it */}
+                    <td className={`w-full ${CELL} @xl:w-auto`}>
+                      <NamedValue label="Agent">{run.agentName}</NamedValue>
+                      <NamedValue label="Machine" second>
+                        {run.workerName}
+                      </NamedValue>
+                    </td>
+                    <td className={`${CELL} whitespace-nowrap text-text-muted @xl:text-right`}>
+                      <NarrowLabel>Took</NarrowLabel>
+                      {run.minutes} min
+                    </td>
+                    <td className={`${CELL} whitespace-nowrap text-text-muted @xl:pr-4 @xl:text-right`}>
+                      <NarrowLabel>Cost</NarrowLabel>${run.costUsd.toFixed(2)}
+                    </td>
+                  </tr>,
+                  <tr
+                    key={`${run._id}-detail`}
+                    className="flex border-b border-border px-4 pb-3 last:border-b-0 @xl:table-row @xl:p-0"
+                  >
+                    <td colSpan={5} className="w-full min-w-0 @xl:table-cell @xl:px-4 @xl:pb-3 @xl:pt-0">
+                      {run.detail ? (
+                        <p
+                          data-testid="run-detail"
+                          className="max-h-40 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere] rounded border border-border bg-bg-input px-2 py-1.5 text-xs text-text-muted"
+                        >
+                          {run.detail}
+                        </p>
+                      ) : (
+                        <p data-testid="run-detail-empty" className="text-xs text-text-muted">
+                          {/* A refusal puts its reason in the gate's name, so the empty detail on
+                              one is expected rather than missing */}
+                          {run.refusedBy
+                            ? `The ${run.refusedBy} gate refused it and said nothing further.`
+                            : "Nothing was recorded about how this run ended."}
+                        </p>
+                      )}
+                    </td>
+                  </tr>,
+                ])}
+              </tbody>
+            </table>
+          </div>
+        )}
       </SettingsCard>
     </>
   );

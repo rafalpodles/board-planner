@@ -283,7 +283,38 @@ describe("saving the machine's projects", () => {
     await act(async () => saveButton().click());
 
     await waitFor(() => expect(screen.getByText(LIST_REFRESH_FAILED)).toBeTruthy());
-    expect(screen.getByText(/ticking it turns that on/)).toBeTruthy();
+    expect(screen.getByText(/tick it again to turn that on/)).toBeTruthy();
+  });
+
+  // Unticking and ticking again leaves the set as it was saved, and the save still has work to do:
+  // it is what turns workers on for a board that was ticked while they were off
+  it("lets a project that is already ticked be ticked again to turn its workers on", async () => {
+    api.get.mockResolvedValue({
+      ...VIEW,
+      catalogue: [{ ...VIEW.catalogue[0], wanted: true, workersEnabled: false, canEnable: true }],
+    });
+    render(<MachineProjectsPage />);
+    expect(await screen.findByText(/untick it and tick it again to turn that on/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save Changes" })).toBeNull();
+
+    await tick();
+    await tick();
+    expect(screen.getByText("1 unsaved change")).toBeTruthy();
+    await act(async () => saveButton().click());
+    expect(api.put).toHaveBeenCalledWith("/api/workers/w1/projects", { projects: ["p1"] });
+  });
+
+  it("forgets the second tick on Discard", async () => {
+    api.get.mockResolvedValue({
+      ...VIEW,
+      catalogue: [{ ...VIEW.catalogue[0], wanted: true, workersEnabled: false, canEnable: true }],
+    });
+    render(<MachineProjectsPage />);
+    await tick();
+    await tick();
+    await act(async () => screen.getByRole("button", { name: "Discard" }).click());
+    expect(screen.queryByRole("button", { name: "Save Changes" })).toBeNull();
+    expect(screen.getByText(/untick it and tick it again/)).toBeTruthy();
   });
 
   // BP-736: whether a row is tickable-into-running is the project owner's, so it is per row

@@ -62,6 +62,8 @@ export default function MachineProjectsPage() {
   const [view, setView] = useState<View | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [savedPicks, setSavedPicks] = useState<Set<string>>(new Set());
+  /** Ticked by hand since the last save. A tick turns workers on, even over one already saved */
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   /** Kept apart from `error`: one says the save did not happen, the other that the list is old */
@@ -101,12 +103,14 @@ export default function MachineProjectsPage() {
 
   function toggle(row: CatalogueRow) {
     clearOutcome();
-    setPicked((prev) => {
+    const flip = (prev: Set<string>) => {
       const next = new Set(prev);
-      if (next.has(row.project)) next.delete(row.project);
+      if (picked.has(row.project)) next.delete(row.project);
       else next.add(row.project);
       return next;
-    });
+    };
+    setPicked(flip);
+    setTicked(flip);
   }
 
   async function save() {
@@ -120,6 +124,7 @@ export default function MachineProjectsPage() {
       left = (result?.leftDisabled ?? []) as string[];
       setSaved(leftDisabledMessage(left, view?.catalogue ?? []));
       setSavedPicks(picked);
+      setTicked((prev) => new Set([...prev].filter((id) => !picked.has(id))));
     } catch (e) {
       setSaved("");
       setError((e as Error).message || "Could not save");
@@ -155,8 +160,12 @@ export default function MachineProjectsPage() {
     }
   }
 
+  const savedButOff = (row: CatalogueRow) =>
+    savedPicks.has(row.project) && picked.has(row.project) && !row.workersEnabled && row.canEnable && !row.locked;
   const changed =
-    [...picked].filter((id) => !savedPicks.has(id)).length + [...savedPicks].filter((id) => !picked.has(id)).length;
+    [...picked].filter((id) => !savedPicks.has(id)).length +
+    [...savedPicks].filter((id) => !picked.has(id)).length +
+    (view?.catalogue ?? []).filter((row) => savedButOff(row) && ticked.has(row.project)).length;
 
   useDirtyGroup(
     {
@@ -170,6 +179,7 @@ export default function MachineProjectsPage() {
       discard: () => {
         clearOutcome();
         setPicked(savedPicks);
+        setTicked(new Set());
       },
     }
   );
@@ -224,9 +234,11 @@ export default function MachineProjectsPage() {
                       <span className="block text-xs text-warning">
                         {row.locked
                           ? "an admin has locked machines off for this project"
-                          : row.canEnable
-                            ? "does not run machines yet; ticking it turns that on"
-                            : "does not run machines yet, and you cannot turn that on"}
+                          : !row.canEnable
+                            ? "does not run machines yet, and you cannot turn that on"
+                            : savedButOff(row) && !ticked.has(row.project)
+                              ? "does not run machines yet; untick it and tick it again to turn that on"
+                              : "does not run machines yet; ticking it turns that on"}
                       </span>
                     )}
                     {row.servedHere && !picked.has(row.project) && (

@@ -37,8 +37,7 @@ interface Section {
   label: string;
   keywords: string;
   icon: LucideIcon;
-  /** Absent where the page still draws its own heading and keeps its own width */
-  title?: string;
+  title: string;
   description?: string;
 }
 
