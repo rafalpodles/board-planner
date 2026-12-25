@@ -387,7 +387,18 @@ describe("the boards kept in memory (BP-1234)", () => {
     act(() => screen.getByText(button).click());
 
     await waitFor(() => expect(screen.getByTestId("user").textContent).toBe("-"));
-    expect(recallBoard("v")).toBeNull();
+    await waitFor(() => expect(recallBoard("v")).toBeNull());
+  });
+
+  it("are forgotten when somebody else turns out to be signed in", async () => {
+    await renderSettled();
+    await keepOne();
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(200, { ...USER, _id: "u2", username: "second" })));
+
+    await act(async () => screen.getByText("refresh").click());
+
+    await waitFor(() => expect(screen.getByTestId("user").textContent).toBe("second"));
+    await waitFor(() => expect(recallBoard("v")).toBeNull());
   });
 
   it("stay while the same person's account is read again", async () => {

@@ -63,11 +63,12 @@ function held<T>(): { promise: Promise<T>; release: (value: T) => void } {
 
 let board: ReturnType<typeof useProjectBoard>;
 
-let probeScope = "all";
+let probeScope: string | null = "all";
+let probeWindow = false;
 let rerenderProbe: () => void = () => {};
 
 function Probe() {
-  board = useProjectBoard("p1", probeScope);
+  board = useProjectBoard("p1", probeScope, { windowDone: probeWindow });
   return <span data-testid="order">{board.tasks.map((t) => `${t._id}:${t.order}`).join(",")}</span>;
 }
 
@@ -85,6 +86,8 @@ beforeEach(() => {
   // Module-level, so a test that renders <Probe /> without mounted()/mountedScoped() would
   // otherwise inherit the previous test's scope
   probeScope = "all";
+  probeWindow = false;
+  localStorage.clear();
   api.get.mockImplementation(defaultGet);
   api.put.mockResolvedValue({});
 });
@@ -1320,5 +1323,93 @@ describe("coming back to a board (BP-1234)", () => {
     } finally {
       now.mockRestore();
     }
+  });
+
+  it("writes a field onto what the server holds while the card is only remembered", async () => {
+    answer = list("v1", { ...task("t1", 0), customFieldValues: { x: "old", y: "" } } as ReturnType<typeof task>);
+    render(<Probe />);
+    await settled();
+    cleanup();
+    answer = () => new Promise(() => {});
+    render(<Probe />);
+    let stored: Record<string, string> = { x: "changed elsewhere", y: "" };
+    const reads = api.get.getMockImplementation()!;
+    api.get.mockImplementation((path: string, opts?: Asked) =>
+      path.endsWith("/tasks/t1") ? Promise.resolve({ customFieldValues: stored }) : reads(path, opts)
+    );
+    api.put.mockImplementation(async (_path: string, body: { customFieldValues: Record<string, string> }) => {
+      stored = body.customFieldValues;
+      return {};
+    });
+
+    await act(async () => {
+      await Promise.all([board.handleFieldValueChange("t1", "y", "mine"), board.handleFieldValueChange("t1", "z", "too")]);
+    });
+
+    expect(stored).toEqual({ x: "changed elsewhere", y: "mine", z: "too" });
+  });
+
+  it("writes a field without reading the task once the server has answered", async () => {
+    await mounted();
+    cleanup();
+    render(<Probe />);
+    await settled();
+
+    await act(async () => board.handleFieldValueChange("t1", "y", "mine"));
+
+    expect(api.get.mock.calls.some(([path]: unknown[]) => String(path).endsWith("/tasks/t1"))).toBe(false);
+    expect(api.put).toHaveBeenCalledWith("/api/projects/p1/tasks/t1", { customFieldValues: { y: "mine" } });
+  });
+
+  it("keeps a change made between two scopes under the scope it was made in", async () => {
+    const { rerender } = render(<Probe />);
+    await settled();
+    answer = () => new Promise(() => {});
+    probeScope = "s1";
+    rerender(<Probe />);
+    await act(async () => void board.handleReorder(["t2", "t1"]));
+    cleanup();
+
+    render(<Probe />);
+    expect(board.loading, "the other scope's list was kept for this one").toBe(true);
+    cleanup();
+    probeScope = "all";
+    render(<Probe />);
+    expect(orderOnScreen()).toBe("t1:1,t2:0");
+  });
+
+  it("keeps the last list while the scope is not known", async () => {
+    const { rerender } = render(<Probe />);
+    await settled();
+    probeScope = null;
+    rerender(<Probe />);
+    await act(async () => poll.tick());
+    expect(board.tasks).toEqual([]);
+    cleanup();
+    answer = () => new Promise(() => {});
+    probeScope = "all";
+
+    render(<Probe />);
+
+    expect(orderOnScreen()).toBe("t1:0,t2:1");
+  });
+
+  it("brings back the sprints and the count of older done tasks too", async () => {
+    probeWindow = true;
+    const sprint = { _id: "s1", name: "Sprint one" };
+    api.get.mockImplementation((path: string) => {
+      if (path.endsWith("/sprints")) return Promise.resolve([sprint]);
+      if (path.includes("/tasks")) return Promise.resolve({ tasks: [task("t1", 0)], olderDone: 7, doneWindowDays: 14 });
+      return Promise.resolve(PROJECT);
+    });
+    render(<Probe />);
+    await settled();
+    cleanup();
+    api.get.mockImplementation(() => new Promise(() => {}));
+
+    render(<Probe />);
+
+    expect(board.sprints).toEqual([sprint]);
+    expect(board.doneWindow).toEqual({ hidden: 7, days: 14, showingAll: false });
   });
 });
