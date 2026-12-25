@@ -5,6 +5,8 @@
  *
  *   BASE_URL=http://localhost:3000 OUT_DIR=../board-planner-site/public/screens DEMO_PASSWORD=<same> \
  *     npx tsx scripts/docs-screens/capture.ts [name ...]
+ *
+ * BROWSER_CHANNEL=chrome uses the installed Chrome in place of Playwright's own browser.
  */
 
 import { chromium, type BrowserContext, type Locator, type Page } from "@playwright/test";
@@ -61,9 +63,17 @@ async function open(page: Page, path: string): Promise<void> {
   await settle(page);
 }
 
+// The page never reads the body of one of its requests, so its network does not go idle in Chrome
+async function login(page: Page): Promise<void> {
+  await page.goto(`${BASE}/login`);
+  await page.getByRole("button", { name: "Sign In", exact: true }).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(500);
+}
+
 // The wizard on its first step with something typed, so the key suggestion is on the screen
 async function newProject(page: Page): Promise<void> {
-  await open(page, "/projects/new");
+  await open(page, "/projects/new?by=hand");
   await page.getByLabel("Project Name").fill("Mobile Companion");
   await page.getByLabel("Description").fill("The companion app for engineers in the field.");
   await page.getByLabel("Project Key").waitFor();
@@ -140,14 +150,19 @@ const widget = (tool: string, args: object) => async (page: Page) => {
     const result = await mcp(page, minted.token, "tools/call", { name: tool, arguments: args });
     const theme = (await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches)) ? "dark" : "light";
     await page.goto("about:blank");
+    await page.exposeFunction("callTool", (params: object) => mcp(page, minted.token, "tools/call", params));
+    // tsx wraps every named function in a helper the page does not have
+    await page.evaluate("var __name = (fn) => fn");
     await page.evaluate(
       ({ html, args, result, theme }) => {
         document.body.style.margin = "0";
         const frame = document.createElement("iframe");
         frame.style.cssText = "width:100%;height:1200px;border:0;display:block";
-        frame.sandbox.add("allow-scripts");
+        // Without allow-same-origin Chrome isolates the frame and lays it out at half its width
+        frame.sandbox.add("allow-scripts", "allow-same-origin");
         const send = (message: object) => frame.contentWindow!.postMessage({ jsonrpc: "2.0", ...message }, "*");
-        addEventListener("message", ({ source, data }) => {
+        const { callTool } = window as unknown as { callTool: (params: object) => Promise<object> };
+        addEventListener("message", async ({ source, data }) => {
           if (source !== frame.contentWindow) return;
           if (data.method === "ui/notifications/initialized") {
             send({ method: "ui/notifications/tool-input", params: { arguments: args } });
@@ -162,6 +177,8 @@ const widget = (tool: string, args: object) => async (page: Page) => {
                 hostContext: { theme, displayMode: "inline" },
               },
             });
+          } else if (data.method === "tools/call") {
+            send({ id: data.id, result: await callTool(data.params) });
           } else if (data.id != null) send({ id: data.id, result: {} });
         });
         frame.srcdoc = html;
@@ -171,6 +188,8 @@ const widget = (tool: string, args: object) => async (page: Page) => {
     );
     await page.frameLocator("iframe").locator('main[aria-busy="false"]').waitFor();
     await page.waitForTimeout(500);
+    const refusal = page.frameLocator("iframe").getByRole("alert");
+    if (await refusal.count()) throw new Error(`the ${tool} view shows: ${await refusal.innerText()}`);
   } finally {
     await page.context().request.delete(`${BASE}/api/tokens`, { headers: { Origin: BASE }, data: { id: minted._id } });
   }
@@ -210,7 +229,7 @@ const SCENARIOS: Record<string, Scenario> = {
       await machineIsLive(page);
     },
   },
-  login: { viewport: DESKTOP, signedOut: true, run: (page) => open(page, "/login") },
+  login: { viewport: DESKTOP, signedOut: true, run: login },
   "new-project": { viewport: DESKTOP, run: newProject },
   "new-project-access": { viewport: DESKTOP, run: newProjectAccess },
   "board-kanban": { viewport: DESKTOP, run: board },
@@ -356,7 +375,7 @@ async function main(): Promise<void> {
   if (unknown.length) throw new Error(`No screenshot named ${unknown.join(", ")}`);
 
   mkdirSync(OUT, { recursive: true });
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL });
   const failed: string[] = [];
   try {
     for (const name of names) {
