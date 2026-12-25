@@ -55,6 +55,22 @@ describe("Select", () => {
     expect(marker?.getAttribute("aria-hidden")).toBe("true");
   });
 
+  it("lists its own options first, then each group under its heading", () => {
+    render(
+      <Select
+        label="Model"
+        options={[{ value: "", label: "Board default" }]}
+        groups={[{ label: "Citrus", options: [{ value: "l", label: "Lemon" }] }]}
+      />
+    );
+
+    const [first, group] = [...screen.getByLabelText("Model").children] as [HTMLOptionElement, HTMLOptGroupElement];
+    expect(first.textContent).toBe("Board default");
+    expect(group.tagName).toBe("OPTGROUP");
+    expect(group.label).toBe("Citrus");
+    expect([...group.children].map((o) => (o as HTMLOptionElement).value)).toEqual(["l"]);
+  });
+
   // The control: no label, no association — and no empty <label> left behind either
   it("renders no label element when it was given none", () => {
     const { container } = render(<Select options={OPTIONS} />);
