@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef } from "react";
 
 /**
- * The horizontal section switcher shown below md on both settings surfaces.
+ * The horizontal section switcher shown below lg on both settings surfaces.
  *
  * `overflow-x-auto` makes this a scroll container, and a scroll container's automatic
  * minimum size is zero — so as a flex item it gets crushed to its padding the moment the

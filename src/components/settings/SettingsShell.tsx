@@ -107,8 +107,8 @@ export function SettingsSearch({
 }
 
 /**
- * The layout both settings surfaces wear: page header, sticky sidebar above md, sticky pill
- * row below it. It owns the shape and nothing else — which sections exist, who may see them
+ * The layout both settings surfaces wear: page header, sticky sidebar from lg, sticky pill
+ * row below it: beside the app's own sidebar, a second one at 768px left a row 160px. It owns the shape and nothing else — which sections exist, who may see them
  * and how switching one works stay with the caller, because the account pages are real routes
  * and the project page keeps every section mounted for its save bar.
  *
@@ -214,11 +214,11 @@ export function SettingsShell({
 
       <div
         data-settings-frame
-        className={`${bottomBar ? "flex flex-1 flex-col " : ""}max-w-content-default md:box-content md:grid md:grid-cols-[236px_minmax(0,1fr)] md:gap-7 md:px-6`}
+        className={`${bottomBar ? "flex flex-1 flex-col " : ""}max-w-content-default lg:box-content lg:grid lg:grid-cols-[236px_minmax(0,1fr)] lg:gap-7 lg:px-6`}
       >
         <nav
           data-settings-nav="sidebar"
-          className="hidden md:sticky md:top-4 md:block md:self-start"
+          className="hidden lg:sticky lg:top-4 lg:block lg:self-start"
           aria-label="Settings sections"
         >
           {search && <SettingsSearch {...search} />}
@@ -236,12 +236,11 @@ export function SettingsShell({
           {sidebarFooter}
         </nav>
 
-        {/* A sticky offset is measured from the scrollport's content box, so these four numbers
-            have to equal the padding on the app's `main` — `p-2` everywhere this row is on
-            screen, since both it and main's larger desktop padding turn over at `md`. Get them
+        {/* A sticky offset is measured from the scrollport's content box, so these numbers have to
+            equal the padding on the app's `main` — `p-2`, and `px-4 py-6` from `md`. Get them
             wrong and the row parks off the top edge; `e2e/settings-mobile-nav.spec.ts` is what
             catches it. */}
-        <SectionPillsNav className="sticky -top-2 z-30 -mx-2 -mt-2 mb-3 border-b border-border bg-bg px-2 py-3 md:hidden">
+        <SectionPillsNav className="sticky -top-2 z-30 -mx-2 -mt-2 mb-3 border-b border-border bg-bg px-2 py-3 md:-top-6 md:-mx-4 md:px-4 lg:hidden">
           {pills.map(pill)}
         </SectionPillsNav>
 

@@ -68,8 +68,11 @@ const SURFACES = [
   },
 ];
 
-for (const surface of SURFACES) {
-  test(`the section switcher stays on screen while ${surface.name} scrolls`, async ({ page, request }) => {
+// 800 as well as a phone: `main` has other padding from 768, which the row's offset has to cancel too
+for (const surface of SURFACES)
+for (const width of [390, 800]) {
+  test(`the section switcher stays on screen while ${surface.name} scrolls at ${width}px`, async ({ page, request }) => {
+    await page.setViewportSize({ width, height: 780 });
     await surface.prepare?.(request);
     await signIn(page);
     await page.goto(surface.url);

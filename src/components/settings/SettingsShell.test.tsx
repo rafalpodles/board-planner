@@ -189,6 +189,6 @@ describe("no settings surface builds its own nav", () => {
     const source = readFileSync(join(process.cwd(), file), "utf8");
     expect(source).toContain("SettingsShell");
     expect(source).not.toContain("SectionPillsNav");
-    expect(source).not.toContain("md:grid-cols-[");
+    expect(source).not.toMatch(/\b(sm|md|lg|xl):grid-cols-\[/);
   });
 });
