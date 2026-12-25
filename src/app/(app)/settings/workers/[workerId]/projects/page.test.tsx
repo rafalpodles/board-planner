@@ -263,7 +263,7 @@ describe("saving the machine's projects", () => {
     await act(async () => saveButton().click());
 
     await waitFor(() => expect(screen.getByText(LIST_REFRESH_FAILED)).toBeTruthy());
-    expect(screen.queryByText(/ticking it turns that on/)).toBeNull();
+    expect(screen.queryByText(/does not run machines/)).toBeNull();
   });
 
   // ...and keeps offering it for the one the server said it left off
