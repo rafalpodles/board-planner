@@ -1,5 +1,36 @@
 # Changelog
 
+## [1.19.0](https://github.com/rafalpodles/board-planner/compare/v1.18.0...v1.19.0) (2026-12-25)
+
+
+### Features
+
+* a board gone back to is drawn at once, and its list takes the server a quarter of the work (BP-1234, BP-1235) ([#878](https://github.com/rafalpodles/board-planner/issues/878)) ([10c3a84](https://github.com/rafalpodles/board-planner/commit/10c3a84b2448a20fbb5c1a12edd012d53ebc5b38))
+* account and admin settings share the project settings shell, cards and save bar (BP-1212) ([#862](https://github.com/rafalpodles/board-planner/issues/862)) ([47623ca](https://github.com/rafalpodles/board-planner/commit/47623ca65f77e8e57f2894dfde07e5f157228cb1))
+* colour only from tokens and the project's own swatches (BP-1205) ([#860](https://github.com/rafalpodles/board-planner/issues/860)) ([a2ce203](https://github.com/rafalpodles/board-planner/commit/a2ce20349d3986bccb36b48f1aff16e370def23f))
+* design-system tokens in the theme, and a ratchet on sizes and colours outside them (BP-1197) ([#851](https://github.com/rafalpodles/board-planner/issues/851)) ([f87a53f](https://github.com/rafalpodles/board-planner/commit/f87a53f87f5e4722da4bbb539daa5785cc11bdbc))
+* every arbitrary text size onto the named text styles (BP-1198) ([#852](https://github.com/rafalpodles/board-planner/issues/852)) ([85bb101](https://github.com/rafalpodles/board-planner/commit/85bb101d113983fdba0089fad8266874c02bd015))
+* headings onto the title styles and figures onto text-metric (BP-1200) ([#853](https://github.com/rafalpodles/board-planner/issues/853)) ([0df3192](https://github.com/rafalpodles/board-planner/commit/0df3192f5fa7df7baf2e3f8bd12836ea2a9899c3))
+* IconButton, link-style buttons and a ratchet on raw controls (BP-1222) ([#870](https://github.com/rafalpodles/board-planner/issues/870)) ([78f1017](https://github.com/rafalpodles/board-planner/commit/78f1017490de81b17ac863a2f96e0a70d0975385))
+* icons come from lucide-react instead of hand-drawn inline SVGs (BP-1217) ([#866](https://github.com/rafalpodles/board-planner/issues/866)) ([8a0f363](https://github.com/rafalpodles/board-planner/commit/8a0f363097b850d0de1d26a595f8f51f7be1bcbe))
+* one AuthCard for every sign-in, invite, reset, enrol, confirm and OAuth consent page (BP-1203) ([#857](https://github.com/rafalpodles/board-planner/issues/857)) ([a9bc372](https://github.com/rafalpodles/board-planner/commit/a9bc372b53e86418ed77b492e73f4c02d6e9e179))
+* one Loading indicator a screen reader names, a visible Board/List segment, one focus outline and one scrim (BP-1201) ([#854](https://github.com/rafalpodles/board-planner/issues/854)) ([5597120](https://github.com/rafalpodles/board-planner/commit/5597120fa52a5b1008a7fdd4adc7e60fafbcecd9))
+* PageHeader spans the main column, content takes one width, and Search and Notifications share one ListRow (BP-1213) ([#863](https://github.com/rafalpodles/board-planner/issues/863)) ([fbbfe3b](https://github.com/rafalpodles/board-planner/commit/fbbfe3b14ff44083fa4100394645737af0e1d8b4))
+* Pill, Tag and SourceTag replace seven hand-made label implementations (BP-1204) ([#856](https://github.com/rafalpodles/board-planner/issues/856)) ([fcb67fe](https://github.com/rafalpodles/board-planner/commit/fcb67fe45be975b6bda2ba887d51589fd492bbf6))
+* Tabs and SegmentedControl, and the board toolbar in one row on a phone (BP-1211) ([#861](https://github.com/rafalpodles/board-planner/issues/861)) ([6250917](https://github.com/rafalpodles/board-planner/commit/625091773a9ec39fe02cbe3728471cd9d4fbdee3))
+* Title Case for every label, Sign Out, confirmations that say what goes, one ellipsis (BP-1215) ([#865](https://github.com/rafalpodles/board-planner/issues/865)) ([fc3279f](https://github.com/rafalpodles/board-planner/commit/fc3279fd76aea328c0e97613f1ec70f670aeb8fd))
+* Users, Audit, My Tasks and the PM page on the shared frame, with a styled Checkbox, file picker and Integrations switches (BP-1218, BP-1210) ([#868](https://github.com/rafalpodles/board-planner/issues/868)) ([b5693b2](https://github.com/rafalpodles/board-planner/commit/b5693b2c0d32323142cb641f53f13ceaa631c23a))
+
+
+### Bug Fixes
+
+* a big board loads a small compressed list, and a slow load is no longer thrown away (BP-1230, BP-1229) ([#873](https://github.com/rafalpodles/board-planner/issues/873)) ([1501dd7](https://github.com/rafalpodles/board-planner/commit/1501dd7c1915d7433b2c6a3faa84b7cd05aacb3e))
+* card menu width, PM list markers and the fleet table, with the docs capture that showed them (BP-1132, BP-1233) ([#877](https://github.com/rafalpodles/board-planner/issues/877)) ([fc9deb1](https://github.com/rafalpodles/board-planner/commit/fc9deb1e2312725d2ec9f2202edccf30545558f0))
+* covered controls, one page gutter and one dialog footer, from a second look at every screen (BP-1231) ([#876](https://github.com/rafalpodles/board-planner/issues/876)) ([f5a2bf9](https://github.com/rafalpodles/board-planner/commit/f5a2bf9cfe2cbaf6c53f6d38ff7e3030dfaba2a0))
+* refuse to install on a Node older than 26.15.1, CVE-2026-143945 (BP-1195) ([#849](https://github.com/rafalpodles/board-planner/issues/849)) ([d37029b](https://github.com/rafalpodles/board-planner/commit/d37029b1362ce3c4a5bbe0f494c9512e86f39b1f))
+* the sidebar fades its bottom edge while its nav scrolls further (BP-1199) ([#855](https://github.com/rafalpodles/board-planner/issues/855)) ([decca56](https://github.com/rafalpodles/board-planner/commit/decca561d251820a42fbfaacdca58d9cc9f007dd))
+* **worker:** give the integration tests 30 s, so the Intel fallback runner does not time them out (BP-1219) ([#867](https://github.com/rafalpodles/board-planner/issues/867)) ([e162b91](https://github.com/rafalpodles/board-planner/commit/e162b917467b7d9ec6ade606ed4e897a6ecdd96f))
+
 ## [1.18.0](https://github.com/rafalpodles/board-planner/compare/v1.17.0...v1.18.0) (2026-12-17)
 
 
