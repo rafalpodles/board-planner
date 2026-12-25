@@ -1,0 +1,78 @@
+import { Types } from "mongoose";
+import { describe, expect, it, vi } from "vitest";
+import { Task } from "@/models/task";
+import type { ScopedDb } from "@/lib/db-scope";
+import { BOARD_TASK_SELECT, linkedTaskIds, toBoardTask } from "./board-task";
+
+const id = () => new Types.ObjectId();
+const json = (value: unknown) => JSON.parse(JSON.stringify(value));
+
+describe("toBoardTask", () => {
+  // What a task written before most fields existed looks like in the database
+  const bare = { _id: id(), project: id(), organisation: id(), taskNumber: 3, title: "Old", createdBy: id() };
+
+  it.each([
+    ["with none of the later fields", bare],
+    [
+      "with bare subdocuments",
+      {
+        ...bare,
+        linkedPRs: [{ number: 1, title: "PR", url: "https://example.test/1" }],
+        recurrence: { frequency: "weekly", interval: 2 },
+        checklist: [{ text: "one" }, { text: "two", done: true }],
+      },
+    ],
+    ["with nulls where a value may be", { ...bare, priority: null, category: null, order: null, customFieldValues: null }],
+  ])("reads a stored row %s as the model does", (_name, row) => {
+    const document = Task.hydrate(row).toObject() as unknown as Record<string, unknown>;
+
+    expect(json(toBoardTask(row, new Set()))).toEqual(json({ ...toBoardTask(document, new Set()), execution: undefined }));
+  });
+
+  it("drops a blocker that is gone and empties a relation to one", () => {
+    const [here, gone] = [id(), id()];
+    const row = { ...bare, blockedBy: [here, gone], relations: [{ type: "relates", task: gone }, { type: "parent_of", task: here }] };
+
+    expect(json(toBoardTask(row, new Set([String(here)])))).toMatchObject({
+      blockedBy: [{ _id: String(here) }],
+      relations: [{ type: "relates", task: null }, { type: "parent_of", task: { _id: String(here) } }],
+    });
+  });
+
+  it("asks the database for every stored field it copies, and for no text", () => {
+    const asked = BOARD_TASK_SELECT.split(" ");
+    const copied = Object.keys(toBoardTask(bare, new Set())).filter((field) => field !== "parent" && field !== "progress");
+
+    for (const field of copied) expect(asked.map((path) => path.split(".")[0])).toContain(field);
+    for (const field of ["description", "checklist", "checklist.text", "watchers"]) expect(asked).not.toContain(field);
+  });
+});
+
+describe("linkedTaskIds", () => {
+  const dbWith = (rows: { _id: unknown }[]) => {
+    const find = vi.fn((..._args: unknown[]) => ({ lean: async () => rows }));
+    return { db: { Task: { find } } as unknown as ScopedDb, find };
+  };
+
+  it("looks up only the links the list does not hold itself", async () => {
+    const [a, b, elsewhere, gone] = [id(), id(), id(), id()];
+    const { db, find } = dbWith([{ _id: elsewhere }]);
+
+    const linked = await linkedTaskIds(db, [
+      { _id: a, blockedBy: [b, elsewhere], relations: [{ type: "relates", task: gone }] },
+      { _id: b },
+    ]);
+
+    expect(find).toHaveBeenCalledExactlyOnceWith({ _id: { $in: [String(elsewhere), String(gone)] } }, "_id");
+    expect([...linked].sort()).toEqual([a, b, elsewhere].map(String).sort());
+  });
+
+  it("asks nothing when every link is on the list", async () => {
+    const [a, b] = [id(), id()];
+    const { db, find } = dbWith([]);
+
+    await linkedTaskIds(db, [{ _id: a, blockedBy: [b] }, { _id: b }]);
+
+    expect(find).not.toHaveBeenCalled();
+  });
+});

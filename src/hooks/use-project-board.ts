@@ -5,6 +5,7 @@ import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useS
 import { useApi } from "@/hooks/use-api";
 import { usePollWhileVisible } from "@/hooks/use-poll-while-visible";
 import { ApiBoardTask, ApiProject, ApiSprint, ApiTask, ApiUserSummary, RunConflict } from "@/types";
+import { confirmBoard, forgetBoards, recallBoard, rememberBoard } from "@/lib/board-memory";
 import { BOARD_POLL_MS } from "@/lib/board-poll";
 import { subscribeBoardRefresh } from "@/lib/board-refresh";
 import { duplicatePayload } from "@/lib/task-duplicate";
@@ -117,9 +118,34 @@ export function useProjectBoard(
   const api = useApi();
   const { toast } = useToast();
 
-  const [project, setProject] = useState<ApiProject | null>(null);
-  const [tasks, paintTasks] = useState<ApiBoardTask[]>([]);
-  const listOnScreen = useRef<{ url: string; tag: string } | null>(null);
+  const [viewMode, setViewModeState] = useState<"board" | "list">(() => {
+    if (typeof window === "undefined") return "board";
+    return localStorage.getItem(`view-mode:${projectId}`) === "list" ? "list" : "board";
+  });
+  const [showArchived, setShowArchived] = useState(false);
+  const [showOlderDone, setShowOlderDone] = useState(false);
+
+  const windowed = windowDone && scope === "all" && viewMode === "board" && !showOlderDone;
+  const tasksUrl =
+    scope === null
+      ? null
+      : `/api/projects/${projectId}/tasks?${[
+          scope !== "all" ? `sprint=${scope}` : "",
+          showArchived ? "archived=include" : "",
+          windowed ? "doneWindow=board" : "",
+          "view=board",
+        ]
+          .filter(Boolean)
+          .join("&")}`;
+  const view = `${projectId} ${tasksUrl}`;
+
+  const [remembered] = useState(() => (tasksUrl === null ? null : recallBoard(view)));
+  const [project, setProject] = useState<ApiProject | null>(remembered?.project ?? null);
+  const [tasks, paintTasks] = useState<ApiBoardTask[]>(remembered?.tasks ?? []);
+  const viewOnScreen = useRef(remembered ? view : null);
+  const listOnScreen = useRef<{ url: string; tag: string } | null>(
+    remembered?.tag && tasksUrl ? { url: tasksUrl, tag: remembered.tag } : null
+  );
   const paintedAt = useRef(0);
   // Any change made here leaves the screen showing something the server never tagged, so the next
   // read has to bring the list itself: a 304 after a refused move would leave the card where it was
@@ -127,7 +153,7 @@ export function useProjectBoard(
     listOnScreen.current = null;
     paintTasks(next);
   }, []);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(remembered === null);
   const [loadFailure, setLoadFailure] = useState<unknown>(null);
   const refused = boardRefusal(loadFailure) !== null;
   const [showNewTask, setShowNewTask] = useState(false);
@@ -199,17 +225,11 @@ export function useProjectBoard(
   const [heldDelete, setHeldDelete] = useState<ProjectBoard["heldDelete"]>(null);
   const [confirmContextDelete, setConfirmContextDelete] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [showArchived, setShowArchived] = useState(false);
   const [heldArchive, setHeldArchive] = useState<ProjectBoard["heldArchive"]>(null);
-  const [showOlderDone, setShowOlderDone] = useState(false);
-  const [olderDone, setOlderDone] = useState<{ hidden: number; days: number } | null>(null);
+  const [olderDone, setOlderDone] = useState<{ hidden: number; days: number } | null>(remembered?.olderDone ?? null);
 
-  const [viewMode, setViewModeState] = useState<"board" | "list">(() => {
-    if (typeof window === "undefined") return "board";
-    return localStorage.getItem(`view-mode:${projectId}`) === "list" ? "list" : "board";
-  });
-  const [sprints, setSprints] = useState<ApiSprint[]>([]);
-  const [loadedScope, setLoadedScope] = useState<string | undefined>(undefined);
+  const [sprints, setSprints] = useState<ApiSprint[]>(remembered?.sprints ?? []);
+  const [loadedScope, setLoadedScope] = useState<string | undefined>(remembered?.scope);
   const [assignableUsers, setAssignableUsers] = useState<ApiUserSummary[]>([]);
 
   const setViewMode = useCallback(
@@ -219,20 +239,6 @@ export function useProjectBoard(
     },
     [projectId]
   );
-
-  const windowed = windowDone && scope === "all" && viewMode === "board" && !showOlderDone;
-  const tasksUrl =
-    scope === null
-      ? null
-      : `/api/projects/${projectId}/tasks?${[
-          scope !== "all" ? `sprint=${scope}` : "",
-          showArchived ? "archived=include" : "",
-          windowed ? "doneWindow=board" : "",
-          "view=board",
-        ]
-          .filter(Boolean)
-          .join("&")}`;
-  const view = `${projectId} ${tasksUrl}`;
 
   const runLoad = useCallback(async (seq: number) => {
     const load = { seq, view, since: Date.now() };
@@ -261,7 +267,10 @@ export function useProjectBoard(
       if (tasksUrl === null || requestScope === null) {
         setTasks([]);
         setOlderDone(null);
+        viewOnScreen.current = null;
       } else {
+        confirmBoard(view);
+        viewOnScreen.current = view;
         if (taskList !== null) {
           const windowedList = !Array.isArray(taskList) && Array.isArray(taskList.tasks);
           paintTasks(withIncomingRelations(windowedList ? taskList.tasks : taskList));
@@ -285,6 +294,8 @@ export function useProjectBoard(
       if (boardRefusal(err)) {
         landed = true;
         ++loadSeq.current;
+        forgetBoards();
+        viewOnScreen.current = null;
         setProject(null);
         setTasks([]);
         setSprints([]);
@@ -307,6 +318,18 @@ export function useProjectBoard(
     if (load?.view !== view || load.seq !== loadSeq.current) loadData();
     else if (Date.now() - load.since >= STALLED_LOAD_MS) runLoad(load.seq);
   }, [loadData, runLoad, view]);
+
+  useEffect(() => {
+    if (viewOnScreen.current === null || !project || loadedScope === undefined) return;
+    rememberBoard(viewOnScreen.current, {
+      project,
+      sprints,
+      tasks,
+      olderDone,
+      scope: loadedScope,
+      tag: listOnScreen.current?.tag ?? null,
+    });
+  }, [project, sprints, tasks, olderDone, loadedScope]);
 
   // Once, not on the board poll: the roster does not change while you work
   useEffect(() => {
@@ -643,14 +666,16 @@ export function useProjectBoard(
     taskId: string,
     patch: Record<string, unknown>,
     label: string,
-    after?: Promise<unknown>
+    after?: Promise<unknown>,
+    readBody?: () => Promise<Record<string, unknown>>
   ) {
     dropReadsInFlight();
     const before = tasks.find((t) => t._id === taskId);
     setTasks((prev) => prev.map((t) => (t._id === taskId ? { ...t, ...patch } : t)));
     try {
       await after;
-      await writing(() => api.put(`/api/projects/${projectId}/tasks/${taskId}`, patch));
+      const body = readBody ? await readBody() : patch;
+      await writing(() => api.put(`/api/projects/${projectId}/tasks/${taskId}`, body));
     } catch {
       toast(`Failed to update ${label}`, "error");
       if (!before) return;
@@ -669,7 +694,18 @@ export function useProjectBoard(
     const task = tasks.find((t) => t._id === taskId);
     if (!task) return;
     const values = { ...(task.customFieldValues || {}), [fieldId]: value };
-    const turn = patchTask(taskId, { customFieldValues: values }, "field", fieldWrites.current.get(taskId));
+    // The server replaces every field with what it is sent, and a card may hold old ones
+    const ontoStored = async () => {
+      const stored = await api.get(`/api/projects/${projectId}/tasks/${taskId}`);
+      return { customFieldValues: { ...stored.customFieldValues, [fieldId]: value } };
+    };
+    const turn = patchTask(
+      taskId,
+      { customFieldValues: values },
+      "field",
+      fieldWrites.current.get(taskId),
+      ontoStored
+    );
     fieldWrites.current.set(taskId, turn);
     await turn;
   }

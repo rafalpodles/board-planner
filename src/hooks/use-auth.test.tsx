@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, cleanup, act } from "@testing-library/react";
 import { AuthProvider } from "@/components/AuthProvider";
 import { useAuth } from "@/hooks/use-auth";
+import { recallBoard, rememberBoard, type RememberedBoard } from "@/lib/board-memory";
 
 const USER = { _id: "u1", username: "owner", role: "admin" };
 
@@ -365,3 +366,47 @@ describe("useAuthProvider — what the rest of the app reports back", () => {
   });
 });
 
+describe("the boards kept in memory (BP-1234)", () => {
+  const keepOne = async () => {
+    await act(async () => {});
+    rememberBoard("v", { tag: "v" } as RememberedBoard);
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(200, { ...USER })));
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it.each(["sign out", "rejected"])("are forgotten on %s", async (button) => {
+    await renderSettled();
+    await keepOne();
+
+    act(() => screen.getByText(button).click());
+
+    await waitFor(() => expect(screen.getByTestId("user").textContent).toBe("-"));
+    await waitFor(() => expect(recallBoard("v")).toBeNull());
+  });
+
+  it("are forgotten when somebody else turns out to be signed in", async () => {
+    await renderSettled();
+    await keepOne();
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(200, { ...USER, _id: "u2", username: "second" })));
+
+    await act(async () => screen.getByText("refresh").click());
+
+    await waitFor(() => expect(screen.getByTestId("user").textContent).toBe("second"));
+    await waitFor(() => expect(recallBoard("v")).toBeNull());
+  });
+
+  it("stay while the same person's account is read again", async () => {
+    await renderSettled();
+    await keepOne();
+
+    await act(async () => screen.getByText("refresh").click());
+
+    expect(recallBoard("v")).not.toBeNull();
+  });
+});

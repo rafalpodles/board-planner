@@ -4,6 +4,7 @@ import { render, screen, cleanup, waitFor, fireEvent, act } from "@testing-libra
 import KanbanPage from "./page";
 import { ApiProject, ApiTask } from "@/types";
 import type { ProjectBoard } from "@/hooks/use-project-board";
+import { forgetBoards } from "@/lib/board-memory";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -155,6 +156,7 @@ function mockHappyApi() {
 }
 
 beforeEach(() => {
+  forgetBoards();
   for (const fn of Object.values(api)) fn.mockReset();
   toast.mockReset();
   push.mockReset();

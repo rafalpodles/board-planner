@@ -41,6 +41,7 @@ vi.mock("@/lib/epics", async (importOriginal) => ({
 
 const { GET, POST } = await import("./route");
 const { createTask } = await import("@/lib/task-service");
+const { BOARD_TASK_SELECT } = await import("@/lib/board-task");
 
 // A real ObjectId shape resolves without hitting Project.findOne, so the project gate
 // itself needs no mocking here — only the `check` grant it calls
@@ -953,25 +954,27 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
     watchers: ["u2"],
     checklist: [{ _id: "c1", text: "criterion text", done: true }],
     relations: [
-      { _id: "r1", type: "relates", task: { _id: "t2", title: "linked title" } },
-      { _id: "r2", type: "duplicates", task: null },
+      { _id: "r1", type: "relates", task: "t2" },
+      { _id: "r2", type: "duplicates", task: "deleted" },
     ],
-    blockedBy: [{ _id: "t3" }],
+    blockedBy: ["t3", "deleted"],
     linkedPRs: [{ _id: "p1", updatedAt: "2026-12-25", number: 4, title: "PR", state: "open", url: "https://example.test/4" }],
     customFieldValues: { f1: "x" },
     recurrence: { _id: "rec1", frequency: "weekly", interval: 1, endDate: null, anchorDay: 3 },
   };
   const select = vi.fn();
+  const lean = vi.fn(async () => listed);
 
   beforeEach(() => {
     select.mockClear();
-    listed = [{ ...stored, toObject: () => ({ ...stored }) }];
+    listed = [stored];
     taskFind.mockImplementation((_filter: unknown, projection?: unknown) => {
+      if (projection === "_id") return { lean: async () => [{ _id: "t2" }, { _id: "t3" }] };
       if (projection !== undefined) return { lean: async () => parentDocs };
       const query = {
         sort: () => query,
         select: (fields: string) => (select(fields), query),
-        populate: (fields: unknown) => (populated.push(fields), Promise.resolve(listed)),
+        populate: (fields: unknown) => (populated.push(fields), Object.assign(Promise.resolve(listed), { lean })),
       };
       return query;
     });
@@ -981,8 +984,8 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
     const response = await GET(request("?view=board"), ctx());
     const [card] = await response.json();
 
-    expect(select).toHaveBeenCalledWith("-description -checklist.text");
-    expect(populated.at(-1)).toContainEqual({ path: "blockedBy", select: "_id" });
+    expect(select).toHaveBeenCalledWith(BOARD_TASK_SELECT);
+    expect(lean, "a document was built for every task").toHaveBeenCalled();
     expect(card.recurrence).toEqual({ frequency: "weekly", interval: 1, endDate: null });
     expect(card).toMatchObject({ _id: "t1", taskNumber: 7, title: "On the board", status: "todo", parent: null });
     expect(card).not.toHaveProperty("description");
@@ -993,7 +996,9 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
       { type: "duplicates", task: null },
     ]);
     expect(card.blockedBy).toEqual([{ _id: "t3" }]);
-    expect(card.linkedPRs).toEqual([{ number: 4, title: "PR", state: "open", url: "https://example.test/4" }]);
+    expect(card.linkedPRs).toEqual([
+      { provider: "github", number: 4, title: "PR", state: "open", url: "https://example.test/4", mergedAt: null, ci: "none", ciLabel: null },
+    ]);
     expect(card.customFieldValues).toEqual({ f1: "x" });
   });
 
@@ -1014,7 +1019,7 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
       linkedPRs: [{ ...stored.linkedPRs[0], _id: "p2", updatedAt: "2026-12-26" }],
       recurrence: { ...stored.recurrence, _id: "rec2" },
     };
-    listed = [{ ...again, toObject: () => ({ ...again }) }];
+    listed = [again];
 
     expect((await GET(request("?view=board"), ctx())).headers.get("etag")).toBe(tag);
   });
@@ -1022,7 +1027,7 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
   it("answers the list to one whose copy is out of date", async () => {
     const tag = (await GET(request("?view=board"), ctx())).headers.get("etag")!;
     const moved = { ...stored, status: "done" };
-    listed = [{ ...moved, toObject: () => ({ ...moved }) }];
+    listed = [moved];
 
     const again = await GET(new Request("http://localhost/api/projects/CP/tasks?view=board", { headers: { "if-none-match": tag } }), ctx());
     expect(again.status).toBe(200);
@@ -1035,6 +1040,7 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
 
     expect(response.headers.get("etag")).toBeNull();
     expect(select).not.toHaveBeenCalled();
+    expect(lean).not.toHaveBeenCalled();
     expect(whole).toMatchObject({ description: "a long description", checklist: [{ text: "criterion text" }] });
   });
 });

@@ -1,13 +1,5 @@
-import type { ApiBoardLinkedPR, ApiBoardTask, ApiRecurrence } from "@/types";
-
-export const BOARD_TASK_SELECT = "-description -checklist.text";
-
-export const boardTaskPopulateFields = [
-  { path: "assignee", select: "username fullName" },
-  { path: "createdBy", select: "username fullName" },
-  { path: "blockedBy", select: "_id" },
-  { path: "relations.task", select: "_id" },
-];
+import type { ScopedDb } from "@/lib/db-scope";
+import { DEFAULT_PRIORITY, type ApiBoardLinkedPR, type ApiBoardTask, type ApiRecurrence } from "@/types";
 
 const COPIED = [
   "_id",
@@ -45,22 +37,69 @@ const LINK_COPIED = [
 
 const RECURRENCE_COPIED = ["frequency", "interval", "endDate"] as const satisfies readonly (keyof ApiRecurrence)[];
 
-type StoredRelation = { type: string; task?: { _id: unknown } | null };
+// Plain rows skip the schema's defaults, which a row stored before a field existed relies on; board-task.test.ts
+// holds these to the schema
+const DEFAULTS = {
+  status: "planned",
+  priority: DEFAULT_PRIORITY,
+  category: "user-story",
+  assignee: null,
+  dueDate: null,
+  sprint: null,
+  customFieldValues: {},
+  order: 0,
+  archivedAt: null,
+};
+const LINK_DEFAULTS = { provider: "github", state: "open", mergedAt: null, ci: "none", ciLabel: null };
+const RECURRENCE_DEFAULTS = { endDate: null };
 
-const pick = (from: Record<string, unknown>, fields: readonly string[]) =>
-  Object.fromEntries(fields.map((field) => [field, from[field]]));
+export const BOARD_TASK_SELECT = [
+  ...COPIED.filter((field) => field !== "parent" && field !== "progress"),
+  "checklist.done",
+  "linkedPRs",
+  "recurrence",
+  "relations",
+].join(" ");
 
-export function toBoardTask(task: Record<string, unknown>): Record<string, unknown> {
-  const relations = (task.relations ?? []) as StoredRelation[];
+export const boardTaskPopulateFields = [
+  { path: "assignee", select: "username fullName" },
+  { path: "createdBy", select: "username fullName" },
+];
+
+type Row = Record<string, unknown>;
+type StoredRelation = { type: string; task?: unknown };
+
+const pick = (from: Row, fields: readonly string[], defaults: Row = {}) =>
+  Object.fromEntries(fields.map((field) => [field, from[field] === undefined ? defaults[field] : from[field]]));
+
+const blockersOf = (task: Row) => (task.blockedBy ?? []) as unknown[];
+const relationsOf = (task: Row) => (task.relations ?? []) as StoredRelation[];
+
+/** The ids these tasks link to that still name a task: deleting one leaves the links to it behind. */
+export async function linkedTaskIds(db: ScopedDb, tasks: Row[]): Promise<Set<string>> {
+  const found = new Set(tasks.map((task) => String(task._id)));
+  const elsewhere = new Set<string>();
+  for (const task of tasks) {
+    for (const linked of [...blockersOf(task), ...relationsOf(task).map((relation) => relation.task)]) {
+      if (linked && !found.has(String(linked))) elsewhere.add(String(linked));
+    }
+  }
+  if (elsewhere.size === 0) return found;
+  const rows = await db.Task.find({ _id: { $in: [...elsewhere] } }, "_id").lean();
+  for (const row of rows) found.add(String(row._id));
+  return found;
+}
+
+export function toBoardTask(task: Row, linked: ReadonlySet<string>): Row {
   const checklist = (task.checklist ?? []) as { done?: boolean }[];
-  const links = (task.linkedPRs ?? []) as Record<string, unknown>[];
+  const links = (task.linkedPRs ?? []) as Row[];
   return {
-    ...pick(task, COPIED),
-    // Neither subdocument whole: one stored without its own _id is given a new one at every read, and
-    // the list would never read as unchanged
-    recurrence: task.recurrence ? pick(task.recurrence as Record<string, unknown>, RECURRENCE_COPIED) : null,
-    linkedPRs: links.map((link) => pick(link, LINK_COPIED)),
+    ...pick(task, COPIED, DEFAULTS),
+    blockedBy: blockersOf(task).filter((id) => linked.has(String(id))).map((id) => ({ _id: id })),
+    // Neither subdocument whole: what a card does not read would keep the list from reading as unchanged
+    recurrence: task.recurrence ? pick(task.recurrence as Row, RECURRENCE_COPIED, RECURRENCE_DEFAULTS) : null,
+    linkedPRs: links.map((link) => pick(link, LINK_COPIED, LINK_DEFAULTS)),
     checklist: checklist.map(({ done }) => ({ done: !!done })),
-    relations: relations.map(({ type, task: linked }) => ({ type, task: linked ? { _id: linked._id } : null })),
+    relations: relationsOf(task).map(({ type, task: id }) => ({ type, task: linked.has(String(id)) ? { _id: id } : null })),
   };
 }
