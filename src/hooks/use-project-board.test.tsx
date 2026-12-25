@@ -21,7 +21,7 @@ const { api, toast } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
-const poll = vi.hoisted(() => ({ ms: 0 }));
+const poll = vi.hoisted(() => ({ ms: 0, tick: () => {} }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast }) }));
 // The real one reads on mount and then on an interval. Kept honest about the first read — it is
 // what puts the board on screen — and silent afterwards, so the tests fire each further read
@@ -31,6 +31,7 @@ vi.mock("@/hooks/use-poll-while-visible", async () => {
   return {
     usePollWhileVisible: (callback: () => void, ms: number) => {
       poll.ms = ms;
+      poll.tick = callback;
       useEffect(() => {
         callback();
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -87,7 +88,7 @@ beforeEach(() => {
 });
 
 function defaultGet(path: string) {
-  if (path.endsWith("/tasks")) return Promise.resolve([task("t1", 0), task("t2", 1)]);
+  if (path.endsWith("/tasks?view=board")) return Promise.resolve([task("t1", 0), task("t2", 1)]);
   if (path.endsWith("/sprints")) return Promise.resolve([]);
   return Promise.resolve(PROJECT);
 }
@@ -119,7 +120,7 @@ describe("a read already in flight when a write starts", () => {
     // A poll goes out, and is still on the wire when the drop lands
     const poll = held<unknown>();
     api.get.mockImplementation((path: string) => {
-      if (path.endsWith("/tasks")) return poll.promise;
+      if (path.endsWith("/tasks?view=board")) return poll.promise;
       if (path.endsWith("/sprints")) return Promise.resolve([]);
       return Promise.resolve(PROJECT);
     });
@@ -158,7 +159,7 @@ describe("a read already in flight when a write starts", () => {
     // server held before it committed
     const poll = held<unknown>();
     api.get.mockImplementation((path: string) => {
-      if (path.endsWith("/tasks")) return poll.promise;
+      if (path.endsWith("/tasks?view=board")) return poll.promise;
       if (path.endsWith("/sprints")) return Promise.resolve([]);
       return Promise.resolve(PROJECT);
     });
@@ -184,7 +185,7 @@ describe("a read already in flight when a write starts", () => {
 
     const poll = held<unknown>();
     api.get.mockImplementation((path: string) => {
-      if (path.endsWith("/tasks")) return poll.promise;
+      if (path.endsWith("/tasks?view=board")) return poll.promise;
       if (path.endsWith("/sprints")) return Promise.resolve([]);
       return Promise.resolve(PROJECT);
     });
@@ -213,7 +214,7 @@ describe("a read already in flight when a write starts", () => {
     await mounted();
 
     api.get.mockImplementation((path: string) => {
-      if (path.endsWith("/tasks")) return Promise.resolve([task("t1", 5), task("t2", 6)]);
+      if (path.endsWith("/tasks?view=board")) return Promise.resolve([task("t1", 5), task("t2", 6)]);
       if (path.endsWith("/sprints")) return Promise.resolve([]);
       return Promise.resolve(PROJECT);
     });
@@ -392,7 +393,8 @@ describe("moving a task to another sprint", () => {
     // the render that built it, so the one this handler captured still names "s1" and would
     // answer with the old board — a spinner until the next poll.
     expect(api.get, "the re-read names the new scope").toHaveBeenCalledWith(
-      "/api/projects/p1/tasks"
+      "/api/projects/p1/tasks?view=board",
+      expect.anything()
     );
   });
 
@@ -474,7 +476,7 @@ describe("moving a task to another sprint", () => {
 
     expect(board.tasks.map((t) => t._id), "still on the board it now belongs to").toContain("t1");
     expect(taskReads() - readsBefore, "the server is asked instead").toBe(1);
-    expect(api.get, "the re-read names the new scope").toHaveBeenCalledWith("/api/projects/p1/tasks");
+    expect(api.get, "the re-read names the new scope").toHaveBeenCalledWith("/api/projects/p1/tasks?view=board", expect.anything());
   });
 
   // The control: an unscoped board still paints immediately, because being wrong is invisible there
@@ -558,7 +560,7 @@ describe("a child moving out from under an epic's progress", () => {
 
   function epicBoard() {
     api.get.mockImplementation((path: string) => {
-      if (path.endsWith("/tasks"))
+      if (path.endsWith("/tasks?view=board"))
         return Promise.resolve([
           { ...task("e1", 0), progress },
           { ...task("t2", 1), parent },
@@ -689,7 +691,7 @@ describe("archiving or restoring a child under an epic's progress", () => {
     await act(async () => {
       await board.reload();
     });
-    expect(api.get).toHaveBeenCalledWith(expect.stringContaining("archived=include"));
+    expect(api.get).toHaveBeenCalledWith(expect.stringContaining("archived=include"), expect.anything());
     const reads = taskReads();
 
     await act(async () => {
@@ -751,7 +753,7 @@ describe("a drop into another row of the board", () => {
 
   async function mountedLanes(patch: Record<string, object> = {}) {
     api.get.mockImplementation((path: string) => {
-      if (path.endsWith("/tasks")) return Promise.resolve(laneTasks.map((t) => ({ ...t, ...patch[t._id] })));
+      if (path.endsWith("/tasks?view=board")) return Promise.resolve(laneTasks.map((t) => ({ ...t, ...patch[t._id] })));
       if (path.endsWith("/sprints")) return Promise.resolve([]);
       if (path.endsWith("/assignable-users")) return Promise.resolve([person("bob"), person("cy")]);
       return Promise.resolve(PROJECT);
@@ -928,7 +930,7 @@ describe("done tasks held back from the board (BP-1163)", () => {
   beforeEach(() => {
     localStorage.removeItem("view-mode:p1");
     api.get.mockImplementation((path: string) => {
-      if (path.includes("/tasks?doneWindow=board")) {
+      if (path.includes("/tasks?doneWindow=board&view=board")) {
         return Promise.resolve({ tasks: [task("t1", 0)], olderDone: 37, doneWindowDays: 14 });
       }
       if (path.includes("/tasks")) return Promise.resolve([task("t1", 0), task("t2", 1, "done")]);
@@ -941,7 +943,7 @@ describe("done tasks held back from the board (BP-1163)", () => {
     render(<WindowedProbe />);
 
     await waitFor(() => expect(windowed.doneWindow).toEqual({ days: 14, hidden: 37, showingAll: false }));
-    expect(api.get).toHaveBeenCalledWith("/api/projects/p1/tasks?doneWindow=board");
+    expect(api.get).toHaveBeenCalledWith("/api/projects/p1/tasks?doneWindow=board&view=board", expect.anything());
     expect(windowed.tasks.map((t) => t._id)).toEqual(["t1"]);
   });
 
@@ -954,7 +956,7 @@ describe("done tasks held back from the board (BP-1163)", () => {
       await windowed.reload();
     });
 
-    expect(api.get).toHaveBeenCalledWith("/api/projects/p1/tasks");
+    expect(api.get).toHaveBeenCalledWith("/api/projects/p1/tasks?view=board", expect.anything());
     expect(windowed.tasks.map((t) => t._id)).toEqual(["t1", "t2"]);
     expect(windowed.doneWindow).toEqual({ days: 14, hidden: 0, showingAll: true });
   });
@@ -966,5 +968,246 @@ describe("done tasks held back from the board (BP-1163)", () => {
     await waitFor(() => expect(windowed.tasks).toHaveLength(2));
     expect(api.get).not.toHaveBeenCalledWith(expect.stringContaining("doneWindow"));
     expect(windowed.doneWindow).toBeNull();
+  });
+});
+
+const settled = () => act(async () => {});
+
+describe("a poll while a load is still on its way (BP-1229)", () => {
+  function slowTasks() {
+    const read = held<unknown>();
+    api.get.mockImplementation((path: string) => (path.includes("/tasks") ? read.promise : defaultGet(path)));
+    return read;
+  }
+
+  it("does not start a second load, and the slow one still puts the board on screen", async () => {
+    const read = slowTasks();
+    render(<Probe />);
+    await settled();
+
+    await act(async () => poll.tick());
+    await act(async () => poll.tick());
+    expect(taskReads()).toBe(1);
+    expect(board.loading).toBe(true);
+
+    await act(async () => read.release([task("t1", 0)]));
+    expect(orderOnScreen()).toBe("t1:0");
+    expect(board.loading).toBe(false);
+  });
+
+  it("polls again once the load has landed, and once one has failed", async () => {
+    await mounted();
+    const before = taskReads();
+    await act(async () => poll.tick());
+    expect(taskReads()).toBe(before + 1);
+
+    api.get.mockRejectedValue(new Error("offline"));
+    await act(async () => poll.tick());
+    api.get.mockImplementation(defaultGet);
+    await act(async () => poll.tick());
+    expect(taskReads()).toBe(before + 3);
+  });
+
+  it("does not wait for a load a write has overtaken, since that one applies nothing", async () => {
+    await mounted();
+    const read = slowTasks();
+    await act(async () => poll.tick());
+    const before = taskReads();
+
+    await act(async () => board.handleReorder(["t2", "t1"]));
+    api.get.mockImplementation(defaultGet);
+    await act(async () => poll.tick());
+
+    expect(taskReads()).toBe(before + 1);
+    read.release([]);
+  });
+
+  it("does not wait for a load of the scope the reader has left", async () => {
+    probeScope = "s1";
+    const read = slowTasks();
+    const { rerender } = render(<Probe />);
+    await settled();
+
+    probeScope = "all";
+    rerender(<Probe />);
+    api.get.mockImplementation(defaultGet);
+    await act(async () => poll.tick());
+
+    expect(orderOnScreen()).toBe("t1:0,t2:1");
+    await act(async () => read.release([task("t9", 0)]));
+    expect(orderOnScreen(), "the old scope's list landed late").toBe("t1:0,t2:1");
+  });
+
+  describe("once a load has been silent for half a minute", () => {
+    async function stalled() {
+      const reads = [held<unknown>(), held<unknown>()];
+      let asked = 0;
+      api.get.mockImplementation((path: string) => (path.includes("/tasks") ? reads[asked++].promise : defaultGet(path)));
+      const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+      render(<Probe />);
+      await settled();
+      now.mockReturnValue(1_000_000 + 29_999);
+      await act(async () => poll.tick());
+      expect(taskReads()).toBe(1);
+      now.mockReturnValue(1_000_000 + 30_000);
+      await act(async () => poll.tick());
+      expect(taskReads()).toBe(2);
+      return reads;
+    }
+    afterEach(() => vi.restoreAllMocks());
+
+    it("sends another, which puts the board on screen if the first never answers", async () => {
+      const [, second] = await stalled();
+      await act(async () => second.release([task("t1", 0)]));
+      expect(orderOnScreen()).toBe("t1:0");
+      expect(board.loading).toBe(false);
+    });
+
+    it("still takes the first if that lands sooner, and then not the second", async () => {
+      const [first, second] = await stalled();
+      await act(async () => first.release([task("t1", 0)]));
+      expect(orderOnScreen()).toBe("t1:0");
+      expect(board.loading).toBe(false);
+      await act(async () => second.release([task("t9", 0)]));
+      expect(orderOnScreen()).toBe("t1:0");
+    });
+
+    it("does not draw an empty board when one is refused and the other finds nothing new", async () => {
+      const first = held<unknown>();
+      const second = held<unknown>();
+      const answers = [first.promise.then(() => Promise.reject(Object.assign(new Error("no"), { status: 403 }))), second.promise];
+      await mounted();
+      api.get.mockImplementation((path: string) =>
+        path.includes("/tasks") ? (answers.shift() ?? new Promise(() => {})) : defaultGet(path)
+      );
+      const now = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+      await act(async () => poll.tick());
+      now.mockReturnValue(Date.now() + 30_000);
+      await act(async () => poll.tick());
+
+      await act(async () => first.release(null));
+      await act(async () => second.release(null));
+
+      expect(board.project).toBeNull();
+      expect(board.loadFailure).toBeTruthy();
+    });
+
+    it("takes neither after a write", async () => {
+      const [first, second] = await stalled();
+      await act(async () => board.handleReorder(["t2", "t1"]));
+      await act(async () => (first.release([task("t9", 0)]), second.release([task("t9", 0)])));
+      expect(orderOnScreen()).not.toContain("t9");
+    });
+  });
+});
+
+describe("a board nothing has happened to (BP-1230)", () => {
+  type Asked = { ifNoneMatch?: string; onTag?: (tag: string | null) => void };
+  const stored = { tag: "v1", tasks: [task("t1", 0), task("t2", 1)] };
+  const asked: (string | undefined)[] = [];
+
+  beforeEach(() => {
+    asked.length = 0;
+    stored.tag = "v1";
+    stored.tasks = [task("t1", 0), task("t2", 1)];
+    api.get.mockImplementation((path: string, opts?: Asked) => {
+      if (!path.includes("/tasks")) return Promise.resolve(path.endsWith("/sprints") ? [] : { ...PROJECT });
+      asked.push(opts?.ifNoneMatch);
+      if (opts?.ifNoneMatch === stored.tag) return Promise.resolve(null);
+      opts?.onTag?.(stored.tag);
+      return Promise.resolve(stored.tasks.map((t) => ({ ...t })));
+    });
+  });
+
+  it("names the list it shows, and keeps the very same board when the server says it is current", async () => {
+    await mounted();
+    const { tasks, project, sprints } = board;
+
+    await act(async () => poll.tick());
+
+    expect(asked).toEqual([undefined, "v1"]);
+    expect(board.tasks).toBe(tasks);
+    expect(board.project).toBe(project);
+    expect(board.sprints).toBe(sprints);
+  });
+
+  it("takes a list that has changed, and names that one next", async () => {
+    await mounted();
+    stored.tag = "v2";
+    stored.tasks = [task("t2", 0), task("t1", 1)];
+
+    await act(async () => poll.tick());
+    expect(orderOnScreen()).toBe("t2:0,t1:1");
+    await act(async () => poll.tick());
+    expect(asked).toEqual([undefined, "v1", "v2"]);
+  });
+
+  it("asks for the list itself after a refused reorder, so the row goes back", async () => {
+    await mounted();
+    api.put.mockRejectedValue(new Error("refused"));
+
+    await act(async () => board.handleReorder(["t2", "t1"]));
+
+    expect(asked).toEqual([undefined, undefined]);
+    expect(orderOnScreen()).toBe("t1:0,t2:1");
+  });
+
+  it("does not name one scope's list when asking for another", async () => {
+    probeScope = "s1";
+    const { rerender } = render(<Probe />);
+    await settled();
+    probeScope = "all";
+    rerender(<Probe />);
+
+    await act(async () => poll.tick());
+
+    expect(asked).toEqual([undefined, undefined]);
+    expect(board.loadedScope).toBe("all");
+  });
+
+  it("is still drawn again once a minute, because ages and overdue marks move on their own", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    try {
+      await mounted();
+      const { tasks } = board;
+      now.mockReturnValue(1_000_000 + 59_999);
+      await act(async () => poll.tick());
+      expect(board.tasks).toBe(tasks);
+      now.mockReturnValue(1_000_000 + 60_000);
+      await act(async () => poll.tick());
+      expect(board.tasks).not.toBe(tasks);
+      expect(board.tasks).toEqual(tasks);
+    } finally {
+      now.mockRestore();
+    }
+  });
+});
+
+describe("duplicating from the board (BP-1230)", () => {
+  it("reads the task whole first, since the board holds no description and no criteria", async () => {
+    await mounted();
+    const whole = { ...task("t1", 0), description: "Why", checklist: [{ _id: "c1", text: "Works", done: true }] };
+    api.get.mockImplementation((path: string) => (path.endsWith("/tasks/t1") ? Promise.resolve(whole) : defaultGet(path)));
+    api.post.mockResolvedValue({});
+
+    await act(async () => board.handleContextDuplicate("t1"));
+
+    expect(api.post).toHaveBeenCalledWith(
+      "/api/projects/p1/tasks",
+      expect.objectContaining({ title: "Copy of t1", description: "Why", checklist: [{ text: "Works", done: false }] })
+    );
+  });
+});
+
+describe("the links a card counts from the other side (BP-1230)", () => {
+  it("names the task that holds the relation, not the one it points at", async () => {
+    api.get.mockImplementation((path: string) =>
+      path.includes("/tasks")
+        ? Promise.resolve([{ ...task("t1", 0), relations: [{ type: "relates", task: { _id: "t2" } }] }, task("t2", 1)])
+        : defaultGet(path)
+    );
+    await mounted();
+
+    expect(board.tasks.map((t) => t.relatedFrom)).toEqual([[], [{ type: "relates", task: { _id: "t1" } }]]);
   });
 });

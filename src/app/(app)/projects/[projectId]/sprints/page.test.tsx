@@ -272,13 +272,13 @@ describe("Sprints tab", () => {
 
   it("asks for the selected sprint's tasks and nothing else", async () => {
     await renderSprints();
-    expect(api.get).toHaveBeenCalledWith("/api/projects/p1/tasks?sprint=s1");
-    expect(api.get).not.toHaveBeenCalledWith("/api/projects/p1/tasks");
+    expect(api.get).toHaveBeenCalledWith("/api/projects/p1/tasks?sprint=s1&view=board", expect.anything());
+    expect(api.get).not.toHaveBeenCalledWith("/api/projects/p1/tasks?view=board", expect.anything());
   });
 
   it("asks for no tasks at all until a sprint has been resolved", async () => {
     await renderSprints([]);
-    expect(api.get).not.toHaveBeenCalledWith(expect.stringContaining("/tasks"));
+    expect(api.get.mock.calls.filter(([url]) => String(url).includes("/tasks"))).toEqual([]);
   });
 
   it("puts the resolved sprint in the URL without adding a history entry", async () => {
@@ -414,7 +414,7 @@ describe("Sprints tab", () => {
     api.get.mockImplementation((url: string) => {
       if (url === "/api/projects/p1") return Promise.resolve(project);
       // Sprint 13's tasks stay in flight, so the tab sits in the window under test
-      if (url === "/api/projects/p1/tasks?sprint=s2") return new Promise(() => {});
+      if (url === "/api/projects/p1/tasks?sprint=s2&view=board") return new Promise(() => {});
       if (url.startsWith("/api/projects/p1/tasks")) return Promise.resolve(sprintTasks);
       if (url === "/api/projects/p1/sprints") return Promise.resolve(sprints);
       if (url.endsWith("/assignable-users")) return Promise.resolve([]);
@@ -455,7 +455,7 @@ describe("Sprints tab", () => {
 
     // The sprint has resolved to s1 and its tasks are in flight — the window this test targets
     await waitFor(() =>
-      expect(api.get).toHaveBeenCalledWith("/api/projects/p1/tasks?sprint=s1")
+      expect(api.get).toHaveBeenCalledWith("/api/projects/p1/tasks?sprint=s1&view=board", expect.anything())
     );
 
     expect(screen.queryByRole("heading", { name: "Sprints" })).toBeNull();
@@ -656,10 +656,10 @@ describe("Board / Planning toggle", () => {
 
     api.get.mockImplementation((url: string) => {
       if (url === "/api/projects/p1") return Promise.resolve(project);
-      if (url === "/api/projects/p1/tasks?sprint=s1") {
+      if (url === "/api/projects/p1/tasks?sprint=s1&view=board") {
         return Promise.resolve(sprintTasks.map((t) => ({ ...t })));
       }
-      if (url === "/api/projects/p1/tasks?sprint=backlog") {
+      if (url === "/api/projects/p1/tasks?sprint=backlog&view=board") {
         return Promise.resolve(backlogTasks.map((t) => ({ ...t })));
       }
       if (url === "/api/projects/p1/sprints") return Promise.resolve(sprints);
@@ -711,13 +711,13 @@ describe("Board / Planning toggle", () => {
     let movedIn = false;
     api.get.mockImplementation((url: string) => {
       if (url === "/api/projects/p1") return Promise.resolve(project);
-      if (url === "/api/projects/p1/tasks?sprint=s1") {
+      if (url === "/api/projects/p1/tasks?sprint=s1&view=board") {
         const list = movedIn
           ? [...sprintTasks, { ...backlogTasks[0], sprint: "s1" }]
           : sprintTasks;
         return Promise.resolve(list.map((t) => ({ ...t })));
       }
-      if (url === "/api/projects/p1/tasks?sprint=backlog") {
+      if (url === "/api/projects/p1/tasks?sprint=backlog&view=board") {
         return Promise.resolve(movedIn ? [] : backlogTasks.map((t) => ({ ...t })));
       }
       if (url === "/api/projects/p1/sprints") return Promise.resolve(sprints);
@@ -752,10 +752,10 @@ describe("Board / Planning toggle", () => {
   it("moves the header's count down immediately on a planning removal, before the server answers", async () => {
     api.get.mockImplementation((url: string) => {
       if (url === "/api/projects/p1") return Promise.resolve(project);
-      if (url === "/api/projects/p1/tasks?sprint=s1") {
+      if (url === "/api/projects/p1/tasks?sprint=s1&view=board") {
         return Promise.resolve(sprintTasks.map((t) => ({ ...t })));
       }
-      if (url === "/api/projects/p1/tasks?sprint=backlog") return Promise.resolve([]);
+      if (url === "/api/projects/p1/tasks?sprint=backlog&view=board") return Promise.resolve([]);
       if (url === "/api/projects/p1/sprints") return Promise.resolve(sprints);
       if (url.endsWith("/assignable-users")) return Promise.resolve([]);
       return Promise.reject(new Error(`unexpected GET ${url}`));
@@ -796,12 +796,12 @@ describe("Board / Planning toggle", () => {
 
     api.get.mockImplementation((url: string) => {
       if (url === "/api/projects/p1") return Promise.resolve(project);
-      if (url === "/api/projects/p1/tasks?sprint=s1") {
+      if (url === "/api/projects/p1/tasks?sprint=s1&view=board") {
         return Promise.resolve(sprintTasks.map((t) => ({ ...t })));
       }
-      if (url === "/api/projects/p1/tasks?sprint=backlog") return Promise.resolve([]);
+      if (url === "/api/projects/p1/tasks?sprint=backlog&view=board") return Promise.resolve([]);
       // Sprint 13's tasks never arrive, keeping the mid-switch window open under test
-      if (url === "/api/projects/p1/tasks?sprint=s2") return new Promise(() => {});
+      if (url === "/api/projects/p1/tasks?sprint=s2&view=board") return new Promise(() => {});
       if (url === "/api/projects/p1/sprints") return Promise.resolve(planningSprints);
       if (url.endsWith("/assignable-users")) return Promise.resolve([]);
       return Promise.reject(new Error(`unexpected GET ${url}`));
@@ -846,12 +846,12 @@ describe("Board / Planning toggle", () => {
 
     api.get.mockImplementation((url: string) => {
       if (url === "/api/projects/p1") return Promise.resolve(project);
-      if (url === "/api/projects/p1/tasks?sprint=s1") {
+      if (url === "/api/projects/p1/tasks?sprint=s1&view=board") {
         return Promise.resolve(sprintTasks.map((t) => ({ ...t })));
       }
-      if (url === "/api/projects/p1/tasks?sprint=backlog") return Promise.resolve([]);
+      if (url === "/api/projects/p1/tasks?sprint=backlog&view=board") return Promise.resolve([]);
       // Sprint 13's tasks never arrive, keeping the mid-switch window open under test
-      if (url === "/api/projects/p1/tasks?sprint=s2") return new Promise(() => {});
+      if (url === "/api/projects/p1/tasks?sprint=s2&view=board") return new Promise(() => {});
       if (url === "/api/projects/p1/sprints") return Promise.resolve(planningSprints);
       if (url.endsWith("/assignable-users")) return Promise.resolve([]);
       return Promise.reject(new Error(`unexpected GET ${url}`));
@@ -978,12 +978,12 @@ describe("Sprint header estimate", () => {
 
     api.get.mockImplementation((url: string) => {
       if (url === "/api/projects/p1") return Promise.resolve(projectWithEstimate);
-      if (url === "/api/projects/p1/tasks?sprint=s1") {
+      if (url === "/api/projects/p1/tasks?sprint=s1&view=board") {
         return Promise.resolve(sprintTasksWithEstimate.map((t) => ({ ...t })));
       }
-      if (url === "/api/projects/p1/tasks?sprint=backlog") return Promise.resolve([]);
+      if (url === "/api/projects/p1/tasks?sprint=backlog&view=board") return Promise.resolve([]);
       // Sprint 13's tasks never arrive, keeping the mid-switch window open under test
-      if (url === "/api/projects/p1/tasks?sprint=s2") return new Promise(() => {});
+      if (url === "/api/projects/p1/tasks?sprint=s2&view=board") return new Promise(() => {});
       if (url === "/api/projects/p1/sprints") return Promise.resolve(planningSprintsWithEstimate);
       if (url.endsWith("/assignable-users")) return Promise.resolve([]);
       return Promise.reject(new Error(`unexpected GET ${url}`));

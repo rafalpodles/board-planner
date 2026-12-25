@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ApiTask, ApiCustomField, ApiProjectCategory } from "@/types";
+import { ApiBoardTask, ApiCustomField, ApiProjectCategory } from "@/types";
 import { AnyColumn } from "@/lib/columns";
 import type { LaneRef } from "@/lib/task-grouping";
 import { TaskCard } from "./TaskCard";
@@ -13,7 +13,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 interface ColumnProps {
   column: AnyColumn;
   lane?: LaneRef;
-  tasks: ApiTask[];
+  tasks: ApiBoardTask[];
   projectKey: string;
   customFields?: ApiCustomField[];
   projectCategories?: ApiProjectCategory[];
@@ -27,7 +27,7 @@ interface ColumnProps {
   onTaskClick: (taskId: string) => void;
   onTaskSelect?: (taskId: string) => void;
   onTaskContextMenu?: (taskId: string, x: number, y: number) => void;
-  menuOnTask?: (task: ApiTask) => boolean;
+  menuOnTask?: (task: ApiBoardTask) => boolean;
   readOnly?: boolean;
   doneWindow?: DoneWindowNotice;
   onToggleDoneWindow?: () => void;

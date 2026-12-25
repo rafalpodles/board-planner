@@ -244,3 +244,26 @@ describe("useApi suspended organisation (BP-893)", () => {
     expect(noteApiStatus).toHaveBeenCalledWith(503, { relayed: false });
   });
 });
+
+describe("useApi asking only for what changed", () => {
+  it("hands over the answer's tag, and sends it back when asked to", async () => {
+    vi.mocked(fetch).mockResolvedValue(response(200, "OK", [1], { etag: 'W/"a"' }));
+    const { result } = renderHook(() => useApi());
+    const onTag = vi.fn();
+
+    await expect(result.current.get("/api/x", { onTag })).resolves.toEqual([1]);
+    expect(onTag).toHaveBeenCalledWith('W/"a"');
+    expect(vi.mocked(fetch).mock.calls[0][1]?.headers).not.toHaveProperty("If-None-Match");
+
+    await result.current.get("/api/x", { ifNoneMatch: 'W/"a"' });
+    expect(vi.mocked(fetch).mock.calls[1][1]?.headers).toMatchObject({ "If-None-Match": 'W/"a"' });
+  });
+
+  it("answers null for a 304, which has no body to read and is no failure", async () => {
+    vi.mocked(fetch).mockResolvedValue(response(304, "Not Modified"));
+    const { result } = renderHook(() => useApi());
+
+    await expect(result.current.get("/api/x", { ifNoneMatch: 'W/"a"' })).resolves.toBeNull();
+    expect(noteApiStatus).toHaveBeenCalledWith(304, expect.anything());
+  });
+});

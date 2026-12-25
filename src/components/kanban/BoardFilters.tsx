@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef, type CSSProperties } from "react";
 import { avatarStyle } from "@/lib/avatar-color";
 import {
-  ApiTask, ApiCustomField, ApiSavedView,
+  ApiBoardTask, ApiCustomField, ApiSavedView,
   ApiProjectCategory,
   CATEGORIES,
   PRIORITIES,
@@ -86,7 +86,7 @@ function savePersistedState(
 }
 
 interface BoardFiltersProps {
-  tasks: ApiTask[];
+  tasks: ApiBoardTask[];
   categories?: string[];
   projectKey?: string;
   projectId: string;
@@ -132,7 +132,7 @@ interface BoardFiltersProps {
   /** Separate from the handler above: the board has no columns to pick, but it still
       has to hydrate the stored set, or the next load writes an empty one back */
   showColumnPicker?: boolean;
-  onFilter: (filtered: ApiTask[], meta: FilterMeta) => void;
+  onFilter: (filtered: ApiBoardTask[], meta: FilterMeta) => void;
 }
 
 export interface FilterMeta {

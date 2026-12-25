@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { sortTasks } from "./task-sort";
-import { ApiCustomField, ApiSprint, ApiTask, SORT_OPTIONS, BOARD_SORT_FIELDS, LIST_SORT_FIELDS } from "@/types";
+import { ApiCustomField, ApiSprint, ApiBoardTask, SORT_OPTIONS, BOARD_SORT_FIELDS, LIST_SORT_FIELDS } from "@/types";
 
-function task(over: Partial<ApiTask> & { taskNumber: number }): ApiTask {
+function task(over: Partial<ApiBoardTask> & { taskNumber: number }): ApiBoardTask {
   return {
     _id: `t${over.taskNumber}`,
     title: `Task ${over.taskNumber}`,
@@ -15,10 +15,10 @@ function task(over: Partial<ApiTask> & { taskNumber: number }): ApiTask {
     createdAt: "2026-08-01T00:00:00Z",
     updatedAt: "2026-08-01T00:00:00Z",
     ...over,
-  } as ApiTask;
+  } as ApiBoardTask;
 }
 
-const keys = (tasks: ApiTask[]) => tasks.map((t) => t.taskNumber);
+const keys = (tasks: ApiBoardTask[]) => tasks.map((t) => t.taskNumber);
 
 describe("sortTasks", () => {
   it("orders by key both ways", () => {
@@ -139,8 +139,8 @@ describe("sorting by a project field", () => {
     ],
   } as unknown as ApiCustomField;
 
-  function withField(taskNumber: number, values: Record<string, unknown>): ApiTask {
-    return { ...task({ taskNumber }), customFieldValues: values } as ApiTask;
+  function withField(taskNumber: number, values: Record<string, unknown>): ApiBoardTask {
+    return { ...task({ taskNumber }), customFieldValues: values } as ApiBoardTask;
   }
 
   const ctx = {
@@ -190,7 +190,7 @@ describe("sorting by a project field", () => {
     const tasks = [
       { ...task({ taskNumber: 1 }), dueDate: undefined },
       { ...task({ taskNumber: 2 }), dueDate: "2026-01-01" },
-    ] as ApiTask[];
+    ] as ApiBoardTask[];
     expect(sortTasks(tasks, "dueDate", "asc").map((t) => t.taskNumber)).toEqual([2, 1]);
     expect(sortTasks(tasks, "dueDate", "desc").map((t) => t.taskNumber)).toEqual([1, 2]);
   });

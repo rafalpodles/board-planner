@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, act } from "@testing-library/react";
 import { ListView } from "./ListView";
-import { ApiCustomField, ApiSprint, ApiTask } from "@/types";
+import { ApiCustomField, ApiSprint, ApiBoardTask, ApiTask } from "@/types";
 import { pinTimezone } from "@/lib/testing/pin-timezone";
 import { avatarColorIndex } from "@/lib/avatar-color";
 
@@ -686,7 +686,7 @@ describe("ListView assignee colour", () => {
 });
 
 describe("ListView's row menu for a reader who may act on some tasks only (BP-1184)", () => {
-  function rightClick(menuOnTask: (task: ApiTask) => boolean) {
+  function rightClick(menuOnTask: (task: ApiBoardTask) => boolean) {
     const onTaskContextMenu = vi.fn();
     renderList({ onTaskContextMenu, menuOnTask });
     const row = screen.getByText(tasks[0].title).closest("tr")!;

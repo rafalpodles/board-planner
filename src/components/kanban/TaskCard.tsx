@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type CSSProperties } from "react";
-import { ApiTask, ApiCustomField, ApiProjectCategory, PRIORITY_LABELS } from "@/types";
+import { ApiBoardTask, ApiCustomField, ApiProjectCategory, PRIORITY_LABELS } from "@/types";
 import { ageAt, QUIET_MS, runLook } from "@/lib/run-state";
 import { PriorityBars } from "@/components/tasks/detail/atoms";
 import { categoryColor, categoryTint } from "@/lib/category-colors";
@@ -21,7 +21,7 @@ import { CornerDownRight, Ellipsis, RefreshCw, Square, SquareCheck } from "lucid
 const MAX_CARD_BADGES = 3;
 
 interface TaskCardProps {
-  task: ApiTask;
+  task: ApiBoardTask;
   projectKey: string;
   customFields?: ApiCustomField[];
   projectCategories?: ApiProjectCategory[];

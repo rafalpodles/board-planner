@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { PROJECT_KEY, seed } from "./seed";
 import { signIn } from "./session";
+import { fetchWhole } from "./whole-answer";
 
 /**
  * BP-561. The board polls every ten seconds, so a read is very often in flight when somebody drags
@@ -68,7 +69,7 @@ function holdNextTaskRead(page: Page) {
     async (route) => {
       if (taken || route.request().method() !== "GET") return route.fallback();
       taken = true;
-      const response = await route.fetch();
+      const response = await fetchWhole(route);
       answered = true;
       await released;
       await route.fulfill({ response });
@@ -158,7 +159,7 @@ test("a task read that nothing overtook is still applied", async ({ page }) => {
     (url) => /\/api\/projects\/[^/]+\/tasks$/.test(url.pathname),
     async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
-      const response = await route.fetch();
+      const response = await fetchWhole(route);
       const tasks = (await response.json()) as { order?: number }[];
       const reversed = tasks.map((t, i) => ({ ...t, order: tasks.length - i }));
       await route.fulfill({ response, json: reversed });

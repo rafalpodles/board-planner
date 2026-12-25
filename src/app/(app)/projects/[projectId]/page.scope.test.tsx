@@ -13,6 +13,8 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+const boardRefresh = vi.hoisted(() => ({ now: () => {} }));
+
 const { boardOverride } = vi.hoisted(() => ({
   boardOverride: { current: null as ProjectBoard | null },
 }));
@@ -111,7 +113,10 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast }) }));
 vi.mock("@/lib/board-refresh", () => ({
-  subscribeBoardRefresh: () => () => {},
+  subscribeBoardRefresh: (_projectId: string, reload: () => void) => {
+    boardRefresh.now = reload;
+    return () => {};
+  },
   emitBoardRefresh: vi.fn(),
 }));
 
@@ -199,7 +204,7 @@ describe("An unknown ?sprint= scope", () => {
     render(<KanbanPage />);
     await screen.findByText("TP-1");
 
-    expect(api.get).toHaveBeenCalledWith(`/api/projects/p1/tasks?sprint=${sprintId}`);
+    expect(api.get).toHaveBeenCalledWith(`/api/projects/p1/tasks?sprint=${sprintId}&view=board`, expect.anything());
   });
 });
 
@@ -266,7 +271,7 @@ describe("A second load starting before the first settles", () => {
 
     // A second load overlapping the first, before either has settled.
     await act(async () => {
-      document.dispatchEvent(new Event("visibilitychange"));
+      boardRefresh.now();
     });
     expect(projectCallIndex).toBe(2);
 

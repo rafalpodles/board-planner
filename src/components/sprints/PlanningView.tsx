@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
-import { ApiTask } from "@/types";
+import { ApiBoardTask } from "@/types";
 import { ProjectBoard } from "@/hooks/use-project-board";
 import { columnIdsWithRole } from "@/lib/columns";
 import { resolveEstimateField, sumEstimates } from "@/lib/estimates";
@@ -16,10 +16,10 @@ interface PlanningViewProps {
   sprintId: string;
   // The sprint header's counts have nowhere else to read a task added from the backlog:
   // board.tasks never gains it (see the sprintOverlay note below), so this is the true list.
-  onTasksChange?: (tasks: ApiTask[]) => void;
+  onTasksChange?: (tasks: ApiBoardTask[]) => void;
 }
 
-function withMove(backlog: ApiTask[], move: { task: ApiTask; toSprint: boolean }): ApiTask[] {
+function withMove(backlog: ApiBoardTask[], move: { task: ApiBoardTask; toSprint: boolean }): ApiBoardTask[] {
   if (move.toSprint) return backlog.filter((t) => t._id !== move.task._id);
   return backlog.some((t) => t._id === move.task._id) ? backlog : [...backlog, move.task];
 }
@@ -27,27 +27,27 @@ function withMove(backlog: ApiTask[], move: { task: ApiTask; toSprint: boolean }
 export function PlanningView({ projectId, board, sprintId, onTasksChange }: PlanningViewProps) {
   const api = useApi();
   const { toast } = useToast();
-  const [backlog, setBacklog] = useState<ApiTask[]>([]);
+  const [backlog, setBacklog] = useState<ApiBoardTask[]>([]);
   const [backlogLoading, setBacklogLoading] = useState(true);
   const [backlogError, setBacklogError] = useState(false);
   const [backlogReloadToken, setBacklogReloadToken] = useState(0);
   const [filter, setFilter] = useState("");
   // board.applySprintChange can only ever drop a task out of board.tasks, never add one in —
   // a task moved here from the backlog has nowhere else to live until the next poll catches up
-  const [sprintOverlay, setSprintOverlay] = useState<ApiTask[]>([]);
+  const [sprintOverlay, setSprintOverlay] = useState<ApiBoardTask[]>([]);
 
   // Plain fetch into local state, not a second useProjectBoard — that would bring a second
   // 10s poll, a second held-move dialog and a second copy of every write handler for a list
   // that needs none of them.
-  const movesSinceLoad = useRef<{ task: ApiTask; toSprint: boolean }[]>([]);
+  const movesSinceLoad = useRef<{ task: ApiBoardTask; toSprint: boolean }[]>([]);
 
   useEffect(() => {
     let current = true;
     setBacklogLoading(true);
     setBacklogError(false);
     api
-      .get(`/api/projects/${projectId}/tasks?sprint=backlog`)
-      .then((list: ApiTask[]) => {
+      .get(`/api/projects/${projectId}/tasks?sprint=backlog&view=board`)
+      .then((list: ApiBoardTask[]) => {
         if (!current) return;
         // Every move since the last good load, not only those after this request started: a PUT
         // sent before a Retry can still land after the server read. Replaying one it already saw is a no-op
@@ -88,7 +88,7 @@ export function PlanningView({ projectId, board, sprintId, onTasksChange }: Plan
     onTasksChange?.(sprintTasks);
   }, [tasksLoaded, sprintTasks, onTasksChange]);
 
-  function applyLocally(task: ApiTask, targetSprintId: string | null) {
+  function applyLocally(task: ApiBoardTask, targetSprintId: string | null) {
     const moved = { ...task, sprint: targetSprintId };
     const move = { task: moved, toSprint: targetSprintId === sprintId };
     movesSinceLoad.current.push(move);
@@ -101,7 +101,7 @@ export function PlanningView({ projectId, board, sprintId, onTasksChange }: Plan
     board.applySprintChange([task._id], targetSprintId);
   }
 
-  async function move(task: ApiTask, targetSprintId: string | null) {
+  async function move(task: ApiBoardTask, targetSprintId: string | null) {
     applyLocally(task, targetSprintId);
     try {
       await api.put(`/api/projects/${projectId}/tasks/${task._id}`, { sprint: targetSprintId });
@@ -114,7 +114,7 @@ export function PlanningView({ projectId, board, sprintId, onTasksChange }: Plan
     }
   }
 
-  function findTask(taskId: string): ApiTask | undefined {
+  function findTask(taskId: string): ApiBoardTask | undefined {
     return backlog.find((t) => t._id === taskId) ?? sprintTasks.find((t) => t._id === taskId);
   }
 

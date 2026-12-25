@@ -7,7 +7,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { ProjectBoard } from "@/hooks/use-project-board";
-import { ApiSavedView, ApiTask, BOARD_SORT_FIELDS, LIST_SORT_FIELDS, SortKey, SortDir } from "@/types";
+import { ApiSavedView, ApiBoardTask, BOARD_SORT_FIELDS, LIST_SORT_FIELDS, SortKey, SortDir } from "@/types";
 import { effectiveColumns } from "@/lib/columns";
 import { GroupBy, flattenGroups, groupTasks, laneGroupBy, sanitizeGroupBy } from "@/lib/task-grouping";
 import { ListColumnId } from "@/lib/list-columns";
@@ -109,7 +109,7 @@ export function ProjectBoardView({
   const readOnly = readOnlyHere || !holds(project, "task.edit") || !holds(project, "task.move");
   const mayCreate = !readOnlyHere && holds(project, "task.create");
   const held = project?.permissions ?? [];
-  const mayOn = (task: ApiTask) => {
+  const mayOn = (task: ApiBoardTask) => {
     const standing = taskStanding(project, task, user?._id);
     return {
       edit: mayOnTask(held, "edit", standing),
@@ -121,7 +121,7 @@ export function ProjectBoardView({
   const actsOnTheirOwn =
     !readOnlyHere &&
     (holds(project, "task.edit.own") || holds(project, "task.edit.assigned") || holds(project, "task.delete.own"));
-  const menuOnTask = (task: ApiTask) => Object.values(mayOn(task)).some(Boolean);
+  const menuOnTask = (task: ApiBoardTask) => Object.values(mayOn(task)).some(Boolean);
   const menuAllowed = !readOnly || actsOnTheirOwn;
   const contextDeleteTask = confirmContextDelete ? tasks.find((t) => t._id === confirmContextDelete) : undefined;
   const openMenu = (taskId: string, x: number, y: number) => {
@@ -131,7 +131,7 @@ export function ProjectBoardView({
 
   const viewMode = pinViewMode ?? boardViewMode;
 
-  const [filteredTasks, setFilteredTasks] = useState<ApiTask[]>([]);
+  const [filteredTasks, setFilteredTasks] = useState<ApiBoardTask[]>([]);
   const [filterMeta, setFilterMeta] = useState<FilterMeta | null>(null);
   const [contextMenu, setContextMenu] = useState<{ taskId: string; x: number; y: number } | null>(null);
   // One owner for both views: the filter bar's dropdown and the list's column

@@ -7,7 +7,7 @@ import {
   ApiProjectCategory,
   ApiProjectColumn,
   ApiSprint,
-  ApiTask,
+  ApiBoardTask,
   ApiCustomField,
   ApiUserSummary,
   PRIORITY_LABELS,
@@ -52,7 +52,7 @@ import { TaskGroup } from "@/lib/task-grouping";
 import { ArrowDown, ArrowUp, ChevronRight, GripVertical, Square, SquareCheck } from "lucide-react";
 
 interface ListViewProps {
-  tasks: ApiTask[];
+  tasks: ApiBoardTask[];
   projectKey: string;
   projectId?: string;
   sprints?: ApiSprint[];
@@ -75,7 +75,7 @@ interface ListViewProps {
   onTaskSelect?: (taskId: string) => void;
   onTaskContextMenu?: (taskId: string, x: number, y: number) => void;
   /** Whether a row offers the menu at all, when the reader may act on some tasks only */
-  menuOnTask?: (task: ApiTask) => boolean;
+  menuOnTask?: (task: ApiBoardTask) => boolean;
   /** Receives every visible row's id in its new order; only reachable under manual sort */
   onReorder?: (orderedIds: string[]) => void;
   /** Each turns its column into a picker; omit one and that cell stays read-only */
@@ -925,7 +925,7 @@ function AssigneeCell({
   users,
   onChange,
 }: {
-  task: ApiTask;
+  task: ApiBoardTask;
   taskKey: string;
   users: ApiUserSummary[];
   onChange: (taskId: string, username: string) => void | Promise<void>;

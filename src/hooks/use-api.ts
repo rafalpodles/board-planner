@@ -15,6 +15,9 @@ function announceWrite(method: string, url: string) {
 interface ApiOptions {
   body?: unknown;
   headers?: Record<string, string>;
+  /** The tag of the answer already held. When it is still current the call resolves to null */
+  ifNoneMatch?: string;
+  onTag?: (tag: string | null) => void;
   /** This endpoint answers 502 for "a third party refused", not for its own health (BP-607) */
   relayed?: boolean;
 }
@@ -41,6 +44,7 @@ export function useApi() {
     async (method: string, url: string, opts?: ApiOptions) => {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
+        ...(opts?.ifNoneMatch ? { "If-None-Match": opts.ifNoneMatch } : {}),
         ...opts?.headers,
       };
 
@@ -55,6 +59,8 @@ export function useApi() {
       // and the shell still has to hear it.
       noteApiStatus(res, { relayed: opts?.relayed === true && res.status === 502 });
 
+      if (res.status === 304) return null;
+
       if (!res.ok) {
         // Only a 401. A 5xx means the server could not answer, and clearing the session on that is
         // what turned an outage into a logout (BP-362).
@@ -68,6 +74,7 @@ export function useApi() {
         });
       }
 
+      opts?.onTag?.(res.headers.get("etag"));
       announceWrite(method, url);
       return res.json();
     },
@@ -117,7 +124,7 @@ export function useApi() {
   );
 
   const get = useCallback(
-    (url: string, opts?: { relayed?: boolean }) => request("GET", url, { relayed: opts?.relayed }),
+    (url: string, opts?: Pick<ApiOptions, "relayed" | "ifNoneMatch" | "onTag">) => request("GET", url, opts),
     [request]
   );
   const post = useCallback(

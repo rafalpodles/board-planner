@@ -1,7 +1,7 @@
 import {
   ApiCustomField,
   ApiProjectCategory,
-  ApiTask,
+  ApiBoardTask,
   DEFAULT_PRIORITY,
   PRIORITY_LABELS,
   PRIORITY_ORDER,
@@ -21,7 +21,7 @@ export interface TaskGroup {
   key: string;
   label: string;
   color?: string;
-  tasks: ApiTask[];
+  tasks: ApiBoardTask[];
 }
 
 export interface GroupContext {
@@ -57,7 +57,7 @@ export function sanitizeGroupBy(raw: unknown, customFields: ApiCustomField[] = [
   return groupByOptions(customFields).some((o) => o.value === raw) ? (raw as GroupBy) : "";
 }
 
-type Bucket = { key: string; label: string; color?: string; rank: number; tasks: ApiTask[] };
+type Bucket = { key: string; label: string; color?: string; rank: number; tasks: ApiBoardTask[] };
 
 const LAST = Number.MAX_SAFE_INTEGER;
 
@@ -67,11 +67,11 @@ export const valueKey = (value: string) => `v:${value}`;
  * Splits already-sorted tasks into ordered groups. Tasks keep their relative order inside a group,
  * empty groups are not returned, and the "none" and "unfiled" groups come last.
  */
-export function groupTasks(tasks: ApiTask[], groupBy: GroupBy, ctx: GroupContext = {}): TaskGroup[] {
+export function groupTasks(tasks: ApiBoardTask[], groupBy: GroupBy, ctx: GroupContext = {}): TaskGroup[] {
   if (!groupBy) return [];
   const buckets = new Map<string, Bucket>();
 
-  function add(task: ApiTask, key: string, label: string, rank: number, color?: string) {
+  function add(task: ApiBoardTask, key: string, label: string, rank: number, color?: string) {
     const bucket = buckets.get(key);
     if (bucket) bucket.tasks.push(task);
     else buckets.set(key, { key, label, color, rank, tasks: [task] });
@@ -136,7 +136,7 @@ export function groupTasks(tasks: ApiTask[], groupBy: GroupBy, ctx: GroupContext
     .map(({ key, label, color, tasks: members }) => ({ key, label, color, tasks: members }));
 }
 
-export function flattenGroups(groups: TaskGroup[], collapsed?: ReadonlySet<string>): ApiTask[] {
+export function flattenGroups(groups: TaskGroup[], collapsed?: ReadonlySet<string>): ApiBoardTask[] {
   return groups.flatMap((g) => (collapsed?.has(g.key) ? [] : g.tasks));
 }
 
@@ -157,7 +157,7 @@ export function laneGroupBy(groupBy: GroupBy): LaneGroupBy | "" {
 }
 
 /** The key of the group `groupTasks` would put this task in, so a drop target and a task can be compared */
-export function laneKeyOf(groupBy: LaneGroupBy, task: ApiTask): string {
+export function laneKeyOf(groupBy: LaneGroupBy, task: ApiBoardTask): string {
   switch (groupBy) {
     case "assignee": {
       const person = task.assignee && typeof task.assignee === "object" ? task.assignee : null;

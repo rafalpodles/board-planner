@@ -1,4 +1,4 @@
-import { ApiCustomField, ApiSprint, ApiTask, PRIORITY_ORDER, SortDir, SortField } from "@/types";
+import { ApiCustomField, ApiSprint, ApiBoardTask, PRIORITY_ORDER, SortDir, SortField } from "@/types";
 import { normalizeOptions } from "./custom-fields";
 
 export interface SortContext {
@@ -9,7 +9,7 @@ export interface SortContext {
   fieldById?: Map<string, ApiCustomField>;
 }
 
-function fieldValue(task: ApiTask, fieldId: string): unknown {
+function fieldValue(task: ApiBoardTask, fieldId: string): unknown {
   return task.customFieldValues?.[fieldId];
 }
 
@@ -46,11 +46,11 @@ function compareFieldValues(a: unknown, b: unknown, field: ApiCustomField): numb
   }
 }
 
-function assigneeName(task: ApiTask): string {
+function assigneeName(task: ApiBoardTask): string {
   return task.assignee && typeof task.assignee === "object" ? task.assignee.fullName : "";
 }
 
-function compare(a: ApiTask, b: ApiTask, field: string, ctx: SortContext): number {
+function compare(a: ApiBoardTask, b: ApiBoardTask, field: string, ctx: SortContext): number {
   const definition = ctx.fieldById?.get(field);
   if (definition) {
     return compareFieldValues(fieldValue(a, field), fieldValue(b, field), definition);
@@ -75,7 +75,7 @@ function compare(a: ApiTask, b: ApiTask, field: string, ctx: SortContext): numbe
     case "priority":
       return (PRIORITY_ORDER[a.priority] ?? 99) - (PRIORITY_ORDER[b.priority] ?? 99);
     case "sprint": {
-      const start = (task: ApiTask) => {
+      const start = (task: ApiBoardTask) => {
         const sprint = task.sprint ? ctx.sprintById?.get(task.sprint) : undefined;
         return sprint ? new Date(sprint.startDate).getTime() : Number.MAX_SAFE_INTEGER;
       };
@@ -100,17 +100,17 @@ function compare(a: ApiTask, b: ApiTask, field: string, ctx: SortContext): numbe
 }
 
 export function sortTasks(
-  tasks: ApiTask[],
+  tasks: ApiBoardTask[],
   field: string,
   dir: SortDir,
   ctx: SortContext = {}
-): ApiTask[] {
+): ApiBoardTask[] {
   const sign = dir === "asc" ? 1 : -1;
   const definition = ctx.fieldById?.get(field);
 
   // Applied before the direction sign, so a blank stays at the bottom either way.
   // Built-in fields keep their own behaviour — dueDate has always flipped.
-  function emptiesLast(a: ApiTask, b: ApiTask): number {
+  function emptiesLast(a: ApiBoardTask, b: ApiBoardTask): number {
     if (!definition) return 0;
     const emptyA = isEmptyFieldValue(fieldValue(a, field));
     const emptyB = isEmptyFieldValue(fieldValue(b, field));
