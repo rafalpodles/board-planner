@@ -217,7 +217,7 @@ export async function updateField(
   }
 
   const lines = customFieldChanges(was, { ...was, ...changes });
-  if (estimateCleared) lines.push(`Estimate field: ${was.name} → none`);
+  if (estimateCleared) lines.push(`Estimate Field: ${was.name} → none`);
   if (lines.length > 0) logProjectAudit(db, projectId, actor._id, "settings_updated", lines);
 
   const { after } = projectWriteImages(
@@ -255,7 +255,7 @@ export async function deleteField(
   if (removed) {
     logProjectAudit(db, projectId, actor._id, "settings_updated", [
       `Custom field removed: ${removed.name}`,
-      ...(estimateCleared ? [`Estimate field: ${removed.name} → none`] : []),
+      ...(estimateCleared ? [`Estimate Field: ${removed.name} → none`] : []),
     ]);
   }
 

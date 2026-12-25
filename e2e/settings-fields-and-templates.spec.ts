@@ -331,7 +331,7 @@ test.describe("custom fields", () => {
     await test.step("the saved choice is in the audit log", async () => {
       await page.goto(`${SETTINGS}?section=audit`);
       await expect(
-        page.getByTestId("audit-detail").filter({ hasText: "Estimate field: Story points → Hours" })
+        page.getByTestId("audit-detail").filter({ hasText: "Estimate Field: Story points → Hours" })
       ).toBeVisible();
     });
   });

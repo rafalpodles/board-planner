@@ -61,7 +61,7 @@ export function AuditFilters({
           error={invalidRange ? "Must not be before From" : undefined}
         />
       </div>
-      <div className="w-full max-w-full sm:w-42">
+      <div className="w-full max-w-full sm:w-auto">
         <Select
           label="Action"
           placeholder="Any action"

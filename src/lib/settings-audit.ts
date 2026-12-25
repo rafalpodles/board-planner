@@ -299,7 +299,7 @@ export function describeSettingsChanges(
     } else if (key === "estimateFieldId") {
       lines.push(
         auditChange(
-          "Estimate field",
+          "Estimate Field",
           fieldName(before, before.estimateFieldId),
           fieldName(after, after.estimateFieldId)
         )
