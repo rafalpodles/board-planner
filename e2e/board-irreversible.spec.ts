@@ -101,6 +101,16 @@ async function openMenuOn(page: Page, taskNumber: number): Promise<Locator> {
   return menu;
 }
 
+test("the card menu is as wide as its longest line, not as all of its actions side by side", async ({ page }) => {
+  await openBoard(page);
+  const menu = await openMenuOn(page, SIBLING_TASK_NUMBER);
+  expect(await menu.evaluate((el) => el.getBoundingClientRect().width)).toBeLessThanOrEqual(320);
+  expect(await menu.getByRole("button").count()).toBeGreaterThan(5);
+
+  await menu.getByRole("button").first().evaluate((el) => (el.textContent = "Release_2026_Q4_platform_stabilisation_and_hardening_wave_2"));
+  expect(await menu.evaluate((el) => el.scrollWidth - el.clientWidth), "a name with no spaces runs past the edge").toBe(0);
+});
+
 /** Selection mode, with the named cards ticked. */
 async function select(page: Page, taskNumbers: number[]) {
   await page.getByRole("button", { name: "Select", exact: true }).click();

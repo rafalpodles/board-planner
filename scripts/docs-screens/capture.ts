@@ -5,9 +5,11 @@
  *
  *   BASE_URL=http://localhost:3000 OUT_DIR=../board-planner-site/public/screens DEMO_PASSWORD=<same> \
  *     npx tsx scripts/docs-screens/capture.ts [name ...]
+ *
+ * BROWSER_CHANNEL=chrome uses the installed Chrome in place of Playwright's own browser.
  */
 
-import { chromium, type BrowserContext, type Page } from "@playwright/test";
+import { chromium, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +22,8 @@ const DESKTOP = { width: 1440, height: 900 };
 const TALL = { width: 1440, height: 1000 };
 const WIDE = { width: 1760, height: 950 };
 const PHONE = { width: 390, height: 844 };
+const PANE = { width: 780, height: 1200 };
+const NARROW_PANE = { width: 390, height: 1200 };
 
 interface Scenario {
   viewport: { width: number; height: number };
@@ -27,6 +31,8 @@ interface Scenario {
   signedOut?: boolean;
   // A check that has to hold at the moment of the shot rather than before it
   run: (page: Page) => Promise<void | (() => void)>;
+  // Only this part of the page, for something shown inside another client
+  part?: (page: Page) => Locator;
 }
 
 let projects: Record<string, string> | null = null;
@@ -57,9 +63,17 @@ async function open(page: Page, path: string): Promise<void> {
   await settle(page);
 }
 
+// The page never reads the body of one of its requests, so its network does not go idle in Chrome
+async function login(page: Page): Promise<void> {
+  await page.goto(`${BASE}/login`);
+  await page.getByRole("button", { name: "Sign In", exact: true }).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(500);
+}
+
 // The wizard on its first step with something typed, so the key suggestion is on the screen
 async function newProject(page: Page): Promise<void> {
-  await open(page, "/projects/new");
+  await open(page, "/projects/new?by=hand");
   await page.getByLabel("Project Name").fill("Mobile Companion");
   await page.getByLabel("Description").fill("The companion app for engineers in the field.");
   await page.getByLabel("Project Key").waitFor();
@@ -92,10 +106,98 @@ async function taskOverBoard(page: Page): Promise<void> {
 
 async function newTask(page: Page): Promise<void> {
   await board(page);
-  await page.getByRole("button", { name: /New task/ }).first().click();
+  await page.getByRole("button", { name: "New Task" }).first().click();
   await page.getByRole("dialog", { name: "New Task" }).waitFor();
   await settle(page);
 }
+
+// The MCP transport answers JSON or one SSE frame
+async function mcp(page: Page, token: string, method: string, params: object): Promise<Record<string, unknown>> {
+  const response = await page.context().request.post(`${BASE}/api/mcp`, {
+    headers: { Accept: "application/json, text/event-stream", Authorization: `Bearer ${token}` },
+    data: { jsonrpc: "2.0", id: 1, method, params },
+  });
+  const body = await response.text();
+  const message = JSON.parse(body.match(/^data:(.*)$/m)?.[1] ?? body);
+  if (!message.result) throw new Error(`${method} answered ${response.status()}: ${body.slice(0, 200)}`);
+  return message.result;
+}
+
+// What an MCP client does with a tool that has a view: it reads the view, puts it in a sandboxed
+// frame and hands it the tool's result. The token lives as long as the shot.
+const widget = (tool: string, args: object) => async (page: Page) => {
+  await open(page, "/my-tasks");
+  const minted = await page.evaluate(async () => {
+    const response = await fetch("/api/tokens", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "docs-screens" }),
+    });
+    return response.json();
+  });
+  try {
+    await mcp(page, minted.token, "initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "docs-screens", version: "1" },
+    });
+    const listed = (await mcp(page, minted.token, "tools/list", {})).tools as {
+      name: string;
+      _meta?: { ui?: { resourceUri?: string } };
+    }[];
+    const uri = listed.find((entry) => entry.name === tool)?._meta?.ui?.resourceUri;
+    const view = (await mcp(page, minted.token, "resources/read", { uri })).contents as { text: string }[];
+    const result = await mcp(page, minted.token, "tools/call", { name: tool, arguments: args });
+    const theme = (await page.evaluate(() => matchMedia("(prefers-color-scheme: dark)").matches)) ? "dark" : "light";
+    await page.goto("about:blank");
+    await page.exposeFunction("callTool", (params: object) => mcp(page, minted.token, "tools/call", params));
+    // tsx wraps every named function in a helper the page does not have
+    await page.evaluate("var __name = (fn) => fn");
+    await page.evaluate(
+      ({ html, args, result, theme }) => {
+        document.body.style.margin = "0";
+        const frame = document.createElement("iframe");
+        frame.style.cssText = "width:100%;height:1200px;border:0;display:block";
+        // Without allow-same-origin Chrome isolates the frame and lays it out at half its width
+        frame.sandbox.add("allow-scripts", "allow-same-origin");
+        const send = (message: object) => frame.contentWindow!.postMessage({ jsonrpc: "2.0", ...message }, "*");
+        const { callTool } = window as unknown as { callTool: (params: object) => Promise<object> };
+        addEventListener("message", async ({ source, data }) => {
+          if (source !== frame.contentWindow) return;
+          if (data.method === "ui/notifications/initialized") {
+            send({ method: "ui/notifications/tool-input", params: { arguments: args } });
+            send({ method: "ui/notifications/tool-result", params: result });
+          } else if (data.method === "ui/initialize") {
+            send({
+              id: data.id,
+              result: {
+                protocolVersion: "2026-01-26",
+                hostInfo: { name: "docs-screens", version: "1" },
+                hostCapabilities: { serverTools: {}, openLinks: {} },
+                hostContext: { theme, displayMode: "inline" },
+              },
+            });
+          } else if (data.method === "tools/call") {
+            send({ id: data.id, result: await callTool(data.params) });
+          } else if (data.id != null) send({ id: data.id, result: {} });
+        });
+        frame.srcdoc = html;
+        document.body.append(frame);
+      },
+      { html: view[0].text, args, result, theme }
+    );
+    await page.frameLocator("iframe").locator('main[aria-busy="false"]').waitFor();
+    await page.waitForTimeout(500);
+    const refusal = page.frameLocator("iframe").getByRole("alert");
+    if (await refusal.count()) throw new Error(`the ${tool} view shows: ${await refusal.innerText()}`);
+  } finally {
+    const deleted = await page
+      .context()
+      .request.delete(`${BASE}/api/tokens`, { headers: { Origin: BASE }, data: { id: minted._id } });
+    if (!deleted.ok()) throw new Error(`the docs-screens token was not deleted: ${deleted.status()}`);
+  }
+};
+const widgetRoot = (page: Page) => page.frameLocator("iframe").locator("#root");
 
 const projectSettings = (section: string) => async (page: Page) =>
   open(page, `/projects/${await projectId(page, "ORB")}/settings?section=${section}`);
@@ -104,12 +206,12 @@ const accountSettings = (section: string) => async (page: Page) => open(page, `/
 // The demo machine goes stale five minutes after `demo.ts ready`, so the two screens that show it
 // come first, and refuse to capture it stale rather than documenting a fault
 async function machineIsLive(page: Page): Promise<void> {
-  if (await page.getByText(/^(stale|not reporting)$/).count()) {
+  if (await page.getByText(/^(stale|not reporting)$/i).count()) {
     throw new Error("the demo machine has gone stale: run demo.ts ready again");
   }
 }
 
-// Notifications last, in case reading the page ever starts clearing the badge the others show
+// Notifications after the other pages, in case reading it ever starts clearing the badge they show
 const SCENARIOS: Record<string, Scenario> = {
   "settings-workers": {
     viewport: DESKTOP,
@@ -130,7 +232,7 @@ const SCENARIOS: Record<string, Scenario> = {
       await machineIsLive(page);
     },
   },
-  login: { viewport: DESKTOP, signedOut: true, run: (page) => open(page, "/login") },
+  login: { viewport: DESKTOP, signedOut: true, run: login },
   "new-project": { viewport: DESKTOP, run: newProject },
   "new-project-access": { viewport: DESKTOP, run: newProjectAccess },
   "board-kanban": { viewport: DESKTOP, run: board },
@@ -248,6 +350,15 @@ const SCENARIOS: Record<string, Scenario> = {
   "admin-users": { viewport: DESKTOP, run: accountSettings("users") },
   "admin-agents": { viewport: DESKTOP, run: accountSettings("agents") },
   notifications: { viewport: DESKTOP, run: (page) => open(page, "/notifications") },
+  "mcp-app-task-card": { viewport: PANE, run: widget("get_task", { taskKey: "ORB-1" }), part: widgetRoot },
+  "mcp-app-task-card-phone-dark": {
+    viewport: NARROW_PANE,
+    dark: true,
+    run: widget("get_task", { taskKey: "ORB-1" }),
+    part: widgetRoot,
+  },
+  "mcp-app-task-list": { viewport: PANE, run: widget("list_tasks", { project: "ATL" }), part: widgetRoot },
+  "mcp-app-project-stats": { viewport: PANE, run: widget("get_project_stats", { project: "ORB" }), part: widgetRoot },
 };
 
 async function signIn(context: BrowserContext): Promise<void> {
@@ -267,7 +378,7 @@ async function main(): Promise<void> {
   if (unknown.length) throw new Error(`No screenshot named ${unknown.join(", ")}`);
 
   mkdirSync(OUT, { recursive: true });
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL });
   const failed: string[] = [];
   try {
     for (const name of names) {
@@ -288,7 +399,7 @@ async function main(): Promise<void> {
       try {
         if (!scenario.signedOut) await signIn(context);
         const stillTrue = await scenario.run(page);
-        await page.screenshot({ path: join(OUT, `${name}.png`) });
+        await (scenario.part?.(page) ?? page).screenshot({ path: join(OUT, `${name}.png`) });
         stillTrue?.();
         console.log(`captured ${name}`);
       } catch (error) {

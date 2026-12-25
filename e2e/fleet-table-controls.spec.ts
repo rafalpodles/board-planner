@@ -208,6 +208,15 @@ test("at phone width nothing is pinned and the scroller fades its own edge inste
   await expect.poll(() => maskOf(page)).toBe("none");
 });
 
+test("a wide window shows every column of an idle machine at once", async ({ page }) => {
+  await page.setViewportSize({ width: 1760, height: 950 });
+  await openFleet(page);
+
+  await expect
+    .poll(() => page.locator("table").first().evaluate((table) => table.parentElement!.scrollWidth - table.parentElement!.clientWidth))
+    .toBeLessThanOrEqual(0);
+});
+
 /**
  * The threshold is a measured scrollport, so it is readable only by standing either side of it.
  * At 1024 the settings shell leaves 418px, under the threshold, so nothing pins. Without this the

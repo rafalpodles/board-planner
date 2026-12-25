@@ -257,6 +257,7 @@ export default function SettingsLayout({
       groups={groups}
       pillItems={visible.flatMap((g) => g.sections.map(navItem))}
       active={active}
+      wide={active === "workers" && onSectionRoot}
       search={{ query, onChange: setQuery, onSubmit: q ? openFirstMatch : undefined }}
       sidebarFooter={
         groups.length === 0 && (

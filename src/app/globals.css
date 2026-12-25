@@ -367,7 +367,7 @@ body {
   --tw-prose-links: var(--color-primary-on-tint);
   --tw-prose-bold: var(--color-text);
   --tw-prose-counters: var(--color-text-muted);
-  --tw-prose-bullets: var(--color-border);
+  --tw-prose-bullets: var(--color-text-muted);
   --tw-prose-hr: var(--color-border);
   --tw-prose-quotes: var(--color-text);
   --tw-prose-quote-borders: var(--color-border);

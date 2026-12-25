@@ -90,7 +90,7 @@ function LiveAnswer({
   }, [text, onGrow]);
   if (!text) return null;
   return (
-    <div className="text-sm prose-sm break-words" data-testid="pm-live-text">
+    <div className="prose prose-sm max-w-none overflow-x-auto text-sm break-words" data-testid="pm-live-text">
       <MarkdownContent mentions={mentions} reader={reader}>{text}</MarkdownContent>
     </div>
   );
@@ -765,7 +765,7 @@ export function PmChat({
                   ))}
                 </div>
               )}
-              <div className="text-sm prose-sm break-words">
+              <div className="prose prose-sm max-w-none overflow-x-auto text-sm break-words">
                 <MarkdownContent mentions={people} reader={user?.username}>{m.content || (m.attachments?.length ? "" : "…")}</MarkdownContent>
               </div>
               {actionChips(m.actions)}

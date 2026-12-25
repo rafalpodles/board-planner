@@ -53,6 +53,9 @@ A raw button gets `type="button"`; anything a person can see and press gets `foc
 | A button with a box | `Button` `primary`, `secondary`, `ghost`; `dangerSecondary` for a destructive row action, `danger` in its confirm dialog |
 | A toolbar or filter button that can be on | `Button` `secondary`, and `selected` while it is on, with `aria-pressed` (or `aria-expanded` when it opens something) |
 | A choice of two to four | `SegmentedControl` |
+| A dialog's footer | `DialogActions`: Cancel first, the primary last, bottom right; `start` for an action on the thing itself (Delete in Edit User, as `dangerSecondary`) |
+| A page's content | `PageContent` under `PageHeader`: `width` is `narrow`, `default`, `wide` or `full`. It owns the gutter the title shares, so the page adds no side padding of its own |
+| Nothing here yet | `EmptyState`, with the button that fills it as `action` |
 | Text to press: Show More, Clear, Retry, Cancel | `Button` `link`, `linkMuted`, `linkDanger`; `sm` is `text-meta`, `md` is `text-body` |
 | An icon alone | `IconButton`: `xs` 24px in a card or row, `sm` 36px in a toolbar, `md` 44px in a dialog or phone bar, `lg` 56px for the one action that floats over a page; `ghost`, `dangerGhost` (remove, delete), `secondary`, `primary`; `round` |
 | A field | `Input`, `Select` (`size="sm"` is 36px, for toolbars and dense rows), `Textarea`; `Switch` for a setting that is on or off; `Checkbox` for a choice in a form, a grid or a list, such as a selected row; `FilePicker` |
