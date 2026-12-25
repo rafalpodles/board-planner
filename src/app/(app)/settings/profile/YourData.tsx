@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/Button";
+import { DialogActions } from "@/components/ui/DialogActions";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { SettingsCard } from "@/components/settings/SettingsCard";
@@ -119,14 +120,14 @@ export function YourData({ asksPassword }: { asksPassword: boolean }) {
               {deleteError}
             </p>
           )}
-          <div className="mt-6 flex justify-end gap-3">
+          <DialogActions className="mt-6">
             <Button type="button" variant="secondary" size="sm" onClick={close} disabled={deleting}>
               Cancel
             </Button>
             <Button type="submit" variant="danger" size="sm" disabled={deleting || (asksPassword && !password)}>
               {deleting ? "Deleting…" : "Delete My Account"}
             </Button>
-          </div>
+          </DialogActions>
         </form>
       </Modal>
     </>

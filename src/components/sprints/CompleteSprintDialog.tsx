@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ApiSprint } from "@/types";
 import { Button } from "@/components/ui/Button";
+import { DialogActions } from "@/components/ui/DialogActions";
 import { Modal } from "@/components/ui/Modal";
 
 interface CompleteSprintDialogProps {
@@ -32,15 +33,9 @@ export function CompleteSprintDialog({
             task{incomplete === 1 ? "" : "s"}.</>
           )}
         </p>
-        <div className="flex gap-3">
-          <Button
-            disabled={completing}
-            onClick={() => {
-              setPressed("backlog");
-              onComplete(true);
-            }}
-          >
-            {completing && pressed === "backlog" ? "Completing…" : "Move to Backlog"}
+        <DialogActions>
+          <Button variant="secondary" disabled={completing} onClick={onClose}>
+            Cancel
           </Button>
           <Button
             variant="secondary"
@@ -52,10 +47,16 @@ export function CompleteSprintDialog({
           >
             {completing && pressed === "keep" ? "Completing…" : "Keep in Sprint"}
           </Button>
-          <Button variant="ghost" disabled={completing} onClick={onClose}>
-            Cancel
+          <Button
+            disabled={completing}
+            onClick={() => {
+              setPressed("backlog");
+              onComplete(true);
+            }}
+          >
+            {completing && pressed === "backlog" ? "Completing…" : "Move to Backlog"}
           </Button>
-        </div>
+        </DialogActions>
       </div>
     </Modal>
   );

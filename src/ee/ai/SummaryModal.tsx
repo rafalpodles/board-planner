@@ -6,6 +6,7 @@ import { useApi } from "@/hooks/use-api";
 import { useEntitlement } from "@/hooks/use-entitlement";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
+import { DialogActions } from "@/components/ui/DialogActions";
 import { Select } from "@/components/ui/Select";
 import { MarkdownContent } from "@/components/ui/MarkdownContent";
 import { ProUpsell } from "@/components/ui/ProUpsell";
@@ -124,21 +125,6 @@ export function SummaryModal({
                 }} options={sprints.map((s) => ({ value: s._id, label: s.name }))} />
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" onClick={write} disabled={busy !== null || (kind === "sprint" && !sprintId)}>
-              {busy === "writing" ? "Writing…" : summary ? "Write Again" : "Write the Summary"}
-            </Button>
-            {summary && (
-              <Button size="sm" variant="secondary" onClick={copy} disabled={busy !== null}>
-                Copy Markdown
-              </Button>
-            )}
-            {summary?.sealed && (
-              <Button size="sm" variant="secondary" onClick={post} disabled={busy !== null || posted}>
-                {busy === "posting" ? "Posting…" : posted ? "Posted" : "Post to Team Channel"}
-              </Button>
-            )}
-          </div>
           {error && (
             <p role="alert" className="text-sm text-danger">
               {error}
@@ -159,6 +145,21 @@ export function SummaryModal({
               </div>
             </div>
           )}
+          <DialogActions>
+            {summary && (
+              <Button size="sm" variant="secondary" onClick={copy} disabled={busy !== null}>
+                Copy Markdown
+              </Button>
+            )}
+            {summary?.sealed && (
+              <Button size="sm" variant="secondary" onClick={post} disabled={busy !== null || posted}>
+                {busy === "posting" ? "Posting…" : posted ? "Posted" : "Post to Team Channel"}
+              </Button>
+            )}
+            <Button size="sm" onClick={write} disabled={busy !== null || (kind === "sprint" && !sprintId)}>
+              {busy === "writing" ? "Writing…" : summary ? "Write Again" : "Write the Summary"}
+            </Button>
+          </DialogActions>
         </div>
       )}
     </Modal>

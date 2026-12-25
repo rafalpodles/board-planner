@@ -31,6 +31,13 @@ describe("SprintFormModal", () => {
     expect(dateRow().className).not.toMatch(/(^|\s)grid-cols-3/);
   });
 
+  it("ends with Cancel and then the primary action", () => {
+    render(<SprintFormModal {...props} />);
+
+    const names = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(names.slice(-2)).toEqual(["Cancel", "Create"]);
+  });
+
   it("carries the sprint's own dates when editing", () => {
     render(
       <SprintFormModal

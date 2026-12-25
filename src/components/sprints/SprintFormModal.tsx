@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { ApiSprint } from "@/types";
 import { Button } from "@/components/ui/Button";
+import { DialogActions } from "@/components/ui/DialogActions";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
@@ -146,14 +147,14 @@ export function SprintFormModal({
           onChange={(e) => setGoal(e.target.value)}
           placeholder="What do we want to achieve?"
         />
-        <div className="flex gap-3">
-          <Button type="submit" disabled={saving}>
-            {saving ? "Saving…" : editing ? "Update" : "Create"}
-          </Button>
+        <DialogActions>
           <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-        </div>
+          <Button type="submit" disabled={saving}>
+            {saving ? "Saving…" : editing ? "Update" : "Create"}
+          </Button>
+        </DialogActions>
       </form>
     </Modal>
   );

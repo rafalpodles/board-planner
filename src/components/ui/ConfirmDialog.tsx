@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { Modal } from "./Modal";
 import { Button } from "./Button";
+import { DialogActions } from "./DialogActions";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -43,7 +44,7 @@ export function ConfirmDialog({
           {error}
         </p>
       )}
-      <div className="flex justify-end gap-3">
+      <DialogActions>
         <Button variant="secondary" size="sm" onClick={onClose} disabled={loading}>
           Cancel
         </Button>
@@ -55,7 +56,7 @@ export function ConfirmDialog({
         >
           {loading ? loadingLabel : confirmLabel}
         </Button>
-      </div>
+      </DialogActions>
     </Modal>
   );
 }

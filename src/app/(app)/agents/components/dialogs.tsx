@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { DialogActions } from "@/components/ui/DialogActions";
 import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
@@ -40,7 +41,7 @@ function Footer({
           {error}
         </p>
       )}
-      <div className="mt-2 flex justify-end gap-2">
+      <DialogActions className="mt-2">
         <Button variant="secondary" onClick={onCancel} disabled={busy}>
           Cancel
         </Button>
@@ -60,7 +61,7 @@ function Footer({
         >
           {busy ? "Creating…" : "Create"}
         </Button>
-      </div>
+      </DialogActions>
     </>
   );
 }
@@ -593,7 +594,7 @@ export function EditBlockDialog({
           </p>
         )}
 
-        <div className="mt-2 flex justify-end gap-2">
+        <DialogActions className="mt-2">
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             {readOnly ? "Done" : "Cancel"}
           </Button>
@@ -630,7 +631,7 @@ export function EditBlockDialog({
               {busy ? "Saving…" : "Save"}
             </Button>
           )}
-        </div>
+        </DialogActions>
       </div>
     </Modal>
   );
