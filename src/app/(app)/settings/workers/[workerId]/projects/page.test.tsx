@@ -306,6 +306,21 @@ describe("saving the machine's projects", () => {
     expect(api.put).toHaveBeenCalledWith("/api/workers/w1/projects", { projects: ["p1"] });
   });
 
+  it.each([
+    ["this person cannot enable", { canEnable: false }],
+    ["an admin has locked off", { locked: true }],
+  ])("has nothing to save when a project %s is ticked again", async (_, row) => {
+    api.get.mockResolvedValue({
+      ...VIEW,
+      catalogue: [{ ...VIEW.catalogue[0], wanted: true, workersEnabled: false, ...row }],
+    });
+    render(<MachineProjectsPage />);
+    await tick();
+    expect(screen.getByText("1 unsaved change")).toBeTruthy();
+    await tick();
+    expect(screen.queryByRole("button", { name: "Save Changes" })).toBeNull();
+  });
+
   it("clears what the last save said on Discard", async () => {
     api.put.mockRejectedValueOnce(new Error("the machine is gone"));
     await saveOnce();

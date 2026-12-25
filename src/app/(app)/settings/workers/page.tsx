@@ -426,7 +426,7 @@ export default function AdminWorkersPage() {
               <tr className="bg-bg-input text-text-muted text-xs border-b border-border">
                 <th className="text-left pl-4 pr-3 py-2 font-medium">Name</th>
                 <th className="text-left px-3 py-2 font-medium">Host</th>
-                <th className="text-left px-3 py-2 font-medium">Version</th>
+                <th className="text-left px-2 py-2 font-medium">Version</th>
                 <th className="text-left px-3 py-2 font-medium">Checkouts</th>
                 <th className="text-left px-3 py-2 font-medium">Owner</th>
                 <th className="text-left px-3 py-2 font-medium">Running</th>
@@ -467,7 +467,7 @@ export default function AdminWorkersPage() {
                       {worker.condition?.state === "held" && <span className="sr-only">{HELD_BY_PLAN}</span>}
                     </td>
                     <td className="px-3 py-2 text-text-muted whitespace-nowrap">{worker.host || "-"}</td>
-                    <td className="px-3 py-2 text-text-muted font-mono text-xs whitespace-nowrap">
+                    <td className="px-2 py-2 text-text-muted font-mono text-xs whitespace-nowrap">
                       {worker.version || "-"}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
