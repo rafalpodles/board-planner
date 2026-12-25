@@ -595,9 +595,9 @@ function TaskDetailView({
         ref={setScrollBox}
         tabIndex={-1}
         data-testid="task-scroll"
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
       >
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_312px]">
+        <div className="grid shrink-0 max-lg:grow lg:grid-cols-[minmax(0,1fr)_312px]">
           <div
             className="flex min-w-0 flex-col gap-6 px-4 py-6 pb-28 sm:px-7
               lg:border-r lg:border-border lg:pb-6"

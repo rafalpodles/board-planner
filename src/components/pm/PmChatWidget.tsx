@@ -111,15 +111,18 @@ export function PmChatWidget() {
           // panel and the toast were anchored to the same `bottom-40` over a pinned bar, and the
           // toast is painted a layer above — so it landed on Send (BP-596).
           data-corner-panel
-          className="fixed bottom-24 right-4 z-40 w-[min(30rem,calc(100vw-2rem))] h-[min(44rem,calc(100vh-8rem))] max-lg:[body:has([data-pinned-phone-bar])_&]:bottom-40 max-lg:[body:has([data-pinned-phone-bar])_&]:h-[min(44rem,calc(100vh-12rem))] [body:has([data-pinned-bottom-bar])_&]:bottom-40 [body:has([data-pinned-bottom-bar])_&]:h-[min(44rem,calc(100vh-12rem))] bg-bg border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+          className="fixed bottom-24 right-4 z-40 w-[min(30rem,calc(100vw-2rem))] h-[min(44rem,calc(100vh-8rem))] max-lg:[body:has([data-pinned-phone-bar])_&]:bottom-40 max-lg:[body:has([data-pinned-phone-bar])_&]:h-[min(44rem,calc(100vh-12rem))] md:max-lg:[body:has([data-pinned-phone-bar])_&]:bottom-46 md:max-lg:[body:has([data-pinned-phone-bar])_&]:h-[min(44rem,calc(100vh-13.5rem))] [body:has([data-pinned-bottom-bar])_&]:bottom-40 [body:has([data-pinned-bottom-bar])_&]:h-[min(44rem,calc(100vh-12rem))] bg-bg border border-border rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         >
           <div
             // The band a toast standing on the panel has to start below: these are its controls
             // (BP-597)
             data-corner-panel-header
-            className="flex items-center justify-between gap-2 border-b border-border bg-bg-card py-1 pl-4 pr-1 shrink-0 sm:py-3 sm:pr-4"
+            className="flex items-center justify-between gap-2 border-b border-border bg-bg-card py-1 pl-4 pr-1 shrink-0 sm:py-2 sm:pr-4"
           >
-            <p id="pm-chat-panel-title" className="min-w-0 truncate font-semibold text-sm">🤖 PM: {project.name}</p>
+            <div className="min-w-0">
+              <p id="pm-chat-panel-title" className="truncate text-title-xs">PM Agent</p>
+              <p className="truncate text-caption text-text-muted">{project.name}</p>
+            </div>
             <div className="flex shrink-0 items-center sm:gap-3">
               <Link
                 href={`/projects/${projectId}/pm`}
@@ -173,7 +176,7 @@ export function PmChatWidget() {
         // Says it shares the corner, so a toast stands above it rather than on it (BP-597)
         data-corner-obstacle
         title="PM Agent"
-        className="fixed bottom-6 right-4 z-40 max-lg:[body:has([data-pinned-phone-bar])_&]:bottom-24 [body:has([data-pinned-bottom-bar])_&]:bottom-24 shadow-lg ring-4 ring-primary/20"
+        className="fixed bottom-6 right-4 z-40 max-lg:[body:has([data-pinned-phone-bar])_&]:bottom-24 md:max-lg:[body:has([data-pinned-phone-bar])_&]:bottom-30 [body:has([data-pinned-bottom-bar])_&]:bottom-24 shadow-lg ring-4 ring-primary/20"
       >
         {open ? (
           <X aria-hidden strokeWidth={1.7} className="h-[26px] w-[26px]" />

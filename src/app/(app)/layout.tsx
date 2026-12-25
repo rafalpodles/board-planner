@@ -30,6 +30,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           Skip to Content
         </a>
         <div className="flex">
+          {navOpen && (
+            <div
+              onClick={() => setNavOpen(false)}
+              className="fixed inset-0 z-50 bg-scrim md:hidden"
+              aria-hidden
+            />
+          )}
+
           <Sidebar
             mobileOpen={navOpen}
             onNavigate={() => setNavOpen(false)}
@@ -37,14 +45,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             menuButtonRef={menuButtonRef}
             onOpenSearch={openSearch}
           />
-
-          {navOpen && (
-            <div
-              onClick={() => setNavOpen(false)}
-              className="fixed inset-0 z-40 bg-scrim md:hidden"
-              aria-hidden
-            />
-          )}
 
           {/* inert while the drawer is open: the scrim hides the page visually, but
               without this Tab walks straight past the drawer into it */}
@@ -83,8 +83,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
 
         <SearchLayer open={searchOpen} onOpen={openSearch} onClose={closeSearch} />
-        <PmChatWidget />
-
+        <div inert={navOpen || undefined}>
+          <PmChatWidget />
+        </div>
       </ProjectsProvider>
     </AuthGuard>
   );
