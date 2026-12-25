@@ -47,9 +47,11 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+const goToSection = vi.fn();
+
 function MachineProjectsPage() {
   return (
-    <SettingsTestFrame>
+    <SettingsTestFrame onGoToSection={goToSection}>
       <Page />
     </SettingsTestFrame>
   );
@@ -302,6 +304,38 @@ describe("saving the machine's projects", () => {
     expect(screen.getByText("1 unsaved change")).toBeTruthy();
     await act(async () => saveButton().click());
     expect(api.put).toHaveBeenCalledWith("/api/workers/w1/projects", { projects: ["p1"] });
+  });
+
+  it("clears what the last save said on Discard", async () => {
+    api.put.mockRejectedValueOnce(new Error("the machine is gone"));
+    await saveOnce();
+    await waitFor(() => expect(screen.getByText("the machine is gone")).toBeTruthy());
+
+    await act(async () => screen.getByRole("button", { name: "Discard" }).click());
+    expect(screen.queryByText("the machine is gone")).toBeNull();
+  });
+
+  // The machine still reports the checkout until its app has asked, so the re-read says so too
+  it("stops promising a removal once it is saved, though the machine still has the checkout", async () => {
+    api.get
+      .mockResolvedValueOnce(VIEW)
+      .mockResolvedValueOnce({ ...VIEW, catalogue: [{ ...VIEW.catalogue[0], wanted: false, servedHere: true }] });
+    await saveOnce();
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+
+    expect(screen.getByText(/not ticked; the app offers to remove its checkout/)).toBeTruthy();
+    expect(screen.queryByText(/Saving removes/)).toBeNull();
+  });
+
+  it.each([
+    [true, "workers"],
+    [false, "machines"],
+  ])("counts its changes under the section this person has (admin: %s)", async (isAdmin, section) => {
+    auth.isAdmin = isAdmin;
+    render(<MachineProjectsPage />);
+    await tick();
+    screen.getByRole("button", { name: "Projects for Studio" }).click();
+    expect(goToSection).toHaveBeenCalledWith(section);
   });
 
   it("forgets the second tick on Discard", async () => {

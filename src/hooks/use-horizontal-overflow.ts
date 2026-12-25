@@ -16,7 +16,7 @@ function hasMoreRight(el: HTMLElement): boolean {
  *
  * `width` is reported because a caller pinning a column has to know what it is pinning it beside:
  * a breakpoint answers how wide the WINDOW is, and the scrollport here is the window less a
- * sidebar and a settings nav — 468px at `lg`, where a 232px column would take half the table.
+ * sidebar and a settings nav — 418px at `lg`, where a 232px column would take half the table.
  *
  * A callback ref, not a `useRef` handed to an effect: the caller renders the scroller only once
  * its rows have loaded, so an effect that ran on the first render would find no node and — with

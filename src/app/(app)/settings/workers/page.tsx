@@ -164,14 +164,15 @@ function CommandIcon({
   danger?: boolean;
 }) {
   return (
-    // The title sits outside the button, which takes no pointer while it is disabled: that is
-    // when Delete's says why
+    // Twice over: a disabled button takes no pointer, so the hover needs the wrapper, and a
+    // screen reader reads only the button's own
     <span className="inline-flex" title={title}>
       <IconButton
         variant={danger ? "dangerGhost" : "ghost"}
         onClick={onClick}
         disabled={disabled}
         aria-label={label}
+        title={title}
       >
         <Glyph aria-hidden className="h-4 w-4" />
       </IconButton>
@@ -207,7 +208,7 @@ function RowLine({
     // edge is the TABLE's, so scrolling right to reach the Preflight column — the very act the
     // move was made for — used to carry the sentence off the left instead (found in review).
     <div
-      className={`sticky left-3 mb-1.5 max-w-[min(40rem,calc(100vw-4rem))] whitespace-normal break-words text-xs ${
+      className={`sticky left-4 mb-1.5 max-w-[min(40rem,calc(100vw-4rem))] whitespace-normal break-words text-xs ${
         tone === "danger" ? "text-danger" : "text-warning"
       }`}
       data-testid={testId}
@@ -342,7 +343,7 @@ export default function AdminWorkersPage() {
   if (!isAdmin || !workers) return null;
 
   // Measured, not a breakpoint: this scrollport is the window less a sidebar and a settings nav,
-  // so `lg` says 1024 and means 468px here — half of it would be the pinned column. Below the
+  // so `lg` says 1024 and means 418px here — half of it would be the pinned column. Below the
   // threshold nothing is pinned and the fade on the scroller carries the signal instead.
   const pinned = scrollportWidth >= PIN_MIN_SCROLLPORT;
 
@@ -423,7 +424,7 @@ export default function AdminWorkersPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-bg-input text-text-muted text-xs border-b border-border">
-                <th className="text-left px-3 py-2 font-medium">Name</th>
+                <th className="text-left pl-4 pr-3 py-2 font-medium">Name</th>
                 <th className="text-left px-3 py-2 font-medium">Host</th>
                 <th className="text-left px-3 py-2 font-medium">Version</th>
                 <th className="text-left px-3 py-2 font-medium">Checkouts</th>
@@ -453,7 +454,7 @@ export default function AdminWorkersPage() {
                 const status = commandStatus(worker);
                 return [
                   <tr key={worker._id} className="border-b-0">
-                    <td className="px-3 py-2 font-medium whitespace-nowrap">
+                    <td className="pl-4 pr-3 py-2 font-medium whitespace-nowrap">
                       {worker.name}
                       {worker.condition?.state === "held" && (
                         <span data-testid="worker-held" className="mt-1 flex items-center gap-2 text-xs font-normal">
@@ -529,7 +530,7 @@ export default function AdminWorkersPage() {
                     <td data-testid="worker-controls" className={`${stickyCell} bg-bg-card`}>
                       <div className="flex flex-col gap-1">
                         {status && (
-                          <span className={`text-xs ${TONE_CLASSES[status.tone]}`}>{status.text}</span>
+                          <span className={`max-w-29 whitespace-normal text-xs ${TONE_CLASSES[status.tone]}`}>{status.text}</span>
                         )}
                         {/* State reads as state and actions read as actions. Five filled buttons
                             said everything at once, in two visual languages, across 232px of an
@@ -597,7 +598,7 @@ export default function AdminWorkersPage() {
                   // sentence off the left exactly as BP-606 found it. The pinned column's edge
                   // therefore stops at this row rather than running through it.
                   <tr key={`${worker._id}-policy`} className="border-b border-border last:border-b-0">
-                    <td colSpan={10} className="px-3 pb-3 pt-0">
+                    <td colSpan={10} className="px-4 pb-3 pt-0">
                       <MachineLines preflight={worker.preflight} bindingError={worker.bindingError} />
                       <div className="flex flex-wrap gap-1.5">
                         {workerPolicyRows(worker as never).map((row) => (
