@@ -5,6 +5,7 @@ import { useApi } from "@/hooks/use-api";
 import { useRoles, type RoleChoice, type RoleUse } from "@/hooks/use-roles";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
+import { DialogActions } from "@/components/ui/DialogActions";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -150,14 +151,14 @@ function RoleEditor({
             {error}
           </p>
         )}
-        <div className="flex justify-end gap-2">
+        <DialogActions>
           <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
           <Button type="submit" disabled={saving || !draft.name.trim()}>
             {saving ? "Saving…" : draft.id ? "Save Role" : "Create Role"}
           </Button>
-        </div>
+        </DialogActions>
       </form>
     </Modal>
   );
@@ -223,14 +224,14 @@ function DeleteRole({
             {error}
           </p>
         )}
-        <div className="flex justify-end gap-2">
+        <DialogActions>
           <Button type="button" variant="secondary" onClick={onClose} disabled={deleting}>
             Cancel
           </Button>
           <Button type="button" variant="danger" onClick={remove} disabled={deleting}>
             {deleting ? "Deleting…" : "Delete Role"}
           </Button>
-        </div>
+        </DialogActions>
       </div>
     </Modal>
   );

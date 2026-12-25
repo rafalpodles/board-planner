@@ -439,7 +439,7 @@ export function ProjectBoardView({
           {/* Without this the empty state sits above a strip of zero-count columns.
               ListView already returns null when it has no tasks; Board did not. */}
           {hasContent && (
-          <div className={`lg:flex-1 lg:min-h-0 ${viewMode === "board" ? "lg:overflow-hidden" : "lg:overflow-y-auto"}`}>
+          <div className={`lg:flex-1 lg:min-h-0 ${viewMode === "board" ? "md:-mx-10 lg:overflow-hidden" : "lg:overflow-y-auto"}`}>
           {viewMode === "board" ? (
             <Board
               tasks={filteredTasks}

@@ -79,7 +79,7 @@ export function TaskTopBar({
         <ChevronLeft aria-hidden className="h-4 w-4" />
       </IconButton>
 
-      <div className="flex min-w-0 items-center gap-2 font-mono text-xs text-text-muted">
+      <div className="flex shrink-[9999] items-center gap-2 font-mono text-xs text-text-muted sm:grid sm:grid-cols-[minmax(0,auto)_auto_auto_auto]">
         <Link
           href={projectPath(projectRef)}
           onClick={(e) => {
@@ -97,7 +97,7 @@ export function TaskTopBar({
         <span aria-hidden className="hidden opacity-40 sm:inline">
           /
         </span>
-        <span className="text-text">{taskKey}</span>
+        <span className="shrink-0 whitespace-nowrap text-text">{taskKey}</span>
         <CopyTaskLink projectRef={projectRef} taskNumber={taskNumber} taskKey={taskKey} />
       </div>
 

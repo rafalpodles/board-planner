@@ -21,12 +21,14 @@ import { Button } from "@/components/ui/Button";
 import { BoardLoadFailed } from "@/components/ui/LoadFailed";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
+import { EmptyState } from "@/components/settings/SettingsCard";
 import { useToast } from "@/components/ui/Toast";
+import { PageContent } from "@/components/shell/PageContent";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { ReleaseNotesModal } from "@/ee/ai/ReleaseNotesModal";
 import { SummaryModal } from "@/ee/ai/SummaryModal";
 import { Loading } from "@/components/ui/Spinner";
-import { FileText } from "lucide-react";
+import { ChartColumn, FileText, Plus } from "lucide-react";
 
 function Spinner() {
   return <Loading label="Loading sprint" />;
@@ -231,7 +233,7 @@ export default function SprintsPage() {
   if (!initialLoadDone) return <Spinner />;
 
   return (
-    <div className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
+    <div className="lg:-mx-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden lg:px-4">
       <PageHeader
         title="Sprints"
         subtitle={
@@ -246,103 +248,111 @@ export default function SprintsPage() {
             )}
             {holds(board.project, "ai.use") && (
               <Button size="sm" variant="secondary" onClick={() => setShowReleaseNotes(true)} aria-label="Release notes" title="Release Notes">
-                <FileText aria-hidden className="h-4 w-4 @md:hidden" />
-                <span className="hidden @md:inline">Release Notes</span>
+                <FileText aria-hidden className="h-4 w-4 @2xl:hidden" />
+                <span className="hidden @2xl:inline">Release Notes</span>
               </Button>
             )}
             {canShowVelocity && (
-              <Button size="sm" variant="secondary" onClick={() => setShowVelocity(true)}>
-                Velocity
+              <Button size="sm" variant="secondary" onClick={() => setShowVelocity(true)} aria-label="Velocity" title="Velocity">
+                <ChartColumn aria-hidden className="h-4 w-4 @2xl:hidden" />
+                <span className="hidden @2xl:inline">Velocity</span>
               </Button>
             )}
             {maySprint && (
-              <Button size="sm" onClick={() => openForm(null)}>
-                New Sprint
+              <Button size="sm" onClick={() => openForm(null)} aria-label="New Sprint" title="New Sprint">
+                <Plus aria-hidden className="h-4 w-4 @2xl:hidden" />
+                <span className="hidden @2xl:inline">New Sprint</span>
               </Button>
             )}
           </div>
         }
       />
 
-      {board.sprints.length === 0 ? (
-        <div className="py-16 text-center">
-          <p className="mb-4 text-text-muted">No sprints yet</p>
-          {maySprint && (
-            <Button size="sm" onClick={() => openForm(null)}>
-              Create Your First Sprint
-            </Button>
-          )}
-        </div>
-      ) : (
-        <div className="lg:flex lg:min-h-0 lg:flex-1 lg:gap-5 lg:overflow-hidden">
-          <SprintSelector
-            sprints={board.sprints}
-            selectedId={scope}
-            onSelect={(id) => router.push(sprintUrl(id, view))}
-          />
-          <div className="min-w-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden">
-            {selected ? (
-              <>
-                <SprintHeader
-                  sprint={selected}
-                  sprints={board.sprints}
-                  doneCount={doneCount}
-                  totalCount={totalCount}
-                  canMeasureDone={doneIds.size > 0}
-                  estimate={estimate}
-                  readOnly={sprintIsReadOnly}
-                  view={view}
-                  onViewChange={(next) => router.push(sprintUrl(selected._id, next))}
-                  canPlan={mayPlan}
-                  onActivate={maySprint ? () => handleActivate(selected._id) : undefined}
-                  onComplete={maySprint ? () => setCompleting(selected) : undefined}
-                  onEdit={maySprint ? () => openForm(selected) : undefined}
-                  onSummary={holds(board.project, "ai.use") ? () => setShowSummary(true) : undefined}
-                  onDelete={holds(board.project, "sprint.delete") ? () => setConfirmDelete(selected) : undefined}
-                  onSelectSprint={(id) => router.push(sprintUrl(id, view))}
-                />
-                {view === "planning" ? (
-                  <>
-                    <PlanningView
-                      projectId={projectId}
-                      board={board}
-                      sprintId={selected._id}
-                      onTasksChange={setPlanningTasks}
-                    />
-                    <NewTaskModal
-                      projectId={projectId}
-                      project={board.project}
-                      sprints={board.sprints}
-                      scope={scope}
-                      open={board.showNewTask}
-                      onClose={() => board.setShowNewTask(false)}
-                      onSaved={() => {
-                        board.setShowNewTask(false);
-                        board.reload();
-                      }}
-                    />
-                  </>
-                ) : (
-                  <ProjectBoardView
-                    board={board}
+      <PageContent width="full" fill>
+        {board.sprints.length === 0 ? (
+          <EmptyState
+            page
+            action={
+              maySprint && (
+                <Button size="sm" onClick={() => openForm(null)}>
+                  Create Your First Sprint
+                </Button>
+              )
+            }
+          >
+            No sprints yet
+          </EmptyState>
+        ) : (
+          <div className="lg:-mr-10 lg:flex lg:min-h-0 lg:flex-1 lg:overflow-hidden">
+            <SprintSelector
+              sprints={board.sprints}
+              selectedId={scope}
+              onSelect={(id) => router.push(sprintUrl(id, view))}
+            />
+            <div className="min-w-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden lg:pl-5 lg:pr-10">
+              {selected ? (
+                <>
+                  <SprintHeader
+                    sprint={selected}
+                    sprints={board.sprints}
+                    doneCount={doneCount}
+                    totalCount={totalCount}
+                    canMeasureDone={doneIds.size > 0}
+                    estimate={estimate}
                     readOnly={sprintIsReadOnly}
-                    pinViewMode="board"
-                    emptyState={
-                      <div className="flex flex-col items-center justify-center py-16 text-center">
-                        <h2 className="text-title-md text-text-muted mb-2">
-                          No tasks in this sprint
-                        </h2>
-                      </div>
-                    }
+                    view={view}
+                    onViewChange={(next) => router.push(sprintUrl(selected._id, next))}
+                    canPlan={mayPlan}
+                    onActivate={maySprint ? () => handleActivate(selected._id) : undefined}
+                    onComplete={maySprint ? () => setCompleting(selected) : undefined}
+                    onEdit={maySprint ? () => openForm(selected) : undefined}
+                    onSummary={holds(board.project, "ai.use") ? () => setShowSummary(true) : undefined}
+                    onDelete={holds(board.project, "sprint.delete") ? () => setConfirmDelete(selected) : undefined}
+                    onSelectSprint={(id) => router.push(sprintUrl(id, view))}
                   />
-                )}
-              </>
-            ) : (
-              <Spinner />
-            )}
+                  {view === "planning" ? (
+                    <>
+                      <PlanningView
+                        projectId={projectId}
+                        board={board}
+                        sprintId={selected._id}
+                        onTasksChange={setPlanningTasks}
+                      />
+                      <NewTaskModal
+                        projectId={projectId}
+                        project={board.project}
+                        sprints={board.sprints}
+                        scope={scope}
+                        open={board.showNewTask}
+                        onClose={() => board.setShowNewTask(false)}
+                        onSaved={() => {
+                          board.setShowNewTask(false);
+                          board.reload();
+                        }}
+                      />
+                    </>
+                  ) : (
+                    <ProjectBoardView
+                      board={board}
+                      readOnly={sprintIsReadOnly}
+                      pinViewMode="board"
+                      emptyState={
+                        <div className="flex flex-col items-center justify-center py-16 text-center">
+                          <h2 className="text-title-md text-text-muted mb-2">
+                            No tasks in this sprint
+                          </h2>
+                        </div>
+                      }
+                    />
+                  )}
+                </>
+              ) : (
+                <Spinner />
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </PageContent>
 
       {showVelocity && (
         <Modal open onClose={() => setShowVelocity(false)} title="Velocity">

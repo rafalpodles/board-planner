@@ -7,6 +7,7 @@ import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { useProjects } from "@/hooks/use-projects";
 import { Button } from "@/components/ui/Button";
+import { PageContent } from "@/components/shell/PageContent";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { PROJECT_KEY_MAX_LENGTH, suggestProjectKey } from "@/lib/identifiers";
 import { projectPath } from "@/lib/urls";
@@ -144,7 +145,7 @@ export function ProjectWizard() {
   const nextTitle = step < LAST ? STEPS[step + 1].title : "";
 
   return (
-    <div className="mx-auto w-full max-w-[720px]">
+    <>
       <PageHeader
         title="New Project"
         subtitle={`Step ${step + 1} of ${STEPS.length} · ${current.title}`}
@@ -157,89 +158,91 @@ export function ProjectWizard() {
         }
       />
 
-      <form onSubmit={onSubmit} onKeyDown={onKeyDown} className="flex flex-col gap-4 pb-2">
-        <WizardStepper current={step} visited={visited} isOpen={isOpen} onGo={go} />
+      <PageContent width="narrow">
+        <form onSubmit={onSubmit} onKeyDown={onKeyDown} className="flex flex-col gap-4 pb-2">
+          <WizardStepper current={step} visited={visited} isOpen={isOpen} onGo={go} />
 
-        <section className="flex min-w-0 flex-col rounded-xl border border-border bg-bg-card">
-          <header className="border-b border-border px-4 py-3">
-            <h2 ref={heading} tabIndex={-1} className="text-title-sm">
-              {current.title}
-            </h2>
-            <p className="mt-0.5 text-xs text-text-muted">{current.description}</p>
-          </header>
+          <section className="flex min-w-0 flex-col rounded-xl border border-border bg-bg-card">
+            <header className="border-b border-border px-4 py-3">
+              <h2 ref={heading} tabIndex={-1} className="text-title-sm">
+                {current.title}
+              </h2>
+              <p className="mt-0.5 text-xs text-text-muted">{current.description}</p>
+            </header>
 
-          <div className="flex min-w-0 flex-col gap-4 p-4">
-            {step === 0 && (
-              <BasicsStep
-                state={state}
-                problem={basics}
-                onName={onName}
-                onKey={onKey}
-                onChange={change}
-              />
-            )}
-            {step === 1 && <WorkflowStep state={state} onChange={change} />}
-            {step === 2 && <FieldsStep state={state} onChange={change} />}
-            {step === 3 && <AccessStep state={state} you={youName} setup={setup} onChange={change} />}
-            {step === LAST && (
-              <>
-                {blocking && (
-                  <p role="alert" className="text-sm text-danger">
-                    {blocking}
-                  </p>
-                )}
-                <ReviewStep
+            <div className="flex min-w-0 flex-col gap-4 p-4">
+              {step === 0 && (
+                <BasicsStep
                   state={state}
-                  you={youName}
-                  githubWebBase={setup.state === "ready" ? setup.setup.githubWebBase : undefined}
-                  error={error}
-                  onEdit={go}
+                  problem={basics}
+                  onName={onName}
+                  onKey={onKey}
+                  onChange={change}
                 />
-              </>
-            )}
-          </div>
+              )}
+              {step === 1 && <WorkflowStep state={state} onChange={change} />}
+              {step === 2 && <FieldsStep state={state} onChange={change} />}
+              {step === 3 && <AccessStep state={state} you={youName} setup={setup} onChange={change} />}
+              {step === LAST && (
+                <>
+                  {blocking && (
+                    <p role="alert" className="text-sm text-danger">
+                      {blocking}
+                    </p>
+                  )}
+                  <ReviewStep
+                    state={state}
+                    you={youName}
+                    githubWebBase={setup.state === "ready" ? setup.setup.githubWebBase : undefined}
+                    error={error}
+                    onEdit={go}
+                  />
+                </>
+              )}
+            </div>
 
-          <footer className="sticky -bottom-2 z-10 flex items-center gap-2 rounded-b-xl border-t border-border bg-bg-card px-4 py-3 md:-bottom-6">
-            {step === 0 ? (
-              <Button type="button" variant="secondary" onClick={() => router.back()} className="max-sm:flex-1">
-                Cancel
-              </Button>
-            ) : (
-              <Button type="button" variant="secondary" onClick={() => go(step - 1)} className="max-sm:flex-1">
-                Back
-              </Button>
-            )}
-            <span className="flex-1 max-sm:hidden" />
-            {step === LAST ? (
-              <Button
-                type="submit"
-                disabled={blocking !== null}
-                aria-disabled={creating || undefined}
-                className="max-sm:flex-1 aria-disabled:pointer-events-none aria-disabled:opacity-50"
-              >
-                {creating ? "Creating…" : "Create Project"}
-              </Button>
-            ) : (
-              <>
-                {current.optional && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => go(step + 1)}
-                    disabled={!canAdvance}
-                    className="max-sm:flex-1"
-                  >
-                    Skip
-                  </Button>
-                )}
-                <Button type="submit" disabled={!canAdvance} className="max-sm:flex-1">
-                  Next: {nextTitle}
+            <footer className="sticky -bottom-2 z-10 flex items-center gap-2 rounded-b-xl border-t border-border bg-bg-card px-4 py-3 md:-bottom-6">
+              {step === 0 ? (
+                <Button type="button" variant="secondary" onClick={() => router.back()} className="max-sm:flex-1">
+                  Cancel
                 </Button>
-              </>
-            )}
-          </footer>
-        </section>
-      </form>
-    </div>
+              ) : (
+                <Button type="button" variant="secondary" onClick={() => go(step - 1)} className="max-sm:flex-1">
+                  Back
+                </Button>
+              )}
+              <span className="flex-1 max-sm:hidden" />
+              {step === LAST ? (
+                <Button
+                  type="submit"
+                  disabled={blocking !== null}
+                  aria-disabled={creating || undefined}
+                  className="max-sm:flex-1 aria-disabled:pointer-events-none aria-disabled:opacity-50"
+                >
+                  {creating ? "Creating…" : "Create Project"}
+                </Button>
+              ) : (
+                <>
+                  {current.optional && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => go(step + 1)}
+                      disabled={!canAdvance}
+                      className="max-sm:flex-1"
+                    >
+                      Skip
+                    </Button>
+                  )}
+                  <Button type="submit" disabled={!canAdvance} className="max-sm:flex-1">
+                    Next: {nextTitle}
+                  </Button>
+                </>
+              )}
+            </footer>
+          </section>
+        </form>
+      </PageContent>
+    </>
   );
 }

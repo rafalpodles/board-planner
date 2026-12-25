@@ -493,11 +493,12 @@ describe("Board paged on a phone", () => {
 
   // These are the only pointer controls on the mobile board, and the app sizes such targets at
   // 44px everywhere else
-  it("gives each dot a thumb-sized hit area", () => {
+  // How wide a dot is with nine columns only the browser can say: e2e/covered-controls.spec.ts
+  it("gives each dot a thumb-sized height and an even share of the row, so none is pushed off it", () => {
     renderPhoneBoard();
-    const dot = screen.getByLabelText("Show To Do");
-    expect(dot.className).toContain("min-h-11");
-    expect(dot.className).toContain("min-w-11");
+    const classes = screen.getByLabelText("Show To Do").className.split(/\s+/);
+    expect(classes).toEqual(expect.arrayContaining(["min-h-11", "flex-1", "max-w-12"]));
+    expect(classes).not.toContain("min-w-11");
   });
 
 });

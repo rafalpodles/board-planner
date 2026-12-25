@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
+import { DialogActions } from "@/components/ui/DialogActions";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { InvitationLink } from "@/components/settings/InvitationLink";
 import { ApiInvitation, InvitationDelivery, ProjectRole } from "@/types";
@@ -92,11 +93,11 @@ export function InviteModal({
           ) : (
             <InvitationLink email={sent.invitation.email} link={sent.link} reason={sent.reason} />
           )}
-          <div className="flex justify-end">
+          <DialogActions>
             <Button ref={doneButton} onClick={close}>
               Done
             </Button>
-          </div>
+          </DialogActions>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -171,14 +172,14 @@ export function InviteModal({
             </p>
           )}
 
-          <div className="flex justify-end gap-3">
+          <DialogActions>
             <Button type="button" variant="secondary" onClick={close} disabled={saving}>
               Cancel
             </Button>
             <Button type="submit" disabled={saving || !email.trim()}>
               {saving ? "Sending…" : "Send Invitation"}
             </Button>
-          </div>
+          </DialogActions>
         </form>
       )}
     </Modal>

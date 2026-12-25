@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useRouter } from "next/navigation";
 import { ApiInvitation, ApiUser } from "@/types";
 import { Button } from "@/components/ui/Button";
+import { DialogActions } from "@/components/ui/DialogActions";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -487,10 +488,7 @@ export default function UsersPage() {
 
           {error && <p className="text-sm text-danger">{error}</p>}
 
-          <div className="flex gap-3">
-            <Button type="submit" disabled={saving}>
-              {saving ? "Creating…" : "Create User"}
-            </Button>
+          <DialogActions>
             <Button
               type="button"
               variant="secondary"
@@ -499,7 +497,10 @@ export default function UsersPage() {
             >
               Cancel
             </Button>
-          </div>
+            <Button type="submit" disabled={saving}>
+              {saving ? "Creating…" : "Create User"}
+            </Button>
+          </DialogActions>
         </form>
       </Modal>
 
@@ -686,10 +687,21 @@ export default function UsersPage() {
               Board access is granted per board, under that board&apos;s Settings → General.
             </p>
 
-            <div className="flex gap-3 pt-2">
-              <Button onClick={handleEditSave} disabled={editSaving}>
-                {editSaving ? "Saving…" : "Save"}
-              </Button>
+            <DialogActions
+              className="pt-2"
+              start={
+                <Button
+                  variant="dangerSecondary"
+                  disabled={editSaving || unsavedEdit}
+                  onClick={() => {
+                    closeEdit();
+                    setConfirmDeleteUser(editUser);
+                  }}
+                >
+                  Delete
+                </Button>
+              }
+            >
               <Button
                 variant="secondary"
                 onClick={closeEdit}
@@ -697,17 +709,10 @@ export default function UsersPage() {
               >
                 Cancel
               </Button>
-              <Button
-                variant="danger"
-                disabled={editSaving || unsavedEdit}
-                onClick={() => {
-                  closeEdit();
-                  setConfirmDeleteUser(editUser);
-                }}
-              >
-                Delete
+              <Button onClick={handleEditSave} disabled={editSaving}>
+                {editSaving ? "Saving…" : "Save"}
               </Button>
-            </div>
+            </DialogActions>
           </div>
         )}
       </Modal>

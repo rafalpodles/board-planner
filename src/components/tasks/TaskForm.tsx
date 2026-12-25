@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/Switch";
 import { MarkdownEditor } from "@/components/ui/MarkdownEditor";
 import { DuplicatesCheck } from "@/ee/ai/DuplicatesCheck";
 import { Button } from "@/components/ui/Button";
+import { DialogActions } from "@/components/ui/DialogActions";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { IconButton } from "@/components/ui/IconButton";
 import { X } from "lucide-react";
@@ -377,7 +378,7 @@ export function TaskForm({
 
       <DuplicatesCheck projectId={projectId} projectKey={projectKey} title={title} description={description} selected={duplicateOf} onSelect={setDuplicateOf} />
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {mayPlace && (
           <Select
             label="Status"
@@ -395,18 +396,23 @@ export function TaskForm({
           onChange={(e) => setPriority(e.target.value as Priority)}
           options={PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))}
         />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Select
           label="Category"
           value={category}
           onChange={(e) => setCategory(e.target.value as Category)}
           options={(categories.length > 0 ? categories : CATEGORIES).map((c) => ({ value: c, label: c }))}
         />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {sprints.length > 0 && (
+          <Select
+            label="Sprint"
+            value={sprint}
+            onChange={(e) => setSprint(e.target.value)}
+            options={sprints
+              .filter((s) => s.status !== "completed")
+              .map((s) => ({ value: s._id, label: `${s.name}${s.status === "active" ? " (Active)" : ""}` }))}
+            placeholder="No Sprint (Backlog)"
+          />
+        )}
         {mayAssign && (
           <Select
             label="Assignee"
@@ -420,9 +426,6 @@ export function TaskForm({
           />
         )}
         <Input label="Due Date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Select
           label="Repeats"
           value={recurrenceFreq}
@@ -432,7 +435,7 @@ export function TaskForm({
             { value: "weekly", label: "Weekly" },
             { value: "monthly", label: "Monthly" },
           ]}
-          placeholder="No recurrence"
+          placeholder="No Recurrence"
         />
         {recurrenceFreq && (
           <>
@@ -466,21 +469,9 @@ export function TaskForm({
         )}
       </div>
 
-      {sprints.length > 0 && (
-        <Select
-          label="Sprint"
-          value={sprint}
-          onChange={(e) => setSprint(e.target.value)}
-          options={sprints
-            .filter((s) => s.status !== "completed")
-            .map((s) => ({ value: s._id, label: `${s.name}${s.status === "active" ? " (Active)" : ""}` }))}
-          placeholder="No sprint (backlog)"
-        />
-      )}
-
       {activeFields(customFields).length > 0 && (
-        <div className="space-y-3">
-          <label className="block text-sm font-medium">Custom Fields</label>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label className="col-span-full block text-sm font-medium">Custom Fields</label>
           {sortedFields(activeFields(customFields)).map((field) => {
             const val = customFieldValues[field._id];
             if (field.fieldType === "checkbox") {
@@ -641,14 +632,14 @@ export function TaskForm({
 
       {error && <p className="text-sm text-danger">{error}</p>}
 
-      <div className="flex gap-3 items-center">
-        <Button type="submit" disabled={busy}>
-          {loading ? "Saving…" : "Create Task"}
-        </Button>
+      <DialogActions>
         <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>
           Cancel
         </Button>
-      </div>
+        <Button type="submit" disabled={busy}>
+          {loading ? "Saving…" : "Create Task"}
+        </Button>
+      </DialogActions>
     </form>
   );
 }

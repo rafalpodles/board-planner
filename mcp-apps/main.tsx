@@ -2,6 +2,7 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { Bookmark, ExternalLink as ExternalLinkIcon, User } from "lucide-react";
 import { App, applyDocumentTheme, applyHostStyleVariables, type McpUiHostContext } from "@modelcontextprotocol/ext-apps";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { VIEW_META, viewContext } from "./context";
@@ -170,13 +171,6 @@ function hostStyle(context?: McpUiHostContext) {
   if (context?.styles?.variables) applyHostStyleVariables(context.styles.variables);
 }
 
-function Icon({ d, size = 16 }: { d: string; size?: number }) {
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
-}
-const bookmark = "M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z";
-const external = "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5";
-const person = "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0";
-
 function ExternalLink({ url, label: text, className, children }: { url?: string; label?: string; className?: string; children: ReactNode }) {
   if (!url) return null;
   return <a href={url} className={className} aria-label={text} title={text} onClick={(event) => {
@@ -187,7 +181,7 @@ function ExternalLink({ url, label: text, className, children }: { url?: string;
 function Avatar({ value, size = 22, decorative = false }: { value: Person; size?: number; decorative?: boolean }) {
   const who = name(value);
   const style = { width: size, height: size, fontSize: Math.max(10, size * 0.45), "--hue": [...who].reduce((sum, ch) => (sum * 31 + ch.charCodeAt(0)) % 360, 7) } as CSSProperties;
-  if (!who) return <span className="avatar empty" style={style} {...(decorative ? { "aria-hidden": true } : { role: "img", "aria-label": "Unassigned" })}><Icon d={person} size={size * 0.62} /></span>;
+  if (!who) return <span className="avatar empty" style={style} {...(decorative ? { "aria-hidden": true } : { role: "img", "aria-label": "Unassigned" })}><User size={size * 0.62} aria-hidden="true" /></span>;
   const initials = who.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
   return <span className="avatar" style={style} {...(decorative ? { "aria-hidden": true } : { role: "img", "aria-label": who, title: who })}>{initials}</span>;
 }
@@ -222,7 +216,7 @@ function TaskCard({ view, busy, interactive }: { view: View; busy: boolean; inte
   const due = shortDate(row.dueDate);
   return <article className="card">
     <header className="card-head">
-      <span className="type" style={{ "--tone": categoryColor[category] ?? "#6b7280" } as CSSProperties} role="img" aria-label={category}><Icon d={bookmark} size={20} /></span>
+      <span className="type" style={{ "--tone": categoryColor[category] ?? "#6b7280" } as CSSProperties} role="img" aria-label={category}><Bookmark size={20} aria-hidden="true" /></span>
       <div className="card-title">
         <h1>{row.title}</h1>
         <div className="meta">
@@ -231,7 +225,7 @@ function TaskCard({ view, busy, interactive }: { view: View; busy: boolean; inte
           <StatusSelect view={view} status={row.status} busy={busy} interactive={editable} onChange={changeStatus} />
         </div>
       </div>
-      <ExternalLink url={taskUrl(view, key)} label="Open in Board Planner" className="open"><Icon d={external} size={18} /></ExternalLink>
+      <ExternalLink url={taskUrl(view, key)} label="Open in Board Planner" className="open"><ExternalLinkIcon size={18} aria-hidden="true" /></ExternalLink>
     </header>
     <div className="chips">
       <PriorityChip value={row.priority} />

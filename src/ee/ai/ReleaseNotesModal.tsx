@@ -6,6 +6,7 @@ import { useApi } from "@/hooks/use-api";
 import { useEntitlement } from "@/hooks/use-entitlement";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
+import { DialogActions } from "@/components/ui/DialogActions";
 import { Select } from "@/components/ui/Select";
 import { Input } from "@/components/ui/Input";
 import { MarkdownContent } from "@/components/ui/MarkdownContent";
@@ -111,16 +112,6 @@ export function ReleaseNotesModal({
               <Input label="To" type="date" value={to} min={from} disabled={busy} onChange={(e) => setTo(e.target.value)} />
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" onClick={write} disabled={busy || (covering === DATES && (!from || !to))}>
-              {busy ? "Writing…" : notes ? "Write Again" : "Write the Notes"}
-            </Button>
-            {notes && !notes.empty && (
-              <Button size="sm" variant="secondary" onClick={copy}>
-                {copied ? "Copied" : "Copy Markdown"}
-              </Button>
-            )}
-          </div>
           {error && (
             <p role="alert" className="text-sm text-danger">
               {error}
@@ -150,6 +141,16 @@ export function ReleaseNotesModal({
               </div>
             </div>
           )}
+          <DialogActions>
+            {notes && !notes.empty && (
+              <Button size="sm" variant="secondary" onClick={copy}>
+                {copied ? "Copied" : "Copy Markdown"}
+              </Button>
+            )}
+            <Button size="sm" onClick={write} disabled={busy || (covering === DATES && (!from || !to))}>
+              {busy ? "Writing…" : notes ? "Write Again" : "Write the Notes"}
+            </Button>
+          </DialogActions>
         </div>
       )}
     </Modal>

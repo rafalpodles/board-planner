@@ -24,5 +24,5 @@ export function doneWindowCutoff(days: number, now = Date.now()): Date {
 }
 
 export function doneWindowLabel(days: number): string {
-  return days === 0 ? "All" : `Last ${days} days`;
+  return days === 0 ? "All" : `Last ${days} Days`;
 }

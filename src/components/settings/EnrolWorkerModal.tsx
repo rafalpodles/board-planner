@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
+import { DialogActions } from "@/components/ui/DialogActions";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { enrolmentExpiry, enrolmentMintBody, ENROLMENT_LABEL_MAX } from "@/lib/enrolment-view";
@@ -112,14 +113,14 @@ export function EnrolWorkerModal({ open, onClose, title = "Enrol a Worker" }: En
               {limit} <UpgradeLink />
             </p>
           )}
-          <div className="flex justify-end gap-2">
+          <DialogActions>
             <Button variant="secondary" onClick={close} disabled={minting}>
               Cancel
             </Button>
             <Button onClick={mint} disabled={minting}>
               {minting ? "Minting…" : "Mint Token"}
             </Button>
-          </div>
+          </DialogActions>
         </div>
       ) : (
         <div className="space-y-4">
@@ -163,11 +164,11 @@ export function EnrolWorkerModal({ open, onClose, title = "Enrol a Worker" }: En
             </ol>
           </div>
 
-          <div className="flex justify-end">
+          <DialogActions>
             <Button variant="secondary" onClick={close}>
               Done
             </Button>
-          </div>
+          </DialogActions>
         </div>
       )}
     </Modal>

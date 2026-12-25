@@ -1033,8 +1033,8 @@ describe("the PM page's frame", () => {
     );
 
     expect(await screen.findByRole("heading", { name: "PM Agent", level: 1 })).toBeTruthy();
-    const empty = screen.getByText("The PM agent is disabled for this project; enable it in settings.").closest("p")!;
-    expect(empty.className).toContain("border-dashed");
+    const empty = screen.getByText("The PM agent is disabled for this project; enable it in settings.").closest<HTMLElement>(".border-dashed")!;
+    expect(empty).not.toBeNull();
     expect(within(empty).getByRole("link", { name: "Go to Settings" }).getAttribute("href")).toBe("/projects/p1/settings?section=pm");
     expect(screen.queryByRole("textbox")).toBeNull();
   });

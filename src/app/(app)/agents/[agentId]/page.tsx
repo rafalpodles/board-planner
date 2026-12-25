@@ -20,6 +20,7 @@ import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useAuth } from "@/hooks/use-auth";
 import { useProjects } from "@/hooks/use-projects";
 import { useLeaveGuard } from "@/hooks/use-leave-guard";
+import { PageContent } from "@/components/shell/PageContent";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -176,13 +177,15 @@ export default function AgentDetailPage() {
     return (
       <>
         <PageHeader title="Agent" subtitle="Not found" />
-        <p className="text-dense text-text-muted">
-          No agent with that id.{" "}
-          <Link href="/agents" className="text-primary">
-            Back to Agents
-          </Link>
-          .
-        </p>
+        <PageContent width="default">
+          <p className="text-dense text-text-muted">
+            No agent with that id.{" "}
+            <Link href="/agents" className="text-primary">
+              Back to Agents
+            </Link>
+            .
+          </p>
+        </PageContent>
       </>
     );
   }
@@ -240,123 +243,125 @@ export default function AgentDetailPage() {
         }
       />
 
-      {store.failed && (
-        <LoadFailed
-          testId="agent-editor-stale"
-          variant="row"
-          message="Failed to refresh the catalog, so what follows may be out of date."
-          busy={store.refreshing}
-          onRetry={store.reload}
-        />
-      )}
-
-      {naming && (
-        <form
-          className="mb-4 flex flex-col gap-2 rounded-lg border border-border bg-bg-card p-3.5 sm:flex-row"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setRefusal("");
-            try {
-              await store.renameAgent(agent._id, naming.name.trim(), naming.description.trim());
-              setNaming(null);
-            } catch (error) {
-              setRefusal(error instanceof Error ? error.message : "Could not rename");
-            }
-          }}
-        >
-          <Input
-            aria-label="Agent name"
-            value={naming.name}
-            onChange={(e) => setNaming({ ...naming, name: e.target.value })}
-            size="sm"
-            wrapperClassName="min-w-0 flex-1"
+      <PageContent width="default">
+        {store.failed && (
+          <LoadFailed
+            testId="agent-editor-stale"
+            variant="row"
+            message="Failed to refresh the catalog, so what follows may be out of date."
+            busy={store.refreshing}
+            onRetry={store.reload}
           />
-          <Input
-            aria-label="Agent description"
-            value={naming.description}
-            onChange={(e) => setNaming({ ...naming, description: e.target.value })}
-            size="sm"
-            wrapperClassName="min-w-0 flex-[2]"
-          />
-          <Button size="sm" type="submit" disabled={!naming.name.trim()}>
-            Save Name
-          </Button>
-          <Button size="sm" type="button" variant="secondary" onClick={() => setNaming(null)}>
-            Cancel
-          </Button>
-        </form>
-      )}
+        )}
 
-      {!mayEdit && (
-        <p
-          data-testid="agent-read-only"
-          className="mb-4 rounded-lg border border-border bg-bg-card px-3.5 py-2.5 text-dense text-text-muted"
-        >
-          {agent.scope === "project"
-            ? "A project admin composes this project's agents. You can read it here."
-            : "An admin composes the shipped agents. You can read it here."}
-        </p>
-      )}
+        {naming && (
+          <form
+            className="mb-4 flex flex-col gap-2 rounded-lg border border-border bg-bg-card p-3.5 sm:flex-row"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setRefusal("");
+              try {
+                await store.renameAgent(agent._id, naming.name.trim(), naming.description.trim());
+                setNaming(null);
+              } catch (error) {
+                setRefusal(error instanceof Error ? error.message : "Could not rename");
+              }
+            }}
+          >
+            <Input
+              aria-label="Agent name"
+              value={naming.name}
+              onChange={(e) => setNaming({ ...naming, name: e.target.value })}
+              size="sm"
+              wrapperClassName="min-w-0 flex-1"
+            />
+            <Input
+              aria-label="Agent description"
+              value={naming.description}
+              onChange={(e) => setNaming({ ...naming, description: e.target.value })}
+              size="sm"
+              wrapperClassName="min-w-0 flex-[2]"
+            />
+            <Button size="sm" type="submit" disabled={!naming.name.trim()}>
+              Save Name
+            </Button>
+            <Button size="sm" type="button" variant="secondary" onClick={() => setNaming(null)}>
+              Cancel
+            </Button>
+          </form>
+        )}
 
-      {refusal && (
-        <p className="mb-4 rounded-lg border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-dense text-danger">
-          Not saved. {refusal}
-        </p>
-      )}
+        {!mayEdit && (
+          <p
+            data-testid="agent-read-only"
+            className="mb-4 rounded-lg border border-border bg-bg-card px-3.5 py-2.5 text-dense text-text-muted"
+          >
+            {agent.scope === "project"
+              ? "A project admin composes this project's agents. You can read it here."
+              : "An admin composes the shipped agents. You can read it here."}
+          </p>
+        )}
 
-      {problems.length > 0 && (
-        <ul className="mb-4 flex flex-col gap-1.5">
-          {problems.map((problem) => (
-            <li
-              key={problem.message}
-              className={`rounded-lg border px-3.5 py-2.5 text-dense ${
-                problem.severity === "broken"
-                  ? "border-danger/40 bg-danger/10 text-danger"
-                  : "border-warning/40 bg-warning/10 text-warning"
-              }`}
-            >
-              {problem.message}
-            </li>
-          ))}
-        </ul>
-      )}
+        {refusal && (
+          <p className="mb-4 rounded-lg border border-danger/40 bg-danger/10 px-3.5 py-2.5 text-dense text-danger">
+            Not saved. {refusal}
+          </p>
+        )}
 
-      <DndContext
-        sensors={sensors}
-        collisionDetection={collisionDetection}
-        autoScroll={AUTO_SCROLL}
-        onDragStart={onDragStart}
-        onDragEnd={onDragEnd}
-      >
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
-          <div>
-            {BUCKETS.map((bucket) => (
-              <Bucket
-                key={bucket.id}
-                id={bucket.id}
-                label={bucket.label}
-                hint={bucket.hint}
-                entries={entries[bucket.id]}
-                lookup={lookup}
-                readOnly={!mayEdit}
-                onRemove={remove}
-              />
+        {problems.length > 0 && (
+          <ul className="mb-4 flex flex-col gap-1.5">
+            {problems.map((problem) => (
+              <li
+                key={problem.message}
+                className={`rounded-lg border px-3.5 py-2.5 text-dense ${
+                  problem.severity === "broken"
+                    ? "border-danger/40 bg-danger/10 text-danger"
+                    : "border-warning/40 bg-warning/10 text-warning"
+                }`}
+              >
+                {problem.message}
+              </li>
             ))}
+          </ul>
+        )}
+
+        <DndContext
+          sensors={sensors}
+          collisionDetection={collisionDetection}
+          autoScroll={AUTO_SCROLL}
+          onDragStart={onDragStart}
+          onDragEnd={onDragEnd}
+        >
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
+            <div>
+              {BUCKETS.map((bucket) => (
+                <Bucket
+                  key={bucket.id}
+                  id={bucket.id}
+                  label={bucket.label}
+                  hint={bucket.hint}
+                  entries={entries[bucket.id]}
+                  lookup={lookup}
+                  readOnly={!mayEdit}
+                  onRemove={remove}
+                />
+              ))}
+            </div>
+
+            {mayEdit && (
+              <Palette steps={store.allSteps} gates={store.allGates} onAdd={addTo} />
+            )}
           </div>
 
-          {mayEdit && (
-            <Palette steps={store.allSteps} gates={store.allGates} onAdd={addTo} />
-          )}
-        </div>
-
-        <DragOverlay>
-          {dragging && (
-            <div className="rounded-lg border border-primary bg-bg-card px-3 py-2 shadow-lg">
-              <BlockBody block={dragging} />
-            </div>
-          )}
-        </DragOverlay>
-      </DndContext>
+          <DragOverlay>
+            {dragging && (
+              <div className="rounded-lg border border-primary bg-bg-card px-3 py-2 shadow-lg">
+                <BlockBody block={dragging} />
+              </div>
+            )}
+          </DragOverlay>
+        </DndContext>
+      </PageContent>
     </>
   );
 }

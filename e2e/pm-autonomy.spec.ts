@@ -447,7 +447,7 @@ test.describe("the chat that follows you around", () => {
     await expect(opener).toBeVisible();
     await opener.click();
 
-    await expect(page.getByText(/^🤖 PM: /)).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "PM Agent" })).toBeVisible();
     const box = page.getByPlaceholder(/Message the PM/);
     await box.fill('From the widget <<{"say":"Answered in the corner."}>>');
     await page.getByRole("button", { name: "Send", exact: true }).click();
@@ -456,7 +456,7 @@ test.describe("the chat that follows you around", () => {
     ).toContainText("Answered in the corner.");
 
     await page.getByRole("button", { name: "Close PM chat" }).click();
-    await expect(page.getByText(/^🤖 PM: /)).toHaveCount(0);
+    await expect(page.getByRole("complementary", { name: "PM Agent" })).toHaveCount(0);
 
     // On the full page the button would be a door to the room you are standing in
     await page.goto(`/projects/${PROJECT_KEY}/pm`);
@@ -476,7 +476,7 @@ test.describe("the chat that follows you around", () => {
 
     const opener = page.getByRole("button", { name: "Open PM chat" });
     await opener.click();
-    await expect(page.getByText(/^🤖 PM: /)).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "PM Agent" })).toBeVisible();
 
     await expect(page.getByRole("button", { name: "Close PM chat" })).toHaveCount(1);
     await expect(page.getByTestId("pm-chat-launcher")).toHaveAttribute("aria-label", "Hide PM chat");

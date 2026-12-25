@@ -144,7 +144,7 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
       title="Columns"
       description="Drag to reorder. A column that still holds tasks can't be removed."
     >
-      <div className="space-y-2">
+      <div className="@container space-y-2">
         {columns.map((col, i) => (
           <div
             key={col.id ?? `new-${i}`}
@@ -163,7 +163,7 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
             className="flex cursor-grab flex-wrap items-center gap-2 rounded-lg border border-border bg-bg-input/30 px-3 py-2"
           >
             <GripVertical aria-hidden className="h-4 w-4 shrink-0 text-text-muted" />
-            <div className="min-w-0 flex-1 sm:w-[180px] sm:flex-none sm:shrink-0">
+            <div className="min-w-0 flex-1">
               <Input
                 value={col.label}
                 aria-label="Column name"
@@ -196,7 +196,7 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
                 </div>
               )}
             </Popover>
-            <div className="min-w-0 flex-1 basis-full sm:min-w-[190px] sm:flex-none sm:basis-auto">
+            <div className="min-w-0 flex-1 basis-full @xl:w-48 @xl:flex-none @xl:basis-auto">
               <Select
                 value={col.role}
                 aria-label={`What ${col.label || "this column"} means to automation`}
@@ -206,9 +206,9 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
               />
               <p className="mt-1 text-xs text-text-muted">{ROLE_LABELS[col.role].hint}</p>
             </div>
-            <span className="flex-1" />
+            <span className="flex-1 @xl:hidden" />
             {col.id && taskCounts[col.id] !== undefined && (
-              <span className="text-xs text-text-muted">
+              <span className="whitespace-nowrap text-xs text-text-muted @xl:w-14 @xl:text-right">
                 {taskCounts[col.id]} {taskCounts[col.id] === 1 ? "task" : "tasks"}
               </span>
             )}
@@ -277,7 +277,7 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
             }
           }}
         />
-        <Button variant="secondary" disabled={!newLabel.trim()} onClick={addColumn}>
+        <Button variant="secondary" disabled={!newLabel.trim()} onClick={addColumn} className="shrink-0 whitespace-nowrap">
           Add Column
         </Button>
       </div>

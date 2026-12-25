@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/Toast";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
+import { DialogActions } from "@/components/ui/DialogActions";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { ProjectRole } from "@/types";
 
@@ -94,14 +95,14 @@ export function AddToBoardModal({
             options={roles.options(relation, true)}
           />
           {error && <p className="text-sm text-danger">{error}</p>}
-          <div className="flex justify-end gap-3">
+          <DialogActions>
             <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
               Cancel
             </Button>
             <Button type="submit" disabled={saving || !projectId}>
               {saving ? "Adding…" : "Add to Board"}
             </Button>
-          </div>
+          </DialogActions>
         </form>
       )}
     </Modal>

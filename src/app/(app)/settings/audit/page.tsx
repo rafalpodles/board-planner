@@ -7,6 +7,7 @@ import { useAuditLog } from "@/hooks/use-audit-log";
 import { INSTANCE_AUDIT_PAGE } from "@/lib/audit-page-size";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { Button } from "@/components/ui/Button";
+import { EmptyState, SettingsCard } from "@/components/settings/SettingsCard";
 import { AuditFilters } from "@/components/audit/AuditFilters";
 import { ApiInstanceAuditLog, INSTANCE_AUDIT_ACTIONS } from "@/types";
 import { auditActionLabel, auditActor, auditIsNotable } from "@/lib/instance-audit-view";
@@ -51,7 +52,7 @@ export default function InstanceAuditPage() {
   if (!isAdmin) return null;
 
   return (
-    <div>
+    <SettingsCard title="Recent Changes">
       <AuditFilters actions={ACTION_OPTIONS} applied={filters} onApply={apply} exportUrl="/api/admin/audit/export" />
 
       {logs === null && !failed ? (
@@ -64,30 +65,29 @@ export default function InstanceAuditPage() {
           onRetry={reload}
         />
       ) : logs.length === 0 ? (
-        <p className="text-sm text-text-muted">
+        <EmptyState>
           {Object.values(filters).some(Boolean) ? "No entries match these filters." : "Nothing recorded yet."}
-        </p>
+        </EmptyState>
       ) : (
-        <div className="border border-border rounded-lg overflow-hidden">
+        <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <tbody>
-              {/* Five columns, four of them nowrap, inside an overflow-hidden card: on a phone
-                  every row was sliced mid-word with nothing to scroll. Below sm the row is a
+              {/* Five columns, four of them nowrap, do not fit a phone. Below sm the row is a
                   wrapping block instead, and only the table shape is kept for wider screens. */}
               {logs.map((log) => (
                 <tr
                   key={log._id}
-                  className="flex flex-wrap gap-x-2 border-b border-border/50 px-3 py-2 last:border-b-0 sm:table-row sm:px-0 sm:py-0"
+                  className="flex flex-wrap gap-x-2 border-b border-border/50 py-2 last:border-b-0 sm:table-row sm:py-0"
                 >
-                  <td className="align-top text-text-muted sm:table-cell sm:whitespace-nowrap sm:px-3 sm:py-2">
+                  <td className="align-top text-text-muted sm:table-cell sm:whitespace-nowrap sm:py-1.5 sm:pr-3">
                     {new Date(log.createdAt).toLocaleString()}
                   </td>
                   {/* "system" for a machine, matching the project log — a worker spending its
                       enrolment token has no session to attribute the row to */}
-                  <td className="align-top font-medium sm:table-cell sm:whitespace-nowrap sm:px-3 sm:py-2">
+                  <td className="align-top font-medium sm:table-cell sm:whitespace-nowrap sm:py-1.5 sm:pr-3">
                     {auditActor(log)}
                   </td>
-                  <td className="w-full align-top sm:table-cell sm:w-auto sm:whitespace-nowrap sm:px-3 sm:py-2">
+                  <td className="w-full align-top sm:table-cell sm:w-auto sm:whitespace-nowrap sm:py-1.5 sm:pr-3">
                     <span
                       className={`flex items-center gap-1 ${
                         auditIsNotable(log) ? "text-danger" : "text-text-muted"
@@ -97,13 +97,13 @@ export default function InstanceAuditPage() {
                       {auditActionLabel(log)}
                     </span>
                   </td>
-                  <td className="align-top sm:table-cell sm:whitespace-nowrap sm:px-3 sm:py-2">
+                  <td className="align-top sm:table-cell sm:whitespace-nowrap sm:py-1.5 sm:pr-3">
                     {log.target}
                   </td>
                   {/* w-full + max-w-0 is what lets a cell truncate instead of pushing the table
                       past its container */}
                   <td
-                    className="w-full align-top text-text-muted sm:table-cell sm:max-w-0 sm:truncate sm:px-3 sm:py-2"
+                    className="w-full align-top text-text-muted sm:table-cell sm:max-w-0 sm:truncate sm:py-1.5"
                     title={log.detail ? readableAuditLine(log.detail) : undefined}
                   >
                     {log.detail ? readableAuditLine(log.detail) : ""}
@@ -131,6 +131,6 @@ export default function InstanceAuditPage() {
           </Button>
         </div>
       )}
-    </div>
+    </SettingsCard>
   );
 }

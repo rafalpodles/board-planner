@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, cleanup, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, cleanup, waitFor, within } from "@testing-library/react";
 import { ApiUser, ApiWorker } from "@/types";
 import type { AuthState } from "@/hooks/use-auth";
 
@@ -420,5 +420,23 @@ describe("what the rightmost columns hold, said under the row", () => {
     expect(screen.queryByTestId("preflight-failure")).toBeNull();
     expect(screen.queryByTestId("binding-error-line")).toBeNull();
     expect(screen.queryByTestId("preflight-warning")).toBeNull();
+  });
+});
+
+describe("the kill switch", () => {
+  it("is a switch named by the state it is in, and turns the machine off at once", async () => {
+    const machine = worker({ enabled: true });
+    api.get.mockResolvedValue([machine]);
+    api.patch.mockResolvedValue({ ...machine, enabled: false });
+
+    render(<WorkersPage />);
+
+    const on = (await screen.findByRole("switch", { name: "On" })) as HTMLInputElement;
+    expect(on.checked).toBe(true);
+    fireEvent.click(on);
+
+    expect(api.patch).toHaveBeenCalledWith(`/api/workers/${machine._id}`, { enabled: false });
+    const off = (await screen.findByRole("switch", { name: "Off" })) as HTMLInputElement;
+    expect(off.checked).toBe(false);
   });
 });

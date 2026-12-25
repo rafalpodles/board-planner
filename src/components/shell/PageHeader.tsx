@@ -15,7 +15,7 @@ export function PageHeader({ title, subtitle, icon, actions }: PageHeaderProps) 
   return (
     // Geometry copied from BoardHeader, which is the reference idiom: it sits
     // inside main's padding rather than breaking out of it, so the two agree
-    <header className="@container relative z-20 mb-6 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-bg px-6">
+    <header className="@container relative z-20 mb-6 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-bg px-2 md:px-6">
       <div className="min-w-0">
         {/* Own row: centred on the title+subtitle block the icon hangs below the title */}
         <div className="flex items-center gap-2">

@@ -82,7 +82,7 @@ describe("where the PM launcher is painted", () => {
 
     fireEvent.click(launcher()!);
 
-    const panel = screen.getByText(/^🤖 PM: /).closest("div")?.parentElement;
+    const panel = screen.getByTestId("pm-chat-panel");
     const overlay = document.querySelector(".fixed.inset-0");
     expect(zOf(panel)).toBeLessThan(zOf(overlay));
   });
@@ -116,6 +116,10 @@ describe("where the PM launcher is painted", () => {
     expect(launcher()!.className.split(/\s+/)).toContain(
       "max-lg:[body:has([data-pinned-phone-bar])_&]:bottom-24"
     );
+    // From md the shell pads the page 24px below the bar, so the step has to grow by as much
+    expect(launcher()!.className.split(/\s+/)).toContain(
+      "md:max-lg:[body:has([data-pinned-phone-bar])_&]:bottom-30"
+    );
     expect(launcher()!.className.split(/\s+/)).toContain("bottom-6");
     // The save bar's rule carries no width scope: unlike the comment bar it knows when it is
     // open, and the collision it causes is at every width (BP-593)
@@ -127,10 +131,20 @@ describe("where the PM launcher is painted", () => {
     // alone puts the launcher back on Send above 1024, which no e2e width would see
     fireEvent.click(launcher()!);
     const panel = screen.getByTestId("pm-chat-panel").className.split(/\s+/);
+    expect(panel).toContain("md:max-lg:[body:has([data-pinned-phone-bar])_&]:bottom-46");
     expect(panel).toContain("[body:has([data-pinned-bottom-bar])_&]:bottom-40");
     expect(panel).toContain(
       "[body:has([data-pinned-bottom-bar])_&]:h-[min(44rem,calc(100vh-12rem))]"
     );
+  });
+
+  it("is titled PM Agent, with the board's name under it", async () => {
+    render(<PmChatWidget />);
+    await waitFor(() => expect(launcher()).not.toBeNull());
+    fireEvent.click(launcher()!);
+
+    const panel = screen.getByRole("complementary", { name: "PM Agent" });
+    expect(panel.textContent).toContain(PROJECT.name);
   });
 
   // The three attributes `Toast` queries for. They are a contract between two files, and the

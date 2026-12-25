@@ -20,7 +20,7 @@ export function TokenRejectedBanner({ project }: { project: ApiProject }) {
   return (
     <div
       role="status"
-      className="mx-3 mt-3 sm:mx-6 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm"
+      className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm"
     >
       <span>
         {stopped.requests} on this board stopped updating{since ? ` on ${formatDay(since)}` : ""}: {why}.

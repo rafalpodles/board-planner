@@ -9,6 +9,7 @@ import { useProjectBoard } from "@/hooks/use-project-board";
 import { ProjectBoardView } from "@/components/kanban/ProjectBoardView";
 import { useCanonicalUrl } from "@/hooks/use-canonical-url";
 import { projectPath } from "@/lib/urls";
+import { PageContent } from "@/components/shell/PageContent";
 import { BoardHeader } from "@/components/kanban/BoardHeader";
 import { SummaryModal } from "@/ee/ai/SummaryModal";
 import { useEntitlement } from "@/hooks/use-entitlement";
@@ -71,7 +72,7 @@ export default function KanbanPage() {
   }
 
   return (
-    <div className="lg:flex-1 lg:min-h-0 lg:flex lg:flex-col lg:overflow-hidden">
+    <div className="lg:-mx-4 lg:flex-1 lg:min-h-0 lg:flex lg:flex-col lg:overflow-hidden lg:px-4">
       <BoardHeader
         projectName={board.project.name}
         projectIcon={board.project.icon}
@@ -86,8 +87,14 @@ export default function KanbanPage() {
         onSummary={holds(board.project, "ai.use") ? () => setShowSummary(true) : undefined}
         summaryOnPhone={summaryEntitlement.entitled}
       />
-      <TokenRejectedBanner project={board.project} />
-      <AgentSetupBanner project={board.project} looksEmpty={!board.tasks.some((task) => !task.archivedAt)} />
+      <PageContent width="full" fill>
+        <TokenRejectedBanner project={board.project} />
+        <AgentSetupBanner project={board.project} looksEmpty={!board.tasks.some((task) => !task.archivedAt)} />
+        <ProjectBoardView
+          board={board}
+          onScopeChange={(next) => router.push(projectPath(projectId) + sprintScopeToQuery(next))}
+        />
+      </PageContent>
       {showSummary && (
         <SummaryModal
           projectId={projectId}
@@ -97,10 +104,6 @@ export default function KanbanPage() {
           onClose={() => setShowSummary(false)}
         />
       )}
-      <ProjectBoardView
-        board={board}
-        onScopeChange={(next) => router.push(projectPath(projectId) + sprintScopeToQuery(next))}
-      />
     </div>
   );
 }

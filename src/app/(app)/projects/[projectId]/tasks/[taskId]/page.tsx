@@ -22,8 +22,8 @@ export default function TaskDetailPage() {
   // there is no page-level overscroll to drag the header either.
   return (
     <div
-      className="mx-auto flex min-h-0 w-full max-w-[1240px] flex-1 flex-col overflow-clip
-        rounded-2xl border border-border bg-bg-card"
+      className="flex min-h-0 max-w-[1240px] flex-1 flex-col overflow-clip border-border bg-bg-card
+        max-md:-mx-2 max-md:-my-2 md:mx-auto md:w-full md:rounded-2xl md:border"
     >
       <TaskDetail
         projectId={projectId}

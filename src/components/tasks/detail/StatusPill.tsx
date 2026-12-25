@@ -1,7 +1,9 @@
 "use client";
 
 import type { CSSProperties } from "react";
+import { ChevronDown } from "lucide-react";
 import { Combobox } from "@/components/ui/Combobox";
+import { TOUCH_OVERLAY } from "@/components/ui/touch";
 
 interface Column {
   id: string;
@@ -24,11 +26,11 @@ export function StatusPill({ columns, status, onChange, readOnly = false }: Stat
     return (
       <span
         data-testid="status-read-only"
-        className="chip chip-custom flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+        className="chip chip-custom flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold"
         style={{ "--chip": accent } as CSSProperties}
       >
-        <span aria-hidden className="h-[7px] w-[7px] rounded-full" style={{ background: accent }} />
-        {current?.label || status}
+        <span aria-hidden className="h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: accent }} />
+        <span className="truncate">{current?.label || status}</span>
       </span>
     );
   }
@@ -45,24 +47,22 @@ export function StatusPill({ columns, status, onChange, readOnly = false }: Stat
       onChange={(next) => {
         if (next !== status) onChange(next);
       }}
-      triggerClassName="rounded-lg"
+      triggerClassName={`min-w-0 rounded-lg ${TOUCH_OVERLAY}`}
     >
       {() => (
         // The tint lives here rather than on the trigger: `.chip` resolves `--chip` on
         // its own element, and Combobox owns the trigger's class list
         <span
-          className="chip chip-custom flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+          className="chip chip-custom flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold"
           style={{ "--chip": accent } as CSSProperties}
         >
           <span
             aria-hidden
-            className="h-[7px] w-[7px] rounded-full"
+            className="h-[7px] w-[7px] shrink-0 rounded-full"
             style={{ background: accent }}
           />
-          {current?.label || status}
-          <span aria-hidden className="text-[10px] opacity-60">
-            ▾
-          </span>
+          <span className="truncate">{current?.label || status}</span>
+          <ChevronDown aria-hidden className="h-3 w-3 shrink-0 opacity-60" />
         </span>
       )}
     </Combobox>

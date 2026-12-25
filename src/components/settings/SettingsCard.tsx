@@ -45,13 +45,22 @@ export function SettingsCard({
   );
 }
 
-export function EmptyState({ children, page = false }: { children: React.ReactNode; page?: boolean }) {
+export function EmptyState({
+  children,
+  page = false,
+  action,
+}: {
+  children: React.ReactNode;
+  page?: boolean;
+  action?: React.ReactNode;
+}) {
   return (
-    <p
+    <div
       className={`rounded-lg border border-dashed border-border text-center text-sm text-text-muted ${page ? "px-4 py-12" : "p-4"}`}
     >
-      {children}
-    </p>
+      <p>{children}</p>
+      {action && <div className="mt-4">{action}</div>}
+    </div>
   );
 }
 

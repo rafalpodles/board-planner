@@ -1018,7 +1018,7 @@ test.describe("keyboard", () => {
       // The case the first version of this fix got wrong, and the one the bug was reported from:
       // the header is not focusable, so without the panel's own `tabIndex={-1}` this click leaves
       // the focus outside the panel and every key below is read as the board's again
-      await page.locator("[data-corner-panel-header] p").click();
+      await page.locator("#pm-chat-panel-title").click();
       await expect(panel).toBeFocused();
 
       // `r` goes first so that no modal this step opens can be what silences it. What actually

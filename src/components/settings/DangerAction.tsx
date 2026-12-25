@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { DialogActions } from "@/components/ui/DialogActions";
 import { Modal } from "@/components/ui/Modal";
 
 interface DangerActionProps {
@@ -42,7 +43,7 @@ export function DangerAction({
 
   return (
     <>
-      <Button variant="danger" size="sm" disabled={disabled} onClick={() => setOpen(true)}>
+      <Button variant="dangerSecondary" size="sm" disabled={disabled} onClick={() => setOpen(true)}>
         {label}
       </Button>
 
@@ -53,7 +54,7 @@ export function DangerAction({
             {usage}
           </p>
         )}
-        <div className="flex flex-wrap justify-end gap-3">
+        <DialogActions>
           <Button variant="secondary" size="sm" disabled={busy} onClick={() => setOpen(false)}>
             Cancel
           </Button>
@@ -70,7 +71,7 @@ export function DangerAction({
           <Button variant="danger" size="sm" disabled={busy} onClick={() => run(onConfirm)}>
             {busy ? "Working…" : (confirmLabel ?? label)}
           </Button>
-        </div>
+        </DialogActions>
       </Modal>
     </>
   );

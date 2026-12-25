@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 
@@ -65,7 +65,7 @@ export function AuditFilters({
         <Select
           label="Action"
           className="sm:field-sizing-content"
-          placeholder="Any action"
+          placeholder="Any Action"
           options={actions}
           value={draft.action}
           onChange={(e) => set("action")(e.target.value)}
@@ -99,14 +99,14 @@ export function AuditFilters({
       <span className="flex flex-wrap items-center gap-2 text-sm text-text-muted sm:ml-auto">
         Export
         <a
-          className="focus-ring rounded-lg border border-border bg-bg-input px-3 py-1.5 text-text hover:bg-bg-hover"
+          className={`focus-ring ${buttonClasses("secondary", "sm")}`}
           href={`${exportUrl}${auditQuery(applied, { format: "csv" })}`}
           download
         >
           CSV
         </a>
         <a
-          className="focus-ring rounded-lg border border-border bg-bg-input px-3 py-1.5 text-text hover:bg-bg-hover"
+          className={`focus-ring ${buttonClasses("secondary", "sm")}`}
           href={`${exportUrl}${auditQuery(applied, { format: "ndjson" })}`}
           download
         >

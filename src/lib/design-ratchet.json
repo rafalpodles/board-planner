@@ -3,7 +3,6 @@
     "rawButton": 1
   },
   "src/app/(app)/projects/[projectId]/dashboard/page.tsx": {
-    "arbitrarySize": 3,
     "largeNamedSize": 1
   },
   "src/app/(app)/projects/[projectId]/settings/sections/BoardSection.tsx": {
@@ -42,9 +41,6 @@
   },
   "src/components/kanban/Board.tsx": {
     "rawButton": 2
-  },
-  "src/components/kanban/BoardFilters.tsx": {
-    "arbitrarySize": 1
   },
   "src/components/kanban/BoardHeader.tsx": {
     "largeNamedSize": 1,
@@ -140,7 +136,6 @@
     "rawField": 1
   },
   "src/components/tasks/TaskLinks.tsx": {
-    "arbitrarySize": 1,
     "rawButton": 1
   },
   "src/components/tasks/detail/FieldRow.tsx": {
@@ -154,9 +149,6 @@
   },
   "src/components/tasks/detail/PropertyRail.tsx": {
     "rawField": 1
-  },
-  "src/components/tasks/detail/StatusPill.tsx": {
-    "arbitrarySize": 1
   },
   "src/components/tasks/detail/atoms.tsx": {
     "rawField": 1

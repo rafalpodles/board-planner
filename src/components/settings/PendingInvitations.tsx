@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
+import { DialogActions } from "@/components/ui/DialogActions";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { InvitationLink } from "@/components/settings/InvitationLink";
@@ -156,7 +157,7 @@ export function PendingInvitations({
                   </Button>
                   <Button
                     size="sm"
-                    variant="danger"
+                    variant="dangerSecondary"
                     aria-label={`Revoke the invitation for ${invitation.email}`}
                     disabled={!!busy}
                     onClick={() => {
@@ -189,9 +190,9 @@ export function PendingInvitations({
             <p className="text-sm text-text-muted">
               The previous link no longer works.
             </p>
-            <div className="flex justify-end">
+            <DialogActions>
               <Button onClick={() => setLinkFor(null)}>Done</Button>
-            </div>
+            </DialogActions>
           </div>
         )}
       </Modal>

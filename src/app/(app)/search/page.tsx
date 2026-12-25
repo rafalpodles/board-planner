@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { STATUS_LABELS, PRIORITY_LABELS } from "@/types";
 import { Badge } from "@/components/ui/Badge";
 import { Input } from "@/components/ui/Input";
+import { EmptyState } from "@/components/settings/SettingsCard";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { PageContent } from "@/components/shell/PageContent";
@@ -112,7 +113,7 @@ function SearchContent() {
         )}
 
         {!loading && !failed && active && hits.length === 0 && (
-          <p className="py-8 text-center text-text-muted">No tasks found</p>
+          <EmptyState page>No tasks found</EmptyState>
         )}
 
         {!loading && !active && trimmed.length > 0 && (

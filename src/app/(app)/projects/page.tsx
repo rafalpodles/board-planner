@@ -9,6 +9,7 @@ import { useProjects } from "@/hooks/use-projects";
 import { projectPath } from "@/lib/urls";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { PageContent } from "@/components/shell/PageContent";
+import { EmptyState } from "@/components/settings/SettingsCard";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { AgentSetup } from "@/components/onboarding/AgentSetup";
 import { Loading } from "@/components/ui/Spinner";
@@ -65,43 +66,47 @@ export default function ProjectsPage() {
         ) : projects.length === 0 && !isAdmin ? (
           <NotOnAnyBoard />
         ) : projects.length === 0 ? (
-          <div className="text-center py-12 text-text-muted">
-            <p className="mb-4">No projects yet</p>
-            {isAdmin && (
+          <EmptyState
+            page
+            action={
               <Link href="/projects/new">
                 <Button>Create Your First Project</Button>
               </Link>
-            )}
-          </div>
+            }
+          >
+            No projects yet
+          </EmptyState>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {projects.map((project) => (
-              <Link
-                key={project._id}
-                href={projectPath(project.key)}
-                className="rounded-xl border border-border bg-bg-card p-4 cursor-pointer hover:border-primary/50 transition-colors block"
-              >
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <h2 className="text-title-md flex items-center gap-2 min-w-0">
-                    <span
-                      className="text-xl leading-none shrink-0"
-                      aria-hidden="true"
-                    >
-                      {project.icon || DEFAULT_PROJECT_ICON}
+          <div className="@container">
+            <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2 @3xl:grid-cols-3">
+              {projects.map((project) => (
+                <Link
+                  key={project._id}
+                  href={projectPath(project.key)}
+                  className="rounded-xl border border-border bg-bg-card p-4 cursor-pointer hover:border-primary/50 transition-colors block"
+                >
+                  <div className="flex items-start justify-between gap-2 mb-2">
+                    <h2 className="text-title-md flex items-center gap-2 min-w-0">
+                      <span
+                        className="text-xl leading-none shrink-0"
+                        aria-hidden="true"
+                      >
+                        {project.icon || DEFAULT_PROJECT_ICON}
+                      </span>
+                      <span className="truncate">{project.name}</span>
+                    </h2>
+                    <span className="text-xs font-mono bg-bg-input px-2 py-1 rounded shrink-0">
+                      {project.key}
                     </span>
-                    <span className="truncate">{project.name}</span>
-                  </h2>
-                  <span className="text-xs font-mono bg-bg-input px-2 py-1 rounded shrink-0">
-                    {project.key}
-                  </span>
-                </div>
-                {project.description && (
-                  <p className="text-sm text-text-muted line-clamp-2">
-                    {project.description}
-                  </p>
-                )}
-              </Link>
-            ))}
+                  </div>
+                  {project.description && (
+                    <p className="text-sm text-text-muted line-clamp-2">
+                      {project.description}
+                    </p>
+                  )}
+                </Link>
+              ))}
+            </div>
           </div>
         )}
       </PageContent>

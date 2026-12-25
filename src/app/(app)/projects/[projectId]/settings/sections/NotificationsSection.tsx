@@ -14,6 +14,7 @@ import { NotificationMatrix } from "@/types";
 
 import Link from "next/link";
 import { SectionProps } from "./types";
+import { SettingsCard } from "@/components/settings/SettingsCard";
 import { Loading } from "@/components/ui/Spinner";
 
 function messageOf(err: unknown, fallback: string): string {
@@ -119,10 +120,12 @@ export function NotificationsSection({ project }: SectionProps) {
 
   if (loadFailed || (loaded && !matrix)) {
     return (
-      <p className="max-w-2xl rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm">
-        Your notification settings could not be loaded, so they cannot be changed from here right
-        now. Reload the page to try again.
-      </p>
+      <SettingsCard title="When to Tell You">
+        <p className="rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm">
+          Your notification settings could not be loaded, so they cannot be changed from here right
+          now. Reload the page to try again.
+        </p>
+      </SettingsCard>
     );
   }
 
@@ -131,17 +134,16 @@ export function NotificationsSection({ project }: SectionProps) {
   }
 
   return (
-    <div className="max-w-2xl">
+    <SettingsCard title="When to Tell You">
       <Checkbox
         id="overrideNotifications"
-        className="mb-5"
         label="Use My Own Settings for This Project"
         checked={overriding}
         onChange={(e) => toggleOverride(e.target.checked)}
       />
 
       {!overriding && (
-        <p className="mb-4 text-xs text-text-muted">
+        <p className="text-xs text-text-muted">
           Following your{" "}
           <Link href="/settings/notifications" className="underline">
             global notification settings
@@ -161,12 +163,10 @@ export function NotificationsSection({ project }: SectionProps) {
       />
 
       {overriding && (
-        <div className="mt-6">
-          <Button onClick={save} disabled={saving}>
-            {saving ? "Saving…" : "Save"}
-          </Button>
-        </div>
+        <Button onClick={save} disabled={saving}>
+          {saving ? "Saving…" : "Save"}
+        </Button>
       )}
-    </div>
+    </SettingsCard>
   );
 }

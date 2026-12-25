@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { PageContent } from "@/components/shell/PageContent";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { LoadFailed } from "@/components/ui/LoadFailed";
@@ -91,66 +92,68 @@ export default function AgentsPage() {
         }
       />
 
-      {store.failed && (
-        <LoadFailed
-          testId="agents-catalog-stale"
-          variant="row"
-          message="Failed to refresh the catalog, so what follows may be out of date."
-          busy={store.refreshing}
-          onRetry={store.reload}
-        />
-      )}
-
-      <Tabs label="Catalog" idBase="catalog" tabs={TABS} value={tab} onChange={setTab} className="mb-6" />
-
-      <TabPanel idBase="catalog" id="agents" selected={tab === "agents"}>
-        <Section title="Mine" hint="Agents you created. Only you can pick them.">
-          <AgentList
-            rows={store.allAgents.filter((a) => a.scope === "user")}
-            empty="You have not created an agent yet."
-            onDelete={store.removeAgent}
+      <PageContent width="default">
+        {store.failed && (
+          <LoadFailed
+            testId="agents-catalog-stale"
+            variant="row"
+            message="Failed to refresh the catalog, so what follows may be out of date."
+            busy={store.refreshing}
+            onRetry={store.reload}
           />
-        </Section>
-        <Section
-          title="Per Project"
-          hint="Created by a project owner, and usable only on that project."
-        >
-          <AgentList
-            rows={store.allAgents.filter((a) => a.scope === "project")}
-            empty="No project has its own agent."
-            onDelete={store.removeAgent}
-          />
-        </Section>
-        <Section title="Global" hint="Ship with Board Planner. Available on every project.">
-          <AgentList rows={store.allAgents.filter((a) => a.scope === "global")} empty="None." />
-        </Section>
-      </TabPanel>
+        )}
 
-      <TabPanel idBase="catalog" id="gates" selected={tab === "gates"}>
-        <Section
-          title="Gates"
-          hint="Checks that can stop a change. A gate never edits anything: it only says yes or no."
-        >
-          <BlockList
-            rows={store.allGates}
-            onDelete={isAdmin ? store.removeBlock : undefined}
-            onEdit={setEditing}
-          />
-        </Section>
-      </TabPanel>
+        <Tabs label="Catalog" idBase="catalog" tabs={TABS} value={tab} onChange={setTab} className="mb-6" />
 
-      <TabPanel idBase="catalog" id="steps" selected={tab === "steps"}>
-        <Section
-          title="Steps"
-          hint="Work an agent does. Each step is its own session, with a fresh head."
-        >
-          <BlockList
-            rows={store.allSteps}
-            onDelete={isAdmin ? store.removeBlock : undefined}
-            onEdit={setEditing}
-          />
-        </Section>
-      </TabPanel>
+        <TabPanel idBase="catalog" id="agents" selected={tab === "agents"}>
+          <Section title="Mine" hint="Agents you created. Only you can pick them.">
+            <AgentList
+              rows={store.allAgents.filter((a) => a.scope === "user")}
+              empty="You have not created an agent yet."
+              onDelete={store.removeAgent}
+            />
+          </Section>
+          <Section
+            title="Per Project"
+            hint="Created by a project owner, and usable only on that project."
+          >
+            <AgentList
+              rows={store.allAgents.filter((a) => a.scope === "project")}
+              empty="No project has its own agent."
+              onDelete={store.removeAgent}
+            />
+          </Section>
+          <Section title="Global" hint="Ship with Board Planner. Available on every project.">
+            <AgentList rows={store.allAgents.filter((a) => a.scope === "global")} empty="None." />
+          </Section>
+        </TabPanel>
+
+        <TabPanel idBase="catalog" id="gates" selected={tab === "gates"}>
+          <Section
+            title="Gates"
+            hint="Checks that can stop a change. A gate never edits anything: it only says yes or no."
+          >
+            <BlockList
+              rows={store.allGates}
+              onDelete={isAdmin ? store.removeBlock : undefined}
+              onEdit={setEditing}
+            />
+          </Section>
+        </TabPanel>
+
+        <TabPanel idBase="catalog" id="steps" selected={tab === "steps"}>
+          <Section
+            title="Steps"
+            hint="Work an agent does. Each step is its own session, with a fresh head."
+          >
+            <BlockList
+              rows={store.allSteps}
+              onDelete={isAdmin ? store.removeBlock : undefined}
+              onEdit={setEditing}
+            />
+          </Section>
+        </TabPanel>
+      </PageContent>
 
       <EditBlockDialog
         block={editing}

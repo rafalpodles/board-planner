@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import mongoose from "mongoose";
-import { ADMIN_ID, DECOY_TASK_TITLE, E2E_MONGODB_URI, MEMBER_ID, PROJECT_ID, PROJECT_KEY, seed } from "./seed";
+import { ADMIN_ID, DECOY_TASK_TITLE, E2E_MONGODB_URI, MEMBER_ID, PROJECT_ID, PROJECT_KEY, seed, seedMyTasks, seedSprintPlanning } from "./seed";
 import { signIn } from "./session";
 import { expectNoHorizontalPageScroll } from "./reachable";
 
@@ -96,6 +96,70 @@ for (const target of PAGES) {
     expect(content.width).toBeCloseTo(target.width, 0);
   });
 }
+
+const PHONE_GUTTER = 16;
+const cardWith = (page: Page, inside: Locator) => page.locator("#main-content section").filter({ has: inside });
+/** The leftmost thing a reader sees under the header, never the wrapper that holds the gutter */
+const ONE_GUTTER: {
+  path: string;
+  given?: () => Promise<unknown>;
+  content: (page: Page) => Locator;
+  onPhone?: (page: Page) => Locator;
+}[] = [
+  { path: `/projects/${PROJECT_KEY}`, content: (page) => page.locator('[data-testid^="column-"]:has([data-column-body])').first() },
+  {
+    path: `/projects/${PROJECT_KEY}/sprints`,
+    given: seedSprintPlanning,
+    content: (page) => page.getByRole("navigation", { name: "Sprint list" }).getByRole("button").first(),
+    onPhone: (page) => page.getByTestId("sprint-name"),
+  },
+  { path: "/agents", content: (page) => page.getByRole("tab", { name: "Agents" }) },
+  { path: "/projects/import", content: (page) => cardWith(page, page.getByRole("heading", { name: "Export File" })) },
+  { path: "/projects/new", content: (page) => cardWith(page, page.getByTestId("setup-prompt")) },
+  { path: "/projects/new?by=hand", content: (page) => cardWith(page, page.getByLabel("Project Name")) },
+  {
+    path: "/settings/profile",
+    content: (page) => page.getByRole("searchbox", { name: "Search settings" }),
+    onPhone: (page) => cardWith(page, page.getByRole("heading", { name: "Details", exact: true })),
+  },
+  { path: "/my-tasks", given: seedMyTasks, content: (page) => page.locator('#main-content a[href*="/tasks/"]').first() },
+];
+
+for (const { path, given, content, onPhone = content } of ONE_GUTTER) {
+  test(`${path}: title and content share one left edge, on a desktop and on a phone`, async ({ page }) => {
+    await given?.();
+    const title = page.locator("#main-content header").first().locator("div:has(> h1)");
+    await page.setViewportSize(DESKTOP);
+    await signIn(page);
+    await page.goto(path);
+    await expect(content(page)).toBeVisible();
+    expect((await box(content(page))).x).toBeCloseTo((await box(title)).x, 0);
+
+    await page.setViewportSize(PHONE);
+    await expect(page.getByRole("button", { name: "Open navigation" })).toBeVisible();
+    await expect(onPhone(page)).toBeVisible();
+    expect((await box(title)).x).toBeCloseTo(PHONE_GUTTER, 0);
+    expect((await box(onPhone(page))).x).toBeCloseTo(PHONE_GUTTER, 0);
+    await expectNoHorizontalPageScroll(page);
+  });
+}
+
+test("a sprint's actions stay on one row, on a phone, a tablet and beside the sprint list", async ({ page }) => {
+  await seedSprintPlanning();
+  await signIn(page);
+  for (const width of [375, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/projects/${PROJECT_KEY}/sprints`);
+    const middle = async (name: string | RegExp) => {
+      const b = await box(page.getByRole("button", { name }));
+      return b.y + b.height / 2;
+    };
+    await expect(page.getByRole("button", { name: /^Delete sprint / })).toBeVisible();
+    const row = await middle("Complete");
+    expect(await middle("Edit"), `Edit at ${width}px`).toBeCloseTo(row, 0);
+    expect(await middle(/^Delete sprint /), `Delete at ${width}px`).toBeCloseTo(row, 0);
+  }
+});
 
 /** The row's own parts, in the order they are drawn left to right */
 async function partsInOrder(row: Locator) {

@@ -249,21 +249,17 @@ const ESSENTIAL = [
   "new task button",
   "refresh",
 ];
-const NEEDS_448 = ["project icon", "new task label"];
-// CP-206 removed the meter, the "Board ·" prefix and the task count; the
-// shortcut hint is the last thing the header buys back with width
-const NEEDS_576 = ["shortcut hint"];
+// At 448 the labels came back before the name had room: a 768px board read "E2E …" (BP-1231)
+const NEEDS_672 = ["project icon", "new task label", "shortcut hint"];
 
 // The board is narrower than the viewport by a sidebar that is 260px, 56px when collapsed, or
 // absent below md — so what the header can afford is its own width, never the viewport's.
 const BOARD_WIDTHS = [
   { width: 343, is: "the board on a 375px phone", shows: [...ESSENTIAL, "new task icon"] },
-  { width: 447, is: "one pixel short of room for the labels", shows: [...ESSENTIAL, "new task icon"] },
-  { width: 448, is: "the width that buys back the labels", shows: [...ESSENTIAL, ...NEEDS_448] },
-  { width: 476, is: "the board at 768px beside the sidebar", shows: [...ESSENTIAL, ...NEEDS_448] },
-  { width: 575, is: "one pixel short of room for the trimmings", shows: [...ESSENTIAL, ...NEEDS_448] },
-  { width: 576, is: "the width that buys back the trimmings", shows: [...ESSENTIAL, ...NEEDS_448, ...NEEDS_576] },
-  { width: 731, is: "the board at 1023px beside the sidebar", shows: [...ESSENTIAL, ...NEEDS_448, ...NEEDS_576] },
+  { width: 476, is: "the board at 768px beside the sidebar", shows: [...ESSENTIAL, "new task icon"] },
+  { width: 671, is: "one pixel short of room for the labels", shows: [...ESSENTIAL, "new task icon"] },
+  { width: 672, is: "the width that buys back the labels", shows: [...ESSENTIAL, ...NEEDS_672] },
+  { width: 731, is: "the board at 1023px beside the sidebar", shows: [...ESSENTIAL, ...NEEDS_672] },
 ];
 
 describe("BoardHeader sheds by board width", () => {
@@ -279,7 +275,7 @@ describe("BoardHeader sheds by board width", () => {
 });
 
 const EVERY_THRESHOLD = [
-  256, 288, 320, 343, 384, 447, 448, 476, 512, 575, 576, 672, 731, 768, 896, 1200,
+  256, 288, 320, 343, 384, 447, 448, 476, 512, 575, 576, 671, 672, 731, 768, 896, 1200,
 ];
 
 describe("BoardHeader keeps what the board cannot be used without", () => {
