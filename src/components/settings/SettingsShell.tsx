@@ -45,6 +45,8 @@ interface SettingsShellProps {
    * raise holds (BP-783).
    */
   bottomBar?: React.ReactNode;
+  /** For a section that is one table with more columns than the default frame holds */
+  wide?: boolean;
   children: React.ReactNode;
 }
 
@@ -127,6 +129,7 @@ export function SettingsShell({
   sidebarTop,
   sidebarFooter,
   bottomBar,
+  wide = false,
   children,
 }: SettingsShellProps) {
   const activePill = useScrollActivePillIntoView(active);
@@ -214,7 +217,7 @@ export function SettingsShell({
 
       <div
         data-settings-frame
-        className={`${bottomBar ? "flex flex-1 flex-col " : ""}max-w-content-default box-content px-2 md:px-6 lg:grid lg:grid-cols-[236px_minmax(0,1fr)] lg:gap-7`}
+        className={`${bottomBar ? "flex flex-1 flex-col " : ""}${wide ? "max-w-content-wide" : "max-w-content-default"} box-content px-2 md:px-6 lg:grid lg:grid-cols-[236px_minmax(0,1fr)] lg:gap-7`}
       >
         <nav
           data-settings-nav="sidebar"

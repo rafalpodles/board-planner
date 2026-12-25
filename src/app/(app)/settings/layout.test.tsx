@@ -88,9 +88,13 @@ describe("the account settings shell", () => {
     ).toBeTruthy();
   });
 
-  it.each(["/settings/profile", "/settings/workers", "/settings/workers/runs"])("caps %s at the default width", (path) => {
+  it.each([
+    ["/settings/profile", "max-w-content-default"],
+    ["/settings/workers", "max-w-content-wide"],
+    ["/settings/workers/runs", "max-w-content-default"],
+  ])("caps %s at %s", (path, width) => {
     shown(path, true);
-    expect(document.querySelector("[data-settings-frame]")!.className).toMatch(/\bmax-w-content-default\b/);
+    expect(document.querySelector("[data-settings-frame]")!.classList).toContain(width);
   });
 
   it("titles the fleet for an admin, and names no section over it for anybody it sends away", () => {
