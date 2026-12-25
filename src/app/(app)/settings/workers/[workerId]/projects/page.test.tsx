@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StrictMode } from "react";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { LIST_REFRESH_FAILED } from "@/lib/list-refresh";
-import MachineProjectsPage from "./page";
+import { SettingsTestFrame } from "@/components/settings/settings-test-frame";
+import Page from "./page";
 
 /**
  * BP-585. The catalogue was re-read under the same `try` as the PUT that saved it, so a failed
@@ -18,6 +19,7 @@ const { api, auth } = vi.hoisted(() => ({
 
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => auth }));
+vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("next/navigation", () => ({ useParams: () => ({ workerId: "w1" }) }));
 
 const VIEW = {
@@ -45,12 +47,25 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+function MachineProjectsPage() {
+  return (
+    <SettingsTestFrame>
+      <Page />
+    </SettingsTestFrame>
+  );
+}
+
+const saveButton = () => screen.getByRole("button", { name: "Save Changes" }) as HTMLButtonElement;
+
+async function tick() {
+  const box = await screen.findByRole("checkbox");
+  await act(async () => box.click());
+}
+
 async function saveOnce() {
   render(<MachineProjectsPage />);
-  await screen.findByRole("button", { name: "Save" });
-  await act(async () => {
-    screen.getByRole("button", { name: "Save" }).click();
-  });
+  await tick();
+  await act(async () => saveButton().click());
 }
 
 describe("saving the machine's projects", () => {
@@ -94,27 +109,51 @@ describe("saving the machine's projects", () => {
     await waitFor(() => expect(screen.getByText(/^Saved\./)).toBeTruthy());
 
     api.put.mockRejectedValueOnce(new Error("the machine is gone"));
-    await act(async () => {
-      screen.getByRole("button", { name: "Save" }).click();
-    });
+    await tick();
+    await act(async () => saveButton().click());
 
     await waitFor(() => expect(screen.getByText("the machine is gone")).toBeTruthy());
     expect(screen.queryByText(/^Saved\./)).toBeNull();
   });
 
-  // Both exits have to hand the button back; a save that leaves it disabled is a dead screen
-  it("re-enables Save on both exits", async () => {
+  // The bar goes away with nothing left to save, and a failed write leaves it up to try again
+  it("clears the bar when the save lands and keeps it when it does not", async () => {
     api.get.mockResolvedValueOnce(VIEW).mockRejectedValueOnce(new Error("read timed out"));
     await saveOnce();
     await waitFor(() => expect(screen.getByText(LIST_REFRESH_FAILED)).toBeTruthy());
-    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText("1 unsaved change")?.closest("[aria-hidden]")?.getAttribute("aria-hidden")).not.toBe("false");
 
     cleanup();
     api.get.mockResolvedValue(VIEW);
     api.put.mockRejectedValueOnce(new Error("the machine is gone"));
     await saveOnce();
     await waitFor(() => expect(screen.getByText("the machine is gone")).toBeTruthy());
-    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByText("1 unsaved change")).toBeTruthy();
+    expect(saveButton().disabled).toBe(false);
+  });
+
+  it("offers nothing to save until a tick changes, and nothing again once it is put back", async () => {
+    render(<MachineProjectsPage />);
+    await screen.findByRole("checkbox");
+    expect(screen.queryByRole("button", { name: "Save Changes" })).toBeNull();
+
+    await tick();
+    expect(screen.getByText("1 unsaved change")).toBeTruthy();
+    expect(screen.getByText("Projects for Studio", { selector: "button" })).toBeTruthy();
+
+    await tick();
+    expect(screen.queryByRole("button", { name: "Save Changes" })).toBeNull();
+    expect(api.put).not.toHaveBeenCalled();
+  });
+
+  it("puts the ticks back as they were saved on Discard", async () => {
+    render(<MachineProjectsPage />);
+    await tick();
+    await act(async () => screen.getByRole("button", { name: "Discard" }).click());
+
+    expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByText(/Saving removes/)).toBeNull();
+    expect(api.put).not.toHaveBeenCalled();
   });
 
   // The stale-list caveat is not a failure, and the page's red is what a failure looks like
@@ -135,7 +174,7 @@ describe("saving the machine's projects", () => {
   // than the one the app deletes by. A warning pointing at the wrong directory is worse than none.
   it("says the machine will ask, rather than claiming this screen names the directory", async () => {
     render(<MachineProjectsPage />);
-    await screen.findByRole("button", { name: "Save" });
+    await screen.findByRole("checkbox");
 
     await act(async () => {
       (screen.getByRole("checkbox") as HTMLInputElement).click();
@@ -157,7 +196,7 @@ describe("saving the machine's projects", () => {
     };
     api.get.mockResolvedValue(absent);
     render(<MachineProjectsPage />);
-    await screen.findByRole("button", { name: "Save" });
+    await screen.findByRole("checkbox");
 
     await act(async () => {
       (screen.getByRole("checkbox") as HTMLInputElement).click();
@@ -171,16 +210,14 @@ describe("saving the machine's projects", () => {
   it("stops promising a removal that has already happened", async () => {
     api.get.mockResolvedValueOnce(VIEW).mockRejectedValueOnce(new Error("read timed out"));
     render(<MachineProjectsPage />);
-    await screen.findByRole("button", { name: "Save" });
+    await screen.findByRole("checkbox");
 
     await act(async () => {
       (screen.getByRole("checkbox") as HTMLInputElement).click();
     });
     expect(screen.getByText(/Saving removes/)).toBeTruthy();
 
-    await act(async () => {
-      screen.getByRole("button", { name: "Save" }).click();
-    });
+    await act(async () => saveButton().click());
 
     await waitFor(() => expect(screen.getByText(LIST_REFRESH_FAILED)).toBeTruthy());
     expect(screen.queryByText(/Saving removes/)).toBeNull();
@@ -197,14 +234,12 @@ describe("saving the machine's projects", () => {
     };
     api.get.mockResolvedValueOnce(absent).mockRejectedValueOnce(new Error("read timed out"));
     render(<MachineProjectsPage />);
-    await screen.findByRole("button", { name: "Save" });
+    await screen.findByRole("checkbox");
 
     await act(async () => {
       (screen.getByRole("checkbox") as HTMLInputElement).click();
     });
-    await act(async () => {
-      screen.getByRole("button", { name: "Save" }).click();
-    });
+    await act(async () => saveButton().click());
 
     await waitFor(() => expect(screen.getByText(LIST_REFRESH_FAILED)).toBeTruthy());
     expect(screen.queryByText("connected")).toBeNull();
@@ -220,14 +255,12 @@ describe("saving the machine's projects", () => {
     };
     api.get.mockResolvedValueOnce(off).mockRejectedValueOnce(new Error("read timed out"));
     render(<MachineProjectsPage />);
-    await screen.findByRole("button", { name: "Save" });
+    await screen.findByRole("checkbox");
 
     await act(async () => {
       (screen.getByRole("checkbox") as HTMLInputElement).click();
     });
-    await act(async () => {
-      screen.getByRole("button", { name: "Save" }).click();
-    });
+    await act(async () => saveButton().click());
 
     await waitFor(() => expect(screen.getByText(LIST_REFRESH_FAILED)).toBeTruthy());
     expect(screen.queryByText(/ticking it turns that on/)).toBeNull();
@@ -242,14 +275,12 @@ describe("saving the machine's projects", () => {
     api.get.mockResolvedValueOnce(off).mockRejectedValueOnce(new Error("read timed out"));
     api.put.mockResolvedValueOnce({ leftDisabled: ["BP"] });
     render(<MachineProjectsPage />);
-    await screen.findByRole("button", { name: "Save" });
+    await screen.findByRole("checkbox");
 
     await act(async () => {
       (screen.getByRole("checkbox") as HTMLInputElement).click();
     });
-    await act(async () => {
-      screen.getByRole("button", { name: "Save" }).click();
-    });
+    await act(async () => saveButton().click());
 
     await waitFor(() => expect(screen.getByText(LIST_REFRESH_FAILED)).toBeTruthy());
     expect(screen.getByText(/ticking it turns that on/)).toBeTruthy();
@@ -290,9 +321,7 @@ describe("saving the machine's projects", () => {
     await act(async () => {
       (screen.getByRole("checkbox") as HTMLInputElement).click();
     });
-    await act(async () => {
-      screen.getByRole("button", { name: "Save" }).click();
-    });
+    await act(async () => saveButton().click());
 
     expect(
       await screen.findByText(
@@ -346,7 +375,7 @@ describe("saving the machine's projects", () => {
         <MachineProjectsPage />
       </StrictMode>
     );
-    await screen.findByRole("button", { name: "Save" });
+    await screen.findByRole("checkbox");
 
     const box = screen.getByRole("checkbox") as HTMLInputElement;
     expect(box.checked, "the seeded row is ticked").toBe(true);
@@ -380,7 +409,7 @@ describe("saving the machine's projects", () => {
         <MachineProjectsPage />
       </StrictMode>
     );
-    await screen.findByRole("button", { name: "Save" });
+    await screen.findByRole("checkbox");
 
     await act(async () => {
       reject(new Error("the read that nobody is waiting for"));

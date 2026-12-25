@@ -19,9 +19,9 @@ import { signIn } from "./session";
  * either side of that measurement rather than either side of `lg`.
  */
 const LAPTOP = { width: 1440, height: 900 };
-// 466px of scrollport, which is under the threshold: a 130px column there would be more than a
-// quarter of the table. `lg` is 1024 too, and the coincidence is not the point — the threshold is
-// a measurement of the scrollport, and this is the width that reads it.
+// 418px of scrollport, which is under the threshold: a 140px column there would be a third of the
+// table. `lg` is 1024 too, and the coincidence is not the point — the threshold is a measurement of
+// the scrollport, and this is the width that reads it.
 const NARROW_DESKTOP = { width: 1024, height: 900 };
 const PHONE = { width: 375, height: 812 };
 
@@ -210,8 +210,8 @@ test("at phone width nothing is pinned and the scroller fades its own edge inste
 
 /**
  * The threshold is a measured scrollport, so it is readable only by standing either side of it.
- * At 1024 the settings shell leaves 466px, under the threshold, so nothing pins. Without this the
- * constant could be anything from 358 to 882 and every other test would stay green.
+ * At 1024 the settings shell leaves 418px, under the threshold, so nothing pins. Without this the
+ * constant could be anything up to the laptop's scrollport and every other test would stay green.
  */
 test("a desktop too narrow for the table beside it pins nothing", async ({ page }) => {
   await page.setViewportSize(NARROW_DESKTOP);

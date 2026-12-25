@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 
-import { ReactNode, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/components/ui/Toast";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EnrolWorkerModal } from "@/components/settings/EnrolWorkerModal";
+import { SettingsCard } from "@/components/settings/SettingsCard";
 import { usePollWhileVisible } from "@/hooks/use-poll-while-visible";
 import { useHorizontalOverflow } from "@/hooks/use-horizontal-overflow";
 import { timeAgo } from "@/lib/time";
@@ -34,12 +36,11 @@ const POLL_MS = 5_000;
  * round by the ResizeObserver that watches it.
  *
  * Pinning wants room for the table beside the column, not merely room for the column: four times
- * over leaves three quarters of the width still reading as a table. The scrollport is the window
- * less 558px of sidebar, padding, settings nav and the card's border, so the threshold of 520 is
- * a window about 1078 wide. It pins at 1440 (882px) and at 1280 (722px), and leaves 1024 (466px)
- * and everything below it scrolling the ordinary way.
+ * over leaves three quarters of the width still reading as a table. It pins at 1440 (834px of
+ * scrollport) and at 1280 (674px), and leaves 1024 (418px) and everything below it scrolling the
+ * ordinary way.
  */
-const CONTROLS_WIDTH = 130;
+const CONTROLS_WIDTH = 140;
 const PIN_MIN_SCROLLPORT = CONTROLS_WIDTH * 4;
 const PIN_SCROLL_PADDING = CONTROLS_WIDTH + 8;
 const FADE_RIGHT = "linear-gradient(to right, #000 calc(100% - 32px), transparent)";
@@ -86,15 +87,18 @@ function OwnerCell({
       {/* Registration refuses to re-register a machine that belongs to somebody else, so without a
           way to let one go, a machine whose owner has left could never be enrolled again under the
           same name and host. */}
-      <button
+      <Button
+        type="button"
+        variant="linkMuted"
+        size="sm"
         data-testid="worker-release"
         disabled={disabled}
         onClick={onRelease}
         title="Release it, so somebody else can enrol this machine"
-        className="text-xs text-text-muted underline decoration-dotted hover:text-danger cursor-pointer"
+        className="underline"
       >
-        release
-      </button>
+        Release
+      </Button>
     </span>
   );
 }
@@ -140,49 +144,13 @@ function PreflightCell({ preflight }: { preflight: ApiWorkerPreflight | null }) 
 }
 
 /**
- * A machine's state, as a word. Quiet by default because "on" and "unlocked" are the ordinary
- * case and a table of ordinary rows should not be a wall of filled buttons; colour arrives only
- * when the state is one somebody should notice.
- */
-function StateChip({
-  children,
-  onClick,
-  disabled,
-  title,
-  tone,
-}: {
-  children: ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-  title: string;
-  tone: "neutral" | "muted" | "danger";
-}) {
-  const tones = {
-    neutral: "border-border text-text hover:bg-bg-hover",
-    muted: "border-border/60 text-text-muted hover:bg-bg-hover",
-    danger: "border-danger/50 bg-danger/10 text-danger hover:bg-danger/15",
-  };
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-      className={`focus-ring inline-flex min-h-11 cursor-pointer items-center rounded-full border px-2.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0 sm:py-1 ${tones[tone]}`}
-    >
-      {children}
-    </button>
-  );
-}
-
-/**
  * A command, as an icon. The word is the accessible name rather than the label: three verbs at
  * `text-xs` were the widest thing in this column, and the shapes — two bars, a triangle, a square —
  * are the ones every transport control has used for fifty years.
  */
 function CommandIcon({
   label,
-  title,
+  title = label,
   icon: Glyph,
   onClick,
   disabled,
@@ -196,18 +164,18 @@ function CommandIcon({
   danger?: boolean;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      title={title ?? label}
-      className={`focus-ring inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-lg text-text-muted/90 transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:w-8 ${
-        danger ? "hover:bg-danger/10 hover:text-danger" : "hover:bg-bg-hover hover:text-text"
-      }`}
-    >
-      <Glyph aria-hidden className="h-4 w-4" />
-    </button>
+    // The title sits outside the button, which takes no pointer while it is disabled: that is
+    // when Delete's says why
+    <span className="inline-flex" title={title}>
+      <IconButton
+        variant={danger ? "dangerGhost" : "ghost"}
+        onClick={onClick}
+        disabled={disabled}
+        aria-label={label}
+      >
+        <Glyph aria-hidden className="h-4 w-4" />
+      </IconButton>
+    </span>
   );
 }
 
@@ -391,20 +359,16 @@ export default function AdminWorkersPage() {
   }`;
 
   return (
-    <div className="max-w-6xl mx-auto">
-      <div className="flex items-start justify-between gap-4 mb-6">
-        <div>
-          <h2 className="text-title-md mb-1">Worker Fleet</h2>
-          <p className="text-sm text-text-muted">
-            Every worker in this organisation. Only an admin can change what is on this page.
-          </p>
-          {/* This page can only say what a machine is doing right now: every exit clears the run
-              identity it reads. What a finished run said is next door. */}
-          <Link href="/settings/workers/runs" className="mt-1 inline-block text-sm text-primary underline">
-            Run History
-          </Link>
-        </div>
-        <Button onClick={() => setEnrolling(true)}>Enrol a Worker</Button>
+    <SettingsCard title="Worker Fleet">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button size="sm" onClick={() => setEnrolling(true)}>
+          Enrol a Worker
+        </Button>
+        {/* This page can only say what a machine is doing right now: every exit clears the run
+            identity it reads. What a finished run said is next door. */}
+        <Link href="/settings/workers/runs" className={`${buttonClasses("link")} underline`}>
+          Run History
+        </Link>
       </div>
 
       <EnrolWorkerModal open={enrolling} onClose={() => setEnrolling(false)} />
@@ -440,7 +404,7 @@ export default function AdminWorkersPage() {
       {/* `bg-bg-card` because the pinned cell has to be opaque to hide what passes under it, and an
           opaque cell on a transparent row is a stripe. The sibling tables in this section carry no
           background, so this one is deliberately the odd one out. */}
-      <div className="border border-border rounded-lg overflow-hidden bg-bg-card">
+      <div className="-mx-4 -mb-4 overflow-hidden rounded-b-xl border-t border-border bg-bg-card">
         {/* Nothing pinned means nothing says the table continues, so the scroller fades its own
             right edge. A mask rather than an overlay: the header's background is a different
             token, and a gradient painted from `bg-bg-card` tinted its last 32px and repainted the
@@ -576,10 +540,12 @@ export default function AdminWorkersPage() {
                             One chip, not two: `lockedByInstance` was a second kill switch every
                             guard tested beside this one, for the same 403 (BP-693). */}
                         <div className="flex items-center gap-1">
-                          <StateChip
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant={worker.enabled ? "secondary" : "dangerSecondary"}
                             onClick={() => patch(worker, { enabled: !worker.enabled })}
                             disabled={savingId === worker._id}
-                            tone={worker.enabled ? "neutral" : "danger"}
                             title={
                               worker.enabled
                                 ? "Enabled. This worker may claim tasks. Switch it off to stop it."
@@ -587,7 +553,7 @@ export default function AdminWorkersPage() {
                             }
                           >
                             {worker.enabled ? "On" : "Off"}
-                          </StateChip>
+                          </Button>
                           <CommandIcon
                             label="Delete"
                             danger
@@ -664,6 +630,6 @@ export default function AdminWorkersPage() {
           </table>
         </div>
       </div>
-    </div>
+    </SettingsCard>
   );
 }

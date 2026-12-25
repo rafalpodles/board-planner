@@ -22,12 +22,8 @@
   "src/app/(app)/projects/page.tsx": {
     "largeNamedSize": 1
   },
-  "src/app/(app)/settings/workers/[workerId]/projects/page.tsx": {
-    "rawField": 1
-  },
   "src/app/(app)/settings/workers/page.tsx": {
-    "hexLiteral": 1,
-    "rawButton": 3
+    "hexLiteral": 1
   },
   "src/app/enrol/[userCode]/page.tsx": {
     "rawField": 1

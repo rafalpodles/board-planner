@@ -69,9 +69,12 @@ async function measure(page: Page) {
     const doc = document.scrollingElement!;
     const card = document.querySelector('[data-testid="fleet-runs"]') as HTMLElement;
     const rowBoxes = ["table-row", "table-row-group", "table-header-group"];
-    const inside = Array.from(card.querySelectorAll<HTMLElement>("*")).filter(
-      (el) => !rowBoxes.includes(getComputedStyle(el).display)
-    );
+    const inside = Array.from(card.querySelectorAll<HTMLElement>("*")).filter((el) => {
+      const style = getComputedStyle(el);
+      // A label kept for a screen reader only is a 1px box that overflows by design
+      const spokenOnly = style.position === "absolute" && el.clientWidth <= 1;
+      return !rowBoxes.includes(style.display) && !spokenOnly;
+    });
     const describe = (el: HTMLElement) => `${el.tagName} "${el.textContent?.slice(0, 40)}"`;
     return {
       page: doc.scrollWidth - doc.clientWidth,
@@ -95,9 +98,10 @@ async function expectWhollyOnScreen(page: Page, locator: ReturnType<Page["getByT
 
 for (const viewport of [
   { width: 1590, height: 900 },
-  { width: 1560, height: 900 },
   { width: 1440, height: 900 },
   { width: 1280, height: 800 },
+  { width: 1024, height: 800 },
+  { width: 900, height: 1024 },
   { width: 768, height: 1024 },
   { width: 390, height: 844 },
 ]) {
@@ -141,9 +145,10 @@ const MEDIUM_NAMES = {
   agent: "Implement, review and merge twice",
   machine: "rafal-macbook-pro-m3-max-studio",
 };
-const TABLE_FROM = 1590;
+// Between 900 and 1280 the settings sidebar comes in and takes the room the table needs
+const HAS_TABLE: Record<number, boolean> = { 768: false, 900: true, 1024: false, 1280: true, 1590: true };
 
-for (const width of [1590, 1560, 1440, 1280]) {
+for (const [width, hasTable] of Object.entries(HAS_TABLE).map(([w, t]) => [Number(w), t] as const)) {
   test(`the table appears only where a name fits on two lines, at ${width} px`, async ({ page }) => {
     const handle = await db();
     await handle.collection("projects").updateOne({ _id: PROJECT_ID }, { $set: { name: MEDIUM_NAMES.project } });
@@ -156,7 +161,7 @@ for (const width of [1590, 1560, 1440, 1280]) {
     const recent = page.getByTestId("fleet-run").filter({ hasText: RECENT_KEY });
     await expect(recent).toBeVisible();
     const header = page.getByRole("columnheader", { name: "Machine" });
-    if (width >= TABLE_FROM) await expect.soft(header).toBeVisible();
+    if (hasTable) await expect.soft(header).toBeVisible();
     else await expect.soft(header).toBeHidden();
 
     for (const name of Object.values(MEDIUM_NAMES)) {

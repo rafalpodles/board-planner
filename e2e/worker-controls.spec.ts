@@ -341,7 +341,7 @@ async function save(
         new URL(r.url()).pathname === `/api/workers/${WORKER_ID}/projects` &&
         r.request().method() === "PUT"
     ),
-    page.getByRole("button", { name: "Save", exact: true }).click(),
+    page.getByRole("button", { name: "Save Changes", exact: true }).click(),
   ]);
   expect(response.status(), await response.text()).toBe(200);
   return response.json();

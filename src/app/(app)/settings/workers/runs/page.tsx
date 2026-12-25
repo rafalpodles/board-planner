@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { LoadFailed } from "@/components/ui/LoadFailed";
@@ -11,6 +10,8 @@ import { timeAgo } from "@/lib/time";
 import { endedBadly, endState } from "@/lib/run-outcome";
 import { ApiFleetRun } from "@/types";
 import { Loading } from "@/components/ui/Spinner";
+import { SettingsHeading } from "@/components/settings/SettingsHeading";
+import { EmptyState, SettingsCard } from "@/components/settings/SettingsCard";
 
 // A run's detail is the only durable account of why it ended the way it did — the gate's reason,
 // the pull request it opened, the sentence the agent gave for handing the task back. The fleet page
@@ -50,18 +51,14 @@ export default function FleetRunsPage() {
   if (!isAdmin) return null;
 
   return (
-    <div className="max-w-6xl mx-auto">
-      <div className="mb-6">
-        <h2 className="text-title-md mb-1">Run History</h2>
-        <p className="text-sm text-text-muted">
-          Every run that has finished in this organisation, newest first, with what it said on the way
-          out. A project&apos;s own recent runs are on that project, under Workers.
-        </p>
-        <Link href="/settings/workers" className="mt-2 inline-block text-sm text-text-muted underline">
-          Back to the Fleet
-        </Link>
-      </div>
+    <>
+      <SettingsHeading
+        title="Run History"
+        description="Every run that has finished in this organisation, newest first, with what it said on the way out. A project's own recent runs are on that project, under Workers."
+        back={{ href: "/settings/workers", label: "Back to the Fleet" }}
+      />
 
+      <SettingsCard title="Finished Runs">
       {failed || runs === null ? (
         // Not the empty state: "nothing has finished yet" is a claim about every run on this
         // instance, and a read that never answered supports none
@@ -71,23 +68,17 @@ export default function FleetRunsPage() {
           onRetry={load}
         />
       ) : runs.length === 0 ? (
-        <p className="text-sm text-text-muted">Nothing has finished yet.</p>
+        <EmptyState>Nothing has finished yet.</EmptyState>
       ) : (
-        <div
-          data-testid="fleet-runs"
-          className="@container border border-border rounded-lg overflow-x-auto"
-        >
+        <div data-testid="fleet-runs" className="@container -m-4 overflow-x-auto rounded-b-xl">
           <table className="w-full text-sm">
-            <thead className="hidden @5xl:table-header-group">
-              <tr className="bg-bg-input text-text-muted text-xs border-b border-border">
-                <th className="w-px whitespace-nowrap text-left px-3 py-2 font-medium">Finished</th>
-                <th className="w-px whitespace-nowrap text-left px-2 py-2 font-medium">Task</th>
-                <th className="text-left px-2 py-2 font-medium">Project</th>
-                <th className="text-left px-2 py-2 font-medium">Agent</th>
-                <th className="text-left px-2 py-2 font-medium">Machine</th>
-                <th className="text-left px-2 py-2 font-medium">Ended</th>
-                <th className="w-px whitespace-nowrap text-right px-2 py-2 font-medium">Took</th>
-                <th className="w-px whitespace-nowrap text-right px-3 py-2 font-medium">Cost</th>
+            <thead className="hidden @xl:table-header-group">
+              <tr className="border-b border-border bg-bg-input text-xs text-text-muted">
+                <th className="px-4 py-2 text-left font-medium">Ended</th>
+                <th className="px-2 py-2 text-left font-medium">Task</th>
+                <th className="px-2 py-2 text-left font-medium">Agent and Machine</th>
+                <th className="w-px whitespace-nowrap px-2 py-2 text-right font-medium">Took</th>
+                <th className="w-px whitespace-nowrap px-4 py-2 text-right font-medium">Cost</th>
               </tr>
             </thead>
             <tbody>
@@ -95,49 +86,52 @@ export default function FleetRunsPage() {
                 <tr
                   key={run._id}
                   data-testid="fleet-run"
-                  className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-3 pt-2 pb-1.5 @5xl:table-row @5xl:p-0"
+                  className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 px-4 pb-1.5 pt-3 @xl:table-row @xl:p-0"
                 >
                   <td
-                    className="text-text-muted whitespace-nowrap @5xl:table-cell @5xl:px-3 @5xl:py-2"
-                    title={new Date(run.finishedAt).toLocaleString()}
+                    className={`w-full ${CELL} @xl:w-auto @xl:pl-4 ${endedBadly(run) ? "text-danger" : "text-success"}`}
                   >
-                    {timeAgo(run.finishedAt)}
+                    <span className="font-medium [overflow-wrap:anywhere]">{endState(run)}</span>
+                    <span
+                      className="ml-2 whitespace-nowrap text-xs text-text-muted @xl:ml-0 @xl:block"
+                      title={new Date(run.finishedAt).toLocaleString()}
+                    >
+                      {timeAgo(run.finishedAt)}
+                    </span>
                   </td>
-                  <td
-                    className="font-mono text-xs whitespace-nowrap @5xl:table-cell @5xl:px-2 @5xl:py-2"
-                  >
-                    {run.taskKey}
+                  <td className={`w-full ${CELL} @xl:w-auto`}>
+                    <NamedValue label="Task">
+                      <span className="font-mono text-xs">{run.taskKey}</span>
+                    </NamedValue>
+                    <NamedValue label="Project" second>
+                      {run.projectDeleted ? (
+                        <span className="italic">Deleted project</span>
+                      ) : (
+                        run.projectName || run.projectKey
+                      )}
+                    </NamedValue>
                   </td>
-                  <NameCell
-                    label="Project"
-                    value={run.projectDeleted ? "Deleted project" : run.projectName || run.projectKey}
-                  >
-                    {run.projectDeleted ? <span className="italic">Deleted project</span> : undefined}
-                  </NameCell>
-                  <NameCell label="Agent" value={run.agentName} />
                   {/* A run written before the machine reported itself, or by hand through the
-                      API, has no worker — and a blank cell is the honest answer for it */}
-                  <NameCell label="Machine" value={run.workerName} />
-                  <td
-                    className={`order-first w-full font-medium [overflow-wrap:anywhere] @5xl:order-none @5xl:[overflow-wrap:break-word] @5xl:table-cell @5xl:w-auto @5xl:px-2 @5xl:py-2 @5xl:font-normal ${
-                      endedBadly(run) ? "text-danger" : "text-success"
-                    }`}
-                  >
-                    {endState(run)}
+                      API, has no worker — and a blank is the honest answer for it */}
+                  <td className={`w-full ${CELL} @xl:w-auto`}>
+                    <NamedValue label="Agent">{run.agentName}</NamedValue>
+                    <NamedValue label="Machine" second>
+                      {run.workerName}
+                    </NamedValue>
                   </td>
-                  <td className="text-text-muted whitespace-nowrap @5xl:table-cell @5xl:px-2 @5xl:py-2 @5xl:text-right">
+                  <td className={`${CELL} whitespace-nowrap text-text-muted @xl:text-right`}>
                     <NarrowLabel>Took</NarrowLabel>
                     {run.minutes} min
                   </td>
-                  <td className="text-text-muted whitespace-nowrap @5xl:table-cell @5xl:px-3 @5xl:py-2 @5xl:text-right">
+                  <td className={`${CELL} whitespace-nowrap text-text-muted @xl:pr-4 @xl:text-right`}>
                     <NarrowLabel>Cost</NarrowLabel>${run.costUsd.toFixed(2)}
                   </td>
                 </tr>,
                 <tr
                   key={`${run._id}-detail`}
-                  className="flex border-b border-border px-3 pb-3 last:border-b-0 @5xl:table-row @5xl:p-0"
+                  className="flex border-b border-border px-4 pb-3 last:border-b-0 @xl:table-row @xl:p-0"
                 >
-                  <td colSpan={8} className="w-full min-w-0 @5xl:table-cell @5xl:px-3 @5xl:pb-3 @5xl:pt-0">
+                  <td colSpan={5} className="w-full min-w-0 @xl:table-cell @xl:px-4 @xl:pb-3 @xl:pt-0">
                     {run.detail ? (
                       <p
                         data-testid="run-detail"
@@ -161,29 +155,23 @@ export default function FleetRunsPage() {
           </table>
         </div>
       )}
-    </div>
+      </SettingsCard>
+    </>
   );
 }
 
+const CELL = "@xl:table-cell @xl:px-2 @xl:pb-1.5 @xl:pt-3 @xl:align-top";
+
 function NarrowLabel({ children }: { children: React.ReactNode }) {
-  return <span className="mr-1.5 text-xs text-text-muted @5xl:hidden">{children}</span>;
+  return <span className="mr-1.5 text-xs text-text-muted @xl:hidden">{children}</span>;
 }
 
-function NameCell({
-  label,
-  value,
-  children,
-}: {
-  label: string;
-  value: string | undefined;
-  children?: React.ReactNode;
-}) {
+/** One of two values that share a column: the header cannot name them apart, so a reader still hears the label */
+function NamedValue({ label, second = false, children }: { label: string; second?: boolean; children: React.ReactNode }) {
   return (
-    <td className="flex w-full min-w-0 text-text-muted @5xl:table-cell @5xl:w-auto @5xl:px-2 @5xl:py-2">
-      <span className="w-16 shrink-0 text-xs leading-5 text-text-muted @5xl:hidden">{label}</span>
-      <span className="min-w-0 [overflow-wrap:anywhere] @5xl:[overflow-wrap:break-word]">
-        {children ?? (value || "-")}
-      </span>
-    </td>
+    <div className={`flex items-baseline @xl:block ${second ? "@xl:text-xs @xl:text-text-muted" : ""}`}>
+      <span className="w-16 shrink-0 text-xs leading-5 text-text-muted @xl:sr-only">{label}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere] @xl:[overflow-wrap:break-word]">{children || "-"}</span>
+    </div>
   );
 }

@@ -9,6 +9,7 @@ import {
   pillClass,
   useScrollActivePillIntoView,
 } from "./SectionPills";
+import { SettingsHeading, type SettingsSectionHeading } from "./SettingsHeading";
 
 export interface SettingsNavItem {
   id: string;
@@ -24,11 +25,6 @@ export interface SettingsNavGroup {
   items: SettingsNavItem[];
 }
 
-export interface SettingsSectionHeading {
-  title: string;
-  description?: React.ReactNode;
-}
-
 interface SettingsShellProps {
   title?: string;
   subtitle?: React.ReactNode;
@@ -39,8 +35,6 @@ interface SettingsShellProps {
   active: string;
   onSelect?: (id: string) => void;
   pillItems?: SettingsNavItem[];
-  /** `full` keeps a section's own width until it moves onto the cards: the content then spans the page */
-  frame?: "default" | "full";
   /** Narrows the nav; the shell draws the field, the caller decides what matches */
   search?: { query: string; onChange: (query: string) => void; onSubmit?: () => void };
   sidebarTop?: React.ReactNode;
@@ -125,7 +119,6 @@ export function SettingsShell({
   title = "Settings",
   subtitle,
   heading,
-  frame = "default",
   search,
   groups,
   active,
@@ -213,14 +206,7 @@ export function SettingsShell({
     );
   }
 
-  const headingBlock = heading && (
-    <header className="mb-4">
-      <h2 className="text-title-lg">{heading.title}</h2>
-      {heading.description && (
-        <p className="max-w-[66ch] text-sm text-text-muted">{heading.description}</p>
-      )}
-    </header>
-  );
+  const headingBlock = heading && <SettingsHeading {...heading} />;
 
   return (
     <div className={bottomBar ? "-mt-2 flex flex-1 flex-col md:mt-0" : "-mt-2 pb-8 md:mt-0"}>
@@ -228,7 +214,7 @@ export function SettingsShell({
 
       <div
         data-settings-frame
-        className={`${bottomBar ? "flex flex-1 flex-col " : ""}${frame === "default" ? "max-w-content-default md:box-content md:px-6 " : ""}md:grid md:grid-cols-[236px_minmax(0,1fr)] md:gap-7`}
+        className={`${bottomBar ? "flex flex-1 flex-col " : ""}max-w-content-default md:box-content md:grid md:grid-cols-[236px_minmax(0,1fr)] md:gap-7 md:px-6`}
       >
         <nav
           data-settings-nav="sidebar"

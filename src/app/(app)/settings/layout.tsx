@@ -173,6 +173,8 @@ const GROUPS: SettingsGroup[] = [
       {
         id: "workers",
         label: "Workers",
+        title: "Workers",
+        description: "Every worker in this organisation. Only an admin can change what is on this page.",
         keywords: "workers fleet machines runs pause stop",
         icon: Laptop,
       },
@@ -219,7 +221,7 @@ export default function SettingsLayout({
   // A machine's project picker lives under the fleet console's path, which only an admin's nav lists
   const active = section === "workers" && !isAdmin ? "machines" : section;
   // A sub-page such as a machine's project picker draws its own heading
-  const onSectionRoot = pathname === `/settings/${section}`;
+  const onSectionRoot = pathname === `/settings/${active}`;
 
   const visible = useMemo(() => GROUPS.filter((g) => !g.adminOnly || isAdmin), [isAdmin]);
   const q = query.trim().toLowerCase();
@@ -253,7 +255,6 @@ export default function SettingsLayout({
     <SettingsShell
       subtitle={isAdmin && organisation?.named ? `Your account and ${organisation.name}` : "Your account"}
       heading={heading}
-      frame={meta && !meta.title ? "full" : "default"}
       groups={groups}
       pillItems={visible.flatMap((g) => g.sections.map(navItem))}
       active={active}

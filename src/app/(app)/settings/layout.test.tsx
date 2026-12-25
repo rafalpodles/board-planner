@@ -88,14 +88,18 @@ describe("the account settings shell", () => {
     ).toBeTruthy();
   });
 
-  // Users, Audit log and Workers keep their own width until they move onto the cards
-  it("caps a converted section at the default width, and leaves a section not yet converted its own", () => {
-    shown("/settings/profile", true);
+  it.each(["/settings/profile", "/settings/workers", "/settings/workers/runs"])("caps %s at the default width", (path) => {
+    shown(path, true);
     expect(document.querySelector("[data-settings-frame]")!.className).toMatch(/\bmax-w-content-default\b/);
+  });
+
+  it("titles the fleet for an admin, and names no section over it for anybody it sends away", () => {
+    shown("/settings/workers", true);
+    expect(screen.getByRole("heading", { level: 2, name: "Workers" })).toBeTruthy();
     cleanup();
 
-    shown("/settings/workers/runs", true);
-    expect(document.querySelector("[data-settings-frame]")!.className).not.toMatch(/max-w-content-default/);
+    shown("/settings/workers");
+    expect(screen.queryByRole("heading", { level: 2, name: "Machines" })).toBeNull();
   });
 
   it("says so when nothing matches", () => {
