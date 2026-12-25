@@ -27,14 +27,21 @@ export function measureSection(page: Page) {
   });
 }
 
-/** How much narrower a select is than its own longest option needs, in pixels */
+/** How much narrower a select is than the option chosen in it needs, in pixels, at worst */
 export function missingWidth(select: Locator) {
   return select.evaluate((el: HTMLSelectElement) => {
-    const natural = el.cloneNode(true) as HTMLSelectElement;
-    natural.style.cssText = "position: absolute; width: max-content; max-width: none";
-    el.parentElement!.append(natural);
-    const needed = natural.getBoundingClientRect().width;
-    natural.remove();
-    return Math.max(0, Math.round(needed - el.getBoundingClientRect().width));
+    const chosen = el.value;
+    let missing = 0;
+    for (const option of [...el.options]) {
+      el.value = option.value;
+      const natural = el.cloneNode(false) as HTMLSelectElement;
+      natural.append(option.cloneNode(true));
+      natural.style.cssText = "position: absolute; width: max-content; min-width: 0; max-width: none";
+      el.parentElement!.append(natural);
+      missing = Math.max(missing, natural.getBoundingClientRect().width - el.getBoundingClientRect().width);
+      natural.remove();
+    }
+    el.value = chosen;
+    return Math.max(0, Math.round(missing));
   });
 }
