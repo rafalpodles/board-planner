@@ -3,6 +3,7 @@
 import { ApiSprint, SprintStatus, SPRINT_STATUS_LABELS } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { roundForDisplay } from "@/lib/estimates";
 import { groupSprints, sprintOptionLabel } from "@/lib/sprint-selection";
 import { daysUntil, formatDateOnly } from "@/lib/date-only";
@@ -150,23 +151,16 @@ export function SprintHeader({
           {!closed && (
             <>
               {canPlan && (
-              <div className="mr-1 flex items-center rounded-lg border border-border bg-bg-card p-0.5">
-                {(["board", "planning"] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => onViewChange(mode)}
-                    aria-current={view === mode ? "true" : undefined}
-                    className={`focus-ring rounded-md px-2.5 py-1.5 text-dense transition-colors ${
-                      view === mode
-                        ? "bg-bg-input font-medium text-text"
-                        : "text-text-muted hover:text-text"
-                    }`}
-                  >
-                    {mode === "board" ? "Board" : "Planning"}
-                  </button>
-                ))}
-              </div>
+                <SegmentedControl
+                  label="Sprint view"
+                  options={[
+                    { value: "board", label: "Board" },
+                    { value: "planning", label: "Planning" },
+                  ]}
+                  value={view}
+                  onChange={onViewChange}
+                  className="mr-1"
+                />
               )}
               {sprint.status === "planned" && onActivate && (
                 <Button size="sm" variant="secondary" onClick={onActivate}>

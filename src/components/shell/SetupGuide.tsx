@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { Button } from "@/components/ui/Button";
+import { ArrowLeft } from "lucide-react";
 import type { ApiSetupGuide, ApiSetupGuideStep, SetupGuideGroupId } from "@/types";
 import { GROUP_TITLES, STEP_COPY } from "./setup-guide-copy";
 
@@ -143,14 +145,17 @@ export function SetupGuidePanel({
 
   return (
     <div className="flex flex-1 flex-col gap-1 overflow-y-auto px-2.5 pb-3 [&>*]:shrink-0" data-testid="setup-guide-panel">
-      <button
+      <Button
         type="button"
+        variant="linkMuted"
+        size="sm"
         onClick={onClose}
         data-testid="setup-guide-close"
-        className="focus-ring flex min-h-[44px] items-center gap-1 self-start rounded px-1 text-xs text-text-muted hover:text-text md:min-h-0"
+        className="mx-1 min-h-11 gap-1 self-start md:min-h-0"
       >
-        <span aria-hidden="true">←</span> Back to Projects
-      </button>
+        <ArrowLeft aria-hidden className="h-3.5 w-3.5" />
+        Back to Projects
+      </Button>
       <div className="flex items-center gap-3 px-1 pb-2">
         <Ring done={done} total={total} size={44} />
         <div>
@@ -232,14 +237,16 @@ export function SetupGuidePanel({
 
       <p className="px-1.5 pt-2 text-caption leading-snug text-text-muted">
         Steps tick themselves when you do them.{" "}
-        <button
+        <Button
           type="button"
+          variant="link"
+          size="sm"
           onClick={onHide}
           data-testid="setup-guide-hide"
-          className="focus-ring inline-flex min-h-[44px] items-center rounded text-primary hover:underline md:min-h-0"
+          className="min-h-11 underline md:min-h-0"
         >
           Hide Guide
-        </button>
+        </Button>
       </p>
     </div>
   );

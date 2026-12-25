@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { Input } from "@/components/ui/Input";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { MAX_CATEGORIES, CATEGORY_NAME_MAX_LENGTH } from "@/lib/identifiers";
 import { MAX_OPTION_VALUE_LENGTH } from "@/lib/custom-fields";
 import { NEW_ITEM_COLOR, type WizardState } from "./wizard-model";
@@ -127,23 +131,14 @@ export function FieldsStep({ state, onChange }: FieldsStepProps) {
                 </h3>
                 <p className="text-xs text-text-muted">{g.hint}</p>
               </div>
-              <div role="group" aria-label={`${g.title} to start with`} className="inline-flex rounded-lg border border-border bg-bg-card p-0.5">
-                {g.modes.map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    aria-pressed={mode === value}
-                    onClick={() => setMode(g.id, value)}
-                    className={`focus-ring min-h-11 rounded-md px-3 text-sm sm:min-h-9 ${
-                      mode === value ? "bg-primary-solid font-semibold text-white" : "text-text-muted hover:text-text"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                label={`${g.title} to start with`}
+                options={g.modes.map(([value, label]) => ({ value, label }))}
+                value={mode}
+                onChange={(value) => setMode(g.id, value)}
+              />
             </div>
-            <ul className="flex min-h-7 flex-wrap items-center gap-1.5">
+            <ul className={`flex min-h-7 flex-wrap items-center gap-x-1.5 ${editable ? "gap-y-4 sm:gap-y-1.5" : "gap-y-1.5"}`}>
               {names.length === 0 && (
                 <li className="text-xs text-text-muted">
                   {mode === "empty" ? "None. Add them later in Settings → Task Fields." : "Nothing yet."}
@@ -159,14 +154,17 @@ export function FieldsStep({ state, onChange }: FieldsStepProps) {
                   >
                     {name}
                     {editable && (
-                      <button
-                        type="button"
+                      <IconButton
+                        variant="dangerGhost"
+                        size="xs"
+                        touchTarget="overlay"
+                        round
                         onClick={() => remove(g.id, i)}
                         aria-label={`Remove ${name}`}
-                        className="focus-ring -mr-1.5 grid h-7 w-7 shrink-0 place-items-center rounded-full leading-none"
+                        className="-mr-1.5"
                       >
-                        ✕
-                      </button>
+                        <X aria-hidden className="h-3.5 w-3.5" />
+                      </IconButton>
                     )}
                   </li>
                 );
@@ -174,7 +172,7 @@ export function FieldsStep({ state, onChange }: FieldsStepProps) {
             </ul>
             {editable && (
               <div className="flex gap-2">
-                <input
+                <Input
                   id={`wizard-add-${g.id}`}
                   value={drafts[g.id]}
                   aria-label={g.placeholder}
@@ -187,7 +185,8 @@ export function FieldsStep({ state, onChange }: FieldsStepProps) {
                       add(g.id);
                     }
                   }}
-                  className="focus-ring min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-bg-input px-3 py-1.5 text-text placeholder:text-text-muted sm:min-h-10"
+                  size="sm"
+                  wrapperClassName="min-w-0 flex-1"
                 />
                 <Button
                   type="button"

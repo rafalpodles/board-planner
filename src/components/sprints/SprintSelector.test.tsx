@@ -59,23 +59,23 @@ describe("SprintSelector", () => {
     expect(screen.getByRole("button", { name: /Sprint 3/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Sprint 2/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Sprint 1/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "Show 2 older" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show 2 Older" })).toBeTruthy();
   });
 
   it("reveals them when the toggle is used", async () => {
     render(<SprintSelector sprints={many} selectedId="f" onSelect={() => {}} />);
 
-    await click(screen.getByRole("button", { name: "Show 2 older" }));
+    await click(screen.getByRole("button", { name: "Show 2 Older" }));
 
     expect(screen.getByRole("button", { name: /Sprint 2/ })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Sprint 1/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Show 2 older" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show 2 Older" })).toBeNull();
   });
 
   it("names the toggle's state for a screen reader", () => {
     render(<SprintSelector sprints={many} selectedId="f" onSelect={() => {}} />);
     expect(
-      screen.getByRole("button", { name: "Show 2 older" }).getAttribute("aria-expanded")
+      screen.getByRole("button", { name: "Show 2 Older" }).getAttribute("aria-expanded")
     ).toBe("false");
   });
 
@@ -84,7 +84,7 @@ describe("SprintSelector", () => {
   it("sends focus to the newly revealed row instead of dropping it", async () => {
     render(<SprintSelector sprints={many} selectedId="f" onSelect={() => {}} />);
 
-    await click(screen.getByRole("button", { name: "Show 2 older" }));
+    await click(screen.getByRole("button", { name: "Show 2 Older" }));
 
     expect(document.activeElement).toBe(screen.getByRole("button", { name: /Sprint 2/ }));
   });

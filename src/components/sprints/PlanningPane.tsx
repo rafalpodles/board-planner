@@ -4,6 +4,8 @@ import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { ApiTask } from "@/types";
 import { TaskCard } from "@/components/kanban/TaskCard";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { taskPath } from "@/lib/urls";
 import { Minus, Plus } from "lucide-react";
 
@@ -86,13 +88,9 @@ export function PlanningPane({
       ) : error ? (
         <div className="py-8 text-center text-sm text-text-muted">
           <p>{errorMessage}</p>
-          <button
-            type="button"
-            onClick={onRetry}
-            className="focus-ring mt-2 text-primary underline decoration-dotted underline-offset-2"
-          >
+          <Button type="button" variant="link" onClick={onRetry} className="mt-2 underline">
             Retry
-          </button>
+          </Button>
         </div>
       ) : tasks.length === 0 ? (
         <p className="py-8 text-center text-sm text-text-muted">{emptyMessage}</p>
@@ -107,22 +105,21 @@ export function PlanningPane({
                   onClick={() => router.push(taskPath(projectKey, task.taskNumber))}
                 />
               </div>
-              <button
-                type="button"
+              <IconButton
+                variant="secondary"
                 ref={(el) => {
                   if (el) buttonRefs.current.set(task._id, el);
                   else buttonRefs.current.delete(task._id);
                 }}
                 aria-label={action.label(task)}
                 onClick={() => action.onClick(task)}
-                className="focus-ring shrink-0 rounded-md border border-border p-1.5 text-text-muted transition-colors hover:bg-bg-hover hover:text-text"
               >
                 {actionIcon === "add" ? (
                   <Plus aria-hidden className="h-4 w-4" />
                 ) : (
                   <Minus aria-hidden className="h-4 w-4" />
                 )}
-              </button>
+              </IconButton>
             </div>
           ))}
         </div>

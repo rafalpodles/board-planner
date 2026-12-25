@@ -25,6 +25,7 @@ import { ProjectRail } from "./ProjectRail";
 import { FleetPanel } from "./FleetPanel";
 import { APP_NAME } from "@/lib/brand";
 import { avatarStyle } from "@/lib/avatar-color";
+import { IconButton } from "@/components/ui/IconButton";
 import { Pill } from "@/components/ui/Pill";
 import {
   Bell,
@@ -340,20 +341,20 @@ export function Sidebar({
           <Image src="/logo.svg" alt="" width={24} height={24} />
           {!compact && <span className="truncate text-title-sm">{APP_NAME}</span>}
         </Link>
-        <button
+        <IconButton
+          size="xs"
+          compactFrom="md"
           onClick={isDrawer ? onCloseMobile : collapseButton}
           title={drawerAwareCollapseLabel}
           aria-label={drawerAwareCollapseLabel}
-          className={`focus-ring flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-text-muted transition-colors hover:bg-bg-hover hover:text-text md:min-h-0 md:min-w-0 md:p-1 ${
-            compact ? "" : "ml-auto"
-          }`}
+          className={compact ? "" : "ml-auto"}
         >
           {isDrawer ? (
-            <X aria-hidden className="h-4 w-4 shrink-0" />
+            <X aria-hidden className="h-4 w-4" />
           ) : (
-            <PanelLeftClose aria-hidden className="h-4 w-4 shrink-0" />
+            <PanelLeftClose aria-hidden className="h-4 w-4" />
           )}
-        </button>
+        </IconButton>
       </div>
       {organisation?.named && !compact && (
         <Link
@@ -473,6 +474,7 @@ export function Sidebar({
       <div className="border-t border-border p-2.5" ref={menuRef}>
         <div className="relative">
           <button
+            type="button"
             onClick={() => setMenuOpen((v) => !v)}
             aria-label={`Account menu: ${user.fullName}`}
             aria-expanded={menuOpen}
@@ -517,6 +519,7 @@ export function Sidebar({
                 {MODE_OPTIONS.map((option) => (
                   <button
                     key={option.value}
+                    type="button"
                     onClick={() => chooseMode(option.value)}
                     aria-pressed={mode === option.value}
                     className="focus-ring-inset flex min-h-[44px] w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm text-text-muted hover:bg-bg-hover hover:text-text md:min-h-0"
@@ -530,6 +533,7 @@ export function Sidebar({
                 {THEME_OPTIONS.map((option) => (
                   <button
                     key={option.value}
+                    type="button"
                     onClick={() => setPreference(option.value)}
                     aria-pressed={preference === option.value}
                     className="focus-ring-inset flex min-h-[44px] w-full cursor-pointer items-center gap-2 px-3 py-2 text-left text-sm text-text-muted hover:bg-bg-hover hover:text-text md:min-h-0"
@@ -541,6 +545,7 @@ export function Sidebar({
                 ))}
               </div>
               <button
+                type="button"
                 onClick={async () => {
                   setMenuOpen(false);
                   if (!mayLeave()) return;

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ApiAgent, ApiAgentBlock } from "@/types";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { BUCKETS, CAPABILITIES, gateKindByKey } from "../catalog";
 import { X } from "lucide-react";
 
@@ -43,7 +45,9 @@ function DeleteButton({ label, onDelete }: { label: string; onDelete: () => Prom
 
   return (
     <>
-      <button
+      <IconButton
+        variant="dangerGhost"
+        size="xs"
         disabled={busy}
         aria-label={`Delete ${label}`}
         onClick={async (e) => {
@@ -58,10 +62,9 @@ function DeleteButton({ label, onDelete }: { label: string; onDelete: () => Prom
             setBusy(false);
           }
         }}
-        className="focus-ring shrink-0 rounded p-1 text-text-muted transition-colors hover:text-danger disabled:opacity-50"
       >
         <X aria-hidden className="h-4 w-4" />
-      </button>
+      </IconButton>
       {error && <p className="mt-1 w-full text-meta text-danger">{error}</p>}
     </>
   );
@@ -83,12 +86,9 @@ export function BlockList({
         return (
           <li key={row.key} className="px-3.5 py-3 transition-colors hover:bg-bg-hover">
             <div className="flex flex-wrap items-baseline gap-2">
-              <button
-                onClick={() => onEdit(row)}
-                className="focus-ring rounded text-left text-body font-medium hover:underline"
-              >
+              <Button type="button" variant="link" onClick={() => onEdit(row)} className="text-left font-medium">
                 {row.name}
-              </button>
+              </Button>
               {row.builtIn && <DefaultBadge />}
               {summary && (
                 <span className="ml-auto shrink-0 text-caption text-text-muted">{summary}</span>

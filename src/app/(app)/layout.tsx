@@ -8,6 +8,7 @@ import { SearchPageLink } from "@/components/search/SearchTrigger";
 import { PmChatWidget } from "@/components/pm/PmChatWidget";
 import { ProjectsProvider } from "@/components/shell/ProjectsProvider";
 import { Sidebar } from "@/components/shell/Sidebar";
+import { IconButton } from "@/components/ui/IconButton";
 import { APP_NAME } from "@/lib/brand";
 import { Menu } from "lucide-react";
 
@@ -49,14 +50,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               without this Tab walks straight past the drawer into it */}
           <div className="flex h-dvh min-w-0 flex-1 flex-col" inert={navOpen || undefined}>
             <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2 md:hidden">
-              <button
+              <IconButton
                 ref={menuButtonRef}
+                size="md"
                 onClick={() => setNavOpen(true)}
                 aria-label="Open navigation"
-                className="focus-ring flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-text-muted transition-colors hover:bg-bg-hover hover:text-text"
               >
                 <Menu aria-hidden className="h-5 w-5" />
-              </button>
+              </IconButton>
               <Image src="/logo.svg" alt="" width={20} height={20} />
               <span className="text-title-sm">{APP_NAME}</span>
               <div className="ml-auto">

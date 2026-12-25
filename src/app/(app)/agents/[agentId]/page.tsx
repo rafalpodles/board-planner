@@ -22,6 +22,7 @@ import { useProjects } from "@/hooks/use-projects";
 import { useLeaveGuard } from "@/hooks/use-leave-guard";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { agentProblems } from "@/lib/agent-rules";
 import type { AgentComposition } from "@/types";
@@ -263,17 +264,19 @@ export default function AgentDetailPage() {
             }
           }}
         >
-          <input
+          <Input
             aria-label="Agent name"
             value={naming.name}
             onChange={(e) => setNaming({ ...naming, name: e.target.value })}
-            className="focus-ring min-h-11 flex-1 rounded-lg border border-border bg-bg-input px-2.5 text-sm"
+            size="sm"
+            wrapperClassName="min-w-0 flex-1"
           />
-          <input
+          <Input
             aria-label="Agent description"
             value={naming.description}
             onChange={(e) => setNaming({ ...naming, description: e.target.value })}
-            className="focus-ring min-h-11 flex-[2] rounded-lg border border-border bg-bg-input px-2.5 text-sm"
+            size="sm"
+            wrapperClassName="min-w-0 flex-[2]"
           />
           <Button size="sm" type="submit" disabled={!naming.name.trim()}>
             Save Name

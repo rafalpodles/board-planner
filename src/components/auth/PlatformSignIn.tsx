@@ -2,6 +2,7 @@
 
 import { useEffect, useState, FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { APP_NAME } from "@/lib/brand";
 import { latinFold } from "@/lib/identifiers";
@@ -51,21 +52,14 @@ function withAcquisition(path: string, acquisition: Acquisition | null): string 
 
 function RememberCheckbox({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <div className="flex items-start gap-2 text-body" data-testid="remember-organisation">
-      <input
+    <div data-testid="remember-organisation">
+      <Checkbox
         id="remember-organisation"
-        type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        aria-describedby="remember-organisation-note"
-        className="mt-1 h-4 w-4 shrink-0"
+        label="Next time you go straight to this organisation."
+        hint="Saves this decision in a cookie on this device."
       />
-      <div>
-        <label htmlFor="remember-organisation" className="font-semibold">Next time you go straight to this organisation.</label>
-        <p id="remember-organisation-note" className="text-meta text-text-muted">
-          Saves this decision in a cookie on this device.
-        </p>
-      </div>
     </div>
   );
 }
@@ -269,9 +263,9 @@ export function PlatformSignIn({
               {forgotten ? (
                 <p role="status" data-testid="remembered-forgotten">Nothing is remembered on this device any more.</p>
               ) : (
-                <button type="button" onClick={forget} disabled={busy} className="focus-ring min-h-[44px] w-full text-text-muted underline">
+                <Button type="button" variant="linkMuted" onClick={forget} disabled={busy} className="min-h-11 w-full underline">
                   Stop Opening My Last Organisation Automatically
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -295,9 +289,9 @@ export function PlatformSignIn({
           <Button type="submit" size="lg" className="w-full" disabled={busy || code.length !== 6}>
             {busy ? "Checking…" : "Continue"}
           </Button>
-          <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
+          <Button variant="linkMuted" type="button" onClick={backToEmail} className="min-h-11 w-full underline sm:min-h-0">
             Use Another E-mail Address
-          </button>
+          </Button>
         </form>
       )}
 
@@ -337,9 +331,9 @@ export function PlatformSignIn({
               Create an Organisation
             </Button>
           )}
-          <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
+          <Button variant="linkMuted" type="button" onClick={backToEmail} className="min-h-11 w-full underline sm:min-h-0">
             Use Another E-mail Address
-          </button>
+          </Button>
         </div>
       )}
 
@@ -388,18 +382,18 @@ export function PlatformSignIn({
           {signingUp ? (
             <>
               {step.organisations.length > 0 && (
-                <button type="button" onClick={signInInstead} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
+                <Button variant="linkMuted" type="button" onClick={signInInstead} className="min-h-11 w-full underline sm:min-h-0">
                   {step.organisations.length === 1 ? `Sign In to ${step.organisations[0].name} Instead` : "Sign In to One of Your Organisations Instead"}
-                </button>
+                </Button>
               )}
-              <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
+              <Button variant="linkMuted" type="button" onClick={backToEmail} className="min-h-11 w-full underline sm:min-h-0">
                 Use Another E-mail Address
-              </button>
+              </Button>
             </>
           ) : (
-            <button type="button" onClick={signInInstead} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
+            <Button variant="linkMuted" type="button" onClick={signInInstead} className="min-h-11 w-full underline sm:min-h-0">
               Back
-            </button>
+            </Button>
           )}
         </form>
       )}
@@ -415,9 +409,9 @@ export function PlatformSignIn({
           >
             Continue on {hostOf(step.organisation.origin)}
           </a>
-          <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
+          <Button variant="linkMuted" type="button" onClick={backToEmail} className="min-h-11 w-full underline sm:min-h-0">
             Use Another E-mail Address
-          </button>
+          </Button>
         </div>
       )}
 
@@ -453,20 +447,20 @@ export function PlatformSignIn({
             </a>
           </p>
           {step.organisations.length > 1 && (
-            <button
+            <Button variant="linkMuted"
               type="button"
               onClick={() => setStep({ name: "organisations", email: step.email, organisations: step.organisations, passwordSignIn: step.passwordSignIn })}
-              className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0"
+              className="min-h-11 w-full underline sm:min-h-0"
             >
               Choose Another Organisation
-            </button>
+            </Button>
           )}
-          <button type="button" onClick={backToEmail} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
+          <Button variant="linkMuted" type="button" onClick={backToEmail} className="min-h-11 w-full underline sm:min-h-0">
             Use Another E-mail Address
-          </button>
-          <button type="button" onClick={createFromHere} className="focus-ring min-h-11 w-full text-body text-text-muted underline sm:min-h-0">
+          </Button>
+          <Button variant="linkMuted" type="button" onClick={createFromHere} className="min-h-11 w-full underline sm:min-h-0">
             Create Another Organisation
-          </button>
+          </Button>
         </form>
       )}
     </AuthCard>

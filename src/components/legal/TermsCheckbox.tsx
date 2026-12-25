@@ -1,4 +1,5 @@
 import type { LegalTerms } from "@/types";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { TermsLinks } from "./TermsLinks";
 
 export function TermsCheckbox({
@@ -12,17 +13,17 @@ export function TermsCheckbox({
 }) {
   if (!terms) return null;
   return (
-    <label className="flex items-start gap-2 text-sm" data-testid="accept-terms">
-      <input
-        type="checkbox"
+    <div data-testid="accept-terms">
+      <Checkbox
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
         required
-        className="mt-1 h-4 w-4 shrink-0"
+        label={
+          <>
+            I accept <TermsLinks terms={terms} />.
+          </>
+        }
       />
-      <span>
-        I accept <TermsLinks terms={terms} />.
-      </span>
-    </label>
+    </div>
   );
 }
