@@ -29,9 +29,9 @@ export function SectionPillsNav({
 }
 
 export const pillClass = (active: boolean) =>
-  `inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm transition-colors ${
+  `focus-ring inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-sm transition-colors ${
     active
-      ? "border-primary bg-primary-solid font-semibold text-white"
+      ? "border-primary bg-primary-solid font-semibold text-on-solid"
       : "border-border bg-bg-card text-text-muted"
   }`;
 

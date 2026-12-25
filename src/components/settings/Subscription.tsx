@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useOrganisation } from "@/hooks/use-organisation";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { useToast } from "@/components/ui/Toast";
 import { formatPlanDate, planNotice } from "@/lib/plan-notice";
 import { TERMS_URL } from "@/lib/legal-seller";
@@ -259,10 +260,9 @@ export function Subscription() {
               Terms
             </a>
           </p>
-          <label className="flex cursor-pointer items-start gap-3 text-sm" data-testid="subscription-consent">
-            <input type="checkbox" className="mt-1" required checked={consented} onChange={(event) => setConsented(event.target.checked)} disabled={busy !== null || confirming} />
-            <span>{IMMEDIATE_START_CONSENT}</span>
-          </label>
+          <div data-testid="subscription-consent">
+            <Checkbox label={IMMEDIATE_START_CONSENT} required checked={consented} onChange={(event) => setConsented(event.target.checked)} disabled={busy !== null || confirming} />
+          </div>
           <Button onClick={() => go("checkout")} disabled={busy !== null || confirming || !consented} aria-busy={busy === "checkout"} data-testid="subscription-checkout">
             {ORDER_BUTTON_LABEL}
           </Button>

@@ -272,9 +272,9 @@ export default function ProfilePage() {
                     Waiting for <strong>{pendingEmail}</strong> to be confirmed. Open the link we sent there;
                     {savedEmail ? ` until then, ${savedEmail} stays on your account.` : " until then, your account has no address."}
                   </p>
-                  <button type="button" onClick={() => void cancelPending()} className="mt-2 text-xs underline">
+                  <Button type="button" variant="linkMuted" size="sm" onClick={() => void cancelPending()} className="mt-2 underline">
                     Cancel This Change
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>

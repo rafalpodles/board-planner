@@ -11,6 +11,7 @@ import { useToast } from "@/components/ui/Toast";
 import { ApiMemberCandidate, ApiProjectMember, ProjectRole } from "@/types";
 import { useRoles } from "@/hooks/use-roles";
 import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { IconPicker } from "@/components/ui/IconPicker";
 import { SettingsCard, ListRow } from "@/components/settings/SettingsCard";
@@ -396,40 +397,40 @@ export function GeneralSection({
           </div>
 
           <div className="space-y-2">
-            {[...members, ...pendingNewcomers].map((m) => (
-              <ListRow key={m._id}>
-                <span className="flex-1 text-sm font-medium">
-                  {m.fullName || m.username}
-                  {"source" in m && m.source === "idp" && (
-                    <Pill className="ml-2" title="Set by the identity provider's group mapping">IdP</Pill>
+            {[...members, ...pendingNewcomers].map((m) => {
+              const locked = !!m.relation && !roles.loading && !roles.mayTakeAway(m.relation, held);
+              return (
+                <ListRow key={m._id}>
+                  <span className="flex-1 text-sm font-medium">
+                    {m.fullName || m.username}
+                    {"source" in m && m.source === "idp" && (
+                      <Pill className="ml-2" title="Set by the identity provider's group mapping">IdP</Pill>
+                    )}
+                    {"deactivated" in m && m.deactivated && (
+                      <Pill tone="danger" className="ml-2">Deactivated</Pill>
+                    )}
+                  </span>
+                  {m.instanceAdmin ? (
+                    <span className="text-sm text-text-muted">Admin</span>
+                  ) : (
+                    <div
+                      className="shrink-0"
+                      title={locked ? "Your role on this board cannot change this person's role" : undefined}
+                    >
+                      <Select
+                        aria-label={`Access for ${m.username}`}
+                        value={accessEdits[m._id] ?? m.relation ?? "none"}
+                        dirty={m._id in accessEdits}
+                        disabled={savingAccess || locked}
+                        onChange={(e) => pickAccess(m._id, e.target.value as Access)}
+                        wrapperClassName="w-auto"
+                        options={[...roles.options(m.relation, false, held), { value: "none", label: "No Access" }]}
+                      />
+                    </div>
                   )}
-                  {"deactivated" in m && m.deactivated && (
-                    <Pill tone="danger" className="ml-2">Deactivated</Pill>
-                  )}
-                </span>
-                {m.instanceAdmin ? (
-                  <span className="text-sm text-text-muted">Admin</span>
-                ) : (
-                  <select
-                    value={accessEdits[m._id] ?? m.relation ?? "none"}
-                    disabled={savingAccess || (!!m.relation && !roles.loading && !roles.mayTakeAway(m.relation, held))}
-                    title={m.relation && !roles.loading && !roles.mayTakeAway(m.relation, held) ? "Your role on this board cannot change this person's role" : undefined}
-                    onChange={(e) => pickAccess(m._id, e.target.value as Access)}
-                    className={`focus-ring rounded-lg border bg-bg-input min-h-11 px-2 py-1.5 text-sm sm:min-h-0 disabled:cursor-not-allowed disabled:opacity-50 ${
-                      m._id in accessEdits ? "border-warning/60" : "border-border"
-                    }`}
-                    aria-label={`Access for ${m.username}`}
-                  >
-                    {roles.options(m.relation, false, held).map((role) => (
-                      <option key={role.value} value={role.value}>
-                        {role.label}
-                      </option>
-                    ))}
-                    <option value="none">No Access</option>
-                  </select>
-                )}
-              </ListRow>
-            ))}
+                </ListRow>
+              );
+            })}
           </div>
         </div>
         )}

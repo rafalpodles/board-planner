@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { ApiProject } from "@/types";
 import type { RepositoryProvider } from "@/lib/repository";
 import { BrandIcon, type BrandId } from "@/components/ui/BrandIcon";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { ProBadge } from "@/components/ui/ProUpsell";
 import { Pill } from "@/components/ui/Pill";
 import { connectionHealth, formatDay, healthBadge, type ConnectionHealth } from "@/lib/connection-health";
@@ -197,23 +199,22 @@ export function Connections({
                 {/* An implied row cannot be removed here — clearing the repository URL is
                     what removes it, and a button that silently did nothing would be worse */}
                 {!implied && !connected && (
-                  <button
-                    type="button"
+                  <IconButton
+                    size="xs"
+                    variant="dangerGhost"
                     onClick={() => onRemove(integration.id)}
                     aria-label={`Remove ${integration.name}`}
-                    className="focus-ring shrink-0 inline-flex h-11 w-11 items-center justify-center rounded text-text-muted sm:h-6 sm:w-auto sm:px-1 hover:text-danger"
                   >
-                    ✕
-                  </button>
+                    <X aria-hidden className="h-3.5 w-3.5" />
+                  </IconButton>
                 )}
-                <button
-                  type="button"
+                <IconButton
+                  size="xs"
                   onClick={() => onExpand(open ? null : integration.id)}
                   aria-label={`${open ? "Collapse" : "Configure"} ${integration.name}`}
-                  className="focus-ring shrink-0 inline-flex h-11 w-11 items-center justify-center rounded text-text-muted sm:h-6 sm:w-auto sm:px-1 hover:text-text"
                 >
-                  {open ? "▴" : "▾"}
-                </button>
+                  {open ? <ChevronUp aria-hidden className="h-4 w-4" /> : <ChevronDown aria-hidden className="h-4 w-4" />}
+                </IconButton>
               </div>
 
               {open && (

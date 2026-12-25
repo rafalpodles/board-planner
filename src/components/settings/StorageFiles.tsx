@@ -66,15 +66,16 @@ export function StorageFiles({ onDeleted }: { onDeleted: () => void }) {
 
   return (
     <div className="mt-4" data-testid="storage-files">
-      <button
+      <Button
         type="button"
+        variant="link"
         onClick={toggle}
         aria-expanded={open}
-        className="text-sm font-medium text-primary underline"
+        className="underline"
         data-testid="storage-files-toggle"
       >
         {open ? "Hide the Largest Files" : "Show the Largest Files"}
-      </button>
+      </Button>
 
       {open && failed && (
         <LoadFailed testId="storage-files-error" message="The list of files could not be read." onRetry={load} />

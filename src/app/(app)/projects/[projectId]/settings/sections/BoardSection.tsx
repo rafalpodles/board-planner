@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, GripVertical, X } from "lucide-react";
 import { useApi } from "@/hooks/use-api";
 import { useDraft } from "@/hooks/use-draft";
 import { useToast } from "@/components/ui/Toast";
@@ -12,6 +13,8 @@ import { Input } from "@/components/ui/Input";
 import { Popover } from "@/components/ui/Popover";
 import { SwatchPicker } from "@/components/ui/SwatchPicker";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { Select } from "@/components/ui/Select";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { useDirtyGroup } from "@/components/settings/settings-context";
@@ -159,7 +162,7 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
             }}
             className="flex cursor-grab flex-wrap items-center gap-2 rounded-lg border border-border bg-bg-input/30 px-3 py-2"
           >
-            <span className="select-none text-text-muted">⠿</span>
+            <GripVertical aria-hidden className="h-4 w-4 shrink-0 text-text-muted" />
             <div className="min-w-0 flex-1 sm:w-[180px] sm:flex-none sm:shrink-0">
               <Input
                 value={col.label}
@@ -194,18 +197,13 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
               )}
             </Popover>
             <div className="min-w-0 flex-1 basis-full sm:min-w-[190px] sm:flex-none sm:basis-auto">
-              <select
+              <Select
                 value={col.role}
                 aria-label={`What ${col.label || "this column"} means to automation`}
                 onChange={(e) => update(i, { role: e.target.value as ColumnRole })}
-                className="focus-ring w-full rounded-lg border border-border bg-bg-input min-h-11 px-2 py-1.5 text-sm sm:min-h-0"
-              >
-                {COLUMN_ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_LABELS[r].label}
-                  </option>
-                ))}
-              </select>
+                size="sm"
+                options={COLUMN_ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r].label }))}
+              />
               <p className="mt-1 text-xs text-text-muted">{ROLE_LABELS[col.role].hint}</p>
             </div>
             <span className="flex-1" />
@@ -215,30 +213,20 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
               </span>
             )}
             <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => reorder(i, i - 1)}
-                className="inline-flex h-11 w-11 items-center justify-center rounded text-text-muted sm:h-6 sm:w-auto sm:px-1 hover:text-text"
-                aria-label="Move column up"
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                onClick={() => reorder(i, i + 1)}
-                className="inline-flex h-11 w-11 items-center justify-center rounded text-text-muted sm:h-6 sm:w-auto sm:px-1 hover:text-text"
-                aria-label="Move column down"
-              >
-                ↓
-              </button>
-              <button
-                type="button"
+              <IconButton size="xs" onClick={() => reorder(i, i - 1)} aria-label="Move column up">
+                <ArrowUp aria-hidden className="h-3.5 w-3.5" />
+              </IconButton>
+              <IconButton size="xs" onClick={() => reorder(i, i + 1)} aria-label="Move column down">
+                <ArrowDown aria-hidden className="h-3.5 w-3.5" />
+              </IconButton>
+              <IconButton
+                size="xs"
+                variant="dangerGhost"
                 onClick={() => draft.set("columns", columns.filter((_, idx) => idx !== i))}
-                className="inline-flex h-11 w-11 items-center justify-center rounded text-text-muted sm:h-6 sm:w-auto sm:px-1 hover:text-danger"
                 aria-label={`Remove ${col.label}`}
               >
-                ✕
-              </button>
+                <X aria-hidden className="h-3.5 w-3.5" />
+              </IconButton>
             </div>
           </div>
         ))}
@@ -301,21 +289,17 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
     >
       <SettingRow label="Escalation Column" hint="Two things land here">
         <div>
-          <select
+          <Select
             value={explicit ? escalation : ""}
             aria-label="Escalation column"
             onChange={(e) =>
               draft.set("columns", withEscalationColumn(columns, e.target.value || null))
             }
-            className="focus-ring w-full rounded-lg border border-border bg-bg-input min-h-11 px-3 py-2 text-sm sm:min-h-0"
-          >
-            <option value="">None</option>
-            {reviewColumns.map((c) => (
-              <option key={c.id ?? c.label} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: "", label: "None" },
+              ...reviewColumns.map((c) => ({ value: c.id ?? c.label, label: c.label })),
+            ]}
+          />
           <p className="mt-1.5 text-xs text-text-muted">
             A task whose worker run fails or times out is moved here, and, if PM autonomy is
             on, arriving here queues a PM turn.
@@ -355,18 +339,12 @@ export function BoardSection({ projectId, project, patchProject, stats }: Sectio
       description="Older done tasks stay in the list view, search and their own links."
     >
       <SettingRow label="Show Done Tasks" hint="By the last time they changed">
-        <select
+        <Select
           value={windowDraft.value.doneWindowDays}
           aria-label="Show done tasks"
           onChange={(e) => windowDraft.set("doneWindowDays", Number(e.target.value))}
-          className="focus-ring w-full rounded-lg border border-border bg-bg-input min-h-11 px-3 py-2 text-sm sm:min-h-0"
-        >
-          {DONE_WINDOW_DAYS.map((days) => (
-            <option key={days} value={days}>
-              {doneWindowLabel(days)}
-            </option>
-          ))}
-        </select>
+          options={DONE_WINDOW_DAYS.map((days) => ({ value: String(days), label: doneWindowLabel(days) }))}
+        />
       </SettingRow>
     </SettingsCard>
     </>

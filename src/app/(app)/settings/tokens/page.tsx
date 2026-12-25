@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { ApiApiToken } from "@/types";
 import { useProjects } from "@/hooks/use-projects";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { Loading } from "@/components/ui/Spinner";
@@ -266,19 +267,17 @@ export default function TokensPage() {
             ) : (
               <div className="max-h-48 space-y-2 overflow-y-auto scroll-ring-room">
                 {projects.map((p) => (
-                  <label
+                  <Checkbox
                     key={p._id}
-                    className="flex min-h-11 cursor-pointer items-center gap-2 text-sm sm:min-h-0"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={scope.includes(p._id)}
-                      onChange={() => toggleScope(p._id)}
-                      className="focus-ring h-5 w-5 shrink-0 rounded border-border sm:h-auto sm:w-auto"
-                    />
-                    <span>{p.name}</span>
-                    <span className="font-mono text-key text-text-muted">{p.key}</span>
-                  </label>
+                    checked={scope.includes(p._id)}
+                    onChange={() => toggleScope(p._id)}
+                    className="py-2.5 sm:py-0"
+                    label={
+                      <>
+                        {p.name} <span className="font-mono text-key text-text-muted">{p.key}</span>
+                      </>
+                    }
+                  />
                 ))}
               </div>
             )}
@@ -309,12 +308,9 @@ export default function TokensPage() {
             <p className="mt-2 text-xs text-text-muted">
               Usage: <code>Authorization: Bearer {newToken.substring(0, 11)}…</code>
             </p>
-            <button
-              onClick={() => setNewToken(null)}
-              className="mt-2 text-xs text-text-muted hover:text-text"
-            >
+            <Button variant="linkMuted" size="sm" onClick={() => setNewToken(null)} className="mt-2">
               Dismiss
-            </button>
+            </Button>
           </div>
         )}
       </SettingsCard>

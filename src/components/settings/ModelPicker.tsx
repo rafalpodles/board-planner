@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
 import { openrouterModel } from "@/lib/managed-models";
 
 export interface ModelCatalogue {
@@ -40,35 +41,25 @@ export function ModelPicker({ value, onChange, onCommit, catalogue, label, ariaL
     const groups = new Map<string, { id: string; name: string }[]>();
     for (const m of models) groups.set(m.id.split("/")[0], [...(groups.get(m.id.split("/")[0]) ?? []), m]);
     return (
-      <div className="w-full">
-        {label && (
-          <label htmlFor={id} className="mb-1 flex items-center gap-2 text-sm font-medium text-text-muted">
-            {label}
-          </label>
-        )}
-        <select
-          id={id}
-          aria-label={label ? undefined : ariaLabel}
-          value={listed ? qualified : value}
-          onChange={(e) => {
-            onChange(e.target.value);
-            onCommit?.(e.target.value);
-          }}
-          className={`focus-ring w-full min-h-[44px] rounded-lg border border-border bg-bg-input px-2 py-2 text-sm text-text ${className}`}
-        >
-          {emptyLabel !== undefined && <option value="">{emptyLabel}</option>}
-          {value && !listed && <option value={value}>{value} (not available on our key)</option>}
-          {[...groups].map(([provider, rows]) => (
-            <optgroup key={provider} label={providers?.find((p) => p.id === provider)?.label ?? provider}>
-              {rows.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </div>
+      <Select
+        id={id}
+        label={label}
+        aria-label={label ? undefined : ariaLabel}
+        value={listed ? qualified : value}
+        onChange={(e) => {
+          onChange(e.target.value);
+          onCommit?.(e.target.value);
+        }}
+        options={[
+          ...(emptyLabel !== undefined ? [{ value: "", label: emptyLabel }] : []),
+          ...(value && !listed ? [{ value, label: `${value} (not available on our key)` }] : []),
+        ]}
+        groups={[...groups].map(([provider, rows]) => ({
+          label: providers?.find((p) => p.id === provider)?.label ?? provider,
+          options: rows.map((m) => ({ value: m.id, label: m.name })),
+        }))}
+        className={className}
+      />
     );
   }
 

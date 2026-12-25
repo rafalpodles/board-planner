@@ -4,6 +4,7 @@ import { holds } from "@/lib/permissions";
 import { useOrganisation } from "@/hooks/use-organisation";
 import { pmNeedsKey } from "@/lib/cloud-copy";
 import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { useApi } from "@/hooks/use-api";
 import { isValidTimezone } from "@/lib/time";
 import { useDraft } from "@/hooks/use-draft";
@@ -13,6 +14,7 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { Switch } from "@/components/ui/Switch";
 import { firstReviewHour, reviewHoursOfDay } from "@/lib/pm/autonomy";
 import { SettingsCard, EmptyState, ListRow } from "@/components/settings/SettingsCard";
@@ -622,16 +624,16 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
               <ListRow key={i}>
                 <span className="text-sm font-medium">{link.label}</span>
                 <span className="flex-1 truncate text-xs text-text-muted">{link.url}</span>
-                <button
-                  type="button"
+                <IconButton
+                  size="xs"
+                  variant="dangerGhost"
                   onClick={() =>
                     draft.set("links", draft.value.links.filter((_, idx) => idx !== i))
                   }
-                  className="text-danger hover:opacity-80"
                   aria-label={`Remove ${link.label}`}
                 >
-                  ✕
-                </button>
+                  <X aria-hidden className="h-3.5 w-3.5" />
+                </IconButton>
               </ListRow>
             ))}
             {draft.value.links.length === 0 && (
@@ -783,21 +785,22 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                       onChange={(e) => updateServer(i, { url: e.target.value })}
                       placeholder="https://mcp.example.com/mcp"
                     />
-                    <button
-                      type="button"
+                    <IconButton
+                      variant="dangerGhost"
                       onClick={() => removeServer(i)}
-                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded text-danger hover:opacity-80 sm:h-6 sm:w-auto sm:px-1"
                       aria-label={`Remove ${rowName}`}
                     >
-                      ✕
-                    </button>
+                      <X aria-hidden className="h-4 w-4" />
+                    </IconButton>
                   </div>
                 ) : (
                   <div className="text-sm font-medium">{rowName}</div>
                 )}
                 <div className="flex flex-wrap items-center gap-2">
                   {isAdmin && (
-                    <select
+                    <Select
+                      size="sm"
+                      wrapperClassName="w-auto shrink-0"
                       // Per row: several servers can be listed, and one name for all of them is
                       // ambiguous to a reader and a strict-mode collision to a test
                       aria-label={`Authentication for ${rowName}`}
@@ -805,12 +808,12 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                       onChange={(e) =>
                         updateServer(i, { authType: e.target.value as "none" | "bearer" | "oauth" })
                       }
-                      className="rounded-lg border border-border bg-bg-input min-h-11 px-2 py-1.5 text-sm sm:min-h-0"
-                    >
-                      <option value="none">No Auth</option>
-                      <option value="bearer">Bearer Token</option>
-                      <option value="oauth">OAuth</option>
-                    </select>
+                      options={[
+                        { value: "none", label: "No Auth" },
+                        { value: "bearer", label: "Bearer Token" },
+                        { value: "oauth", label: "OAuth" },
+                      ]}
+                    />
                   )}
                   {isAdmin && server.authType === "bearer" && (
                     <Input

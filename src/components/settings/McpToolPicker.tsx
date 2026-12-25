@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { estimateToolTokens, MAX_TOOL_ALLOWLIST } from "@/lib/pm/tool-budget";
@@ -178,13 +179,12 @@ export function McpToolPicker({ rowName, catalog, allowlist, allowWrites, onChan
               return (
                 <li key={tool.name}>
                   <label
-                    className={`flex items-start gap-2 rounded p-1 ${
+                    className={`flex items-start gap-3 rounded p-1 max-sm:py-3 ${
                       blocked ? "opacity-60" : "cursor-pointer hover:bg-bg-hover"
                     }`}
                   >
-                    <input
-                      type="checkbox"
-                      className="mt-1"
+                    <Checkbox
+                      className="mt-0.5"
                       checked={selected.has(tool.name)}
                       // aria-disabled, not disabled: a disabled checkbox leaves the tab order, so
                       // the reason sitting next to it is never reached by a keyboard or a screen

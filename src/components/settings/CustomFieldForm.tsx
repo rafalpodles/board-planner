@@ -1,6 +1,7 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
+import { X } from "lucide-react";
 import {
   ApiCustomField,
   CUSTOM_FIELD_TYPES,
@@ -11,7 +12,9 @@ import {
 import { isOptionField, orderedOptions } from "@/lib/custom-fields";
 import { nextColour } from "@/lib/palette";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
 import { Popover } from "@/components/ui/Popover";
 import { SwatchPicker } from "@/components/ui/SwatchPicker";
 import { Switch } from "@/components/ui/Switch";
@@ -74,7 +77,6 @@ export function CustomFieldForm({
   const [draft, setDraft] = useState<FieldDraft>(() => draftFrom(field, initial));
   // The visible label is the name, pointed at the control rather than left beside it — the way
   // `Select` does it. Without this the field announced as "combo box, text" (BP-498).
-  const typeId = useId();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -127,22 +129,16 @@ export function CustomFieldForm({
       </div>
 
       <div>
-        <label htmlFor={typeId} className="mb-1 block text-sm font-medium text-text-muted">
-          Type
-        </label>
-        <select
-          id={typeId}
+        <Select
+          label="Type"
           value={draft.fieldType}
           disabled={editing}
           onChange={(e) => set("fieldType", e.target.value as CustomFieldType)}
-          className="focus-ring w-full rounded-lg border border-border bg-bg-input min-h-11 px-3 py-2 text-sm sm:min-h-0 disabled:opacity-60"
-        >
-          {CUSTOM_FIELD_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {FIELD_TYPE_LABELS[t].label}: {FIELD_TYPE_LABELS[t].hint}
-            </option>
-          ))}
-        </select>
+          options={CUSTOM_FIELD_TYPES.map((t) => ({
+            value: t,
+            label: `${FIELD_TYPE_LABELS[t].label}: ${FIELD_TYPE_LABELS[t].hint}`,
+          }))}
+        />
         <p className="mt-1 text-xs text-text-muted">
           {editing
             ? "The type cannot change once tasks hold values for the field."
@@ -188,14 +184,13 @@ export function CustomFieldForm({
                   className="py-1.5"
                 />
                 {(canRemoveSavedOptions || !savedOptionIds.has(option.id)) && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
+                  <IconButton
+                    variant="dangerGhost"
                     aria-label={`Remove ${option.value || "option"}`}
                     onClick={() => set("options", draft.options.filter((_, j) => j !== i))}
                   >
-                    ✕
-                  </Button>
+                    <X aria-hidden className="h-4 w-4" />
+                  </IconButton>
                 )}
               </div>
             ))}

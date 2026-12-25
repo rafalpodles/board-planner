@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { Input } from "@/components/ui/Input";
 import {
   SectionPillsNav,
   pillClass,
@@ -92,8 +93,9 @@ export function SettingsSearch({
         aria-hidden
         className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
       />
-      <input
+      <Input
         type="search"
+        size="sm"
         value={query}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
@@ -104,7 +106,7 @@ export function SettingsSearch({
         }}
         placeholder="Search settings"
         aria-label="Search settings"
-        className="focus-ring w-full rounded-control border border-border bg-bg-input py-2 pl-8 pr-3 text-sm placeholder:text-text-muted"
+        className="pl-8"
       />
     </div>
   );
@@ -139,7 +141,7 @@ export function SettingsShell({
 
   function sidebarItem(item: SettingsNavItem) {
     const isActive = item.id === active;
-    const className = `flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors ${
+    const className = `focus-ring flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors ${
       isActive
         ? "bg-primary/15 font-semibold text-text"
         : "text-text-muted hover:bg-bg-hover hover:text-text"
@@ -167,6 +169,7 @@ export function SettingsShell({
     ) : (
       <button
         key={item.id}
+        type="button"
         onClick={() => onSelect?.(item.id)}
         aria-current={isActive ? "page" : undefined}
         className={className}
@@ -199,6 +202,7 @@ export function SettingsShell({
     ) : (
       <button
         key={item.id}
+        type="button"
         ref={isActive ? activePill : undefined}
         onClick={() => onSelect?.(item.id)}
         aria-current={isActive ? "page" : undefined}

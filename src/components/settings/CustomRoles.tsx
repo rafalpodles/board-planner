@@ -5,6 +5,7 @@ import { useApi } from "@/hooks/use-api";
 import { useRoles, type RoleChoice, type RoleUse } from "@/hooks/use-roles";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
@@ -61,19 +62,19 @@ function PermissionGroup({
     <fieldset className="space-y-1.5">
       <legend className="mb-1 text-label-caps uppercase text-text-muted">{title}</legend>
       {permissions.map((p) => (
-        <label key={p} className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={draft.permissions.has(p)}
-            disabled={p === ALWAYS_HELD}
-            onChange={() => toggle(p)}
-          />
-          <span>
-            {PERMISSION_LABELS[p]}
-            {p === ALWAYS_HELD && <span className="text-text-muted"> (every role)</span>}
-          </span>
-        </label>
+        <Checkbox
+          key={p}
+          className="max-sm:py-2.5"
+          checked={draft.permissions.has(p)}
+          disabled={p === ALWAYS_HELD}
+          onChange={() => toggle(p)}
+          label={
+            <>
+              {PERMISSION_LABELS[p]}
+              {p === ALWAYS_HELD && <span className="text-text-muted"> (every role)</span>}
+            </>
+          }
+        />
       ))}
     </fieldset>
   );
@@ -247,9 +248,9 @@ export function CustomRoles() {
       <SettingsCard title="Board Roles">
         <p role="alert" className="text-sm text-danger">
           Could not load the roles.{" "}
-          <button type="button" className="underline" onClick={() => void roles.reload()}>
+          <Button type="button" variant="linkDanger" className="underline" onClick={() => void roles.reload()}>
             Retry
-          </button>
+          </Button>
         </p>
       </SettingsCard>
     );

@@ -7,6 +7,7 @@ import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { LoadFailed } from "@/components/ui/LoadFailed";
+import { Select } from "@/components/ui/Select";
 import { SettingsCard, ListRow } from "@/components/settings/SettingsCard";
 import type { GroupRole } from "@/types";
 
@@ -87,19 +88,14 @@ export function BoardGroupRoles({ projectId, held }: { projectId: string; held: 
               autoComplete="off"
               placeholder="engineering"
             />
-            <select
+            <Select
               aria-label={`Role for ${row.group || "the new group"}`}
               value={row.role}
               disabled={locked(row)}
               onChange={(e) => setRows(rows.map((r, j) => (j === i ? { ...r, role: e.target.value } : r)))}
-              className="focus-ring rounded-lg border border-border bg-bg-input min-h-11 px-2 py-1.5 text-sm sm:min-h-0 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {roles.options(row.role, false, held).map((role) => (
-                <option key={role.value} value={role.value}>
-                  {role.label}
-                </option>
-              ))}
-            </select>
+              wrapperClassName="w-auto shrink-0"
+              options={roles.options(row.role, false, held)}
+            />
             <Button type="button" variant="secondary" disabled={locked(row)} onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label={`Remove ${row.group || "the new group"}`}>
               Remove
             </Button>
