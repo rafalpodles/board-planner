@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePanelClamp } from "@/hooks/use-panel-clamp";
+import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { ApiCustomField } from "@/types";
 import {
   defaultHidden,
@@ -17,6 +19,8 @@ interface ColumnPickerProps {
   onChange: (hidden: ListColumnId[]) => void;
   customFields?: ApiCustomField[];
 }
+
+const row = "rounded-control px-2 py-3 hover:bg-bg-hover sm:py-1.5";
 
 export function ColumnPicker({ hidden, onChange, customFields = [] }: ColumnPickerProps) {
   const [open, setOpen] = useState(false);
@@ -51,16 +55,14 @@ export function ColumnPicker({ hidden, onChange, customFields = [] }: ColumnPick
 
   return (
     <div className="relative shrink-0" ref={ref}>
-      <button
+      <Button
         type="button"
+        size="sm"
+        variant={isDefault ? "secondary" : "selected"}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label="Choose columns"
-        className={`focus-ring flex h-11 items-center gap-1.5 rounded-lg border px-2.5 md:h-9 text-dense font-medium transition-colors ${
-          isDefault
-            ? "border-border text-text-muted hover:text-text"
-            : "border-primary bg-primary/10 text-primary-on-tint"
-        }`}
+        className="h-11 gap-1.5 max-md:w-full md:h-9"
       >
         Columns
         {!isDefault && (
@@ -68,7 +70,7 @@ export function ColumnPicker({ hidden, onChange, customFields = [] }: ColumnPick
             {shown}/{listColumns(customFields).length}
           </span>
         )}
-      </button>
+      </Button>
 
       {open && (
         <div
@@ -79,18 +81,13 @@ export function ColumnPicker({ hidden, onChange, customFields = [] }: ColumnPick
           className="absolute right-0 top-full z-40 mt-1 w-56 max-w-[calc(100vw-1.5rem)] rounded-xl border border-border bg-bg-card p-2 shadow-lg"
         >
           {builtIn.map((column) => (
-            <label
+            <Checkbox
               key={column.id}
-              className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-dense hover:bg-bg-hover"
-            >
-              <input
-                type="checkbox"
-                checked={!hidden.includes(column.id)}
-                onChange={() => onChange(toggleColumn(hidden, column.id))}
-                className="focus-ring rounded border-border"
-              />
-              {column.label}
-            </label>
+              label={column.label}
+              checked={!hidden.includes(column.id)}
+              onChange={() => onChange(toggleColumn(hidden, column.id))}
+              className={row}
+            />
           ))}
 
           {/* Kept apart, so it is obvious which columns this project invented */}
@@ -100,31 +97,28 @@ export function ColumnPicker({ hidden, onChange, customFields = [] }: ColumnPick
                 Project Fields
               </p>
               {fromProject.map((column) => (
-                <label
+                <Checkbox
                   key={column.id}
-                  className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-dense hover:bg-bg-hover"
-                >
-                  <input
-                    type="checkbox"
-                    checked={!hidden.includes(column.id)}
-                    onChange={() => onChange(toggleColumn(hidden, column.id))}
-                    className="focus-ring rounded border-border"
-                  />
-                  {column.label}
-                </label>
+                  label={column.label}
+                  checked={!hidden.includes(column.id)}
+                  onChange={() => onChange(toggleColumn(hidden, column.id))}
+                  className={row}
+                />
               ))}
             </>
           )}
 
-          <div className="mt-1 border-t border-border pt-1">
-            <button
+          <div className="mt-1 border-t border-border px-2 pt-1">
+            <Button
               type="button"
+              variant="linkMuted"
+              size="sm"
               onClick={() => onChange(fallback)}
               disabled={isDefault}
-              className="focus-ring w-full rounded-md px-2 py-1.5 text-left text-meta text-text-muted hover:bg-bg-hover hover:text-text disabled:opacity-40 disabled:hover:bg-transparent"
+              className="min-h-11 sm:min-h-7"
             >
               Reset to Default
-            </button>
+            </Button>
           </div>
         </div>
       )}

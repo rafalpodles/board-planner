@@ -47,11 +47,11 @@ describe("OptionFilter", () => {
     expect(screen.queryByRole("button", { name: "All of Them" })).toBeNull();
 
     rerender(<OptionFilter field={labels} filter={{ values: ["a", "b"] }} onChange={onChange} />);
-    expect(screen.getByRole("button", { name: "Any of Them" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Any of Them" }).getAttribute("aria-current")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "All of Them" }));
     expect(onChange).toHaveBeenLastCalledWith({ mode: "all" });
 
     rerender(<OptionFilter field={labels} filter={{ values: ["a", "b"], mode: "all" }} onChange={onChange} />);
-    expect(screen.getByRole("button", { name: "All of Them" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "All of Them" }).getAttribute("aria-current")).toBe("true");
   });
 });

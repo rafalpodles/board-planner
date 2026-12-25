@@ -65,7 +65,7 @@ test("the filter takes several labels, matches any or all of them, and keeps the
   await test.step("a second label widens it: any of them", async () => {
     await labelGroup(page).getByRole("button", { name: "Backend", exact: true }).click();
 
-    await expect(labelGroup(page).getByRole("button", { name: "Any of Them" })).toHaveAttribute("aria-pressed", "true");
+    await expect(labelGroup(page).getByRole("button", { name: "Any of Them" })).toHaveAttribute("aria-current", "true");
     await expect(row(page, HELD_TASK_TITLE)).toBeVisible();
     await expect(row(page, DECOY_TASK_TITLE)).toBeVisible();
     await expect(rows(page)).toHaveCount(2);
@@ -87,7 +87,7 @@ test("the filter takes several labels, matches any or all of them, and keeps the
     await expect(rows(page)).toHaveCount(1);
 
     await openPanel(page);
-    await expect(labelGroup(page).getByRole("button", { name: "All of them" })).toHaveAttribute("aria-pressed", "true");
+    await expect(labelGroup(page).getByRole("button", { name: "All of them" })).toHaveAttribute("aria-current", "true");
   });
 
   await test.step("clearing the picks gives every task back", async () => {

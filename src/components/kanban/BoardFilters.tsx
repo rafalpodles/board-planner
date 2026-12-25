@@ -25,6 +25,11 @@ import { GroupBy, groupByOptions, laneGroupBy } from "@/lib/task-grouping";
 import { ColumnPicker } from "./ColumnPicker";
 import { OptionFilter } from "./OptionFilter";
 import { ViewsMenu } from "./ViewsMenu";
+import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
+import { IconButton } from "@/components/ui/IconButton";
+import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
 import { usePanelClamp } from "@/hooks/use-panel-clamp";
 import { openLayerCount } from "@/lib/focus-trap";
 import {
@@ -54,7 +59,7 @@ import {
   sortedFields,
   taskMatchesLabelSearch,
 } from "@/lib/custom-fields";
-import { ChevronDown, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Search, X } from "lucide-react";
 
 interface Filters extends BoardFilterValues {
   search: string;
@@ -543,9 +548,6 @@ export function BoardFilters({
   if (showArchived) chips.push({ key: "archived", label: "Archived Shown" });
   if (filters.search) chips.push({ key: "search", label: `Search: ${filters.search}` });
 
-  const selectClass =
-    "focus-ring h-8 w-full rounded-lg border border-border bg-bg-input px-2 text-meta text-text";
-
   return (
     <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 md:gap-2 md:px-6 md:pt-4 md:pb-2">
       {/* Basis below the target width so the row fits before anything wraps;
@@ -557,26 +559,26 @@ export function BoardFilters({
           aria-hidden
           className="pointer-events-none absolute left-2.5 top-1/2 h-[15px] w-[15px] -translate-y-1/2 text-text-muted"
         />
-        <input
+        <Input
           type="text"
+          size="sm"
           placeholder={`Search tasks, or ${projectKey ?? "CP"}-128`}
           value={filters.search}
           onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
-          className="focus-ring h-11 md:h-9 w-full rounded-lg border border-transparent bg-bg-input pl-8 pr-2.5 text-dense text-text placeholder:text-text-muted"
+          className="pl-8"
         />
       </div>
 
       
 
       <div className="relative shrink-0" ref={popoverRef}>
-        <button
+        <Button
+          type="button"
+          size="sm"
+          variant={hasActiveFilters ? "selected" : "secondary"}
           onClick={() => setShowFilters((v) => !v)}
           aria-expanded={showFilters}
-          className={`focus-ring flex h-11 md:h-9 items-center gap-1.5 rounded-lg border px-2.5 text-dense font-medium transition-colors ${
-            hasActiveFilters
-              ? "border-primary bg-primary/10 text-primary-on-tint"
-              : "border-transparent bg-bg-input text-text-muted hover:text-text"
-          }`}
+          className="h-11 gap-1.5 md:h-9"
         >
           Filters
           {activeCount > 0 && (
@@ -588,7 +590,7 @@ export function BoardFilters({
             aria-hidden
             className={`h-3 w-3 transition-transform ${showFilters ? "rotate-180" : ""}`}
           />
-        </button>
+        </Button>
 
         {showFilters && (
           <div
@@ -606,18 +608,21 @@ export function BoardFilters({
           >
             {chips.length > 0 && (
               <>
-                <div className="mb-2 flex items-center justify-between">
+                <div className="mb-2.5 flex items-center justify-between sm:mb-2">
                   <span className="text-xs font-medium text-text-muted">
                     Active
                   </span>
-                  <button
+                  <Button
+                    type="button"
+                    variant="linkMuted"
+                    size="sm"
                     onClick={clearFilters}
-                    className="focus-ring rounded text-meta text-text-muted underline hover:text-text"
+                    className="min-h-11 underline sm:min-h-0"
                   >
                     Clear All
-                  </button>
+                  </Button>
                 </div>
-                <div className="mb-3 flex flex-wrap gap-1.5">
+                <div className="mb-3 flex flex-wrap gap-x-1.5 gap-y-4.5 sm:gap-y-1.5">
                   {chips.map((chip) => (
                     <FilterChip
                       key={chip.key}
@@ -644,110 +649,87 @@ export function BoardFilters({
 
             <div className="grid grid-cols-2 gap-2">
               <Field label="Assignee">
-                <select
+                <Select
+                  size="sm"
                   value={filters.assignee}
                   onChange={(e) => setFilters((f) => ({ ...f, assignee: e.target.value }))}
-                  className={selectClass}
-                >
-                  <option value="">All Assignees</option>
-                  <option value={ME}>Me</option>
-                  <option value={UNASSIGNED}>Unassigned</option>
-                  {assignees.map((a) => (
-                    <option key={a.username} value={a.username}>
-                      {a.username}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "All Assignees" },
+                    { value: ME, label: "Me" },
+                    { value: UNASSIGNED, label: "Unassigned" },
+                    ...assignees.map((a) => ({ value: a.username, label: a.username })),
+                  ]}
+                />
               </Field>
 
               <Field label="Category">
-                <select
+                <Select
+                  size="sm"
                   value={filters.category}
                   onChange={(e) => setFilters((f) => ({ ...f, category: e.target.value }))}
-                  className={selectClass}
-                >
-                  <option value="">All Categories</option>
-                  {(categories.length > 0 ? categories : CATEGORIES).map((c: Category) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "All Categories" },
+                    ...(categories.length > 0 ? categories : CATEGORIES).map((c: Category) => ({ value: c, label: c })),
+                  ]}
+                />
               </Field>
 
               <Field label="Priority">
-                <select
+                <Select
+                  size="sm"
                   value={filters.priority}
                   onChange={(e) => setFilters((f) => ({ ...f, priority: e.target.value }))}
-                  className={selectClass}
-                >
-                  <option value="">All Priorities</option>
-                  {PRIORITIES.map((p: Priority) => (
-                    <option key={p} value={p}>
-                      {PRIORITY_LABELS[p]}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "All Priorities" },
+                    ...PRIORITIES.map((p: Priority) => ({ value: p, label: PRIORITY_LABELS[p] })),
+                  ]}
+                />
               </Field>
 
 
               <Field label="Status">
-                <select
+                <Select
+                  size="sm"
                   value={filters.status}
                   onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value }))}
-                  className={selectClass}
-                >
-                  <option value="">All Statuses</option>
-                  {statusChoices.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "All Statuses" },
+                    ...statusChoices,
+                  ]}
+                />
               </Field>
 
               <Field label="Updated">
-                <select
+                <Select
+                  size="sm"
                   value={filters.dateRange}
                   onChange={(e) => setFilters((f) => ({ ...f, dateRange: e.target.value }))}
-                  className={selectClass}
-                >
-                  {DATE_PRESETS.map((p) => (
-                    <option key={p.value} value={p.value}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
+                  options={[...DATE_PRESETS]}
+                />
               </Field>
 
               {epicChoices.length > 0 && (
                 <Field label="Epic">
-                  <select
+                  <Select
+                    size="sm"
                     value={filters.epic}
                     onChange={(e) => setFilters((f) => ({ ...f, epic: e.target.value }))}
-                    className={selectClass}
-                  >
-                    <option value="">All Epics</option>
-                    {epicChoices.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={[
+                      { value: "", label: "All Epics" },
+                      ...epicChoices,
+                    ]}
+                  />
                 </Field>
               )}
             </div>
 
             {onShowArchivedChange && (
-              <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2 text-meta text-text sm:min-h-[36px]">
-                <input
-                  type="checkbox"
-                  checked={showArchived}
-                  onChange={(e) => onShowArchivedChange(e.target.checked)}
-                  className="focus-ring h-4 w-4"
-                />
-                Show Archived
-              </label>
+              <Checkbox
+                label="Show Archived"
+                checked={showArchived}
+                onChange={(e) => onShowArchivedChange(e.target.checked)}
+                className="mt-3 py-3 sm:py-2"
+              />
             )}
 
             {filterableFields.length > 0 && (
@@ -763,57 +745,52 @@ export function BoardFilters({
                       />
                     </div>
                   ) : (
-                    <Field key={field._id} label={field.name}>
+                    <Field key={field._id} label={field.name} wide={field.fieldType === "date"}>
                       {field.fieldType === "number" || field.fieldType === "date" ? (
                         // From/to rather than one box: a range is what people want from
                         // a number, and one input cannot express it
-                        <div className="flex items-center gap-1">
-                          <input
+                        <div className="grid grid-cols-2 gap-1">
+                          <Input
+                            size="sm"
                             type={field.fieldType === "date" ? "date" : "number"}
                             value={fieldFilter(field._id).from ?? ""}
                             onChange={(e) => setFieldFilter(field._id, { from: e.target.value })}
                             aria-label={`${field.name} from`}
                             placeholder="from"
-                            className={`${selectClass} min-w-0`}
                           />
-                          <input
+                          <Input
+                            size="sm"
                             type={field.fieldType === "date" ? "date" : "number"}
                             value={fieldFilter(field._id).to ?? ""}
                             onChange={(e) => setFieldFilter(field._id, { to: e.target.value })}
                             aria-label={`${field.name} to`}
                             placeholder="to"
-                            className={`${selectClass} min-w-0`}
                           />
                         </div>
                       ) : field.fieldType === "text" ? (
-                        <input
+                        <Input
+                          size="sm"
                           value={fieldFilter(field._id).value ?? ""}
                           onChange={(e) => setFieldFilter(field._id, { value: e.target.value })}
                           aria-label={field.name}
                           placeholder="contains"
-                          className={selectClass}
                         />
                       ) : (
-                        <select
+                        <Select
+                          size="sm"
                           value={fieldFilter(field._id).value ?? ""}
                           onChange={(e) => setFieldFilter(field._id, { value: e.target.value })}
                           aria-label={field.name}
-                          className={selectClass}
-                        >
-                          <option value="">All</option>
-                          {field.fieldType === "checkbox" ? (
-                            <>
-                              <option value="true">Yes</option>
-                              <option value="false">No</option>
-                            </>
-                          ) : (
-                            orderedOptions(field).map((option) => (
-                              <option key={option.id} value={option.id}>
-                                {option.value}
-                              </option>
-                            ))
-                          )}
-                        </select>
+                          options={[
+                            { value: "", label: "All" },
+                            ...(field.fieldType === "checkbox"
+                              ? [
+                                  { value: "true", label: "Yes" },
+                                  { value: "false", label: "No" },
+                                ]
+                              : orderedOptions(field).map((o) => ({ value: o.id, label: o.value }))),
+                          ]}
+                        />
                       )}
                     </Field>
                   ))}
@@ -848,28 +825,29 @@ export function BoardFilters({
       )}
 
       {hasActiveFilters && (
-        <button
+        <Button
+          type="button"
+          variant="linkMuted"
+          size="sm"
           onClick={clearFilters}
           // A phone clears from the Filters panel, so this row keeps to one line there
-          className="focus-ring hidden shrink-0 rounded text-meta text-text-muted underline hover:text-text md:inline"
+          className="shrink-0 max-md:hidden underline"
         >
           Clear
-        </button>
+        </Button>
       )}
       {/* Below md these fold into one View panel; from md the wrappers are display:contents */}
       {/* Pinned right so the panel opens on screen unclamped: a clamp's scroll box would clip Columns */}
       <div ref={viewRef} className="relative ml-auto shrink-0 md:contents">
-        <button
+        <Button
           ref={viewTriggerRef}
           type="button"
+          size="sm"
+          variant={selection?.active ? "selected" : "secondary"}
           onClick={() => setShowView((v) => !v)}
           aria-expanded={showView}
           aria-controls="board-view-options"
-          className={`focus-ring flex h-11 items-center gap-1.5 rounded-lg border px-2.5 text-dense font-medium transition-colors md:hidden ${
-            selection?.active
-              ? "border-primary bg-primary/10 text-primary-on-tint"
-              : "border-transparent bg-bg-input text-text-muted hover:text-text"
-          }`}
+          className="h-11 gap-1.5 md:hidden"
         >
           View
           {selection?.active && selection.count > 0 && (
@@ -881,7 +859,7 @@ export function BoardFilters({
             aria-hidden
             className={`h-3 w-3 transition-transform ${showView ? "rotate-180" : ""}`}
           />
-        </button>
+        </Button>
         <div
           id="board-view-options"
           role="group"
@@ -895,50 +873,38 @@ export function BoardFilters({
           {showGroupBy && onGroupByChange && (
             <label className="flex flex-col gap-1 md:contents">
               <span className="text-caption text-text-muted md:hidden">Group</span>
-              <span className="flex h-11 shrink-0 items-center overflow-hidden rounded-lg bg-bg-input md:ml-auto md:h-9">
-                <select
-                  value={groupByRows ? laneGroupBy(groupBy) : groupBy}
-                  aria-label="Group tasks by"
-                  onChange={(e) => onGroupByChange(e.target.value as GroupBy)}
-                  className="focus-ring-inset h-full w-full truncate rounded-lg bg-transparent px-2.5 text-dense text-text-muted md:w-auto md:max-w-[min(16rem,60vw)]"
-                >
-                  {groupByOptions(customFields)
-                    .filter((o) => !groupByRows || o.value === laneGroupBy(o.value))
-                    .map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.value ? `Group: ${o.label}` : "No Grouping"}
-                    </option>
-                  ))}
-                </select>
-              </span>
+              <Select
+                size="sm"
+                value={groupByRows ? laneGroupBy(groupBy) : groupBy}
+                aria-label="Group tasks by"
+                onChange={(e) => onGroupByChange(e.target.value as GroupBy)}
+                options={groupByOptions(customFields)
+                  .filter((o) => !groupByRows || o.value === laneGroupBy(o.value))
+                  .map((o) => ({ value: o.value, label: o.value ? `Group: ${o.label}` : "No Grouping" }))}
+                wrapperClassName="shrink-0 md:ml-auto md:max-w-[min(16rem,60vw)]"
+                className="h-11 truncate md:h-9"
+              />
             </label>
           )}
           <div className="flex flex-col gap-1 md:contents">
             <span aria-hidden className="text-caption text-text-muted md:hidden">Sort</span>
             <div
-              className={`flex h-11 shrink-0 items-center overflow-hidden rounded-lg bg-bg-input md:h-9 ${
-                showGroupBy && onGroupByChange ? "" : "md:ml-auto"
-              }`}
+              className={`flex shrink-0 items-center gap-1 ${showGroupBy && onGroupByChange ? "" : "md:ml-auto"}`}
             >
-              <select
+              <Select
+                size="sm"
                 value={sortField}
                 aria-label="Sort tasks by"
                 onChange={(e) => {
                   const next = e.target.value as SortField;
                   onSortChange(next, defaultSortDir(next));
                 }}
-                className="focus-ring-inset h-full min-w-0 flex-1 rounded-l-lg bg-transparent px-2.5 text-dense text-text-muted md:flex-none"
-              >
-                {SORT_OPTIONS.filter(
-                  (o) => sortFields.includes(o.value) || o.value === sortField
-                ).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-              <div className="h-full w-px bg-border" />
-              <button
+                options={SORT_OPTIONS.filter((o) => sortFields.includes(o.value) || o.value === sortField)}
+                className="h-11 md:h-9"
+              />
+              <IconButton
+                variant="secondary"
+                compactFrom="md"
                 // Manual order is the order people dragged the rows into; reversing it
                 // would also invert what a drag means, since the list reindexes on drop
                 disabled={sortField === "manual"}
@@ -951,10 +917,13 @@ export function BoardFilters({
                       : "Descending"
                 }
                 aria-label={sortDir === "asc" ? "Sort ascending" : "Sort descending"}
-                className="focus-ring-inset h-full w-11 shrink-0 rounded-r-lg text-dense text-text-muted transition-colors hover:text-text disabled:pointer-events-none disabled:opacity-40 md:w-[30px]"
               >
-                {sortDir === "asc" ? "↑" : "↓"}
-              </button>
+                {sortDir === "asc" ? (
+                  <ArrowUp aria-hidden className="h-4 w-4" />
+                ) : (
+                  <ArrowDown aria-hidden className="h-4 w-4" />
+                )}
+              </IconButton>
             </div>
           </div>
           {showColumnPicker && onHiddenColumnsChange && (
@@ -965,22 +934,21 @@ export function BoardFilters({
             />
           )}
           {selection && (
-            <button
+            <Button
               type="button"
+              size="sm"
+              variant={selection.active ? "selected" : "secondary"}
+              aria-pressed={selection.active}
               onClick={() => {
                 selection.onToggle();
                 setShowView(false);
                 viewTriggerRef.current?.focus();
               }}
-              className={`focus-ring flex h-11 shrink-0 items-center rounded-lg border px-2.5 text-dense transition-colors md:h-9 ${
-                selection.active
-                  ? "border-primary bg-primary/10 text-primary-on-tint"
-                  : "border-transparent bg-bg-input text-text-muted hover:text-text"
-              }`}
+              className="h-11 shrink-0 md:h-9"
               title="Select multiple tasks, then right-click one of them"
             >
               {selection.count > 0 ? `Select (${selection.count})` : "Select"}
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -988,9 +956,9 @@ export function BoardFilters({
   );
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, wide = false, children }: { label: string; wide?: boolean; children: React.ReactNode }) {
   return (
-    <label className="flex flex-col gap-1">
+    <label className={`flex flex-col gap-1 ${wide ? "col-span-2" : ""}`}>
       <span className="text-caption text-text-muted">{label}</span>
       {children}
     </label>
@@ -1017,7 +985,7 @@ function FilterChip({
   return (
     <span
       style={tinted}
-      className={`flex h-[26px] items-center gap-1 rounded-full pl-2.5 pr-1.5 text-meta font-medium ${
+      className={`flex h-[26px] items-center gap-1 rounded-full pl-2.5 pr-px text-meta font-medium ${
         tinted
           ? "chip chip-custom"
           : isAssignee
@@ -1038,13 +1006,9 @@ function FilterChip({
       <span className="max-w-[9rem] truncate" title={label}>
         {label}
       </span>
-      <button
-        onClick={onRemove}
-        aria-label={`Remove ${label} filter`}
-        className="focus-ring flex h-[15px] w-[15px] items-center justify-center rounded-full bg-black/10 text-[10px] leading-none transition-opacity hover:opacity-70"
-      >
-        ×
-      </button>
+      <IconButton size="xs" touchTarget="overlay" round onClick={onRemove} aria-label={`Remove ${label} filter`}>
+        <X aria-hidden className="h-3.5 w-3.5" />
+      </IconButton>
     </span>
   );
 }

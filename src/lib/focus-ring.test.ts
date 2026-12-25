@@ -99,7 +99,6 @@ describe("the redesigned shell carries the convention", () => {
     "components/shell/Sidebar.tsx",
     "components/shell/ProjectTree.tsx",
     "components/kanban/BoardHeader.tsx",
-    "components/kanban/BoardFilters.tsx",
     "components/kanban/Column.tsx",
   ];
 

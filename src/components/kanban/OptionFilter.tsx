@@ -1,6 +1,8 @@
 "use client";
 
 import { useId, type CSSProperties } from "react";
+import { Check } from "lucide-react";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { ApiCustomField } from "@/types";
 import { FieldFilter, orderedOptions, pickedOptions } from "@/lib/custom-fields";
 
@@ -25,7 +27,7 @@ export function OptionFilter({ field, filter, onChange }: OptionFilterProps) {
       <span id={labelId} className="text-caption text-text-muted">
         {field.name}
       </span>
-      <div className="scroll-ring-room flex max-h-28 flex-wrap gap-1 overflow-y-auto">
+      <div className="scroll-ring-room flex max-h-40 flex-wrap gap-1 overflow-y-auto sm:max-h-28">
         {orderedOptions(field).map((option) => {
           const on = picked.includes(option.id);
           return (
@@ -35,32 +37,27 @@ export function OptionFilter({ field, filter, onChange }: OptionFilterProps) {
               aria-pressed={on}
               onClick={() => toggle(option.id)}
               style={{ "--chip": option.color } as CSSProperties}
-              className={`focus-ring chip chip-custom max-w-full truncate rounded-full px-2 py-0.5 text-meta ${
+              className={`focus-ring chip chip-custom min-h-11 max-w-full truncate rounded-full px-2 py-0.5 text-meta max-sm:px-3.5 sm:min-h-0 ${
                 on ? "ring-2 ring-primary font-semibold" : "opacity-80 hover:opacity-100"
               }`}
             >
-              {on && <span aria-hidden>✓ </span>}
+              {on && <Check aria-hidden className="mr-1 inline h-3 w-3" />}
               {option.value}
             </button>
           );
         })}
       </div>
       {picked.length > 1 && (
-        <div role="group" aria-label={`${field.name} match`} className="flex w-fit overflow-hidden rounded-lg border border-border text-meta">
-          {(["any", "all"] as const).map((choice) => (
-            <button
-              key={choice}
-              type="button"
-              aria-pressed={mode === choice}
-              onClick={() => onChange({ mode: choice })}
-              className={`focus-ring-inset px-2 py-1 ${
-                mode === choice ? "bg-primary/15 text-primary-on-tint" : "text-text-muted hover:text-text"
-              }`}
-            >
-              {choice === "any" ? "Any of Them" : "All of Them"}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          label={`${field.name} match`}
+          value={mode}
+          onChange={(choice) => onChange({ mode: choice })}
+          options={[
+            { value: "any", label: "Any of Them" },
+            { value: "all", label: "All of Them" },
+          ]}
+          className="w-fit"
+        />
       )}
     </div>
   );

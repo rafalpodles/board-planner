@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiSprint, DEFAULT_PROJECT_ICON } from "@/types";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import {
   ALL_TASKS,
@@ -82,10 +83,10 @@ export function BoardHeader({
           ref={scopeRef}
           className="relative flex items-center gap-1.5 text-caption leading-tight text-text-muted"
         >
-          {/* The description truncates and the scope does not: one is prose, the
-              other is the control that decides which tasks the board is showing */}
+          {/* The description gives way first: it is prose, and the scope is the control that decides
+              which tasks the board is showing */}
           {projectDescription && (
-            <span className="truncate" title={projectDescription}>
+            <span className="max-w-max grow basis-0 truncate" title={projectDescription}>
               {projectDescription}
             </span>
           )}
@@ -95,15 +96,17 @@ export function BoardHeader({
             </span>
           )}
           {sprints.length > 0 && (
-            <button
+            <Button
               type="button"
+              variant="linkMuted"
+              size="sm"
               onClick={() => setScopeOpen((v) => !v)}
               aria-expanded={scopeOpen}
               aria-label="Change sprint scope"
-              className="focus-ring max-w-[12rem] shrink-0 truncate rounded px-1 py-0.5 text-text-muted underline decoration-dotted underline-offset-2 transition-colors hover:text-text"
+              className="min-w-0 max-w-[12rem] underline decoration-dotted"
             >
-              {scopeLabel ?? "All Tasks"}
-            </button>
+              <span className="truncate">{scopeLabel ?? "All Tasks"}</span>
+            </Button>
           )}
 
           {scopeOpen && (
@@ -165,15 +168,15 @@ export function BoardHeader({
         </span>
       )}
 
-      <button
-        type="button"
+      <IconButton
+        compactFrom="md"
         onClick={onRefresh}
         title="Refresh board (R)"
         aria-label="Refresh board"
-        className="focus-ring flex h-11 md:h-9 shrink-0 items-center justify-center rounded-lg px-2 text-text-muted transition-colors hover:bg-bg-card hover:text-text"
+        className="max-md:-mx-1.5"
       >
         <RefreshCw aria-hidden className="h-4 w-4" />
-      </button>
+      </IconButton>
 
       {onNewTask && (
         <Button
@@ -209,7 +212,7 @@ function ScopeOption({
       type="button"
       onClick={() => onPick(value)}
       aria-current={scope === value ? "true" : undefined}
-      className={`focus-ring-inset block w-full truncate px-3 py-1.5 text-left text-dense transition-colors hover:bg-bg-hover ${
+      className={`focus-ring-inset block min-h-11 w-full truncate px-3 py-1.5 text-left text-dense transition-colors hover:bg-bg-hover sm:min-h-0 ${
         scope === value ? "font-semibold text-text" : "text-text-muted"
       }`}
     >
