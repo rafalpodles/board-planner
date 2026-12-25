@@ -369,7 +369,7 @@ describe("the task fields", () => {
     toFields();
 
     const group = screen.getByRole("group", { name: "Categories to start with" });
-    expect(within(group).getByRole("button", { name: "Keep Defaults" }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(group).getByRole("button", { name: "Keep Defaults" }).getAttribute("aria-current")).toBe("true");
     expect(screen.getByText("user-story")).toBeTruthy();
   });
 

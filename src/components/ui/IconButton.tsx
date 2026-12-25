@@ -15,6 +15,7 @@ const sizes = {
   xs: { box: { sm: "size-11 sm:size-6", md: "size-11 md:size-6" }, overlay: "size-6" },
   sm: { box: { sm: "size-11 sm:size-9", md: "size-11 md:size-9" }, overlay: "size-9" },
   md: { box: { sm: "size-11", md: "size-11" }, overlay: "size-11" },
+  lg: { box: { sm: "size-14", md: "size-14" }, overlay: "size-14" },
 };
 
 const OVERLAY =
@@ -25,7 +26,7 @@ const overlayEnds = { sm: "sm:after:hidden", md: "md:after:hidden" };
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   "aria-label": string;
   variant?: keyof typeof variants;
-  /** 24, 36 or 44px to a pointer */
+  /** 24, 36 or 44px to a pointer; `lg` is 56px everywhere, for the one action that floats over a page */
   size?: keyof typeof sizes;
   /**
    * How it reaches 44px on a phone. `box` grows the button itself, so neighbours make room. `overlay`

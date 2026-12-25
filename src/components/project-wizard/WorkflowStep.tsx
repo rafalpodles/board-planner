@@ -1,7 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
+import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
 import { MAX_COLUMNS, MAX_COLUMN_LABEL } from "@/lib/columns";
 import { COLUMN_ROLES, ColumnRole, ROLE_LABELS } from "@/types";
 import {
@@ -143,62 +147,53 @@ export function WorkflowStep({ state, onChange }: WorkflowStepProps) {
                 data-uid={col.uid}
                 className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-border bg-bg-input/30 p-2 sm:grid-cols-[minmax(0,1fr)_190px_auto]"
               >
-                <input
+                <Input
+                  size="sm"
                   value={col.label}
                   data-control="name"
                   aria-label="Column name"
                   maxLength={MAX_COLUMN_LABEL}
                   onChange={(e) => update(i, { label: e.target.value })}
-                  className="focus-ring min-h-11 w-full rounded-lg border border-border bg-bg-input px-3 py-1.5 text-text sm:min-h-10"
                 />
                 <div className="flex items-center gap-0.5 sm:order-3">
-                  <button
-                    type="button"
+                  <IconButton
                     data-control="up"
                     onClick={() => move(i, i - 1, "up")}
                     disabled={i === 0}
                     aria-label={`Move ${col.label || "column"} up`}
-                    className="focus-ring h-11 w-11 rounded-lg text-text-muted hover:bg-bg-hover hover:text-text disabled:opacity-30 sm:h-10 sm:w-9"
                   >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
+                    <ArrowUp aria-hidden className="h-4 w-4" />
+                  </IconButton>
+                  <IconButton
                     data-control="down"
                     onClick={() => move(i, i + 1, "down")}
                     disabled={i === custom.length - 1}
                     aria-label={`Move ${col.label || "column"} down`}
-                    className="focus-ring h-11 w-11 rounded-lg text-text-muted hover:bg-bg-hover hover:text-text disabled:opacity-30 sm:h-10 sm:w-9"
                   >
-                    ↓
-                  </button>
-                  <button
-                    type="button"
+                    <ArrowDown aria-hidden className="h-4 w-4" />
+                  </IconButton>
+                  <IconButton
+                    variant="dangerGhost"
                     data-control="remove"
                     onClick={() => remove(i)}
                     aria-label={`Remove ${col.label || "column"}`}
-                    className="focus-ring h-11 w-11 rounded-lg text-text-muted hover:bg-bg-hover hover:text-text sm:h-10 sm:w-9"
                   >
-                    ✕
-                  </button>
+                    <X aria-hidden className="h-4 w-4" />
+                  </IconButton>
                 </div>
-                <select
+                <Select
+                  size="sm"
+                  options={COLUMN_ROLES.map((role) => ({ value: role, label: ROLE_LABELS[role].label }))}
                   value={col.role}
                   aria-label={`Role for ${col.label || "column"}`}
                   onChange={(e) => update(i, { role: e.target.value as ColumnRole })}
-                  className="focus-ring col-span-2 min-h-11 w-full rounded-lg border border-border bg-bg-input px-2 py-1.5 text-sm text-text sm:order-2 sm:col-span-1 sm:min-h-10"
-                >
-                  {COLUMN_ROLES.map((role) => (
-                    <option key={role} value={role}>
-                      {ROLE_LABELS[role].label}
-                    </option>
-                  ))}
-                </select>
+                  wrapperClassName="col-span-2 sm:order-2 sm:col-span-1"
+                />
               </li>
             ))}
           </ul>
           <div className="mt-2 flex gap-2">
-            <input
+            <Input
               id="wizard-new-column"
               value={newLabel}
               aria-label="New column name"
@@ -211,7 +206,8 @@ export function WorkflowStep({ state, onChange }: WorkflowStepProps) {
                   add();
                 }
               }}
-              className="focus-ring min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-bg-input px-3 py-1.5 text-text placeholder:text-text-muted sm:min-h-10"
+              size="sm"
+              wrapperClassName="min-w-0 flex-1"
             />
             <Button
               type="button"

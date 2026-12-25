@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ApiSprint } from "@/types";
+import { Button } from "@/components/ui/Button";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { groupSprints } from "@/lib/sprint-selection";
 
@@ -48,14 +49,16 @@ export function SprintSelector({ sprints, selectedId, onSelect }: SprintSelector
         focusRef={firstOlderRef}
       >
         {olderCompleted.length > 0 && !showOlder && (
-          <button
+          <Button
             type="button"
+            variant="linkMuted"
+            size="sm"
             aria-expanded={showOlder}
             onClick={() => setShowOlder(true)}
-            className="focus-ring w-full rounded-lg px-2 py-1.5 text-left text-xs text-text-muted underline decoration-dotted underline-offset-2 transition-colors hover:text-text"
+            className="mx-2 my-1.5 underline"
           >
-            Show {olderCompleted.length} older
-          </button>
+            Show {olderCompleted.length} Older
+          </Button>
         )}
       </Group>
     </nav>

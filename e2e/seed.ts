@@ -815,7 +815,7 @@ export async function seedSprintEstimates() {
 
 // BP-389. A board with a sprint history: two sprints already closed, one running with a finished
 // and an unfinished task in it, and one planned. A third close puts it on OLDER_COMPLETED_THRESHOLD
-// (src/lib/sprint-selection.ts), so a fourth completed sprint hides one behind "Show N older". Enough for the whole lifecycle to be driven from
+// (src/lib/sprint-selection.ts), so a fourth completed sprint hides one behind "Show N Older". Enough for the whole lifecycle to be driven from
 // the screens — activate, edit, close — and for the velocity chart to have two real totals to
 // plot rather than a fixture of its own.
 const LIFECYCLE_POINTS_FIELD_ID = id("e2e00000000000000000f009");
@@ -1021,7 +1021,7 @@ export const LIFECYCLE_OLDEST_CLOSED_NAME = "Sprint 1";
 
 /**
  * Two more completed sprints, taking the lifecycle fixture's two to four — one past
- * OLDER_COMPLETED_THRESHOLD, so the list folds the oldest away behind "Show N older" instead of
+ * OLDER_COMPLETED_THRESHOLD, so the list folds the oldest away behind "Show N Older" instead of
  * naming them all. Both end before every other sprint here, and `LIFECYCLE_OLDEST_CLOSED_NAME` is
  * the oldest of the four, so it is the one that gets hidden.
  */

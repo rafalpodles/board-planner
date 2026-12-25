@@ -252,14 +252,16 @@ export default function LoginPage() {
       )}
 
       {unclaimed && (
-        <button
+        <Button
+          type="button"
+          variant="linkMuted"
           onClick={() => setIsRegister(!isRegister)}
-          className="focus-ring mt-4 w-full text-center text-body text-text-muted hover:text-text min-h-[44px]"
+          className="mt-4 min-h-11 w-full underline"
         >
           {isRegister
             ? "Already have an account? Sign In"
             : "First time? Create Account"}
-        </button>
+        </Button>
       )}
     </AuthCard>
   );

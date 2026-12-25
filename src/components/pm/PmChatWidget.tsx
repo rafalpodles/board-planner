@@ -10,8 +10,9 @@ import { openLayerCount } from "@/lib/focus-trap";
 import { OWNS_ITS_KEYS } from "@/lib/keyboard-scope";
 import { projectRefFromPathname } from "@/lib/urls";
 import { ApiProject } from "@/types";
+import { IconButton } from "@/components/ui/IconButton";
 import { PmChat } from "./PmChat";
-import { Bot, X } from "lucide-react";
+import { Bot, Maximize2, X } from "lucide-react";
 
 export function PmChatWidget() {
   const pathname = usePathname();
@@ -116,25 +117,22 @@ export function PmChatWidget() {
             // The band a toast standing on the panel has to start below: these are its controls
             // (BP-597)
             data-corner-panel-header
-            className="flex items-center justify-between px-4 py-3 border-b border-border bg-bg-card shrink-0"
+            className="flex items-center justify-between gap-2 border-b border-border bg-bg-card py-1 pl-4 pr-1 shrink-0 sm:py-3 sm:pr-4"
           >
-            <p id="pm-chat-panel-title" className="font-semibold text-sm">🤖 PM: {project.name}</p>
-            <div className="flex items-center gap-3">
+            <p id="pm-chat-panel-title" className="min-w-0 truncate font-semibold text-sm">🤖 PM: {project.name}</p>
+            <div className="flex shrink-0 items-center sm:gap-3">
               <Link
                 href={`/projects/${projectId}/pm`}
                 title="Open Full Page"
+                aria-label="Open Full Page"
                 onClick={() => setOpen(false)}
-                className="text-text-muted hover:text-text text-sm"
+                className="focus-ring inline-flex size-11 items-center justify-center rounded-control text-text-muted transition-colors hover:bg-bg-hover hover:text-text sm:size-6"
               >
-                ⤢
+                <Maximize2 aria-hidden className="h-3.5 w-3.5" />
               </Link>
-              <button
-                onClick={closePanel}
-                className="text-text-muted hover:text-text cursor-pointer"
-                aria-label="Close PM chat"
-              >
-                ✕
-              </button>
+              <IconButton size="xs" onClick={closePanel} aria-label="Close PM chat">
+                <X aria-hidden className="h-4 w-4" />
+              </IconButton>
             </div>
           </div>
           <div className="flex-1 min-h-0">
@@ -152,8 +150,11 @@ export function PmChatWidget() {
           sets it, and the rule applies at every width. `data-pinned-phone-bar` is for a bar that
           only CSS hides — the comment bar is `lg:hidden` and cannot say so from JSX — so its rule
           repeats that breakpoint. A new bottom bar wants the first (BP-593). */}
-      <button
+      <IconButton
         ref={launcherRef}
+        variant="primary"
+        size="lg"
+        round
         onClick={() => setOpen((v) => !v)}
         // Gated on `open`, not simply set or simply absent. The panel has no focus trap — it is
         // not a layer — so Tab walks out of it onto this button, which sits outside the panel:
@@ -172,14 +173,14 @@ export function PmChatWidget() {
         // Says it shares the corner, so a toast stands above it rather than on it (BP-597)
         data-corner-obstacle
         title="PM Agent"
-        className="fixed bottom-6 right-4 z-40 max-lg:[body:has([data-pinned-phone-bar])_&]:bottom-24 [body:has([data-pinned-bottom-bar])_&]:bottom-24 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-primary-solid text-white shadow-lg ring-4 ring-primary/20 transition-colors hover:bg-primary-solid-hover"
+        className="fixed bottom-6 right-4 z-40 max-lg:[body:has([data-pinned-phone-bar])_&]:bottom-24 [body:has([data-pinned-bottom-bar])_&]:bottom-24 shadow-lg ring-4 ring-primary/20"
       >
         {open ? (
           <X aria-hidden strokeWidth={1.7} className="h-[26px] w-[26px]" />
         ) : (
           <Bot aria-hidden strokeWidth={1.7} className="h-[26px] w-[26px]" />
         )}
-      </button>
+      </IconButton>
     </>
   );
 }

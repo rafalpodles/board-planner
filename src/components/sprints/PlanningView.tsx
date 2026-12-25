@@ -6,6 +6,7 @@ import { ApiTask } from "@/types";
 import { ProjectBoard } from "@/hooks/use-project-board";
 import { columnIdsWithRole } from "@/lib/columns";
 import { resolveEstimateField, sumEstimates } from "@/lib/estimates";
+import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { PlanningPane } from "./PlanningPane";
 
@@ -143,12 +144,13 @@ export function PlanningView({ projectId, board, sprintId, onTasksChange }: Plan
   return (
     <div className="lg:flex lg:min-h-0 lg:flex-1 lg:gap-5 lg:overflow-hidden">
       <div className="min-w-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
-        <input
+        <Input
           type="text"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           placeholder="Filter backlog"
-          className="focus-ring mb-3 w-full shrink-0 rounded-lg border border-border bg-bg-input px-3 py-1.5 text-sm"
+          size="sm"
+          wrapperClassName="mb-3 w-full shrink-0"
         />
         <PlanningPane
           title="Backlog"

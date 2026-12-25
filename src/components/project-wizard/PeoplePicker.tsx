@@ -2,6 +2,10 @@
 
 import { roleOptions } from "@/lib/permissions";
 import { useEffect, useId, useRef, useState } from "react";
+import { X } from "lucide-react";
+import { IconButton } from "@/components/ui/IconButton";
+import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
 import { useApi } from "@/hooks/use-api";
 import type { GrantRelation } from "@/types";
 import type { Person } from "./wizard-model";
@@ -149,7 +153,7 @@ export function PeoplePicker({ chosen, you, onAdd, onRelation, onRemove }: Peopl
   }
 
   const rowClass =
-    "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-border bg-bg-input/30 px-2 py-1.5 sm:grid-cols-[minmax(0,1fr)_130px_44px]";
+    "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-border bg-bg-input/30 px-2 py-1.5 sm:grid-cols-[minmax(0,1fr)_130px_36px]";
 
   return (
     <div>
@@ -163,7 +167,7 @@ export function PeoplePicker({ chosen, you, onAdd, onRelation, onRemove }: Peopl
           if (!wrapper.current?.contains(e.relatedTarget as Node | null)) setDismissed(true);
         }}
       >
-        <input
+        <Input
           ref={input}
           id={`${listId}-search`}
           type="text"
@@ -184,7 +188,6 @@ export function PeoplePicker({ chosen, you, onAdd, onRelation, onRemove }: Peopl
           }}
           onFocus={() => setDismissed(false)}
           onKeyDown={onKeyDown}
-          className="focus-ring min-h-[44px] w-full rounded-lg border border-border bg-bg-input px-3 py-2 text-text placeholder:text-text-muted"
         />
         {open && (
           <div
@@ -256,26 +259,22 @@ export function PeoplePicker({ chosen, you, onAdd, onRelation, onRemove }: Peopl
               <b className="font-semibold">{nameOf(person)}</b>{" "}
               {person.fullName && <small className="text-xs text-text-muted">{person.username}</small>}
             </span>
-            <button
-              type="button"
+            <IconButton
+              variant="dangerGhost"
               onClick={() => remove(person)}
               aria-label={`Remove ${person.username}`}
-              className="focus-ring h-11 w-11 rounded-lg text-text-muted hover:bg-bg-hover hover:text-text sm:order-3 sm:h-10 sm:w-10"
+              className="sm:order-3"
             >
-              ✕
-            </button>
-            <select
+              <X aria-hidden className="h-4 w-4" />
+            </IconButton>
+            <Select
+              size="sm"
+              options={roleOptions()}
               value={relation}
               aria-label={`Access for ${person.username}`}
               onChange={(e) => onRelation(person._id, e.target.value as GrantRelation)}
-              className="focus-ring col-span-2 min-h-11 w-full rounded-lg border border-border bg-bg-input px-2 py-1.5 text-sm text-text sm:order-2 sm:col-span-1 sm:min-h-10"
-            >
-              {roleOptions().map((role) => (
-                <option key={role.value} value={role.value}>
-                  {role.label}
-                </option>
-              ))}
-            </select>
+              wrapperClassName="col-span-2 sm:order-2 sm:col-span-1"
+            />
           </li>
         ))}
       </ul>

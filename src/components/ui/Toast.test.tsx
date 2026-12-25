@@ -209,7 +209,7 @@ describe("where a toast lands", () => {
   });
 
   // The panel is nearly the whole screen, so the tray stands on it rather than above it — below
-  // its header, which is where its own ⤢ and ✕ are. Measured 1280×800: without this the tray is
+  // its header, which is where its own full-page link and close button are. Measured 1280×800: without this the tray is
   // at 660–704 and the composer's Send at 647–691.
   it("stands in the panel, under the header, when one is open", () => {
     stateViewport(800);

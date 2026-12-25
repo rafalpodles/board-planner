@@ -54,7 +54,7 @@ A raw button gets `type="button"`; anything a person can see and press gets `foc
 | A toolbar or filter button that can be on | `Button` `secondary`, and `selected` while it is on, with `aria-pressed` (or `aria-expanded` when it opens something) |
 | A choice of two to four | `SegmentedControl` |
 | Text to press: Show More, Clear, Retry, Cancel | `Button` `link`, `linkMuted`, `linkDanger`; `sm` is `text-meta`, `md` is `text-body` |
-| An icon alone | `IconButton`: `xs` 24px in a card or row, `sm` 36px in a toolbar, `md` 44px in a dialog or phone bar; `ghost`, `dangerGhost` (remove, delete), `secondary`, `primary`; `round` |
+| An icon alone | `IconButton`: `xs` 24px in a card or row, `sm` 36px in a toolbar, `md` 44px in a dialog or phone bar, `lg` 56px for the one action that floats over a page; `ghost`, `dangerGhost` (remove, delete), `secondary`, `primary`; `round` |
 | A field | `Input`, `Select` (`size="sm"` is 36px, for toolbars and dense rows), `Textarea`; `Switch` for a setting that is on or off; `Checkbox` for a choice in a form, a grid or a list, such as a selected row; `FilePicker` |
 
 - **Touch.** `IconButton` grows to 44px below `sm`, and its neighbours make room. In a dense row or card, `touchTarget="overlay"` keeps its drawn size and widens only the area a finger hits. A link-style `Button` always does that. An overlay needs its 44px free:

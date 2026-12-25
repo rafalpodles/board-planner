@@ -1,14 +1,5 @@
 {
-  "src/app/(app)/agents/[agentId]/page.tsx": {
-    "rawField": 2
-  },
   "src/app/(app)/agents/components/blocks.tsx": {
-    "rawButton": 3
-  },
-  "src/app/(app)/agents/components/lists.tsx": {
-    "rawButton": 2
-  },
-  "src/app/(app)/layout.tsx": {
     "rawButton": 1
   },
   "src/app/(app)/projects/[projectId]/dashboard/page.tsx": {
@@ -42,9 +33,6 @@
   "src/app/(app)/projects/page.tsx": {
     "largeNamedSize": 1
   },
-  "src/app/(app)/search/page.tsx": {
-    "rawField": 1
-  },
   "src/app/(app)/settings/notifications/page.tsx": {
     "rawButton": 1
   },
@@ -68,9 +56,6 @@
   "src/app/enrol/[userCode]/page.tsx": {
     "rawField": 1
   },
-  "src/app/login/page.tsx": {
-    "rawButton": 1
-  },
   "src/app/oauth/authorize/route.ts": {
     "hexLiteral": 21
   },
@@ -78,8 +63,7 @@
     "hexLiteral": 1
   },
   "src/components/auth/PlatformSignIn.tsx": {
-    "rawButton": 11,
-    "rawField": 1
+    "rawButton": 1
   },
   "src/components/insights/InsightsCharts.tsx": {
     "arbitrarySize": 5
@@ -107,30 +91,15 @@
   "src/components/kanban/ViewsMenu.tsx": {
     "rawButton": 1
   },
-  "src/components/legal/TermsCheckbox.tsx": {
-    "rawField": 1
-  },
-  "src/components/not-found/NotFoundProposals.tsx": {
+  "src/components/pm/PmChat.tsx": {
     "rawButton": 1,
     "rawField": 1
   },
-  "src/components/pm/PmChat.tsx": {
-    "rawButton": 5,
-    "rawField": 2
-  },
-  "src/components/pm/PmChatWidget.tsx": {
-    "paletteColour": 1,
-    "rawButton": 2
-  },
   "src/components/project-wizard/FieldsStep.tsx": {
-    "paletteColour": 1,
-    "hexLiteral": 1,
-    "rawButton": 2,
-    "rawField": 1
+    "hexLiteral": 1
   },
   "src/components/project-wizard/PeoplePicker.tsx": {
-    "rawButton": 2,
-    "rawField": 2
+    "rawButton": 1
   },
   "src/components/project-wizard/WizardStepper.tsx": {
     "paletteColour": 1,
@@ -138,15 +107,14 @@
   },
   "src/components/project-wizard/WorkflowStep.tsx": {
     "hexLiteral": 1,
-    "rawButton": 3,
-    "rawField": 4
+    "rawField": 1
   },
   "src/components/project-wizard/wizard-model.ts": {
     "hexLiteral": 5
   },
   "src/components/search/SearchLayer.tsx": {
     "arbitrarySize": 1,
-    "rawButton": 3,
+    "rawButton": 1,
     "rawField": 1
   },
   "src/components/settings/BoardGroupRoles.tsx": {
@@ -202,29 +170,21 @@
     "arbitrarySize": 1
   },
   "src/components/shell/ProjectTree.tsx": {
-    "arbitrarySize": 1,
-    "rawButton": 1
+    "arbitrarySize": 1
   },
   "src/components/shell/SetupGuide.tsx": {
     "arbitrarySize": 1,
     "paletteColour": 1,
-    "rawButton": 6
+    "rawButton": 4
   },
   "src/components/shell/Sidebar.tsx": {
-    "rawButton": 6
-  },
-  "src/components/sprints/PlanningPane.tsx": {
-    "rawButton": 2
-  },
-  "src/components/sprints/PlanningView.tsx": {
-    "rawField": 1
+    "rawButton": 5
   },
   "src/components/sprints/SprintHeader.tsx": {
-    "rawButton": 1,
     "rawField": 1
   },
   "src/components/sprints/SprintSelector.tsx": {
-    "rawButton": 2
+    "rawButton": 1
   },
   "src/components/tasks/Comments.tsx": {
     "rawButton": 2
@@ -278,9 +238,6 @@
   },
   "src/components/ui/Toast.tsx": {
     "paletteColour": 2
-  },
-  "src/ee/ai/DuplicatesCheck.tsx": {
-    "rawField": 1
   },
   "src/lib/board-config/categories.ts": {
     "hexLiteral": 1

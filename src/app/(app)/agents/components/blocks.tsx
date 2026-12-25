@@ -4,6 +4,8 @@ import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { AgentBucket, ApiAgentBlock } from "@/types";
+import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { Popover } from "@/components/ui/Popover";
 import { BUCKETS } from "../catalog";
 import { X } from "lucide-react";
@@ -71,14 +73,16 @@ export function PaletteItem({
         width="w-44"
         label={`Where to Add ${block.name}`}
         trigger={({ toggle }) => (
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={toggle}
             aria-label={`Add ${block.name} to a phase`}
-            className="focus-ring shrink-0 rounded-md border border-border px-2 py-1 text-meta leading-none text-text-muted hover:border-border-strong hover:text-text"
+            className="shrink-0"
           >
             Add
-          </button>
+          </Button>
         )}
       >
         {({ close }) => (
@@ -91,7 +95,7 @@ export function PaletteItem({
                     onAdd(bucket.id, block.key);
                     close();
                   }}
-                  className="focus-ring w-full rounded-md px-2 py-1.5 text-left text-dense hover:bg-bg-hover"
+                  className="focus-ring min-h-11 w-full rounded-md px-2 py-1.5 text-left text-dense hover:bg-bg-hover sm:min-h-0"
                 >
                   {bucket.label}
                 </button>
@@ -169,13 +173,9 @@ function SortableEntry({
           <span {...attributes} {...listeners} className="min-w-0 flex-1 cursor-grab">
             <BlockBody block={block} />
           </span>
-          <button
-            onClick={onRemove}
-            aria-label={`Remove ${block.name}`}
-            className="focus-ring shrink-0 rounded p-1 text-text-muted transition-colors hover:text-danger"
-          >
+          <IconButton variant="dangerGhost" size="xs" onClick={onRemove} aria-label={`Remove ${block.name}`}>
             <X aria-hidden className="h-4 w-4" />
-          </button>
+          </IconButton>
         </>
       )}
     </li>

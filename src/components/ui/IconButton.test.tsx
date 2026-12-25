@@ -33,6 +33,12 @@ describe("IconButton", () => {
     expect(classes()).not.toContain("relative");
   });
 
+  it("size lg is 56px at every width", () => {
+    render(<IconButton aria-label="Open chat" size="lg" />);
+    expect(classes()).toContain("size-14");
+    expect(classes()).not.toContain("size-11");
+  });
+
   it.each([
     ["xs", "size-6"],
     ["sm", "size-9"],

@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { STATUS_LABELS, PRIORITY_LABELS } from "@/types";
 import { Badge } from "@/components/ui/Badge";
+import { Input } from "@/components/ui/Input";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { PageContent } from "@/components/shell/PageContent";
@@ -88,15 +89,14 @@ function SearchContent() {
               aria-hidden
               className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-text-muted"
             />
-            <input
+            <Input
               ref={inputRef}
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               aria-label="Search tasks and projects"
               placeholder="Search tasks by title, description, or key (e.g. CP-12)"
-              className="focus-ring w-full rounded-control border border-border bg-bg-input py-2.5 pl-10 pr-4
-                text-text placeholder:text-text-muted"
+              className="pl-10"
             />
           </div>
         </form>

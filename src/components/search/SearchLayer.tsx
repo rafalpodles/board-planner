@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { useProjects } from "@/hooks/use-projects";
 import { closeOpenLayers, openLayerCount } from "@/lib/focus-trap";
@@ -176,14 +177,16 @@ export function SearchLayer({ open, onOpen, onClose }: SearchLayerProps) {
             aria-label="Search tasks and projects"
             className="min-w-0 flex-1 rounded bg-transparent py-3.5 text-sm text-text outline-none placeholder:text-text-muted"
           />
-          <button
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={onClose}
             aria-label="Close search"
-            className="focus-ring shrink-0 rounded border border-border bg-bg-input px-1.5 py-0.5 font-mono text-caption text-text-muted"
+            className="shrink-0"
           >
-            ESC
-          </button>
+            <kbd className="font-mono text-caption text-text-muted">ESC</kbd>
+          </Button>
         </div>
 
         <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-2">
@@ -192,16 +195,17 @@ export function SearchLayer({ open, onOpen, onClose }: SearchLayerProps) {
           {!loading && failed && active && (
             <div role="alert" className="flex items-center justify-between gap-3 px-2 py-3">
               <p className="text-dense text-text-muted">The task search failed.</p>
-              <button
+              <Button
                 type="button"
+                variant="link"
                 onClick={() => {
                   search.retry();
                   inputRef.current?.focus();
                 }}
-                className="focus-ring rounded text-dense text-primary underline"
+                className="shrink-0 underline"
               >
                 Retry
-              </button>
+              </Button>
             </div>
           )}
           {!active ? (

@@ -22,6 +22,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { IconButton } from "@/components/ui/IconButton";
 import { Pill } from "@/components/ui/Pill";
 import {
   Bot,
@@ -278,18 +279,18 @@ export function ProjectTree({
                 isDragging ? "bg-bg-card shadow-lg ring-1 ring-border" : ""
               }`}
             >
-              <button
-                type="button"
+              <IconButton
+                size="xs"
+                compactFrom="md"
                 onClick={() => setManuallyExpanded(expanded ? "" : project._id)}
                 aria-expanded={expanded}
                 aria-label={expanded ? `Collapse ${project.name}` : `Expand ${project.name}`}
-                className="focus-ring flex min-h-[44px] min-w-[44px] items-center justify-center rounded text-text-muted opacity-60 md:min-h-0 md:min-w-0 md:p-1.5"
               >
                 <ChevronRight
                   aria-hidden
-                  className={`h-3 w-3 transition-transform ${expanded ? "rotate-90" : ""}`}
+                  className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-90" : ""}`}
                 />
-              </button>
+              </IconButton>
               <Link
                 href={base}
                 className="focus-ring-inset flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded py-2 text-sm text-text-muted transition-colors hover:text-text md:min-h-0"

@@ -7,6 +7,7 @@ import { taskPath } from "@/lib/urls";
 import { useApi } from "@/hooks/use-api";
 import { useEntitlement } from "@/hooks/use-entitlement";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { ProUpsell } from "@/components/ui/ProUpsell";
 
 interface Duplicate {
@@ -134,14 +135,12 @@ export function DuplicatesCheck({
                       {linked ? "Marked" : "Mark as Duplicate"}
                     </Button>
                   ) : (
-                    <label className="flex shrink-0 items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={ticked.has(d.taskId)}
-                        onChange={(e) => onSelect?.(e.target.checked ? [...ticked, d.taskId] : [...ticked].filter((id) => id !== d.taskId))}
-                      />
-                      Duplicate of {d.key}
-                    </label>
+                    <Checkbox
+                      checked={ticked.has(d.taskId)}
+                      onChange={(e) => onSelect?.(e.target.checked ? [...ticked, d.taskId] : [...ticked].filter((id) => id !== d.taskId))}
+                      label={`Duplicate of ${d.key}`}
+                      className="shrink-0"
+                    />
                   )}
                 </li>
               );

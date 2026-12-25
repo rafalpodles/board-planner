@@ -10,6 +10,7 @@ import { emitBoardRefresh } from "@/lib/board-refresh";
 import { usePollWhileVisible } from "@/hooks/use-poll-while-visible";
 import { ApiPmMessage, ApiProject, ApiTask } from "@/types";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { MarkdownContent } from "@/components/ui/MarkdownContent";
 import { SuggestionList } from "@/components/ui/SuggestionList";
 import { useTriggerAutocomplete } from "@/hooks/use-trigger-autocomplete";
@@ -28,10 +29,11 @@ import { AiKeyUnreadable, AiLocked, AiNeedsKey } from "@/components/AiNeedsKey";
 import { EMPTY_THREAD, withNewestPage, withOlderPage, type ThreadPage } from "./thread-paging";
 import { AiTag } from "@/components/ui/SourceTag";
 import { Tag } from "@/components/ui/Tag";
+import { Textarea } from "@/components/ui/Textarea";
 import { toolStatus } from "./tool-status";
 import { ProposalCard } from "./ProposalCard";
 import { Loading, Spinner } from "@/components/ui/Spinner";
-import { CircleStop, Paperclip } from "lucide-react";
+import { CircleStop, Paperclip, X } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { PageContent } from "@/components/shell/PageContent";
 import { EmptyState } from "@/components/settings/SettingsCard";
@@ -705,9 +707,9 @@ export function PmChat({
       >
         {nextCursor && (
           <div className="text-center">
-            <button onClick={loadOlder} className="text-xs text-text-muted hover:text-text cursor-pointer">
+            <Button type="button" variant="linkMuted" size="sm" onClick={loadOlder} className="underline">
               Load Older Messages
-            </button>
+            </Button>
             {olderFailed && (
               <p role="status" className="mt-1 text-xs text-danger">
                 Could not load older messages.
@@ -748,9 +750,10 @@ export function PmChat({
                   {m.attachments.map((a) => (
                     <button
                       key={a.fileId}
+                      type="button"
                       onClick={() => setExpandedImage(`/api/uploads/${a.fileId}`)}
                       aria-label="Expand image"
-                      className="cursor-pointer"
+                      className="focus-ring cursor-pointer rounded"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -827,14 +830,18 @@ export function PmChat({
                 alt="Attachment preview"
                 className="h-16 w-16 rounded border border-border object-cover"
               />
-              <button
-                onClick={() => removePending(p.fileId)}
-                aria-label="Remove attachment"
-                className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full
-                  border border-border bg-bg-card text-xs text-text-muted hover:text-danger cursor-pointer"
-              >
-                ✕
-              </button>
+              <span className="absolute -right-2 -top-2 z-10 flex rounded-full border border-border bg-bg-card">
+                <IconButton
+                  variant="dangerGhost"
+                  size="xs"
+                  touchTarget="overlay"
+                  round
+                  onClick={() => removePending(p.fileId)}
+                  aria-label="Remove attachment"
+                >
+                  <X aria-hidden className="h-3.5 w-3.5" />
+                </IconButton>
+              </span>
               <span className="mt-0.5 block text-center text-caption text-text-muted">
                 ~{estimateImageTokens(p.width, p.height).toLocaleString()} tok
               </span>
@@ -872,25 +879,25 @@ export function PmChat({
         {/* Inside the field, pinned to its bottom edge: the field grows with the
             message, so a centred icon would drift away from the caret */}
         <div className="relative flex-1">
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            disabled={working || uploading || pending.length >= MAX_ATTACHMENTS}
-            title="Attach an image"
-            aria-label="Attach an image"
-            className="focus-ring absolute bottom-1.5 left-1.5 flex h-7 w-7 items-center justify-center rounded
-              text-text-muted hover:bg-bg-hover hover:text-text transition-colors cursor-pointer
-              disabled:opacity-50 disabled:cursor-default disabled:hover:bg-transparent
-              after:absolute after:-inset-2 after:content-['']"
-          >
-            <Paperclip aria-hidden className="w-4 h-4" />
-          </button>
+          <span className="absolute bottom-2 left-2 z-10 flex">
+            <IconButton
+              size="xs"
+              touchTarget="overlay"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={working || uploading || pending.length >= MAX_ATTACHMENTS}
+              title="Attach an image"
+              aria-label="Attach an image"
+            >
+              <Paperclip aria-hidden className="h-4 w-4" />
+            </IconButton>
+          </span>
           <SuggestionList
             items={mention.items}
             index={mention.index}
             onPick={mention.choose}
             onHover={mention.setIndex}
           />
-          <textarea
+          <Textarea
             ref={inputRef}
             value={input}
             onChange={(e) => {
@@ -917,21 +924,20 @@ export function PmChat({
             rows={2}
             disabled={working}
             style={{ maxHeight: MAX_INPUT_HEIGHT }}
-            className="focus-ring block w-full overflow-y-auto bg-bg-input border border-border rounded py-2 pl-10 pr-3 text-sm resize-none disabled:opacity-60"
+            className="block min-h-[58px]! resize-none! overflow-y-auto pl-10 text-body disabled:opacity-60"
           />
         </div>
         {working ? (
-          <button
+          <IconButton
+            variant="secondary"
+            size="md"
             onClick={interrupt}
             disabled={stopping}
             title={stopping ? "Stopping the PM turn…" : "Stop the PM turn"}
             aria-label="Stop the PM turn"
-            className="h-9 w-9 shrink-0 flex items-center justify-center rounded border border-border
-              bg-bg-input text-text-muted hover:text-danger hover:border-danger/50 transition-colors
-              cursor-pointer disabled:opacity-50 disabled:cursor-default"
           >
-            <CircleStop aria-hidden className="w-4 h-4" />
-          </button>
+            <CircleStop aria-hidden className="h-4 w-4" />
+          </IconButton>
         ) : (
           <Button
             onClick={() => send(input)}

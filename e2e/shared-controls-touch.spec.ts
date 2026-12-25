@@ -11,6 +11,11 @@ import { signIn } from "./session";
 const PHONE = { width: 375, height: 812 };
 const FINGER = 44;
 
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64"
+);
+
 /** How far up and down from the middle of the control a tap still reaches it */
 async function tappableHeight(control: Locator) {
   await control.scrollIntoViewIfNeeded();
@@ -74,4 +79,69 @@ test("a dialog's close button is 44px square on a phone, and closes it", async (
 
   await close.click();
   await expect(dialog).toHaveCount(0);
+});
+
+/** A tap this far from the middle still lands on the control, on every side at once */
+async function takesAFinger(control: Locator) {
+  await control.scrollIntoViewIfNeeded();
+  return control.evaluate((el, reach) => {
+    const box = el.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    return [[0, 0], [-reach, 0], [reach, 0], [0, -reach], [0, reach]].every(([dx, dy]) =>
+      el.contains(document.elementFromPoint(x + dx, y + dy))
+    );
+  }, FINGER / 2 - 2);
+}
+
+test("on a phone each chip in the project wizard is removed by its own 44px tap", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await signIn(page);
+  await page.goto("/projects/new?by=hand");
+  // The field is only wired once React has the page, and the key it derives says that it has
+  await expect(async () => {
+    await page.getByLabel("Project Name").fill("Touch Targets");
+    await expect(page.getByLabel("Project Key")).not.toHaveValue("", { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await page.getByRole("button", { name: /^Next: Workflow/ }).click();
+  await page.getByRole("button", { name: /^Next: Task Fields/ }).click();
+
+  const modes = page.getByRole("group", { name: "Categories to start with" });
+  await modes.getByRole("button", { name: "Edit" }).click();
+  await expect(modes.getByRole("button", { name: "Edit" })).toHaveAttribute("aria-current", "true");
+
+  const removes = page.getByRole("region", { name: "Categories" }).getByRole("button", { name: /^Remove / });
+  await expect(removes).toHaveCount(4);
+  for (const remove of await removes.all()) {
+    expect(await takesAFinger(remove), (await remove.getAttribute("aria-label")) ?? "").toBe(true);
+  }
+
+  await page.getByRole("button", { name: "Remove doc" }).click();
+  await expect(removes).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Remove doc" })).toHaveCount(0);
+});
+
+test("on a phone the PM panel's controls each take a 44px tap", async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await signIn(page);
+  await page.goto(`/projects/${PROJECT_KEY}`);
+  await page.getByRole("button", { name: "Open PM chat" }).click();
+
+  const panel = page.getByTestId("pm-chat-panel");
+  await panel.locator('input[type="file"]').setInputFiles(
+    ["one.png", "two.png"].map((name) => ({ name, mimeType: "image/png", buffer: PNG }))
+  );
+  const removes = panel.getByRole("button", { name: "Remove attachment" });
+  await expect(removes).toHaveCount(2);
+  // The second thumbnail is painted after the first one's button, which hangs over its edge
+  for (const remove of await removes.all()) expect(await takesAFinger(remove)).toBe(true);
+  await removes.first().click();
+  await expect(removes).toHaveCount(1);
+
+  expect(await takesAFinger(panel.getByRole("link", { name: "Open Full Page" }))).toBe(true);
+  expect(await takesAFinger(panel.getByRole("button", { name: "Attach an image" }))).toBe(true);
+  const close = panel.getByRole("button", { name: "Close PM chat" });
+  expect(await takesAFinger(close)).toBe(true);
+  await close.click();
+  await expect(panel).toHaveCount(0);
 });

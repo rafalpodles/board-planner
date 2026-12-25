@@ -318,7 +318,7 @@ test.describe("creating and editing a sprint from the form", () => {
     ).toBeVisible();
     // Three closed sprints is OLDER_COMPLETED_THRESHOLD exactly; a fourth would hide one of them
     // behind this disclosure and the assertion above would read as a product bug
-    await expect(sprintList(page).getByRole("button", { name: /^Show \d+ older/ })).toHaveCount(0);
+    await expect(sprintList(page).getByRole("button", { name: /^Show \d+ Older/ })).toHaveCount(0);
 
     expect((await storedSprint(LIFECYCLE_PLANNED_ID))?.status).toBe("active");
     expect((await storedSprint(LIFECYCLE_CURRENT_ID))?.status).toBe("completed");
@@ -741,7 +741,7 @@ test.describe("the board shortcuts on a pinned, sometimes read-only board", () =
  * there. `sprints-ui` covered the lifecycle thoroughly and left these: a completed sprint is
  * half-asserted (Complete and Planning are withheld, the rest of read-only was not), the
  * Board/Planning toggle was navigated around rather than clicked, and three surfaces — the overlap
- * warning, the empty state and "Show N older" — had only ever been asserted as *absent*.
+ * warning, the empty state and "Show N Older" — had only ever been asserted as *absent*.
  */
 test.describe("a sprint that has closed for good", () => {
   test("offers no Create Task, and refuses a stale planning bookmark", async ({ page }) => {
@@ -844,11 +844,11 @@ test.describe("the controls, used rather than navigated around", () => {
 test.describe("the sprint list once there are more closed sprints than it shows", () => {
   test.beforeEach(seedOlderCompletedSprints);
 
-  test("folds the oldest away and gives it back on Show older", async ({ page }) => {
+  test("folds the oldest away and gives it back on Show N Older", async ({ page }) => {
     await signIn(page);
     await openSprints(page);
 
-    const older = sprintList(page).getByRole("button", { name: /^Show \d+ older/ });
+    const older = sprintList(page).getByRole("button", { name: /^Show \d+ Older/ });
     await expect(older).toBeVisible();
     await expect(sprintRow(page, LIFECYCLE_OLDEST_CLOSED_NAME)).toHaveCount(0);
 
