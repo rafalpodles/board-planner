@@ -283,6 +283,8 @@ export function useProjectBoard(
       setLoadFailure(err);
       // A refused board is taken off the screen, so the page says so in place of it
       if (boardRefusal(err)) {
+        landed = true;
+        ++loadSeq.current;
         setProject(null);
         setTasks([]);
         setSprints([]);

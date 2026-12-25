@@ -1072,6 +1072,26 @@ describe("a poll while a load is still on its way (BP-1229)", () => {
       expect(orderOnScreen()).toBe("t1:0");
     });
 
+    it("does not draw an empty board when one is refused and the other finds nothing new", async () => {
+      const first = held<unknown>();
+      const second = held<unknown>();
+      const answers = [first.promise.then(() => Promise.reject(Object.assign(new Error("no"), { status: 403 }))), second.promise];
+      await mounted();
+      api.get.mockImplementation((path: string) =>
+        path.includes("/tasks") ? (answers.shift() ?? new Promise(() => {})) : defaultGet(path)
+      );
+      const now = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+      await act(async () => poll.tick());
+      now.mockReturnValue(Date.now() + 30_000);
+      await act(async () => poll.tick());
+
+      await act(async () => first.release(null));
+      await act(async () => second.release(null));
+
+      expect(board.project).toBeNull();
+      expect(board.loadFailure).toBeTruthy();
+    });
+
     it("takes neither after a write", async () => {
       const [first, second] = await stalled();
       await act(async () => board.handleReorder(["t2", "t1"]));
