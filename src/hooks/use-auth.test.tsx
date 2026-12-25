@@ -367,7 +367,10 @@ describe("useAuthProvider — what the rest of the app reports back", () => {
 });
 
 describe("the boards kept in memory (BP-1234)", () => {
-  const keepOne = () => rememberBoard("v", { tag: "v" } as RememberedBoard);
+  const keepOne = async () => {
+    await act(async () => {});
+    rememberBoard("v", { tag: "v" } as RememberedBoard);
+  };
 
   beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(200, { ...USER })));
@@ -379,7 +382,7 @@ describe("the boards kept in memory (BP-1234)", () => {
 
   it.each(["sign out", "rejected"])("are forgotten on %s", async (button) => {
     await renderSettled();
-    keepOne();
+    await keepOne();
 
     act(() => screen.getByText(button).click());
 
@@ -389,7 +392,7 @@ describe("the boards kept in memory (BP-1234)", () => {
 
   it("stay while the same person's account is read again", async () => {
     await renderSettled();
-    keepOne();
+    await keepOne();
 
     await act(async () => screen.getByText("refresh").click());
 
