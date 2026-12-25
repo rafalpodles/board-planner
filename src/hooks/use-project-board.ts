@@ -143,7 +143,6 @@ export function useProjectBoard(
   const [project, setProject] = useState<ApiProject | null>(remembered?.project ?? null);
   const [tasks, paintTasks] = useState<ApiBoardTask[]>(remembered?.tasks ?? []);
   const viewOnScreen = useRef(remembered ? view : null);
-  const unconfirmed = useRef(remembered !== null);
   const listOnScreen = useRef<{ url: string; tag: string } | null>(
     remembered?.tag && tasksUrl ? { url: tasksUrl, tag: remembered.tag } : null
   );
@@ -264,7 +263,6 @@ export function useProjectBoard(
       landed = true;
       // Two loads share a sequence once the first has stalled, and only the first to land applies
       ++loadSeq.current;
-      unconfirmed.current = false;
       setProject((shown) => keptIfSame(shown, proj));
       if (tasksUrl === null || requestScope === null) {
         setTasks([]);
@@ -696,7 +694,7 @@ export function useProjectBoard(
     const task = tasks.find((t) => t._id === taskId);
     if (!task) return;
     const values = { ...(task.customFieldValues || {}), [fieldId]: value };
-    // The server replaces every field with what it is sent, and a remembered card may hold old ones
+    // The server replaces every field with what it is sent, and a card may hold old ones
     const ontoStored = async () => {
       const stored = await api.get(`/api/projects/${projectId}/tasks/${taskId}`);
       return { customFieldValues: { ...stored.customFieldValues, [fieldId]: value } };
@@ -706,7 +704,7 @@ export function useProjectBoard(
       { customFieldValues: values },
       "field",
       fieldWrites.current.get(taskId),
-      unconfirmed.current ? ontoStored : undefined
+      ontoStored
     );
     fieldWrites.current.set(taskId, turn);
     await turn;

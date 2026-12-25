@@ -1349,16 +1349,41 @@ describe("coming back to a board (BP-1234)", () => {
     expect(stored).toEqual({ x: "changed elsewhere", y: "mine", z: "too" });
   });
 
-  it("writes a field without reading the task once the server has answered", async () => {
+  it("keeps a field's change when a list from before it lands while it is being written", async () => {
     await mounted();
-    cleanup();
-    render(<Probe />);
-    await settled();
+    const first = held<unknown>();
+    let stored: Record<string, string> = { x: "new" };
+    const reads = api.get.getMockImplementation()!;
+    api.get.mockImplementation((path: string, opts?: Asked) =>
+      path.endsWith("/tasks/t1") ? first.promise.then(() => ({ customFieldValues: stored })) : reads(path, opts)
+    );
+    api.put.mockImplementation(async (_path: string, body: { customFieldValues: Record<string, string> }) => {
+      stored = body.customFieldValues;
+      return {};
+    });
+
+    const edits: Promise<unknown>[] = [];
+    await act(async () => void edits.push(board.handleFieldValueChange("t1", "y", "mine")));
+    await act(async () => poll.tick());
+    await act(async () => void edits.push(board.handleFieldValueChange("t1", "z", "too")));
+    first.release(null);
+    await act(async () => void (await Promise.all(edits)));
+
+    expect(stored).toEqual({ x: "new", y: "mine", z: "too" });
+  });
+
+  it("puts a field back and writes nothing when the task cannot be read", async () => {
+    await mounted();
+    const reads = api.get.getMockImplementation()!;
+    api.get.mockImplementation((path: string, opts?: Asked) =>
+      path.endsWith("/tasks/t1") ? Promise.reject(new Error("offline")) : reads(path, opts)
+    );
 
     await act(async () => board.handleFieldValueChange("t1", "y", "mine"));
 
-    expect(api.get.mock.calls.some(([path]: unknown[]) => String(path).endsWith("/tasks/t1"))).toBe(false);
-    expect(api.put).toHaveBeenCalledWith("/api/projects/p1/tasks/t1", { customFieldValues: { y: "mine" } });
+    expect(api.put).not.toHaveBeenCalled();
+    expect(board.tasks[0].customFieldValues).toBeUndefined();
+    expect(toast).toHaveBeenCalledWith("Failed to update field", "error");
   });
 
   it("keeps a change made between two scopes under the scope it was made in", async () => {
