@@ -135,6 +135,7 @@ export const GROUPS = {
     "dashboard-says-why.spec.ts",
     "instance-settings.spec.ts",
     "settings-mobile-nav.spec.ts",
+    "settings-at-tablet-width.spec.ts",
     "phone-width-screens.spec.ts",
     "instance-audit.spec.ts",
     "failed-read-states.spec.ts",
