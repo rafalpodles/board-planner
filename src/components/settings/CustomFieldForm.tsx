@@ -75,8 +75,6 @@ export function CustomFieldForm({
 }: CustomFieldFormProps) {
   const savedOptionIds = new Set((field?.options ?? []).map((o) => o.id));
   const [draft, setDraft] = useState<FieldDraft>(() => draftFrom(field, initial));
-  // The visible label is the name, pointed at the control rather than left beside it — the way
-  // `Select` does it. Without this the field announced as "combo box, text" (BP-498).
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 

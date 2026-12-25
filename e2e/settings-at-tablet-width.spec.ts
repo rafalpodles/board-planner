@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import mongoose from "mongoose";
-import { E2E_MONGODB_URI, PROJECT_ID, PROJECT_KEY, WORKER_ID, seed } from "./seed";
+import { ADMIN_ID, E2E_MONGODB_URI, PROJECT_ID, PROJECT_KEY, WORKER_ID, seed } from "./seed";
 import { signIn } from "./session";
 import { measureSection, missingWidth } from "./settings-measure";
 
@@ -44,6 +44,10 @@ test.beforeEach(async () => {
   await mongoose.connection.db!
     .collection("projects")
     .updateOne({ _id: PROJECT_ID }, { $set: { name: LONG_NAME } });
+  // A machine nobody owns reaches no project, and its page has no rows to measure
+  await mongoose.connection.db!
+    .collection("workers")
+    .updateOne({ _id: WORKER_ID }, { $set: { owner: ADMIN_ID } });
 });
 
 test.afterAll(async () => {
