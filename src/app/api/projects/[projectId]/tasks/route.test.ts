@@ -963,6 +963,7 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
     recurrence: { _id: "rec1", frequency: "weekly", interval: 1, endDate: null, anchorDay: 3 },
   };
   const select = vi.fn();
+  const lean = vi.fn(async () => listed);
 
   beforeEach(() => {
     select.mockClear();
@@ -973,7 +974,7 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
       const query = {
         sort: () => query,
         select: (fields: string) => (select(fields), query),
-        populate: (fields: unknown) => (populated.push(fields), Object.assign(Promise.resolve(listed), { lean: async () => listed })),
+        populate: (fields: unknown) => (populated.push(fields), Object.assign(Promise.resolve(listed), { lean })),
       };
       return query;
     });
@@ -984,6 +985,7 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
     const [card] = await response.json();
 
     expect(select).toHaveBeenCalledWith(BOARD_TASK_SELECT);
+    expect(lean, "a document was built for every task").toHaveBeenCalled();
     expect(card.recurrence).toEqual({ frequency: "weekly", interval: 1, endDate: null });
     expect(card).toMatchObject({ _id: "t1", taskNumber: 7, title: "On the board", status: "todo", parent: null });
     expect(card).not.toHaveProperty("description");
@@ -1038,6 +1040,7 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
 
     expect(response.headers.get("etag")).toBeNull();
     expect(select).not.toHaveBeenCalled();
+    expect(lean).not.toHaveBeenCalled();
     expect(whole).toMatchObject({ description: "a long description", checklist: [{ text: "criterion text" }] });
   });
 });
