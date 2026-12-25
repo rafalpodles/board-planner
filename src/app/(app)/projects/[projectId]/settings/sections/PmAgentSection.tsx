@@ -640,8 +640,8 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
               <EmptyState>No links yet. Point the agent at docs it should read.</EmptyState>
             )}
           </div>
-          <div className="mt-2 flex gap-2">
-            <div className="min-w-0 flex-1 sm:w-[160px] sm:flex-none sm:shrink-0">
+          <div className="mt-2 flex flex-wrap gap-2 sm:flex-nowrap">
+            <div className="w-full sm:w-[160px] sm:shrink-0">
               <Input
                 aria-label="New link label"
                 value={newLinkLabel}
@@ -651,6 +651,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
             </div>
             <Input
               aria-label="New link URL"
+              wrapperClassName="min-w-0 flex-1"
               value={newLinkUrl}
               onChange={(e) => setNewLinkUrl(e.target.value)}
               placeholder="https://…"
@@ -770,8 +771,8 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
               return (
               <div key={i} className="space-y-2 rounded-lg border border-border p-3">
                 {isAdmin ? (
-                  <div className="flex items-center gap-2">
-                    <div className="min-w-0 flex-1 sm:w-[180px] sm:flex-none sm:shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                    <div className="w-full sm:w-[180px] sm:shrink-0">
                       <Input
                         aria-label={`Name for ${rowName}`}
                         value={server.name}
@@ -781,6 +782,7 @@ export function PmAgentSection({ projectId, project, replaceProject, isAdmin }: 
                     </div>
                     <Input
                       aria-label={`URL for ${rowName}`}
+                      wrapperClassName="min-w-0 flex-1"
                       value={server.url}
                       onChange={(e) => updateServer(i, { url: e.target.value })}
                       placeholder="https://mcp.example.com/mcp"

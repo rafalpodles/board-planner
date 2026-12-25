@@ -80,6 +80,28 @@ test("the settings sidebar comes back at 1024px, and the pills go", async ({ pag
   await expect(page.locator('[data-settings-nav="pills"]')).toBeHidden();
 });
 
+test("turning a tablet upright shows the pill of the section it is on", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await signIn(page);
+  await page.goto(`/projects/${PROJECT_KEY}/settings?section=audit`);
+  await expect(page.getByRole("heading", { name: "Recent Changes" })).toBeVisible();
+
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(page.locator('[data-settings-nav="pills"] [aria-current]')).toBeInViewport({ ratio: 1 });
+});
+
+test("the PM agent's paired fields each have room on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await signIn(page);
+  await page.goto(`/projects/${PROJECT_KEY}/settings?section=pm`);
+
+  for (const name of ["New link label", "New link URL"]) {
+    const field = page.getByRole("textbox", { name });
+    await expect(field).toBeVisible();
+    expect((await field.boundingBox())!.width, name).toBeGreaterThan(150);
+  }
+});
+
 // "webhook secret revealed" and "webhook secret rotated" were cut to the same words
 for (const path of [`/projects/${PROJECT_KEY}/settings?section=audit`, "/settings/audit"]) {
   test(`${path} shows whichever action is chosen whole`, async ({ page }) => {

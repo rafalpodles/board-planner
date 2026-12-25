@@ -3,8 +3,8 @@ import { WORKER_NAME, seed } from "./seed";
 import { signIn } from "./session";
 
 /**
- * BP-642. The admin fleet table carried twelve columns and the settings shell gives it 882px on a
- * 1440-wide laptop. The nine that describe a machine fit; Enabled, Lock and the three command
+ * BP-642. The admin fleet table carried twelve columns and the settings shell gave it 882px on a
+ * 1440-wide laptop (834px since BP-1221). The nine that describe a machine fit; Enabled, Lock and the three command
  * buttons did not, and with scrollbars hidden app-wide (BP-224) there was nothing on the screen to
  * say they existed at all. Lock is what the docs tell an operator to reach for when a machine is
  * misbehaving.

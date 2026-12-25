@@ -44,7 +44,12 @@ export function useScrollActivePillIntoView(active: string) {
   const ref = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    ref.current?.scrollIntoView({ block: "nearest", inline: "center" });
+    const show = () => ref.current?.scrollIntoView({ block: "nearest", inline: "center" });
+    show();
+    // A tablet turned upright brings the row in after it was hidden, when there was nothing to scroll
+    const upright = window.matchMedia("(max-width: 1023.98px)");
+    upright.addEventListener("change", show);
+    return () => upright.removeEventListener("change", show);
   }, [active]);
 
   return useCallback((el: HTMLElement | null) => {

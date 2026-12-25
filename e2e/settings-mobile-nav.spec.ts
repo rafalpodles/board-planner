@@ -69,29 +69,30 @@ const SURFACES = [
 ];
 
 // 800 as well as a phone: `main` has other padding from 768, which the row's offset has to cancel too
-for (const surface of SURFACES)
-for (const width of [390, 800]) {
-  test(`the section switcher stays on screen while ${surface.name} scrolls at ${width}px`, async ({ page, request }) => {
-    await page.setViewportSize({ width, height: 780 });
-    await surface.prepare?.(request);
-    await signIn(page);
-    await page.goto(surface.url);
-    await expect(page.getByText(surface.ready, { exact: false })).toBeVisible();
+for (const surface of SURFACES) {
+  for (const width of [390, 800]) {
+    test(`the section switcher stays on screen while ${surface.name} scrolls at ${width}px`, async ({ page, request }) => {
+      await page.setViewportSize({ width, height: 780 });
+      await surface.prepare?.(request);
+      await signIn(page);
+      await page.goto(surface.url);
+      await expect(page.getByText(surface.ready, { exact: false })).toBeVisible();
 
-    const before = await geometry(page);
-    // Without room to scroll, everything below would pass by accident
-    expect(before.room).toBeGreaterThan(150);
-    // The control: unscrolled, the row is where the page put it — below the header
-    expect(before.navOffset).toBeGreaterThan(0);
+      const before = await geometry(page);
+      // Without room to scroll, everything below would pass by accident
+      expect(before.room).toBeGreaterThan(150);
+      // The control: unscrolled, the row is where the page put it — below the header
+      expect(before.navOffset).toBeGreaterThan(0);
 
-    await page.locator("#main-content").evaluate((el) => {
-      el.scrollTop = el.scrollHeight;
+      await page.locator("#main-content").evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+
+      const after = await geometry(page);
+      expect(after.scrollTop).toBeGreaterThan(150);
+      expect(after.navOffset).toBe(0);
     });
-
-    const after = await geometry(page);
-    expect(after.scrollTop).toBeGreaterThan(150);
-    expect(after.navOffset).toBe(0);
-  });
+  }
 }
 
 test("the bare settings address opens on the profile", async ({ page }) => {

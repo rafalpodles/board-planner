@@ -121,7 +121,7 @@ export function InviteModal({
             />
           </div>
 
-          <fieldset>
+          <fieldset className="min-w-0">
             <legend className="block text-sm font-medium mb-1">Boards</legend>
             {loadFailed ? (
               <LoadFailed message="The boards could not be loaded." onRetry={reload} busy={retrying} />

@@ -419,6 +419,7 @@ export function GeneralSection({
                     >
                       <Select
                         aria-label={`Access for ${m.username}`}
+                        title={locked ? "Your role on this board cannot change this person's role" : undefined}
                         value={accessEdits[m._id] ?? m.relation ?? "none"}
                         dirty={m._id in accessEdits}
                         disabled={savingAccess || locked}
