@@ -4,7 +4,7 @@ import { holds } from "@/lib/permissions";
 import { useEffect, useState } from "react";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useApi } from "@/hooks/use-api";
-import { ApiSprint, ApiTask } from "@/types";
+import { ApiSprint, ApiBoardTask } from "@/types";
 import { columnIdsWithRole } from "@/lib/columns";
 import { resolveEstimateField, sumEstimates } from "@/lib/estimates";
 import { useProjectBoard } from "@/hooks/use-project-board";
@@ -65,7 +65,7 @@ export default function SprintsPage() {
   // The panes' own counts come straight from board.tasks, but board.applySprintChange can
   // only ever drop a task out of that list, never add one — so a task the planning view just
   // pulled in from the backlog has no other way to reach the header's done/total.
-  const [planningTasks, setPlanningTasks] = useState<ApiTask[] | null>(null);
+  const [planningTasks, setPlanningTasks] = useState<ApiBoardTask[] | null>(null);
   // Reset during render, not in an effect: an effect only runs after this render has
   // already committed with the new sprint's name and the outgoing sprint's counts still
   // attached to planningTasks. Resetting here lets React throw that render away before

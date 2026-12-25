@@ -1652,6 +1652,44 @@ export interface ApiTask {
   generatedBy?: GeneratedBy;
 }
 
+export interface ApiBoardRelation {
+  type: ApiTaskRelation["type"];
+  task: { _id: string } | null;
+}
+
+/** What `GET /tasks?view=board` answers: a task without what no card, row or filter reads */
+export interface ApiBoardTask
+  extends Pick<
+    ApiTask,
+    | "_id"
+    | "project"
+    | "taskNumber"
+    | "title"
+    | "status"
+    | "priority"
+    | "category"
+    | "assignee"
+    | "createdBy"
+    | "dueDate"
+    | "linkedPRs"
+    | "parent"
+    | "progress"
+    | "sprint"
+    | "customFieldValues"
+    | "recurrence"
+    | "order"
+    | "execution"
+    | "archivedAt"
+    | "createdAt"
+    | "updatedAt"
+  > {
+  checklist: Pick<ApiChecklistItem, "done">[];
+  blockedBy: { _id: string }[];
+  relations: ApiBoardRelation[];
+  /** Derived in the browser from the other tasks on the board */
+  relatedFrom?: ApiBoardRelation[];
+}
+
 // Only what a reader needs. lastError is deliberately absent — task-service writes it as "" and
 // never anything else — and so is attempts, which is decremented on refund and therefore counts
 // remaining budget, not the attempt number.

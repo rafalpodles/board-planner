@@ -2,17 +2,17 @@
 
 import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { ApiTask } from "@/types";
+import { ApiBoardTask } from "@/types";
 import { TaskCard } from "@/components/kanban/TaskCard";
 import { taskPath } from "@/lib/urls";
 import { Minus, Plus } from "lucide-react";
 
 interface PlanningPaneProps {
   title: string;
-  tasks: ApiTask[];
+  tasks: ApiBoardTask[];
   projectKey: string;
   emptyMessage: string;
-  action: { label: (task: ApiTask) => string; onClick: (task: ApiTask) => void };
+  action: { label: (task: ApiBoardTask) => string; onClick: (task: ApiBoardTask) => void };
   actionIcon: "add" | "remove";
   onDropTask?: (taskId: string) => void;
   loading?: boolean;

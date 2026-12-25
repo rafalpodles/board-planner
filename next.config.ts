@@ -71,6 +71,12 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Next workaround: the type a route handler sets reaches the compression middleware as an array,
+        // which it takes for incompressible; set here it is a string. JSON-only path, 1.7 MB on a big board
+        source: "/api/projects/:projectId/tasks",
+        headers: [{ key: "Content-Type", value: "application/json" }],
+      },
+      {
         // After the two above, so it wins: the relay's URL carries a provider's code
         source: "/api/auth/oidc/:provider/relay",
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],

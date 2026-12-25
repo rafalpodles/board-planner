@@ -843,7 +843,7 @@ test.describe("keyboard", () => {
         { timeout: 2_000 }
       );
       await page.keyboard.press("r");
-      expect((await reloaded).status()).toBe(200);
+      expect([200, 304]).toContain((await reloaded).status());
 
       await page.keyboard.press("v");
       await expect(page.getByRole("button", { name: "Board", exact: true })).toHaveAttribute("aria-current", "true");

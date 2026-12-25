@@ -4,7 +4,7 @@ import { boardRefusal } from "@/lib/board-load-failure";
 import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { usePollWhileVisible } from "@/hooks/use-poll-while-visible";
-import { ApiProject, ApiSprint, ApiTask, ApiUserSummary, RunConflict } from "@/types";
+import { ApiBoardTask, ApiProject, ApiSprint, ApiTask, ApiUserSummary, RunConflict } from "@/types";
 import { BOARD_POLL_MS } from "@/lib/board-poll";
 import { subscribeBoardRefresh } from "@/lib/board-refresh";
 import { duplicatePayload } from "@/lib/task-duplicate";
@@ -14,7 +14,7 @@ import { DoneWindowNotice, doneWindowDaysOf } from "@/lib/done-window";
 
 export interface ProjectBoard {
   project: ApiProject | null;
-  tasks: ApiTask[];
+  tasks: ApiBoardTask[];
   sprints: ApiSprint[];
   assignableUsers: ApiUserSummary[];
   loading: boolean;
@@ -84,26 +84,27 @@ export interface ProjectBoard {
 // "relates" is symmetric and "duplicates" has a readable inverse, so a card should
 // show a relation regardless of which side created it. Every task is already loaded,
 // so the reverse side is derived here instead of costing another request.
-function withIncomingRelations(tasks: ApiTask[]): ApiTask[] {
-  const incoming = new Map<string, ApiTask["relatedFrom"]>();
+function withIncomingRelations(tasks: ApiBoardTask[]): ApiBoardTask[] {
+  const incoming = new Map<string, ApiBoardTask["relatedFrom"]>();
   for (const task of tasks) {
     for (const relation of task.relations || []) {
       const targetId = relation.task?._id;
       if (!targetId) continue;
-      const entry = {
-        type: relation.type,
-        task: {
-          _id: task._id,
-          taskNumber: task.taskNumber,
-          title: task.title,
-          status: task.status,
-          category: task.category,
-        },
-      };
+      const entry = { type: relation.type, task: { _id: task._id } };
       incoming.set(targetId, [...(incoming.get(targetId) || []), entry]);
     }
   }
   return tasks.map((task) => ({ ...task, relatedFrom: incoming.get(task._id) || [] }));
+}
+
+// Ages, overdue marks and date filters are worked out while drawing, so an unchanged board is still
+// drawn again now and then
+const REPAINT_MS = 60_000;
+// A connection that died without saying so must not end the polling for good
+const STALLED_LOAD_MS = 120_000;
+
+function keptIfSame<T>(shown: T, read: T): T {
+  return JSON.stringify(shown) === JSON.stringify(read) ? shown : read;
 }
 
 // A null scope means the caller cannot say yet which sprint it wants — the project and the
@@ -117,12 +118,21 @@ export function useProjectBoard(
   const { toast } = useToast();
 
   const [project, setProject] = useState<ApiProject | null>(null);
-  const [tasks, setTasks] = useState<ApiTask[]>([]);
+  const [tasks, paintTasks] = useState<ApiBoardTask[]>([]);
+  const listOnScreen = useRef<{ url: string; tag: string } | null>(null);
+  const paintedAt = useRef(0);
+  // Any change made here leaves the screen showing something the server never tagged, so the next
+  // read has to bring the list itself: a 304 after a refused move would leave the card where it was
+  const setTasks = useCallback((next: SetStateAction<ApiBoardTask[]>) => {
+    listOnScreen.current = null;
+    paintTasks(next);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [loadFailure, setLoadFailure] = useState<unknown>(null);
   const refused = boardRefusal(loadFailure) !== null;
   const [showNewTask, setShowNewTask] = useState(false);
   const loadSeq = useRef(0);
+  const inFlight = useRef<{ seq: number; view: string; since: number } | null>(null);
   // Read after an await, where the render-time `scope` — and the `loadData` closed over it — are
   // stale copies. Both are written in one effect below, not during render.
   const scopeRef = useRef(scope);
@@ -210,42 +220,59 @@ export function useProjectBoard(
     [projectId]
   );
 
+  const windowed = windowDone && scope === "all" && viewMode === "board" && !showOlderDone;
+  const tasksUrl =
+    scope === null
+      ? null
+      : `/api/projects/${projectId}/tasks?${[
+          scope !== "all" ? `sprint=${scope}` : "",
+          showArchived ? "archived=include" : "",
+          windowed ? "doneWindow=board" : "",
+          "view=board",
+        ]
+          .filter(Boolean)
+          .join("&")}`;
+  const view = `${projectId} ${tasksUrl}`;
+
   const loadData = useCallback(async () => {
     const seq = ++loadSeq.current;
+    inFlight.current = { seq, view, since: Date.now() };
     // The scope this request was issued for, so what lands is never labelled with a scope
     // chosen after it left
     const requestScope = scope;
-    const windowed = windowDone && requestScope === "all" && viewMode === "board" && !showOlderDone;
+    const known = listOnScreen.current?.url === tasksUrl ? listOnScreen.current : null;
+    let tag: string | null = null;
     try {
-      const query = [
-        requestScope && requestScope !== "all" ? `sprint=${requestScope}` : "",
-        showArchived ? "archived=include" : "",
-        windowed ? "doneWindow=board" : "",
-      ].filter(Boolean);
-      const sprintParam = query.length ? `?${query.join("&")}` : "";
       const [proj, taskList, sprintList] = await Promise.all([
         api.get(`/api/projects/${projectId}`),
-        requestScope === null
+        tasksUrl === null
           ? Promise.resolve(null)
-          : api.get(`/api/projects/${projectId}/tasks${sprintParam}`),
+          : api.get(tasksUrl, { ifNoneMatch: known?.tag, onTag: (answered) => (tag = answered) }),
         api.get(`/api/projects/${projectId}/sprints`),
       ]);
       // A slower earlier request must not overwrite what a later one already applied,
       // nor report that loading finished — it never applied anything, it was overtaken
       if (seq !== loadSeq.current) return;
-      setProject(proj);
-      if (requestScope !== null) {
-        const windowedList = !Array.isArray(taskList) && taskList && Array.isArray(taskList.tasks);
-        setTasks(withIncomingRelations(windowedList ? taskList.tasks : taskList));
-        setOlderDone(
-          windowedList ? { hidden: Number(taskList.olderDone) || 0, days: Number(taskList.doneWindowDays) || 0 } : null
-        );
-        setLoadedScope(requestScope);
-      } else {
+      setProject((shown) => keptIfSame(shown, proj));
+      if (tasksUrl === null || requestScope === null) {
         setTasks([]);
         setOlderDone(null);
+      } else {
+        if (taskList !== null) {
+          const windowedList = !Array.isArray(taskList) && Array.isArray(taskList.tasks);
+          paintTasks(withIncomingRelations(windowedList ? taskList.tasks : taskList));
+          setOlderDone(
+            windowedList ? { hidden: Number(taskList.olderDone) || 0, days: Number(taskList.doneWindowDays) || 0 } : null
+          );
+          listOnScreen.current = tag ? { url: tasksUrl, tag } : null;
+          paintedAt.current = Date.now();
+        } else if (Date.now() - paintedAt.current >= REPAINT_MS) {
+          paintTasks((shown) => [...shown]);
+          paintedAt.current = Date.now();
+        }
+        setLoadedScope(requestScope);
       }
-      setSprints(sprintList);
+      setSprints((shown) => keptIfSame(shown, sprintList));
       setLoadFailure(null);
     } catch (err) {
       if (seq !== loadSeq.current) return;
@@ -259,10 +286,19 @@ export function useProjectBoard(
         toast("Failed to load board data", "error");
       }
     } finally {
+      if (inFlight.current?.seq === seq) inFlight.current = null;
       if (seq === loadSeq.current) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, scope, showArchived, windowDone, viewMode, showOlderDone]);
+  }, [projectId, scope, tasksUrl]);
+
+  // A load slower than the interval was overtaken by the next one every time, so a slow connection
+  // never got a board at all. One a write has overtaken applies nothing, and is not waited for
+  const pollData = useCallback(() => {
+    const load = inFlight.current;
+    const awaited = load?.view === view && load.seq === loadSeq.current && Date.now() - load.since < STALLED_LOAD_MS;
+    if (!awaited) loadData();
+  }, [loadData, view]);
 
   // Once, not on the board poll: the roster does not change while you work
   useEffect(() => {
@@ -280,7 +316,7 @@ export function useProjectBoard(
   }, [loadData, scope]);
 
   // A refused board is asked again, only less often, so a grant given back is picked up
-  usePollWhileVisible(loadData, refused ? 60_000 : BOARD_POLL_MS);
+  usePollWhileVisible(pollData, refused ? 60_000 : BOARD_POLL_MS);
 
   // Instant refresh when the PM chat reports a write action (poll stays as fallback).
   // Bursts are coalesced inside subscribeBoardRefresh.
@@ -307,7 +343,7 @@ export function useProjectBoard(
 
     dropReadsInFlight();
     setTasks((prev) =>
-      prev.map((t) => (movedIds.has(t._id) ? { ...t, status: status as ApiTask["status"] } : t))
+      prev.map((t) => (movedIds.has(t._id) ? { ...t, status: status as ApiBoardTask["status"] } : t))
     );
     setSelectedTasks(new Set());
     if (tasks.some((t) => movedIds.has(t._id) && t.parent)) loadDataRef.current();
@@ -511,14 +547,14 @@ export function useProjectBoard(
                 ? null
                 : ((assignableUsers.find((u) => u.username === laneChange.value) ??
                     tasks.find((t) => t.assignee && typeof t.assignee === "object" && t.assignee.username === laneChange.value)
-                      ?.assignee ?? { _id: "", username: laneChange.value, fullName: laneChange.value }) as ApiTask["assignee"])
+                      ?.assignee ?? { _id: "", username: laneChange.value, fullName: laneChange.value }) as ApiBoardTask["assignee"])
               : laneChange.value,
         }
       : {};
     setTasks((prev) =>
       prev.map((t) =>
         t._id === taskId
-          ? { ...t, status: status as ApiTask["status"], order: newOrder, ...optimisticLane }
+          ? { ...t, status: status as ApiBoardTask["status"], order: newOrder, ...optimisticLane }
           : t
       )
     );
@@ -611,7 +647,7 @@ export function useProjectBoard(
       toast(`Failed to update ${label}`, "error");
       if (!before) return;
       const revert = Object.fromEntries(
-        Object.keys(patch).map((key) => [key, before[key as keyof ApiTask]])
+        Object.keys(patch).map((key) => [key, before[key as keyof ApiBoardTask]])
       );
       setTasks((prev) => prev.map((t) => (t._id === taskId ? { ...t, ...revert } : t)));
     }
@@ -662,12 +698,11 @@ export function useProjectBoard(
   }
 
   async function handleContextDuplicate(taskId: string) {
-    const task = tasks.find((t) => t._id === taskId);
-    if (!task) return;
     try {
       // Same payload as the task screen's Duplicate, so the two cannot disagree about what a
-      // copy is — see src/lib/task-duplicate.ts
-      await api.post(`/api/projects/${projectId}/tasks`, duplicatePayload(task));
+      // copy is — see src/lib/task-duplicate.ts. Read whole: the board holds no description
+      const whole = await api.get(`/api/projects/${projectId}/tasks/${taskId}`);
+      await api.post(`/api/projects/${projectId}/tasks`, duplicatePayload(whole));
       toast("Task duplicated", "success");
       loadData();
     } catch {

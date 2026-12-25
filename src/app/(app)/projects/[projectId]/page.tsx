@@ -3,7 +3,7 @@
 import { holds } from "@/lib/permissions";
 import { useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { ApiProject, ApiTask } from "@/types";
+import { ApiProject, ApiBoardTask } from "@/types";
 import { columnIdsWithRole } from "@/lib/columns";
 import { useProjectBoard } from "@/hooks/use-project-board";
 import { ProjectBoardView } from "@/components/kanban/ProjectBoardView";
@@ -20,7 +20,7 @@ import { TokenRejectedBanner } from "@/components/kanban/TokenRejectedBanner";
 import { AgentSetupBanner } from "@/components/kanban/AgentSetupBanner";
 import { Loading } from "@/components/ui/Spinner";
 
-function boardDocumentTitle(project: ApiProject | null, tasks: ApiTask[]): string | null {
+function boardDocumentTitle(project: ApiProject | null, tasks: ApiBoardTask[]): string | null {
   if (!project) return null;
   // By role: a board that renamed these columns counted nothing and showed a bare project name
   const approved = new Set(columnIdsWithRole(project, "approved"));

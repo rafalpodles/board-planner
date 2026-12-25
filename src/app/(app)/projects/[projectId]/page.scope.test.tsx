@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, waitFor, fireEvent, act } from "@testing-library/react";
 import KanbanPage from "./page";
+import { emitBoardRefresh } from "@/lib/board-refresh";
 import { ApiProject, ApiTask } from "@/types";
 import type { ProjectBoard } from "@/hooks/use-project-board";
 
@@ -199,7 +200,7 @@ describe("An unknown ?sprint= scope", () => {
     render(<KanbanPage />);
     await screen.findByText("TP-1");
 
-    expect(api.get).toHaveBeenCalledWith(`/api/projects/p1/tasks?sprint=${sprintId}`);
+    expect(api.get).toHaveBeenCalledWith(`/api/projects/p1/tasks?sprint=${sprintId}&view=board`, expect.anything());
   });
 });
 
@@ -266,7 +267,7 @@ describe("A second load starting before the first settles", () => {
 
     // A second load overlapping the first, before either has settled.
     await act(async () => {
-      document.dispatchEvent(new Event("visibilitychange"));
+      emitBoardRefresh("p1");
     });
     expect(projectCallIndex).toBe(2);
 

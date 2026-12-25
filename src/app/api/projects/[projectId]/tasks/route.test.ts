@@ -943,6 +943,87 @@ describe("GET /api/projects/:projectId/tasks — what a card publishes", () => {
   });
 });
 
+describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () => {
+  const stored = {
+    _id: "t1",
+    taskNumber: 7,
+    title: "On the board",
+    status: "todo",
+    description: "a long description",
+    watchers: ["u2"],
+    checklist: [{ _id: "c1", text: "criterion text", done: true }],
+    relations: [
+      { _id: "r1", type: "relates", task: { _id: "t2", title: "linked title" } },
+      { _id: "r2", type: "duplicates", task: null },
+    ],
+    blockedBy: [{ _id: "t3" }],
+    linkedPRs: [{ number: 4, title: "PR", state: "open", url: "https://example.test/4" }],
+    customFieldValues: { f1: "x" },
+  };
+  const select = vi.fn();
+
+  beforeEach(() => {
+    select.mockClear();
+    listed = [{ ...stored, toObject: () => ({ ...stored }) }];
+    taskFind.mockImplementation((_filter: unknown, projection?: unknown) => {
+      if (projection !== undefined) return { lean: async () => parentDocs };
+      const query = {
+        sort: () => query,
+        select: (fields: string) => (select(fields), query),
+        populate: (fields: unknown) => (populated.push(fields), Promise.resolve(listed)),
+      };
+      return query;
+    });
+  });
+
+  it("leaves out what no card reads, and keeps what the counts are made of", async () => {
+    const response = await GET(request("?view=board"), ctx());
+    const [card] = await response.json();
+
+    expect(select).toHaveBeenCalledWith("-description -checklist.text");
+    expect(card).toMatchObject({ _id: "t1", taskNumber: 7, title: "On the board", status: "todo", parent: null });
+    expect(card).not.toHaveProperty("description");
+    expect(card).not.toHaveProperty("watchers");
+    expect(card.checklist).toEqual([{ done: true }]);
+    expect(card.relations).toEqual([
+      { type: "relates", task: { _id: "t2" } },
+      { type: "duplicates", task: null },
+    ]);
+    expect(card.blockedBy).toEqual([{ _id: "t3" }]);
+    expect(card.linkedPRs).toEqual(stored.linkedPRs);
+    expect(card.customFieldValues).toEqual({ f1: "x" });
+  });
+
+  it("answers 304 with no body to a reader who already holds this list", async () => {
+    const first = await GET(request("?view=board"), ctx());
+    const tag = first.headers.get("etag")!;
+    expect(tag).toMatch(/^W\/"[\w-]{43}"$/);
+
+    const again = await GET(new Request("http://localhost/api/projects/CP/tasks?view=board", { headers: { "if-none-match": tag } }), ctx());
+    expect(again.status).toBe(304);
+    expect(await again.text()).toBe("");
+  });
+
+  it("answers the list to one whose copy is out of date", async () => {
+    const tag = (await GET(request("?view=board"), ctx())).headers.get("etag")!;
+    const moved = { ...stored, status: "done" };
+    listed = [{ ...moved, toObject: () => ({ ...moved }) }];
+
+    const again = await GET(new Request("http://localhost/api/projects/CP/tasks?view=board", { headers: { "if-none-match": tag } }), ctx());
+    expect(again.status).toBe(200);
+    expect((await again.json())[0].status).toBe("done");
+  });
+
+  it("changes nothing for a caller that does not ask for it", async () => {
+    const response = await GET(request(), ctx());
+    const [whole] = await response.json();
+
+    expect(response.headers.get("etag")).toBeNull();
+    expect(select).not.toHaveBeenCalled();
+    expect(whole).toMatchObject({ description: "a long description", checklist: [{ text: "criterion text" }] });
+  });
+});
+
 /**
  * The parent is the one fact on a card that its own document does not hold: a parent_of link lives
  * on the parent. So the list has to resolve it from the far end, and a card whose parent is

@@ -173,7 +173,7 @@ function dataTransferFor(taskId: string) {
 
 async function renderPlanning(overrides: Partial<ProjectBoard> = {}) {
   api.get.mockImplementation((url: string) => {
-    if (url === "/api/projects/p1/tasks?sprint=backlog") {
+    if (url === "/api/projects/p1/tasks?sprint=backlog&view=board") {
       return Promise.resolve(backlogTasks.map((t) => ({ ...t })));
     }
     return Promise.reject(new Error(`unexpected GET ${url}`));
@@ -195,7 +195,7 @@ afterEach(cleanup);
 describe("PlanningView", () => {
   it("loads the backlog with the existing filter rather than a new one", async () => {
     await renderPlanning();
-    expect(api.get).toHaveBeenCalledWith("/api/projects/p1/tasks?sprint=backlog");
+    expect(api.get).toHaveBeenCalledWith("/api/projects/p1/tasks?sprint=backlog&view=board");
   });
 
   it("shows a count on each pane", async () => {
@@ -409,7 +409,7 @@ describe("PlanningView", () => {
   it("shows the backlog as loading rather than claiming it is empty while its fetch is in flight", async () => {
     let resolveBacklog: (tasks: ApiTask[]) => void = () => {};
     api.get.mockImplementation((url: string) => {
-      if (url === "/api/projects/p1/tasks?sprint=backlog") {
+      if (url === "/api/projects/p1/tasks?sprint=backlog&view=board") {
         return new Promise((resolve) => {
           resolveBacklog = resolve;
         });
@@ -430,7 +430,7 @@ describe("PlanningView", () => {
 
   it("offers a retry rather than pretending the backlog is empty when its fetch fails", async () => {
     api.get.mockImplementation((url: string) => {
-      if (url === "/api/projects/p1/tasks?sprint=backlog") {
+      if (url === "/api/projects/p1/tasks?sprint=backlog&view=board") {
         return Promise.reject(new Error("500"));
       }
       return Promise.reject(new Error(`unexpected GET ${url}`));
@@ -444,7 +444,7 @@ describe("PlanningView", () => {
 
   it("retries the backlog fetch when asked", async () => {
     api.get.mockImplementationOnce((url: string) =>
-      url === "/api/projects/p1/tasks?sprint=backlog"
+      url === "/api/projects/p1/tasks?sprint=backlog&view=board"
         ? Promise.reject(new Error("500"))
         : Promise.reject(new Error(`unexpected GET ${url}`))
     );
@@ -452,7 +452,7 @@ describe("PlanningView", () => {
     await screen.findByRole("button", { name: "Retry" });
 
     api.get.mockImplementation((url: string) =>
-      url === "/api/projects/p1/tasks?sprint=backlog"
+      url === "/api/projects/p1/tasks?sprint=backlog&view=board"
         ? Promise.resolve(backlogTasks.map((t) => ({ ...t })))
         : Promise.reject(new Error(`unexpected GET ${url}`))
     );
@@ -524,7 +524,7 @@ describe("PlanningView estimate", () => {
   it("moves the scope pane's estimate total the instant a task is added or removed, before the server answers", async () => {
     const backlogWithEstimate = [{ ...backlogTasks[0], customFieldValues: { f1: 3 } }] as ApiTask[];
     api.get.mockImplementation((url: string) => {
-      if (url === "/api/projects/p1/tasks?sprint=backlog") {
+      if (url === "/api/projects/p1/tasks?sprint=backlog&view=board") {
         return Promise.resolve(backlogWithEstimate.map((t) => ({ ...t })));
       }
       return Promise.reject(new Error(`unexpected GET ${url}`));

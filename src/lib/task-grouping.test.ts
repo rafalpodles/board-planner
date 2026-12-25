@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ApiCustomField, ApiProjectCategory, ApiTask, DEFAULT_PROJECT_COLUMNS } from "@/types";
+import { ApiCustomField, ApiProjectCategory, ApiBoardTask, DEFAULT_PROJECT_COLUMNS } from "@/types";
 import {
   NONE_GROUP,
   UNFILED_GROUP,
@@ -14,7 +14,7 @@ import {
 } from "./task-grouping";
 import { migratePersistedFilters } from "./board-filters-state";
 
-function task(over: Partial<ApiTask> & { taskNumber: number }): ApiTask {
+function task(over: Partial<ApiBoardTask> & { taskNumber: number }): ApiBoardTask {
   return {
     _id: `t${over.taskNumber}`,
     title: `Task ${over.taskNumber}`,
@@ -26,13 +26,13 @@ function task(over: Partial<ApiTask> & { taskNumber: number }): ApiTask {
     createdAt: "2026-08-01T00:00:00Z",
     updatedAt: "2026-08-01T00:00:00Z",
     ...over,
-  } as ApiTask;
+  } as ApiBoardTask;
 }
 
 const person = (username: string, fullName = username) =>
-  ({ _id: `u-${username}`, username, fullName }) as ApiTask["assignee"];
+  ({ _id: `u-${username}`, username, fullName }) as ApiBoardTask["assignee"];
 
-const numbers = (tasks: ApiTask[]) => tasks.map((t) => t.taskNumber);
+const numbers = (tasks: ApiBoardTask[]) => tasks.map((t) => t.taskNumber);
 const keys = (groups: { key: string }[]) => groups.map((g) => g.key);
 
 const sizeField = {
@@ -74,7 +74,7 @@ describe("groupTasks", () => {
 
   it("puts a task on a deleted column in an unfiled group, last, instead of dropping it", () => {
     const tasks = [
-      task({ taskNumber: 1, status: "gone" as ApiTask["status"] }),
+      task({ taskNumber: 1, status: "gone" as ApiBoardTask["status"] }),
       task({ taskNumber: 2, status: "todo" }),
     ];
     const groups = groupTasks(tasks, "status", { columns: DEFAULT_PROJECT_COLUMNS });
@@ -86,7 +86,7 @@ describe("groupTasks", () => {
   it("orders priority from urgent to low and reads a missing priority as medium", () => {
     const tasks = [
       task({ taskNumber: 1, priority: "low" }),
-      task({ taskNumber: 2, priority: undefined as unknown as ApiTask["priority"] }),
+      task({ taskNumber: 2, priority: undefined as unknown as ApiBoardTask["priority"] }),
       task({ taskNumber: 3, priority: "urgent" }),
     ];
     const groups = groupTasks(tasks, "priority");
@@ -237,7 +237,7 @@ describe("rows for the board", () => {
   it("names the row a task is in with the key groupTasks gives that row", () => {
     const tasks = [
       task({ taskNumber: 1, priority: "urgent", category: "bug", assignee: person("amy") }),
-      task({ taskNumber: 2, priority: undefined as unknown as ApiTask["priority"], category: "", assignee: null }),
+      task({ taskNumber: 2, priority: undefined as unknown as ApiBoardTask["priority"], category: "", assignee: null }),
       task({ taskNumber: 3, priority: "low", category: "retired", assignee: person("zed") }),
     ];
     for (const by of ["assignee", "priority", "category"] as const) {

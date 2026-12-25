@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiTask, ApiCustomField, ApiProjectCategory, ApiProjectColumn } from "@/types";
+import { ApiBoardTask, ApiCustomField, ApiProjectCategory, ApiProjectColumn } from "@/types";
 import type { LaneGroupBy, LaneRef, TaskGroup } from "@/lib/task-grouping";
 import { effectiveColumns } from "@/lib/columns";
 import { boardGridTemplate, boardMinWidth, isColumnCollapsed } from "@/lib/board-grid";
@@ -18,7 +18,7 @@ import type { DoneWindowNotice } from "@/lib/done-window";
 import { ChevronRight } from "lucide-react";
 
 interface BoardProps {
-  tasks: ApiTask[];
+  tasks: ApiBoardTask[];
   projectKey: string;
   customFields?: ApiCustomField[];
   projectCategories?: ApiProjectCategory[];
@@ -38,7 +38,7 @@ interface BoardProps {
   onTaskClick: (taskId: string) => void;
   onTaskSelect?: (taskId: string) => void;
   onTaskContextMenu?: (taskId: string, x: number, y: number) => void;
-  menuOnTask?: (task: ApiTask) => boolean;
+  menuOnTask?: (task: ApiBoardTask) => boolean;
   readOnly?: boolean;
 }
 
@@ -74,16 +74,16 @@ export function Board({
           acc[column.id] = tasks.filter((t) => t.status === column.id);
           return acc;
         },
-        {} as Record<string, ApiTask[]>
+        {} as Record<string, ApiBoardTask[]>
       ),
     [tasks, boardColumns]
   );
 
   const laneRows = lanes && lanes.length > 0 && laneGroupBy ? lanes : null;
   const laneCells = useMemo(() => {
-    const cells = new Map<string, Record<string, ApiTask[]>>();
+    const cells = new Map<string, Record<string, ApiBoardTask[]>>();
     for (const lane of laneRows ?? []) {
-      const byColumn: Record<string, ApiTask[]> = {};
+      const byColumn: Record<string, ApiBoardTask[]> = {};
       for (const column of boardColumns) byColumn[column.id] = [];
       for (const task of lane.tasks) byColumn[task.status]?.push(task);
       cells.set(lane.key, byColumn);

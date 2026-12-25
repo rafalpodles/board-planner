@@ -1,4 +1,5 @@
 import { readAuthenticatedJsonBody } from "@/lib/request-body";
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
@@ -8,6 +9,7 @@ import { createTask, taskPopulateFields } from "@/lib/task-service";
 import { recipientsWithAccess } from "@/lib/grants";
 import { noBoardAccess } from "@/lib/assignee-refusal";
 import { withApiExecutions } from "@/lib/task-execution-view";
+import { BOARD_TASK_SELECT, boardTaskPopulateFields, toBoardTask } from "@/lib/board-task";
 import { parentsOf } from "@/lib/task-parents";
 import { epicClauses, epicProgressFor } from "@/lib/epics";
 import { columnIdsWithRole, getColumnIds } from "@/lib/columns";
@@ -30,6 +32,17 @@ const isCalendarDay = (value: string) => {
 
 /** What a card in a list needs, and what an agent reading a board needs to pick work from it. */
 const SUMMARY_FIELDS = "taskNumber title status priority assignee dueDate sprint order updatedAt archivedAt generatedBy";
+
+/** The board polls this every ten seconds, and most polls find what the last one did */
+function answerTagged(request: Request, body: unknown): NextResponse {
+  const json = JSON.stringify(body);
+  // Weak: the compression middleware may gzip the body after this
+  const tag = `W/"${createHash("sha256").update(json).digest("base64url")}"`;
+  if (request.headers.get("if-none-match") === tag) {
+    return new NextResponse(null, { status: 304, headers: { ETag: tag } });
+  }
+  return new NextResponse(json, { headers: { "Content-Type": "application/json", ETag: tag } });
+}
 
 export const GET = withProjectPermission("project.read", async (request, { params, db }) => {
   const { projectId } = await params;
@@ -309,7 +322,9 @@ export const GET = withProjectPermission("project.read", async (request, { param
   }
 
   const view = url.searchParams.get("view");
-  if (view && view !== "summary") return refuse(`Invalid view "${view.slice(0, 64)}": summary`);
+  if (view && view !== "summary" && view !== "board") {
+    return refuse(`Invalid view "${view.slice(0, 64)}": summary or board`);
+  }
 
   const limitParam = url.searchParams.get("limit");
   const offsetParam = url.searchParams.get("offset");
@@ -328,13 +343,14 @@ export const GET = withProjectPermission("project.read", async (request, { param
   // `_id` last, so a page boundary falls in the same place on every request
   let query = db.Task.find(filter).sort({ order: 1, createdAt: -1, _id: 1 });
   if (view === "summary") query = query.select(SUMMARY_FIELDS);
+  if (view === "board") query = query.select(BOARD_TASK_SELECT);
   if (paged) query = query.skip(offset).limit(limit);
   const tasks = await (view === "summary"
     ? query.populate([
         { path: "assignee", select: "username fullName" },
         { path: "sprint", select: "name" },
       ])
-    : query.populate(taskPopulateFields));
+    : query.populate(view === "board" ? boardTaskPopulateFields : taskPopulateFields));
   const total = paged ? await db.Task.countDocuments(filter) : undefined;
 
   // A card shows its parent, and the link lives on the parent's document — so it is resolved from
@@ -355,17 +371,16 @@ export const GET = withProjectPermission("project.read", async (request, { param
       : await withApiExecutions(db, tasks);
   const listed = published.map((task) => {
     const counted = progress.get(String(task._id));
-    return { ...task, parent: parents.get(String(task._id)) ?? null, ...(counted ? { progress: counted } : {}) };
+    const whole = { ...task, parent: parents.get(String(task._id)) ?? null, ...(counted ? { progress: counted } : {}) };
+    return view === "board" ? toBoardTask(whole) : whole;
   });
-  if (doneWindow) {
-    return NextResponse.json({
-      tasks: listed,
-      ...(paged ? { total, limit, offset } : {}),
-      olderDone: doneWindow.olderDone,
-      doneWindowDays: doneWindow.days,
-    });
-  }
-  return NextResponse.json(paged ? { tasks: listed, total, limit, offset } : listed);
+  const page = paged ? { total, limit, offset } : {};
+  const body = doneWindow
+    ? { tasks: listed, ...page, olderDone: doneWindow.olderDone, doneWindowDays: doneWindow.days }
+    : paged
+      ? { tasks: listed, ...page }
+      : listed;
+  return view === "board" ? answerTagged(request, body) : NextResponse.json(body);
 });
 
 

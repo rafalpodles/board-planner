@@ -73,6 +73,7 @@ export const GROUPS = {
     "board-move-without-drag.spec.ts",
     "board-reorder-vs-poll.spec.ts",
     "board-poll-brings-changes.spec.ts",
+    "board-load.spec.ts",
     "board-swimlanes.spec.ts",
     "shortcut-help-escape.spec.ts",
     "shortcut-help-a11y.spec.ts",
