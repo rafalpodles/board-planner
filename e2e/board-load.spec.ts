@@ -6,17 +6,20 @@ import {
   HELD_TASK_ID,
   PROJECT_ID,
   PROJECT_KEY,
+  SECOND_PROJECT_KEY,
+  SECOND_PROJECT_NAME,
   SIBLING_TASK_ID,
   SIBLING_TASK_TITLE,
   SOURCE_COLUMN,
   seed,
+  seedSecondProject,
   setTaskRow,
 } from "./seed";
 import { signIn } from "./session";
 
 /**
  * What a board costs to load (BP-1230) and what happens when that takes longer than the poll
- * (BP-1229). The poll is driven with `page.clock`, paused once the read under test has been made.
+ * (BP-1229), and coming back to one (BP-1234). The poll is driven with `page.clock`, paused once the read under test has been made.
  */
 
 test.beforeEach(seed);
@@ -107,6 +110,38 @@ test("a first load slower than the poll still ends with the board on screen", as
   await held[0].continue();
   await expect(card(page), "the slow load was thrown away").toBeVisible();
   expect(held.length, "a poll asked again while the first load was on its way").toBe(1);
+
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("a board gone back to shows its cards before the server answers, then what changed meanwhile", async ({ page }) => {
+  await seedSecondProject();
+  await setTaskRow(HELD_TASK_ID, { execution: null });
+  await signIn(page);
+  await page.goto(BOARD);
+  await expect(card(page)).toBeVisible();
+
+  await page.locator(`a[href="/projects/${SECOND_PROJECT_KEY}"]`).first().click();
+  await expect(page.getByRole("heading", { name: SECOND_PROJECT_NAME })).toBeVisible();
+  await expect(card(page)).toHaveCount(0);
+
+  await setTaskRow(SIBLING_TASK_ID, { title: "Renamed while away" });
+  const held: Route[] = [];
+  let holding = true;
+  await page.route(isBoardRead, (route) => {
+    if (!holding || route.request().method() !== "GET") return route.fallback();
+    held.push(route);
+  });
+  await page.locator(`a[href="${BOARD}"]`).first().click();
+
+  await expect(card(page), "nothing was kept of the board").toBeVisible();
+  await expect.poll(() => held.length).toBeGreaterThan(0);
+  expect(held[0].request().headers()["if-none-match"]).toMatch(/^W\//);
+
+  holding = false;
+  await Promise.all(held.map((route) => route.continue()));
+  await expect(page.getByText("Renamed while away")).toBeVisible();
+  await expect(card(page)).toHaveCount(0);
 
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });

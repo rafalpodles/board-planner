@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { useProjectBoard } from "@/hooks/use-project-board";
+import { KEPT_MS, forgetBoards } from "@/lib/board-memory";
 
 /**
  * BP-561 and BP-558, two ways the board can end up showing something the server never held.
@@ -80,6 +81,7 @@ function orderOnScreen() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  forgetBoards();
   // Module-level, so a test that renders <Probe /> without mounted()/mountedScoped() would
   // otherwise inherit the previous test's scope
   probeScope = "all";
@@ -1209,5 +1211,114 @@ describe("the links a card counts from the other side (BP-1230)", () => {
     await mounted();
 
     expect(board.tasks.map((t) => t.relatedFrom)).toEqual([[], [{ type: "relates", task: { _id: "t1" } }]]);
+  });
+});
+
+describe("coming back to a board (BP-1234)", () => {
+  type Asked = { ifNoneMatch?: string; onTag?: (tag: string | null) => void };
+  const asked: (string | undefined)[] = [];
+  let answer: (opts?: Asked) => Promise<unknown>;
+  const list = (tag: string, ...tasks: ReturnType<typeof task>[]) => (opts?: Asked) => {
+    opts?.onTag?.(tag);
+    return Promise.resolve(tasks);
+  };
+
+  beforeEach(() => {
+    asked.length = 0;
+    answer = list("v1", task("t1", 0), task("t2", 1));
+    api.get.mockImplementation((path: string, opts?: Asked) => {
+      if (!path.includes("/tasks")) return defaultGet(path);
+      asked.push(opts?.ifNoneMatch);
+      return answer(opts);
+    });
+  });
+
+  it("draws what it last showed at once, asking whether it is still current", async () => {
+    await mounted();
+    const { tasks, project } = board;
+    cleanup();
+    answer = () => new Promise(() => {});
+
+    render(<Probe />);
+
+    expect(board.loading).toBe(false);
+    expect(board.tasks).toEqual(tasks);
+    expect(board.project).toBe(project);
+    expect(board.loadedScope).toBe("all");
+    expect(asked).toEqual([undefined, "v1"]);
+  });
+
+  it("shows what changed in the meantime once the server answers", async () => {
+    await mounted();
+    cleanup();
+    answer = list("v2", task("t2", 0));
+
+    render(<Probe />);
+    await settled();
+
+    expect(orderOnScreen()).toBe("t2:0");
+  });
+
+  it("keeps a move made here, and has the server send its own list after it", async () => {
+    await mounted();
+    answer = () => new Promise(() => {});
+    await act(async () => void board.handleReorder(["t2", "t1"]));
+    const moved = orderOnScreen();
+    expect(moved).not.toBe("t1:0,t2:1");
+    cleanup();
+
+    render(<Probe />);
+
+    expect(orderOnScreen()).toBe(moved);
+    expect(asked.at(-1)).toBeUndefined();
+  });
+
+  it("does not draw one scope's list for another", async () => {
+    await mounted();
+    cleanup();
+    answer = () => new Promise(() => {});
+    probeScope = "s1";
+
+    render(<Probe />);
+
+    expect(board.loading).toBe(true);
+    expect(board.tasks).toEqual([]);
+  });
+
+  it("forgets a board the server has refused", async () => {
+    await mounted();
+    answer = () => Promise.reject(Object.assign(new Error("no"), { status: 403 }));
+    await act(async () => poll.tick());
+    cleanup();
+    answer = () => new Promise(() => {});
+
+    render(<Probe />);
+
+    expect(board.loading).toBe(true);
+    expect(board.project).toBeNull();
+  });
+
+  it("counts the age of what it kept from the last answer, not from the last change", async () => {
+    const start = Date.now();
+    const now = vi.spyOn(Date, "now").mockReturnValue(start);
+    try {
+      await mounted();
+      answer = () => Promise.resolve(null);
+      now.mockReturnValue(start + KEPT_MS);
+      await act(async () => poll.tick());
+      cleanup();
+      answer = () => new Promise(() => {});
+
+      now.mockReturnValue(start + 2 * KEPT_MS - 1);
+      render(<Probe />);
+      expect(board.loading).toBe(false);
+      cleanup();
+
+      now.mockReturnValue(start + 2 * KEPT_MS);
+      render(<Probe />);
+      expect(board.loading).toBe(true);
+    } finally {
+      now.mockRestore();
+    }
   });
 });

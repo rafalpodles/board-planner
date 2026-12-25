@@ -9,6 +9,7 @@ import {
   useMemo,
 } from "react";
 import { ApiUser } from "@/types";
+import { forgetBoards } from "@/lib/board-memory";
 import { ORGANISATION_SUSPENDED_HEADER, type RequestLimitScope } from "@/lib/organisation-limit-header";
 
 export type RequestLimit = { scope: RequestLimitScope; until: Date };
@@ -102,6 +103,10 @@ export function useAuthProvider(): AuthState {
     dropStoredCredentials();
     fetchUser().finally(() => setIsLoading(false));
   }, [fetchUser]);
+
+  // Signed out, or somebody else signed in: nothing the last person saw is drawn again
+  const userId = user?._id;
+  useEffect(() => forgetBoards, [userId]);
 
   const login = useCallback(
     async (username: string, password: string): Promise<LoginResult> => {
