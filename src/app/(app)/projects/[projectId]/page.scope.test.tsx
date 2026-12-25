@@ -2,7 +2,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, waitFor, fireEvent, act } from "@testing-library/react";
 import KanbanPage from "./page";
-import { emitBoardRefresh } from "@/lib/board-refresh";
 import { ApiProject, ApiTask } from "@/types";
 import type { ProjectBoard } from "@/hooks/use-project-board";
 
@@ -13,6 +12,8 @@ function deferred<T>() {
   });
   return { promise, resolve };
 }
+
+const boardRefresh = vi.hoisted(() => ({ now: () => {} }));
 
 const { boardOverride } = vi.hoisted(() => ({
   boardOverride: { current: null as ProjectBoard | null },
@@ -112,7 +113,10 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast }) }));
 vi.mock("@/lib/board-refresh", () => ({
-  subscribeBoardRefresh: () => () => {},
+  subscribeBoardRefresh: (_projectId: string, reload: () => void) => {
+    boardRefresh.now = reload;
+    return () => {};
+  },
   emitBoardRefresh: vi.fn(),
 }));
 
@@ -267,7 +271,7 @@ describe("A second load starting before the first settles", () => {
 
     // A second load overlapping the first, before either has settled.
     await act(async () => {
-      emitBoardRefresh("p1");
+      boardRefresh.now();
     });
     expect(projectCallIndex).toBe(2);
 

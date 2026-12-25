@@ -1,6 +1,17 @@
 import { test, expect, type Page, type Response, type Route } from "@playwright/test";
 import { BOARD_POLL_MS } from "@/lib/board-poll";
-import { ADMIN_USERNAME, API_TOKEN, PROJECT_ID, PROJECT_KEY, SIBLING_TASK_ID, SIBLING_TASK_TITLE, SOURCE_COLUMN, seed } from "./seed";
+import {
+  ADMIN_USERNAME,
+  API_TOKEN,
+  HELD_TASK_ID,
+  PROJECT_ID,
+  PROJECT_KEY,
+  SIBLING_TASK_ID,
+  SIBLING_TASK_TITLE,
+  SOURCE_COLUMN,
+  seed,
+  setTaskRow,
+} from "./seed";
 import { signIn } from "./session";
 
 /**
@@ -38,6 +49,7 @@ test("the board reads a compressed list without what no card shows, and nothing 
     },
   });
   expect(described.status(), await described.text()).toBe(200);
+  await setTaskRow(HELD_TASK_ID, { execution: null });
 
   await page.clock.install();
   await signIn(page);
@@ -59,6 +71,18 @@ test("the board reads a compressed list without what no card shows, and nothing 
   await page.clock.runFor(BOARD_POLL_MS);
   expect((await polled).status()).toBe(304);
   await expect(card(page)).toBeVisible();
+});
+
+test("a board with a run on it is read whole at each poll, since the run's age is told by the server's clock", async ({ page }) => {
+  await page.clock.install();
+  await signIn(page);
+  await page.goto(BOARD);
+  await expect(card(page)).toBeVisible();
+
+  await pauseClock(page);
+  const polled = boardRead(page);
+  await page.clock.runFor(BOARD_POLL_MS);
+  expect((await polled).status()).toBe(200);
 });
 
 test("a first load slower than the poll still ends with the board on screen", async ({ page }) => {
