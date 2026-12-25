@@ -221,7 +221,7 @@ export default function AdminAgentsPage() {
                 const name = `${row.key}: ${row.name}`;
                 return (
                   <tr key={row._id} className="border-b border-border last:border-b-0">
-                    <td className="max-w-40 px-4 py-2 sm:max-w-52">
+                    <td className="max-w-40 px-4 py-2 sm:max-w-50">
                       <Link href={projectPath(row.key)} title={row.name} className="flex min-w-0 items-center gap-2 hover:underline">
                         <span aria-hidden="true">{row.icon || DEFAULT_PROJECT_ICON}</span>
                         <span className="shrink-0 rounded-tag bg-bg-input px-1.5 py-0.5 font-mono text-key">{row.key}</span>
