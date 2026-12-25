@@ -270,11 +270,11 @@ test("the fleet table's controls are reached by scrolling the table, which says 
   );
 
   // On is the kill switch, Pause/Resume/Stop are the commands
-  for (const name of ["On", "Pause", "Resume", "Stop"]) {
+  for (const [role, name] of [["switch", "On"], ["button", "Pause"], ["button", "Resume"], ["button", "Stop"]] as const) {
     await page.evaluate(() => {
       document.querySelector("table")!.parentElement!.scrollLeft = 0;
     });
-    const how = await expectReachable(page, row.getByRole("button", { name, exact: true }), name);
+    const how = await expectReachable(page, row.getByRole(role, { name, exact: true }), name);
     expect(how, `${name} fits without scrolling, so this no longer tests the scroller`).toBe(
       "scrolled"
     );

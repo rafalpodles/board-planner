@@ -286,7 +286,7 @@ test("after Pro ends with two machines, the first connected claims, the other is
 
   const [off] = await Promise.all([
     page.waitForResponse((r) => r.url().endsWith(`/api/workers/${ACME.workerId}`) && r.request().method() === "PATCH"),
-    row("acme-machine").getByRole("button", { name: "On", exact: true }).click(),
+    row("acme-machine").getByRole("switch", { name: "On", exact: true }).click(),
   ]);
   expect(off.status()).toBe(200);
   expect((await claim(request, ACME, SECOND(ACME))).status()).toBe(204);
@@ -294,12 +294,12 @@ test("after Pro ends with two machines, the first connected claims, the other is
   const reloaded = page.waitForResponse((r) => r.url().endsWith("/api/admin/workers") && r.request().method() === "GET");
   await page.reload();
   await reloaded;
-  await expect(row("acme-machine").getByRole("button", { name: "Off", exact: true })).toBeVisible();
+  await expect(row("acme-machine").getByRole("switch", { name: "Off", exact: true })).toBeVisible();
   await expect(row("acme-second")).toContainText("acme-host-2");
   await expect(row("acme-second").getByTestId("worker-held")).toHaveCount(0);
   const [on] = await Promise.all([
     page.waitForResponse((r) => r.url().endsWith(`/api/workers/${ACME.workerId}`) && r.request().method() === "PATCH"),
-    row("acme-machine").getByRole("button", { name: "Off", exact: true }).click(),
+    row("acme-machine").getByRole("switch", { name: "Off", exact: true }).click(),
   ]);
   expect(on.status()).toBe(402);
   await expect(page.getByText("which connects one machine for workers and agents, and one is already connected", { exact: false }).last()).toBeVisible();

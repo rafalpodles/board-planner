@@ -423,8 +423,8 @@ test("the kill switch stops a credential that was working a moment ago", async (
   await signIn(page, ADMIN_USERNAME, ADMIN_PASSWORD);
   await page.goto("/settings/workers");
   const row = fleetRow(page, WORKER_NAME);
-  await row.getByRole("button", { name: "On", exact: true }).click();
-  await expect(row.getByRole("button", { name: "Off", exact: true })).toBeVisible();
+  await row.getByRole("switch", { name: "On", exact: true }).click();
+  await expect(row.getByRole("switch", { name: "Off", exact: true })).toBeVisible();
 
   const refused = await machineReadsItsWork(request, machine);
   expect(refused.status()).toBe(403);
@@ -433,8 +433,8 @@ test("the kill switch stops a credential that was working a moment ago", async (
   expect((await refused.json()).abort).toBe(true);
 
   // And the switch is a switch, not a one-way door
-  await row.getByRole("button", { name: "Off", exact: true }).click();
-  await expect(row.getByRole("button", { name: "On", exact: true })).toBeVisible();
+  await row.getByRole("switch", { name: "Off", exact: true }).click();
+  await expect(row.getByRole("switch", { name: "On", exact: true })).toBeVisible();
   expect((await machineReadsItsWork(request, machine)).status()).toBe(200);
 });
 

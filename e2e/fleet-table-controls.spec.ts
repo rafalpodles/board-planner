@@ -107,8 +107,8 @@ test("every control of a fleet row is on the screen at 1440x900", async ({ page 
   // locator scoped to it would pass by describing the fix back to itself. Bounded by the
   // scrollport rather than the viewport — the table's visible area ends ~18px short of the
   // window, and a control overflowing into that strip is off the screen just the same.
-  for (const name of ["On", "Pause", "Resume", "Stop"]) {
-    const control = row.getByRole("button", { name, exact: true });
+  for (const [role, name] of [["switch", "On"], ["button", "Pause"], ["button", "Resume"], ["button", "Stop"]] as const) {
+    const control = row.getByRole(role, { name, exact: true });
     const box = await control.boundingBox();
     expect(box, `${name} has no box`).not.toBeNull();
     expect(box!.x, `${name} starts past the left edge`).toBeGreaterThanOrEqual(0);

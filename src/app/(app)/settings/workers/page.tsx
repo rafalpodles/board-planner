@@ -8,6 +8,7 @@ import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/components/ui/Toast";
 import { Button, buttonClasses } from "@/components/ui/Button";
+import { Switch } from "@/components/ui/Switch";
 import { IconButton } from "@/components/ui/IconButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EnrolWorkerModal } from "@/components/settings/EnrolWorkerModal";
@@ -534,27 +535,28 @@ export default function AdminWorkersPage() {
                         )}
                         {/* State reads as state and actions read as actions. Five filled buttons
                             said everything at once, in two visual languages, across 232px of an
-                            882px table. The chip says what the machine IS; the three icons do
+                            882px table. The switch says what the machine IS; the three icons do
                             something to it. Their accessible names are still the words, which is
                             what the specs press them by.
 
-                            One chip, not two: `lockedByInstance` was a second kill switch every
+                            One switch, not two: `lockedByInstance` was a second kill switch every
                             guard tested beside this one, for the same 403 (BP-693). */}
                         <div className="flex items-center gap-1">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={worker.enabled ? "secondary" : "dangerSecondary"}
-                            onClick={() => patch(worker, { enabled: !worker.enabled })}
-                            disabled={savingId === worker._id}
+                          <span
+                            className="mr-auto inline-flex"
                             title={
                               worker.enabled
                                 ? "Enabled. This worker may claim tasks. Switch it off to stop it."
                                 : "Disabled. This worker takes no work until it is switched back on"
                             }
                           >
-                            {worker.enabled ? "On" : "Off"}
-                          </Button>
+                            <Switch
+                              label={worker.enabled ? "On" : "Off"}
+                              checked={worker.enabled}
+                              onChange={(enabled) => patch(worker, { enabled })}
+                              disabled={savingId === worker._id}
+                            />
+                          </span>
                           <CommandIcon
                             label="Delete"
                             danger
