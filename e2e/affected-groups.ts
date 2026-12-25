@@ -30,7 +30,8 @@ const OWNED: readonly { prefix: string; groups: readonly GroupName[] }[] = [
   { prefix: "src/components/kanban/BoardHeader", groups: ["board", "project"] },
   { prefix: "src/components/kanban/BoardFilters", groups: ["board", "project"] },
   { prefix: "src/components/sprints/", groups: ["board"] },
-  { prefix: "src/components/project-wizard/", groups: ["project"] },
+  // Its chips' touch areas are measured in shared-controls-touch.spec.ts, which is in the board group
+  { prefix: "src/components/project-wizard/", groups: ["project", "board"] },
   { prefix: "src/components/project-import/", groups: ["people"] },
   // Also imported by kanban/TaskCard.tsx, ProjectBoardView.tsx and ListView.tsx (board renders task
   // cards using these) — verified via grep, not assumed from the directory name alone.

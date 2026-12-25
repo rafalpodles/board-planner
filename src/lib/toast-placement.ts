@@ -69,7 +69,7 @@ export function placeToast(around: Surroundings): Placement {
   // is to buy. Standing above a panel that starts at 32 needs 32px of room, so the clamp below
   // takes over and the tray ends up against the top of the screen — which on a landscape phone
   // with several toasts up is the panel's header. Deliberate: the header carries the panel's own
-  // ⤢ and ✕, the composer carries Send, and a toast over Send is the thing this file exists to
+  // full-page link and close button, the composer carries Send, and a toast over Send is the thing this file exists to
   // prevent. A viewport that short has no placement that covers nothing.
   const corner = [...around.obstacles];
   if (around.panel) {

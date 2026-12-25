@@ -153,7 +153,7 @@ export function PeoplePicker({ chosen, you, onAdd, onRelation, onRemove }: Peopl
   }
 
   const rowClass =
-    "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-border bg-bg-input/30 px-2 py-1.5 sm:grid-cols-[minmax(0,1fr)_130px_44px]";
+    "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border border-border bg-bg-input/30 px-2 py-1.5 sm:grid-cols-[minmax(0,1fr)_130px_36px]";
 
   return (
     <div>
