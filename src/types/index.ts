@@ -1657,6 +1657,8 @@ export interface ApiBoardRelation {
   task: { _id: string } | null;
 }
 
+export type ApiBoardLinkedPR = Omit<ApiLinkedPR, "_id" | "updatedAt" | "headSha">;
+
 /** What `GET /tasks?view=board` answers: a task without what no card, row or filter reads */
 export interface ApiBoardTask
   extends Pick<
@@ -1671,7 +1673,6 @@ export interface ApiBoardTask
     | "assignee"
     | "createdBy"
     | "dueDate"
-    | "linkedPRs"
     | "parent"
     | "progress"
     | "sprint"
@@ -1684,6 +1685,7 @@ export interface ApiBoardTask
     | "updatedAt"
   > {
   checklist: Pick<ApiChecklistItem, "done">[];
+  linkedPRs: ApiBoardLinkedPR[];
   blockedBy: { _id: string }[];
   relations: ApiBoardRelation[];
   /** Derived in the browser from the other tasks on the board */

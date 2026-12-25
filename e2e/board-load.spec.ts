@@ -50,6 +50,10 @@ test("the board reads a compressed list without what no card shows, and nothing 
   });
   expect(described.status(), await described.text()).toBe(200);
   await setTaskRow(HELD_TASK_ID, { execution: null });
+  // As the oldest links are stored: Mongoose makes up an _id and an updatedAt for it at every read
+  await setTaskRow(SIBLING_TASK_ID, {
+    linkedPRs: [{ number: 7, title: "An old link", state: "open", url: "https://github.com/owner/repo/pull/7" }],
+  });
 
   await page.clock.install();
   await signIn(page);

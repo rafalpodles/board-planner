@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import type { ApiLinkedPR } from "@/types";
+import type { ApiBoardLinkedPR, ApiLinkedPR } from "@/types";
 
 /**
  * One pull request, as a badge, in the three places that show one: the kanban card, the list row
@@ -149,7 +149,7 @@ export function PullRequestState({
   says = "number",
   className = "",
 }: {
-  pr: ApiLinkedPR;
+  pr: ApiBoardLinkedPR;
   /**
    * What the chip has room to say. The card is narrow and the number is the only thing on it, so
    * it wears `#41`; the task detail's row already prints the number and the title beside it, so
@@ -181,7 +181,7 @@ export function PullRequestState({
 }
 
 /** The badge as a link to the pull request, for the board and the list. */
-export function PullRequestBadge({ pr, className = "" }: { pr: ApiLinkedPR; className?: string }) {
+export function PullRequestBadge({ pr, className = "" }: { pr: ApiBoardLinkedPR; className?: string }) {
   const look = pullRequestLook(pr);
   const summary = pullRequestSummary(pr);
 

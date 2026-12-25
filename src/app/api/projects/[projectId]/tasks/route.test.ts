@@ -957,7 +957,7 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
       { _id: "r2", type: "duplicates", task: null },
     ],
     blockedBy: [{ _id: "t3" }],
-    linkedPRs: [{ number: 4, title: "PR", state: "open", url: "https://example.test/4" }],
+    linkedPRs: [{ _id: "p1", updatedAt: "2026-12-25", number: 4, title: "PR", state: "open", url: "https://example.test/4" }],
     customFieldValues: { f1: "x" },
   };
   const select = vi.fn();
@@ -990,7 +990,7 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
       { type: "duplicates", task: null },
     ]);
     expect(card.blockedBy).toEqual([{ _id: "t3" }]);
-    expect(card.linkedPRs).toEqual(stored.linkedPRs);
+    expect(card.linkedPRs).toEqual([{ number: 4, title: "PR", state: "open", url: "https://example.test/4" }]);
     expect(card.customFieldValues).toEqual({ f1: "x" });
   });
 
@@ -1002,6 +1002,14 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
     const again = await GET(new Request("http://localhost/api/projects/CP/tasks?view=board", { headers: { "if-none-match": tag } }), ctx());
     expect(again.status).toBe(304);
     expect(await again.text()).toBe("");
+  });
+
+  it("is the same list when only what a read makes up has changed", async () => {
+    const tag = (await GET(request("?view=board"), ctx())).headers.get("etag");
+    const again = { ...stored, linkedPRs: [{ ...stored.linkedPRs[0], _id: "p2", updatedAt: "2026-12-26" }] };
+    listed = [{ ...again, toObject: () => ({ ...again }) }];
+
+    expect((await GET(request("?view=board"), ctx())).headers.get("etag")).toBe(tag);
   });
 
   it("answers the list to one whose copy is out of date", async () => {
