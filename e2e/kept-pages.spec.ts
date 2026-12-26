@@ -115,3 +115,30 @@ for (const [exit, leave] of [
     await expect(failure).toHaveCount(0);
   });
 }
+
+test("Back from a page whose code failed to load shows the board with no network, and the page once it returns", async ({
+  page,
+  context,
+}) => {
+  const failure = page.getByTestId("error-boundary");
+  await page.goto(BOARD);
+  await expect(card(page)).toBeVisible();
+  await page.route(/\/_next\/static\/chunks\/.*\.js/, (route) => route.abort());
+  await sidebarLink(page, `${BOARD}/insights`).click();
+  await expect(failure).toContainText("Failed to load chunk");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+
+  await context.setOffline(true);
+  await page.goBack();
+  await expect(card(page)).toBeVisible();
+  await page.waitForTimeout(1_500);
+  await expect(card(page), "the browser's own offline page took the board's place").toBeVisible({ timeout: 1_000 });
+
+  // The sidebar loaded its projects with no network, so it has no link to click
+  const forgotten = page.waitForRequest((request) => new URL(request.url()).pathname === BOARD);
+  await context.setOffline(false);
+  await forgotten;
+  await page.goForward();
+  await expect(page.getByRole("heading", { name: "Insights", exact: true })).toBeVisible();
+  await expect(failure).toHaveCount(0);
+});

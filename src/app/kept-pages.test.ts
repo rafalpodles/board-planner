@@ -31,7 +31,7 @@ describe("the pages a link click may reuse for an hour (staleTimes in next.confi
     ).toBe(true);
   });
 
-  it.each(layoutsBelowTheRoot)("%s waits for nothing on the server", (layout) => {
+  it.each(layoutsBelowTheRoot)("%s is not rendered from something the server waited for", (layout) => {
     expect(readFileSync(join(APP, layout), "utf8")).not.toMatch(/export default async/);
   });
 });

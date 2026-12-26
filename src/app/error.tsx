@@ -44,7 +44,15 @@ export default function GlobalError({
 
   // Next keeps the failed page too (staleTimes), so without this a chunk that never loaded stays missing for an hour
   const router = useRouter();
-  useEffect(() => () => router.refresh(), [router]);
+  useEffect(
+    () => () => {
+      const forgetKeptPages = () => router.refresh();
+      // A refresh with no network leaves the app for the browser's offline page
+      if (navigator.onLine) forgetKeptPages();
+      else window.addEventListener("online", forgetKeptPages, { once: true });
+    },
+    [router]
+  );
 
   function show(next: "yes" | "failed") {
     setCopied(next);
