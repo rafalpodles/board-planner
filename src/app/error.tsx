@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 
 const FEEDBACK_MS = 2000;
@@ -40,6 +41,10 @@ export default function GlobalError({
   const { message, report } = readReport(error);
 
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  // Next keeps the failed page too (staleTimes), so without this a chunk that never loaded stays missing for an hour
+  const router = useRouter();
+  useEffect(() => () => router.refresh(), [router]);
 
   function show(next: "yes" | "failed") {
     setCopied(next);

@@ -18,7 +18,7 @@ import { signIn } from "./session";
 
 /** A page already visited in this tab is drawn again without being fetched (BP-1238). */
 
-test.skip(!RUN_AGAINST_PRODUCTION_BUILD, "next dev prefetches no route, so there every click asks for the page");
+test.skip(!RUN_AGAINST_PRODUCTION_BUILD, "next dev prefetches no route, so there these clicks ask for the page");
 
 const BOARD = `/projects/${PROJECT_KEY}`;
 const card = (page: Page) => page.getByTestId(`column-${SOURCE_COLUMN.id}`).getByText(SIBLING_TASK_TITLE);
@@ -89,3 +89,29 @@ test("a kept task is the window over the board and the page from elsewhere, each
     await expect(dialog).toHaveCount(0);
   }
 });
+
+for (const [exit, leave] of [
+  ["the link out", (page: Page) => page.getByRole("link", { name: "Go to Projects" }).click()],
+  ["Back", (page: Page) => page.goBack()],
+] as const) {
+  test(`a page whose code failed to load is not kept broken after leaving it by ${exit}`, async ({ page }) => {
+    const insights = `${BOARD}/insights`;
+    const failure = page.getByTestId("error-boundary");
+    await page.goto(BOARD);
+    await expect(card(page)).toBeVisible();
+
+    await page.route(/\/_next\/static\/chunks\/.*\.js/, (route) => route.abort());
+    await sidebarLink(page, insights).click();
+    await expect(failure).toContainText("Failed to load chunk");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+
+    await leave(page);
+    await expect(failure).toHaveCount(0);
+    if (exit === "the link out") await sidebarLink(page, BOARD).click();
+    await expect(card(page)).toBeVisible();
+    await sidebarLink(page, insights).click();
+
+    await expect(page.getByRole("heading", { name: "Insights", exact: true })).toBeVisible();
+    await expect(failure).toHaveCount(0);
+  });
+}
