@@ -103,7 +103,7 @@ export const ORGANISATIONS_RELAY_ORIGIN = `http://127.0.0.1:${ORGANISATIONS_PORT
 // image starts it (scripts/e2e-production-server.mjs, BP-1088). For the specs whose subject only
 // exists in production output — the CSP nonce, where dev adds 'unsafe-eval' and scripts of its own
 // (BP-313) — and the core journey a person walks every day. Only the production-build job in ci.yml
-// (content-security-policy, keep-alive-timeout, core-journey) and the worker smoke (BP-1050) run
+// (content-security-policy, keep-alive-timeout, kept-pages, core-journey) and the worker smoke (BP-1050) run
 // this way; the rest of the suite leans on dev-only surfaces such as /api/e2e/digest and loopback
 // webhooks.
 export const RUN_AGAINST_PRODUCTION_BUILD = process.env.E2E_PROD === "1";
