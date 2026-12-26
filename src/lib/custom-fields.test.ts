@@ -687,4 +687,9 @@ describe("withSameOptionChange", () => {
     expect(withSameOptionChange(undefined, ["a"], undefined)).toEqual(["a"]);
     expect(withSameOptionChange("", ["a"], null)).toEqual(["a"]);
   });
+
+  it("reads a single value stored on its own as one option", () => {
+    expect(withSameOptionChange("a", ["a", "b"], "a")).toEqual(["a", "b"]);
+    expect(withSameOptionChange("a", [], "a")).toEqual([]);
+  });
 });

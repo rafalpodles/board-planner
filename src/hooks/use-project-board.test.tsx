@@ -1410,15 +1410,15 @@ describe("coming back to a board (BP-1234)", () => {
     it("lands two quick ticks, and keeps what was added elsewhere", async () => {
       await showing([]);
       stored = { labels: ["urgent"] };
+      const first = held<unknown>();
+      const write = api.put.getMockImplementation()!;
+      api.put.mockImplementationOnce((path: string, body: unknown) => first.promise.then(() => write(path, body)));
 
       const edits: Promise<unknown>[] = [];
-      await act(async () => {
-        edits.push(board.handleFieldValueChange("t1", "labels", ["backend"]));
-      });
-      await act(async () => {
-        edits.push(board.handleFieldValueChange("t1", "labels", ["backend", "design"]));
-        await Promise.all(edits);
-      });
+      await act(async () => void edits.push(board.handleFieldValueChange("t1", "labels", ["backend"])));
+      await act(async () => void edits.push(board.handleFieldValueChange("t1", "labels", ["backend", "design"])));
+      first.release(null);
+      await act(async () => void (await Promise.all(edits)));
 
       expect(stored).toEqual({ labels: ["urgent", "backend", "design"] });
     });
