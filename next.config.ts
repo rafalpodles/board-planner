@@ -19,6 +19,11 @@ const nextConfig: NextConfig = {
   // Unset, this is exactly Next's own default, so every other run is untouched.
   distDir: process.env.NEXT_DIST_DIR || ".next",
 
+  // How long a link click may reuse a page already visited in this tab: `dynamic` keeps the page, `static`
+  // the route it is found by. The kept page holds no data (src/app/kept-pages.test.ts), so an old one only
+  // notices a new deploy later.
+  experimental: { staleTimes: { dynamic: 60 * 60, static: 60 * 60 } },
+
   // CP-160 moved these under /settings; the old paths are in bookmarks and browser history
   async redirects() {
     return [
