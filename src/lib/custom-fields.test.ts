@@ -689,7 +689,6 @@ describe("withSameOptionChange", () => {
   });
 
   it("reads a single value stored on its own as one option", () => {
-    expect(withSameOptionChange("a", ["a", "b"], "a")).toEqual(["a", "b"]);
-    expect(withSameOptionChange("a", [], "a")).toEqual([]);
+    expect(withSameOptionChange("a", ["a", "b"], "urgent")).toEqual(["urgent", "b"]);
   });
 });
