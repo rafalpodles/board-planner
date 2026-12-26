@@ -20,6 +20,7 @@ import {
   sameFieldName,
   droppedOptionIds,
   optionValueRemoval,
+  withSameOptionChange,
 } from "./custom-fields";
 import { DEFAULT_OPTION_COLOR, ICustomField } from "@/types";
 
@@ -658,5 +659,32 @@ describe("optionValueRemoval", () => {
       filter: { [path]: { $in: ["a"] } },
       update: { $unset: { [path]: "" } },
     });
+  });
+});
+
+describe("withSameOptionChange", () => {
+  it("adds the ticked option and keeps one added elsewhere", () => {
+    expect(withSameOptionChange(["a"], ["a", "b"], ["a", "urgent"])).toEqual(["a", "urgent", "b"]);
+  });
+
+  it("takes the unticked option off and keeps one added elsewhere", () => {
+    expect(withSameOptionChange(["a", "b"], ["b"], ["a", "b", "urgent"])).toEqual(["b", "urgent"]);
+  });
+
+  it("does not bring back an option removed elsewhere", () => {
+    expect(withSameOptionChange(["a"], ["a", "b"], [])).toEqual(["b"]);
+  });
+
+  it("clears only what was shown", () => {
+    expect(withSameOptionChange(["a", "b"], [], ["a", "b", "urgent"])).toEqual(["urgent"]);
+  });
+
+  it("does not repeat an option somebody else ticked too", () => {
+    expect(withSameOptionChange([], ["a"], ["a"])).toEqual(["a"]);
+  });
+
+  it("reads a field nobody has filled as holding nothing", () => {
+    expect(withSameOptionChange(undefined, ["a"], undefined)).toEqual(["a"]);
+    expect(withSameOptionChange("", ["a"], null)).toEqual(["a"]);
   });
 });

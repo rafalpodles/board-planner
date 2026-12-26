@@ -209,6 +209,58 @@ test("two quick picks in the list both reach the server, even when the first req
   expect(await storedLabels(request, 4)).toEqual(["o-back", "o-design"]);
 });
 
+test("a pick in the list keeps what was added or removed elsewhere since the row was drawn", async ({ page, request }) => {
+  await seedLabelsField();
+  await openList(page);
+  await page.getByRole("button", { name: "Choose columns" }).click();
+  await page.getByRole("checkbox", { name: "Labels", exact: true }).check();
+  await page.keyboard.press("Escape");
+
+  const elsewhere = async (labels: string[]) => {
+    const res = await request.put(`/api/projects/${PROJECT_KEY}/tasks/4`, {
+      headers: ADMIN_AUTH,
+      data: { customFieldValues: { [String(LABELS_FIELD_ID)]: labels } },
+    });
+    expect(res.status()).toBe(200);
+  };
+  const rowLabel = `${FINISHED_TASK_KEY}: ${FINISHED_TASK_TITLE}`;
+  const combo = page.getByRole("combobox", { name: `Labels for ${rowLabel}` });
+  const listbox = page.getByRole("listbox", { name: `Labels for ${rowLabel}` });
+  const pick = async (name: string) => {
+    const written = page.waitForResponse(
+      (r) => /\/tasks\/[^/]+$/.test(new URL(r.url()).pathname) && r.request().method() === "PUT" && r.ok()
+    );
+    await listbox.getByRole("option", { name, exact: true }).click();
+    await written;
+  };
+  await expect(combo).toBeVisible();
+  // The board's poll never answers from here on, so the row stays as it was drawn
+  await page.route(
+    (url) => /\/api\/projects\/[^/]+\/tasks$/.test(url.pathname),
+    () => {}
+  );
+
+  await test.step("one added elsewhere survives a tick", async () => {
+    await elsewhere(["o-design"]);
+    await expect(combo).not.toContainText("Design");
+    await combo.click();
+    await pick("Backend");
+    expect(await storedLabels(request, 4)).toEqual(["o-back", "o-design"]);
+  });
+
+  await test.step("one removed elsewhere does not come back with a tick", async () => {
+    await elsewhere(["o-design"]);
+    await expect(combo).toContainText("Backend");
+    await pick("Frontend");
+    expect(await storedLabels(request, 4)).toEqual(["o-design", "o-front"]);
+  });
+
+  await test.step("one added elsewhere survives an untick", async () => {
+    await pick("Frontend");
+    expect(await storedLabels(request, 4)).toEqual(["o-design"]);
+  });
+});
+
 test.describe("a board without a Labels field", () => {
   const SETTINGS = `/projects/${PROJECT_KEY}/settings?section=fields`;
 
