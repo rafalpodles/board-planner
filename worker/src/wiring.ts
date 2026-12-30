@@ -1,5 +1,5 @@
 import { capabilityHeaders, reportAgents } from "./capabilities.js";
-import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
+import { CLAUDE_SIGNED_OUT, claudeAgent } from "./agents/claude.js";
 import { codexUsable, sweepRunHomes } from "./agents/codex.js";
 import {
   accessSync,
@@ -914,6 +914,9 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     return identity ?? undefined;
   }
 
+  // Refunded once per task: a 401 that comes back on every run would run the task for ever
+  const loginRanOutOn = new Set<string>();
+
   async function execute(task: ClaimedTask): Promise<RunDisposition> {
     const taskConfig = configFor(task.projectId);
     if (!taskConfig) {
@@ -928,12 +931,17 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     const commitIdentity = await pinnedCommitIdentity(githubToken);
     const gitPath = resolvedGitPath();
     const ghPath = resolvedToolPath("gh");
-    const claudePath = resolvedToolPath("claude");
+    const claude = claudeAgent(resolvedToolPath("claude"), deps.runner, () => {
+      if (loginRanOutOn.has(task.taskId)) return false;
+      loginRanOutOn.add(task.taskId);
+      return true;
+    });
     // Empty where Codex is not installed and signed in, which is what both users below read as absent
     const codexPath = resolvedToolPath("codex") || undefined;
+    const executor = createExecutor(taskConfig, deps.runner, claude, codexPath);
     const npmPath = resolvedToolPath("npm");
     const gateFor: PipelineDeps["gateFor"] = (entry, runner, timeoutMs, fallbacks) =>
-      gateFromEntry(entry, runner, { git: gitPath, npm: npmPath, claude: claudePath, codex: codexPath }, timeoutMs, fallbacks, gateCommandsOf(taskConfig));
+      gateFromEntry(entry, runner, { git: gitPath, npm: npmPath, claude, codex: codexPath }, timeoutMs, fallbacks, gateCommandsOf(taskConfig));
     // The same value rebind() matched this project's checkout against — the server's own record
     // of the project's repository, never re-read from repoPath/.git at execution time.
     const remoteUrl = bound.get(task.projectId)?.remote;
@@ -972,7 +980,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
             boardColumns: (projectId) => api.boardColumns(projectId),
             createReporter: reporterFor,
             repositories,
-            executor: createExecutor(taskConfig, deps.runner, claudePath, codexPath),
+            executor,
             collectDiff: (runner, worktreePath, baseSha) => collectDiff(runner, gitPath, worktreePath, baseSha),
             gateFor,
             gitPath,
@@ -1002,7 +1010,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
             remoteUrl,
             commitIdentity
           ),
-          executor: createExecutor(taskConfig, deps.runner, claudePath, codexPath),
+          executor,
           collectDiff: (runner, worktreePath, baseSha) => collectDiff(runner, gitPath, worktreePath, baseSha),
           gateFor,
           gitPath,

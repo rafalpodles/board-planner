@@ -25,6 +25,7 @@ export interface ResultEvent {
   structured_output?: unknown;
   num_turns?: number;
   total_cost_usd?: number;
+  api_error_status?: number;
 }
 
 export interface MessageEvent {

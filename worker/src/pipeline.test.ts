@@ -1,4 +1,4 @@
-import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
+import { CLAUDE_LOGIN_RAN_OUT, CLAUDE_SIGNED_OUT } from "./agents/claude.js";
 import { gateCommandsOf } from "./gates/gate-commands.js";
 import { describe, it, expect, vi, type Mock } from "vitest";
 import { ApiClient, StatusIds } from "./api.js";
@@ -697,6 +697,17 @@ describe("runTask", () => {
 
     expect(await runTask(h.deps, task)).toBe("session-fault");
     expect(h.reporter.released).toHaveBeenCalled();
+  });
+
+  it("holds no claims for a login that ran out during the step, which the next run renews", async () => {
+    const execute = vi
+      .fn<Executor["execute"]>()
+      .mockResolvedValue({ kind: "machine_fault", message: CLAUDE_LOGIN_RAN_OUT });
+    const h = harness({ executor: { execute } });
+
+    expect(await runTask(h.deps, task)).toBe("machine-fault");
+    expect(h.reporter.released).toHaveBeenCalled();
+    expect(h.reporter.requeued).not.toHaveBeenCalled();
   });
 
   it("says when a gate's fault was claude with no login", async () => {

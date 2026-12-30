@@ -1,6 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { NO_RUN } from "./agent.js";
-import { CLAUDE_SIGNED_OUT, claudeAgent } from "./claude.js";
+import { CommandResult, RunOpts } from "../exec.js";
+import { CLAUDE_LOGIN_RAN_OUT, CLAUDE_SIGNED_OUT, claudeAgent } from "./claude.js";
 
 const agent = claudeAgent("/opt/bin/claude");
 const value = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
@@ -146,6 +147,29 @@ describe("the claude adapter reading a finished step", () => {
       expect(agent.sessionFault(run({ stdout: ended(sentence), code: 1 }))).toBeNull();
     });
 
+    // Cut down from a run of 2.1.356 under the sandbox whose second call to the model met an expired token
+    it("reads a login that ran out on the way as the machine's fault, and not as nobody signed in", () => {
+      const sentence = "Failed to authenticate. API Error: 401 OAuth token has expired.";
+      const stdout = ended(sentence, { total_cost_usd: 0.00011, api_error_status: 401, terminal_reason: "api_error" });
+
+      expect(agent.interpretEdit(run({ stdout, code: 1 }))).toEqual({ kind: "machine_fault", message: CLAUDE_LOGIN_RAN_OUT });
+      expect(agent.sessionFault(run({ stdout, code: 1 }))).toBe(CLAUDE_LOGIN_RAN_OUT);
+
+      for (const over of [{ api_error_status: 500 }, { api_error_status: 403 }, { api_error_status: undefined }, { is_error: false }]) {
+        const other = ended(sentence, { total_cost_usd: 0.00011, api_error_status: 401, ...over });
+        expect(agent.sessionFault(run({ stdout: other, code: 1 })), JSON.stringify(over)).toBeNull();
+      }
+    });
+
+    it("counts it as an ordinary failure when it is not forgiven again", () => {
+      const strict = claudeAgent("/opt/bin/claude", undefined, () => false);
+      const stdout = ended("Failed to authenticate. API Error: 401", { total_cost_usd: 0.00011, api_error_status: 401 });
+
+      expect(strict.interpretEdit(run({ stdout, code: 1 }))).toMatchObject({ kind: "error", message: expect.stringContaining("API error 401") });
+      expect(strict.sessionFault(run({ stdout, code: 1 }))).toBeNull();
+      expect(strict.sessionFault(run({ stdout: ended(SENTENCE), code: 1 }))).toBe(CLAUDE_SIGNED_OUT);
+    });
+
     it("does not take a refusal the model ended on the sentence for it", () => {
       const quoted = ended(`I will not do that. ${SENTENCE}`, { stop_reason: "refusal" });
       const continued = ended(`${SENTENCE} is what I would say`, { stop_reason: "refusal" });
@@ -188,5 +212,50 @@ describe("the claude adapter reading a finished step", () => {
     expect(agent.parseVerdict(verdict)).toEqual({ approved: true, reason: "fine" });
     expect(agent.parseVerdict("not json")).toBeNull();
     expect(agent.parseVerdict(JSON.stringify({ result: JSON.stringify({ approved: "yes" }) }))).toBeNull();
+  });
+});
+
+// BP-1239: the sandbox keeps a run from writing the Keychain, so a login that ran out stayed out
+describe("the login's renewal before a run", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const runnerAnswering = (answer: () => Promise<CommandResult>) => ({
+    run: vi.fn((_command: string, _args: string[], _opts: RunOpts) => answer()),
+  });
+  const ok = async () => ({ code: 0, stdout: "", stderr: "", timedOut: false });
+
+  it("asks the CLI itself, outside the sandbox, for what needs a live login and no model", async () => {
+    vi.stubEnv("HOME", "/Users/op");
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-secret");
+    vi.stubEnv("CP_API_TOKEN", "cp_secret");
+    const runner = runnerAnswering(ok);
+
+    expect(await claudeAgent("/opt/bin/claude", runner).prepare({})).toBe(NO_RUN);
+
+    expect(runner.run).toHaveBeenCalledTimes(1);
+    const [command, args, opts] = runner.run.mock.calls[0];
+    expect(command).toBe("/opt/bin/claude");
+    expect(args.slice(0, 2)).toEqual(["-p", "/usage"]);
+    expect(value(args, "--tools")).toBe("");
+    expect(args).toEqual(expect.arrayContaining(["--safe-mode", "--strict-mcp-config", "--no-session-persistence"]));
+    expect(args).not.toContain("--permission-mode");
+    expect(opts.cwd).toBe("/Users/op");
+    expect(opts.timeoutMs).toBeLessThan(10_000);
+    expect(opts.env).not.toHaveProperty("ANTHROPIC_API_KEY");
+    expect(opts.env).not.toHaveProperty("CP_API_TOKEN");
+  });
+
+  it("lets the run go on, and say what is wrong itself, when the renewal fails", async () => {
+    const refusing = runnerAnswering(async () => ({ code: 1, stdout: "", stderr: "Login expired", timedOut: false }));
+    expect(await claudeAgent("/opt/bin/claude", refusing).prepare({})).toBe(NO_RUN);
+
+    const broken = runnerAnswering(async () => Promise.reject(new Error("spawn EAGAIN")));
+    expect(await claudeAgent("/opt/bin/claude", broken).prepare({})).toBe(NO_RUN);
+  });
+
+  it("spawns nothing for a claude that was never found", async () => {
+    const runner = runnerAnswering(ok);
+    await claudeAgent("", runner).prepare({});
+    expect(runner.run).not.toHaveBeenCalled();
   });
 });
