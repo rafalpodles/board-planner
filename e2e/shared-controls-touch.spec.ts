@@ -167,7 +167,10 @@ test("the Slack mark is drawn in the text colour on the dark theme, not in an au
   await page.goto(`/projects/${PROJECT_KEY}/settings?section=integrations`);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
-  const tile = page.getByRole("button", { name: /^Slack/ }).first();
+  const add = page.getByRole("button", { name: "+ Add Integration" });
+  const tile = page.getByRole("button", { name: /^Team Channels/ });
+  await expect(add.or(tile).first()).toBeVisible();
+  if (await add.isVisible()) await add.click();
   await expect(tile).toBeVisible();
   const [mark, text] = await tile.evaluate((el) => [
     getComputedStyle(el.querySelector("svg")!).fill,
