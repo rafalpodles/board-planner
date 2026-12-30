@@ -2381,6 +2381,14 @@ describe("updateTask given changes to project fields (BP-1240)", () => {
     expect(written()).toEqual({});
   });
 
+  it("is not stopped by a value left behind by a field the board no longer has", async () => {
+    setup({ gone: "x", notes: "" });
+
+    expect((await change({ notes: { from: "", to: "mine" } })).ok).toBe(true);
+
+    expect(written()).toEqual({ "customFieldValues.notes": "mine" });
+  });
+
   it("refuses a value the field does not take, and a required field left empty", async () => {
     setup({ size: "l" });
     expect(await change({ size: { from: "l", to: "xl" } })).toMatchObject({ ok: false, status: 400 });

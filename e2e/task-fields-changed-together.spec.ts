@@ -69,9 +69,13 @@ test("an option ticked on an open task keeps one added elsewhere", async ({ page
 
 test("a change still unsaved when the page is left goes out alone too", async ({ page, request }) => {
   await elsewhere(request, { [DIFFICULTY]: "zz-small", [NOTES]: "" });
+  const now = Date.now();
+  await page.clock.install({ time: now });
   await openTask(page, "S");
   await elsewhere(request, { [DIFFICULTY]: "aa-large", [NOTES]: "" });
 
+  // The autosave's timer never fires from here, so only leaving the page can send the note
+  await page.clock.pauseAt(now + 10 * 60_000);
   await notes(page).fill("on the way out");
   await page.goto("/login");
 

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { emitBoardRefresh } from "@/lib/board-refresh";
-import { applyFieldChanges, fieldChanges, type FieldChanges } from "@/lib/custom-fields";
+import { applyFieldChanges, fieldChanges, touchedOptions, type FieldChanges, type TouchedOptions } from "@/lib/custom-fields";
 import { refIdOf } from "@/lib/handover";
 import {
   ApiTask,
@@ -90,21 +90,21 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a, canonical) === JSON.s
 
 const isEmpty = (value: object) => Object.keys(value).length === 0;
 
-function editsBetween(server: TaskDraft, draft: TaskDraft): TaskEdits {
+function editsBetween(server: TaskDraft, draft: TaskDraft, unanswered: TouchedOptions): TaskEdits {
   const edited: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(draft)) {
     if (key !== "customFieldValues" && !same(value, server[key as keyof TaskDraft])) edited[key] = value;
   }
-  const customFieldChanges = fieldChanges(server.customFieldValues, draft.customFieldValues);
+  const customFieldChanges = fieldChanges(server.customFieldValues, draft.customFieldValues, unanswered);
   return isEmpty(customFieldChanges) ? edited : { ...edited, customFieldChanges };
 }
 
-function adoptReload(mine: TaskDraft, previous: TaskDraft, next: TaskDraft): TaskDraft {
+function adoptReload(mine: TaskDraft, previous: TaskDraft, next: TaskDraft, unanswered: TouchedOptions): TaskDraft {
   const adopted: Partial<TaskDraft> = {};
   for (const key of Object.keys(next) as (keyof TaskDraft)[]) {
     if (same(next[key], previous[key])) continue;
     if (key === "customFieldValues") {
-      adopted[key] = applyFieldChanges(fieldChanges(previous[key], mine[key]), next[key]);
+      adopted[key] = applyFieldChanges(fieldChanges(previous[key], mine[key], unanswered), next[key]);
     } else if (same(mine[key], previous[key])) {
       adopted[key] = next[key] as never;
     }
@@ -112,10 +112,17 @@ function adoptReload(mine: TaskDraft, previous: TaskDraft, next: TaskDraft): Tas
   return isEmpty(adopted) ? mine : { ...mine, ...adopted };
 }
 
+const withOptions = (a: TouchedOptions, b: TouchedOptions): TouchedOptions => ({
+  ...a,
+  ...Object.fromEntries(Object.entries(b).map(([id, options]) => [id, [...new Set([...(a[id] ?? []), ...options])]])),
+});
+
+const withoutOptions = (a: TouchedOptions, b: TouchedOptions): TouchedOptions =>
+  Object.fromEntries(Object.entries(a).map(([id, options]) => [id, options.filter((o) => !b[id]?.includes(o))]));
+
 type MintedIds = Map<string, string>;
 
 function keepaliveFlush(url: string, body: TaskEdits) {
-  if (isEmpty(body)) return;
   fetch(url, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
@@ -171,6 +178,9 @@ export function useTaskEditor(
   const serverValues = useRef<TaskDraft>(draftFromTask(task));
   const localValues = useRef(draft);
   localValues.current = draft;
+  // Options sent in a save that has not answered, or failed: the server may hold them or not, so every
+  // later save says again how each should be
+  const unanswered = useRef<TouchedOptions>({});
 
   // The task was reloaded: adopt whatever changed underneath us, but only for fields the
   // user has not edited — their in-progress edits win and stay pending.
@@ -178,11 +188,12 @@ export function useTaskEditor(
     const next = draftFromTask(task);
     const previous = serverValues.current;
     serverValues.current = next;
-    localValues.current = adoptReload(localValues.current, previous, next);
-    setDraft((d) => adoptReload(d, previous, next));
+    const sent = unanswered.current;
+    localValues.current = adoptReload(localValues.current, previous, next, sent);
+    setDraft((d) => adoptReload(d, previous, next, sent));
   }, [task]);
 
-  const editedFields = useCallback(() => editsBetween(serverValues.current, draft), [draft]);
+  const editedFields = useCallback(() => editsBetween(serverValues.current, draft, unanswered.current), [draft]);
 
   const signature = JSON.stringify(editedFields());
 
@@ -192,17 +203,22 @@ export function useTaskEditor(
   // A flush carries every pending edit, so the autosaves still queued behind it would only write older values
   const generation = useRef(0);
 
-  // Read as the save leaves: the one before it, or a reload, may have moved what the changes start from
-  const bodyOf = useCallback((pending: TaskEdits): TaskEdits => {
-    const { customFieldChanges, ...edited } = withKnownIds(pending, minted.current);
+  // Read as the save leaves: the one before it, or a reload, may have moved what the server holds
+  const bodyLeaving = useCallback((pending: TaskEdits): TaskEdits => {
+    const { customFieldChanges, ...fields } = withKnownIds(pending, minted.current);
+    const server = serverValues.current;
+    const unsaved = Object.entries(fields).filter(([key, value]) => !same(value, server[key as keyof TaskDraft]));
+    const edited: TaskEdits = Object.fromEntries(unsaved);
     if (!customFieldChanges) return edited;
-    const now = fieldChanges(serverValues.current.customFieldValues, localValues.current.customFieldValues);
-    return isEmpty(now) ? edited : { ...edited, customFieldChanges: now };
+    const now = fieldChanges(server.customFieldValues, localValues.current.customFieldValues, unanswered.current);
+    if (isEmpty(now)) return edited;
+    unanswered.current = withOptions(unanswered.current, touchedOptions(now));
+    return { ...edited, customFieldChanges: now };
   }, []);
 
   const save = useCallback(
     async (pending: TaskEdits) => {
-      const edited = bodyOf(pending);
+      const edited = bodyLeaving(pending);
       if (isEmpty(edited)) return;
       setAutoSaveState("saving");
       try {
@@ -210,6 +226,7 @@ export function useTaskEditor(
         written.current?.();
         if (edited.checklist) recordMinted(edited.checklist, saved?.checklist, minted.current);
         const { customFieldChanges = {}, ...fields } = withKnownIds(edited, minted.current);
+        unanswered.current = withoutOptions(unanswered.current, touchedOptions(customFieldChanges));
         serverValues.current = {
           ...serverValues.current,
           ...fields,
@@ -261,7 +278,7 @@ export function useTaskEditor(
       if (pending === "{}") return;
       generation.current++;
       const url = `/api/projects/${projectId}/tasks/${taskId}`;
-      const body = () => bodyOf(JSON.parse(pending));
+      const body = () => bodyLeaving(JSON.parse(pending));
       // Waiting behind a save is waiting on the document, which may be closed before the wait ends
       let sent = false;
       const sendOnUnload = () => {
@@ -291,7 +308,7 @@ export function useTaskEditor(
       if (pending === "{}") return;
       // A page kept in the back-forward cache comes back, and its queued saves are still the way out
       if (!event.persisted) generation.current++;
-      keepaliveFlush(`/api/projects/${projectId}/tasks/${taskId}`, bodyOf(JSON.parse(pending)));
+      keepaliveFlush(`/api/projects/${projectId}/tasks/${taskId}`, bodyLeaving(JSON.parse(pending)));
     };
     window.addEventListener("pagehide", flush);
     return () => window.removeEventListener("pagehide", flush);

@@ -228,18 +228,41 @@ export function withSameOptionChange(shown: unknown, next: string[], stored: unk
 
 export type FieldChanges = Record<string, { from: unknown; to: unknown }>;
 
-function sameFieldValue(a: unknown, b: unknown): boolean {
-  if (!Array.isArray(a) || !Array.isArray(b)) return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-  const held = new Set(a);
-  return held.size === new Set(b).size && b.every((id) => held.has(id));
+/** Per field, the options a change names whatever else the two sides hold */
+export type TouchedOptions = Record<string, string[]>;
+
+export function touchedOptions(changes: FieldChanges): TouchedOptions {
+  return Object.fromEntries(
+    Object.entries(changes)
+      .filter(([, { to }]) => Array.isArray(to))
+      .map(([id, { from, to }]) => [id, [...new Set([...heldOptions(from), ...heldOptions(to)])]])
+  );
 }
 
-export function fieldChanges(before: Record<string, unknown>, after: Record<string, unknown>): FieldChanges {
-  return Object.fromEntries(
-    Object.entries(after)
-      .filter(([id, value]) => !sameFieldValue(before[id], value))
-      .map(([id, value]) => [id, { from: before[id] ?? null, to: value ?? null }])
-  );
+function optionChange(before: unknown, after: unknown[], alsoTouched: string[] = []) {
+  const had = heldOptions(before);
+  const has = heldOptions(after);
+  const touched = new Set([...had.filter((id) => !has.includes(id)), ...has.filter((id) => !had.includes(id)), ...alsoTouched]);
+  return { from: [...touched].filter((id) => !has.includes(id)), to: has.filter((id) => touched.has(id)) };
+}
+
+/** What turns `before` into `after`; a list names only the options that differ, or that `touched` says to state */
+export function fieldChanges(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  touched: TouchedOptions = {}
+): FieldChanges {
+  const changes: FieldChanges = {};
+  for (const [id, value] of Object.entries(after)) {
+    const from = before[id] ?? null;
+    if (Array.isArray(value)) {
+      const change = optionChange(from, value, touched[id]);
+      if (change.from.length + change.to.length > 0) changes[id] = change;
+    } else if (JSON.stringify(from) !== JSON.stringify(value ?? null)) {
+      changes[id] = { from, to: value ?? null };
+    }
+  }
+  return changes;
 }
 
 /** `held` with each change made to it: a list gains and loses single options, any other value is replaced */

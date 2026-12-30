@@ -23,6 +23,7 @@ import {
   withSameOptionChange,
   applyFieldChanges,
   fieldChanges,
+  touchedOptions,
 } from "./custom-fields";
 import { DEFAULT_OPTION_COLOR, ICustomField } from "@/types";
 
@@ -707,9 +708,23 @@ describe("fieldChanges", () => {
     expect(fieldChanges({ labels: ["a", "b"] }, { labels: ["b", "a"] })).toEqual({});
   });
 
-  it("tells one option too many or too few apart", () => {
-    expect(fieldChanges({ labels: ["a"] }, { labels: ["a", "b"] })).toEqual({ labels: { from: ["a"], to: ["a", "b"] } });
-    expect(fieldChanges({ labels: ["a", "b"] }, { labels: ["a"] })).toEqual({ labels: { from: ["a", "b"], to: ["a"] } });
+  it("names only the options of a list that were added or taken off", () => {
+    expect(fieldChanges({ labels: ["a"] }, { labels: ["a", "b"] })).toEqual({ labels: { from: [], to: ["b"] } });
+    expect(fieldChanges({ labels: ["a", "b"] }, { labels: ["a"] })).toEqual({ labels: { from: ["b"], to: [] } });
+  });
+
+  it("states a touched option as it now is, even where the two sides agree on it", () => {
+    expect(fieldChanges({ labels: ["a"] }, { labels: ["a"] }, { labels: ["a", "b"] })).toEqual({
+      labels: { from: ["b"], to: ["a"] },
+    });
+  });
+});
+
+describe("touchedOptions", () => {
+  it("names the options of each list a change adds or takes off, and no other field", () => {
+    expect(touchedOptions({ labels: { from: ["a"], to: ["b"] }, notes: { from: "x", to: "y" } })).toEqual({
+      labels: ["a", "b"],
+    });
   });
 });
 
