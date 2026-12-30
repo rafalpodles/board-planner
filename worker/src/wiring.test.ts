@@ -2355,7 +2355,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     it("renews claude's login before a step in them too", async () => {
       const { everyCall } = await runOneTask(undefined, undefined, { repos: [REPO, OTHER_REPO], assignments: several() });
 
-      const run = everyCall.findIndex(([command, ...args]) => isAgentSpawn(command, args));
+      const run = everyCall.findIndex(([command, ...args]) => command === SANDBOX_COMMAND && args.some((arg) => arg.endsWith("/claude")));
       expect(run).toBeGreaterThan(0);
       expect(everyCall.slice(0, run).filter(([command, ...args]) => isLoginRenewal(command, args))).toHaveLength(1);
     });
