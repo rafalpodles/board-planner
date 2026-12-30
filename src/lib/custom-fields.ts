@@ -226,6 +226,59 @@ export function withSameOptionChange(shown: unknown, next: string[], stored: unk
   return [...new Set([...kept, ...next.filter((id) => !had.has(id))])];
 }
 
+export type FieldChanges = Record<string, { from: unknown; to: unknown }>;
+
+/** Per field, the options a change names whatever else the two sides hold */
+export type TouchedOptions = Record<string, string[]>;
+
+export function touchedOptions(changes: FieldChanges): TouchedOptions {
+  return Object.fromEntries(
+    Object.entries(changes)
+      .filter(([, { to }]) => Array.isArray(to))
+      .map(([id, { from, to }]) => [id, [...new Set([...heldOptions(from), ...heldOptions(to)])]])
+  );
+}
+
+function optionChange(before: unknown, after: unknown[], alsoTouched: string[] = []) {
+  const had = heldOptions(before);
+  const has = heldOptions(after);
+  const touched = new Set([...had.filter((id) => !has.includes(id)), ...has.filter((id) => !had.includes(id)), ...alsoTouched]);
+  return { from: [...touched].filter((id) => !has.includes(id)), to: has.filter((id) => touched.has(id)) };
+}
+
+/** What turns `before` into `after`; a list names only the options that differ, or that `touched` says to state */
+export function fieldChanges(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  touched: TouchedOptions = {}
+): FieldChanges {
+  const changes: FieldChanges = {};
+  for (const [id, value] of Object.entries(after)) {
+    const from = before[id] ?? null;
+    if (Array.isArray(value)) {
+      const change = optionChange(from, value, touched[id]);
+      if (change.from.length + change.to.length > 0) changes[id] = change;
+    } else if (JSON.stringify(from) !== JSON.stringify(value ?? null)) {
+      changes[id] = { from, to: value ?? null };
+    }
+  }
+  return changes;
+}
+
+/** `held` with each change made to it: a list gains and loses single options, any other value is replaced */
+export function applyFieldChanges(changes: FieldChanges, held: Record<string, unknown>): Record<string, unknown> {
+  const changed = Object.entries(changes).map(([id, { from, to }]) => [
+    id,
+    Array.isArray(to) ? withSameOptionChange(from, to, held[id]) : to,
+  ]);
+  return { ...held, ...Object.fromEntries(changed) };
+}
+
+export function isFieldChanges(value: unknown): value is FieldChanges {
+  const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+  return isMap(value) && Object.values(value).every((change) => isMap(change) && "to" in change);
+}
+
 export function optionIdsDropped(existing: ICustomFieldOption[], input: unknown): boolean {
   if (!Array.isArray(input)) return false;
   const kept = new Set(

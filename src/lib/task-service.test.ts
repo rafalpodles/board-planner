@@ -2333,6 +2333,96 @@ describe("updateTask writing project fields to the history", () => {
 });
 
 
+describe("updateTask given changes to project fields (BP-1240)", () => {
+  const field = (_id: string, fieldType: string, ids: string[] = [], over = {}) => ({
+    _id, name: _id, fieldType, required: false, archived: false, options: ids.map((id, order) => ({ id, value: id, color: "#000", order })), ...over,
+  });
+  const fields = [field("size", "dropdown", ["s", "l"]), field("labels", "multiselect", ["back", "design", "urgent"]), field("notes", "text")];
+
+  function setup(stored: Record<string, unknown>, customFields = fields) {
+    vi.clearAllMocks();
+    const task = { _id: "t1", taskNumber: 7, status: "doing", title: "x", customFieldValues: stored };
+    projectFindOne.mockReturnValue({ lean: () => Promise.resolve({ ...customBoard, customFields }) });
+    findOne.mockReturnValue({ lean: () => Promise.resolve(task), populate: () => ({ lean: () => Promise.resolve(task) }) });
+    findOneAndUpdate.mockReturnValue({ populate: () => Promise.resolve({ ...task, customFieldValues: { ...stored, notes: "mine" } }) });
+  }
+  const written = () => findOneAndUpdate.mock.calls[0][1].$set;
+  const change = (customFieldChanges: unknown, rest = {}) => updateTask(db, "p1", "t1", { customFieldChanges, ...rest }, "actor");
+
+  it("writes the named field alone", async () => {
+    setup({ size: "l", notes: "" });
+
+    expect((await change({ notes: { from: "", to: "mine" } })).ok).toBe(true);
+
+    expect(written()).toEqual({ "customFieldValues.notes": "mine" });
+  });
+
+  it("applies a list's change to the options it holds", async () => {
+    setup({ labels: ["back", "urgent"] });
+
+    await change({ labels: { from: ["back"], to: ["design"] } });
+
+    expect(written()).toEqual({ "customFieldValues.labels": ["urgent", "design"] });
+  });
+
+  it("records the change in the history", async () => {
+    setup({ notes: "" });
+
+    await change({ notes: { from: "", to: "mine" } });
+
+    expect(logActivities).toHaveBeenCalledWith(db, [expect.objectContaining({ field: "notes", oldValue: "", newValue: "mine" })]);
+  });
+
+  it("passes over a field the board no longer has", async () => {
+    setup({ size: "l" });
+
+    expect((await change({ gone: { from: "", to: "x" } })).ok).toBe(true);
+
+    expect(written()).toEqual({});
+  });
+
+  it("is not stopped by a value left behind by a field the board no longer has", async () => {
+    setup({ gone: "x", notes: "" });
+
+    expect((await change({ notes: { from: "", to: "mine" } })).ok).toBe(true);
+
+    expect(written()).toEqual({ "customFieldValues.notes": "mine" });
+  });
+
+  it("refuses a value the field does not take, and a required field left empty", async () => {
+    setup({ size: "l" });
+    expect(await change({ size: { from: "l", to: "xl" } })).toMatchObject({ ok: false, status: 400 });
+
+    setup({ notes: "a" }, [field("notes", "text", [], { required: true })]);
+    expect(await change({ notes: { from: "a", to: "" } })).toMatchObject({ ok: false, status: 400, error: "notes is required" });
+    expect(findOneAndUpdate).not.toHaveBeenCalled();
+  });
+
+  it.each([[null], ["x"], [[]], [{ notes: "mine" }], [{ notes: null }], [{ notes: { from: "" } }]])(
+    "refuses %j, which names no change",
+    async (changes) => {
+      setup({ notes: "" });
+
+      expect(await change(changes)).toMatchObject({ ok: false, status: 400 });
+      expect(findOneAndUpdate).not.toHaveBeenCalled();
+    }
+  );
+
+  it("refuses the changes together with the whole map", async () => {
+    setup({ notes: "" });
+
+    expect(await change({ notes: { from: "", to: "mine" } }, { customFieldValues: {} })).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it("still replaces every field with a whole map", async () => {
+    setup({ size: "l", notes: "" });
+
+    await updateTask(db, "p1", "t1", { customFieldValues: { notes: "mine" } }, "actor");
+
+    expect(written()).toEqual({ customFieldValues: { notes: "mine" } });
+  });
+});
+
 /**
  * Moving a task to another column sets off webhooks, notifications and — for a recurring task
  * reaching a done column — the next occurrence. The board PATCHes the status; the edit form PUTs

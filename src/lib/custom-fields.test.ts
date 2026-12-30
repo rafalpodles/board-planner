@@ -21,6 +21,9 @@ import {
   droppedOptionIds,
   optionValueRemoval,
   withSameOptionChange,
+  applyFieldChanges,
+  fieldChanges,
+  touchedOptions,
 } from "./custom-fields";
 import { DEFAULT_OPTION_COLOR, ICustomField } from "@/types";
 
@@ -690,5 +693,55 @@ describe("withSameOptionChange", () => {
 
   it("reads a single value stored on its own as one option", () => {
     expect(withSameOptionChange("a", ["a", "b"], "urgent")).toEqual(["urgent", "b"]);
+  });
+});
+
+describe("fieldChanges", () => {
+  it("names only the fields that differ, with what each was and is", () => {
+    expect(fieldChanges({ a: "1", b: "x" }, { a: "2", b: "x", c: true })).toEqual({
+      a: { from: "1", to: "2" },
+      c: { from: null, to: true },
+    });
+  });
+
+  it("does not count the same options in another order as a change", () => {
+    expect(fieldChanges({ labels: ["a", "b"] }, { labels: ["b", "a"] })).toEqual({});
+  });
+
+  it("names only the options of a list that were added or taken off", () => {
+    expect(fieldChanges({ labels: ["a"] }, { labels: ["a", "b"] })).toEqual({ labels: { from: [], to: ["b"] } });
+    expect(fieldChanges({ labels: ["a", "b"] }, { labels: ["a"] })).toEqual({ labels: { from: ["b"], to: [] } });
+  });
+
+  it("states a touched option as it now is, even where the two sides agree on it", () => {
+    expect(fieldChanges({ labels: ["a"] }, { labels: ["a"] }, { labels: ["a", "b"] })).toEqual({
+      labels: { from: ["b"], to: ["a"] },
+    });
+  });
+});
+
+describe("touchedOptions", () => {
+  it("names the options of each list a change adds or takes off, and no other field", () => {
+    expect(touchedOptions({ labels: { from: ["a"], to: ["b"] }, notes: { from: "x", to: "y" } })).toEqual({
+      labels: ["a", "b"],
+    });
+  });
+});
+
+describe("applyFieldChanges", () => {
+  it("changes the named field and leaves the others as they are held", () => {
+    expect(applyFieldChanges({ a: { from: "1", to: "2" } }, { a: "9", b: "theirs" })).toEqual({ a: "2", b: "theirs" });
+  });
+
+  it("adds and removes single options of a list", () => {
+    expect(applyFieldChanges({ labels: { from: ["a"], to: ["b"] } }, { labels: ["a", "urgent"] })).toEqual({
+      labels: ["urgent", "b"],
+    });
+  });
+
+  it("does not touch what it was given", () => {
+    const held = { a: "1" };
+    applyFieldChanges({ a: { from: "1", to: "2" } }, held);
+    expect(held).toEqual({ a: "1" });
   });
 });

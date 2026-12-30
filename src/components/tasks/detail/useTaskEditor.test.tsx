@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, act, waitFor } from "@testing-library/react";
+import { useEffect } from "react";
 import { useTaskEditor } from "./useTaskEditor";
 import { ApiTask } from "@/types";
+import { applyFieldChanges, type FieldChanges } from "@/lib/custom-fields";
 
 const { api } = vi.hoisted(() => ({
   api: { get: vi.fn(), post: vi.fn(), put: vi.fn() },
@@ -496,5 +498,372 @@ describe("a criterion added on this screen", () => {
 
     await settle(2_000);
     expect(api.put).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("project fields somebody else may be changing too (BP-1240)", () => {
+  const PATH = "/api/projects/p1/tasks/t1";
+  let editor: ReturnType<typeof useTaskEditor>;
+
+  function Fields({ task, onTask }: { task: ApiTask; onTask?: () => void }) {
+    editor = useTaskEditor("p1", task);
+    useEffect(() => onTask?.(), [task, onTask]);
+    return null;
+  }
+  afterEach(() => vi.unstubAllGlobals());
+
+  const holding = (customFieldValues: Record<string, unknown>) => ({ ...baseTask, customFieldValues }) as unknown as ApiTask;
+  const choose = (id: string, value: unknown) =>
+    act(async () => editor.set("customFieldValues", { ...editor.draft.customFieldValues, [id]: value }));
+  const settle = (ms = 700) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  it("sends the change to the one field, not the others it shows", async () => {
+    render(<Fields task={holding({ size: "s", notes: "" })} />);
+
+    await choose("notes", "mine");
+    await settle();
+
+    expect(api.put.mock.calls).toEqual([[PATH, { customFieldChanges: { notes: { from: "", to: "mine" } } }]]);
+
+    await choose("size", "l");
+    await settle();
+    expect(api.put, "a saved change does not go out again with the next").toHaveBeenLastCalledWith(PATH, {
+      customFieldChanges: { size: { from: "s", to: "l" } },
+    });
+  });
+
+  it("adopts another field from a reload while an edit is unsaved, and does not send it back", async () => {
+    const { rerender } = render(<Fields task={holding({ size: "s", notes: "" })} />);
+
+    await choose("notes", "mine");
+    await act(async () => rerender(<Fields task={holding({ size: "l", notes: "" })} />));
+    expect(editor.draft.customFieldValues).toEqual({ size: "l", notes: "mine" });
+    await settle();
+
+    expect(api.put.mock.calls).toEqual([[PATH, { customFieldChanges: { notes: { from: "", to: "mine" } } }]]);
+  });
+
+  it("adopts an option from a reload while another option of the field is unsaved", async () => {
+    const { rerender } = render(<Fields task={holding({ labels: ["a"] })} />);
+
+    await choose("labels", ["a", "b"]);
+    await act(async () => rerender(<Fields task={holding({ labels: ["a", "urgent"] })} />));
+    expect(editor.draft.customFieldValues).toEqual({ labels: ["a", "urgent", "b"] });
+    await settle();
+
+    expect(api.put.mock.calls).toEqual([
+      [PATH, { customFieldChanges: { labels: { from: [], to: ["b"] } } }],
+    ]);
+  });
+
+  it("takes back an option whose tick was still being saved", async () => {
+    let answer!: (task: unknown) => void;
+    api.put.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    render(<Fields task={holding({ labels: [] })} />);
+
+    await choose("labels", ["a"]);
+    await settle();
+    await choose("labels", ["b"]);
+    await settle();
+    expect(api.put).toHaveBeenCalledTimes(1);
+    await act(async () => answer({}));
+
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(2));
+    expect(api.put).toHaveBeenLastCalledWith(PATH, { customFieldChanges: { labels: { from: ["a"], to: ["b"] } } });
+  });
+
+  it("keeps an option adopted while an older save was out", async () => {
+    let answer!: (task: unknown) => void;
+    api.put.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const { rerender } = render(<Fields task={holding({ labels: [] })} />);
+
+    await choose("labels", ["a"]);
+    await settle();
+    await choose("labels", ["a", "b"]);
+    await settle();
+    await act(async () => rerender(<Fields task={holding({ labels: ["urgent"] })} />));
+    await act(async () => answer({}));
+
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(2));
+    expect(api.put).toHaveBeenLastCalledWith(PATH, { customFieldChanges: { labels: { from: [], to: ["b"] } } });
+    expect(editor.draft.customFieldValues).toEqual({ labels: ["urgent", "a", "b"] });
+  });
+
+  describe("while it is not known whether a save arrived", () => {
+    let stored: Record<string, unknown>;
+    const take = (body: { customFieldChanges?: FieldChanges }) => {
+      stored = applyFieldChanges(body.customFieldChanges ?? {}, stored);
+      return {};
+    };
+    beforeEach(() => {
+      api.put.mockImplementation(async (_path: string, body: object) => take(body));
+    });
+
+    const lostAnswer = (arrives: boolean) =>
+      api.put.mockImplementationOnce(async (_path: string, body: object) => {
+        if (arrives) take(body);
+        throw new Error("Failed to fetch");
+      });
+
+    it.each([[true], [false]])("stores what is ticked after an answer was lost (the save arrived: %s)", async (arrives) => {
+      stored = { labels: ["old", "urgent"] };
+      render(<Fields task={holding({ labels: ["old"] })} />);
+      lostAnswer(arrives);
+
+      await choose("labels", ["a"]);
+      await settle();
+      expect(editor.autoSaveState).toBe("error");
+      await choose("labels", ["old", "b"]);
+      await settle();
+
+      expect([...(stored.labels as string[])].sort()).toEqual(["b", "old", "urgent"]);
+    });
+
+    it("takes an option back off when its save arrived and only the answer was lost", async () => {
+      stored = { labels: [] };
+      render(<Fields task={holding({ labels: [] })} />);
+      lostAnswer(true);
+
+      await choose("labels", ["a"]);
+      await settle();
+      expect(stored).toEqual({ labels: ["a"] });
+      await choose("labels", []);
+      await settle();
+
+      expect(stored).toEqual({ labels: [] });
+    });
+
+    it("lets go of an option once a reload shows it as it is here", async () => {
+      stored = { labels: [] };
+      const { rerender, unmount } = render(<Fields task={holding({ labels: [] })} />);
+      lostAnswer(true);
+
+      await choose("labels", ["a"]);
+      await settle();
+      await act(async () => rerender(<Fields task={holding({ labels: ["a"] })} />));
+      stored = { labels: [] };
+      await act(async () => rerender(<Fields task={holding({ labels: [] })} />));
+      expect(editor.draft.customFieldValues, "taken off elsewhere").toEqual({ labels: [] });
+      await act(async () => unmount());
+      await settle();
+
+      expect(stored).toEqual({ labels: [] });
+    });
+
+    it("takes an option off that a reload brings back after its answer was lost", async () => {
+      stored = { labels: [] };
+      const { rerender } = render(<Fields task={holding({ labels: [] })} />);
+      lostAnswer(true);
+
+      await choose("labels", ["a"]);
+      await settle();
+      await choose("labels", []);
+      await act(async () => rerender(<Fields task={holding({ labels: ["a"] })} />));
+      expect(editor.draft.customFieldValues).toEqual({ labels: [] });
+      await settle();
+
+      expect(stored).toEqual({ labels: [] });
+    });
+
+    it("does not take a reload's word for an option while its save is still out", async () => {
+      stored = { labels: [] };
+      let commitAndLose!: () => void;
+      api.put.mockImplementationOnce(
+        (_path: string, body: object) =>
+          new Promise((_, reject) => (commitAndLose = () => (take(body), reject(new Error("Failed to fetch")))))
+      );
+      const { rerender } = render(<Fields task={holding({ labels: [] })} />);
+
+      await choose("labels", ["a"]);
+      await settle();
+      await choose("labels", []);
+      await act(async () => rerender(<Fields task={holding({ labels: [] })} />));
+      await act(async () => commitAndLose());
+      await settle();
+
+      expect(stored).toEqual({ labels: [] });
+    });
+
+    it("does not take a late answer to an older save for one to the newest", async () => {
+      stored = { labels: [] };
+      let answerFirst!: () => void;
+      api.put.mockImplementationOnce(
+        (_path: string, body: object) => (take(body), new Promise((resolve) => (answerFirst = () => resolve({}))))
+      );
+      let loseSecond!: () => void;
+      api.put.mockImplementationOnce(
+        (_path: string, body: object) => (take(body), new Promise((_, reject) => (loseSecond = () => reject(new Error("Failed to fetch")))))
+      );
+      render(<Fields task={holding({ labels: [] })} />);
+
+      await choose("labels", ["a"]);
+      await settle();
+      await choose("labels", ["b"]);
+      await settle(16_000);
+      expect(stored, "the second save stopped waiting for the first").toEqual({ labels: ["b"] });
+      await act(async () => answerFirst());
+      await act(async () => loseSecond());
+      await choose("labels", ["b", "a"]);
+      await settle();
+
+      expect([...(stored.labels as string[])].sort()).toEqual(["a", "b"]);
+    });
+
+    it("leaves an option alone again once its save has answered", async () => {
+      stored = { labels: [] };
+      render(<Fields task={holding({ labels: [] })} />);
+      await choose("labels", ["a"]);
+      await settle();
+      stored = { labels: [] };
+
+      await choose("labels", ["a", "b"]);
+      await settle();
+
+      expect(stored, "taken off elsewhere, and not ticked again here").toEqual({ labels: ["b"] });
+    });
+
+    it("says how a sent option should be when the page goes away before the answer", async () => {
+      stored = { labels: [] };
+      const fetchMock = vi.fn(async (_path: string, init: RequestInit) => {
+        take(JSON.parse(String(init.body)));
+        return new Response();
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      let answer!: () => void;
+      api.put.mockImplementationOnce((_path: string, body: object) => (take(body), new Promise((r) => (answer = () => r({})))));
+      render(<Fields task={holding({ labels: [] })} />);
+
+      await choose("labels", ["a"]);
+      await settle();
+      await choose("labels", ["b"]);
+      window.dispatchEvent(new Event("pagehide"));
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(stored).toEqual({ labels: ["b"] });
+      await act(async () => answer());
+      await settle();
+    });
+
+    it("takes off an option sent as the page was put aside, once the page is back", async () => {
+      stored = { labels: [] };
+      vi.stubGlobal("fetch", vi.fn(async (_path: string, init: RequestInit) => (take(JSON.parse(String(init.body))), new Response())));
+      render(<Fields task={holding({ labels: [] })} />);
+
+      await choose("labels", ["a"]);
+      window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: true }));
+      expect(stored).toEqual({ labels: ["a"] });
+      await choose("labels", []);
+      await settle();
+
+      expect(stored).toEqual({ labels: [] });
+    });
+
+    it("does not adopt back from a reload an option taken off while its save was out", async () => {
+      stored = { labels: [] };
+      let answer!: () => void;
+      api.put.mockImplementationOnce((_path: string, body: object) => (take(body), new Promise((r) => (answer = () => r({})))));
+      const { rerender } = render(<Fields task={holding({ labels: [] })} />);
+
+      await choose("labels", ["a"]);
+      await settle();
+      await choose("labels", ["b"]);
+      await act(async () => rerender(<Fields task={holding({ labels: ["a"] })} />));
+      expect(editor.draft.customFieldValues).toEqual({ labels: ["b"] });
+      await act(async () => answer());
+      await settle();
+
+      expect(stored).toEqual({ labels: ["b"] });
+    });
+  });
+
+  it("does not send a title a second time because an earlier save answered", async () => {
+    const answers: (() => void)[] = [];
+    api.put.mockImplementation(() => new Promise((resolve) => answers.push(() => resolve({}))));
+    render(<Fields task={holding({ labels: [] })} />);
+
+    await choose("labels", ["a"]);
+    await settle();
+    await choose("labels", ["a", "b"]);
+    await act(async () => editor.set("title", "T2"));
+    await settle();
+    await act(async () => answers[0]());
+    await settle(800);
+    expect(api.put).toHaveBeenLastCalledWith(PATH, { title: "T2", customFieldChanges: { labels: { from: [], to: ["b"] } } });
+    await act(async () => answers[1]());
+    await settle(800);
+
+    expect(api.put).toHaveBeenCalledTimes(2);
+    expect(editor.autoSaveState).toBe("saved");
+  });
+
+  it("works out a closing save from what the save before it stored", async () => {
+    let answer!: () => void;
+    api.put.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve({}))));
+    const { unmount } = render(<Fields task={holding({ notes: "", size: "s" })} />);
+
+    await choose("notes", "mine");
+    await settle();
+    await choose("size", "l");
+    await act(async () => unmount());
+    await act(async () => answer());
+
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(2));
+    expect(api.put).toHaveBeenLastCalledWith(PATH, { customFieldChanges: { size: { from: "s", to: "l" } } });
+  });
+
+  it("sends nothing on closing when the save before it carried everything", async () => {
+    let answer!: () => void;
+    api.put.mockImplementationOnce(() => new Promise((resolve) => (answer = () => resolve({}))));
+    const { unmount } = render(<Fields task={holding({ notes: "" })} />);
+
+    await choose("notes", "mine");
+    await settle();
+    await act(async () => unmount());
+    await act(async () => answer());
+    await settle();
+
+    expect(api.put).toHaveBeenCalledTimes(1);
+  });
+
+  it("knows what a reload brought before the screen is drawn with it", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response());
+    vi.stubGlobal("fetch", fetchMock);
+    const leave = () => void window.dispatchEvent(new Event("pagehide"));
+    const { rerender } = render(<Fields task={holding({ size: "s", notes: "" })} />);
+    await choose("notes", "mine");
+
+    await act(async () => rerender(<Fields task={holding({ size: "l", notes: "" })} onTask={leave} />));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      PATH,
+      expect.objectContaining({ body: JSON.stringify({ customFieldChanges: { notes: { from: "", to: "mine" } } }) })
+    );
+  });
+
+  it("sends the change alone when the view closes, and when the page does", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response());
+    vi.stubGlobal("fetch", fetchMock);
+    const body = { customFieldChanges: { notes: { from: "", to: "mine" } } };
+    const { unmount } = render(<Fields task={holding({ size: "s", notes: "" })} />);
+    await choose("notes", "mine");
+
+    window.dispatchEvent(new Event("pagehide"));
+    expect(fetchMock).toHaveBeenCalledWith(PATH, expect.objectContaining({ keepalive: true, body: JSON.stringify(body) }));
+
+    await act(async () => unmount());
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(PATH, body));
+  });
+
+  it("offers a refused change again", async () => {
+    api.put.mockRejectedValueOnce(new Error("Notes is required"));
+    render(<Fields task={holding({ size: "s", notes: "a" })} />);
+    await choose("notes", "");
+    await settle();
+    expect(editor.autoSaveError).toBe("Notes is required");
+
+    await act(async () => void editor.retry());
+
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(2));
+    expect(api.put).toHaveBeenLastCalledWith(PATH, { customFieldChanges: { notes: { from: "a", to: "" } } });
   });
 });
