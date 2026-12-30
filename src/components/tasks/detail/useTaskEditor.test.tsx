@@ -633,6 +633,67 @@ describe("project fields somebody else may be changing too (BP-1240)", () => {
       expect(stored).toEqual({ labels: [] });
     });
 
+    it("lets go of an option once a reload shows it as it is here", async () => {
+      stored = { labels: [] };
+      const { rerender, unmount } = render(<Fields task={holding({ labels: [] })} />);
+      lostAnswer(true);
+
+      await choose("labels", ["a"]);
+      await settle();
+      await act(async () => rerender(<Fields task={holding({ labels: ["a"] })} />));
+      stored = { labels: [] };
+      await act(async () => rerender(<Fields task={holding({ labels: [] })} />));
+      expect(editor.draft.customFieldValues, "taken off elsewhere").toEqual({ labels: [] });
+      await act(async () => unmount());
+      await settle();
+
+      expect(stored).toEqual({ labels: [] });
+    });
+
+    it("does not take a reload's word for an option while its save is still out", async () => {
+      stored = { labels: [] };
+      let commitAndLose!: () => void;
+      api.put.mockImplementationOnce(
+        (_path: string, body: object) =>
+          new Promise((_, reject) => (commitAndLose = () => (take(body), reject(new Error("Failed to fetch")))))
+      );
+      const { rerender } = render(<Fields task={holding({ labels: [] })} />);
+
+      await choose("labels", ["a"]);
+      await settle();
+      await choose("labels", []);
+      await act(async () => rerender(<Fields task={holding({ labels: [] })} />));
+      await act(async () => commitAndLose());
+      await settle();
+
+      expect(stored).toEqual({ labels: [] });
+    });
+
+    it("does not take a late answer to an older save for one to the newest", async () => {
+      stored = { labels: [] };
+      let answerFirst!: () => void;
+      api.put.mockImplementationOnce(
+        (_path: string, body: object) => (take(body), new Promise((resolve) => (answerFirst = () => resolve({}))))
+      );
+      let loseSecond!: () => void;
+      api.put.mockImplementationOnce(
+        (_path: string, body: object) => (take(body), new Promise((_, reject) => (loseSecond = () => reject(new Error("Failed to fetch")))))
+      );
+      render(<Fields task={holding({ labels: [] })} />);
+
+      await choose("labels", ["a"]);
+      await settle();
+      await choose("labels", ["b"]);
+      await settle(16_000);
+      expect(stored, "the second save stopped waiting for the first").toEqual({ labels: ["b"] });
+      await act(async () => answerFirst());
+      await act(async () => loseSecond());
+      await choose("labels", ["b", "a"]);
+      await settle();
+
+      expect([...(stored.labels as string[])].sort()).toEqual(["a", "b"]);
+    });
+
     it("leaves an option alone again once its save has answered", async () => {
       stored = { labels: [] };
       render(<Fields task={holding({ labels: [] })} />);

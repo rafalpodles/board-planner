@@ -112,13 +112,12 @@ function adoptReload(mine: TaskDraft, previous: TaskDraft, next: TaskDraft, unan
   return isEmpty(adopted) ? mine : { ...mine, ...adopted };
 }
 
-const withOptions = (a: TouchedOptions, b: TouchedOptions): TouchedOptions => ({
-  ...a,
-  ...Object.fromEntries(Object.entries(b).map(([id, options]) => [id, [...new Set([...(a[id] ?? []), ...options])]])),
-});
-
-const withoutOptions = (a: TouchedOptions, b: TouchedOptions): TouchedOptions =>
-  Object.fromEntries(Object.entries(a).map(([id, options]) => [id, options.filter((o) => !b[id]?.includes(o))]));
+const optionsStillApart = (touched: TouchedOptions, a: Record<string, unknown>, b: Record<string, unknown>): TouchedOptions => {
+  const has = (values: Record<string, unknown>, id: string, option: string) => [values[id]].flat().includes(option);
+  return Object.fromEntries(
+    Object.entries(touched).map(([id, options]) => [id, options.filter((o) => has(a, id, o) !== has(b, id, o))])
+  );
+};
 
 type MintedIds = Map<string, string>;
 
@@ -178,9 +177,10 @@ export function useTaskEditor(
   const serverValues = useRef<TaskDraft>(draftFromTask(task));
   const localValues = useRef(draft);
   localValues.current = draft;
-  // Options sent in a save that has not answered, or failed: the server may hold them or not, so every
-  // later save says again how each should be
+  // Options sent since the last save that answered: the server may hold them or not, so each save says
+  // again how every one of them should be
   const unanswered = useRef<TouchedOptions>({});
+  const savesOut = useRef(0);
 
   // The task was reloaded: adopt whatever changed underneath us, but only for fields the
   // user has not edited — their in-progress edits win and stay pending.
@@ -188,6 +188,9 @@ export function useTaskEditor(
     const next = draftFromTask(task);
     const previous = serverValues.current;
     serverValues.current = next;
+    if (savesOut.current === 0) {
+      unanswered.current = optionsStillApart(unanswered.current, next.customFieldValues, localValues.current.customFieldValues);
+    }
     const sent = unanswered.current;
     localValues.current = adoptReload(localValues.current, previous, next, sent);
     setDraft((d) => adoptReload(d, previous, next, sent));
@@ -212,7 +215,7 @@ export function useTaskEditor(
     if (!customFieldChanges) return edited;
     const now = fieldChanges(server.customFieldValues, localValues.current.customFieldValues, unanswered.current);
     if (isEmpty(now)) return edited;
-    unanswered.current = withOptions(unanswered.current, touchedOptions(now));
+    unanswered.current = touchedOptions(now);
     return { ...edited, customFieldChanges: now };
   }, []);
 
@@ -220,13 +223,15 @@ export function useTaskEditor(
     async (pending: TaskEdits) => {
       const edited = bodyLeaving(pending);
       if (isEmpty(edited)) return;
+      const sent = unanswered.current;
       setAutoSaveState("saving");
+      savesOut.current++;
       try {
         const saved: Partial<ApiTask> | undefined = await api.put(`/api/projects/${projectId}/tasks/${task._id}`, edited);
         written.current?.();
         if (edited.checklist) recordMinted(edited.checklist, saved?.checklist, minted.current);
         const { customFieldChanges = {}, ...fields } = withKnownIds(edited, minted.current);
-        unanswered.current = withoutOptions(unanswered.current, touchedOptions(customFieldChanges));
+        if (unanswered.current === sent) unanswered.current = {};
         serverValues.current = {
           ...serverValues.current,
           ...fields,
@@ -244,6 +249,8 @@ export function useTaskEditor(
         if (refused.current?.(err)) return;
         setAutoSaveError(err instanceof Error && err.message ? err.message : null);
         setAutoSaveState("error");
+      } finally {
+        savesOut.current--;
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
