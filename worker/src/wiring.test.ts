@@ -1249,6 +1249,18 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         expect(log).not.toHaveBeenCalledWith("claude is signed in again");
       });
 
+      it("refunds a login that ran out on the way once per task, and holds nothing for it", async () => {
+        const ranOut = JSON.stringify({ ...JSON.parse(REFUSED.stdout), total_cost_usd: 0.01, api_error_status: 401 });
+        const { api, heartbeatDeps } = await runOneTask(undefined, undefined, {
+          ...twoTasks,
+          agentResult: () => ({ ...REFUSED, stdout: ranOut }),
+        });
+
+        const refunds = vi.mocked(api.release).mock.calls.map(([, , opts]) => (opts as { refund?: boolean } | undefined)?.refund !== false);
+        expect(refunds).toEqual([true, false]);
+        expect(row(heartbeatDeps?.preflight?.())).toMatchObject({ ok: true });
+      });
+
       it("lets one run through once the hold is up, and takes work again when that run is not refused", async () => {
         let runs = 0;
         const { api, heartbeatDeps } = await runOneTask(undefined, undefined, {

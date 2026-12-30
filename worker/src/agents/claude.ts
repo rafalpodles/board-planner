@@ -59,11 +59,6 @@ function loginRanOut(result: CommandResult, final: ResultEvent | undefined): boo
   return result.code !== 0 && final?.is_error === true && final.api_error_status === 401 && (final.total_cost_usd ?? 0) > 0;
 }
 
-function loginFault(result: CommandResult, final: ResultEvent | undefined): string | null {
-  if (signedOut(result, final)) return CLAUDE_SIGNED_OUT;
-  return loginRanOut(result, final) ? CLAUDE_LOGIN_RAN_OUT : null;
-}
-
 function wasRateLimited(events: StreamEvent[]): boolean {
   return events.some((event) => isRateLimitEvent(event) && event.rate_limit_info?.status === "rejected");
 }
@@ -131,8 +126,15 @@ async function renewLogin(runner: Runner, path: string): Promise<void> {
   await runner.run(path, [...LOGIN_RENEWAL_ARGS], { cwd: env.HOME?.trim() || "/", timeoutMs: RENEWAL_TIMEOUT_MS, env }).catch(() => {});
 }
 
-/** Given a runner, it renews the login before each run; a run can only use the one it finds */
-export function claudeAgent(path: string, runner?: Runner): CodingAgent {
+/**
+ * Given a runner, it renews the login before each run; a run can only use the one it finds. `forgive`
+ * is asked when a login ran out on the way, and a run it does not forgive failed like any other.
+ */
+export function claudeAgent(path: string, runner?: Runner, forgive: () => boolean = () => true): CodingAgent {
+  const loginFault = (result: CommandResult, final: ResultEvent | undefined): string | null => {
+    if (signedOut(result, final)) return CLAUDE_SIGNED_OUT;
+    return loginRanOut(result, final) && forgive() ? CLAUDE_LOGIN_RAN_OUT : null;
+  };
   return {
     id: "claude",
     tool: "claude",

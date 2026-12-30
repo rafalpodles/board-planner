@@ -161,6 +161,15 @@ describe("the claude adapter reading a finished step", () => {
       }
     });
 
+    it("counts it as an ordinary failure when it is not forgiven again", () => {
+      const strict = claudeAgent("/opt/bin/claude", undefined, () => false);
+      const stdout = ended("Failed to authenticate. API Error: 401", { total_cost_usd: 0.00011, api_error_status: 401 });
+
+      expect(strict.interpretEdit(run({ stdout, code: 1 }))).toMatchObject({ kind: "error" });
+      expect(strict.sessionFault(run({ stdout, code: 1 }))).toBeNull();
+      expect(strict.sessionFault(run({ stdout: ended(SENTENCE), code: 1 }))).toBe(CLAUDE_SIGNED_OUT);
+    });
+
     it("does not take a refusal the model ended on the sentence for it", () => {
       const quoted = ended(`I will not do that. ${SENTENCE}`, { stop_reason: "refusal" });
       const continued = ended(`${SENTENCE} is what I would say`, { stop_reason: "refusal" });

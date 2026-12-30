@@ -914,6 +914,9 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     return identity ?? undefined;
   }
 
+  // Refunded once per task: a 401 that comes back on every run would run the task for ever
+  const loginRanOutOn = new Set<string>();
+
   async function execute(task: ClaimedTask): Promise<RunDisposition> {
     const taskConfig = configFor(task.projectId);
     if (!taskConfig) {
@@ -928,7 +931,11 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     const commitIdentity = await pinnedCommitIdentity(githubToken);
     const gitPath = resolvedGitPath();
     const ghPath = resolvedToolPath("gh");
-    const claude = claudeAgent(resolvedToolPath("claude"), deps.runner);
+    const claude = claudeAgent(resolvedToolPath("claude"), deps.runner, () => {
+      if (loginRanOutOn.has(task.taskId)) return false;
+      loginRanOutOn.add(task.taskId);
+      return true;
+    });
     // Empty where Codex is not installed and signed in, which is what both users below read as absent
     const codexPath = resolvedToolPath("codex") || undefined;
     const executor = createExecutor(taskConfig, deps.runner, claude, codexPath);

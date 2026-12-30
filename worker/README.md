@@ -319,7 +319,7 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   renews a login that is about to end first. What it answers is not read; a login that is really over
   still ends as the bullet above says. The CLI renews only in a login's last minutes, so a run longer than
   what is left still ends in a 401: the task goes back with its attempt refunded, no claims are held,
-  and the next run starts on a renewed login (**BP-1239**).
+  and the next run starts on a renewed login. The second time on the same task it is an ordinary failure (**BP-1239**).
 - **A board that cannot claim says so.** A run needs four roles — `approved` to take work from,
   `active` to move it into, `review` and `done` to deliver it to. A board missing any of them is
   refused at the claim with a 409 naming the role, rather than the 204 an empty queue gets; the
