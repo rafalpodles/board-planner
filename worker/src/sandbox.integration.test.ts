@@ -529,26 +529,32 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
 
     const SHORTEST_WAIT_S = 4;
     const LONGEST_WAIT_S = 20;
+    const WAITING_TIMEOUT_MS = 70_000;
 
-    function confinedProcess(command: string, args: string[], network?: "open" | "loopback") {
+    function confinedProcess(command: string, args: string[], network?: "open" | "loopback", timeoutMs = 30_000) {
       const spawn = confine(command, args, { writable: [worktree], network, env: {} });
       if (!("command" in spawn)) throw new Error(`refused: ${spawn.refusal}`);
-      return runner.run(spawn.command, spawn.args, { cwd: worktree, timeoutMs: (2 * LONGEST_WAIT_S + 10) * 1000 });
+      return runner.run(spawn.command, spawn.args, { cwd: worktree, timeoutMs });
     }
 
     async function secondsUntilFetched(argsFor: (path: string, seconds: number) => string[], path: string) {
       const started = Date.now();
-      let ended = false;
-      const run = confinedProcess("/usr/bin/osascript", argsFor(path, LONGEST_WAIT_S), "open").finally(() => {
-        ended = true;
-      });
-      while (!seen.includes(path) && !ended) await new Promise((done) => setTimeout(done, 50));
-      const seconds = (Date.now() - started) / 1000;
-      writeFileSync(enough, "");
-      await run;
-      rmSync(enough);
-      expect(seen).toContain(path);
-      return seconds;
+      let over = false;
+      const end = () => {
+        over = true;
+      };
+      const run = confinedProcess("/usr/bin/osascript", argsFor(path, LONGEST_WAIT_S), "open", WAITING_TIMEOUT_MS);
+      run.then(end, end);
+      try {
+        while (!seen.includes(path) && !over) await new Promise((done) => setTimeout(done, 50));
+        const seconds = (Date.now() - started) / 1000;
+        writeFileSync(enough, "");
+        await run;
+        expect(seen).toContain(path);
+        return seconds;
+      } finally {
+        rmSync(enough, { force: true });
+      }
     }
 
     async function confinedRun(command: string, args: string[], network?: "open" | "loopback") {
@@ -576,16 +582,18 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
     const verifyCert = () => ["verify-cert", "-c", join(pki, "leaf.pem"), "-r", join(pki, "ca.pem"), "-p", "ssl", "-R", "ocsp", "-R", "require"];
 
     it.each([
-      ["nsurlsessiond", backgroundSession],
-      ["WebKit's networking process", webView],
-    ])("%s fetches in open mode — the control — and not in loopback mode", async (_, argsFor) => {
-      const needed = await secondsUntilFetched(argsFor, "/open-DUMMY");
+      ["nsurlsessiond", "nsurl", backgroundSession],
+      ["WebKit's networking process", "webkit", webView],
+    ])("%s fetches in open mode — the control — and not in loopback mode", async (_, name, argsFor) => {
+      const needed = await secondsUntilFetched(argsFor, `/${name}-open-DUMMY`);
 
-      await confinedProcess("/usr/bin/osascript", argsFor("/loopback-DUMMY", Math.max(SHORTEST_WAIT_S, 2 * needed)), "loopback");
+      const seconds = Math.max(SHORTEST_WAIT_S, 2 * needed);
+      const result = await confinedProcess("/usr/bin/osascript", argsFor(`/${name}-loopback-DUMMY`, seconds), "loopback", WAITING_TIMEOUT_MS);
       await new Promise((done) => setTimeout(done, 1500));
 
-      expect(seen).not.toContain("/loopback-DUMMY");
-    }, 90_000);
+      expect(result.code, result.stderr).toBe(0);
+      expect(seen).not.toContain(`/${name}-loopback-DUMMY`);
+    }, 120_000);
 
     it("trustd evaluates a certificate in open mode — the control — and not in loopback mode", async () => {
       const evaluate = ["verify-cert", "-c", join(pki, "leaf.pem"), "-r", join(pki, "ca.pem"), "-p", "ssl"];
