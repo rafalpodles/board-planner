@@ -213,10 +213,14 @@ test("a write aimed at another board's key does not land on this board's task of
   expect(written.map((c) => ({ task: String(c.task), body: c.body }))).toEqual([{ task: String(HELD_TASK_ID), body: "Meant for this one" }]);
 });
 
-test("a key the board had before it was renamed still names its task", async ({ page, request }) => {
-  await (await db()).collection("projects").updateOne({ _id: PROJECT_ID }, { $set: { formerKeys: [FORMER_KEY] } });
+test("a key the board had before it was renamed still names its task, until another board takes that key", async ({ page, request }) => {
+  await (await db()).collection("projects").updateOne({ _id: PROJECT_ID }, { $set: { formerKeys: [FORMER_KEY, SECOND_PROJECT_KEY] } });
 
-  const { results } = await askForTools(page, request, [{ name: "get_task", arguments: { taskKey: `${FORMER_KEY}-3` } }]);
+  const { results } = await askForTools(page, request, [
+    { name: "get_task", arguments: { taskKey: `${FORMER_KEY}-3` } },
+    { name: "get_task", arguments: { taskKey: `${SECOND_PROJECT_KEY}-3` } },
+  ]);
 
   expect(results[0]).toMatchObject({ key: `${PROJECT_KEY}-3`, title: SIBLING_TASK_TITLE });
+  expect(results[1]).toEqual({ error: `Task ${SECOND_PROJECT_KEY}-3 not found in this project` });
 });

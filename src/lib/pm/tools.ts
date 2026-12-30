@@ -24,7 +24,7 @@ import type { ApiEpicProgress } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
 import type { IdentifiedSubject } from "@/lib/grants";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
-import { keyBelongsTo } from "@/lib/task-references";
+import { PROJECT_KEY_PATTERN } from "@/lib/urls";
 
 export interface PmToolContext {
   projectId: string;
@@ -81,17 +81,23 @@ export interface PmTool {
 
 const MAX_TEXT_RESULT = 4000;
 
+async function isThisBoardsKey(db: ScopedDb, ctx: PmToolContext, prefix: string): Promise<boolean> {
+  const key = prefix.toUpperCase();
+  if (key === ctx.projectKey.toUpperCase()) return true;
+  const answeredToIt = (ctx.formerKeys ?? []).some((former) => former.toUpperCase() === key);
+  return answeredToIt && !(await db.Project.exists({ key }));
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function resolveTask(db: ScopedDb, ctx: PmToolContext, taskKey: unknown): Promise<{ task: any } | { error: string }> {
   if (typeof taskKey !== "string" || !taskKey.trim()) {
     return { error: "taskKey is required, e.g. " + ctx.projectKey + "-12" };
   }
-  const match = taskKey.trim().match(/^(?:(.+)-|#)?(\d+)$/);
-  if (!match) {
-    return { error: `Invalid taskKey format: ${echo(taskKey)}` };
+  const [, prefix, number] = taskKey.trim().match(/^#?(?:(.+)-)?(\d+)$/) ?? [];
+  if (!number || (prefix && !PROJECT_KEY_PATTERN.test(prefix))) {
+    return { error: `Invalid taskKey format: ${echo(taskKey)}; expected e.g. ${ctx.projectKey}-12` };
   }
-  const [, prefix, number] = match;
-  const isOurs = !prefix || keyBelongsTo(prefix, { key: ctx.projectKey, formerKeys: ctx.formerKeys });
+  const isOurs = !prefix || (await isThisBoardsKey(db, ctx, prefix));
   const task = isOurs && (await db.Task.findOne({ project: ctx.projectId, taskNumber: Number(number) }));
   if (!task) {
     return { error: `Task ${echo(taskKey)} not found in this project` };
@@ -173,7 +179,7 @@ export const PM_TOOLS: Record<string, PmTool> = {
         properties: {
           status: { type: "string", description: "Optional status filter: a column id of this project (see the system prompt)" },
           limit: { type: "number", description: "Max results, default 50, cap 100" },
-          parent: { type: "string", description: "Optional: only the children of this task, by key (e.g. CP-12); an epic's key lists the epic's tasks" },
+          parent: { type: "string", description: "Optional: only the children of this task, by its key on this board; an epic's key lists the epic's tasks" },
           hasChildren: { type: "boolean", description: "Optional: true lists only tasks that have children (the epics); false only tasks that have none" },
           offset: { type: "number", description: "Skip N results (pagination)" },
         },
@@ -229,7 +235,7 @@ export const PM_TOOLS: Record<string, PmTool> = {
     permission: "project.read",
     definition: {
       name: "get_task",
-      description: "Get full details of one task by key (e.g. CP-12).",
+      description: "Get full details of one task by its key on this board.",
       parameters: {
         type: "object",
         properties: { taskKey: { type: "string" } },
