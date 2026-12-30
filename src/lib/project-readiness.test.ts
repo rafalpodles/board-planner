@@ -136,5 +136,7 @@ describe("readinessGaps and a board that lists several repositories (BP-1070)", 
     expect(readinessGaps({ ...READY, agentGatesRefused: false })).toEqual([]);
     expect(readinessGaps({ ...READY, machine: "unbound", agentGatesRefused: true })).toEqual(["machine-unbound"]);
     expect(readinessGaps({ ...READY, agentLacks: ["codex"], agentGatesRefused: true })).toEqual(["machine-lacks-cli"]);
+    expect(readinessGaps({ ...READY, agentSplit: true })).toEqual(["machines-split"]);
+    expect(readinessGaps({ ...READY, machine: "unbound", agentSplit: true })).toEqual(["machine-unbound"]);
   });
 });

@@ -117,6 +117,8 @@ interface BlockerContext {
   agentLacksTogether: boolean;
   /** Why the reader's machines' checkouts refuse the build and test gates, as the machines said it */
   gatesRefusedReason: string;
+  /** Some of the machines lack a CLI, the others' checkouts refuse the gates */
+  agentSplit: { lacks: string[]; reason: string } | null;
   /** The one person who can accept a hand-over somebody else made */
   viewerIsAssignee: boolean;
   assigneeName: string;
@@ -306,25 +308,13 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
       );
     case "machine-lacks-cli": {
       const labels = ctx.agentLacks.map(providerLabel);
-      const commands = ctx.agentLacks.map((provider) => SIGN_IN_COMMAND[provider]).filter(Boolean);
       return (
         <>
           This task&apos;s agent runs on {labels.join(" and ")}, and{" "}
           {ctx.agentLacksTogether
             ? "none of your machines runs both. Sign in to the one it lacks on one of them"
             : `none of your machines can run ${labels.length === 1 ? "it" : "them"}. Sign in on one of them`}
-          {commands.length > 0 && (
-            <>
-              {" "}
-              ({commands.map((command, i) => (
-                <span key={command}>
-                  {i > 0 && ", "}
-                  <code>{command}</code>
-                </span>
-              ))})
-            </>
-          )}{" "}
-          and restart its worker, or choose another agent.
+          <SignInCommands providers={ctx.agentLacks} /> and restart its worker, or choose another agent.
         </>
       );
     }
@@ -336,6 +326,18 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
           agent without those gates in Agents.
         </>
       );
+    case "machines-split": {
+      const { lacks, reason } = ctx.agentSplit ?? { lacks: [], reason: "" };
+      const labels = lacks.map(providerLabel).join(" and ");
+      return (
+        <>
+          This task&apos;s agent runs on {labels} and has a build or test gate, and none of your machines can do
+          both. Where {labels} can run, this board&apos;s checkout refuses those gates{reason ? `: ${reason}` : ""}.
+          Fix that, or sign in to {labels} on another machine
+          <SignInCommands providers={lacks} /> and restart its worker, or choose another agent.
+        </>
+      );
+    }
     case "machine-failing":
       return (
         <>
@@ -353,6 +355,22 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
     default:
       return null;
   }
+}
+
+function SignInCommands({ providers }: { providers: string[] }) {
+  const commands = providers.map((provider) => SIGN_IN_COMMAND[provider]).filter(Boolean);
+  if (commands.length === 0) return null;
+  return (
+    <>
+      {" "}
+      ({commands.map((command, i) => (
+        <span key={command}>
+          {i > 0 && ", "}
+          <code>{command}</code>
+        </span>
+      ))})
+    </>
+  );
 }
 
 const ACCEPTABLE = new Set<string>([
@@ -417,6 +435,7 @@ function HandoverNotice({
   const viewerIsAssignee = !!viewer && assignee?.username === viewer;
   const outOfReach = board?.agentsOutOfReach?.find((entry) => entry.agent === agent);
   const agentLacks = outOfReach?.lacks ?? [];
+  const agentSplit = board?.splitOutOfReach?.find((entry) => entry.agent === agent) ?? null;
   const agentGatesRefused = !!agent && (board?.gatesOutOfReach?.agents.includes(agent) ?? false);
   const gaps =
     board && !final
@@ -431,6 +450,7 @@ function HandoverNotice({
           machineNeedsUpdate: board.machineNeedsUpdate,
           agentLacks,
           agentGatesRefused,
+          agentSplit: agentSplit !== null,
         })
       : [];
   const blockers: Blocker[] = [
@@ -449,6 +469,7 @@ function HandoverNotice({
     agentLacks,
     agentLacksTogether: outOfReach?.together === true,
     gatesRefusedReason: board?.gatesOutOfReach?.reason ?? "",
+    agentSplit,
     viewerIsAssignee,
     assigneeName: assignee ? assignee.fullName || assignee.username : "its assignee",
   };

@@ -128,7 +128,8 @@ describe("GET /api/onboarding/agent-setup", () => {
   it("offers no Run while the board names no default agent", async () => {
     projectLean.mockResolvedValue({ _id: PROJECT, key: "PAY", name: "P", repositoryUrl: "https://github.com/a/b", worker: {} });
     taskLean.mockResolvedValue({ _id: TASK, taskNumber: 1, title: "t", status: "planned" });
-    expect((await read()).body.run).toBeNull();
+    const { body } = await read();
+    expect(body.run).toBeNull();
   });
 
   it("offers no Run for a first task that already moved past approval", async () => {
@@ -228,6 +229,7 @@ describe("GET /api/onboarding/agent-setup", () => {
       taskExists.mockResolvedValue({ _id: TASK });
       const { body } = await read("?project=PAY");
       expect(body.steps.map((s: { key: string }) => s.key)).toEqual(["agent", "machine"]);
+      expect(body.needsAgent).toBeNull();
       expect(body.prompt).not.toContain("create_task");
       expect(body.run).toBeNull();
     });
@@ -278,6 +280,45 @@ describe("GET /api/onboarding/agent-setup", () => {
       permissionsIn.mockResolvedValue(OWNER);
       projectById.mockResolvedValue({ ...BOARD, worker: { enabled: true, lockedByInstance: true, agent: AGENT } });
       expect((await read("?project=PAY")).body.offered).toBe(false);
+    });
+
+    // BP-1191: with no Run and no reason, the screen said the waiting task was no longer waiting
+    describe("whose first task waits with no default agent on the board", () => {
+      const WAITING = { _id: TASK, taskNumber: 1, title: "README section", status: "planned" };
+      beforeEach(() => {
+        projectById.mockResolvedValue({ ...BOARD, worker: { enabled: true } });
+        taskLean.mockResolvedValue(WAITING);
+      });
+
+      it("names the missing agent, and whether this person may set the default", async () => {
+        const { body } = await read("?project=PAY");
+        expect(body.run).toBeNull();
+        expect(body.needsAgent).toEqual({ taskNumber: 1, maySetDefault: true });
+        permissionsIn.mockResolvedValue(MEMBER);
+        expect((await read("?project=PAY")).body.needsAgent).toEqual({ taskNumber: 1, maySetDefault: false });
+      });
+
+      it("offers Run on the agent the task itself names", async () => {
+        taskLean.mockResolvedValue({ ...WAITING, agent: AGENT });
+        const { body } = await read("?project=PAY");
+        expect(body.run).toMatchObject({ taskId: TASK, agentId: AGENT, status: "todo" });
+        expect(body.needsAgent).toBeNull();
+      });
+
+      it("names nothing missing once the task has moved on, or while a machine runs it", async () => {
+        taskLean.mockResolvedValue({ ...WAITING, status: "done" });
+        expect((await read("?project=PAY")).body.needsAgent).toBeNull();
+        taskLean.mockResolvedValue({ ...WAITING, status: "todo", execution: { runId: "run-1" } });
+        expect((await read("?project=PAY")).body.needsAgent).toBeNull();
+      });
+
+      it("names nothing missing on a board with a default agent", async () => {
+        projectById.mockResolvedValue(BOARD);
+        agentLacksNothing();
+        const { body } = await read("?project=PAY");
+        expect(body.run).not.toBeNull();
+        expect(body.needsAgent).toBeNull();
+      });
     });
 
     it("does not count a switched-off machine as connected", async () => {

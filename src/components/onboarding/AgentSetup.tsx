@@ -220,7 +220,24 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
               <StepRow key={step.key} step={step} />
             ))}
           </ol>
-          {setup && complete && !setup.run && !running && setup.projectKey && (
+          {setup && complete && setup.needsAgent && setup.projectKey && (
+            <p className="mt-4 text-sm text-text-muted" data-testid="setup-needs-agent">
+              {setup.projectKey} has no default agent, so nothing can run its first task yet.{" "}
+              {setup.needsAgent.maySetDefault && (
+                <>
+                  <Link href={`${projectPath(setup.projectKey)}/settings?section=workers`} className="text-primary underline">
+                    Set a Default Agent
+                  </Link>
+                  , or choose one for the task alone:{" "}
+                </>
+              )}
+              {!setup.needsAgent.maySetDefault && "Choose one on the task: "}
+              <Link href={taskPath(setup.projectKey, setup.needsAgent.taskNumber)} className="text-primary underline">
+                Open {setup.projectKey}-{setup.needsAgent.taskNumber}
+              </Link>
+            </p>
+          )}
+          {setup && complete && !setup.run && !setup.needsAgent && !running && setup.projectKey && (
             <p className="mt-4 text-sm text-text-muted" data-testid="setup-finished">
               {asksForTask ? "Its first task is no longer waiting to start." : `${setup.projectKey}'s tasks can run on this Mac now.`}{" "}
               <Link href={projectPath(setup.projectKey)} className="text-primary underline">

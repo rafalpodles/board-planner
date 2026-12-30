@@ -2230,6 +2230,8 @@ export interface ApiHandoverReadiness {
   agentsOutOfReach?: { agent: string; lacks: string[]; together?: true }[];
   /** When every live machine of the reader's refuses this board's build and test gates: the agents that have one, and why */
   gatesOutOfReach?: { agents: string[]; reason: string };
+  /** The agents each live machine of the reader's refuses for a reason of its own: some lack a CLI, the others' checkouts refuse the gates */
+  splitOutOfReach?: { agent: string; lacks: string[]; reason: string }[];
 }
 
 export type SetupGuideStepId =
@@ -2366,4 +2368,6 @@ export interface ApiAgentSetup {
     /** The board's first approved column, or null when it has none */
     status: string | null;
   } | null;
+  /** The first task still waits, and Run is kept away because neither it nor the board names an agent */
+  needsAgent: { taskNumber: number; maySetDefault: boolean } | null;
 }

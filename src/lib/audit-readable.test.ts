@@ -22,6 +22,25 @@ describe("readable audit lines", () => {
     expect(readableAuditLine("openrouterKey: set")).toBe("OpenRouter Key: set");
   });
 
+  // BP-1228: rows the admin console wrote before it named settings in words
+  it("reads an old admin console row as today's console writes one", () => {
+    expect(readableAuditLine("instance admin: enabled=true, model=openai/gpt-4o")).toBe(
+      "Admin console\nPM Agent: on\nPM Model: openai/gpt-4o"
+    );
+    expect(readableAuditLine("instance admin: lockedByInstance=false, dailyTurnCap=20")).toBe(
+      "Admin console\nPM Agent Locked by an Admin: off\nPM Turns per Day: 20"
+    );
+    expect(readableAuditLine("instance admin: model=, dailyTurnCap=0")).toBe(
+      "Admin console\nPM Model: default\nPM Turns per Day: default"
+    );
+  });
+
+  it("leaves an admin console row it cannot read whole as it was written", () => {
+    for (const line of ["instance admin: enabled=true, somethingElse=1", "instance admin: toString=1", "instance admin: handed over, enabled=true"]) {
+      expect(readableAuditLine(line)).toBe(line);
+    }
+  });
+
   it("leaves a sentence alone, colons and commas included", () => {
     for (const line of [
       "Name: Old → New",

@@ -87,6 +87,35 @@ export async function agentsBeyond(db: ScopedDb, capabilities: readonly string[]
   return agents.map((agent) => String(agent._id));
 }
 
+export interface AgentReader {
+  projectId: unknown;
+  userId: unknown;
+}
+
+/** The agents naming any of these blocks that can run on this project for this person, as snapshotFor allows them */
+export async function agentsHereNaming(db: ScopedDb, keys: readonly string[], { projectId, userId }: AgentReader): Promise<string[]> {
+  if (keys.length === 0) return [];
+  const runsHere = { $or: [{ scope: "global" }, { scope: "project", project: projectId }, { scope: "user", owner: userId }] } as QueryFilter<IAgent>;
+  const agents = await db.Agent.find({ $and: [runsHere, agentsNamingAny(keys)] }, "_id").lean();
+  return agents.map((agent) => String(agent._id));
+}
+
+/** Which of these CLIs each agent runs on; an agent that needs none of them is not in the answer */
+export async function providersByAgent(
+  db: ScopedDb,
+  providers: readonly ProviderId[],
+  reader: AgentReader
+): Promise<Map<string, Set<ProviderId>>> {
+  const uses = new Map<string, Set<ProviderId>>();
+  for (const provider of providers) {
+    const blocks = await db.AgentBlock.find({ $or: blocksOn(provider) }, "key").lean();
+    for (const id of await agentsHereNaming(db, blocks.map((block) => block.key), reader)) {
+      uses.set(id, (uses.get(id) ?? new Set()).add(provider));
+    }
+  }
+  return uses;
+}
+
 export interface AgentOutOfReach {
   agent: string;
   /** The coding CLIs it needs that none of the machines can run; with `together`, every CLI it needs */
@@ -104,24 +133,13 @@ export interface AgentOutOfReach {
 export async function agentsOutOfReach(
   db: ScopedDb,
   machines: readonly (readonly string[])[],
-  { projectId, userId }: { projectId: unknown; userId: unknown }
+  { projectId, userId }: AgentReader
 ): Promise<AgentOutOfReach[]> {
   if (machines.length === 0) return [];
   const beyondEach = machines.map((capabilities) => PROVIDER_IDS.filter((provider) => !canRun(capabilities, provider)));
   const candidates = PROVIDER_IDS.filter((provider) => beyondEach.some((beyond) => beyond.includes(provider)));
 
-  const uses = new Map<string, Set<ProviderId>>();
-  for (const provider of candidates) {
-    const blocks = await db.AgentBlock.find({ $or: blocksOn(provider) }, "key").lean();
-    if (blocks.length === 0) continue;
-    const runsHere = { $or: [{ scope: "global" }, { scope: "project", project: projectId }, { scope: "user", owner: userId }] } as QueryFilter<IAgent>;
-    const agents = await db.Agent.find({ $and: [runsHere, agentsNamingAny(blocks.map((block) => block.key))] }, "_id").lean();
-    for (const agent of agents) {
-      const id = String(agent._id);
-      uses.set(id, (uses.get(id) ?? new Set()).add(provider));
-    }
-  }
-
+  const uses = await providersByAgent(db, candidates, { projectId, userId });
   const out: AgentOutOfReach[] = [];
   for (const [agent, needs] of uses) {
     if (!beyondEach.every((beyond) => beyond.some((provider) => needs.has(provider)))) continue;

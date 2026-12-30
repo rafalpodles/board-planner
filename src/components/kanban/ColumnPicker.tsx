@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePanelClamp } from "@/hooks/use-panel-clamp";
+import { openLayerCount } from "@/lib/focus-trap";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { ApiCustomField } from "@/types";
@@ -25,6 +26,7 @@ const row = "rounded-control px-2 py-3 hover:bg-bg-hover sm:py-1.5";
 export function ColumnPicker({ hidden, onChange, customFields = [] }: ColumnPickerProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   // Shared with the Filters panel next to it, which had the mirror image of this defect (BP-501)
   const panel = usePanelClamp(open);
 
@@ -34,13 +36,16 @@ export function ColumnPicker({ hidden, onChange, customFields = [] }: ColumnPick
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Escape" || openLayerCount() > 0) return;
+      e.stopPropagation();
+      setOpen(false);
+      trigger.current?.focus();
     }
     document.addEventListener("mousedown", onClickOutside);
-    document.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("mousedown", onClickOutside);
-      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
 
@@ -56,6 +61,7 @@ export function ColumnPicker({ hidden, onChange, customFields = [] }: ColumnPick
   return (
     <div className="relative shrink-0" ref={ref}>
       <Button
+        ref={trigger}
         type="button"
         size="sm"
         variant={isDefault ? "secondary" : "selected"}

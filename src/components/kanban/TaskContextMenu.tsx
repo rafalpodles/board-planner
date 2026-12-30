@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiProjectColumn, ApiSprint } from "@/types";
 import { effectiveColumns } from "@/lib/columns";
+import { openLayerCount } from "@/lib/focus-trap";
 
 interface TaskContextMenuProps {
   x: number;
@@ -59,15 +60,17 @@ export function TaskContextMenu({
       }
     }
     function handleKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onCloseRef.current();
+      if (e.key !== "Escape") return;
+      if (openLayerCount() === 0) e.stopPropagation();
+      onCloseRef.current();
     }
     // BP-522: a dep on onClose resubscribes mid-dispatch, and a listener added during a
     // dispatch never sees that event
     document.addEventListener("mousedown", handleClick);
-    document.addEventListener("keydown", handleKey);
+    document.addEventListener("keydown", handleKey, true);
     return () => {
       document.removeEventListener("mousedown", handleClick);
-      document.removeEventListener("keydown", handleKey);
+      document.removeEventListener("keydown", handleKey, true);
     };
   }, []);
 

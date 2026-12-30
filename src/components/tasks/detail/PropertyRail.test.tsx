@@ -1774,6 +1774,35 @@ describe("an agent none of the reader's machines can run", () => {
     expect(screen.queryByText(/none of your machines/)).toBeNull();
   });
 
+  // BP-1192. Each machine has a reason of its own, and neither alone explains why nothing takes it
+  describe("that some of the machines lack a CLI for and the others refuse the gates of", () => {
+    const split = (agent: string, reason = "no build script", lacks = ["codex"]) => ({ splitOutOfReach: [{ agent, lacks, reason }] });
+
+    it("gives both reasons and the ways out", () => {
+      rail(split("a1"));
+
+      const notice = screen.getByTestId("handover-notice");
+      expect(notice.dataset.reason).toBe("machines-split");
+      expect(notice.textContent).toBe(
+        "Nothing will run this yet. This task's agent runs on Codex and has a build or test gate, and none of your machines can do both. Where Codex can run, this board's checkout refuses those gates: no build script. Fix that, or sign in to Codex on another machine (codex login) and restart its worker, or choose another agent."
+      );
+    });
+
+    it("reads whole when the machine gave no reason", () => {
+      rail(split("a1", ""));
+
+      expect(screen.getByTestId("handover-notice").textContent).toContain("checkout refuses those gates. Fix that, or");
+    });
+
+    it("says nothing for another agent, nor to somebody who is not the assignee", () => {
+      rail(split("a2"));
+      expect(screen.getByTestId("handover-waiting")).toBeTruthy();
+      cleanup();
+      rail(split("a1"), "claude");
+      expect(screen.queryByText(/none of your machines/)).toBeNull();
+    });
+  });
+
   // BP-1165. The machine is live and takes other tasks, so only the screen can say why this one waits
   describe("whose checkout cannot run its build or test gate", () => {
     const refused = (agents: string[], reason = "no package-lock.json or build script") => ({

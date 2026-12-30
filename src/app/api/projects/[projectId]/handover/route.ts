@@ -7,7 +7,7 @@ import { projectRepositoryUrl } from "@/lib/repository";
 import { isWorkerLockedByInstance } from "@/lib/worker-gate";
 import { liveMachinesFor, machineReadinessFor, namesGateCommands } from "@/lib/worker-service";
 import { agentsOutOfReach } from "@/lib/agent-providers";
-import { gatesOutOfReach } from "@/lib/command-gates";
+import { agentsSplitOutOfReach, gatesOutOfReach } from "@/lib/command-gates";
 import { hasSeveralRepositories } from "@/lib/repositories";
 import { repositoryCoverage } from "@/lib/repo-match";
 import { GATE_COMMANDS, MULTI_REPOSITORY } from "@/lib/worker-capabilities";
@@ -39,9 +39,10 @@ export const GET = withProjectPermission("project.read", async (_request, { para
   const machine = machineReadinessFor(judged.workers, project, now, claiming);
   const live = liveMachinesFor(judged.workers, project, now, claiming);
   const reader = { projectId: project._id, userId: user._id };
-  const [outOfReach, gatesRefused] = await Promise.all([
+  const [outOfReach, gatesRefused, split] = await Promise.all([
     agentsOutOfReach(db, live.map((worker) => worker.capabilities ?? []), reader),
     gatesOutOfReach(db, live, reader),
+    agentsSplitOutOfReach(db, live, reader),
   ]);
   const body: ApiHandoverReadiness = {
     permissions,
@@ -55,6 +56,7 @@ export const GET = withProjectPermission("project.read", async (_request, { para
     ...judged.extra,
     ...(outOfReach.length > 0 ? { agentsOutOfReach: outOfReach } : {}),
     ...(gatesRefused ? { gatesOutOfReach: gatesRefused } : {}),
+    ...(split.length > 0 ? { splitOutOfReach: split } : {}),
   };
   return NextResponse.json(body);
 });

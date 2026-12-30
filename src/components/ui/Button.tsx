@@ -1,7 +1,7 @@
 "use client";
 
 import { ButtonHTMLAttributes, forwardRef } from "react";
-import { TOUCH_OVERLAY } from "./touch";
+import { TEXT_OVERLAY } from "./touch";
 
 const boxVariants = {
   primary: "bg-primary-solid hover:bg-primary-solid-hover text-on-solid",
@@ -29,9 +29,9 @@ const boxSizes = {
 
 const linkSizes = { sm: "text-meta", md: "text-body", lg: "text-body" };
 
-// The text keeps its own height, so a link sits in a line of text or a tight row; below sm only the
-// area a finger can hit grows, to 44px each way at least. Links closer than that need room of their own.
-const LINK = `rounded-tag hover:underline underline-offset-2 ${TOUCH_OVERLAY}`;
+// The text keeps its own height, so a link sits in a line of text or a tight row; only the area that can
+// be hit grows, to 44px each way below sm and 24px above. Links closer than that need room of their own.
+const LINK = `rounded-tag hover:underline underline-offset-2 ${TEXT_OVERLAY}`;
 
 type ButtonVariant = keyof typeof boxVariants | keyof typeof linkVariants;
 type ButtonSize = keyof typeof boxSizes;

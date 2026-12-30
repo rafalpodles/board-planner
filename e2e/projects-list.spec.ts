@@ -230,3 +230,21 @@ test("the create form accepts a key as long as the product allows", async ({ pag
   expect((await created).status()).toBe(201);
   await expect(page).toHaveURL("/projects/TWENTYCHARACTERKEYXX");
 });
+
+/** BP-1227. The shell read "import" off the address as a board's key and asked the server for it. */
+test("the import page asks the server for no board named import", async ({ page }) => {
+  await signIn(page);
+  const asked: string[] = [];
+  page.on("request", (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith("/api/")) asked.push(pathname);
+  });
+
+  await page.goto("/projects/import");
+  await expect(page.locator("main").getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.locator(`aside a[href="/projects/${PROJECT_KEY}"]`).first()).toBeVisible();
+  await page.waitForTimeout(1_000);
+
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.filter((path) => path.startsWith("/api/projects/import"))).toEqual([]);
+});

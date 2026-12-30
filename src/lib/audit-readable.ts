@@ -61,6 +61,26 @@ export function changedLine(keys: string[]): string {
   return `Changed: ${keys.map(settingLabel).join(", ")}`;
 }
 
+const FROM_ADMIN_CONSOLE = /^instance admin: (.+)$/;
+const ADMIN_CONSOLE_LABELS: Record<string, string> = {
+  enabled: SETTING_LABELS["pm.enabled"],
+  lockedByInstance: SETTING_LABELS["pm.lockedByInstance"],
+  model: SETTING_LABELS["pm.model"],
+  dailyTurnCap: "PM Turns per Day",
+};
+
+/** "instance admin: enabled=true, model=x", as the console wrote it, in the lines it writes today */
+function adminConsoleLines(settings: string): string | null {
+  const lines = settings.split(", ").map((part) => {
+    const [, key, value] = /^([A-Za-z]+)=(.*)$/.exec(part) ?? [];
+    const label = key && own(ADMIN_CONSOLE_LABELS, key);
+    if (!label) return null;
+    if (value === "true" || value === "false") return `${label}: ${value === "true" ? "on" : "off"}`;
+    return `${label}: ${value === "" || (key === "dailyTurnCap" && value === "0") ? "default" : value}`;
+  });
+  return lines.includes(null) ? null : ["Admin console", ...lines].join("\n");
+}
+
 const CHANGED = /^Changed: (.+)$/;
 const KEY = /^[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)*$/;
 
@@ -69,6 +89,8 @@ const KEY = /^[a-z][A-Za-z0-9]*(?:\.[a-z][A-Za-z0-9]*)*$/;
  * name their settings by path; the path is replaced by its label and anything else is left alone.
  */
 export function readableAuditLine(line: string): string {
+  const fromConsole = FROM_ADMIN_CONSOLE.exec(line);
+  if (fromConsole) return adminConsoleLines(fromConsole[1]) ?? line;
   const changed = CHANGED.exec(line);
   if (changed) {
     const keys = changed[1].split(",").map((k) => k.trim());
