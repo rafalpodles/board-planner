@@ -34,9 +34,9 @@ describe("the agent's tool surface", () => {
     expect(text).not.toContain('"--allowedTools"');
   });
 
-  // Once for the implementer's argv and once for the reviewer's: one of them losing it is the gap
-  it("drops the operator's MCP servers for the implementer and for the reviewer", () => {
-    expect(occurrences(source(ADAPTER), '"--strict-mcp-config"')).toBe(2);
+  // Once in each argv the adapter spells: one of them losing it is the gap
+  it("drops the operator's MCP servers for the implementer, the reviewer and the login's renewal", () => {
+    expect(occurrences(source(ADAPTER), '"--strict-mcp-config"')).toBe(3);
   });
 
   // Not only the flags that matter most: any claude flag spelt at a call site is an argv built

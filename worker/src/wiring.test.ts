@@ -1,5 +1,5 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
-import { agentArgs, answerSandboxProbe, isAgentSpawn, isSandboxProbe } from "./__fixtures__/agent-spawn.js";
+import { agentArgs, answerSandboxProbe, isAgentSpawn, isLoginRenewal, isSandboxProbe } from "./__fixtures__/agent-spawn.js";
 import { SANDBOX_COMMAND } from "./sandbox.js";
 import { tmpdir } from "os";
 import { dirname, join } from "path";
@@ -1522,6 +1522,19 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     };
     const confined = (everyCall: string[][]) =>
       everyCall.filter(([command, ...args]) => command === SANDBOX_COMMAND && !args.includes("/bin/sh"));
+
+    // BP-1239: a run cannot renew the login it uses, so each one, the reviewer's too, starts on a fresh one
+    it("renews claude's login, outside the sandbox, right before the step and before the review", async () => {
+      const { everyCall } = await runOneTask(undefined, undefined, { tasks: [THROUGH_EVERY_TOOL], deliverable: true });
+
+      const claude = everyCall.filter((argv) => argv.some((arg) => arg.endsWith("/claude")) && !argv.includes("auth") && !argv.includes("--version"));
+      expect(claude.map(([command, ...args]) => (isLoginRenewal(command, args) ? "renewal" : command === SANDBOX_COMMAND ? "run" : "unconfined"))).toEqual([
+        "renewal",
+        "run",
+        "renewal",
+        "run",
+      ]);
+    });
 
     it("hands the build and test gates the npm, and the review gate the claude", async () => {
       const { everyCall } = await runOneTask(undefined, undefined, { tasks: [THROUGH_EVERY_TOOL], deliverable: true });

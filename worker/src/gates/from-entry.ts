@@ -6,6 +6,7 @@ import { testPresenceGate } from "./test-presence.js";
 import { buildGate } from "./build.js";
 import { testRunGate } from "./test-run.js";
 import { reviewGate } from "./review.js";
+import { CodingAgent } from "../agents/agent.js";
 import { codexAgent } from "../agents/codex.js";
 import { GateCommands, NPM_GATES } from "./gate-commands.js";
 
@@ -26,7 +27,7 @@ export interface GateFallbacks {
 export interface GateTools {
   git: string;
   npm: string;
-  claude: string;
+  claude: string | CodingAgent;
   /** Empty or absent on a machine without a signed-in Codex */
   codex?: string;
 }

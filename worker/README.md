@@ -311,6 +311,13 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   request and Merge, and every gate but the review, run no coding CLI. The `claude` row is a warning
   there, and turns red again if Codex is signed out. A machine held for want of both notices `codex
   login` on the next poll, as it does `claude auth login` (**BP-1125**).
+- **The worker renews claude's login, because a run cannot.** The sandbox keeps a run from writing the
+  Keychain, and a `claude` that cannot store a new token does not ask for one: on a Mac where nobody
+  uses `claude` by hand the login used to run out within hours and every run ended in a 401. Before
+  each step and each review on Claude Code the worker runs `claude -p /usage` once, outside the
+  sandbox, with fixed arguments, no tools and nothing of the task in it. It asks no model, and the CLI
+  renews a login that is about to end first. What it answers is not read; a login that is really over
+  still ends as the bullet above says (**BP-1239**).
 - **A board that cannot claim says so.** A run needs four roles — `approved` to take work from,
   `active` to move it into, `review` and `done` to deliver it to. A board missing any of them is
   refused at the claim with a 409 naming the role, rather than the 204 an empty queue gets; the

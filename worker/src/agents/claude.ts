@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import { CommandResult } from "../exec.js";
+import { childEnv } from "../env.js";
+import { CommandResult, Runner } from "../exec.js";
 import { programDirectory, realHomes } from "../sealed-home.js";
 import { isRateLimitEvent, lastResultEvent, parseStream, ResultEvent, StreamEvent } from "../stream.js";
 import { RunOutcome } from "../types.js";
@@ -89,7 +90,34 @@ function extractEnvelope(stdout: string): unknown {
   }
 }
 
-export function claudeAgent(path: string): CodingAgent {
+const RENEWAL_TIMEOUT_MS = 20_000;
+
+// The sandbox keeps a run from writing the Keychain, so a run cannot renew the login it uses: the CLI
+// tries nothing and answers 401 once the token is out. `/usage` answers without a model, and the CLI
+// renews a login that is about to end or has ended before it asks (measured on 2.1.356). It runs
+// outside the sandbox, so every argument is fixed and nothing of the task reaches it.
+export const LOGIN_RENEWAL_ARGS: readonly string[] = [
+  "-p",
+  "/usage",
+  "--output-format",
+  "json",
+  "--tools",
+  "",
+  "--strict-mcp-config",
+  "--safe-mode",
+  "--no-session-persistence",
+  "--model",
+  "haiku",
+];
+
+async function renewLogin(runner: Runner, path: string): Promise<void> {
+  const env = childEnv();
+  // What it answers is not read: a login that could not be renewed is reported by the run that needs it
+  await runner.run(path, [...LOGIN_RENEWAL_ARGS], { cwd: env.HOME?.trim() || "/", timeoutMs: RENEWAL_TIMEOUT_MS, env }).catch(() => {});
+}
+
+/** Given a runner, it renews the login before each run; a run can only use the one it finds */
+export function claudeAgent(path: string, runner?: Runner): CodingAgent {
   return {
     id: "claude",
     tool: "claude",
@@ -100,7 +128,10 @@ export function claudeAgent(path: string): CodingAgent {
     // Measured: without the keychains the CLI answers "Not logged in", and it reads no other part of a home
     sessionReadable: () =>
       realHomes().flatMap((home) => [join(home, ".claude"), join(home, ".claude.json"), join(home, "Library", "Keychains")]).concat(programDirectory(path)),
-    prepare: async () => NO_RUN,
+    async prepare() {
+      if (runner && path) await renewLogin(runner, path);
+      return NO_RUN;
+    },
 
     editArgs(call: EditCall) {
       return [
