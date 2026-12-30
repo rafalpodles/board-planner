@@ -24,10 +24,13 @@ import type { ApiEpicProgress } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
 import type { IdentifiedSubject } from "@/lib/grants";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
+import { keyBelongsTo } from "@/lib/task-references";
 
 export interface PmToolContext {
   projectId: string;
   projectKey: string;
+  /** Keys the project used to answer to, still found in text people wrote before it was renamed */
+  formerKeys?: string[];
   pmUserId: string;
   /** The user whose turn this is. Equal to pmUserId when nobody is driving it. */
   triggeredByUserId: string;
@@ -83,11 +86,13 @@ async function resolveTask(db: ScopedDb, ctx: PmToolContext, taskKey: unknown): 
   if (typeof taskKey !== "string" || !taskKey.trim()) {
     return { error: "taskKey is required, e.g. " + ctx.projectKey + "-12" };
   }
-  const match = taskKey.trim().toUpperCase().match(/-?(\d+)$/);
+  const match = taskKey.trim().match(/^(?:(.+)-|#)?(\d+)$/);
   if (!match) {
     return { error: `Invalid taskKey format: ${echo(taskKey)}` };
   }
-  const task = await db.Task.findOne({ project: ctx.projectId, taskNumber: Number(match[1]) });
+  const [, prefix, number] = match;
+  const isOurs = !prefix || keyBelongsTo(prefix, { key: ctx.projectKey, formerKeys: ctx.formerKeys });
+  const task = isOurs && (await db.Task.findOne({ project: ctx.projectId, taskNumber: Number(number) }));
   if (!task) {
     return { error: `Task ${echo(taskKey)} not found in this project` };
   }

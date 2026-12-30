@@ -248,6 +248,7 @@ export async function runPmTurn(db: ScopedDb, opts: {
   const ctx: PmToolContext = {
     projectId: String(project._id),
     projectKey: project.key,
+    formerKeys: project.formerKeys,
     pmUserId: String(pmUser._id),
     // Who asked. An unattended turn (a board review, a needs-human-review trigger) is attributed to
     // the PM itself, and `onWhoseInstruction` below turns that into "nobody" — which is what stops
