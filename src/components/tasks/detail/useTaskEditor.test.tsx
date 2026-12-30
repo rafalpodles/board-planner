@@ -665,6 +665,20 @@ describe("project fields somebody else may be changing too (BP-1240)", () => {
       expect(stored).toEqual({ labels: ["b"] });
     });
 
+    it("takes off an option sent as the page was put aside, once the page is back", async () => {
+      stored = { labels: [] };
+      vi.stubGlobal("fetch", vi.fn(async (_path: string, init: RequestInit) => (take(JSON.parse(String(init.body))), new Response())));
+      render(<Fields task={holding({ labels: [] })} />);
+
+      await choose("labels", ["a"]);
+      window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted: true }));
+      expect(stored).toEqual({ labels: ["a"] });
+      await choose("labels", []);
+      await settle();
+
+      expect(stored).toEqual({ labels: [] });
+    });
+
     it("does not adopt back from a reload an option taken off while its save was out", async () => {
       stored = { labels: [] };
       let answer!: () => void;
