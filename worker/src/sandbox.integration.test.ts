@@ -496,6 +496,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
     let server: Server;
     let base = "";
     let pki = "";
+    let enough = "";
 
     beforeAll(async () => {
       server = createServer((req, res) => {
@@ -506,6 +507,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
       base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
       pki = mkdtempSync(join(tmpdir(), "bp720-pki-"));
+      enough = join(pki, "enough");
       const openssl = (...args: string[]) => execFileSync("/usr/bin/openssl", args, { cwd: pki, stdio: "ignore" });
       openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "ca.key", "-out", "ca.pem", "-days", "2", "-subj", "/CN=BP720 probe CA");
       openssl("req", "-newkey", "rsa:2048", "-nodes", "-keyout", "leaf.key", "-out", "leaf.csr", "-subj", "/CN=probe.bp720.test");
@@ -525,10 +527,34 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
       seen = [];
     });
 
-    function confinedProcess(command: string, args: string[], network?: "open" | "loopback") {
+    const SHORTEST_WAIT_S = 4;
+    const LONGEST_WAIT_S = 20;
+    const WAITING_TIMEOUT_MS = 70_000;
+
+    function confinedProcess(command: string, args: string[], network?: "open" | "loopback", timeoutMs = 30_000) {
       const spawn = confine(command, args, { writable: [worktree], network, env: {} });
       if (!("command" in spawn)) throw new Error(`refused: ${spawn.refusal}`);
-      return runner.run(spawn.command, spawn.args, { cwd: worktree, timeoutMs: 30_000 });
+      return runner.run(spawn.command, spawn.args, { cwd: worktree, timeoutMs });
+    }
+
+    async function secondsUntilFetched(argsFor: (path: string, seconds: number) => string[], path: string) {
+      const started = Date.now();
+      let over = false;
+      const end = () => {
+        over = true;
+      };
+      const run = confinedProcess("/usr/bin/osascript", argsFor(path, LONGEST_WAIT_S), "open", WAITING_TIMEOUT_MS);
+      run.then(end, end);
+      try {
+        while (!seen.includes(path) && !over) await new Promise((done) => setTimeout(done, 50));
+        const seconds = (Date.now() - started) / 1000;
+        writeFileSync(enough, "");
+        await run;
+        expect(seen).toContain(path);
+        return seconds;
+      } finally {
+        rmSync(enough, { force: true });
+      }
     }
 
     async function confinedRun(command: string, args: string[], network?: "open" | "loopback") {
@@ -538,29 +564,36 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
     }
 
     const jxa = (body: string) => ["-l", "JavaScript", "-e", `ObjC.import("Cocoa"); ObjC.import("WebKit"); ${body}`];
-    const backgroundSession = () =>
+    const waitUpTo = (seconds: number, aMoment: string) =>
+      `var end = Date.now() + ${seconds * 1000}; while (Date.now() < end && !$.NSFileManager.defaultManager.fileExistsAtPath(${JSON.stringify(enough)})) { ${aMoment}; }`;
+    const backgroundSession = (path: string, seconds: number) =>
       jxa(`
         var config = $.NSClassFromString("NSURLSessionConfiguration").backgroundSessionConfigurationWithIdentifier("bp720.probe." + Math.random());
-        var task = $.NSClassFromString("NSURLSession").sessionWithConfiguration(config).downloadTaskWithURL($.NSURL.URLWithString("${base}/nsurl-DUMMY"));
+        var task = $.NSClassFromString("NSURLSession").sessionWithConfiguration(config).downloadTaskWithURL($.NSURL.URLWithString("${base}${path}"));
         task.resume;
-        delay(3);
+        ${waitUpTo(seconds, "delay(0.1)")}
       `);
-    const webView = () =>
+    const webView = (path: string, seconds: number) =>
       jxa(`
         var view = $.NSClassFromString("WKWebView").alloc.initWithFrameConfiguration($.NSMakeRect(0, 0, 10, 10), $.NSClassFromString("WKWebViewConfiguration").alloc.init);
-        view.loadRequest($.NSURLRequest.requestWithURL($.NSURL.URLWithString("${base}/webkit-DUMMY")));
-        $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(4));
+        view.loadRequest($.NSURLRequest.requestWithURL($.NSURL.URLWithString("${base}${path}")));
+        ${waitUpTo(seconds, "$.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.1))")}
       `);
     const verifyCert = () => ["verify-cert", "-c", join(pki, "leaf.pem"), "-r", join(pki, "ca.pem"), "-p", "ssl", "-R", "ocsp", "-R", "require"];
 
     it.each([
-      ["nsurlsessiond", "/usr/bin/osascript", backgroundSession, "/nsurl-DUMMY"],
-      ["WebKit's networking process", "/usr/bin/osascript", webView, "/webkit-DUMMY"],
-    ])("%s fetches in open mode — the control — and not in loopback mode", async (_, command, args, path) => {
-      expect(await confinedRun(command, args())).toContain(path);
-      seen = [];
-      expect(await confinedRun(command, args(), "loopback")).not.toContain("DUMMY");
-    }, 60_000);
+      ["nsurlsessiond", "nsurl", backgroundSession],
+      ["WebKit's networking process", "webkit", webView],
+    ])("%s fetches in open mode — the control — and not in loopback mode", async (_, name, argsFor) => {
+      const needed = await secondsUntilFetched(argsFor, `/${name}-open-DUMMY`);
+
+      const seconds = Math.max(SHORTEST_WAIT_S, 2 * needed);
+      const result = await confinedProcess("/usr/bin/osascript", argsFor(`/${name}-loopback-DUMMY`, seconds), "loopback", WAITING_TIMEOUT_MS);
+      await new Promise((done) => setTimeout(done, 1500));
+
+      expect(result.code, result.stderr).toBe(0);
+      expect(seen).not.toContain(`/${name}-loopback-DUMMY`);
+    }, 120_000);
 
     it("trustd evaluates a certificate in open mode — the control — and not in loopback mode", async () => {
       const evaluate = ["verify-cert", "-c", join(pki, "leaf.pem"), "-r", join(pki, "ca.pem"), "-p", "ssl"];
