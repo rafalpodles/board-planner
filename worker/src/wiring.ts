@@ -931,6 +931,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     const claude = claudeAgent(resolvedToolPath("claude"), deps.runner);
     // Empty where Codex is not installed and signed in, which is what both users below read as absent
     const codexPath = resolvedToolPath("codex") || undefined;
+    const executor = createExecutor(taskConfig, deps.runner, claude, codexPath);
     const npmPath = resolvedToolPath("npm");
     const gateFor: PipelineDeps["gateFor"] = (entry, runner, timeoutMs, fallbacks) =>
       gateFromEntry(entry, runner, { git: gitPath, npm: npmPath, claude, codex: codexPath }, timeoutMs, fallbacks, gateCommandsOf(taskConfig));
@@ -972,7 +973,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
             boardColumns: (projectId) => api.boardColumns(projectId),
             createReporter: reporterFor,
             repositories,
-            executor: createExecutor(taskConfig, deps.runner, claude, codexPath),
+            executor,
             collectDiff: (runner, worktreePath, baseSha) => collectDiff(runner, gitPath, worktreePath, baseSha),
             gateFor,
             gitPath,
@@ -1002,7 +1003,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
             remoteUrl,
             commitIdentity
           ),
-          executor: createExecutor(taskConfig, deps.runner, claude, codexPath),
+          executor,
           collectDiff: (runner, worktreePath, baseSha) => collectDiff(runner, gitPath, worktreePath, baseSha),
           gateFor,
           gitPath,
