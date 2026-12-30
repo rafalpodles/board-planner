@@ -21,6 +21,8 @@ import {
   droppedOptionIds,
   optionValueRemoval,
   withSameOptionChange,
+  applyFieldChanges,
+  fieldChanges,
 } from "./custom-fields";
 import { DEFAULT_OPTION_COLOR, ICustomField } from "@/types";
 
@@ -690,5 +692,41 @@ describe("withSameOptionChange", () => {
 
   it("reads a single value stored on its own as one option", () => {
     expect(withSameOptionChange("a", ["a", "b"], "urgent")).toEqual(["urgent", "b"]);
+  });
+});
+
+describe("fieldChanges", () => {
+  it("names only the fields that differ, with what each was and is", () => {
+    expect(fieldChanges({ a: "1", b: "x" }, { a: "2", b: "x", c: true })).toEqual({
+      a: { from: "1", to: "2" },
+      c: { from: null, to: true },
+    });
+  });
+
+  it("does not count the same options in another order as a change", () => {
+    expect(fieldChanges({ labels: ["a", "b"] }, { labels: ["b", "a"] })).toEqual({});
+  });
+
+  it("tells one option too many or too few apart", () => {
+    expect(fieldChanges({ labels: ["a"] }, { labels: ["a", "b"] })).toEqual({ labels: { from: ["a"], to: ["a", "b"] } });
+    expect(fieldChanges({ labels: ["a", "b"] }, { labels: ["a"] })).toEqual({ labels: { from: ["a", "b"], to: ["a"] } });
+  });
+});
+
+describe("applyFieldChanges", () => {
+  it("changes the named field and leaves the others as they are held", () => {
+    expect(applyFieldChanges({ a: { from: "1", to: "2" } }, { a: "9", b: "theirs" })).toEqual({ a: "2", b: "theirs" });
+  });
+
+  it("adds and removes single options of a list", () => {
+    expect(applyFieldChanges({ labels: { from: ["a"], to: ["b"] } }, { labels: ["a", "urgent"] })).toEqual({
+      labels: ["urgent", "b"],
+    });
+  });
+
+  it("does not touch what it was given", () => {
+    const held = { a: "1" };
+    applyFieldChanges({ a: { from: "1", to: "2" } }, held);
+    expect(held).toEqual({ a: "1" });
   });
 });

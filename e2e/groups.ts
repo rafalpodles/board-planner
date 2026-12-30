@@ -50,6 +50,7 @@ export const GROUPS = {
   ],
   "task-fields": [
     "field-history.spec.ts",
+    "task-fields-changed-together.spec.ts",
     "ai-task-generation.spec.ts",
     "ai-keys.spec.ts",
     "search.spec.ts",

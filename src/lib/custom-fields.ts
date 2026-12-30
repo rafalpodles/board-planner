@@ -226,6 +226,36 @@ export function withSameOptionChange(shown: unknown, next: string[], stored: unk
   return [...new Set([...kept, ...next.filter((id) => !had.has(id))])];
 }
 
+export type FieldChanges = Record<string, { from: unknown; to: unknown }>;
+
+function sameFieldValue(a: unknown, b: unknown): boolean {
+  if (!Array.isArray(a) || !Array.isArray(b)) return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const held = new Set(a);
+  return held.size === new Set(b).size && b.every((id) => held.has(id));
+}
+
+export function fieldChanges(before: Record<string, unknown>, after: Record<string, unknown>): FieldChanges {
+  return Object.fromEntries(
+    Object.entries(after)
+      .filter(([id, value]) => !sameFieldValue(before[id], value))
+      .map(([id, value]) => [id, { from: before[id] ?? null, to: value ?? null }])
+  );
+}
+
+/** `held` with each change made to it: a list gains and loses single options, any other value is replaced */
+export function applyFieldChanges(changes: FieldChanges, held: Record<string, unknown>): Record<string, unknown> {
+  const changed = Object.entries(changes).map(([id, { from, to }]) => [
+    id,
+    Array.isArray(to) ? withSameOptionChange(from, to, held[id]) : to,
+  ]);
+  return { ...held, ...Object.fromEntries(changed) };
+}
+
+export function isFieldChanges(value: unknown): value is FieldChanges {
+  const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+  return isMap(value) && Object.values(value).every((change) => isMap(change) && "to" in change);
+}
+
 export function optionIdsDropped(existing: ICustomFieldOption[], input: unknown): boolean {
   if (!Array.isArray(input)) return false;
   const kept = new Set(

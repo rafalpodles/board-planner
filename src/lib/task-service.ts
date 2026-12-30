@@ -44,6 +44,10 @@ import {
 import {
   validateCustomFieldValues,
   sanitizeCustomFieldValues,
+  applyFieldChanges,
+  asValueRecord,
+  isFieldChanges,
+  type FieldChanges,
   customFieldActivityChanges,
 } from "@/lib/custom-fields";
 import { normaliseRecurrence, nextOccurrence, keptAnchor } from "@/lib/recurrence";
@@ -1161,11 +1165,33 @@ export async function updateTask(
     }
   }
 
+  const changes = body.customFieldChanges;
+  if (changes !== undefined) {
+    if (!isFieldChanges(changes)) {
+      return { ok: false, error: "customFieldChanges must map a field id to { from, to }", status: 400 };
+    }
+    if (updates.customFieldValues !== undefined) {
+      return { ok: false, error: "Send customFieldChanges or customFieldValues, not both", status: 400 };
+    }
+  }
+
   const oldTask = await db.Task.findOne({ _id: taskId, project: projectId })
     .populate("assignee", "username fullName")
     .lean();
   if (!oldTask) {
     return { ok: false, error: "Task not found", status: 404 };
+  }
+
+  if (changes !== undefined) {
+    const project = await db.Project.findById(projectId, "customFields").lean();
+    fieldDefs = project?.customFields || [];
+    const known = sanitizeCustomFieldValues(changes, fieldDefs) as FieldChanges;
+    const values = applyFieldChanges(known, sanitizeCustomFieldValues(asValueRecord(oldTask.customFieldValues), fieldDefs));
+    const result = validateCustomFieldValues(values, fieldDefs);
+    if (!result.valid) {
+      return { ok: false, error: result.error ?? "Invalid custom field values", status: 400 };
+    }
+    for (const id of Object.keys(known)) updates[`customFieldValues.${id}`] = values[id];
   }
 
   // Which day a monthly series falls on, once a short month has clamped it (BP-486). Two rules, and

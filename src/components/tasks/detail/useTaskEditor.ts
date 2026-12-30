@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { emitBoardRefresh } from "@/lib/board-refresh";
+import { applyFieldChanges, fieldChanges, type FieldChanges } from "@/lib/custom-fields";
 import { refIdOf } from "@/lib/handover";
 import {
   ApiTask,
@@ -46,6 +47,9 @@ export interface TaskDraft {
   customFieldValues: Record<string, unknown>;
 }
 
+/** What a save sends. Project fields go as changes, since the screen may hold old values of the others */
+type TaskEdits = Partial<Omit<TaskDraft, "customFieldValues">> & { customFieldChanges?: FieldChanges };
+
 /** Seeds the draft and doubles as the server snapshot, so the two can never disagree */
 export function draftFromTask(task: ApiTask): TaskDraft {
   return {
@@ -84,9 +88,34 @@ const canonical = (_key: string, value: unknown) =>
     : value;
 const same = (a: unknown, b: unknown) => JSON.stringify(a, canonical) === JSON.stringify(b, canonical);
 
+const isEmpty = (value: object) => Object.keys(value).length === 0;
+
+function editsBetween(server: TaskDraft, draft: TaskDraft): TaskEdits {
+  const edited: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(draft)) {
+    if (key !== "customFieldValues" && !same(value, server[key as keyof TaskDraft])) edited[key] = value;
+  }
+  const customFieldChanges = fieldChanges(server.customFieldValues, draft.customFieldValues);
+  return isEmpty(customFieldChanges) ? edited : { ...edited, customFieldChanges };
+}
+
+function adoptReload(mine: TaskDraft, previous: TaskDraft, next: TaskDraft): TaskDraft {
+  const adopted: Partial<TaskDraft> = {};
+  for (const key of Object.keys(next) as (keyof TaskDraft)[]) {
+    if (same(next[key], previous[key])) continue;
+    if (key === "customFieldValues") {
+      adopted[key] = applyFieldChanges(fieldChanges(previous[key], mine[key]), next[key]);
+    } else if (same(mine[key], previous[key])) {
+      adopted[key] = next[key] as never;
+    }
+  }
+  return isEmpty(adopted) ? mine : { ...mine, ...adopted };
+}
+
 type MintedIds = Map<string, string>;
 
-function keepaliveFlush(url: string, body: Partial<TaskDraft>) {
+function keepaliveFlush(url: string, body: TaskEdits) {
+  if (isEmpty(body)) return;
   fetch(url, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
@@ -106,7 +135,7 @@ function withMintedIds(items: ChecklistDraftItem[], minted: MintedIds): Checklis
 }
 
 // Sent bare, a criterion gets a fresh id on every save, and History reads its edit as a removal and an addition
-function withKnownIds(edited: Partial<TaskDraft>, minted: MintedIds): Partial<TaskDraft> {
+function withKnownIds(edited: TaskEdits, minted: MintedIds): TaskEdits {
   return edited.checklist ? { ...edited, checklist: withMintedIds(edited.checklist, minted) } : edited;
 }
 
@@ -148,25 +177,12 @@ export function useTaskEditor(
   useEffect(() => {
     const next = draftFromTask(task);
     const previous = serverValues.current;
-    const adopted: Partial<TaskDraft> = {};
-    for (const key of Object.keys(next) as (keyof TaskDraft)[]) {
-      if (same(next[key], previous[key])) continue;
-      if (same(localValues.current[key], previous[key])) {
-        adopted[key] = next[key] as never;
-      }
-    }
     serverValues.current = next;
-    if (Object.keys(adopted).length > 0) setDraft((d) => ({ ...d, ...adopted }));
+    localValues.current = adoptReload(localValues.current, previous, next);
+    setDraft((d) => adoptReload(d, previous, next));
   }, [task]);
 
-  const editedFields = useCallback((): Partial<TaskDraft> => {
-    const base = serverValues.current;
-    const edited: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(draft)) {
-      if (!same(value, base[key as keyof TaskDraft])) edited[key] = value;
-    }
-    return edited as Partial<TaskDraft>;
-  }, [draft]);
+  const editedFields = useCallback(() => editsBetween(serverValues.current, draft), [draft]);
 
   const signature = JSON.stringify(editedFields());
 
@@ -176,15 +192,29 @@ export function useTaskEditor(
   // A flush carries every pending edit, so the autosaves still queued behind it would only write older values
   const generation = useRef(0);
 
+  // Read as the save leaves: the one before it, or a reload, may have moved what the changes start from
+  const bodyOf = useCallback((pending: TaskEdits): TaskEdits => {
+    const { customFieldChanges, ...edited } = withKnownIds(pending, minted.current);
+    if (!customFieldChanges) return edited;
+    const now = fieldChanges(serverValues.current.customFieldValues, localValues.current.customFieldValues);
+    return isEmpty(now) ? edited : { ...edited, customFieldChanges: now };
+  }, []);
+
   const save = useCallback(
-    async (pending: Partial<TaskDraft>) => {
+    async (pending: TaskEdits) => {
+      const edited = bodyOf(pending);
+      if (isEmpty(edited)) return;
       setAutoSaveState("saving");
       try {
-        const edited = withKnownIds(pending, minted.current);
         const saved: Partial<ApiTask> | undefined = await api.put(`/api/projects/${projectId}/tasks/${task._id}`, edited);
         written.current?.();
         if (edited.checklist) recordMinted(edited.checklist, saved?.checklist, minted.current);
-        serverValues.current = { ...serverValues.current, ...withKnownIds(edited, minted.current) };
+        const { customFieldChanges = {}, ...fields } = withKnownIds(edited, minted.current);
+        serverValues.current = {
+          ...serverValues.current,
+          ...fields,
+          customFieldValues: applyFieldChanges(customFieldChanges, serverValues.current.customFieldValues),
+        };
         setDraft((d) => {
           const checklist = withMintedIds(d.checklist, minted.current);
           return checklist === d.checklist ? d : { ...d, checklist };
@@ -204,8 +234,8 @@ export function useTaskEditor(
   );
 
   const persist = useCallback(
-    (edited: Partial<TaskDraft>) => {
-      if (Object.keys(edited).length === 0) return Promise.resolve();
+    (edited: TaskEdits) => {
+      if (isEmpty(edited)) return Promise.resolve();
       const queuedIn = generation.current;
       const run = afterAtMost(lastSave.current).then(() => (queuedIn === generation.current ? save(edited) : undefined));
       lastSave.current = run.catch(() => {});
@@ -231,7 +261,7 @@ export function useTaskEditor(
       if (pending === "{}") return;
       generation.current++;
       const url = `/api/projects/${projectId}/tasks/${taskId}`;
-      const body = () => withKnownIds(JSON.parse(pending), minted.current);
+      const body = () => bodyOf(JSON.parse(pending));
       // Waiting behind a save is waiting on the document, which may be closed before the wait ends
       let sent = false;
       const sendOnUnload = () => {
@@ -242,7 +272,8 @@ export function useTaskEditor(
       afterAtMost(lastSave.current)
         .then(() => {
           window.removeEventListener("pagehide", sendOnUnload);
-          if (!sent) return api.put(url, body());
+          const edited = body();
+          if (!sent && !isEmpty(edited)) return api.put(url, edited);
         })
         .then(() => emitBoardRefresh(projectId))
         .catch(() => {});
@@ -260,7 +291,7 @@ export function useTaskEditor(
       if (pending === "{}") return;
       // A page kept in the back-forward cache comes back, and its queued saves are still the way out
       if (!event.persisted) generation.current++;
-      keepaliveFlush(`/api/projects/${projectId}/tasks/${taskId}`, withKnownIds(JSON.parse(pending), minted.current));
+      keepaliveFlush(`/api/projects/${projectId}/tasks/${taskId}`, bodyOf(JSON.parse(pending)));
     };
     window.addEventListener("pagehide", flush);
     return () => window.removeEventListener("pagehide", flush);
