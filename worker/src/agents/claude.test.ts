@@ -165,7 +165,7 @@ describe("the claude adapter reading a finished step", () => {
       const strict = claudeAgent("/opt/bin/claude", undefined, () => false);
       const stdout = ended("Failed to authenticate. API Error: 401", { total_cost_usd: 0.00011, api_error_status: 401 });
 
-      expect(strict.interpretEdit(run({ stdout, code: 1 }))).toMatchObject({ kind: "error" });
+      expect(strict.interpretEdit(run({ stdout, code: 1 }))).toMatchObject({ kind: "error", message: expect.stringContaining("API error 401") });
       expect(strict.sessionFault(run({ stdout, code: 1 }))).toBeNull();
       expect(strict.sessionFault(run({ stdout: ended(SENTENCE), code: 1 }))).toBe(CLAUDE_SIGNED_OUT);
     });

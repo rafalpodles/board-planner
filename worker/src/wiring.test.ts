@@ -1254,10 +1254,12 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         const { api, heartbeatDeps } = await runOneTask(undefined, undefined, {
           ...twoTasks,
           agentResult: () => ({ ...REFUSED, stdout: ranOut }),
+          tasks: [CLAIMED, CLAIMED, { ...CLAIMED, taskId: "t2", runId: "run-of-t2" }],
+          passes: 6,
         });
 
         const refunds = vi.mocked(api.release).mock.calls.map(([, , opts]) => (opts as { refund?: boolean } | undefined)?.refund !== false);
-        expect(refunds).toEqual([true, false]);
+        expect(refunds).toEqual([true, false, true]);
         expect(row(heartbeatDeps?.preflight?.())).toMatchObject({ ok: true });
       });
 
