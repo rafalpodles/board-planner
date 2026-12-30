@@ -50,6 +50,20 @@ function signedOut(result: CommandResult, final: ResultEvent | undefined): boole
   );
 }
 
+export const CLAUDE_LOGIN_RAN_OUT =
+  "claude's login ran out during the run: it is renewed before the next one, and nobody has to sign in";
+
+// The model answered before, so the cost is no longer nothing. The status is the CLI's own field, which
+// no model text reaches; a login that cannot be renewed ends the next run at cost 0, as above.
+function loginRanOut(result: CommandResult, final: ResultEvent | undefined): boolean {
+  return result.code !== 0 && final?.is_error === true && final.api_error_status === 401 && (final.total_cost_usd ?? 0) > 0;
+}
+
+function loginFault(result: CommandResult, final: ResultEvent | undefined): string | null {
+  if (signedOut(result, final)) return CLAUDE_SIGNED_OUT;
+  return loginRanOut(result, final) ? CLAUDE_LOGIN_RAN_OUT : null;
+}
+
 function wasRateLimited(events: StreamEvent[]): boolean {
   return events.some((event) => isRateLimitEvent(event) && event.rate_limit_info?.status === "rejected");
 }
@@ -90,7 +104,8 @@ function extractEnvelope(stdout: string): unknown {
   }
 }
 
-const RENEWAL_TIMEOUT_MS = 20_000;
+// Under the 10 s the menubar app gives a stopping worker, which has to hand its task back in them
+const RENEWAL_TIMEOUT_MS = 8_000;
 
 // The sandbox keeps a run from writing the Keychain, so a run cannot renew the login it uses: the CLI
 // tries nothing and answers 401 once the token is out. `/usage` answers without a model, and the CLI
@@ -219,7 +234,8 @@ export function claudeAgent(path: string, runner?: Runner): CodingAgent {
         return { kind: "usage_limit" };
       }
 
-      if (signedOut(result, final)) return { kind: "machine_fault", message: CLAUDE_SIGNED_OUT };
+      const fault = loginFault(result, final);
+      if (fault) return { kind: "machine_fault", message: fault };
 
       if (result.code === 0) return parsed;
       // "the agent", not "claude": the exit code now belongs to whichever process died, and since
@@ -237,7 +253,7 @@ export function claudeAgent(path: string, runner?: Runner): CodingAgent {
     },
 
     sessionFault(result: CommandResult): string | null {
-      return signedOut(result, lastResultEvent(parseStream(result.stdout))) ? CLAUDE_SIGNED_OUT : null;
+      return loginFault(result, lastResultEvent(parseStream(result.stdout)));
     },
 
     parseVerdict(stdout: string): Verdict | null {

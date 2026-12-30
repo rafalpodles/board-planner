@@ -2352,6 +2352,14 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(run.api.claim).toHaveBeenCalled();
     });
 
+    it("renews claude's login before a step in them too", async () => {
+      const { everyCall } = await runOneTask(undefined, undefined, { repos: [REPO, OTHER_REPO], assignments: several() });
+
+      const run = everyCall.findIndex(([command, ...args]) => isAgentSpawn(command, args));
+      expect(run).toBeGreaterThan(0);
+      expect(everyCall.slice(0, run).filter(([command, ...args]) => isLoginRenewal(command, args))).toHaveLength(1);
+    });
+
     it("binds none of them when one is not on this machine, and names the repository", async () => {
       const run = await runOneTask(undefined, undefined, {
         repos: [REPO],

@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { NO_RUN } from "./agent.js";
 import { CommandResult, RunOpts } from "../exec.js";
-import { CLAUDE_SIGNED_OUT, claudeAgent } from "./claude.js";
+import { CLAUDE_LOGIN_RAN_OUT, CLAUDE_SIGNED_OUT, claudeAgent } from "./claude.js";
 
 const agent = claudeAgent("/opt/bin/claude");
 const value = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
@@ -147,6 +147,20 @@ describe("the claude adapter reading a finished step", () => {
       expect(agent.sessionFault(run({ stdout: ended(sentence), code: 1 }))).toBeNull();
     });
 
+    // Cut down from a run of 2.1.356 under the sandbox whose second call to the model met an expired token
+    it("reads a login that ran out on the way as the machine's fault, and not as nobody signed in", () => {
+      const sentence = "Failed to authenticate. API Error: 401 OAuth token has expired.";
+      const stdout = ended(sentence, { total_cost_usd: 0.00011, api_error_status: 401, terminal_reason: "api_error" });
+
+      expect(agent.interpretEdit(run({ stdout, code: 1 }))).toEqual({ kind: "machine_fault", message: CLAUDE_LOGIN_RAN_OUT });
+      expect(agent.sessionFault(run({ stdout, code: 1 }))).toBe(CLAUDE_LOGIN_RAN_OUT);
+
+      for (const over of [{ api_error_status: 500 }, { api_error_status: 403 }, { api_error_status: undefined }, { is_error: false }]) {
+        const other = ended(sentence, { total_cost_usd: 0.00011, api_error_status: 401, ...over });
+        expect(agent.sessionFault(run({ stdout: other, code: 1 })), JSON.stringify(over)).toBeNull();
+      }
+    });
+
     it("does not take a refusal the model ended on the sentence for it", () => {
       const quoted = ended(`I will not do that. ${SENTENCE}`, { stop_reason: "refusal" });
       const continued = ended(`${SENTENCE} is what I would say`, { stop_reason: "refusal" });
@@ -217,7 +231,7 @@ describe("the login's renewal before a run", () => {
     expect(args).toEqual(expect.arrayContaining(["--safe-mode", "--strict-mcp-config", "--no-session-persistence"]));
     expect(args).not.toContain("--permission-mode");
     expect(opts.cwd).toBe("/Users/op");
-    expect(opts.timeoutMs).toBeLessThanOrEqual(30_000);
+    expect(opts.timeoutMs).toBeLessThan(10_000);
     expect(opts.env).not.toHaveProperty("ANTHROPIC_API_KEY");
     expect(opts.env).not.toHaveProperty("CP_API_TOKEN");
   });

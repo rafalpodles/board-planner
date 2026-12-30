@@ -14,7 +14,8 @@ import { fileURLToPath } from "node:url";
 
 const SRC = dirname(fileURLToPath(import.meta.url));
 
-// The implementer step and the review gate. Nothing else in this package runs the CLI.
+// The implementer step and the review gate. Nothing else in this package gives the CLI a prompt: preflight
+// asks it who is signed in, and its adapter has the login renewed, both with fixed arguments (BP-1239).
 const MAY_SPAWN_THE_AGENT = ["executor.ts", "gates/review.ts"];
 
 function sourceFiles(dir: string): string[] {
