@@ -8,6 +8,7 @@ import { ApiBoardTask, ApiProject, ApiSprint, ApiTask, ApiUserSummary, RunConfli
 import { confirmBoard, forgetBoards, recallBoard, rememberBoard } from "@/lib/board-memory";
 import { BOARD_POLL_MS } from "@/lib/board-poll";
 import { subscribeBoardRefresh } from "@/lib/board-refresh";
+import { withSameOptionChange } from "@/lib/custom-fields";
 import { duplicatePayload } from "@/lib/task-duplicate";
 import { LaneRef, laneChangeFor, laneKeyOf } from "@/lib/task-grouping";
 import { useToast } from "@/components/ui/Toast";
@@ -693,11 +694,15 @@ export function useProjectBoard(
   async function handleFieldValueChange(taskId: string, fieldId: string, value: string | string[]) {
     const task = tasks.find((t) => t._id === taskId);
     if (!task) return;
+    const shown = task.customFieldValues?.[fieldId];
     const values = { ...(task.customFieldValues || {}), [fieldId]: value };
     // The server replaces every field with what it is sent, and a card may hold old ones
     const ontoStored = async () => {
       const stored = await api.get(`/api/projects/${projectId}/tasks/${taskId}`);
-      return { customFieldValues: { ...stored.customFieldValues, [fieldId]: value } };
+      const written = Array.isArray(value)
+        ? withSameOptionChange(shown, value, stored.customFieldValues?.[fieldId])
+        : value;
+      return { customFieldValues: { ...stored.customFieldValues, [fieldId]: written } };
     };
     const turn = patchTask(
       taskId,

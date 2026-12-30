@@ -213,6 +213,19 @@ export function optionValueRemoval(fieldId: string, fieldType: ICustomField["fie
     : { filter, update: { $unset: { [path]: "" } } };
 }
 
+function heldOptions(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String);
+  return value === undefined || value === null || value === "" ? [] : [String(value)];
+}
+
+/** Repeats on `stored` what turned `shown` into `next`, leaving every other option it holds alone */
+export function withSameOptionChange(shown: unknown, next: string[], stored: unknown): string[] {
+  const had = new Set(heldOptions(shown));
+  const wanted = new Set(next);
+  const kept = heldOptions(stored).filter((id) => wanted.has(id) || !had.has(id));
+  return [...new Set([...kept, ...next.filter((id) => !had.has(id))])];
+}
+
 export function optionIdsDropped(existing: ICustomFieldOption[], input: unknown): boolean {
   if (!Array.isArray(input)) return false;
   const kept = new Set(

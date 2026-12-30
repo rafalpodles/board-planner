@@ -1372,6 +1372,58 @@ describe("coming back to a board (BP-1234)", () => {
     expect(stored).toEqual({ x: "new", y: "mine", z: "too" });
   });
 
+  describe("several options in one field", () => {
+    let stored: Record<string, unknown>;
+
+    async function showing(options: string[]) {
+      answer = list("v1", { ...task("t1", 0), customFieldValues: { labels: options } } as ReturnType<typeof task>);
+      render(<Probe />);
+      await settled();
+      const reads = api.get.getMockImplementation()!;
+      api.get.mockImplementation((path: string, opts?: Asked) =>
+        path.endsWith("/tasks/t1") ? Promise.resolve({ customFieldValues: stored }) : reads(path, opts)
+      );
+      api.put.mockImplementation(async (_path: string, body: { customFieldValues: Record<string, unknown> }) => {
+        stored = body.customFieldValues;
+        return {};
+      });
+    }
+
+    it("ticks one without removing what somebody else has added since", async () => {
+      await showing(["backend"]);
+      stored = { labels: ["backend", "urgent"] };
+
+      await act(async () => board.handleFieldValueChange("t1", "labels", ["backend", "design"]));
+
+      expect(stored).toEqual({ labels: ["backend", "urgent", "design"] });
+    });
+
+    it("unticks one without bringing back what somebody else has removed since", async () => {
+      await showing(["backend", "design", "old"]);
+      stored = { labels: ["backend", "design"] };
+
+      await act(async () => board.handleFieldValueChange("t1", "labels", ["design", "old"]));
+
+      expect(stored).toEqual({ labels: ["design"] });
+    });
+
+    it("lands two quick ticks, and keeps what was added elsewhere", async () => {
+      await showing([]);
+      stored = { labels: ["urgent"] };
+      const first = held<unknown>();
+      const write = api.put.getMockImplementation()!;
+      api.put.mockImplementationOnce((path: string, body: unknown) => first.promise.then(() => write(path, body)));
+
+      const edits: Promise<unknown>[] = [];
+      await act(async () => void edits.push(board.handleFieldValueChange("t1", "labels", ["backend"])));
+      await act(async () => void edits.push(board.handleFieldValueChange("t1", "labels", ["backend", "design"])));
+      first.release(null);
+      await act(async () => void (await Promise.all(edits)));
+
+      expect(stored).toEqual({ labels: ["urgent", "backend", "design"] });
+    });
+  });
+
   it("puts a field back and writes nothing when the task cannot be read", async () => {
     await mounted();
     const reads = api.get.getMockImplementation()!;
