@@ -653,7 +653,8 @@ describe("project fields somebody else may be changing too (BP-1240)", () => {
         return new Response();
       });
       vi.stubGlobal("fetch", fetchMock);
-      api.put.mockImplementationOnce((_path: string, body: object) => (take(body), new Promise(() => {})));
+      let answer!: () => void;
+      api.put.mockImplementationOnce((_path: string, body: object) => (take(body), new Promise((r) => (answer = () => r({})))));
       render(<Fields task={holding({ labels: [] })} />);
 
       await choose("labels", ["a"]);
@@ -663,6 +664,8 @@ describe("project fields somebody else may be changing too (BP-1240)", () => {
 
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(stored).toEqual({ labels: ["b"] });
+      await act(async () => answer());
+      await settle();
     });
 
     it("takes off an option sent as the page was put aside, once the page is back", async () => {
