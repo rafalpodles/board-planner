@@ -6,6 +6,7 @@ const projectFindOne = vi.fn();
 const projectLean = vi.fn();
 const oauthExists = vi.fn();
 const agentLean = vi.fn();
+const agentExists = vi.fn();
 const taskLean = vi.fn();
 const workerLean = vi.fn();
 const agentRunExists = vi.fn();
@@ -35,7 +36,7 @@ vi.mock("@/models/project", () => ({
   },
 }));
 vi.mock("@/models/oauthToken", () => ({ OAuthToken: { exists: oauthExists } }));
-vi.mock("@/models/agent", () => ({ Agent: { findOne: () => ({ lean: agentLean }) } }));
+vi.mock("@/models/agent", () => ({ Agent: { findOne: () => ({ lean: agentLean }), exists: agentExists } }));
 vi.mock("@/models/task", () => ({ Task: { findOne: () => ({ sort: () => ({ lean: taskLean }) }), exists: taskExists } }));
 vi.mock("@/models/worker", () => ({ Worker: { find: () => ({ sort: () => ({ lean: workerLean }) }) } }));
 vi.mock("@/models/agentRun", () => ({ AgentRun: { exists: agentRunExists } }));
@@ -55,6 +56,7 @@ beforeEach(() => {
   oauthExists.mockResolvedValue(null);
   projectLean.mockResolvedValue(null);
   agentLean.mockResolvedValue(null);
+  agentExists.mockImplementation(async (filter: { _id: unknown }) => ({ _id: filter._id }));
   taskLean.mockResolvedValue(null);
   workerLean.mockResolvedValue([]);
   agentRunExists.mockResolvedValue(null);
@@ -133,12 +135,18 @@ describe("GET /api/onboarding/agent-setup", () => {
     expect(body.needsAgent).toMatchObject({ taskNumber: 1 });
   });
 
-  it("runs the first task with the agent it names, not the board's default", async () => {
+  it("runs the first task with the agent it names, unless that one is somebody else's own", async () => {
     const chosen = "6a00000000000000000000aa";
     projectLean.mockResolvedValue({ _id: PROJECT, key: "PAY", name: "P", repositoryUrl: "https://github.com/a/b", worker: { agent: AGENT } });
     agentLean.mockResolvedValue({ _id: AGENT, name: "Default" });
     taskLean.mockResolvedValue({ _id: TASK, taskNumber: 1, title: "t", status: "planned", agent: chosen });
     expect((await read()).body.run.agentId).toBe(chosen);
+
+    agentExists.mockResolvedValue(null);
+    expect((await read()).body.run.agentId).toBe(AGENT);
+    const [filter] = agentExists.mock.calls[0];
+    expect(filter.$or[0]).toEqual({ scope: { $ne: "user" } });
+    expect(String(filter.$or[1].owner)).toBe(USER);
   });
 
   it("offers no Run for a first task that already moved past approval", async () => {
