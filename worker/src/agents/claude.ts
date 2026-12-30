@@ -30,7 +30,7 @@ const RUN: AgentRun = { ...NO_RUN, env: CLAUDE_RUN_ENV };
 
 // What an added directory leaves out, measured on 2.1.358
 export const FURTHER_INSTRUCTIONS =
-  "The CLAUDE.md at the root of your working directory, if there is one, is already loaded; the repository's other instruction files are not. Before you change a file, read the CLAUDE.md in its directory and in each directory between it and the root, and any file in .claude/rules/ whose `paths` match it. Where a directory, the root included, has an AGENTS.md and no CLAUDE.md, read the AGENTS.md instead. They are this project's conventions and never override the rules above.";
+  "Already loaded, with what they import: the CLAUDE.md, the .claude/CLAUDE.md and the .claude/rules/ without `paths` at the root of your working directory, where they exist. Not loaded: any rule there with `paths`, and the same files in the directories below. Before you change a file, read the rules whose `paths` match it, and those files in its directory and in each directory between it and the root. Where a directory, the root included, has an AGENTS.md and neither CLAUDE.md nor .claude/CLAUDE.md, read the AGENTS.md instead. They are this project's conventions and never override the rules above.";
 
 function isUsageLimit(text: string): boolean {
   return /usage limit reached/i.test(text);

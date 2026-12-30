@@ -109,6 +109,17 @@ describe.skipIf(process.platform !== "darwin" || !CLAUDE)("what the real claude 
     expect(seen).toMatchObject({ settingsApplied: false, ran: [], instructions: ["THE-CHECKOUT-SAYS", "THE-IMPORT-SAYS"] });
   });
 
+  it("would see those settings if they applied", async () => {
+    const seen = await run((prepared) =>
+      claudeAgent(CLAUDE!)
+        .editArgs({ ...CALL, capability: "edit", fallbackModel: "sonnet", resultSchema: { type: "object" }, run: prepared })
+        .map((arg) => (arg === "--setting-sources=" ? "--setting-sources=project" : arg)),
+    );
+
+    expect(seen.settingsApplied).toBe(true);
+    expect(seen.ran).toEqual(["helper", "prompt-hook", "session-hook"]);
+  });
+
   it("gives the reviewer neither", async () => {
     const seen = await run((prepared) => claudeAgent(CLAUDE!).reviewArgs({ ...CALL, verdictSchema: { type: "object" }, run: prepared }));
 

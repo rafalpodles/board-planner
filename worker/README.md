@@ -680,10 +680,11 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   **BP-1241**), so no settings file applies to a run: not your `~/.claude/settings.json`, and not the
   checkout's `.claude/settings.json`. Hooks, `env`, permissions and helpers belong in neither if a run is
   meant to use them. Your `~/.claude/CLAUDE.md` stays out as well, so a personal instruction such as the
-  language you chat in does not reach another team's pull request. The checkout's root `CLAUDE.md`, its
-  imports and the rules in `.claude/rules/` that have no `paths` still reach the step, through
-  `--add-dir .` and `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`; for a `CLAUDE.md` further down, a rule
-  with `paths` and an `AGENTS.md` without a `CLAUDE.md` beside it, the step is told to read them itself.
+  language you chat in does not reach another team's pull request. At the checkout's
+  root, `CLAUDE.md`, `.claude/CLAUDE.md`, their imports and the rules in `.claude/rules/` that have no
+  `paths` still reach the step, through `--add-dir .` and `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`.
+  Rules with `paths`, the same files in a subdirectory, and an `AGENTS.md` with no `CLAUDE.md` beside it
+  are not loaded; the step is told to read those itself.
   The reviewer gets none of these. Before BP-1123 a step loaded
   `~/.claude/settings.json` — and every hook there that writes anything failed. Measured on CLI
   2.1.269: `SessionStart` hooks returning `Failed to run: EPERM … mkdir
