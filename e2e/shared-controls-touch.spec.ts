@@ -145,3 +145,33 @@ test("on a phone the PM panel's controls each take a 44px tap", async ({ page })
   await close.click();
   await expect(panel).toHaveCount(0);
 });
+
+/** BP-1232. From sm up the hit area was hidden, which left a link-style button its 16px line of text. */
+test("on a desktop a link-style button takes a click 24px tall and still reads as text", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page);
+  await page.goto(`/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_NUMBER}`);
+  await page.getByRole("tab", { name: /^History/ }).click();
+
+  const showAll = page.locator("#task-panel-history").getByRole("button", { name: /show all \d+ entries/i });
+  await expect(showAll).toBeVisible();
+  expect((await showAll.boundingBox())!.height).toBeLessThan(24);
+  const height = await tappableHeight(showAll);
+  expect(height).toBeGreaterThanOrEqual(22);
+  expect(height).toBeLessThan(FINGER - 2);
+});
+
+test("the Slack mark is drawn in the text colour on the dark theme, not in an aubergine nobody can see", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await signIn(page);
+  await page.goto(`/projects/${PROJECT_KEY}/settings?section=integrations`);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+
+  const tile = page.getByRole("button", { name: /^Slack/ }).first();
+  await expect(tile).toBeVisible();
+  const [mark, text] = await tile.evaluate((el) => [
+    getComputedStyle(el.querySelector("svg")!).fill,
+    getComputedStyle(el).color,
+  ]);
+  expect(mark).toBe(text);
+});
