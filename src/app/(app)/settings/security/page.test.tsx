@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const hosted = vi.hoisted(() => ({ cloud: false }));
 vi.mock("@/hooks/use-organisation", () => ({ useOrganisation: () => ({ organisation: { cloud: hosted.cloud } }) }));
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import SecurityPage from "./page";
 
 const { api, toast } = vi.hoisted(() => ({
@@ -63,5 +63,50 @@ describe("Settings → Security", () => {
 
     expect(await screen.findByText(/this instance sends no mail\. Ask an administrator to set one\./)).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Forgot Your Password" })).toBeNull();
+  });
+});
+
+// BP-1084
+describe("Settings → Security, unlinking a provider", () => {
+  const identity = (provider: string, label: string) => ({
+    _id: `id-${provider}`,
+    provider,
+    label,
+    email: "member@example.com",
+    linkedAt: "2026-01-01T00:00:00.000Z",
+    lastUsedAt: null,
+  });
+  const github = identity("github", "GitHub");
+  const google = identity("google", "Google");
+
+  async function confirmUnlinkingGithub() {
+    render(<SecurityPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Unlink GitHub" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Unlink" }));
+  }
+
+  it("deletes the confirmed provider and lists what the server has left", async () => {
+    api.get.mockResolvedValueOnce({ ...METHODS, identities: [github, google] });
+    api.get.mockResolvedValue({ ...METHODS, identities: [google] });
+    api.del.mockResolvedValue({ ok: true });
+
+    await confirmUnlinkingGithub();
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Unlink GitHub" })).toBeNull());
+    expect(api.del.mock.calls).toEqual([["/api/users/me/identities/id-github"]]);
+    expect(screen.getByRole("button", { name: "Unlink Google" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(toast).toHaveBeenCalledWith("GitHub unlinked", "success");
+  });
+
+  it("keeps the row and says why when the server refuses", async () => {
+    api.get.mockResolvedValue({ ...METHODS, identities: [github] });
+    api.del.mockRejectedValue(new Error("This is your only way to sign in."));
+
+    await confirmUnlinkingGithub();
+
+    expect(await screen.findByText("This is your only way to sign in.")).toBeTruthy();
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(toast).not.toHaveBeenCalled();
   });
 });

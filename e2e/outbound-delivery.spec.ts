@@ -275,6 +275,52 @@ test("a team channel announces the board to a room, with no recipient in it", as
   expect(body.blocks[0].text.text).toContain(`\n<${appOrigin}/projects/${PROJECT_KEY}/tasks/`);
 });
 
+test("a team channel its owner removes is gone after a reload and receives nothing more, while the one kept still does", async ({
+  page,
+}) => {
+  const removedPath = "/removed-channel";
+  const keptPath = "/kept-channel";
+  await signIn(page, "owner");
+
+  await openConnection(page, /^Team Channels/);
+  for (const [name, path] of [
+    ["Old room", removedPath],
+    ["Kept room", keptPath],
+  ]) {
+    await page.getByLabel("New channel name").fill(name);
+    await page.getByLabel("New channel webhook URL").fill(`${WEBHOOK_RECEIVER_URL}${path}`);
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    const created = page.waitForResponse(
+      (r) => r.url().includes("/notifications") && r.request().method() === "POST",
+    );
+    await saveButton(page).click();
+    expect((await created).status()).toBe(201);
+    await expect(page.getByRole("button", { name: `Replace Webhook URL for ${name}` })).toBeEnabled();
+  }
+
+  const before = "Announced to both rooms";
+  await assignANewTask(page, before, MEMBER_USERNAME);
+  await deliveryCarrying(removedPath, before);
+  await deliveryCarrying(keptPath, before);
+
+  await openConnection(page, /^Team Channels/);
+  await page.getByRole("button", { name: "Delete Old room" }).click();
+  const removed = page.waitForResponse(
+    (r) => r.url().includes("/notifications") && r.request().method() === "DELETE",
+  );
+  await saveButton(page).click();
+  expect((await removed).status()).toBe(200);
+
+  await openConnection(page, /^Team Channels/);
+  await expect(page.getByRole("button", { name: "Delete Kept room" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete Old room" })).toHaveCount(0);
+
+  const after = "Announced to the room that is left";
+  await assignANewTask(page, after, MEMBER_USERNAME);
+  await deliveryCarrying(keptPath, after);
+  await expectNothingCarrying(removedPath, after);
+});
+
 test("a ticked chat cell posts to the reader's own Slack or Discord, and unticking stops it", async ({
   browser,
 }) => {
