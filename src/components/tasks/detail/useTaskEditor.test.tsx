@@ -650,6 +650,21 @@ describe("project fields somebody else may be changing too (BP-1240)", () => {
       expect(stored).toEqual({ labels: [] });
     });
 
+    it("takes an option off that a reload brings back after its answer was lost", async () => {
+      stored = { labels: [] };
+      const { rerender } = render(<Fields task={holding({ labels: [] })} />);
+      lostAnswer(true);
+
+      await choose("labels", ["a"]);
+      await settle();
+      await choose("labels", []);
+      await act(async () => rerender(<Fields task={holding({ labels: ["a"] })} />));
+      expect(editor.draft.customFieldValues).toEqual({ labels: [] });
+      await settle();
+
+      expect(stored).toEqual({ labels: [] });
+    });
+
     it("does not take a reload's word for an option while its save is still out", async () => {
       stored = { labels: [] };
       let commitAndLose!: () => void;
