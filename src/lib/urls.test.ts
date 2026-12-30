@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import {
   isObjectIdSegment,
@@ -10,6 +11,15 @@ import {
 } from "./urls";
 
 describe("projectRefFromPathname", () => {
+  // BP-1227: /projects/import was asked for as a board named "import"
+  it("takes no page of its own beside the boards for a board", () => {
+    const pages = readdirSync("src/app/(app)/projects", { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith("["))
+      .map((entry) => entry.name);
+    expect(pages).toEqual(expect.arrayContaining(["import", "new"]));
+    for (const page of pages) expect(projectRefFromPathname(`/projects/${page}`), page).toBeUndefined();
+  });
+
   // The CP-159 regression: links moved to project keys while the widget still matched a
   // 24-hex ObjectId, so the PM chat button vanished from every project page
   it("resolves a project key", () => {

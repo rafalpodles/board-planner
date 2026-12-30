@@ -1,6 +1,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import mongoose from "mongoose";
-import { E2E_MONGODB_URI, MEMBER_ID, MEMBER_USERNAME, OUTSIDER_FULL_NAME, PROJECT_KEY, seed, seedAssignmentOutsider } from "./seed";
+import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
+import { ADMIN_ID, E2E_MONGODB_URI, MEMBER_ID, MEMBER_USERNAME, OUTSIDER_FULL_NAME, PROJECT_ID, PROJECT_KEY, seed, seedAssignmentOutsider } from "./seed";
 import { signIn } from "./session";
 import { GITHUB_STUB_URL } from "../playwright.config";
 
@@ -399,4 +400,25 @@ test("a read that fails says so and offers a retry, rather than reporting no his
   await expect(rows(page)).toHaveCount(1);
   await expect(cells(rows(page).first()).nth(3)).toHaveText("Category added: spike");
   await expect(failurePanel(page)).toHaveCount(0);
+});
+
+/** BP-1228. Rows the admin console wrote before it named settings in words. */
+test("an old admin console row is read in words, and one nobody can translate as it was written", async ({ page }) => {
+  await mongoose.connect(E2E_MONGODB_URI);
+  const row = { organisation: DEFAULT_ORGANISATION_ID, project: PROJECT_ID, user: ADMIN_ID, action: "settings_updated" };
+  await mongoose.connection.db!.collection("projectauditlogs").insertMany([
+    { ...row, detail: "instance admin: enabled=true, model=openai/gpt-4o", createdAt: new Date() },
+    { ...row, detail: "instance admin: enabled=true, someOldKey=1", createdAt: new Date(Date.now() - 60_000) },
+  ]);
+  await mongoose.disconnect();
+
+  await signIn(page);
+  await openAuditLog(page);
+
+  const details = page.getByTestId("audit-detail");
+  await expect(details).toHaveCount(2);
+  expect(await details.nth(0).evaluate((cell) => (cell as HTMLElement).innerText)).toBe(
+    "Admin console\nPM Agent: on\nPM Model: openai/gpt-4o"
+  );
+  await expect(details.nth(1)).toHaveText("instance admin: enabled=true, someOldKey=1");
 });

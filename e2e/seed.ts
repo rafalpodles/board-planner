@@ -2859,6 +2859,18 @@ export async function seedCodexHandover() {
 export const BUILD_GATE_HANDOVER_AGENT_ID = id("e2e00000000000000000ab95");
 export const BUILD_GATE_HANDOVER_AGENT_NAME = "Built before review";
 
+/** BP-1192: the member's handed-over task gets an agent with a build gate and a review on Codex. */
+export async function seedGatedCodexHandover() {
+  await seedCodexHandover();
+  await seedBuildGateHandover();
+  const db = (await connect()).db!;
+  await db.collection("agents").updateOne(
+    { _id: BUILD_GATE_HANDOVER_AGENT_ID },
+    { $set: { "composition.verification": [{ key: "e2e-build-gate" }, { key: "e2e-codex-review" }] } }
+  );
+  await mongoose.disconnect();
+}
+
 /** BP-1165: the member's handed-over task gets an agent with a build gate. Requires seedMemberHandover(). */
 export async function seedBuildGateHandover() {
   const db = (await connect()).db!;
@@ -2907,6 +2919,8 @@ export async function seedMachine(
     bindingError = "",
     enabled = true,
     gatesRefused = [],
+    capabilities,
+    beside = false,
   }: {
     owner?: mongoose.Types.ObjectId;
     seenAgoMs?: number;
@@ -2919,14 +2933,18 @@ export async function seedMachine(
     bindingError?: string;
     /** The projects whose checkout here cannot run the build and test gates (BP-1165) */
     gatesRefused?: { project: mongoose.Types.ObjectId; reason: string }[];
+    /** What the worker says it can do, e.g. "agent-codex" */
+    capabilities?: string[];
+    /** The member's second machine, beside the one every other test has */
+    beside?: boolean;
   } = {}
 ) {
   const db = (await connect()).db!;
   const now = new Date();
   await db.collection("workers").insertOne({
-    _id: owner.equals(MEMBER_ID) ? MEMBER_MACHINE_ID : new mongoose.Types.ObjectId(),
-    name: `laptop-${owner}`,
-    host: `host-${owner}`,
+    _id: owner.equals(MEMBER_ID) && !beside ? MEMBER_MACHINE_ID : new mongoose.Types.ObjectId(),
+    name: `${beside ? "desktop" : "laptop"}-${owner}`,
+    host: `${beside ? "desk" : "host"}-${owner}`,
     platform: "darwin",
     version: "0.0.0-e2e",
     protocolVersion: 1,
@@ -2940,6 +2958,7 @@ export async function seedMachine(
     identity: null,
     bindingError,
     gatesRefused,
+    ...(capabilities ? { capabilities } : {}),
     preflight: failingChecks.length
       ? {
           ok: false,

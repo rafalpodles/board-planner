@@ -109,6 +109,46 @@ test("Escape still clears a card selection when no dialog is open", async ({ pag
   await expect(selectBox(page)).toBeHidden();
 });
 
+/**
+ * BP-1216. The panel and the menu are no layers, so the board heard the same press and dropped the
+ * selection the reader had made. The first Escape belongs to what is open; the second to the board.
+ */
+test("Escape closes the Columns panel and keeps selection mode, and a second one leaves it", async ({ page }) => {
+  await openBoard(page);
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  const select = page.getByRole("button", { name: "Select", exact: true });
+  await select.click();
+  await expect(select).toHaveAttribute("aria-pressed", "true");
+
+  const columns = page.getByRole("button", { name: "Choose columns" });
+  const panel = page.getByRole("group", { name: "Columns" });
+  await columns.click();
+  await expect(panel).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(columns).toBeFocused();
+  await expect(select).toHaveAttribute("aria-pressed", "true");
+
+  await page.keyboard.press("Escape");
+  await expect(select).toHaveAttribute("aria-pressed", "false");
+});
+
+test("Escape closes the context menu of a selected card and keeps it selected", async ({ page }) => {
+  await openBoard(page);
+  await card(page).click({ modifiers: ["Shift"] });
+  await expect(selectBox(page)).toHaveAttribute("aria-pressed", "true");
+  await card(page).click({ button: "right" });
+  await expect(contextMenu(page)).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(contextMenu(page)).toBeHidden();
+  await expect(selectBox(page)).toHaveAttribute("aria-pressed", "true");
+
+  await page.keyboard.press("Escape");
+  await expect(selectBox(page)).toBeHidden();
+});
+
 test("Escape closes the card's context menu", async ({ page }) => {
   await openBoard(page);
 

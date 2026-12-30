@@ -252,3 +252,49 @@ test("an admin whose machine has finished a run gets New project's wizard straig
   await expect(page.getByRole("heading", { name: "New Project" })).toBeVisible();
   await expect(heading(page, NEW_BOARD_HEADING)).toHaveCount(0);
 });
+
+/** BP-1191. With no default agent the finished setup said its waiting task was "no longer waiting". */
+test("a finished setup on a board with no default agent says what the first task lacks, and Run comes once it has one", async ({ page }) => {
+  await seedMcpConnection(ADMIN_ID);
+  const handle = await db();
+  await handle.collection("projects").updateOne(
+    { _id: PROJECT_ID },
+    { $set: { repositoryUrl: REMOTE, githubRepo: "", "worker.enabled": true }, $unset: { "worker.agent": "" } }
+  );
+  await handle.collection("workers").updateOne(
+    { _id: WORKER_ID },
+    { $set: { owner: ADMIN_ID, repos: [{ remote: `${REMOTE}.git`, path: "/e2e/agent-setup" }], lastSeenAt: new Date() } }
+  );
+  await mongoose.disconnect();
+
+  await signIn(page, "admin");
+  await page.goto(`/setup/agent?project=${PROJECT_KEY}`);
+  await expect(step(page, "machine")).toHaveAttribute("data-state", "done");
+  const created = await page.request.post(`/api/projects/${PROJECT_ID}/tasks`, {
+    headers: SAME_ORIGIN,
+    data: { title: "Add a Running locally section to README.md" },
+  });
+  expect(created.status()).toBe(201);
+  const { taskNumber } = await created.json();
+
+  const lacks = page.getByTestId("setup-needs-agent");
+  await expect(lacks).toContainText(`${PROJECT_KEY} has no default agent, so nothing can run its first task yet.`, { timeout: 10_000 });
+  await expect(page.getByTestId("setup-finished")).toHaveCount(0);
+  await expect(page.getByTestId("run-first-task")).toHaveCount(0);
+  await expect(lacks.getByRole("link", { name: `Open ${PROJECT_KEY}-${taskNumber}` })).toHaveAttribute(
+    "href",
+    `/projects/${PROJECT_KEY}/tasks/${taskNumber}`
+  );
+  await expect(lacks.getByRole("link", { name: "Set a Default Agent" })).toHaveAttribute(
+    "href",
+    `/projects/${PROJECT_KEY}/settings?section=workers`
+  );
+
+  await (await db()).collection("projects").updateOne({ _id: PROJECT_ID }, { $set: { "worker.agent": PROJECT_AGENT_ID } });
+  await mongoose.disconnect();
+  await expect(page.getByTestId("run-first-task")).toHaveText(`Run ${PROJECT_KEY}-${taskNumber}`, { timeout: 10_000 });
+  await expect(lacks).toHaveCount(0);
+
+  await page.getByTestId("run-first-task").click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_KEY}/tasks/${taskNumber}$`));
+});

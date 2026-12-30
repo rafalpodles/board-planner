@@ -218,14 +218,14 @@
       "file": "src/components/kanban/TaskContextMenu.tsx",
       "edits": [
         {
-          "find": "      if (e.key === \"Escape\") onCloseRef.current();",
-          "replace": "      if (e.key === \"Escape\") void onCloseRef;"
+          "find": "e.stopPropagation();\n      onCloseRef.current();",
+          "replace": "e.stopPropagation();\n      void onCloseRef;"
         }
       ],
       "spec": "e2e/shortcut-help-escape.spec.ts",
       "grep": "Escape closes the card's context menu",
       "probe": "/projects/TP",
-      "assertion": "shortcut-help-escape:119 contextMenu.toBeHidden()"
+      "assertion": "shortcut-help-escape:159 contextMenu.toBeHidden()"
     },
     {
       "id": "task-reference-other-project-key",

@@ -8,7 +8,7 @@ export const PROJECT_KEY_PATTERN = new RegExp(
 );
 
 // Routes under /projects that are pages in their own right, not a project ref
-const RESERVED_PROJECT_SEGMENTS = new Set(["new"]);
+const RESERVED_PROJECT_SEGMENTS = new Set(["new", "import"]);
 
 export function isObjectIdSegment(segment: string): boolean {
   return OBJECT_ID_PATTERN.test(segment);

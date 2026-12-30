@@ -338,6 +338,15 @@ test("a member connects a machine from their own settings, finds it listed, and 
   expect(box!.x + box!.width).toBeLessThanOrEqual(390);
 });
 
+// BP-1232: the admin's way back leads to the fleet, and said it led to their machines
+test("an admin's way back from a machine's projects names the page it leads to", async ({ page }) => {
+  await signIn(page, ADMIN_USERNAME, ADMIN_PASSWORD);
+  await page.goto(`/settings/workers/${WORKER_ID}/projects`);
+
+  await page.getByRole("link", { name: "Back to Workers" }).click();
+  await expect(page).toHaveURL(/\/settings\/workers$/);
+});
+
 test("refusing hands the machine nothing", async ({ page, request }) => {
   const started = await machineAsksToEnrol(request);
 

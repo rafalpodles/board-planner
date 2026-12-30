@@ -527,7 +527,7 @@ describe("the way back from a machine's projects", () => {
     auth.isAdmin = true;
     render(<MachineProjectsPage />);
 
-    const back = await screen.findByRole("link", { name: "Back to Machines" });
+    const back = await screen.findByRole("link", { name: "Back to Workers" });
     expect(back.getAttribute("href")).toBe("/settings/workers");
   });
 });

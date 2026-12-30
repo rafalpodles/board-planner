@@ -26,6 +26,7 @@ import {
   ADMIN_ID,
   BUILD_GATE_HANDOVER_AGENT_ID,
   seedBuildGateHandover,
+  seedGatedCodexHandover,
   BUILD_GATE_HANDOVER_AGENT_NAME,
 } from "./seed";
 import { signIn } from "./session";
@@ -598,4 +599,36 @@ test.describe("an agent with a build gate", () => {
     await expect(page.getByRole("complementary").getByText(BUILD_GATE_HANDOVER_AGENT_NAME).first()).toBeVisible();
     await expect(page.getByText(/take no task with one/)).toHaveCount(0);
   });
+});
+
+// BP-1192. One machine has Codex and its checkout refuses the gate, the other runs the gate and has
+// no Codex. Each reason alone names no agent, so the rail said the task was waiting for a machine.
+test("an agent each of the member's two machines refuses for a reason of its own says both", async ({ page, request }) => {
+  const REFUSED = "no package-lock.json or build script";
+  const BOTH = ["gate-commands", "multi-repository", "agent-claude", "agent-codex"];
+  await seedGatedCodexHandover();
+  await setBoardReadiness({ repositoryUrl: HANDOVER_REPOSITORY, workerEnabled: true });
+  await seedMachine("git@github.com:e2e/handover-board.git", {
+    capabilities: BOTH,
+    gatesRefused: [{ project: PROJECT_ID, reason: REFUSED }],
+  });
+  await seedMachine("git@github.com:e2e/handover-board.git", {
+    beside: true,
+    capabilities: BOTH.filter((capability) => capability !== "agent-codex"),
+  });
+
+  const readiness = await openAs(page, "member");
+  expect(readiness.machine).toBe("live");
+  expect(readiness.splitOutOfReach).toEqual([{ agent: String(BUILD_GATE_HANDOVER_AGENT_ID), lacks: ["codex"], reason: REFUSED }]);
+  await expect(notice(page)).toHaveAttribute("data-reason", "machines-split");
+  await expect(notice(page)).toHaveText(
+    `Nothing will run this yet. This task's agent runs on Codex and has a build or test gate, and none of your machines can do both. Where Codex can run, this board's checkout refuses those gates: ${REFUSED}. Fix that, or sign in to Codex on another machine (codex login) and restart its worker, or choose another agent.`
+  );
+  await expect(waiting(page)).toHaveCount(0);
+
+  await machineSays(request, { gatesRefused: [] }, BOTH.join(","));
+  const again = await readAgain(page);
+  expect(again.readiness).not.toHaveProperty("splitOutOfReach");
+  await expect(waiting(page)).toHaveText("Waiting for your machine to take it.", { timeout: 1_000 });
+  await expect(notice(page)).toHaveCount(0);
 });

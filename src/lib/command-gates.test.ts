@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { agentsWithGates, COMMAND_GATES, commandGatesFrom, gateAmong, gatesOutOfReach } from "./command-gates";
+import { agentsSplitOutOfReach, agentsWithGates, COMMAND_GATES, commandGatesFrom, gateAmong, gatesOutOfReach } from "./command-gates";
 import type { ScopedDb } from "@/lib/db-scope";
 import type { SnapshotEntry } from "./agent-snapshot";
 
@@ -117,5 +117,82 @@ describe("gatesOutOfReach", () => {
     const verdict = await gatesOutOfReach(db, [refusing(PROJECT, "no build script"), refusing(PROJECT, "no build script"), refusing(PROJECT, "no package-lock.json")], reader);
 
     expect(verdict?.reason).toBe("no build script; no package-lock.json");
+  });
+});
+
+// BP-1192: one machine refuses the gates, the other lacks the CLI, and each reason alone named nobody
+describe("agentsSplitOutOfReach", () => {
+  const PROJECT = "6a0000000000000000000001";
+  const reader = { projectId: PROJECT, userId: "6a00000000000000000000aa" };
+
+  type Agent = { id: string; gate?: boolean; on: ("claude" | "codex")[] };
+  function dbWith(agents: Agent[]) {
+    const blockFind = vi.fn((filter: { kind?: string; $or?: { provider?: unknown }[] }) => ({
+      lean: async () => [{ key: filter.kind === "gate" ? "gate" : filter.$or?.[0].provider === "codex" ? "codex" : "claude" }],
+    }));
+    const agentFind = vi.fn((filter: unknown) => ({
+      lean: async () => {
+        const asked = JSON.stringify(filter);
+        const has = (agent: Agent, key: string) => (key === "gate" ? !!agent.gate : agent.on.includes(key as "claude"));
+        return agents
+          .filter((agent) => ["gate", "claude", "codex"].some((key) => asked.includes(`"$eq":"${key}"`) && has(agent, key)))
+          .map((agent) => ({ _id: agent.id }));
+      },
+    }));
+    return { db: { AgentBlock: { find: blockFind }, Agent: { find: agentFind } } as unknown as ScopedDb, blockFind };
+  }
+
+  const machine = (capabilities: string[], refuses = "") => ({
+    capabilities,
+    gatesRefused: refuses ? [{ project: PROJECT, reason: refuses }] : [],
+  });
+  const BOTH = ["agent-claude", "agent-codex"];
+  const CLAUDE = ["agent-claude"];
+  const CODEX = ["agent-codex"];
+  const GATED_ON_CODEX: Agent = { id: "a1", gate: true, on: ["codex"] };
+
+  it("names the agent, the CLI the willing machine lacks and the other's reason", async () => {
+    const { db } = dbWith([GATED_ON_CODEX, { id: "a2", gate: true, on: ["claude"] }, { id: "a3", on: ["codex"] }]);
+
+    expect(await agentsSplitOutOfReach(db, [machine(BOTH, "no build script"), machine(CLAUDE)], reader)).toEqual([
+      { agent: "a1", lacks: ["codex"], reason: "no build script" },
+    ]);
+  });
+
+  it("says nothing once one machine can do both, and does not look", async () => {
+    const { db, blockFind } = dbWith([GATED_ON_CODEX]);
+
+    expect(await agentsSplitOutOfReach(db, [machine(BOTH, "x"), machine(CLAUDE), machine(BOTH)], reader)).toEqual([]);
+    expect(blockFind).not.toHaveBeenCalled();
+  });
+
+  it("leaves a single reason to the notice that already gives it", async () => {
+    const { db } = dbWith([GATED_ON_CODEX]);
+
+    expect(await agentsSplitOutOfReach(db, [machine(BOTH, "x"), machine(BOTH, "y")], reader)).toEqual([]);
+    expect(await agentsSplitOutOfReach(db, [machine(CLAUDE), machine(CLAUDE)], reader)).toEqual([]);
+    expect(await agentsSplitOutOfReach(db, [machine(CLAUDE, "x"), machine(CLAUDE)], reader)).toEqual([]);
+    expect(await agentsSplitOutOfReach(db, [], reader)).toEqual([]);
+  });
+
+  it("leaves an agent on both CLIs to the other notice when every machine lacks one of them", async () => {
+    const { db } = dbWith([{ id: "a1", gate: true, on: ["claude", "codex"] }]);
+
+    expect(await agentsSplitOutOfReach(db, [machine(CODEX, "x"), machine(CLAUDE)], reader)).toEqual([]);
+  });
+
+  it("takes another board's refusal for none", async () => {
+    const { db } = dbWith([GATED_ON_CODEX]);
+    const elsewhere = { capabilities: BOTH, gatesRefused: [{ project: "6a0000000000000000000002", reason: "x" }] };
+
+    expect(await agentsSplitOutOfReach(db, [elsewhere, machine(CLAUDE)], reader)).toEqual([]);
+  });
+
+  it("gathers what several willing machines lack, and each reason once", async () => {
+    const { db } = dbWith([{ id: "a1", gate: true, on: ["claude", "codex"] }]);
+
+    expect(
+      await agentsSplitOutOfReach(db, [machine(BOTH, "x"), machine(BOTH, "x"), machine(CLAUDE), machine(CODEX)], reader)
+    ).toEqual([{ agent: "a1", lacks: ["codex", "claude"], reason: "x" }]);
   });
 });

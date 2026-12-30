@@ -77,7 +77,7 @@ export const GET = withAuth(async (request, { user, db }) => {
   const connected = workers.find((w) => !["disabled", "stale"].includes(machineCondition(w, now).state)) ?? null;
 
   let agent: { _id: unknown; name: string } | null = null;
-  let firstTask: { _id: unknown; taskNumber: number; title: string; status: string; execution?: { runId?: unknown } } | null = null;
+  let firstTask: { _id: unknown; taskNumber: number; title: string; status: string; agent?: unknown; execution?: { runId?: unknown } } | null = null;
   let wantsFirstTask = variant === "new";
   let machine: ReturnType<typeof machineReadinessFor>["state"] = "none";
   if (project) {
@@ -88,7 +88,7 @@ export const GET = withAuth(async (request, { user, db }) => {
     agent = agentRow;
     if (variant === "board") wantsFirstTask = !earlier;
     firstTask = wantsFirstTask
-      ? await db.Task.findOne({ project: project._id, ...NOT_ARCHIVED }, "_id taskNumber title status execution.runId")
+      ? await db.Task.findOne({ project: project._id, ...NOT_ARCHIVED }, "_id taskNumber title status agent execution.runId")
           .sort({ taskNumber: 1 })
           .lean()
       : null;
@@ -115,6 +115,14 @@ export const GET = withAuth(async (request, { user, db }) => {
     connectedMachine: connected ? { id: String(connected._id), name: connected.name } : null,
   });
 
+  const firstTaskWaits =
+    !!project && !!firstTask && !firstTask.execution?.runId && ["backlog", "approved"].includes(roleOf(project, firstTask.status) ?? "");
+
+  const ownAgent = firstTask?.agent
+    ? await db.Agent.exists({ _id: firstTask.agent, $or: [{ scope: { $ne: "user" } }, { owner: user._id }] })
+    : null;
+  const runsWith = ownAgent?._id ?? agent?._id ?? null;
+
   const body: ApiAgentSetup = {
     since: since.toISOString(),
     variant,
@@ -128,15 +136,19 @@ export const GET = withAuth(async (request, { user, db }) => {
     projectKey: project?.key ?? null,
     steps,
     run:
-      project && agent && firstTask && !firstTask.execution?.runId && ["backlog", "approved"].includes(roleOf(project, firstTask.status) ?? "")
+      project && runsWith && firstTask && firstTaskWaits
         ? {
             projectId: String(project._id),
             projectKey: project.key,
             taskId: String(firstTask._id),
             taskNumber: firstTask.taskNumber,
-            agentId: String(agent._id),
+            agentId: String(runsWith),
             status: columnIdsWithRole(project, "approved")[0] ?? null,
           }
+        : null,
+    needsAgent:
+      firstTask && firstTaskWaits && !runsWith
+        ? { taskNumber: firstTask.taskNumber, maySetDefault: held.includes("worker.manage") }
         : null,
   };
   return NextResponse.json(body);

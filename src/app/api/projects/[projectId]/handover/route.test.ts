@@ -501,6 +501,25 @@ describe("GET handover readiness for agents whose gates the reader's checkouts r
     expect(body).not.toHaveProperty("gatesOutOfReach");
   });
 
+  // BP-1192
+  it("names an agent one machine refuses for its gate and the other for its CLI", async () => {
+    blockLean.mockImplementation(async (filter: { kind?: unknown; $or?: { provider?: unknown }[] }) =>
+      filter.kind === "gate" ? [{ key: "gate-build" }] : filter.$or?.[0].provider === "codex" ? [{ key: "on-codex" }] : []
+    );
+    const refusing = { ...live([{ project: PROJECT, reason: "no package-lock.json" }]), capabilities: ["agent-claude", "agent-codex"] };
+    const claudeOnly = { ...live([]), _id: "507f1f77bcf86cd799439032" };
+    workerLean.mockResolvedValue([refusing, claudeOnly]);
+
+    const { body } = await read();
+
+    expect(body.splitOutOfReach).toEqual([{ agent: BUILDS, lacks: ["codex"], reason: "no package-lock.json" }]);
+    expect(body).not.toHaveProperty("gatesOutOfReach");
+    expect(body).not.toHaveProperty("agentsOutOfReach");
+
+    workerLean.mockResolvedValue([refusing, { ...claudeOnly, capabilities: refusing.capabilities }]);
+    expect((await read()).body).not.toHaveProperty("splitOutOfReach");
+  });
+
   it("judges only machines that would take work now", async () => {
     workerLean.mockResolvedValue([live([{ project: PROJECT, reason: "no package-lock.json" }], new Date(Date.now() - 24 * 3600_000))]);
 

@@ -34,8 +34,8 @@ const BRANDS: Record<BrandId, Brand> = {
   webhook: { title: "Webhook", hex: "#64748b" },
 };
 
-/** GitHub's mark is nearly black; on the dark theme it needs the foreground instead. */
-const NEEDS_THEME_COLOUR = new Set<BrandId>(["github", "mcp"]);
+/** Marks in a near-black colour; on the dark theme they need the foreground instead. */
+const NEEDS_THEME_COLOUR = new Set<BrandId>(["github", "mcp", "slack"]);
 
 interface BrandIconProps {
   brand: BrandId;

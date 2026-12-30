@@ -197,7 +197,11 @@ export default function MachineProjectsPage() {
       <SettingsHeading
         title={`Projects for ${view.worker.name}`}
         description={view.worker.host || undefined}
-        back={{ href: isAdmin ? "/settings/workers" : "/settings/machines", label: "Back to Machines" }}
+        back={
+          isAdmin
+            ? { href: "/settings/workers", label: "Back to Workers" }
+            : { href: "/settings/machines", label: "Back to Machines" }
+        }
       />
 
       <SettingsCard

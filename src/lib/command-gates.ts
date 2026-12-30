@@ -1,8 +1,8 @@
-import type { QueryFilter } from "mongoose";
 import type { ScopedDb } from "@/lib/db-scope";
-import type { IAgent } from "@/types";
 import type { SnapshotEntry } from "./agent-snapshot";
-import { agentsNamingAny } from "./agent-providers";
+import type { ProviderId } from "./agent-kinds";
+import { PROVIDER_IDS } from "./agent-kinds";
+import { type AgentReader, agentsHereNaming, agentsNamingAny, canRun, providersByAgent } from "./agent-providers";
 
 /**
  * The gates that run the project's own commands in the checkout. A machine whose checkout of a
@@ -56,20 +56,60 @@ export interface GatesOutOfReach {
 export async function gatesOutOfReach(
   db: ScopedDb,
   machines: readonly RefusingMachine[],
-  { projectId, userId }: { projectId: unknown; userId: unknown }
+  reader: AgentReader
 ): Promise<GatesOutOfReach | null> {
   if (machines.length === 0) return null;
   const reasons: string[] = [];
   for (const machine of machines) {
-    const refused = machine.gatesRefused?.find((entry) => String(entry.project) === String(projectId));
+    const refused = refusalOf(machine, reader);
     if (!refused) return null;
     if (refused.reason && !reasons.includes(refused.reason)) reasons.push(refused.reason);
   }
 
-  const keys = await gateBlockKeys(db, COMMAND_GATES);
-  if (keys.length === 0) return null;
-  const runsHere = { $or: [{ scope: "global" }, { scope: "project", project: projectId }, { scope: "user", owner: userId }] } as QueryFilter<IAgent>;
-  const agents = await db.Agent.find({ $and: [runsHere, agentsNamingAny(keys)] }, "_id").lean();
+  const agents = await agentsHereNaming(db, await gateBlockKeys(db, COMMAND_GATES), reader);
   if (agents.length === 0) return null;
-  return { agents: agents.map((agent) => String(agent._id)), reason: reasons.join("; ") };
+  return { agents, reason: reasons.join("; ") };
+}
+
+function refusalOf(machine: RefusingMachine, { projectId }: AgentReader) {
+  return machine.gatesRefused?.find((entry) => String(entry.project) === String(projectId));
+}
+
+export interface AgentSplitOutOfReach {
+  agent: string;
+  /** The CLIs it needs that the machines able to run the gates lack */
+  lacks: ProviderId[];
+  /** Why the checkouts of the others refuse its gates, in the machines' own words */
+  reason: string;
+}
+
+/**
+ * The agents no machine is offered though neither reason alone covers them all: some machines'
+ * checkouts refuse the agent's build or test gate, and each of the others lacks a CLI it runs on.
+ * What agentsOutOfReach and gatesOutOfReach already name is left to them.
+ */
+export async function agentsSplitOutOfReach(
+  db: ScopedDb,
+  machines: readonly (RefusingMachine & { capabilities?: string[] | null })[],
+  reader: AgentReader
+): Promise<AgentSplitOutOfReach[]> {
+  const judged = machines.map((machine) => ({
+    refusal: refusalOf(machine, reader),
+    beyond: PROVIDER_IDS.filter((provider) => !canRun(machine.capabilities ?? [], provider)),
+  }));
+  const refusing = judged.filter((machine) => machine.refusal);
+  const willing = judged.filter((machine) => !machine.refusal);
+  if (refusing.length === 0 || willing.length === 0 || willing.some((machine) => machine.beyond.length === 0)) return [];
+
+  const gated = await agentsHereNaming(db, await gateBlockKeys(db, COMMAND_GATES), reader);
+  if (gated.length === 0) return [];
+  const needs = await providersByAgent(db, PROVIDER_IDS.filter((provider) => judged.some((machine) => machine.beyond.includes(provider))), reader);
+  const reason = [...new Set(refusing.map((machine) => machine.refusal?.reason).filter(Boolean))].join("; ");
+
+  return gated.flatMap((agent) => {
+    const lackedOn = (beyond: ProviderId[]) => beyond.filter((provider) => needs.get(agent)?.has(provider));
+    if (!willing.every((machine) => lackedOn(machine.beyond).length > 0)) return [];
+    if (refusing.every((machine) => lackedOn(machine.beyond).length > 0)) return [];
+    return [{ agent, lacks: [...new Set(willing.flatMap((machine) => lackedOn(machine.beyond)))], reason }];
+  });
 }
