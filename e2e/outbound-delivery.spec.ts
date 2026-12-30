@@ -275,12 +275,12 @@ test("a team channel announces the board to a room, with no recipient in it", as
   expect(body.blocks[0].text.text).toContain(`\n<${appOrigin}/projects/${PROJECT_KEY}/tasks/`);
 });
 
-test("a removed team channel is gone after a reload and receives nothing more, while the one kept still does", async ({
+test("a team channel its owner removes is gone after a reload and receives nothing more, while the one kept still does", async ({
   page,
 }) => {
   const removedPath = "/removed-channel";
   const keptPath = "/kept-channel";
-  await signIn(page);
+  await signIn(page, "owner");
 
   await openConnection(page, /^Team Channels/);
   for (const [name, path] of [
@@ -311,7 +311,6 @@ test("a removed team channel is gone after a reload and receives nothing more, w
   await saveButton(page).click();
   expect((await removed).status()).toBe(200);
 
-  // openConnection loads the page afresh
   await openConnection(page, /^Team Channels/);
   await expect(page.getByRole("button", { name: "Delete Kept room" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Delete Old room" })).toHaveCount(0);
