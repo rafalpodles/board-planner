@@ -490,3 +490,50 @@ describe("IntegrationsSection enable switches", () => {
     expect(forWebhook.checked).toBe(true);
   });
 });
+
+// BP-1084
+describe("IntegrationsSection removing a team channel", () => {
+  const channel = (id: string, name: string) => ({
+    _id: id,
+    type: "slack",
+    name,
+    webhookUrlMasked: "https://hooks.slack.com/…x",
+    events: [],
+    enabled: true,
+  });
+
+  it("deletes only the removed channel, on save, and is clean afterwards", async () => {
+    const kept = channel("c2", "Kept room");
+    const register = vi.fn();
+    const patchProject = vi.fn();
+    const project = {
+      _id: "p1",
+      key: "TP",
+      name: "Test Project",
+      repositoryUrl: "",
+      notificationChannels: [channel("c1", "Old room"), kept],
+      webhooks: [],
+      canAdmin: true,
+      permissions: [...PERMISSIONS],
+    } as unknown as ApiProject;
+    render(
+      <SettingsProvider register={register} unregister={vi.fn()}>
+        <IntegrationsSection projectId="p1" project={project} patchProject={patchProject} replaceProject={vi.fn()} isAdmin stats={null} />
+      </SettingsProvider>
+    );
+    const group = () => register.mock.calls.map(([g]) => g).filter((g) => g.id === "integrations-channels").pop();
+    api.del.mockResolvedValue([kept]);
+
+    fireEvent.click(await screen.findByRole("button", { name: /^Team Channels/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Old room" }));
+    await waitFor(() => expect(group().count).toBe(1));
+    expect(api.del).not.toHaveBeenCalled();
+    await group().save();
+
+    expect(api.del.mock.calls).toEqual([["/api/projects/p1/notifications", { channelId: "c1" }]]);
+    expect(patchProject).toHaveBeenCalledWith({ notificationChannels: [kept] });
+    await waitFor(() => expect(group().count).toBe(0));
+    expect(screen.queryByRole("button", { name: "Delete Old room" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Delete Kept room" })).toBeTruthy();
+  });
+});
