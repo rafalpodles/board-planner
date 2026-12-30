@@ -130,6 +130,15 @@ describe("GET /api/onboarding/agent-setup", () => {
     taskLean.mockResolvedValue({ _id: TASK, taskNumber: 1, title: "t", status: "planned" });
     const { body } = await read();
     expect(body.run).toBeNull();
+    expect(body.needsAgent).toMatchObject({ taskNumber: 1 });
+  });
+
+  it("runs the first task with the agent it names, not the board's default", async () => {
+    const chosen = "6a00000000000000000000aa";
+    projectLean.mockResolvedValue({ _id: PROJECT, key: "PAY", name: "P", repositoryUrl: "https://github.com/a/b", worker: { agent: AGENT } });
+    agentLean.mockResolvedValue({ _id: AGENT, name: "Default" });
+    taskLean.mockResolvedValue({ _id: TASK, taskNumber: 1, title: "t", status: "planned", agent: chosen });
+    expect((await read()).body.run.agentId).toBe(chosen);
   });
 
   it("offers no Run for a first task that already moved past approval", async () => {

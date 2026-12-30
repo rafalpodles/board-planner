@@ -118,7 +118,7 @@ export const GET = withAuth(async (request, { user, db }) => {
   const firstTaskWaits =
     !!project && !!firstTask && !firstTask.execution?.runId && ["backlog", "approved"].includes(roleOf(project, firstTask.status) ?? "");
 
-  const runsWith = agent?._id ?? firstTask?.agent ?? null;
+  const runsWith = firstTask?.agent ?? agent?._id ?? null;
 
   const body: ApiAgentSetup = {
     since: since.toISOString(),

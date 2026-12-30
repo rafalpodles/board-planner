@@ -175,6 +175,12 @@ describe("agentsSplitOutOfReach", () => {
     expect(await agentsSplitOutOfReach(db, [], reader)).toEqual([]);
   });
 
+  it("leaves an agent on both CLIs to the other notice when every machine lacks one of them", async () => {
+    const { db } = dbWith([{ id: "a1", gate: true, on: ["claude", "codex"] }]);
+
+    expect(await agentsSplitOutOfReach(db, [machine(CODEX, "x"), machine(CLAUDE)], reader)).toEqual([]);
+  });
+
   it("takes another board's refusal for none", async () => {
     const { db } = dbWith([GATED_ON_CODEX]);
     const elsewhere = { capabilities: BOTH, gatesRefused: [{ project: "6a0000000000000000000002", reason: "x" }] };

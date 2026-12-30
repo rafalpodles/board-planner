@@ -103,7 +103,7 @@ export async function agentsSplitOutOfReach(
 
   const gated = await agentsHereNaming(db, await gateBlockKeys(db, COMMAND_GATES), reader);
   if (gated.length === 0) return [];
-  const needs = await providersByAgent(db, PROVIDER_IDS.filter((provider) => willing.some((machine) => machine.beyond.includes(provider))), reader);
+  const needs = await providersByAgent(db, PROVIDER_IDS.filter((provider) => judged.some((machine) => machine.beyond.includes(provider))), reader);
   const reason = [...new Set(refusing.map((machine) => machine.refusal?.reason).filter(Boolean))].join("; ");
 
   return gated.flatMap((agent) => {
