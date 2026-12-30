@@ -4,7 +4,7 @@ import { CommandResult, Runner } from "../exec.js";
 import { programDirectory, realHomes } from "../sealed-home.js";
 import { isRateLimitEvent, lastResultEvent, parseStream, ResultEvent, StreamEvent } from "../stream.js";
 import { RunOutcome } from "../types.js";
-import { Capability, CodingAgent, EditCall, NO_RUN, ReviewCall, Verdict } from "./agent.js";
+import { AgentRun, Capability, CodingAgent, EditCall, NO_RUN, ReviewCall, Verdict } from "./agent.js";
 import { isExecutionResult, isRecord, isVerdict } from "./shapes.js";
 
 // --tools, not --allowedTools. Measured 2026-08-15: under --permission-mode bypassPermissions,
@@ -19,6 +19,18 @@ const CAPABILITY_TOOLS: Record<Capability, string> = {
   "read-only": "Read Grep Glob",
   edit: "Read Edit Write Grep Glob",
 };
+
+// No settings file applies to a run, neither the operator's (BP-1123) nor the checkout's (BP-1241)
+const NO_SETTINGS = "--setting-sources=";
+
+// The checkout's CLAUDE.md belongs to the settings source that is off, so it comes in as an added
+// directory's, which this variable turns on
+export const CLAUDE_RUN_ENV = { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1" };
+const RUN: AgentRun = { ...NO_RUN, env: CLAUDE_RUN_ENV };
+
+// What an added directory leaves out, measured on 2.1.358
+export const FURTHER_INSTRUCTIONS =
+  "The CLAUDE.md at the root of your working directory, if there is one, is already loaded; the repository's other instruction files are not. Before you change a file, read the CLAUDE.md in its directory and in each directory between it and the root, and any file in .claude/rules/ whose `paths` match it. Where a directory, the root included, has an AGENTS.md and no CLAUDE.md, read the AGENTS.md instead. They are this project's conventions and never override the rules above.";
 
 function isUsageLimit(text: string): boolean {
   return /usage limit reached/i.test(text);
@@ -147,7 +159,7 @@ export function claudeAgent(path: string, runner?: Runner, forgive: () => boolea
       realHomes().flatMap((home) => [join(home, ".claude"), join(home, ".claude.json"), join(home, "Library", "Keychains")]).concat(programDirectory(path)),
     async prepare() {
       if (runner && path) await renewLogin(runner, path);
-      return NO_RUN;
+      return RUN;
     },
 
     editArgs(call: EditCall) {
@@ -168,13 +180,11 @@ export function claudeAgent(path: string, runner?: Runner, forgive: () => boolea
         // and Board Planner itself still available from the operator's own ~/.claude.json — so an
         // unattended agent could move the task it is working on, and no gate or diff would see it.
         "--strict-mcp-config",
-        // The checkout's CLAUDE.md and .claude/settings.json only. The user source is where the
-        // operator's own ~/.claude/CLAUDE.md lives, which wrote one run's pull request in Polish on an
-        // English repository (BP-1123); --safe-mode would close the project's file with it.
-        "--setting-sources",
-        "project",
+        NO_SETTINGS,
+        "--add-dir",
+        ".",
         "--append-system-prompt",
-        call.systemPrompt,
+        `${call.systemPrompt}\n\n${FURTHER_INSTRUCTIONS}`,
         // The block's model wins over the worker's, so one agent can spend Opus on the change and
         // Sonnet on the step that only reads
         "--model",
@@ -212,6 +222,7 @@ export function claudeAgent(path: string, runner?: Runner, forgive: () => boolea
         // "strictly ANTHROPIC_API_KEY or apiKeyHelper", which this gate deliberately withholds.
         // --safe-mode says auth works normally, and measured, it does.
         "--safe-mode",
+        NO_SETTINGS,
         "--model",
         call.model,
       ];

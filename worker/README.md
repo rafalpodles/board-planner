@@ -676,10 +676,15 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   agent reaches the server.
 
   **What it costs.** The implementer step does not pass `--safe-mode`, which would also close the
-  checkout's own `CLAUDE.md`. It passes `--setting-sources project` instead (**BP-1123**), so your
-  `~/.claude/CLAUDE.md` and `~/.claude/settings.json` stay out of a run: a personal instruction such as
-  the language you chat in no longer reaches another team's pull request, and an `apiKeyHelper` or
-  `env` set there is not used by a run either. Before that, it loaded
+  checkout's own `CLAUDE.md`. It passes an empty `--setting-sources` instead (**BP-1123**,
+  **BP-1241**), so no settings file applies to a run: not your `~/.claude/settings.json`, and not the
+  checkout's `.claude/settings.json`. Hooks, `env`, permissions and helpers belong in neither if a run is
+  meant to use them. Your `~/.claude/CLAUDE.md` stays out as well, so a personal instruction such as the
+  language you chat in does not reach another team's pull request. The checkout's root `CLAUDE.md`, its
+  imports and the rules in `.claude/rules/` that have no `paths` still reach the step, through
+  `--add-dir .` and `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`; for a `CLAUDE.md` further down, a rule
+  with `paths` and an `AGENTS.md` without a `CLAUDE.md` beside it, the step is told to read them itself.
+  The reviewer gets none of these. Before BP-1123 a step loaded
   `~/.claude/settings.json` — and every hook there that writes anything failed. Measured on CLI
   2.1.269: `SessionStart` hooks returning `Failed to run: EPERM … mkdir
   '~/.claude/session-env/<session>'`. They exit 1, which is non-blocking, and the run completed
@@ -693,8 +698,9 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   the model routes around one and still reports success. With Bash in the list, every Bash call fails
   `EPERM` under the profile (its scratch root is outside the worktree and not derived from `TMPDIR`)
   while the run still exits 0. Neither spawn gives the agent Bash, so nothing is broken; a capability
-  that adds one has to be re-measured at the tool level, and no test in this package runs the real
-  CLI.
+  that adds one has to be re-measured at the tool level. One test runs the real CLI,
+  `src/agents/claude-settings.integration.test.ts`: it checks what a checkout may bring, with a made-up
+  login and a stand-in for the API, and is skipped where `claude` is not installed, CI included.
 
   **Not a per-run `HOME`**, which is the cheaper thing this looks like: measured, a fresh home
   answers `Not logged in`, there is no credential file under `~/.claude` to copy into one, and moving

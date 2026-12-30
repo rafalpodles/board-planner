@@ -5,6 +5,7 @@ import { AddressInfo } from "node:net";
 import { createServer as tcpServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { CLAUDE_RUN_ENV } from "./agents/claude.js";
 import { ALLOWED, childEnv } from "./env.js";
 import { GIT_SAFE_ENV } from "./git-safety.js";
 import { CommandResult, createRunner, RunOpts, Runner } from "./exec.js";
@@ -62,6 +63,7 @@ function git(cwd: string, ...args: string[]): void {
 }
 
 const KNOWN_EXTRAS = [
+  ...Object.keys(CLAUDE_RUN_ENV),
   ...Object.keys(GIT_SAFE_ENV), // GIT_CONFIG_NOSYSTEM, GIT_NO_REPLACE_OBJECTS
   "GIT_CONFIG_GLOBAL", // localGitEnv's own addition (git-safety.ts)
   "GIT_DIR", "GIT_CEILING_DIRECTORIES", // workspace.ts's neutral base-lookup env

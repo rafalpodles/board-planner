@@ -181,10 +181,10 @@ describe("the codex adapter's run home", () => {
     expect(one.dir).not.toBe(two.dir);
   });
 
-  it("is what claude does not need: no home, no environment", async () => {
+  it("is what claude does not need: no home of its own", async () => {
     const { claudeAgent } = await import("./claude.js");
 
-    expect(await claudeAgent("/x").prepare({})).toBe(NO_RUN);
+    expect(await claudeAgent("/x").prepare({})).toMatchObject({ writable: [] });
   });
 });
 

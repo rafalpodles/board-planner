@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { NO_RUN } from "./agent.js";
 import { CommandResult, RunOpts } from "../exec.js";
-import { CLAUDE_LOGIN_RAN_OUT, CLAUDE_SIGNED_OUT, claudeAgent } from "./claude.js";
+import { CLAUDE_LOGIN_RAN_OUT, CLAUDE_SIGNED_OUT, claudeAgent, FURTHER_INSTRUCTIONS } from "./claude.js";
 
 const agent = claudeAgent("/opt/bin/claude");
 const value = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
@@ -26,11 +26,13 @@ describe("the claude adapter's argv", () => {
   });
 
   it.each(["edit", "read-only"] as const)(
-    "loads the checkout's own instructions and none of the operator's personal ones for a %s step",
-    (capability) => {
+    "loads the checkout's own instructions, and no settings file, for a %s step",
+    async (capability) => {
       const args = agent.editArgs({ ...EDIT, capability });
 
-      expect(value(args, "--setting-sources")).toBe("project");
+      expect(args).toContain("--setting-sources=");
+      expect(value(args, "--add-dir")).toBe(".");
+      expect(await agent.prepare({})).toMatchObject({ env: { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1" } });
       expect(args).not.toContain("--safe-mode");
       expect(args).not.toContain("--bare");
     },
@@ -46,7 +48,7 @@ describe("the claude adapter's argv", () => {
     const args = agent.editArgs({ ...EDIT, capability: "edit" });
 
     expect(value(args, "-p")).toBe("do it");
-    expect(value(args, "--append-system-prompt")).toBe("rules");
+    expect(value(args, "--append-system-prompt")).toBe(`rules\n\n${FURTHER_INSTRUCTIONS}`);
     expect(value(args, "--model")).toBe("opus");
     expect(value(args, "--fallback-model")).toBe("sonnet");
     expect(JSON.parse(value(args, "--json-schema"))).toEqual({ type: "object" });
@@ -58,6 +60,8 @@ describe("the claude adapter's argv", () => {
     expect(value(args, "--tools")).toBe("Read Grep Glob");
     expect(args).toContain("--strict-mcp-config");
     expect(args).toContain("--safe-mode");
+    expect(args).toContain("--setting-sources=");
+    expect(args).not.toContain("--add-dir");
     expect(args).not.toContain("--permission-mode");
     expect(args).not.toContain("--allowedTools");
   });
@@ -230,7 +234,7 @@ describe("the login's renewal before a run", () => {
     vi.stubEnv("CP_API_TOKEN", "cp_secret");
     const runner = runnerAnswering(ok);
 
-    expect(await claudeAgent("/opt/bin/claude", runner).prepare({})).toBe(NO_RUN);
+    expect(await claudeAgent("/opt/bin/claude", runner).prepare({})).not.toHaveProperty("refusal");
 
     expect(runner.run).toHaveBeenCalledTimes(1);
     const [command, args, opts] = runner.run.mock.calls[0];
@@ -247,10 +251,10 @@ describe("the login's renewal before a run", () => {
 
   it("lets the run go on, and say what is wrong itself, when the renewal fails", async () => {
     const refusing = runnerAnswering(async () => ({ code: 1, stdout: "", stderr: "Login expired", timedOut: false }));
-    expect(await claudeAgent("/opt/bin/claude", refusing).prepare({})).toBe(NO_RUN);
+    expect(await claudeAgent("/opt/bin/claude", refusing).prepare({})).not.toHaveProperty("refusal");
 
     const broken = runnerAnswering(async () => Promise.reject(new Error("spawn EAGAIN")));
-    expect(await claudeAgent("/opt/bin/claude", broken).prepare({})).toBe(NO_RUN);
+    expect(await claudeAgent("/opt/bin/claude", broken).prepare({})).not.toHaveProperty("refusal");
   });
 
   it("spawns nothing for a claude that was never found", async () => {
