@@ -168,6 +168,7 @@ describe("what goes wrong", () => {
   it("says when Jira will answer again", async () => {
     expect((await failing(new Response("", { status: 429, headers: { "retry-after": "42" } })))?.message).toContain("in 42 seconds");
     expect((await failing(new Response("", { status: 429 })))?.message).toContain("in a few minutes");
+    expect(await failing(new Response("", { status: 429, headers: { "retry-after": "42" } }))).toMatchObject({ retryAfterMs: 42_000 });
   });
 
   it("does not pass on why the address could not be reached", async () => {

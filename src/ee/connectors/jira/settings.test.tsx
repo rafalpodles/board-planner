@@ -6,6 +6,9 @@ import { SettingsProvider } from "@/components/settings/settings-context";
 
 const entitlement = vi.hoisted(() => ({ loading: false, entitled: true, error: false }));
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
+const offered = vi.fn();
+const syncState = vi.fn();
+const QUIET = { everyMs: 300_000, syncedAt: null, error: "", pausedUntil: null, problemCount: 0, problems: [] };
 const toast = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/use-entitlement", () => ({ useEntitlement: () => entitlement }));
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
@@ -17,10 +20,13 @@ afterEach(cleanup);
 beforeEach(() => {
   Object.assign(entitlement, { loading: false, entitled: true, error: false });
   vi.clearAllMocks();
-  api.get.mockResolvedValue({ issueTypes: ["Story", "Bug"], statuses: [{ id: "1", name: "To Do", automatic: "planned" }, { id: "2", name: "Doing", automatic: "in_progress" }] });
+  offered.mockResolvedValue({ issueTypes: ["Story", "Bug"], statuses: [{ id: "1", name: "To Do", automatic: "planned" }, { id: "2", name: "Doing", automatic: "in_progress" }] });
+  syncState.mockResolvedValue(QUIET);
+  api.get.mockImplementation((url: string) => (url.endsWith("/sync") ? syncState() : offered()));
 });
 
 const CONNECTED = {
+  key: "BP",
   columns: [
     { id: "planned", label: "Planned", role: "backlog", order: 0, color: "#000" },
     { id: "in_progress", label: "In Progress", role: "active", order: 1, color: "#000" },
@@ -95,7 +101,7 @@ describe("JiraPanel", () => {
   });
 
   it("says why the statuses could not be read", async () => {
-    api.get.mockRejectedValue(new Error("The Jira account cannot see a project ABC on this site."));
+    offered.mockRejectedValue(new Error("The Jira account cannot see a project ABC on this site."));
 
     show(CONNECTED);
 
@@ -103,7 +109,7 @@ describe("JiraPanel", () => {
   });
 
   it("asks again once a new token is saved", async () => {
-    api.get.mockRejectedValueOnce(new Error("Jira did not accept the account e-mail and API token."));
+    offered.mockRejectedValueOnce(new Error("Jira did not accept the account e-mail and API token."));
     const { rerender } = show(CONNECTED);
     await screen.findByRole("alert");
 
@@ -132,6 +138,42 @@ describe("JiraPanel", () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith(message, tone));
     // A 502 here is Jira's, so it must not read as this server being down
     expect(api.post).toHaveBeenCalledWith("/api/projects/p1/jira/sync", {}, { relayed: true });
+  });
+
+  const state = async () => (await screen.findByTestId("jira-sync-state")).textContent;
+
+  it("says that it starts to run by itself after the first sync, and reads the state again after one", async () => {
+    show(CONNECTED);
+    expect(await state()).toBe("Not synced yet. After the first Sync Now it runs by itself every 5 minutes.");
+
+    syncState.mockResolvedValue({ ...QUIET, syncedAt: new Date().toISOString() });
+    api.post.mockResolvedValue({ created: 0, updated: 0, sent: 0, problems: 0, more: false });
+    fireEvent.click(screen.getByRole("button", { name: "Sync Now" }));
+
+    await waitFor(async () => expect(await state()).toBe("Last synced just now. Runs by itself every 5 minutes."));
+  });
+
+  it("promises nothing on a server that does not sync by itself", async () => {
+    syncState.mockResolvedValue({ ...QUIET, everyMs: 0 });
+    show(CONNECTED);
+
+    expect(await state()).toBe("Not synced yet.");
+  });
+
+  it("says why the last sync stopped and which tasks are out of step", async () => {
+    syncState.mockResolvedValue({
+      ...QUIET,
+      error: "Jira asked to slow down. Try again in 30 seconds.",
+      pausedUntil: new Date(Date.now() + 30_000).toISOString(),
+      problemCount: 60,
+      problems: [{ taskNumber: 7, title: "Ship it", problem: "The workflow in Jira has no way to it." }],
+    });
+    show(CONNECTED);
+
+    expect(await state()).toContain("Not in Step With Jira (60)");
+    expect((await screen.findByRole("alert")).textContent).toMatch(/asked to slow down.*goes on by itself after \d/);
+    expect(screen.getByRole("link", { name: "BP-7 Ship it" }).getAttribute("href")).toBe("/projects/BP/tasks/7");
+    expect(await state()).toContain("The newest 1 are shown.");
   });
 
   it("is an upsell with the kept settings on a free instance", () => {

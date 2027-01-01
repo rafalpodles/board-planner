@@ -87,7 +87,7 @@ export function changedSinceJql(projectKey: string, since: Date | null, finished
 }
 
 // An address copied from the browser names a page; only the gateway Atlassian has for scoped tokens needs its path
-function siteOf(host: string): string {
+export function siteOf(host: string): string {
   const { origin, pathname, hostname } = new URL(host);
   return hostname.endsWith(".atlassian.net") ? origin : `${origin}${pathname.replace(/\/+$/, "")}`;
 }

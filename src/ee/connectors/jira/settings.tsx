@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Rafał Podleś. Licensed under the Board Planner Enterprise Edition Licence, see src/ee/LICENSE.
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useApi } from "@/hooks/use-api";
 import { effectiveColumns } from "@/lib/columns";
+import { timeAgo } from "@/lib/time";
 import { clearsStoredToken } from "@/lib/host-bound-secrets";
 import { useToast } from "@/components/ui/Toast";
 import { Input } from "@/components/ui/Input";
@@ -19,7 +21,7 @@ import {
 } from "../ConnectorSettings";
 import { missingSettings } from "../contract";
 import { jira as connector } from "./definition";
-import type { JiraStatusChoice } from "./sync";
+import type { JiraStatusChoice, JiraSyncState } from "./sync";
 
 export function useJiraSettings(host: ConnectorHost): ConnectorSettings {
   return useConnectorSettings(connector, host);
@@ -71,6 +73,15 @@ function JiraForm({
   });
   const ready = missingSettings(connector, { ...project, jiraToken: project.jiraTokenSet }).length === 0;
 
+  const [state, setState] = useState<JiraSyncState | null>(null);
+  const readState = useCallback(
+    () => api.get(`/api/projects/${projectId}/jira/sync`).then(setState, () => setState(null)),
+    [api, projectId]
+  );
+  useEffect(() => {
+    if (ready) void readState();
+  }, [ready, readState, project]);
+
   const sync = async () => {
     setSyncing(true);
     try {
@@ -80,6 +91,7 @@ function JiraForm({
       fail(err, "Jira sync failed");
     } finally {
       setSyncing(false);
+      void readState();
     }
   };
 
@@ -130,7 +142,49 @@ function JiraForm({
         {disconnect}
         {ready && draft.count > 0 && <span className="text-xs text-text-muted">Save your changes before syncing.</span>}
       </div>
+      {ready && state && <SyncState projectKey={project.key} state={state} />}
     </>
+  );
+}
+
+const minutes = (ms: number) => plural(Math.round(ms / 60_000), "minute");
+
+function rhythmOf({ everyMs, syncedAt }: JiraSyncState): string {
+  if (!syncedAt) return everyMs ? `Not synced yet. After the first Sync Now it runs by itself every ${minutes(everyMs)}.` : "Not synced yet.";
+  return `Last synced ${timeAgo(syncedAt)}.${everyMs ? ` Runs by itself every ${minutes(everyMs)}.` : ""}`;
+}
+
+function SyncState({ projectKey, state }: { projectKey: string; state: JiraSyncState }) {
+  const { everyMs, error, pausedUntil, problems, problemCount } = state;
+  return (
+    <div className="space-y-2" data-testid="jira-sync-state">
+      <p className="text-xs text-text-muted">{rhythmOf(state)}</p>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          The last sync stopped: {error}
+          {everyMs > 0 && pausedUntil && ` It goes on by itself after ${new Date(pausedUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`}
+        </p>
+      )}
+      {problemCount > 0 && (
+        <>
+          <h4 className="text-sm font-medium text-text-muted">Not in Step With Jira ({problemCount})</h4>
+          <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+            {problems.map(({ taskNumber, title, problem }) => (
+              <li key={taskNumber} className="space-y-1 px-4 py-2">
+                <Link href={`/projects/${projectKey}/tasks/${taskNumber}`} className="block break-words text-primary hover:underline">
+                  {projectKey}-{taskNumber} {title}
+                </Link>
+                <p className="break-words text-text-muted">{problem}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-text-muted">
+            {problemCount > problems.length && `The newest ${problems.length} are shown. `}
+            Each is tried again when the task or its issue changes.
+          </p>
+        </>
+      )}
+    </div>
   );
 }
 
