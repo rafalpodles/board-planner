@@ -15,6 +15,7 @@ import {
   seedTwoOrganisations,
   signInOn,
 } from "./organisations";
+import { withDb } from "./platform-sign-in";
 
 const SKIP_REASON = "needs the ORGANISATION_DOMAIN server — set E2E_ORGANISATIONS_SERVER=1";
 test.skip(!RUN_ORGANISATIONS_SERVER, SKIP_REASON);
@@ -74,6 +75,21 @@ test.describe("BP-670: two organisations on one instance, each on its own subdom
     for (const host of [`nobody.organisations.localhost:${hostOf(ACME).split(":")[1]}`, PLATFORM_HOST]) {
       const res = await get(request, "/api/projects", { host, "sec-fetch-site": "same-origin", ...bearer(ACME) });
       expect(res.status(), host).toBe(404);
+    }
+  });
+
+  test("BP-1283: an organisation that held a name before it was withheld from sign-up is still served on it", async ({ request }) => {
+    const host = `mcp.${PLATFORM_HOST}`;
+    const headers = { host, "sec-fetch-site": "same-origin", ...bearer(GLOBEX) };
+    const rename = (slug: string) =>
+      withDb((db) => db.collection("organisations").updateOne({ _id: GLOBEX.organisation }, { $set: { slug } }));
+    await rename("mcp");
+    try {
+      const res = await get(request, "/api/projects", headers);
+      expect(res.status()).toBe(200);
+      expect(JSON.stringify(await res.json())).toContain(GLOBEX.projectName);
+    } finally {
+      await rename(GLOBEX.slug);
     }
   });
 

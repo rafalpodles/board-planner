@@ -75,7 +75,7 @@ test.describe("BP-673: creating an organisation from the platform host", () => {
     const email = freshAddress("taken");
     await provideAddressAndCode(page, email);
 
-    for (const slug of [ACME.slug, "login"]) {
+    for (const slug of [ACME.slug, "login", "mcp"]) {
       await fillTheForm(page, "Copycat", { slug });
       await page.getByRole("button", { name: "Create the Organisation" }).click();
       await expect(page.getByTestId("sign-in-error")).toHaveText("That address is not available. Try another.");

@@ -6,7 +6,7 @@ import { connectDB } from "./db";
 import { scoped } from "./db-scope";
 import { duplicateKeyField } from "./mongo-errors";
 import { NAME_UNAVAILABLE, checkOrganisationName, nameIsReserved } from "./organisation";
-import { RESERVED_SLUGS, forgetOrganisationSlugs, isSlug } from "./organisation-host";
+import { forgetOrganisationSlugs, isSlug, slugIsReserved } from "./organisation-host";
 import { purgeOrganisationRows } from "./organisation-life-cycle";
 import { checkNewAccount, type NewAccountFields } from "./new-account";
 import { logInstanceAudit } from "./instanceAudit";
@@ -42,7 +42,7 @@ export type SignUpOutcome =
 export function checkSlug(value: unknown): { ok: true; slug: string } | { ok: false; error: string } {
   const slug = typeof value === "string" ? value.trim().toLowerCase() : "";
   if (!isSlug(slug)) return { ok: false, error: SLUG_RULE };
-  if (RESERVED_SLUGS.includes(slug)) return { ok: false, error: SLUG_UNAVAILABLE };
+  if (slugIsReserved(slug)) return { ok: false, error: SLUG_UNAVAILABLE };
   return { ok: true, slug };
 }
 

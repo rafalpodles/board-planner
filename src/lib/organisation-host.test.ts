@@ -6,7 +6,7 @@ const findById = vi.hoisted(() => vi.fn());
 vi.mock("./db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/models/organisation", () => ({ Organisation: { findOne, findById } }));
 
-const { assertOrganisationDomainConfig, classifyHost, organisationOfRequest, forgetOrganisationSlugs, organisationOrigin, originOfHost, SLUG_CACHE_LIMIT } = await import("./organisation-host");
+const { assertOrganisationDomainConfig, classifyHost, organisationOfRequest, forgetOrganisationSlugs, isSlug, organisationOrigin, originOfHost, RESERVED_SLUGS, SLUG_CACHE_LIMIT, WITHHELD_SLUGS } = await import("./organisation-host");
 const { scopedForRequest } = await import("./db-scope");
 const { DEFAULT_ORGANISATION_ID } = await import("./organisation-field");
 
@@ -63,6 +63,28 @@ describe("ORGANISATION_DOMAIN set: the host names the organisation", () => {
       expect(await organisationOfRequest(on(host)), host).toEqual({ kind: "platform" });
     }
     expect(findOne).not.toHaveBeenCalled();
+  });
+
+  it("keeps serving, and linking to, an organisation that held a name before it was withheld (BP-1283)", async () => {
+    const HOLDER = new Types.ObjectId("0000000000000000000000a4");
+    for (const slug of WITHHELD_SLUGS) {
+      forgetOrganisationSlugs();
+      findOne.mockImplementation((filter: { slug: string }) => ({ select: () => ({ lean: async () => (filter.slug === slug ? { _id: HOLDER } : null) }) }));
+      findById.mockReturnValue({ select: () => ({ lean: async () => ({ _id: HOLDER, slug }) }) });
+
+      expect(await organisationOfRequest(on(`${slug}.board-planner.com`)), slug).toEqual({ kind: "organisation", organisation: HOLDER });
+      expect(await organisationOrigin(HOLDER), slug).toBe(`https://${slug}.board-planner.com`);
+    }
+  });
+
+  it("answers a withheld name nobody holds as no organisation, not as the platform (BP-1283)", async () => {
+    expect(await organisationOfRequest(on("mcp.board-planner.com"))).toEqual({ kind: "none" });
+  });
+
+  it("lists each name once, as the platform's host or as withheld, in a form that could be a slug (BP-1283)", () => {
+    const all = [...RESERVED_SLUGS, ...WITHHELD_SLUGS];
+    expect(new Set(all).size).toBe(all.length);
+    expect(WITHHELD_SLUGS.filter((slug) => !isSlug(slug))).toEqual([]);
   });
 
   it("refuses a punycode label, so no slug can impersonate another in another script", async () => {
@@ -218,7 +240,7 @@ describe("assertOrganisationDomainConfig", () => {
       process.env.OIDC_RELAY_ORIGIN = "https://sign-in.example.org";
       expect(() => assertOrganisationDomainConfig()).not.toThrow();
       delete process.env.OIDC_RELAY_ORIGIN;
-      for (const value of ["board-planner.com", "https://app.board-planner.com", "app.board-planner.com:443", "planner.board-planner.com", "a.b.board-planner.com"]) {
+      for (const value of ["board-planner.com", "https://app.board-planner.com", "app.board-planner.com:443", "planner.board-planner.com", "mcp.board-planner.com", "a.b.board-planner.com"]) {
         process.env.ORGANISATION_DEFAULT_HOST = value;
         expect(() => assertOrganisationDomainConfig(), value).toThrow(/ORGANISATION_DEFAULT_HOST must be a host outside ORGANISATION_DOMAIN, or one of its reserved names/);
       }

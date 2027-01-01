@@ -4,7 +4,7 @@ import { connectDB } from "./db";
 import { Organisation, IOrganisation } from "@/models/organisation";
 import { currentLicence, entitlementsFromLicence, storedLicence, type LicenceCheck } from "./licence";
 import { DEFAULT_ORGANISATION_ID } from "./organisation-field";
-import { RESERVED_SLUGS, organisationDomain } from "./organisation-host";
+import { organisationDomain, slugIsReserved } from "./organisation-host";
 import { duplicateKeyField } from "./mongo-errors";
 import { latinFold } from "./identifiers";
 import { countAttempt } from "./rate-limit";
@@ -19,7 +19,7 @@ const asAddress = (name: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
-export const nameIsReserved = (name: string): boolean => RESERVED_SLUGS.includes(asAddress(name));
+export const nameIsReserved = (name: string): boolean => slugIsReserved(asAddress(name));
 
 export async function nameIsTaken(name: string, except?: Types.ObjectId): Promise<boolean> {
   await connectDB();
