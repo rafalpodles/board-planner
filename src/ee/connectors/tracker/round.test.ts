@@ -10,7 +10,7 @@ const { runImport, updateTask } = vi.hoisted(() => ({ runImport: vi.fn(), update
 vi.mock("@/lib/import/engine", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/import/engine")>()), runImport }));
 vi.mock("@/lib/task-service", () => ({ updateTask }));
 
-const { MAX_ITEMS_PER_ROUND, runRound } = await import("./round");
+const { LONGEST_ROUND_MS, MAX_ITEMS_PER_ROUND, runRound } = await import("./round");
 
 const PROJECT = "p1";
 const COLUMNS = [
@@ -54,7 +54,7 @@ const sameId = (a: unknown, b: unknown) => String(a) === String(b);
 
 const LINK_DEFAULTS = () => ({ baseline: {}, madeHere: false, remoteUpdatedAt: null, comparedAt: null, askedAt: null, stale: false, gone: false, heldStatus: "", problem: "" });
 const db = {
-  User: { findOneAndUpdate: async () => ({ _id: new Types.ObjectId() }) },
+  User: { findOne: () => ({ lean: async () => null }), findOneAndUpdate: async () => ({ _id: new Types.ObjectId() }) },
   Task: fakeCollection(() => tasks, ["project"]),
   TrackerLink: fakeCollection(() => links, ["project"], LINK_DEFAULTS),
   ActivityLog: fakeCollection(() => history as unknown as Row[], ["project", "task", "customField"]),
@@ -64,8 +64,8 @@ const db = {
       sync = { ...(sync ?? { _id: new Types.ObjectId(), cursor: null, target: "", ...$setOnInsert }), ...$set } as typeof sync;
       return sync;
     },
-    updateOne: async ({ lockId }: { lockId: string }, { $set }: { $set: object }) => {
-      if (sync?.lockId !== lockId) return { matchedCount: 0 };
+    updateOne: async ({ lockId, target }: { lockId: string; target?: string }, { $set }: { $set: object }) => {
+      if (sync?.lockId !== lockId || (target !== undefined && sync.target !== target)) return { matchedCount: 0 };
       Object.assign(sync, $set);
       return { matchedCount: 1 };
     },
@@ -579,6 +579,50 @@ describe("where a round starts and stops", () => {
     sync = null;
     await expect(round(tracker([], { statuses: () => Promise.reject(new Error("down")) }))).rejects.toThrow("down");
     await expect(round(tracker([]))).resolves.toMatchObject({ created: 0 });
+  });
+
+  it("forgets how the sync with another project went, and keeps how the one with this project did", async () => {
+    await round(tracker([[item(1)]]));
+    const known = { syncedAt: new Date(), error: "old", pausedUntil: new Date(), refusedSecret: "x" };
+    Object.assign(sync!, known);
+    await round(tracker([]));
+    expect(sync).toMatchObject(known);
+
+    await round(tracker([], { target: "elsewhere" }));
+    expect(sync).toMatchObject({ target: "elsewhere", syncedAt: null, error: "", pausedUntil: null, refusedSecret: "" });
+  });
+
+  it("stops when the board is disconnected meanwhile, and lets go of it", async () => {
+    const disconnected = tracker([], {
+      async *changedSince() {
+        yield [item(1)];
+        sync!.target = "";
+        yield [item(2)];
+        yield [item(3)];
+      },
+    });
+
+    await expect(round(disconnected)).rejects.toMatchObject({ status: 409 });
+    expect(tasks).toHaveLength(2);
+    expect(sync).toMatchObject({ target: "", lockedUntil: null });
+  });
+
+  it("leaves the rest to the next round when its time is over, however little it has read", async () => {
+    const slow = tracker([], {
+      async *changedSince() {
+        yield [];
+        vi.setSystemTime(Date.now() + LONGEST_ROUND_MS + 1);
+        yield [item(1)];
+        yield [item(2)];
+      },
+    });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      expect((await round(slow)).more).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(tasks).toHaveLength(1);
   });
 
   it("stops when another round took over, rather than write beside it", async () => {

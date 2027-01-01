@@ -8,7 +8,7 @@ const entitlement = vi.hoisted(() => ({ loading: false, entitled: true, error: f
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 const offered = vi.fn();
 const syncState = vi.fn();
-const QUIET = { everyMs: 300_000, syncedAt: null, error: "", pausedUntil: null, problemCount: 0, problems: [] };
+const QUIET = { everyMs: 300_000, automatic: false, syncedAt: null, error: "", pausedUntil: null, problemCount: 0, problems: [] };
 const toast = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/use-entitlement", () => ({ useEntitlement: () => entitlement }));
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
@@ -39,6 +39,7 @@ const CONNECTED = {
 } as unknown as ApiProject;
 
 const fail = vi.fn();
+const NOTHING = () => {};
 let settings: ReturnType<typeof useJiraSettings>;
 
 function Inner({ project }: { project: ApiProject }) {
@@ -46,6 +47,17 @@ function Inner({ project }: { project: ApiProject }) {
   settings = jira;
   return <JiraPanel projectId="p1" project={project} jira={jira} replaceProject={vi.fn()} fail={fail} />;
 }
+
+function Panel({ open }: { open: boolean }) {
+  const jira = useJiraSettings({ project: CONNECTED, replaceAndReturn: vi.fn(), fail });
+  return open ? <JiraPanel projectId="p1" project={CONNECTED} jira={jira} replaceProject={vi.fn()} fail={fail} /> : null;
+}
+
+const Reopened = ({ open }: { open: boolean }) => (
+  <SettingsProvider register={NOTHING} unregister={NOTHING}>
+    <Panel open={open} />
+  </SettingsProvider>
+);
 
 const show = (project: ApiProject) =>
   render(
@@ -146,7 +158,7 @@ describe("JiraPanel", () => {
     show(CONNECTED);
     expect(await state()).toBe("Not synced yet. After the first Sync Now it runs by itself every 5 minutes.");
 
-    syncState.mockResolvedValue({ ...QUIET, syncedAt: new Date().toISOString() });
+    syncState.mockResolvedValue({ ...QUIET, automatic: true, syncedAt: new Date().toISOString() });
     api.post.mockResolvedValue({ created: 0, updated: 0, sent: 0, problems: 0, more: false });
     fireEvent.click(screen.getByRole("button", { name: "Sync Now" }));
 
@@ -163,7 +175,8 @@ describe("JiraPanel", () => {
   it("says why the last sync stopped and which tasks are out of step", async () => {
     syncState.mockResolvedValue({
       ...QUIET,
-      error: "Jira asked to slow down. Try again in 30 seconds.",
+      automatic: true,
+      error: "Jira asked to slow down.",
       pausedUntil: new Date(Date.now() + 30_000).toISOString(),
       problemCount: 60,
       problems: [{ taskNumber: 7, title: "Ship it", problem: "The workflow in Jira has no way to it." }],
@@ -174,6 +187,33 @@ describe("JiraPanel", () => {
     expect((await screen.findByRole("alert")).textContent).toMatch(/asked to slow down.*goes on by itself after \d/);
     expect(screen.getByRole("link", { name: "BP-7 Ship it" }).getAttribute("href")).toBe("/projects/BP/tasks/7");
     expect(await state()).toContain("The newest 1 are shown.");
+  });
+
+  it("does not promise to go on by itself where it will not", async () => {
+    syncState.mockResolvedValue({ ...QUIET, error: "Jira asked to slow down.", pausedUntil: new Date(Date.now() + 30_000).toISOString() });
+    show(CONNECTED);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Try again after \d/);
+    cleanup();
+
+    syncState.mockResolvedValue({ ...QUIET, syncedAt: new Date().toISOString(), error: "Jira did not accept the e-mail and API token." });
+    show(CONNECTED);
+    expect(await state()).not.toContain("Runs by itself");
+    expect((await screen.findByRole("alert")).textContent).toContain("once the e-mail or the token is corrected");
+  });
+
+  it("reads the state once a sync is over, also when the panel was opened again meanwhile", async () => {
+    let finish = (_answer: object) => {};
+    api.post.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const { rerender } = render(<Reopened open />);
+    await state();
+    fireEvent.click(screen.getByRole("button", { name: "Sync Now" }));
+    rerender(<Reopened open={false} />);
+    rerender(<Reopened open />);
+
+    syncState.mockResolvedValue({ ...QUIET, automatic: true, syncedAt: new Date().toISOString() });
+    finish({ created: 0, updated: 0, sent: 0, problems: 0, more: false });
+
+    await waitFor(async () => expect(await state()).toContain("Last synced just now."));
   });
 
   it("is an upsell with the kept settings on a free instance", () => {

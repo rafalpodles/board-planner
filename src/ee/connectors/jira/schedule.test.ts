@@ -9,9 +9,10 @@ const find = vi.hoisted(() => vi.fn());
 vi.mock("./sync", () => ({ syncInBackground }));
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/organisation", () => ({ getOrganisation: async () => ({ entitlements: { plan: plan.value, features: [] } }) }));
+const eachOrganisation = vi.fn((_job: string, work: (db: unknown) => Promise<void>, _options?: object) => work(db));
 const db = { organisation: new Types.ObjectId(), Project: { find } };
 vi.mock("@/lib/organisation-jobs", () => ({
-  forEachServedOrganisation: async (_job: string, work: (db: unknown) => Promise<void>) => work(db),
+  forEachServedOrganisation: (...args: [string, (db: unknown) => Promise<void>, object?]) => eachOrganisation(...args),
   stillServed: async () => served.still,
 }));
 
@@ -35,7 +36,7 @@ describe("a tick", () => {
 
     await jiraSyncTick();
 
-    expect(syncInBackground.mock.calls.map(([, id]) => id)).toEqual(["p1", "p2", "p3"]);
+    expect(syncInBackground.mock.calls.map(([, id]) => id).sort()).toEqual(["p1", "p2", "p3"]);
     expect(console.error).toHaveBeenCalledTimes(1);
     expect(console.warn).not.toHaveBeenCalled();
     const set = { $gt: "" };
@@ -48,6 +49,23 @@ describe("a tick", () => {
     await jiraSyncTick();
 
     expect(find).not.toHaveBeenCalled();
+  });
+
+  it("serves several organisations at a time, so a slow one does not hold up all the others", async () => {
+    await jiraSyncTick();
+
+    expect(eachOrganisation).toHaveBeenCalledWith("Jira sync", expect.any(Function), { atOnce: 5 });
+  });
+
+  it("leaves an organisation that has had its time for the next tick, and does not begin with the same board then", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, "random").mockReturnValueOnce(0.9).mockReturnValueOnce(0.5).mockReturnValueOnce(0.1);
+    syncInBackground.mockImplementation(async () => vi.advanceTimersByTime(150_000));
+
+    await jiraSyncTick();
+    vi.useRealTimers();
+
+    expect(syncInBackground.mock.calls.map(([, id]) => id)).toEqual(["p3", "p2"]);
   });
 
   it("stops between boards once the organisation is suspended", async () => {

@@ -12,6 +12,8 @@ import { FINISHED_WITHIN_MS, REREAD_MS, type RemoteItem, type TrackerStatus } fr
 import { trackerUserId } from "./tracker-user";
 
 export const MAX_ITEMS_PER_ROUND = 1000;
+/** One board on a slow server must not keep the others waiting */
+export const LONGEST_ROUND_MS = 2 * 60 * 1000;
 
 export async function runRound(input: RoundInput): Promise<RoundResult> {
   const { db, projectId, tracker, columns, chosen } = input;
@@ -28,6 +30,7 @@ export async function runRound(input: RoundInput): Promise<RoundResult> {
       actor: await trackerUserId(db, tracker),
       map,
       result: { created: 0, updated: 0, sent: 0, problems: 0, more: false },
+      until: Date.now() + LONGEST_ROUND_MS,
       keepLease: () => lease.advance(cursor),
     };
     await actingThrough({ source: "sync", detail: tracker.source }, async () => {
@@ -39,7 +42,7 @@ export async function runRound(input: RoundInput): Promise<RoundResult> {
         await lease.advance(cursor);
         // A bulk edit can put more than one round's worth into the minutes that are read again, where stopping would never get past it
         const movedOn = !lease.cursor || (cursor !== null && cursor.getTime() - lease.cursor.getTime() > REREAD_MS);
-        if (read >= MAX_ITEMS_PER_ROUND && movedOn) {
+        if ((read >= MAX_ITEMS_PER_ROUND && movedOn) || Date.now() > round.until) {
           round.result.more = true;
           break;
         }

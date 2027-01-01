@@ -92,6 +92,9 @@ export function siteOf(host: string): string {
   return hostname.endsWith(".atlassian.net") ? origin : `${origin}${pathname.replace(/\/+$/, "")}`;
 }
 
+/** What a board is connected to, as its sync remembers it */
+export const targetOf = (host: string, projectKey: string) => `${siteOf(host)} ${projectKey.trim().toUpperCase()}`;
+
 const PRIORITIES: Record<string, string> = { urgent: "Highest", high: "High", medium: "Medium", low: "Low" };
 const FIELDS: Record<keyof Outgoing, string> = { title: "summary", description: "description", priority: "priority", dueDate: "duedate" };
 
@@ -104,6 +107,7 @@ function jiraFields({ title, description, priority, dueDate }: Outgoing): Record
   };
 }
 
+const MAX_EMPTY_PAGES = 10;
 const UNHEARD = "Jira did not confirm that it made the issue. The next sync looks for it.";
 const ABOUT_ONE_ISSUE = [400, 403, 404, 409, 413, 422];
 
@@ -182,7 +186,7 @@ export function jiraTracker(signIn: JiraAccount, projectKeySetting: string): Jir
     username: "connector-jira",
     displayName: "Jira Sync",
     site: account.host,
-    target: `${account.host} ${projectKey}`,
+    target: targetOf(account.host, projectKey),
     types: { Story: "user-story", Task: "user-story", Bug: "bug", Epic: "epic" },
 
     async statuses() {
@@ -196,6 +200,7 @@ export function jiraTracker(signIn: JiraAccount, projectKeySetting: string): Jir
     async *changedSince(since, finishedSince) {
       const jql = changedSinceJql(projectKey, since, finishedSince);
       let nextPageToken: string | undefined;
+      let emptyPages = 0;
       do {
         const page = await jiraFetch<{ issues: JiraIssue[]; nextPageToken?: string; isLast?: boolean }>(account, "search/jql", {
           jql,
@@ -206,7 +211,10 @@ export function jiraTracker(signIn: JiraAccount, projectKeySetting: string): Jir
         });
         if (!Array.isArray(page?.issues)) throw new ConnectorRefusal(NOT_JIRA, 502);
         yield page.issues.map(itemOf);
-        nextPageToken = page.isLast ? undefined : page.nextPageToken;
+        const next = page.isLast ? undefined : page.nextPageToken;
+        emptyPages = page.issues.length === 0 ? emptyPages + 1 : 0;
+        if (next && (next === nextPageToken || emptyPages > MAX_EMPTY_PAGES)) throw new ConnectorRefusal(NOT_JIRA, 502);
+        nextPageToken = next;
       } while (nextPageToken);
     },
 

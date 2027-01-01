@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const findOne = vi.fn();
 const findOneAndUpdate = vi.fn();
+const syncUpdate = vi.fn();
 const plan = vi.hoisted(() => ({ value: "pro" as "free" | "pro" }));
 
 // The registry holds one connector here: every kind of field, and no default host
@@ -46,6 +47,7 @@ vi.mock("@/lib/encryption", () => ({ encryptSecret: (v: string) => `enc:${v}`, i
 vi.mock("@/lib/model-keys", () => ({
   modelKeyAvailability: async () => ({ available: true, needsPlan: false, unreadable: false }),
 }));
+vi.mock("@/models/trackerSync", () => ({ TrackerSync: { updateOne: syncUpdate } }));
 vi.mock("@/models/project", () => ({ Project: { findOne, findOneAndUpdate } }));
 vi.mock("@/lib/organisation", () => ({
   getOrganisation: async () => ({ _id: "t1", entitlements: { plan: plan.value, features: [] } }),
@@ -109,6 +111,23 @@ describe("a project write, for a connector with every kind of field", () => {
     stored({ trackerHost: "https://a.example.com", trackerToken: "enc:old" });
     expect((await put({ trackerHost: "https://b.example.com" })).status).toBe(200);
     expect(written()).toContain('"trackerToken":""');
+  });
+
+  it("starts its sync over once the board points elsewhere or is disconnected, and not when the same place is saved again", async () => {
+    const before = { trackerHost: "https://a.example.com", trackerProject: "ABC" };
+    const startsOver = async (body: object) => {
+      syncUpdate.mockClear();
+      stored(before);
+      expect((await put(body)).status).toBe(200);
+      return syncUpdate.mock.calls.length > 0;
+    };
+
+    expect(await startsOver({ trackerHost: "", trackerProject: "" })).toBe(true);
+    expect(syncUpdate.mock.calls[0]).toEqual([expect.objectContaining({ project: expect.anything(), source: "tracker" }), { $set: { target: "" } }]);
+    expect(await startsOver({ trackerProject: "XYZ" })).toBe(true);
+    expect(await startsOver({ trackerHost: "https://b.example.com" })).toBe(true);
+    expect(await startsOver({ ...before, trackerToken: "new" })).toBe(false);
+    expect(await startsOver({ trackerType: "Story" })).toBe(false);
   });
 
   it("drops the map of ids once the host moves, even one sent along, and keeps it on a first set-up and a retyped address", async () => {

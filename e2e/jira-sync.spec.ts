@@ -81,7 +81,7 @@ async function connect(page: Page, token = "jira-e2e-token") {
 }
 
 async function syncNow(page: Page) {
-  const answered = page.waitForResponse((r) => r.url().endsWith(SYNC));
+  const answered = page.waitForResponse((r) => r.url().endsWith(SYNC) && r.request().method() === "POST");
   await page.getByRole("button", { name: "Sync Now" }).click();
   return (await answered).status();
 }

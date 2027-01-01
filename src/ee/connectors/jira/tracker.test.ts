@@ -69,6 +69,17 @@ describe("asking Jira what changed", () => {
     expect(second.body).toEqual({ ...first.body, nextPageToken: "p2" });
   });
 
+  it.each([
+    ["names the same next page again", () => answer({ issues: [issue()], nextPageToken: "p2" }), 2],
+    ["never stops sending empty pages", (n: number) => answer({ issues: [], nextPageToken: `p${n}` }), 11],
+  ])("gives up on a server that %s", async (_what, page, asked) => {
+    let n = 0;
+    safeFetch.mockImplementation(async () => page(++n));
+
+    await expect(read()).rejects.toMatchObject({ status: 502 });
+    expect(safeFetch).toHaveBeenCalledTimes(asked);
+  });
+
   it("reads an issue as the board would hold it", async () => {
     safeFetch.mockResolvedValueOnce(answer({ issues: [issue()], isLast: true }));
 
@@ -169,6 +180,9 @@ describe("what goes wrong", () => {
     expect((await failing(new Response("", { status: 429, headers: { "retry-after": "42" } })))?.message).toContain("in 42 seconds");
     expect((await failing(new Response("", { status: 429 })))?.message).toContain("in a few minutes");
     expect(await failing(new Response("", { status: 429, headers: { "retry-after": "42" } }))).toMatchObject({ retryAfterMs: 42_000 });
+    for (const far of ["99999999999999", "10000000000"]) {
+      expect(await failing(new Response("", { status: 429, headers: { "retry-after": far } }))).toMatchObject({ retryAfterMs: 86_400_000 });
+    }
   });
 
   it("does not pass on why the address could not be reached", async () => {

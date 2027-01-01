@@ -35,7 +35,7 @@ const NAMES: Record<TrackerField, string> = {
 export async function sendOut(round: Round): Promise<void> {
   let left = MAX_SENT_PER_ROUND;
   const spend = async () => {
-    if (left === 0) {
+    if (left === 0 || Date.now() > round.until) {
       round.result.more = true;
       return false;
     }

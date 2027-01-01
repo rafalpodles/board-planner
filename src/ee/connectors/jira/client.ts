@@ -30,9 +30,11 @@ export class JiraRefusal extends ConnectorRefusal {
   }
 }
 
+const LONGEST_PAUSE_MS = 24 * 60 * 60 * 1000;
+
 function retryAfterMs(response: Response): number | null {
   const seconds = Number(response.headers.get("retry-after"));
-  return seconds > 0 ? seconds * 1000 : null;
+  return seconds > 0 ? Math.min(seconds * 1000, LONGEST_PAUSE_MS) : null;
 }
 
 function explain(response: Response): string {

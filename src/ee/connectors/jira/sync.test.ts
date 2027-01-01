@@ -43,6 +43,7 @@ beforeEach(() => {
     jiraEmail: "sync@example.com",
     jiraProjectKey: "ABC",
     jiraToken: "sealed:one",
+    jiraIssueType: "10001",
   };
   state = [{ _id: new Types.ObjectId(), source: "Jira", target: TARGET, syncedAt: later(-10), error: "", pausedUntil: null, refusedSecret: "" }];
   links = [];
@@ -123,6 +124,14 @@ describe("a round in the background", () => {
     expect(await tick()).toBe(true);
   });
 
+  it("does with the e-mail of the account corrected", async () => {
+    runRound.mockRejectedValueOnce(new JiraRefusal("not accepted", 401));
+    await expect(tick()).rejects.toThrow("not accepted");
+
+    project.jiraEmail = "right@example.com";
+    expect(await tick()).toBe(true);
+  });
+
   it("asks again at once after any other trouble", async () => {
     runRound.mockRejectedValueOnce(new JiraRefusal("Jira answered 503.", 503));
     await expect(tick()).rejects.toThrow("503");
@@ -149,6 +158,7 @@ describe("the state of the sync", () => {
 
     expect(await jiraSyncState(db, String(PROJECT))).toEqual({
       everyMs: 300_000,
+      automatic: true,
       syncedAt: later(-10).toISOString(),
       error: "",
       pausedUntil: null,
@@ -158,6 +168,31 @@ describe("the state of the sync", () => {
         { taskNumber: 1, title: "Task 1", problem: "no way" },
       ],
     });
+  });
+
+  it("says whether the board is synced by itself as it stands, and nothing of the project it was connected to before", async () => {
+    const shown = () => jiraSyncState(db, String(PROJECT));
+    runRound.mockRejectedValueOnce(new JiraRefusal("not accepted", 401));
+    await syncProjectWithJira(db, String(PROJECT));
+    expect(await shown()).toMatchObject({ automatic: false, error: "not accepted", syncedAt: later(-10).toISOString() });
+
+    project.jiraProjectKey = "XYZ";
+    expect(await shown()).toMatchObject({ automatic: false, error: "", syncedAt: null });
+
+    Object.assign(project, { jiraProjectKey: "ABC" });
+    Object.assign(state[0], { syncedAt: null, refusedSecret: "", pausedUntil: later(5) });
+    expect(await shown()).toMatchObject({ automatic: false, pausedUntil: later(5).toISOString() });
+  });
+
+  it("names no issue that was not made once nobody asks for new ones", async () => {
+    link(task(1), "no such type");
+    Object.assign(links[0], { externalKey: "" });
+    link(task(2), "read only");
+    Object.assign(links[1], { externalKey: "ABC-2" });
+    expect((await jiraSyncState(db, String(PROJECT))).problemCount).toBe(2);
+
+    project.jiraIssueType = "";
+    expect((await jiraSyncState(db, String(PROJECT))).problems).toEqual([{ taskNumber: 2, title: "Task 2", problem: "read only" }]);
   });
 
   it("shows fifty and counts them all", async () => {

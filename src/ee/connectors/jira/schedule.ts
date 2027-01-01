@@ -10,12 +10,18 @@ import { jira } from "./definition";
 import { jiraSyncTickMs } from "./schedule-tick";
 import { syncInBackground } from "./sync";
 
+const ORGANISATIONS_AT_ONCE = 5;
+/** How long one organisation may keep others waiting for their turn */
+const ORGANISATION_MS = 4 * 60 * 1000;
+
 async function syncBoards(db: ScopedDb): Promise<void> {
   if (!can(await getOrganisation(db.organisation), jira.feature)) return;
+  const until = Date.now() + ORGANISATION_MS;
   const connected = Object.fromEntries(jira.required.map((field) => [field, { $gt: "" }]));
   const projects = await db.Project.find({ ...connected, archived: { $ne: true } }, "_id").lean();
-  for (const { _id } of projects) {
-    if (!(await stillServed(db.organisation))) return;
+  // In another order each time, so a board that takes long is not always ahead of the same others
+  for (const { _id } of projects.map((project) => ({ ...project, at: Math.random() })).sort((a, b) => a.at - b.at)) {
+    if (Date.now() > until || !(await stillServed(db.organisation))) return;
     try {
       await syncInBackground(db, String(_id));
     } catch (err) {
@@ -28,7 +34,7 @@ async function syncBoards(db: ScopedDb): Promise<void> {
 
 export async function jiraSyncTick(): Promise<void> {
   await connectDB();
-  await forEachServedOrganisation("Jira sync", syncBoards);
+  await forEachServedOrganisation("Jira sync", syncBoards, { atOnce: ORGANISATIONS_AT_ONCE });
 }
 
 let started = false;
