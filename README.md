@@ -335,6 +335,7 @@ Everything is optional except the database. Put overrides in a `.env` file next 
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | — | Email notifications |
 | `DIGEST_HOUR`, `DIGEST_TIMEZONE`, `DIGEST_TICK_MS` | `7`, `Europe/Warsaw`, `300000` | When the opt-in daily digest goes out |
 | `GITHUB_SYNC_TICK_MS` | `300000` | How often projects with a GitHub token are re-synced; `0` turns the background sync off. A project that lists several repositories costs a round of requests for each |
+| `JIRA_SYNC_TICK_MS` | `300000` | How often boards connected to Jira (Pro) are synced both ways; `0` turns the background sync off |
 | `GITHUB_API_BASE_URL` | `https://api.github.com` | Where GitHub's API is, for GitHub Enterprise Server |
 
 <details>

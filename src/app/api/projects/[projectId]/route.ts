@@ -5,7 +5,7 @@ import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { entitlementRefusal, withProjectPermission, withProjectAccessOrWorker } from "@/lib/middleware";
 import { CONNECTOR_FIELDS, CONNECTOR_MAPS, CONNECTOR_SECRETS, CONNECTOR_STAMPS } from "@/ee/connectors";
-import { connectorsUsedBy, settleConnectorUpdates, stampConnectorUpdates } from "@/ee/connectors/updates";
+import { connectorsUsedBy, forgetWhereItWas, settleConnectorUpdates, stampConnectorUpdates } from "@/ee/connectors/updates";
 import { permissionsIn } from "@/lib/grants";
 import { permissionForProjectField } from "@/lib/project-field-permissions";
 import { parseProjectWorkerConfig } from "@/lib/project-worker-config";
@@ -527,6 +527,7 @@ export const PUT = withProjectPermission("project.read", async (request, { param
     return NextResponse.json({ error: written.error }, { status: written.status });
   }
   const beforeImage = written.before;
+  await forgetWhereItWas(db, projectId, updates, beforeImage as never);
   const repositoryMoved =
     updates.repositoryUrl !== undefined &&
     repositoryIdentity(String(updates.repositoryUrl)) !== repositoryIdentity(projectRepositoryUrl(beforeImage as never));

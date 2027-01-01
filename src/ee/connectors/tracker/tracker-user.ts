@@ -8,6 +8,8 @@ import type { Tracker } from "./tracker";
 
 /** The machine identity a sync writes as, so its changes never read as a person's */
 export async function trackerUserId(db: ScopedDb, { username, displayName }: Tracker): Promise<Types.ObjectId> {
+  const known = await db.User.findOne({ username, kind: "machine" }, "_id").lean();
+  if (known) return known._id as Types.ObjectId;
   // Random hash makes the account not loginable; `kind` in the filter keeps a person's account of that name out of it
   const password = bcrypt.hashSync(crypto.randomBytes(32).toString("hex"), 10);
   try {

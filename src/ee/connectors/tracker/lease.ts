@@ -36,18 +36,27 @@ export async function takeLease(db: ScopedDb, projectId: string, { source, targe
     throw err;
   }
 
-  const mine = { project: projectId, source, lockId };
+  const isNew = held!.target !== target;
+  // What was learned from another project over there says nothing about this one
+  if (isNew) {
+    await db.TrackerSync.updateOne(
+      { project: projectId, source, lockId },
+      { $set: { target, cursor: null, syncedAt: null, error: "", pausedUntil: null, refusedSecret: "" } }
+    );
+  }
+
+  const mine = { project: projectId, source, lockId, target };
   return {
-    cursor: held!.target === target ? held!.cursor : null,
+    cursor: isNew ? null : held!.cursor,
     finishedSince: held!.finishedSince,
     async advance(cursor) {
       const kept = await db.TrackerSync.updateOne(mine, {
-        $set: { cursor, target, lockedUntil: new Date(Date.now() + LEASE_MS) },
+        $set: { cursor, lockedUntil: new Date(Date.now() + LEASE_MS) },
       });
-      if (kept.matchedCount === 0) throw new ConnectorRefusal(`Another ${displayName} round took over on this board.`, 409);
+      if (kept.matchedCount === 0) throw new ConnectorRefusal(`${displayName} stopped: the board was disconnected meanwhile, or another round took over.`, 409);
     },
     async release() {
-      await db.TrackerSync.updateOne(mine, { $set: { lockedUntil: null } });
+      await db.TrackerSync.updateOne({ project: projectId, source, lockId }, { $set: { lockedUntil: null } });
     },
   };
 }

@@ -29,15 +29,20 @@ export async function stillServed(organisation: Types.ObjectId): Promise<boolean
 export async function forEachServedOrganisation(
   job: string,
   work: (db: ScopedDb, organisation: ServedOrganisation) => Promise<void>,
-  { includeSuspended = false }: { includeSuspended?: boolean } = {}
+  { includeSuspended = false, atOnce = 1 }: { includeSuspended?: boolean; atOnce?: number } = {}
 ): Promise<void> {
-  for (const organisation of await servedOrganisations({ includeSuspended })) {
-    if (!includeSuspended && !(await stillServed(organisation._id))) continue;
+  const waiting = await servedOrganisations({ includeSuspended });
+  const serve = async (organisation: ServedOrganisation) => {
     try {
+      if (!includeSuspended && !(await stillServed(organisation._id))) return;
       await inOrganisation(organisation._id, () => work(scoped(organisation._id), organisation));
     } catch (err) {
       console.error(`${job} failed for organisation ${organisation._id.toHexString()}:`, err);
     }
-  }
+  };
+  const takeTurns = async () => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) await serve(next);
+  };
+  await Promise.all(Array.from({ length: atOnce }, takeTurns));
 }
 

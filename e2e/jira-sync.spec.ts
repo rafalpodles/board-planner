@@ -81,7 +81,7 @@ async function connect(page: Page, token = "jira-e2e-token") {
 }
 
 async function syncNow(page: Page) {
-  const answered = page.waitForResponse((r) => r.url().endsWith(SYNC));
+  const answered = page.waitForResponse((r) => r.url().endsWith(SYNC) && r.request().method() === "POST");
   await page.getByRole("button", { name: "Sync Now" }).click();
   return (await answered).status();
 }
@@ -197,6 +197,29 @@ test("changes made on the board go to Jira, and a new task becomes an issue once
   await expect(page.getByTestId("toast").last()).toHaveText("No changes since the last sync");
   expect(await fromJira()).toHaveLength(3);
   expect(await inJiraNow()).toHaveLength(4);
+});
+
+test("a move the workflow in Jira does not allow is listed with its task until it goes through", async ({ page, request }) => {
+  await signIn(page);
+  await connect(page);
+  await expect(page.getByTestId("jira-sync-state")).toHaveText("Not synced yet.");
+  expect(await syncNow(page)).toBe(200);
+  await expect(page.getByTestId("jira-sync-state")).toContainText("Last synced just now.");
+  const [login] = await fromJira();
+  const move = (status: string) => page.request.patch(`${PROJECT}/tasks/${login._id}/status`, { headers: SAME_ORIGIN, data: { status } });
+
+  await inJira(request, [LOGIN, CALL], { ways: ["To Do"] });
+  expect((await move("done")).status()).toBe(200);
+  expect(await syncNow(page)).toBe(200);
+  const state = page.getByTestId("jira-sync-state");
+  await expect(state).toContainText("Not in Step With Jira (1)");
+  await expect(state).toContainText("no way from In Progress");
+  await expect(state.getByRole("link", { name: `${PROJECT_KEY}-${login.taskNumber} Fix the login` })).toHaveAttribute("href", `/projects/${PROJECT_KEY}/tasks/${login.taskNumber}`);
+
+  await inJira(request, [LOGIN, CALL]);
+  expect((await move("in_progress")).status()).toBe(200);
+  expect(await syncNow(page)).toBe(200);
+  await expect(state).not.toContainText("Not in Step");
 });
 
 test("what Jira refuses is said in words, and its own trouble is not taken for this server's", async ({ page, request }) => {

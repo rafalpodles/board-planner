@@ -56,6 +56,8 @@ vi.mock("@/lib/pm/scheduler", () => ({ startPmScheduler }));
 vi.mock("@/lib/github-sync", () => ({ startGithubSyncScheduler }));
 const startTokenExpiryScheduler = vi.fn(() => ({ started: true as const, tickMs: 3_600_000 }));
 vi.mock("@/lib/token-expiry", () => ({ startTokenExpiryScheduler }));
+const startJiraSyncScheduler = vi.fn(() => ({ started: true as const, tickMs: 300_000 }));
+vi.mock("@/ee/connectors/jira/schedule", () => ({ startJiraSyncScheduler }));
 const runMigrations = vi.fn((phase: string): Promise<unknown[]> => Promise.resolve([phase]));
 const describeMigrations = vi.fn(() => Promise.resolve("Migrations: none"));
 const afterMigrationsDelayMs = vi.fn(() => 60_000);

@@ -19,6 +19,7 @@ const OPERATORS: Record<string, (value: unknown, wanted: unknown) => boolean> = 
   $ne: (value, wanted) => !same(value, wanted),
   $gt: (value, wanted) => plain(value)! > plain(wanted)!,
   $gte: (value, wanted) => plain(value)! >= plain(wanted)!,
+  $regex: (value, wanted) => new RegExp(wanted as string).test(String(value)),
   $exists: (value, wanted) => (value !== undefined) === wanted,
 };
 

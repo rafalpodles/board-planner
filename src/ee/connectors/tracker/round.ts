@@ -12,6 +12,10 @@ import { FINISHED_WITHIN_MS, REREAD_MS, type RemoteItem, type TrackerStatus } fr
 import { trackerUserId } from "./tracker-user";
 
 export const MAX_ITEMS_PER_ROUND = 1000;
+/** One board on a slow server must not keep the others waiting */
+export const LONGEST_ROUND_MS = 2 * 60 * 1000;
+/** With the sending after it, about the time a suspended organisation is given to settle */
+export const LONGEST_READ_MS = 6 * 60 * 1000;
 
 export async function runRound(input: RoundInput): Promise<RoundResult> {
   const { db, projectId, tracker, columns, chosen } = input;
@@ -32,6 +36,7 @@ export async function runRound(input: RoundInput): Promise<RoundResult> {
     };
     await actingThrough({ source: "sync", detail: tracker.source }, async () => {
       let read = 0;
+      const started = Date.now();
       for await (const items of tracker.changedSince(lease.cursor, lease.finishedSince)) {
         await settlePage(round, items);
         read += items.length;
@@ -39,7 +44,8 @@ export async function runRound(input: RoundInput): Promise<RoundResult> {
         await lease.advance(cursor);
         // A bulk edit can put more than one round's worth into the minutes that are read again, where stopping would never get past it
         const movedOn = !lease.cursor || (cursor !== null && cursor.getTime() - lease.cursor.getTime() > REREAD_MS);
-        if (read >= MAX_ITEMS_PER_ROUND && movedOn) {
+        if (!movedOn && Date.now() - started > LONGEST_READ_MS) throw tooMuchAtOnce(tracker.source);
+        if (movedOn && (read >= MAX_ITEMS_PER_ROUND || Date.now() - started > LONGEST_ROUND_MS)) {
           round.result.more = true;
           break;
         }
@@ -48,13 +54,16 @@ export async function runRound(input: RoundInput): Promise<RoundResult> {
       // Last, so a status Jira has moved on from since is no longer waiting
       await retryHeld(round);
       // A change here waits until all of theirs is read, so each is judged against what is there now
-      await sendOut(round);
+      await sendOut(round, Date.now() + LONGEST_ROUND_MS);
     });
     return round.result;
   } finally {
     await lease.release();
   }
 }
+
+const tooMuchAtOnce = (name: string) =>
+  new ConnectorRefusal(`${name} has more issues changed at the same moment than one sync can read, or answers too slowly.`, 502);
 
 const isOldNews = ({ status, updatedAt }: RemoteItem) =>
   status.group === "done" && updatedAt.getTime() < Date.now() - FINISHED_WITHIN_MS;

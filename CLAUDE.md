@@ -175,6 +175,10 @@ PM_MAX_TOKENS=            # Optional — PM agent max output tokens per call (de
 TOKEN_EXPIRY_TICK_MS=     # Optional — how often expiring GitHub/GitLab tokens are looked for and their
                           # board's owners told, once per token, a week ahead (default 3600000; 0 off;
                           # under 1000 or not a number falls back to the default and says so) (BP-1109)
+JIRA_SYNC_TICK_MS=        # Optional — how often every board connected to Jira is synced both ways
+                          # (default 300000; 0 off; under 60000 or not a number falls back to the
+                          # default and says so). Only after somebody has synced the board by hand once,
+                          # never while Jira's Retry-After runs or with a token Jira turned down (BP-686)
 PM_SCHEDULER_TICK_MS=     # Optional — PM autonomy scheduler tick (default: 300000)
 DATA_MIGRATIONS_AFTER_MS= # Optional — how long after boot the `after` data migrations start, so the old
                           # deploy has drained (default 60000; 0 off, which the e2e servers use; anything
