@@ -940,6 +940,8 @@ export interface ITaskExecution {
   lastRunId?: string;
   workerId: string;
   attempts: number;
+  // Absent until a run ends with a question for a person
+  questions?: number;
   startedAt: Date | null;
   lastError: string;
   // Whether the claim is what assigned the task, which decides whether releasing it may clear the

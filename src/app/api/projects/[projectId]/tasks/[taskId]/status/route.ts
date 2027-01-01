@@ -14,7 +14,7 @@ export const PATCH = withProjectAccessOrWorker("task.move", async (request, { pa
   // Opt-in per request rather than a setting: the refusal is only useful if it is the default.
   const read = await readAuthenticatedJsonBody(request);
   if (!read.ok) return read.response;
-  const { status, force, refundAttempt, from, fromRun } = read.value;
+  const { status, force, refundAttempt, endedWithQuestion, from, fromRun } = read.value;
   if (from !== undefined && typeof from !== "string") {
     return NextResponse.json({ error: "from must be a column id" }, { status: 400 });
   }
@@ -31,7 +31,7 @@ export const PATCH = withProjectAccessOrWorker("task.move", async (request, { pa
   }
 
   // A machine's report on its own run: a person or a token moving a task has no attempt to give back
-  if (refundAttempt === true && !workerId) {
+  if ((refundAttempt === true || endedWithQuestion === true) && !workerId) {
     return NextResponse.json({ error: "Only the worker running a task can refund its attempt" }, { status: 403 });
   }
 
@@ -39,6 +39,7 @@ export const PATCH = withProjectAccessOrWorker("task.move", async (request, { pa
     force: force === true,
     workerId,
     refundAttempt: refundAttempt === true,
+    endedWithQuestion: endedWithQuestion === true,
     ...(from !== undefined ? { from } : {}),
     ...(fromRun !== undefined ? { fromRun } : {}),
   });

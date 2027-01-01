@@ -10,6 +10,7 @@ import { agentsBeyond, lackedBy } from "@/lib/agent-providers";
 import { agentsWithGates, commandGatesFrom, gateAmong, GATES_STEPPED_OVER_HEADER } from "@/lib/command-gates";
 import { AGENTS_HELD_HEADER, agentsStillHeld, heldAgentsFrom } from "@/lib/held-agents";
 import { releaseTask } from "@/lib/task-service";
+import { lastQuestionOf } from "@/lib/last-question";
 import { claimingMachineIds, HELD_BY_PLAN_ON_THE_MACHINE, isHeldByPlan } from "@/lib/machine-limit";
 
 // The ref, never a populated document: `IWorker["owner"]` admits both since the fleet route
@@ -127,14 +128,12 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   // The owner goes with it: a personal agent is a composition nobody vetted, and this is the last
   // point before it runs at which anyone can ask whether the machine about to run it is that
   // person's own.
-  const [agent, lastRun] = await Promise.all([
+  const [agent, lastQuestion] = await Promise.all([
     snapshotFor(db, projectId, task.agent, machineOwnerId),
-    // The one thing that happened to this task most recently, so a retry knows whether it is one
-    // at all. Not scoped to this worker or this attempt: whichever machine ran last, and whatever
-    // it was rejected for, is what this attempt starts from (BP-289).
-    db.AgentRun.findOne({ task: task._id }, "outcome detail").sort({ finishedAt: -1 }).lean(),
+    lastQuestionOf(db, projectId, String(task._id)),
   ]);
-  const previousRejectionReason = lastRun?.outcome === "refused" ? lastRun.detail : "";
+  // Kept beside lastQuestion: a worker compares it with its next refusal, and one from before BP-1266 reads only this
+  const previousRejectionReason = lastQuestion?.outcome === "refused" ? lastQuestion.text : "";
   if (!agent) {
     // Holding a task a machine cannot run would park it behind a lease for two hours. Hand it back
     // at once instead.
@@ -185,5 +184,5 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   // read taskNumber as undefined, refused the key "BP-undefined", and left the task held for the
   // full lease. This route used to hand the document straight to NextResponse.json, which called
   // toJSON itself; adding a field alongside it is what removed that.
-  return answer(NextResponse.json({ ...task.toJSON(), agent, previousRejectionReason }));
+  return answer(NextResponse.json({ ...task.toJSON(), agent, previousRejectionReason, lastQuestion }));
 });

@@ -67,6 +67,7 @@ import { currentGeneratedBy } from "@/lib/ai-generated";
 import { actingThrough, provenanceFields } from "@/lib/activity-source";
 
 export const MAX_EXECUTION_ATTEMPTS = 3;
+export const FREE_QUESTIONS = 5;
 
 // Read once, so the claim below and the state machine that defines these cannot drift apart
 const SUPERSEDABLE_DECISIONS = supersedableStates();
@@ -136,6 +137,14 @@ export const CLEAR_WORKER_ASSIGNEE = {
 const STILL_HELD = { "execution.runId": { $nin: ["", null] } };
 
 const ATTEMPT_REFUND = { "execution.attempts": { $add: ["$execution.attempts", -1] } };
+
+const QUESTIONS_ASKED = { $ifNull: ["$execution.questions", 0] };
+const QUESTION_REFUND = {
+  "execution.questions": { $add: [QUESTIONS_ASKED, 1] },
+  "execution.attempts": {
+    $cond: [{ $lt: [QUESTIONS_ASKED, FREE_QUESTIONS] }, ATTEMPT_REFUND["execution.attempts"], "$execution.attempts"],
+  },
+};
 
 export { EXECUTION_LEASE_MS };
 
@@ -833,6 +842,11 @@ export interface StatusChangeOptions {
    */
   refundAttempt?: boolean;
   /**
+   * The run stopped to ask a person. Gives its attempt back for the first FREE_QUESTIONS of a task,
+   * for the worker holding the run only, like refundAttempt (BP-1266).
+   */
+  endedWithQuestion?: boolean;
+  /**
    * The column the caller believes the task is in. A task that has left it since is refused with
    * 412 rather than moved: a worker reporting a merge it queued hours ago must not undo where a
    * person has put the task in the meantime (BP-1128).
@@ -854,7 +868,7 @@ export async function changeStatus(
   options: StatusChangeOptions | boolean = {}
 ): Promise<TaskServiceResult> {
   // The boolean form is the old signature; kept so a caller passing `true` still means force
-  const { force = false, workerId: callerWorkerId, refundAttempt = false, from, fromRun } =
+  const { force = false, workerId: callerWorkerId, refundAttempt = false, endedWithQuestion = false, from, fromRun } =
     typeof options === "boolean" ? { force: options, workerId: undefined, from: undefined, fromRun: undefined } : options;
 
   await connectDB();
@@ -901,7 +915,7 @@ export async function changeStatus(
     return refuseHeldRun(db, conflict, key);
   }
 
-  const refund = refundAttempt && byItsHolder ? ATTEMPT_REFUND : {};
+  const refund = !byItsHolder ? {} : refundAttempt ? ATTEMPT_REFUND : endedWithQuestion ? QUESTION_REFUND : {};
 
   const task = await Task.findOneAndUpdate(
     // Guarded on the status just read, whenever the write means to leave it: two overlapping

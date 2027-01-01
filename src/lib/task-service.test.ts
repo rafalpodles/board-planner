@@ -50,6 +50,8 @@ function evaluateExpr(expr: unknown, doc: Record<string, unknown>): unknown {
   if (op === "$eq") return list[0] === list[1];
   if (op === "$and") return list.every(mongoTruthy);
   if (op === "$in") return (list[1] as unknown[]).includes(list[0]);
+  if (op === "$add") return list.reduce<number>((sum, value) => sum + (value as number), 0);
+  if (op === "$lt") return (list[0] as number) < (list[1] as number);
   if (op === "$mergeObjects")
     return Object.assign({}, ...list.map((entry) => entry ?? {})) as Record<string, unknown>;
   throw new Error(`the evaluator does not know ${op}`);
@@ -1492,6 +1494,34 @@ describe("clearing the phase on every exit from the active column", () => {
       await changeStatus(db, "p1", "t1", "doing", "actor", { workerId: "w1", refundAttempt: true });
 
       expect(setOf()).not.toHaveProperty("execution.attempts");
+    });
+  });
+
+  // BP-1266. The pipeline on a real MongoDB is e2e/answers-reach-the-next-run
+  describe("the attempt of a run that ended with a question", () => {
+    const ask = async (execution: Record<string, unknown>, options: Record<string, unknown> = { workerId: "w1", endedWithQuestion: true }) => {
+      const held = { _id: "t1", taskNumber: 1, status: "doing", title: "x", execution: { runId: "run-1", workerId: "w1", ...execution } };
+      findOne.mockReturnValue({ lean: () => Promise.resolve(held) });
+      findOneAndUpdate.mockClear();
+      await changeStatus(db, "p1", "t1", "checking", "actor", options);
+      const set = setStage(findOneAndUpdate.mock.calls[0][1]);
+      const after = (field: string) => (field in set ? evaluateExpr(set[field], held) : undefined);
+      return { attempts: after("execution.attempts"), questions: after("execution.questions") };
+    };
+
+    it("comes back for the first five questions of a task, and stays spent from the sixth", async () => {
+      expect(await ask({ attempts: 1 })).toEqual({ attempts: 0, questions: 1 });
+      expect(await ask({ attempts: 2, questions: 4 })).toEqual({ attempts: 1, questions: 5 });
+      expect(await ask({ attempts: 2, questions: 5 })).toEqual({ attempts: 2, questions: 6 });
+    });
+
+    it("is not given back twice when the report names both reasons", async () => {
+      expect(await ask({ attempts: 2 }, { workerId: "w1", endedWithQuestion: true, refundAttempt: true })).toMatchObject({ attempts: 1 });
+    });
+
+    it("stays spent, and counts no question, for anybody but the worker holding the run", async () => {
+      expect(await ask({ attempts: 1, runId: "" })).toEqual({ attempts: undefined, questions: undefined });
+      expect(await ask({ attempts: 1 }, { force: true, endedWithQuestion: true })).toEqual({ attempts: undefined, questions: undefined });
     });
   });
 
