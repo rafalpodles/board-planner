@@ -159,7 +159,8 @@
     "task-fields",
     "board",
     "project",
-    "people"
+    "people",
+    "automation"
   ],
   "src/app/api/notifications/read/route.ts": [
     "project",
