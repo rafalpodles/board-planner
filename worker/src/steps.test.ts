@@ -20,6 +20,7 @@ function ctx(over: Partial<StepContext> = {}) {
     uncommittedWork: false,
     commits: [],
     pushed: false,
+    pushedCommit: "",
     prUrl: "",
     merged: false,
     mergeQueued: false,
@@ -322,7 +323,7 @@ describe("runStep — a model step", () => {
 
 describe("runStep — a worker action", () => {
   it("pushes on the push step and calls no model", async () => {
-    const c = ctx({ state: { committed: true, uncommittedWork: false, commits: ["sha1"], pushed: false, prUrl: "", merged: false, mergeQueued: false, summary: "", checks: [], lastResult: completed } });
+    const c = ctx({ state: { committed: true, uncommittedWork: false, commits: ["sha1"], pushed: false, pushedCommit: "", prUrl: "", merged: false, mergeQueued: false, summary: "", checks: [], lastResult: completed } });
     await runStep(entry({ key: "push", deterministic: true }), c);
 
     expect(c.delivery.push).toHaveBeenCalledWith("/wt", "cp-1/x", "sha1", "base");
@@ -331,7 +332,7 @@ describe("runStep — a worker action", () => {
 
   // BP-1127: no agent may push a workflow, whether or not it carries a Protected files gate
   it("refuses to push what no agent may push, and says why", async () => {
-    const c = ctx({ state: { committed: true, uncommittedWork: false, commits: ["sha1"], pushed: false, prUrl: "", merged: false, mergeQueued: false, summary: "", checks: [], lastResult: completed } });
+    const c = ctx({ state: { committed: true, uncommittedWork: false, commits: ["sha1"], pushed: false, pushedCommit: "", prUrl: "", merged: false, mergeQueued: false, summary: "", checks: [], lastResult: completed } });
     vi.mocked(c.refusedAtPush).mockResolvedValue("the change edits CI workflows or actions (.github/workflows/ci.yml)");
 
     const outcome = await runStep(entry({ key: "push", deterministic: true }), c);
@@ -450,6 +451,15 @@ describe("runStep — a worker action", () => {
     expect(c.state.mergeQueued).toBe(true);
   });
 
+  it("remembers the commit it pushed, not one made after the push", async () => {
+    const c = ctx();
+    c.state.commits.push("sha1");
+    await runStep(entry({ key: "push", deterministic: true }), c);
+    c.state.commits.push("sha2");
+
+    expect(c.state.pushedCommit).toBe("sha1");
+  });
+
   // The composition rules refuse this shape on save, but a snapshot may predate them
   it("refuses a merge step with no pull request to merge", async () => {
     const c = ctx();
@@ -471,7 +481,7 @@ describe("runStep — a worker action", () => {
     ["merge", "refusing to merge"],
   ])("refuses to %s a checkout whose .git file changed (BP-794)", async (key, said) => {
     const c = ctx({
-      state: { committed: true, uncommittedWork: false, commits: ["sha1"], pushed: true, prUrl: "https://x/pull/7", merged: false, mergeQueued: false, summary: "", checks: [], lastResult: completed },
+      state: { committed: true, uncommittedWork: false, commits: ["sha1"], pushed: true, pushedCommit: "", prUrl: "https://x/pull/7", merged: false, mergeQueued: false, summary: "", checks: [], lastResult: completed },
       tampering: vi.fn(async () => 'its .git file reading "gitdir: /wt/.y"'),
     });
 
@@ -485,7 +495,7 @@ describe("runStep — a worker action", () => {
 
   it("refuses to push a history it did not write", async () => {
     const c = ctx({
-      state: { committed: true, uncommittedWork: false, commits: ["sha1"], pushed: false, prUrl: "", merged: false, mergeQueued: false, summary: "", checks: [], lastResult: completed },
+      state: { committed: true, uncommittedWork: false, commits: ["sha1"], pushed: false, pushedCommit: "", prUrl: "", merged: false, mergeQueued: false, summary: "", checks: [], lastResult: completed },
       runner: {
         run: vi.fn(async (_command: string, args: string[]) =>
           args.includes("rev-list")

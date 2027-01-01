@@ -444,6 +444,9 @@ export function codexAgent(path: string, options: CodexOptions = {}): CodingAgen
 
     hitUsageLimit: (result: CommandResult) => limitReached(parseStream(result.stdout)),
 
+    // It counts tokens and names no price
+    costOf: () => undefined,
+
     parseVerdict(stdout: string): Verdict | null {
       try {
         const events = parseStream(stdout);

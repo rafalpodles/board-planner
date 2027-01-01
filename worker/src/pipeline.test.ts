@@ -1328,6 +1328,7 @@ describe("runTask", () => {
       task: merging,
       result: completed,
       diff,
+      onCost: expect.any(Function),
     });
     expect(h.reporter.merged).toHaveBeenCalled();
   });
@@ -2173,18 +2174,69 @@ describe("runTask", () => {
     expect(h.recordRun.mock.calls[0][1].detail).not.toContain("cpw_");
   });
 
-  it("counts what the agent's own stream said the run cost", async () => {
-    const executor = {
-      execute: vi.fn<Executor["execute"]>(async ({ onEvent }) => {
-        onEvent?.({ type: "result", subtype: "success", is_error: false, total_cost_usd: 0.25 });
-        return { kind: "result", result: completed };
-      }),
+  const spending = (...costs: (number | undefined)[]) => ({
+    execute: vi.fn<Executor["execute"]>(async ({ onCost }) => {
+      for (const cost of costs) onCost?.(cost);
+      return { kind: "result", result: completed };
+    }),
+  });
+
+  it("adds up what every model call of the run cost, the reviewer's included", async () => {
+    const reviewer: Gate = {
+      name: "review",
+      run: async (context) => {
+        context.onCost?.(0.5);
+        return { ok: true, reason: "" };
+      },
     };
-    const h = harness({ executor });
+    const h = harness({ executor: spending(0.25), gateFor: gateForOnly("review", reviewer) });
+
+    await runTask(h.deps, running("implement", "review"));
+
+    expect(h.recordRun.mock.calls[0][1]).toMatchObject({ costUsd: 0.75, costReported: true });
+  });
+
+  it("counts the reviewer that refused the change", async () => {
+    const reviewer: Gate = {
+      name: "review",
+      run: async (context) => {
+        context.onCost?.(0.5);
+        return { ok: false, reason: "wrong" };
+      },
+    };
+    const h = harness({ executor: spending(0.25), gateFor: gateForOnly("review", reviewer) });
+
+    await runTask(h.deps, running("implement", "review"));
+
+    expect(h.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "refused", costUsd: 0.75, costReported: true });
+  });
+
+  it("says the cost is not all there when one call named no price", async () => {
+    const h = harness({ executor: spending(0.25, undefined) });
 
     await runTask(h.deps, running("implement"));
 
-    expect(h.recordRun.mock.calls[0][1].costUsd).toBe(0.25);
+    expect(h.recordRun.mock.calls[0][1]).toMatchObject({ costUsd: 0.25, costReported: false });
+  });
+
+  it("keeps the pull request and the commit pushed to it, whether or not the merge was refused", async () => {
+    const pullRequests = [{ url: "https://x/pull/7", commit: IMPLEMENT_COMMIT_SHA }];
+    const delivered = harness();
+    await runTask(delivered.deps, task);
+    expect(delivered.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "delivered", pullRequests });
+
+    const delivery = deliverySpy({ merge: vi.fn<Delivery["merge"]>().mockRejectedValue(new Error("gh pr merge failed (exit 1): blocked")) });
+    const refused = harness({ createDelivery: () => delivery });
+    await runTask(refused.deps, merging);
+    expect(refused.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "failed", pullRequests });
+  });
+
+  it("names no pull request for a run that opened none", async () => {
+    const h = harness({ gateFor: () => rejectingGate("diff-size", "too big") });
+
+    await runTask(h.deps, running("implement", "diff-size"));
+
+    expect(h.recordRun.mock.calls[0][1].pullRequests).toEqual([]);
   });
 
   // With one step this could not happen — a step that blocks never reaches its commit. With two,
@@ -2471,14 +2523,12 @@ describe("what the run says it is doing", () => {
     expect(JSON.stringify(seen)).not.toContain("cpw_deadbeef");
   });
 
-  // It used to hand the executor nothing when no bus was attached. Cost is read off the same
-  // stream, and a run record with costUsd permanently 0 is worse than a listener nobody watches.
-  it("listens to the agent's stream even with no bus attached, because cost is measured there", async () => {
+  it("asks the executor for its cost even with no bus attached", async () => {
     const h = harness();
 
     await runTask(h.deps, task);
 
-    expect(h.executor.execute.mock.calls[0][0].onEvent).toBeTypeOf("function");
+    expect(h.executor.execute.mock.calls[0][0].onCost).toBeTypeOf("function");
     expect(h.reporter.delivered).toHaveBeenCalled();
   });
 });

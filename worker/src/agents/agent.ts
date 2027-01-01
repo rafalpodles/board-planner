@@ -82,6 +82,8 @@ export interface CodingAgent {
   sessionFault(result: CommandResult): string | null;
   /** Whether a failed review ended because the account has nothing left to spend */
   hitUsageLimit(result: CommandResult): boolean;
+  /** What a call that ran says it cost, or undefined when this CLI, or this run of it, named no price */
+  costOf(result: CommandResult): number | undefined;
   /** The reviewer's finished run, or null when what came back is not a verdict */
   parseVerdict(stdout: string): Verdict | null;
 }

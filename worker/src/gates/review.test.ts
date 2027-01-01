@@ -124,6 +124,29 @@ describe("reviewGate", () => {
     expect(verdict).toEqual({ ok: false, machineFault: true, reason: CLAUDE_SIGNED_OUT });
   });
 
+  it.each([
+    ["approves", { result: JSON.stringify({ approved: true, reason: "" }) }],
+    ["rejects", { result: JSON.stringify({ approved: false, reason: "wrong" }) }],
+    ["gives no verdict", { result: "I could not decide" }],
+  ])("says what the reviewer cost when it %s", async (_how, answer) => {
+    const onCost = vi.fn();
+    const { runner } = claudeStdout(JSON.stringify({ type: "result", total_cost_usd: 0.4, ...answer }));
+
+    await reviewGate(runner, gitPath, CLAUDE_PATH, TIMEOUT_MS).run({ ...context(), onCost });
+
+    expect(onCost.mock.calls).toEqual([[0.4]]);
+  });
+
+  it("says the reviewer named no price when it was killed first, and nothing when it never ran", async () => {
+    const killed = vi.fn();
+    await reviewGate(claudeStdout("", { timedOut: true }).runner, gitPath, CLAUDE_PATH, TIMEOUT_MS).run({ ...context(), onCost: killed });
+    expect(killed.mock.calls).toEqual([[undefined]]);
+
+    const unasked = vi.fn();
+    await reviewGate(claudeStdout("").runner, gitPath, CLAUDE_PATH, TIMEOUT_MS).run({ ...context({ patch: "" }), onCost: unasked });
+    expect(unasked).not.toHaveBeenCalled();
+  });
+
   it("rejects and carries the reviewer's reason", async () => {
     const { runner } = claudeReturning({ approved: false, reason: "drops the error branch" });
 

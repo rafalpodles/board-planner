@@ -588,6 +588,31 @@ describe("a run across several repositories", () => {
     expect(run.reporter.merged).not.toHaveBeenCalled();
   });
 
+  it("records every pull request with the commit pushed to it, and every call's cost", async () => {
+    const run = build({
+      write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
+      gates: { "diff-size": async (context) => { context.onCost?.(0.5); return { ok: true, reason: "" }; } },
+      delivery: { web: { merge: vi.fn(async () => { throw new Error("not mergeable"); }) } },
+    });
+    run.deps.executor.execute = vi.fn(async ({ repositories, onCost }) => {
+      for (const ref of repositories ?? []) write(ref.path, "new.txt", "n\n");
+      onCost?.(undefined);
+      return { kind: "result" as const, result: COMPLETED };
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, GATE, PUSH, PR, MERGE));
+
+    expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1]).toMatchObject({
+      outcome: "failed",
+      costUsd: 1,
+      costReported: false,
+      pullRequests: [
+        { url: "https://github.com/acme/api/pull/3", commit: pushedTo(run, "api")[0][2] },
+        { url: "https://github.com/acme/web/pull/9", commit: pushedTo(run, "web")[0][2] },
+      ],
+    });
+  });
+
   it("reports a merge of every pull request as merged", async () => {
     const run = build({ write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); } });
 

@@ -305,6 +305,11 @@ export function claudeAgent(
       return true;
     },
 
+    costOf(result: CommandResult): number | undefined {
+      const cost = lastResultEvent(parseStream(result.stdout))?.total_cost_usd;
+      return typeof cost === "number" && Number.isFinite(cost) && cost >= 0 ? cost : undefined;
+    },
+
     parseVerdict(stdout: string): Verdict | null {
       try {
         const envelope = extractEnvelope(stdout);

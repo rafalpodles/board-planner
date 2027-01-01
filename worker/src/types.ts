@@ -157,6 +157,8 @@ export interface GateContext {
   result: ExecutionResult;
   diff: DiffStats;
   signal?: AbortSignal;
+  /** Told once per model call the gate made; undefined when the call named no price */
+  onCost?: (usd: number | undefined) => void;
 }
 
 export interface GateResult {

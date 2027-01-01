@@ -29,10 +29,11 @@ import {
   whatLanded,
 } from "./pipeline.js";
 import { unexpectedHistory } from "./provenance.js";
-import { recordFor } from "./run-record.js";
+import { createRunCost } from "./run-cost.js";
+import { DeliveredPullRequest, pullRequestsOf, recordFor } from "./run-record.js";
 import { scrub } from "./scrub.js";
 import { RunState } from "./steps.js";
-import { isResultEvent, StreamEvent } from "./stream.js";
+import { StreamEvent } from "./stream.js";
 import { OutcomeKind } from "./telemetry.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { pinGit } from "./worktree-pin.js";
@@ -134,7 +135,8 @@ export async function runTaskInRepositories(
   const enter = (phase: ReturnType<typeof phaseFor>): void => telemetry?.emit({ phase, taskKey: task.taskKey });
 
   const startedAt = now();
-  let costUsd = 0;
+  const cost = createRunCost();
+  let opened: () => DeliveredPullRequest[] = () => [];
   const settle = (outcome: OutcomeKind, detail?: string, reason?: string): void => {
     telemetry?.emit(
       detail === undefined
@@ -143,13 +145,13 @@ export async function runTaskInRepositories(
     );
     deps.recordRun(
       task.projectId,
-      recordFor(task, outcome, scrub(detail ?? ""), startedAt, now(), costUsd, reason ? scrub(reason) : undefined),
+      recordFor(task, outcome, scrub(detail ?? ""), startedAt, now(), cost.usd, reason ? scrub(reason) : undefined, {
+        costReported: cost.reported,
+        pullRequests: opened(),
+      }),
     );
   };
-  const onEvent = (event: StreamEvent): void => {
-    if (isResultEvent(event) && typeof event.total_cost_usd === "number") costUsd += event.total_cost_usd;
-    telemetry?.emitEvent(event);
-  };
+  const onEvent = (event: StreamEvent): void => telemetry?.emitEvent(event);
 
   enter("claiming");
 
@@ -202,6 +204,7 @@ export async function runTaskInRepositories(
       uncommittedWork: false,
       commits: [],
       pushed: false,
+      pushedCommit: "",
       prUrl: "",
       merged: false,
       mergeQueued: false,
@@ -211,6 +214,8 @@ export async function runTaskInRepositories(
     },
     ignoredBeforeSteps: { kind: "listed", files: new Map<string, string>() },
   }));
+
+  opened = () => pullRequestsOf(legs.map((leg) => leg.state));
 
   let keepWorktrees = false;
   const where = (): string =>
@@ -365,6 +370,7 @@ export async function runTaskInRepositories(
       checkoutGitDirs: legs.map((leg) => dirname(dirname(leg.worktree.pin.gitDir))),
       signal: deps.signal,
       onEvent,
+      onCost: cost.add,
       brief: {
         provider: entry.provider,
         prompt: entry.prompt ?? "",
@@ -470,12 +476,14 @@ export async function runTaskInRepositories(
           }
           if (taken.length > 0) return { kind: "error", message: `${await saveAside(active)} ${taken.join("; ")}.` };
           for (const leg of active) {
+            const commit = lastCommitOf(leg);
             try {
-              await leg.delivery.push(leg.worktree.path, branch, lastCommitOf(leg), leg.worktree.baseSha);
+              await leg.delivery.push(leg.worktree.path, branch, commit, leg.worktree.baseSha);
             } catch (error) {
               return { kind: "error", message: `${leg.label}: ${pushFault(error)}` };
             }
             leg.state.pushed = true;
+            leg.state.pushedCommit = commit;
           }
           return { kind: "ok" };
         }
@@ -746,6 +754,7 @@ export async function runTaskInRepositories(
         result: leg.state.lastResult,
         diff,
         signal: deps.signal,
+        onCost: cost.add,
       });
       if (await releaseIfAborted(deps, reporter, task)) return { outcome: "released", report: async () => {}, disposition: undefined };
       if (verdict.ok) {

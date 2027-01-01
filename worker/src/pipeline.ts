@@ -9,8 +9,9 @@ import { refusedAtPush } from "./gates/protected-paths.js";
 import { gateCommandsOf, gateConfigFault, usesOwnCommands } from "./gates/gate-commands.js";
 import { unexpectedHistory } from "./provenance.js";
 import { RunState, runStep } from "./steps.js";
-import { recordFor, RunRecord } from "./run-record.js";
-import { isResultEvent, StreamEvent } from "./stream.js";
+import { createRunCost } from "./run-cost.js";
+import { DeliveredPullRequest, pullRequestsOf, recordFor, RunRecord } from "./run-record.js";
+import { StreamEvent } from "./stream.js";
 import { branchFor, OpenDecisionInput, WORKER_BRANCH_SLUG } from "./decisions.js";
 import { BranchTakenError, Delivery } from "./delivery.js";
 import { Runner } from "./exec.js";
@@ -595,7 +596,9 @@ export async function runTask(
   // operator's only local sign that the run ended. Detail takes the same redaction as board-bound
   // text: it reaches a Notification Center database that outlives the run.
   const startedAt = now();
-  let costUsd = 0;
+  // Every model call of the run, the steps' and the gates' alike
+  const cost = createRunCost();
+  let delivered: () => DeliveredPullRequest[] = () => [];
 
   // Every exit goes through here, which is what makes it the one place a run can be recorded from.
   // `reason` only ever accompanies "gateRejected" — the gate's own verdict, read back at the next
@@ -612,19 +615,14 @@ export async function runTask(
     );
     deps.recordRun(
       task.projectId,
-      recordFor(task, outcome, scrub(detail ?? ""), startedAt, now(), costUsd, reason ? scrub(reason) : undefined),
+      recordFor(task, outcome, scrub(detail ?? ""), startedAt, now(), cost.usd, reason ? scrub(reason) : undefined, {
+        costReported: cost.reported,
+        pullRequests: delivered(),
+      }),
     );
   };
 
-  // The CLI reports cost once per call, so a composed agent's cost is the sum across its steps.
-  // Attached whether or not a bus is: this is the only place cost is measured. Gate cost is still
-  // missed — review.ts runs with --output-format json and parseVerdict discards the envelope.
-  const onEvent = (event: StreamEvent): void => {
-    if (isResultEvent(event) && typeof event.total_cost_usd === "number") {
-      costUsd += event.total_cost_usd;
-    }
-    telemetry?.emitEvent(event);
-  };
+  const onEvent = (event: StreamEvent): void => telemetry?.emitEvent(event);
 
   enter("claiming");
 
@@ -687,6 +685,7 @@ export async function runTask(
     uncommittedWork: false,
     commits: [],
     pushed: false,
+    pushedCommit: "",
     prUrl: "",
     merged: false,
     mergeQueued: false,
@@ -694,6 +693,7 @@ export async function runTask(
     checks: [],
     lastResult: EMPTY_RESULT,
   };
+  delivered = () => pullRequestsOf([state]);
 
   try {
     const budget = createBudget(config.runCeilingMs, now);
@@ -753,6 +753,7 @@ export async function runTask(
           timeoutMs: budget.forEntry(config.taskTimeoutMs),
           signal: deps.signal,
           onEvent,
+          onCost: cost.add,
           baseSha: worktree.baseSha,
           runner,
           gitPath: deps.gitPath,
@@ -914,6 +915,7 @@ export async function runTask(
           result: state.lastResult,
           diff,
           signal: deps.signal,
+          onCost: cost.add,
         });
         if (await releaseIfAborted(deps, reporter, task)) return;
         if (verdict.ok) {
