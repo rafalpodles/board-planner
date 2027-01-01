@@ -1,5 +1,5 @@
 import type { DataMigration } from "@/lib/migrations";
-import { CODA_DEFAULT_HOST, CODA_FORMER_DEFAULT_HOST } from "@/lib/host-bound-secrets";
+import { CODA_DEFAULT_HOST, CODA_FORMER_DEFAULT_HOST } from "@/ee/connectors/coda/definition";
 
 const EMPTY = { $in: ["", null] };
 

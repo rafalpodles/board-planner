@@ -1,3 +1,5 @@
+import { CONNECTOR_FIELD_LABELS } from "@/ee/connectors";
+
 // What a stored setting path is called where a person reads it: the audit logs, never the key itself
 export const SETTING_LABELS: Record<string, string> = {
   name: "Name",
@@ -8,9 +10,7 @@ export const SETTING_LABELS: Record<string, string> = {
   triageMode: "AI Triage",
   doneWindowDays: "Done Tasks on the Board (days, 0 is all)",
   gitlabHost: "GitLab Host",
-  codaHost: "Superhuman Docs Host",
-  codaDocId: "Superhuman Docs Doc ID",
-  codaTableId: "Superhuman Docs Table",
+  ...CONNECTOR_FIELD_LABELS,
   "worker.enabled": "Workers",
   "worker.lockedByInstance": "Workers Locked by an Admin",
   "pm.enabled": "PM Agent",

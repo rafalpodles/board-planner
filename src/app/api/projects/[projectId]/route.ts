@@ -4,7 +4,8 @@ import { withoutHttpCredentials } from "@/lib/project-setup";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { entitlementRefusal, withProjectPermission, withProjectAccessOrWorker } from "@/lib/middleware";
-import { CODA_SETTINGS_FIELDS, onlyClearsCoda } from "@/ee/connectors/coda/client";
+import { CONNECTOR_FIELDS, CONNECTOR_SECRETS } from "@/ee/connectors";
+import { connectorsUsedBy, settleConnectorUpdates } from "@/ee/connectors/updates";
 import { permissionsIn } from "@/lib/grants";
 import { permissionForProjectField } from "@/lib/project-field-permissions";
 import { parseProjectWorkerConfig } from "@/lib/project-worker-config";
@@ -18,7 +19,7 @@ import { dropProjectReferences } from "@/lib/project-references";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { describeSettingsChanges } from "@/lib/settings-audit";
 import { projectWriteImages } from "@/lib/project-write-images";
-import { CODA_DEFAULT_HOST, tokensInvalidatedByHostChange } from "@/lib/host-bound-secrets";
+import { HOST_BOUND_SECRETS, tokensInvalidatedByHostChange } from "@/lib/host-bound-secrets";
 import { encryptSecret, isEncryptionConfigured } from "@/lib/encryption";
 import { isAllowedMcpServerUrl } from "@/lib/url-validation";
 import { validatePmConfig, pmAvailability, mergeMcpServerTokens, sanitizeMcpServers } from "@/lib/pm/config";
@@ -193,7 +194,7 @@ export const PUT = withProjectPermission("project.read", async (request, { param
     return NextResponse.json({ error: "Your role on this board does not let you change these settings", permissions: missing }, { status: 403 });
   }
 
-  const allowed = ["name", "description", "icon", "estimateFieldId", "repositoryUrl", "githubToken", "deploymentEnvironment", "gitlabHost", "gitlabToken", "codaHost", "codaDocId", "codaTableId", "codaToken"];
+  const allowed = ["name", "description", "icon", "estimateFieldId", "repositoryUrl", "githubToken", "deploymentEnvironment", "gitlabHost", "gitlabToken", ...CONNECTOR_FIELDS];
   const updates: Record<string, unknown> = {};
   for (const field of allowed) {
     if (body[field] !== undefined) {
@@ -201,8 +202,8 @@ export const PUT = withProjectPermission("project.read", async (request, { param
       updates[field] = body[field] === null ? "" : body[field];
     }
   }
-  if (CODA_SETTINGS_FIELDS.some((field) => field in updates) && !onlyClearsCoda(updates)) {
-    const refusal = await entitlementRefusal(db, "integrations.coda");
+  for (const connector of connectorsUsedBy(updates)) {
+    const refusal = await entitlementRefusal(db, connector.feature);
     if (refusal) return refusal;
   }
   if (body.triageMode !== undefined) {
@@ -421,16 +422,8 @@ export const PUT = withProjectPermission("project.read", async (request, { param
     updates.gitlabHost = host || "https://gitlab.com";
   }
 
-  if (updates.codaHost !== undefined) {
-    const host = String(updates.codaHost).trim().replace(/\/+$/, "");
-    if (host && !isAllowedMcpServerUrl(host)) {
-      return NextResponse.json(
-        { error: "codaHost must be a public https URL" },
-        { status: 400 }
-      );
-    }
-    updates.codaHost = host || CODA_DEFAULT_HOST;
-  }
+  const connectorProblem = settleConnectorUpdates(updates);
+  if (connectorProblem) return NextResponse.json({ error: connectorProblem }, { status: 400 });
 
   // A stored token is issued for one host. It is deliberately unreadable — sanitizeProjectSecrets
   // strips it from every response — but the host it is sent to was an ordinary editable field, so
@@ -438,10 +431,10 @@ export const PUT = withProjectPermission("project.read", async (request, { param
   // caller's choosing. The MCP OAuth branch in mergeMcpServerTokens already draws this line and
   // says why: the credential "was issued for a different resource" (BP-315).
   const clearedByHostChange: string[] = [];
-  if (updates.gitlabHost !== undefined || updates.codaHost !== undefined) {
+  if (HOST_BOUND_SECRETS.some((pair) => updates[pair.host] !== undefined)) {
     const before = await db.Project.findById(
       projectId,
-      "gitlabHost gitlabToken codaHost codaToken"
+      HOST_BOUND_SECRETS.flatMap((pair) => [pair.host, pair.token]).join(" ")
     ).lean();
 
     for (const pair of tokensInvalidatedByHostChange(updates, before as never)) {
@@ -450,14 +443,14 @@ export const PUT = withProjectPermission("project.read", async (request, { param
     }
   }
 
-  for (const field of ["githubToken", "gitlabToken", "codaToken"] as const) {
+  const incomingTokens = ["githubToken", "gitlabToken", ...CONNECTOR_SECRETS];
+  for (const field of incomingTokens) {
     if (updates[field] !== undefined && typeof updates[field] !== "string") {
       return NextResponse.json({ error: `${field} must be a string` }, { status: 400 });
     }
   }
   const incomingGithubToken = typeof updates.githubToken === "string" ? updates.githubToken : undefined;
   const incomingGitlabToken = typeof updates.gitlabToken === "string" ? updates.gitlabToken : undefined;
-  const incomingTokens = ["githubToken", "gitlabToken", "codaToken"] as const;
   const storingAToken = incomingTokens.some(
     (field) => typeof updates[field] === "string" && updates[field]
   );

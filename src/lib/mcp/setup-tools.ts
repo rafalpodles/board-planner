@@ -1,4 +1,5 @@
 import { isPresetRelation, type Permission } from "@/lib/permissions";
+import { CONNECTOR_SECRETS } from "@/ee/connectors";
 import { permissionForProjectField } from "@/lib/project-field-permissions";
 import { z } from "zod";
 import { echo } from "@/lib/echo";
@@ -233,7 +234,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
             key: "nothing: a project key cannot be changed",
             githubToken: SECRET_HINT,
             gitlabToken: SECRET_HINT,
-            codaToken: SECRET_HINT,
+            ...Object.fromEntries(CONNECTOR_SECRETS.map((field) => [field, SECRET_HINT])),
             worker: "the app: Settings → Workers, from a person's session",
           },
         }

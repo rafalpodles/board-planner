@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import { ApiProject } from "@/types";
+import { CONNECTORS } from "@/ee/connectors";
+import { isConfigured, type ConnectorId } from "@/ee/connectors/contract";
 import type { RepositoryProvider } from "@/lib/repository";
 import { BrandIcon, type BrandId } from "@/components/ui/BrandIcon";
 import { Button } from "@/components/ui/Button";
@@ -12,7 +14,7 @@ import { Pill } from "@/components/ui/Pill";
 import { connectionHealth, formatDay, healthBadge, type ConnectionHealth } from "@/lib/connection-health";
 
 export type IntegrationId =
-  "github" | "gitlab" | "coda" | "channels" | "webhooks";
+  "github" | "gitlab" | ConnectorId | "channels" | "webhooks";
 
 interface Definition {
   id: IntegrationId;
@@ -65,14 +67,14 @@ export const INTEGRATIONS: Definition[] = [
     impliedByRepository: (provider) => provider === "gitlab",
     health: (p) => connectionHealth(p.gitlabConnection),
   },
-  {
-    id: "coda",
-    brand: "coda",
-    name: "Superhuman Docs (formerly Coda)",
-    blurb: "Mirror tasks into a Superhuman Docs table",
-    isConfigured: (p) => !!p.codaDocId || !!p.codaTokenSet,
-    summary: (p) => p.codaDocId || "Not configured yet",
-  },
+  ...CONNECTORS.map((connector): Definition => ({
+    id: connector.id,
+    brand: connector.brand,
+    name: connector.name,
+    blurb: connector.blurb,
+    isConfigured: (p) => isConfigured(connector, p),
+    summary: (p) => String((p as unknown as Record<string, unknown>)[connector.target] || "Not configured yet"),
+  })),
   {
     id: "channels",
     brand: "slack",

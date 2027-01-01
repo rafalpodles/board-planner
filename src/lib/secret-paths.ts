@@ -1,9 +1,11 @@
+import { CONNECTOR_SECRETS } from "@/ee/connectors";
+
 // Every path a secret is stored at, as an array of steps; "*" walks an array
 export const SECRET_PATHS: Record<string, string[][]> = {
   Project: [
     ["githubToken"],
     ["gitlabToken"],
-    ["codaToken"],
+    ...CONNECTOR_SECRETS.map((field) => [field]),
     ["notificationChannels", "*", "webhookUrl"],
     ["pm", "mcpServers", "*", "authToken"],
     ["pm", "mcpServers", "*", "oauth", "clientSecret"],

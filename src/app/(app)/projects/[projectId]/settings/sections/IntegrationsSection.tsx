@@ -30,7 +30,8 @@ import { distinctRowNames } from "@/lib/row-names";
 import { SettingsCard, EmptyState } from "@/components/settings/SettingsCard";
 import { Connections, IntegrationId } from "@/components/settings/Connections";
 import { useDirtyGroup } from "@/components/settings/settings-context";
-import { CodaPanel, useCodaSettings } from "@/ee/connectors/coda/settings";
+import { CONNECTORS } from "@/ee/connectors";
+import { needsPlan, useConnectors } from "@/ee/connectors/panels";
 import { WebhookSigningSecret } from "@/components/settings/WebhookSigningSecret";
 import { SectionProps } from "./types";
 
@@ -222,8 +223,8 @@ export function IntegrationsSection({
     },
   );
 
-  // Registered here so Save all keeps Coda between GitLab and the channels, as it was
-  const coda = useCodaSettings({ project, replaceAndReturn, fail });
+  // Registered here so Save all keeps the connectors between GitLab and the channels
+  const connectors = useConnectors({ project, replaceAndReturn, fail });
 
   useDirtyGroup(
     {
@@ -324,7 +325,7 @@ export function IntegrationsSection({
     },
   );
 
-  async function replaceAndReturn(payload: Record<string, string>) {
+  async function replaceAndReturn(payload: Record<string, unknown>) {
     const updated = await api.put(`/api/projects/${projectId}`, payload);
     replaceProject(updated);
     return updated;
@@ -554,7 +555,7 @@ export function IntegrationsSection({
   const draftOf: Record<IntegrationId, { count: number; discard: () => void }> = {
     github,
     gitlab,
-    coda: coda.draft,
+    ...connectors,
     channels,
     webhooks,
   };
@@ -666,7 +667,7 @@ export function IntegrationsSection({
 
       <Connections
         project={project}
-        needsPro={!coda.plan.loading && !coda.plan.error && !coda.plan.entitled ? ["coda"] : []}
+        needsPro={CONNECTORS.map(({ id }) => id).filter((id) => needsPlan(connectors[id]))}
         repositoryProvider={draftProvider}
         opened={opened}
         unsaved={unsavedRows}
@@ -846,16 +847,6 @@ export function IntegrationsSection({
                     )}
                   </div>
                 </>
-              );
-            case "coda":
-              return (
-                <CodaPanel
-                  projectId={projectId}
-                  project={project}
-                  coda={coda}
-                  replaceProject={replaceProject}
-                  fail={fail}
-                />
               );
             case "channels":
               return (
@@ -1104,7 +1095,7 @@ export function IntegrationsSection({
                 </>
               );
             default:
-              return null;
+              return connectors[id].render({ projectId, project, replaceProject, fail });
           }
         }}
       />

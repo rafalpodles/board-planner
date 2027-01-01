@@ -1,5 +1,4 @@
-export const CODA_DEFAULT_HOST = "https://docs.superhuman.com";
-export const CODA_FORMER_DEFAULT_HOST = "https://coda.io";
+import { CONNECTOR_HOST_SECRETS } from "@/ee/connectors";
 
 /**
  * An integration token is issued for one host, so it must not survive that host being repointed.
@@ -12,12 +11,17 @@ export const CODA_FORMER_DEFAULT_HOST = "https://coda.io";
  * The rule already existed one file over: the MCP OAuth branch of `mergeMcpServerTokens` wipes
  * its tokens when the server URL moves, because "they were issued for a different resource".
  */
-export const HOST_BOUND_SECRETS = [
-  { host: "gitlabHost", token: "gitlabToken", label: "GitLab", fallback: "https://gitlab.com" },
-  { host: "codaHost", token: "codaToken", label: "Superhuman Docs", fallback: CODA_DEFAULT_HOST },
-] as const;
+export interface HostBoundSecret {
+  host: string;
+  token: string;
+  label: string;
+  fallback: string;
+}
 
-export type HostBoundSecret = (typeof HOST_BOUND_SECRETS)[number];
+export const HOST_BOUND_SECRETS: readonly HostBoundSecret[] = [
+  { host: "gitlabHost", token: "gitlabToken", label: "GitLab", fallback: "https://gitlab.com" },
+  ...CONNECTOR_HOST_SECRETS,
+];
 
 /** Compares configured hosts by origin, so a trailing slash or a case difference is not a move. */
 export function sameOrigin(a: unknown, b: unknown): boolean {

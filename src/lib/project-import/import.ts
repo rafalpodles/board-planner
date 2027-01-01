@@ -6,6 +6,7 @@ import { getPmUser, PM_USERNAME } from "@/lib/pm/pm-user";
 import { storageLimitOf } from "@/lib/organisation-limits";
 import { formatStorage } from "@/lib/storage-size";
 import { organisationUploads } from "@/lib/upload-ownership";
+import { CONNECTORS } from "@/ee/connectors";
 import { importedRow, type MappedPerson, type RowContext } from "./rows";
 import { CHUNKS, FILES, ImportFileError, LEFT_OUT, spooledRows, type SpooledExport } from "./spool";
 import type { ImportOptions, ImportPreview } from "./types";
@@ -119,8 +120,8 @@ function leftOut(spooled: SpooledExport): string[] {
   const pm = isRecord(project.pm) ? project.pm : {};
   const servers = Array.isArray(pm.mcpServers) ? pm.mcpServers.length : 0;
   if (servers) notes.push(plural(servers, "PM agent connection"));
-  if (project.repositoryUrl || project.githubRepo || project.gitlabRepo || project.codaDocId) {
-    notes.push("repository and Superhuman Docs (formerly Coda) tokens: an export carries none, so paste them again in Project settings");
+  if (project.repositoryUrl || project.githubRepo || project.gitlabRepo || CONNECTORS.some((connector) => project[connector.target])) {
+    notes.push("repository and connector tokens: an export carries none, so paste them again in Project settings");
   }
   if (spooled.crossBoardLinks) notes.push(plural(spooled.crossBoardLinks, "link to a task on another board", "links to tasks on other boards"));
   const autonomy = isRecord(pm.autonomy) ? pm.autonomy : {};
