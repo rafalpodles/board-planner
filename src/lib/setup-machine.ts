@@ -18,7 +18,7 @@ export function setupSince(request: Request, now: Date): Date {
 }
 
 export interface FirstRun {
-  /** The board is newer than the opening of the setup, or had no task then, so its first task is the one Run offers */
+  /** The board is newer than the opening of the setup, or had no task then, so its first task is the one Run offers. Newer is asked apart, because imported tasks keep their older dates */
   wanted: boolean;
   /** That first task, once there is one */
   task: FirstTask | null;

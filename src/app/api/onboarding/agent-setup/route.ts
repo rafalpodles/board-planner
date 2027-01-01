@@ -119,6 +119,7 @@ export const GET = withAuth(async (request, { user, db }) => {
       machineConnected: !!connected,
       firstTask: wantsFirstTask,
     }),
+    projectId: project ? String(project._id) : null,
     projectKey: project?.key ?? null,
     steps,
     run:

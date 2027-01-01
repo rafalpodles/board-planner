@@ -163,6 +163,8 @@ describe("GET /api/onboarding/agent-setup", () => {
     taskLean.mockResolvedValue({ _id: TASK, taskNumber: 1, title: "t", status: "planned" });
     const { body } = await read("?since=2026-11-12T10:00:00.000Z");
     expect(body.steps.find((s: { key: string }) => s.key === "task").state).toBe("done");
+    expect(projectFindOne.mock.calls[0][1].split(" ")).toContain("createdAt");
+    expect(body.projectId).toBe(String(PROJECT));
   });
 
   it("offers no Run while the board names no default agent", async () => {

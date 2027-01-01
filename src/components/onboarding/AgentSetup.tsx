@@ -11,7 +11,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { agentSetupComplete, type SetupStep, type SetupStepKey } from "@/lib/agent-setup";
-import { keepSetupSince, readSetupSince } from "@/lib/agent-setup-since";
+import { endSetup, keepSetupSince, readSetupSince } from "@/lib/agent-setup-since";
 import { projectPath, taskPath } from "@/lib/urls";
 import { APP_NAME } from "@/lib/brand";
 import type { ApiAgentSetup } from "@/types";
@@ -48,6 +48,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
   const [copied, setCopied] = useState(false);
   const [running, setRunning] = useState(false);
   const since = useRef<string | null>(null);
+  const kept = useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -56,9 +57,11 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
       if (since.current) query.set("since", since.current);
       const suffix = query.toString() ? `?${query}` : "";
       const next: ApiAgentSetup = await api.get(`/api/onboarding/agent-setup${suffix}`);
-      if (!since.current) {
-        since.current = next.since;
-        keepSetupSince(project, next.since);
+      since.current ??= next.since;
+      if (!kept.current) {
+        kept.current = true;
+        if (!project) keepSetupSince(since.current);
+        else if (next.projectId && next.projectKey) keepSetupSince(since.current, { id: next.projectId, key: next.projectKey });
       }
       setSetup(next);
       setArrival((first) => first ?? { offered: next.offered, prompt: next.prompt, machineConnected: next.machineConnected });
@@ -70,6 +73,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
 
   useEffect(() => {
     since.current = readSetupSince(project);
+    kept.current = false;
     load();
   }, [load, project]);
 
@@ -114,7 +118,7 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
         assignee: user.username,
         status: target.status,
       });
-      keepSetupSince(project, null);
+      if (since.current) endSetup(since.current, { id: target.projectId, key: target.projectKey });
       router.push(taskPath(target.projectKey, target.taskNumber));
     } catch (err) {
       toast(err instanceof Error ? err.message : "Could not hand the task over", "error");

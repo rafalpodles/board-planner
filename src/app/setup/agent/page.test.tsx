@@ -20,6 +20,7 @@ const SETUP = {
   since: "2026-12-16T00:00:00.000Z",
   variant: "board",
   prompt: "Set up Board Planner's board PAY",
+  projectId: "p1",
   projectKey: "PAY",
   steps: [{ key: "agent", state: "waiting", detail: "" }],
   run: null,

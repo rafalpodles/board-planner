@@ -5,6 +5,7 @@ import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 const getAuthUser = vi.fn();
 const check = vi.fn();
 const projectLean = vi.fn();
+const projectFindOne = vi.fn();
 const workerFind = vi.fn();
 const workerLean = vi.fn();
 const firstTask = vi.fn();
@@ -33,7 +34,7 @@ vi.mock("@/lib/grants", async (importOriginal) => {
 vi.mock("@/lib/organisation", () => ({ getOrganisation }));
 vi.mock("@/lib/model-keys", () => ({ modelKeyAvailability }));
 vi.mock("@/models/project", () => ({
-  Project: { findOne: () => ({ lean: projectLean }) },
+  Project: { findOne: (...a: unknown[]) => (projectFindOne(...a), { lean: projectLean }) },
 }));
 vi.mock("@/models/worker", () => ({
   Worker: { find: (...a: unknown[]) => (workerFind(...a), { lean: workerLean }) },
@@ -263,6 +264,20 @@ describe("GET setup guide", () => {
       expect((await machineStep(`?since=${new Date(made.getTime() - 60_000).toISOString()}`)).done).toBe(true);
       expect((await machineStep()).done).toBe(false);
       expect((await machineStep("?since=nonsense")).done).toBe(false);
+    });
+
+    it("takes the first task of a board newer than that, whatever date it was imported with", async () => {
+      projectLean.mockResolvedValue({
+        _id: PROJECT,
+        repositoryUrl: "https://github.com/acme/orbit",
+        worker: { enabled: true, agent: AGENT },
+        createdAt: new Date(),
+      });
+      taskExists.mockResolvedValue({ _id: "t" });
+      firstTask.mockResolvedValue({ _id: "t", taskNumber: 1, status: "planned", agent: OWN });
+      ownAgent.mockResolvedValue({ _id: OWN, name: "No gates" });
+      expect((await machineStep(`?since=${new Date(Date.now() - 60_000).toISOString()}`)).done).toBe(true);
+      expect(projectFindOne.mock.calls.some(([, fields]) => String(fields).split(" ").includes("createdAt"))).toBe(true);
     });
 
     it("is done with no agent to judge, as before", async () => {

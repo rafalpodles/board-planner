@@ -2372,6 +2372,7 @@ export interface ApiAgentSetup {
   machineConnected: boolean;
   prompt: string;
   /** The board the checklist is reading, once there is one */
+  projectId: string | null;
   projectKey: string | null;
   steps: import("@/lib/agent-setup").SetupStep[];
   /** What Run hands over once there is a board, its default agent and a first task */

@@ -20,8 +20,7 @@ export function useSetupGuide(projectRef: string | undefined, pathname: string, 
   const load = useCallback(() => {
     if (!projectRef || settled.current) return;
     const read = ++reads.current.issued;
-    // The checklist's own clock, so both judge the same agent: the first task's only while Run offers that task
-    const since = readSetupSince(projectRef) ?? readSetupSince(undefined);
+    const since = readSetupSince(projectRef);
     api
       .get(`/api/projects/${projectRef}/setup-guide${since ? `?since=${encodeURIComponent(since)}` : ""}`)
       .then((body: ApiSetupGuide) => {

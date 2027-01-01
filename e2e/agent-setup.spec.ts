@@ -411,6 +411,24 @@ test.describe("a connected Mac that cannot do the board's work", () => {
     expect(await guideMachineStep(page)).toMatchObject({ done: true });
   });
 
+  test("is judged for the same agent by the guide, opened by key, after an invitation opened the setup by id", async ({ page }) => {
+    await seedCodexHandover();
+    await readyBoard(PROJECT_AGENT_ID);
+    await mac({ capabilities: ALL.filter((capability) => capability !== "agent-codex") });
+    await signIn(page, "admin");
+    await page.goto(`/setup/agent?project=${PROJECT_ID}&first=1`);
+    await expect(step(page, "machine")).toHaveAttribute("data-state", "done");
+    const created = await page.request.post(`/api/projects/${PROJECT_ID}/tasks`, { headers: SAME_ORIGIN, data: { title: "A first task" } });
+    expect(created.status()).toBe(201);
+    await (await db()).collection("tasks").updateMany({ project: PROJECT_ID }, { $set: { agent: CODEX_HANDOVER_AGENT_ID } });
+    await mongoose.disconnect();
+
+    await expect(step(page, "machine")).toHaveAttribute("data-state", "waiting", { timeout: 10_000 });
+    expect(await guideMachineStep(page)).toMatchObject({ done: false });
+    await page.goto(`/setup/agent?project=${PROJECT_KEY}`);
+    await expect(step(page, "machine")).toHaveAttribute("data-state", "waiting");
+  });
+
   test("whose worker is too old for the board's own commands is not ticked by a newer one that is switched off", async ({ page }) => {
     await readyBoard(PROJECT_AGENT_ID);
     await (await db()).collection("projects").updateOne(
