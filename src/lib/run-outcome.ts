@@ -39,7 +39,7 @@ export const COST_PLUS_NOTE = "A plus after a cost: part of it was not reported,
 
 export function costLabel({ costUsd, costComplete }: { costUsd: number | null; costComplete?: boolean }): string {
   if (costUsd === null) return "Not reported";
-  return `$${costUsd.toFixed(2)}${costComplete === false ? "+" : ""}`;
+  return `$${Math.max(costUsd, 0.01).toFixed(2)}${costComplete === false ? "+" : ""}`;
 }
 
 /**

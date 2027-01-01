@@ -44,6 +44,7 @@ it("shows each agent's numbers, with delivered told apart from merged", async ()
   expect(figure("Median Time")).toBe("14 min");
   expect(figure("Cost")).toBe("$3.50");
   expect(screen.getByText(/^Changed first:/)).toBeTruthy();
+  expect(screen.getByText(/^Unknown: the run did not record its pull request/)).toBeTruthy();
 });
 
 it("says a cost nobody reported was not reported, never $0", async () => {

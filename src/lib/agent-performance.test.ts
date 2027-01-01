@@ -109,6 +109,43 @@ describe("what became of a delivered pull request", () => {
     });
   });
 
+  describe("when the run says it opened none, as a read-only agent does", () => {
+    const readOnly = (over: Partial<FinishedRun> = {}) =>
+      run({ agent: "a2", agentName: "Reader", pullRequests: [], startedAt: at(20), finishedAt: at(30), ...over });
+
+    it("takes no credit from the agent that delivered", () => {
+      const rows = count([delivered(), readOnly()], [link()]);
+
+      expect(rows.find((row) => row.id === "a1")!.merged).toEqual({ ...NONE, asDelivered: 1 });
+      expect(rows.find((row) => row.id === "a2")).toMatchObject({ merged: NONE, unlinked: 0 });
+    });
+
+    it("takes none from a person's own pull request", () => {
+      expect(only([readOnly()], [link()])).toMatchObject({ merged: NONE, unlinked: 0 });
+    });
+
+    it("is not missing a link it never had", () => {
+      expect(only([readOnly()])).toMatchObject({ merged: NONE, unlinked: 0 });
+    });
+
+    it("is believed over the task's links however the run ended", () => {
+      expect(only([readOnly({ outcome: "failed", stoppedAtMerge: true })], [link()])).toMatchObject({ merged: NONE, unlinked: 0 });
+    });
+
+    it("is the same from an older worker, whose delivered run named no address", () => {
+      expect(only([readOnly({ pullRequests: undefined })], [link()])).toMatchObject({ merged: NONE, unlinked: 0 });
+    });
+  });
+
+  it("stays merged for an older worker's run whose pull request a later run delivered again", () => {
+    const merged = run({ outcome: "merged" });
+    const later = delivered({ agent: "a2", startedAt: at(20), finishedAt: at(30) });
+
+    const rows = count([merged, later], [link()]);
+
+    expect(rows.find((row) => row.id === "a1")!.merged).toEqual({ ...NONE, unknown: 1 });
+  });
+
   it("is merged on the run's own word when the board links nothing", () => {
     expect(only([run({ outcome: "merged" })]).merged).toEqual({ ...NONE, unknown: 1 });
     expect(only([delivered({ outcome: "merged" })]).merged).toEqual({ ...NONE, unknown: 1 });
@@ -191,8 +228,10 @@ describe("what it cost and how long it took", () => {
     expect(costOfRun({ costUsd: 0.4 })).toEqual({ costUsd: 0.4, costComplete: false });
   });
 
-  it("is zero for a run that vouches for having called no model", () => {
-    expect(costOfRun({ costUsd: 0, costReported: true })).toEqual({ costUsd: 0, costComplete: true });
+  it("is no price at all for a run, or an agent, that never called a model", () => {
+    const idle = run({ costUsd: 0, costReported: true });
+    expect(costOfRun(idle).costUsd).toBeNull();
+    expect(only([idle, idle]).costUsd).toBeNull();
   });
 
   it("takes the median time, so one stuck run does not stand for the rest", () => {

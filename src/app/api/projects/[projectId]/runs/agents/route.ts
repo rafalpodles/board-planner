@@ -15,7 +15,7 @@ const DAY_MS = 86_400_000;
 // Only an older worker's record needs its free text read: for the address it delivered, or for the merge it failed at
 const DETAIL_SAYS_WHAT_NO_FIELD_DOES = {
   $or: [
-    { $and: [{ $eq: ["$outcome", "delivered"] }, { $eq: [{ $ifNull: ["$pullRequests", []] }, []] }] },
+    { $and: [{ $eq: ["$outcome", "delivered"] }, { $eq: [{ $ifNull: ["$pullRequests", null] }, null] }] },
     { $and: [{ $eq: ["$outcome", "failed"] }, { $eq: [{ $ifNull: ["$stoppedAtMerge", null] }, null] }] },
   ],
 };

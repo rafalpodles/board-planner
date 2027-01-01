@@ -2395,7 +2395,7 @@ export interface ApiAgentRun {
   /** Recorded as failed, though it opened its pull request and stopped only at the merge */
   mergeRefused?: boolean;
   minutes: number;
-  /** Null when the run did not say what it cost */
+  /** Null when the run named no price, which includes one that called no model */
   costUsd: number | null;
   /** False when the run cost more than `costUsd`, or may have */
   costComplete?: boolean;

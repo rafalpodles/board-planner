@@ -104,6 +104,6 @@ describe("a run that stopped only at its merge", () => {
 
 it("never says a cost nobody reported was zero", () => {
   expect(costLabel({ costUsd: null, costComplete: false })).toBe("Not reported");
-  expect(costLabel({ costUsd: 0, costComplete: true })).toBe("$0.00");
+  expect(costLabel({ costUsd: 0.001, costComplete: true })).toBe("$0.01");
   expect(costLabel({ costUsd: 1.2, costComplete: false })).toBe("$1.20+");
 });

@@ -48,7 +48,7 @@ export interface AgentPerformance {
   /** How the runs that delivered nothing ended, the most common first */
   undelivered: RunEnding[];
   medianMinutes: number;
-  /** Null when no run said what it cost */
+  /** Null when no run named a price */
   costUsd: number | null;
   /** False when some of the cost was not reported, so `costUsd` is the least it can have been */
   costComplete: boolean;
@@ -70,9 +70,9 @@ export function daysOrRefusal(raw: string | null): { days: number } | { error: s
 
 type Cost = { costUsd: number | null; costComplete: boolean };
 
-/** Nothing counted is a cost of nothing only when nothing is missing from it. */
+/** Nothing counted is no price, even from a run that called no model and so left none out. */
 function costOf(usd: number, costComplete: boolean): Cost {
-  return { costUsd: usd > 0 || costComplete ? usd : null, costComplete };
+  return { costUsd: usd > 0 ? usd : null, costComplete };
 }
 
 export function costOfRun(run: { costUsd: number; costReported?: boolean }): Cost {
@@ -87,11 +87,14 @@ interface Delivery {
   guessed: boolean;
 }
 
-// A worker from before the field named what it delivered in the detail, or nowhere, and its commit never
+// A worker from before the field put a delivered address in the detail, and named none for a run that
+// merged or stopped at its merge. An empty list is an answer, a run that opened nothing, and not a gap.
 function deliveryOf(run: FinishedRun, links: LinkedPullRequest[]): Delivery {
-  if (run.pullRequests?.length) return { pullRequests: run.pullRequests, guessed: false };
-  const named = run.outcome === "delivered" ? (run.detail.match(PULL_REQUEST_URL) ?? []) : [];
-  if (named.length) return { pullRequests: named.map((url) => ({ url, commit: "" })), guessed: false };
+  if (run.pullRequests) return { pullRequests: run.pullRequests, guessed: false };
+  if (run.outcome === "delivered") {
+    const named = run.detail.match(PULL_REQUEST_URL) ?? [];
+    return { pullRequests: named.map((url) => ({ url, commit: "" })), guessed: false };
+  }
   const possible = links.filter((link) => !link.mergedAt || link.mergedAt >= run.startedAt);
   return { pullRequests: possible.map(({ url }) => ({ url, commit: "" })), guessed: true };
 }
@@ -134,16 +137,16 @@ function fatesOf(runs: FinishedRun[], linksByTask: Map<string, LinkedPullRequest
   };
 
   const fateOf = (run: FinishedRun, { pullRequests, guessed }: Delivery): Fate => {
-    const nothingFound = run.outcome === "merged" ? "unknown" : "unlinked";
-    if (pullRequests.length === 0) return nothingFound;
+    const unmerged = run.outcome === "merged" ? "unknown" : "notMerged";
+    if (pullRequests.length === 0) return guessed && unmerged === "notMerged" ? "unlinked" : unmerged;
     // A pull request a later run delivered again is that run's
     const own = pullRequests.filter(({ url }) => lastToDeliver.get(sameUrl(url)) === run);
-    if (own.length === 0) return "notMerged";
+    if (own.length === 0) return unmerged;
 
     const links = linksByTask.get(run.task) ?? [];
     if (guessed) {
       const anyMerged = own.some(({ url }) => links.some((link) => link.url === url && link.state === "merged"));
-      return anyMerged || run.outcome === "merged" ? "unknown" : "notMerged";
+      return anyMerged ? "unknown" : unmerged;
     }
     const found = own.map(({ url, commit }) => ({ commit, link: links.find((link) => sameUrl(link.url) === sameUrl(url)) }));
     const merged = found.map(({ commit, link }) => (link?.state === "merged" ? verdictOn(run, commit, link) : null));

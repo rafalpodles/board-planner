@@ -143,7 +143,7 @@ function Notes({ agents }: { agents: AgentPerformance[] }) {
     agents.some((agent) => agent.merged.changedFirst) &&
       "Changed first: somebody pushed to the pull request, or updated its branch, between the delivery and the merge.",
     agents.some((agent) => agent.merged.unknown) &&
-      "Unknown: the delivered commit or the merged one was not recorded, or another run of the task pushed in between.",
+      "Unknown: the run did not record its pull request or the commit it delivered, the board has no merged commit, or another run of the task pushed in between.",
     agents.some((agent) => agent.unlinked) &&
       "Not linked: the board holds no link to the pull request, so it cannot say whether it merged.",
     agents.some((agent) => agent.costUsd !== null && !agent.costComplete) &&
