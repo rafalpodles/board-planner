@@ -260,6 +260,17 @@ describe("one issue", () => {
     ]);
   });
 
+  it("tries the next status that fits when Jira refuses the first, and says why when it refuses all", async () => {
+    const offered = () => answer({ transitions: [way("11", "2"), way("12", "3")] });
+    const no = () => refusal(400, { errorMessages: ["A resolution is required."] });
+
+    safeFetch.mockResolvedValueOnce(offered()).mockResolvedValueOnce(no()).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    expect(await jira().move("1", ["2", "3"])).toBe("3");
+
+    safeFetch.mockResolvedValueOnce(offered()).mockResolvedValueOnce(no()).mockResolvedValueOnce(no());
+    await expect(jira().move("1", ["2", "3"])).rejects.toThrow("A resolution is required.");
+  });
+
   it("stays where it is when no transition leads on", async () => {
     safeFetch.mockResolvedValueOnce(answer({ transitions: [way("11", "9")] }));
 

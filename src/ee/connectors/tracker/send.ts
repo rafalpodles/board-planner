@@ -8,6 +8,7 @@ import {
   TASK_FIELDS,
   dayOf,
   digest,
+  onTheWay,
   settle,
   stateOf,
   type Link,
@@ -15,7 +16,7 @@ import {
   type Round,
   type Settled,
 } from "./settle";
-import { ItemRefusal, Unconfirmed, type Outgoing, type Refused, type RemoteItem } from "./tracker";
+import { ItemRefusal, Unconfirmed, type Outgoing, type RemoteItem } from "./tracker";
 
 export const MAX_SENT_PER_ROUND = 50;
 const LINKS_AT_ONCE = 200;
@@ -75,13 +76,13 @@ async function sendChanges(round: Round, spend: Spend): Promise<boolean> {
       if (!task) continue;
       if (!mayDiffer(link, task)) await note(round, link, { comparedAt: task.updatedAt });
       else if (!(await spend())) return false;
-      else await reconcile(round, link, task);
+      else if (await reconcile(round, link, task)) round.result.sent += 1;
     }
   }
 }
 
 function mayDiffer(link: Link, task: LinkedTask): boolean {
-  if (link.stale) return true;
+  if (link.stale || (link.problem && link.comparedAt)) return true;
   const { baseline } = link;
   const now: Record<TrackerField, string | null> = { ...task, dueDate: dayOf(task.dueDate), description: digest(task.description ?? "") };
   if (COMPARED.some((field) => baseline?.[field]?.local !== now[field])) return true;
@@ -94,25 +95,23 @@ async function note({ db, projectId }: Round, link: Link, $set: Record<string, u
 
 async function failed(round: Round, link: Link, task: LinkedTask, problem: string): Promise<void> {
   round.result.problems += 1;
-  await note(round, link, { comparedAt: task.updatedAt, problem: problem.slice(0, PROBLEM_MAX_LENGTH) });
+  await note(round, link, { sending: {}, comparedAt: task.updatedAt, problem: problem.slice(0, PROBLEM_MAX_LENGTH) });
 }
 
-async function reconcile(round: Round, link: Link, task: LinkedTask): Promise<void> {
+/** Whether anything was written there */
+async function reconcile(round: Round, link: Link, task: LinkedTask): Promise<boolean> {
   try {
     const item = await round.tracker.item(link.externalId);
-    if (item) {
-      if (await deliver(round, link, task, item)) round.result.sent += 1;
-    } else {
-      await note(round, link, { gone: true, stale: false });
-      await failed(round, link, task, `${link.externalKey} is no longer in ${round.tracker.source}, or its account cannot see it.`);
-    }
+    if (item) return await deliver(round, link, task, item);
+    await note(round, link, { gone: true, stale: false });
+    await failed(round, link, task, `${link.externalKey} is no longer in ${round.tracker.source}, or its account cannot see it.`);
   } catch (err) {
     if (!(err instanceof ItemRefusal)) throw err;
     await failed(round, link, task, err.message);
   }
+  return false;
 }
 
-/** Whether anything was written there */
 async function deliver(round: Round, link: Link, loaded: LinkedTask, item: RemoteItem): Promise<boolean> {
   const { tracker } = round;
   const settled = await settle(round, link, loaded, item);
@@ -121,21 +120,11 @@ async function deliver(round: Round, link: Link, loaded: LinkedTask, item: Remot
   const problems: string[] = [];
   let wrote = false;
 
-  const takeBack = () => note(round, link, { "baseline.description": settled.baseline.description });
   const edit = async () => {
     const changes = outgoing(task, kept);
     const fields = Object.keys(changes) as (keyof Outgoing)[];
     if (fields.length === 0) return;
-    // Until it is read again nobody knows how the other side stored the text, so a round that breaks off must not take it for an edit
-    if ("description" in changes) await note(round, link, { "baseline.description.remote": null });
-    let refused: Refused | undefined;
-    try {
-      refused = await tracker.edit(item.id, changes);
-    } catch (err) {
-      if (err instanceof ItemRefusal && "description" in changes) await takeBack();
-      throw err;
-    }
-    if (refused.description !== undefined) await takeBack();
+    const refused = await tracker.edit(item.id, changes);
     wrote ||= fields.some((field) => refused[field] === undefined);
     for (const field of fields) {
       if (refused[field] === undefined) sent[field] = { remote: null, local: null };
@@ -144,17 +133,18 @@ async function deliver(round: Round, link: Link, loaded: LinkedTask, item: Remot
   };
   const move = async () => {
     if (!kept.includes("status")) return;
-    const fitting = round.map.statusesFor(task.status);
-    if (fitting.includes(item.status.id)) {
+    if (round.map.statusesFor(task.status).includes(item.status.id)) {
       sent.status = { remote: item.status.id, local: task.status };
       return;
     }
-    const reached = await tracker.move(item.id, fitting);
+    const reached = await tracker.move(item.id, round.map.targetsFor(task.status));
     if (reached) {
       sent.status = { remote: reached, local: task.status };
       wrote = true;
     } else problems.push(`The workflow in ${tracker.source} has no way from ${item.status.name} to a status that fits this column.`);
   };
+
+  if (kept.length > 0) await note(round, link, { sending: onTheWay(round, task, kept) });
 
   // A finished item often refuses edits
   const steps = item.status.group === "done" ? [move, edit] : [edit, move];
@@ -170,7 +160,7 @@ async function deliver(round: Round, link: Link, loaded: LinkedTask, item: Remot
   if (Object.keys(sent).length > 0) await settleAfter(round, link, settled, sent, item);
   // The time of the task as it was compared: an edit made meanwhile is later, and the next round finds it
   if (problems.length > 0) await failed(round, link, loaded, problems.join(" "));
-  else await note(round, link, { comparedAt: loaded.updatedAt });
+  else await note(round, link, { sending: {}, comparedAt: loaded.updatedAt });
   return wrote;
 }
 
@@ -182,7 +172,7 @@ async function settleAfter(round: Round, link: Link, { task, baseline }: Settled
     const { remote, local } = stateOf(round, field, now, task);
     agreedNow[field] = field === "status" ? sent.status : { remote, local };
   }
-  await settle(round, { ...link, baseline: agreedNow }, task, now);
+  await settle(round, { ...link, sending: {}, baseline: agreedNow }, task, now);
 }
 
 function outgoing(task: LinkedTask, kept: TrackerField[]): Outgoing {
@@ -190,6 +180,7 @@ function outgoing(task: LinkedTask, kept: TrackerField[]): Outgoing {
   return Object.fromEntries(Object.entries(values).filter(([field]) => kept.includes(field as TrackerField)));
 }
 
+const CREATED_WITH = ["title", "priority", "dueDate", "description"] as const;
 const awaitedId = (type: string, task: LinkedTask) => `new:${type}:${String(task._id)}`;
 
 async function askForItems(round: Round, spend: Spend): Promise<void> {
@@ -230,7 +221,8 @@ async function askFor(round: Round, type: string, existing: Link | undefined, ta
     askedAt: new Date(),
     comparedAt: null,
     site: tracker.site,
-    baseline: { description: { remote: null, local: digest(task.description ?? "") } },
+    baseline: { description: { remote: digest(""), local: null } },
+    sending: onTheWay(round, task, [...CREATED_WITH]),
   };
   let link: Link;
   if (existing) {
@@ -243,21 +235,16 @@ async function askFor(round: Round, type: string, existing: Link | undefined, ta
 
   let made: Awaited<ReturnType<typeof tracker.create>>;
   try {
-    made = await tracker.create(type, String(task._id), outgoing(task, ["title", "priority", "dueDate", "description"]));
+    made = await tracker.create(type, String(task._id), outgoing(task, [...CREATED_WITH]));
   } catch (err) {
     if (err instanceof ItemRefusal) return failed(round, link, task, err.message);
     if (err instanceof Unconfirmed) await note(round, link, { problem: err.message });
     else await note(round, link, { askedAt: null });
     throw err;
   }
-  if (made.refused.description !== undefined) {
-    link.baseline = { description: { remote: null, local: null } };
-    await note(round, link, { baseline: link.baseline });
-  }
   await claim(round, link, made);
   result.sent += 1;
-  const item = await tracker.item(made.id);
-  if (item) await deliver(round, { ...link, externalId: made.id, externalKey: made.key }, task, item);
+  await reconcile(round, { ...link, externalId: made.id, externalKey: made.key }, task);
 }
 
 /** The item a link was waiting for exists */

@@ -38,6 +38,8 @@ let log: string[];
 let refuse: Partial<Record<"item" | "edit" | "move" | "create", () => unknown>>;
 let refusedFields: Partial<Record<keyof Outgoing, string>>;
 let ways: string[];
+let columns: AnyColumn[];
+let statuses: TrackerStatus[];
 
 const same = (a: unknown, b: unknown) => String(a) === String(b);
 const db = {
@@ -84,7 +86,7 @@ const tracker: Tracker = {
   site: "https://a.example",
   target: "https://a.example ABC",
   types: {},
-  statuses: async () => STATUSES,
+  statuses: async () => statuses,
   async *changedSince(since) {
     yield [...jira.values()].filter(({ updatedAt }) => !since || updatedAt >= since).sort((a, b) => +a.updatedAt - +b.updatedAt);
   },
@@ -92,6 +94,7 @@ const tracker: Tracker = {
     call("item", id);
     return jira.get(id) ?? null;
   },
+  readsBack: stored,
   async edit(id, changes) {
     call("edit", id, changes);
     change(id, asStored(taken(changes)));
@@ -100,13 +103,13 @@ const tracker: Tracker = {
   async move(id, statusIds) {
     call("move", id, statusIds);
     const to = statusIds.find((status) => ways.includes(status));
-    if (to) change(id, { status: STATUSES.find((status) => status.id === to)! });
+    if (to) change(id, { status: statuses.find((status) => status.id === to)! });
     return to ?? null;
   },
   async create(type, taskId, values) {
     call("create", type, values);
     const id = String(10001 + jira.size);
-    jira.set(id, made(id, { ...asStored(taken(values)), madeFrom: taskId }));
+    jira.set(id, made(id, { description: "", ...asStored(taken(values)), madeFrom: taskId }));
     refuse.create = undefined;
     return { id, key: jira.get(id)!.key, refused: refusedFields };
   },
@@ -145,7 +148,7 @@ function edit(row: Row, over: object): void {
 }
 
 const round = (newItems: { type: string; since: Date } | null = null) =>
-  runRound({ db, projectId: "p1", columns: COLUMNS, categories: [], tracker, chosen: {}, newItems });
+  runRound({ db, projectId: "p1", columns, categories: [], tracker, chosen: {}, newItems });
 const STORIES = { type: "Story", since: SINCE };
 const writes = () => log.filter((entry) => !entry.startsWith("item"));
 const issue = () => jira.get("10001")!;
@@ -155,6 +158,8 @@ beforeEach(() => {
   now = Date.parse("2027-01-01T10:00:00Z");
   [tasks, links, history, log, sync, refuse, refusedFields] = [[], [], [], [], null, {}, {}];
   ways = STATUSES.map(({ id }) => id);
+  columns = COLUMNS;
+  statuses = STATUSES;
   jira = new Map();
   updateTask.mockImplementation(async (_db, _project, id, changes) => {
     const row = tasks.find((one) => same(one._id, id))!;
@@ -270,6 +275,16 @@ describe("a status", () => {
     expect(writes()).toEqual(['move 10001 ["2"]', 'edit 10001 {"title":"Mine"}']);
   });
 
+  it("goes to the usual one of those that land in the column, in whatever order Jira lists them", async () => {
+    statuses = [{ id: "4", name: "Cancelled", group: "done" }, ...STATUSES];
+    ways = ["4", "3"];
+    edit(tasks[0], { status: "done" });
+
+    await round();
+
+    expect(issue().status).toBe(DONE);
+  });
+
   it("is not sent between two columns that mean the same there", async () => {
     edit(tasks[0], { status: "doing" });
     await round();
@@ -344,6 +359,19 @@ describe("what Jira does not take", () => {
     expect(writes()).toEqual(['edit 10001 {"title":"Mine","priority":"low"}']);
   });
 
+  it("is no problem any more once the change is taken back here", async () => {
+    refuse.edit = () => {
+      throw new ItemRefusal("read only");
+    };
+    edit(tasks[0], { title: "Mine" });
+    await round();
+    expect(links[0].problem).toBe("read only");
+
+    edit(tasks[0], { title: "Fix the login" });
+    expect(await round()).toMatchObject({ problems: 0 });
+    expect(links[0].problem).toBe("");
+  });
+
   it("stops the round when it concerns the whole account, and the change goes with the next one", async () => {
     edit(tasks[0], { title: "Mine" });
     refuse.edit = () => {
@@ -364,6 +392,111 @@ describe("what Jira does not take", () => {
     expect(tasks).toHaveLength(1);
 
     expect(await round()).toMatchObject({ problems: 0 });
+  });
+});
+
+const broken = () => {
+  throw new ConnectorRefusal("Try again in 30 seconds.", 502);
+};
+/** Breaks off the round at the nth read of an issue */
+const breakAtRead = (nth: number) => {
+  let reads = 0;
+  refuse.item = () => {
+    if (++reads === nth) broken();
+  };
+};
+
+describe("a round that breaks off", () => {
+  const breaksOff = async (newItems: typeof STORIES | null = null) => {
+    await expect(round(newItems)).rejects.toThrow("in 30 seconds");
+    refuse = {};
+  };
+
+  it("after a move does not take the task back out of its column", async () => {
+    columns = COLUMNS.map((column) => (column.id === "doing" ? { ...column, label: "In Progress" } : column));
+    jira.set("10001", made("10001"));
+    await round();
+    edit(tasks[0], { status: "check" });
+    breakAtRead(2);
+    await breaksOff();
+    expect(issue().status).toBe(PROGRESS);
+
+    expect(await round()).toMatchObject({ updated: 0, problems: 0 });
+    expect(tasks[0].status).toBe("check");
+    expect(links[0].sending).toEqual({});
+  });
+
+  it("without an answer to the move does not either", async () => {
+    const row = task({ status: "check" });
+    const move = tracker.move;
+    vi.spyOn(tracker, "move").mockImplementationOnce(async (...args) => {
+      await move(...args);
+      return broken();
+    });
+    await breaksOff(STORIES);
+
+    await round(STORIES);
+    expect(row.status).toBe("check");
+    expect(issue().status).toBe(PROGRESS);
+  });
+
+  it("before a description was taken leaves alone what somebody writes there since", async () => {
+    const row = task();
+    await round(STORIES);
+    edit(row, { description: "Second" });
+    refuse.edit = broken;
+    await breaksOff(STORIES);
+    change("10001", { description: "A person wrote this" });
+
+    await round(STORIES);
+    edit(row, { description: "Third" });
+    await round(STORIES);
+    expect(issue().description).toBe("A person wrote this");
+  });
+
+  it("before a description was taken sends it with the next one", async () => {
+    const row = task();
+    await round(STORIES);
+    edit(row, { description: "Second" });
+    refuse.edit = broken;
+    await breaksOff(STORIES);
+
+    await round(STORIES);
+    expect(issue().description).toBe(stored("Second"));
+  });
+
+  it.each([
+    ["before it read the new issue", () => breakAtRead(1)],
+    ["before it heard of the new issue", () => {
+      const create = tracker.create;
+      vi.spyOn(tracker, "create").mockImplementationOnce(async (...args) => {
+        await create(...args);
+        return broken();
+      });
+    }],
+  ])("%s keeps what somebody did in it since", async (_when, arrange) => {
+    const row = task({ priority: "high" });
+    arrange();
+    await breaksOff(STORIES);
+    change("10001", { title: "Theirs", description: "A person wrote this", status: DONE });
+
+    await round(STORIES);
+    edit(row, { description: "Mine" });
+    await round(STORIES);
+
+    expect(issue()).toMatchObject({ title: "Theirs", description: "A person wrote this", status: DONE });
+    expect(row).toMatchObject({ title: "Theirs", status: "done", priority: "high", description: "Mine" });
+  });
+
+  it("before it read the new issue still moves it to its column, whatever else was touched there", async () => {
+    const row = task({ status: "doing" });
+    breakAtRead(1);
+    await breaksOff(STORIES);
+    change("10001", { title: "Theirs" });
+
+    await round(STORIES);
+    expect(row).toMatchObject({ title: "Theirs", status: "doing" });
+    expect(issue().status).toBe(PROGRESS);
   });
 });
 
@@ -469,6 +602,18 @@ describe("a task made here", () => {
     edit(row, { title: "Renamed" });
     expect(await round(STORIES)).toMatchObject({ sent: 1, problems: 0 });
     expect(links).toHaveLength(1);
+  });
+
+  it("whose new issue cannot be read says so, and the other tasks go on", async () => {
+    task();
+    task();
+    refuse.item = () => {
+      refuse.item = undefined;
+      throw new ItemRefusal("The Jira account is not allowed to do this.");
+    };
+
+    expect(await round(STORIES)).toMatchObject({ sent: 2, problems: 1 });
+    expect(links.map(({ problem }) => problem)).toEqual(["The Jira account is not allowed to do this.", ""]);
   });
 
   it("is asked for again at once when another issue type was chosen", async () => {

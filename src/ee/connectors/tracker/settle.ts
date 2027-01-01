@@ -5,7 +5,7 @@ import type { AnyColumn } from "@/lib/columns";
 import type { ScopedDb } from "@/lib/db-scope";
 import { priorityNamed, taskDescriptionFrom, taskTitleFrom } from "@/lib/import/engine";
 import { updateTask } from "@/lib/task-service";
-import type { ITrackerLink, TrackerBaseline, TrackerField } from "@/models/trackerLink";
+import type { FieldBaseline, ITrackerLink, TrackerBaseline, TrackerField } from "@/models/trackerLink";
 import { contested, judge, nextBaseline, type FieldState } from "./merge";
 import type { StatusMap } from "./statuses";
 import type { RemoteItem, Tracker, TrackerStatus } from "./tracker";
@@ -25,7 +25,7 @@ export interface LinkedTask {
 }
 
 export type Link = Pick<ITrackerLink, "_id" | "task" | "externalId" | "externalKey" | "baseline" | "remoteUpdatedAt" | "heldStatus"> &
-  Partial<Pick<ITrackerLink, "madeHere" | "comparedAt" | "askedAt" | "stale">>;
+  Partial<Pick<ITrackerLink, "madeHere" | "comparedAt" | "askedAt" | "stale" | "sending" | "problem">>;
 
 export interface RoundInput {
   db: ScopedDb;
@@ -110,6 +110,33 @@ async function editedAt({ db, projectId }: Round, task: LinkedTask, field: Track
   return agreedBefore || field === "dueDate" ? task.updatedAt : NEVER;
 }
 
+const readable = (text: string) => digest(text.replace(/\s+/g, " ").trim());
+
+/** To be kept on the link before the fields are sent, so a round that breaks off leaves word of it */
+export function onTheWay({ tracker }: Round, task: LinkedTask, fields: TrackerField[]): TrackerBaseline {
+  const description = task.description ?? "";
+  const values: Record<TrackerField, FieldBaseline> = {
+    title: { remote: task.title, local: task.title },
+    status: { remote: task.status, local: task.status },
+    priority: { remote: task.priority, local: task.priority },
+    dueDate: { remote: dayOf(task.dueDate), local: dayOf(task.dueDate) },
+    description: { remote: readable(tracker.readsBack(description)), local: digest(description) },
+  };
+  return Object.fromEntries(fields.map((field) => [field, values[field]]));
+}
+
+function arrived(round: Round, field: TrackerField, sent: FieldBaseline, { incoming }: FieldState, item: RemoteItem): boolean {
+  if (field === "status") return round.map.statusesFor(sent.local ?? "").includes(item.status.id);
+  if (field === "description") return readable(item.description) === sent.remote;
+  return incoming === sent.remote;
+}
+
+const MADE_JUST_NOW_MS = 10_000;
+
+/** Whether a field of an item made from a task still has what the other side gave it, and not what somebody there did */
+const isAsMade = (field: TrackerField, item: RemoteItem) =>
+  item.updatedAt.getTime() - item.createdAt.getTime() <= MADE_JUST_NOW_MS || (field === "status" && item.status.group === "todo");
+
 export interface Settled {
   /** As it reads after the merge */
   task: LinkedTask;
@@ -125,6 +152,11 @@ export async function settle(round: Round, link: Link, task: LinkedTask, item: R
   const taken: TrackerField[] = [];
   const kept: TrackerField[] = [];
 
+  for (const [field, sent] of Object.entries(link.sending ?? {}) as [TrackerField, FieldBaseline | undefined][]) {
+    const state = sent && stateOf(round, field, item, task);
+    if (state && arrived(round, field, sent, state, item)) baseline[field] = { remote: state.remote, local: sent.local };
+  }
+
   // The run that held the task has moved it since, which settles the status it kept out
   if (link.heldStatus === item.status.id && task.status !== baseline.status?.local) {
     baseline.status = { remote: link.heldStatus, local: round.map.columnFor(item.status) };
@@ -133,8 +165,7 @@ export async function settle(round: Round, link: Link, task: LinkedTask, item: R
   for (const field of COMPARED) {
     const state = stateOf(round, field, item, task);
     if (field === "dueDate" && !baseline.dueDate && state.remote === null) baseline.dueDate = { remote: null, local: null };
-    // What an item made from a task starts with is the other side's default, not somebody's change
-    if (link.madeHere) baseline[field] ??= { remote: state.remote, local: state.incoming ?? null };
+    if (link.madeHere && isAsMade(field, item)) baseline[field] ??= { remote: state.remote, local: state.incoming ?? null };
     const edited = state.agree ? NEVER : await editedAt(round, task, field, !!baseline[field]);
     let verdict = judge(baseline[field], state, contested(baseline[field], state) && item.updatedAt > edited);
     // An old file imported again is no reason to take the other side back to what it says
@@ -152,9 +183,7 @@ export async function settle(round: Round, link: Link, task: LinkedTask, item: R
   const text = stateOf(round, "description", item, task);
   const before = baseline.description;
   if (link.madeHere) {
-    const sent = before?.remote === null;
-    if (sent || !before) baseline.description = { remote: text.remote, local: before ? before.local : text.local };
-    const { remote, local } = baseline.description!;
+    const { remote, local } = (baseline.description ??= { remote: text.remote, local: text.local });
     if (remote === text.remote && local !== text.local) kept.push("description");
   } else if (text.agree) baseline.description = { remote: text.remote, local: text.local };
   else if (!before) baseline.description = { remote: text.remote, local: text.incoming ?? null };
@@ -179,6 +208,7 @@ export async function settle(round: Round, link: Link, task: LinkedTask, item: R
     {
       $set: {
         baseline,
+        sending: {},
         remoteUpdatedAt: item.updatedAt,
         externalKey: item.key,
         gone: false,

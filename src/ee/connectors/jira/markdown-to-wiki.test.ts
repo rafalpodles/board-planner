@@ -18,6 +18,9 @@ describe("Markdown in Jira's markup", () => {
     ["| a | b |\n|---|:-:|\n| 1 | **2** |\nafter", "||a||b||\n|1|*2*|\nafter"],
     ["a macro {panel} and [~admin]", "a macro \\{panel\\} and \\[~admin\\]"],
     ["", ""],
+    ["a \\{brace\\} and \\*no italics\\*, C:\\Users", "a \\{brace\\} and \\*no italics\\*, C:\\Users"],
+    ["**run `npm i` now** and **[site](https://a.example)**", "*run {{npm i}} now* and *[site|https://a.example]*"],
+    ["***both***", "*_both_*"],
   ])("%j", (markdown, wiki) => {
     expect(markdownToJiraWiki(markdown)).toBe(wiki);
   });
@@ -27,6 +30,12 @@ describe("Markdown in Jira's markup", () => {
       "{code:ts}\nconst a = { b: **c** };\n# no heading\n{code}\nh1. Heading"
     );
     expect(markdownToJiraWiki("```\nopen")).toBe("{code}\nopen\n{code}");
+  });
+
+  it("takes no longer over a line without end", () => {
+    const started = performance.now();
+    for (const piece of ["[", "**a ", "[a](", "`", "\\"]) markdownToJiraWiki(piece.repeat(100_000 / piece.length));
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 
   it("reads back as the same text", () => {

@@ -94,6 +94,7 @@ function tracker(pages: RemoteItem[][], over: Partial<Tracker> = {}): Tracker & 
       }
     },
     item: async (id) => there.get(id) ?? null,
+    readsBack: (description) => description,
     async edit(id, { title, priority, dueDate }) {
       const one = there.get(id)!;
       there.set(id, { ...one, title: title ?? one.title, priority: priority ?? one.priority, dueDate: dueDate === undefined ? one.dueDate : dueDate });

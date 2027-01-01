@@ -209,6 +209,8 @@ export function jiraTracker(signIn: JiraAccount, projectKeySetting: string): Jir
       }
     },
 
+    readsBack: (description) => jiraWikiToMarkdown(markdownToJiraWiki(description)),
+
     async edit(issueId, changes) {
       return (await sendFields(changes, (fields) => jiraFetch<void>(account, `issue/${issueId}`, { fields }, "PUT"))).refused;
     },
@@ -217,12 +219,20 @@ export function jiraTracker(signIn: JiraAccount, projectKeySetting: string): Jir
       try {
         const { transitions } = await jiraFetch<{ transitions: JiraTransition[] }>(account, `issue/${issueId}/transitions`);
         const open = transitions.filter(({ isAvailable }) => isAvailable !== false).sort((a, b) => Number(!!a.hasScreen) - Number(!!b.hasScreen));
+        let refusal: ItemRefusal | null = null;
         for (const statusId of statusIds) {
           const way = open.find(({ to }) => String(to.id) === statusId);
           if (!way) continue;
-          await jiraFetch<void>(account, `issue/${issueId}/transitions`, { transition: { id: way.id } });
-          return statusId;
+          try {
+            await jiraFetch<void>(account, `issue/${issueId}/transitions`, { transition: { id: way.id } });
+            return statusId;
+          } catch (err) {
+            const about = aboutIssue(err);
+            if (!(about instanceof ItemRefusal)) throw err;
+            refusal ??= about;
+          }
         }
+        if (refusal) throw refusal;
         return null;
       } catch (err) {
         throw aboutIssue(err);

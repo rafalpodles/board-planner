@@ -69,9 +69,11 @@ export interface Tracker {
   changedSince(since: Date | null, finishedSince: Date): AsyncIterable<RemoteItem[]>;
   /** Null once it is deleted, out of the account's sight or in another project */
   item(id: string): Promise<RemoteItem | null>;
+  /** How a description sent there reads once it comes back */
+  readsBack(description: string): string;
   /** Writes what it can */
   edit(id: string, changes: Outgoing): Promise<Refused>;
-  /** Answers the status it moved to, null when the workflow offers a way to none of them */
+  /** Answers the status it moved to, the first it can, null when the workflow offers a way to none of them */
   move(id: string, statusIds: string[]): Promise<string | null>;
   /** Throws `Unconfirmed` when the item may have been made all the same */
   create(type: string, taskId: string, values: Outgoing): Promise<{ id: string; key: string; refused: Refused }>;

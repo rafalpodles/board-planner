@@ -25,6 +25,8 @@ export interface ITrackerLink {
   /** The item was made from the task, rather than the task from the item */
   madeHere: boolean;
   baseline: TrackerBaseline;
+  /** What was on its way there when a round broke off, `remote` being how it should read there; only what is found there arrived */
+  sending: TrackerBaseline;
   remoteUpdatedAt: Date | null;
   /** The `updatedAt` of the task when it was last compared; a later one means there may be something to send */
   comparedAt: Date | null;
@@ -41,6 +43,7 @@ export interface ITrackerLink {
 
 const side = { type: String, default: null };
 const fieldBaseline = new Schema<FieldBaseline>({ remote: side, local: side }, { _id: false });
+const fieldBaselines = () => Object.fromEntries(TRACKER_FIELDS.map((field) => [field, { type: fieldBaseline, default: undefined }]));
 
 const trackerLinkSchema = new Schema<ITrackerLink>({
   project: { type: Schema.Types.ObjectId, ref: "Project", required: true },
@@ -50,7 +53,8 @@ const trackerLinkSchema = new Schema<ITrackerLink>({
   externalId: { type: String, required: true },
   externalKey: { type: String, default: "" },
   madeHere: { type: Boolean, default: false },
-  baseline: Object.fromEntries(TRACKER_FIELDS.map((field) => [field, { type: fieldBaseline, default: undefined }])),
+  baseline: fieldBaselines(),
+  sending: fieldBaselines(),
   remoteUpdatedAt: { type: Date, default: null },
   comparedAt: { type: Date, default: null },
   askedAt: { type: Date, default: null },
