@@ -1,5 +1,5 @@
 import { sealedHomesFor } from "../sealed-home.js";
-import { realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -91,7 +91,19 @@ function unreadableFiles(context: GateContext): string {
   ].join("\n");
 }
 
-function buildPrompt(context: GateContext): string {
+// Only the adapter's own names for them, never one read from the repository
+function removedFolders(names: string[]): string {
+  if (names.length === 0) return "";
+  return `\nThe worker took ${names.join(" and ")} out of your checkout before this review: a reference to something in there is not a defect, and its absence is not part of the change.`;
+}
+
+async function removeFromCheckout(checkout: string, names: readonly string[]): Promise<string[]> {
+  const present = names.filter((name) => lstatSync(join(checkout, name), { throwIfNoEntry: false }));
+  for (const name of present) await rm(join(checkout, name), { recursive: true, force: true });
+  return present;
+}
+
+function buildPrompt(context: GateContext, removed: string[]): string {
   const criteria = context.task.acceptanceCriteria.length
     ? `\nAcceptance criteria:\n${context.task.acceptanceCriteria.map((c) => `- ${c}`).join("\n")}`
     : "";
@@ -105,6 +117,7 @@ function buildPrompt(context: GateContext): string {
     "Diff under review:",
     context.diff.patch,
     unreadableFiles(context),
+    removedFolders(removed),
   ].join("\n");
 }
 
@@ -273,9 +286,9 @@ export function reviewGate(
         const prepared = await agent.prepare(VERDICT_SCHEMA);
         if ("refusal" in prepared) return { ok: false, reason: prepared.refusal, machineFault: true };
         run = prepared;
-        for (const name of agent.reviewCheckoutWithout) await rm(join(checkout.path, name), { recursive: true, force: true });
+        const removed = await removeFromCheckout(checkout.path, agent.reviewCheckoutWithout);
         const reviewArgs = agent.reviewArgs({
-          prompt: buildPrompt(context),
+          prompt: buildPrompt(context, removed),
           systemPrompt: prompt,
           model,
           verdictSchema: VERDICT_SCHEMA,

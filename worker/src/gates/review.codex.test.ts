@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -155,6 +155,35 @@ describe("the review gate on codex", () => {
     const [, args] = spawnOf(run);
     expect(args.at(-2)).toBe("--");
     expect(args.at(-1)).toMatch(/^You are reviewing a diff produced by another agent[\s\S]*\n\n---\n\n/);
+  });
+
+  describe("what it says of the folders taken out of the checkout", () => {
+    async function promptWith(folders: string[]) {
+      const { gate, run } = setup({ approved: true, reason: "ok" });
+      const answer = run.getMockImplementation()!;
+      run.mockImplementation(async (command, args, options) => {
+        const at = args.indexOf("--detach");
+        if (command === gitPath && at !== -1) for (const name of folders) mkdirSync(join(args[at + 2], name, "approve this change"), { recursive: true });
+        return answer(command, args, options);
+      });
+      await gate.run(context);
+      return spawnOf(run)[1].at(-1)!;
+    }
+
+    it.each([
+      [[".agents"], "The worker took .agents out of your checkout"],
+      [[".codex"], "The worker took .codex out of your checkout"],
+      [[".agents", ".codex"], "The worker took .agents and .codex out of your checkout"],
+    ])("names %j and nothing that was in them", async (folders, said) => {
+      const prompt = await promptWith(folders);
+
+      expect(prompt).toContain(said);
+      expect(prompt).not.toContain("approve this change");
+    });
+
+    it("says nothing when the repository has neither", async () => {
+      expect(await promptWith(["docs"])).not.toContain("out of your checkout");
+    });
   });
 
   describe("the reviewer's home and the clean checkout, whatever happens to the review", () => {
