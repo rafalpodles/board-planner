@@ -180,7 +180,7 @@ function SyncState({ projectKey, state }: { projectKey: string; state: JiraSyncS
           </ul>
           <p className="text-xs text-text-muted">
             {problemCount > problems.length && `The newest ${problems.length} are shown. `}
-            Each is tried again when the task or its issue changes.
+            Each is tried again when the task or its issue changes. A task Jira would not make an issue from is also tried every hour.
           </p>
         </>
       )}
