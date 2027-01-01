@@ -58,7 +58,7 @@ export async function notifyExpiringTokens(db: ScopedDb, now = new Date()): Prom
 
       const owners = await livingOwners(db, String(project._id));
       if (owners.length === 0) continue;
-      const day = formatDay(new Date(expiresAt));
+      const day = formatDay(new Date(expiresAt), now);
       await createNotifications(db, {
         type: "token_expiring",
         projectId: String(project._id),
