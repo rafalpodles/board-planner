@@ -4,7 +4,7 @@ import { CONNECTORS } from "./index";
 import { normaliseHost, usesConnector, type Connector } from "./contract";
 
 const MAX_MAP_ENTRIES = 200;
-const MAP_ID = /^[\w-]{1,100}$/;
+const MAP_ID = /^[\w:-]{1,100}$/;
 
 function isIdMap(value: unknown): value is Record<string, string> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;

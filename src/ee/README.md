@@ -26,7 +26,8 @@ A connector is a `Connector` (`connectors/contract.ts`): its own feature key, it
 to be filled in before a sync, and how a task is recognised on the other side. Everything that has to know about a
 project field reads it from the registry in `connectors/index.ts`: the schema, the permission, sealing, stripping a
 secret from responses, the export and the audit log, dropping a token when its host moves, and the plan check on a
-write. `connectors/registry.test.ts` checks each of those for every registered connector.
+write. `connectors/registry.test.ts` checks the registry for every connector, and the project route's
+`route.connectors.test.ts` puts a connector that uses every kind of field through the write itself.
 
 1. Add the feature key to `FEATURE_KEYS` in `src/lib/entitlements.ts`, and the id to `ConnectorId`.
 2. Write `connectors/<id>/definition.ts` and add it to `CONNECTORS`.

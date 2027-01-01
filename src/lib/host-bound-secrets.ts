@@ -85,10 +85,15 @@ export function tokensInvalidatedByHostChange(
     if (updates[pair.host] === undefined) return false;
     const next = configuredHost(updates[pair.host], pair);
     const stored = configuredHost(before?.[pair.host], pair);
-    if (sameEndpoint(next, stored)) return false;
+    if (sameHost(next, stored)) return false;
     if (typeof updates[pair.token] === "string" && updates[pair.token]) return false;
     return Boolean(before?.[pair.token]);
   });
+}
+
+// A connector with no default host has neither one until somebody names it, which is not a move
+function sameHost(next: unknown, stored: unknown): boolean {
+  return next === stored || sameEndpoint(next, stored);
 }
 
 function configuredHost(value: unknown, pair: HostBoundSecret): unknown {
@@ -110,5 +115,5 @@ export function clearsStoredToken(
   fallback: string
 ): boolean {
   if (typedToken.trim()) return false;
-  return !sameEndpoint(nextHost.trim() || fallback, storedHost.trim() || fallback);
+  return !sameHost(nextHost.trim() || fallback, storedHost.trim() || fallback);
 }

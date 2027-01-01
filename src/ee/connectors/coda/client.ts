@@ -1,8 +1,6 @@
 // Copyright (c) 2026 Rafał Podleś. Licensed under the Board Planner Enterprise Edition Licence, see src/ee/LICENSE.
 import { safeFetch, logUpstreamFailure, readBoundedJson, MAX_RESPONSE_BYTES } from "@/lib/safe-fetch";
 import { allowLoopbackIn } from "@/lib/github";
-import { normaliseHost } from "../contract";
-import { CODA_DEFAULT_HOST } from "./definition";
 
 // Mirrors GITHUB_DESTINATION: `NODE_ENV` only, so a real deployment (always "production") is
 // unaffected and only a dev/test run — where BP-472's e2e coverage points this at a stub — can
@@ -40,12 +38,6 @@ export interface CodaTaskRow {
   category: string;
   due: string;
   link: string;
-}
-
-// The host is validated on write with the same guard GitLab uses; here it is
-// only normalised for URL building
-export function normaliseCodaHost(host: string): string {
-  return normaliseHost(host) || CODA_DEFAULT_HOST;
 }
 
 function apiBase(host: string, docId: string): string {

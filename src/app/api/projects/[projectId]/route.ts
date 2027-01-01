@@ -4,7 +4,7 @@ import { withoutHttpCredentials } from "@/lib/project-setup";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { entitlementRefusal, withProjectPermission, withProjectAccessOrWorker } from "@/lib/middleware";
-import { CONNECTOR_FIELDS, CONNECTOR_SECRETS } from "@/ee/connectors";
+import { CONNECTOR_FIELDS, CONNECTOR_MAPS, CONNECTOR_SECRETS } from "@/ee/connectors";
 import { connectorsUsedBy, settleConnectorUpdates } from "@/ee/connectors/updates";
 import { permissionsIn } from "@/lib/grants";
 import { permissionForProjectField } from "@/lib/project-field-permissions";
@@ -258,7 +258,7 @@ export const PUT = withProjectPermission("project.read", async (request, { param
 
   // Mongoose would cast an object to the string it carries, and the token branch below encrypts only
   // what is already a string — so an object here was stored in the clear
-  const notText = Object.keys(updates).find((field) => typeof updates[field] !== "string");
+  const notText = Object.keys(updates).find((field) => typeof updates[field] !== "string" && !CONNECTOR_MAPS.includes(field));
   if (notText) {
     return NextResponse.json({ error: `${notText} must be a string` }, { status: 400 });
   }

@@ -121,7 +121,8 @@ function leftOut(spooled: SpooledExport): string[] {
   const servers = Array.isArray(pm.mcpServers) ? pm.mcpServers.length : 0;
   if (servers) notes.push(plural(servers, "PM agent connection"));
   if (project.repositoryUrl || project.githubRepo || project.gitlabRepo || CONNECTORS.some((connector) => project[connector.target])) {
-    notes.push("repository and connector tokens: an export carries none, so paste them again in Project settings");
+    const tokens = ["repository", ...CONNECTORS.map((connector) => connector.name)];
+    notes.push(`${new Intl.ListFormat("en-US").format(tokens)} tokens: an export carries none, so paste them again in Project settings`);
   }
   if (spooled.crossBoardLinks) notes.push(plural(spooled.crossBoardLinks, "link to a task on another board", "links to tasks on other boards"));
   const autonomy = isRecord(pm.autonomy) ? pm.autonomy : {};

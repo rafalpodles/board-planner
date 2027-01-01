@@ -75,9 +75,13 @@ export function normaliseHost(value: unknown): string {
   return typeof value === "string" ? value.trim().replace(/\/+$/, "") : "";
 }
 
+function isEmpty(value: unknown): boolean {
+  return !value || (typeof value === "object" && value !== null && Object.keys(value).length === 0);
+}
+
 function isCleared(field: ConnectorField, value: unknown): boolean {
   if (value === undefined || value === null || value === "") return true;
-  if (field.kind === "map") return typeof value === "object" && value !== null && Object.keys(value).length === 0;
+  if (field.kind === "map") return isEmpty(value);
   if (field.kind !== "host") return false;
   const host = normaliseHost(value);
   return host === field.fallback || host === field.formerFallback;
@@ -97,7 +101,7 @@ export function isConfigured(connector: Connector, project: object): boolean {
 export function missingSettings(connector: Connector, project: object): string[] {
   const stored = project as Stored;
   return connector.fields
-    .filter((field) => connector.required.includes(field.name) && !stored[field.name])
+    .filter((field) => connector.required.includes(field.name) && isEmpty(stored[field.name]))
     .map((field) => field.label);
 }
 

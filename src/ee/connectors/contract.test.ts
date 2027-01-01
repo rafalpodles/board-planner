@@ -79,6 +79,9 @@ describe("what a board has connected", () => {
 
   it("names what is still missing by its label", () => {
     expect(missingSettings(tracker, { trackerProject: "ABC" })).toEqual(["Token"]);
+    const mapped = { ...tracker, required: ["trackerStatuses"] };
+    expect(missingSettings(mapped, { trackerStatuses: {} })).toEqual(["Statuses"]);
+    expect(missingSettings(mapped, { trackerStatuses: { "1": "todo" } })).toEqual([]);
   });
 });
 

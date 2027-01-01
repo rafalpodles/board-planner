@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Project } from "@/models/project";
 import { FEATURE_KEYS } from "@/lib/entitlements";
-import { HOST_BOUND_SECRETS } from "@/lib/host-bound-secrets";
+import { tokensInvalidatedByHostChange } from "@/lib/host-bound-secrets";
 import { permissionForProjectField } from "@/lib/project-field-permissions";
 import { sanitizeProjectSecrets } from "@/lib/project-secrets";
 import { dropSecrets } from "@/lib/secret-paths";
@@ -55,7 +55,9 @@ describe.each(CONNECTORS.map((connector) => [connector.id, connector] as const))
   it("drops a secret when the host it was issued for moves", () => {
     for (const secret of fieldsOfKind(connector, "secret")) {
       expect(fieldsOfKind(connector, "host").map((field) => field.name)).toContain(secret.host);
-      expect(HOST_BOUND_SECRETS).toContainEqual(expect.objectContaining({ host: secret.host, token: secret.name }));
+      const before = { [secret.host]: "https://a.example.com", [secret.name]: "sealed-value" };
+      const dropped = tokensInvalidatedByHostChange({ [secret.host]: "https://b.example.com" }, before);
+      expect(dropped.map((pair) => pair.token)).toEqual([secret.name]);
     }
   });
 });

@@ -20,8 +20,7 @@ vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/encryption", () => ({ decryptSecret }));
 vi.mock("@/models/project", () => ({ Project: { findOne: projectFindOne } }));
 vi.mock("@/models/task", () => ({ Task: { find: taskFind } }));
-// Partial: normaliseCodaHost and missingColumns are the real, unit-tested rules; only the network
-// calls are replaced.
+// Partial: missingColumns is the real, unit-tested rule; only the network calls are replaced.
 vi.mock("./client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./client")>()),
   fetchTableColumns,
@@ -75,6 +74,17 @@ describe("POST .../coda/sync — configuration", () => {
 
     expect(decryptSecret).toHaveBeenCalledWith("enc-token", expect.anything());
     expect(fetchTableColumns).toHaveBeenCalledWith("https://coda.io", "doc1", "table1", "plain:enc-token");
+  });
+
+  it.each([
+    ["the one the API is published at now, when a board names none", "", "https://docs.superhuman.com"],
+    ["the former one, on a board that stored it (BP-852)", "https://coda.io/", "https://coda.io"],
+  ])("calls %s", async (_label, codaHost, called) => {
+    projectFindOne.mockReturnValue({ lean: () => Promise.resolve(project({ codaHost })) });
+
+    await syncProjectToCoda(scopedToDefaultOrganisation(), "p1");
+
+    expect(fetchTableColumns.mock.calls[0][0]).toBe(called);
   });
 
   it("answers 502 with a sentence, and calls Coda with nothing, when the stored token can no longer be read", async () => {
