@@ -23,8 +23,8 @@ export function connectionHealth(connection: ApiRepositoryConnection | undefined
   return { state: "unknown" };
 }
 
-export function formatDay(at: Date): string {
-  return at.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: at.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+export function formatDay(at: Date, now = new Date()): string {
+  return at.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: at.getFullYear() === now.getFullYear() ? undefined : "numeric" });
 }
 
 export function formatMoment(at: Date): string {
