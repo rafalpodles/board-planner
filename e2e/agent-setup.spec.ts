@@ -3,6 +3,10 @@ import mongoose from "mongoose";
 import {
   ADMIN_ID,
   BOARD_URL,
+  BUILD_GATE_HANDOVER_AGENT_ID,
+  BUILD_GATE_HANDOVER_AGENT_NAME,
+  CODEX_HANDOVER_AGENT_ID,
+  CODEX_HANDOVER_AGENT_NAME,
   E2E_MONGODB_URI,
   OWNER_ID,
   PROJECT_AGENT_ID,
@@ -12,6 +16,9 @@ import {
   removeAllTasks,
   seed,
   seedAgents,
+  seedBuildGateHandover,
+  seedCodexHandover,
+  seedMachine,
   seedMcpConnection,
 } from "./seed";
 import { signIn } from "./session";
@@ -297,4 +304,94 @@ test("a finished setup on a board with no default agent says what the first task
 
   await page.getByTestId("run-first-task").click();
   await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_KEY}/tasks/${taskNumber}$`));
+});
+
+/**
+ * BP-1249. The Mac row ticked for any live machine, so a board whose checks no connected machine can
+ * run showed Run and then waited for ever. The row, Run and the board's setup guide now read the
+ * judgement the task screen has.
+ */
+test.describe("a connected Mac that cannot do the board's work", () => {
+  const ALL = ["gate-commands", "multi-repository", "agent-claude", "agent-codex"];
+  const REFUSED = { project: PROJECT_ID, reason: "no package-lock.json" };
+  const mac = (over: Parameters<typeof seedMachine>[1] = {}) => seedMachine(`${REMOTE}.git`, { owner: ADMIN_ID, capabilities: ALL, ...over });
+
+  async function readyBoard(agent: mongoose.Types.ObjectId) {
+    await seedMcpConnection(ADMIN_ID);
+    await (await db()).collection("projects").updateOne(
+      { _id: PROJECT_ID },
+      { $set: { repositoryUrl: REMOTE, githubRepo: "", "worker.enabled": true, "worker.agent": agent } }
+    );
+    await mongoose.disconnect();
+  }
+
+  async function openWithFirstTask(page: Page) {
+    await signIn(page, "admin");
+    await page.goto(`/setup/agent?project=${PROJECT_KEY}`);
+    await expect(step(page, "agent")).toHaveAttribute("data-state", "done");
+    const created = await page.request.post(`/api/projects/${PROJECT_ID}/tasks`, {
+      headers: SAME_ORIGIN,
+      data: { title: "Add a Running locally section to README.md" },
+    });
+    expect(created.status()).toBe(201);
+    await expect(step(page, "task")).toHaveAttribute("data-state", "done", { timeout: 10_000 });
+  }
+
+  async function setupAnswer(page: Page) {
+    const answer = await page.waitForResponse((res) => res.url().includes("/api/onboarding/agent-setup") && res.status() === 200);
+    return (await answer.json()) as { run: unknown };
+  }
+
+  async function guideMachineStep(page: Page) {
+    const read = page.waitForResponse((res) => res.request().method() === "GET" && res.url().endsWith("/setup-guide"));
+    await page.goto(`/projects/${PROJECT_KEY}`);
+    const guide = (await (await read).json()) as { steps: { id: string; done: boolean }[] };
+    return guide.steps.find((s) => s.id === "machine");
+  }
+
+  test("whose checkout refuses the checks keeps the row open until a second Mac can run them", async ({ page }) => {
+    await seedBuildGateHandover();
+    await readyBoard(BUILD_GATE_HANDOVER_AGENT_ID);
+    await mac({ gatesRefused: [REFUSED] });
+    await openWithFirstTask(page);
+
+    const row = step(page, "machine");
+    await expect(row).toHaveAttribute("data-state", "waiting");
+    await expect(row).toContainText(
+      `The agent ${BUILD_GATE_HANDOVER_AGENT_NAME} has a build or test gate, and your machines take no task with one from this board: no package-lock.json. Fix that, or set this board's own commands in Project settings → Workers.`
+    );
+    expect((await setupAnswer(page)).run).toBeNull();
+    await expect(page.getByTestId("run-first-task")).toHaveCount(0);
+
+    expect(await guideMachineStep(page)).toMatchObject({ done: false });
+    await page.goto(`/setup/agent?project=${PROJECT_KEY}`);
+    await row.getByRole("link").click();
+    await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_KEY}/settings\\?section=workers$`));
+    await expect(page.getByRole("heading", { name: "Autonomous Workers" })).toBeVisible();
+
+    await mac({ beside: true });
+    await page.goto(`/setup/agent?project=${PROJECT_KEY}`);
+    await expect(row).toHaveAttribute("data-state", "done");
+    await expect(page.getByTestId("run-first-task")).toBeVisible();
+    expect(await guideMachineStep(page)).toMatchObject({ done: true });
+  });
+
+  test("without the agent's coding tool names the tool, and the task's own agent is the one judged", async ({ page }) => {
+    await seedCodexHandover();
+    await readyBoard(CODEX_HANDOVER_AGENT_ID);
+    await mac({ capabilities: ALL.filter((capability) => capability !== "agent-codex") });
+    await openWithFirstTask(page);
+
+    const row = step(page, "machine");
+    await expect(row).toHaveAttribute("data-state", "waiting");
+    await expect(row).toContainText(
+      `The agent ${CODEX_HANDOVER_AGENT_NAME} runs on Codex, and none of your machines can run it. Sign in on one of them (codex login) and restart its worker, or choose another agent.`
+    );
+    expect((await setupAnswer(page)).run).toBeNull();
+
+    await (await db()).collection("tasks").updateMany({ project: PROJECT_ID }, { $set: { agent: PROJECT_AGENT_ID } });
+    await mongoose.disconnect();
+    await expect(row).toHaveAttribute("data-state", "done", { timeout: 10_000 });
+    await expect(page.getByTestId("run-first-task")).toBeVisible();
+  });
 });
