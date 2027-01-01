@@ -1,15 +1,13 @@
 // Copyright (c) 2026 Rafał Podleś. Licensed under the Board Planner Enterprise Edition Licence, see src/ee/LICENSE.
 import { safeFetch, logUpstreamFailure, readBoundedJson, MAX_RESPONSE_BYTES } from "@/lib/safe-fetch";
 import { allowLoopbackIn } from "@/lib/github";
-import { CODA_DEFAULT_HOST } from "@/lib/host-bound-secrets";
+import { CODA_DEFAULT_HOST, CODA_FORMER_DEFAULT_HOST } from "@/lib/host-bound-secrets";
 
 // Mirrors GITHUB_DESTINATION: `NODE_ENV` only, so a real deployment (always "production") is
 // unaffected and only a dev/test run — where BP-472's e2e coverage points this at a stub — can
 // ever reach a loopback host.
 const CODA_DESTINATION = { allowLoopback: allowLoopbackIn() };
 
-// Where the API answered before the product was renamed; boards connected then still store it
-const FORMER_DEFAULT_HOST = "https://coda.io";
 const REQUEST_TIMEOUT_MS = 15000;
 const MUTATION_POLL_ATTEMPTS = 10;
 const MUTATION_POLL_INTERVAL_MS = 1000;
@@ -27,7 +25,7 @@ export function onlyClearsCoda(updates: Record<string, unknown>): boolean {
     return (
       field === "codaHost" &&
       typeof value === "string" &&
-      [CODA_DEFAULT_HOST, FORMER_DEFAULT_HOST].includes(value.trim().replace(/\/+$/, ""))
+      [CODA_DEFAULT_HOST, CODA_FORMER_DEFAULT_HOST].includes(value.trim().replace(/\/+$/, ""))
     );
   });
 }

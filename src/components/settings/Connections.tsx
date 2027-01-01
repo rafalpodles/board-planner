@@ -180,7 +180,7 @@ export function Connections({
                   aria-expanded={open}
                   className="focus-ring min-w-0 flex-1 rounded text-left"
                 >
-                  <span className="block truncate text-sm font-medium">
+                  <span className="block text-sm font-medium">
                     {integration.name}
                   </span>
                   <span className="block truncate text-xs text-text-muted">

@@ -1,4 +1,5 @@
 export const CODA_DEFAULT_HOST = "https://docs.superhuman.com";
+export const CODA_FORMER_DEFAULT_HOST = "https://coda.io";
 
 /**
  * An integration token is issued for one host, so it must not survive that host being repointed.

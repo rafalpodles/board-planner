@@ -214,3 +214,20 @@ test("0005 unassigns a task from an account that is gone, and leaves a living as
   await page.goto(`/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_NUMBER}`);
   await expect(page.getByRole("combobox", { name: "Assignee" }).first()).toContainText("Unassigned");
 });
+
+test("0006 moves a board that never connected to the renamed host, and leaves a connected one on the host it stored", async ({ page }) => {
+  const db = await database();
+  const projects = db.collection("projects");
+  const connected = { codaHost: "https://coda.io", codaToken: "sealed", codaDocId: "doc-1", codaTableId: "table-1" };
+  await projects.updateOne({ _id: PROJECT_ID }, { $set: { codaHost: "https://coda.io", codaToken: "", codaDocId: "", codaTableId: "" } });
+  const board = await projects.findOne({ _id: PROJECT_ID });
+  const other = new mongoose.Types.ObjectId();
+  await projects.insertOne({ ...board, _id: other, key: "CDA", ...connected });
+
+  expect(await counts("0006-superhuman-docs-host")).toEqual({ moved: 1, connectedKept: 1 });
+  expect(await projects.findOne({ _id: other })).toMatchObject(connected);
+
+  await signIn(page);
+  const stored = await (await page.request.get(`/api/projects/${PROJECT_KEY}`)).json();
+  expect(stored.codaHost).toBe("https://docs.superhuman.com");
+});

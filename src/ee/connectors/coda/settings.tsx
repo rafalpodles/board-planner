@@ -158,7 +158,9 @@ function CodaOnFree({ project, disconnect }: { project: ApiProject; disconnect: 
   const configured = !!(project.codaDocId || project.codaTokenSet);
   return (
     <>
-      <ProUpsell title="Superhuman Docs Sync">Mirroring this board into a Superhuman Docs (formerly Coda) table is part of Board Planner Pro.</ProUpsell>
+      <ProUpsell title="Superhuman Docs Sync">
+        Mirroring this board into a Superhuman Docs (formerly Coda) table is part of Board Planner Pro.
+      </ProUpsell>
       {configured && (
         <>
           <p className="text-sm text-text-muted">These settings are kept for when this instance has Pro.</p>
@@ -200,7 +202,9 @@ function CodaForm({
   const { draft, syncing, setSyncing } = coda;
   return (
     <>
-      <p className="text-sm text-text-muted">Mirrors this board into a Superhuman Docs (formerly Coda) table. One-way: Superhuman Docs never writes back.</p>
+      <p className="text-sm text-text-muted">
+        Mirrors this board into a Superhuman Docs (formerly Coda) table. One-way: nothing is written back to this board.
+      </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <Input
           label="Doc ID"
