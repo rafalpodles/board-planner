@@ -143,6 +143,7 @@ describe("an ignored file a step wrote, before a gate runs it", () => {
       acceptanceCriteria: [],
       attempts: 1,
       previousRejectionReason: "",
+      lastQuestion: null,
       runId: "run-1",
       agent: { agentId: "a1", name: "a", sequence },
     };

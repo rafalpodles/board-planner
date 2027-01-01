@@ -4,7 +4,7 @@ import { join } from "path";
 import { Bootstrap } from "./config.js";
 import { Identity, loadIdentity, PROTOCOL_VERSION, Store } from "./registration.js";
 import { RunRecord } from "./run-record.js";
-import { AgentSnapshot, ClaimedTask, SnapshotEntry } from "./types.js";
+import { AgentSnapshot, ClaimedTask, LastQuestion, SnapshotEntry } from "./types.js";
 
 type Fetch = typeof globalThis.fetch;
 
@@ -66,6 +66,14 @@ export interface HeldAgent {
   gates: string[];
 }
 
+export interface StatusOptions {
+  refundAttempt?: boolean;
+  /** The board gives the attempt back for a task's first few questions; one from before BP-1266 ignores it */
+  endedWithQuestion?: boolean;
+  from?: string;
+  fromRun?: string;
+}
+
 export interface ApiClient {
   /** `onStillHeld` hears which of `heldAgents` the board still steps over; a board older than that says nothing. */
   claim(
@@ -75,7 +83,7 @@ export interface ApiClient {
     onStillHeld?: (agentIds: string[]) => void,
     unrunnable?: UnrunnableGates
   ): Promise<ClaimedTask | null>;
-  setStatus(projectId: string, taskId: string, status: string, options?: { refundAttempt?: boolean; from?: string; fromRun?: string }): Promise<void>;
+  setStatus(projectId: string, taskId: string, status: string, options?: StatusOptions): Promise<void>;
   comment(projectId: string, taskId: string, body: string): Promise<void>;
   release(projectId: string, taskId: string, options?: { refund?: boolean }): Promise<void>;
   statusIds(projectId: string): Promise<StatusIds>;
@@ -146,6 +154,31 @@ interface RawTask {
   execution?: { attempts?: number; runId?: unknown };
   agent?: unknown;
   previousRejectionReason?: unknown;
+  lastQuestion?: unknown;
+}
+
+function parseLastQuestion(value: unknown): LastQuestion | null {
+  if (typeof value !== "object" || value === null) return null;
+  const raw = value as Record<string, unknown>;
+  if (raw.outcome !== "blocked" && raw.outcome !== "refused") return null;
+  return {
+    refused: raw.outcome === "refused",
+    text: typeof raw.text === "string" ? raw.text : "",
+    answers: (Array.isArray(raw.comments) ? raw.comments : []).flatMap((entry: unknown) => {
+      const comment = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+      if (typeof comment.body !== "string" || typeof comment.username !== "string") return [];
+      const writtenAt = new Date(typeof comment.createdAt === "string" ? comment.createdAt : NaN);
+      return [
+        {
+          author: typeof comment.author === "string" ? comment.author : comment.username,
+          username: comment.username,
+          body: comment.body,
+          writtenAt: Number.isNaN(writtenAt.valueOf()) ? "" : writtenAt.toISOString(),
+        },
+      ];
+    }),
+    olderLeftOut: raw.olderLeftOut === true,
+  };
 }
 
 function parseEntry(value: unknown): SnapshotEntry | null {
@@ -475,6 +508,7 @@ export function createApiClient(
         attempts: raw.execution?.attempts ?? 0,
         previousRejectionReason:
           typeof raw.previousRejectionReason === "string" ? raw.previousRejectionReason : "",
+        lastQuestion: parseLastQuestion(raw.lastQuestion),
         // The run stored on the task wins over the one this call proposed: the server is what
         // every later event is checked against
         runId:
@@ -497,6 +531,7 @@ export function createApiClient(
       await send(projectId, `/tasks/${taskId}/status`, "PATCH", {
         status,
         ...(options?.refundAttempt ? { refundAttempt: true } : {}),
+        ...(options?.endedWithQuestion ? { endedWithQuestion: true } : {}),
         ...(options?.from ? { from: options.from } : {}),
         ...(options?.fromRun ? { fromRun: options.fromRun } : {}),
       });

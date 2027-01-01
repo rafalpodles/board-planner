@@ -239,6 +239,7 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
       acceptanceCriteria: [],
       attempts: 1,
       previousRejectionReason: "",
+      lastQuestion: null,
       runId: "run-1",
       agent: { agentId: "a1", name: "a", sequence: [IMPLEMENT, SIZE, PUSH] },
     };

@@ -1,4 +1,4 @@
-import { ApiClient, StatusIds } from "./api.js";
+import { ApiClient, StatusIds, StatusOptions } from "./api.js";
 import { Outbox, OutboxOp } from "./outbox.js";
 import { QueuedMerges } from "./queued-merges.js";
 import { scrub } from "./scrub.js";
@@ -92,7 +92,7 @@ export function createReporter(
     }
   }
 
-  async function move(task: ClaimedTask, status: string, options?: { refundAttempt: boolean }): Promise<void> {
+  async function move(task: ClaimedTask, status: string, options?: StatusOptions): Promise<void> {
     try {
       await (options
         ? api.setStatus(task.projectId, task.taskId, status, options)
@@ -127,7 +127,7 @@ export function createReporter(
     }
   }
 
-  async function report(task: ClaimedTask, status: string, body: string, options?: { refundAttempt: boolean }): Promise<void> {
+  async function report(task: ClaimedTask, status: string, body: string, options?: StatusOptions): Promise<void> {
     lastRelease.delete(task.taskId);
     await comment(task, body);
     await move(task, status, options);
@@ -138,7 +138,8 @@ export function createReporter(
       await report(
         task,
         statusIds.review,
-        `The execution worker stopped: the agent reported it could not finish.\n\n${safeText(reason)}`
+        `The execution worker stopped: the agent reported it could not finish.\n\n${safeText(reason)}`,
+        { endedWithQuestion: true }
       );
     },
 

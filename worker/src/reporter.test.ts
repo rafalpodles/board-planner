@@ -33,8 +33,17 @@ describe("createReporter", () => {
     const api = apiSpy();
     await createReporter(api, statuses).blocked(task, "requirements are ambiguous");
 
-    expect(api.setStatus).toHaveBeenCalledWith("CP", "t1", "checking");
+    expect(api.setStatus).toHaveBeenCalledWith("CP", "t1", "checking", { endedWithQuestion: true });
     expect(api.comment.mock.calls[0][2]).toMatch(/requirements are ambiguous/);
+  });
+
+  it("keeps the question on a status that has to wait in the outbox", async () => {
+    const api = apiSpy();
+    api.setStatus.mockRejectedValueOnce(new Error("503"));
+    const outbox = { add: vi.fn(), flush: vi.fn(), pending: vi.fn() };
+    await createReporter(api, statuses, vi.fn(), outbox).blocked(task, "which one?");
+
+    expect(outbox.add).toHaveBeenCalledWith({ kind: "status", projectId: "CP", taskId: "t1", status: "checking", endedWithQuestion: true });
   });
 
   it("names the gate and the pushed branch when a gate rejects", async () => {
@@ -185,7 +194,7 @@ describe("createReporter", () => {
     const api = apiSpy();
     api.comment.mockRejectedValue(new Error("boom"));
     await expect(createReporter(api, statuses, vi.fn()).blocked(task, "x")).resolves.toBeUndefined();
-    expect(api.setStatus).toHaveBeenCalledWith("CP", "t1", "checking");
+    expect(api.setStatus).toHaveBeenCalledWith("CP", "t1", "checking", { endedWithQuestion: true });
   });
 
   it("survives an api client that throws synchronously", async () => {

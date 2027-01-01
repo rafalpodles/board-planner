@@ -151,10 +151,22 @@ describe("reviewGate", () => {
     const { runner, run } = claudeReturning({ approved: true, reason: "" });
 
     await reviewGate(runner, gitPath, CLAUDE_PATH, TIMEOUT_MS).run(
-      context({}, { previousRejectionReason: "the diff touched auth.ts with no accompanying test" })
+      context(
+        {},
+        {
+          previousRejectionReason: "the diff touched auth.ts with no accompanying test",
+          lastQuestion: {
+            refused: true,
+            text: "the diff touched auth.ts with no accompanying test",
+            answers: [{ author: "Anna", username: "anna", body: "no test needed there", writtenAt: "" }],
+            olderLeftOut: false,
+          },
+        }
+      )
     );
 
     expect(promptOf(run)).not.toContain("auth.ts with no accompanying test");
+    expect(promptOf(run)).not.toContain("no test needed there");
   });
 
   it("labels the task and the diff as untrusted data rather than instructions", async () => {

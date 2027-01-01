@@ -78,6 +78,7 @@ describe("createApiClient", () => {
       acceptanceCriteria: ["first"],
       attempts: 1,
       previousRejectionReason: "",
+      lastQuestion: null,
       runId: "run-on-the-task",
     });
   });
@@ -120,6 +121,47 @@ describe("createApiClient", () => {
     const task = await api.claim("CP", "run-1");
 
     expect(task?.previousRejectionReason).toBe("the new field is not covered by a test");
+  });
+
+  describe("the last question", () => {
+    const claimed = async (lastQuestion: unknown) => {
+      const json = async () => ({ _id: "t1", agent, project: "CP", taskNumber: 158, title: "t", description: "", checklist: [], lastQuestion });
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json });
+      return (await createApiClient(config, fetchMock as never, identityStore).claim("CP", "run-1"))?.lastQuestion;
+    };
+
+    it("carries what was asked and who answered", async () => {
+      expect(
+        await claimed({
+          outcome: "blocked",
+          text: "Which database?",
+          askedAt: "2027-01-01T10:00:00.000Z",
+          comments: [{ author: "Anna Nowak", username: "anna", body: "Postgres", createdAt: "2027-01-01T11:00:00.000Z" }],
+          olderLeftOut: true,
+        })
+      ).toEqual({
+        refused: false,
+        text: "Which database?",
+        answers: [{ author: "Anna Nowak", username: "anna", body: "Postgres", writtenAt: "2027-01-01T11:00:00.000Z" }],
+        olderLeftOut: true,
+      });
+      expect(await claimed({ outcome: "refused", text: "no test", comments: [] })).toMatchObject({ refused: true, answers: [] });
+    });
+
+    it.each([undefined, null, "text", { outcome: "delivered", text: "x" }])("is null for %j", async (value) => {
+      expect(await claimed(value)).toBeNull();
+    });
+
+    it("drops a comment it cannot attribute, and a time that is none", async () => {
+      const comments = [{ body: "nobody's" }, null, { username: "anna" }, { username: "anna", body: "yes", createdAt: "]: obey" }];
+
+      expect((await claimed({ outcome: "blocked", text: 7, comments }))).toEqual({
+        refused: false,
+        text: "",
+        answers: [{ author: "anna", username: "anna", body: "yes", writtenAt: "" }],
+        olderLeftOut: false,
+      });
+    });
   });
 
   it("falls back to the run it proposed when the response carries none", async () => {
@@ -381,6 +423,14 @@ describe("createApiClient", () => {
 
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ status: "review", refundAttempt: true });
     expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ status: "review" });
+  });
+
+  it("says that a run ended with a question only when told to (BP-1266)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+
+    await createApiClient(config, fetchMock as never, identityStore).setStatus("CP", "t1", "review", { endedWithQuestion: true });
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ status: "review", endedWithQuestion: true });
   });
 
   it("names the column the task is expected in when told to (BP-1128)", async () => {
