@@ -1,11 +1,16 @@
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { AddressInfo } from "node:net";
-import { delimiter, join } from "node:path";
 import { SANDBOX_COMMAND } from "../sandbox.js";
+import { installedToolPath } from "./tool-paths.js";
 
-export const CODEX = (process.env.PATH ?? "").split(delimiter).map((dir) => join(dir, "codex")).find((path) => existsSync(path));
+export const CODEX = ((): string | undefined => {
+  try {
+    return installedToolPath("codex");
+  } catch {
+    return undefined;
+  }
+})();
 
 const PROFILE = `(version 1)(allow default)
 (deny process-exec (literal "/usr/bin/security"))
