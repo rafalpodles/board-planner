@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { endState, endedBadly } from "./run-outcome";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { costLabel, endState, endedBadly, mergeWasRefused } from "./run-outcome";
 import { AGENT_RUN_OUTCOMES, AgentRunOutcome } from "@/types";
 
 const ended = (outcome: AgentRunOutcome, refusedBy = "") => ({ outcome, refusedBy });
@@ -55,4 +57,48 @@ describe("how a finished run reads", () => {
       expect(endState(ended(outcome), "project"), outcome).toBeTruthy();
     }
   });
+});
+
+describe("a run that stopped only at its merge", () => {
+  const failed = (detail: string, pullRequests?: unknown[]) => ({ outcome: "failed" as const, detail, pullRequests });
+
+  it.each([
+    "Error: gh pr merge failed (exit 1): not mergeable",
+    "Error: gh pr merge timed out after 120000ms",
+    "web: Error: gh pr merge failed (exit 1): not mergeable",
+    "Error: refusing to merge https://x/pull/7: no pushed commit was named",
+  ])("is told from what an older worker wrote: %s", (detail) => {
+    expect(mergeWasRefused(failed(detail))).toBe(true);
+  });
+
+  it("is told from the pull request a newer worker recorded, whatever the detail says", () => {
+    expect(mergeWasRefused(failed("anything", [{}]))).toBe(true);
+    expect(mergeWasRefused(failed("anything", []))).toBe(false);
+  });
+
+  it("is not any other failure, nor one that only mentions a merge", () => {
+    expect(mergeWasRefused(failed("Error: gh pr create failed (exit 1)"))).toBe(false);
+    expect(mergeWasRefused(failed("build failed\nError: gh pr merge failed"))).toBe(false);
+    expect(mergeWasRefused({ outcome: "requeued", detail: "Error: gh pr merge failed" })).toBe(false);
+  });
+
+  it("matches the words the worker still writes", () => {
+    const delivery = readFileSync(join(process.cwd(), "worker/src/delivery.ts"), "utf8");
+    expect(delivery).toContain('"gh pr merge"');
+    expect(delivery).toContain("`refusing to merge ");
+    expect(delivery).toContain("`${label} failed (exit");
+    expect(delivery).toContain("`${label} timed out after");
+  });
+
+  it("reads as an open pull request and not as a failure", () => {
+    const run = { ...ended("failed"), mergeRefused: true };
+    expect(endState(run, "project")).toBe("Pull request open, not merged");
+    expect(endedBadly(run)).toBe(false);
+  });
+});
+
+it("never says a cost nobody reported was zero", () => {
+  expect(costLabel({ costUsd: null, costComplete: false })).toBe("Not reported");
+  expect(costLabel({ costUsd: 0, costComplete: true })).toBe("$0.00");
+  expect(costLabel({ costUsd: 1.2, costComplete: false })).toBe("$1.20+");
 });

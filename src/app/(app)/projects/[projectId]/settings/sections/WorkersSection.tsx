@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { SettingsCard } from "@/components/settings/SettingsCard";
+import { AgentPerformanceCard } from "@/components/settings/AgentPerformanceCard";
 import { useDirtyGroup } from "@/components/settings/settings-context";
 import {
   GATE_COMMAND_FIELDS,
@@ -22,7 +23,7 @@ import {
 import { projectRemotes, sameRepo } from "@/lib/repo-match";
 import { ApiAgentRun, ApiProject, ApiWorker } from "@/types";
 import { SectionProps } from "./types";
-import { endedBadly, endState } from "@/lib/run-outcome";
+import { costLabel, endedBadly, endState } from "@/lib/run-outcome";
 import Link from "next/link";
 import { agentSetupHref } from "@/lib/agent-setup";
 import { useStore } from "@/app/(app)/agents/store";
@@ -522,7 +523,7 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
                       </td>
                       <td className="px-3 py-2 text-right text-text-muted">{run.minutes} min</td>
                       <td className="px-3 py-2 text-right text-text-muted">
-                        ${run.costUsd.toFixed(2)}
+                        {costLabel(run)}
                       </td>
                     </tr>
                   ))}
@@ -532,6 +533,8 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
           )}
         </div>
       </SettingsCard>
+
+      <AgentPerformanceCard projectId={projectId} />
     </div>
   );
 }

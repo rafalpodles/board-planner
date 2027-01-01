@@ -4,13 +4,15 @@ import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 const create = vi.fn();
 const findOne = vi.fn();
 const taskExists = vi.fn();
+const find = vi.fn();
+const check = vi.fn();
 const declaredReach: unknown[] = [];
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
-vi.mock("@/models/agentRun", () => ({ AgentRun: { create, findOne } }));
+vi.mock("@/models/agentRun", () => ({ AgentRun: { create, findOne, find } }));
 vi.mock("@/models/task", () => ({ Task: { exists: taskExists } }));
 vi.mock("@/models/agent", () => ({ Agent: { findOne: () => ({ lean: async () => null }) } }));
-vi.mock("@/lib/agent-service", () => ({ toApiRun: (run: unknown) => run }));
+vi.mock("@/lib/grants", () => ({ check }));
 // `workerId` is what the real middleware sets ONLY after verifying the credential against exactly
 // that id, and leaves unset on the person branch. Both are driven below; `beforeEach` puts it back
 // to a verified machine.
@@ -33,7 +35,7 @@ vi.mock("@/lib/middleware", async () => {
   };
 });
 
-const { POST } = await import("./route");
+const { GET, POST } = await import("./route");
 
 const TASK_ID = "6aa5093477594ac4be8677e6";
 const WORKER_ID = "6aa5093477594ac4be8677e7";
@@ -50,13 +52,26 @@ function post(body: Record<string, unknown>) {
   );
 }
 
+const RUN = {
+  _id: "r1",
+  taskKey: "BP-1",
+  agentName: "Ship it",
+  outcome: "refused",
+  refusedBy: "review-gate",
+  detail: "src/secret.ts: 3 lines",
+  startedAt: new Date("2026-12-01T10:00:00Z"),
+  finishedAt: new Date("2026-12-01T10:12:00Z"),
+  costUsd: 1.5,
+  costReported: true,
+};
+
 const stored = () => create.mock.calls[0][0];
 
 beforeEach(() => {
   vi.clearAllMocks();
   callingWorker = WORKER_ID;
   taskExists.mockResolvedValue(true);
-  create.mockImplementation(async (doc: unknown) => ({ toObject: () => doc }));
+  create.mockImplementation(async (doc: object) => ({ toObject: () => ({ _id: "r1", ...doc }) }));
   findOne.mockReturnValue({ lean: async () => null });
 });
 
@@ -139,7 +154,7 @@ describe("POST .../runs keeps one record per run", () => {
   });
 
   it("answers a resent record with the one already stored and writes nothing", async () => {
-    findOne.mockReturnValue({ lean: async () => ({ _id: "r1", runId: RUN_ID }) });
+    findOne.mockReturnValue({ lean: async () => ({ ...RUN, runId: RUN_ID }) });
 
     const res = await post({ runId: RUN_ID });
 
@@ -152,7 +167,7 @@ describe("POST .../runs keeps one record per run", () => {
   it("answers the loser of two concurrent sends with the winner's record", async () => {
     findOne
       .mockReturnValueOnce({ lean: async () => null })
-      .mockReturnValueOnce({ lean: async () => ({ _id: "r1", runId: RUN_ID }) });
+      .mockReturnValueOnce({ lean: async () => ({ ...RUN, runId: RUN_ID }) });
     create.mockRejectedValue(Object.assign(new Error("E11000 duplicate key"), { code: 11000 }));
 
     const res = await post({ runId: RUN_ID });
@@ -203,5 +218,81 @@ describe("POST .../runs dates a record no later than now", () => {
 
     expect(Number.isNaN(stored().finishedAt.valueOf())).toBe(false);
     expect(Number.isNaN(stored().startedAt.valueOf())).toBe(false);
+  });
+});
+
+// BP-1279: the fields an older worker does not send, and a newer one may send wrong
+describe("POST .../runs takes what a run delivered and whether it said its cost", () => {
+  const COMMIT = "a".repeat(40);
+  const url = "https://github.com/acme/web/pull/7";
+
+  it("stores them", async () => {
+    await post({ pullRequests: [{ url, commit: COMMIT }], costReported: false, repairs: 2, repairCostUsd: 0.4 });
+
+    expect(stored()).toMatchObject({ pullRequests: [{ url, commit: COMMIT }], costReported: false, repairs: 2, repairCostUsd: 0.4 });
+  });
+
+  it("accepts an older worker's record, and claims nothing for it", async () => {
+    const res = await post({ outcome: "delivered", detail: url, costUsd: 1 });
+
+    expect(res.status).toBe(201);
+    for (const field of ["pullRequests", "costReported", "repairs", "repairCostUsd"]) expect(stored()[field], field).toBeUndefined();
+    expect(await res.json()).toMatchObject({ costUsd: 1, costComplete: false });
+  });
+
+  it("keeps the record when a field makes no sense, and drops the field", async () => {
+    const res = await post({
+      pullRequests: [null, { url: "javascript:alert(1)", commit: COMMIT }, { url: `https://x/${"p".repeat(600)}`, commit: COMMIT }, { url, commit: "main" }],
+      costReported: "yes",
+      repairs: 1.5,
+      repairCostUsd: -1,
+    });
+
+    expect(res.status).toBe(201);
+    expect(stored().pullRequests).toEqual([{ url, commit: "" }]);
+    for (const field of ["costReported", "repairs", "repairCostUsd"]) expect(stored()[field], field).toBeUndefined();
+  });
+
+  it("bounds how many pull requests one record can name", async () => {
+    await post({ pullRequests: Array.from({ length: 500 }, (_, n) => ({ url: `${url}${n}`, commit: COMMIT })) });
+
+    expect(stored().pullRequests).toHaveLength(50);
+  });
+});
+
+describe("GET .../runs shows a run's detail only to who manages the board's workers", () => {
+  const list = async () => {
+    const res = await GET(new Request("https://app.example.com/api/projects/p1/runs"), {
+      params: Promise.resolve({ projectId: "p1" }),
+    });
+    return (await res.json())[0];
+  };
+  const open = { taskKey: "BP-1", outcome: "refused", refusedBy: "review-gate", costUsd: 1.5, costComplete: true, minutes: 12 };
+
+  beforeEach(() => {
+    find.mockReturnValue({ sort: () => ({ limit: () => ({ lean: async () => [RUN] }) }) });
+    callingWorker = undefined;
+  });
+
+  it("includes it for a manager", async () => {
+    check.mockResolvedValue(true);
+
+    expect(await list()).toMatchObject({ ...open, detail: RUN.detail });
+    expect(check).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ _id: "u1" }), "p1", "worker.manage");
+  });
+
+  it("leaves it out for a member, who still sees how the run ended and what it cost", async () => {
+    check.mockResolvedValue(false);
+
+    const shown = await list();
+    expect(shown).toMatchObject(open);
+    expect(shown).not.toHaveProperty("detail");
+  });
+
+  it("leaves it out for a machine, whoever owns it", async () => {
+    callingWorker = WORKER_ID;
+    check.mockResolvedValue(true);
+
+    expect(await list()).not.toHaveProperty("detail");
   });
 });

@@ -21,6 +21,22 @@ const FAILED_OUTCOMES = new Set<AgentRunOutcome>(["refused", "blocked", "failed"
 interface Ended {
   outcome: AgentRunOutcome;
   refusedBy: string;
+  mergeRefused?: boolean;
+}
+
+// What the worker's merge step says when it fails, after the repository's name on a run in several
+const MERGE_REFUSED = /^(?:[^\n]{1,120}: )?(?:Error: )?(?:gh pr merge (?:failed|timed out)|refusing to merge)\b/;
+
+/** Recorded as failed by the worker, though it opened its pull request and stopped only at the merge. */
+export function mergeWasRefused(run: { outcome: AgentRunOutcome; detail: string; pullRequests?: unknown[] }): boolean {
+  return run.outcome === "failed" && (Boolean(run.pullRequests?.length) || MERGE_REFUSED.test(run.detail));
+}
+
+export const COST_PLUS_NOTE = "A plus after a cost: part of it was not reported, so the real cost may be higher.";
+
+export function costLabel({ costUsd, costComplete }: { costUsd: number | null; costComplete?: boolean }): string {
+  if (costUsd === null) return "Not reported";
+  return `$${costUsd.toFixed(2)}${costComplete === false ? "+" : ""}`;
 }
 
 /**
@@ -49,10 +65,11 @@ const PROJECT_LABELS: Partial<Record<AgentRunOutcome, string>> = {
 /** Which gate refused is the difference between raising a limit and rewriting the change. */
 export function endState(run: Ended, audience: RunAudience = "fleet"): string {
   if (run.refusedBy) return `Refused: ${run.refusedBy}`;
+  if (run.mergeRefused) return "Pull request open, not merged";
   const forAudience = audience === "project" ? PROJECT_LABELS[run.outcome] : undefined;
   return forAudience ?? OUTCOME_LABELS[run.outcome];
 }
 
 export function endedBadly(run: Ended): boolean {
-  return FAILED_OUTCOMES.has(run.outcome);
+  return !run.mergeRefused && FAILED_OUTCOMES.has(run.outcome);
 }

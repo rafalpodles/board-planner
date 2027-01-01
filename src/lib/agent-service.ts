@@ -1,3 +1,5 @@
+import { costOfRun } from "@/lib/agent-performance";
+import { mergeWasRefused } from "@/lib/run-outcome";
 import {
   AgentComposition,
   ApiAgent,
@@ -118,7 +120,7 @@ export async function allBlocks(db: ScopedDb) {
   return db.AgentBlock.find({}).sort({ kind: -1, builtIn: -1, name: 1 }).lean();
 }
 
-export function toApiRun(run: IAgentRun): ApiAgentRun {
+export function toApiRun(run: IAgentRun, { withDetail = true }: { withDetail?: boolean } = {}): ApiAgentRun {
   const ms = run.finishedAt.valueOf() - run.startedAt.valueOf();
   return {
     _id: String(run._id),
@@ -126,10 +128,11 @@ export function toApiRun(run: IAgentRun): ApiAgentRun {
     agentName: run.agentName,
     outcome: run.outcome,
     refusedBy: run.refusedBy,
-    detail: run.detail,
+    ...(withDetail ? { detail: run.detail } : {}),
+    mergeRefused: mergeWasRefused(run),
     // Whole minutes: a run is measured in tens of them, and a decimal reads as precision it has not
     minutes: Math.max(0, Math.round(ms / 60000)),
-    costUsd: run.costUsd,
+    ...costOfRun(run),
     finishedAt: run.finishedAt.toISOString(),
   };
 }
