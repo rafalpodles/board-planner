@@ -142,7 +142,8 @@ describe("agent sessions over /api/mcp (BP-1280)", () => {
       })
     );
 
-    expect(await response.text()).toMatch(/"error"/);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.message).toContain("Unsupported protocol version: 2026-07-28");
     expect(response.headers.has("mcp-session-id")).toBe(false);
   });
 });

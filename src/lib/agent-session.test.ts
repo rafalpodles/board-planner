@@ -63,6 +63,13 @@ describe("withMintedSession", () => {
     expect(new Set(ids).size).toBe(3);
   });
 
+  it("names a session for a client that sends an empty id, which is no id to mcpSessionHash either", async () => {
+    const empty = post(INITIALIZE, { [MCP_SESSION_HEADER]: "" });
+
+    expect(mcpSessionHash(empty)).toBeUndefined();
+    expect(await sessionFrom(empty)).toBeTruthy();
+  });
+
   it("names none on any other message, on a refused opening, on a body that is not JSON, or to a client that already has one", async () => {
     expect(await sessionFrom(post('{"jsonrpc":"2.0","id":1,"method":"tools/list"}'))).toBeNull();
     expect(await sessionFrom(post(INITIALIZE), 400)).toBeNull();

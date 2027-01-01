@@ -27,7 +27,7 @@ export function agentSessionOf(request: Request, holder: { user: unknown; creden
 const isInitialize = (message: unknown): boolean => (message as { method?: unknown } | null)?.method === "initialize";
 
 async function opensSession(request: Request): Promise<boolean> {
-  if (request.method !== "POST" || request.headers.has(MCP_SESSION_HEADER)) return false;
+  if (request.method !== "POST" || request.headers.get(MCP_SESSION_HEADER)) return false;
   const body: unknown = await request.clone().json().catch(() => null);
   return Array.isArray(body) ? body.some(isInitialize) : isInitialize(body);
 }
