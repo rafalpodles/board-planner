@@ -280,6 +280,14 @@ describe("a change in Jira", () => {
     expect(only().status).toBe("check");
   });
 
+  it("is not undone by a search that still answers with how the issue was before", async () => {
+    await changed({ title: "New name" }, 50);
+
+    await changed({ title: "Issue 1" }, 40);
+
+    expect(only().title).toBe("New name");
+  });
+
   it("clears a due date that was cleared there", async () => {
     await changed({ dueDate: "2027-03-01" });
     await changed({ dueDate: null });
@@ -351,6 +359,16 @@ describe("a task a machine is running", () => {
     edit({ status: "doing" });
     await round(tracker([]));
     expect(only().status).toBe("doing");
+  });
+
+  it("gets the status after the run also when the two had never agreed on one", async () => {
+    links = [];
+    await round(tracker([[item(1, { status: DONE, updatedAt: at(40) })]]));
+    holding.clear();
+
+    await round(tracker([]));
+
+    expect(only().status).toBe("done");
   });
 
   it("keeps the column the run moved it to", async () => {

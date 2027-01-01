@@ -32,7 +32,7 @@ export function statusMap(columns: AnyColumn[], statuses: TrackerStatus[], chose
   const byId = new Map(columns.map((column) => [column.id, column]));
 
   const specific = (status: TrackerStatus): string | null => {
-    const picked = Object.hasOwn(chosen, status.id) ? chosen[status.id] : undefined;
+    const picked = chosen[status.id];
     if (picked && byId.has(picked)) return picked;
     return columns.find((column) => column.role !== "approved" && sameName(column.label, status.name))?.id ?? null;
   };

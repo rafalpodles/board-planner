@@ -236,7 +236,6 @@ async function settle(round: Round, link: Link, task: LinkedTask, item: RemoteIt
   const written = taken.length > 0 ? await write(round, task, changes) : null;
   if (written?.task) {
     for (const field of taken) {
-      if (field === "status" && written.held) continue;
       const { remote, local, incoming } = stateOf(round, field, item, written.task);
       if (field !== "status" || local === incoming) baseline[field] = { remote, local };
     }
