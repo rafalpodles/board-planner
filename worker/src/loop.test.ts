@@ -538,6 +538,21 @@ describe("a machine that must not take work", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
+  it("claims for no other board once a run has found that out, and says why on the next pass", async () => {
+    const api = apiStub(queue(task, task, task));
+    let reason = "";
+    const { loop, execute, log } = loopOver(api, {
+      assignments: ["P1", "P2", "P3"],
+      claimBlocked: () => reason,
+      execute: async () => void (reason = "the limit is reached"),
+    });
+
+    await loop.start();
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith("not claiming any work: the limit is reached");
+  });
+
   // The outbox still has to empty and decisions still have to settle on a machine that is taking no
   // new work: the reports it owes are from runs that already happened.
   it("still drains what it owes", async () => {

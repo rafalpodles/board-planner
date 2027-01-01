@@ -209,6 +209,32 @@ describe("the claude adapter reading a finished step", () => {
     expect(hold.mock.calls).toEqual([[resetsAt], [resetsAt]]);
   });
 
+  // What 2.1.358 ends with when the API answers that the limit is reached. A review is asked for one JSON
+  // object, so there is no rate_limit_event beside it
+  const refusedFor = (text: string, over: Record<string, unknown> = {}) =>
+    JSON.stringify({ type: "result", subtype: "success", is_error: true, api_error_status: 429, result: text, total_cost_usd: 0, ...over });
+
+  it.each([
+    "You've hit your 5-hour limit · resets 9:57pm (Europe/Warsaw)",
+    "You've hit your Opus limit · resets 9:57pm (Europe/Warsaw)",
+    "Your organization is out of usage credits for Claude Code · Ask your billing team to add credits",
+  ])("knows a limit by the CLI's closing sentence alone: %s", (text) => {
+    const hold = vi.fn();
+    const held = claudeAgent("/x", undefined, undefined, hold);
+
+    expect(held.hitUsageLimit(run({ stdout: refusedFor(text), code: 1 }))).toBe(true);
+    expect(held.interpretEdit(run({ stdout: refusedFor(text), code: 1 }))).toEqual({ kind: "usage_limit" });
+    expect(hold.mock.calls).toEqual([[undefined], [undefined]]);
+  });
+
+  it("takes neither that sentence without the status, nor the status without it, for a limit", () => {
+    const sentence = "You've hit your 5-hour limit";
+
+    expect(agent.hitUsageLimit(run({ stdout: refusedFor(sentence, { api_error_status: null }), code: 1 }))).toBe(false);
+    expect(agent.hitUsageLimit(run({ stdout: refusedFor(sentence, { is_error: false }), code: 1 }))).toBe(false);
+    expect(agent.hitUsageLimit(run({ stdout: refusedFor("API Error: 429 too many requests"), code: 1 }))).toBe(false);
+  });
+
   it("asks for no hold on a run that worked, nor on any other failure", () => {
     const hold = vi.fn();
     const free = claudeAgent("/x", undefined, undefined, hold);

@@ -119,6 +119,8 @@ export function createLoop(deps: LoopDeps): Loop {
           // is what keeps that from starving a sibling across passes.
           for (const projectId of passOrder(deps.assignments())) {
             if (!running) return;
+            // A run earlier in this pass can have found out that nothing more can run here
+            if (deps.claimBlocked?.()) break;
             try {
               const task = await deps.api.claim(projectId, randomUUID(), deps.heldAgents?.(projectId));
               if (refused.delete(projectId)) log(`project ${projectId} can be claimed from again`);

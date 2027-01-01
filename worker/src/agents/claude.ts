@@ -75,6 +75,15 @@ function wasRateLimited(events: StreamEvent[]): boolean {
   return events.some((event) => isRateLimitEvent(event) && event.rate_limit_info?.status === "rejected");
 }
 
+// Measured on 2.1.358. The status is the CLI's own field, which no model text reaches; the sentence tells
+// an account with nothing left from a request that was only too soon
+const LIMIT_SENTENCE = /^You[’']ve hit your\b|\bout of usage credits\b/;
+
+function reportsUsageLimit(final: ResultEvent | undefined): boolean {
+  if (usageLimitSentinel(final)) return true;
+  return final?.is_error === true && final.api_error_status === 429 && typeof final.result === "string" && LIMIT_SENTENCE.test(final.result.trim());
+}
+
 function usageLimitSentinel(final: ResultEvent | undefined): RegExpExecArray | null {
   return typeof final?.result === "string" ? USAGE_LIMIT_SENTINEL.exec(final.result.trim()) : null;
 }
@@ -259,7 +268,7 @@ export function claudeAgent(
       const parsed = parseExecutionResult(final);
       if (parsed.kind === "result") return parsed;
 
-      if (usageLimitSentinel(final) || isUsageLimit(result.stderr)) {
+      if (reportsUsageLimit(final) || isUsageLimit(result.stderr)) {
         hold(limitResetsAt(events));
         return { kind: "usage_limit" };
       }
@@ -289,7 +298,7 @@ export function claudeAgent(
 
     hitUsageLimit(result: CommandResult): boolean {
       const events = parseStream(result.stdout);
-      if (!wasRateLimited(events) && !usageLimitSentinel(lastResultEvent(events)) && !isUsageLimit(result.stderr)) return false;
+      if (!wasRateLimited(events) && !reportsUsageLimit(lastResultEvent(events)) && !isUsageLimit(result.stderr)) return false;
       hold(limitResetsAt(events));
       return true;
     },

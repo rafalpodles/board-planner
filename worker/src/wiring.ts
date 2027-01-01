@@ -549,12 +549,11 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   // Never for longer than LIMIT_HOLD_MAX_MS, however far off the reset is: somebody may add credits or
   // sign in to another account, and a run that meets the limit again costs nothing
   function holdClaudeForLimit(resetsAt: number | undefined): void {
-    const row = sessionHold?.row ?? claudeRow();
-    if (!preflight || !row) return;
-    const account = sessionHold?.account ?? preflight.account;
+    const row = claudeRow();
+    if (!preflight || !row || sessionHold) return;
     const untilReset = (resetsAt ?? 0) * 1000 - Date.now();
     const lasts = untilReset > 0 ? Math.min(untilReset, LIMIT_HOLD_MAX_MS) : SESSION_HOLD_MS;
-    sessionHold = { until: Date.now() + lasts, row, account };
+    sessionHold = { until: Date.now() + lasts, row, account: preflight.account };
     preflight = markClaudeLimitReached(preflight, Math.ceil(lasts / 60_000));
     reportRunnableAgents(preflight);
     deps.logError(`taking no task that runs on Claude Code: ${claudeRow()?.detail}`);

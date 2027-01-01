@@ -1469,6 +1469,12 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         stderr: "",
         timedOut: false,
       });
+      const REVIEW_LIMITED = {
+        code: 1,
+        stdout: JSON.stringify({ type: "result", is_error: true, api_error_status: 429, result: "You've hit your 5-hour limit · resets 9:57pm (Europe/Warsaw)", total_cost_usd: 0 }),
+        stderr: "",
+        timedOut: false,
+      };
       const inMinutes = (minutes: number) => Math.round(Date.now() / 1000) + minutes * 60;
       const queue = { claudeAuth: () => SIGNED_IN, tasks: [CLAIMED, CLAIMED, CLAIMED, CLAIMED] };
 
@@ -1491,15 +1497,16 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
 
       it("holds Claude for a limit a review ran into", async () => {
         const review = { key: "review", kind: "gate" as const, name: "Reviewed", gateKind: "review", params: { model: "opus" } };
-        const { claims } = await runOneTask(undefined, undefined, {
+        const { api, claims } = await runOneTask(undefined, undefined, {
           ...queue,
-          agentResult: (args) => (args.includes("stream-json") ? undefined : limited()),
+          agentResult: (args) => (args.includes("stream-json") ? undefined : REVIEW_LIMITED),
           deliverable: true,
           tasks: [{ ...CLAIMED, agent: { ...CLAIMED.agent!, sequence: [CLAIMED.agent!.sequence[0], review] } }, CLAIMED],
           passes: 3,
         });
 
         expect(claims).toBe(1);
+        expect(api.release).toHaveBeenCalledTimes(1);
         expect(capabilities()).not.toContain("agent-claude");
       });
 
