@@ -105,7 +105,7 @@ function CodaForm({
             onClick={async () => {
               setSyncing(true);
               try {
-                const result = await api.post(`/api/projects/${projectId}/coda/sync`, {});
+                const result = await api.post(`/api/projects/${projectId}/coda/sync`, {}, { relayed: true });
                 toast(
                   result.allApplied
                     ? `Synced ${result.tasksPushed} tasks to Superhuman Docs`

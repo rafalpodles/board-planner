@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Rafał Podleś. Licensed under the Board Planner Enterprise Edition Licence, see src/ee/LICENSE.
 import { coda } from "./coda/definition";
+import { jira } from "./jira/definition";
 import { fieldsOfKind, type Connector } from "./contract";
 
-export const CONNECTORS: readonly Connector[] = [coda];
+export const CONNECTORS: readonly Connector[] = [coda, jira];
 
 export const CONNECTOR_FIELDS: readonly string[] = CONNECTORS.flatMap((connector) => connector.fields.map((field) => field.name));
 
@@ -16,6 +17,10 @@ export const CONNECTOR_HOSTS: readonly string[] = CONNECTORS.flatMap((connector)
 
 export const CONNECTOR_MAPS: readonly string[] = CONNECTORS.flatMap((connector) =>
   fieldsOfKind(connector, "map").map((field) => field.name)
+);
+
+export const CONNECTOR_HOST_MAPS: readonly { host: string; map: string }[] = CONNECTORS.flatMap((connector) =>
+  fieldsOfKind(connector, "map").map(({ host, name }) => ({ host, map: name }))
 );
 
 export const CONNECTOR_HOST_SECRETS = CONNECTORS.flatMap((connector) =>

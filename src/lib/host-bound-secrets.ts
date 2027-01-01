@@ -1,4 +1,4 @@
-import { CONNECTOR_HOST_SECRETS } from "@/ee/connectors";
+import { CONNECTOR_HOST_MAPS, CONNECTOR_HOST_SECRETS } from "@/ee/connectors";
 
 /**
  * An integration token is issued for one host, so it must not survive that host being repointed.
@@ -89,6 +89,16 @@ export function tokensInvalidatedByHostChange(
     if (typeof updates[pair.token] === "string" && updates[pair.token]) return false;
     return Boolean(before?.[pair.token]);
   });
+}
+
+/** The maps of ids this update leaves without a meaning: the ids belong to the host that gave them */
+export function mapsInvalidatedByHostChange(
+  updates: Record<string, unknown>,
+  before: Record<string, unknown> | null | undefined
+): string[] {
+  return CONNECTOR_HOST_MAPS.filter(
+    ({ host }) => updates[host] !== undefined && before?.[host] && !sameHost(updates[host], before[host])
+  ).map(({ map }) => map);
 }
 
 // A connector with no default host has neither one until somebody names it, which is not a move

@@ -36,6 +36,8 @@ import "./session";
 import "./settings";
 import "./sprint";
 import "./task";
+import "./trackerLink";
+import "./trackerSync";
 import "./organisation";
 import "./user";
 import "./worker";

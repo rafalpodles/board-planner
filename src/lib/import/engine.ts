@@ -17,7 +17,7 @@ import {
 } from "@/lib/identifiers";
 import { matchCriteria } from "@/lib/checklist";
 import { logActivities } from "@/lib/activity";
-import { actingThrough } from "@/lib/activity-source";
+import { actingThrough, type Provenance } from "@/lib/activity-source";
 import { logProjectAudit } from "@/lib/projectAudit";
 import type { ImportBundle, ImportComment, ImportMapping, ImportTask } from "./bundle";
 import { normaliseInstant } from "./dates";
@@ -96,8 +96,17 @@ function keepLines(text: string): string {
   return out;
 }
 
+const flat = (text: string) => stripControlCharacters(text.replace(/\s*[\r\n]+\s*/g, " ")).trim();
+
+export const taskTitleFrom = (text: string) => flat(text).slice(0, TASK_TITLE_MAX_LENGTH).trim();
+export const taskDescriptionFrom = (text: string) => keepLines(text).trim().slice(0, TASK_DESCRIPTION_MAX_LENGTH);
+
+export function priorityNamed(name: string): Priority | undefined {
+  return byName(PRIORITIES, name) ?? PRIORITY_NAMES[name.trim().toLowerCase()];
+}
+
 function clip(report: ImportReport, id: string, field: string, text: string, max: number, { lines = false } = {}): string {
-  const clean = (lines ? keepLines(text) : stripControlCharacters(text.replace(/\s*[\r\n]+\s*/g, " "))).trim();
+  const clean = lines ? keepLines(text).trim() : flat(text);
   if (clean.length <= max) return clean;
   report.truncated.push({ id, field });
   return clean.slice(0, max);
@@ -249,7 +258,7 @@ function resolveTask(
   let priority: Priority = "medium";
   let priorityGiven = false;
   if (task.priority && !NO_PRIORITY.has(task.priority.trim().toLowerCase())) {
-    const found = byName(PRIORITIES, task.priority) ?? PRIORITY_NAMES[task.priority.trim().toLowerCase()];
+    const found = priorityNamed(task.priority);
     if (found) [priority, priorityGiven] = [found, true];
     else report.dropped.push({ id: task.id, field: "priority", value: shown(task.priority), reason: "not low, medium, high or urgent" });
   }
@@ -576,7 +585,7 @@ export async function runImport(
   importer: Types.ObjectId,
   bundle: ImportBundle,
   mapping: ImportMapping,
-  { dryRun }: { dryRun: boolean }
+  { dryRun, through = { source: "import", detail: bundle.source } }: { dryRun: boolean; through?: Provenance }
 ): Promise<ImportReport> {
   const report = emptyReport(dryRun, bundle);
   const board = await readBoard(db, projectId);
@@ -611,7 +620,7 @@ export async function runImport(
     return report;
   }
 
-  await actingThrough({ source: "import", detail: bundle.source }, async () => {
+  await actingThrough(through, async () => {
     try {
       for (let i = 0; i < resolved.length; i += IMPORT_CHUNK) {
         await writeChunk(db, projectId, bundle.source, importer, resolved.slice(i, i + IMPORT_CHUNK), report, board.defaultStatus);
@@ -629,6 +638,8 @@ export async function runImport(
     }
   });
 
+  // A sync brings tasks in all day; their own history says where each came from
+  if (through.source !== "import") return report;
   await logProjectAudit(db, projectId, importer, "tasks_imported", [
     `From ${bundle.source}: ${report.created} created, ${report.updated} updated, ${report.skipped.length} skipped`,
     ...(report.complete ? [] : [`Stopped after ${report.processed} of ${resolved.length}: ${report.error}`]),

@@ -1,0 +1,131 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ApiProject } from "@/types";
+import { SettingsProvider } from "@/components/settings/settings-context";
+
+const entitlement = vi.hoisted(() => ({ loading: false, entitled: true, error: false }));
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
+const toast = vi.hoisted(() => vi.fn());
+vi.mock("@/hooks/use-entitlement", () => ({ useEntitlement: () => entitlement }));
+vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
+vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast }) }));
+
+const { JiraPanel, useJiraSettings } = await import("./settings");
+
+afterEach(cleanup);
+beforeEach(() => {
+  Object.assign(entitlement, { loading: false, entitled: true, error: false });
+  vi.clearAllMocks();
+  api.get.mockResolvedValue({ statuses: [{ id: "1", name: "To Do", automatic: "planned" }, { id: "2", name: "Doing", automatic: "in_progress" }] });
+});
+
+const CONNECTED = {
+  columns: [
+    { id: "planned", label: "Planned", role: "backlog", order: 0, color: "#000" },
+    { id: "in_progress", label: "In Progress", role: "active", order: 1, color: "#000" },
+  ],
+  jiraHost: "https://team.atlassian.net",
+  jiraEmail: "sync@example.com",
+  jiraProjectKey: "ABC",
+  jiraStatuses: { "1": "in_progress" },
+  jiraTokenSet: true,
+} as unknown as ApiProject;
+
+const fail = vi.fn();
+let settings: ReturnType<typeof useJiraSettings>;
+
+function Inner({ project }: { project: ApiProject }) {
+  const jira = useJiraSettings({ project, replaceAndReturn: vi.fn(), fail });
+  settings = jira;
+  return <JiraPanel projectId="p1" project={project} jira={jira} replaceProject={vi.fn()} fail={fail} />;
+}
+
+const show = (project: ApiProject) =>
+  render(
+    <SettingsProvider register={vi.fn()} unregister={vi.fn()}>
+      <Inner project={project} />
+    </SettingsProvider>
+  );
+
+const columnFor = async (status: string) => (await screen.findByLabelText(`Column for ${status}`)) as HTMLSelectElement;
+
+describe("JiraPanel", () => {
+  it("asks Jira for nothing, and offers no sync, until the connection is complete", () => {
+    show({ ...CONNECTED, jiraTokenSet: false } as ApiProject);
+
+    expect(screen.getByLabelText("Site")).toBeTruthy();
+    expect(api.get).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Sync Now" })).toBeNull();
+  });
+
+  it("shows where each status lands, chosen or automatic", async () => {
+    show(CONNECTED);
+
+    expect((await columnFor("To Do")).value).toBe("in_progress");
+    const doing = await columnFor("Doing");
+    expect(doing.value).toBe("");
+    expect(within(doing).getAllByRole("option").map((option) => option.textContent)).toEqual(["Automatic (In Progress)", "Planned", "In Progress"]);
+  });
+
+  it("keeps only the statuses somebody chose a column for", async () => {
+    show(CONNECTED);
+
+    fireEvent.change(await columnFor("Doing"), { target: { value: "planned" } });
+    expect(settings.draft.value.jiraStatuses).toEqual({ "1": "in_progress", "2": "planned" });
+    // A sync reads what is saved, so it would file tasks by the old mapping
+    expect((screen.getByRole("button", { name: "Sync Now" }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.change(await columnFor("To Do"), { target: { value: "" } });
+    expect(settings.draft.value.jiraStatuses).toEqual({ "2": "planned" });
+  });
+
+  it("says why the statuses could not be read", async () => {
+    api.get.mockRejectedValue(new Error("The Jira account cannot see a project ABC on this site."));
+
+    show(CONNECTED);
+
+    expect((await screen.findByRole("alert")).textContent).toContain("cannot see a project ABC");
+  });
+
+  it("asks again once a new token is saved", async () => {
+    api.get.mockRejectedValueOnce(new Error("Jira did not accept the account e-mail and API token."));
+    const { rerender } = show(CONNECTED);
+    await screen.findByRole("alert");
+
+    rerender(
+      <SettingsProvider register={vi.fn()} unregister={vi.fn()}>
+        <Inner project={{ ...CONNECTED }} />
+      </SettingsProvider>
+    );
+
+    await columnFor("Doing");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    [{ created: 1, updated: 2, problems: 0, more: false }, "1 task created and 2 updated from Jira", "success"],
+    [{ created: 0, updated: 0, problems: 0, more: false }, "No changes in Jira since the last sync", "success"],
+    [{ created: 1000, updated: 0, problems: 1, more: true }, "1000 tasks created and 0 updated from Jira; 1 change could not be made here; sync again for the rest", "info"],
+  ])("says what a sync did: %o", async (answer, message, tone) => {
+    api.post.mockResolvedValue(answer);
+    show(CONNECTED);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sync Now" }));
+
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(message, tone));
+    // A 502 here is Jira's, so it must not read as this server being down
+    expect(api.post).toHaveBeenCalledWith("/api/projects/p1/jira/sync", {}, { relayed: true });
+  });
+
+  it("is an upsell with the kept settings on a free instance", () => {
+    entitlement.entitled = false;
+
+    const { container } = show(CONNECTED);
+
+    expect(screen.getByTestId("pro-upsell").textContent).toContain("Jira Sync");
+    expect(screen.getByText("Status Mapping", { selector: "dt" }).nextElementSibling?.textContent).toBe("Set");
+    expect(container.querySelectorAll("input, select")).toHaveLength(0);
+    expect(api.get).not.toHaveBeenCalled();
+  });
+});

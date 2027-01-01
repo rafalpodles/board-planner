@@ -14,7 +14,7 @@ const tracker = {
     { kind: "text", name: "trackerProject", label: "Project" },
     { kind: "host", name: "trackerHost", label: "Site", fallback: "https://new.example.com", formerFallback: "https://old.example.com" },
     { kind: "secret", name: "trackerToken", label: "Token", host: "trackerHost" },
-    { kind: "map", name: "trackerStatuses", label: "Statuses" },
+    { kind: "map", name: "trackerStatuses", label: "Statuses", host: "trackerHost" },
   ],
   target: "trackerProject",
   required: ["trackerProject", "trackerToken"],

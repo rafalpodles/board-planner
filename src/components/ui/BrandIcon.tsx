@@ -5,10 +5,11 @@ import {
   siDiscord,
   siGithub,
   siGitlab,
+  siJira,
   siModelcontextprotocol,
 } from "simple-icons";
 
-export type BrandId = "github" | "gitlab" | "slack" | "discord" | "coda" | "webhook" | "mcp";
+export type BrandId = "github" | "gitlab" | "slack" | "discord" | "coda" | "jira" | "webhook" | "mcp";
 
 interface Brand {
   title: string;
@@ -23,6 +24,7 @@ const BRANDS: Record<BrandId, Brand> = {
   gitlab: { title: siGitlab.title, path: siGitlab.path, hex: `#${siGitlab.hex}` },
   discord: { title: siDiscord.title, path: siDiscord.path, hex: `#${siDiscord.hex}` },
   coda: { title: "Superhuman Docs (formerly Coda)", path: siCoda.path, hex: `#${siCoda.hex}` },
+  jira: { title: siJira.title, path: siJira.path, hex: `#${siJira.hex}` },
   mcp: {
     title: siModelcontextprotocol.title,
     path: siModelcontextprotocol.path,

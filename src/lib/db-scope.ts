@@ -33,6 +33,8 @@ import { Session } from "@/models/session";
 import { Settings } from "@/models/settings";
 import { Sprint } from "@/models/sprint";
 import { Task } from "@/models/task";
+import { TrackerLink } from "@/models/trackerLink";
+import { TrackerSync } from "@/models/trackerSync";
 import { User } from "@/models/user";
 import { Worker } from "@/models/worker";
 import { DEFAULT_ORGANISATION_ID } from "./organisation-field";
@@ -74,6 +76,8 @@ export const SCOPED_MODELS = {
   Settings: () => Settings,
   Sprint: () => Sprint,
   Task: () => Task,
+  TrackerLink: () => TrackerLink,
+  TrackerSync: () => TrackerSync,
   User: () => User,
   Worker: () => Worker,
 } as const;

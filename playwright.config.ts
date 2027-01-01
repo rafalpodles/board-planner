@@ -120,6 +120,10 @@ export const RUN_WEBKIT = process.env.E2E_WEBKIT === "1";
 const CODA_STUB_PORT = Number(process.env.CODA_STUB_PORT ?? PORT + 10001);
 export const CODA_STUB_URL = `http://127.0.0.1:${CODA_STUB_PORT}`;
 
+// A stand-in for Jira Cloud, reached the same way: a board names it as its site (BP-686)
+const JIRA_STUB_PORT = Number(process.env.JIRA_STUB_PORT ?? PORT + 10013);
+export const JIRA_STUB_URL = `http://127.0.0.1:${JIRA_STUB_PORT}`;
+
 // The identity provider for sign-in through OIDC (BP-828), on loopback so the app's
 // http-only-on-this-machine rule lets it be plain http
 const OIDC_STUB_PORT = Number(process.env.OIDC_STUB_PORT ?? PORT + 10003);
@@ -392,6 +396,15 @@ export default defineConfig({
       stdout: "pipe",
       stderr: "pipe",
       env: { CODA_STUB_PORT: String(CODA_STUB_PORT) },
+    },
+    {
+      command: `node e2e/jira-stub.mjs`,
+      url: `${JIRA_STUB_URL}/health`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: "pipe",
+      stderr: "pipe",
+      env: { JIRA_STUB_PORT: String(JIRA_STUB_PORT) },
     },
     {
       command: `node e2e/gitlab-stub.mjs`,

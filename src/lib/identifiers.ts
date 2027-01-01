@@ -69,9 +69,11 @@ export function suggestProjectKey(name: string, taken: Iterable<string> = []): s
   }
 }
 
+const CONNECTOR_USERNAME = /^connector-[a-z]+$/;
+
 // The identities this instance mints for itself, and the label a deleted account is left under; a person holding one would be taken for it
 export function isReservedUsername(username: string): boolean {
-  return username === PM_USERNAME || /^worker-[0-9a-f]{24}$/.test(username) || isErasedLabel(username);
+  return username === PM_USERNAME || /^worker-[0-9a-f]{24}$/.test(username) || CONNECTOR_USERNAME.test(username) || isErasedLabel(username);
 }
 
 export function isValidUsername(username: string): boolean {
