@@ -32,12 +32,18 @@ import { isExecutionResult, isRecord, isVerdict } from "./shapes.js";
  *   are made read-only by confinement: the worktree is not writable to them (worktreeWritable).
  * - `AGENTS.override.md` and `AGENTS.md` are loaded as instructions from the checkout; the reviewer
  *   is told to load none (`project_doc_max_bytes=0`).
+ * - Skills in `.agents/skills` and `.codex/skills` are listed in the prompt, and a `$name` anywhere in
+ *   it, a diff included, loads that skill's whole text. `skills.include_instructions=false` takes away
+ *   the list and not the second, so the reviewer's checkout loses both folders as well (BP-1297,
+ *   measured on 0.167.0). A setting the CLI does not know is ignored, and the run goes on.
  * - A refresh token works once. A run that renewed its copy of the login would leave the operator's
  *   own dead, so the copy carries none and the worker renews the login before the run, outside the
  *   sandbox (BP-1095, measured on 0.167.0 with a made-up login against a local stand-in server).
  * - The wording of a usage limit is 0.167.0's, seen with that same stand-in and read in its source,
  *   not yet with a real limit.
  */
+
+const REVIEWER_TAKES_NO_INSTRUCTIONS = ["project_doc_max_bytes=0", "skills.include_instructions=false", "skills.bundled.enabled=false"];
 
 // Every feature `codex features list` reports as stable and on that is a capability beyond a shell,
 // the patch tool and image viewing
@@ -363,6 +369,7 @@ export function codexAgent(path: string, options: CodexOptions = {}): CodingAgen
     path,
     worktreeWritable: (capability) => capability === "edit",
     reviewerWritesCheckout: false,
+    reviewCheckoutWithout: [".agents", ".codex"],
     hasShell: true,
     // Its session is the copy of auth.json in the run's own home, which the confinement already lets it reach
     sessionReadable: () => [programDirectory(path)],
@@ -401,7 +408,7 @@ export function codexAgent(path: string, options: CodexOptions = {}): CodingAgen
     },
 
     reviewArgs(call: ReviewCall) {
-      return [...base(call.model, call.run, ["-c", "project_doc_max_bytes=0"]), "--", `${call.systemPrompt}\n\n---\n\n${call.prompt}`];
+      return [...base(call.model, call.run, REVIEWER_TAKES_NO_INSTRUCTIONS.flatMap((setting) => ["-c", setting])), "--", `${call.systemPrompt}\n\n---\n\n${call.prompt}`];
     },
 
     parseEvents: (text) => parseStream(text).flatMap(toTelemetry),

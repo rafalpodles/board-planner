@@ -1,6 +1,6 @@
 import { sealedHomesFor } from "../sealed-home.js";
 import { realpathSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
@@ -273,6 +273,7 @@ export function reviewGate(
         const prepared = await agent.prepare(VERDICT_SCHEMA);
         if ("refusal" in prepared) return { ok: false, reason: prepared.refusal, machineFault: true };
         run = prepared;
+        for (const name of agent.reviewCheckoutWithout) await rm(join(checkout.path, name), { recursive: true, force: true });
         const reviewArgs = agent.reviewArgs({
           prompt: buildPrompt(context),
           systemPrompt: prompt,
