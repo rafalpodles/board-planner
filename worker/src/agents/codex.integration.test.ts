@@ -50,6 +50,11 @@ describe.skipIf(!onMac)("a codex step against the real sandbox", { timeout: 90_0
       fake,
       `#!${process.execPath}
 const fs = require("fs");
+const login = process.env.CODEX_HOME + "/auth.json";
+if (process.argv[2] === "debug") {
+  fs.writeFileSync(login, JSON.stringify({ tokens: { access_token: "renewed", refresh_token: "next" } }));
+  process.exit(0);
+}
 const result = {};
 const attempt = (name, write) => { try { write(); result[name] = "ok"; } catch (error) { result[name] = error.code || "error"; } };
 attempt("worktree", () => fs.writeFileSync("inside.txt", "a"));
@@ -57,6 +62,8 @@ attempt("outside", () => fs.writeFileSync(${JSON.stringify(join(outside, "a.txt"
 attempt("home", () => fs.writeFileSync(${JSON.stringify(homeProbe)}, "a"));
 attempt("operatorConfig", () => fs.appendFileSync(${JSON.stringify(join(operatorHome, "config.toml"))}, "# planted\\n"));
 attempt("runHome", () => fs.writeFileSync(process.env.CODEX_HOME + "/state.txt", "a"));
+result.login = JSON.parse(fs.readFileSync(login, "utf8"));
+attempt("operatorLogin", () => fs.writeFileSync(${JSON.stringify(join(operatorHome, "auth.json"))}, "{}"));
 result.homeFiles = fs.readdirSync(process.env.CODEX_HOME).sort();
 const message = { status: "completed", summary: JSON.stringify(result), filesChanged: [], testsAdded: [], blockedReason: "" };
 console.log(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: JSON.stringify(message) } }));
@@ -73,7 +80,8 @@ console.log(JSON.stringify({ type: "turn.completed" }));
   });
 
   async function step(capability: "edit" | "read-only") {
-    const executor = createExecutor(workerConfig(), createRunner(), codexAgent(fake, { sourceHome: operatorHome, tmp }));
+    const runner = createRunner();
+    const executor = createExecutor(workerConfig(), runner, codexAgent(fake, { sourceHome: operatorHome, tmp, runner }));
     const outcome = await executor.execute({
       task: claimedTask({}),
       worktreePath: worktree,
@@ -105,6 +113,13 @@ console.log(JSON.stringify({ type: "turn.completed" }));
     const attempts = await step("edit");
 
     expect(attempts.homeFiles).toEqual(["auth.json", "schema.json", "state.txt"]);
+  });
+
+  it("renews the operator's login outside the sandbox, and gives the step one it cannot spend or change", async () => {
+    const attempts = await step("edit");
+
+    expect(attempts).toMatchObject({ login: { tokens: { access_token: "renewed", refresh_token: "" } }, operatorLogin: "EPERM" });
+    expect(JSON.parse(readFileSync(join(operatorHome, "auth.json"), "utf8"))).toEqual({ tokens: { access_token: "renewed", refresh_token: "next" } });
   });
 
   it("leaves no copy of the login behind", async () => {

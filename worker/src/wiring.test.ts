@@ -1,10 +1,11 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "fs";
 import { agentArgs, answerSandboxProbe, isAgentSpawn, isLoginRenewal, isSandboxProbe } from "./__fixtures__/agent-spawn.js";
 import { SANDBOX_COMMAND } from "./sandbox.js";
 import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
+import { CODEX_LIMIT_REACHED, CODEX_LOGIN_NOT_RENEWED } from "./agents/codex.js";
 import { capabilities } from "./capabilities.js";
 import { ApiClient, ClaimRefused, PhaseEvent } from "./api.js";
 import { ControlDeps } from "./control.js";
@@ -619,6 +620,8 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       codexHome?: string;
       // What `codex login status` answers, when not signed in
       codexLogin?: (nth: number) => CommandResult;
+      // What a Codex run ends with
+      codexResult?: () => CommandResult;
       // Run between passes, after the clock jump — the one hook point available to change what is
       // on disk mid-run, for a test about recovering from a failure and then repeating it.
       onSleep?: (stateDir: string, sleepIndex: number) => void;
@@ -635,6 +638,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     let preflightFailures = opts.preflightThrows === true ? Infinity : Number(opts.preflightThrows ?? 0);
     let claudeAsked = 0;
     let codexAsked = 0;
+    let codexRenewals = 0;
     const stateDir = mkdtempSync(join(tmpdir(), "cp-wiring-run-"));
     writeFileSync(join(stateDir, "repos.json"), JSON.stringify({ repos: opts.repos ?? [REPO] }), {
       mode: 0o600,
@@ -745,6 +749,9 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
           if (opts.codexLogin && opts.codexHome && command === join(opts.codexHome, "codex") && args[0] === "login") {
             return Promise.resolve(opts.codexLogin(codexAsked++));
           }
+          const codex = opts.codexHome && join(opts.codexHome, "codex");
+          if (command === codex && args[0] === "debug") codexRenewals += 1;
+          if (opts.codexResult && codex && command === SANDBOX_COMMAND && args.includes(codex)) return Promise.resolve(opts.codexResult());
           const answer = isAgentSpawn(command, args) && !isPreflightAsking(command, args) ? opts.agentResult?.() : undefined;
           if (answer) return Promise.resolve(answer);
           return opts.gateNode && command === opts.gateNode.path && args[0] === "--version"
@@ -858,6 +865,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       gatesRefused,
       log,
       logError,
+      codexRenewals,
       claims,
       claimed: claudeCalls.length > 0,
       everyCall,
@@ -1167,6 +1175,138 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         "not claiming any work: claude could not be found on this machine, and no task can run without it or a signed-in Codex"
       );
       expect(row(heartbeatDeps?.preflight?.())).toEqual({ name: "claude", ok: false, stopsClaims: true, detail: CLAUDE_MISSING });
+    });
+  });
+
+  // BP-1095. `codex login status` reads the file and asks nobody, so only a run finds a login that ended
+  describe("a codex nothing can run on for now", () => {
+    const homes: string[] = [];
+    afterAll(() => homes.forEach((home) => rmSync(home, { recursive: true, force: true })));
+    const signedInCodex = () => {
+      const home = mkdtempSync(join(tmpdir(), "cp-wiring-codex-"));
+      homes.push(home);
+      writeFileSync(join(home, "codex"), "", { mode: 0o755 });
+      writeFileSync(join(home, "auth.json"), "{}");
+      return home;
+    };
+    const ended = (before: object[] = []) => ({
+      code: 1,
+      stdout: [
+        ...before,
+        { type: "turn.failed", error: { message: "Your access token could not be refreshed. Please log out and sign in again." } },
+      ].map((event) => `${JSON.stringify(event)}\n`).join(""),
+      stderr: "",
+      timedOut: false,
+    });
+    const ON_CODEX: ClaimedTask = {
+      ...CLAIMED,
+      agent: {
+        ...CLAIMED.agent!,
+        sequence: [{ key: "implement", kind: "step", name: "Implement", prompt: "make the change", capability: "edit", provider: "codex", model: "gpt-x" }],
+      },
+    };
+    const codexRow = (deps: HeartbeatDeps | undefined) => deps?.preflight?.()?.checks.find((check) => check.name === "codex");
+
+    it("takes no Codex task for a while, goes on with Claude Code, and says why on the board", async () => {
+      const { api, claims, heartbeatDeps } = await runOneTask(undefined, undefined, {
+        codexHome: signedInCodex(),
+        codexResult: () => ended(),
+        tasks: [ON_CODEX],
+        passes: 3,
+      });
+
+      expect(api.release).toHaveBeenCalledTimes(1);
+      expect(claims).toBeGreaterThan(1);
+      expect(capabilities()).toContain("agent-claude");
+      expect(capabilities()).not.toContain("agent-codex");
+      expect(codexRow(heartbeatDeps)).toMatchObject({ ok: true, warn: true, detail: expect.stringContaining(CODEX_LOGIN_NOT_RENEWED) });
+    });
+
+    const LIMIT = { ...ended(), stdout: `${JSON.stringify({ type: "turn.failed", error: { message: "You’ve hit your usage limit." } })}\n` };
+
+    it("does not run into a usage limit again at once: no Codex task is asked for after the first", async () => {
+      const offered: boolean[] = [];
+      const { api, heartbeatDeps, logError } = await runOneTask(undefined, undefined, {
+        codexHome: signedInCodex(),
+        codexResult: () => (offered.push(capabilities().includes("agent-codex")), LIMIT),
+        tasks: [ON_CODEX],
+        passes: 2,
+      });
+
+      expect(offered).toEqual([true]);
+      expect(api.release).toHaveBeenCalledTimes(1);
+      expect(capabilities()).not.toContain("agent-codex");
+      expect(codexRow(heartbeatDeps)).toMatchObject({ detail: expect.stringContaining(CODEX_LIMIT_REACHED) });
+      expect(logError).toHaveBeenCalledWith(expect.stringContaining(CODEX_LIMIT_REACHED));
+    });
+
+    it("holds Codex for a limit a review ran into", async () => {
+      const review = { key: "review", kind: "gate" as const, name: "Reviewed", gateKind: "review", params: { provider: "codex", model: "gpt-x" } };
+      const { api, codexRenewals } = await runOneTask(undefined, undefined, {
+        codexHome: signedInCodex(),
+        codexResult: () => LIMIT,
+        deliverable: true,
+        tasks: [{ ...CLAIMED, agent: { ...CLAIMED.agent!, sequence: [CLAIMED.agent!.sequence[0], review] } }],
+        passes: 2,
+      });
+
+      expect(codexRenewals).toBe(1);
+      expect(api.release).toHaveBeenCalledTimes(1);
+      expect(capabilities()).not.toContain("agent-codex");
+    });
+
+    it("says why a machine with nothing but Codex takes no work", async () => {
+      const { logError } = await runOneTask(undefined, undefined, {
+        unresolvedTools: ["claude"],
+        codexHome: signedInCodex(),
+        codexResult: () => LIMIT,
+        tasks: [ON_CODEX],
+        passes: 3,
+      });
+
+      expect(logError).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^not claiming any work: .*${CODEX_LIMIT_REACHED}`)));
+    });
+
+    it("takes Codex tasks again as soon as somebody signs in", async () => {
+      const home = signedInCodex();
+      const { heartbeatDeps } = await runOneTask(undefined, undefined, {
+        codexHome: home,
+        codexResult: () => ended(),
+        tasks: [ON_CODEX],
+        passes: 3,
+        onSleep: () => utimesSync(join(home, "auth.json"), new Date(2000, 1, 1), new Date(2000, 1, 1)),
+      });
+
+      expect(capabilities()).toContain("agent-codex");
+      expect(codexRow(heartbeatDeps)).not.toHaveProperty("warn");
+    });
+
+    it("lets a run through once the time is up", async () => {
+      const offered: boolean[] = [];
+      await runOneTask(undefined, undefined, {
+        codexHome: signedInCodex(),
+        codexResult: () => ended(),
+        tasks: [ON_CODEX],
+        passes: 2,
+        clockJumpOnSleepMs: 16 * 60_000,
+        onSleep: () => offered.push(capabilities().includes("agent-codex")),
+      });
+
+      expect(offered[0]).toBe(true);
+    });
+
+    it("gives a task back once for a login that ran out on the way, holding nothing, and then counts it", async () => {
+      const working = { type: "item.started", item: { id: "c", type: "command_execution", command: "ls" } };
+      const { api, codexRenewals } = await runOneTask(undefined, undefined, {
+        codexHome: signedInCodex(),
+        codexResult: () => ended([working]),
+        tasks: [ON_CODEX, ON_CODEX],
+        passes: 3,
+      });
+
+      expect(vi.mocked(api.release).mock.calls.map((call) => call[2]?.refund !== false)).toEqual([true, false]);
+      expect(capabilities()).toContain("agent-codex");
+      expect(codexRenewals).toBe(2);
     });
   });
 

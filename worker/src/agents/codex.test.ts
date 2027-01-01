@@ -1,12 +1,13 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Runner } from "../exec.js";
 import { summarise } from "../telemetry.js";
 import { AgentRun, NO_RUN } from "./agent.js";
 import { RESULT_SCHEMA } from "../executor.js";
-import { codexAgent, codexUsable, removeRunHome, strictSchema, sweepRunHomes } from "./codex.js";
+import { CODEX_LIMIT_REACHED, CODEX_LOGIN_BEING_RENEWED, CODEX_LOGIN_NOT_RENEWED, CODEX_LOGIN_RAN_OUT, codexAgent, codexUsable, removeRunHome, strictSchema, sweepRunHomes } from "./codex.js";
 
 const scratch: string[] = [];
 function dir(): string {
@@ -125,6 +126,88 @@ describe("the codex adapter's run home", () => {
     expect(run.writable).toEqual([run.dir]);
   });
 
+  const login = (refresh: string) => JSON.stringify({ auth_mode: "chatgpt", tokens: { access_token: "a", refresh_token: refresh }, last_refresh: "x" });
+
+  it("leaves the refresh token out of the copy, and the operator's own login as it was", async () => {
+    const home = dir();
+    writeFileSync(join(home, "auth.json"), login("r"));
+    const run = (await codexAgent("/x", { sourceHome: home, tmp: dir() }).prepare({})) as AgentRun;
+
+    expect(readFileSync(join(run.dir!, "auth.json"), "utf8")).toBe(login(""));
+    expect(readFileSync(join(home, "auth.json"), "utf8")).toBe(login("r"));
+  });
+
+  it("copies an API key login as it is", async () => {
+    const home = dir();
+    writeFileSync(join(home, "auth.json"), '{"OPENAI_API_KEY":"k","tokens":null}');
+    const run = (await codexAgent("/x", { sourceHome: home, tmp: dir() }).prepare({})) as AgentRun;
+
+    expect(readFileSync(join(run.dir!, "auth.json"), "utf8")).toBe('{"OPENAI_API_KEY":"k","tokens":null}');
+  });
+
+  it("does not quote a login it cannot read", async () => {
+    const home = dir();
+    writeFileSync(join(home, "auth.json"), "secret-token");
+    const made = (await codexAgent("/x", { sourceHome: home, tmp: dir() }).prepare({})) as { refusal: string };
+
+    expect(made.refusal).toMatch(/is not valid JSON/);
+    expect(made.refusal).not.toContain("secret");
+  });
+
+  it("renews the login in the operator's home before copying it, with nothing of the task in the call", async () => {
+    vi.stubEnv("CP_API_TOKEN", "board");
+    const home = dir();
+    writeFileSync(join(home, "auth.json"), login("old"));
+    const asked = vi.fn<Runner["run"]>(async () => {
+      writeFileSync(join(home, "auth.json"), login("new").replace('"a"', '"renewed"'));
+      return { code: 0, stdout: "", stderr: "", timedOut: false };
+    });
+    const run = (await codexAgent("/x", { sourceHome: home, tmp: dir(), runner: { run: asked } }).prepare({})) as AgentRun;
+    vi.unstubAllEnvs();
+
+    expect(asked).toHaveBeenCalledTimes(1);
+    const [command, args, options] = asked.mock.calls[0];
+    expect([command, args]).toEqual(["/x", ["debug", "models"]]);
+    expect(options.env).toMatchObject({ CODEX_HOME: home });
+    expect(options.env).not.toHaveProperty("CP_API_TOKEN");
+    expect(options.timeoutMs, "shorter than the CLI's own two token requests, and a new token could be lost").toBeGreaterThan(90_000);
+    expect(JSON.parse(readFileSync(join(run.dir!, "auth.json"), "utf8")).tokens).toEqual({ access_token: "renewed", refresh_token: "" });
+  });
+
+  it("gives up waiting for a slow renewal without stopping it, and the next run takes what it ended with", async () => {
+    vi.useFakeTimers();
+    try {
+      let finish = () => {};
+      const asked = vi.fn<Runner["run"]>(
+        () => new Promise((resolve) => (finish = () => resolve({ code: 0, stdout: "", stderr: "", timedOut: false }))),
+      );
+      const slow = codexAgent("/x", { sourceHome: operatorHome(), tmp: dir(), runner: { run: asked } });
+
+      const first = slow.prepare({});
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(await first).toEqual({ refusal: CODEX_LOGIN_BEING_RENEWED });
+      expect(asked.mock.calls[0][2].signal).toBeUndefined();
+
+      finish();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await slow.prepare({})).toHaveProperty("dir");
+      expect(asked).toHaveBeenCalledTimes(1);
+
+      const third = slow.prepare({});
+      finish();
+      await third;
+      expect(asked).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("starts the run although the renewal failed: the run says what is wrong with the login", async () => {
+    const runner: Runner = { run: async () => { throw new Error("no such program"); } };
+
+    expect(await codexAgent("/x", { sourceHome: operatorHome(), tmp: dir(), runner }).prepare({})).toHaveProperty("dir");
+  });
+
   it("writes the schema the way OpenAI's strict mode insists on, every object closed and fully required", async () => {
     const run = (await codexAgent("/x", { sourceHome: operatorHome(), tmp: dir() }).prepare(RESULT_SCHEMA)) as AgentRun;
     const written = JSON.parse(readFileSync(join(run.dir!, "schema.json"), "utf8"));
@@ -226,12 +309,83 @@ describe("the codex adapter reading a finished step", () => {
     expect((outcome as { message: string }).message.length).toBeLessThan(600);
   });
 
-  // Not measured (it needs a real limit), so not guessed: whatever Codex says, it is an error that
-  // spends the attempt until somebody has seen the wording
-  it("has no usage limit to recognise yet", () => {
-    const stdout = line({ type: "turn.failed", error: { message: "You've hit your usage limit" } });
+  const failed = (text: string, before = "") => run({ stdout: before + line({ type: "turn.failed", error: { message: text } }), code: 1 });
 
-    expect(agent.interpretEdit(run({ stdout, code: 1 }))).toMatchObject({ kind: "error" });
+  // The wordings are Codex 0.167.0's own, curly apostrophe included
+  it.each([
+    "You’ve hit your usage limit. Upgrade to Plus to continue using Codex (https://chatgpt.com/explore/plus), or try again at 3:00 PM.",
+    "You’ve hit your usage limit for gpt-x. Switch to another model now, or try again later.",
+    "Your workspace is out of credits. Add credits to continue.",
+    "You hit your spend cap set in your workspace. Increase your spend cap to continue.",
+    "Quota exceeded. Check your plan and billing details.",
+  ])("takes a limit as one, for a step and for a review: %s", (text) => {
+    expect(agent.interpretEdit(failed(text))).toEqual({ kind: "usage_limit" });
+    expect(agent.hitUsageLimit(failed(text))).toBe(true);
+  });
+
+  it("does not take a plain 429, or a limit the model only writes about, for one", () => {
+    const busy = failed("exceeded retry limit, last status: 429 Too Many Requests");
+    const talk = failed("stream disconnected", message("You’ve hit your usage limit."));
+
+    const quoted = failed("stream error: You’ve hit your usage limit.");
+
+    for (const result of [busy, talk, quoted]) {
+      expect(agent.interpretEdit(result)).toMatchObject({ kind: "error" });
+      expect(agent.hitUsageLimit(result)).toBe(false);
+    }
+  });
+
+  const DEAD = [
+    "Your access token could not be refreshed because your refresh token was revoked. Please log out and sign in again.",
+    "Your access token could not be refreshed. Please log out and sign in again.",
+    "Failed to refresh token: 400 Bad Request",
+  ];
+  const WARNING = line({ type: "item.completed", item: { id: "w", type: "error", message: "a warning" } });
+  const WORK = line({ type: "item.started", item: { id: "c", type: "command_execution", command: "ls" } });
+
+  it.each(DEAD)("says the login has ended when the run was refused before the model did anything: %s", (text) => {
+    expect(agent.interpretEdit(failed(text, WARNING))).toEqual({ kind: "machine_fault", message: CODEX_LOGIN_NOT_RENEWED });
+    expect(agent.sessionFault(failed(text, WARNING))).toBe(CODEX_LOGIN_NOT_RENEWED);
+  });
+
+  it.each(DEAD)("says the login ran out when the model had been working: %s", (text) => {
+    expect(agent.interpretEdit(failed(text, WORK))).toEqual({ kind: "machine_fault", message: CODEX_LOGIN_RAN_OUT });
+    expect(agent.sessionFault(failed(text, WORK))).toBe(CODEX_LOGIN_RAN_OUT);
+  });
+
+  it("fails like any other run when a login that ran out is not forgiven, which never hides one that ended", () => {
+    const strict = codexAgent("/x", { forgive: () => false });
+
+    expect(strict.interpretEdit(failed(DEAD[0], WORK))).toMatchObject({ kind: "error" });
+    expect(strict.sessionFault(failed(DEAD[0], WORK))).toBeNull();
+    expect(strict.sessionFault(failed(DEAD[0]))).toBe(CODEX_LOGIN_NOT_RENEWED);
+  });
+
+  it("asks for a hold on a limit and on a login that was not renewed, naming the login the run used, and on nothing else", async () => {
+    const home = dir();
+    writeFileSync(join(home, "auth.json"), "{}");
+    utimesSync(join(home, "auth.json"), 1000, 1000);
+    const hold = vi.fn();
+    const renewed = vi.fn<Runner["run"]>(async () => {
+      utimesSync(join(home, "auth.json"), 1500, 1500);
+      return { code: 0, stdout: "", stderr: "", timedOut: false };
+    });
+    const held = codexAgent("/x", { sourceHome: home, tmp: dir(), hold, runner: { run: renewed } });
+    await held.prepare({});
+    utimesSync(join(home, "auth.json"), 2000, 2000);
+
+    held.interpretEdit(failed("stream disconnected"));
+    held.interpretEdit(failed(DEAD[0], WORK));
+    expect(hold).not.toHaveBeenCalled();
+
+    held.interpretEdit(failed("You’ve hit your usage limit."));
+    held.interpretEdit(failed(DEAD[0]));
+    expect(hold.mock.calls).toEqual([[CODEX_LIMIT_REACHED, 1_500_000], [CODEX_LOGIN_NOT_RENEWED, 1_500_000]]);
+  });
+
+  it("finds no fault with the login in any other failure", () => {
+    expect(agent.sessionFault(failed("stream disconnected"))).toBeNull();
+    expect(agent.sessionFault(run({ code: 2 }))).toBeNull();
   });
 
   it("says the agent exited, with its stderr, when it died with no events", () => {

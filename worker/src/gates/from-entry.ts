@@ -29,7 +29,7 @@ export interface GateTools {
   npm: string;
   claude: string | CodingAgent;
   /** Empty or absent on a machine without a signed-in Codex */
-  codex?: string;
+  codex?: string | CodingAgent;
 }
 
 // A value this worker cannot read is the built-in default, never NaN and never zero — a threshold
@@ -67,7 +67,7 @@ function reviewOn(
   if (provider !== "codex") return refusingReview(`this worker does not know the reviewer ${provider}`);
   if (!tools.codex) return refusingReview("this review runs on Codex, which this machine cannot run");
   if (!model) return refusingReview("this review runs on Codex and names no model", false);
-  return reviewGate(runner, tools.git, codexAgent(tools.codex), timeoutMs, model, params.focus);
+  return reviewGate(runner, tools.git, typeof tools.codex === "string" ? codexAgent(tools.codex) : tools.codex, timeoutMs, model, params.focus);
 }
 
 /**

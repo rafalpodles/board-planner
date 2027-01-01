@@ -320,6 +320,20 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   still ends as the bullet above says. The CLI renews only in a login's last minutes, so a run longer than
   what is left still ends in a 401: the task goes back with its attempt refunded, no claims are held,
   and the next run starts on a renewed login. The second time on the same task it is an ordinary failure (**BP-1239**).
+- **Codex's login is renewed by the worker too, and a run is not handed what renews it.** Codex's refresh token works
+  once: a run that renewed its copy of the login would leave your own `~/.codex` signed out. So the copy a
+  run gets has no refresh token, and before each step and each review on Codex the worker runs `codex debug
+  models` once, outside the sandbox, with fixed arguments. It asks no model, and Codex renews a token that
+  has expired or does within five minutes. It is never stopped halfway, which could lose the new token: a
+  run that has waited 8 seconds for it goes back with its attempt refunded, and the next one starts on what it ended with. A login that runs out during a run is handled as Claude Code's is:
+  the attempt is refunded once per task and the next run starts on a renewed login. A login that could not be
+  renewed holds only Codex: the machine takes no Codex task for 15 minutes, or until the login changes, as
+  `codex login` does, goes on with Claude Code, and its `codex` row says why. `codex login status` cannot show this,
+  because it reads the file and asks nobody (**BP-1095**).
+- **A usage limit on Codex is a limit, not a failure.** A step or a review that ends on Codex's own "You’ve hit
+  your usage limit", "out of credits", "spend cap" or "Quota exceeded" message gives the task back with its attempt
+  refunded and holds Codex in the same way, so the machine does not run into it again at once. The wording is
+  Codex 0.167.0's (**BP-1095**).
 - **A board that cannot claim says so.** A run needs four roles — `approved` to take work from,
   `active` to move it into, `review` and `done` to deliver it to. A board missing any of them is
   refused at the claim with a 409 naming the role, rather than the 204 an empty queue gets; the

@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UNCONFINED_REASON } from "../sandbox.js";
 import { reviewGate } from "./review.js";
-import { codexAgent } from "../agents/codex.js";
+import { CODEX_LOGIN_NOT_RENEWED, codexAgent } from "../agents/codex.js";
+import { hitUsageLimit } from "../pipeline.js";
 import { Runner } from "../exec.js";
 import { SANDBOX_COMMAND } from "../sandbox.js";
 import { claimedTask } from "../__fixtures__/task.js";
@@ -85,6 +86,21 @@ describe("the review gate on codex", () => {
     const { gate } = setup({ approved: false, reason: "drops an error path" });
 
     expect(await gate.run(context)).toEqual({ ok: false, reason: "the reviewer rejected the change: drops an error path" });
+  });
+
+  it.each<[string, string, (verdict: { reason: string; machineFault?: boolean }) => void]>([
+    ["a usage limit as one, so the task goes back", "You’ve hit your usage limit. Try again later.", (verdict) => expect(hitUsageLimit({ ok: false, ...verdict })).toBe(true)],
+    [
+      "a login that ended as the machine's fault",
+      "Your access token could not be refreshed. Please log out and sign in again.",
+      (verdict) => expect(verdict).toEqual({ ok: false, reason: CODEX_LOGIN_NOT_RENEWED, machineFault: true }),
+    ],
+  ])("reports %s", async (_what, said, check) => {
+    const { gate, run } = setup({ approved: true, reason: "ok" });
+    const stdout = `${JSON.stringify({ type: "turn.failed", error: { message: said } })}\n`;
+    run.mockImplementation(async (command) => ({ code: command === gitPath ? 0 : 1, stdout: command === gitPath ? "" : stdout, stderr: "", timedOut: false }));
+
+    check(await gate.run(context));
   });
 
   it("lets the reviewer write only in its own home, never in the checkout it is judging", async () => {

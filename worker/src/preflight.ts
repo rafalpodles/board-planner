@@ -317,6 +317,15 @@ export function asReported(checks: PreflightCheck[], codexRunnable: boolean): Pr
   );
 }
 
+/** For what only a run can find out: `codex login status` reads the login from a file and asks nobody */
+export function withCodexHeld(checks: PreflightCheck[], reason: string): PreflightCheck[] {
+  return checks.map((check) =>
+    check.name === CODEX_CHECK
+      ? { name: check.name, ok: true, warn: true, detail: `${reason}. This machine takes no task whose agent runs on Codex, and tries again within ${SESSION_HOLD_MS / 60_000} minutes` }
+      : check
+  );
+}
+
 // Codex is optional, so none of its answers fails the machine: a machine without it simply is not
 // offered a task whose agent runs on it. The row says which of the three it is, because "why does my
 // Codex task never start" is otherwise unanswerable from the board.
