@@ -280,6 +280,18 @@ describe("an issue a file import already brought", () => {
     expect(links[0].baseline).toMatchObject({ dueDate: { remote: null, local: null } });
   });
 
+  it("settles two different due dates by when the task was last touched", async () => {
+    tasks = [task(1, { dueDate: new Date("2027-04-01"), updatedAt: at(50) })];
+    const jira = (minute: number) => round(tracker([[item(1, { dueDate: "2027-05-01", updatedAt: at(minute) })]]));
+
+    await jira(40);
+    expect(only().dueDate).toEqual(new Date("2027-04-01"));
+
+    links = [];
+    await jira(55);
+    expect(only().dueDate).toEqual(new Date("2027-05-01"));
+  });
+
   it("is not taken over by another issue that has come to bear the key of its own", async () => {
     await round(tracker([[item(1)]]));
     await round(tracker([[item(1, { key: "ABD-7", updatedAt: at(40) })]]));
