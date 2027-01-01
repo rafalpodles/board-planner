@@ -35,6 +35,7 @@ services:
       PORT: "3000"
       HOSTNAME: 0.0.0.0
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/boardplanner}
+      MONGODB_DB: ${MONGODB_DB:-}
       # auto: a plain cookie only while PUBLIC_ORIGIN and every APP_ORIGIN are http://, as on this
       # file's localhost defaults, and only to a sign-in that did not come over https; an https
       # PUBLIC_ORIGIN makes it Secure with nothing else to change. 0 forces the secure cookie, 1 the

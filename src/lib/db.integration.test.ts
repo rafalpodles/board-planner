@@ -182,3 +182,26 @@ describe.skipIf(!uri)("connectDB against a real mongod — a starved stale check
       .toBeLessThanOrEqual(baseline + 2);
   }, 120_000);
 });
+
+describe.skipIf(!uri)("connectDB against a real mongod — which database it opens (BP-1188)", () => {
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await mongoose.disconnect();
+    delete (globalThis as { mongooseCache?: unknown }).mongooseCache;
+  });
+
+  it.each([
+    ["boardplanner_named", "boardplanner_named"],
+    ["", uri && new URL(uri.replace(/^mongodb/, "http")).pathname.slice(1)],
+  ])("with MONGODB_DB %j it is %s", async (named, opened) => {
+    vi.stubEnv("MONGODB_URI", appUri);
+    vi.stubEnv("MONGODB_DB", named);
+    delete (globalThis as { mongooseCache?: unknown }).mongooseCache;
+    vi.resetModules();
+    const { connectDB } = await import("./db");
+
+    await connectDB();
+
+    expect(mongoose.connection.db?.databaseName).toBe(opened);
+  });
+});

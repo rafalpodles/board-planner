@@ -315,6 +315,21 @@ describe("connectDB — the state the tests could not see", () => {
     );
   });
 
+  it.each([
+    ["boardplanner", "boardplanner"],
+    ["", undefined],
+    [undefined, undefined],
+  ])("opens the database MONGODB_DB names, and leaves it to the URI for %j", async (set, opened) => {
+    vi.stubEnv("MONGODB_DB", set);
+    const { connectDB } = await freshModule();
+    connect.mockResolvedValue({ ok: true });
+
+    await connectDB();
+    vi.unstubAllEnvs();
+
+    expect(connect.mock.calls[0][1].dbName).toBe(opened);
+  });
+
   // BP-366: a request already dispatched on a socket that looks live but never answers had no
   // bound at all before this — measured at 36.5 s against a suspended (not killed) proxy.
   it("bounds an already-dispatched operation too, not only the initial connect", async () => {

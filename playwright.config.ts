@@ -151,6 +151,7 @@ function devServerEnv(origin: string) {
     // before it writes anything — see the guard at the top of run-conflict.spec.ts. Through the
     // proxy above, which is what lets mcp-tools.spec.ts take the database away mid-run.
     MONGODB_URI: throughMongoProxy(E2E_MONGODB_URI),
+    MONGODB_DB: "",
     // Every link the app builds to itself comes from here; NEXT_PUBLIC_APP_URL is a build-time
     // literal and is left unset so nothing can quietly depend on it again (BP-316, BP-766).
     PUBLIC_ORIGIN: origin,

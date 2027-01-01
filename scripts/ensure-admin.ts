@@ -8,6 +8,7 @@
  */
 
 import mongoose from "mongoose";
+import { dbName } from "./mongo-uri";
 
 const MONGODB_URI = process.env.MONGODB_URI;
 
@@ -17,7 +18,7 @@ if (!MONGODB_URI) {
 }
 
 async function main() {
-  await mongoose.connect(MONGODB_URI as string);
+  await mongoose.connect(MONGODB_URI as string, { dbName: dbName() });
   console.log("Connected to MongoDB");
 
   const db = mongoose.connection.db;
