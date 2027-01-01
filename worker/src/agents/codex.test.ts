@@ -170,11 +170,11 @@ describe("the codex adapter's run home", () => {
     expect([command, args]).toEqual(["/x", ["debug", "models"]]);
     expect(options.env).toMatchObject({ CODEX_HOME: home });
     expect(options.env).not.toHaveProperty("CP_API_TOKEN");
-    expect(options.timeoutMs, "shorter than the CLI's own token request, and a new token could be lost").toBeGreaterThan(45_000);
+    expect(options.timeoutMs, "shorter than the CLI's own two token requests, and a new token could be lost").toBeGreaterThan(90_000);
     expect(JSON.parse(readFileSync(join(run.dir!, "auth.json"), "utf8")).tokens).toEqual({ access_token: "renewed", refresh_token: "" });
   });
 
-  it("gives up waiting for a slow renewal without stopping it, and the next run waits for the same one", async () => {
+  it("gives up waiting for a slow renewal without stopping it, and the next run takes what it ended with", async () => {
     vi.useFakeTimers();
     try {
       let finish = () => {};
@@ -188,9 +188,9 @@ describe("the codex adapter's run home", () => {
       expect(await first).toEqual({ refusal: CODEX_LOGIN_BEING_RENEWED });
       expect(asked.mock.calls[0][2].signal).toBeUndefined();
 
-      const second = slow.prepare({});
       finish();
-      expect(await second).toHaveProperty("dir");
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await slow.prepare({})).toHaveProperty("dir");
       expect(asked).toHaveBeenCalledTimes(1);
 
       const third = slow.prepare({});
@@ -366,7 +366,11 @@ describe("the codex adapter reading a finished step", () => {
     writeFileSync(join(home, "auth.json"), "{}");
     utimesSync(join(home, "auth.json"), 1000, 1000);
     const hold = vi.fn();
-    const held = codexAgent("/x", { sourceHome: home, tmp: dir(), hold });
+    const renewed = vi.fn<Runner["run"]>(async () => {
+      utimesSync(join(home, "auth.json"), 1500, 1500);
+      return { code: 0, stdout: "", stderr: "", timedOut: false };
+    });
+    const held = codexAgent("/x", { sourceHome: home, tmp: dir(), hold, runner: { run: renewed } });
     await held.prepare({});
     utimesSync(join(home, "auth.json"), 2000, 2000);
 
@@ -376,7 +380,7 @@ describe("the codex adapter reading a finished step", () => {
 
     held.interpretEdit(failed("You’ve hit your usage limit."));
     held.interpretEdit(failed(DEAD[0]));
-    expect(hold.mock.calls).toEqual([[CODEX_LIMIT_REACHED, 1_000_000], [CODEX_LOGIN_NOT_RENEWED, 1_000_000]]);
+    expect(hold.mock.calls).toEqual([[CODEX_LIMIT_REACHED, 1_500_000], [CODEX_LOGIN_NOT_RENEWED, 1_500_000]]);
   });
 
   it("finds no fault with the login in any other failure", () => {

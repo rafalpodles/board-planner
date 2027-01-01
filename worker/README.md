@@ -325,7 +325,7 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   run gets has no refresh token, and before each step and each review on Codex the worker runs `codex debug
   models` once, outside the sandbox, with fixed arguments. It asks no model, and Codex renews a token that
   has expired or does within five minutes. It is never stopped halfway, which could lose the new token: a
-  run that has waited 8 seconds for it goes back with its attempt refunded. A login that runs out during a run is handled as Claude Code's is:
+  run that has waited 8 seconds for it goes back with its attempt refunded, and the next one starts on what it ended with. A login that runs out during a run is handled as Claude Code's is:
   the attempt is refunded once per task and the next run starts on a renewed login. A login that could not be
   renewed holds only Codex: the machine takes no Codex task for 15 minutes, or until the login changes, as
   `codex login` does, goes on with Claude Code, and its `codex` row says why. `codex login status` cannot show this,

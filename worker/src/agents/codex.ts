@@ -73,14 +73,14 @@ export const CODEX_LIMIT_REACHED = "the Codex account this machine is signed in 
 export const CODEX_LOGIN_RAN_OUT =
   "codex's login ran out during the run: it is renewed before the next one, and nobody has to sign in";
 
-export const CODEX_LOGIN_BEING_RENEWED = "codex is still renewing its login on this machine: the next run waits for it";
+export const CODEX_LOGIN_BEING_RENEWED = "codex is still renewing its login on this machine: the next run starts once it has";
 
 // Under the 10 s the menubar app gives a stopping worker, which has to hand its task back in them
 const RENEWAL_WAIT_MS = 8_000;
 
-// Over the 45 s the CLI allows its own token request: one killed after the server has answered loses
-// the new refresh token, and the old one is spent
-const RENEWAL_TIMEOUT_MS = 60_000;
+// Over the two requests of 45 s each the CLI allows itself: one killed after the server has answered
+// loses the new refresh token, and the old one is spent
+const RENEWAL_TIMEOUT_MS = 100_000;
 
 // Asks no model, and the CLI first renews a token that has expired or does within five minutes. It runs
 // outside the sandbox, so every argument is fixed and nothing of the task reaches it.
@@ -152,18 +152,22 @@ function loginWithoutRefreshToken(source: string): string {
   return JSON.stringify(login);
 }
 
-// Two at once would spend the same refresh token
+// Two at once would spend the same refresh token. One nobody waited out stays for the next run, or a
+// machine where every renewal is slow would never start one
 const renewals = new Map<string, Promise<unknown>>();
 
-/** Whether the CLI has answered; one that has not goes on by itself, and the next run waits for the same one */
+/** Whether the CLI has answered; one that has not goes on by itself */
 async function renewLogin(runner: Runner, path: string, home: string): Promise<boolean> {
-  const renewal = renewals.get(home) ?? startRenewal(runner, path, home).finally(() => renewals.delete(home));
+  const renewal = renewals.get(home) ?? startRenewal(runner, path, home);
   renewals.set(home, renewal);
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<false>((resolve) => {
     timer = setTimeout(() => resolve(false), RENEWAL_WAIT_MS);
   });
-  return Promise.race([renewal.then(() => true), late]).finally(() => clearTimeout(timer));
+  const answered = await Promise.race([renewal.then(() => true), late]);
+  clearTimeout(timer);
+  if (answered) renewals.delete(home);
+  return answered;
 }
 
 async function startRenewal(runner: Runner, path: string, home: string): Promise<void> {
