@@ -17,17 +17,7 @@ vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
   safeFetch,
 }));
 
-const { fetchTableColumns, normaliseCodaHost } = await import("./client");
-
-describe("the host (BP-852)", () => {
-  it("is the one the API is published at now when a board names none", () => {
-    expect(normaliseCodaHost("")).toBe("https://docs.superhuman.com");
-  });
-
-  it("stays the former one on a board that stored it", () => {
-    expect(normaliseCodaHost("https://coda.io/")).toBe("https://coda.io");
-  });
-});
+const { fetchTableColumns } = await import("./client");
 
 describe("fetchTableColumns", () => {
   it("passes a DestinationOptions that allows loopback outside production", async () => {

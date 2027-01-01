@@ -1,3 +1,4 @@
+import { CONNECTOR_HOSTS, CONNECTOR_SECRET_LABELS } from "@/ee/connectors";
 import { hostOf, projectRepositoryUrl } from "@/lib/repository";
 import { DEFAULT_PM_AUTONOMY } from "@/types";
 import {
@@ -17,10 +18,10 @@ const LABELS = SETTING_LABELS;
 const TOKENS: Record<string, string> = {
   githubToken: "GitHub token",
   gitlabToken: "GitLab token",
-  codaToken: "Superhuman Docs token",
+  ...CONNECTOR_SECRET_LABELS,
 };
 
-const URLS = new Set(["gitlabHost", "codaHost"]);
+const URLS = new Set(["gitlabHost", ...CONNECTOR_HOSTS]);
 
 const PM_FIELDS = [
   "enabled",

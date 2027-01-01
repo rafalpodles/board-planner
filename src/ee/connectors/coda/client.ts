@@ -1,7 +1,6 @@
 // Copyright (c) 2026 Rafał Podleś. Licensed under the Board Planner Enterprise Edition Licence, see src/ee/LICENSE.
 import { safeFetch, logUpstreamFailure, readBoundedJson, MAX_RESPONSE_BYTES } from "@/lib/safe-fetch";
 import { allowLoopbackIn } from "@/lib/github";
-import { CODA_DEFAULT_HOST, CODA_FORMER_DEFAULT_HOST } from "@/lib/host-bound-secrets";
 
 // Mirrors GITHUB_DESTINATION: `NODE_ENV` only, so a real deployment (always "production") is
 // unaffected and only a dev/test run — where BP-472's e2e coverage points this at a stub — can
@@ -14,21 +13,6 @@ const MUTATION_POLL_INTERVAL_MS = 1000;
 // Coda allows 10 writes per 6s; one upsert carries the whole batch, so a chunk
 // per request keeps even a large board to a handful of calls
 const UPSERT_CHUNK = 200;
-
-export const CODA_SETTINGS_FIELDS = ["codaHost", "codaDocId", "codaTableId", "codaToken"] as const;
-
-/** A write naming Coda fields that only empties them — Disconnect — which a Free plan may still do. */
-export function onlyClearsCoda(updates: Record<string, unknown>): boolean {
-  return CODA_SETTINGS_FIELDS.every((field) => {
-    const value = updates[field];
-    if (value === undefined || value === "") return true;
-    return (
-      field === "codaHost" &&
-      typeof value === "string" &&
-      [CODA_DEFAULT_HOST, CODA_FORMER_DEFAULT_HOST].includes(value.trim().replace(/\/+$/, ""))
-    );
-  });
-}
 
 export const CODA_COLUMNS = [
   "Key",
@@ -54,12 +38,6 @@ export interface CodaTaskRow {
   category: string;
   due: string;
   link: string;
-}
-
-// The host is validated on write with the same guard GitLab uses; here it is
-// only normalised for URL building
-export function normaliseCodaHost(host: string): string {
-  return (host || "").trim().replace(/\/+$/, "") || CODA_DEFAULT_HOST;
 }
 
 function apiBase(host: string, docId: string): string {

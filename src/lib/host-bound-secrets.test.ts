@@ -183,3 +183,10 @@ describe("sameOrigin", () => {
     expect(sameOrigin("", "")).toBe(false);
   });
 });
+
+describe("a connector with no default host", () => {
+  it("does not warn about a token while neither side names a host", () => {
+    expect(clearsStoredToken("", "", "", "")).toBe(false);
+    expect(clearsStoredToken("https://a.example", "", "", "")).toBe(true);
+  });
+});

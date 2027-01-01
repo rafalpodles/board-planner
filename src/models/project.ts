@@ -4,7 +4,7 @@ import { STORED_RELATION } from "@/lib/permissions";
 import { withOrganisation } from "@/lib/organisation-field";
 import { MAX_REPOSITORY_URL_LENGTH, REPOSITORY_NAME_MAX_LENGTH } from "@/lib/repositories";
 import { DEFAULT_DONE_WINDOW_DAYS } from "@/lib/done-window";
-import { CODA_DEFAULT_HOST } from "@/lib/host-bound-secrets";
+import { connectorSchemaFields } from "@/ee/connectors";
 
 const categorySchema = new Schema(
   {
@@ -316,25 +316,7 @@ const projectSchema = new Schema<IProject>(
       type: String,
       default: "",
     },
-    codaHost: {
-      type: String,
-      default: CODA_DEFAULT_HOST,
-      trim: true,
-    },
-    codaDocId: {
-      type: String,
-      default: "",
-      trim: true,
-    },
-    codaTableId: {
-      type: String,
-      default: "",
-      trim: true,
-    },
-    codaToken: {
-      type: String,
-      default: "",
-    },
+    ...connectorSchemaFields(),
     taskCounter: {
       type: Number,
       default: 0,

@@ -1,4 +1,5 @@
 import type { Types } from "mongoose";
+import { CONNECTOR_SECRETS } from "@/ee/connectors";
 import { decryptSecret } from "./encryption";
 
 const MASK = "••••";
@@ -12,7 +13,7 @@ const MASK = "••••";
  */
 const reportedUnreadable = new Set<string>();
 
-const TOKEN_FIELDS = ["githubToken", "gitlabToken", "codaToken"] as const;
+const TOKEN_FIELDS = ["githubToken", "gitlabToken", ...CONNECTOR_SECRETS];
 
 // CP-246 dropped these paths from the schema without a backfill, so every project older than that
 // deploy still stores them. Mongoose keeps unmapped keys in _doc and toObject() clones _doc whole,

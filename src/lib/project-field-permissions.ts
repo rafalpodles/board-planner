@@ -1,3 +1,4 @@
+import { CONNECTOR_FIELDS } from "@/ee/connectors";
 import type { Permission } from "@/lib/permissions";
 
 const INTEGRATION_FIELDS = new Set([
@@ -6,10 +7,7 @@ const INTEGRATION_FIELDS = new Set([
   "deploymentEnvironment",
   "gitlabHost",
   "gitlabToken",
-  "codaHost",
-  "codaDocId",
-  "codaTableId",
-  "codaToken",
+  ...CONNECTOR_FIELDS,
   "additionalRepositories",
 ]);
 
