@@ -11,6 +11,12 @@ export interface FieldState {
 
 export type Verdict = "settled" | "take" | "keep";
 
+/** Changed on both sides, so only the time of each change can settle it */
+export function contested(baseline: FieldBaseline | undefined, state: FieldState): boolean {
+  if (state.agree || state.incoming === undefined) return false;
+  return !baseline || (baseline.remote !== state.remote && baseline.local !== state.local);
+}
+
 /**
  * `take` writes the other side's value here and `keep` leaves this board's to be sent. Without a
  * baseline the two have never agreed, so a difference counts as a change on both sides.

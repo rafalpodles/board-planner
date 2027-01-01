@@ -9,6 +9,8 @@ const REQUEST_TIMEOUT_MS = 20_000;
 // Fifty issues, each with a description as long as Jira allows
 const MAX_ANSWER_BYTES = 24 * 1024 * 1024;
 
+export const NOT_JIRA = "Jira's answer could not be read. Check that the site address is a Jira Cloud site.";
+
 export interface JiraAccount {
   host: string;
   email: string;
@@ -67,6 +69,6 @@ export async function jiraFetch<T>({ host, email, token }: JiraAccount, path: st
   try {
     return await readBoundedJson<T>(response, MAX_ANSWER_BYTES);
   } catch {
-    throw new ConnectorRefusal("Jira's answer could not be read. Check that the site address is a Jira Cloud site.", 502);
+    throw new ConnectorRefusal(NOT_JIRA, 502);
   }
 }

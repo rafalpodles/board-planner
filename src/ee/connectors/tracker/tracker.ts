@@ -26,6 +26,9 @@ export interface RemoteItem {
 /** A search may lag behind a write, so each round reads a little of the last one again */
 export const REREAD_MS = 5 * 60 * 1000;
 
+/** An issue finished before that is history, which the file import is for */
+export const FINISHED_SINCE_DAYS = 30;
+
 /** All the sync engine knows about another tracker */
 export interface Tracker {
   /** Stored as the source of `externalRef`, so a file import and the sync meet on the same task */

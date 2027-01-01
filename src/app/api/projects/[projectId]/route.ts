@@ -19,7 +19,7 @@ import { dropProjectReferences } from "@/lib/project-references";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { describeSettingsChanges } from "@/lib/settings-audit";
 import { projectWriteImages } from "@/lib/project-write-images";
-import { HOST_BOUND_SECRETS, tokensInvalidatedByHostChange } from "@/lib/host-bound-secrets";
+import { HOST_BOUND_SECRETS, mapsInvalidatedByHostChange, tokensInvalidatedByHostChange } from "@/lib/host-bound-secrets";
 import { encryptSecret, isEncryptionConfigured } from "@/lib/encryption";
 import { isAllowedMcpServerUrl } from "@/lib/url-validation";
 import { validatePmConfig, pmAvailability, mergeMcpServerTokens, sanitizeMcpServers } from "@/lib/pm/config";
@@ -441,6 +441,7 @@ export const PUT = withProjectPermission("project.read", async (request, { param
       updates[pair.token] = "";
       clearedByHostChange.push(pair.label);
     }
+    for (const map of mapsInvalidatedByHostChange(updates, before as never)) updates[map] = {};
   }
 
   const incomingTokens = ["githubToken", "gitlabToken", ...CONNECTOR_SECRETS];

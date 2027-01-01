@@ -43,6 +43,7 @@ const item = (n: number, over: Partial<RemoteItem> = {}): RemoteItem => ({
 
 let tasks: Row[];
 let links: Row[];
+let history: { field: string; createdAt: Date; source: string }[];
 let sync: (Row & { lockId: string; lockedUntil: Date | null; cursor: Date | null; target: string }) | null;
 let holding: Set<string>;
 let clock: number;
@@ -67,11 +68,14 @@ const db = {
     findOne: ({ _id }: { _id: unknown }) => lean(pick(tasks.find((task) => sameId(task._id, _id)))),
   },
   TrackerLink: {
-    find: (filter: { externalId?: { $in: string[] }; heldStatus?: unknown; site: string }) =>
+    find: (filter: { externalId?: { $in: string[] }; externalKey?: { $in: string[] }; site: string | { $ne: string } }) =>
       lean(
         links
-          .filter((link) => link.site === filter.site)
-          .filter((link) => (filter.externalId ? filter.externalId.$in.includes(String(link.externalId)) : link.heldStatus !== ""))
+          .filter((link) => (typeof filter.site === "string" ? link.site === filter.site : link.site !== filter.site.$ne))
+          .filter((link) => {
+            if (filter.externalId) return filter.externalId.$in.includes(String(link.externalId));
+            return filter.externalKey ? filter.externalKey.$in.includes(String(link.externalKey)) : link.heldStatus !== "";
+          })
           .map(pick)
       ),
     create: async (row: object) => {
@@ -85,6 +89,16 @@ const db = {
       Object.assign(link, plain);
       if (status) (link.baseline as Record<string, unknown>).status = status;
     },
+  },
+  ActivityLog: {
+    findOne: ({ field, source }: { field: string; source: { $nin: string[] } }) => ({
+      sort: () =>
+        lean(
+          history
+            .filter((row) => row.field === field && !source.$nin.includes(row.source))
+            .sort((a, b) => +b.createdAt - +a.createdAt)[0] ?? null
+        ),
+    }),
   },
   TrackerSync: {
     findOneAndUpdate: async (_filter: unknown, { $set }: { $set: object }) => {
@@ -134,11 +148,15 @@ const task = (n: number, over: object = {}): Row => ({
   ...over,
 });
 const only = () => tasks[0];
-const edit = (over: object, minute = ++clock) => Object.assign(only(), over, { updatedAt: at(minute) });
+const edit = (over: object, minute = ++clock) => {
+  for (const field of Object.keys(over)) history.push({ field, createdAt: at(minute), source: "web" });
+  Object.assign(only(), over, { updatedAt: at(minute) });
+};
 
 beforeEach(() => {
   tasks = [];
   links = [];
+  history = [];
   sync = null;
   holding = new Set();
   clock = 30;
@@ -182,6 +200,26 @@ describe("issues this board has not seen", () => {
     expect(updateTask).not.toHaveBeenCalled();
   });
 
+  it("are left out when they were finished long ago, which is what the file import is for", async () => {
+    const longAgo = new Date(Date.now() - 31 * 24 * 60 * 60_000);
+
+    await round(tracker([[item(1, { status: DONE, updatedAt: longAgo }), item(2, { updatedAt: longAgo })]]));
+
+    expect(links.map((l) => l.externalKey)).toEqual(["ABC-2"]);
+  });
+
+  it("stop the round before it reads anything when a status has nowhere to go but a column machines take work from", async () => {
+    const asked = tracker([[item(1)]]);
+    const noBacklog = COLUMNS.filter(({ role }) => role !== "backlog");
+    const input = { db, projectId: PROJECT, columns: noBacklog, categories: [], tracker: asked };
+
+    await expect(runRound({ ...input, chosen: {} })).rejects.toMatchObject({ status: 400, message: expect.stringContaining("status Open") });
+    expect(asked.asked).toEqual([]);
+
+    await runRound({ ...input, chosen: { "1": "ready" } });
+    expect(only().status).toBe("ready");
+  });
+
   it("go where somebody pointed their status", async () => {
     await round(tracker([[item(1)]]), { "1": "ready" });
 
@@ -206,14 +244,27 @@ describe("issues this board has not seen", () => {
 });
 
 describe("an issue a file import already brought", () => {
-  it("is linked to its task, and the side written last wins where the two differ", async () => {
-    tasks = [task(1, { title: "Old name", updatedAt: at(0) }), task(2, { title: "Renamed here", updatedAt: at(50) })];
+  it("is linked to its task, which takes what Jira says now, whenever the file was read", async () => {
+    tasks = [task(1, { title: "Old name", updatedAt: at(50) })];
+    history = [{ field: "title", createdAt: at(50), source: "import" }];
 
-    const result = await round(tracker([[item(1), item(2)]]));
+    const result = await round(tracker([[item(1)]]));
 
     expect(result).toEqual({ created: 0, updated: 1, problems: 0, more: false });
-    expect(tasks.map((t) => t.title)).toEqual(["Issue 1", "Renamed here"]);
-    expect(links).toHaveLength(2);
+    expect(only().title).toBe("Issue 1");
+    expect(links).toHaveLength(1);
+  });
+
+  it("keeps what a person changed here since, unless Jira's own change is later", async () => {
+    tasks = [task(1)];
+    edit({ title: "Renamed here" }, 50);
+
+    await round(tracker([[item(1, { updatedAt: at(40) })]]));
+    expect(only().title).toBe("Renamed here");
+
+    links = [];
+    await round(tracker([[item(1, { updatedAt: at(55) })]]));
+    expect(only().title).toBe("Issue 1");
   });
 
   it("keeps the description this board has when the two differ", async () => {
@@ -223,6 +274,32 @@ describe("an issue a file import already brought", () => {
     await round(tracker([[item(1, { description: "New in Jira", updatedAt: at(40) })]]));
 
     expect(only().description).toBe("Written here");
+  });
+});
+
+describe("a board pointed at another address", () => {
+  const moved = (page: RemoteItem[]) => round(tracker([page], { site: "https://b.example" }));
+
+  it("goes on with the same issues when only the site was renamed, and brings no deleted task back", async () => {
+    await round(tracker([[item(1), item(2)]]));
+    tasks = [only()];
+    edit({ description: "Mine" }, 31);
+
+    await moved([item(1, { title: "New name", updatedAt: at(40) }), item(2, { updatedAt: at(41) })]);
+
+    expect(tasks).toHaveLength(1);
+    expect(only()).toMatchObject({ title: "New name", description: "Mine" });
+    expect(links.map((l) => l.site)).toEqual(["https://b.example", "https://b.example"]);
+  });
+
+  it("does not write one site's issue over the task of another's that has the same key", async () => {
+    await round(tracker([[item(1)]]));
+
+    const result = await moved([item(1, { id: "777", title: "Something else", updatedAt: at(50) })]);
+
+    expect(result).toEqual({ created: 0, updated: 0, problems: 1, more: false });
+    expect(only().title).toBe("Issue 1");
+    expect(links).toHaveLength(1);
   });
 });
 
@@ -266,6 +343,15 @@ describe("a change in Jira", () => {
 
   it("wins over an earlier edit here of the same field", async () => {
     edit({ title: "Mine" }, 40);
+
+    await changed({ title: "Theirs" }, 50);
+
+    expect(only().title).toBe("Theirs");
+  });
+
+  it("wins over an earlier edit here also when a comment or a run touched the task after both", async () => {
+    edit({ title: "Mine" }, 40);
+    only().updatedAt = at(59);
 
     await changed({ title: "Theirs" }, 50);
 
@@ -380,6 +466,40 @@ describe("a task a machine is running", () => {
 
     expect(only().status).toBe("check");
     expect(links[0].heldStatus).toBe("");
+
+    await round(tracker([[item(1, { status: DONE, priority: "High", updatedAt: at(50) })]]));
+    expect(only()).toMatchObject({ status: "check", priority: "high" });
+  });
+
+  it("is not finished for a moment when the issue was reopened meanwhile", async () => {
+    await round(tracker([[item(1, { status: DONE, updatedAt: at(40) })]]));
+    holding.clear();
+    updateTask.mockClear();
+
+    await round(tracker([[item(1, { updatedAt: at(50) })]]));
+
+    expect(updateTask).not.toHaveBeenCalled();
+    expect(only().status).toBe("todo");
+  });
+
+  it("waits with the status while it is archived", async () => {
+    await round(tracker([[item(1, { status: DONE, updatedAt: at(40) })]]));
+    holding.clear();
+    only().archivedAt = new Date();
+    await round(tracker([]));
+    expect(only().status).toBe("todo");
+
+    only().archivedAt = null;
+    await round(tracker([]));
+    expect(only().status).toBe("done");
+  });
+
+  it("whose status this board then refuses is counted, with the reason kept", async () => {
+    await round(tracker([[item(1, { status: DONE, updatedAt: at(40) })]]));
+    updateTask.mockResolvedValueOnce({ ok: false, status: 400, error: "No" });
+
+    expect((await round(tracker([]))).problems).toBe(1);
+    expect(links[0]).toMatchObject({ problem: "No", heldStatus: "" });
   });
 });
 

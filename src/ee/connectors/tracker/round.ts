@@ -9,13 +9,14 @@ import { updateTask } from "@/lib/task-service";
 import type { ITrackerLink, TrackerBaseline, TrackerField } from "@/models/trackerLink";
 import { ConnectorRefusal } from "../sync";
 import { takeLease } from "./lease";
-import { judge, nextBaseline, type FieldState } from "./merge";
+import { contested, judge, nextBaseline, type FieldState } from "./merge";
 import { statusMap, type StatusMap } from "./statuses";
-import { REREAD_MS, type RemoteItem, type Tracker, type TrackerStatus } from "./tracker";
+import { FINISHED_SINCE_DAYS, REREAD_MS, type RemoteItem, type Tracker, type TrackerStatus } from "./tracker";
 import { trackerUserId } from "./tracker-user";
 
 export const MAX_ITEMS_PER_ROUND = 1000;
 const PROBLEM_MAX_LENGTH = 500;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface LinkedTask {
   _id: Types.ObjectId;
@@ -29,7 +30,7 @@ interface LinkedTask {
   externalRef?: { source: string; id: string };
 }
 
-type Link = Pick<ITrackerLink, "_id" | "task" | "externalId" | "baseline" | "remoteUpdatedAt" | "heldStatus">;
+type Link = Pick<ITrackerLink, "_id" | "task" | "externalId" | "externalKey" | "baseline" | "remoteUpdatedAt" | "heldStatus">;
 
 export interface RoundInput {
   db: ScopedDb;
@@ -71,15 +72,17 @@ export async function runRound(input: RoundInput): Promise<RoundResult> {
   const lease = await takeLease(db, projectId, tracker);
   try {
     const statuses = await tracker.statuses();
+    const map = statusMap(columns, statuses, chosen);
+    const homeless = statuses.find((status) => !map.columnFor(status));
+    if (homeless) throw noColumnFor(homeless);
     const round: Round = {
       ...input,
       statuses,
       actor: await trackerUserId(db, tracker),
-      map: statusMap(columns, statuses, chosen),
+      map,
       result: { created: 0, updated: 0, problems: 0, more: false },
     };
     await actingThrough({ source: "sync", detail: tracker.source }, async () => {
-      await retryHeld(round);
       let read = 0;
       let cursor = lease.cursor;
       for await (const items of tracker.changedSince(lease.cursor)) {
@@ -94,6 +97,8 @@ export async function runRound(input: RoundInput): Promise<RoundResult> {
           break;
         }
       }
+      // Last, so a status Jira has moved on from since is no longer waiting
+      await retryHeld(round);
     });
     return round.result;
   } finally {
@@ -101,20 +106,34 @@ export async function runRound(input: RoundInput): Promise<RoundResult> {
   }
 }
 
+const isOldNews = ({ status, updatedAt }: RemoteItem) =>
+  status.group === "done" && updatedAt.getTime() < Date.now() - FINISHED_SINCE_DAYS * DAY_MS;
+
 async function settlePage(round: Round, items: RemoteItem[]): Promise<void> {
   if (items.length === 0) return;
-  const { db, projectId, tracker } = round;
+  const { db, projectId, tracker, result } = round;
   const where = { project: projectId, source: tracker.source, site: tracker.site };
   const links = await db.TrackerLink.find({ ...where, externalId: { $in: items.map((item) => item.id) } }).lean<Link[]>();
   const linkOf = new Map(links.map((link) => [link.externalId, link]));
 
+  const elsewhere = await linksOfAnotherSite(round, items.filter((item) => !linkOf.has(item.id)));
+  for (const item of items) {
+    const link = elsewhere.find(({ externalId, externalKey }) => externalId === item.id && externalKey === item.key);
+    if (!link || linkOf.has(item.id)) continue;
+    await db.TrackerLink.updateOne({ _id: link._id, project: projectId }, { $set: { site: tracker.site } });
+    linkOf.set(item.id, link);
+  }
+
   const unlinked = items.filter((item) => !linkOf.has(item.id));
   const already = await tasksNamed(round, unlinked.map((item) => item.key));
-  const fresh = unlinked.filter((item) => !already.has(item.key));
-  await bringIn(round, fresh);
+  const taken = new Set(elsewhere.map(({ task }) => String(task)));
+  const isAnothers = (item: RemoteItem) => taken.has(String(already.get(item.key)?._id));
+  result.problems += unlinked.filter(isAnothers).length;
+  const ours = unlinked.filter((item) => !isAnothers(item));
+  await bringIn(round, ours.filter((item) => !already.has(item.key) && !isOldNews(item)));
 
-  const named = await tasksNamed(round, unlinked.map((item) => item.key));
-  for (const item of unlinked) {
+  const named = await tasksNamed(round, ours.map((item) => item.key));
+  for (const item of ours) {
     const task = named.get(item.key);
     if (!task) continue;
     const isNew = !already.has(item.key);
@@ -125,18 +144,34 @@ async function settlePage(round: Round, items: RemoteItem[]): Promise<void> {
       externalKey: item.key,
       ...(isNew && { baseline: agreed(round, item, task), remoteUpdatedAt: item.updatedAt }),
     });
-    linkOf.set(item.id, { _id: link._id, task: task._id, externalId: item.id, baseline: link.baseline, remoteUpdatedAt: link.remoteUpdatedAt, heldStatus: "" });
+    linkOf.set(item.id, {
+      _id: link._id,
+      task: task._id,
+      externalId: item.id,
+      externalKey: item.key,
+      baseline: link.baseline,
+      remoteUpdatedAt: link.remoteUpdatedAt,
+      heldStatus: "",
+    });
   }
 
-  const tasks = await db.Task.find({ project: projectId, _id: { $in: [...linkOf.values()].map((link) => link.task) } }, TASK_FIELDS).lean<LinkedTask[]>();
-  const taskOf = new Map(tasks.map((task) => [String(task._id), task]));
   for (const item of items) {
     const link = linkOf.get(item.id);
-    const task = link && taskOf.get(String(link.task));
-    if (!link || !task || task.archivedAt) continue;
-    if (link.remoteUpdatedAt && item.updatedAt <= link.remoteUpdatedAt) continue;
-    await settle(round, link, task, item);
+    if (!link || (link.remoteUpdatedAt && item.updatedAt <= link.remoteUpdatedAt)) continue;
+    const task = await db.Task.findOne({ _id: link.task, project: projectId }, TASK_FIELDS).lean<LinkedTask>();
+    if (task && !task.archivedAt) await settle(round, link, task, item);
   }
+}
+
+/** A renamed site keeps the ids of its issues; another site with the same project key has others */
+async function linksOfAnotherSite({ db, projectId, tracker }: Round, items: RemoteItem[]): Promise<Link[]> {
+  if (items.length === 0) return [];
+  return db.TrackerLink.find({
+    project: projectId,
+    source: tracker.source,
+    site: { $ne: tracker.site },
+    externalKey: { $in: items.map((item) => item.key) },
+  }).lean<Link[]>();
 }
 
 async function tasksNamed({ db, projectId, tracker }: Round, keys: string[]): Promise<Map<string, LinkedTask>> {
@@ -148,10 +183,17 @@ async function tasksNamed({ db, projectId, tracker }: Round, keys: string[]): Pr
   return new Map(tasks.map((task) => [task.externalRef!.id, task]));
 }
 
+// The import would fall back to an approved column, and work there is taken by machines
+function noColumnFor({ name }: TrackerStatus): ConnectorRefusal {
+  return new ConnectorRefusal(`No column of this board fits the status ${name}. Choose one under Status Mapping.`, 400);
+}
+
 async function bringIn(round: Round, items: RemoteItem[]): Promise<void> {
   if (items.length === 0) return;
   const { db, projectId, tracker, map, actor, categories } = round;
   const columnOf = new Map(items.map(({ status }) => [status.id, map.columnFor(status)]));
+  const homeless = items.find(({ status }) => !columnOf.get(status.id));
+  if (homeless) throw noColumnFor(homeless.status);
   const report = await runImport(
     db,
     projectId,
@@ -171,7 +213,7 @@ async function bringIn(round: Round, items: RemoteItem[]): Promise<void> {
       })),
     },
     {
-      statuses: Object.fromEntries([...columnOf].filter((entry): entry is [string, string] => entry[1] !== null)),
+      statuses: Object.fromEntries(columnOf) as Record<string, string>,
       types: Object.fromEntries(Object.entries(tracker.types).filter(([, category]) => categories.includes(category))),
     },
     { dryRun: false, through: { source: "sync", detail: tracker.source } }
@@ -205,15 +247,28 @@ function agreed(round: Round, item: RemoteItem, task: LinkedTask): TrackerBaseli
   );
 }
 
+const NEVER = new Date(0);
+
+/** When a person last changed the field here: a comment, a re-import or a run also moves the task's `updatedAt` */
+async function editedAt({ db, projectId }: Round, task: LinkedTask, field: TrackerField, agreedBefore: boolean): Promise<Date> {
+  const row = await db.ActivityLog.findOne(
+    { task: task._id, project: projectId, field, source: { $nin: ["import", "sync"] } },
+    "createdAt"
+  )
+    .sort({ createdAt: -1 })
+    .lean<{ createdAt: Date } | null>();
+  return row?.createdAt ?? (agreedBefore ? task.updatedAt : NEVER);
+}
+
 async function settle(round: Round, link: Link, task: LinkedTask, item: RemoteItem): Promise<void> {
   const { db, projectId, actor, result } = round;
   const baseline: TrackerBaseline = { ...link.baseline };
   const changes: Record<string, unknown> = {};
   const taken: TrackerField[] = [];
-  const remoteIsNewer = item.updatedAt > task.updatedAt;
 
   for (const field of COMPARED) {
     const state = stateOf(round, field, item, task);
+    const remoteIsNewer = contested(baseline[field], state) && item.updatedAt > (await editedAt(round, task, field, !!baseline[field]));
     const verdict = judge(baseline[field], state, remoteIsNewer);
     if (verdict === "take") {
       changes[field] = state.incoming;
@@ -237,7 +292,7 @@ async function settle(round: Round, link: Link, task: LinkedTask, item: RemoteIt
   if (written?.task) {
     for (const field of taken) {
       const { remote, local, incoming } = stateOf(round, field, item, written.task);
-      if (field !== "status" || local === incoming) baseline[field] = { remote, local };
+      if (field === "description" || local === incoming) baseline[field] = { remote, local };
     }
     result.updated += 1;
   }
@@ -280,16 +335,21 @@ async function retryHeld(round: Round): Promise<void> {
     const status = statuses.find(({ id }) => id === link.heldStatus);
     const column = status && map.columnFor(status);
     const task = await db.Task.findOne({ _id: link.task, project: projectId }, TASK_FIELDS).lean<LinkedTask>();
-    let moved = false;
+    if (task?.archivedAt) continue;
+    let problem = "";
     if (task && column && task.status === link.baseline?.status?.local) {
       const answer = await updateTask(db, projectId, String(task._id), { status: column }, String(actor));
       if (!answer.ok && answer.status === 409) continue;
-      moved = answer.ok;
-      if (moved) result.updated += 1;
+      if (answer.ok) result.updated += 1;
+      else {
+        problem = answer.error.slice(0, PROBLEM_MAX_LENGTH);
+        result.problems += 1;
+      }
     }
+    const settled = { remote: link.heldStatus, local: column ?? link.baseline?.status?.local ?? null };
     await db.TrackerLink.updateOne(
       { _id: link._id, project: projectId },
-      { $set: { heldStatus: "", ...(moved && { "baseline.status": { remote: link.heldStatus, local: column } }) } }
+      { $set: { heldStatus: "", "baseline.status": settled, ...(problem && { problem }) } }
     );
   }
 }

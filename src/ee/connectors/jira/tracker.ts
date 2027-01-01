@@ -1,13 +1,12 @@
 // Copyright (c) 2026 Rafał Podleś. Licensed under the Board Planner Enterprise Edition Licence, see src/ee/LICENSE.
 import { jiraWikiToMarkdown } from "@/lib/import/jira-wiki";
 import { ConnectorRefusal } from "../sync";
-import { REREAD_MS, type RemoteItem, type StatusGroup, type Tracker, type TrackerStatus } from "../tracker/tracker";
-import { JiraRefusal, jiraFetch, type JiraAccount } from "./client";
+import { FINISHED_SINCE_DAYS, REREAD_MS, type RemoteItem, type StatusGroup, type Tracker, type TrackerStatus } from "../tracker/tracker";
+import { JiraRefusal, NOT_JIRA, jiraFetch, type JiraAccount } from "./client";
 import { JIRA_SOURCE } from "./definition";
 
 const PAGE_SIZE = 50;
 const MINUTE_MS = 60_000;
-const FINISHED_SINCE_DAYS = 30;
 const PROJECT_KEY = /^[A-Z][A-Z0-9_]{1,254}$/;
 const ISSUE_FIELDS = ["summary", "description", "status", "priority", "duedate", "issuetype", "created", "updated", "resolutiondate"];
 
@@ -60,12 +59,20 @@ function itemOf({ id, key, fields }: JiraIssue): RemoteItem {
 
 // Minutes back from now: a date in JQL is read in the account's own time zone
 export function changedSinceJql(projectKey: string, since: Date | null, now = Date.now()): string {
-  const clauses = [`project = "${projectKey}"`, `(statusCategory != Done OR updated >= "-${FINISHED_SINCE_DAYS}d")`];
-  if (since) clauses.push(`updated >= "-${Math.max(1, Math.ceil((now - since.getTime() + REREAD_MS) / MINUTE_MS))}m"`);
-  return `${clauses.join(" AND ")} ORDER BY updated ASC`;
+  const wanted = since
+    ? `updated >= "-${Math.max(1, Math.ceil((now - since.getTime() + REREAD_MS) / MINUTE_MS))}m"`
+    : `(statusCategory != Done OR updated >= "-${FINISHED_SINCE_DAYS}d")`;
+  return `project = "${projectKey}" AND ${wanted} ORDER BY updated ASC`;
 }
 
-export function jiraTracker(account: JiraAccount, projectKeySetting: string): Tracker {
+// An address copied from the browser names a page; only the gateway Atlassian has for scoped tokens needs its path
+function siteOf(host: string): string {
+  const { origin, pathname, hostname } = new URL(host);
+  return hostname.endsWith(".atlassian.net") ? origin : `${origin}${pathname.replace(/\/+$/, "")}`;
+}
+
+export function jiraTracker(signIn: JiraAccount, projectKeySetting: string): Tracker {
+  const account = { ...signIn, host: siteOf(signIn.host) };
   const projectKey = projectKeySetting.trim().toUpperCase();
   if (!PROJECT_KEY.test(projectKey)) {
     throw new ConnectorRefusal("The Jira project key is the short one in front of an issue number, such as ABC in ABC-12.", 400);
@@ -82,6 +89,7 @@ export function jiraTracker(account: JiraAccount, projectKeySetting: string): Tr
     async statuses() {
       try {
         const types = await jiraFetch<{ statuses: JiraStatus[] }[]>(account, `project/${projectKey}/statuses`);
+        if (!Array.isArray(types)) throw new ConnectorRefusal(NOT_JIRA, 502);
         return [...new Map(types.flatMap((type) => type.statuses).map((status) => [String(status.id), statusOf(status)])).values()];
       } catch (err) {
         if (err instanceof JiraRefusal && err.jiraStatus === 404) {
@@ -101,6 +109,7 @@ export function jiraTracker(account: JiraAccount, projectKeySetting: string): Tr
           maxResults: PAGE_SIZE,
           ...(nextPageToken && { nextPageToken }),
         });
+        if (!Array.isArray(page?.issues)) throw new ConnectorRefusal(NOT_JIRA, 502);
         yield page.issues.map(itemOf);
         nextPageToken = page.isLast ? undefined : page.nextPageToken;
       } while (nextPageToken);

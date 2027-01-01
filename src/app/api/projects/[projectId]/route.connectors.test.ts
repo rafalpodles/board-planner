@@ -18,7 +18,7 @@ vi.mock("@/ee/connectors/coda/definition", () => ({
       { kind: "host", name: "trackerHost", label: "Site", fallback: "" },
       { kind: "text", name: "trackerProject", label: "Project" },
       { kind: "secret", name: "trackerToken", label: "Token", host: "trackerHost" },
-      { kind: "map", name: "trackerStatuses", label: "Statuses" },
+      { kind: "map", name: "trackerStatuses", label: "Statuses", host: "trackerHost" },
     ],
     target: "trackerProject",
     required: ["trackerProject", "trackerToken"],
@@ -108,6 +108,24 @@ describe("a project write, for a connector with every kind of field", () => {
     stored({ trackerHost: "https://a.example.com", trackerToken: "enc:old" });
     expect((await put({ trackerHost: "https://b.example.com" })).status).toBe(200);
     expect(written()).toContain('"trackerToken":""');
+  });
+
+  it("drops the map of ids once the host moves, even one sent along, and keeps it on a first set-up and a retyped address", async () => {
+    const map = { "10000": "ready" };
+    const sent = async (before: object, body: object) => {
+      findOneAndUpdate.mockClear();
+      stored(before);
+      expect((await put(body)).status).toBe(200);
+      return written();
+    };
+
+    const moved = await sent({ trackerHost: "https://a.example.com", trackerStatuses: map }, { trackerHost: "https://b.example.com", trackerStatuses: map });
+    const first = await sent({ trackerHost: "" }, { trackerHost: "https://a.example.com", trackerStatuses: map });
+    const retyped = await sent({ trackerHost: "https://a.example.com", trackerStatuses: map }, { trackerHost: "https://A.example.com/", trackerStatuses: map });
+
+    expect(moved).toContain('"trackerStatuses":{}');
+    expect(first).toContain('"trackerStatuses":{"10000":"ready"}');
+    expect(retyped).toContain('"trackerStatuses":{"10000":"ready"}');
   });
 
   it("asks for that connector's own plan, except to clear it", async () => {

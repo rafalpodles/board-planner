@@ -42,10 +42,10 @@ describe("asking Jira what changed", () => {
     expect(changedSinceJql("ABC", null)).toBe('project = "ABC" AND (statusCategory != Done OR updated >= "-30d") ORDER BY updated ASC');
   });
 
-  it("then looks back to the last change it saw and five minutes more, in minutes rather than a date in some time zone", () => {
+  it("then looks back, at finished issues too, to the last change it saw and five minutes more, in minutes rather than a date in some time zone", () => {
     const now = Date.parse("2027-01-01T12:00:00Z");
 
-    expect(changedSinceJql("ABC", new Date("2027-01-01T11:30:30Z"), now)).toContain('AND updated >= "-35m" ORDER BY');
+    expect(changedSinceJql("ABC", new Date("2027-01-01T11:30:30Z"), now)).toBe('project = "ABC" AND updated >= "-35m" ORDER BY updated ASC');
   });
 
   it("reads every page with the same question, signed in as the account", async () => {
@@ -99,6 +99,25 @@ describe("asking Jira what changed", () => {
   });
 });
 
+describe("the site", () => {
+  const asked = async (host: string) => {
+    safeFetch.mockResolvedValueOnce(answer([]));
+    const tracker = jiraTracker({ ...ACCOUNT, host }, "ABC");
+    await tracker.statuses();
+    return { site: tracker.site, url: safeFetch.mock.calls.at(-1)![0] };
+  };
+
+  it("is one however its address was typed or copied", async () => {
+    for (const host of ["https://Team.Atlassian.net", "https://team.atlassian.net/jira/software/projects/ABC/boards/1"]) {
+      expect(await asked(host)).toEqual({ site: "https://team.atlassian.net", url: "https://team.atlassian.net/rest/api/2/project/ABC/statuses" });
+    }
+  });
+
+  it("keeps its path behind Atlassian's gateway", async () => {
+    expect((await asked("https://api.atlassian.com/ex/jira/1234/")).url).toBe("https://api.atlassian.com/ex/jira/1234/rest/api/2/project/ABC/statuses");
+  });
+});
+
 describe("the statuses of the project", () => {
   it("lists each once, though every issue type repeats them", async () => {
     const todo = status("1", "To Do", "new");
@@ -132,6 +151,12 @@ describe("what goes wrong", () => {
     expect(err).toBeInstanceOf(ConnectorRefusal);
     expect(err).toMatchObject({ status: 502, message: expect.stringContaining(text) });
     expect(err?.message).not.toContain("internal detail");
+  });
+
+  it("is not Jira when the answer is JSON of another shape", async () => {
+    expect((await failing(answer({ hello: "world" })))?.message).toContain("is a Jira Cloud site");
+    safeFetch.mockResolvedValueOnce(answer({ hello: "world" }));
+    await expect(read()).rejects.toThrow("is a Jira Cloud site");
   });
 
   it("says when Jira will answer again", async () => {

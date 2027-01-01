@@ -19,6 +19,10 @@ export const CONNECTOR_MAPS: readonly string[] = CONNECTORS.flatMap((connector) 
   fieldsOfKind(connector, "map").map((field) => field.name)
 );
 
+export const CONNECTOR_HOST_MAPS: readonly { host: string; map: string }[] = CONNECTORS.flatMap((connector) =>
+  fieldsOfKind(connector, "map").map(({ host, name }) => ({ host, map: name }))
+);
+
 export const CONNECTOR_HOST_SECRETS = CONNECTORS.flatMap((connector) =>
   fieldsOfKind(connector, "secret").map((secret) => ({
     host: secret.host,

@@ -32,6 +32,8 @@ export interface TextField extends FieldBase {
 /** One id to another, such as a status on the other side to a column here */
 export interface MapField extends FieldBase {
   kind: "map";
+  /** Whose ids it is about; another host has others */
+  host: string;
 }
 
 export type ConnectorField = HostField | SecretField | TextField | MapField;

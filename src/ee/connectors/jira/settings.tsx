@@ -44,7 +44,7 @@ interface SyncAnswer {
 
 function outcomeOf({ created, updated, problems, more }: SyncAnswer): string {
   const done =
-    created + updated > 0 ? `${plural(created, "task")} created and ${updated} updated from Jira` : "No changes in Jira since the last sync";
+    created + updated + problems > 0 ? `${plural(created, "task")} created and ${updated} updated from Jira` : "No changes in Jira since the last sync";
   return [done, problems > 0 && `${plural(problems, "change")} could not be made here`, more && "sync again for the rest"]
     .filter(Boolean)
     .join("; ");
@@ -130,6 +130,8 @@ function JiraForm({
   );
 }
 
+const automaticLabel = (column: string | undefined) => (column ? `Automatic (${column})` : "Choose a column");
+
 function StatusMapping({ projectId, project, jira }: { projectId: string; project: ApiProject; jira: ConnectorSettings }) {
   const api = useApi();
   const [statuses, setStatuses] = useState<JiraStatusChoice[] | null>(null);
@@ -183,7 +185,7 @@ function StatusMapping({ projectId, project, jira }: { projectId: string; projec
                   value={chosen[status.id] ?? ""}
                   onChange={(e) => choose(status.id, e.target.value)}
                   options={[
-                    { value: "", label: `Automatic (${columns.find(({ id }) => id === status.automatic)?.label ?? "the first column"})` },
+                    { value: "", label: automaticLabel(columns.find(({ id }) => id === status.automatic)?.label) },
                     ...columns.map(({ id, label }) => ({ value: id, label })),
                   ]}
                 />
