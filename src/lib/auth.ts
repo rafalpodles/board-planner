@@ -7,6 +7,7 @@ import { ApiToken } from "@/models/apiToken";
 import { OAuthToken } from "@/models/oauthToken";
 import { OAuthClient } from "@/models/oauthClient";
 import { sha256 } from "./oauth";
+import { agentSessionOf } from "./agent-session";
 import { acrossOrganisations } from "./organisation-wall";
 import {
   ProvenanceError,
@@ -73,7 +74,7 @@ function applyTokenScope(user: IUser, scope: Types.ObjectId[]): IUser {
 const sameOrganisation = (user: IUser, credentialOrganisation: Types.ObjectId | null | undefined): boolean =>
   !!user.organisation && !!credentialOrganisation && user.organisation.equals(credentialOrganisation);
 
-async function verifyBearerToken(token: string): Promise<IUser | null> {
+async function verifyBearerToken(token: string, request: Request): Promise<IUser | null> {
   await connectDB();
 
   // Extract prefix for efficient lookup (first 11 chars: "cp_" + 8 hex)
@@ -96,6 +97,7 @@ async function verifyBearerToken(token: string): Promise<IUser | null> {
       // question — whether project access was narrowed — and an unscoped admin token leaves it
       // false, which is exactly the credential that must not reach the kill switch.
       user.viaMachineCredential = true;
+      user.agentSession = agentSessionOf(request, { user: user._id, credential: `token:${candidate._id}` });
       const scope = candidate.allowedProjects || [];
       return scope.length > 0 ? applyTokenScope(user, scope) : user;
     }
@@ -104,7 +106,7 @@ async function verifyBearerToken(token: string): Promise<IUser | null> {
   return null;
 }
 
-async function verifyOAuthAccessToken(token: string): Promise<IUser | null> {
+async function verifyOAuthAccessToken(token: string, request: Request): Promise<IUser | null> {
   await connectDB();
 
   const record = await acrossOrganisations(
@@ -139,6 +141,7 @@ async function verifyOAuthAccessToken(token: string): Promise<IUser | null> {
   // An OAuth access token is held by an application, not typed by a person at a keyboard
   user.viaMachineCredential = true;
   user.oauthClientName = client.clientName || undefined;
+  user.agentSession = agentSessionOf(request, { user: user._id, credential: `oauth:${record.clientId}` });
   const scope = record.allowedProjects || [];
   return scope.length > 0 ? applyTokenScope(user, scope) : user;
 }
@@ -176,10 +179,10 @@ export async function getAuthUser(
   if (authHeader && /^bearer /i.test(authHeader)) {
     const token = authHeader.slice(7);
     if (token.startsWith("cpat_")) {
-      return verifyOAuthAccessToken(token);
+      return verifyOAuthAccessToken(token, request);
     }
     if (token.startsWith("cp_")) {
-      return verifyBearerToken(token);
+      return verifyBearerToken(token, request);
     }
     // A presented Bearer that resolves to nothing must fail, not quietly fall back to the cookie:
     // /api/mcp gates on the header being present and would otherwise issue an AuthInfo for a token

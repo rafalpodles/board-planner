@@ -240,6 +240,8 @@ export interface IUser {
   viaMachineCredential?: boolean;
   // Runtime-only: the registered name of the OAuth application this request's token was issued to
   oauthClientName?: string;
+  // Runtime-only: which of this credential's agent sessions is calling. Coordination, not security (src/lib/agent-session.ts)
+  agentSession?: string;
   // Runtime-only, set for browser sessions — the Session row this request authenticated with, so a
   // handler can spare the calling session when it revokes the rest.
   sessionId?: Types.ObjectId;

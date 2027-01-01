@@ -2,6 +2,7 @@ import type { Types } from "mongoose";
 import { NextResponse } from "next/server";
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
 import type { AuthInfo } from "@modelcontextprotocol/sdk/server/auth/types.js";
+import { mcpSessionHash, withMintedSession } from "@/lib/agent-session";
 import { getAuthUser } from "@/lib/auth";
 import { isDatabaseUnreachable } from "@/lib/db-errors";
 import { ProvenanceError, ORIGIN_REQUIRED } from "@/lib/session";
@@ -77,6 +78,7 @@ function makeVerifyToken(origin: string, organisation: Types.ObjectId, onUnreach
       extra: {
         baseUrl: plannerBaseUrl(origin),
         username: user.username,
+        agentSession: mcpSessionHash(req),
       },
     };
   };
@@ -104,7 +106,7 @@ const handler = async (req: Request) => {
   }
   let unreachable = false;
   const response = await withMcpAuth(
-    baseHandler,
+    withMintedSession(baseHandler),
     makeVerifyToken(origin, db.organisation, () => {
       unreachable = true;
     }),

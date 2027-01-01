@@ -168,6 +168,64 @@ describe("getAuthUser — machine credentials", () => {
   });
 });
 
+describe("getAuthUser — the agent session of a machine credential (BP-1280)", () => {
+  const CLAIM = { "x-bp-agent-session": "a".repeat(64) };
+  const API_TOKEN = "cp_" + "c".repeat(64);
+
+  function oauthRow(over: Record<string, unknown> = {}) {
+    oauthTokenFindOne.mockResolvedValue({ _id: "row-1", clientId: "client-1", organisation: ORGANISATION, user: "u1", accessExpiresAt: new Date(Date.now() + DAY_MS), ...over });
+  }
+  function apiTokenRow(id: string) {
+    apiTokenFind.mockReturnValue({ lean: () => Promise.resolve([{ _id: id, user: "u1", organisation: ORGANISATION, tokenHash: "hashed" }]) });
+    bcryptCompare.mockResolvedValue(true);
+  }
+  const sessionOf = async (token: string, headers: Record<string, string> = CLAIM) => {
+    const found = await getAuthUser(request({ authorization: `Bearer ${token}`, ...headers }));
+    expect(found).not.toBeNull();
+    return found!.agentSession;
+  };
+
+  it("survives the refresh that replaces the OAuth token's row, and differs for another client or person", async () => {
+    oauthRow();
+    const before = await sessionOf(MACHINE_TOKEN);
+    expect(before).toMatch(/^[0-9a-f]{64}$/);
+
+    oauthRow({ _id: "row-2" });
+    expect(await sessionOf("cpat_" + "d".repeat(64))).toBe(before);
+
+    oauthRow({ clientId: "client-2" });
+    expect(await sessionOf(MACHINE_TOKEN)).not.toBe(before);
+
+    oauthRow({ user: "u2" });
+    userFindById.mockResolvedValue(user({ _id: "u2" }));
+    expect(await sessionOf(MACHINE_TOKEN)).not.toBe(before);
+  });
+
+  it("keeps one API token's claim from naming another token's session, or an OAuth client's", async () => {
+    oauthRow();
+    const oauth = await sessionOf(MACHINE_TOKEN);
+    apiTokenRow("t1");
+    const first = await sessionOf(API_TOKEN);
+    apiTokenRow("t2");
+    const second = await sessionOf(API_TOKEN);
+
+    expect(new Set([oauth, first, second]).size).toBe(3);
+  });
+
+  it("is nothing for a token that claims none", async () => {
+    apiTokenRow("t1");
+    expect(await sessionOf(API_TOKEN, {})).toBeUndefined();
+  });
+
+  it("is nothing for a browser session, whatever header it sends", async () => {
+    sessionFound(sessionRow());
+    const found = await getAuthUser(withCookie(SESSION_TOKEN, CLAIM));
+
+    expect(found?.sessionId).toBe("s1");
+    expect(found?.agentSession).toBeUndefined();
+  });
+});
+
 describe("getAuthUser — an OAuth row that cannot be shown to be live", () => {
   // BP-444: every stale shape here answers 401, and one of them arrived there by throwing. A row
   // whose expiry is missing read `.getTime()` off undefined, so an ordinary refusal left the
