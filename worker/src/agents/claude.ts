@@ -75,8 +75,9 @@ function wasRateLimited(events: StreamEvent[]): boolean {
   return events.some((event) => isRateLimitEvent(event) && event.rate_limit_info?.status === "rejected");
 }
 
-// "You've hit your" is measured on 2.1.358, the credits are its own wording. The status is the CLI's own field, which no model text reaches; the sentence tells
-// an account with nothing left from a request that was only too soon
+// "You've hit your" is measured on 2.1.358, the credits are its own wording. The status is the CLI's own
+// field, which no model text reaches; the sentence tells an account with nothing left from a request that
+// was only too soon
 const LIMIT_SENTENCE = /^You[’']ve hit your\b|\bout of usage credits\b/;
 
 function reportsUsageLimit(final: ResultEvent | undefined): boolean {
