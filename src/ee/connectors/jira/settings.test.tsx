@@ -73,6 +73,8 @@ describe("JiraPanel", () => {
 
     fireEvent.change(await columnFor("Doing"), { target: { value: "planned" } });
     expect(settings.draft.value.jiraStatuses).toEqual({ "1": "in_progress", "2": "planned" });
+    // A sync reads what is saved, so it would file tasks by the old mapping
+    expect((screen.getByRole("button", { name: "Sync Now" }) as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.change(await columnFor("To Do"), { target: { value: "" } });
     expect(settings.draft.value.jiraStatuses).toEqual({ "2": "planned" });

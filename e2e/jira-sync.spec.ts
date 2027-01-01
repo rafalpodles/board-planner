@@ -73,7 +73,7 @@ async function save(page: Page) {
 async function connect(page: Page, token = "jira-e2e-token") {
   await openJira(page);
   await page.getByLabel("Site").fill(JIRA_STUB_URL);
-  await page.getByLabel("Project Key").fill("ABC");
+  await page.getByLabel("Jira Project Key").fill("ABC");
   await page.getByLabel("Account E-Mail").fill("sync@example.com");
   await page.getByLabel("API Token").fill(token);
   await save(page);
@@ -105,7 +105,7 @@ test("a free instance is refused at every door, and nothing is asked of Jira", a
   await signIn(page);
   await openJira(page);
   await expect(page.getByTestId("pro-upsell").filter({ hasText: "Jira Sync" })).toContainText("Importing a Jira export file is free");
-  await expect(page.getByLabel("Project Key")).toHaveCount(0);
+  await expect(page.getByLabel("Jira Project Key")).toHaveCount(0);
 
   const refusals = [
     await page.request.post(SYNC, { headers: SAME_ORIGIN, data: {} }),

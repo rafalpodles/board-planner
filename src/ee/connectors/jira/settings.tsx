@@ -88,7 +88,7 @@ function JiraForm({
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="Site" {...field("jiraHost")} placeholder="https://your-team.atlassian.net" />
-        <Input label="Project Key" {...field("jiraProjectKey")} placeholder="ABC, as in ABC-12" />
+        <Input label="Jira Project Key" {...field("jiraProjectKey")} placeholder="ABC, as in ABC-12" />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="Account E-Mail" type="email" {...field("jiraEmail")} placeholder="you@example.com" />
@@ -117,13 +117,14 @@ function JiraForm({
         </a>
       </p>
       {ready && <StatusMapping projectId={projectId} project={project} jira={jira} />}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {ready && (
-          <Button size="sm" variant="secondary" disabled={syncing} onClick={sync}>
+          <Button size="sm" variant="secondary" disabled={syncing || draft.count > 0} onClick={sync}>
             {syncing ? "Syncing…" : "Sync Now"}
           </Button>
         )}
         {disconnect}
+        {ready && draft.count > 0 && <span className="text-xs text-text-muted">Save your changes before syncing.</span>}
       </div>
     </>
   );
