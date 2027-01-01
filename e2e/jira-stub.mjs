@@ -43,12 +43,12 @@ function search({ jql, fields, maxResults = 50, nextPageToken }) {
   const project = /^project = "([A-Z0-9_]+)"/.exec(jql)?.[1];
   const since = /AND updated >= "-(\d+)m"/.exec(jql)?.[1];
   const finished = /\(statusCategory != Done OR updated >= "-(\d+)d"\)/.exec(jql)?.[1];
-  if (!project || !finished || !jql.endsWith("ORDER BY updated ASC")) throw new Error(`a search the stub does not know: ${jql}`);
+  if (!project || !(finished || since) || !jql.endsWith("ORDER BY updated ASC")) throw new Error(`a search the stub does not know: ${jql}`);
 
   const found = state.issues
     .filter((issue) => issue.key.startsWith(`${project}-`))
     .map((issue) => ({ id: issue.id, key: issue.key, at: new Date(issue.updated).getTime(), fields: fieldsOf(issue) }))
-    .filter(({ at, fields: f }) => f.status.statusCategory.key !== "done" || at >= Date.now() - finished * DAY)
+    .filter(({ at, fields: f }) => !finished || f.status.statusCategory.key !== "done" || at >= Date.now() - finished * DAY)
     .filter(({ at }) => !since || at >= Date.now() - since * MINUTE)
     .sort((a, b) => a.at - b.at);
   const from = Number(nextPageToken ?? 0);

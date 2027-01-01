@@ -58,11 +58,11 @@ function itemOf({ id, key, fields }: JiraIssue): RemoteItem {
 }
 
 // Minutes back from now: a date in JQL is read in the account's own time zone
-export function changedSinceJql(projectKey: string, since: Date | null, now = Date.now()): string {
-  const wanted = since
-    ? `updated >= "-${Math.max(1, Math.ceil((now - since.getTime() + REREAD_MS) / MINUTE_MS))}m"`
-    : `(statusCategory != Done OR updated >= "-${FINISHED_SINCE_DAYS}d")`;
-  return `project = "${projectKey}" AND ${wanted} ORDER BY updated ASC`;
+export function changedSinceJql(projectKey: string, since: Date | null, caughtUp: boolean, now = Date.now()): string {
+  const clauses = [`project = "${projectKey}"`];
+  if (!caughtUp) clauses.push(`(statusCategory != Done OR updated >= "-${FINISHED_SINCE_DAYS}d")`);
+  if (since) clauses.push(`updated >= "-${Math.max(1, Math.ceil((now - since.getTime() + REREAD_MS) / MINUTE_MS))}m"`);
+  return `${clauses.join(" AND ")} ORDER BY updated ASC`;
 }
 
 // An address copied from the browser names a page; only the gateway Atlassian has for scoped tokens needs its path
@@ -99,8 +99,8 @@ export function jiraTracker(signIn: JiraAccount, projectKeySetting: string): Tra
       }
     },
 
-    async *changedSince(since) {
-      const jql = changedSinceJql(projectKey, since);
+    async *changedSince(since, caughtUp) {
+      const jql = changedSinceJql(projectKey, since, caughtUp);
       let nextPageToken: string | undefined;
       do {
         const page = await jiraFetch<{ issues: JiraIssue[]; nextPageToken?: string; isLast?: boolean }>(account, "search/jql", {

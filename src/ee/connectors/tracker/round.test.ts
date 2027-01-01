@@ -44,7 +44,7 @@ const item = (n: number, over: Partial<RemoteItem> = {}): RemoteItem => ({
 let tasks: Row[];
 let links: Row[];
 let history: { field: string; createdAt: Date; source: string }[];
-let sync: (Row & { lockId: string; lockedUntil: Date | null; cursor: Date | null; target: string }) | null;
+let sync: (Row & { lockId: string; lockedUntil: Date | null; cursor: Date | null; target: string; caughtUp?: boolean }) | null;
 let holding: Set<string>;
 let clock: number;
 
@@ -68,11 +68,12 @@ const db = {
     findOne: ({ _id }: { _id: unknown }) => lean(pick(tasks.find((task) => sameId(task._id, _id)))),
   },
   TrackerLink: {
-    find: (filter: { externalId?: { $in: string[] }; externalKey?: { $in: string[] }; site: string | { $ne: string } }) =>
+    find: (filter: { externalId?: { $in: string[] }; externalKey?: { $in: string[] }; task?: { $in: unknown[] }; site?: string | { $ne: string } }) =>
       lean(
         links
-          .filter((link) => (typeof filter.site === "string" ? link.site === filter.site : link.site !== filter.site.$ne))
+          .filter((link) => !filter.site || (typeof filter.site === "string" ? link.site === filter.site : link.site !== filter.site.$ne))
           .filter((link) => {
+            if (filter.task) return filter.task.$in.some((id) => sameId(id, link.task));
             if (filter.externalId) return filter.externalId.$in.includes(String(link.externalId));
             return filter.externalKey ? filter.externalKey.$in.includes(String(link.externalKey)) : link.heldStatus !== "";
           })
@@ -91,11 +92,11 @@ const db = {
     },
   },
   ActivityLog: {
-    findOne: ({ field, source }: { field: string; source: { $nin: string[] } }) => ({
+    findOne: ({ field, source }: { field: string; source: { $ne: string } }) => ({
       sort: () =>
         lean(
           history
-            .filter((row) => row.field === field && !source.$nin.includes(row.source))
+            .filter((row) => row.field === field && row.source !== source.$ne)
             .sort((a, b) => +b.createdAt - +a.createdAt)[0] ?? null
         ),
     }),
@@ -114,10 +115,12 @@ const db = {
   },
 } as unknown as ScopedDb;
 
-function tracker(pages: RemoteItem[][], over: Partial<Tracker> = {}): Tracker & { asked: (Date | null)[] } {
+function tracker(pages: RemoteItem[][], over: Partial<Tracker> = {}): Tracker & { asked: (Date | null)[]; caughtUp: boolean[] } {
   const asked: (Date | null)[] = [];
+  const caughtUp: boolean[] = [];
   return {
     asked,
+    caughtUp,
     source: "Jira",
     username: "connector-jira",
     displayName: "Jira Sync",
@@ -125,8 +128,9 @@ function tracker(pages: RemoteItem[][], over: Partial<Tracker> = {}): Tracker & 
     target: "https://a.example ABC",
     types: { Story: "user-story", Bug: "bug" },
     statuses: async () => [TODO, PROGRESS, DONE],
-    async *changedSince(since) {
+    async *changedSince(since, known) {
       asked.push(since);
+      caughtUp.push(known);
       yield* pages;
     },
     ...over,
@@ -264,6 +268,25 @@ describe("an issue a file import already brought", () => {
 
     links = [];
     await round(tracker([[item(1, { updatedAt: at(55) })]]));
+    expect(only().title).toBe("Issue 1");
+  });
+
+  it("keeps a due date set here that Jira has none for, which no history row tells of", async () => {
+    tasks = [task(1, { dueDate: new Date("2027-04-01") })];
+
+    await round(tracker([[item(1)]]));
+
+    expect(only().dueDate).toEqual(new Date("2027-04-01"));
+    expect(links[0].baseline).toMatchObject({ dueDate: { remote: null, local: null } });
+  });
+
+  it("is not taken over by another issue that has come to bear the key of its own", async () => {
+    await round(tracker([[item(1)]]));
+    await round(tracker([[item(1, { key: "ABD-7", updatedAt: at(40) })]]));
+
+    const again = await round(tracker([[item(1, { id: "888", title: "Made anew", updatedAt: at(50) })]]));
+
+    expect(again).toMatchObject({ created: 0, updated: 0, problems: 1 });
     expect(only().title).toBe("Issue 1");
   });
 
@@ -471,6 +494,16 @@ describe("a task a machine is running", () => {
     expect(only()).toMatchObject({ status: "check", priority: "high" });
   });
 
+  it("keeps that column also when Jira changed something else before anybody synced", async () => {
+    await round(tracker([[item(1, { status: DONE, updatedAt: at(40) })]]));
+    holding.clear();
+    edit({ status: "check" }, 50);
+
+    await round(tracker([[item(1, { status: DONE, priority: "High", updatedAt: at(59) })]]));
+
+    expect(only()).toMatchObject({ status: "check", priority: "high" });
+  });
+
   it("is not finished for a moment when the issue was reopened meanwhile", async () => {
     await round(tracker([[item(1, { status: DONE, updatedAt: at(40) })]]));
     holding.clear();
@@ -499,7 +532,7 @@ describe("a task a machine is running", () => {
     updateTask.mockResolvedValueOnce({ ok: false, status: 400, error: "No" });
 
     expect((await round(tracker([]))).problems).toBe(1);
-    expect(links[0]).toMatchObject({ problem: "No", heldStatus: "" });
+    expect(links[0]).toMatchObject({ problem: "No", heldStatus: "", baseline: { status: { remote: "1", local: "todo" } } });
   });
 });
 
@@ -522,6 +555,14 @@ describe("where a round starts and stops", () => {
     const result = await round(tracker([many(MAX_ITEMS_PER_ROUND, at(1)), [item(5000)]]));
 
     expect(result).toMatchObject({ created: MAX_ITEMS_PER_ROUND, more: true });
+
+    const rest = tracker([[item(5000)]]);
+    await round(rest);
+    const next = tracker([]);
+    await round(next);
+    const elsewhere = tracker([], { target: "https://a.example XYZ" });
+    await round(elsewhere);
+    expect([rest, next, elsewhere].map((t) => t.caughtUp)).toEqual([[false], [true], [false]]);
   });
 
   it("reads past the limit while it is still in the minutes the next round would read again", async () => {

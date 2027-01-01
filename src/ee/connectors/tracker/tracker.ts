@@ -40,6 +40,9 @@ export interface Tracker {
   /** Types on the other side by the category here that means the same */
   types: Record<string, string>;
   statuses(): Promise<TrackerStatus[]>;
-  /** In pages, oldest change first, from `REREAD_MS` before `since`; null is the first read */
-  changedSince(since: Date | null): AsyncIterable<RemoteItem[]>;
+  /**
+   * In pages, oldest change first, from `REREAD_MS` before `since`. Until the board has caught up, what was
+   * finished long ago is left out.
+   */
+  changedSince(since: Date | null, caughtUp: boolean): AsyncIterable<RemoteItem[]>;
 }

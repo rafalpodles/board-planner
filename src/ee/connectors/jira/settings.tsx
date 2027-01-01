@@ -102,7 +102,7 @@ function JiraForm({
       {project.jiraTokenSet && clearsStoredToken(text("jiraHost"), String(draft.baseline.jiraHost), text("jiraToken"), "") && (
         <p className="text-sm text-warning">
           The stored token was issued for the old site. Saving a new site clears it: enter the token for the new site, or
-          it will have to be re-entered before the next sync.
+          it will have to be re-entered before the next sync. The status mapping starts over too.
         </p>
       )}
       <p className="text-xs text-text-muted">

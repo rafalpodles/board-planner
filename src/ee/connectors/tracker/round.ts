@@ -85,7 +85,7 @@ export async function runRound(input: RoundInput): Promise<RoundResult> {
     await actingThrough({ source: "sync", detail: tracker.source }, async () => {
       let read = 0;
       let cursor = lease.cursor;
-      for await (const items of tracker.changedSince(lease.cursor)) {
+      for await (const items of tracker.changedSince(lease.cursor, lease.caughtUp)) {
         await settlePage(round, items);
         read += items.length;
         for (const { updatedAt } of items) if (!cursor || updatedAt > cursor) cursor = updatedAt;
@@ -97,6 +97,8 @@ export async function runRound(input: RoundInput): Promise<RoundResult> {
           break;
         }
       }
+      if (round.result.more) return;
+      await lease.catchUp();
       // Last, so a status Jira has moved on from since is no longer waiting
       await retryHeld(round);
     });
@@ -126,7 +128,9 @@ async function settlePage(round: Round, items: RemoteItem[]): Promise<void> {
 
   const unlinked = items.filter((item) => !linkOf.has(item.id));
   const already = await tasksNamed(round, unlinked.map((item) => item.key));
-  const taken = new Set(elsewhere.map(({ task }) => String(task)));
+  const tasks = [...already.values()].map(({ _id }) => _id);
+  const linked = tasks.length > 0 ? await db.TrackerLink.find({ project: projectId, source: tracker.source, task: { $in: tasks } }).lean<Link[]>() : [];
+  const taken = new Set(linked.map(({ task }) => String(task)));
   const isAnothers = (item: RemoteItem) => taken.has(String(already.get(item.key)?._id));
   result.problems += unlinked.filter(isAnothers).length;
   const ours = unlinked.filter((item) => !isAnothers(item));
@@ -249,15 +253,19 @@ function agreed(round: Round, item: RemoteItem, task: LinkedTask): TrackerBaseli
 
 const NEVER = new Date(0);
 
-/** When a person last changed the field here: a comment, a re-import or a run also moves the task's `updatedAt` */
+/**
+ * When a person last changed the field here: a comment or a run also moves the task's `updatedAt`, and
+ * a file says what was there when it was exported. A due date leaves no trace in the history.
+ */
 async function editedAt({ db, projectId }: Round, task: LinkedTask, field: TrackerField, agreedBefore: boolean): Promise<Date> {
   const row = await db.ActivityLog.findOne(
-    { task: task._id, project: projectId, field, source: { $nin: ["import", "sync"] } },
-    "createdAt"
+    { task: task._id, project: projectId, field, customField: { $ne: true }, source: { $ne: "sync" } },
+    "createdAt source"
   )
     .sort({ createdAt: -1 })
-    .lean<{ createdAt: Date } | null>();
-  return row?.createdAt ?? (agreedBefore ? task.updatedAt : NEVER);
+    .lean<{ createdAt: Date; source: string } | null>();
+  if (row) return row.source === "import" ? NEVER : row.createdAt;
+  return agreedBefore || field === "dueDate" ? task.updatedAt : NEVER;
 }
 
 async function settle(round: Round, link: Link, task: LinkedTask, item: RemoteItem): Promise<void> {
@@ -266,8 +274,14 @@ async function settle(round: Round, link: Link, task: LinkedTask, item: RemoteIt
   const changes: Record<string, unknown> = {};
   const taken: TrackerField[] = [];
 
+  // The run that held the task has moved it since, which settles the status it kept out
+  if (link.heldStatus === item.status.id && task.status !== baseline.status?.local) {
+    baseline.status = { remote: link.heldStatus, local: round.map.columnFor(item.status) };
+  }
+
   for (const field of COMPARED) {
     const state = stateOf(round, field, item, task);
+    if (field === "dueDate" && !baseline.dueDate && state.remote === null) baseline.dueDate = { remote: null, local: null };
     const remoteIsNewer = contested(baseline[field], state) && item.updatedAt > (await editedAt(round, task, field, !!baseline[field]));
     const verdict = judge(baseline[field], state, remoteIsNewer);
     if (verdict === "take") {
@@ -349,7 +363,7 @@ async function retryHeld(round: Round): Promise<void> {
     const settled = { remote: link.heldStatus, local: column ?? link.baseline?.status?.local ?? null };
     await db.TrackerLink.updateOne(
       { _id: link._id, project: projectId },
-      { $set: { heldStatus: "", "baseline.status": settled, ...(problem && { problem }) } }
+      { $set: { heldStatus: "", ...(problem ? { problem } : { "baseline.status": settled }) } }
     );
   }
 }
