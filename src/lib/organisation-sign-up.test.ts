@@ -59,7 +59,7 @@ describe("checkSignUp's name (BP-1010)", () => {
 });
 
 describe("checkSlug (BP-673)", () => {
-  it.each(["login", "app", "www", "admin"])("calls the reserved %s unavailable, in the words a taken one gets", (slug) => {
+  it.each(["login", "app", "www", "admin", "mcp", "MCP", "licence", "sign-in"])("calls the reserved %s unavailable, in the words a taken one gets", (slug) => {
     expect(checkSlug(slug)).toEqual({ ok: false, error: SLUG_UNAVAILABLE });
   });
 

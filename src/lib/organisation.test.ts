@@ -271,7 +271,7 @@ describe("organisationIsNamed (BP-920)", () => {
 });
 
 describe("organisation names (BP-1010)", () => {
-  it.each(["login", "Login", "  APP  ", "Board Planner", "Board-Planner", "Łogin", "WWW", "MTA STS", "ＬＯＧＩＮ"])("reads %s as a reserved address", (name) => {
+  it.each(["login", "Login", "  APP  ", "Board Planner", "Board-Planner", "Łogin", "WWW", "MTA STS", "ＬＯＧＩＮ", "MCP", "Sign in"])("reads %s as a reserved address", (name) => {
     expect(nameIsReserved(name)).toBe(true);
   });
 

@@ -44,6 +44,39 @@ export const RESERVED_SLUGS = [
   "www",
 ];
 
+// Refused to new organisations only. The platform does not answer on them, so one that already holds such a name keeps its address
+export const WITHHELD_SLUGS = [
+  "agents",
+  "blog",
+  "checkout",
+  "contact",
+  "download",
+  "downloads",
+  "email",
+  "hostmaster",
+  "imap",
+  "invoices",
+  "legal",
+  "licence",
+  "license",
+  "mcp",
+  "no-reply",
+  "noreply",
+  "oauth",
+  "pay",
+  "payments",
+  "pricing",
+  "register",
+  "sign-in",
+  "sign-up",
+  "signin",
+  "webhooks",
+  "webmaster",
+  "workers",
+];
+
+export const slugIsReserved = (slug: string): boolean => RESERVED_SLUGS.includes(slug) || WITHHELD_SLUGS.includes(slug);
+
 export const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
 
 export const isSlug = (label: string): boolean => SLUG_PATTERN.test(label) && label.slice(2, 4) !== "--";
