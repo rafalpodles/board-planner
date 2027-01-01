@@ -545,7 +545,7 @@ describe("where a round starts and stops", () => {
     const result = await round(tracker([many(MAX_ITEMS_PER_ROUND, at(1)), [item(5000)]]));
 
     expect(result).toMatchObject({ created: MAX_ITEMS_PER_ROUND, more: true });
-  });
+  }, 20_000);
 
   it("never moves the day from which finished issues count, or a linked one could be finished unseen", async () => {
     vi.useFakeTimers({ now: at(59) });
@@ -570,7 +570,7 @@ describe("where a round starts and stops", () => {
 
     expect(result.more).toBe(false);
     expect(links.some((link) => link.externalKey === "ABC-5000")).toBe(true);
-  });
+  }, 20_000);
 
   it("is refused while another round has the board, and not after one that failed", async () => {
     sync = { _id: new Types.ObjectId(), lockId: "other", lockedUntil: new Date(Date.now() + 60_000), cursor: null, target: "" };

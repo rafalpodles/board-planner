@@ -5,7 +5,13 @@ export type Row = Record<string, unknown> & { _id: Types.ObjectId };
 type Filter = Record<string, unknown>;
 
 const at = (row: unknown, path: string): unknown => path.split(".").reduce<unknown>((value, key) => (value as Filter | null | undefined)?.[key], row);
-const plain = (value: unknown) => (value instanceof Types.ObjectId ? String(value) : value instanceof Date ? value.getTime() : value);
+const hex = new WeakMap<Types.ObjectId, string>();
+function hexOf(id: Types.ObjectId): string {
+  const known = hex.get(id) ?? id.toHexString();
+  hex.set(id, known);
+  return known;
+}
+const plain = (value: unknown) => (value instanceof Types.ObjectId ? hexOf(value) : value instanceof Date ? value.getTime() : value);
 const same = (a: unknown, b: unknown) => (plain(a) ?? null) === (plain(b) ?? null);
 
 const OPERATORS: Record<string, (value: unknown, wanted: unknown) => boolean> = {
@@ -16,12 +22,16 @@ const OPERATORS: Record<string, (value: unknown, wanted: unknown) => boolean> = 
   $exists: (value, wanted) => (value !== undefined) === wanted,
 };
 
-function matches(row: Row, filter: Filter): boolean {
-  return Object.entries(filter).every(([path, wanted]) => {
-    const value = at(row, path);
+function matcher(filter: Filter): (row: Row) => boolean {
+  const conditions = Object.entries(filter).map(([path, wanted]) => {
     const isOperator = wanted !== null && typeof wanted === "object" && Object.keys(wanted)[0]?.startsWith("$");
-    return isOperator ? Object.entries(wanted).every(([name, operand]) => OPERATORS[name](value, operand)) : same(value, wanted);
+    const operators = isOperator ? Object.entries(wanted) : [];
+    return (row: Row) => {
+      const value = at(row, path);
+      return isOperator ? operators.every(([name, operand]) => OPERATORS[name](value, operand)) : same(value, wanted);
+    };
   });
+  return (row) => conditions.every((holds) => holds(row));
 }
 
 // An ObjectId does not survive structuredClone
@@ -51,7 +61,7 @@ function query(found: Row[], one: boolean) {
 
 /** As much of a model as the sync engine's tests ask of one; `project` and the other parts of a row they leave out match nothing, so they are ignored */
 export function fakeCollection(rows: () => Row[], ignored: string[], defaults: () => object = () => ({})) {
-  const find = (filter: Filter) => rows().filter((row) => matches(row, Object.fromEntries(Object.entries(filter).filter(([path]) => !ignored.includes(path)))));
+  const find = (filter: Filter) => rows().filter(matcher(Object.fromEntries(Object.entries(filter).filter(([path]) => !ignored.includes(path)))));
   return {
     find: (filter: Filter) => query(find(filter), false),
     findOne: (filter: Filter) => query(find(filter), true),
