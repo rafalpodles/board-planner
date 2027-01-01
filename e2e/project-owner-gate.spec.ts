@@ -105,6 +105,11 @@ const RECIPES: Record<string, Recipe> = {
     send: withBody("post", {}),
     handled: { status: 402, body: /requires a plan upgrade/ },
   },
+  "GET /api/projects/[projectId]/jira/statuses": { send: get, handled: { status: 402, body: /requires a plan upgrade/ } },
+  "POST /api/projects/[projectId]/jira/sync": {
+    send: withBody("post", {}),
+    handled: { status: 402, body: /requires a plan upgrade/ },
+  },
   "GET /api/projects/[projectId]/columns": {
     send: get,
     handled: { status: 200, body: /"id":"in_progress"/ },
@@ -254,7 +259,7 @@ async function signedIn(browser: Browser, baseURL: string | undefined, who: Who)
 
 test.beforeEach(async ({ request }) => {
   await seed();
-  // The coda/sync recipe expects the plan to refuse past the owner gate: Free, whatever .env.local says
+  // The coda/sync and jira recipes expect the plan to refuse past the owner gate: Free, whatever .env.local says
   await useLicenceKey(request, undefined);
 });
 
