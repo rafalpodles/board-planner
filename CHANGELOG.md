@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.20.0](https://github.com/rafalpodles/board-planner/compare/v1.19.0...v1.20.0) (2027-01-01)
+
+
+### Features
+
+* a page already visited opens again without waiting for the server (BP-1238) ([#879](https://github.com/rafalpodles/board-planner/issues/879)) ([3b375c9](https://github.com/rafalpodles/board-planner/commit/3b375c967dd1f19fedbd93ca8293da5d82b8a3f1))
+
+
+### Bug Fixes
+
+* a custom field changed on an open task leaves the others as somebody else has made them (BP-1240) ([#884](https://github.com/rafalpodles/board-planner/issues/884)) ([fa7af0f](https://github.com/rafalpodles/board-planner/commit/fa7af0fc301fa8427e455ea255305a2f30f72abe))
+* a pick in a multi-select field of the list keeps the options changed elsewhere (BP-1236) ([#882](https://github.com/rafalpodles/board-planner/issues/882)) ([1e3a66c](https://github.com/rafalpodles/board-planner/commit/1e3a66c66f034dfb0dc02566a55840f82079d119))
+* a run on Claude Code applies no settings file, and still gets the checkout's CLAUDE.md (BP-1241) ([#889](https://github.com/rafalpodles/board-planner/issues/889)) ([df35712](https://github.com/rafalpodles/board-planner/commit/df35712f351494be49c1578cf86236d668278fbd))
+* Escape, agent setup, handover, audit and small UI defects (BP-1227, BP-1216, BP-1228, BP-1232, BP-1191, BP-1192) ([#888](https://github.com/rafalpodles/board-planner/issues/888)) ([d5560a0](https://github.com/rafalpodles/board-planner/commit/d5560a0443ccca316dc66991f40d8bf6e7248606))
+* tests no longer depend on the year, and ws is out of four high advisories (BP-1243) ([#892](https://github.com/rafalpodles/board-planner/issues/892)) ([6fc48a3](https://github.com/rafalpodles/board-planner/commit/6fc48a35a9e3d798531df2bc46b8fabdb3721b8d))
+* the PM agent answers another board's task key as not found, and its read tools run in an e2e turn (BP-1087) ([#885](https://github.com/rafalpodles/board-planner/issues/885)) ([88a6839](https://github.com/rafalpodles/board-planner/commit/88a68398f77dfb9a9635fc17e67b63c0ae918c5a))
+* the worker renews claude's login before each run (BP-1239) ([#887](https://github.com/rafalpodles/board-planner/issues/887)) ([6340933](https://github.com/rafalpodles/board-planner/commit/63409331f525632f81f2a23615d0ec11e2d406d4))
+
 ## [1.19.0](https://github.com/rafalpodles/board-planner/compare/v1.18.0...v1.19.0) (2026-12-25)
 
 
