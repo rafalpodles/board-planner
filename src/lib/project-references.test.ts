@@ -22,6 +22,8 @@ vi.mock("@/models/oauthCode", () => ({ OAuthCode: model("OAuthCode") }));
 vi.mock("@/models/worker", () => ({ Worker: model("Worker") }));
 vi.mock("@/models/user", () => ({ User: model("User") }));
 vi.mock("@/models/pmTrigger", () => ({ PmTrigger: model("PmTrigger") }));
+vi.mock("@/models/trackerLink", () => ({ TrackerLink: model("TrackerLink") }));
+vi.mock("@/models/trackerSync", () => ({ TrackerSync: model("TrackerSync") }));
 vi.mock("@/models/pmOauthState", () => ({ PmOauthState: model("PmOauthState") }));
 vi.mock("@/models/agent", () => ({ Agent: model("Agent") }));
 
@@ -113,6 +115,14 @@ describe("dropProjectReferences", () => {
     expect(on("PmOauthState", "deleteMany")).toEqual([
       { model: "PmOauthState", op: "deleteMany", filter: { project: PROJECT, organisation } },
     ]);
+  });
+
+  it("deletes the project's links to another tracker and where its sync stood", async () => {
+    await dropProjectReferences(scopedToDefaultOrganisation(), PROJECT);
+
+    for (const name of ["TrackerLink", "TrackerSync"]) {
+      expect(on(name, "deleteMany")).toEqual([{ model: name, op: "deleteMany", filter: { project: PROJECT, organisation } }]);
+    }
   });
 
   it("deletes the project's own agents and no personal or global one", async () => {

@@ -291,6 +291,12 @@
     "project",
     "people"
   ],
+  "src/app/api/projects/[projectId]/jira/statuses/route.ts": [
+    "project"
+  ],
+  "src/app/api/projects/[projectId]/jira/sync/route.ts": [
+    "project"
+  ],
   "src/app/api/projects/[projectId]/members/candidates/route.ts": [
     "project"
   ],

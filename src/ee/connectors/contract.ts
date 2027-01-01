@@ -2,7 +2,7 @@
 import type { BrandId } from "@/components/ui/BrandIcon";
 import type { FeatureKey } from "@/lib/entitlements";
 
-export type ConnectorId = "coda";
+export type ConnectorId = "coda" | "jira";
 export type ConnectorValue = string | Record<string, string>;
 
 interface FieldBase {

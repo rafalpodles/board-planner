@@ -3,6 +3,7 @@
 
 import type { ReactNode } from "react";
 import { CodaPanel, useCodaSettings } from "./coda/settings";
+import { JiraPanel, useJiraSettings } from "./jira/settings";
 import type { ConnectorId } from "./contract";
 import type { ConnectorHost, ConnectorPanelProps, ConnectorSettings } from "./ConnectorSettings";
 
@@ -15,8 +16,10 @@ export interface ConnectorEntry {
 
 export function useConnectors(host: ConnectorHost): Record<ConnectorId, ConnectorEntry> {
   const coda = useCodaSettings(host);
+  const jira = useJiraSettings(host);
   return {
     coda: { ...unsaved(coda), settings: coda, render: (props) => <CodaPanel {...props} coda={coda} /> },
+    jira: { ...unsaved(jira), settings: jira, render: (props) => <JiraPanel {...props} jira={jira} /> },
   };
 }
 

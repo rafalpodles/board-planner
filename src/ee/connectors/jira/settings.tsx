@@ -1,0 +1,199 @@
+// Copyright (c) 2026 Rafał Podleś. Licensed under the Board Planner Enterprise Edition Licence, see src/ee/LICENSE.
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { useApi } from "@/hooks/use-api";
+import { effectiveColumns } from "@/lib/columns";
+import { clearsStoredToken } from "@/lib/host-bound-secrets";
+import { useToast } from "@/components/ui/Toast";
+import { Input } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Select";
+import { Button } from "@/components/ui/Button";
+import type { ApiProject } from "@/types";
+import {
+  ConnectorPanel,
+  useConnectorSettings,
+  type ConnectorHost,
+  type ConnectorPanelProps,
+  type ConnectorSettings,
+} from "../ConnectorSettings";
+import { missingSettings } from "../contract";
+import { jira as connector } from "./definition";
+import type { JiraStatusChoice } from "./sync";
+
+export function useJiraSettings(host: ConnectorHost): ConnectorSettings {
+  return useConnectorSettings(connector, host);
+}
+
+export function JiraPanel({ jira, ...props }: ConnectorPanelProps & { jira: ConnectorSettings }) {
+  return (
+    <ConnectorPanel {...props} settings={jira}>
+      {(disconnect) => <JiraForm {...props} jira={jira} disconnect={disconnect} />}
+    </ConnectorPanel>
+  );
+}
+
+const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
+
+interface SyncAnswer {
+  created: number;
+  updated: number;
+  problems: number;
+  more: boolean;
+}
+
+function outcomeOf({ created, updated, problems, more }: SyncAnswer): string {
+  const done =
+    created + updated > 0 ? `${plural(created, "task")} created and ${updated} updated from Jira` : "No changes in Jira since the last sync";
+  return [done, problems > 0 && `${plural(problems, "change")} could not be made here`, more && "sync again for the rest"]
+    .filter(Boolean)
+    .join("; ");
+}
+
+function JiraForm({
+  projectId,
+  project,
+  jira,
+  fail,
+  disconnect,
+}: Omit<ConnectorPanelProps, "replaceProject"> & { jira: ConnectorSettings; disconnect: ReactNode }) {
+  const api = useApi();
+  const { toast } = useToast();
+  const { draft, syncing, setSyncing } = jira;
+  const text = (name: string) => String(draft.value[name]);
+  const field = (name: string) => ({
+    value: text(name),
+    dirty: draft.isDirty(name),
+    onChange: (e: { target: { value: string } }) => draft.set(name, e.target.value),
+  });
+  const ready = missingSettings(connector, { ...project, jiraToken: project.jiraTokenSet }).length === 0;
+
+  const sync = async () => {
+    setSyncing(true);
+    try {
+      const answer: SyncAnswer = await api.post(`/api/projects/${projectId}/jira/sync`, {}, { relayed: true });
+      toast(outcomeOf(answer), answer.problems > 0 || answer.more ? "info" : "success");
+    } catch (err) {
+      fail(err, "Jira sync failed");
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  return (
+    <>
+      <p className="text-sm text-text-muted">
+        Brings the issues of one Jira Cloud project to this board as tasks, and keeps them up to date. Every unfinished
+        issue comes, and the ones finished in the last 30 days. Nothing is written to Jira.
+      </p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input label="Site" {...field("jiraHost")} placeholder="https://your-team.atlassian.net" />
+        <Input label="Project Key" {...field("jiraProjectKey")} placeholder="ABC, as in ABC-12" />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input label="Account E-Mail" type="email" {...field("jiraEmail")} placeholder="you@example.com" />
+        <Input
+          label="API Token"
+          type="password"
+          {...field("jiraToken")}
+          placeholder={project.jiraTokenSet ? "Set. Enter a new token to replace" : "Jira API token"}
+        />
+      </div>
+      {project.jiraTokenSet && clearsStoredToken(text("jiraHost"), String(draft.baseline.jiraHost), text("jiraToken"), "") && (
+        <p className="text-sm text-warning">
+          The stored token was issued for the old site. Saving a new site clears it: enter the token for the new site, or
+          it will have to be re-entered before the next sync.
+        </p>
+      )}
+      <p className="text-xs text-text-muted">
+        Jira shows the sync only what this account can see.{" "}
+        <a
+          className="text-primary underline"
+          href="https://id.atlassian.com/manage-profile/security/api-tokens"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Create an API token at Atlassian
+        </a>
+      </p>
+      {ready && <StatusMapping projectId={projectId} project={project} jira={jira} />}
+      <div className="flex flex-wrap gap-2">
+        {ready && (
+          <Button size="sm" variant="secondary" disabled={syncing} onClick={sync}>
+            {syncing ? "Syncing…" : "Sync Now"}
+          </Button>
+        )}
+        {disconnect}
+      </div>
+    </>
+  );
+}
+
+function StatusMapping({ projectId, project, jira }: { projectId: string; project: ApiProject; jira: ConnectorSettings }) {
+  const api = useApi();
+  const [statuses, setStatuses] = useState<JiraStatusChoice[] | null>(null);
+  const [error, setError] = useState("");
+  const { draft } = jira;
+  const chosen = draft.value.jiraStatuses as Record<string, string>;
+  const columns = effectiveColumns(project.columns);
+
+  // Read again after every save, since a new token changes nothing else that shows
+  useEffect(() => {
+    let current = true;
+    setError("");
+    api
+      .get(`/api/projects/${projectId}/jira/statuses`, { relayed: true })
+      .then((answer: { statuses: JiraStatusChoice[] }) => current && setStatuses(answer.statuses))
+      .catch((err: unknown) => current && setError(err instanceof Error ? err.message : "The statuses could not be read from Jira."));
+    return () => {
+      current = false;
+    };
+  }, [api, projectId, project]);
+
+  const choose = (statusId: string, columnId: string) => {
+    const { [statusId]: _previous, ...rest } = chosen;
+    draft.set("jiraStatuses", columnId ? { ...rest, [statusId]: columnId } : rest);
+  };
+
+  return (
+    <div className="space-y-2">
+      <h4 className="flex items-center gap-2 text-sm font-medium text-text-muted">
+        Status Mapping
+        {draft.isDirty("jiraStatuses") && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warning" title="Unsaved" />}
+      </h4>
+      {error ? (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : !statuses ? (
+        <p role="status" className="text-sm text-text-muted">
+          Reading the statuses from Jira…
+        </p>
+      ) : (
+        <>
+          <ul className="divide-y divide-border rounded-lg border border-border text-sm" data-testid="jira-statuses">
+            {statuses.map((status) => (
+              <li key={status.id} className="flex items-center gap-4 px-4 py-2">
+                <span className="min-w-0 flex-1 break-words">{status.name}</span>
+                <Select
+                  size="sm"
+                  wrapperClassName="w-44 shrink-0 sm:w-64"
+                  aria-label={`Column for ${status.name}`}
+                  value={chosen[status.id] ?? ""}
+                  onChange={(e) => choose(status.id, e.target.value)}
+                  options={[
+                    { value: "", label: `Automatic (${columns.find(({ id }) => id === status.automatic)?.label ?? "the first column"})` },
+                    ...columns.map(({ id, label }) => ({ value: id, label })),
+                  ]}
+                />
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-text-muted">
+            A column chosen here applies from the next change of an issue&apos;s status. Tasks already on the board stay where they are.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}

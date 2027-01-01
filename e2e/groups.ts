@@ -154,6 +154,7 @@ export const GROUPS = {
     "project-repositories.spec.ts",
     "data-migrations.spec.ts",
     "coda-pro.spec.ts",
+    "jira-sync.spec.ts",
     "release-notes.spec.ts",
     "ai-duplicates.spec.ts",
     "ai-triage.spec.ts",

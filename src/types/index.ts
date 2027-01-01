@@ -1128,6 +1128,11 @@ export interface IProject {
   codaDocId: string;
   codaTableId: string;
   codaToken: string;
+  jiraHost: string;
+  jiraEmail: string;
+  jiraProjectKey: string;
+  jiraStatuses: Record<string, string>;
+  jiraToken: string;
   taskCounter: number;
   sortOrder: number;
   pm?: IPmConfig;
@@ -1460,6 +1465,11 @@ export interface ApiProject {
   codaDocId?: string;
   codaTableId?: string;
   codaTokenSet?: boolean;
+  jiraHost?: string;
+  jiraEmail?: string;
+  jiraProjectKey?: string;
+  jiraStatuses?: Record<string, string>;
+  jiraTokenSet?: boolean;
   taskCounter: number;
   sortOrder?: number;
   // Sidebar badges, computed by the list endpoint only
@@ -1787,7 +1797,7 @@ export function defaultSortDir(field: SortKey): SortDir {
   return SORT_OPTIONS.find((o) => o.value === field)?.defaultDir ?? "asc";
 }
 
-export const ACTIVITY_SOURCES = ["web-ui", "pm-agent", "ai-triage", "worker", "mcp", "api", "import", "system"] as const;
+export const ACTIVITY_SOURCES = ["web-ui", "pm-agent", "ai-triage", "worker", "mcp", "api", "import", "sync", "system"] as const;
 export type ActivitySource = (typeof ACTIVITY_SOURCES)[number];
 // What a row written before sources were recorded reads as (BP-824)
 export type ShownActivitySource = ActivitySource | "legacy";

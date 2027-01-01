@@ -110,6 +110,7 @@ const OWNED: readonly { prefix: string; groups: readonly GroupName[] }[] = [
   { prefix: "src/app/api/projects/[projectId]/github/", groups: ["project", "people"] },
   { prefix: "src/app/api/projects/[projectId]/gitlab/", groups: ["project"] },
   { prefix: "src/app/api/projects/[projectId]/coda/", groups: ["project"] },
+  { prefix: "src/app/api/projects/[projectId]/jira/", groups: ["project"] },
   { prefix: "src/app/api/projects/[projectId]/webhooks/", groups: ["project"] },
   { prefix: "src/app/api/projects/[projectId]/templates/", groups: ["project"] },
   { prefix: "src/app/api/projects/[projectId]/insights/", groups: ["people"] },

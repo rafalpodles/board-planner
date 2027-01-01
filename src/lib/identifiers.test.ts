@@ -306,6 +306,8 @@ describe("reserved usernames", () => {
   it("still reserves the PM and the machines, and no ordinary name", () => {
     expect(isReservedUsername("pm")).toBe(true);
     expect(isReservedUsername(`worker-${"a".repeat(24)}`)).toBe(true);
+    expect(isReservedUsername("connector-jira")).toBe(true);
+    expect(isReservedUsername("connector.ola")).toBe(false);
     expect(isReservedUsername("olga")).toBe(false);
   });
 });

@@ -1,0 +1,186 @@
+import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
+import mongoose from "mongoose";
+import { JIRA_STUB_URL } from "../playwright.config";
+import { E2E_MONGODB_URI, PROJECT_ID, PROJECT_KEY, seed } from "./seed";
+import { signIn } from "./session";
+import { SAME_ORIGIN } from "./api";
+import { e2eLicence, useLicenceKey } from "./licence-key";
+
+/**
+ * BP-686. A board connected to a Jira project: its issues come in as tasks and keep up with Jira.
+ * Jira is `jira-stub.mjs`, built from Atlassian's public documentation, not a real site.
+ */
+
+const SETTINGS = `/projects/${PROJECT_KEY}/settings?section=integrations`;
+const PROJECT = `/api/projects/${PROJECT_KEY}`;
+const SYNC = `${PROJECT}/jira/sync`;
+const STATUSES = `${PROJECT}/jira/statuses`;
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+interface Issue {
+  id: string;
+  key: string;
+  summary: string;
+  status?: string;
+  priority?: string;
+  description?: string;
+  duedate?: string;
+  updated: string;
+  resolutiondate?: string;
+}
+
+const LOGIN: Issue = {
+  id: "90001",
+  key: "ABC-1",
+  summary: "Fix the login",
+  status: "In Progress",
+  priority: "Highest",
+  description: "h2. Steps\nOpen the page",
+  duedate: "2027-05-01",
+  updated: minutesAgo(50),
+};
+const CALL: Issue = { id: "90002", key: "ABC-2", summary: "Call the customer back", status: "Waiting For Customer", updated: minutesAgo(40) };
+const OLD: Issue = { id: "90003", key: "ABC-3", summary: "Finished long ago", status: "Done", updated: minutesAgo(60 * 24 * 90) };
+
+async function db() {
+  if (mongoose.connection.readyState === 0) await mongoose.connect(E2E_MONGODB_URI);
+  const handle = mongoose.connection.db;
+  if (!handle) throw new Error("no database handle");
+  return handle;
+}
+
+const fromJira = async () => (await db()).collection("tasks").find({ "externalRef.source": "Jira" }).sort({ taskNumber: 1 }).toArray();
+const inJira = (request: APIRequestContext, issues: Issue[], over: object = {}) => request.post(`${JIRA_STUB_URL}/control`, { data: { issues, ...over } });
+
+async function openJira(page: Page) {
+  await page.goto(SETTINGS);
+  const picker = page.getByRole("button", { name: /Add Integration/ });
+  const jira = page.getByRole("button", { name: /^Jira/ });
+  await expect(picker.or(jira).first()).toBeVisible();
+  await expect(async () => {
+    if (!(await jira.first().isVisible())) await picker.click();
+    if (!(await page.getByRole("button", { name: /^Jira/, expanded: true }).isVisible())) await jira.first().click();
+    await expect(page.getByRole("button", { name: /^Jira/, expanded: true })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+}
+
+async function save(page: Page) {
+  const saved = page.waitForResponse((r) => r.url().endsWith(PROJECT) && r.request().method() === "PUT");
+  await page.getByRole("button", { name: "Save Changes" }).click();
+  expect((await saved).status()).toBe(200);
+}
+
+async function connect(page: Page, token = "jira-e2e-token") {
+  await openJira(page);
+  await page.getByLabel("Site").fill(JIRA_STUB_URL);
+  await page.getByLabel("Project Key").fill("ABC");
+  await page.getByLabel("Account E-Mail").fill("sync@example.com");
+  await page.getByLabel("API Token").fill(token);
+  await save(page);
+}
+
+async function syncNow(page: Page) {
+  const answered = page.waitForResponse((r) => r.url().endsWith(SYNC));
+  await page.getByRole("button", { name: "Sync Now" }).click();
+  return (await answered).status();
+}
+
+test.beforeEach(async ({ request }) => {
+  await seed();
+  for (const name of ["trackerlinks", "trackersyncs"]) await (await db()).collection(name).deleteMany({});
+  await useLicenceKey(request, e2eLicence());
+  await inJira(request, [LOGIN, CALL, OLD]);
+});
+
+test.afterEach(async ({ request }) => {
+  await useLicenceKey(request, undefined);
+  await inJira(request, []);
+  for (const name of ["trackerlinks", "trackersyncs"]) await (await db()).collection(name).deleteMany({});
+  await (await db()).collection("users").deleteMany({ username: "connector-jira" });
+  await mongoose.disconnect();
+});
+
+test("a free instance is refused at every door, and nothing is asked of Jira", async ({ page, request }) => {
+  await useLicenceKey(request, undefined);
+  await signIn(page);
+  await openJira(page);
+  await expect(page.getByTestId("pro-upsell").filter({ hasText: "Jira Sync" })).toContainText("Importing a Jira export file is free");
+  await expect(page.getByLabel("Project Key")).toHaveCount(0);
+
+  const refusals = [
+    await page.request.post(SYNC, { headers: SAME_ORIGIN, data: {} }),
+    await page.request.get(STATUSES),
+    await page.request.put(PROJECT, { headers: SAME_ORIGIN, data: { jiraProjectKey: "ABC" } }),
+  ];
+  for (const refused of refusals) {
+    expect(refused.status()).toBe(402);
+    expect(await refused.json()).toMatchObject({ feature: "integrations.jira", plan: "free" });
+  }
+  expect(await (await request.get(`${JIRA_STUB_URL}/log`)).json()).toEqual([]);
+});
+
+test("issues come in as tasks where their status points, and a later change in Jira follows", async ({ page, request }) => {
+  await signIn(page);
+  await connect(page);
+
+  const column = page.getByLabel("Column for Waiting For Customer");
+  await expect(column).toHaveValue("");
+  await column.selectOption("needs_human_review");
+  await save(page);
+  expect(await syncNow(page)).toBe(200);
+  await expect(page.getByTestId("toast").last()).toHaveText("2 tasks created and 0 updated from Jira");
+
+  const [login, call] = await fromJira();
+  expect(login).toMatchObject({
+    title: "Fix the login",
+    status: "in_progress",
+    priority: "urgent",
+    description: expect.stringContaining("## Steps"),
+    externalRef: { source: "Jira", id: "ABC-1" },
+  });
+  expect(login.dueDate.toISOString().slice(0, 10)).toBe("2027-05-01");
+  expect(call).toMatchObject({ title: "Call the customer back", status: "needs_human_review" });
+  expect(await fromJira()).toHaveLength(2);
+
+  await page.goto(`/projects/${PROJECT_KEY}`);
+  await expect(page.getByText("Fix the login")).toBeVisible();
+
+  const finished = minutesAgo(0);
+  await inJira(request, [{ ...LOGIN, summary: "Fix the login page", status: "Done", updated: finished, resolutiondate: finished }, CALL, OLD]);
+  await openJira(page);
+  expect(await syncNow(page)).toBe(200);
+  await expect(page.getByTestId("toast").last()).toHaveText("0 tasks created and 1 updated from Jira");
+
+  const after = await fromJira();
+  expect(after).toHaveLength(2);
+  expect(after[0]).toMatchObject({ _id: login._id, title: "Fix the login page", status: "done" });
+
+  await page.goto(`/projects/${PROJECT_KEY}/tasks/${login.taskNumber}`);
+  await page.getByRole("tab", { name: /History/ }).click();
+  await expect(page.getByText("Jira Sync").first()).toBeVisible();
+
+  await openJira(page);
+  expect(await syncNow(page)).toBe(200);
+  await expect(page.getByTestId("toast").last()).toHaveText("No changes in Jira since the last sync");
+});
+
+test("what Jira refuses is said in words, and its own trouble is not taken for this server's", async ({ page, request }) => {
+  await signIn(page);
+  await connect(page, "wrong-token");
+
+  await expect(page.getByRole("alert").filter({ hasText: "did not accept the account e-mail and API token" })).toBeVisible();
+  expect(await syncNow(page)).toBe(502);
+  await expect(page.getByTestId("toast").last()).toContainText("did not accept the account e-mail and API token");
+
+  await page.getByLabel("API Token").fill("jira-e2e-token");
+  await save(page);
+  await expect(page.getByLabel("Column for In Progress")).toBeVisible();
+  await inJira(request, [LOGIN], { refuseWith: 429 });
+  expect(await syncNow(page)).toBe(502);
+  await expect(page.getByTestId("toast").last()).toContainText("Try again in 30 seconds");
+  expect(await fromJira()).toEqual([]);
+
+  const stored = await (await db()).collection("projects").findOne({ _id: PROJECT_ID });
+  expect(stored?.jiraToken).toBeTruthy();
+  expect(JSON.stringify(stored)).not.toContain("jira-e2e-token");
+});

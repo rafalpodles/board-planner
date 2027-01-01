@@ -8,6 +8,7 @@ const LABELS: Record<ShownActivitySource, string> = {
   mcp: "MCP",
   api: "API",
   import: "Import",
+  sync: "Sync",
   system: "System",
   legacy: "Legacy",
 };
@@ -42,6 +43,8 @@ export function sourceTitle(source: ShownActivitySource, detail?: string): strin
       return detail ? `Through the API: ${detail}` : "Through the API";
     case "import":
       return "By an import";
+    case "sync":
+      return detail ? `By the sync with ${detail}` : "By a sync with another tracker";
     case "system":
       return "By Board Planner itself, with nobody acting";
     case "legacy":
