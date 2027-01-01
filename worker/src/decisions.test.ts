@@ -379,7 +379,8 @@ describe("acting on a verdict", () => {
     const h = harness();
     await settleDecisions(h.deps, [decision()], LATER);
 
-    expect(h.push).toHaveBeenCalledWith("/wt/CP-158", "cp-158/worker", "a".repeat(40));
+    expect(h.push).toHaveBeenCalledWith("/wt/CP-158", "cp-158/worker", "a".repeat(40), "base1");
+    expect(h.openPr).toHaveBeenCalledWith("/wt/CP-158", "cp-158/worker", expect.anything(), expect.any(String));
     expect(h.settled).toEqual([
       { taskId: "t1", state: "delivered", prUrl: "https://github.com/o/r/pull/7" },
     ]);
@@ -565,7 +566,7 @@ describe("acting on a verdict", () => {
     expect(h.openPr).not.toHaveBeenCalled();
     expect(h.destroyWorktree).not.toHaveBeenCalled();
     expect(h.settled[0]).toMatchObject({ state: "refused", attempts: 1 });
-    expect(h.settled[0].error).toMatch(/^`cp-158\/worker` holds commits by Jan\. This run's work is on `cp-158\/worker-2` instead/);
+    expect(h.settled[0].error).toMatch(/^This run's work is on `cp-158\/worker-2`, .*holds commits by Jan/);
   });
 
   // Until the pull request exists, this worktree is the only copy of the work

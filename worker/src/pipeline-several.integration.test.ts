@@ -206,8 +206,10 @@ describe("a run across several repositories", () => {
 
     for (const name of names) {
       expect(pushedTo(run, name)).toHaveLength(1);
-      const [, branch, commit] = pushedTo(run, name)[0];
+      const [, branch, commit, baseSha] = pushedTo(run, name)[0];
       expect(branch).toBe("bp-1/worker");
+      expect(baseSha).toBe(git(clones[name], "rev-parse", "refs/remotes/origin/main").trim());
+      expect(vi.mocked(run.deliveries[name].takenBy).mock.calls[0][3]).toBe(baseSha);
       expect(commit).toMatch(/^[0-9a-f]{40}$/);
     }
     const [url] = [run.reporter.delivered.mock.calls[0][1]];
@@ -236,7 +238,23 @@ describe("a run across several repositories", () => {
     }
     const reason = run.reporter.failed.mock.calls[0][1];
     expect(reason).toContain("web: `bp-1/worker` holds commits by Jan");
-    expect(reason).toContain("Its work is on other branches: api `bp-1/worker-2`, web `bp-1/worker-3`.");
+    expect(reason).toContain("on other branches, with no pull request opened from them: api `bp-1/worker-2`, web `bp-1/worker-3`.");
+    expect(reason.indexOf("bp-1/worker-3")).toBeLessThan(reason.indexOf("by Jan"));
+  });
+
+  it("does not deny the pull requests an earlier step of the run opened", async () => {
+    const run = build({
+      write: (w, call) => { write(w.api, `api${call}.txt`, "a\n"); write(w.web, `web${call}.txt`, "w\n"); },
+      delivery: { web: { takenBy: vi.fn().mockResolvedValueOnce(null).mockResolvedValue("`bp-1/worker` holds commits by Jan") } },
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, PR, { ...IMPLEMENT, name: "Polish" }, PUSH));
+
+    for (const name of names) expect(pushedTo(run, name)).toHaveLength(1);
+    const reason = run.reporter.failed.mock.calls[0][1];
+    expect(reason).toMatch(/is open|are open/);
+    expect(reason).toContain("This step pushed nothing to `bp-1/worker` in any repository.");
+    expect(reason).not.toMatch(/Nothing of this run was pushed|no pull request was opened/);
   });
 
   it("says which repository's work could not go to another branch, and keeps the worktrees", async () => {
@@ -250,7 +268,7 @@ describe("a run across several repositories", () => {
     await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, GATE, PUSH, PR));
 
     const reason = run.reporter.failed.mock.calls[0][1];
-    expect(reason).toContain("Its work is on other branches: api `bp-1/worker-2`.");
+    expect(reason).toContain("opened from them: api `bp-1/worker-2`.");
     expect(reason).toMatch(/could not be pushed under another name in web \(.*remote hung up/);
     expect(names.map(linkedWorktrees)).toEqual([1, 1]);
   });
@@ -592,7 +610,7 @@ describe("a run across several repositories", () => {
     });
 
     describe("the agent's summary", () => {
-      const summaryOf = (run: ReturnType<typeof build>, name: Name) => vi.mocked(run.deliveries[name].openPr).mock.calls[0][2];
+      const summaryOf = (run: ReturnType<typeof build>, name: Name) => vi.mocked(run.deliveries[name].openPr).mock.calls[0][3];
 
       it("goes into a pull request only when no private prose could be in it", async () => {
         const run = build({ ...both, delivery: { api: { isPrivate: vi.fn(async () => false) }, web: { isPrivate: vi.fn(async () => true) } } });

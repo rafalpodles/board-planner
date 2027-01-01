@@ -32,8 +32,8 @@ export class BranchTakenError extends Error {
   ) {
     super(
       savedTo
-        ? `${why}. This run's work is on \`${savedTo}\` instead, with no pull request opened from it`
-        : `${why}. This run's work could not be pushed under another name either (${notSaved})`,
+        ? `This run's work is on \`${savedTo}\`, with no pull request opened from it: ${why}`
+        : `This run's work could not be pushed: ${why}. Another branch name did not work either (${notSaved})`,
     );
     this.name = "BranchTakenError";
   }
@@ -46,15 +46,19 @@ export function pushFault(error: unknown): string {
 export interface Delivery {
   /**
    * Replaces on the remote only a commit this machine pushed there itself. Anything else stays where
-   * it is, the commit goes to another branch and this throws `BranchTakenError` (BP-1292).
+   * it is, the commit goes to another branch and this throws `BranchTakenError` (BP-1292). `baseSha`
+   * is the base branch's commit: a branch already in it has nothing to lose. Never a person's commit
+   * the run was started from, or the run after this one would drop that commit.
    */
-  push(worktreePath: string, branch: string, commit: string): Promise<void>;
+  push(worktreePath: string, branch: string, commit: string, baseSha: string): Promise<void>;
   /** Why `push` would leave the branch alone, or null. For a run that must ask of every repository before it pushes to any. */
-  takenBy(worktreePath: string, branch: string, commit: string): Promise<string | null>;
+  takenBy(worktreePath: string, branch: string, commit: string, baseSha: string): Promise<string | null>;
   /** Pushes the commit to the first of `<branch>-2`, `<branch>-3`… that is free or this machine's own, and names it. */
   pushAside(worktreePath: string, branch: string, commit: string): Promise<string>;
+  /** For `branch` by name: gh otherwise wants the checkout's tracking ref to be at the run's commit, which a fetch moves. */
   openPr(
     worktreePath: string,
+    branch: string,
     // Only what the title is built from. A run hands over the whole claimed task; a settlement two
     // hours later has the record the refusal left behind and nothing else (BP-381).
     task: PrSubject,
@@ -262,6 +266,8 @@ function hardenedConfig(ghPath: string): ReadonlyArray<readonly [string, string]
     // own config — both measured on git 2.54.0, and both outrank `submodule.recurse` (BP-803).
     ["push.recurseSubmodules", "no"],
     ["fetch.recurseSubmodules", "false"],
+    // A file under .git that answers who a commit's parents are, in place of the commit (BP-1292)
+    ["core.commitGraph", "false"],
   ];
 }
 
@@ -277,6 +283,7 @@ const RECEIVE_PACK = "--receive-pack=git-receive-pack";
 const UPLOAD_PACK = "--upload-pack=git-upload-pack";
 
 const LAST_ASIDE = 50;
+const MAX_ASIDE_REFUSALS = 3;
 const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const AUTHORS_READ = 50;
 const AUTHORS_NAMED = 3;
@@ -360,6 +367,7 @@ export function createDelivery(
     command: string,
     args: string[],
     cwd: string,
+    alsoEnv: NodeJS.ProcessEnv = {},
   ): Promise<CommandResult> {
     return runner.run(command, args, {
       cwd,
@@ -374,6 +382,7 @@ export function createDelivery(
         ]),
         ...pinnedIdentity,
         ...hardenedGitConfig(ghPath),
+        ...alsoEnv,
       },
     });
   }
@@ -494,12 +503,22 @@ export function createDelivery(
     await refuseIfNested(worktreePath, "push");
   }
 
+  /** Where a push to origin goes, which `remote.origin.pushurl` can make another repository than a fetch reads. */
+  async function pushAddress(worktreePath: string): Promise<string> {
+    const [fetched, pushed] = [
+      await run(requireGitPath(gitPath), ["remote", "get-url", "origin"], worktreePath),
+      await run(requireGitPath(gitPath), ["remote", "get-url", "--push", "origin"], worktreePath),
+    ];
+    for (const result of [fetched, pushed]) if (result.code !== 0) throw failure("git remote get-url", result);
+    return pushed.stdout.trim() === fetched.stdout.trim() ? "origin" : pushed.stdout.trim();
+  }
+
   /** The commits at `branch` and at every `<branch>-…`, read from the remote and never from the clone's refs. */
-  async function remoteHeads(worktreePath: string, branch: string): Promise<Map<string, string>> {
+  async function remoteHeads(worktreePath: string, address: string, branch: string): Promise<Map<string, string>> {
     const prefix = "refs/heads/";
     const result = await run(
       requireGitPath(gitPath),
-      ["ls-remote", UPLOAD_PACK, "--", "origin", `${prefix}${branch}`, `${prefix}${branch}-*`],
+      ["ls-remote", UPLOAD_PACK, "--", address, `${prefix}${branch}`, `${prefix}${branch}-*`],
       worktreePath,
     );
     if (result.code !== 0) throw failure("git ls-remote", result);
@@ -516,7 +535,6 @@ export function createDelivery(
   }
 
   async function pushOver(worktreePath: string, branch: string, commit: string, head: string | undefined): Promise<void> {
-    if (!mayReplace(branch, head, commit)) throw new Error(`refusing to push: ${branch} holds a commit this worker did not push`);
     if (head === commit) return pushedCommits.pushed(branch, commit);
     pushedCommits.pushing(branch, commit);
     // The expected commit is named: a bare --force-with-lease compares with the clone's tracking ref,
@@ -546,10 +564,23 @@ export function createDelivery(
     pushedCommits.pushed(branch, commit);
   }
 
+  // A graft in the clone can claim any parent for a commit, and the agent can write one
+  async function isAncestor(worktreePath: string, ancestor: string, of: string): Promise<boolean> {
+    const result = await run(
+      requireGitPath(gitPath),
+      ["merge-base", "--is-ancestor", ancestor, of],
+      worktreePath,
+      { GIT_GRAFT_FILE: "/dev/null" },
+    );
+    return result.code === 0;
+  }
+
   async function standingOf(
     worktreePath: string,
+    address: string,
     branch: string,
     commit: string,
+    baseSha: string,
     heads: Map<string, string>,
   ): Promise<Standing> {
     const head = heads.get(branch);
@@ -558,18 +589,18 @@ export function createDelivery(
     // --refmap= leaves the checkout's own tracking refs where the person's last fetch put them
     await run(
       requireGitPath(gitPath),
-      ["fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", UPLOAD_PACK, "--", "origin", `refs/heads/${branch}`],
+      ["fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", UPLOAD_PACK, "--", address, `refs/heads/${branch}`],
       worktreePath,
     );
-    const builtOn = await run(requireGitPath(gitPath), ["merge-base", "--is-ancestor", commit, head], worktreePath);
-    if (builtOn.code === 0) return { kind: "already-there" };
+    if (OBJECT_ID.test(baseSha) && (await isAncestor(worktreePath, head, baseSha))) return { kind: "free" };
+    if (await isAncestor(worktreePath, commit, head)) return { kind: "already-there" };
 
     const authors = await authorsOf(worktreePath, head, [commit, ...pushedCommits.ours(branch)]);
     return {
       kind: "taken",
       why: `\`${branch}\` on the remote is at \`${head.slice(0, 10)}\` and holds commits this worker has no record of pushing${
         authors ? `, by ${authors}` : ""
-      }, so it was left as it is`,
+      }, so it was left as it is. Delete either branch once nobody needs it; without \`${branch}\` a later run uses that name again`,
     };
   }
 
@@ -586,21 +617,27 @@ export function createDelivery(
   }
 
   async function aside(worktreePath: string, branch: string, commit: string, heads: Map<string, string>): Promise<string> {
+    let refusals = 0;
     for (let n = 2; n <= LAST_ASIDE; n++) {
       const name = `${branch}-${n}`;
       const head = heads.get(name);
       if (!mayReplace(name, head, commit)) continue;
-      await pushOver(worktreePath, name, commit, head);
-      return name;
+      try {
+        await pushOver(worktreePath, name, commit, head);
+        return name;
+      } catch (error) {
+        if (++refusals >= MAX_ASIDE_REFUSALS) throw error;
+      }
     }
     throw new Error(`every branch from ${branch}-2 to ${branch}-${LAST_ASIDE} is taken`);
   }
 
   return {
-    async push(worktreePath, branch, commit) {
+    async push(worktreePath, branch, commit, baseSha) {
       await refuseUnpushable(worktreePath, branch, commit);
-      const heads = await remoteHeads(worktreePath, branch);
-      const standing = await standingOf(worktreePath, branch, commit, heads);
+      const address = await pushAddress(worktreePath);
+      const heads = await remoteHeads(worktreePath, address, branch);
+      const standing = await standingOf(worktreePath, address, branch, commit, baseSha, heads);
       if (standing.kind === "already-there") return;
       if (standing.kind === "free") return pushOver(worktreePath, branch, commit, heads.get(branch));
 
@@ -614,19 +651,22 @@ export function createDelivery(
       throw new BranchTakenError(standing.why, savedTo, notSaved);
     },
 
-    async takenBy(worktreePath, branch, commit) {
+    async takenBy(worktreePath, branch, commit, baseSha) {
       await refuseUnpushable(worktreePath, branch, commit);
-      const standing = await standingOf(worktreePath, branch, commit, await remoteHeads(worktreePath, branch));
+      const address = await pushAddress(worktreePath);
+      const heads = await remoteHeads(worktreePath, address, branch);
+      const standing = await standingOf(worktreePath, address, branch, commit, baseSha, heads);
       return standing.kind === "taken" ? standing.why : null;
     },
 
     async pushAside(worktreePath, branch, commit) {
       await refuseUnpushable(worktreePath, branch, commit);
-      return aside(worktreePath, branch, commit, await remoteHeads(worktreePath, branch));
+      return aside(worktreePath, branch, commit, await remoteHeads(worktreePath, await pushAddress(worktreePath), branch));
     },
 
-    async openPr(worktreePath, task, summary, checks = []) {
+    async openPr(worktreePath, branch, task, summary, checks = []) {
       const gh = requireToolPath("gh", ghPath);
+      if (!isGitRefName(branch)) throw new Error(`refusing to open a pull request: ${JSON.stringify(branch)} is not a git ref name`);
       await refuseIfNested(worktreePath, "open a pull request");
       const result = await run(
         gh,
@@ -637,6 +677,8 @@ export function createDelivery(
           prTitle(task),
           "--body",
           prBody(summary, checks),
+          "--head",
+          branch,
           ...baseArgs,
         ],
         worktreePath,

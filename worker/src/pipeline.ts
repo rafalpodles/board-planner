@@ -335,7 +335,7 @@ async function pushForInspection(
   );
   if (wrong) return { kind: "failed", reason: `refusing to push: ${wrong}` };
   try {
-    await delivery.push(worktree.path, branch, commit);
+    await delivery.push(worktree.path, branch, commit, baseSha);
     return { kind: "pushed" };
   } catch (error) {
     return error instanceof BranchTakenError ? { kind: "taken", error } : { kind: "failed", reason: String(error) };

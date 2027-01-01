@@ -193,10 +193,10 @@ describe("a git repository nested inside the worktree (BP-803)", () => {
       chmodSync(gh, 0o755);
       const delivery = createDelivery(runner, gitPath, gh);
 
-      await expect(delivery.openPr(worktree, claimedTask(), "summary")).rejects.toThrow(
+      await expect(delivery.openPr(worktree, "cp-158/worker", claimedTask(), "summary")).rejects.toThrow(
         /refusing to open a pull request: .*sub \(a submodule path/,
       );
-      await expect(delivery.push(worktree, "task/worker", baseSha)).rejects.toThrow(/refusing to push: .*nested/);
+      await expect(delivery.push(worktree, "task/worker", baseSha, "")).rejects.toThrow(/refusing to push: .*nested/);
       expect(existsSync(ghRan)).toBe(false);
       expect(ranOutsideTheSandbox()).toBe(false);
     });

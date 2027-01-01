@@ -947,7 +947,11 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   branch with the work. That number still links to the task, because the key is at its start.
   What counts as somebody else's: a commit a person added, GitHub's "Update branch" merge, a branch
   another machine pushed, and a branch pushed before the worker kept this record or after the file was
-  lost. To let the worker use the branch again, delete it on the remote or take the commits into the base.
+  lost. The worker uses the branch again once everything on it is in the base branch, as after a merge
+  commit. After a squash or a rebase merge the base holds other commits, so the branch still has to be
+  deleted on the remote.
+  The branch is read at the address the push goes to, so a checkout with a `pushurl` of its own is judged
+  by the repository it pushes to.
 - **The base a run is judged against comes off the wire, every run.** Before the agent starts, the
   worker asks the project's own remote for `refs/heads/<baseBranch>`, keeps the sha that answer
   carried, fetches the branch, and then requires that exact object to be present locally; the

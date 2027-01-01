@@ -325,7 +325,7 @@ describe("runStep — a worker action", () => {
     const c = ctx({ state: { committed: true, uncommittedWork: false, commits: ["sha1"], pushed: false, prUrl: "", merged: false, mergeQueued: false, summary: "", checks: [], lastResult: completed } });
     await runStep(entry({ key: "push", deterministic: true }), c);
 
-    expect(c.delivery.push).toHaveBeenCalledWith("/wt", "cp-1/x", "sha1");
+    expect(c.delivery.push).toHaveBeenCalledWith("/wt", "cp-1/x", "sha1", "base");
     expect(c.executor.execute).not.toHaveBeenCalled();
   });
 
@@ -345,7 +345,7 @@ describe("runStep — a worker action", () => {
     const c = ctx();
     await runStep(entry({ key: "push", deterministic: true }), c);
 
-    expect(c.delivery.push).toHaveBeenCalledWith("/wt", "cp-1/x", "");
+    expect(c.delivery.push).toHaveBeenCalledWith("/wt", "cp-1/x", "", "base");
   });
 
   // RunState.commits is documented "oldest first", and the push step reads its *last* element —
@@ -359,7 +359,7 @@ describe("runStep — a worker action", () => {
 
     await runStep(entry({ key: "push", deterministic: true }), c);
 
-    expect(c.delivery.push).toHaveBeenCalledWith("/wt", "cp-1/x", "sha2");
+    expect(c.delivery.push).toHaveBeenCalledWith("/wt", "cp-1/x", "sha2", "base");
   });
 
   // Review of BP-780: Implement → test-run → Implement listed test-run as passed on code it never saw
@@ -425,7 +425,7 @@ describe("runStep — a worker action", () => {
 
     await runStep(entry({ key: "pull-request", deterministic: true }), c);
 
-    expect(c.delivery.openPr).toHaveBeenCalledWith("/wt", c.task, "", [
+    expect(c.delivery.openPr).toHaveBeenCalledWith("/wt", c.branch, c.task, "", [
       { name: "build", commands: ["npm run build"], durationMs: 5 },
     ]);
   });

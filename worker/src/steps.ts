@@ -117,6 +117,7 @@ async function deliver(
         ctx.worktreePath,
         ctx.branch,
         ctx.state.commits[ctx.state.commits.length - 1] ?? "",
+        ctx.baseSha,
       );
       ctx.state.pushed = true;
       return { kind: "ok" };
@@ -125,6 +126,7 @@ async function deliver(
     case "pull-request":
       ctx.state.prUrl = await ctx.delivery.openPr(
         ctx.worktreePath,
+        ctx.branch,
         ctx.task,
         ctx.state.summary,
         ctx.state.checks,

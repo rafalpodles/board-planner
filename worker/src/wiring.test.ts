@@ -1875,7 +1875,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       const leases = everyCall.flat().filter((arg) => arg.startsWith("--force-with-lease"));
       expect(leases).toEqual(["--force-with-lease=refs/heads/cp-9/worker-2:"]);
       expect(everyCall.some((argv) => argv.includes("pr") && argv.includes("create"))).toBe(false);
-      expect(api.comment).toHaveBeenCalledWith("p1", "t1", expect.stringContaining("This run's work is on `cp-9/worker-2` instead"));
+      expect(api.comment).toHaveBeenCalledWith("p1", "t1", expect.stringContaining("This run's work is on `cp-9/worker-2`, "));
     });
 
     // The pinned account's token is asked of the same gh, per run — and is what the push carries

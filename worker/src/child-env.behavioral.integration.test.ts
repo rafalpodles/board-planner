@@ -236,7 +236,7 @@ describe("every real env-building call site stays inside the allowlist, across a
       await createDelivery(runner, gitPath, GH_PATH, config.baseBranch).push(
         worktree.path,
         "bp-310/child-env-test",
-        sha
+        sha, ""
       );
       // The push is the call carrying the credential helper; without gh's path it has none, and the
       // allowlist check below would not be looking at that key at all

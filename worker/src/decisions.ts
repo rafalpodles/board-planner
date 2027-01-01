@@ -377,7 +377,8 @@ export interface SettleDecisionsDeps {
    * - the push finds the SAME commit already at the branch, or under commits somebody added to it
    *   since, and sends nothing.
    * - `openPr` returns the pull request that already exists, which `delivery.test.ts` pins against
-   *   GitHub's own "already exists" wording.
+   *   gh's own "already exists" wording. It names the branch with `--head`: without it gh stops
+   *   earlier, at a tracking ref some fetch moved onto those added commits.
    *
    * And the retry stops on its own, because a settled decision leaves the list the server sends.
    */
@@ -682,9 +683,10 @@ export async function settleDecisions(
 
     try {
       const branch = branchFor(decision.taskKey);
-      await context.delivery.push(marker.worktreePath, branch, decision.commit);
+      await context.delivery.push(marker.worktreePath, branch, decision.commit, marker.baseSha);
       const prUrl = await context.delivery.openPr(
         marker.worktreePath,
+        branch,
         { taskKey: decision.taskKey, title: decision.title },
         PR_BODY
       );

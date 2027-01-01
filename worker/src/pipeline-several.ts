@@ -462,16 +462,16 @@ export async function runTaskInRepositories(
           const taken: string[] = [];
           for (const leg of active) {
             try {
-              const why = await leg.delivery.takenBy(leg.worktree.path, branch, lastCommitOf(leg));
+              const why = await leg.delivery.takenBy(leg.worktree.path, branch, lastCommitOf(leg), leg.worktree.baseSha);
               if (why) taken.push(`${leg.label}: ${why}`);
             } catch (error) {
               return { kind: "error", message: `refusing to push anything: ${leg.label}: ${String(error)}` };
             }
           }
-          if (taken.length > 0) return { kind: "error", message: `${taken.join("; ")}. ${await saveAside(active)}` };
+          if (taken.length > 0) return { kind: "error", message: `${await saveAside(active)} ${taken.join("; ")}.` };
           for (const leg of active) {
             try {
-              await leg.delivery.push(leg.worktree.path, branch, lastCommitOf(leg));
+              await leg.delivery.push(leg.worktree.path, branch, lastCommitOf(leg), leg.worktree.baseSha);
             } catch (error) {
               return { kind: "error", message: `${leg.label}: ${pushFault(error)}` };
             }
@@ -491,7 +491,7 @@ export async function runTaskInRepositories(
             const mayCarryProse = privacy.get(leg) === true || legs.every((other) => other === leg || privacy.get(other) === false);
             const summary = mayCarryProse ? leg.state.summary : GENERIC_SUMMARY;
             try {
-              leg.state.prUrl = await leg.delivery.openPr(leg.worktree.path, task, summary, leg.state.checks);
+              leg.state.prUrl = await leg.delivery.openPr(leg.worktree.path, branch, task, summary, leg.state.checks);
             } catch (error) {
               return { kind: "error", message: `${leg.label}: ${String(error)}` };
             }
@@ -546,9 +546,9 @@ export async function runTaskInRepositories(
       }
     }
     return [
-      `Nothing of this run was pushed to \`${branch}\` in any repository, and no pull request was opened.`,
-      saved.length > 0 ? `Its work is on other branches: ${saved.join(", ")}.` : "",
+      saved.length > 0 ? `This run's work is on other branches, with no pull request opened from them: ${saved.join(", ")}.` : "",
       lost.length > 0 ? `It could not be pushed under another name in ${lost.join(", ")}.` : "",
+      `This step pushed nothing to \`${branch}\` in any repository.`,
     ]
       .filter(Boolean)
       .join(" ");

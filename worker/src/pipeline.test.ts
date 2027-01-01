@@ -362,8 +362,8 @@ describe("runTask", () => {
     const h = harness();
     await runTask(h.deps, merging);
 
-    expect(h.delivery.push).toHaveBeenCalledWith("/wt", "cp-158/worker", IMPLEMENT_COMMIT_SHA);
-    expect(h.delivery.openPr).toHaveBeenCalledWith("/wt", merging, "did it", expect.any(Array));
+    expect(h.delivery.push).toHaveBeenCalledWith("/wt", "cp-158/worker", IMPLEMENT_COMMIT_SHA, "base1");
+    expect(h.delivery.openPr).toHaveBeenCalledWith("/wt", "cp-158/worker", merging, "did it", expect.any(Array));
     expect(h.delivery.merge).toHaveBeenCalledWith("/wt", "https://x/pull/7", IMPLEMENT_COMMIT_SHA);
     expect(h.reporter.merged).toHaveBeenCalledWith(merging, "https://x/pull/7", "did it");
     expect(h.workspace.destroy).toHaveBeenCalledWith("CP-158");
@@ -1591,7 +1591,7 @@ describe("runTask", () => {
     const h = harness({ gateFor: () => rejectingGate("diff-size", "too big") });
     await runTask(h.deps, running("implement", "diff-size"));
 
-    expect(h.delivery.push).toHaveBeenCalledWith("/wt", "cp-158/worker", IMPLEMENT_COMMIT_SHA);
+    expect(h.delivery.push).toHaveBeenCalledWith("/wt", "cp-158/worker", IMPLEMENT_COMMIT_SHA, "base1");
     expect(h.workspace.destroy).toHaveBeenCalledWith("CP-158");
   });
 
@@ -1653,7 +1653,7 @@ describe("runTask", () => {
 
     await runTask(h.deps, twoWrites);
 
-    expect(h.delivery.push).toHaveBeenCalledWith("/wt", "cp-158/worker", LAST);
+    expect(h.delivery.push).toHaveBeenCalledWith("/wt", "cp-158/worker", LAST, "base1");
   });
 
   it("says so in the comment and keeps the worktree when the rejected branch will not push", async () => {
@@ -1691,7 +1691,7 @@ describe("runTask", () => {
     const call = h.reporter.gateRejected.mock.calls[0];
     expect(call[3]).toBe("cp-158/worker-2");
     expect(call[2]).not.toMatch(/not on the remote/);
-    expect(h.reporter.noted).toHaveBeenCalledWith(expect.anything(), expect.stringMatching(/by Jan.*on `cp-158\/worker-2` instead/));
+    expect(h.reporter.noted).toHaveBeenCalledWith(expect.anything(), expect.stringMatching(/on `cp-158\/worker-2`, .*by Jan/));
     expect(h.workspace.destroy).toHaveBeenCalled();
   });
 
@@ -1834,7 +1834,7 @@ describe("runTask", () => {
 
     const reason = h.reporter.failed.mock.calls[0][1];
     expect(reason).toMatch(/by Jan/);
-    expect(reason).toContain("This run's work is on `cp-158/worker-2` instead");
+    expect(reason).toContain("This run's work is on `cp-158/worker-2`, with no pull request opened from it");
     expect(reason).not.toContain("BranchTakenError");
     expect(delivery.openPr).not.toHaveBeenCalled();
     expect(delivery.merge).not.toHaveBeenCalled();
@@ -2924,7 +2924,7 @@ describe("the checks a pull request lists", () => {
 
     await runTask(h.deps, task);
 
-    const checks = vi.mocked(h.delivery.openPr).mock.calls[0][3];
+    const checks = vi.mocked(h.delivery.openPr).mock.calls[0][4];
     expect(checks?.map((check) => check.name)).toEqual([
       "protected-paths",
       "diff-size",
@@ -2975,7 +2975,7 @@ describe("the checks a pull request lists", () => {
     await runTask(h.deps, { ...task, agent: agentOf(sequence) });
 
     expect(shas).toHaveLength(2);
-    expect(vi.mocked(h.delivery.openPr).mock.calls[0][3]?.map((check) => check.name)).toEqual([
+    expect(vi.mocked(h.delivery.openPr).mock.calls[0][4]?.map((check) => check.name)).toEqual([
       "diff-size",
     ]);
   });

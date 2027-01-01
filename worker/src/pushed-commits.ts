@@ -69,8 +69,11 @@ export function createPushedCommits(
 
     return {
       ours,
-      pushing: (branch, commit) =>
-        record(branch, [...ours(branch).filter((each) => each !== commit), commit].slice(-MAX_COMMITS)),
+      pushing: (branch, commit) => {
+        // The first is the one that landed, so a run of failed pushes must not crowd it out
+        const [landed, ...tried] = ours(branch).filter((each) => each !== commit);
+        record(branch, [...(landed ? [landed] : []), ...[...tried, commit].slice(1 - MAX_COMMITS)]);
+      },
       pushed: (branch, commit) => record(branch, [commit]),
     };
   };
