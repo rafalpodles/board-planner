@@ -106,6 +106,7 @@ const RECIPES: Record<string, Recipe> = {
     handled: { status: 402, body: /requires a plan upgrade/ },
   },
   "GET /api/projects/[projectId]/jira/statuses": { send: get, handled: { status: 402, body: /requires a plan upgrade/ } },
+  "GET /api/projects/[projectId]/jira/sync": { send: get, handled: { status: 402, body: /requires a plan upgrade/ } },
   "POST /api/projects/[projectId]/jira/sync": {
     send: withBody("post", {}),
     handled: { status: 402, body: /requires a plan upgrade/ },

@@ -10,7 +10,7 @@ const { runImport, updateTask } = vi.hoisted(() => ({ runImport: vi.fn(), update
 vi.mock("@/lib/import/engine", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/import/engine")>()), runImport }));
 vi.mock("@/lib/task-service", () => ({ updateTask }));
 
-const { runRound } = await import("./round");
+const { LONGEST_ROUND_MS, runRound } = await import("./round");
 const { MAX_SENT_PER_ROUND } = await import("./send");
 
 const COLUMNS = [
@@ -45,7 +45,7 @@ let statuses: TrackerStatus[];
 
 const same = (a: unknown, b: unknown) => String(a) === String(b);
 const db = {
-  User: { findOneAndUpdate: async () => ({ _id: new Types.ObjectId() }) },
+  User: { findOne: () => ({ lean: async () => null }), findOneAndUpdate: async () => ({ _id: new Types.ObjectId() }) },
   Task: fakeCollection(() => tasks, ["project"]),
   TrackerLink: fakeCollection(() => links, ["project"], () => ({
     baseline: {},
@@ -768,4 +768,20 @@ it("sends so many in one round and says there is more", async () => {
 
   expect(await round(STORIES)).toMatchObject({ sent: MAX_SENT_PER_ROUND, more: true });
   expect(await round(STORIES)).toMatchObject({ sent: 3, more: false });
+});
+
+it("leaves what is unsent to the next round when this one's time is over", async () => {
+  task();
+  task();
+  const create = tracker.create;
+  vi.spyOn(tracker, "create").mockImplementationOnce(async (...args) => {
+    vi.setSystemTime(Date.now() + LONGEST_ROUND_MS + 1);
+    return create(...args);
+  });
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    expect(await round(STORIES)).toMatchObject({ sent: 1, more: true });
+  } finally {
+    vi.useRealTimers();
+  }
 });

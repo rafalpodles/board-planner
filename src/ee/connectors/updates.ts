@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Rafał Podleś. Licensed under the Board Planner Enterprise Edition Licence, see src/ee/LICENSE.
+import type { ScopedDb } from "@/lib/db-scope";
 import { isAllowedMcpServerUrl } from "@/lib/url-validation";
 import { CONNECTORS, CONNECTOR_STAMPS } from "./index";
 import { normaliseHost, usesConnector, type Connector } from "./contract";
@@ -44,5 +45,21 @@ export function stampConnectorUpdates(updates: Record<string, unknown>, before: 
     if (updates[field] === undefined) continue;
     if (!String(updates[field]).trim()) updates[since] = null;
     else if (!before?.[field] || !before[since]) updates[since] = new Date();
+  }
+}
+
+/** A board pointed elsewhere, or disconnected, starts over: nothing runs by itself until somebody has looked at it and synced */
+export async function forgetWhereItWas(
+  db: ScopedDb,
+  projectId: string,
+  updates: Record<string, unknown>,
+  before: Record<string, unknown>,
+  connectors = CONNECTORS
+): Promise<void> {
+  for (const { target, fields, match } of connectors) {
+    if (match.by !== "external-ref") continue;
+    const places = [target, ...fields.filter(({ kind }) => kind === "host").map(({ name }) => name)];
+    const moved = places.some((name) => updates[name] !== undefined && updates[name] !== (before[name] ?? ""));
+    if (moved) await db.TrackerSync.updateOne({ project: projectId, source: match.source }, { $set: { target: "" } });
   }
 }

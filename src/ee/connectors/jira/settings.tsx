@@ -2,8 +2,10 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useApi } from "@/hooks/use-api";
 import { effectiveColumns } from "@/lib/columns";
+import { timeAgo } from "@/lib/time";
 import { clearsStoredToken } from "@/lib/host-bound-secrets";
 import { useToast } from "@/components/ui/Toast";
 import { Input } from "@/components/ui/Input";
@@ -19,7 +21,7 @@ import {
 } from "../ConnectorSettings";
 import { missingSettings } from "../contract";
 import { jira as connector } from "./definition";
-import type { JiraStatusChoice } from "./sync";
+import type { JiraStatusChoice, JiraSyncState } from "./sync";
 
 export function useJiraSettings(host: ConnectorHost): ConnectorSettings {
   return useConnectorSettings(connector, host);
@@ -70,6 +72,19 @@ function JiraForm({
     onChange: (e: { target: { value: string } }) => draft.set(name, e.target.value),
   });
   const ready = missingSettings(connector, { ...project, jiraToken: project.jiraTokenSet }).length === 0;
+
+  const [state, setState] = useState<JiraSyncState | null>(null);
+  useEffect(() => {
+    if (!ready || syncing) return;
+    let current = true;
+    api.get(`/api/projects/${projectId}/jira/sync`).then(
+      (answer) => current && setState(answer),
+      () => current && setState(null)
+    );
+    return () => {
+      current = false;
+    };
+  }, [api, projectId, ready, syncing, project]);
 
   const sync = async () => {
     setSyncing(true);
@@ -130,7 +145,57 @@ function JiraForm({
         {disconnect}
         {ready && draft.count > 0 && <span className="text-xs text-text-muted">Save your changes before syncing.</span>}
       </div>
+      {ready && state && <SyncState projectKey={project.key} state={state} makesIssues={!!project.jiraIssueType} />}
     </>
+  );
+}
+
+const minutes = (ms: number) => plural(Math.round(ms / 60_000), "minute");
+
+const clockTime = (at: Date) =>
+  at.toLocaleString([], {
+    ...(at.toDateString() !== new Date().toDateString() && { day: "numeric", month: "short" }),
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+function rhythmOf({ everyMs, automatic, syncedAt }: JiraSyncState): string {
+  if (!syncedAt) return everyMs ? `Not synced yet. After the first Sync Now it runs by itself every ${minutes(everyMs)}.` : "Not synced yet.";
+  return `Last synced ${timeAgo(syncedAt)}.${automatic ? ` Runs by itself every ${minutes(everyMs)}.` : ""}`;
+}
+
+function SyncState({ projectKey, state, makesIssues }: { projectKey: string; state: JiraSyncState; makesIssues: boolean }) {
+  const { everyMs, automatic, syncedAt, error, pausedUntil, problems, problemCount } = state;
+  return (
+    <div className="space-y-2" data-testid="jira-sync-state">
+      <p className="text-xs text-text-muted">{rhythmOf(state)}</p>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          The last sync stopped: {error}
+          {pausedUntil && ` ${automatic ? "It goes on by itself" : "Try again"} after ${clockTime(new Date(pausedUntil))}.`}
+          {everyMs > 0 && syncedAt && !automatic && " It goes on by itself once the e-mail or the token is corrected."}
+        </p>
+      )}
+      {problemCount > 0 && (
+        <>
+          <h4 className="text-sm font-medium text-text-muted">Not in Step With Jira ({problemCount})</h4>
+          <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+            {problems.map(({ taskNumber, title, problem }) => (
+              <li key={taskNumber} className="space-y-1 px-4 py-2">
+                <Link href={`/projects/${projectKey}/tasks/${taskNumber}`} className="block break-words text-primary hover:underline">
+                  {projectKey}-{taskNumber} {title}
+                </Link>
+                <p className="break-words text-text-muted">{problem}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-text-muted">
+            {problemCount > problems.length && `The newest ${problems.length} are shown. `}
+            Each is tried again when the task or its issue changes.{makesIssues && " A task Jira would not make an issue from is also tried every hour."}
+          </p>
+        </>
+      )}
+    </div>
   );
 }
 

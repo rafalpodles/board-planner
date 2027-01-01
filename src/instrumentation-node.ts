@@ -291,6 +291,16 @@ async function bootWhenDatabaseIsReady({ serving = false } = {}): Promise<void> 
           : "Token expiry notices were already running"
     );
 
+    const { startJiraSyncScheduler } = await import("@/ee/connectors/jira/schedule");
+    const jiraSync = startJiraSyncScheduler();
+    console.log(
+      jiraSync.started
+        ? `Jira sync started, every ${jiraSync.tickMs}ms`
+        : jiraSync.reason === "off"
+          ? "Jira sync in the background is off (JIRA_SYNC_TICK_MS=0)"
+          : "Jira sync was already running"
+    );
+
     const { startLicencePull } = await import("@/lib/licence-pull");
     const licencePull = startLicencePull();
     console.log(licencePull.started ? "Licence pull started" : `Licence pull is off (${licencePull.reason})`);

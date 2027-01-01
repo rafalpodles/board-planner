@@ -23,10 +23,18 @@ export class JiraRefusal extends ConnectorRefusal {
     readonly jiraStatus: number,
     /** What Jira says is wrong with each field, by its own name */
     readonly fieldErrors: Record<string, string> = {},
-    readonly reasons: string[] = []
+    readonly reasons: string[] = [],
+    readonly retryAfterMs: number | null = null
   ) {
     super(message, 502);
   }
+}
+
+const LONGEST_PAUSE_MS = 24 * 60 * 60 * 1000;
+
+function retryAfterMs(response: Response): number | null {
+  const seconds = Number(response.headers.get("retry-after"));
+  return seconds > 0 ? Math.min(seconds * 1000, LONGEST_PAUSE_MS) : null;
 }
 
 function explain(response: Response): string {
@@ -36,8 +44,8 @@ function explain(response: Response): string {
     case 403:
       return "The Jira account is not allowed to do this.";
     case 429: {
-      const seconds = Number(response.headers.get("retry-after"));
-      return `Jira asked to slow down. Try again in ${seconds > 0 ? `${Math.ceil(seconds)} seconds` : "a few minutes"}.`;
+      const wait = retryAfterMs(response);
+      return `Jira asked to slow down. Try again in ${wait ? `${Math.ceil(wait / 1000)} seconds` : "a few minutes"}.`;
     }
     default:
       return `Jira answered ${response.status}.`;
@@ -63,7 +71,8 @@ async function refusalOf(response: Response): Promise<JiraRefusal> {
     explain(response),
     response.status,
     Object.fromEntries(errors.map(([field, reason]) => [field, readable(reason)])),
-    messages.map(readable)
+    messages.map(readable),
+    retryAfterMs(response)
   );
 }
 

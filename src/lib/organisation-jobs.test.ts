@@ -51,6 +51,28 @@ describe("the organisations background work serves (BP-667)", () => {
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining(`test job failed for organisation ${A.toHexString()}`), expect.any(Error));
   });
 
+  it("serves as many at a time as it is told, so a slow one holds up only its own turn", async () => {
+    process.env.ORGANISATION_DOMAIN = "board-planner.com";
+    const C = new Types.ObjectId("0000000000000000000000c3");
+    find.mockReturnValue(rows([{ _id: A }, { _id: B }, { _id: C }]));
+    exists.mockResolvedValue({ _id: A });
+    const done: string[] = [];
+    let finish = () => {};
+
+    const all = forEachServedOrganisation(
+      "test job",
+      async (db) => {
+        if (db.organisation.equals(A)) await new Promise<void>((resolve) => (finish = resolve));
+        done.push(db.organisation.toHexString());
+      },
+      { atOnce: 2 }
+    );
+    await vi.waitFor(() => expect(done).toEqual([B.toHexString(), C.toHexString()]));
+    finish();
+    await all;
+    expect(done).toHaveLength(3);
+  });
+
   it("asks again before each organisation's work, so one suspended after the list was read is skipped (BP-893)", async () => {
     process.env.ORGANISATION_DOMAIN = "board-planner.com";
     find.mockReturnValue(rows([{ _id: A }, { _id: B }]));
