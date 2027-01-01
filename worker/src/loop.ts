@@ -24,6 +24,9 @@ export interface LoopDeps {
   // Undelivered reports go out before new work is claimed: a stranded task from the last cycle
   // matters more than starting another one
   drain?: () => Promise<void>;
+  // What a run left in the outbox, sent as it ends: the rest of the pass can be another board's run,
+  // and a question has to reach the server before the person's answer to it does
+  report?: () => Promise<void>;
   /**
    * Why this machine must not take work at all, or empty when it may (BP-349).
    *
@@ -91,6 +94,12 @@ export function createLoop(deps: LoopDeps): Loop {
     return [...assignments.slice(at + 1), ...assignments.slice(0, at + 1)];
   }
 
+  async function reportRun(): Promise<void> {
+    // A stopping worker keeps them for its next start, or an unreachable board would hold up the exit
+    if (!running) return;
+    await deps.report?.().catch((error) => log(`could not report the run: ${String(error)}`));
+  }
+
   return {
     async start() {
       while (running) {
@@ -131,7 +140,7 @@ export function createLoop(deps: LoopDeps): Loop {
               if (refused.delete(projectId)) log(`project ${projectId} can be claimed from again`);
               if (task) {
                 ranLast = projectId;
-                const disposition = await deps.execute(task);
+                const disposition = await deps.execute(task).finally(reportRun);
                 if (disposition) {
                   // The board gets a comment on the task; the operator watching this log got
                   // nothing at all, which is the wrong way round for a fault that is not the task's

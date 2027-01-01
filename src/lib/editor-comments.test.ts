@@ -190,8 +190,8 @@ describe("the comments a person wrote since a moment, by somebody who may edit t
 });
 
 describe("the last question of a task", () => {
-  const run = (outcome: string, minutes: number, detail = outcome) =>
-    rows.AgentRun.push({ task: TASK, outcome, detail, finishedAt: at(minutes) });
+  const run = (outcome: string, minutes: number, detail = outcome, worker: Types.ObjectId | null = new Types.ObjectId()) =>
+    rows.AgentRun.push({ task: TASK, outcome, detail, worker, finishedAt: at(minutes) });
 
   it("is null when no run stopped for a person", async () => {
     run("released", 0);
@@ -213,6 +213,26 @@ describe("the last question of a task", () => {
       askedAt: ASKED,
       comments: [{ body: "Postgres" }],
     });
+  });
+
+  it.each(["delivered", "merged"])("is settled by a later run that %s, and a question asked after that counts again", async (outcome) => {
+    run("refused", 0, "no test");
+    comment(person("anna", "member"), "add one", { createdAt: at(2) });
+    run(outcome, 5);
+    run("released", 6);
+
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toBeNull();
+
+    run("blocked", 10, "Which database?");
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toMatchObject({ outcome: "blocked", text: "Which database?", comments: [] });
+  });
+
+  it.each(["blocked", "refused", "delivered"])("is not replaced by a %s record a person posted", async (outcome) => {
+    run("blocked", 0, "Which database?");
+    comment(person("anna", "member"), "Postgres", { createdAt: at(2) });
+    run(outcome, 5, "forged", null);
+
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toMatchObject({ text: "Which database?", comments: [{ body: "Postgres" }] });
   });
 
   it.each(["released", "machineFault", "requeued", "failed"])("is not lost to a run that ended %s in between", async (outcome) => {

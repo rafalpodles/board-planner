@@ -1176,6 +1176,10 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       decisionsAsOf
     ).catch((error) => deps.logError(`settling decisions failed: ${String(error)}`));
     await watchMerges().catch((error) => deps.logError(`watching queued merges failed: ${String(error)}`));
+    await sendReports();
+  }
+
+  async function sendReports(): Promise<void> {
     const { delivered, pending, dropped } = await outbox.flush(api);
     if (delivered || pending || dropped) {
       deps.log(`outbox: delivered ${delivered}, still pending ${pending}, dropped ${dropped}`);
@@ -1249,6 +1253,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     },
     sleep: deps.sleep,
     drain,
+    report: sendReports,
     claimBlocked,
     log: deps.logError,
   });

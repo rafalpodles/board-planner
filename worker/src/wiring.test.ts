@@ -683,6 +683,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       setStatus: vi.fn<ApiClient["setStatus"]>().mockResolvedValue(undefined),
       comment: vi.fn<ApiClient["comment"]>().mockResolvedValue(undefined),
       release: vi.fn<ApiClient["release"]>().mockResolvedValue(undefined),
+      postRun: vi.fn<ApiClient["postRun"]>().mockResolvedValue(undefined),
       statusIds: vi
         .fn<ApiClient["statusIds"]>()
         .mockResolvedValue({ approved: "todo", review: "in_review", done: "done" }),
@@ -1726,6 +1727,20 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(api.claim.mock.calls.length).toBeGreaterThan(1);
       expect(api.claim.mock.calls.every(([, , held]) => held?.length === 0)).toBe(true);
     });
+  });
+
+  it("sends a run's record before it claims from the next project (BP-1266)", async () => {
+    const { api } = await runOneTask(undefined, undefined, {
+      repos: [REPO, OTHER_REPO],
+      assignments: [
+        { project: "p1", remote: REMOTE },
+        { project: "p2", remote: OTHER_REMOTE },
+      ],
+    });
+
+    const next = api.claim.mock.calls.findIndex(([project]) => project === "p2");
+    expect(api.postRun).toHaveBeenCalledOnce();
+    expect(api.postRun.mock.invocationCallOrder[0]).toBeLessThan(api.claim.mock.invocationCallOrder[next]);
   });
 
   it("keeps one project's commands from another's on the same machine", async () => {

@@ -130,7 +130,11 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   // person's own.
   const [agent, lastQuestion] = await Promise.all([
     snapshotFor(db, projectId, task.agent, machineOwnerId),
-    lastQuestionOf(db, projectId, String(task._id)),
+    // The task is held by now, so a failure here would strand it for the lease over something extra
+    lastQuestionOf(db, projectId, String(task._id)).catch((error) => {
+      console.error(`Could not read the last question of ${projectId}/${String(task._id)}; claimed without it`, error);
+      return null;
+    }),
   ]);
   // Kept beside lastQuestion: a worker compares it with its next refusal, and one from before BP-1266 reads only this
   const previousRejectionReason = lastQuestion?.outcome === "refused" ? lastQuestion.text : "";

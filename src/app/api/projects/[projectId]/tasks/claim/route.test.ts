@@ -268,6 +268,29 @@ describe("POST /tasks/claim", () => {
       });
     });
 
+    it("is empty both ways when the last run was not a rejection but a delivery", async () => {
+      lastQuestionOf.mockImplementation(async (db, ...ids: [string, string]) => {
+        const sort = () => ({ lean: async () => ({ outcome: "delivered", detail: "https://example.test/pr/1", finishedAt: new Date() }) });
+        const actual = await vi.importActual<typeof import("@/lib/last-question")>("@/lib/last-question");
+        return actual.lastQuestionOf({ ...db, AgentRun: { findOne: () => ({ sort }) } } as never, ...ids);
+      });
+
+      expect(await claimed()).toMatchObject({ previousRejectionReason: "", lastQuestion: null });
+    });
+
+    it("hands the task over without it when it cannot be read, rather than strand a task it already holds", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      lastQuestionOf.mockRejectedValue(new Error("mongo went away"));
+
+      const response = await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ previousRejectionReason: "", lastQuestion: null, agent: { agentId: "a1" } });
+      expect(releaseTask).not.toHaveBeenCalled();
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining("Could not read the last question"), expect.any(Error));
+      logged.mockRestore();
+    });
+
     it("asks about the claimed task on its own board", async () => {
       claimNextTask.mockResolvedValue(hydrated({ _id: "t-specific", taskNumber: 1 }));
 

@@ -7,14 +7,24 @@ export interface LastQuestion extends EditorComments {
   askedAt: Date;
 }
 
-/** What last stopped this task for a person, whatever ran or was released since, and what they answered in comments. */
+const QUESTIONS = ["blocked", "refused"] as const;
+const SETTLED = ["delivered", "merged"] as const;
+
+/**
+ * What last stopped this task for a person and what they answered in comments, looking past runs that
+ * ended any other way. Null once a later run delivered. Only a worker's own records count.
+ */
 export async function lastQuestionOf(db: ScopedDb, projectId: string, taskId: string): Promise<LastQuestion | null> {
-  const run = await db.AgentRun.findOne({ task: taskId, outcome: { $in: ["blocked", "refused"] } }, "outcome detail finishedAt")
+  const run = await db.AgentRun.findOne(
+    { task: taskId, worker: { $ne: null }, outcome: { $in: [...QUESTIONS, ...SETTLED] } },
+    "outcome detail finishedAt"
+  )
     .sort({ finishedAt: -1 })
     .lean();
-  if (!run) return null;
+  const outcome = QUESTIONS.find((question) => question === run?.outcome);
+  if (!run || !outcome) return null;
   return {
-    outcome: run.outcome as LastQuestion["outcome"],
+    outcome,
     text: run.detail,
     askedAt: run.finishedAt,
     ...(await editorCommentsSince(db, { projectId, taskId, since: run.finishedAt })),

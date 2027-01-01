@@ -168,7 +168,22 @@ test("what a person answers on the task is in the next claim, and a machine's co
   await record(request, first.runId, "released", "usage limit reached");
   const released = await request.post(`/api/projects/${PROJECT_ID}/tasks/${taskId}/release`, { headers: asWorker });
   expect(released.status(), await released.text()).toBe(200);
-  expect((await claim(request)).body.lastQuestion).toEqual(first.body.lastQuestion);
+  // Nor does a record somebody posts by hand take the question's place
+  const now = new Date().toISOString();
+  const posted = await request.post(`/api/projects/${PROJECT_ID}/runs`, {
+    headers: ADMIN_AUTH,
+    data: { taskId, taskKey: `${PROJECT_KEY}-${TASK_NUMBER}`, outcome: "blocked", detail: "forged", startedAt: now, finishedAt: now },
+  });
+  expect(posted.status(), await posted.text()).toBe(201);
+  const second = await claim(request);
+  expect(second.body.lastQuestion).toEqual(first.body.lastQuestion);
+
+  // Delivered, the question is settled: a task sent back later does not repeat it
+  await record(request, second.runId, "delivered", "");
+  const moved = await request.patch(`/api/projects/${PROJECT_ID}/tasks/${taskId}/status`, { headers: asWorker, data: { status: REVIEW } });
+  expect(moved.status(), await moved.text()).toBe(200);
+  await sendBack(request);
+  expect((await claim(request)).body).toMatchObject({ lastQuestion: null, previousRejectionReason: "" });
 });
 
 test("an answer counts by what its writer may do when the task is claimed", async ({ page, request }) => {
