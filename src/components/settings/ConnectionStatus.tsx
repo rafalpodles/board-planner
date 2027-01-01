@@ -21,8 +21,6 @@ export function ConnectionStatus(props: Props) {
   );
 }
 
-const PERMISSION = { checks: "Checks", statuses: "Commit statuses" };
-
 function MissingCiAccess({ connection }: Pick<Props, "connection">) {
   const missing = connection?.missingAccess ?? [];
   const { state } = connectionHealth(connection);
@@ -31,9 +29,10 @@ function MissingCiAccess({ connection }: Pick<Props, "connection">) {
     <div role="status" className={`${BOX} border-warning/40`}>
       <p className="font-medium text-warning">This token cannot read CI results.</p>
       <p className="text-text-muted">
-        Pull requests show “checks not read”. Give the token read access to{" "}
-        {missing.map((access) => PERMISSION[access]).join(" and ")} on GitHub. This message goes away after a
-        sync that could read them.
+        Pull requests show “checks not read”.{" "}
+        {missing.includes("checks")
+          ? "GitHub does not let a fine-grained personal token read check runs of a private repository. Paste a classic token with the repo scope instead. That scope also allows writing to repositories."
+          : "Give the token read access to Commit statuses on GitHub. This message goes away after a sync that could read them."}
       </p>
     </div>
   );

@@ -63,6 +63,8 @@ export interface PullRequestChecks {
 export type CiAccess = "checks" | "statuses";
 
 export interface CommitChecks extends PullRequestChecks {
+  /** When GitHub was asked; null when the token was not allowed to, so a merged commit keeps its one look. */
+  ciReadAt: Date | null;
   /** What GitHub refused this token, `[]` when it refused nothing, absent when it gave no clear answer. */
   missingAccess?: CiAccess[];
 }
@@ -147,7 +149,7 @@ export interface ParsedPR {
   headSha: string | null;
   baseBranch: string | null;
   draft: boolean;
-  /** `owner/name` the head came from; null when that fork is gone, or the provider does not say. */
+  /** `owner/name` the head came from. Null is "unknown or deleted", never "the same repository". */
   headRepository: string | null;
 }
 
@@ -560,7 +562,11 @@ export async function fetchChecks(
     ...(isForbidden(checks.refusal) ? (["checks"] as const) : []),
     ...(status.status === "rejected" && isForbidden(status.reason) ? (["statuses"] as const) : []),
   ];
-  return { ...answer, missingAccess: lacking.length > 0 || wholeStory ? lacking : undefined };
+  return {
+    ...answer,
+    ciReadAt: answer.ci === "unknown" && lacking.length > 0 ? null : new Date(),
+    missingAccess: lacking.length > 0 || wholeStory ? lacking : undefined,
+  };
 }
 
 // A rate limit is a 403 too, and `refusal` has already told it apart
@@ -635,8 +641,7 @@ async function fetchJson<T>(url: string, headers: Record<string, string>): Promi
 export const MAX_CHECKED_PULL_REQUESTS = 20;
 export const CHECK_CONCURRENCY = 5;
 
-/** `ciReadAt` is when GitHub was asked, and null when it was not. */
-export type CheckedPR = ParsedPR & CommitChecks & { ciReadAt: Date | null };
+export type CheckedPR = ParsedPR & CommitChecks;
 
 /**
  * Attaches CI state to matched pull requests.
@@ -682,14 +687,13 @@ export async function withChecks(
       .slice(0, MAX_CHECKED_PULL_REQUESTS),
   ];
 
-  const checks = new Map<ParsedPR, CommitChecks & { ciReadAt: Date }>();
+  const checks = new Map<ParsedPR, CommitChecks>();
   for (let i = 0; i < askable.length; i += CHECK_CONCURRENCY) {
     const batch = askable.slice(i, i + CHECK_CONCURRENCY);
     const answers = await Promise.all(
       batch.map((pr) => fetchChecks(owner, repo, pr.headSha as string, token))
     );
-    const ciReadAt = new Date();
-    batch.forEach((pr, index) => checks.set(pr, { ...answers[index], ciReadAt }));
+    batch.forEach((pr, index) => checks.set(pr, answers[index]));
   }
 
   // An open pull request nobody asked about — past the cap, or with no head commit to ask about —

@@ -98,6 +98,7 @@ const taskSchema = new Schema<ITask>(
         ciReadAt: { type: Date, default: null },
         baseBranch: { type: String, default: null },
         draft: { type: Boolean, default: false },
+        // Null is "unknown or deleted", never "the same repository"
         headRepository: { type: String, default: null },
       }],
       default: [],

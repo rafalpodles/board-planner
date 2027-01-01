@@ -1240,6 +1240,7 @@ export interface ILinkedPR {
   ciReadAt?: Date | null;
   baseBranch?: string | null;
   draft?: boolean;
+  /** `owner/name` the head came from. Null or absent is "unknown or deleted", never "the same repository". */
   headRepository?: string | null;
 }
 
@@ -1263,6 +1264,7 @@ export interface ApiLinkedPR {
   ciReadAt?: string | null;
   baseBranch?: string | null;
   draft?: boolean;
+  /** `owner/name` the head came from. Null or absent is "unknown or deleted", never "the same repository". */
   headRepository?: string | null;
 }
 

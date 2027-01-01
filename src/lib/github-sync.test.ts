@@ -1418,6 +1418,8 @@ describe("what CI said, after the merge (BP-1289)", () => {
   let rows: Row[];
   let github: Record<string, unknown>;
   let asked: string[];
+  let access: string[] | undefined;
+  let during: () => void;
 
   const row = (taskNumber: number, linkedPRs: Link[] = []): Row => ({ _id: `t${taskNumber}`, taskNumber, status: "todo", linkedPRs });
   const open = { ...openPR, base: { ref: "main" }, draft: true, head: { ref: "bp-5/x", sha: HEAD, repo: { full_name: "o/r" } } };
@@ -1430,17 +1432,27 @@ describe("what CI said, after the merge (BP-1289)", () => {
   const round = async (...pulls: unknown[]) => {
     asked = [];
     fetchPullRequests.mockResolvedValue(pulls);
-    return syncGithubPullRequests(db, project(), null);
+    return sync();
   };
+  const sync = async (over: Record<string, unknown> = {}) => {
+    const result = await syncGithubPullRequests(db, project({ githubConnection: { missingAccess: access }, ...over }), null);
+    access = savedAccess() ?? access;
+    return result;
+  };
+  const savedAccess = () =>
+    (projectUpdateOne.mock.calls as unknown as [unknown, { $set: Record<string, string[] | undefined> }][]).at(-1)![1].$set["githubConnection.missingAccess"];
   const stored = (taskNumber = 5) => rows.find((r) => r.taskNumber === taskNumber)!.linkedPRs[0];
 
   beforeEach(() => {
     rows = [row(5)];
     github = {};
+    access = undefined;
+    during = () => {};
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {
+        during();
         const sha = /commits\/([^/]+)\//.exec(String(url))![1];
         if (String(url).includes("/check-runs")) asked.push(sha);
         if (typeof github[sha] === "number") return new Response("no", { status: github[sha] as number });
@@ -1600,10 +1612,154 @@ describe("what CI said, after the merge (BP-1289)", () => {
     expect(asked).toEqual([HEAD]);
   });
 
-  describe("what the token may not read", () => {
-    const savedAccess = () =>
-      (projectUpdateOne.mock.calls as unknown as [unknown, { $set: Record<string, unknown> }][]).at(-1)![1].$set["githubConnection.missingAccess"];
+  it.each([
+    ["had already been read green", { ci: "success", ciPassed: true, ciReadAt: new Date("2026-08-01") }],
+    ["was being asked about for the first time", { ci: "none", ciPassed: false, ciReadAt: null }],
+  ])("keeps what a reread stored while the round was running, for one that %s", async (_name, before) => {
+    const link = { provider: "github", number: 1, title: "t", state: "merged", url: prUrl(1), headSha: HEAD, ciLabel: null, ...before };
+    rows = [row(5, [link])];
+    github[HEAD] = runs("success");
+    during = () => {
+      const readAt = new Date(Date.now() + 1000);
+      rows[0].linkedPRs = [{ ...link, ci: "failure", ciLabel: "late", ciPassed: false, ciReadAt: readAt }];
+    };
+    const other = { ...open, number: 2, html_url: prUrl(2), head: { ref: "bp-5/y", sha: "other" } };
 
+    await round(merged, other);
+
+    expect(rows[0].linkedPRs.find((l) => l.url === prUrl(1))).toMatchObject({ ci: "failure", ciLabel: "late", ciPassed: false });
+  });
+
+  describe("when the repository was renamed on GitHub and the board still names it the old way", () => {
+    const renamed = (pull: Record<string, unknown>) => ({ ...pull, html_url: `https://github.com/o/renamed/pull/${pull.number}` });
+
+    it("keeps the final answer under the new address, and does not ask again", async () => {
+      github[HEAD] = runs("success");
+      await round(open);
+      await round(merged);
+
+      await round(renamed(merged));
+      expect(asked).toEqual([]);
+      expect(rows[0].linkedPRs).toHaveLength(1);
+      expect(stored()).toMatchObject({ url: "https://github.com/o/renamed/pull/1", ci: "success", ciPassed: true });
+
+      await round(renamed(merged));
+      expect(asked).toEqual([]);
+      expect(stored()).toMatchObject({ ci: "success", ciPassed: true });
+    });
+
+    it("gives it to a task linked only now", async () => {
+      github[HEAD] = runs("success");
+      await round(open);
+      await round(merged);
+      rows.push(row(6));
+
+      await round(renamed({ ...merged, head: { ...merged.head, ref: "bp-6/x" } }));
+
+      expect(asked).toEqual([]);
+      expect(stored(6)).toMatchObject({ ci: "success", ciPassed: true });
+    });
+
+    it("does not give it to another commit that wears the number", async () => {
+      github[HEAD] = runs("success");
+      await round(open);
+      await round(merged);
+      github.another = runs("failure");
+
+      await round(renamed({ ...merged, head: { ...merged.head, sha: "another" } }));
+
+      expect(asked).toEqual(["another"]);
+      expect(stored()).toMatchObject({ ci: "failure", ciPassed: false });
+    });
+  });
+
+  describe("when the token is refused CI results", () => {
+    const older = { ...mergedAgo(3_600_000), number: 2, html_url: prUrl(2), head: { ref: "bp-6/x", sha: "older" } };
+
+    it("asks about the latest merge until access is given, then about the rest, then no more", async () => {
+      rows.push(row(6));
+      github = { [HEAD]: 403, older: 403 };
+      await round(older, merged);
+      expect(asked.sort()).toEqual([HEAD, "older"]);
+      expect(stored(5)).toMatchObject({ ci: "unknown", ciReadAt: null });
+
+      for (let i = 0; i < 2; i++) {
+        expect(await round(older, merged)).toMatchObject({ tasksWritten: 0 });
+        expect(asked).toEqual([HEAD]);
+      }
+      expect(stored(6)).toMatchObject({ ci: "unknown", ciReadAt: null });
+
+      github = { [HEAD]: runs("success"), older: runs("failure") };
+      await round(older, merged);
+      await round(older, merged);
+      expect(asked).toEqual(["older"]);
+      expect(stored(5)).toMatchObject({ ci: "success", ciPassed: true });
+      expect(stored(6)).toMatchObject({ ci: "failure" });
+
+      await round(older, merged);
+      expect(asked).toEqual([]);
+    });
+
+    it("stops asking once the merge is a week old", async () => {
+      github[HEAD] = 403;
+      await round(merged);
+
+      await round(mergedAgo(8 * 24 * 60 * 60 * 1000));
+
+      expect(asked).toEqual([]);
+    });
+
+    it("counts a refusal as the one look when the token could read another commit", async () => {
+      github[HEAD] = 403;
+      github.other = runs("success");
+      const other = { ...open, number: 2, html_url: prUrl(2), head: { ref: "bp-5/y", sha: "other" } };
+      await round(merged, other);
+
+      await round(merged);
+
+      expect(asked).toEqual([]);
+    });
+  });
+
+  describe("on a board of several repositories", () => {
+    const repositories = ["https://github.com/o/r", "https://github.com/o/docs"].map((url, i) => ({ _id: `r${i}`, url }));
+    const docs = { ...open, html_url: "https://github.com/o/docs/pull/1", head: { ref: "bp-5/z", sha: "docs" } };
+    const both = () => {
+      fetchPullRequests.mockImplementation((async (_owner: string, repo: string) => (repo === "docs" ? [docs] : [open])) as never);
+      return sync({ repositories });
+    };
+
+    it("keeps the notice about one while only the other answers", async () => {
+      github = { [HEAD]: runs("success"), docs: 403 };
+      await both();
+      expect(savedAccess()).toEqual(["checks", "statuses"]);
+
+      github.docs = 500;
+      await both();
+      expect(savedAccess()).toBeUndefined();
+
+      github.docs = runs("success");
+      await both();
+      expect(savedAccess()).toEqual([]);
+    });
+
+    it("adds to what is known about one that did not answer", async () => {
+      access = ["statuses"];
+      github = { [HEAD]: 403, docs: 500 };
+      vi.mocked(fetch).mockImplementation((async (url: string) => {
+        if (url.includes("docs")) return new Response("no", { status: 500 });
+        return url.endsWith("/status")
+          ? new Response(JSON.stringify({ state: "pending", statuses: [] }))
+          : new Response("no", { status: 403 });
+      }) as never);
+
+      await both();
+
+      expect(savedAccess()!.sort()).toEqual(["checks", "statuses"]);
+    });
+  });
+
+  describe("what the token may not read", () => {
     it("is recorded from a refusal, and cleared once a commit could be read", async () => {
       github[HEAD] = 403;
       await round(open);

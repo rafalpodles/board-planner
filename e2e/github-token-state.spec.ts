@@ -207,7 +207,7 @@ test("a token that cannot read CI results is stored, and named until a sync can 
   expect((await synced).status()).toBe(200);
 
   const notice = page.getByRole("status").filter({ hasText: "This token cannot read CI results." });
-  await expect(notice).toContainText("read access to Checks and Commit statuses on GitHub");
+  await expect(notice).toContainText("Paste a classic token with the repo scope");
   await expect(page.getByText("Linking pull requests, without CI results")).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "Token of" })).toContainText("token-owner");
 

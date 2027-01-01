@@ -328,9 +328,9 @@ describe("IntegrationsSection and the GitHub token's state (BP-1108)", () => {
   });
 
   it.each([
-    [["checks"], "read access to Checks on GitHub"],
+    [["checks"], "Paste a classic token with the repo scope"],
     [["statuses"], "read access to Commit statuses on GitHub"],
-    [["checks", "statuses"], "read access to Checks and Commit statuses on GitHub"],
+    [["checks", "statuses"], "Paste a classic token with the repo scope"],
   ])("names what a token refused %j lacks, beside whose it is", (missingAccess, names) => {
     github({ githubConnection: connection({ missingAccess }) as never });
 
@@ -340,6 +340,14 @@ describe("IntegrationsSection and the GitHub token's state (BP-1108)", () => {
     expect(token).toContain("Token of rafalpodles");
     expect(ci).toContain("This token cannot read CI results.");
     expect(ci).toContain(names);
+  });
+
+  it("does not ask for a permission GitHub has no fine-grained token for", () => {
+    github({});
+    openGithub();
+    const hint = screen.getByText(/A fine-grained token for this repository/).textContent;
+    expect(hint).toContain("Pull requests, Commit statuses, Contents, and Deployments");
+    expect(hint).toContain("needs a classic token with the repo scope");
   });
 
   it("says nothing of CI for a token that is dead anyway, or reads everything", () => {
