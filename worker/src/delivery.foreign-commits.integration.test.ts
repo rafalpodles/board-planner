@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BranchTakenError, createDelivery } from "./delivery.js";
-import { createRunner } from "./exec.js";
+import { createRunner, Runner } from "./exec.js";
 import { Store } from "./outbox.js";
 import { createPushedCommits } from "./pushed-commits.js";
 import { serveRepositories } from "./__fixtures__/git-daemon.js";
@@ -234,6 +234,28 @@ describe("a rerun and the commits somebody else pushed to its branch", () => {
     await delivery("api").push(checkout, BRANCH, third);
 
     expect(remoteHead("api", BRANCH)).toBe(third);
+  });
+
+  it("is refused by the remote when somebody pushes after the branch was read", async () => {
+    const checkout = clone("api", "checkout");
+    await delivery("api").push(checkout, BRANCH, attempt(checkout, "first"));
+    const second = attempt(checkout, "second");
+    const real = createRunner();
+    let theirs = "";
+    const racing: Runner = {
+      run: async (command, args, options) => {
+        if (args[0] === "push") {
+          theirs = personPushes("api", "person", "Jan");
+          git(checkout, "Worker", "fetch", "--quiet", "origin");
+        }
+        return real.run(command, args, options);
+      },
+    };
+    const late = createDelivery(racing, gitPath, GH_PATH, "main", undefined, createPushedCommits(file)("acme/api"));
+
+    await expect(late.push(checkout, BRANCH, second)).rejects.toThrow(/stale info/);
+
+    expect(remoteHead("api", BRANCH)).toBe(theirs);
   });
 
   // A settlement the board did not take is retried whole, and somebody may have built on it by then
