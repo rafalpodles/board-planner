@@ -1235,7 +1235,8 @@ export interface ILinkedPR {
   // Since BP-1289, so absent on a link no sync has rewritten since
   /** Something ran and passed. `ci` alone is not proof: it reads `success` when every check was skipped. */
   ciPassed?: boolean;
-  /** When GitHub was asked for `ci`. On a merged pull request a value means it will not be asked again. */
+  /** When `ci` was first read; reading the same again does not move it. On a merged pull request a value
+   *  means a sync will not ask about it again. */
   ciReadAt?: Date | null;
   baseBranch?: string | null;
   draft?: boolean;
@@ -1257,7 +1258,8 @@ export interface ApiLinkedPR {
   // Since BP-1289, so absent on a link no sync has rewritten since
   /** Something ran and passed. `ci` alone is not proof: it reads `success` when every check was skipped. */
   ciPassed?: boolean;
-  /** When GitHub was asked for `ci`. On a merged pull request a value means it will not be asked again. */
+  /** When `ci` was first read; reading the same again does not move it. On a merged pull request a value
+   *  means a sync will not ask about it again. */
   ciReadAt?: string | null;
   baseBranch?: string | null;
   draft?: boolean;

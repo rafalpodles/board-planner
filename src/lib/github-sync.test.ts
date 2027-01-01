@@ -1614,6 +1614,13 @@ describe("what CI said, after the merge (BP-1289)", () => {
       expect(savedAccess()).toEqual([]);
     });
 
+    it("is not read from one odd refusal when another commit could be read", async () => {
+      github[HEAD] = 403;
+      github.other = runs("success");
+      await round(open, { ...open, number: 2, html_url: prUrl(2), head: { ref: "bp-5/y", sha: "other" } });
+      expect(savedAccess()).toEqual([]);
+    });
+
     it("is left alone by a round that learned nothing about it", async () => {
       github[HEAD] = 500;
       await round(open);
