@@ -171,6 +171,31 @@ describe("the release workflow", () => {
     );
   });
 
+  // BP-1089: the image used to be pushed without ever having been started
+  it("starts the image on each architecture before it pushes anything, and publishes only after", () => {
+    const platformJob = WORKFLOW.slice(WORKFLOW.indexOf("\n  image-platform:\n"), WORKFLOW.indexOf("\n  image:\n"));
+    const imageJob = WORKFLOW.slice(WORKFLOW.indexOf("\n  image:\n"), WORKFLOW.indexOf("\n  image-published:\n"));
+    const loaded = platformJob.indexOf("load: true");
+    const smoke = platformJob.indexOf("scripts/smoke-image.ts");
+    const push = platformJob.indexOf("push-by-digest=true");
+
+    expect(loaded).toBeGreaterThan(-1);
+    expect(smoke).toBeGreaterThan(loaded);
+    expect(push).toBeGreaterThan(smoke);
+    const smokeStep = platformJob.slice(platformJob.indexOf("- name: The image starts"), platformJob.indexOf("- name: Build for "));
+    expect(smokeStep).not.toMatch(/\bif:|continue-on-error/);
+    expect(imageJob).toContain("needs: [resolve, image-platform]");
+  });
+
+  it("starts it under the name docker-compose.yml runs", () => {
+    const compose = readFileSync(join(__dirname, "..", "docker-compose.yml"), "utf8");
+    const image = /image: (\S+):\$\{BOARD_PLANNER_VERSION:-latest\}/.exec(compose)?.[1];
+
+    expect(image).toBeTruthy();
+    expect(WORKFLOW).toContain(`tags: ${image}:smoke\n`);
+    expect(WORKFLOW).toContain("BOARD_PLANNER_VERSION: smoke\n");
+  });
+
   // The policy at board-planner.com/legal/security promises a software bill of materials for each
   // release (BP-944). The job has no `if`, so a dry run produces one too and a broken step shows
   // up before a tag does
