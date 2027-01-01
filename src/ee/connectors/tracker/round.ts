@@ -14,7 +14,7 @@ import { trackerUserId } from "./tracker-user";
 export const MAX_ITEMS_PER_ROUND = 1000;
 /** One board on a slow server must not keep the others waiting */
 export const LONGEST_ROUND_MS = 2 * 60 * 1000;
-/** With a round of sending after it, still shorter than the time a suspended organisation is given to settle */
+/** With the sending after it, about the time a suspended organisation is given to settle */
 export const LONGEST_READ_MS = 6 * 60 * 1000;
 
 export async function runRound(input: RoundInput): Promise<RoundResult> {
@@ -44,7 +44,7 @@ export async function runRound(input: RoundInput): Promise<RoundResult> {
         await lease.advance(cursor);
         // A bulk edit can put more than one round's worth into the minutes that are read again, where stopping would never get past it
         const movedOn = !lease.cursor || (cursor !== null && cursor.getTime() - lease.cursor.getTime() > REREAD_MS);
-        if (!movedOn && Date.now() - started > LONGEST_READ_MS) throw tooMuchAtOnce(tracker.displayName);
+        if (!movedOn && Date.now() - started > LONGEST_READ_MS) throw tooMuchAtOnce(tracker.source);
         if (movedOn && (read >= MAX_ITEMS_PER_ROUND || Date.now() - started > LONGEST_ROUND_MS)) {
           round.result.more = true;
           break;
