@@ -38,7 +38,7 @@ function isUsageLimit(text: string): boolean {
 
 // The agent writes `result` itself, so a task about this very detection code can put the phrase
 // there; only the CLI's exact sentinel counts. stderr stays on the loose match — the CLI owns it.
-const USAGE_LIMIT_SENTINEL = /^Claude(?: AI)? usage limit reached\|\d+$/;
+const USAGE_LIMIT_SENTINEL = /^Claude(?: AI)? usage limit reached\|(\d+)$/;
 
 export const CLAUDE_SIGNED_OUT =
   "claude is not signed in on this machine: run `claude auth login` as the user the worker runs as";
@@ -75,8 +75,25 @@ function wasRateLimited(events: StreamEvent[]): boolean {
   return events.some((event) => isRateLimitEvent(event) && event.rate_limit_info?.status === "rejected");
 }
 
+// "You've hit your" is measured on 2.1.358, the credits are its own wording. The status is the CLI's own
+// field, which no model text reaches; the sentence tells an account with nothing left from a request that
+// was only too soon
+const LIMIT_SENTENCE = /^You[’']ve hit your\b|\bout of usage credits\b/;
+
 function reportsUsageLimit(final: ResultEvent | undefined): boolean {
-  return typeof final?.result === "string" && USAGE_LIMIT_SENTINEL.test(final.result.trim());
+  if (usageLimitSentinel(final)) return true;
+  return final?.is_error === true && final.api_error_status === 429 && typeof final.result === "string" && LIMIT_SENTENCE.test(final.result.trim());
+}
+
+function usageLimitSentinel(final: ResultEvent | undefined): RegExpExecArray | null {
+  return typeof final?.result === "string" ? USAGE_LIMIT_SENTINEL.exec(final.result.trim()) : null;
+}
+
+/** When the limit resets, in the CLI's own seconds since 1970; undefined when it did not say */
+function limitResetsAt(events: StreamEvent[]): number | undefined {
+  const rejected = events.filter(isRateLimitEvent).filter((event) => event.rate_limit_info?.status === "rejected").at(-1);
+  const said = rejected?.rate_limit_info?.resetsAt ?? Number(usageLimitSentinel(lastResultEvent(events))?.[1]);
+  return Number.isFinite(said) ? said : undefined;
 }
 
 function extractResultPayload(final: ResultEvent): unknown {
@@ -142,7 +159,13 @@ async function renewLogin(runner: Runner, path: string): Promise<void> {
  * Given a runner, it renews the login before each run; a run can only use the one it finds. `forgive`
  * is asked when a login ran out on the way, and a run it does not forgive failed like any other.
  */
-export function claudeAgent(path: string, runner?: Runner, forgive: () => boolean = () => true): CodingAgent {
+export function claudeAgent(
+  path: string,
+  runner?: Runner,
+  forgive: () => boolean = () => true,
+  /** Told when the account has nothing left to spend, with when that ends, in seconds, if the CLI said */
+  hold: (resetsAt: number | undefined) => void = () => {},
+): CodingAgent {
   const loginFault = (result: CommandResult, final: ResultEvent | undefined): string | null => {
     if (signedOut(result, final)) return CLAUDE_SIGNED_OUT;
     return loginRanOut(result, final) && forgive() ? CLAUDE_LOGIN_RAN_OUT : null;
@@ -236,7 +259,10 @@ export function claudeAgent(path: string, runner?: Runner, forgive: () => boolea
       const events = parseStream(result.stdout);
       const final = lastResultEvent(events);
 
-      if (wasRateLimited(events)) return { kind: "usage_limit" };
+      if (wasRateLimited(events)) {
+        hold(limitResetsAt(events));
+        return { kind: "usage_limit" };
+      }
 
       // A schema-valid payload is never a usage limit, so settling the success case first makes the
       // text checks below unreachable for any run that actually produced one
@@ -244,6 +270,7 @@ export function claudeAgent(path: string, runner?: Runner, forgive: () => boolea
       if (parsed.kind === "result") return parsed;
 
       if (reportsUsageLimit(final) || isUsageLimit(result.stderr)) {
+        hold(limitResetsAt(events));
         return { kind: "usage_limit" };
       }
 
@@ -272,7 +299,9 @@ export function claudeAgent(path: string, runner?: Runner, forgive: () => boolea
 
     hitUsageLimit(result: CommandResult): boolean {
       const events = parseStream(result.stdout);
-      return wasRateLimited(events) || reportsUsageLimit(lastResultEvent(events)) || isUsageLimit(result.stderr);
+      if (!wasRateLimited(events) && !reportsUsageLimit(lastResultEvent(events)) && !isUsageLimit(result.stderr)) return false;
+      hold(limitResetsAt(events));
+      return true;
     },
 
     parseVerdict(stdout: string): Verdict | null {

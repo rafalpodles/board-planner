@@ -273,6 +273,12 @@ export function markClaudeLoginRefused(report: PreflightReport): PreflightReport
   return withClaudeSession(report, { name: "claude", ok: false, stopsClaims: true, detail: CLAUDE_LOGIN_REFUSED }, "");
 }
 
+/** For an account with nothing left to spend, which only a run finds out */
+export function markClaudeLimitReached(report: PreflightReport, minutes: number): PreflightReport {
+  const detail = `${CLAUDE_LIMIT_REACHED}. The worker tries again within ${minutes} minutes, or at once if it is restarted`;
+  return withClaudeSession(report, { name: "claude", ok: false, stopsClaims: true, detail }, report.account);
+}
+
 export function withClaudeSession(report: PreflightReport, row: PreflightCheck, account: string): PreflightReport {
   const checks = report.checks.map((check) => (check.name === "claude" ? row : check));
   return {
@@ -300,6 +306,8 @@ export async function refreshCodexSession(
     agents: [...report.agents.filter((agent) => agent !== "codex"), ...(codex.path ? ["codex"] : [])],
   };
 }
+
+export const CLAUDE_LIMIT_REACHED = "the Claude account this machine is signed in to has reached its usage limit";
 
 export const CLAUDE_MISSING = "claude could not be found on this machine";
 

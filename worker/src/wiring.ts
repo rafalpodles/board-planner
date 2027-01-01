@@ -78,6 +78,7 @@ import {
   PreflightCheck,
   PreflightDeps,
   PreflightReport,
+  markClaudeLimitReached,
   markClaudeLoginRefused,
   refreshClaudeSession,
   refreshCodexSession,
@@ -109,6 +110,7 @@ import { createWorkspace, reapOrphans } from "./workspace.js";
 import { entryDirectory, workerVersion } from "./version.js";
 
 const MIN_REFRESH_INTERVAL_MS = 30_000;
+const LIMIT_HOLD_MAX_MS = 60 * 60_000;
 
 // Every ambient thing the wiring used to reach for directly. main.ts is the one place that supplies
 // none of them; a test supplies whichever it needs to watch. The point of the split is that the
@@ -544,6 +546,19 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     reportRunnableAgents(preflight);
   }
 
+  // Never for longer than LIMIT_HOLD_MAX_MS, however far off the reset is: somebody may add credits or
+  // sign in to another account, and a run that meets the limit again costs nothing
+  function holdClaudeForLimit(resetsAt: number | undefined): void {
+    const row = claudeRow();
+    if (!preflight || !row || sessionHold) return;
+    const untilReset = (resetsAt ?? 0) * 1000 - Date.now();
+    const lasts = untilReset > 0 ? Math.min(untilReset, LIMIT_HOLD_MAX_MS) : SESSION_HOLD_MS;
+    sessionHold = { until: Date.now() + lasts, row, account: preflight.account };
+    preflight = markClaudeLimitReached(preflight, Math.ceil(lasts / 60_000));
+    reportRunnableAgents(preflight);
+    deps.logError(`taking no task that runs on Claude Code: ${claudeRow()?.detail}`);
+  }
+
   // Once per poll while claude cannot run and Codex is not usable either, so that `codex login`, like
   // `claude auth login`, needs no restart
   async function askCodexAgain(): Promise<void> {
@@ -567,7 +582,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       preflight = withClaudeSession(preflight, sessionHold.row, sessionHold.account);
       reportRunnableAgents(preflight);
       sessionHold = null;
-      deps.log("the hold on claude's login is up");
+      deps.log("the hold on claude is up");
       await askClaudeAgain();
     } else if (claudeSignedOut()) {
       await askClaudeAgain();
@@ -954,7 +969,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       loginRanOutOn.add(key);
       return true;
     };
-    const claude = claudeAgent(resolvedToolPath("claude"), deps.runner, () => forgiveLogin("claude"));
+    const claude = claudeAgent(resolvedToolPath("claude"), deps.runner, () => forgiveLogin("claude"), holdClaudeForLimit);
     // Empty where Codex is not installed and signed in, which is what both users below read as absent
     const codexPath = resolvedToolPath("codex") || undefined;
     const codex =
