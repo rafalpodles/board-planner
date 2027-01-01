@@ -1,4 +1,5 @@
 import { CLAUDE_LOGIN_RAN_OUT, CLAUDE_SIGNED_OUT } from "./agents/claude.js";
+import { CODEX_LOGIN_ENDED } from "./agents/codex.js";
 import { gateCommandsOf } from "./gates/gate-commands.js";
 import { describe, it, expect, vi, type Mock } from "vitest";
 import { ApiClient, StatusIds } from "./api.js";
@@ -708,6 +709,14 @@ describe("runTask", () => {
     expect(await runTask(h.deps, task)).toBe("machine-fault");
     expect(h.reporter.released).toHaveBeenCalled();
     expect(h.reporter.requeued).not.toHaveBeenCalled();
+  });
+
+  it("tells a codex whose login ended apart, for a step and for a gate", async () => {
+    const execute = vi.fn<Executor["execute"]>().mockResolvedValue({ kind: "machine_fault", message: CODEX_LOGIN_ENDED });
+    const gateFor = () => ({ name: "review", run: async () => ({ ok: false, reason: CODEX_LOGIN_ENDED, machineFault: true }) });
+
+    expect(await runTask(harness({ executor: { execute } }).deps, task)).toBe("codex-session-fault");
+    expect(await runTask(harness({ gateFor }).deps, task)).toBe("codex-session-fault");
   });
 
   it("says when a gate's fault was claude with no login", async () => {

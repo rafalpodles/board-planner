@@ -1,6 +1,6 @@
 import { capabilityHeaders, reportAgents } from "./capabilities.js";
 import { CLAUDE_SIGNED_OUT, claudeAgent } from "./agents/claude.js";
-import { codexUsable, sweepRunHomes } from "./agents/codex.js";
+import { codexAgent, codexLoginStamp, codexUsable, sweepRunHomes } from "./agents/codex.js";
 import {
   accessSync,
   constants,
@@ -66,6 +66,7 @@ import { anyMergeDue, createQueuedMerges, watchQueuedMerges } from "./queued-mer
 import { PipelineDeps, RunDisposition, runTask } from "./pipeline.js";
 import {
   asReported,
+  withCodexLoginEnded,
   checkGateCommands,
   checkRepo,
   CLAUDE_LOGIN_REFUSED,
@@ -281,6 +282,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   let leftovers = "";
   let probedSandboxRow: PreflightCheck | undefined;
   let sessionHold: { until: number; row: PreflightCheck; account: string } | null = null;
+  let codexHold: { until: number; login: number } | null = null;
 
   function showLeftovers(): void {
     if (!preflight) return;
@@ -484,12 +486,21 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     const found = report.paths;
     reportAgents(report.agents ?? [], (agent) =>
       // Asked on every request: signing out of Codex, or removing it, takes it back at once
-      agent !== "codex" || codexUsable(found.codex, codexSourceHome(deps.env))
+      agent !== "codex" || codexReady(found.codex)
     );
   }
 
+  function codexReady(path: string | undefined): boolean {
+    return codexUsable(path, codexSourceHome(deps.env)) && !codexHeld();
+  }
+
+  // A new login lifts it at once; otherwise one run is let through when the time is up
+  function codexHeld(): boolean {
+    return !!codexHold && Date.now() < codexHold.until && codexLoginStamp(codexSourceHome(deps.env)) === codexHold.login;
+  }
+
   function codexRunnable(): boolean {
-    return !!preflight?.agents.includes("codex") && codexUsable(preflight.paths.codex, codexSourceHome(deps.env));
+    return !!preflight?.agents.includes("codex") && codexReady(preflight.paths.codex);
   }
 
   function claudeRow(): PreflightCheck | undefined {
@@ -914,7 +925,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     return identity ?? undefined;
   }
 
-  // Refunded once per task: a 401 that comes back on every run would run the task for ever
+  // Refunded once per task and agent: a 401 that comes back on every run would run the task for ever
   const loginRanOutOn = new Set<string>();
 
   async function execute(task: ClaimedTask): Promise<RunDisposition> {
@@ -931,17 +942,27 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     const commitIdentity = await pinnedCommitIdentity(githubToken);
     const gitPath = resolvedGitPath();
     const ghPath = resolvedToolPath("gh");
-    const claude = claudeAgent(resolvedToolPath("claude"), deps.runner, () => {
-      if (loginRanOutOn.has(task.taskId)) return false;
-      loginRanOutOn.add(task.taskId);
+    const forgiveLogin = (agent: string) => {
+      const key = `${agent} ${task.taskId}`;
+      if (loginRanOutOn.has(key)) return false;
+      loginRanOutOn.add(key);
       return true;
-    });
+    };
+    const claude = claudeAgent(resolvedToolPath("claude"), deps.runner, () => forgiveLogin("claude"));
     // Empty where Codex is not installed and signed in, which is what both users below read as absent
     const codexPath = resolvedToolPath("codex") || undefined;
-    const executor = createExecutor(taskConfig, deps.runner, claude, codexPath);
+    const codex =
+      codexPath &&
+      codexAgent(codexPath, {
+        sourceHome: codexSourceHome(deps.env),
+        runner: deps.runner,
+        logError: deps.logError,
+        forgive: () => forgiveLogin("codex"),
+      });
+    const executor = createExecutor(taskConfig, deps.runner, claude, codex);
     const npmPath = resolvedToolPath("npm");
     const gateFor: PipelineDeps["gateFor"] = (entry, runner, timeoutMs, fallbacks) =>
-      gateFromEntry(entry, runner, { git: gitPath, npm: npmPath, claude, codex: codexPath }, timeoutMs, fallbacks, gateCommandsOf(taskConfig));
+      gateFromEntry(entry, runner, { git: gitPath, npm: npmPath, claude, codex }, timeoutMs, fallbacks, gateCommandsOf(taskConfig));
     // The same value rebind() matched this project's checkout against — the server's own record
     // of the project's repository, never re-read from repoPath/.git at execution time.
     const remoteUrl = bound.get(task.projectId)?.remote;
@@ -1063,6 +1084,9 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     const disposition = await execute(task);
     if (disposition === "settings-fault" && settings) settingsHolds.hold(task, settings, settingsFaultReason);
     if (disposition === "session-fault") await holdClaimsForSession();
+    if (disposition === "codex-session-fault") {
+      codexHold = { until: Date.now() + SESSION_HOLD_MS, login: codexLoginStamp(codexSourceHome(deps.env)) };
+    }
     return disposition;
   }
 
@@ -1230,7 +1254,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     // this machine taking no work (BP-793)
     preflight: () => {
       if (!preflight && !preflightFailed) return undefined;
-      const own = preflight ? asReported(preflight.checks, codexRunnable()) : [{ name: SANDBOX_CHECK, ok: false, detail: claimBlocked() }];
+      const own = preflight ? asReported(codexHeld() ? withCodexLoginEnded(preflight.checks) : preflight.checks, codexRunnable()) : [{ name: SANDBOX_CHECK, ok: false, detail: claimBlocked() }];
       const checks = [...own, ...repoChecks, ...quarantineChecks(), ...heldChecks()];
       return { ok: checks.every((c) => c.ok), account: preflight?.account ?? "", checks };
     },

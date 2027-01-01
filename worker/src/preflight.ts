@@ -2,6 +2,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
+import { CODEX_LOGIN_ENDED } from "./agents/codex.js";
 import { childEnv, unconfinedAgentAllowed } from "./env.js";
 import { confine, recordDir, SANDBOX_COMMAND, UNCONFINED_ACCEPTED_DETAIL } from "./sandbox.js";
 import { npmCacheDir } from "./gates/confined-npm.js";
@@ -313,6 +314,15 @@ export function asReported(checks: PreflightCheck[], codexRunnable: boolean): Pr
   return checks.map((check) =>
     check.name === "claude" && !check.ok
       ? { name: check.name, ok: true, warn: true, detail: `${check.detail}; this machine takes no task whose agent runs on Claude Code` }
+      : check
+  );
+}
+
+/** For a run refused a login `codex login status` still calls good: it reads the file and asks nobody */
+export function withCodexLoginEnded(checks: PreflightCheck[]): PreflightCheck[] {
+  return checks.map((check) =>
+    check.name === CODEX_CHECK
+      ? { name: check.name, ok: true, warn: true, detail: `${CODEX_LOGIN_ENDED}. Until then, this machine takes no task whose agent runs on Codex` }
       : check
   );
 }

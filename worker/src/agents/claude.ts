@@ -270,6 +270,11 @@ export function claudeAgent(path: string, runner?: Runner, forgive: () => boolea
       return loginFault(result, lastResultEvent(parseStream(result.stdout)));
     },
 
+    hitUsageLimit(result: CommandResult): boolean {
+      const events = parseStream(result.stdout);
+      return wasRateLimited(events) || reportsUsageLimit(lastResultEvent(events)) || isUsageLimit(result.stderr);
+    },
+
     parseVerdict(stdout: string): Verdict | null {
       try {
         const envelope = extractEnvelope(stdout);

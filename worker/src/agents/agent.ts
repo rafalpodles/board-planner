@@ -78,6 +78,8 @@ export interface CodingAgent {
   interpretEdit(result: CommandResult): RunOutcome;
   /** Why a run failed for want of a login, at its start or on the way, or null when that is not what happened */
   sessionFault(result: CommandResult): string | null;
+  /** Whether a failed review ended because the account has nothing left to spend */
+  hitUsageLimit(result: CommandResult): boolean;
   /** The reviewer's finished run, or null when what came back is not a verdict */
   parseVerdict(stdout: string): Verdict | null;
 }

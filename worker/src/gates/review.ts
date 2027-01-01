@@ -311,6 +311,9 @@ export function reviewGate(
         }
         const sessionFault = agent.sessionFault(result);
         if (sessionFault) return { ok: false, reason: sessionFault, machineFault: true };
+        if (result.code !== 0 && agent.hitUsageLimit(result)) {
+          return { ok: false, reason: `the review could not be completed: ${agent.id} usage limit reached` };
+        }
         if (result.code !== 0) {
           return {
             ok: false,
