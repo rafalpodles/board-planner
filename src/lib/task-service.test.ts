@@ -2858,7 +2858,7 @@ describe("what the next occurrence of a recurring task is", () => {
   it("goes on minting while the series' end is still ahead", async () => {
     setup({
       dueDate: "2026-06-03T12:00:00.000Z",
-      recurrence: { frequency: "weekly", interval: 1, endDate: "2026-12-31T00:00:00.000Z" },
+      recurrence: { frequency: "weekly", interval: 1, endDate: "2999-12-31T00:00:00.000Z" },
     });
     await changeStatus(db, "p1", "t1", "shipped", "actor");
     await flush();
@@ -2899,7 +2899,7 @@ describe("what the next occurrence of a recurring task is", () => {
   });
 
   it("carries the series' end into the occurrence it mints", async () => {
-    const recurrence = { frequency: "weekly", interval: 1, endDate: "2026-12-31T00:00:00.000Z" };
+    const recurrence = { frequency: "weekly", interval: 1, endDate: "2999-12-31T00:00:00.000Z" };
     setup({ recurrence });
     await changeStatus(db, "p1", "t1", "shipped", "actor");
     await flush();
