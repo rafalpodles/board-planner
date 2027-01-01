@@ -66,7 +66,7 @@ describe("settleConnectorUpdates", () => {
   });
 
   it("takes a map of ids", () => {
-    expect(settle({ trackerStatuses: { "10001": "in_progress" } }).problem).toBeNull();
+    expect(settle({ trackerStatuses: { "10001": "in_progress", "712020:ab-c": "x" } }).problem).toBeNull();
   });
 });
 
