@@ -35,6 +35,14 @@ describe("AgentSetupBanner (BP-1155)", () => {
     expect(api.get).toHaveBeenCalledWith("/api/onboarding/agent-setup?project=p1");
   });
 
+  it("does not ask somebody to connect a machine that is connected", async () => {
+    api.get.mockResolvedValue(setup({ machineConnected: true }));
+    render(<AgentSetupBanner project={OWNER} looksEmpty />);
+    const banner = await screen.findByTestId("agent-setup-banner");
+    expect(banner.textContent).toContain("Your machine does not run this board yet.");
+    expect(banner.textContent).not.toContain("connect this Mac");
+  });
+
   it("asks nothing for a board with tasks, or for someone who cannot manage its machines", () => {
     render(<AgentSetupBanner project={OWNER} looksEmpty={false} />);
     render(<AgentSetupBanner project={MEMBER} looksEmpty />);
