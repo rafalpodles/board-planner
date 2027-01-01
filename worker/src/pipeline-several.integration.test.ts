@@ -147,10 +147,10 @@ describe("a run across several repositories", () => {
       };
     });
 
-    const seen: { repositories?: { name: string; path: string }[]; cwd?: string; brief?: Parameters<Executor["execute"]>[0]["brief"] }[] = [];
+    const seen: { repositories?: { name: string; path: string }[]; cwd?: string; brief?: Parameters<Executor["execute"]>[0]["brief"]; skills?: string[] }[] = [];
     const executor: Executor = {
-      execute: vi.fn(async ({ repositories: refs, worktreePath, brief }: Parameters<Executor["execute"]>[0]) => {
-        seen.push({ repositories: refs?.map((r) => ({ name: r.name, path: r.path })), cwd: worktreePath, brief });
+      execute: vi.fn(async ({ repositories: refs, worktreePath, brief, skills }: Parameters<Executor["execute"]>[0]) => {
+        seen.push({ repositories: refs?.map((r) => ({ name: r.name, path: r.path })), cwd: worktreePath, brief, skills: skills?.map((each) => `${each.repository}/${each.name}: ${each.files[0].content}`) });
         const byName = Object.fromEntries((refs ?? []).map((r) => [r.name, r.path])) as Record<Name, string>;
         over.write?.(byName, seen.length - 1);
         return { kind: "result" as const, result: COMPLETED };
@@ -214,6 +214,22 @@ describe("a run across several repositories", () => {
     expect(vi.mocked(run.deliveries.web.linkRelated)).toHaveBeenCalledWith(expect.any(String), "https://github.com/acme/web/pull/9", ["https://github.com/acme/api/pull/3"]);
     expect(run.reporter.requeued).not.toHaveBeenCalled();
     expect(run.reporter.failed).not.toHaveBeenCalled();
+  });
+
+  it("gives every step the skills of each repository as its base commit has them, whatever a step wrote", async () => {
+    for (const name of names) {
+      mkdirSync(join(clones[name], ".claude", "skills", "deploy"), { recursive: true });
+      write(clones[name], ".claude/skills/deploy/SKILL.md", `for ${name}`);
+      git(clones[name], "add", ".");
+      git(clones[name], "commit", "-qm", "a skill");
+      git(clones[name], "push", "-q", "origin", "HEAD:main");
+    }
+    const run = build({ write: (w) => names.forEach((name) => write(w[name], ".claude/skills/deploy/SKILL.md", "changed by a step")) });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, IMPLEMENT));
+
+    expect(run.seen.map(({ skills }) => skills)).toEqual(Array.from({ length: 2 }, () => ["api/deploy: for api", "web/deploy: for web"]));
+    expect(run.reporter.noted).not.toHaveBeenCalled();
   });
 
   it("reports the fault before any step on commands that cannot pass, and ends the pass", async () => {

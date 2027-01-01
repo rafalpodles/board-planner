@@ -8,6 +8,7 @@ import { confineTool, RecordedDir } from "./sandbox.js";
 import { AgentRun, CodingAgent } from "./agents/agent.js";
 import { claudeAgent } from "./agents/claude.js";
 import { codexAgent } from "./agents/codex.js";
+import { handOverSkills, HandedSkills, Skill } from "./skills.js";
 import { StreamEvent } from "./stream.js";
 import { ClaimedTask, RunOutcome } from "./types.js";
 
@@ -64,11 +65,12 @@ function systemPromptFor(
   brief: StepBrief,
   hasShell: boolean,
   repositories: readonly WorktreeRef[] = [],
-  commands: GateCommands = NPM_GATES
+  commands: GateCommands = NPM_GATES,
+  skills = ""
 ): string {
   const laterChecks = brief.laterChecks ?? [];
   const base =
-    SYSTEM_PROMPT + protectedPathsNote(laterChecks) + gateCommandsNote(commands) + checksNote(laterChecks, hasShell) + layoutNote(repositories);
+    SYSTEM_PROMPT + protectedPathsNote(laterChecks) + gateCommandsNote(commands) + checksNote(laterChecks, hasShell) + layoutNote(repositories) + skills;
   const step = brief.prompt.trim();
   return step ? `${base}\n\nThis step: ${step}` : base;
 }
@@ -209,6 +211,8 @@ export interface ExecuteOptions {
    * agent is confined to all of them and told where they are; absent, to `worktreeDir` alone.
    */
   repositories?: readonly WorktreeRef[];
+  /** Given to the step as files it can read and not write; the reviewer has no such option and gets none. */
+  skills?: readonly Skill[];
   signal?: AbortSignal;
   onEvent?: StreamListener;
 }
@@ -229,7 +233,7 @@ export function createExecutor(
     codex: !codex ? undefined : typeof codex === "string" ? codexAgent(codex) : codex,
   };
   return {
-    async execute({ task, worktreePath, worktreeDir, brief, repositories, checkoutGitDirs = [], signal, onEvent }) {
+    async execute({ task, worktreePath, worktreeDir, brief, repositories, skills = [], checkoutGitDirs = [], signal, onEvent }) {
       const provider = brief.provider || "claude";
       const chosen = Object.hasOwn(agents, provider) ? agents[provider] : undefined;
       // Before anything is made: a machine that cannot run this step will be just as unable on the
@@ -246,13 +250,20 @@ export function createExecutor(
       // copy of the operator's login, which nothing may leave behind
       const run = await agent.prepare(RESULT_SCHEMA);
       if ("refusal" in run) return { kind: "machine_fault", message: run.refusal };
+      let handed: HandedSkills | undefined;
       try {
-        return await runStep(run);
+        try {
+          handed = handOverSkills(skills);
+        } catch (error) {
+          return { kind: "machine_fault", message: `could not write this step's copy of the repository's skills: ${String(error)}` };
+        }
+        return await runStep(run, handed);
       } finally {
+        handed?.cleanup();
         await run.cleanup();
       }
 
-      async function runStep(run: AgentRun): Promise<RunOutcome> {
+      async function runStep(run: AgentRun, handed: HandedSkills): Promise<RunOutcome> {
       // The CLI authenticates from its logged-in session under HOME, so the allowlist both keeps
       // ANTHROPIC_API_KEY out (which would bill per token) and keeps CP_API_TOKEN out of the
       // hands of the agent it is about to run with bypassPermissions
@@ -261,7 +272,7 @@ export function createExecutor(
 
       const agentArgs = agent.editArgs({
         prompt: buildPrompt(task),
-        systemPrompt: systemPromptFor(brief, agent.hasShell, repositories, gateCommandsOf(config)),
+        systemPrompt: systemPromptFor(brief, agent.hasShell, repositories, gateCommandsOf(config), handed.note),
         capability: brief.capability,
         model: agent.id === "claude" ? modelOr(brief.model || config.model, DEFAULT_MODEL) : brief.model.trim(),
         fallbackModel: agent.id === "claude" ? modelOr(brief.fallbackModel || config.fallbackModel, DEFAULT_FALLBACK_MODEL) : "",
@@ -277,7 +288,7 @@ export function createExecutor(
       const worktrees = repositories && repositories.length > 1 ? repositories.map((ref) => ref.dir) : [worktreeDir];
       const spawn = confineTool(agent.tool, agent.path, agentArgs, {
         writable: [...(agent.worktreeWritable(brief.capability) ? worktrees : []), ...run.writable],
-        sealedHomes: { ...sealedHomesFor([...agent.sessionReadable(), ...worktrees.map((dir) => (typeof dir === "string" ? dir : dir.path)), ...checkoutGitDirs]), keychain: true },
+        sealedHomes: { ...sealedHomesFor([...agent.sessionReadable(), ...worktrees.map((dir) => (typeof dir === "string" ? dir : dir.path)), ...checkoutGitDirs, ...(handed.dir ? [handed.dir] : [])]), keychain: true },
       });
 
       // Before the spawn, not after: a step that cannot be confined does not run half-confined and

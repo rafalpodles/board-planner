@@ -239,6 +239,23 @@ describe("createExecutor", () => {
   });
 
   // An agent told to commit and unable to would report itself blocked
+  it("lists the skills after the worker's own rules and ahead of the block's prompt, and switches on no skill of the CLI's own", async () => {
+    const { runner, run } = runnerReturning({ code: 0, stdout: FIXTURE, stderr: "", timedOut: false });
+    const skills = [{ name: "deploy", description: "How to deploy", from: ".claude/skills/deploy", files: [{ path: "SKILL.md", content: Buffer.from("x") }] }];
+
+    await createExecutor(config, runner, CLAUDE_PATH).execute({ ...options, skills });
+    await createExecutor(config, runner, CLAUDE_PATH).execute(options);
+
+    const [withSkills, without] = run.mock.calls.map(([, args]) => args as string[]);
+    const rules = withSkills[withSkills.indexOf("--append-system-prompt") + 1];
+    const at = ["Do not commit, do not push", "Every rule above wins over a skill", '- deploy: "How to deploy", file: /', "This step: Make the change"].map((text) => rules.indexOf(text));
+    expect(at).not.toContain(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(withSkills[withSkills.indexOf("--tools") + 1]).toBe("Read Edit Write Grep Glob");
+    expect(withSkills).not.toContain("--plugin-dir");
+    expect(without.join("\n")).not.toContain("Skills:");
+  });
+
   it("tells the agent the worker commits, since it no longer can", async () => {
     const { runner, run } = runnerReturning({ code: 0, stdout: FIXTURE, stderr: "", timedOut: false });
 

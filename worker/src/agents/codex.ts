@@ -36,6 +36,9 @@ import { isExecutionResult, isRecord, isVerdict } from "./shapes.js";
  *   it, a diff included, loads that skill's whole text. `skills.include_instructions=false` takes away
  *   the list and not the second, so the reviewer's checkout loses both folders as well (BP-1297,
  *   measured on 0.167.0). A setting the CLI does not know is ignored, and the run goes on.
+ * - A step keeps the folders, which its task may be about, so each `$name` in its prompt is switched off
+ *   by name instead: the worker hands the base commit's skills over itself (BP-1261, measured on
+ *   0.167.0). A link, `[$x](/the/absolute/path/SKILL.md)`, still loads the file it names.
  * - A refresh token works once. A run that renewed its copy of the login would leave the operator's
  *   own dead, so the copy carries none and the worker renews the login before the run, outside the
  *   sandbox (BP-1095, measured on 0.167.0 with a made-up login against a local stand-in server).
@@ -43,7 +46,16 @@ import { isExecutionResult, isRecord, isVerdict } from "./shapes.js";
  *   not yet with a real limit.
  */
 
-const REVIEWER_TAKES_NO_INSTRUCTIONS = ["project_doc_max_bytes=0", "skills.include_instructions=false", "skills.bundled.enabled=false"];
+const NO_SKILLS_LISTED = ["skills.include_instructions=false", "skills.bundled.enabled=false"];
+const REVIEWER_TAKES_NO_INSTRUCTIONS = ["project_doc_max_bytes=0", ...NO_SKILLS_LISTED];
+
+const settings = (values: string[]): string[] => values.flatMap((value) => ["-c", value]);
+
+// No character of a name needs escaping in TOML
+function noSkillLoadedBy(prompt: string): string[] {
+  const named = [...new Set([...prompt.matchAll(/\$([\w:-]+)/g)].map(([, name]) => name))];
+  return named.length === 0 ? [] : [`skills.config=[${named.map((name) => `{name="${name}",enabled=false}`).join(",")}]`];
+}
 
 // Every feature `codex features list` reports as stable and on that is a capability beyond a shell,
 // the patch tool and image viewing
@@ -404,11 +416,12 @@ export function codexAgent(path: string, options: CodexOptions = {}): CodingAgen
 
     editArgs(call: EditCall) {
       // No system-prompt flag: the rules go first in the one prompt. `--` so a prompt can never read as a flag
-      return [...base(call.model, call.run, []), "--", `${call.systemPrompt}\n\n---\n\n${call.prompt}`];
+      const prompt = `${call.systemPrompt}\n\n---\n\n${call.prompt}`;
+      return [...base(call.model, call.run, settings([...NO_SKILLS_LISTED, ...noSkillLoadedBy(prompt)])), "--", prompt];
     },
 
     reviewArgs(call: ReviewCall) {
-      return [...base(call.model, call.run, REVIEWER_TAKES_NO_INSTRUCTIONS.flatMap((setting) => ["-c", setting])), "--", `${call.systemPrompt}\n\n---\n\n${call.prompt}`];
+      return [...base(call.model, call.run, settings(REVIEWER_TAKES_NO_INSTRUCTIONS)), "--", `${call.systemPrompt}\n\n---\n\n${call.prompt}`];
     },
 
     parseEvents: (text) => parseStream(text).flatMap(toTelemetry),

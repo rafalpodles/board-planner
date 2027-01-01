@@ -293,6 +293,46 @@ describe("a project whose commands cannot pass, known before the step anybody pa
   });
 });
 
+describe("the repository's skills", () => {
+  const sha = "a".repeat(40);
+  const body = "---\nname: deploy\ndescription: How\n---\n";
+  const withASkill = () => {
+    const { run } = defaultRunner();
+    return {
+      run: vi.fn<Runner["run"]>(async (command, args, options) => {
+        if (args.includes("ls-tree")) {
+          expect(args.at(-1)).toBe("base1");
+          return shell(`100644 blob ${sha}\t.claude/skills/deploy/SKILL.md\x00120000 blob ${sha}\t.claude/skills/gone\0`);
+        }
+        if (args.some((arg) => arg.startsWith("--batch-check"))) return shell(`${sha} ${body.length}\n`);
+        if (args.includes("--batch")) return shell(`${sha} blob ${body.length}\n${body}\n`);
+        return run(command, args, options);
+      }),
+    };
+  };
+
+  it("are read from the base commit once, go to every step, and what was left out is said once", async () => {
+    const h = harness({ runner: withASkill() });
+    const again: SnapshotEntry = { ...KNOWN.get("implement")!, key: "polish", name: "Polish" };
+
+    await runTask(h.deps, { ...task, agent: agentOf([KNOWN.get("implement")!, again]) });
+
+    const given = h.executor.execute.mock.calls.map(([options]) => options.skills?.map(({ name }) => name));
+    expect(given).toEqual([["deploy"], ["deploy"]]);
+    expect(vi.mocked(h.runner.run).mock.calls.filter(([, args]) => args.includes("ls-tree"))).toHaveLength(1);
+    expect(h.reporter.noted).toHaveBeenCalledTimes(1);
+    expect(h.reporter.noted.mock.calls[0][1]).toContain("`.claude/skills/gone`: a link to nothing in the repository");
+  });
+
+  it("are not read for an agent that asks no model", async () => {
+    const h = harness({ runner: withASkill() });
+
+    await runTask(h.deps, running("diff-size"));
+
+    expect(vi.mocked(h.runner.run).mock.calls.some(([, args]) => args.includes("ls-tree"))).toBe(false);
+  });
+});
+
 describe("resolveStatusIds", () => {
   it("returns the ids when every role maps to a column the board carries", async () => {
     const resolved = await resolveStatusIds(
@@ -1101,7 +1141,7 @@ describe("runTask", () => {
       run: vi.fn<Runner["run"]>(async (_command, args) => {
         // The pre-staging config scan (BP-403) is not one of the calls this fixture counts
         if (args.includes("--list")) return shell("");
-        if (args.includes("ls-files")) return shell("");
+        if (args.includes("ls-files") || args.includes("ls-tree")) return shell("");
         calls += 1;
         return calls === 1
           ? shell("")
@@ -1846,7 +1886,7 @@ describe("runTask", () => {
         // shape rather than counted: BP-403 added one call to it and BP-346 a second, and each
         // time the numbering below moved while still reading as though it named the checks
         if (args.includes("--list")) return shell("");
-        if (args.includes("ls-files")) return shell("");
+        if (args.includes("ls-files") || args.includes("ls-tree")) return shell("");
         calls += 1;
         // 1: the first commit's status, 2: the check after step one, 3: the second commit's status,
         // 4: the check after step two — the one that only exists because steps can follow steps
@@ -1881,7 +1921,7 @@ describe("runTask", () => {
         if (args.includes("rev-parse")) return shell("base1");
         // The pre-staging config scan (BP-403) is not one of the calls this fixture counts
         if (args.includes("--list")) return shell("");
-        if (args.includes("ls-files")) return shell("");
+        if (args.includes("ls-files") || args.includes("ls-tree")) return shell("");
         calls += 1;
         return shell(calls > 2 ? "?? dist/main.js\n" : "");
       }),
@@ -2142,7 +2182,7 @@ describe("runTask", () => {
       run: vi.fn<Runner["run"]>(async (_command, args) => {
         // The pre-staging config scan (BP-403) is not one of the calls this fixture counts
         if (args.includes("--list")) return shell("");
-        if (args.includes("ls-files")) return shell("");
+        if (args.includes("ls-files") || args.includes("ls-tree")) return shell("");
         calls += 1;
         // rev-parse HEAD is what commitAll hands back as the sha it made — a real commit always
         // resolves it, so a mock that left it empty would prove nothing about state.committed

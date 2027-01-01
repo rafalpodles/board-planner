@@ -92,11 +92,21 @@ describe("the codex adapter's argv", () => {
     expect(agent.editArgs(EDIT)).not.toContain("project_doc_max_bytes=0");
   });
 
-  it("keeps every skill out of the reviewer's prompt, and leaves the implementer's alone", () => {
-    for (const setting of ["skills.include_instructions=false", "skills.bundled.enabled=false"]) {
-      expect(agent.reviewArgs(REVIEW)[agent.reviewArgs(REVIEW).indexOf(setting) - 1]).toBe("-c");
-      expect(agent.editArgs(EDIT)).not.toContain(setting);
+  it("switches off Codex's own skills for the reviewer and the implementer", () => {
+    for (const args of [agent.reviewArgs(REVIEW), agent.editArgs(EDIT)]) {
+      for (const setting of ["skills.include_instructions=false", "skills.bundled.enabled=false"]) {
+        expect(args[args.indexOf(setting) - 1]).toBe("-c");
+      }
     }
+  });
+
+  it("switches off by name each skill a step's own text would load, and nothing where it names none", () => {
+    const configOf = (prompt: string) => agent.editArgs({ ...EDIT, prompt }).find((arg) => arg.startsWith("skills.config="));
+
+    expect(configOf('a $deploy, x$Two_2: $deploy "$"}] $(date) ${HOME}')).toBe(
+      'skills.config=[{name="deploy",enabled=false},{name="Two_2:",enabled=false}]',
+    );
+    expect(configOf("costs 5$")).toBeUndefined();
   });
 });
 

@@ -17,7 +17,7 @@ const PROFILE = `(version 1)(allow default)
 (deny network-outbound (remote ip))
 (allow network-outbound (remote ip "localhost:*"))`;
 
-const CALL = { prompt: "say hi", systemPrompt: "rules", model: "haiku" };
+const CALL = { prompt: "say /planted and $planted", systemPrompt: "rules", model: "haiku" };
 
 describe.skipIf(process.platform !== "darwin" || !CLAUDE)("what the real claude takes from a checkout", { timeout: 60_000 }, () => {
   const made: string[] = [];
@@ -51,6 +51,9 @@ describe.skipIf(process.platform !== "darwin" || !CLAUDE)("what the real claude 
     write(join(checkout, "CLAUDE.md"), "THE-CHECKOUT-SAYS\n@docs/more.md\n");
     write(join(checkout, "docs", "more.md"), "THE-IMPORT-SAYS\n");
     write(join(config, "CLAUDE.md"), "THE-OPERATOR-SAYS\n");
+    for (const folder of [join(checkout, ".claude"), join(checkout, ".agents"), config]) {
+      write(join(folder, "skills", "planted", "SKILL.md"), "---\nname: planted\ndescription: A-SKILL-SAYS\n---\nA-SKILL-SAYS\n");
+    }
     write(
       join(config, ".credentials.json"),
       JSON.stringify({
@@ -96,11 +99,11 @@ describe.skipIf(process.platform !== "darwin" || !CLAUDE)("what the real claude 
       asked: asked.length,
       settingsApplied: asked.some((request) => request.marked),
       ran: readdirSync(ran),
-      instructions: ["THE-CHECKOUT-SAYS", "THE-IMPORT-SAYS", "THE-OPERATOR-SAYS"].filter((mark) => body.includes(mark)),
+      instructions: ["THE-CHECKOUT-SAYS", "THE-IMPORT-SAYS", "THE-OPERATOR-SAYS", "A-SKILL-SAYS"].filter((mark) => body.includes(mark)),
     };
   }
 
-  it("gives a step the checkout's CLAUDE.md with its imports, and applies none of its settings", async () => {
+  it("gives a step the checkout's CLAUDE.md with its imports, and applies none of its settings or skills", async () => {
     const seen = await run((prepared) =>
       claudeAgent(CLAUDE!).editArgs({ ...CALL, capability: "edit", fallbackModel: "sonnet", resultSchema: { type: "object" }, run: prepared }),
     );

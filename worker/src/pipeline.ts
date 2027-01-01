@@ -8,6 +8,7 @@ import { GateFallbacks } from "./gates/from-entry.js";
 import { refusedAtPush } from "./gates/protected-paths.js";
 import { gateCommandsOf, gateConfigFault, usesOwnCommands } from "./gates/gate-commands.js";
 import { unexpectedHistory } from "./provenance.js";
+import { skillsForRun } from "./repository-skills.js";
 import { RunState, runStep } from "./steps.js";
 import { recordFor, RunRecord } from "./run-record.js";
 import { isResultEvent, StreamEvent } from "./stream.js";
@@ -251,6 +252,10 @@ const DELIVERY_PHASES: Record<string, Phase> = {
 export function phaseFor(entry: SnapshotEntry): Phase {
   if (entry.kind === "gate") return `gates:${entry.key}`;
   return DELIVERY_PHASES[entry.key] ?? `step:${entry.key}`;
+}
+
+export function asksAModel(sequence: readonly SnapshotEntry[]): boolean {
+  return sequence.some((entry) => entry.kind === "step" && !entry.deterministic);
 }
 
 // Committed but unpushed work is invisible from the board, so an exit that leaves some has to say
@@ -708,6 +713,10 @@ export async function runTask(
       return "settings-fault";
     }
 
+    const skills = asksAModel(task.agent.sequence)
+      ? await skillsForRun(runner, deps.gitPath, [worktree], (note) => reporter.noted(task, note))
+      : [];
+
     for (const [position, entry] of task.agent.sequence.entries()) {
       if (
         await releaseIfAborted(deps, reporter, task, whatLanded(state, branch))
@@ -735,6 +744,7 @@ export async function runTask(
           worktreePath: worktree.path,
           worktreeDir: worktree.dir,
           checkoutGitDirs: [dirname(dirname(worktree.pin.gitDir))],
+          skills,
           branch,
           task,
           executor,

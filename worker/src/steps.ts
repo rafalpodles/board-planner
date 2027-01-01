@@ -4,6 +4,7 @@ import { Executor } from "./executor.js";
 import { Runner } from "./exec.js";
 import { unexpectedHistory } from "./provenance.js";
 import { RecordedDir } from "./sandbox.js";
+import { Skill } from "./skills.js";
 import { StreamEvent } from "./stream.js";
 import { ClaimedTask, ExecutionResult, PassedCheck, SnapshotEntry } from "./types.js";
 
@@ -55,6 +56,7 @@ export interface StepContext {
   worktreePath: string;
   worktreeDir: RecordedDir;
   checkoutGitDirs?: string[];
+  skills?: readonly Skill[];
   branch: string;
   task: ClaimedTask;
   executor: Executor;
@@ -189,6 +191,7 @@ export async function runStep(
     worktreePath: ctx.worktreePath,
     worktreeDir: ctx.worktreeDir,
     checkoutGitDirs: ctx.checkoutGitDirs,
+    skills: ctx.skills,
     signal: ctx.signal,
     onEvent: ctx.onEvent,
     brief: {

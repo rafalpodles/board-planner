@@ -10,6 +10,7 @@ import { WorktreeRef } from "./executor.js";
 import { WorkerConfig } from "./config.js";
 import { ignoredFiles } from "./hidden-files.js";
 import {
+  asksAModel,
   EMPTY_RESULT,
   fitDetail,
   gateCapFor,
@@ -29,8 +30,10 @@ import {
   whatLanded,
 } from "./pipeline.js";
 import { unexpectedHistory } from "./provenance.js";
+import { skillsForRun } from "./repository-skills.js";
 import { recordFor } from "./run-record.js";
 import { scrub } from "./scrub.js";
+import { Skill } from "./skills.js";
 import { RunState } from "./steps.js";
 import { isResultEvent, StreamEvent } from "./stream.js";
 import { OutcomeKind } from "./telemetry.js";
@@ -243,6 +246,7 @@ export async function runTaskInRepositories(
 
   const budget = createBudget(config.runCeilingMs, now);
   const onOwnCommands = usesOwnCommands(gateCommandsOf(config));
+  let skills: Skill[] = [];
 
   try {
     for (const leg of legs) leg.ignoredBeforeSteps = await ignoredFiles(runner, deps.gitPath, leg.worktree.path);
@@ -256,6 +260,11 @@ export async function runTaskInRepositories(
       settle("failed", configFault);
       await reporter.settingsFault(task, configFault);
       return "settings-fault";
+    }
+
+    if (asksAModel(task.agent.sequence)) {
+      const checkouts = legs.map((leg) => ({ path: leg.worktree.path, baseSha: leg.worktree.baseSha, repository: leg.label }));
+      skills = await skillsForRun(runner, deps.gitPath, checkouts, (note) => reporter.noted(task, note));
     }
 
     for (const [position, entry] of task.agent.sequence.entries()) {
@@ -359,6 +368,7 @@ export async function runTaskInRepositories(
       worktreeDir: legs[0].worktree.dir,
       repositories,
       checkoutGitDirs: legs.map((leg) => dirname(dirname(leg.worktree.pin.gitDir))),
+      skills,
       signal: deps.signal,
       onEvent,
       brief: {
