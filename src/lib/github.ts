@@ -21,7 +21,9 @@ interface GitHubPR {
   state: "open" | "closed";
   html_url: string;
   merged_at: string | null;
-  head: { ref: string; sha?: string };
+  head: { ref: string; sha?: string; repo?: { full_name?: string } | null };
+  base?: { ref?: string };
+  draft?: boolean;
   updated_at: string;
 }
 
@@ -50,6 +52,19 @@ export interface PullRequestChecks {
   ci: CiState;
   /** The check that decided the state, for the badge's tooltip. */
   ciLabel: string | null;
+  /**
+   * Something ran and passed, and nothing else is open. The badge calls a commit whose every check was
+   * skipped a `success`, because nothing blocks it; that is not evidence of a pass, and this says so.
+   */
+  ciPassed: boolean;
+}
+
+/** A read permission the project's token lacks, in the two halves GitHub splits CI results into. */
+export type CiAccess = "checks" | "statuses";
+
+export interface CommitChecks extends PullRequestChecks {
+  /** What GitHub refused this token, `[]` when it refused nothing, absent when it gave no clear answer. */
+  missingAccess?: CiAccess[];
 }
 
 interface CheckRun {
@@ -72,6 +87,9 @@ const FAILING = new Set(["failure", "timed_out", "action_required", "cancelled",
 // case here — a path filter that did not match — and reading that as a failure would paint most
 // documentation pull requests red.
 const NEUTRAL = new Set(["neutral", "skipped", "stale"]);
+// What GitHub's own required checks accept. `stale` is a run GitHub gave up waiting for, so it never
+// failed and never passed.
+const ACCEPTED = new Set(["success", "neutral", "skipped"]);
 
 // A key stored before BP-401 constrained the format may still be one like "C(", which must not
 // blow up the matcher
@@ -127,6 +145,10 @@ export interface ParsedPR {
   matchedTaskNumbers: number[];
   /** The head commit, which is what checks are attached to. Absent on a pull request GitHub answered without one. */
   headSha: string | null;
+  baseBranch: string | null;
+  draft: boolean;
+  /** `owner/name` the head came from; null when that fork is gone, or the provider does not say. */
+  headRepository: string | null;
 }
 
 /**
@@ -151,6 +173,15 @@ export async function fetchPullRequests(
   ]);
 
   return [...openPRs, ...closedPRs];
+}
+
+export async function fetchPullRequest(
+  owner: string,
+  repo: string,
+  number: number,
+  token: string
+): Promise<Omit<ParsedPR, "matchedTaskNumbers">> {
+  return described(await fetchPage<GitHubPR>(`${API_BASE()}/repos/${owner}/${repo}/pulls/${number}`, headersFor(token)));
 }
 
 export interface MergedPullRequest {
@@ -202,7 +233,7 @@ export async function fetchMergedPullRequests(
   return { pulls, complete: !partial && pulls.length >= total };
 }
 
-async function fetchPage(url: string, headers: Record<string, string>): Promise<GitHubPR[]> {
+async function fetchPage<T = GitHubPR[]>(url: string, headers: Record<string, string>): Promise<T> {
   const res = await safeFetch(
     url,
     { headers, signal: AbortSignal.timeout(15000) },
@@ -248,12 +279,13 @@ async function refusal(res: Response, perCommit = false): Promise<Error> {
 }
 
 export type TokenCheck =
-  | { ok: true; login: string; expiresAt: Date | null }
+  | { ok: true; login: string; expiresAt: Date | null; missingAccess?: CiAccess[] }
   | { ok: false; error: string };
 
 /**
  * Before a token is stored: does GitHub take it, and can it read each repository's pull requests.
- * The expiry is GitHub's own header, absent for a token that never expires.
+ * The expiry is GitHub's own header, absent for a token that never expires. One that cannot read CI
+ * results still links pull requests, so it is stored and `missingAccess` says what it lacks.
  */
 export async function checkGithubToken(token: string, repositories: { owner: string; repo: string }[]): Promise<TokenCheck> {
   const headers = { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}` };
@@ -266,6 +298,7 @@ export async function checkGithubToken(token: string, repositories: { owner: str
     const { login } = (await readBoundedJson(user, MAX_RESPONSE_BYTES)) as { login?: string };
     const expiresAt = parseTokenExpiry(user.headers.get("github-authentication-token-expiration"));
 
+    const missing = new Set<CiAccess>();
     for (const { owner, repo } of repositories) {
       const repository = await ask(`/repos/${owner}/${repo}`);
       if (repository.status === 404) {
@@ -284,8 +317,9 @@ export async function checkGithubToken(token: string, repositories: { owner: str
       if (!pulls.ok) {
         return { ok: false, error: `This token can see ${owner}/${repo} but not its pull requests. Give it read access to Pull requests. Nothing was saved.` };
       }
+      for (const lacking of (await fetchChecks(owner, repo, "HEAD", token)).missingAccess ?? []) missing.add(lacking);
     }
-    return { ok: true, login: login ?? "", expiresAt };
+    return { ok: true, login: login ?? "", expiresAt, missingAccess: [...missing] };
   } catch {
     return { ok: false, error: "GitHub could not be reached to check this token. Nothing was saved." };
   }
@@ -379,19 +413,25 @@ export function matchPRsToTasks(
     const matchedTaskNumbers = taskNumbersIn(keys, pr.head.ref, pr.title);
     if (matchedTaskNumbers.length === 0) continue;
 
-    results.push({
-      number: pr.number,
-      title: pr.title,
-      state: pr.merged_at ? "merged" : pr.state,
-      url: pr.html_url,
-      mergedAt: pr.merged_at ? new Date(pr.merged_at) : null,
-      updatedAt: new Date(pr.updated_at),
-      matchedTaskNumbers,
-      headSha: pr.head.sha ?? null,
-    });
+    results.push({ ...described(pr), matchedTaskNumbers });
   }
 
   return results;
+}
+
+function described(pr: GitHubPR): Omit<ParsedPR, "matchedTaskNumbers"> {
+  return {
+    number: pr.number,
+    title: pr.title,
+    state: pr.merged_at ? "merged" : pr.state,
+    url: pr.html_url,
+    mergedAt: pr.merged_at ? new Date(pr.merged_at) : null,
+    updatedAt: new Date(pr.updated_at),
+    headSha: pr.head.sha ?? null,
+    baseBranch: pr.base?.ref ?? null,
+    draft: pr.draft === true,
+    headRepository: pr.head.repo?.full_name ?? null,
+  };
 }
 
 /**
@@ -420,23 +460,23 @@ export function reduceChecks(
   status: CommitStatus | null
 ): PullRequestChecks {
   const failed = runs.find((run) => run.conclusion !== null && FAILING.has(run.conclusion));
-  if (failed) return { ci: "failure", ciLabel: failed.name };
+  if (failed) return { ci: "failure", ciLabel: failed.name, ciPassed: false };
   if (status && (status.state === "failure" || status.state === "error")) {
     const context = status.statuses.find((s) => s.state === "failure" || s.state === "error");
-    return { ci: "failure", ciLabel: context?.context ?? null };
+    return { ci: "failure", ciLabel: context?.context ?? null, ciPassed: false };
   }
 
   const pending = runs.find((run) => run.status !== "completed");
-  if (pending) return { ci: "running", ciLabel: pending.name };
+  if (pending) return { ci: "running", ciLabel: pending.name, ciPassed: false };
   if (status?.state === "pending") {
     const context = status.statuses.find((s) => s.state === "pending");
     // A pending commit status with no contexts is what GitHub answers for a commit nothing has
     // posted about at all, so there is nothing running and nothing to name.
-    if (context) return { ci: "running", ciLabel: context.context };
+    if (context) return { ci: "running", ciLabel: context.context, ciPassed: false };
   }
 
   if (runs.length === 0 && (!status || status.statuses.length === 0)) {
-    return { ci: "none", ciLabel: null };
+    return { ci: "none", ciLabel: null, ciPassed: false };
   }
 
   // Everything that ran is finished and none of it failed. The label names the one that finished
@@ -450,7 +490,14 @@ export function reduceChecks(
   // posting commit statuses and no check runs has a name for what passed, and it is the only name
   // it has.
   const context = status?.statuses.find((s) => s.state === "success");
-  return { ci: "success", ciLabel: decided?.name ?? context?.context ?? null };
+  // `status.statuses` is one page of them while `status.state` speaks for all, so a pending one past
+  // that page is seen only in the state
+  const statusesPassed = !status || status.statuses.length === 0 || status.state === "success";
+  const ciPassed =
+    statusesPassed &&
+    runs.every((run) => run.conclusion !== null && ACCEPTED.has(run.conclusion)) &&
+    (!!context || runs.some((run) => run.conclusion === "success"));
+  return { ci: "success", ciLabel: decided?.name ?? context?.context ?? null, ciPassed };
 }
 
 /**
@@ -465,7 +512,7 @@ export async function fetchChecks(
   repo: string,
   sha: string,
   token: string
-): Promise<PullRequestChecks> {
+): Promise<CommitChecks> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
     Authorization: `Bearer ${token}`,
@@ -487,7 +534,7 @@ export async function fetchChecks(
     fetchJson<CommitStatus>(`${base}/status`, headers),
   ]);
 
-  const checks = runs.status === "fulfilled" ? runs.value : { runs: [], complete: false };
+  const checks = runs.status === "fulfilled" ? runs.value : { runs: [], complete: false, refusal: runs.reason };
   const wholeStory = checks.complete && status.status === "fulfilled";
   const reduced = reduceChecks(
     checks.runs,
@@ -507,9 +554,17 @@ export async function fetchChecks(
   // then discarded**, when a mid-pagination refusal threw page one away with page two and the
   // commit-status endpoint happened to be green. That is the mirror of the bug paging was added
   // for, and worse, because the evidence had been collected before being dropped.
-  if (reduced.ci === "failure") return reduced;
-  return wholeStory ? reduced : { ci: "unknown", ciLabel: null };
+  const answer: PullRequestChecks =
+    reduced.ci === "failure" || wholeStory ? reduced : { ci: "unknown", ciLabel: null, ciPassed: false };
+  const lacking: CiAccess[] = [
+    ...(isForbidden(checks.refusal) ? (["checks"] as const) : []),
+    ...(status.status === "rejected" && isForbidden(status.reason) ? (["statuses"] as const) : []),
+  ];
+  return { ...answer, missingAccess: lacking.length > 0 || wholeStory ? lacking : undefined };
 }
+
+// A rate limit is a 403 too, and `refusal` has already told it apart
+const isForbidden = (err: unknown) => err instanceof GitHubRefused && err.status === 403;
 
 /** Pages a commit can have before this stops reading them. */
 export const MAX_CHECK_RUN_PAGES = 3;
@@ -529,7 +584,7 @@ export const MAX_CHECK_RUN_PAGES = 3;
 async function fetchCheckRuns(
   base: string,
   headers: Record<string, string>
-): Promise<{ runs: CheckRun[]; complete: boolean }> {
+): Promise<{ runs: CheckRun[]; complete: boolean; refusal?: unknown }> {
   const runs: CheckRun[] = [];
   for (let page = 1; page <= MAX_CHECK_RUN_PAGES; page++) {
     let answer: { total_count?: number; check_runs?: CheckRun[] };
@@ -538,10 +593,10 @@ async function fetchCheckRuns(
         `${base}/check-runs?per_page=100&page=${page}`,
         headers
       );
-    } catch {
+    } catch (refusal) {
       // What was read is kept and flagged short. Letting this reject threw away pages already in
       // hand — including, in the case that matters, a page carrying the failure.
-      return { runs, complete: false };
+      return { runs, complete: false, refusal };
     }
     const batch = answer.check_runs ?? [];
     runs.push(...batch);
@@ -570,7 +625,7 @@ async function fetchJson<T>(url: string, headers: Record<string, string>): Promi
 }
 
 /**
- * How many open pull requests one sync will ask GitHub about.
+ * How many pull requests one sync will ask GitHub about.
  *
  * Each one costs two to four requests — one commit-status call plus up to `MAX_CHECK_RUN_PAGES`
  * pages of check runs — and a busy board syncing every five minutes would otherwise scale its bill
@@ -580,13 +635,17 @@ async function fetchJson<T>(url: string, headers: Record<string, string>): Promi
 export const MAX_CHECKED_PULL_REQUESTS = 20;
 export const CHECK_CONCURRENCY = 5;
 
+/** `ciReadAt` is when GitHub was asked, and null when it was not. */
+export type CheckedPR = ParsedPR & CommitChecks & { ciReadAt: Date | null };
+
 /**
  * Attaches CI state to matched pull requests.
  *
- * A pull request that is merged or closed is never asked about: its build is history, the badge
- * shows the merge rather than the checks, and not asking is both the rate-limit answer and the
- * "stop polling what has finished" one. Anything past the cap is `unknown` for the honest reason —
- * nobody asked.
+ * A pull request that is merged or closed is not asked about: its build is history, the badge shows
+ * the merge rather than the checks, and not asking is both the rate-limit answer and the "stop
+ * polling what has finished" one. The exception is `unsettled`, the merged ones whose result the
+ * board never learned: a column's rule may need it, so they are asked about once, inside the same cap
+ * (BP-1289). An open one past the cap is `unknown` for the honest reason — nobody asked.
  */
 export async function withChecks(
   prs: ParsedPR[],
@@ -601,33 +660,36 @@ export async function withChecks(
    * requests a person had no way to force a look at the one in front of them. This is that way.
    * It is itself capped, so the worst a Refresh can cost is twice an ordinary sync.
    */
-  alwaysAsk?: number
-): Promise<(ParsedPR & PullRequestChecks)[]> {
-  const open = prs.filter((pr) => pr.state === "open" && pr.headSha);
+  alwaysAsk?: number,
+  /** Addresses of merged pull requests to ask about; the caller must store the answer, or it is asked again. */
+  unsettled: ReadonlySet<string> = new Set()
+): Promise<CheckedPR[]> {
+  const eligible = prs.filter((pr) => (pr.state === "open" || unsettled.has(pr.url)) && pr.headSha);
   // Capped like everything else. The comment here used to say "bounded by construction: a task has
   // a handful at most" — which is not a bound, it is an expectation about data GitHub supplies. A
   // hundred branches all titled `BP-5 …` would have made one Refresh click four hundred requests.
   const insisted =
     alwaysAsk === undefined
       ? []
-      : open
+      : eligible
           .filter((pr) => pr.matchedTaskNumbers.includes(alwaysAsk))
           .slice(0, MAX_CHECKED_PULL_REQUESTS);
   const askable = [
     ...insisted,
-    ...open
+    ...eligible
       .filter((pr) => !insisted.includes(pr))
       .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
       .slice(0, MAX_CHECKED_PULL_REQUESTS),
   ];
 
-  const checks = new Map<ParsedPR, PullRequestChecks>();
+  const checks = new Map<ParsedPR, CommitChecks & { ciReadAt: Date }>();
   for (let i = 0; i < askable.length; i += CHECK_CONCURRENCY) {
     const batch = askable.slice(i, i + CHECK_CONCURRENCY);
     const answers = await Promise.all(
       batch.map((pr) => fetchChecks(owner, repo, pr.headSha as string, token))
     );
-    batch.forEach((pr, index) => checks.set(pr, answers[index]));
+    const ciReadAt = new Date();
+    batch.forEach((pr, index) => checks.set(pr, { ...answers[index], ciReadAt }));
   }
 
   // An open pull request nobody asked about — past the cap, or with no head commit to ask about —
@@ -640,6 +702,8 @@ export async function withChecks(
     ...(checks.get(pr) ?? {
       ci: pr.state === "open" ? ("unknown" as const) : ("none" as const),
       ciLabel: null,
+      ciPassed: false,
+      ciReadAt: null,
     }),
   }));
 }

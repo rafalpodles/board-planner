@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import mongoose from "mongoose";
 import { GITHUB_STUB_URL } from "../playwright.config";
-import { E2E_MONGODB_URI, PROJECT_ID, PROJECT_KEY, seed, seedRepository } from "./seed";
+import { E2E_MONGODB_URI, PROJECT_ID, PROJECT_KEY, SIBLING_TASK_NUMBER, seed, seedRepository } from "./seed";
 import { signIn } from "./session";
 
 /**
@@ -182,4 +182,40 @@ test("a new token saved with Save changes clears the rejection at once, without 
   const asked: string[] = await (await page.request.get(`${GITHUB_STUB_URL}/asked`)).json();
   // One listing is the save's own check; a sync asks twice, open and closed
   expect(asked.filter((path) => path.endsWith("/pulls"))).toHaveLength(1);
+});
+
+test("a token that cannot read CI results is stored, and named until a sync can read them", async ({ page }) => {
+  await seedRepository({ repositoryUrl: REPO_URL, githubToken: DEAD });
+  const open = {
+    number: 7,
+    title: "Some change",
+    state: "open",
+    html_url: `${REPO_URL}/pull/7`,
+    merged_at: null,
+    head: { ref: `${PROJECT_KEY}-${SIBLING_TASK_NUMBER}/x`, sha: "c1" },
+    updated_at: "2026-12-01T00:00:00Z",
+  };
+  await stub(page, { checksForbidden: true, tokenLogin: "token-owner", pulls: [open] });
+  await signIn(page);
+  await openGithub(page);
+
+  await tokenField(page).fill(FRESH);
+  const saved = isPut(page);
+  const synced = isSync(page);
+  await page.getByRole("button", { name: "Save Token and Sync" }).click();
+  expect((await saved).status()).toBe(200);
+  expect((await synced).status()).toBe(200);
+
+  const notice = page.getByRole("status").filter({ hasText: "This token cannot read CI results." });
+  await expect(notice).toContainText("read access to Checks and Commit statuses on GitHub");
+  await expect(page.getByText("Linking pull requests, without CI results")).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Token of" })).toContainText("token-owner");
+
+  // The permission is given on GitHub, to the same token
+  await stub(page, { pulls: [open] });
+  const again = isSync(page);
+  await page.getByRole("button", { name: "Sync Pull Requests Now" }).click();
+  expect((await again).status()).toBe(200);
+  await expect(page.getByText("Linking pull requests", { exact: true })).toBeVisible();
+  await expect(notice).toHaveCount(0);
 });

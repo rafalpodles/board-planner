@@ -77,6 +77,7 @@ const connectionSchema = new Schema(
     lastSyncLinked: { type: Number, default: 0 },
     lastSyncTasks: { type: Number, default: 0 },
     expiryNotifiedFor: { type: Date, default: null },
+    missingAccess: { type: [{ type: String, enum: ["checks", "statuses"] }], default: [] },
   },
   { _id: false }
 );

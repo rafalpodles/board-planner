@@ -12,7 +12,34 @@ interface Props {
 
 const BOX = "rounded-lg border bg-bg-input/40 px-3 py-2 text-sm";
 
-export function ConnectionStatus({ provider, connection, requests }: Props) {
+export function ConnectionStatus(props: Props) {
+  return (
+    <>
+      <TokenStatus {...props} />
+      <MissingCiAccess connection={props.connection} />
+    </>
+  );
+}
+
+const PERMISSION = { checks: "Checks", statuses: "Commit statuses" };
+
+function MissingCiAccess({ connection }: Pick<Props, "connection">) {
+  const missing = connection?.missingAccess ?? [];
+  const { state } = connectionHealth(connection);
+  if (missing.length === 0 || state === "rejected" || state === "expired") return null;
+  return (
+    <div role="status" className={`${BOX} border-warning/40`}>
+      <p className="font-medium text-warning">This token cannot read CI results.</p>
+      <p className="text-text-muted">
+        Pull requests show “checks not read”. Give the token read access to{" "}
+        {missing.map((access) => PERMISSION[access]).join(" and ")} on GitHub. This message goes away after a
+        sync that could read them.
+      </p>
+    </div>
+  );
+}
+
+function TokenStatus({ provider, connection, requests }: Props) {
   const health = connectionHealth(connection);
   if (health.state === "rejected") {
     return (

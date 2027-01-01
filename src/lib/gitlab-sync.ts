@@ -139,6 +139,8 @@ async function syncGitlabRepository(db: ScopedDb, project: GitlabSyncProject, re
       url: mr.url,
       mergedAt: mr.mergedAt,
       updatedAt: mr.updatedAt,
+      baseBranch: mr.baseBranch,
+      draft: mr.draft,
     }));
 
     // In the database rather than in JS, for the reason its GitHub twin carries: two overlapping

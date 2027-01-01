@@ -207,8 +207,8 @@ const noStatuses = { state: "pending", statuses: [] };
 
 describe("reduceChecks", () => {
   it("says nothing has run when neither mechanism has anything", () => {
-    expect(reduceChecks([], noStatuses)).toEqual({ ci: "none", ciLabel: null });
-    expect(reduceChecks([], null)).toEqual({ ci: "none", ciLabel: null });
+    expect(reduceChecks([], noStatuses)).toEqual({ ci: "none", ciLabel: null, ciPassed: false });
+    expect(reduceChecks([], null)).toEqual({ ci: "none", ciLabel: null, ciPassed: false });
   });
 
   it("reads a finished, passing set as success and names the check that finished last", () => {
@@ -221,13 +221,13 @@ describe("reduceChecks", () => {
         ],
         noStatuses
       )
-    ).toEqual({ ci: "success", ciLabel: "e2e" });
+    ).toEqual({ ci: "success", ciLabel: "e2e", ciPassed: true });
   });
 
   it("is running while any check has not completed, and names it", () => {
     expect(
       reduceChecks([run({ name: "lint" }), run({ name: "e2e", status: "in_progress", conclusion: null })], noStatuses)
-    ).toEqual({ ci: "running", ciLabel: "e2e" });
+    ).toEqual({ ci: "running", ciLabel: "e2e", ciPassed: false });
     expect(reduceChecks([run({ name: "e2e", status: "queued", conclusion: null })], noStatuses).ci).toBe("running");
   });
 
@@ -239,7 +239,7 @@ describe("reduceChecks", () => {
         [run({ name: "unit", conclusion: "failure" }), run({ name: "e2e", status: "in_progress", conclusion: null })],
         noStatuses
       )
-    ).toEqual({ ci: "failure", ciLabel: "unit" });
+    ).toEqual({ ci: "failure", ciLabel: "unit", ciPassed: false });
   });
 
   it("treats every conclusion that blocks a merge as a failure", () => {
@@ -247,6 +247,7 @@ describe("reduceChecks", () => {
       expect(reduceChecks([run({ name: conclusion, conclusion })], noStatuses), conclusion).toEqual({
         ci: "failure",
         ciLabel: conclusion,
+        ciPassed: false,
       });
     }
   });
@@ -260,11 +261,30 @@ describe("reduceChecks", () => {
     expect(reduceChecks([run({ name: "skipped-one", conclusion: "skipped" })], noStatuses).ciLabel).toBeNull();
   });
 
+  // A column's rule reads this one. The badge keeps calling the first five a success (BP-1289).
+  it.each([
+    ["every check skipped", [run({ conclusion: "skipped" }), run({ conclusion: "neutral" })], noStatuses, false],
+    ["a run GitHub gave up on beside one that passed", [run(), run({ conclusion: "stale" })], noStatuses, false],
+    ["a conclusion this version does not know", [run(), run({ conclusion: "someday" })], noStatuses, false],
+    ["a completed run with no conclusion", [run({ conclusion: null })], noStatuses, false],
+    [
+      "a status pending past the page that was read",
+      [run()],
+      { state: "pending", statuses: [{ context: "ci/a", state: "success" }] },
+      false,
+    ],
+    ["nothing reported at all", [], noStatuses, false],
+    ["one that passed beside one skipped", [run(), run({ conclusion: "skipped" })], noStatuses, true],
+    ["skipped runs and a status that passed", [run({ conclusion: "skipped" })], { state: "success", statuses: [{ context: "ci/a", state: "success" }] }, true],
+  ])("counts %s as a pass only when something passed", (_name, runs, status, passed) => {
+    expect(reduceChecks(runs, status)).toMatchObject({ ci: runs.length === 0 ? "none" : "success", ciPassed: passed });
+  });
+
   describe("the commit-status mechanism, which check runs alone would miss", () => {
     it("reads a failing context as a failure and names it", () => {
       expect(
         reduceChecks([], { state: "failure", statuses: [{ context: "ci/circleci", state: "failure" }] })
-      ).toEqual({ ci: "failure", ciLabel: "ci/circleci" });
+      ).toEqual({ ci: "failure", ciLabel: "ci/circleci", ciPassed: false });
     });
 
     it("reads an errored context as a failure too", () => {
@@ -276,7 +296,7 @@ describe("reduceChecks", () => {
     it("reads a pending context as running", () => {
       expect(
         reduceChecks([], { state: "pending", statuses: [{ context: "ci/circleci", state: "pending" }] })
-      ).toEqual({ ci: "running", ciLabel: "ci/circleci" });
+      ).toEqual({ ci: "running", ciLabel: "ci/circleci", ciPassed: false });
     });
 
     // GitHub answers `pending` with no contexts for a commit nothing has posted about at all, so
@@ -290,7 +310,7 @@ describe("reduceChecks", () => {
     it("reads a passing context as success even with no check runs at all, and names it", () => {
       expect(
         reduceChecks([], { state: "success", statuses: [{ context: "ci/circleci", state: "success" }] })
-      ).toEqual({ ci: "success", ciLabel: "ci/circleci" });
+      ).toEqual({ ci: "success", ciLabel: "ci/circleci", ciPassed: true });
     });
 
     // The check run is the richer source, so it wins the label where both have one
@@ -402,12 +422,48 @@ describe("checking a token before it is stored (BP-1108)", () => {
     safeFetch.mockReset();
     safeFetch
       .mockImplementationOnce(() => answer(200, { login: "rafalpodles" }, { "github-authentication-token-expiration": "2027-01-24 10:00:00 +0100" }))
-      .mockImplementation(() => answer(200, []));
+      .mockImplementation((url) => answer(200, url.endsWith("/status") ? noStatuses : {}));
 
     const checked = await checkGithubToken("tok", [{ owner: "o", repo: "r" }]);
 
-    expect(checked).toEqual({ ok: true, login: "rafalpodles", expiresAt: new Date("2027-01-24T09:00:00Z") });
-    expect(paths()).toEqual(["/user", "/repos/o/r", "/repos/o/r/pulls?state=open&per_page=1"]);
+    expect(checked).toEqual({ ok: true, login: "rafalpodles", expiresAt: new Date("2027-01-24T09:00:00Z"), missingAccess: [] });
+    expect(paths()).toEqual([
+      "/user",
+      "/repos/o/r",
+      "/repos/o/r/pulls?state=open&per_page=1",
+      "/repos/o/r/commits/HEAD/check-runs?per_page=100&page=1",
+      "/repos/o/r/commits/HEAD/status",
+    ]);
+  });
+
+  const withCommitAnswers = (checkRuns: () => Promise<Response>, status: () => Promise<Response>) => {
+    safeFetch.mockReset();
+    safeFetch.mockImplementation((url) =>
+      url.includes("/check-runs") ? checkRuns() : url.endsWith("/status") ? status() : answer(200, { login: "x" })
+    );
+    return checkGithubToken("tok", [{ owner: "o", repo: "r" }]);
+  };
+
+  it.each([
+    ["checks", 403, 200, ["checks"]],
+    ["commit statuses", 200, 403, ["statuses"]],
+    ["both", 403, 403, ["checks", "statuses"]],
+    ["neither, on a repository with no commit yet", 409, 409, []],
+  ])("takes a token that cannot read %s, and says which", async (_name, checkRuns, status, missingAccess) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const checked = await withCommitAnswers(
+      () => answer(checkRuns, {}),
+      () => answer(status, noStatuses)
+    );
+
+    expect(checked).toMatchObject({ ok: true, missingAccess });
+  });
+
+  it("does not take a rate limit for a missing permission", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const limited = () => answer(403, {}, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1893456000" });
+
+    expect(await withCommitAnswers(limited, limited)).toMatchObject({ ok: true, missingAccess: [] });
   });
 
   it.each([

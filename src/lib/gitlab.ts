@@ -10,6 +10,8 @@ interface GitLabMR {
   web_url: string;
   merged_at: string | null;
   source_branch: string;
+  target_branch?: string;
+  draft?: boolean;
   updated_at: string;
 }
 
@@ -135,6 +137,10 @@ export function matchMRsToTasks(
       matchedTaskNumbers,
       // GitLab pipelines are not read here, so no commit to attach checks to
       headSha: null,
+      baseBranch: mr.target_branch ?? null,
+      draft: mr.draft === true,
+      // GitLab names the source project by a number only
+      headRepository: null,
     });
   }
 

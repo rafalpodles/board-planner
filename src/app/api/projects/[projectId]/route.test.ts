@@ -1167,7 +1167,7 @@ describe("PUT /api/projects/[projectId] checks a GitHub token before storing it 
 
   it("checks against the repository the same save names, and stores who the token belongs to", async () => {
     const expiresAt = new Date("2027-01-24T09:00:00Z");
-    checkGithubToken.mockResolvedValueOnce({ ok: true, login: "rafalpodles", expiresAt } as never);
+    checkGithubToken.mockResolvedValueOnce({ ok: true, login: "rafalpodles", expiresAt, missingAccess: ["checks"] } as never);
 
     const response = await PUT(
       putRequest({ repositoryUrl: "https://github.com/orbit-dev/orbit", githubToken: "ghp_live" }),
@@ -1177,7 +1177,7 @@ describe("PUT /api/projects/[projectId] checks a GitHub token before storing it 
     expect(response.status).toBe(200);
     expect(checkGithubToken).toHaveBeenCalledWith("ghp_live", [{ owner: "orbit-dev", repo: "orbit" }]);
     // In the settings write itself, so the answer carries it and no second write can fail apart from it
-    expect(projectFindOneAndUpdate.mock.calls[0][1].githubConnection).toMatchObject({ login: "rafalpodles", expiresAt, rejectedAt: null, lastSyncAt: null });
+    expect(projectFindOneAndUpdate.mock.calls[0][1].githubConnection).toMatchObject({ login: "rafalpodles", expiresAt, rejectedAt: null, lastSyncAt: null, missingAccess: ["checks"] });
     expect(JSON.stringify(projectUpdateOne.mock.calls)).not.toContain("githubConnection");
   });
 

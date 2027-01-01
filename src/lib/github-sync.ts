@@ -3,7 +3,19 @@ import type { Types } from "mongoose";
 import { connectDB } from "@/lib/db";
 import type { SchedulerStart } from "@/lib/scheduler";
 import { decryptSecret } from "@/lib/encryption";
-import { fetchPullRequests, GitHubRateLimited, GitHubRefused, matchPRsToTasks, parseRepoString, withChecks } from "@/lib/github";
+import {
+  type CheckedPR,
+  type CiAccess,
+  fetchChecks,
+  fetchPullRequest,
+  fetchPullRequests,
+  GitHubRateLimited,
+  GitHubRefused,
+  matchPRsToTasks,
+  type ParsedPR,
+  parseRepoString,
+  withChecks,
+} from "@/lib/github";
 import { recordSyncSucceeded, recordTokenRejected } from "@/lib/repository-connection";
 import { logActivity } from "@/lib/activity";
 import { getProjectColumns } from "@/lib/columns";
@@ -18,7 +30,7 @@ import {
   writeProviderLinks,
 } from "@/lib/pr-links";
 import { projectRepositoryUrl, repositoryProvider, storedRepositories } from "@/lib/repository";
-import { repositoriesOfProvider } from "@/lib/repo-match";
+import { repositoriesOfProvider, sameRepo } from "@/lib/repo-match";
 import type { RepositoryFields } from "@/lib/repository";
 import type { CiState, ILinkedPR, IProjectColumn } from "@/types";
 import { type ScopedDb } from "@/lib/db-scope";
@@ -78,11 +90,10 @@ export function syncTickMs(raw = process.env.GITHUB_SYNC_TICK_MS): number {
  * Only when the head commit is the same one. A different commit makes the old answer an answer
  * about something else, and `unknown` is then the truth.
  */
-function carryForward(
-  fresh: { url: string; ci: CiState; ciLabel: string | null; headSha: string | null },
-  stored: ILinkedPR[] | undefined
-): { ci: CiState; ciLabel: string | null } {
-  if (fresh.ci !== "unknown") return { ci: fresh.ci, ciLabel: fresh.ciLabel };
+function carryForward(fresh: Answered & { url: string }, stored: ILinkedPR[] | undefined): StoredChecks {
+  const answer = { ci: fresh.ci, ciLabel: fresh.ciLabel, ciPassed: fresh.ciPassed, ciReadAt: fresh.ciReadAt };
+  const asked = fresh.ciReadAt !== null;
+  if (fresh.ci !== "unknown" && (asked || fresh.state !== "merged")) return answer;
   // By url, not by number: since BP-631 a repointed project's task legitimately holds both
   // repositories' links, and two of them can wear the same number. Matching on the number picked
   // whichever came first, and `headSha` then refused it — so the badge of the pull request this
@@ -96,11 +107,78 @@ function carryForward(
   const previous = stored?.find(
     (link) => (link.provider ?? "github") === "github" && link.url === fresh.url
   );
-  if (!previous?.ci || !CARRYABLE.has(previous.ci)) return { ci: fresh.ci, ciLabel: fresh.ciLabel };
-  if (!fresh.headSha || previous.headSha !== fresh.headSha) {
-    return { ci: fresh.ci, ciLabel: fresh.ciLabel };
+  const sameCommit = !!fresh.headSha && previous?.headSha === fresh.headSha;
+  if (previous?.ci && sameCommit && (CARRYABLE.has(previous.ci) || isSettled(previous, fresh))) {
+    return {
+      ci: previous.ci,
+      ciLabel: previous.ciLabel ?? null,
+      ciPassed: previous.ciPassed ?? false,
+      ciReadAt: previous.ciReadAt ?? fresh.ciReadAt,
+    };
   }
-  return { ci: previous.ci, ciLabel: previous.ciLabel ?? null };
+  // An open one GitHub did not answer about has not been read. A merged one keeps the attempt, which
+  // is what stops it being asked about again.
+  return fresh.state === "merged" ? answer : { ...answer, ciReadAt: null };
+}
+
+type StoredChecks = Pick<CheckedPR, "ci" | "ciLabel" | "ciPassed" | "ciReadAt">;
+type Answered = StoredChecks & Pick<CheckedPR, "state" | "headSha">;
+
+/**
+ * Whether a merged pull request has its last answer: an outcome read before the merge, or whatever
+ * the one look after it found. `ciReadAt` is absent on a link stored before BP-1289 and null on one
+ * the cap skipped, and neither was ever asked.
+ */
+function isSettled(link: ILinkedPR, pr: { headSha: string | null }): boolean {
+  if (!link.ciReadAt || !pr.headSha || link.headSha !== pr.headSha) return false;
+  return link.state === "merged" || CARRYABLE.has(link.ci ?? "none");
+}
+
+/** Past this a merged pull request is history, and a deploy must not go and ask about all of it. */
+const RECENTLY_MERGED_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * What the board already holds about the pull requests that merged recently: the links whose answer
+ * is settled, on whichever task they sit, and the addresses still owed their one look.
+ *
+ * Only a pull request some task will hold is owed one. Without a link there is nowhere to record
+ * that it was asked about, and it would be asked again on every tick.
+ */
+async function recentMerges(db: ScopedDb, project: SyncableProject, prs: ParsedPR[], now = Date.now()) {
+  const settled = new Map<string, ILinkedPR>();
+  const unsettled = new Set<string>();
+  const recent = prs.filter(
+    (pr) => pr.state === "merged" && pr.headSha && pr.mergedAt && now - pr.mergedAt.getTime() < RECENTLY_MERGED_MS
+  );
+  if (recent.length === 0) return { settled, unsettled };
+
+  const byUrl = new Map(recent.map((pr) => [pr.url, pr]));
+  const tasks = await db.Task.find(
+    {
+      project: project._id,
+      $or: [
+        { taskNumber: { $in: [...new Set(recent.flatMap((pr) => pr.matchedTaskNumbers))] } },
+        { "linkedPRs.url": { $in: [...byUrl.keys()] } },
+      ],
+    },
+    "taskNumber linkedPRs"
+  );
+  for (const link of tasks.flatMap((task) => task.linkedPRs ?? [])) {
+    const pr = byUrl.get(link.url);
+    if (pr && (link.provider ?? "github") === "github" && isSettled(link, pr)) settled.set(link.url, link);
+  }
+  const existing = new Set(tasks.map((task) => task.taskNumber));
+  for (const pr of recent) {
+    if (!settled.has(pr.url) && pr.matchedTaskNumbers.some((number) => existing.has(number))) unsettled.add(pr.url);
+  }
+  return { settled, unsettled };
+}
+
+/** One token reads every commit of a repository or none, so a single commit it could read clears it. */
+function accessMissing(prs: CheckedPR[]): CiAccess[] | undefined {
+  const answers = prs.flatMap((pr) => (pr.missingAccess ? [pr.missingAccess] : []));
+  if (answers.length === 0) return undefined;
+  return (["checks", "statuses"] as const).filter((access) => answers.every((lacking) => lacking.includes(access)));
 }
 
 /**
@@ -145,6 +223,11 @@ type Signable = {
   ci?: CiState;
   ciLabel?: string | null;
   headSha?: string | null;
+  ciPassed?: boolean;
+  ciReadAt?: Date | null;
+  baseBranch?: string | null;
+  draft?: boolean;
+  headRepository?: string | null;
 };
 
 /**
@@ -175,6 +258,13 @@ function signature(link: Signable): string {
     link.ci ?? "none",
     link.ciLabel ?? null,
     link.headSha ?? null,
+    link.ciPassed ?? false,
+    // Whether it was read, not when: the same answer read again five minutes later is not a change,
+    // and storing the moment would write every task with an open pull request on every tick
+    !!link.ciReadAt,
+    link.baseBranch ?? null,
+    link.draft ?? false,
+    link.headRepository ?? null,
   ]);
 }
 
@@ -228,6 +318,8 @@ export type SyncResult =
       autoTransitioned: number;
       /** Repositories of a project that lists several which could not be read; the others were synced. */
       failed?: { repository: string; error: string }[];
+      /** What the token may not read of CI; absent when this round asked about no commit */
+      missingAccess?: CiAccess[];
     }
   | { ok: false; status: number; error: string };
 
@@ -299,6 +391,7 @@ async function syncEveryGithubRepository(
   // the others, and is named in the answer.
   const total = { prsFound: 0, prsLinked: 0, tasksWritten: 0, prsUnlinked: 0, tasksUnlinked: 0, autoTransitioned: 0 };
   const tasks = new Set<number>();
+  let missingAccess: CiAccess[] | undefined;
   const failed: { repository: string; error: string }[] = [];
   let first: { thrown: unknown } | { result: SyncResult } | undefined;
   let any = false;
@@ -313,6 +406,7 @@ async function syncEveryGithubRepository(
       any = true;
       for (const key of Object.keys(total) as (keyof typeof total)[]) total[key] += result[key];
       for (const number of result.taskNumbers ?? []) tasks.add(number);
+      if (result.missingAccess) missingAccess = [...new Set([...(missingAccess ?? []), ...result.missingAccess])];
     } catch (err) {
       failed.push({ repository: url, error: (err instanceof Error ? err.message : "no answer").split("\n")[0].slice(0, 200) });
       first ??= { thrown: err };
@@ -329,7 +423,13 @@ async function syncEveryGithubRepository(
     if ("thrown" in first) throw first.thrown;
     return first.result;
   }
-  return { ok: true, ...total, tasksLinked: tasks.size, ...(failed.length > 0 ? { failed } : {}) };
+  return {
+    ok: true,
+    ...total,
+    tasksLinked: tasks.size,
+    ...(failed.length > 0 ? { failed } : {}),
+    ...(missingAccess ? { missingAccess } : {}),
+  };
 }
 
 async function syncGithubRepository(
@@ -370,14 +470,18 @@ async function syncGithubRepository(
 
   const token = decryptSecret(project.githubToken, db.organisation);
   const rawPRs = await fetchPullRequests(parsed.owner, parsed.repo, token);
+  const matched = matchPRsToTasks(rawPRs, project.key, project.formerKeys || []);
+  const { settled, unsettled } = await recentMerges(db, project, matched);
   const matchedPRs = await withChecks(
-    matchPRsToTasks(rawPRs, project.key, project.formerKeys || []),
+    matched,
     parsed.owner,
     parsed.repo,
     token,
     // A person looking at one task gets a real look at it, cap or no cap
-    transitionOnly
+    transitionOnly,
+    unsettled
   );
+  const missingAccess = accessMissing(matchedPRs);
 
   const prsByTask = requestsByTask(matchedPRs);
 
@@ -413,8 +517,11 @@ async function syncGithubRepository(
       url: pr.url,
       mergedAt: pr.mergedAt,
       updatedAt: pr.updatedAt,
-      ...carryForward(pr, task.linkedPRs),
+      ...carryForward(pr, settled.has(pr.url) ? [settled.get(pr.url)!] : task.linkedPRs),
       headSha: pr.headSha,
+      baseBranch: pr.baseBranch,
+      draft: pr.draft,
+      headRepository: pr.headRepository,
     }));
 
     // Replaced in the database rather than in JS, because two syncs of the same task overlap
@@ -519,7 +626,56 @@ async function syncGithubRepository(
     prsUnlinked: unlinked,
     tasksUnlinked: unlinkedTasks,
     autoTransitioned,
+    ...(missingAccess ? { missingAccess } : {}),
   };
+}
+
+export type RereadPullRequest = Omit<CheckedPR, "matchedTaskNumbers" | "missingAccess">;
+
+/**
+ * Asks GitHub about one linked pull request now, stores the answer on every task of the project that
+ * holds it, and returns it. For a decision about to be made on that pull request, so it asks even
+ * about one a sync never would again.
+ *
+ * `ci` is `unknown` when the checks could not be read; what was stored for the same commit is then
+ * kept. Null when the pull request is not one of this project's repositories'. A refusal by GitHub
+ * throws, as it does in a sync.
+ */
+export async function rereadPullRequest(
+  db: ScopedDb,
+  project: SyncableProject,
+  link: ILinkedPR
+): Promise<RereadPullRequest | null> {
+  const number = Number(/\/pull\/(\d+)\/?$/.exec(link.url)?.[1]);
+  if (!project.githubToken || !number || (link.provider ?? "github") !== "github") return null;
+  const token = decryptSecret(project.githubToken, db.organisation);
+  const linkRepository = link.url.replace(/\/pull\/\d+\/?$/, "");
+
+  const listed = repositoriesOfProvider(project, "github");
+  const repositories = listed.length > 0 ? listed : [projectRepositoryUrl(project)];
+  const named = repositories.find((url) => sameRepo(url, linkRepository));
+  for (const url of named ? [named] : repositories) {
+    const parsed = repositoryProvider({ ...project, repositoryUrl: url }) === "github" && parseRepoString(url);
+    if (!parsed) continue;
+    const pull = await fetchPullRequest(parsed.owner, parsed.repo, number, token);
+    // A project still spelled by a repository's old name: GitHub answers it under the new one, which
+    // is the address the sync stored
+    if (!named && pull.url !== link.url) continue;
+
+    const { missingAccess: _missingAccess, ...checks } = pull.headSha
+      ? await fetchChecks(parsed.owner, parsed.repo, pull.headSha, token)
+      : { ci: "unknown" as const, ciLabel: null, ciPassed: false };
+    const fresh = { ...pull, ...checks, ciReadAt: new Date() };
+    const stored = { ...fresh, ...carryForward({ ...fresh, url: link.url }, [link]), url: link.url };
+    await db.Task.updateMany(
+      { project: project._id, linkedPRs: { $elemMatch: { url: link.url, provider: { $in: ["github", null] } } } },
+      { $set: Object.fromEntries(Object.entries(stored).map(([field, value]) => [`linkedPRs.$[link].${field}`, value])) },
+      // For the reason `writeProviderLinks` gives: a badge refreshed is not a task edited
+      { arrayFilters: [{ "link.url": link.url, "link.provider": { $in: ["github", null] } }], timestamps: false }
+    );
+    return fresh;
+  }
+  return null;
 }
 
 /**
@@ -527,7 +683,7 @@ async function syncGithubRepository(
  *
  * The rate-limit arithmetic, for ONE repository: a project that lists several is read in a round
  * each (BP-1068), so multiply by how many of them are GitHub's. One tick costs two requests for the pull-request listing, plus **two
- * to four** per open pull request up to `MAX_CHECKED_PULL_REQUESTS` — one commit-status call and up
+ * to four** per pull request asked about, open or just merged, up to `MAX_CHECKED_PULL_REQUESTS` — one commit-status call and up
  * to `MAX_CHECK_RUN_PAGES` pages of check runs. So at most 2 + 20 × 4 = **82** per project, about
  * 1,000 an hour at the default interval; the ordinary case, one page of check runs, is 42 and about
  * 500. The first version of this comment said 42 was the worst case, which was true until check

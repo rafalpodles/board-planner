@@ -1080,6 +1080,8 @@ export interface RepositoryConnection {
   lastSyncTasks: number;
   /** The expiry an owner has already been told about, so one token is announced once */
   expiryNotifiedFor: Date | null;
+  /** What GitHub refused this token when CI results were asked for; absent before BP-1289 */
+  missingAccess?: ("checks" | "statuses")[];
 }
 
 export type ApiRepositoryConnection = {
@@ -1230,6 +1232,14 @@ export interface ILinkedPR {
   ci?: CiState;
   ciLabel?: string | null;
   headSha?: string | null;
+  // Since BP-1289, so absent on a link no sync has rewritten since
+  /** Something ran and passed. `ci` alone is not proof: it reads `success` when every check was skipped. */
+  ciPassed?: boolean;
+  /** When GitHub was asked for `ci`. On a merged pull request a value means it will not be asked again. */
+  ciReadAt?: Date | null;
+  baseBranch?: string | null;
+  draft?: boolean;
+  headRepository?: string | null;
 }
 
 export interface ApiLinkedPR {
@@ -1244,6 +1254,14 @@ export interface ApiLinkedPR {
   ci?: CiState;
   ciLabel?: string | null;
   headSha?: string | null;
+  // Since BP-1289, so absent on a link no sync has rewritten since
+  /** Something ran and passed. `ci` alone is not proof: it reads `success` when every check was skipped. */
+  ciPassed?: boolean;
+  /** When GitHub was asked for `ci`. On a merged pull request a value means it will not be asked again. */
+  ciReadAt?: string | null;
+  baseBranch?: string | null;
+  draft?: boolean;
+  headRepository?: string | null;
 }
 
 export interface IChecklistItem {
@@ -1671,7 +1689,10 @@ export interface ApiBoardRelation {
   task: { _id: string } | null;
 }
 
-export type ApiBoardLinkedPR = Omit<ApiLinkedPR, "_id" | "updatedAt" | "headSha">;
+export type ApiBoardLinkedPR = Omit<
+  ApiLinkedPR,
+  "_id" | "updatedAt" | "headSha" | "ciPassed" | "ciReadAt" | "baseBranch" | "draft" | "headRepository"
+>;
 
 /** What `GET /tasks?view=board` answers: a task without what no card, row or filter reads */
 export interface ApiBoardTask

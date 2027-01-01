@@ -762,7 +762,8 @@ export function IntegrationsSection({
                   <p className="text-sm text-text-muted">
                     Same matching as GitHub, for merge requests. Uses the
                     repository URL above; a self-hosted instance is recognised
-                    by the host below.
+                    by the host below. Pipelines are not read, so a merge
+                    request shows no CI result.
                   </p>
                   {project.gitlabTokenSet && (
                     <ConnectionStatus provider="GitLab" connection={project.gitlabConnection} requests="merge requests" />

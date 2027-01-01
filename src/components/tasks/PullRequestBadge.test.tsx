@@ -63,6 +63,13 @@ describe("what the badge decides to show", () => {
 });
 
 describe("the sentence it carries", () => {
+  // Since BP-1289 a merged link keeps what CI said, which the badge must not start telling
+  it("says only merged, whatever CI said about it", () => {
+    for (const ci of ["none", "running", "success", "failure", "unknown"] as CiState[]) {
+      expect(pullRequestSummary(pr({ state: "merged", ci, ciLabel: "e2e" })), ci).toBe("#12 Keep the header visible · merged");
+    }
+  });
+
   it("names the check that decided the state", () => {
     expect(pullRequestSummary(pr({ ci: "failure", ciLabel: "e2e" }))).toBe(
       "#12 Keep the header visible · e2e failed"

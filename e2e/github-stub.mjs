@@ -16,6 +16,7 @@ import { readBody, serve } from "./stub-guard.mjs";
  *   repositories — `{ "owner/repo": pulls[] }` for a project that lists several: each answers its own
  *                  listing and any other repository is a 404 (BP-1068)
  *   checks — `{ [sha]: { check_runs: [...], status: {...} } }`, what each commit's checks say
+ *   checksForbidden — answer every commit's checks 403, as a token without that permission gets (BP-1289)
  *   deployments — `[{ id, sha, ref, environment, created_at, statuses: [...] }]`, what the
  *                  deployments listing and each deployment's statuses answer (BP-878)
  *   deploymentsLimited — answer the deployments listing with GitHub's primary rate limit
@@ -50,6 +51,7 @@ const PORT = Number(process.env.GITHUB_STUB_PORT ?? 3995);
 
 let pulls = [];
 let checks = {};
+let checksForbidden = false;
 let deployments = [];
 let deploymentsLimited = false;
 let deploymentsRefused = false;
@@ -104,6 +106,7 @@ serve({
       const body = JSON.parse((await readBody(req)) || "{}");
       pulls = body.pulls ?? [];
       checks = body.checks ?? {};
+      checksForbidden = body.checksForbidden === true;
       deployments = body.deployments ?? [];
       deploymentsLimited = body.deploymentsLimited === true;
       deploymentsRefused = body.deploymentsRefused === true;
@@ -177,6 +180,7 @@ serve({
     if (pathname === "/reset") {
       pulls = [];
       checks = {};
+      checksForbidden = false;
       deployments = [];
       deploymentsLimited = false;
       deploymentsRefused = false;
@@ -289,6 +293,14 @@ serve({
       return;
     }
 
+    const single = /^\/repos\/[^/]+\/[^/]+\/pulls\/(\d+)$/.exec(pathname);
+    if (single) {
+      const own = repositories ? repositories[addressed[1]] : pulls;
+      const pull = own.find((candidate) => String(candidate.number) === single[1]);
+      json(res, pull ?? { message: "Not Found" }, pull ? 200 : 404);
+      return;
+    }
+
     const commit = /^\/repos\/[^/]+\/[^/]+\/commits\/([^/]+)\/(check-runs|status)$/.exec(pathname);
     if (commit) {
       const [, sha, what] = commit;
@@ -297,6 +309,10 @@ serve({
       // reports and the app invents when it could not read the checks
       if (answer === "refuse") {
         json(res, { message: "Bad credentials" }, 401);
+        return;
+      }
+      if (checksForbidden) {
+        json(res, { message: "Resource not accessible by personal access token" }, 403);
         return;
       }
       // `total_count` as GitHub sends it: the app reads it to decide whether to ask for another

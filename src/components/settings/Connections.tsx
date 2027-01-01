@@ -48,7 +48,8 @@ export const INTEGRATIONS: Definition[] = [
     summary: (p) => {
       if (!p.githubTokenSet) return "Needs an access token";
       const since = stoppedSince(connectionHealth(p.githubConnection));
-      return since ? `Pull requests stopped linking on ${since}` : "Linking pull requests";
+      if (since) return `Pull requests stopped linking on ${since}`;
+      return p.githubConnection?.missingAccess?.length ? "Linking pull requests, without CI results" : "Linking pull requests";
     },
     impliedByRepository: (provider) => provider === "github",
     health: (p) => connectionHealth(p.githubConnection),
