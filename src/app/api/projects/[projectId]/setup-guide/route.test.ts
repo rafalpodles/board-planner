@@ -80,8 +80,8 @@ beforeEach(() => {
   modelKeyAvailability.mockResolvedValue({ available: false, needsPlan: false, unreadable: false, locked: false });
 });
 
-async function read() {
-  const res = await GET(new Request("http://x"), { params });
+async function read(query = "") {
+  const res = await GET(new Request(`http://x/${query}`), { params });
   return { status: res.status, body: await res.json() };
 }
 
@@ -234,7 +234,7 @@ describe("GET setup guide", () => {
       gatesRefused: [{ project: PROJECT, reason: "no package-lock.json" }],
       ...over,
     });
-    const machineStep = async () => (await read()).body.steps.find((s: { id: string }) => s.id === "machine");
+    const machineStep = async (query = "") => (await read(query)).body.steps.find((s: { id: string }) => s.id === "machine");
 
     beforeEach(() => {
       projectLean.mockResolvedValue({ _id: PROJECT, repositoryUrl: "https://github.com/acme/orbit", worker: { enabled: true, agent: AGENT } });
@@ -251,10 +251,18 @@ describe("GET setup guide", () => {
       expect(ready).not.toHaveProperty("fallsShort");
     });
 
-    it("judges the agent the first task names", async () => {
+    // The checklist's `since`: the first task counts only while that screen offers to run it
+    it("judges the agent the first task names while the checklist offers Run on it, and the default's otherwise", async () => {
+      const made = new Date(Date.now() - 60_000);
+      taskExists.mockImplementation(async (filter: { createdAt?: { $lt: Date } }) =>
+        !filter.createdAt || made < filter.createdAt.$lt ? { _id: "t" } : null
+      );
       firstTask.mockResolvedValue({ _id: "t", taskNumber: 1, status: "planned", agent: OWN });
       ownAgent.mockResolvedValue({ _id: OWN, name: "No gates" });
-      expect((await machineStep()).done).toBe(true);
+
+      expect((await machineStep(`?since=${new Date(made.getTime() - 60_000).toISOString()}`)).done).toBe(true);
+      expect((await machineStep()).done).toBe(false);
+      expect((await machineStep("?since=nonsense")).done).toBe(false);
     });
 
     it("is done with no agent to judge, as before", async () => {

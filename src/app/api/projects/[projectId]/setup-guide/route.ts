@@ -4,7 +4,7 @@ import { withProjectPermission } from "@/lib/middleware";
 import { check } from "@/lib/grants";
 import { projectRepositoryUrl } from "@/lib/repository";
 import { isWorkerLockedByInstance } from "@/lib/worker-gate";
-import { firstRunOn, JUDGED_MACHINE_FIELDS, setupMachineFor } from "@/lib/setup-machine";
+import { firstRunOn, JUDGED_MACHINE_FIELDS, setupMachineFor, setupSince } from "@/lib/setup-machine";
 import { claimingMachineIds } from "@/lib/machine-limit";
 import { getOrganisation } from "@/lib/organisation";
 import { modelKeyAvailability } from "@/lib/model-keys";
@@ -27,7 +27,7 @@ const NOTHING: ApiSetupGuide = { show: false, steps: [] };
  * step reads the reader's own machines only, judged as the handover readiness and the "Set up with
  * your coding agent" checklist judge them; the organisation's steps are an instance admin's alone.
  */
-export const GET = withProjectPermission("project.read", async (_request, { params, user, db }) => {
+export const GET = withProjectPermission("project.read", async (request, { params, user, db }) => {
   if (!setupGuideEnabled()) return NextResponse.json(NOTHING);
   const { projectId } = await params;
   await connectDB();
@@ -45,7 +45,7 @@ export const GET = withProjectPermission("project.read", async (_request, { para
     await Promise.all([
       db.Project.findById(
         projectId,
-        "repositoryUrl repositories githubRepo gitlabRepo worker columns customFields categories notificationChannels webhooks pm"
+        "repositoryUrl repositories githubRepo gitlabRepo worker columns customFields categories notificationChannels webhooks pm createdAt"
       ).lean(),
       db.Worker.find({ owner: user._id }, JUDGED_MACHINE_FIELDS).lean(),
       claimingMachineIds(db),
@@ -60,8 +60,9 @@ export const GET = withProjectPermission("project.read", async (_request, { para
     ]);
   if (!project) return NextResponse.json({ error: "Project not found" }, { status: 404 });
 
-  const { agent } = workers.length > 0 ? await firstRunOn(db, project, user._id) : { agent: null };
-  const machine = await setupMachineFor(db, project, workers, { userId: user._id, claiming, agentId: agent ? String(agent._id) : null });
+  const now = new Date();
+  const { agent } = workers.length > 0 ? await firstRunOn(db, project, user._id, setupSince(request, now)) : { agent: null };
+  const machine = await setupMachineFor(db, project, workers, { userId: user._id, claiming, agentId: agent ? String(agent._id) : null, now });
 
   const steps = setupGuideSteps({
     hasTasks: !!hasTasks,

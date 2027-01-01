@@ -157,6 +157,14 @@ describe("GET /api/onboarding/agent-setup", () => {
     expect((await read()).body.run).toBeNull();
   });
 
+  it("takes the first task of a board made since, even one imported with an older date", async () => {
+    projectLean.mockResolvedValue({ _id: PROJECT, key: "PAY", name: "P", repositoryUrl: "https://github.com/a/b", worker: {}, createdAt: new Date() });
+    taskExists.mockResolvedValue({ _id: TASK });
+    taskLean.mockResolvedValue({ _id: TASK, taskNumber: 1, title: "t", status: "planned" });
+    const { body } = await read("?since=2026-11-12T10:00:00.000Z");
+    expect(body.steps.find((s: { key: string }) => s.key === "task").state).toBe("done");
+  });
+
   it("offers no Run while the board names no default agent", async () => {
     projectLean.mockResolvedValue({ _id: PROJECT, key: "PAY", name: "P", repositoryUrl: "https://github.com/a/b", worker: { enabled: true } });
     workerLean.mockResolvedValue([liveMac("https://github.com/a/b")]);
@@ -469,6 +477,31 @@ describe("GET /api/onboarding/agent-setup", () => {
         expect(held.run).toBeNull();
       });
 
+      // No Run there, so whatever the oldest task names is none of this person's business
+      it("judges the board's default on a board that already had tasks, in both directions", async () => {
+        taskExists.mockResolvedValue({ _id: TASK });
+        taskLean.mockResolvedValue({ _id: TASK, taskNumber: 1, title: "t", status: "planned", agent: OWN });
+
+        agents({ onCodex: [OWN] });
+        workerLean.mockResolvedValue([mac(CLAUDE_ONLY)]);
+        expect((await screen()).machine.state).toBe("done");
+
+        agents({ gated: [AGENT] });
+        workerLean.mockResolvedValue([mac(REFUSES)]);
+        expect((await screen()).machine).toMatchObject({ state: "waiting", detail: expect.stringContaining('The agent "Default"') });
+      });
+
+      it("leaves the row open for a live worker too old for the board's own commands beside a newer one that is offline", async () => {
+        projectById.mockResolvedValue({
+          ...BOARD,
+          worker: { ...BOARD.worker, policy: { testCommand: "pytest" }, policyOverrides: ["testCommand"] },
+        });
+        workerLean.mockResolvedValue([mac({ capabilities: ["agent-claude", "agent-codex"] }), mac({ lastSeenAt: new Date(0) })]);
+        const { machine, run } = await screen();
+        expect(machine).toMatchObject({ state: "waiting", detail: expect.stringContaining("its worker is too old") });
+        expect(run).toBeNull();
+      });
+
       it("keeps judging the task's agent while it runs, and the default's once it is done", async () => {
         workerLean.mockResolvedValue([mac(REFUSES)]);
         const task = { _id: TASK, taskNumber: 1, title: "t", status: "in_progress", agent: OWN, execution: { runId: "r" } };
@@ -493,18 +526,19 @@ describe("GET /api/onboarding/agent-setup", () => {
 
       // The screen asks every three seconds
       it("asks the same few questions however many machines there are", async () => {
-        agents({ gated: [AGENT], onCodex: [AGENT] });
+        // The worst mix: each tool is missing somewhere, and half the checkouts refuse
+        blockFind.mockReturnValue([{ key: "any" }]);
+        agentFind.mockReturnValue([{ _id: AGENT }]);
+        const codexOnly = { ...REFUSES, capabilities: ["gate-commands", "multi-repository", "agent-codex"] };
         const counts = [];
         for (const pairs of [1, 20]) {
           blockFind.mockClear();
           agentFind.mockClear();
-          workerLean.mockResolvedValue(Array.from({ length: pairs }, () => [mac(REFUSES), mac(CLAUDE_ONLY)]).flat());
-          const { machine } = await screen();
-          expect(machine.detail).toContain("none of your machines can do both");
+          workerLean.mockResolvedValue(Array.from({ length: pairs }, () => [mac(codexOnly), mac(CLAUDE_ONLY)]).flat());
+          await screen();
           counts.push(blockFind.mock.calls.length + agentFind.mock.calls.length);
         }
-        expect(counts[1]).toBe(counts[0]);
-        expect(counts[0]).toBeLessThanOrEqual(8);
+        expect(counts).toEqual([10, 10]);
       });
     });
 

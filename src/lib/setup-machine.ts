@@ -11,30 +11,43 @@ export { JUDGED_MACHINE_FIELDS };
 type NamedAgent = Pick<IAgent, "_id" | "name">;
 type FirstTask = Pick<ITask, "_id" | "taskNumber" | "title" | "status" | "agent" | "execution">;
 
+/** The moment the setup screen was opened, as its requests name it; now, for one that names none */
+export function setupSince(request: Request, now: Date): Date {
+  const named = new Date(new URL(request.url).searchParams.get("since") ?? NaN);
+  return !Number.isNaN(named.getTime()) && named <= now ? named : now;
+}
+
 export interface FirstRun {
+  /** The board is newer than the opening of the setup, or had no task then, so its first task is the one Run offers */
+  wanted: boolean;
+  /** That first task, once there is one */
   task: FirstTask | null;
   /** The task has neither been approved and taken, nor moved on */
   waits: boolean;
   defaultAgent: NamedAgent | null;
-  /** What Run would hand the first task to: the agent the task names, unless it is somebody else's own, or the board's default */
+  /** What Run would hand that task to: the agent the task names, unless it is somebody else's own. With no such task, and once it is done, the board's default */
   agent: NamedAgent | null;
 }
 
-type SetupProject = Parameters<typeof judgeMachines>[1] & Pick<IProject, "_id" | "columns" | "worker">;
+type SetupProject = Parameters<typeof judgeMachines>[1] & Pick<IProject, "_id" | "columns" | "worker" | "createdAt">;
 
-export async function firstRunOn(db: ScopedDb, project: SetupProject, userId: IUser["_id"]): Promise<FirstRun> {
-  const [task, defaultAgent] = await Promise.all([
-    db.Task.findOne({ project: project._id, ...NOT_ARCHIVED }, "_id taskNumber title status agent execution.runId")
-      .sort({ taskNumber: 1 })
-      .lean(),
+export async function firstRunOn(db: ScopedDb, project: SetupProject, userId: IUser["_id"], since: Date): Promise<FirstRun> {
+  const [earlier, defaultAgent] = await Promise.all([
+    project.createdAt >= since ? null : db.Task.exists({ project: project._id, createdAt: { $lt: since }, ...NOT_ARCHIVED }),
     project.worker?.agent ? db.Agent.findById(project.worker.agent, "_id name").lean() : null,
   ]);
+  if (earlier) return { wanted: false, task: null, waits: false, defaultAgent, agent: defaultAgent };
+
+  const task = await db.Task.findOne({ project: project._id, ...NOT_ARCHIVED }, "_id taskNumber title status agent execution.runId")
+    .sort({ taskNumber: 1 })
+    .lean();
   const role = task ? roleOf(project, task.status) : undefined;
   const own =
     task?.agent && role !== "done"
       ? await db.Agent.findOne({ _id: String(task.agent), $or: [{ scope: { $ne: "user" } }, { owner: userId }] }, "_id name").lean()
       : null;
   return {
+    wanted: true,
     task,
     waits: !!task && !task.execution?.runId && (role === "backlog" || role === "approved"),
     defaultAgent,

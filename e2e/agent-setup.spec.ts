@@ -343,7 +343,7 @@ test.describe("a connected Mac that cannot do the board's work", () => {
   }
 
   async function guideMachineStep(page: Page) {
-    const read = page.waitForResponse((res) => res.request().method() === "GET" && res.url().endsWith("/setup-guide"));
+    const read = page.waitForResponse((res) => res.request().method() === "GET" && new URL(res.url()).pathname.endsWith("/setup-guide"));
     await page.goto(`/projects/${PROJECT_KEY}`);
     const guide = (await (await read).json()) as { steps: { id: string; done: boolean }[] };
     return guide.steps.find((s) => s.id === "machine");
@@ -393,5 +393,38 @@ test.describe("a connected Mac that cannot do the board's work", () => {
     await mongoose.disconnect();
     await expect(row).toHaveAttribute("data-state", "done", { timeout: 10_000 });
     await expect(page.getByTestId("run-first-task")).toBeVisible();
+  });
+
+  test("says nothing about it on a board that already had tasks, where the oldest names an agent of its own", async ({ page }) => {
+    await seedCodexHandover();
+    await readyBoard(PROJECT_AGENT_ID);
+    await mac({ capabilities: ALL.filter((capability) => capability !== "agent-codex") });
+    await signIn(page, "admin");
+    const created = await page.request.post(`/api/projects/${PROJECT_ID}/tasks`, { headers: SAME_ORIGIN, data: { title: "An older task" } });
+    expect(created.status()).toBe(201);
+    await (await db()).collection("tasks").updateMany({ project: PROJECT_ID }, { $set: { agent: CODEX_HANDOVER_AGENT_ID } });
+    await mongoose.disconnect();
+
+    await page.goto(`/setup/agent?project=${PROJECT_KEY}`);
+    await expect(step(page, "machine")).toHaveAttribute("data-state", "done");
+    await expect(step(page, "task")).toHaveCount(0);
+    expect(await guideMachineStep(page)).toMatchObject({ done: true });
+  });
+
+  test("whose worker is too old for the board's own commands is not ticked by a newer one that is switched off", async ({ page }) => {
+    await readyBoard(PROJECT_AGENT_ID);
+    await (await db()).collection("projects").updateOne(
+      { _id: PROJECT_ID },
+      { $set: { "worker.policy.testCommand": "pytest", "worker.policyOverrides": ["testCommand"] } }
+    );
+    await mongoose.disconnect();
+    await mac({ capabilities: ["agent-claude", "agent-codex"] });
+    await mac({ beside: true, seenAgoMs: 24 * 60 * 60_000 });
+    await openWithFirstTask(page);
+
+    await expect(step(page, "machine")).toHaveAttribute("data-state", "waiting");
+    await expect(step(page, "machine")).toContainText("its worker is too old");
+    expect((await setupAnswer(page)).run).toBeNull();
+    await expect(page.getByTestId("run-first-task")).toHaveCount(0);
   });
 });

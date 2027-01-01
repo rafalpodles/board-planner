@@ -5,18 +5,17 @@ import { originFor } from "@/lib/organisation-host";
 import { projectRepositoryUrl } from "@/lib/repository";
 import { projectRunsWorkers } from "@/lib/worker-gate";
 import { machineCondition } from "@/lib/worker-service";
-import { firstRunOn, JUDGED_MACHINE_FIELDS, setupMachineFor, type FirstRun, type SetupMachine } from "@/lib/setup-machine";
+import { firstRunOn, JUDGED_MACHINE_FIELDS, setupMachineFor, setupSince, type FirstRun, type SetupMachine } from "@/lib/setup-machine";
 import { claimingMachineIds } from "@/lib/machine-limit";
 import { columnIdsWithRole } from "@/lib/columns";
 import { check, permissionsIn } from "@/lib/grants";
 import type { Permission } from "@/lib/permissions";
 import { getBuildInfo } from "@/lib/build-info";
 import { taskKeyOf } from "@/lib/task-key";
-import { NOT_ARCHIVED } from "@/lib/task-archive";
 import { agentSetupPrompt, agentSetupSteps } from "@/lib/agent-setup";
 import type { ApiAgentSetup } from "@/types";
 
-const PROJECT_FIELDS = "_id key name repositoryUrl repositories githubRepo gitlabRepo gitlabHost worker columns";
+const PROJECT_FIELDS = "_id key name repositoryUrl repositories githubRepo gitlabRepo gitlabHost worker columns createdAt";
 
 /**
  * The "Set up with your coding agent" screen: the prompt for this organisation, and what has been
@@ -36,9 +35,7 @@ export const GET = withAuth(async (request, { user, db }) => {
 
   const now = new Date();
   const params = new URL(request.url).searchParams;
-  const sinceParam = params.get("since");
-  const parsed = sinceParam ? new Date(sinceParam) : null;
-  const since = parsed && !Number.isNaN(parsed.getTime()) && parsed <= now ? parsed : now;
+  const since = setupSince(request, now);
 
   const boardParam = params.get("project");
   const variant = boardParam ? "board" : "new";
@@ -74,26 +71,19 @@ export const GET = withAuth(async (request, { user, db }) => {
     workers.length > 0 && !!(await db.AgentRun.exists({ worker: { $in: workers.map((w) => w._id) } }));
   const connected = workers.find((w) => !["disabled", "stale"].includes(machineCondition(w, now).state)) ?? null;
 
-  let firstRun: FirstRun = { task: null, waits: false, defaultAgent: null, agent: null };
-  let wantsFirstTask = variant === "new";
+  let firstRun: FirstRun = { wanted: variant === "new", task: null, waits: false, defaultAgent: null, agent: null };
   let machine: SetupMachine = { state: "none", obstacle: null };
   if (project) {
-    const [run, earlier] = await Promise.all([
-      firstRunOn(db, project, user._id),
-      variant === "board" ? db.Task.exists({ project: project._id, createdAt: { $lt: since }, ...NOT_ARCHIVED }) : null,
-    ]);
-    firstRun = run;
-    if (variant === "board") wantsFirstTask = !earlier;
+    firstRun = await firstRunOn(db, project, user._id, since);
     machine = await setupMachineFor(db, project, workers, {
       userId: user._id,
       claiming,
-      agentId: run.agent ? String(run.agent._id) : null,
+      agentId: firstRun.agent ? String(firstRun.agent._id) : null,
       now,
     });
   }
-  const firstTask = wantsFirstTask ? firstRun.task : null;
+  const { wanted: wantsFirstTask, task: firstTask, agent: runsWith } = firstRun;
   const waitingTask = firstRun.waits ? firstTask : null;
-  const runsWith = firstRun.agent;
 
   const repositoryUrl = project ? projectRepositoryUrl(project) ?? "" : "";
   const runsOn = !!project && projectRunsWorkers(project.worker);

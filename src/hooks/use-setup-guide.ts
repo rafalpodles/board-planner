@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API_WRITE_EVENT, useApi } from "@/hooks/use-api";
 import { usePollWhileVisible } from "@/hooks/use-poll-while-visible";
+import { readSetupSince } from "@/lib/agent-setup-since";
 import type { ApiSetupGuide } from "@/types";
 
 const POLL_MS = 60_000;
@@ -19,8 +20,10 @@ export function useSetupGuide(projectRef: string | undefined, pathname: string, 
   const load = useCallback(() => {
     if (!projectRef || settled.current) return;
     const read = ++reads.current.issued;
+    // The checklist's own clock, so both judge the same agent: the first task's only while Run offers that task
+    const since = readSetupSince(projectRef) ?? readSetupSince(undefined);
     api
-      .get(`/api/projects/${projectRef}/setup-guide`)
+      .get(`/api/projects/${projectRef}/setup-guide${since ? `?since=${encodeURIComponent(since)}` : ""}`)
       .then((body: ApiSetupGuide) => {
         // A read begun before Hide may answer after it with the guide still shown
         if (read <= reads.current.hiddenAfter) return;
