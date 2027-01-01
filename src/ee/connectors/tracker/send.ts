@@ -32,10 +32,10 @@ const NAMES: Record<TrackerField, string> = {
 };
 
 /** The changes made here since the two sides last agreed, then the tasks that have no item yet */
-export async function sendOut(round: Round): Promise<void> {
+export async function sendOut(round: Round, until: number): Promise<void> {
   let left = MAX_SENT_PER_ROUND;
   const spend = async () => {
-    if (left === 0 || Date.now() > round.until) {
+    if (left === 0 || Date.now() > until) {
       round.result.more = true;
       return false;
     }

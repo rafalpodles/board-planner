@@ -10,7 +10,7 @@ const { runImport, updateTask } = vi.hoisted(() => ({ runImport: vi.fn(), update
 vi.mock("@/lib/import/engine", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/import/engine")>()), runImport }));
 vi.mock("@/lib/task-service", () => ({ updateTask }));
 
-const { LONGEST_ROUND_MS, MAX_ITEMS_PER_ROUND, runRound } = await import("./round");
+const { LONGEST_READ_MS, LONGEST_ROUND_MS, MAX_ITEMS_PER_ROUND, runRound } = await import("./round");
 
 const PROJECT = "p1";
 const COLUMNS = [
@@ -623,6 +623,28 @@ describe("where a round starts and stops", () => {
       vi.useRealTimers();
     }
     expect(tasks).toHaveLength(1);
+  });
+
+  it("reads on past its time while the next round would only read the same again, and says so when that has no end", async () => {
+    await round(tracker([[item(1)]]));
+    const soon = (id: number) => item(id, { updatedAt: new Date(at(1).getTime() + id) });
+    const bulk = (everyMs: number) =>
+      tracker([], {
+        async *changedSince() {
+          for (const id of [10, 11, 12]) {
+            vi.setSystemTime(Date.now() + everyMs);
+            yield [soon(id)];
+          }
+        },
+      });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      expect((await round(bulk(LONGEST_ROUND_MS / 2 + 1))).more).toBe(false);
+      await expect(round(bulk(LONGEST_READ_MS / 2 + 1))).rejects.toMatchObject({ status: 502 });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(links.some((link) => link.externalKey === "ABC-12")).toBe(true);
   });
 
   it("stops when another round took over, rather than write beside it", async () => {

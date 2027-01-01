@@ -69,6 +69,16 @@ describe("what a round leaves behind", () => {
     expect(state[0]).toMatchObject({ error: "No column fits Open.", pausedUntil: null, refusedSecret: "", syncedAt: later(-10) });
   });
 
+  it("is Jira's own reason when it names a time to come back with another refusal", async () => {
+    runRound.mockRejectedValue(new JiraRefusal("Jira answered 503.", 503, {}, [], 60_000));
+    await sync();
+    expect(state[0]).toMatchObject({ error: "Jira answered 503.", pausedUntil: expect.any(Date) });
+
+    runRound.mockRejectedValue(new JiraRefusal("Try again in 60 seconds.", 429, {}, [], 60_000));
+    await sync();
+    expect(state[0].error).toBe("Jira asked to slow down.");
+  });
+
   it("does not repeat what broke inside this server", async () => {
     runRound.mockRejectedValue(new Error("E11000 dup key at db.internal"));
 
@@ -146,15 +156,16 @@ describe("the state of the sync", () => {
     tasks.push(row);
     return row;
   };
-  const link = (row: Row, problem: string, site = "https://team.atlassian.net") =>
-    links.push({ _id: new Types.ObjectId(), source: "Jira", site, task: row._id, problem });
+  const link = (row: Row, problem: string, site = "https://team.atlassian.net", externalKey = `ABC-${row.taskNumber}`) =>
+    links.push({ _id: new Types.ObjectId(), source: "Jira", site, task: row._id, problem, externalKey });
 
-  it("names the tasks out of step and why, not the archived ones nor those of a site before", async () => {
+  it("names the tasks out of step and why, not the archived ones nor those of a site or project before", async () => {
     link(task(1), "no way");
     link(task(2), "");
     link(task(3, { archivedAt: new Date() }), "archived");
     link(task(4), "other site", "https://old.atlassian.net");
     link(task(5), "read only");
+    link(task(6), "other project", undefined, "XABC-6");
 
     expect(await jiraSyncState(db, String(PROJECT))).toEqual({
       everyMs: 300_000,
@@ -185,10 +196,8 @@ describe("the state of the sync", () => {
   });
 
   it("names no issue that was not made once nobody asks for new ones", async () => {
-    link(task(1), "no such type");
-    Object.assign(links[0], { externalKey: "" });
+    link(task(1), "no such type", undefined, "");
     link(task(2), "read only");
-    Object.assign(links[1], { externalKey: "ABC-2" });
     expect((await jiraSyncState(db, String(PROJECT))).problemCount).toBe(2);
 
     project.jiraIssueType = "";

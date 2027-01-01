@@ -60,8 +60,6 @@ export interface Round extends RoundInput {
   statuses: TrackerStatus[];
   map: StatusMap;
   result: RoundResult;
-  /** When the round stops and leaves the rest to the next one, in ms */
-  until: number;
   /** Holds the board a while longer */
   keepLease(): Promise<void>;
 }

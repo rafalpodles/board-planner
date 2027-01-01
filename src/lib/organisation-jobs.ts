@@ -33,8 +33,8 @@ export async function forEachServedOrganisation(
 ): Promise<void> {
   const waiting = await servedOrganisations({ includeSuspended });
   const serve = async (organisation: ServedOrganisation) => {
-    if (!includeSuspended && !(await stillServed(organisation._id))) return;
     try {
+      if (!includeSuspended && !(await stillServed(organisation._id))) return;
       await inOrganisation(organisation._id, () => work(scoped(organisation._id), organisation));
     } catch (err) {
       console.error(`${job} failed for organisation ${organisation._id.toHexString()}:`, err);

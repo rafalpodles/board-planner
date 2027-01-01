@@ -152,6 +152,13 @@ function JiraForm({
 
 const minutes = (ms: number) => plural(Math.round(ms / 60_000), "minute");
 
+const clockTime = (at: Date) =>
+  at.toLocaleString([], {
+    ...(at.toDateString() !== new Date().toDateString() && { day: "numeric", month: "short" }),
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
 function rhythmOf({ everyMs, automatic, syncedAt }: JiraSyncState): string {
   if (!syncedAt) return everyMs ? `Not synced yet. After the first Sync Now it runs by itself every ${minutes(everyMs)}.` : "Not synced yet.";
   return `Last synced ${timeAgo(syncedAt)}.${automatic ? ` Runs by itself every ${minutes(everyMs)}.` : ""}`;
@@ -165,7 +172,7 @@ function SyncState({ projectKey, state, makesIssues }: { projectKey: string; sta
       {error && (
         <p role="alert" className="text-sm text-danger">
           The last sync stopped: {error}
-          {pausedUntil && ` ${automatic ? "It goes on by itself" : "Try again"} after ${new Date(pausedUntil).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`}
+          {pausedUntil && ` ${automatic ? "It goes on by itself" : "Try again"} after ${clockTime(new Date(pausedUntil))}.`}
           {everyMs > 0 && syncedAt && !automatic && " It goes on by itself once the e-mail or the token is corrected."}
         </p>
       )}

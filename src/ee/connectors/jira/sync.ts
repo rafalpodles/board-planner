@@ -4,6 +4,7 @@ import type { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { getProjectColumns } from "@/lib/columns";
 import type { ScopedDb } from "@/lib/db-scope";
+import { escapeRegex } from "@/lib/escape-regex";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
 import { ConnectorRefusal, answerSync, syncContext } from "../sync";
 import { runRound } from "../tracker/round";
@@ -65,12 +66,13 @@ async function round(db: ScopedDb, board: Board): Promise<RoundResult> {
     return result;
   } catch (err) {
     if (err instanceof ConnectorRefusal && err.status === 409) throw err;
-    const wait = err instanceof JiraRefusal ? err.retryAfterMs : null;
-    const reason = wait ? SLOW_DOWN : err instanceof ConnectorRefusal ? err.message : BROKE_OFF;
+    const refusal = err instanceof JiraRefusal ? err : null;
+    const wait = refusal?.retryAfterMs;
+    const reason = wait && refusal?.jiraStatus === 429 ? SLOW_DOWN : err instanceof ConnectorRefusal ? err.message : BROKE_OFF;
     await note({
       error: reason.slice(0, ERROR_MAX_LENGTH),
       pausedUntil: wait ? new Date(Date.now() + wait) : null,
-      refusedSecret: err instanceof JiraRefusal && err.jiraStatus === 401 ? fingerprint(board.project) : "",
+      refusedSecret: refusal?.jiraStatus === 401 ? fingerprint(board.project) : "",
     });
     throw err;
   }
@@ -112,8 +114,8 @@ export async function jiraSyncState(db: ScopedDb, projectId: string): Promise<Ji
       source: JIRA_SOURCE,
       site: project.jiraHost ? siteOf(project.jiraHost) : "",
       problem: { $ne: "" },
-      // Nobody asks for new issues any more, so it is no trouble that one was not made
-      ...(!project.jiraIssueType && { externalKey: { $ne: "" } }),
+      // None of another project, and no issue that was not made once nobody asks for new ones
+      externalKey: { $regex: `^(${escapeRegex((project.jiraProjectKey ?? "").trim().toUpperCase())}-${project.jiraIssueType ? "|$" : ""})` },
     },
     "task problem"
   ).lean();
