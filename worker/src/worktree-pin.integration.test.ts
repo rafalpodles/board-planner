@@ -257,6 +257,8 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
       };
       const delivery = {
         push: vi.fn<Delivery["push"]>(async () => {}),
+        takenBy: vi.fn<Delivery["takenBy"]>(async () => null),
+        pushAside: vi.fn<Delivery["pushAside"]>(async () => ""),
         openPr: vi.fn<Delivery["openPr"]>(async () => "https://x/pull/1"),
         merge: vi.fn<Delivery["merge"]>(async () => "merged"),
         isPrivate: vi.fn<Delivery["isPrivate"]>(async () => null),

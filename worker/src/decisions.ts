@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { ApiClient, DecisionSettlement } from "./api.js";
-import { Delivery } from "./delivery.js";
+import { BranchTakenError, Delivery } from "./delivery.js";
 import { Runner } from "./exec.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { GateCommands } from "./gates/gate-commands.js";
@@ -374,10 +374,8 @@ export interface SettleDecisionsDeps {
    * Retrying the whole settlement next pass is what replaces it, and it is safe because both
    * halves are idempotent:
    *
-   * - the push sends the SAME commit to the same branch, which git answers "Everything
-   *   up-to-date" before it evaluates the lease at all. Measured, and it is why no test here can
-   *   fail on it: neither dropping `--force-with-lease` nor leasing against a sha the remote never
-   *   had changes the answer, because there is nothing to update.
+   * - the push finds the SAME commit already at the branch, or under commits somebody added to it
+   *   since, and sends nothing.
    * - `openPr` returns the pull request that already exists, which `delivery.test.ts` pins against
    *   GitHub's own "already exists" wording.
    *
@@ -707,10 +705,11 @@ export async function settleDecisions(
       });
       deps.markers.remove(decision.taskKey);
     } catch (error) {
+      const taken = error instanceof BranchTakenError;
       await deps.settle({
         taskId: decision.taskId,
-        state: "failed",
-        error: String(error),
+        state: taken ? "refused" : "failed",
+        error: taken ? error.message : String(error),
         attempts: (decision.attempts ?? 0) + 1,
       });
     }

@@ -130,6 +130,8 @@ describe("a run across several repositories", () => {
       workspaces[name] = workspace;
       const delivery: Delivery = {
         push: vi.fn(async () => {}),
+        takenBy: vi.fn(async () => null),
+        pushAside: vi.fn(async () => "bp-1/worker-2"),
         openPr: vi.fn(async () => `https://github.com/acme/${name}/pull/${name === "api" ? 3 : 9}`),
         merge: vi.fn(async () => "merged" as const),
         isPrivate: vi.fn(async () => false),
@@ -214,6 +216,43 @@ describe("a run across several repositories", () => {
     expect(vi.mocked(run.deliveries.web.linkRelated)).toHaveBeenCalledWith(expect.any(String), "https://github.com/acme/web/pull/9", ["https://github.com/acme/api/pull/3"]);
     expect(run.reporter.requeued).not.toHaveBeenCalled();
     expect(run.reporter.failed).not.toHaveBeenCalled();
+  });
+
+  // BP-1292
+  it("pushes to the usual branch in no repository when one holds somebody else's commits, and says where the work is", async () => {
+    const run = build({
+      write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
+      delivery: { web: { takenBy: vi.fn(async () => "`bp-1/worker` holds commits by Jan"), pushAside: vi.fn(async () => "bp-1/worker-3") } },
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, GATE, PUSH, PR));
+
+    for (const name of names) {
+      expect(pushedTo(run, name)).toHaveLength(0);
+      expect(vi.mocked(run.deliveries[name].openPr)).not.toHaveBeenCalled();
+      const commit = vi.mocked(run.deliveries[name].takenBy).mock.calls[0][2];
+      expect(commit).toMatch(/^[0-9a-f]{40}$/);
+      expect(vi.mocked(run.deliveries[name].pushAside)).toHaveBeenCalledWith(expect.any(String), "bp-1/worker", commit);
+    }
+    const reason = run.reporter.failed.mock.calls[0][1];
+    expect(reason).toContain("web: `bp-1/worker` holds commits by Jan");
+    expect(reason).toContain("Its work is on other branches: api `bp-1/worker-2`, web `bp-1/worker-3`.");
+  });
+
+  it("says which repository's work could not go to another branch, and keeps the worktrees", async () => {
+    const run = build({
+      write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
+      delivery: {
+        web: { takenBy: vi.fn(async () => "`bp-1/worker` holds commits by Jan"), pushAside: vi.fn(async () => Promise.reject(new Error("remote hung up"))) },
+      },
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, GATE, PUSH, PR));
+
+    const reason = run.reporter.failed.mock.calls[0][1];
+    expect(reason).toContain("Its work is on other branches: api `bp-1/worker-2`.");
+    expect(reason).toMatch(/could not be pushed under another name in web \(.*remote hung up/);
+    expect(names.map(linkedWorktrees)).toEqual([1, 1]);
   });
 
   it("reports the fault before any step on commands that cannot pass, and ends the pass", async () => {

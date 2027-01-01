@@ -12,7 +12,7 @@ import { RunState, runStep } from "./steps.js";
 import { recordFor, RunRecord } from "./run-record.js";
 import { isResultEvent, StreamEvent } from "./stream.js";
 import { branchFor, OpenDecisionInput, WORKER_BRANCH_SLUG } from "./decisions.js";
-import { Delivery } from "./delivery.js";
+import { BranchTakenError, Delivery } from "./delivery.js";
 import { Runner } from "./exec.js";
 import { Executor } from "./executor.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
@@ -309,10 +309,12 @@ export async function unfinishedWork(
   );
 }
 
+type InspectionPush = { kind: "pushed" } | { kind: "failed"; reason: string } | { kind: "taken"; error: BranchTakenError };
+
 // The gate-rejected branch is still delivered for a human to see, so it gets the same provenance
 // check the push step does — a gate can reject on a diff that is not what actually reaches the
 // remote otherwise (BP-382).
-async function pushFailure(
+async function pushForInspection(
   runner: Runner,
   gitPath: string,
   baseSha: string,
@@ -321,9 +323,9 @@ async function pushFailure(
   worktree: Worktree,
   branch: string,
   commit: string,
-): Promise<string | null> {
+): Promise<InspectionPush> {
   const tampered = await worktree.tampering();
-  if (tampered) return `refusing to push: the checkout now has ${tampered}`;
+  if (tampered) return { kind: "failed", reason: `refusing to push: the checkout now has ${tampered}` };
   const wrong = await unexpectedHistory(
     runner,
     gitPath,
@@ -331,12 +333,12 @@ async function pushFailure(
     baseSha,
     expected,
   );
-  if (wrong) return `refusing to push: ${wrong}`;
+  if (wrong) return { kind: "failed", reason: `refusing to push: ${wrong}` };
   try {
     await delivery.push(worktree.path, branch, commit);
-    return null;
+    return { kind: "pushed" };
   } catch (error) {
-    return String(error);
+    return error instanceof BranchTakenError ? { kind: "taken", error } : { kind: "failed", reason: String(error) };
   }
 }
 
@@ -1006,9 +1008,9 @@ export async function runTask(
           }
 
           // Otherwise the worktree goes next, so the pushed branch is the only copy a human reaches
-          const pushFailed = withholdsPush
+          const pushed: InspectionPush | null = withholdsPush
             ? null
-            : await pushFailure(
+            : await pushForInspection(
                 runner,
                 deps.gitPath,
                 worktree.baseSha,
@@ -1018,7 +1020,11 @@ export async function runTask(
                 branch,
                 state.commits[state.commits.length - 1] ?? "",
               );
+          const taken = pushed?.kind === "taken" ? pushed.error : null;
+          const pushFailed = pushed?.kind === "failed" ? pushed.reason : taken && !taken.savedTo ? taken.message : null;
           if (withholdsPush || pushFailed) keepWorktree = true;
+          // A comment of its own, because a long verdict is cut and would take this with it
+          if (taken) await reporter.noted(task, `${taken.message}.`);
 
           // The comparison is against the raw verdict, before either annotation below: a decorated
           // copy fed back as next attempt's "previous reason" would never equal itself again, and
@@ -1038,12 +1044,12 @@ export async function runTask(
                   opensDecision ? "what it carries is exactly what this gate refused." : withheldAtPush
                 } The work is in the worktree at \`${worktree.path}\` on the worker host.`
               : pushFailed
-                ? `${reasonForPerson}\n\n**The branch was not pushed**: ${pushFailed}. \`${branch}\` is not on the remote; this work exists only in the worktree at \`${worktree.path}\` on the worker host.`
+                ? `${reasonForPerson}\n\n**The branch was not pushed**: ${pushFailed}. This work is not on the remote; it exists only in the worktree at \`${worktree.path}\` on the worker host.`
                 : reasonForPerson,
             // Neither refusal reached the remote, so neither may promise a branch there — the
             // pushFailed message already says as much, and repeating it as "pushed for inspection"
             // is the exact contradiction a human reading the comment would have to untangle.
-            withholdsPush || pushFailed ? "" : branch,
+            withholdsPush || pushFailed ? "" : (taken?.savedTo ?? branch),
             // Only where no branch carries it. A patch in a comment executes nothing, and this
             // gate's demand is that a human read the change — which otherwise means a shell on
             // whichever machine happened to claim the task.

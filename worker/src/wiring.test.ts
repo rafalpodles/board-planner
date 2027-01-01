@@ -408,7 +408,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     // between the two — a toplevel that does not match the path — would leave the mark set, and
     // the next scan in that directory is the *run's*: it would read clean and quietly disarm every
     // assertion after it. No test does that today; one that wants to must not use plantAfterBind.
-    let committed = false;
+    const committed = new Set<string | undefined>();
     const binding = new Set<string>();
     const scopedFor = (cwd?: string) => {
       const planted =
@@ -490,7 +490,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         if (command === GIT_PATH && args.includes("worktree") && args.includes("add")) {
           const separator = args.indexOf("--");
           if (separator !== -1 && args[separator + 1]) {
-            stubWorktree(args[separator + 1], REPO);
+            stubWorktree(args[separator + 1], opts.cwd ?? REPO);
           }
         }
         if (isAgentSpawn(command, args)) {
@@ -513,9 +513,9 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
           const answer = (stdout: string) => ({ code: 0, stdout, stderr: "", timedOut: false });
           if (command.endsWith("/gh") && args.includes("create")) return answer("https://github.com/o/r/pull/1\n");
           const commit = "1234567812345678123456781234567812345678";
-          if (command === GIT_PATH && args.includes("commit")) committed = true;
+          if (command === GIT_PATH && args.includes("commit")) committed.add(opts.cwd);
           if (command === GIT_PATH && args.includes("status") && args.includes("--porcelain")) {
-            return answer(committed ? "" : " M src/a.ts\n");
+            return answer(committed.has(opts.cwd) ? "" : " M src/a.ts\n");
           }
           if (command === GIT_PATH && args.includes("rev-list")) return answer(`${commit}\n`);
           if (command === GIT_PATH && args.includes("rev-parse") && args.at(-1) === "HEAD") return answer(`${commit}\n`);
@@ -629,9 +629,13 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       queuedMerges?: string;
       prView?: string;
       mergeSettings?: string;
+      // What pushed-commits.json holds, and what the remote answers for the task's branch (BP-1292)
+      pushedCommits?: string;
+      branchHead?: string;
     } = {}
   ) {
     const queuedMergesStore = memoryStore(opts.queuedMerges ?? "");
+    const pushedCommitsStore = memoryStore(opts.pushedCommits ?? "");
     const prViews: RunOpts[] = [];
     let seenHeartbeat: HeartbeatDeps | undefined;
     const reportsBeforePreflight: ReturnType<NonNullable<HeartbeatDeps["preflight"]>>[] = [];
@@ -733,6 +737,12 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
           : {}),
         ...inner,
         run: (command: string, args: string[], runOpts: RunOpts) => {
+          if (opts.branchHead && args.includes("ls-remote") && args.includes("refs/heads/cp-9/worker")) {
+            return Promise.resolve({ code: 0, stdout: `${opts.branchHead}\trefs/heads/cp-9/worker\n`, stderr: "", timedOut: false });
+          }
+          if (opts.branchHead && args.includes("merge-base")) {
+            return Promise.resolve({ code: 1, stdout: "", stderr: "", timedOut: false });
+          }
           if (opts.mergeSettings !== undefined && command.endsWith("/gh") && args[0] === "api" && args[1] === "graphql") {
             return Promise.resolve({ code: 0, stdout: opts.mergeSettings, stderr: "", timedOut: false });
           }
@@ -819,7 +829,11 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
           }))
       )) as unknown as typeof fetch,
       createStore: (path) =>
-        path.endsWith("queued-merges.json") ? queuedMergesStore : memoryStore(path.endsWith("worker.json") ? IDENTITY : ""),
+        path.endsWith("queued-merges.json")
+          ? queuedMergesStore
+          : path === join(stateDir, "pushed-commits.json")
+            ? pushedCommitsStore
+            : memoryStore(path.endsWith("worker.json") ? IDENTITY : ""),
       createApi: () => api as unknown as ApiClient,
       createTelemetry: () => telemetry,
       // A checkout with what the gates need, unless a test says otherwise. Left to the real
@@ -883,6 +897,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       stagingEnvs,
       queuedMerges: () => JSON.parse(queuedMergesStore.read() || "[]") as { taskId: string }[],
       prViews,
+      pushedCommits: () => JSON.parse(pushedCommitsStore.read() || "[]") as { repository: string; branch: string; commits: string[] }[],
     };
   }
 
@@ -1832,6 +1847,37 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(everyCall).toContainEqual(expect.arrayContaining(["/opt/homebrew/bin/gh", "pr", "create"]));
     });
 
+    // BP-1292
+    it("replaces a commit an earlier process of this worker recorded, and records the new one", async () => {
+      const before = "b".repeat(40);
+      const first = await runOneTask(undefined, undefined, { tasks: [THROUGH_EVERY_TOOL], deliverable: true });
+      const [entry] = first.pushedCommits();
+      expect(entry).toMatchObject({ branch: "cp-9/worker", commits: [expect.stringMatching(/^[0-9a-f]{40}$/)] });
+
+      const { everyCall, pushedCommits } = await runOneTask(undefined, undefined, {
+        tasks: [THROUGH_EVERY_TOOL],
+        deliverable: true,
+        pushedCommits: JSON.stringify([{ ...entry, commits: [before] }]),
+        branchHead: before,
+      });
+
+      expect(everyCall).toContainEqual(expect.arrayContaining(["push", `--force-with-lease=refs/heads/cp-9/worker:${before}`]));
+      expect(pushedCommits()).toEqual([entry]);
+    });
+
+    it("leaves the branch alone when what it holds is in no record", async () => {
+      const { everyCall, api } = await runOneTask(undefined, undefined, {
+        tasks: [THROUGH_EVERY_TOOL],
+        deliverable: true,
+        branchHead: "b".repeat(40),
+      });
+
+      const leases = everyCall.flat().filter((arg) => arg.startsWith("--force-with-lease"));
+      expect(leases).toEqual(["--force-with-lease=refs/heads/cp-9/worker-2:"]);
+      expect(everyCall.some((argv) => argv.includes("pr") && argv.includes("create"))).toBe(false);
+      expect(api.comment).toHaveBeenCalledWith("p1", "t1", expect.stringContaining("This run's work is on `cp-9/worker-2` instead"));
+    });
+
     // The pinned account's token is asked of the same gh, per run — and is what the push carries
     it("pushes with the token the resolved gh gave for the pinned account", async () => {
       const { pushEnvs } = await runOneTask(undefined, undefined, {
@@ -2603,6 +2649,29 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(project.project).toBe("p1");
       expect(project.blocked).toBe("");
       expect(run.api.claim).toHaveBeenCalled();
+    });
+
+    // BP-1292
+    it("records what it pushed to each repository apart", async () => {
+      const delivering: ClaimedTask = {
+        ...CLAIMED,
+        agent: {
+          agentId: "a1",
+          name: "Pushes",
+          sequence: [
+            { key: "implement", kind: "step", name: "Implement", prompt: "make the change", capability: "edit" },
+            { key: "push", kind: "step", name: "Push", deterministic: true },
+          ],
+        },
+      };
+      const run = await runOneTask(undefined, undefined, {
+        repos: [REPO, OTHER_REPO],
+        assignments: several(),
+        tasks: [delivering],
+        deliverable: true,
+      });
+
+      expect(run.pushedCommits().map((entry) => entry.repository)).toEqual(["owner/repo", "owner/other"]);
     });
 
     it("binds none of them when one is not on this machine, and names the repository", async () => {

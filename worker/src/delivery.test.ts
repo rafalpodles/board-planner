@@ -43,9 +43,10 @@ function fakeCli(responses: Record<string, Partial<CommandResult>>) {
 // push begins with a `git config --list -z --show-scope --no-includes` pre-flight (refuseIfPlanted),
 // and push and openPr with the nested-repository listings (BP-803), which run through git-safety
 // rather than delivery's own hardening and are not the calls any of these assertions is about.
+// Neither is the ls-remote that reads what the branch holds: delivery.foreign-commits is about that.
 function deliveryCalls(run: ReturnType<typeof vi.fn>): unknown[][] {
   return run.mock.calls.filter(
-    ([, args]) => !/^(config (--local|--list)|ls-files )/.test(withoutConfigFlags(args as string[]).join(" "))
+    ([, args]) => !/^(config (--local|--list)|ls-files |ls-remote )/.test(withoutConfigFlags(args as string[]).join(" "))
   );
 }
 
@@ -103,7 +104,7 @@ describe("push", () => {
         "push",
         "--no-verify",
         "--receive-pack=git-receive-pack",
-        "--force-with-lease",
+        "--force-with-lease=refs/heads/cp-158/worker:",
         "origin",
         "--",
         "sha1:refs/heads/cp-158/worker",
@@ -128,13 +129,38 @@ describe("push", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
-  it("replaces the branch a previous attempt pushed, under a lease rather than a blind force", async () => {
-    const run = vi.fn().mockResolvedValue(ok);
-    await createDelivery({ run }, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT);
+  // BP-1292. A bare --force-with-lease compares with the clone's tracking ref, which any fetch moves
+  it("names the commit this machine pushed before as the only one it may replace", async () => {
+    const before = "a".repeat(40);
+    const { runner, run } = fakeCli({ "git ls-remote": { stdout: `${before}\trefs/heads/cp-158/worker\n` } });
+    const pushed = { ours: () => [before], pushing: vi.fn(), pushed: vi.fn() };
+    await createDelivery(runner, gitPath, ghPath, "main", undefined, pushed).push("/wt", "cp-158/worker", COMMIT);
 
     const args = argsOf(run);
-    expect(args).toContain("--force-with-lease");
+    expect(args).toContain(`--force-with-lease=refs/heads/cp-158/worker:${before}`);
+    expect(args).not.toContain("--force-with-lease");
     expect(args).not.toContain("--force");
+    expect(pushed.pushing).toHaveBeenCalledWith("cp-158/worker", COMMIT);
+    expect(pushed.pushed).toHaveBeenCalledWith("cp-158/worker", COMMIT);
+  });
+
+  it("does not count a push that failed as one that landed", async () => {
+    const { runner } = fakeCli({ "git push": { code: 1, stderr: "! [rejected] (stale info)" } });
+    const pushed = { ours: () => [], pushing: vi.fn(), pushed: vi.fn() };
+    await expect(
+      createDelivery(runner, gitPath, ghPath, "main", undefined, pushed).push("/wt", "cp-158/worker", COMMIT)
+    ).rejects.toThrow(/stale info/);
+
+    expect(pushed.pushing).toHaveBeenCalled();
+    expect(pushed.pushed).not.toHaveBeenCalled();
+  });
+
+  it("pushes nothing when the remote cannot be asked what the branch holds", async () => {
+    const { runner, run } = fakeCli({ "git ls-remote": { code: 128, stderr: "could not resolve host" } });
+    await expect(createDelivery(runner, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT)).rejects.toThrow(
+      /could not resolve host/
+    );
+    expect(deliveryCalls(run)).toEqual([]);
   });
 
   it("throws when the push is rejected", async () => {
