@@ -33,6 +33,10 @@ type JudgedMachine = Parameters<typeof machineReadinessFor>[0][number] & {
   gatesRefused?: { project: unknown; reason?: string }[] | null;
 };
 
+type MachineShortfall = Pick<MachineVerdict, "machineMissing" | "machineNeedsUpdate">;
+
+const runsGateCommands = (worker: JudgedMachine) => (worker.capabilities ?? []).includes(GATE_COMMANDS);
+
 /**
  * What one person's own machines can do for a board: the best one's state, and, for those that would
  * take its work now, which agents none of them is offered and why.
@@ -43,7 +47,10 @@ export async function judgeMachines(
   workers: JudgedMachine[],
   { userId, claiming, now = new Date() }: { userId: unknown; claiming: Set<string> | null; now?: Date }
 ): Promise<MachineVerdict> {
-  const { counted, extra } = machinesThatCount(project, workers);
+  const serving = machinesHolding(project, workers);
+  const { counted, extra } = serving.extra
+    ? { counted: serving.counted, extra: serving.extra }
+    : machinesRunningItsCommands(project, serving.counted, liveMachinesFor(serving.counted, project, now, claiming));
   const readiness = machineReadinessFor(counted, project, now, claiming);
   const live = liveMachinesFor(counted, project, now, claiming);
   const reader = { projectId: project._id, userId };
@@ -72,14 +79,14 @@ export async function judgeMachines(
  *
  * Only the reader's own machines ever reach this: whose machine holds what is not a member's business.
  */
-function machinesThatCount(
+function machinesHolding(
   project: JudgedProject,
   workers: JudgedMachine[]
-): { counted: JudgedMachine[]; extra: Pick<MachineVerdict, "machineMissing" | "machineNeedsUpdate"> } {
-  if (namesGateCommands(project) && !workers.some((worker) => (worker.capabilities ?? []).includes(GATE_COMMANDS))) {
+): { counted: JudgedMachine[]; extra?: MachineShortfall } {
+  if (namesGateCommands(project) && !workers.some(runsGateCommands)) {
     return { counted: workers, extra: { machineNeedsUpdate: true } };
   }
-  if (!hasSeveralRepositories(project)) return { counted: workers, extra: {} };
+  if (!hasSeveralRepositories(project)) return { counted: workers };
 
   const covered = workers.map((worker) => ({
     worker,
@@ -89,7 +96,7 @@ function machinesThatCount(
   const whole = covered.filter((c) => c.missing.length === 0);
 
   const ready = whole.filter((c) => c.capable);
-  if (ready.length > 0) return { counted: ready.map((c) => c.worker), extra: {} };
+  if (ready.length > 0) return { counted: ready.map((c) => c.worker) };
   if (whole.length > 0) return { counted: whole.map((c) => c.worker), extra: { machineNeedsUpdate: true } };
 
   const fewest = Math.min(...covered.map((c) => c.missing.length), Infinity);
@@ -98,4 +105,19 @@ function machinesThatCount(
     counted: nearest.map((c) => c.worker),
     extra: nearest.length > 0 ? { machineMissing: nearest[0].missing } : {},
   };
+}
+
+/**
+ * For a board with its own gate commands, the machines whose worker runs them. Judged among the live
+ * ones, since the board is never offered to an older worker: a newer one that is switched off must not
+ * speak for the one that is on.
+ */
+function machinesRunningItsCommands(
+  project: JudgedProject,
+  counted: JudgedMachine[],
+  live: JudgedMachine[]
+): { counted: JudgedMachine[]; extra: MachineShortfall } {
+  if (!namesGateCommands(project) || live.length === 0) return { counted, extra: {} };
+  const able = live.filter(runsGateCommands);
+  return able.length > 0 ? { counted: able, extra: {} } : { counted, extra: { machineNeedsUpdate: true } };
 }

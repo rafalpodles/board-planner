@@ -571,6 +571,11 @@ describe("GET handover readiness, the whole answer", () => {
     ["a board with its own commands and a worker too old for them", { ...ONE, ...OWN_COMMANDS }, [machine({ capabilities: ["agent-claude", "agent-codex"] })], { machineNeedsUpdate: true }],
     ["a board with its own commands and no machine", { ...ONE, ...OWN_COMMANDS }, [], { machine: "none", machineNeedsUpdate: true }],
     ["a board with its own commands and one worker new enough", { ...ONE, ...OWN_COMMANDS }, [machine({ capabilities: ["agent-claude", "agent-codex"] }), machine()], {}],
+    // BP-1249: the newer worker used to speak for the older one, offline as it was
+    ["a board with its own commands, a live worker too old for them and a newer one offline", { ...ONE, ...OWN_COMMANDS }, [machine({ capabilities: ["agent-claude", "agent-codex"] }), machine({ lastSeenAt: new Date(0) })], { machineNeedsUpdate: true }],
+    ["a board with its own commands, where only the worker too old for them has Codex", { ...ONE, ...OWN_COMMANDS }, [machine({ capabilities: ["agent-claude", "agent-codex"] }), machine({ capabilities: ["gate-commands", "agent-claude"] })], { agentsOutOfReach: [{ agent: GATED, lacks: ["codex"] }] }],
+    ["a board with its own commands and only an older worker, asleep, beside a paused newer one", { ...ONE, ...OWN_COMMANDS }, [machine({ capabilities: [], lastSeenAt: new Date(0) }), machine({ enabled: false })], { machine: "stale" }],
+    ["several repositories and own commands, each machine lacking one thing", { ...SEVERAL, ...OWN_COMMANDS }, [machine({ capabilities: ["multi-repository", "agent-claude", "agent-codex"] }), machine({ repos: only(APP) })], { machineNeedsUpdate: true }],
     ["several repositories, one checkout missing", SEVERAL, [machine({ repos: only(APP) })], { machineMissing: ["site"] }],
     ["several repositories and a worker that runs one", SEVERAL, [machine({ capabilities: ["agent-claude", "agent-codex"] })], { machineNeedsUpdate: true }],
     ["several repositories, the whole machine asleep", SEVERAL, [machine({ repos: only(APP) }), machine({ lastSeenAt: new Date(0) })], { machine: "stale" }],
