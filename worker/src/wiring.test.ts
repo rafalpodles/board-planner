@@ -12,7 +12,7 @@ import { ControlDeps } from "./control.js";
 import { CommandResult, Runner, RunOpts } from "./exec.js";
 import { LocalConfigView, LocalServer, LocalServerDeps } from "./local-server.js";
 import { Store } from "./outbox.js";
-import { CLAUDE_LOGIN_REFUSED, CLAUDE_MISSING, PreflightReport, runPreflight } from "./preflight.js";
+import { CLAUDE_LIMIT_REACHED, CLAUDE_LOGIN_REFUSED, CLAUDE_MISSING, PreflightReport, runPreflight } from "./preflight.js";
 import { GatesRefused, Heartbeat, HeartbeatDeps } from "./registration.js";
 import { createTelemetry } from "./telemetry.js";
 import { ClaimedTask } from "./types.js";
@@ -615,7 +615,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       preflightRejection?: unknown;
       // What `claude auth status` answers, and what the agent's spawn does in place of its usual run
       claudeAuth?: (nth: number) => CommandResult;
-      agentResult?: () => CommandResult | undefined;
+      agentResult?: (args: string[]) => CommandResult | undefined;
       // A Codex installed and signed in, on disk, since whether it still is is asked of the disk
       codexHome?: string;
       // What `codex login status` answers, when not signed in
@@ -752,7 +752,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
           const codex = opts.codexHome && join(opts.codexHome, "codex");
           if (command === codex && args[0] === "debug") codexRenewals += 1;
           if (opts.codexResult && codex && command === SANDBOX_COMMAND && args.includes(codex)) return Promise.resolve(opts.codexResult());
-          const answer = isAgentSpawn(command, args) && !isPreflightAsking(command, args) ? opts.agentResult?.() : undefined;
+          const answer = isAgentSpawn(command, args) && !isPreflightAsking(command, args) ? opts.agentResult?.(agentArgs(command, args)) : undefined;
           if (answer) return Promise.resolve(answer);
           return opts.gateNode && command === opts.gateNode.path && args[0] === "--version"
             ? Promise.resolve({
@@ -1160,6 +1160,24 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       });
     });
 
+    it("goes on claiming through a Claude usage limit, offered Codex alone", async () => {
+      const limited = JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected" } });
+      const { api, claims, logError, heartbeatDeps } = await runOneTask(undefined, undefined, {
+        claudeAuth: () => SIGNED_IN,
+        agentResult: () => ({ code: 1, stdout: limited, stderr: "", timedOut: false }),
+        codexHome: signedInCodex(),
+        tasks: [CLAIMED],
+        passes: 3,
+      });
+
+      expect(api.release).toHaveBeenCalledTimes(1);
+      expect(claims).toBeGreaterThan(1);
+      expect(logError).not.toHaveBeenCalledWith(expect.stringContaining("not claiming any work"));
+      expect(capabilities()).toContain("agent-codex");
+      expect(capabilities()).not.toContain("agent-claude");
+      expect(row(heartbeatDeps?.preflight?.())).toMatchObject({ ok: true, warn: true, detail: expect.stringContaining(CLAUDE_LIMIT_REACHED) });
+    });
+
     it("stops claiming once Codex is signed out as well, and says claude is why", async () => {
       const home = signedInCodex();
       const { claims, logError, heartbeatDeps } = await runOneTask(undefined, undefined, {
@@ -1441,6 +1459,80 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         });
 
         expect(api.release).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    describe("a usage limit", () => {
+      const limited = (resetsAt?: number) => ({
+        code: 1,
+        stdout: `${JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt } })}\n`,
+        stderr: "",
+        timedOut: false,
+      });
+      const inMinutes = (minutes: number) => Math.round(Date.now() / 1000) + minutes * 60;
+      const queue = { claudeAuth: () => SIGNED_IN, tasks: [CLAIMED, CLAIMED, CLAIMED, CLAIMED] };
+
+      it("is run into once, and then this machine asks for no work and says why", async () => {
+        const { api, claims, heartbeatDeps, logError } = await runOneTask(undefined, undefined, {
+          ...queue,
+          agentResult: () => limited(),
+          passes: 3,
+        });
+
+        expect(claims).toBe(1);
+        expect(api.release).toHaveBeenCalledTimes(1);
+        expect(logError).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^not claiming any work: ${CLAUDE_LIMIT_REACHED}`)));
+        expect(row(heartbeatDeps?.preflight?.())).toMatchObject({
+          ok: false,
+          stopsClaims: true,
+          detail: expect.stringMatching(new RegExp(`^${CLAUDE_LIMIT_REACHED}.* within 15 minutes`)),
+        });
+      });
+
+      it("holds Claude for a limit a review ran into", async () => {
+        const review = { key: "review", kind: "gate" as const, name: "Reviewed", gateKind: "review", params: { model: "opus" } };
+        const { claims } = await runOneTask(undefined, undefined, {
+          ...queue,
+          agentResult: (args) => (args.includes("stream-json") ? undefined : limited()),
+          deliverable: true,
+          tasks: [{ ...CLAIMED, agent: { ...CLAIMED.agent!, sequence: [CLAIMED.agent!.sequence[0], review] } }, CLAIMED],
+          passes: 3,
+        });
+
+        expect(claims).toBe(1);
+        expect(capabilities()).not.toContain("agent-claude");
+      });
+
+      it.each([
+        ["until it resets", 30, [[20, 1], [35, 2]]],
+        ["for an hour when it resets later than that", 7 * 24 * 60, [[55, 1], [65, 2]]],
+        ["for 15 minutes when the reset has passed", -5, [[10, 1], [16, 2]]],
+      ])("holds %s", async (_name, resetsIn, seen) => {
+        for (const [afterMinutes, runs] of seen) {
+          let started = 0;
+          await runOneTask(undefined, undefined, {
+            ...queue,
+            agentResult: () => (started++, limited(inMinutes(resetsIn))),
+            clockJumpOnSleepMs: afterMinutes * 60_000,
+            passes: 2,
+          });
+
+          expect(started, `after ${afterMinutes} minutes`).toBe(runs);
+        }
+      });
+
+      it("puts the row back as it was once the hold is up and a run works", async () => {
+        let runs = 0;
+        const { heartbeatDeps } = await runOneTask(undefined, undefined, {
+          ...queue,
+          agentResult: () => (runs++ === 0 ? limited() : undefined),
+          tasks: [CLAIMED, CLAIMED],
+          clockJumpOnSleepMs: 16 * 60_000,
+          passes: 2,
+        });
+
+        expect(runs).toBe(2);
+        expect(row(heartbeatDeps?.preflight?.())).toMatchObject({ ok: true });
       });
     });
 

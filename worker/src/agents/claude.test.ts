@@ -194,6 +194,33 @@ describe("the claude adapter reading a finished step", () => {
     expect(agent.interpretEdit(run({ stdout: written, code: 1 }))).toMatchObject({ kind: "error" });
   });
 
+  it.each([
+    ["the rejected event's own time", JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: 1770000000 } }), "", 1770000000],
+    ["the sentinel's", JSON.stringify({ type: "result", result: "Claude usage limit reached|1760000000" }), "", 1760000000],
+    ["nothing it can read", JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected" } }), "", undefined],
+    ["nothing, on stderr", "", "Claude usage limit reached", undefined],
+  ])("asks for a hold on a limit, in a step and in a review, until %s", (_from, stdout, stderr, resetsAt) => {
+    const hold = vi.fn();
+    const held = claudeAgent("/x", undefined, undefined, hold);
+
+    held.interpretEdit(run({ stdout: `${stdout}\n`, stderr, code: 1 }));
+    expect(held.hitUsageLimit(run({ stdout: `${stdout}\n`, stderr, code: 1 }))).toBe(true);
+
+    expect(hold.mock.calls).toEqual([[resetsAt], [resetsAt]]);
+  });
+
+  it("asks for no hold on a run that worked, nor on any other failure", () => {
+    const hold = vi.fn();
+    const free = claudeAgent("/x", undefined, undefined, hold);
+    const warned = JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "allowed_warning", resetsAt: 1770000000 } });
+
+    free.interpretEdit(run({ stdout: `${warned}\n${result(OK)}` }));
+    free.interpretEdit(run({ code: 2, stderr: "sandbox-exec: nope" }));
+    free.hitUsageLimit(run({ code: 2, stderr: "sandbox-exec: nope" }));
+
+    expect(hold).not.toHaveBeenCalled();
+  });
+
   it("says the agent exited, with its stderr, when it died without a result", () => {
     expect(agent.interpretEdit(run({ code: 2, stderr: "sandbox-exec: nope" }))).toEqual({
       kind: "error",
