@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Rafał Podleś. Licensed under the Board Planner Enterprise Edition Licence, see src/ee/LICENSE.
 import { safeFetch, logUpstreamFailure, readBoundedJson, MAX_RESPONSE_BYTES } from "@/lib/safe-fetch";
 import { allowLoopbackIn } from "@/lib/github";
+import { CODA_DEFAULT_HOST, CODA_FORMER_DEFAULT_HOST } from "@/lib/host-bound-secrets";
 
 // Mirrors GITHUB_DESTINATION: `NODE_ENV` only, so a real deployment (always "production") is
 // unaffected and only a dev/test run — where BP-472's e2e coverage points this at a stub — can
 // ever reach a loopback host.
 const CODA_DESTINATION = { allowLoopback: allowLoopbackIn() };
 
-const DEFAULT_HOST = "https://coda.io";
 const REQUEST_TIMEOUT_MS = 15000;
 const MUTATION_POLL_ATTEMPTS = 10;
 const MUTATION_POLL_INTERVAL_MS = 1000;
@@ -22,7 +22,11 @@ export function onlyClearsCoda(updates: Record<string, unknown>): boolean {
   return CODA_SETTINGS_FIELDS.every((field) => {
     const value = updates[field];
     if (value === undefined || value === "") return true;
-    return field === "codaHost" && typeof value === "string" && value.trim().replace(/\/+$/, "") === DEFAULT_HOST;
+    return (
+      field === "codaHost" &&
+      typeof value === "string" &&
+      [CODA_DEFAULT_HOST, CODA_FORMER_DEFAULT_HOST].includes(value.trim().replace(/\/+$/, ""))
+    );
   });
 }
 
@@ -55,7 +59,7 @@ export interface CodaTaskRow {
 // The host is validated on write with the same guard GitLab uses; here it is
 // only normalised for URL building
 export function normaliseCodaHost(host: string): string {
-  return (host || "").trim().replace(/\/+$/, "") || DEFAULT_HOST;
+  return (host || "").trim().replace(/\/+$/, "") || CODA_DEFAULT_HOST;
 }
 
 function apiBase(host: string, docId: string): string {
@@ -77,8 +81,8 @@ async function codaFetch<T>(url: string, token: string, init?: RequestInit): Pro
     CODA_DESTINATION
   );
   if (!res.ok) {
-    await logUpstreamFailure("Coda", res);
-    throw new Error(`Coda API `);
+    await logUpstreamFailure("Superhuman Docs", res);
+    throw new Error(`Superhuman Docs API answered ${res.status}`);
   }
   return readBoundedJson(res, MAX_RESPONSE_BYTES);
 }

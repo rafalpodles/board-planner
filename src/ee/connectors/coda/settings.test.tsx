@@ -56,7 +56,7 @@ describe("CodaPanel", () => {
 
     const { container } = render(<Panel project={CONFIGURED} />);
 
-    expect(screen.getByTestId("pro-upsell").textContent).toContain("Coda Sync");
+    expect(screen.getByTestId("pro-upsell").textContent).toContain("Superhuman Docs Sync");
     expect(screen.getByRole("link", { name: /^Try Pro Free for 30 Days/ }).getAttribute("href")).toBe(
       "https://board-planner.com/trial/"
     );
@@ -77,7 +77,7 @@ describe("CodaPanel", () => {
     expect(api.put).toHaveBeenCalledWith("/api/projects/p1", {
       codaDocId: "",
       codaTableId: "",
-      codaHost: "https://coda.io",
+      codaHost: "https://docs.superhuman.com",
       codaToken: "",
     });
   });

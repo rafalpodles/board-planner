@@ -18,7 +18,7 @@ import { dropProjectReferences } from "@/lib/project-references";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { describeSettingsChanges } from "@/lib/settings-audit";
 import { projectWriteImages } from "@/lib/project-write-images";
-import { tokensInvalidatedByHostChange } from "@/lib/host-bound-secrets";
+import { CODA_DEFAULT_HOST, tokensInvalidatedByHostChange } from "@/lib/host-bound-secrets";
 import { encryptSecret, isEncryptionConfigured } from "@/lib/encryption";
 import { isAllowedMcpServerUrl } from "@/lib/url-validation";
 import { validatePmConfig, pmAvailability, mergeMcpServerTokens, sanitizeMcpServers } from "@/lib/pm/config";
@@ -429,7 +429,7 @@ export const PUT = withProjectPermission("project.read", async (request, { param
         { status: 400 }
       );
     }
-    updates.codaHost = host || "https://coda.io";
+    updates.codaHost = host || CODA_DEFAULT_HOST;
   }
 
   // A stored token is issued for one host. It is deliberately unreadable — sanitizeProjectSecrets

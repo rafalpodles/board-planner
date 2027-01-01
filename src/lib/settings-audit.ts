@@ -17,7 +17,7 @@ const LABELS = SETTING_LABELS;
 const TOKENS: Record<string, string> = {
   githubToken: "GitHub token",
   gitlabToken: "GitLab token",
-  codaToken: "Coda token",
+  codaToken: "Superhuman Docs token",
 };
 
 const URLS = new Set(["gitlabHost", "codaHost"]);

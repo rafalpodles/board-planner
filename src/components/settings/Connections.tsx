@@ -68,8 +68,8 @@ export const INTEGRATIONS: Definition[] = [
   {
     id: "coda",
     brand: "coda",
-    name: "Coda",
-    blurb: "Mirror tasks into a Coda table",
+    name: "Superhuman Docs (formerly Coda)",
+    blurb: "Mirror tasks into a Superhuman Docs table",
     isConfigured: (p) => !!p.codaDocId || !!p.codaTokenSet,
     summary: (p) => p.codaDocId || "Not configured yet",
   },
@@ -180,7 +180,7 @@ export function Connections({
                   aria-expanded={open}
                   className="focus-ring min-w-0 flex-1 rounded text-left"
                 >
-                  <span className="block truncate text-sm font-medium">
+                  <span className="block text-sm font-medium">
                     {integration.name}
                   </span>
                   <span className="block truncate text-xs text-text-muted">
