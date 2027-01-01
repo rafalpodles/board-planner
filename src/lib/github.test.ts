@@ -77,6 +77,12 @@ describe("matchPRsToTasks", () => {
     expect(matched.map((m) => [m.number, ...m.matchedTaskNumbers])).toEqual([[1, 250], [2, 9]]);
   });
 
+  // BP-1292: where the worker saves a run whose usual branch holds somebody else's commits
+  it("matches a worker's second branch for a task, in either case of the key", () => {
+    const matched = matchPRsToTasks([pr({ number: 1, ref: "bp-1292/worker-2" }), pr({ number: 2, ref: "BP-1292/worker-3" })], "BP");
+    expect(matched.flatMap((m) => m.matchedTaskNumbers)).toEqual([1292, 1292]);
+  });
+
   it("still matches pull requests opened under a key the project has since left", () => {
     const matched = matchPRsToTasks([pr({ ref: "cp-250/field-activity-history" })], "BP", ["CP"]);
     expect(matched.flatMap((m) => m.matchedTaskNumbers)).toEqual([250]);
