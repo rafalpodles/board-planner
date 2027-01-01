@@ -531,7 +531,8 @@
   ],
   "src/app/api/task-leaf/comment/[...ids]/route.ts": [
     "tasks",
-    "project"
+    "project",
+    "automation"
   ],
   "src/app/api/tasks/mine/route.ts": [
     "board",
