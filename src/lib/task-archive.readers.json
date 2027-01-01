@@ -20,7 +20,8 @@
     "src/lib/epics.ts",
     "src/lib/pm/board-review.ts",
     "src/lib/pm/tools.ts",
-    "src/lib/task-service.ts"
+    "src/lib/task-service.ts",
+    "src/lib/setup-machine.ts"
   ],
   "sees": {
     "src/lib/project-import/import.ts": "an import that fails takes away every task it wrote, archived ones included",
