@@ -114,28 +114,33 @@ const readable = (text: string) => digest(text.replace(/\s+/g, " ").trim());
 
 /** To be kept on the link before the fields are sent, so a round that breaks off leaves word of it */
 export function onTheWay({ tracker }: Round, task: LinkedTask, fields: TrackerField[]): TrackerBaseline {
-  const description = task.description ?? "";
-  const values: Record<TrackerField, FieldBaseline> = {
-    title: { remote: task.title, local: task.title },
-    status: { remote: task.status, local: task.status },
-    priority: { remote: task.priority, local: task.priority },
-    dueDate: { remote: dayOf(task.dueDate), local: dayOf(task.dueDate) },
-    description: { remote: readable(tracker.readsBack(description)), local: digest(description) },
+  const held = (field: TrackerField): FieldBaseline => {
+    if (field === "description") {
+      const text = task.description ?? "";
+      return { remote: readable(tracker.readsBack(text)), local: digest(text) };
+    }
+    const value = field === "dueDate" ? dayOf(task.dueDate) : task[field];
+    return { remote: value, local: value };
   };
-  return Object.fromEntries(fields.map((field) => [field, values[field]]));
-}
-
-function arrived(round: Round, field: TrackerField, sent: FieldBaseline, { incoming }: FieldState, item: RemoteItem): boolean {
-  if (field === "status") return round.map.statusesFor(sent.local ?? "").includes(item.status.id);
-  if (field === "description") return readable(item.description) === sent.remote;
-  return incoming === sent.remote;
+  return Object.fromEntries(fields.map((field) => [field, held(field)]));
 }
 
 const MADE_JUST_NOW_MS = 10_000;
+const isUntouched = (item: RemoteItem) => item.updatedAt.getTime() - item.createdAt.getTime() <= MADE_JUST_NOW_MS;
+
+function arrived(round: Round, field: TrackerField, sent: FieldBaseline, { incoming }: FieldState, item: RemoteItem, before?: FieldBaseline): boolean {
+  if (field === "status") return round.map.statusesFor(sent.local ?? "").includes(item.status.id);
+  if (field === "description") {
+    // The other side may store it in words of its own, and the first one is ours however it reads
+    const isFirst = before?.local === null && item.description.trim() !== "" && isUntouched(item);
+    return isFirst || readable(item.description) === sent.remote;
+  }
+  return incoming === sent.remote;
+}
 
 /** Whether a field of an item made from a task still has what the other side gave it, and not what somebody there did */
 const isAsMade = (field: TrackerField, item: RemoteItem) =>
-  item.updatedAt.getTime() - item.createdAt.getTime() <= MADE_JUST_NOW_MS || (field === "status" && item.status.group === "todo");
+  isUntouched(item) || (field === "status" && item.status.group === "todo");
 
 export interface Settled {
   /** As it reads after the merge */
@@ -154,7 +159,7 @@ export async function settle(round: Round, link: Link, task: LinkedTask, item: R
 
   for (const [field, sent] of Object.entries(link.sending ?? {}) as [TrackerField, FieldBaseline | undefined][]) {
     const state = sent && stateOf(round, field, item, task);
-    if (state && arrived(round, field, sent, state, item)) baseline[field] = { remote: state.remote, local: sent.local };
+    if (state && arrived(round, field, sent, state, item, baseline[field])) baseline[field] = { remote: state.remote, local: sent.local };
   }
 
   // The run that held the task has moved it since, which settles the status it kept out

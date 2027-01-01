@@ -24,6 +24,7 @@ const TODO: TrackerStatus = { id: "1", name: "Open", group: "todo" };
 const PROGRESS: TrackerStatus = { id: "2", name: "In Progress", group: "active" };
 const DONE: TrackerStatus = { id: "3", name: "Closed", group: "done" };
 const STATUSES = [TODO, PROGRESS, DONE];
+const NAMED = COLUMNS.map((column) => (column.id === "doing" ? { ...column, label: "In Progress" } : column));
 const SINCE = new Date("2027-01-01T09:00:00Z");
 
 let now: number;
@@ -38,6 +39,7 @@ let log: string[];
 let refuse: Partial<Record<"item" | "edit" | "move" | "create", () => unknown>>;
 let refusedFields: Partial<Record<keyof Outgoing, string>>;
 let ways: string[];
+let stores: (text: string) => string;
 let columns: AnyColumn[];
 let statuses: TrackerStatus[];
 
@@ -77,7 +79,7 @@ function call(name: keyof typeof refuse, id: string, detail: unknown = ""): void
 }
 
 const taken = (values: Outgoing) => Object.fromEntries(Object.entries(values).filter(([field]) => !(field in refusedFields)));
-const asStored = ({ description, ...rest }: Outgoing) => ({ ...rest, ...(description !== undefined && { description: stored(description) }) }) as Partial<RemoteItem>;
+const asStored = ({ description, ...rest }: Outgoing) => ({ ...rest, ...(description !== undefined && { description: stores(description) }) }) as Partial<RemoteItem>;
 
 const tracker: Tracker = {
   source: "Jira",
@@ -94,7 +96,7 @@ const tracker: Tracker = {
     call("item", id);
     return jira.get(id) ?? null;
   },
-  readsBack: stored,
+  readsBack: (text) => (stores === stored ? stored(text) : text),
   async edit(id, changes) {
     call("edit", id, changes);
     change(id, asStored(taken(changes)));
@@ -159,6 +161,7 @@ beforeEach(() => {
   [tasks, links, history, log, sync, refuse, refusedFields] = [[], [], [], [], null, {}, {}];
   ways = STATUSES.map(({ id }) => id);
   columns = COLUMNS;
+  stores = stored;
   statuses = STATUSES;
   jira = new Map();
   updateTask.mockImplementation(async (_db, _project, id, changes) => {
@@ -413,7 +416,7 @@ describe("a round that breaks off", () => {
   };
 
   it("after a move does not take the task back out of its column", async () => {
-    columns = COLUMNS.map((column) => (column.id === "doing" ? { ...column, label: "In Progress" } : column));
+    columns = NAMED;
     jira.set("10001", made("10001"));
     await round();
     edit(tasks[0], { status: "check" });
@@ -427,17 +430,53 @@ describe("a round that breaks off", () => {
   });
 
   it("without an answer to the move does not either", async () => {
+    columns = NAMED;
     const row = task({ status: "check" });
     const move = tracker.move;
     vi.spyOn(tracker, "move").mockImplementationOnce(async (...args) => {
       await move(...args);
-      return broken();
+      throw new Unconfirmed("Try again in 30 seconds.", 502);
     });
     await breaksOff(STORIES);
 
     await round(STORIES);
     expect(row.status).toBe("check");
     expect(issue().status).toBe(PROGRESS);
+  });
+
+  it.each([
+    ["when Jira refused it", broken],
+    ["when nobody knows whether Jira did it", () => {
+      throw new Unconfirmed("Try again in 30 seconds.", 502);
+    }],
+  ])("before a move and then back again here does not undo the same move made there later, %s", async (_when, breaks) => {
+    jira.set("10001", made("10001"));
+    await round();
+    edit(tasks[0], { status: "done" });
+    refuse.move = breaks;
+    await breaksOff();
+    edit(tasks[0], { status: "todo" });
+    await round();
+    expect(links[0].sending).toEqual({});
+
+    change("10001", { status: DONE });
+    await round();
+    expect(tasks[0].status).toBe("done");
+    expect(issue().status).toBe(DONE);
+  });
+
+  it("because Jira refused a move does not take the same move made there before the next one for its own", async () => {
+    jira.set("10001", made("10001"));
+    await round();
+    edit(tasks[0], { status: "done", title: "Mine" });
+    refuse.move = broken;
+    await breaksOff();
+    edit(tasks[0], { status: "todo" });
+    change("10001", { status: DONE });
+
+    await round();
+    expect(tasks[0]).toMatchObject({ status: "done", title: "Mine" });
+    expect(issue()).toMatchObject({ status: DONE, title: "Mine" });
   });
 
   it("before a description was taken leaves alone what somebody writes there since", async () => {
@@ -452,6 +491,33 @@ describe("a round that breaks off", () => {
     edit(row, { description: "Third" });
     await round(STORIES);
     expect(issue().description).toBe("A person wrote this");
+  });
+
+  it("without an answer to an edit that never arrived sends it again", async () => {
+    const row = task();
+    await round(STORIES);
+    edit(row, { description: "Second" });
+    refuse.edit = () => {
+      throw new Unconfirmed("Try again in 30 seconds.", 502);
+    };
+    await breaksOff(STORIES);
+
+    await round(STORIES);
+    expect(issue().description).toBe(stored("Second"));
+  });
+
+  it("without an answer to a new issue that left out its description says so", async () => {
+    refusedFields = { description: "Not on the screen." };
+    task();
+    const create = tracker.create;
+    vi.spyOn(tracker, "create").mockImplementationOnce(async (...args) => {
+      await create(...args);
+      throw new Unconfirmed("Try again in 30 seconds.", 502);
+    });
+    await breaksOff(STORIES);
+
+    expect(await round(STORIES)).toMatchObject({ problems: 1 });
+    expect(links[0].problem).toContain("description");
   });
 
   it("before a description was taken sends it with the next one", async () => {
@@ -471,7 +537,7 @@ describe("a round that breaks off", () => {
       const create = tracker.create;
       vi.spyOn(tracker, "create").mockImplementationOnce(async (...args) => {
         await create(...args);
-        return broken();
+        throw new Unconfirmed("Try again in 30 seconds.", 502);
       });
     }],
   ])("%s keeps what somebody did in it since", async (_when, arrange) => {
@@ -553,6 +619,20 @@ describe("a task made here", () => {
     expect(row.description).toBe("Third");
   });
 
+  it("sends its later descriptions also when Jira words them its own way", async () => {
+    stores = (text) => text.replace(/(https:\S+)/g, "[$1]($1)");
+    const row = task({ description: "See https://a.example" });
+    await round(STORIES);
+    expect(issue().description).toContain("](");
+
+    edit(row, { description: "Second https://a.example" });
+    expect(await round(STORIES)).toMatchObject({ sent: 1, problems: 0 });
+    expect(issue().description).toMatch(/^Second/);
+    edit(row, { description: "Third" });
+    expect(await round(STORIES)).toMatchObject({ sent: 1, problems: 0 });
+    expect(issue().description).toBe("Third");
+  });
+
   it("takes the text of a write that broke off for its own, and sends what changed since", async () => {
     const row = task();
     await round(STORIES);
@@ -560,7 +640,7 @@ describe("a task made here", () => {
     const send = tracker.edit;
     vi.spyOn(tracker, "edit").mockImplementationOnce(async (...args) => {
       await send(...args);
-      throw new ConnectorRefusal("Jira could not be reached.", 502);
+      throw new Unconfirmed("Jira could not be reached.", 502);
     });
     await expect(round(STORIES)).rejects.toThrow("could not be reached");
 

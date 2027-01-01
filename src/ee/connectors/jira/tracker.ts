@@ -113,6 +113,17 @@ function aboutIssue(err: unknown): unknown {
   return new ItemRefusal(said.length > 0 ? `Jira refused: ${said.join(" ")}` : err.message);
 }
 
+const isUnheard = (err: unknown) => err instanceof JiraUnheard || (err instanceof JiraRefusal && err.jiraStatus >= 500);
+
+/** A write that Jira may have made without saying so */
+async function write(account: JiraAccount, path: string, body: object, method?: "PUT"): Promise<void> {
+  try {
+    await jiraFetch<void>(account, path, body, method);
+  } catch (err) {
+    throw isUnheard(err) ? new Unconfirmed((err as Error).message, 502) : err;
+  }
+}
+
 /** Jira refuses a whole write over one field that is not on the project's screen, so it goes again without it */
 async function sendFields<T>(changes: Outgoing, send: (fields: Record<string, unknown>) => Promise<T>, needed?: keyof Outgoing): Promise<{ answer?: T; refused: Refused }> {
   const left = { ...changes };
@@ -212,7 +223,7 @@ export function jiraTracker(signIn: JiraAccount, projectKeySetting: string): Jir
     readsBack: (description) => jiraWikiToMarkdown(markdownToJiraWiki(description)),
 
     async edit(issueId, changes) {
-      return (await sendFields(changes, (fields) => jiraFetch<void>(account, `issue/${issueId}`, { fields }, "PUT"))).refused;
+      return (await sendFields(changes, (fields) => write(account, `issue/${issueId}`, { fields }, "PUT"))).refused;
     },
 
     async move(issueId, statusIds) {
@@ -224,7 +235,7 @@ export function jiraTracker(signIn: JiraAccount, projectKeySetting: string): Jir
           const way = open.find(({ to }) => String(to.id) === statusId);
           if (!way) continue;
           try {
-            await jiraFetch<void>(account, `issue/${issueId}/transitions`, { transition: { id: way.id } });
+            await write(account, `issue/${issueId}/transitions`, { transition: { id: way.id } });
             return statusId;
           } catch (err) {
             const about = aboutIssue(err);
@@ -251,8 +262,7 @@ export function jiraTracker(signIn: JiraAccount, projectKeySetting: string): Jir
         if (!answer?.key) throw new Unconfirmed(UNHEARD, 502);
         return { id: String(answer.id), key: answer.key, refused };
       } catch (err) {
-        const unheard = err instanceof JiraUnheard || (err instanceof JiraRefusal && err.jiraStatus >= 500);
-        throw unheard ? new Unconfirmed(UNHEARD, 502) : err;
+        throw isUnheard(err) ? new Unconfirmed(UNHEARD, 502) : err;
       }
     },
   };

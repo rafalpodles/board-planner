@@ -246,6 +246,20 @@ describe("one issue", () => {
     }
   });
 
+  it("knows a write that was refused from one nobody heard of again", async () => {
+    const breaking = async (response: () => Response, ask: () => Promise<unknown>) => {
+      safeFetch.mockImplementation(async (_url: string, init: RequestInit) =>
+        init.method === "GET" ? answer({ transitions: [{ id: "1", to: { id: "3" } }] }) : response()
+      );
+      return ask().catch((err) => err instanceof Unconfirmed);
+    };
+    for (const ask of [() => jira().edit("1", { title: "New" }), () => jira().move("1", ["3"])]) {
+      expect(await breaking(() => refusal(503, {}), ask)).toBe(true);
+      expect(await breaking(() => refusal(429, {}), ask)).toBe(false);
+      expect(await breaking(() => refusal(401, {}), ask)).toBe(false);
+    }
+  });
+
   const way = (id: string, to: string, over: object = {}) => ({ id, to: { id: to }, hasScreen: false, isAvailable: true, ...over });
 
   it("moves by a transition that is open and asks nothing, to the first status it can", async () => {

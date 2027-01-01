@@ -82,8 +82,8 @@ async function sendChanges(round: Round, spend: Spend): Promise<boolean> {
 }
 
 function mayDiffer(link: Link, task: LinkedTask): boolean {
-  if (link.stale || (link.problem && link.comparedAt)) return true;
-  const { baseline } = link;
+  const { baseline, sending = {} } = link;
+  if (link.stale || (link.problem && link.comparedAt) || Object.values(sending).some(Boolean)) return true;
   const now: Record<TrackerField, string | null> = { ...task, dueDate: dayOf(task.dueDate), description: digest(task.description ?? "") };
   if (COMPARED.some((field) => baseline?.[field]?.local !== now[field])) return true;
   return !!link.madeHere && baseline?.description?.local !== now.description;
@@ -120,10 +120,13 @@ async function deliver(round: Round, link: Link, loaded: LinkedTask, item: Remot
   const problems: string[] = [];
   let wrote = false;
 
+  // A definite refusal leaves nothing on its way but what was written before it
+  const onItsWay = (fields: TrackerField[]) => note(round, link, { sending: onTheWay(round, task, [...(Object.keys(sent) as TrackerField[]), ...fields]) });
   const edit = async () => {
     const changes = outgoing(task, kept);
     const fields = Object.keys(changes) as (keyof Outgoing)[];
     if (fields.length === 0) return;
+    await onItsWay(fields);
     const refused = await tracker.edit(item.id, changes);
     wrote ||= fields.some((field) => refused[field] === undefined);
     for (const field of fields) {
@@ -137,6 +140,7 @@ async function deliver(round: Round, link: Link, loaded: LinkedTask, item: Remot
       sent.status = { remote: item.status.id, local: task.status };
       return;
     }
+    await onItsWay(["status"]);
     const reached = await tracker.move(item.id, round.map.targetsFor(task.status));
     if (reached) {
       sent.status = { remote: reached, local: task.status };
@@ -144,20 +148,24 @@ async function deliver(round: Round, link: Link, loaded: LinkedTask, item: Remot
     } else problems.push(`The workflow in ${tracker.source} has no way from ${item.status.name} to a status that fits this column.`);
   };
 
-  if (kept.length > 0) await note(round, link, { sending: onTheWay(round, task, kept) });
-
   // A finished item often refuses edits
   const steps = item.status.group === "done" ? [move, edit] : [edit, move];
   for (const step of steps) {
     try {
       await step();
     } catch (err) {
-      if (!(err instanceof ItemRefusal)) throw err;
+      if (!(err instanceof ItemRefusal)) {
+        if (!(err instanceof Unconfirmed)) await onItsWay([]);
+        throw err;
+      }
       problems.push(err.message);
     }
   }
 
-  if (Object.keys(sent).length > 0) await settleAfter(round, link, settled, sent, item);
+  if (Object.keys(sent).length > 0) {
+    await onItsWay([]);
+    await settleAfter(round, link, settled, sent, item);
+  }
   // The time of the task as it was compared: an edit made meanwhile is later, and the next round finds it
   if (problems.length > 0) await failed(round, link, loaded, problems.join(" "));
   else await note(round, link, { sending: {}, comparedAt: loaded.updatedAt });
@@ -239,9 +247,11 @@ async function askFor(round: Round, type: string, existing: Link | undefined, ta
   } catch (err) {
     if (err instanceof ItemRefusal) return failed(round, link, task, err.message);
     if (err instanceof Unconfirmed) await note(round, link, { problem: err.message });
-    else await note(round, link, { askedAt: null });
+    else await note(round, link, { askedAt: null, sending: {} });
     throw err;
   }
+  link.sending = onTheWay(round, task, CREATED_WITH.filter((field) => made.refused[field] === undefined));
+  await note(round, link, { sending: link.sending });
   await claim(round, link, made);
   result.sent += 1;
   await reconcile(round, { ...link, externalId: made.id, externalKey: made.key }, task);
