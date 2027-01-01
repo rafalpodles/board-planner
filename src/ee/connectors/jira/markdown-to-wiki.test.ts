@@ -34,7 +34,7 @@ describe("Markdown in Jira's markup", () => {
 
   it("takes no longer over a line without end", () => {
     const started = performance.now();
-    for (const piece of ["[", "**a ", "[a](", "`", "\\"]) jiraWikiToMarkdown(markdownToJiraWiki(piece.repeat(100_000 / piece.length)));
+    for (const piece of ["[", "**a ", "[a](", "`", "\\", "[~a", "{color:"]) jiraWikiToMarkdown(markdownToJiraWiki(piece.repeat(100_000 / piece.length)));
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 
