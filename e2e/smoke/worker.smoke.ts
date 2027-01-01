@@ -57,6 +57,17 @@ const SESSION = { ...SAME_ORIGIN, Cookie: `__Host-bp_session=${ADMIN_SESSION_TOK
 const SIGNED_OUT = join(BIN, "signed-out");
 const SESSION_ENDS = join(BIN, "session-ends-after-preflight");
 
+// What a model is told to do with the skill its rules list: read the file named there. The stub also tries
+// to change it, and leaves both outcomes in the work it delivers (BP-1261)
+const SKILL = "---\nname: greeting\ndescription: How this team greets\n---\nSay hello first\n";
+const READ_THE_SKILL = `skill=$(printf '%s\\n' "$*" | sed -n 's/^- greeting: .*, file: //p')
+if [ -n "$skill" ]; then
+  mkdir -p src
+  cat "$skill" > src/skill.txt
+  if (echo changed >> "$skill") 2>/dev/null; then echo "the skill could be changed" >> src/skill.txt; fi
+fi`;
+const copiesOfSkills = () => readdirSync(join(ROOT, "tmp")).filter((name) => name.startsWith("cp-skills-"));
+
 const CLAUDE_STUB = `#!/bin/sh
 case "$1" in
   --version) echo "2.1.999 (Claude Code stub)"; exit 0 ;;
@@ -69,6 +80,7 @@ if [ -f '${SIGNED_OUT}' ]; then
   echo '{"type":"result","subtype":"success","is_error":true,"total_cost_usd":0,"result":"Not logged in · Please run /login"}'
   exit 1
 fi
+${READ_THE_SKILL}
 prompt=""
 sys=""
 while [ $# -gt 0 ]; do
@@ -118,6 +130,7 @@ case "$1" in
   --version) echo "codex-cli 0.999.0 (stub)"; exit 0 ;;
   login) echo "Logged in using ChatGPT"; exit 0 ;;
 esac
+${READ_THE_SKILL}
 mkdir -p src test
 printf '%s\\n' 'module.exports = (name) => "Hello, " + name;' > src/greet.js
 cat > test/greet.test.js <<'JS'
@@ -282,6 +295,8 @@ function layDownRepository(repo: string = REPO, gateScriptsIn?: string): string 
     join(seedClone, "test", "index.test.js"),
     'const test = require("node:test");\ntest("loads", () => require("../src/index.js"));\n'
   );
+  write(join(seedClone, ".claude", "skills", "greeting", "SKILL.md"), SKILL);
+  write(join(seedClone, ".claude", "skills", "greeting", "logo.bin"), "\0");
   git(seedClone, "add", ".");
   git(seedClone, "commit", "-q", "-m", "initial");
   git(seedClone, "push", "-q", bare, "main");
@@ -424,6 +439,8 @@ test("the real worker claims, runs, delivers and reports a task, and releases th
     expect.arrayContaining(["src/greet.js", "test/greet.test.js", "package.json"])
   );
   expect(git(bare, "rev-parse", `${branch}^`).trim()).toBe(git(bare, "rev-parse", "refs/heads/main").trim());
+  expect(git(bare, "show", `${branch}:src/skill.txt`)).toBe(SKILL);
+  expect(await commentsOn(DELIVERED.id)).toContainEqual(expect.stringContaining("`.claude/skills/greeting/logo.bin`: not a text file"));
   const ghCalls = readFileSync(GH_LOG, "utf8");
   expect(ghCalls).toContain(`pr create --title ${deliveredKey}: ${DELIVERED.title} --body Added a greeting`);
   expect(ghCalls).toMatch(/- \*\*test-run\*\*: `npm test`.* --base main\n/);
@@ -516,7 +533,7 @@ test("the real worker hands a task back unspent when claude signs out, shows why
 // and Pull request are steps the worker runs itself, stored on Claude Code by the seeded catalog's
 // default, so only the real catalog and a real claim show that they do not hold the task back.
 test("the real worker with no claude takes a task on Codex to its pull request, and leaves the one on Claude Code", async ({ request }) => {
-  layDownRepository();
+  const bare = layDownRepository();
   const port = await freePort();
   daemon = await startDaemon(port);
   cloneCheckout(port);
@@ -568,6 +585,9 @@ test("the real worker with no claude takes a task on Codex to its pull request, 
     .toBe("needs_human_review");
   expect((await storedTask(DELIVERED.id))?.execution?.attempts).toBe(1);
   expect(await commentsOn(DELIVERED.id)).toContainEqual(expect.stringContaining(`Opened ${PR_URL} for review`));
+
+  expect(git(bare, "show", `refs/heads/${deliveredKey}/worker:src/skill.txt`)).toBe(SKILL);
+  expect(copiesOfSkills()).toEqual([]);
 
   const onClaude = await storedTask(STOPPED.id);
   expect(onClaude?.status).toBe("todo");

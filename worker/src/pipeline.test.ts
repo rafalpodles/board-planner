@@ -324,6 +324,17 @@ describe("the repository's skills", () => {
     expect(h.reporter.noted.mock.calls[0][1]).toContain("`.claude/skills/gone`: a link to nothing in the repository");
   });
 
+  it("are not handed to the reviewer", async () => {
+    const reviewer = passingGate("review");
+    const h = harness({ runner: withASkill(), gateFor: () => reviewer });
+
+    await runTask(h.deps, running("implement", "review"));
+
+    expect(h.executor.execute.mock.calls[0][0].skills).toHaveLength(1);
+    expect(reviewer.run).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(vi.mocked(reviewer.run).mock.calls[0][0])).not.toMatch(/deploy|skills/);
+  });
+
   it("are not read for an agent that asks no model", async () => {
     const h = harness({ runner: withASkill() });
 

@@ -113,6 +113,13 @@ describe.skipIf(process.platform !== "darwin")("a step that is handed the reposi
     expect(leftovers()).toEqual([]);
   });
 
+  it("reads it where the temp folder is inside a home that is shut", async () => {
+    vi.stubEnv("HOME", tmp);
+
+    expect(await step("claude")).toMatchObject({ kind: "result" });
+    expect(seen(0)).toContain("as the base commit has it");
+  });
+
   it("is a machine fault that spawns nothing where the copy cannot be written", async () => {
     vi.stubEnv("TMPDIR", join(root, "no-such-folder"));
 

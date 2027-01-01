@@ -709,6 +709,20 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   `paths` still reach the step, through `--add-dir .` and `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`.
   Rules with `paths`, the same files in a subdirectory, and an `AGENTS.md` with no `CLAUDE.md` beside it
   are not loaded; the step is told to read those itself.
+
+  **Skills.** A step that runs a model is told which skills the repository has in `.claude/skills` and
+  `.agents/skills`, the same on Claude Code and on Codex (**BP-1261**): the worker reads them from the commit
+  the run started from, writes them to a directory of that step's own, which the sandbox lets it read and not
+  write, and lists each one's name, description and path after its own rules. So a skill changed by one step
+  is not what the next one reads, and the directory is gone when the step ends. A skill is a folder directly
+  in one of the two with a `SKILL.md`. Only text files are taken, up to 64 KB a file, and 20 files and 256 KB
+  a skill; a link is followed inside the repository and nowhere else. Whatever is left out is named in a
+  comment on the task. In a run over several repositories the list says which one each skill is from.
+  Neither CLI's own skill system is used: Claude Code has no `Skill` tool here, and Codex is started with its
+  list off and with every `$name` in the step's text switched off by name, so loading a skill runs nothing.
+  A Codex link that spells out a `SKILL.md`'s absolute path in the worktree would still load that file, as
+  plain text. Skills in `.codex/skills`, or nested deeper in `.agents/skills`, are no longer listed by Codex.
+  The reviewer gets no skill.
   The reviewer gets none of these. Before BP-1123 a step loaded
   `~/.claude/settings.json` — and every hook there that writes anything failed. Measured on CLI
   2.1.269: `SessionStart` hooks returning `Failed to run: EPERM … mkdir
