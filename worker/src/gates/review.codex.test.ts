@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UNCONFINED_REASON } from "../sandbox.js";
 import { reviewGate } from "./review.js";
-import { CODEX_LOGIN_ENDED, codexAgent } from "../agents/codex.js";
+import { CODEX_LOGIN_NOT_RENEWED, codexAgent } from "../agents/codex.js";
 import { hitUsageLimit } from "../pipeline.js";
 import { Runner } from "../exec.js";
 import { SANDBOX_COMMAND } from "../sandbox.js";
@@ -93,7 +93,7 @@ describe("the review gate on codex", () => {
     [
       "a login that ended as the machine's fault",
       "Your access token could not be refreshed. Please log out and sign in again.",
-      (verdict) => expect(verdict).toEqual({ ok: false, reason: CODEX_LOGIN_ENDED, machineFault: true }),
+      (verdict) => expect(verdict).toEqual({ ok: false, reason: CODEX_LOGIN_NOT_RENEWED, machineFault: true }),
     ],
   ])("reports %s", async (_what, said, check) => {
     const { gate, run } = setup({ approved: true, reason: "ok" });

@@ -61,20 +61,28 @@ const OFF_FEATURES = [
 const MAX_ERROR_CHARS = 500;
 
 // What an account or workspace with nothing left to spend is told; a plain 429 is worded otherwise
-const USAGE_LIMIT = /^(?:You[’']ve hit your usage limit\b|Your workspace is out of credits\b|You hit your spend cap\b)/;
+const USAGE_LIMIT = /^(?:You[’']ve hit your usage limit\b|Your workspace is out of credits\b|You hit your spend cap\b|Quota exceeded\b)/;
 
 const LOGIN_NOT_RENEWED = /^(?:Your access token could not be refreshed\b|Failed to refresh token:)/;
 
-export const CODEX_LOGIN_ENDED =
-  "codex's login on this machine has ended and could not be renewed: run `codex login` as the user the worker runs as";
+export const CODEX_LOGIN_NOT_RENEWED =
+  "codex could not renew its login on this machine: if that goes on, run `codex login` as the user the worker runs as";
+
+export const CODEX_LIMIT_REACHED = "the Codex account this machine is signed in to has reached its usage limit";
 
 export const CODEX_LOGIN_RAN_OUT =
   "codex's login ran out during the run: it is renewed before the next one, and nobody has to sign in";
 
-// Under the 10 s the menubar app gives a stopping worker, which has to hand its task back in them
-const RENEWAL_TIMEOUT_MS = 8_000;
+export const CODEX_LOGIN_BEING_RENEWED = "codex is still renewing its login on this machine: the next run waits for it";
 
-// Asks no model, and the CLI first renews a login that has ended or ends within five minutes. It runs
+// Under the 10 s the menubar app gives a stopping worker, which has to hand its task back in them
+const RENEWAL_WAIT_MS = 8_000;
+
+// Over the 45 s the CLI allows its own token request: one killed after the server has answered loses
+// the new refresh token, and the old one is spent
+const RENEWAL_TIMEOUT_MS = 60_000;
+
+// Asks no model, and the CLI first renews a token that has expired or does within five minutes. It runs
 // outside the sandbox, so every argument is fixed and nothing of the task reaches it.
 export const CODEX_RENEWAL_ARGS: readonly string[] = ["debug", "models"];
 
@@ -130,10 +138,6 @@ function modelWorked(events: StreamEvent[]): boolean {
   });
 }
 
-function hitLimit(events: StreamEvent[]): boolean {
-  return USAGE_LIMIT.test(failureOf(events) ?? "");
-}
-
 function loginWithoutRefreshToken(source: string): string {
   const raw = readFileSync(source, "utf8");
   let login: unknown;
@@ -148,7 +152,21 @@ function loginWithoutRefreshToken(source: string): string {
   return JSON.stringify(login);
 }
 
-async function renewLogin(runner: Runner, path: string, home: string): Promise<void> {
+// Two at once would spend the same refresh token
+const renewals = new Map<string, Promise<unknown>>();
+
+/** Whether the CLI has answered; one that has not goes on by itself, and the next run waits for the same one */
+async function renewLogin(runner: Runner, path: string, home: string): Promise<boolean> {
+  const renewal = renewals.get(home) ?? startRenewal(runner, path, home).finally(() => renewals.delete(home));
+  renewals.set(home, renewal);
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<false>((resolve) => {
+    timer = setTimeout(() => resolve(false), RENEWAL_WAIT_MS);
+  });
+  return Promise.race([renewal.then(() => true), late]).finally(() => clearTimeout(timer));
+}
+
+async function startRenewal(runner: Runner, path: string, home: string): Promise<void> {
   const env: NodeJS.ProcessEnv = { ...childEnv(), CODEX_HOME: home };
   // What it answers is not read: a login that could not be renewed is reported by the run that needs it
   await runner.run(path, [...CODEX_RENEWAL_ARGS], { cwd: env.HOME?.trim() || "/", timeoutMs: RENEWAL_TIMEOUT_MS, env }).catch(() => {});
@@ -292,6 +310,8 @@ export interface CodexOptions {
   runner?: Runner;
   /** Asked when a login ran out on the way; a run it does not forgive failed like any other */
   forgive?: () => boolean;
+  /** Told when nothing will run on Codex here for now, with the stamp of the login that run used */
+  hold?: (reason: string, login: number) => void;
 }
 
 function runDir(run: AgentRun): string {
@@ -317,10 +337,20 @@ export function codexAgent(path: string, options: CodexOptions = {}): CodingAgen
     join(runDir(run), "schema.json"),
   ];
 
+  let login = 0;
   const loginFault = (events: StreamEvent[]): string | null => {
     if (!LOGIN_NOT_RENEWED.test(failureOf(events) ?? "")) return null;
-    if (!modelWorked(events)) return CODEX_LOGIN_ENDED;
+    if (!modelWorked(events)) {
+      options.hold?.(CODEX_LOGIN_NOT_RENEWED, login);
+      return CODEX_LOGIN_NOT_RENEWED;
+    }
     return (options.forgive?.() ?? true) ? CODEX_LOGIN_RAN_OUT : null;
+  };
+
+  const limitReached = (events: StreamEvent[]): boolean => {
+    if (!USAGE_LIMIT.test(failureOf(events) ?? "")) return false;
+    options.hold?.(CODEX_LIMIT_REACHED, login);
+    return true;
   };
 
   return {
@@ -339,7 +369,8 @@ export function codexAgent(path: string, options: CodexOptions = {}): CodingAgen
       if (!existsSync(source)) {
         return { refusal: `codex is not signed in as this user: there is no ${source} (run \`codex login\` as the user the worker runs as)` };
       }
-      if (options.runner) await renewLogin(options.runner, path, sourceHome);
+      if (options.runner && !(await renewLogin(options.runner, path, sourceHome))) return { refusal: CODEX_LOGIN_BEING_RENEWED };
+      login = codexLoginStamp(sourceHome);
       const made = mkdtempSync(join(options.tmp ?? tmpdir(), `${RUN_HOME_PREFIX}${process.pid}-`));
       let dir = made;
       try {
@@ -385,7 +416,7 @@ export function codexAgent(path: string, options: CodexOptions = {}): CodingAgen
         }
       }
 
-      if (hitLimit(events)) return { kind: "usage_limit" };
+      if (limitReached(events)) return { kind: "usage_limit" };
       const fault = loginFault(events);
       if (fault) return { kind: "machine_fault", message: fault };
 
@@ -400,7 +431,7 @@ export function codexAgent(path: string, options: CodexOptions = {}): CodingAgen
 
     sessionFault: (result: CommandResult) => loginFault(parseStream(result.stdout)),
 
-    hitUsageLimit: (result: CommandResult) => hitLimit(parseStream(result.stdout)),
+    hitUsageLimit: (result: CommandResult) => limitReached(parseStream(result.stdout)),
 
     parseVerdict(stdout: string): Verdict | null {
       try {

@@ -66,7 +66,7 @@ import { anyMergeDue, createQueuedMerges, watchQueuedMerges } from "./queued-mer
 import { PipelineDeps, RunDisposition, runTask } from "./pipeline.js";
 import {
   asReported,
-  withCodexLoginEnded,
+  withCodexHeld,
   checkGateCommands,
   checkRepo,
   CLAUDE_LOGIN_REFUSED,
@@ -282,7 +282,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   let leftovers = "";
   let probedSandboxRow: PreflightCheck | undefined;
   let sessionHold: { until: number; row: PreflightCheck; account: string } | null = null;
-  let codexHold: { until: number; login: number } | null = null;
+  let codexHold: { until: number; login: number; reason: string } | null = null;
 
   function showLeftovers(): void {
     if (!preflight) return;
@@ -495,8 +495,14 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   }
 
   // A new login lifts it at once; otherwise one run is let through when the time is up
-  function codexHeld(): boolean {
-    return !!codexHold && Date.now() < codexHold.until && codexLoginStamp(codexSourceHome(deps.env)) === codexHold.login;
+  function codexHeld(): string {
+    const stands = codexHold && Date.now() < codexHold.until && codexLoginStamp(codexSourceHome(deps.env)) === codexHold.login;
+    return stands ? codexHold!.reason : "";
+  }
+
+  function holdCodex(reason: string, login: number): void {
+    codexHold = { until: Date.now() + SESSION_HOLD_MS, login, reason };
+    deps.logError(`taking no task that runs on Codex for up to ${SESSION_HOLD_MS / 60_000} minutes: ${reason}`);
   }
 
   function codexRunnable(): boolean {
@@ -958,6 +964,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
         runner: deps.runner,
         logError: deps.logError,
         forgive: () => forgiveLogin("codex"),
+        hold: holdCodex,
       });
     const executor = createExecutor(taskConfig, deps.runner, claude, codex);
     const npmPath = resolvedToolPath("npm");
@@ -1084,9 +1091,6 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     const disposition = await execute(task);
     if (disposition === "settings-fault" && settings) settingsHolds.hold(task, settings, settingsFaultReason);
     if (disposition === "session-fault") await holdClaimsForSession();
-    if (disposition === "codex-session-fault") {
-      codexHold = { until: Date.now() + SESSION_HOLD_MS, login: codexLoginStamp(codexSourceHome(deps.env)) };
-    }
     return disposition;
   }
 
@@ -1183,7 +1187,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     if (row && !row.ok) return row.detail;
     if (!preflight) return preflightFailed ? `preflight could not run: ${preflightError}` : "";
     const claude = claudeUnusable();
-    return claude && !codexRunnable() ? claude : "";
+    return claude && !codexRunnable() ? [claude, codexHeld()].filter(Boolean).join("; ") : "";
   }
 
   function claudeUnusable(): string {
@@ -1254,7 +1258,8 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     // this machine taking no work (BP-793)
     preflight: () => {
       if (!preflight && !preflightFailed) return undefined;
-      const own = preflight ? asReported(codexHeld() ? withCodexLoginEnded(preflight.checks) : preflight.checks, codexRunnable()) : [{ name: SANDBOX_CHECK, ok: false, detail: claimBlocked() }];
+      const held = codexHeld();
+      const own = preflight ? asReported(held ? withCodexHeld(preflight.checks, held) : preflight.checks, codexRunnable()) : [{ name: SANDBOX_CHECK, ok: false, detail: claimBlocked() }];
       const checks = [...own, ...repoChecks, ...quarantineChecks(), ...heldChecks()];
       return { ok: checks.every((c) => c.ok), account: preflight?.account ?? "", checks };
     },

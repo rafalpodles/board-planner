@@ -1,6 +1,5 @@
 import { dirname } from "path";
 import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
-import { CODEX_LOGIN_ENDED } from "./agents/codex.js";
 import { ApiClient, BoardColumnRole, StatusIds } from "./api.js";
 import { createBudget } from "./budget.js";
 import { commitAll, MissingIdentityError, TamperedCheckoutError } from "./commit.js";
@@ -387,17 +386,14 @@ export async function releaseIfAborted(
  * edits them, so a task handed back would be claimed again on every poll. Its attempt is refunded, and
  * the agent is held from later claims (settings-hold.ts).
  */
-export type RunDisposition = void | "machine-fault" | "settings-fault" | SessionFault;
-
-type SessionFault = "session-fault" | "codex-session-fault";
+export type RunDisposition = void | "machine-fault" | "settings-fault" | "session-fault";
 
 /**
  * "session-fault" is a machine fault that says which one: a run found claude with no login. The loop
  * treats the two alike, and the wiring goes on to hold claims, because this one repeats on every task
- * until somebody signs in. "codex-session-fault" is the same for codex, and holds only what runs on it.
+ * until somebody signs in.
  */
-export function faultOf(message: string): "machine-fault" | SessionFault {
-  if (message === CODEX_LOGIN_ENDED) return "codex-session-fault";
+export function faultOf(message: string): "machine-fault" | "session-fault" {
   return message === CLAUDE_SIGNED_OUT ? "session-fault" : "machine-fault";
 }
 

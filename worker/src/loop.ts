@@ -13,7 +13,7 @@ export interface LoopDeps {
   // repeat on the next one — an unreachable remote, say. Claiming onward would walk the whole
   // approved queue through a failure none of those tasks caused, so the pass ends and the worker
   // waits out its poll interval instead. "settings-fault" is the same for a project's own commands,
-  // and "session-fault" and "codex-session-fault" for a claude or a codex with no login.
+  // and "session-fault" for a claude with no login.
   execute: (task: ClaimedTask) => Promise<RunDisposition>;
   // What a project's own commands stopped this machine running, read before each claim so that a
   // corrected setting is claimable on the next poll

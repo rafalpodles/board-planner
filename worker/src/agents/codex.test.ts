@@ -7,7 +7,7 @@ import { Runner } from "../exec.js";
 import { summarise } from "../telemetry.js";
 import { AgentRun, NO_RUN } from "./agent.js";
 import { RESULT_SCHEMA } from "../executor.js";
-import { CODEX_LOGIN_ENDED, CODEX_LOGIN_RAN_OUT, codexAgent, codexUsable, removeRunHome, strictSchema, sweepRunHomes } from "./codex.js";
+import { CODEX_LIMIT_REACHED, CODEX_LOGIN_BEING_RENEWED, CODEX_LOGIN_NOT_RENEWED, CODEX_LOGIN_RAN_OUT, codexAgent, codexUsable, removeRunHome, strictSchema, sweepRunHomes } from "./codex.js";
 
 const scratch: string[] = [];
 function dir(): string {
@@ -170,8 +170,36 @@ describe("the codex adapter's run home", () => {
     expect([command, args]).toEqual(["/x", ["debug", "models"]]);
     expect(options.env).toMatchObject({ CODEX_HOME: home });
     expect(options.env).not.toHaveProperty("CP_API_TOKEN");
-    expect(options.timeoutMs).toBeLessThan(10_000);
+    expect(options.timeoutMs, "shorter than the CLI's own token request, and a new token could be lost").toBeGreaterThan(45_000);
     expect(JSON.parse(readFileSync(join(run.dir!, "auth.json"), "utf8")).tokens).toEqual({ access_token: "renewed", refresh_token: "" });
+  });
+
+  it("gives up waiting for a slow renewal without stopping it, and the next run waits for the same one", async () => {
+    vi.useFakeTimers();
+    try {
+      let finish = () => {};
+      const asked = vi.fn<Runner["run"]>(
+        () => new Promise((resolve) => (finish = () => resolve({ code: 0, stdout: "", stderr: "", timedOut: false }))),
+      );
+      const slow = codexAgent("/x", { sourceHome: operatorHome(), tmp: dir(), runner: { run: asked } });
+
+      const first = slow.prepare({});
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(await first).toEqual({ refusal: CODEX_LOGIN_BEING_RENEWED });
+      expect(asked.mock.calls[0][2].signal).toBeUndefined();
+
+      const second = slow.prepare({});
+      finish();
+      expect(await second).toHaveProperty("dir");
+      expect(asked).toHaveBeenCalledTimes(1);
+
+      const third = slow.prepare({});
+      finish();
+      await third;
+      expect(asked).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("starts the run although the renewal failed: the run says what is wrong with the login", async () => {
@@ -289,6 +317,7 @@ describe("the codex adapter reading a finished step", () => {
     "You’ve hit your usage limit for gpt-x. Switch to another model now, or try again later.",
     "Your workspace is out of credits. Add credits to continue.",
     "You hit your spend cap set in your workspace. Increase your spend cap to continue.",
+    "Quota exceeded. Check your plan and billing details.",
   ])("takes a limit as one, for a step and for a review: %s", (text) => {
     expect(agent.interpretEdit(failed(text))).toEqual({ kind: "usage_limit" });
     expect(agent.hitUsageLimit(failed(text))).toBe(true);
@@ -298,7 +327,9 @@ describe("the codex adapter reading a finished step", () => {
     const busy = failed("exceeded retry limit, last status: 429 Too Many Requests");
     const talk = failed("stream disconnected", message("You’ve hit your usage limit."));
 
-    for (const result of [busy, talk]) {
+    const quoted = failed("stream error: You’ve hit your usage limit.");
+
+    for (const result of [busy, talk, quoted]) {
       expect(agent.interpretEdit(result)).toMatchObject({ kind: "error" });
       expect(agent.hitUsageLimit(result)).toBe(false);
     }
@@ -313,8 +344,8 @@ describe("the codex adapter reading a finished step", () => {
   const WORK = line({ type: "item.started", item: { id: "c", type: "command_execution", command: "ls" } });
 
   it.each(DEAD)("says the login has ended when the run was refused before the model did anything: %s", (text) => {
-    expect(agent.interpretEdit(failed(text, WARNING))).toEqual({ kind: "machine_fault", message: CODEX_LOGIN_ENDED });
-    expect(agent.sessionFault(failed(text, WARNING))).toBe(CODEX_LOGIN_ENDED);
+    expect(agent.interpretEdit(failed(text, WARNING))).toEqual({ kind: "machine_fault", message: CODEX_LOGIN_NOT_RENEWED });
+    expect(agent.sessionFault(failed(text, WARNING))).toBe(CODEX_LOGIN_NOT_RENEWED);
   });
 
   it.each(DEAD)("says the login ran out when the model had been working: %s", (text) => {
@@ -327,7 +358,25 @@ describe("the codex adapter reading a finished step", () => {
 
     expect(strict.interpretEdit(failed(DEAD[0], WORK))).toMatchObject({ kind: "error" });
     expect(strict.sessionFault(failed(DEAD[0], WORK))).toBeNull();
-    expect(strict.sessionFault(failed(DEAD[0]))).toBe(CODEX_LOGIN_ENDED);
+    expect(strict.sessionFault(failed(DEAD[0]))).toBe(CODEX_LOGIN_NOT_RENEWED);
+  });
+
+  it("asks for a hold on a limit and on a login that was not renewed, naming the login the run used, and on nothing else", async () => {
+    const home = dir();
+    writeFileSync(join(home, "auth.json"), "{}");
+    utimesSync(join(home, "auth.json"), 1000, 1000);
+    const hold = vi.fn();
+    const held = codexAgent("/x", { sourceHome: home, tmp: dir(), hold });
+    await held.prepare({});
+    utimesSync(join(home, "auth.json"), 2000, 2000);
+
+    held.interpretEdit(failed("stream disconnected"));
+    held.interpretEdit(failed(DEAD[0], WORK));
+    expect(hold).not.toHaveBeenCalled();
+
+    held.interpretEdit(failed("You’ve hit your usage limit."));
+    held.interpretEdit(failed(DEAD[0]));
+    expect(hold.mock.calls).toEqual([[CODEX_LIMIT_REACHED, 1_000_000], [CODEX_LOGIN_NOT_RENEWED, 1_000_000]]);
   });
 
   it("finds no fault with the login in any other failure", () => {

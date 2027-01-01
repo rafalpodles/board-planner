@@ -2,7 +2,6 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync,
 import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
-import { CODEX_LOGIN_ENDED } from "./agents/codex.js";
 import { childEnv, unconfinedAgentAllowed } from "./env.js";
 import { confine, recordDir, SANDBOX_COMMAND, UNCONFINED_ACCEPTED_DETAIL } from "./sandbox.js";
 import { npmCacheDir } from "./gates/confined-npm.js";
@@ -318,11 +317,11 @@ export function asReported(checks: PreflightCheck[], codexRunnable: boolean): Pr
   );
 }
 
-/** For a run refused a login `codex login status` still calls good: it reads the file and asks nobody */
-export function withCodexLoginEnded(checks: PreflightCheck[]): PreflightCheck[] {
+/** For what only a run can find out: `codex login status` reads the login from a file and asks nobody */
+export function withCodexHeld(checks: PreflightCheck[], reason: string): PreflightCheck[] {
   return checks.map((check) =>
     check.name === CODEX_CHECK
-      ? { name: check.name, ok: true, warn: true, detail: `${CODEX_LOGIN_ENDED}. Until then, this machine takes no task whose agent runs on Codex` }
+      ? { name: check.name, ok: true, warn: true, detail: `${reason}. This machine takes no task whose agent runs on Codex, and tries again within ${SESSION_HOLD_MS / 60_000} minutes` }
       : check
   );
 }

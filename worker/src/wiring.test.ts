@@ -5,7 +5,7 @@ import { tmpdir } from "os";
 import { dirname, join } from "path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
-import { CODEX_LOGIN_ENDED } from "./agents/codex.js";
+import { CODEX_LIMIT_REACHED, CODEX_LOGIN_NOT_RENEWED } from "./agents/codex.js";
 import { capabilities } from "./capabilities.js";
 import { ApiClient, ClaimRefused, PhaseEvent } from "./api.js";
 import { ControlDeps } from "./control.js";
@@ -1179,7 +1179,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
   });
 
   // BP-1095. `codex login status` reads the file and asks nobody, so only a run finds a login that ended
-  describe("a codex whose login has ended", () => {
+  describe("a codex nothing can run on for now", () => {
     const homes: string[] = [];
     afterAll(() => homes.forEach((home) => rmSync(home, { recursive: true, force: true })));
     const signedInCodex = () => {
@@ -1219,7 +1219,52 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(claims).toBeGreaterThan(1);
       expect(capabilities()).toContain("agent-claude");
       expect(capabilities()).not.toContain("agent-codex");
-      expect(codexRow(heartbeatDeps)).toMatchObject({ ok: true, warn: true, detail: expect.stringContaining(CODEX_LOGIN_ENDED) });
+      expect(codexRow(heartbeatDeps)).toMatchObject({ ok: true, warn: true, detail: expect.stringContaining(CODEX_LOGIN_NOT_RENEWED) });
+    });
+
+    const LIMIT = { ...ended(), stdout: `${JSON.stringify({ type: "turn.failed", error: { message: "You’ve hit your usage limit." } })}\n` };
+
+    it("does not run into a usage limit again at once: no Codex task is asked for after the first", async () => {
+      const offered: boolean[] = [];
+      const { api, heartbeatDeps, logError } = await runOneTask(undefined, undefined, {
+        codexHome: signedInCodex(),
+        codexResult: () => (offered.push(capabilities().includes("agent-codex")), LIMIT),
+        tasks: [ON_CODEX],
+        passes: 2,
+      });
+
+      expect(offered).toEqual([true]);
+      expect(api.release).toHaveBeenCalledTimes(1);
+      expect(capabilities()).not.toContain("agent-codex");
+      expect(codexRow(heartbeatDeps)).toMatchObject({ detail: expect.stringContaining(CODEX_LIMIT_REACHED) });
+      expect(logError).toHaveBeenCalledWith(expect.stringContaining(CODEX_LIMIT_REACHED));
+    });
+
+    it("holds Codex for a limit a review ran into", async () => {
+      const review = { key: "review", kind: "gate" as const, name: "Reviewed", gateKind: "review", params: { provider: "codex", model: "gpt-x" } };
+      const { api, codexRenewals } = await runOneTask(undefined, undefined, {
+        codexHome: signedInCodex(),
+        codexResult: () => LIMIT,
+        deliverable: true,
+        tasks: [{ ...CLAIMED, agent: { ...CLAIMED.agent!, sequence: [CLAIMED.agent!.sequence[0], review] } }],
+        passes: 2,
+      });
+
+      expect(codexRenewals).toBe(1);
+      expect(api.release).toHaveBeenCalledTimes(1);
+      expect(capabilities()).not.toContain("agent-codex");
+    });
+
+    it("says why a machine with nothing but Codex takes no work", async () => {
+      const { logError } = await runOneTask(undefined, undefined, {
+        unresolvedTools: ["claude"],
+        codexHome: signedInCodex(),
+        codexResult: () => LIMIT,
+        tasks: [ON_CODEX],
+        passes: 3,
+      });
+
+      expect(logError).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^not claiming any work: .*${CODEX_LIMIT_REACHED}`)));
     });
 
     it("takes Codex tasks again as soon as somebody signs in", async () => {
