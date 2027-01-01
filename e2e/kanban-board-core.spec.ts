@@ -601,27 +601,33 @@ test("the board works on a phone: every column is there and the rail scrolls", a
  *
  * So `touch-action` is guarded in `Board.test.tsx` as a property of the rendered element, and
  * "works on iOS Safari and Android Chrome" is not something this suite can answer — it needs a
- * real device.
+ * real device. WebKit refuses to construct a `Touch` from script, so there the same events carry
+ * plain objects in its place.
  */
 test.describe("swiping between the columns on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
   async function flick(page: Page, dx: number, dy = 0) {
     await page.evaluate(
-      ({ dx, dy }) => {
+      ({ dx, dy, webkit }) => {
         const rail = document
           .querySelector("[data-testid='column-planned']")!
           .closest(".overflow-x-auto") as HTMLElement;
         const box = rail.getBoundingClientRect();
         const x = box.left + box.width / 2;
         const y = box.top + box.height / 2;
-        const at = (px: number, py: number) => [
-          new Touch({ identifier: 1, target: rail, clientX: px, clientY: py }),
-        ];
-        const send = (type: string, touches: Touch[], changedTouches: Touch[]) =>
+        const at = (px: number, py: number) => {
+          const init = { identifier: 1, target: rail, clientX: px, clientY: py };
+          return [webkit ? (init as unknown as Touch) : new Touch(init)];
+        };
+        const send = (type: string, touches: Touch[], changedTouches: Touch[]) => {
+          const init = { bubbles: true, cancelable: true };
           rail.dispatchEvent(
-            new TouchEvent(type, { bubbles: true, cancelable: true, touches, changedTouches })
+            webkit
+              ? Object.assign(new Event(type, init), { touches, changedTouches })
+              : new TouchEvent(type, { ...init, touches, changedTouches })
           );
+        };
         send("touchstart", at(x, y), at(x, y));
         // Several moves rather than one: the component reads the furthest point the finger
         // reached, not only where it ended, and a single jump would leave that unexercised
@@ -630,7 +636,7 @@ test.describe("swiping between the columns on a phone", () => {
         }
         send("touchend", [], at(x + dx, y + dy));
       },
-      { dx, dy }
+      { dx, dy, webkit: page.context().browser()?.browserType().name() === "webkit" }
     );
   }
 

@@ -486,6 +486,31 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
+      # Under the name docker-compose.yml runs, so the smoke below starts the documented install.
+      # The build after it reuses these layers from the same builder
+      - name: Build the image to start it
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          build-args: |
+            GIT_SHA=${{ env.REVISION }}
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: false
+          load: true
+          tags: ghcr.io/rafalpodles/board-planner:smoke
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      # Before anything is pushed: a broken image reaches neither the version tag nor `latest` (BP-1089)
+      - name: The image starts and takes its first sign-in
+        env:
+          BOARD_PLANNER_VERSION: smoke
+          EXPECTED_SHA: ${{ env.REVISION }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/smoke-image.ts
+
       - name: Build for ${{ matrix.platform }}
         id: build
         uses: docker/build-push-action@v7

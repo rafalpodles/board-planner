@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { BOOTSTRAP_TOKEN, E2E_ENCRYPTION_KEY, E2E_MONGODB_URI } from "./e2e/seed";
-import { GROUPS } from "./e2e/groups";
+import { GROUPS, WEBKIT_SPECS } from "./e2e/groups";
 import { E2E_LICENCE_PUBLIC_KEY, E2E_LICENCE_PULL_KEY, E2E_PLATFORM_REQUEST_KEY } from "./e2e/licence-key";
 
 // 3987, not the usual 3456: a developer's own dev server and other agents share this machine
@@ -103,10 +103,15 @@ export const ORGANISATIONS_RELAY_ORIGIN = `http://127.0.0.1:${ORGANISATIONS_PORT
 // image starts it (scripts/e2e-production-server.mjs, BP-1088). For the specs whose subject only
 // exists in production output — the CSP nonce, where dev adds 'unsafe-eval' and scripts of its own
 // (BP-313) — and the core journey a person walks every day. Only the production-build job in ci.yml
-// (content-security-policy, keep-alive-timeout, kept-pages, core-journey) and the worker smoke (BP-1050) run
-// this way; the rest of the suite leans on dev-only surfaces such as /api/e2e/digest and loopback
+// (content-security-policy, keep-alive-timeout, kept-pages, core-journey), the WebKit job (BP-1089) and the
+// worker smoke (BP-1050) run this way; the rest of the suite leans on dev-only surfaces such as /api/e2e/digest and loopback
 // webhooks.
 export const RUN_AGAINST_PRODUCTION_BUILD = process.env.E2E_PROD === "1";
+
+// The subset in e2e/groups.ts once more in WebKit (BP-1089). Opt-in, so a plain run needs no second
+// browser, and because the servers then issue the plain cookie: WebKit keeps no Secure cookie from
+// http://localhost, where Chromium does.
+export const RUN_WEBKIT = process.env.E2E_WEBKIT === "1";
 
 // A stand-in for the Coda API. `codaHost` is a per-project settings field, not a global env var
 // like GITHUB_API_BASE_URL, so this needs no on/off switch of its own — a spec that never types
@@ -161,6 +166,7 @@ function devServerEnv(origin: string) {
     // otherwise move those tests onto the per-address counter (BP-395). The proxied server below
     // overrides this one line — see BP-409 — and touches nothing else here.
     TRUSTED_PROXY_HOPS: "0",
+    ...(RUN_WEBKIT ? { COOKIE_ALLOW_INSECURE: "auto", APP_ORIGIN: origin } : {}),
     // Known to day-zero.spec.ts, which claims an empty instance the way an operator does (BP-325)
     BOOTSTRAP_TOKEN,
     // The server's own key, which an organisation that stored none is given where its plan includes it
@@ -273,7 +279,7 @@ export default defineConfig({
     // Turbopack compiles /login and the board on first navigation
     navigationTimeout: 90_000,
     actionTimeout: 30_000,
-    // No viewport here. Every project below spreads `devices["Desktop Chrome"]`, whose own
+    // No viewport here. Every Chromium project below spreads `devices["Desktop Chrome"]`, whose own
     // viewport wins over anything set at this level — so a width written here is dead, and the
     // 1600x1000 that used to sit in this spot was never what ran (BP-449).
     //
@@ -288,11 +294,22 @@ export default defineConfig({
   },
   // One project per group so CI can run them as separate jobs (`--project=board`). A run with no
   // --project runs every group, which is the whole suite and what a local run wants.
-  projects: Object.entries(GROUPS).map(([name, files]) => ({
-    name,
-    use: { ...devices["Desktop Chrome"] },
-    testMatch: files.map((file) => `${__dirname}/e2e/${file}`),
-  })),
+  projects: [
+    ...Object.entries(GROUPS).map(([name, files]) => ({
+      name,
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: files.map((file) => `${__dirname}/e2e/${file}`),
+    })),
+    ...(RUN_WEBKIT
+      ? [
+          {
+            name: "webkit",
+            use: { ...devices["Desktop Safari"] },
+            testMatch: WEBKIT_SPECS.map((file) => `${__dirname}/e2e/${file}`),
+          },
+        ]
+      : []),
+  ],
   webServer: [
     {
       // First, so the dev server below never starts against a database it cannot reach

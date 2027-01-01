@@ -117,8 +117,11 @@ jobs:
   step, as the image's `:latest` below — so a backport published after a newer release leaves
   `latest` where it is.
 - **image-platform** (`ubuntu-24.04` for amd64, `ubuntu-24.04-arm` for arm64, `contents: read` +
-  `packages: write`). Builds the repository's `Dockerfile` on each architecture's own runner and, on a
-  release, pushes it by digest only. No QEMU: an emulated arm64 build hung in `npm ci` until the
+  `packages: write`). Builds the repository's `Dockerfile` on each architecture's own runner, starts the
+  result with this repository's `docker-compose.yml` and `mongo:4.4`, and takes it through a first
+  sign-in with the setup code from its log (`scripts/smoke-image.ts`, BP-1089). Only then, on a
+  release, does it push, by digest only; an image that does not start reaches neither the version tag
+  nor `latest`. No QEMU: an emulated arm64 build hung in `npm ci` until the
   90-minute timeout and pushed nothing for 1.12.0 to 1.13.0 (BP-1137).
 - **image** (`ubuntu-latest`, `contents: read` + `packages: write`, releases only). Joins the two digests with `docker buildx imagetools
   create` under `ghcr.io/rafalpodles/board-planner:X.Y.Z`, checks the index carries both amd64 and
@@ -167,7 +170,8 @@ git tag v1.0.1 && git push origin v1.0.1
 ```
 
 **Actions → Release → Run workflow** is a dry run: the build job, attached to no release, and the
-same image build for both architectures on their own runners, pushed nowhere (`image-platform`).
+same image build and first sign-in for both architectures on their own runners, pushed nowhere
+(`image-platform`).
 The macOS artifact is still downloadable by anyone for 3 days, because the repository is public. Turn
 *signed* off to exercise it before the secrets exist; that run uses no environment.
 

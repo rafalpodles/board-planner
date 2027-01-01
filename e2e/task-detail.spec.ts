@@ -303,7 +303,8 @@ test("a mention names the person, and the reader's own stands apart from the oth
 });
 
 // BP-1113. The pill shows the name, and a copy of it pasted into another comment mentioned nobody
-test("copying a comment puts back the username each pill was written as", async ({ page }) => {
+test("copying a comment puts back the username each pill was written as", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "WebKit refuses to read the clipboard back here, with clipboard-read granted");
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await openTask(page, FINISHED_TASK_NUMBER);
 
@@ -568,6 +569,7 @@ test("a read of the task that was in flight when someone unwatches does not put 
   await expect(page.getByRole("combobox", { name: "Status" })).toContainText("In Progress");
   await expect(page.getByRole("button", { name: /^Watch(?!ing)/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Watching/ })).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
 /**
