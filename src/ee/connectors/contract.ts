@@ -27,6 +27,8 @@ export interface SecretField extends FieldBase {
 
 export interface TextField extends FieldBase {
   kind: "text";
+  /** The project field that keeps when this one was last filled in from empty */
+  since?: string;
 }
 
 /** One id to another, such as a status on the other side to a column here */

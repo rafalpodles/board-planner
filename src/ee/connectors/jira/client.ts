@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Rafał Podleś. Licensed under the Board Planner Enterprise Edition Licence, see src/ee/LICENSE.
 import { allowLoopbackIn } from "@/lib/github";
-import { logUpstreamFailure, readBoundedJson, safeFetch } from "@/lib/safe-fetch";
+import { readBoundedJson, readBoundedText, safeFetch } from "@/lib/safe-fetch";
 import { ConnectorRefusal } from "../sync";
 
 // `NODE_ENV` only, as for GitHub and Superhuman Docs: a deployment never reaches a loopback host
@@ -20,7 +20,10 @@ export interface JiraAccount {
 export class JiraRefusal extends ConnectorRefusal {
   constructor(
     message: string,
-    readonly jiraStatus: number
+    readonly jiraStatus: number,
+    /** What Jira says is wrong with each field, by its own name */
+    readonly fieldErrors: Record<string, string> = {},
+    readonly reasons: string[] = []
   ) {
     super(message, 502);
   }
@@ -41,13 +44,44 @@ function explain(response: Response): string {
   }
 }
 
-export async function jiraFetch<T>({ host, email, token }: JiraAccount, path: string, body?: object): Promise<T> {
+const MAX_ERROR_BYTES = 16 * 1024;
+const MAX_REASON_LENGTH = 200;
+
+async function refusalOf(response: Response): Promise<JiraRefusal> {
+  const text = await readBoundedText(response, MAX_ERROR_BYTES);
+  console.error(`Jira API ${response.status} ${response.statusText}: ${text.slice(0, 500)}`);
+  let said: { errorMessages?: unknown; errors?: unknown } | null = null;
+  try {
+    said = JSON.parse(text);
+  } catch {
+    // A proxy in front of Jira answers in HTML
+  }
+  const readable = (value: unknown) => String(value).slice(0, MAX_REASON_LENGTH);
+  const errors = typeof said?.errors === "object" && said.errors !== null ? Object.entries(said.errors) : [];
+  const messages = Array.isArray(said?.errorMessages) ? said.errorMessages : [];
+  return new JiraRefusal(
+    explain(response),
+    response.status,
+    Object.fromEntries(errors.map(([field, reason]) => [field, readable(reason)])),
+    messages.map(readable)
+  );
+}
+
+/** No answer that can be read, so nobody knows whether Jira did what it was asked */
+export class JiraUnheard extends ConnectorRefusal {}
+
+export async function jiraFetch<T>(
+  { host, email, token }: JiraAccount,
+  path: string,
+  body?: object,
+  method: "GET" | "POST" | "PUT" = body ? "POST" : "GET"
+): Promise<T> {
   let response: Response;
   try {
     response = await safeFetch(
       `${host}/rest/api/2/${path}`,
       {
-        method: body ? "POST" : "GET",
+        method,
         headers: {
           Authorization: `Basic ${Buffer.from(`${email}:${token}`).toString("base64")}`,
           Accept: "application/json",
@@ -60,15 +94,13 @@ export async function jiraFetch<T>({ host, email, token }: JiraAccount, path: st
     );
   } catch (err) {
     console.error("Jira could not be reached:", err instanceof Error ? err.message : err);
-    throw new ConnectorRefusal("Jira could not be reached. Check the site address.", 502);
+    throw new JiraUnheard("Jira could not be reached. Check the site address.", 502);
   }
-  if (!response.ok) {
-    await logUpstreamFailure("Jira", response);
-    throw new JiraRefusal(explain(response), response.status);
-  }
+  if (!response.ok) throw await refusalOf(response);
+  if (response.status === 204) return undefined as T;
   try {
     return await readBoundedJson<T>(response, MAX_ANSWER_BYTES);
   } catch {
-    throw new ConnectorRefusal(NOT_JIRA, 502);
+    throw new JiraUnheard(NOT_JIRA, 502);
   }
 }

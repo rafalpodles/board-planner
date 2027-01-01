@@ -51,11 +51,11 @@ function line(raw: string): string {
 function inline(text: string): string {
   return text
     .replace(/\{\{(.+?)\}\}/g, "`$1`")
-    .replace(/\[([^|\]]+)\|(https?:\/\/[^\]\s]+)\]/g, "[$1]($2)")
+    .replace(/\[([^|[\]]+)\|(https?:\/\/[^\]\s]+)\]/g, "[$1]($2)")
     .replace(/\[(https?:\/\/[^\]\s|]+)\]/g, "$1")
     .replace(/(^|[\s(])\*(\S(?:[^*]*\S)?)\*(?=[\s).,;:!?]|$)/g, "$1**$2**")
     .replace(/(^|[\s(])_(\S(?:[^_]*\S)?)_(?=[\s).,;:!?]|$)/g, "$1*$2*")
     .replace(/(^|[\s(])-(\S(?:[^-]*\S)?)-(?=[\s).,;:!?]|$)/g, "$1~~$2~~")
-    .replace(/\{color(?::[^}]*)?\}/g, "")
-    .replace(/\[~(?:accountid:)?([^\]]+)\]/g, "@$1");
+    .replace(/\{color(?::[^{}]*)?\}/g, "")
+    .replace(/\[~(?:accountid:)?([^[\]]+)\]/g, "@$1");
 }

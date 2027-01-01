@@ -52,6 +52,33 @@ describe("where a status of the other tracker lands", () => {
   });
 });
 
+describe("where a task moved here goes there", () => {
+  const CANCELLED = status("5", "Cancelled", "done");
+  const BLOCKED = status("6", "Blocked", "active");
+  const UNKIND = [BLOCKED, CANCELLED, TODO, PROGRESS, DONE];
+  const names = (map: ReturnType<typeof statusMap>, id: string) => map.targetsFor(id).map((target) => UNKIND.find((one) => one.id === target)?.name);
+
+  it("is the status of the same name, and never another that only lands in the column", () => {
+    const map = statusMap(DEFAULT_PROJECT_COLUMNS, UNKIND);
+
+    expect(names(map, "done")).toEqual(["Done"]);
+    expect(names(map, "in_progress")).toEqual(["In Progress"]);
+    expect(map.statusesFor("done")).toEqual(["5", "4"]);
+    expect(statusMap(BOARD, [DONE, status("7", "Shipped", "done")]).targetsFor("shipped")).toEqual(["7"]);
+  });
+
+  it("is the one chosen for the column when none has its name, else the usual one", () => {
+    expect(names(statusMap(BOARD, UNKIND), "shipped")).toEqual(["Done"]);
+    expect(names(statusMap(BOARD, UNKIND, { "5": "shipped" }), "shipped")).toEqual(["Cancelled"]);
+    expect(names(statusMap(BOARD, UNKIND), "qa")).toEqual(["In Progress"]);
+  });
+
+  it("is any that fits when there is no better one, and none for a column that is gone", () => {
+    expect(names(statusMap(BOARD, [BLOCKED, CANCELLED]), "shipped")).toEqual(["Cancelled"]);
+    expect(names(statusMap(BOARD, UNKIND), "deleted")).toEqual([]);
+  });
+});
+
 describe("whether a column already says what a status says", () => {
   const map = statusMap(BOARD, ALL);
 

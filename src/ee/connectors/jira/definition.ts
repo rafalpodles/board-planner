@@ -16,6 +16,7 @@ export const jira: Connector = {
     { kind: "host", name: "jiraHost", label: "Site", fallback: "" },
     { kind: "text", name: "jiraEmail", label: "Account E-Mail" },
     { kind: "text", name: "jiraProjectKey", label: "Project Key" },
+    { kind: "text", name: "jiraIssueType", label: "New Issue Type", since: "jiraIssueTypeSince" },
     { kind: "map", name: "jiraStatuses", label: "Status Mapping", host: "jiraHost" },
     { kind: "secret", name: "jiraToken", label: "API Token", host: "jiraHost" },
   ],

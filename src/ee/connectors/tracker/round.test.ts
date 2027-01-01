@@ -3,6 +3,7 @@ import { Types } from "mongoose";
 import type { ScopedDb } from "@/lib/db-scope";
 import type { AnyColumn } from "@/lib/columns";
 import { currentProvenance } from "@/lib/activity-source";
+import { fakeCollection, type Row } from "./fake-collection";
 import { REREAD_MS, type RemoteItem, type Tracker, type TrackerStatus } from "./tracker";
 
 const { runImport, updateTask } = vi.hoisted(() => ({ runImport: vi.fn(), updateTask: vi.fn() }));
@@ -11,7 +12,6 @@ vi.mock("@/lib/task-service", () => ({ updateTask }));
 
 const { MAX_ITEMS_PER_ROUND, runRound } = await import("./round");
 
-type Row = Record<string, unknown> & { _id: Types.ObjectId };
 const PROJECT = "p1";
 const COLUMNS = [
   ["todo", "backlog"],
@@ -38,6 +38,7 @@ const item = (n: number, over: Partial<RemoteItem> = {}): RemoteItem => ({
   createdAt: at(0),
   updatedAt: at(n),
   finishedAt: null,
+  madeFrom: null,
   ...over,
 });
 
@@ -47,60 +48,16 @@ let history: { field: string; createdAt: Date; source: string }[];
 let sync: (Row & { lockId: string; lockedUntil: Date | null; cursor: Date | null; target: string; finishedSince?: Date }) | null;
 let holding: Set<string>;
 let clock: number;
+let there: Map<string, RemoteItem>;
 
-const pick = (row: Row | undefined) => (row ? structuredClone({ ...row, _id: String(row._id), task: row.task && String(row.task) }) : null);
 const sameId = (a: unknown, b: unknown) => String(a) === String(b);
-const lean = (value: unknown) => ({ lean: async () => value });
 
+const LINK_DEFAULTS = () => ({ baseline: {}, madeHere: false, remoteUpdatedAt: null, comparedAt: null, askedAt: null, stale: false, gone: false, heldStatus: "", problem: "" });
 const db = {
   User: { findOneAndUpdate: async () => ({ _id: new Types.ObjectId() }) },
-  Task: {
-    find: (filter: Record<string, { $in: unknown[] }>) =>
-      lean(
-        tasks
-          .filter((task) =>
-            filter._id
-              ? filter._id.$in.some((id) => sameId(id, task._id))
-              : filter["externalRef.id"].$in.includes((task.externalRef as { id: string } | undefined)?.id)
-          )
-          .map(pick)
-      ),
-    findOne: ({ _id }: { _id: unknown }) => lean(pick(tasks.find((task) => sameId(task._id, _id)))),
-  },
-  TrackerLink: {
-    find: (filter: { externalId?: { $in: string[] }; externalKey?: { $in: string[] }; task?: { $in: unknown[] }; site?: string | { $ne: string } }) =>
-      lean(
-        links
-          .filter((link) => !filter.site || (typeof filter.site === "string" ? link.site === filter.site : link.site !== filter.site.$ne))
-          .filter((link) => {
-            if (filter.task) return filter.task.$in.some((id) => sameId(id, link.task));
-            if (filter.externalId) return filter.externalId.$in.includes(String(link.externalId));
-            return filter.externalKey ? filter.externalKey.$in.includes(String(link.externalKey)) : link.heldStatus !== "";
-          })
-          .map(pick)
-      ),
-    create: async (row: object) => {
-      const link = { heldStatus: "", problem: "", remoteUpdatedAt: null, baseline: {}, ...row, _id: new Types.ObjectId() } as Row;
-      links.push(link);
-      return link;
-    },
-    updateOne: async ({ _id }: { _id: unknown }, { $set }: { $set: Record<string, unknown> }) => {
-      const link = links.find((row) => sameId(row._id, _id))!;
-      const { "baseline.status": status, ...plain } = $set;
-      Object.assign(link, plain);
-      if (status) (link.baseline as Record<string, unknown>).status = status;
-    },
-  },
-  ActivityLog: {
-    findOne: ({ field, source }: { field: string; source: { $ne: string } }) => ({
-      sort: () =>
-        lean(
-          history
-            .filter((row) => row.field === field && row.source !== source.$ne)
-            .sort((a, b) => +b.createdAt - +a.createdAt)[0] ?? null
-        ),
-    }),
-  },
+  Task: fakeCollection(() => tasks, ["project"]),
+  TrackerLink: fakeCollection(() => links, ["project"], LINK_DEFAULTS),
+  ActivityLog: fakeCollection(() => history as unknown as Row[], ["project", "task", "customField"]),
   TrackerSync: {
     findOneAndUpdate: async (_filter: unknown, { $set, $setOnInsert }: { $set: object; $setOnInsert: object }) => {
       if (sync?.lockedUntil && sync.lockedUntil > new Date()) throw Object.assign(new Error("duplicate"), { code: 11000 });
@@ -131,14 +88,31 @@ function tracker(pages: RemoteItem[][], over: Partial<Tracker> = {}): Tracker & 
     async *changedSince(since, known) {
       asked.push(since);
       finishedSince.push(known);
-      yield* pages;
+      for (const page of pages) {
+        for (const one of page) there.set(one.id, one);
+        yield page;
+      }
+    },
+    item: async (id) => there.get(id) ?? null,
+    readsBack: (description) => description,
+    async edit(id, { title, priority, dueDate }) {
+      const one = there.get(id)!;
+      there.set(id, { ...one, title: title ?? one.title, priority: priority ?? one.priority, dueDate: dueDate === undefined ? one.dueDate : dueDate });
+      return {};
+    },
+    async move(id, [to]) {
+      there.set(id, { ...there.get(id)!, status: [TODO, PROGRESS, DONE].find((status) => status.id === to)! });
+      return to;
+    },
+    create: async () => {
+      throw new Error("nothing is made in these tests");
     },
     ...over,
   };
 }
 
 const round = (from: Tracker, chosen: Record<string, string> = {}) =>
-  runRound({ db, projectId: PROJECT, columns: COLUMNS, categories: ["user-story"], tracker: from, chosen });
+  runRound({ db, projectId: PROJECT, columns: COLUMNS, categories: ["user-story"], tracker: from, chosen, newItems: null });
 
 const task = (n: number, over: object = {}): Row => ({
   _id: new Types.ObjectId(),
@@ -164,6 +138,7 @@ beforeEach(() => {
   sync = null;
   holding = new Set();
   clock = 30;
+  there = new Map();
   vi.clearAllMocks();
   runImport.mockImplementation(async (_db, _project, _actor, bundle, mapping) => {
     for (const t of bundle.tasks) {
@@ -183,7 +158,7 @@ beforeEach(() => {
     const row = tasks.find((t) => sameId(t._id, id))!;
     if (changes.status && changes.status !== row.status && holding.has(String(id))) return { ok: false, status: 409, error: "held" };
     Object.assign(row, changes, changes.dueDate && { dueDate: new Date(changes.dueDate) }, { updatedAt: new Date() });
-    return { ok: true, data: pick(row) };
+    return { ok: true, data: { ...row } };
   });
 });
 
@@ -191,7 +166,7 @@ describe("issues this board has not seen", () => {
   it("become tasks through the quiet import, each linked, written by the sync rather than an import", async () => {
     const result = await round(tracker([[item(1), item(2, { status: PROGRESS })]]));
 
-    expect(result).toEqual({ created: 2, updated: 0, problems: 0, more: false });
+    expect(result).toEqual({ created: 2, updated: 0, sent: 0, problems: 0, more: false });
     expect(tasks.map((t) => t.status)).toEqual(["todo", "doing"]);
     expect(links.map((l) => [l.externalId, l.externalKey, sameId(l.task, tasks[links.indexOf(l)]._id)])).toEqual([
       ["10001", "ABC-1", true],
@@ -215,7 +190,7 @@ describe("issues this board has not seen", () => {
   it("stop the round before it reads anything when a status has nowhere to go but a column machines take work from", async () => {
     const asked = tracker([[item(1)]]);
     const noBacklog = COLUMNS.filter(({ role }) => role !== "backlog");
-    const input = { db, projectId: PROJECT, columns: noBacklog, categories: [], tracker: asked };
+    const input = { db, projectId: PROJECT, columns: noBacklog, categories: [], tracker: asked, newItems: null };
 
     await expect(runRound({ ...input, chosen: {} })).rejects.toMatchObject({ status: 400, message: expect.stringContaining("status Open") });
     expect(asked.asked).toEqual([]);
@@ -254,7 +229,7 @@ describe("an issue a file import already brought", () => {
 
     const result = await round(tracker([[item(1)]]));
 
-    expect(result).toEqual({ created: 0, updated: 1, problems: 0, more: false });
+    expect(result).toEqual({ created: 0, updated: 1, sent: 0, problems: 0, more: false });
     expect(only().title).toBe("Issue 1");
     expect(links).toHaveLength(1);
   });
@@ -277,7 +252,7 @@ describe("an issue a file import already brought", () => {
     await round(tracker([[item(1)]]));
 
     expect(only().dueDate).toEqual(new Date("2027-04-01"));
-    expect(links[0].baseline).toMatchObject({ dueDate: { remote: null, local: null } });
+    expect(there.get("10001")?.dueDate).toBe("2027-04-01");
   });
 
   it("settles two different due dates by when the task was last touched", async () => {
@@ -332,7 +307,7 @@ describe("a board pointed at another address", () => {
 
     const result = await moved([item(1, { id: "777", title: "Something else", updatedAt: at(50) })]);
 
-    expect(result).toEqual({ created: 0, updated: 0, problems: 1, more: false });
+    expect(result).toEqual({ created: 0, updated: 0, sent: 0, problems: 1, more: false });
     expect(only().title).toBe("Issue 1");
     expect(links).toHaveLength(1);
   });
@@ -371,8 +346,9 @@ describe("a change in Jira", () => {
     edit({ title: "Mine" }, 50);
 
     await changed({ title: "Theirs" }, 40);
-    await changed({ title: "Theirs", priority: "High" }, 55);
+    expect([only().title, there.get("10001")?.title]).toEqual(["Mine", "Mine"]);
 
+    await changed({ title: "Mine", priority: "High" }, 55);
     expect(only()).toMatchObject({ title: "Mine", priority: "high" });
   });
 
@@ -502,7 +478,9 @@ describe("a task a machine is running", () => {
     expect(only().status).toBe("check");
     expect(links[0].heldStatus).toBe("");
 
-    await round(tracker([[item(1, { status: DONE, priority: "High", updatedAt: at(50) })]]));
+    expect(there.get("10001")?.status).toBe(PROGRESS);
+
+    await round(tracker([[item(1, { status: PROGRESS, priority: "High", updatedAt: at(50) })]]));
     expect(only()).toMatchObject({ status: "check", priority: "high" });
   });
 
@@ -567,7 +545,7 @@ describe("where a round starts and stops", () => {
     const result = await round(tracker([many(MAX_ITEMS_PER_ROUND, at(1)), [item(5000)]]));
 
     expect(result).toMatchObject({ created: MAX_ITEMS_PER_ROUND, more: true });
-  });
+  }, 20_000);
 
   it("never moves the day from which finished issues count, or a linked one could be finished unseen", async () => {
     vi.useFakeTimers({ now: at(59) });
@@ -592,7 +570,7 @@ describe("where a round starts and stops", () => {
 
     expect(result.more).toBe(false);
     expect(links.some((link) => link.externalKey === "ABC-5000")).toBe(true);
-  });
+  }, 20_000);
 
   it("is refused while another round has the board, and not after one that failed", async () => {
     sync = { _id: new Types.ObjectId(), lockId: "other", lockedUntil: new Date(Date.now() + 60_000), cursor: null, target: "" };

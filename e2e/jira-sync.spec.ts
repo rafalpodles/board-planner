@@ -20,6 +20,7 @@ const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).
 interface Issue {
   id: string;
   key: string;
+  type?: string;
   summary: string;
   status?: string;
   priority?: string;
@@ -161,7 +162,41 @@ test("issues come in as tasks where their status points, and a later change in J
 
   await openJira(page);
   expect(await syncNow(page)).toBe(200);
-  await expect(page.getByTestId("toast").last()).toHaveText("No changes in Jira since the last sync");
+  await expect(page.getByTestId("toast").last()).toHaveText("No changes since the last sync");
+});
+
+test("changes made on the board go to Jira, and a new task becomes an issue once a type is chosen", async ({ page, request }) => {
+  const inJiraNow = async (): Promise<Issue[]> => (await request.get(`${JIRA_STUB_URL}/issues`)).json();
+  const create = (title: string) => page.request.post(`${PROJECT}/tasks`, { headers: SAME_ORIGIN, data: { title, description: "**Why** it matters", status: "in_progress" } });
+  await signIn(page);
+  await connect(page);
+  expect(await syncNow(page)).toBe(200);
+  const [login] = await fromJira();
+
+  await page.goto(`/projects/${PROJECT_KEY}/tasks/${login.taskNumber}`);
+  const renamed = page.waitForResponse((r) => r.url().endsWith(`/tasks/${login._id}`) && r.request().method() === "PUT");
+  await page.getByLabel("Task title").fill("Fix the login for everybody");
+  expect((await renamed).status()).toBe(200);
+  expect((await create("Older than the choice")).status()).toBe(201);
+
+  await openJira(page);
+  await page.getByLabel("New Tasks in Jira").selectOption("Bug");
+  await save(page);
+  expect((await create("Made on the board")).status()).toBe(201);
+  expect(await syncNow(page)).toBe(200);
+  await expect(page.getByTestId("toast").last()).toHaveText("2 tasks sent to Jira");
+
+  const issues = await inJiraNow();
+  expect(issues.find(({ key }) => key === "ABC-1")).toMatchObject({ summary: "Fix the login for everybody", status: "In Progress", priority: "Highest" });
+  expect(issues).toHaveLength(4);
+  expect(issues[3]).toMatchObject({ key: "ABC-4", type: "Bug", summary: "Made on the board", status: "In Progress", description: "*Why* it matters" });
+  const [, , made] = await fromJira();
+  expect(made).toMatchObject({ title: "Made on the board", externalRef: { source: "Jira", id: "ABC-4" } });
+
+  expect(await syncNow(page)).toBe(200);
+  await expect(page.getByTestId("toast").last()).toHaveText("No changes since the last sync");
+  expect(await fromJira()).toHaveLength(3);
+  expect(await inJiraNow()).toHaveLength(4);
 });
 
 test("what Jira refuses is said in words, and its own trouble is not taken for this server's", async ({ page, request }) => {

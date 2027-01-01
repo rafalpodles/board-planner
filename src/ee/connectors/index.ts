@@ -46,14 +46,19 @@ export const CONNECTOR_SECRET_LABELS: Record<string, string> = Object.fromEntrie
   )
 );
 
+export const CONNECTOR_STAMPS: readonly { field: string; since: string }[] = CONNECTORS.flatMap((connector) =>
+  fieldsOfKind(connector, "text").flatMap(({ name, since }) => (since ? [{ field: name, since }] : []))
+);
+
 export function connectorSchemaFields(): Record<string, object> {
-  return Object.fromEntries(
-    CONNECTORS.flatMap((connector) =>
+  return Object.fromEntries([
+    ...CONNECTOR_STAMPS.map(({ since }) => [since, { type: Date, default: null }]),
+    ...CONNECTORS.flatMap((connector) =>
       connector.fields.map((field) => {
         if (field.kind === "map") return [field.name, { type: Object, default: {} }];
         if (field.kind === "secret") return [field.name, { type: String, default: "" }];
         return [field.name, { type: String, default: field.kind === "host" ? field.fallback : "", trim: true }];
       })
-    )
-  );
+    ),
+  ]);
 }

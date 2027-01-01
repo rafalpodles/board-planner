@@ -15,6 +15,7 @@ async function open(db: ScopedDb, projectId: string) {
     columns: getProjectColumns(project),
     categories: (project.categories ?? []).map((category) => category.name),
     chosen: project.jiraStatuses ?? {},
+    newItems: project.jiraIssueType && project.jiraIssueTypeSince ? { type: project.jiraIssueType, since: project.jiraIssueTypeSince } : null,
     tracker: jiraTracker({ host, email: project.jiraEmail, token: secret }, project.jiraProjectKey),
   };
 }
@@ -33,8 +34,8 @@ export interface JiraStatusChoice {
 export function jiraStatusChoices(db: ScopedDb, projectId: string): Promise<NextResponse> {
   return answerSync(async () => {
     const { tracker, columns } = await open(db, projectId);
-    const statuses = await tracker.statuses();
+    const [statuses, issueTypes] = [await tracker.statuses(), await tracker.itemTypes()];
     const map = statusMap(columns, statuses);
-    return { statuses: statuses.map((status): JiraStatusChoice => ({ id: status.id, name: status.name, automatic: map.columnFor(status) })) };
+    return { issueTypes, statuses: statuses.map((status): JiraStatusChoice => ({ id: status.id, name: status.name, automatic: map.columnFor(status) })) };
   });
 }

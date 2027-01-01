@@ -17,7 +17,7 @@ afterEach(cleanup);
 beforeEach(() => {
   Object.assign(entitlement, { loading: false, entitled: true, error: false });
   vi.clearAllMocks();
-  api.get.mockResolvedValue({ statuses: [{ id: "1", name: "To Do", automatic: "planned" }, { id: "2", name: "Doing", automatic: "in_progress" }] });
+  api.get.mockResolvedValue({ issueTypes: ["Story", "Bug"], statuses: [{ id: "1", name: "To Do", automatic: "planned" }, { id: "2", name: "Doing", automatic: "in_progress" }] });
 });
 
 const CONNECTED = {
@@ -80,6 +80,20 @@ describe("JiraPanel", () => {
     expect(settings.draft.value.jiraStatuses).toEqual({ "2": "planned" });
   });
 
+  it("creates no issues until a type is chosen, and keeps showing one Jira no longer has", async () => {
+    const { unmount } = show(CONNECTED);
+    const select = (await screen.findByLabelText("New Tasks in Jira")) as HTMLSelectElement;
+    expect(select.value).toBe("");
+    fireEvent.change(select, { target: { value: "Bug" } });
+    expect(settings.draft.value.jiraIssueType).toBe("Bug");
+    unmount();
+
+    show({ ...CONNECTED, jiraIssueType: "Request" } as ApiProject);
+    const kept = (await screen.findByLabelText("New Tasks in Jira")) as HTMLSelectElement;
+    expect(kept.value).toBe("Request");
+    expect(within(kept).getAllByRole("option").map((option) => option.textContent)).toEqual(["Do not create issues", "Create as Request", "Create as Story", "Create as Bug"]);
+  });
+
   it("says why the statuses could not be read", async () => {
     api.get.mockRejectedValue(new Error("The Jira account cannot see a project ABC on this site."));
 
@@ -104,9 +118,11 @@ describe("JiraPanel", () => {
   });
 
   it.each([
-    [{ created: 1, updated: 2, problems: 0, more: false }, "1 task created and 2 updated from Jira", "success"],
-    [{ created: 0, updated: 0, problems: 0, more: false }, "No changes in Jira since the last sync", "success"],
-    [{ created: 1000, updated: 0, problems: 1, more: true }, "1000 tasks created and 0 updated from Jira; 1 change could not be made here; sync again for the rest", "info"],
+    [{ created: 1, updated: 2, sent: 0, problems: 0, more: false }, "1 task created and 2 updated from Jira", "success"],
+    [{ created: 0, updated: 0, sent: 2, problems: 0, more: false }, "2 tasks sent to Jira", "success"],
+    [{ created: 0, updated: 0, sent: 0, problems: 0, more: false }, "No changes since the last sync", "success"],
+    [{ created: 0, updated: 0, sent: 0, problems: 0, more: true }, "No changes since the last sync; sync again for the rest", "info"],
+    [{ created: 1000, updated: 0, sent: 1, problems: 1, more: true }, "1000 tasks created and 0 updated from Jira; 1 task sent to Jira; 1 change could not be made; sync again for the rest", "info"],
   ])("says what a sync did: %o", async (answer, message, tone) => {
     api.post.mockResolvedValue(answer);
     show(CONNECTED);

@@ -17,6 +17,7 @@ vi.mock("@/ee/connectors/coda/definition", () => ({
     fields: [
       { kind: "host", name: "trackerHost", label: "Site", fallback: "" },
       { kind: "text", name: "trackerProject", label: "Project" },
+      { kind: "text", name: "trackerType", label: "New Items", since: "trackerTypeSince" },
       { kind: "secret", name: "trackerToken", label: "Token", host: "trackerHost" },
       { kind: "map", name: "trackerStatuses", label: "Statuses", host: "trackerHost" },
     ],
@@ -126,6 +127,24 @@ describe("a project write, for a connector with every kind of field", () => {
     expect(moved).toContain('"trackerStatuses":{}');
     expect(first).toContain('"trackerStatuses":{"10000":"ready"}');
     expect(retyped).toContain('"trackerStatuses":{"10000":"ready"}');
+  });
+
+  it("keeps the day a setting was first filled in, by this server's clock", async () => {
+    const since = async (before: object, body: object) => {
+      findOneAndUpdate.mockClear();
+      stored(before);
+      expect((await put(body)).status).toBe(200);
+      const update = findOneAndUpdate.mock.calls[0][1];
+      return (update.$set ?? update).trackerTypeSince;
+    };
+    const day = new Date("2026-05-01");
+
+    expect(await since({}, { trackerType: "Bug", trackerTypeSince: "2020-01-01" })).toBeInstanceOf(Date);
+    expect(await since({}, { trackerType: "Bug", trackerTypeSince: "2020-01-01" })).not.toEqual(new Date("2020-01-01"));
+    expect(await since({ trackerType: "Bug" }, { trackerType: "Bug" })).toBeInstanceOf(Date);
+    expect(await since({ trackerType: "Bug", trackerTypeSince: day }, { trackerType: "Task" })).toBeUndefined();
+    expect(await since({ trackerType: "Bug", trackerTypeSince: day }, { trackerType: "" })).toBeNull();
+    expect(await since({ trackerType: "Bug", trackerTypeSince: day }, { trackerProject: "ABC", trackerTypeSince: null })).toBeUndefined();
   });
 
   it("asks for that connector's own plan, except to clear it", async () => {

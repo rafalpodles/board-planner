@@ -1131,6 +1131,9 @@ export interface IProject {
   jiraHost: string;
   jiraEmail: string;
   jiraProjectKey: string;
+  /** The type of issue a new task makes in Jira; empty makes none */
+  jiraIssueType: string;
+  jiraIssueTypeSince: Date | null;
   jiraStatuses: Record<string, string>;
   jiraToken: string;
   taskCounter: number;
@@ -1468,6 +1471,7 @@ export interface ApiProject {
   jiraHost?: string;
   jiraEmail?: string;
   jiraProjectKey?: string;
+  jiraIssueType?: string;
   jiraStatuses?: Record<string, string>;
   jiraTokenSet?: boolean;
   taskCounter: number;
