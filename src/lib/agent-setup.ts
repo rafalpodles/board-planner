@@ -123,7 +123,11 @@ export interface SetupStep {
   detail: string;
   /** Where the person does what the row is waiting for, when that is a page of this app */
   href?: string;
+  /** The words of `detail` that carry the link; absent, all of it does */
+  linkText?: string;
 }
+
+type StepWait = Pick<SetupStep, "detail" | "href" | "linkText">;
 
 const NEW_BOARD: SetupStepKey[] = ["agent", "board", "gates", "machine", "task"];
 
@@ -152,7 +156,7 @@ export function agentSetupSteps(facts: AgentSetupFacts): SetupStep[] {
   });
 }
 
-function waitingOn(key: SetupStepKey, facts: AgentSetupFacts): { detail: string; href?: string } {
+function waitingOn(key: SetupStepKey, facts: AgentSetupFacts): StepWait {
   switch (key) {
     case "agent":
       return { detail: "Waiting for your coding agent to connect" };
@@ -182,16 +186,17 @@ function waitingOn(key: SetupStepKey, facts: AgentSetupFacts): { detail: string;
   }
 }
 
+const WORKERS_SETTINGS = "Project settings → Workers";
 const workersSettingsHref = (key: string) => `/projects/${encodeURIComponent(key)}/settings?section=workers`;
 
-function obstacleDetail(obstacle: NonNullable<AgentSetupFacts["obstacle"]>, facts: AgentSetupFacts): { detail: string; href?: string } {
+function obstacleDetail(obstacle: NonNullable<AgentSetupFacts["obstacle"]>, facts: AgentSetupFacts): StepWait {
   const { agentName, missing, lacks, lacksTogether, reason } = obstacle;
   const runsOn = lacks.map(providerLabel).join(" and ");
   const signIn = `(${signInCommands(lacks).join(", ")}) and restart its worker`;
   const ownCommands = facts.maySetCommands
-    ? "set this board's own commands in Project settings → Workers"
-    : "ask the board's owner to set its own commands in Project settings → Workers";
-  const href = facts.maySetCommands && facts.project ? { href: workersSettingsHref(facts.project.key) } : {};
+    ? `set this board's own commands in ${WORKERS_SETTINGS}`
+    : `ask the board's owner to set its own commands in ${WORKERS_SETTINGS}`;
+  const href = facts.maySetCommands && facts.project ? { href: workersSettingsHref(facts.project.key), linkText: WORKERS_SETTINGS } : {};
   switch (obstacle.gap) {
     case "machine-missing-repository":
       return {
@@ -204,7 +209,7 @@ function obstacleDetail(obstacle: NonNullable<AgentSetupFacts["obstacle"]>, fact
       };
     case "machine-lacks-cli":
       return {
-        detail: `The agent ${agentName} runs on ${runsOn}, and ${
+        detail: `The agent "${agentName}" runs on ${runsOn}, and ${
           lacksTogether
             ? "none of your machines runs both. Sign in to the one it lacks on one of them"
             : `none of your machines can run ${lacks.length === 1 ? "it" : "them"}. Sign in on one of them`
@@ -212,14 +217,14 @@ function obstacleDetail(obstacle: NonNullable<AgentSetupFacts["obstacle"]>, fact
       };
     case "machine-refuses-gates":
       return {
-        detail: `The agent ${agentName} has a build or test gate, and your machines take no task with one from this board${
+        detail: `The agent "${agentName}" has a build or test gate, and your machines take no task with one from this board${
           reason ? `: ${reason}. Fix that` : ". Fix their checkouts"
         }, or ${ownCommands}.`,
         ...href,
       };
     case "machines-split":
       return {
-        detail: `The agent ${agentName} runs on ${runsOn} and has a build or test gate, and none of your machines can do both. Where ${runsOn} can run, this board's checkout refuses those gates${
+        detail: `The agent "${agentName}" runs on ${runsOn} and has a build or test gate, and none of your machines can do both. Where ${runsOn} can run, this board's checkout refuses those gates${
           reason ? `: ${reason}` : ""
         }. Fix that, or ${ownCommands}, or sign in to ${runsOn} on another machine ${signIn}.`,
         ...href,

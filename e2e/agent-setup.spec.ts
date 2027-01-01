@@ -358,14 +358,14 @@ test.describe("a connected Mac that cannot do the board's work", () => {
     const row = step(page, "machine");
     await expect(row).toHaveAttribute("data-state", "waiting");
     await expect(row).toContainText(
-      `The agent ${BUILD_GATE_HANDOVER_AGENT_NAME} has a build or test gate, and your machines take no task with one from this board: no package-lock.json. Fix that, or set this board's own commands in Project settings → Workers.`
+      `The agent "${BUILD_GATE_HANDOVER_AGENT_NAME}" has a build or test gate, and your machines take no task with one from this board: no package-lock.json. Fix that, or set this board's own commands in Project settings → Workers.`
     );
     expect((await setupAnswer(page)).run).toBeNull();
     await expect(page.getByTestId("run-first-task")).toHaveCount(0);
 
     expect(await guideMachineStep(page)).toMatchObject({ done: false });
     await page.goto(`/setup/agent?project=${PROJECT_KEY}`);
-    await row.getByRole("link").click();
+    await row.getByRole("link", { name: "Project settings → Workers" }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT_KEY}/settings\\?section=workers$`));
     await expect(page.getByRole("heading", { name: "Autonomous Workers" })).toBeVisible();
 
@@ -385,7 +385,7 @@ test.describe("a connected Mac that cannot do the board's work", () => {
     const row = step(page, "machine");
     await expect(row).toHaveAttribute("data-state", "waiting");
     await expect(row).toContainText(
-      `The agent ${CODEX_HANDOVER_AGENT_NAME} runs on Codex, and none of your machines can run it. Sign in on one of them (codex login) and restart its worker, or choose another agent.`
+      `The agent "${CODEX_HANDOVER_AGENT_NAME}" runs on Codex, and none of your machines can run it. Sign in on one of them (codex login) and restart its worker, or choose another agent.`
     );
     expect((await setupAnswer(page)).run).toBeNull();
 

@@ -176,7 +176,7 @@ describe("a live machine that cannot do the work of the agent Run uses (BP-1249)
     [
       "refuses the gates and gives no reason",
       {},
-      "The agent Default has a build or test gate, and your machines take no task with one from this board. Fix their checkouts, or set this board's own commands in Project settings → Workers.",
+      "The agent \"Default\" has a build or test gate, and your machines take no task with one from this board. Fix their checkouts, or set this board's own commands in Project settings → Workers.",
       WORKERS,
     ],
     [
@@ -194,13 +194,13 @@ describe("a live machine that cannot do the work of the agent Run uses (BP-1249)
     [
       "has one of the two tools the agent needs",
       { gap: "machine-lacks-cli", lacks: ["claude", "codex"], lacksTogether: true },
-      "The agent Default runs on Claude Code and Codex, and none of your machines runs both. Sign in to the one it lacks on one of them (claude auth login, codex login) and restart its worker, or choose another agent.",
+      "The agent \"Default\" runs on Claude Code and Codex, and none of your machines runs both. Sign in to the one it lacks on one of them (claude auth login, codex login) and restart its worker, or choose another agent.",
       undefined,
     ],
     [
       "lacks a tool where the other refuses the gates",
       { gap: "machines-split", lacks: ["codex"], reason: "no build script" },
-      "The agent Default runs on Codex and has a build or test gate, and none of your machines can do both. Where Codex can run, this board's checkout refuses those gates: no build script. Fix that, or set this board's own commands in Project settings → Workers, or sign in to Codex on another machine (codex login) and restart its worker.",
+      "The agent \"Default\" runs on Codex and has a build or test gate, and none of your machines can do both. Where Codex can run, this board's checkout refuses those gates: no build script. Fix that, or set this board's own commands in Project settings → Workers, or sign in to Codex on another machine (codex login) and restart its worker.",
       WORKERS,
     ],
   ])("stays open and says what to do when it %s", (_name, obstacle, detail, href) => {
@@ -208,6 +208,7 @@ describe("a live machine that cannot do the work of the agent Run uses (BP-1249)
     expect(machine.state).toBe("waiting");
     expect(machine.detail).toBe(detail);
     expect(machine.href).toBe(href);
+    expect(machine.linkText).toBe(href && "Project settings → Workers");
   });
 
   it("says so even while an earlier row is the one being waited on", () => {

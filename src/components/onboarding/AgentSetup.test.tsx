@@ -42,15 +42,22 @@ describe("a machine that cannot run the board's checks (BP-1249)", () => {
     await shown({
       steps: DONE.steps.map((step) =>
         step.key === "machine"
-          ? { ...step, state: "waiting", detail: "no package-lock.json. Fix that", href: "/projects/PAY/settings?section=workers" }
+          ? {
+              ...step,
+              state: "waiting",
+              detail: "No package-lock.json. Set commands in Project settings → Workers.",
+              href: "/projects/PAY/settings?section=workers",
+              linkText: "Project settings → Workers",
+            }
           : step
       ),
     });
 
     const row = screen.getByTestId("setup-step-machine");
     expect(row.getAttribute("data-state")).toBe("waiting");
-    expect(row.querySelector("a")!.getAttribute("href")).toBe("/projects/PAY/settings?section=workers");
-    expect(row.textContent).toContain("no package-lock.json");
+    const link = screen.getByRole("link", { name: "Project settings → Workers" });
+    expect(link.getAttribute("href")).toBe("/projects/PAY/settings?section=workers");
+    expect(row.textContent).toContain("No package-lock.json. Set commands in Project settings → Workers.");
     expect(screen.queryByTestId("run-first-task")).toBeNull();
     expect(screen.queryByTestId("setup-finished")).toBeNull();
   });

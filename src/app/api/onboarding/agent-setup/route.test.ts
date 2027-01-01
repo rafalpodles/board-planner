@@ -415,8 +415,9 @@ describe("GET /api/onboarding/agent-setup", () => {
           key: "machine",
           state: "waiting",
           detail:
-            "The agent Default has a build or test gate, and your machines take no task with one from this board: no package-lock.json. Fix that, or set this board's own commands in Project settings → Workers.",
+            "The agent \"Default\" has a build or test gate, and your machines take no task with one from this board: no package-lock.json. Fix that, or set this board's own commands in Project settings → Workers.",
           href: "/projects/PAY/settings?section=workers",
+          linkText: "Project settings → Workers",
         });
         expect(run).toBeNull();
 
@@ -441,7 +442,7 @@ describe("GET /api/onboarding/agent-setup", () => {
         expect(machine).toMatchObject({
           state: "waiting",
           detail:
-            "The agent Default runs on Codex, and none of your machines can run it. Sign in on one of them (codex login) and restart its worker, or choose another agent.",
+            "The agent \"Default\" runs on Codex, and none of your machines can run it. Sign in on one of them (codex login) and restart its worker, or choose another agent.",
         });
         expect(run).toBeNull();
       });
@@ -464,7 +465,7 @@ describe("GET /api/onboarding/agent-setup", () => {
 
         agents({ gated: [OWN] });
         const held = await screen();
-        expect(held.machine.detail).toContain("The agent Named on the task has a build or test gate");
+        expect(held.machine.detail).toContain("The agent \"Named on the task\" has a build or test gate");
         expect(held.run).toBeNull();
       });
 

@@ -294,7 +294,9 @@ function StepRow({ step }: { step: SetupStep }) {
           <span className="sr-only">: {step.state === "done" ? "done" : step.state === "waiting" ? "in progress" : "not yet"}</span>
         </span>
         {step.detail &&
-          (step.href ? (
+          (step.href && step.linkText ? (
+            <LinkedDetail detail={step.detail} href={step.href} linkText={step.linkText} />
+          ) : step.href ? (
             <Link href={step.href} className="block break-words text-xs text-primary hover:underline">
               {step.detail}
             </Link>
@@ -305,5 +307,18 @@ function StepRow({ step }: { step: SetupStep }) {
           ))}
       </span>
     </li>
+  );
+}
+
+function LinkedDetail({ detail, href, linkText }: { detail: string; href: string; linkText: string }) {
+  const at = detail.lastIndexOf(linkText);
+  return (
+    <span className="block break-words text-xs text-primary">
+      {detail.slice(0, at)}
+      <Link href={href} className="font-medium underline">
+        {linkText}
+      </Link>
+      {detail.slice(at + linkText.length)}
+    </span>
   );
 }
