@@ -304,8 +304,8 @@ test("a mention names the person, and the reader's own stands apart from the oth
 
 // BP-1113. The pill shows the name, and a copy of it pasted into another comment mentioned nobody
 test("copying a comment puts back the username each pill was written as", async ({ page, browserName }) => {
-  test.skip(browserName === "webkit", "Playwright has no clipboard permission to grant in WebKit");
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  // Playwright's WebKit knows no clipboard-write permission and refuses the whole grant over it
+  await page.context().grantPermissions(browserName === "webkit" ? ["clipboard-read"] : ["clipboard-read", "clipboard-write"]);
   await openTask(page, FINISHED_TASK_NUMBER);
 
   const posted = taskWrite(page, "POST", `/tasks/${FINISHED_TASK_ID}/comments`);

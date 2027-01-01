@@ -183,7 +183,9 @@ describe("the release workflow", () => {
     expect(smoke).toBeGreaterThan(loaded);
     expect(push).toBeGreaterThan(smoke);
     const smokeStep = platformJob.slice(platformJob.indexOf("- name: The image starts"), platformJob.indexOf("- name: Build for "));
-    expect(smokeStep).not.toMatch(/\bif:|continue-on-error/);
+    expect(smokeStep).not.toMatch(/\bif:|continue-on-error|\|\|/);
+    expect(platformJob.slice(platformJob.indexOf("- name: Build for "))).not.toMatch(/always\(\)|failure\(\)/);
+    expect(imageJob).not.toMatch(/\n    if:.*(always|failure)\(\)/);
     expect(imageJob).toContain("needs: [resolve, image-platform]");
   });
 

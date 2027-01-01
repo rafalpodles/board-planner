@@ -103,8 +103,8 @@ export const ORGANISATIONS_RELAY_ORIGIN = `http://127.0.0.1:${ORGANISATIONS_PORT
 // image starts it (scripts/e2e-production-server.mjs, BP-1088). For the specs whose subject only
 // exists in production output — the CSP nonce, where dev adds 'unsafe-eval' and scripts of its own
 // (BP-313) — and the core journey a person walks every day. Only the production-build job in ci.yml
-// (content-security-policy, keep-alive-timeout, kept-pages, core-journey) and the worker smoke (BP-1050) run
-// this way; the rest of the suite leans on dev-only surfaces such as /api/e2e/digest and loopback
+// (content-security-policy, keep-alive-timeout, kept-pages, core-journey), the WebKit job (BP-1089) and the
+// worker smoke (BP-1050) run this way; the rest of the suite leans on dev-only surfaces such as /api/e2e/digest and loopback
 // webhooks.
 export const RUN_AGAINST_PRODUCTION_BUILD = process.env.E2E_PROD === "1";
 
@@ -278,7 +278,7 @@ export default defineConfig({
     // Turbopack compiles /login and the board on first navigation
     navigationTimeout: 90_000,
     actionTimeout: 30_000,
-    // No viewport here. Every project below spreads `devices["Desktop Chrome"]`, whose own
+    // No viewport here. Every Chromium project below spreads `devices["Desktop Chrome"]`, whose own
     // viewport wins over anything set at this level — so a width written here is dead, and the
     // 1600x1000 that used to sit in this spot was never what ran (BP-449).
     //

@@ -187,7 +187,7 @@ jobs:
       - run: npm run build
 
   e2e_production_csp:
-    # Every other e2e job runs `next dev`. This one runs the standalone server the Docker image and
+    # Every other e2e job but the WebKit one runs `next dev`. This one runs the standalone server the Docker image and
     # Railway run (scripts/e2e-production-server.mjs): the CSP nonce, which dev loosens, the
     # keep-alive the image sets, the pages the browser keeps, which dev never prefetches, and a
     # person's core journey through the production bundles (BP-313, BP-814, BP-1088, BP-1238).

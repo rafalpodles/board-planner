@@ -77,7 +77,8 @@ export async function firstSignIn(origin: string, setupCode: string, expectedSha
 }
 
 function compose(args: string[], capture = false) {
-  const result = spawnSync("docker", ["compose", "-p", PROJECT, ...args], {
+  // A checkout's own .env would name its database and setup code
+  const result = spawnSync("docker", ["compose", "--env-file", "/dev/null", "-p", PROJECT, ...args], {
     cwd: join(import.meta.dirname, ".."),
     encoding: "utf8",
     stdio: capture ? "pipe" : "inherit",

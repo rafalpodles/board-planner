@@ -24,7 +24,8 @@ async function instance(broken: Record<string, Handler> = {}): Promise<string> {
     "GET /login": () => ({ status: 200, body: `<script src="${SCRIPT}"></script>` }),
     [`GET ${SCRIPT}`]: () => ({ status: 200, body: "" }),
     "GET /api/auth/instance": () => ({ status: 200, body: { unclaimed: account === null } }),
-    [ACCOUNTS]: (_request, body) => {
+    [ACCOUNTS]: (request, body) => {
+      if (request.headers.origin !== `http://${request.headers.host}`) return { status: 403, body: { error: "Cross-site request" } };
       if (body.setupCode !== CODE) return { status: 403, body: { error: "The setup code is missing or wrong." } };
       account = body;
       return { status: 201, body: {} };
@@ -82,6 +83,9 @@ describe("the image smoke", () => {
 
     const down = await instance({ "GET /api/auth/instance": () => ({ status: 503, body: "no database" }) });
     await expect(waitUntilUnclaimed(down, 50, 5)).rejects.toThrow(/503 no database/);
+
+    const taken = await instance({ "GET /api/auth/instance": () => ({ status: 200, body: { unclaimed: false } }) });
+    await expect(waitUntilUnclaimed(taken, 50, 5)).rejects.toThrow(/"unclaimed":false/);
   });
 
   it("reads the code out of the line src/lib/setup-code.ts prints", () => {
