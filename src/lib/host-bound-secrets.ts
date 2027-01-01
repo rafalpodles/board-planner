@@ -1,3 +1,5 @@
+export const CODA_DEFAULT_HOST = "https://docs.superhuman.com";
+
 /**
  * An integration token is issued for one host, so it must not survive that host being repointed.
  *
@@ -11,7 +13,7 @@
  */
 export const HOST_BOUND_SECRETS = [
   { host: "gitlabHost", token: "gitlabToken", label: "GitLab", fallback: "https://gitlab.com" },
-  { host: "codaHost", token: "codaToken", label: "Coda", fallback: "https://coda.io" },
+  { host: "codaHost", token: "codaToken", label: "Superhuman Docs", fallback: CODA_DEFAULT_HOST },
 ] as const;
 
 export type HostBoundSecret = (typeof HOST_BOUND_SECRETS)[number];

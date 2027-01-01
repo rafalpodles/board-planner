@@ -120,7 +120,7 @@ function leftOut(spooled: SpooledExport): string[] {
   const servers = Array.isArray(pm.mcpServers) ? pm.mcpServers.length : 0;
   if (servers) notes.push(plural(servers, "PM agent connection"));
   if (project.repositoryUrl || project.githubRepo || project.gitlabRepo || project.codaDocId) {
-    notes.push("repository and Coda tokens: an export carries none, so paste them again in Project settings");
+    notes.push("repository and Superhuman Docs (formerly Coda) tokens: an export carries none, so paste them again in Project settings");
   }
   if (spooled.crossBoardLinks) notes.push(plural(spooled.crossBoardLinks, "link to a task on another board", "links to tasks on other boards"));
   const autonomy = isRecord(pm.autonomy) ? pm.autonomy : {};

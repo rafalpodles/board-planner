@@ -68,8 +68,8 @@ export const INTEGRATIONS: Definition[] = [
   {
     id: "coda",
     brand: "coda",
-    name: "Coda",
-    blurb: "Mirror tasks into a Coda table",
+    name: "Superhuman Docs (formerly Coda)",
+    blurb: "Mirror tasks into a Superhuman Docs table",
     isConfigured: (p) => !!p.codaDocId || !!p.codaTokenSet,
     summary: (p) => p.codaDocId || "Not configured yet",
   },

@@ -16,4 +16,6 @@ Every source file here starts with:
 // Copyright (c) 2026 Rafał Podleś. Licensed under the Board Planner Enterprise Edition Licence, see src/ee/LICENSE.
 ```
 
-`connectors/coda/` is the first paid connector (BP-651), gated by `integrations.coda`.
+`connectors/coda/` is the first paid connector (BP-651), gated by `integrations.coda`. The product is now called
+Superhuman Docs, which is what the interface says; the `coda*` fields, the route and the feature key keep the
+old name, since they are stored data and licence payload (BP-852).

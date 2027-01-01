@@ -4,6 +4,7 @@ import { STORED_RELATION } from "@/lib/permissions";
 import { withOrganisation } from "@/lib/organisation-field";
 import { MAX_REPOSITORY_URL_LENGTH, REPOSITORY_NAME_MAX_LENGTH } from "@/lib/repositories";
 import { DEFAULT_DONE_WINDOW_DAYS } from "@/lib/done-window";
+import { CODA_DEFAULT_HOST } from "@/lib/host-bound-secrets";
 
 const categorySchema = new Schema(
   {
@@ -317,7 +318,7 @@ const projectSchema = new Schema<IProject>(
     },
     codaHost: {
       type: String,
-      default: "https://coda.io",
+      default: CODA_DEFAULT_HOST,
       trim: true,
     },
     codaDocId: {
