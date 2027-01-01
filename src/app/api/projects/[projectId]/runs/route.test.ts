@@ -227,16 +227,16 @@ describe("POST .../runs takes what a run delivered and whether it said its cost"
   const url = "https://github.com/acme/web/pull/7";
 
   it("stores them", async () => {
-    await post({ pullRequests: [{ url, commit: COMMIT }], costReported: false, repairs: 2, repairCostUsd: 0.4 });
+    await post({ pullRequests: [{ url, commit: COMMIT }], costReported: false, stoppedAtMerge: true, repairs: 2, repairCostUsd: 0.4 });
 
-    expect(stored()).toMatchObject({ pullRequests: [{ url, commit: COMMIT }], costReported: false, repairs: 2, repairCostUsd: 0.4 });
+    expect(stored()).toMatchObject({ pullRequests: [{ url, commit: COMMIT }], costReported: false, stoppedAtMerge: true, repairs: 2, repairCostUsd: 0.4 });
   });
 
   it("accepts an older worker's record, and claims nothing for it", async () => {
     const res = await post({ outcome: "delivered", detail: url, costUsd: 1 });
 
     expect(res.status).toBe(201);
-    for (const field of ["pullRequests", "costReported", "repairs", "repairCostUsd"]) expect(stored()[field], field).toBeUndefined();
+    for (const field of ["pullRequests", "costReported", "stoppedAtMerge", "repairs", "repairCostUsd"]) expect(stored()[field], field).toBeUndefined();
     expect(await res.json()).toMatchObject({ costUsd: 1, costComplete: false });
   });
 
@@ -244,13 +244,14 @@ describe("POST .../runs takes what a run delivered and whether it said its cost"
     const res = await post({
       pullRequests: [null, { url: "javascript:alert(1)", commit: COMMIT }, { url: `https://x/${"p".repeat(600)}`, commit: COMMIT }, { url, commit: "main" }],
       costReported: "yes",
+      stoppedAtMerge: 1,
       repairs: 1.5,
       repairCostUsd: -1,
     });
 
     expect(res.status).toBe(201);
     expect(stored().pullRequests).toEqual([{ url, commit: "" }]);
-    for (const field of ["costReported", "repairs", "repairCostUsd"]) expect(stored()[field], field).toBeUndefined();
+    for (const field of ["costReported", "stoppedAtMerge", "repairs", "repairCostUsd"]) expect(stored()[field], field).toBeUndefined();
   });
 
   it("bounds how many pull requests one record can name", async () => {

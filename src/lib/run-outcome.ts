@@ -27,9 +27,12 @@ interface Ended {
 // What the worker's merge step says when it fails, after the repository's name on a run in several
 const MERGE_REFUSED = /^(?:[^\n]{1,120}: )?(?:Error: )?(?:gh pr merge (?:failed|timed out)|refusing to merge)\b/;
 
-/** Recorded as failed by the worker, though it opened its pull request and stopped only at the merge. */
-export function mergeWasRefused(run: { outcome: AgentRunOutcome; detail: string; pullRequests?: unknown[] }): boolean {
-  return run.outcome === "failed" && (Boolean(run.pullRequests?.length) || MERGE_REFUSED.test(run.detail));
+/**
+ * Recorded as failed by the worker, though it opened its pull request and stopped only at the merge.
+ * An older worker says so nowhere but in the message its merge step failed with.
+ */
+export function mergeWasRefused(run: { outcome: AgentRunOutcome; detail: string; stoppedAtMerge?: boolean }): boolean {
+  return run.outcome === "failed" && (run.stoppedAtMerge ?? MERGE_REFUSED.test(run.detail));
 }
 
 export const COST_PLUS_NOTE = "A plus after a cost: part of it was not reported, so the real cost may be higher.";

@@ -158,6 +158,10 @@ async function deliver(
   }
 }
 
+export function failedToMerge(entry: SnapshotEntry, outcome: StepOutcome): boolean {
+  return Boolean(entry.deterministic) && entry.key === "merge" && outcome.kind === "error";
+}
+
 function laterGateKinds(ctx: StepContext, entry: SnapshotEntry): string[] {
   const sequence = ctx.task.agent?.sequence ?? [];
   // indexOf finds the first entry that looks like this one, and a sequence may hold the same step

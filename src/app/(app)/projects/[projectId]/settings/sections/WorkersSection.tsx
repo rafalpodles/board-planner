@@ -23,7 +23,7 @@ import {
 import { projectRemotes, sameRepo } from "@/lib/repo-match";
 import { ApiAgentRun, ApiProject, ApiWorker } from "@/types";
 import { SectionProps } from "./types";
-import { costLabel, endedBadly, endState } from "@/lib/run-outcome";
+import { COST_PLUS_NOTE, costLabel, endedBadly, endState } from "@/lib/run-outcome";
 import Link from "next/link";
 import { agentSetupHref } from "@/lib/agent-setup";
 import { useStore } from "@/app/(app)/agents/store";
@@ -490,7 +490,12 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
           {runs.length === 0 ? (
             <p className="text-xs text-text-muted">Nothing has run yet.</p>
           ) : (
-            <div className="overflow-hidden rounded-lg border border-border">
+            <div
+              role="region"
+              aria-label="Recent Runs"
+              tabIndex={0}
+              className="overflow-x-auto rounded-lg border border-border"
+            >
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border bg-bg-input text-xs text-text-muted">
@@ -530,6 +535,9 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
                 </tbody>
               </table>
             </div>
+          )}
+          {runs.some((run) => run.costUsd !== null && run.costComplete === false) && (
+            <p className="mt-2 text-xs text-text-muted">{COST_PLUS_NOTE}</p>
           )}
         </div>
       </SettingsCard>

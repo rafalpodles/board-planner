@@ -37,13 +37,17 @@ describe("what an agent delivered", () => {
   it("counts a run whose merge was refused as delivered, and not among the ones that were not", () => {
     const row = only([
       delivered(),
-      delivered({ outcome: "failed", detail: "Error: gh pr merge failed (exit 1): blocked" }),
+      delivered({ outcome: "failed", stoppedAtMerge: true }),
       run({ outcome: "failed", detail: "Error: gh pr merge failed (exit 1): blocked", pullRequests: undefined }),
       run({ outcome: "failed", detail: "Error: gh pr create failed (exit 1)" }),
     ]);
 
     expect(row).toMatchObject({ runs: 4, delivered: 3, mergeRefused: 2 });
     expect(row.undelivered).toEqual([{ outcome: "failed", refusedBy: "", count: 1 }]);
+  });
+
+  it("does not count a run that opened one pull request and failed to open the next", () => {
+    expect(only([delivered({ outcome: "failed", stoppedAtMerge: false })])).toMatchObject({ delivered: 0, mergeRefused: 0, merged: NONE, unlinked: 0 });
   });
 
   it("groups refusals by the check that refused, the most common ending first", () => {
@@ -82,6 +86,27 @@ describe("what became of a delivered pull request", () => {
 
   it("is unknown for an older worker's run, whose address is in its detail", () => {
     expect(only([run({ detail: URL })], [link()]).merged).toEqual({ ...NONE, unknown: 1 });
+  });
+
+  describe("when an older worker named no address for the pull request it could not merge", () => {
+    const refused = (over: Partial<FinishedRun> = {}) => run({ outcome: "failed", detail: "Error: gh pr merge failed (exit 1): blocked", ...over });
+
+    it("is asked of the links of the run's own task", () => {
+      expect(only([refused()], [link()])).toMatchObject({ merged: { ...NONE, unknown: 1 }, unlinked: 0 });
+      expect(only([refused()], [link({ state: "open", mergedAt: null })])).toMatchObject({ merged: NONE, unlinked: 0 });
+      expect(only([refused()], [])).toMatchObject({ merged: NONE, unlinked: 1 });
+    });
+
+    it("is not found in a pull request merged before the run began", () => {
+      expect(only([refused({ startedAt: at(70), finishedAt: at(80) })], [link()])).toMatchObject({ merged: NONE, unlinked: 1 });
+    });
+
+    it("still counts one merge once, for the last run of the task", () => {
+      const rows = count([refused(), refused({ agent: "a2", startedAt: at(20), finishedAt: at(30) })], [link()]);
+
+      expect(rows.find((row) => row.id === "a1")).toMatchObject({ merged: NONE, unlinked: 0 });
+      expect(rows.find((row) => row.id === "a2")!.merged).toEqual({ ...NONE, unknown: 1 });
+    });
   });
 
   it("is merged on the run's own word when the board links nothing", () => {
@@ -152,6 +177,13 @@ describe("what it cost and how long it took", () => {
 
   it("is not reported, rather than nothing, when no run said", () => {
     expect(only([run({ costUsd: 0, costReported: false }), run({ costUsd: 0, costReported: undefined })])).toMatchObject({ costUsd: null, costComplete: false });
+  });
+
+  it("is not reported, rather than nothing, when the only run that vouches for its cost called no model", () => {
+    const unpriced = run({ costUsd: 0, costReported: false });
+    const fault = run({ outcome: "machineFault", costUsd: 0, costReported: true });
+
+    expect(only([unpriced, unpriced, fault])).toMatchObject({ costUsd: null, costComplete: false });
   });
 
   it("is a lower bound when one run did not say, or came from a worker that missed the reviewer", () => {

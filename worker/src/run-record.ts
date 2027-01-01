@@ -43,6 +43,8 @@ export interface RunRecord {
   costReported?: boolean;
   /** Every pull request this run opened or moved, with the commit it pushed there. */
   pullRequests?: DeliveredPullRequest[];
+  /** The run had opened every pull request it meant to, and its merge step is what failed. */
+  stoppedAtMerge?: boolean;
   /** What repairing its own refused checks took (BP-1273). */
   repairs?: number;
   repairCostUsd?: number;
@@ -74,7 +76,7 @@ export function recordFor(
    * attempt does not start cold; `detail` used to be left blank here for exactly the field it now
    * fills. */
   reason?: string,
-  facts: Pick<RunRecord, "costReported" | "pullRequests"> = {}
+  facts: Pick<RunRecord, "costReported" | "pullRequests" | "stoppedAtMerge"> = {}
 ): RunRecord {
   const refused = kind === "gateRejected";
   return {

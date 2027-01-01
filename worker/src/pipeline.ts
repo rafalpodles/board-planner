@@ -8,7 +8,7 @@ import { GateFallbacks } from "./gates/from-entry.js";
 import { refusedAtPush } from "./gates/protected-paths.js";
 import { gateCommandsOf, gateConfigFault, usesOwnCommands } from "./gates/gate-commands.js";
 import { unexpectedHistory } from "./provenance.js";
-import { RunState, runStep } from "./steps.js";
+import { failedToMerge, RunState, runStep } from "./steps.js";
 import { createRunCost } from "./run-cost.js";
 import { DeliveredPullRequest, pullRequestsOf, recordFor, RunRecord } from "./run-record.js";
 import { StreamEvent } from "./stream.js";
@@ -599,6 +599,7 @@ export async function runTask(
   // Every model call of the run, the steps' and the gates' alike
   const cost = createRunCost();
   let delivered: () => DeliveredPullRequest[] = () => [];
+  let stoppedAtMerge = false;
 
   // Every exit goes through here, which is what makes it the one place a run can be recorded from.
   // `reason` only ever accompanies "gateRejected" — the gate's own verdict, read back at the next
@@ -618,6 +619,7 @@ export async function runTask(
       recordFor(task, outcome, scrub(detail ?? ""), startedAt, now(), cost.usd, reason ? scrub(reason) : undefined, {
         costReported: cost.reported,
         pullRequests: delivered(),
+        stoppedAtMerge,
       }),
     );
   };
@@ -760,6 +762,7 @@ export async function runTask(
           position,
           refusedAtPush: async () => refusedAtPush(await deps.collectDiff(runner, worktree.path, worktree.baseSha)),
         });
+        stoppedAtMerge = failedToMerge(entry, outcome) && state.prUrl !== "";
         // Before the abort check, not after it. An earlier step may already have committed, and
         // exiting without keeping the worktree destroys the only copy of that work: nothing is
         // pushed, and the branch ref the parent clone holds is reset by the next attempt's

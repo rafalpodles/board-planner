@@ -12,6 +12,14 @@ import {
 
 const DAY_MS = 86_400_000;
 
+// Only an older worker's record needs its free text read: for the address it delivered, or for the merge it failed at
+const DETAIL_SAYS_WHAT_NO_FIELD_DOES = {
+  $or: [
+    { $and: [{ $eq: ["$outcome", "delivered"] }, { $eq: [{ $ifNull: ["$pullRequests", []] }, []] }] },
+    { $and: [{ $eq: ["$outcome", "failed"] }, { $eq: [{ $ifNull: ["$stoppedAtMerge", null] }, null] }] },
+  ],
+};
+
 type StoredRun = Omit<FinishedRun, "task" | "agent"> & { task: Types.ObjectId; agent?: Types.ObjectId | null };
 
 export const GET = withProjectPermission("project.read", async (request, { params, db }) => {
@@ -39,7 +47,8 @@ export const GET = withProjectPermission("project.read", async (request, { param
         costReported: 1,
         "pullRequests.url": 1,
         "pullRequests.commit": 1,
-        detail: { $cond: [{ $in: ["$outcome", ["delivered", "failed"]] }, "$detail", ""] },
+        stoppedAtMerge: 1,
+        detail: { $cond: [DETAIL_SAYS_WHAT_NO_FIELD_DOES, "$detail", ""] },
       },
     },
   ]);

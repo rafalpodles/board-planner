@@ -33,6 +33,7 @@ const agentRunSchema = new Schema<IAgentRun>(
       type: [new Schema({ url: { type: String, required: true }, commit: { type: String, default: "" } }, { _id: false })],
       default: undefined,
     },
+    stoppedAtMerge: { type: Boolean },
     repairs: { type: Number },
     repairCostUsd: { type: Number },
   },

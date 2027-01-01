@@ -32,7 +32,7 @@ import { unexpectedHistory } from "./provenance.js";
 import { createRunCost } from "./run-cost.js";
 import { DeliveredPullRequest, pullRequestsOf, recordFor } from "./run-record.js";
 import { scrub } from "./scrub.js";
-import { RunState } from "./steps.js";
+import { failedToMerge, RunState } from "./steps.js";
 import { StreamEvent } from "./stream.js";
 import { OutcomeKind } from "./telemetry.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
@@ -137,6 +137,7 @@ export async function runTaskInRepositories(
   const startedAt = now();
   const cost = createRunCost();
   let opened: () => DeliveredPullRequest[] = () => [];
+  let stoppedAtMerge = false;
   const settle = (outcome: OutcomeKind, detail?: string, reason?: string): void => {
     telemetry?.emit(
       detail === undefined
@@ -148,6 +149,7 @@ export async function runTaskInRepositories(
       recordFor(task, outcome, scrub(detail ?? ""), startedAt, now(), cost.usd, reason ? scrub(reason) : undefined, {
         costReported: cost.reported,
         pullRequests: opened(),
+        stoppedAtMerge,
       }),
     );
   };
@@ -285,6 +287,7 @@ export async function runTaskInRepositories(
         const outcome = entry.deterministic
           ? await deliver(entry)
           : await modelStep(entry, position);
+        stoppedAtMerge = failedToMerge(entry, outcome) && opened().length > 0;
 
         if (outcome.kind !== "ok" && legs.some((leg) => leg.state.committed || leg.state.uncommittedWork)) {
           keepWorktrees = true;

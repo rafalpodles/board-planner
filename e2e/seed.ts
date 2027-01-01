@@ -3061,6 +3061,7 @@ export async function seedAgentPerformance() {
     { state: "merged", headSha: LATER_COMMIT },
     { state: "merged", headSha: null },
     { state: "open", headSha: DELIVERED_COMMIT },
+    { state: "merged", headSha: LATER_COMMIT },
   ].map((pr, index) => ({
     ...pr,
     provider: "github",
@@ -3108,7 +3109,9 @@ export async function seedAgentPerformance() {
     run(2, delivery(1)),
     run(3, delivery(2)),
     run(4, delivery(3)),
-    run(5, delivery(4, { outcome: "failed", detail: "Error: gh pr merge failed (exit 1): the base branch policy prohibits the merge" })),
+    run(5, delivery(4, { outcome: "failed", detail: "Error: gh pr merge failed (exit 1): the base branch policy prohibits the merge", stoppedAtMerge: true })),
+    // As a worker from before the new fields recorded it: no address, no commit, nothing said of the cost
+    run(6, { outcome: "failed", task: tasks[5]._id, taskKey: `${PROJECT_KEY}-906`, detail: "Error: gh pr merge failed (exit 1): not mergeable", costReported: undefined }),
     ...many(60, 20, { outcome: "refused", refusedBy: "review-gate", detail: "the change does not do what the task asks" }),
     ...many(40, 21, { outcome: "refused", refusedBy: "diff-size", detail: "812 lines against a limit of 400" }),
     ...many(3, 22, { outcome: "blocked", detail: "Which of the two limits should win?" }),
@@ -3117,6 +3120,7 @@ export async function seedAgentPerformance() {
     run(25, { outcome: "machineFault", detail: "this machine has no sandbox" }),
     run(26, { outcome: "failed", detail: "Error: gh pr create failed (exit 1)" }),
     ...many(3, 6, { agent: codexAgent, agentName: CODEX_AGENT_NAME, outcome: "refused", refusedBy: "test-run", costUsd: 0, costReported: false }),
+    run(9, { agent: codexAgent, agentName: CODEX_AGENT_NAME, outcome: "machineFault", detail: "no git identity", costUsd: 0 }),
     run(7, { agent: codexAgent, agentName: CODEX_AGENT_NAME, outcome: "delivered", costUsd: 0, costReported: false, pullRequests: [{ url: "https://github.com/acme/board/pull/990", commit: DELIVERED_COMMIT }] }),
     ...many(2, 8, { agent: id("e2e0000000000000000a9003"), agentName: DELETED_AGENT_NAME, outcome: "blocked", costUsd: 1.1, costReported: undefined }),
     run(200, { agent: id("e2e0000000000000000a9003"), agentName: DELETED_AGENT_NAME, outcome: "blocked" }),

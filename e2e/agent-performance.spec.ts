@@ -35,11 +35,11 @@ test("each agent's row counts every run of the period and says what became of wh
 
   await expect(page.getByTestId("agent-performance")).toHaveCount(3);
   await expect(page.getByTestId("agent-performance").filter({ hasText: RENAMED_AGENT.formerly })).toHaveCount(0);
-  await expect(figureOf(page, RENAMED_AGENT.name, "Delivered")).toHaveText("5 of 113" + "1 stopped at the merge");
-  await expect(figureOf(page, RENAMED_AGENT.name, "Merged")).toHaveText("4" + "2 as delivered" + "1 changed first" + "1 unknown");
+  await expect(figureOf(page, RENAMED_AGENT.name, "Delivered")).toHaveText("6 of 114" + "2 stopped at the merge");
+  await expect(figureOf(page, RENAMED_AGENT.name, "Merged")).toHaveText("5" + "2 as delivered" + "1 changed first" + "2 unknown");
   await expect(figureOf(page, RENAMED_AGENT.name, "Questions")).toHaveText("3");
   await expect(figureOf(page, RENAMED_AGENT.name, "Median Time")).toHaveText("14 min");
-  await expect(figureOf(page, RENAMED_AGENT.name, "Cost")).toHaveText("$56.50");
+  await expect(figureOf(page, RENAMED_AGENT.name, "Cost")).toHaveText("$57.00+");
   await expect(rowOf(page, RENAMED_AGENT.name).getByRole("listitem")).toHaveText([
     "Refused: review-gate (60)",
     "Refused: diff-size (40)",
@@ -60,7 +60,7 @@ test("each agent's row counts every run of the period and says what became of wh
 });
 
 for (const width of [1280, 375]) {
-  test(`nothing scrolls sideways at ${width} px`, async ({ page }) => {
+  test(`every number can be reached at ${width} px`, async ({ page }) => {
     await seedAgentPerformance();
     await page.setViewportSize({ width, height: 900 });
     await signIn(page, "owner");
@@ -72,6 +72,18 @@ for (const width of [1280, 375]) {
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+
+    // By the wheel, as a person would: scrollIntoView also moves a box that only clips
+    const runs = page.getByRole("region", { name: "Recent Runs" });
+    await runs.hover();
+    await page.mouse.wheel(1000, 0);
+    const cost = runs.getByText("$0.50+");
+    await expect
+      .poll(async () => {
+        const box = (await cost.boundingBox())!;
+        return box.x + box.width;
+      })
+      .toBeLessThanOrEqual(width);
   });
 }
 
@@ -97,6 +109,7 @@ test("a record with the new fields and one from an older worker are both counted
     detail: "the merge did not go through",
     costUsd: 2,
     costReported: true,
+    stoppedAtMerge: true,
     pullRequests: [{ url, commit: "c".repeat(40) }],
   });
   expect(newer.status(), await newer.text()).toBe(201);

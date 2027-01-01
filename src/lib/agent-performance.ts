@@ -18,6 +18,7 @@ export interface FinishedRun {
   costUsd: number;
   costReported?: boolean;
   pullRequests?: DeliveredPullRequest[];
+  stoppedAtMerge?: boolean;
 }
 
 export interface LinkedPullRequest {
@@ -67,19 +68,32 @@ export function daysOrRefusal(raw: string | null): { days: number } | { error: s
   return { days };
 }
 
-/** What one run cost as far as it said: a record that names no cost and does not vouch for it has none to show. */
-export function costOfRun(run: { costUsd: number; costReported?: boolean }): { costUsd: number | null; costComplete: boolean } {
-  const costComplete = run.costReported === true;
-  return { costUsd: run.costUsd > 0 || costComplete ? run.costUsd : null, costComplete };
+type Cost = { costUsd: number | null; costComplete: boolean };
+
+/** Nothing counted is a cost of nothing only when nothing is missing from it. */
+function costOf(usd: number, costComplete: boolean): Cost {
+  return { costUsd: usd > 0 || costComplete ? usd : null, costComplete };
+}
+
+export function costOfRun(run: { costUsd: number; costReported?: boolean }): Cost {
+  return costOf(run.costUsd, run.costReported === true);
 }
 
 const PULL_REQUEST_URL = /https?:\/\/[^\s"'<>,]+\/pull\/\d+/g;
 
-// A worker from before the field put the addresses of what it delivered in the detail, and no commit anywhere
-function pullRequestsOf(run: FinishedRun): DeliveredPullRequest[] {
-  if (run.pullRequests?.length) return run.pullRequests;
-  if (run.outcome !== "delivered") return [];
-  return (run.detail.match(PULL_REQUEST_URL) ?? []).map((url) => ({ url, commit: "" }));
+interface Delivery {
+  pullRequests: DeliveredPullRequest[];
+  /** Read off the task's links, because the record names no address: any one of them may be the run's */
+  guessed: boolean;
+}
+
+// A worker from before the field named what it delivered in the detail, or nowhere, and its commit never
+function deliveryOf(run: FinishedRun, links: LinkedPullRequest[]): Delivery {
+  if (run.pullRequests?.length) return { pullRequests: run.pullRequests, guessed: false };
+  const named = run.outcome === "delivered" ? (run.detail.match(PULL_REQUEST_URL) ?? []) : [];
+  if (named.length) return { pullRequests: named.map((url) => ({ url, commit: "" })), guessed: false };
+  const possible = links.filter((link) => !link.mergedAt || link.mergedAt >= run.startedAt);
+  return { pullRequests: possible.map(({ url }) => ({ url, commit: "" })), guessed: true };
 }
 
 const delivers = (run: FinishedRun) =>
@@ -93,6 +107,7 @@ const sameUrl = (url: string) => url.toLowerCase();
 /** What became of each delivered run, asked of the pull requests the board links to its task. */
 function fatesOf(runs: FinishedRun[], linksByTask: Map<string, LinkedPullRequest[]>): Map<FinishedRun, Fate> {
   const newestFirst = [...runs].sort((a, b) => b.finishedAt.getTime() - a.finishedAt.getTime());
+  const deliveries = new Map<FinishedRun, Delivery>();
   const lastToDeliver = new Map<string, FinishedRun>();
   const runsOfTask = new Map<string, FinishedRun[]>();
   for (const run of newestFirst) {
@@ -100,7 +115,9 @@ function fatesOf(runs: FinishedRun[], linksByTask: Map<string, LinkedPullRequest
     if (held) held.push(run);
     else runsOfTask.set(run.task, [run]);
     if (!delivers(run)) continue;
-    for (const { url } of pullRequestsOf(run)) {
+    const delivery = deliveryOf(run, linksByTask.get(run.task) ?? []);
+    deliveries.set(run, delivery);
+    for (const { url } of delivery.pullRequests) {
       if (!lastToDeliver.has(sameUrl(url))) lastToDeliver.set(sameUrl(url), run);
     }
   }
@@ -116,17 +133,18 @@ function fatesOf(runs: FinishedRun[], linksByTask: Map<string, LinkedPullRequest
     return ranSince ? "unknown" : "changedFirst";
   };
 
-  const fateOf = (run: FinishedRun): Fate => {
-    const all = pullRequestsOf(run);
-    if (all.length === 0) {
-      if (run.outcome === "merged") return "unknown";
-      return mergeWasRefused(run) ? "unlinked" : "notMerged";
-    }
+  const fateOf = (run: FinishedRun, { pullRequests, guessed }: Delivery): Fate => {
+    const nothingFound = run.outcome === "merged" ? "unknown" : "unlinked";
+    if (pullRequests.length === 0) return nothingFound;
     // A pull request a later run delivered again is that run's
-    const own = all.filter(({ url }) => lastToDeliver.get(sameUrl(url)) === run);
+    const own = pullRequests.filter(({ url }) => lastToDeliver.get(sameUrl(url)) === run);
     if (own.length === 0) return "notMerged";
 
     const links = linksByTask.get(run.task) ?? [];
+    if (guessed) {
+      const anyMerged = own.some(({ url }) => links.some((link) => link.url === url && link.state === "merged"));
+      return anyMerged || run.outcome === "merged" ? "unknown" : "notMerged";
+    }
     const found = own.map(({ url, commit }) => ({ commit, link: links.find((link) => sameUrl(link.url) === sameUrl(url)) }));
     const merged = found.map(({ commit, link }) => (link?.state === "merged" ? verdictOn(run, commit, link) : null));
     if (run.outcome !== "merged") {
@@ -137,7 +155,7 @@ function fatesOf(runs: FinishedRun[], linksByTask: Map<string, LinkedPullRequest
     return merged.every((verdict) => verdict === "asDelivered") ? "asDelivered" : "unknown";
   };
 
-  return new Map(runs.filter(delivers).map((run) => [run, fateOf(run)]));
+  return new Map([...deliveries].map(([run, delivery]) => [run, fateOf(run, delivery)]));
 }
 
 function endingsOf(runs: FinishedRun[]): RunEnding[] {
@@ -175,7 +193,6 @@ export function agentPerformance(
     const delivered = own.filter(delivers);
     const fated = (fate: Fate) => delivered.filter((run) => fates.get(run) === fate).length;
     const costs = own.map(costOfRun);
-    const reported = costs.flatMap(({ costUsd }) => (costUsd === null ? [] : [costUsd]));
     const tookMs = own.map((run) => Math.max(0, run.finishedAt.getTime() - run.startedAt.getTime())).sort((a, b) => a - b);
     return {
       id,
@@ -189,8 +206,10 @@ export function agentPerformance(
       questions: own.filter((run) => run.outcome === "blocked").length,
       undelivered: endingsOf(own.filter((run) => !delivers(run))),
       medianMinutes: Math.round(percentile(tookMs, 50) / 60_000),
-      costUsd: reported.length ? reported.reduce((sum, cost) => sum + cost, 0) : null,
-      costComplete: costs.every(({ costComplete }) => costComplete),
+      ...costOf(
+        costs.reduce((sum, { costUsd }) => sum + (costUsd ?? 0), 0),
+        costs.every(({ costComplete }) => costComplete)
+      ),
     };
   });
   return performances.sort((a, b) => b.runs - a.runs || a.name.localeCompare(b.name));

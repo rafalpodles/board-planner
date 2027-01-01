@@ -123,6 +123,7 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
     costUsd: typeof body.costUsd === "number" && body.costUsd >= 0 ? body.costUsd : 0,
     costReported: typeof body.costReported === "boolean" ? body.costReported : undefined,
     pullRequests: pullRequestsIn(body.pullRequests),
+    stoppedAtMerge: typeof body.stoppedAtMerge === "boolean" ? body.stoppedAtMerge : undefined,
     repairs: Number.isInteger(body.repairs) ? amountIn(body.repairs) : undefined,
     repairCostUsd: amountIn(body.repairCostUsd),
   };

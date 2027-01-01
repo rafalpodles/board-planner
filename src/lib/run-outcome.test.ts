@@ -60,7 +60,7 @@ describe("how a finished run reads", () => {
 });
 
 describe("a run that stopped only at its merge", () => {
-  const failed = (detail: string, pullRequests?: unknown[]) => ({ outcome: "failed" as const, detail, pullRequests });
+  const failed = (detail: string, stoppedAtMerge?: boolean) => ({ outcome: "failed" as const, detail, stoppedAtMerge });
 
   it.each([
     "Error: gh pr merge failed (exit 1): not mergeable",
@@ -71,9 +71,14 @@ describe("a run that stopped only at its merge", () => {
     expect(mergeWasRefused(failed(detail))).toBe(true);
   });
 
-  it("is told from the pull request a newer worker recorded, whatever the detail says", () => {
-    expect(mergeWasRefused(failed("anything", [{}]))).toBe(true);
-    expect(mergeWasRefused(failed("anything", []))).toBe(false);
+  it("is told by a newer worker, whatever the detail says", () => {
+    expect(mergeWasRefused(failed("anything", true))).toBe(true);
+    expect(mergeWasRefused(failed("Error: gh pr merge failed (exit 1)", false))).toBe(false);
+  });
+
+  it("is not guessed from a pull request alone", () => {
+    const run = { ...failed("web: Error: gh pr create failed (exit 1)"), pullRequests: [{ url: "https://x/pull/3", commit: "" }] };
+    expect(mergeWasRefused(run)).toBe(false);
   });
 
   it("is not any other failure, nor one that only mentions a merge", () => {

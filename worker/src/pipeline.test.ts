@@ -2223,12 +2223,21 @@ describe("runTask", () => {
     const pullRequests = [{ url: "https://x/pull/7", commit: IMPLEMENT_COMMIT_SHA }];
     const delivered = harness();
     await runTask(delivered.deps, task);
-    expect(delivered.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "delivered", pullRequests });
+    expect(delivered.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "delivered", stoppedAtMerge: false, pullRequests });
 
     const delivery = deliverySpy({ merge: vi.fn<Delivery["merge"]>().mockRejectedValue(new Error("gh pr merge failed (exit 1): blocked")) });
     const refused = harness({ createDelivery: () => delivery });
     await runTask(refused.deps, merging);
-    expect(refused.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "failed", pullRequests });
+    expect(refused.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "failed", stoppedAtMerge: true, pullRequests });
+  });
+
+  it("does not say it stopped at the merge when the pull request is what failed", async () => {
+    const delivery = deliverySpy({ openPr: vi.fn<Delivery["openPr"]>().mockRejectedValue(new Error("gh pr create failed (exit 1)")) });
+    const h = harness({ createDelivery: () => delivery });
+
+    await runTask(h.deps, merging);
+
+    expect(h.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "failed", stoppedAtMerge: false, pullRequests: [] });
   });
 
   it("names no pull request for a run that opened none", async () => {

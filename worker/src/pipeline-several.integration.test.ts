@@ -606,10 +606,27 @@ describe("a run across several repositories", () => {
       outcome: "failed",
       costUsd: 1,
       costReported: false,
+      stoppedAtMerge: true,
       pullRequests: [
         { url: "https://github.com/acme/api/pull/3", commit: pushedTo(run, "api")[0][2] },
         { url: "https://github.com/acme/web/pull/9", commit: pushedTo(run, "web")[0][2] },
       ],
+    });
+  });
+
+  it("does not say it stopped at the merge when the second pull request could not be opened", async () => {
+    const run = build({
+      write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
+      delivery: { web: { openPr: vi.fn(async () => { throw new Error("gh pr create failed (exit 1)"); }) } },
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, PR, MERGE));
+
+    expect(vi.mocked(run.deliveries.api.merge)).not.toHaveBeenCalled();
+    expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1]).toMatchObject({
+      outcome: "failed",
+      stoppedAtMerge: false,
+      pullRequests: [{ url: "https://github.com/acme/api/pull/3" }],
     });
   });
 
