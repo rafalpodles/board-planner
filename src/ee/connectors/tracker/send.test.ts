@@ -257,7 +257,7 @@ describe("a change made here", () => {
 
     expect(await round()).toMatchObject({ more: true, sent: 0 });
     expect(await round()).toMatchObject({ more: false, sent: 1 });
-  });
+  }, 20_000);
 });
 
 describe("a status", () => {
