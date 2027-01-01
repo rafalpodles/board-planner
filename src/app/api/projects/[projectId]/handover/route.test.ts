@@ -529,3 +529,62 @@ describe("GET handover readiness for agents whose gates the reader's checkouts r
     expect(body).not.toHaveProperty("gatesOutOfReach");
   });
 });
+
+// BP-1249. The judgement is shared with the setup screens, so the whole answer is pinned, field by field
+describe("GET handover readiness, the whole answer", () => {
+  const GATED = "507f1f77bcf86cd799439061";
+  const APP = "git@github.com:acme/app.git";
+  const SITE = "git@github.com:acme/site.git";
+  const SEVERAL = {
+    repositoryUrl: "https://github.com/acme/app",
+    repositories: [
+      { _id: "507f1f77bcf86cd799439021", url: "https://github.com/acme/app", name: "app" },
+      { _id: "507f1f77bcf86cd799439022", url: "https://github.com/acme/site", name: "site" },
+    ],
+  };
+  const ONE = { repositoryUrl: "https://github.com/acme/app" };
+  const OWN_COMMANDS = { worker: { enabled: true, policy: { testCommand: "pytest" }, policyOverrides: ["testCommand"] } };
+  const REFUSES = [{ project: PROJECT, reason: "no package-lock.json" }];
+  const machine = (over: Record<string, unknown> = {}) => ({
+    _id: "507f1f77bcf86cd799439031",
+    enabled: true,
+    lastSeenAt: new Date(),
+    capabilities: ["gate-commands", "multi-repository", "agent-claude", "agent-codex"],
+    repos: [APP, SITE].map((remote) => ({ remote, path: "/Users/ada/x" })),
+    ...over,
+  });
+  const only = (...remotes: string[]) => remotes.map((remote) => ({ remote, path: "/Users/ada/x" }));
+  const base = { workerEnabled: true, lockedByInstance: false, machine: "live", bindingError: "", haltedBy: null };
+
+  beforeEach(() => {
+    blockLean.mockImplementation(async (filter: { kind?: unknown; $or?: { provider?: unknown }[] }) =>
+      filter.kind === "gate" ? [{ key: "gate-build" }] : filter.$or?.[0].provider === "codex" ? [{ key: "on-codex" }] : []
+    );
+    agentLean.mockResolvedValue([{ _id: GATED }]);
+  });
+
+  it.each([
+    ["a machine that can do everything", ONE, [machine()], {}],
+    ["a worker that names no capability and reports no refusal", ONE, [machine({ capabilities: undefined })], { agentsOutOfReach: [{ agent: GATED, lacks: ["codex"] }] }],
+    ["a checkout that refuses the gates", ONE, [machine({ gatesRefused: REFUSES })], { gatesOutOfReach: { agents: [GATED], reason: "no package-lock.json" } }],
+    ["one refusing checkout beside a capable one", ONE, [machine({ gatesRefused: REFUSES }), machine()], {}],
+    ["a board with its own commands and a worker too old for them", { ...ONE, ...OWN_COMMANDS }, [machine({ capabilities: ["agent-claude", "agent-codex"] })], { machineNeedsUpdate: true }],
+    ["a board with its own commands and no machine", { ...ONE, ...OWN_COMMANDS }, [], { machine: "none", machineNeedsUpdate: true }],
+    ["a board with its own commands and one worker new enough", { ...ONE, ...OWN_COMMANDS }, [machine({ capabilities: ["agent-claude", "agent-codex"] }), machine()], {}],
+    ["several repositories, one checkout missing", SEVERAL, [machine({ repos: only(APP) })], { machineMissing: ["site"] }],
+    ["several repositories and a worker that runs one", SEVERAL, [machine({ capabilities: ["agent-claude", "agent-codex"] })], { machineNeedsUpdate: true }],
+    ["several repositories, the whole machine asleep", SEVERAL, [machine({ repos: only(APP) }), machine({ lastSeenAt: new Date(0) })], { machine: "stale" }],
+    ["several repositories and no machine", SEVERAL, [], { machine: "none" }],
+    ["a stale machine that refuses the gates", ONE, [machine({ gatesRefused: REFUSES, lastSeenAt: new Date(0) })], { machine: "stale" }],
+  ])("for %s", async (_name, project, machines, expected) => {
+    projectLean.mockResolvedValue({ _id: PROJECT, worker: { enabled: true }, ...project });
+    workerLean.mockResolvedValue(machines);
+
+    const { permissions, columns, repositoryUrl, ...rest } = (await read()).body;
+
+    expect(permissions.length).toBeGreaterThan(0);
+    expect(columns.length).toBeGreaterThan(0);
+    expect(repositoryUrl).toBe("https://github.com/acme/app");
+    expect(rest).toEqual({ ...base, ...expected });
+  });
+});
