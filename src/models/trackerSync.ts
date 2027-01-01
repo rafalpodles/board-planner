@@ -9,8 +9,8 @@ export interface ITrackerSync {
   target: string;
   /** The last change on the other side that was read, by that side's clock */
   cursor: Date | null;
-  /** The first read, which can take several rounds, is over */
-  caughtUp: boolean;
+  /** What was finished before is history. Fixed when the board is connected, so nothing linked is ever finished unseen */
+  finishedSince: Date;
   lockId: string;
   lockedUntil: Date | null;
 }
@@ -20,7 +20,7 @@ const trackerSyncSchema = new Schema<ITrackerSync>({
   source: { type: String, required: true },
   target: { type: String, default: "" },
   cursor: { type: Date, default: null },
-  caughtUp: { type: Boolean, default: false },
+  finishedSince: { type: Date, required: true },
   lockId: { type: String, default: "" },
   lockedUntil: { type: Date, default: null },
 });

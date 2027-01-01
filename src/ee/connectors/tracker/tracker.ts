@@ -27,7 +27,7 @@ export interface RemoteItem {
 export const REREAD_MS = 5 * 60 * 1000;
 
 /** An issue finished before that is history, which the file import is for */
-export const FINISHED_SINCE_DAYS = 30;
+export const FINISHED_WITHIN_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** All the sync engine knows about another tracker */
 export interface Tracker {
@@ -41,8 +41,8 @@ export interface Tracker {
   types: Record<string, string>;
   statuses(): Promise<TrackerStatus[]>;
   /**
-   * In pages, oldest change first, from `REREAD_MS` before `since`. Until the board has caught up, what was
-   * finished long ago is left out.
+   * In pages, oldest change first, from `REREAD_MS` before `since`, without what was finished and
+   * last touched before `finishedSince`.
    */
-  changedSince(since: Date | null, caughtUp: boolean): AsyncIterable<RemoteItem[]>;
+  changedSince(since: Date | null, finishedSince: Date): AsyncIterable<RemoteItem[]>;
 }

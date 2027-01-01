@@ -28,7 +28,7 @@ const issue = (over: object = {}) => ({
 
 async function read(since: Date | null = null) {
   const pages = [];
-  for await (const page of jiraTracker(ACCOUNT, "abc").changedSince(since, true)) pages.push(page);
+  for await (const page of jiraTracker(ACCOUNT, "abc").changedSince(since, new Date("2026-12-02T12:00:00Z"))) pages.push(page);
   return pages;
 }
 
@@ -37,18 +37,18 @@ beforeEach(() => {
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
+const NOW = Date.parse("2027-01-01T12:00:00Z");
+const CONNECTED = new Date("2026-12-02T12:00:00Z");
+
 describe("asking Jira what changed", () => {
   it("asks first for the unfinished issues and the lately finished ones, oldest change first", () => {
-    expect(changedSinceJql("ABC", null, false)).toBe('project = "ABC" AND (statusCategory != Done OR updated >= "-30d") ORDER BY updated ASC');
+    expect(changedSinceJql("ABC", null, CONNECTED, NOW)).toBe('project = "ABC" AND (statusCategory != Done OR updated >= "-30d") ORDER BY updated ASC');
   });
 
-  it("then looks back, at finished issues too, to the last change it saw and five minutes more, in minutes rather than a date in some time zone", () => {
-    const now = Date.parse("2027-01-01T12:00:00Z");
-
+  it("then looks back to the last change it saw and five minutes more, in minutes rather than a date in some time zone", () => {
     const since = new Date("2027-01-01T11:30:30Z");
 
-    expect(changedSinceJql("ABC", since, true, now)).toBe('project = "ABC" AND updated >= "-35m" ORDER BY updated ASC');
-    expect(changedSinceJql("ABC", since, false, now)).toBe(
+    expect(changedSinceJql("ABC", since, CONNECTED, NOW)).toBe(
       'project = "ABC" AND (statusCategory != Done OR updated >= "-30d") AND updated >= "-35m" ORDER BY updated ASC'
     );
   });

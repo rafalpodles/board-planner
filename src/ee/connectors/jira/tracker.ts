@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Rafał Podleś. Licensed under the Board Planner Enterprise Edition Licence, see src/ee/LICENSE.
 import { jiraWikiToMarkdown } from "@/lib/import/jira-wiki";
 import { ConnectorRefusal } from "../sync";
-import { FINISHED_SINCE_DAYS, REREAD_MS, type RemoteItem, type StatusGroup, type Tracker, type TrackerStatus } from "../tracker/tracker";
+import { REREAD_MS, type RemoteItem, type StatusGroup, type Tracker, type TrackerStatus } from "../tracker/tracker";
 import { JiraRefusal, NOT_JIRA, jiraFetch, type JiraAccount } from "./client";
 import { JIRA_SOURCE } from "./definition";
 
 const PAGE_SIZE = 50;
 const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
 const PROJECT_KEY = /^[A-Z][A-Z0-9_]{1,254}$/;
 const ISSUE_FIELDS = ["summary", "description", "status", "priority", "duedate", "issuetype", "created", "updated", "resolutiondate"];
 
@@ -58,10 +59,10 @@ function itemOf({ id, key, fields }: JiraIssue): RemoteItem {
 }
 
 // Minutes back from now: a date in JQL is read in the account's own time zone
-export function changedSinceJql(projectKey: string, since: Date | null, caughtUp: boolean, now = Date.now()): string {
-  const clauses = [`project = "${projectKey}"`];
-  if (!caughtUp) clauses.push(`(statusCategory != Done OR updated >= "-${FINISHED_SINCE_DAYS}d")`);
-  if (since) clauses.push(`updated >= "-${Math.max(1, Math.ceil((now - since.getTime() + REREAD_MS) / MINUTE_MS))}m"`);
+export function changedSinceJql(projectKey: string, since: Date | null, finishedSince: Date, now = Date.now()): string {
+  const ago = (from: number, unit: number) => Math.max(1, Math.ceil((now - from) / unit));
+  const clauses = [`project = "${projectKey}"`, `(statusCategory != Done OR updated >= "-${ago(finishedSince.getTime(), DAY_MS)}d")`];
+  if (since) clauses.push(`updated >= "-${ago(since.getTime() - REREAD_MS, MINUTE_MS)}m"`);
   return `${clauses.join(" AND ")} ORDER BY updated ASC`;
 }
 
@@ -99,8 +100,8 @@ export function jiraTracker(signIn: JiraAccount, projectKeySetting: string): Tra
       }
     },
 
-    async *changedSince(since, caughtUp) {
-      const jql = changedSinceJql(projectKey, since, caughtUp);
+    async *changedSince(since, finishedSince) {
+      const jql = changedSinceJql(projectKey, since, finishedSince);
       let nextPageToken: string | undefined;
       do {
         const page = await jiraFetch<{ issues: JiraIssue[]; nextPageToken?: string; isLast?: boolean }>(account, "search/jql", {

@@ -11,12 +11,11 @@ import { ConnectorRefusal } from "../sync";
 import { takeLease } from "./lease";
 import { contested, judge, nextBaseline, type FieldState } from "./merge";
 import { statusMap, type StatusMap } from "./statuses";
-import { FINISHED_SINCE_DAYS, REREAD_MS, type RemoteItem, type Tracker, type TrackerStatus } from "./tracker";
+import { FINISHED_WITHIN_MS, REREAD_MS, type RemoteItem, type Tracker, type TrackerStatus } from "./tracker";
 import { trackerUserId } from "./tracker-user";
 
 export const MAX_ITEMS_PER_ROUND = 1000;
 const PROBLEM_MAX_LENGTH = 500;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 interface LinkedTask {
   _id: Types.ObjectId;
@@ -85,7 +84,7 @@ export async function runRound(input: RoundInput): Promise<RoundResult> {
     await actingThrough({ source: "sync", detail: tracker.source }, async () => {
       let read = 0;
       let cursor = lease.cursor;
-      for await (const items of tracker.changedSince(lease.cursor, lease.caughtUp)) {
+      for await (const items of tracker.changedSince(lease.cursor, lease.finishedSince)) {
         await settlePage(round, items);
         read += items.length;
         for (const { updatedAt } of items) if (!cursor || updatedAt > cursor) cursor = updatedAt;
@@ -98,7 +97,6 @@ export async function runRound(input: RoundInput): Promise<RoundResult> {
         }
       }
       if (round.result.more) return;
-      await lease.catchUp();
       // Last, so a status Jira has moved on from since is no longer waiting
       await retryHeld(round);
     });
@@ -109,7 +107,7 @@ export async function runRound(input: RoundInput): Promise<RoundResult> {
 }
 
 const isOldNews = ({ status, updatedAt }: RemoteItem) =>
-  status.group === "done" && updatedAt.getTime() < Date.now() - FINISHED_SINCE_DAYS * DAY_MS;
+  status.group === "done" && updatedAt.getTime() < Date.now() - FINISHED_WITHIN_MS;
 
 async function settlePage(round: Round, items: RemoteItem[]): Promise<void> {
   if (items.length === 0) return;

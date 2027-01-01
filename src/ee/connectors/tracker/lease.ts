@@ -2,16 +2,14 @@
 import crypto from "crypto";
 import type { ScopedDb } from "@/lib/db-scope";
 import { ConnectorRefusal } from "../sync";
-import type { Tracker } from "./tracker";
+import { FINISHED_WITHIN_MS, type Tracker } from "./tracker";
 
 const LEASE_MS = 5 * 60 * 1000;
 const DUPLICATE_KEY = 11000;
 
 export interface SyncLease {
   cursor: Date | null;
-  /** Everything there was when the board was connected has been read */
-  caughtUp: boolean;
-  catchUp(): Promise<void>;
+  finishedSince: Date;
   /** Saves how far the round got and holds the board for it a while longer */
   advance(cursor: Date | null): Promise<void>;
   release(): Promise<void>;
@@ -27,7 +25,10 @@ export async function takeLease(db: ScopedDb, projectId: string, { source, targe
   try {
     held = await db.TrackerSync.findOneAndUpdate(
       { project: projectId, source, $or: [{ lockedUntil: null }, { lockedUntil: { $lt: now } }] },
-      { $set: { lockId, lockedUntil: new Date(now.getTime() + LEASE_MS) } },
+      {
+        $set: { lockId, lockedUntil: new Date(now.getTime() + LEASE_MS) },
+        $setOnInsert: { finishedSince: new Date(now.getTime() - FINISHED_WITHIN_MS) },
+      },
       { upsert: true, returnDocument: "after" }
     );
   } catch (err) {
@@ -36,16 +37,12 @@ export async function takeLease(db: ScopedDb, projectId: string, { source, targe
   }
 
   const mine = { project: projectId, source, lockId };
-  const sameTarget = held!.target === target;
   return {
-    cursor: sameTarget ? held!.cursor : null,
-    caughtUp: sameTarget && held!.caughtUp,
-    async catchUp() {
-      await db.TrackerSync.updateOne(mine, { $set: { caughtUp: true, target } });
-    },
+    cursor: held!.target === target ? held!.cursor : null,
+    finishedSince: held!.finishedSince,
     async advance(cursor) {
       const kept = await db.TrackerSync.updateOne(mine, {
-        $set: { cursor, target, ...(!sameTarget && { caughtUp: false }), lockedUntil: new Date(Date.now() + LEASE_MS) },
+        $set: { cursor, target, lockedUntil: new Date(Date.now() + LEASE_MS) },
       });
       if (kept.matchedCount === 0) throw new ConnectorRefusal(`Another ${displayName} round took over on this board.`, 409);
     },

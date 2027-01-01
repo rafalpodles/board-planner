@@ -44,7 +44,7 @@ const item = (n: number, over: Partial<RemoteItem> = {}): RemoteItem => ({
 let tasks: Row[];
 let links: Row[];
 let history: { field: string; createdAt: Date; source: string }[];
-let sync: (Row & { lockId: string; lockedUntil: Date | null; cursor: Date | null; target: string; caughtUp?: boolean }) | null;
+let sync: (Row & { lockId: string; lockedUntil: Date | null; cursor: Date | null; target: string; finishedSince?: Date }) | null;
 let holding: Set<string>;
 let clock: number;
 
@@ -102,9 +102,9 @@ const db = {
     }),
   },
   TrackerSync: {
-    findOneAndUpdate: async (_filter: unknown, { $set }: { $set: object }) => {
+    findOneAndUpdate: async (_filter: unknown, { $set, $setOnInsert }: { $set: object; $setOnInsert: object }) => {
       if (sync?.lockedUntil && sync.lockedUntil > new Date()) throw Object.assign(new Error("duplicate"), { code: 11000 });
-      sync = { ...(sync ?? { _id: new Types.ObjectId(), cursor: null, target: "" }), ...$set } as typeof sync;
+      sync = { ...(sync ?? { _id: new Types.ObjectId(), cursor: null, target: "", ...$setOnInsert }), ...$set } as typeof sync;
       return sync;
     },
     updateOne: async ({ lockId }: { lockId: string }, { $set }: { $set: object }) => {
@@ -115,12 +115,12 @@ const db = {
   },
 } as unknown as ScopedDb;
 
-function tracker(pages: RemoteItem[][], over: Partial<Tracker> = {}): Tracker & { asked: (Date | null)[]; caughtUp: boolean[] } {
+function tracker(pages: RemoteItem[][], over: Partial<Tracker> = {}): Tracker & { asked: (Date | null)[]; finishedSince: Date[] } {
   const asked: (Date | null)[] = [];
-  const caughtUp: boolean[] = [];
+  const finishedSince: Date[] = [];
   return {
     asked,
-    caughtUp,
+    finishedSince,
     source: "Jira",
     username: "connector-jira",
     displayName: "Jira Sync",
@@ -130,7 +130,7 @@ function tracker(pages: RemoteItem[][], over: Partial<Tracker> = {}): Tracker & 
     statuses: async () => [TODO, PROGRESS, DONE],
     async *changedSince(since, known) {
       asked.push(since);
-      caughtUp.push(known);
+      finishedSince.push(known);
       yield* pages;
     },
     ...over,
@@ -567,14 +567,21 @@ describe("where a round starts and stops", () => {
     const result = await round(tracker([many(MAX_ITEMS_PER_ROUND, at(1)), [item(5000)]]));
 
     expect(result).toMatchObject({ created: MAX_ITEMS_PER_ROUND, more: true });
+  });
 
-    const rest = tracker([[item(5000)]]);
-    await round(rest);
-    const next = tracker([]);
-    await round(next);
-    const elsewhere = tracker([], { target: "https://a.example XYZ" });
+  it("never moves the day from which finished issues count, or a linked one could be finished unseen", async () => {
+    vi.useFakeTimers({ now: at(59) });
+    const first = tracker([]);
+    await round(first);
+    vi.setSystemTime(new Date(at(59).getTime() + 90 * 24 * 60 * 60_000));
+    const later = tracker([]);
+    await round(later);
+    const elsewhere = tracker([], { target: "https://b.example ABC" });
     await round(elsewhere);
-    expect([rest, next, elsewhere].map((t) => t.caughtUp)).toEqual([[false], [true], [false]]);
+    vi.useRealTimers();
+
+    const day = new Date(at(59).getTime() - 30 * 24 * 60 * 60_000);
+    expect([first, later, elsewhere].map((t) => t.finishedSince)).toEqual([[day], [day], [day]]);
   });
 
   it("reads past the limit while it is still in the minutes the next round would read again", async () => {
