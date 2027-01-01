@@ -3026,3 +3026,100 @@ export async function seedRuns() {
   ]);
   await stampOrganisationAndDisconnect();
 }
+
+export const RENAMED_AGENT = { id: id("e2e0000000000000000a9001"), name: "Ship It", formerly: "Implement and Review" };
+export const DELETED_AGENT_NAME = "Retired Experiment";
+export const CODEX_AGENT_NAME = "Implement with Codex, Then Open a Pull Request";
+const DELIVERED_COMMIT = "a".repeat(40);
+const LATER_COMMIT = "b".repeat(40);
+
+/**
+ * BP-1279. A month of finished runs: an agent renamed half way, one that is gone, and one whose CLI
+ * names no price. More than a hundred of them, which is as many as the run list ever reads.
+ */
+export async function seedAgentPerformance() {
+  const db = (await connect()).db!;
+  const now = Date.now();
+  const codexAgent = id("e2e0000000000000000a9002");
+  const agent = (_id: mongoose.Types.ObjectId, name: string) => ({
+    _id,
+    name,
+    description: "",
+    scope: "project",
+    owner: null,
+    project: PROJECT_ID,
+    composition: { analysis: [], implementation: [{ key: "implement" }], verification: [], delivery: [] },
+    builtIn: false,
+    createdAt: new Date(now),
+    updatedAt: new Date(now),
+  });
+  await db.collection("agents").insertMany([agent(RENAMED_AGENT.id, RENAMED_AGENT.name), agent(codexAgent, CODEX_AGENT_NAME)]);
+
+  const requests = [
+    { state: "merged", headSha: DELIVERED_COMMIT },
+    { state: "merged", headSha: DELIVERED_COMMIT },
+    { state: "merged", headSha: LATER_COMMIT },
+    { state: "merged", headSha: null },
+    { state: "open", headSha: DELIVERED_COMMIT },
+  ].map((pr, index) => ({
+    ...pr,
+    provider: "github",
+    number: 901 + index,
+    url: `https://github.com/acme/board/pull/${901 + index}`,
+    title: `Change ${index + 1}`,
+    mergedAt: pr.state === "merged" ? new Date(now) : null,
+  }));
+  const task = taskFactory(new Date(now));
+  const tasks = requests.map((pr, index) => ({
+    ...task({ taskNumber: 901 + index, title: `Delivered ${index + 1}`, status: "in_review", linkedPRs: [pr] }),
+    _id: new mongoose.Types.ObjectId(),
+  }));
+  await db.collection("tasks").insertMany(tasks);
+
+  const run = (daysAgo: number, fields: Record<string, unknown>) => ({
+    project: PROJECT_ID,
+    task: HELD_TASK_ID,
+    taskKey: RUN_TASK_KEY,
+    worker: null,
+    agent: RENAMED_AGENT.id,
+    agentName: daysAgo > 15 ? RENAMED_AGENT.formerly : RENAMED_AGENT.name,
+    refusedBy: "",
+    detail: "",
+    startedAt: new Date(now - daysAgo * 86_400_000 - 14 * 60_000),
+    finishedAt: new Date(now - daysAgo * 86_400_000),
+    costUsd: 0.5,
+    costReported: true,
+    createdAt: new Date(now),
+    updatedAt: new Date(now),
+    ...fields,
+  });
+  const delivery = (index: number, fields: Record<string, unknown> = {}) => ({
+    outcome: "delivered",
+    task: tasks[index]._id,
+    taskKey: `${PROJECT_KEY}-${901 + index}`,
+    detail: requests[index].url,
+    pullRequests: [{ url: requests[index].url, commit: DELIVERED_COMMIT }],
+    ...fields,
+  });
+  const many = (count: number, daysAgo: number, fields: Record<string, unknown>) =>
+    Array.from({ length: count }, () => run(daysAgo, fields));
+  await db.collection("agentruns").insertMany([
+    run(1, delivery(0, { outcome: "merged" })),
+    run(2, delivery(1)),
+    run(3, delivery(2)),
+    run(4, delivery(3)),
+    run(5, delivery(4, { outcome: "failed", detail: "Error: gh pr merge failed (exit 1): the base branch policy prohibits the merge" })),
+    ...many(60, 20, { outcome: "refused", refusedBy: "review-gate", detail: "the change does not do what the task asks" }),
+    ...many(40, 21, { outcome: "refused", refusedBy: "diff-size", detail: "812 lines against a limit of 400" }),
+    ...many(3, 22, { outcome: "blocked", detail: "Which of the two limits should win?" }),
+    ...many(2, 23, { outcome: "requeued", detail: "Implement timed out" }),
+    run(24, { outcome: "released", detail: "usage limit reached" }),
+    run(25, { outcome: "machineFault", detail: "this machine has no sandbox" }),
+    run(26, { outcome: "failed", detail: "Error: gh pr create failed (exit 1)" }),
+    ...many(3, 6, { agent: codexAgent, agentName: CODEX_AGENT_NAME, outcome: "refused", refusedBy: "test-run", costUsd: 0, costReported: false }),
+    run(7, { agent: codexAgent, agentName: CODEX_AGENT_NAME, outcome: "delivered", costUsd: 0, costReported: false, pullRequests: [{ url: "https://github.com/acme/board/pull/990", commit: DELIVERED_COMMIT }] }),
+    ...many(2, 8, { agent: id("e2e0000000000000000a9003"), agentName: DELETED_AGENT_NAME, outcome: "blocked", costUsd: 1.1, costReported: undefined }),
+    run(200, { agent: id("e2e0000000000000000a9003"), agentName: DELETED_AGENT_NAME, outcome: "blocked" }),
+  ]);
+  await stampOrganisationAndDisconnect();
+}

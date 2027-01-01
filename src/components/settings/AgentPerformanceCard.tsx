@@ -86,7 +86,7 @@ function AgentRow({ agent }: { agent: AgentPerformance }) {
     asDelivered && `${asDelivered} as delivered`,
     changedFirst && `${changedFirst} changed first`,
     unknown && `${unknown} unknown`,
-    agent.unlinked && `${agent.unlinked} more not linked`,
+    agent.unlinked && `${agent.unlinked} not linked`,
   ].filter(Boolean);
 
   return (

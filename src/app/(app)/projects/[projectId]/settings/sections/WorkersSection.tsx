@@ -521,8 +521,8 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
                           </span>
                         )}
                       </td>
-                      <td className="px-3 py-2 text-right text-text-muted">{run.minutes} min</td>
-                      <td className="px-3 py-2 text-right text-text-muted">
+                      <td className="whitespace-nowrap px-3 py-2 text-right text-text-muted">{run.minutes} min</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right text-text-muted">
                         {costLabel(run)}
                       </td>
                     </tr>

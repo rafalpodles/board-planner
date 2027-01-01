@@ -39,7 +39,7 @@ it("shows each agent's numbers, with delivered told apart from merged", async ()
 
   await screen.findByText("Ship It");
   expect(figure("Delivered")).toBe("6 of 92 stopped at the merge");
-  expect(figure("Merged")).toBe("53 as delivered1 changed first1 unknown1 more not linked");
+  expect(figure("Merged")).toBe("53 as delivered1 changed first1 unknown1 not linked");
   expect(figure("Questions")).toBe("1");
   expect(figure("Median Time")).toBe("14 min");
   expect(figure("Cost")).toBe("$3.50");
