@@ -1,5 +1,6 @@
 // A stand-in for the Jira Cloud REST API v2, built from Atlassian's public documentation: search by
-// JQL (only the clauses the sync writes), the statuses of a project, and Basic sign-in.
+// JQL (only the clauses the sync writes), the statuses of a project, reading, editing, moving and making
+// one issue, and Basic sign-in.
 // Specs load its issues through POST /control and read what it was asked through GET /log.
 
 import { readBody, serve } from "./stub-guard.mjs";
@@ -16,7 +17,7 @@ const STATUSES = [
   { id: "10003", name: "Done", statusCategory: { key: "done" } },
 ];
 
-const fresh = () => ({ account: "sync@example.com:jira-e2e-token", project: "ABC", issues: [], log: [], refuseWith: null });
+const fresh = () => ({ account: "sync@example.com:jira-e2e-token", project: "ABC", issues: [], log: [], refuseWith: null, offScreen: [], ways: null });
 let state = fresh();
 
 function json(res, body, status = 200, headers = {}) {
@@ -39,6 +40,73 @@ function fieldsOf(issue) {
   };
 }
 
+const PROJECT_NUMBER = "10";
+const PRIORITIES = ["Highest", "High", "Medium", "Low", "Lowest"];
+
+const answerOf = (issue, names) => {
+  const all = { ...fieldsOf(issue), project: { id: PROJECT_NUMBER } };
+  return {
+    id: issue.id,
+    key: issue.key,
+    fields: names ? Object.fromEntries(names.map((name) => [name, all[name]])) : all,
+    ...(issue.properties && { properties: issue.properties }),
+  };
+};
+
+/** What Jira finds wrong with a write, in the shape it says it in */
+function errorsIn(fields) {
+  const errors = {};
+  for (const name of Object.keys(fields)) {
+    if (state.offScreen.includes(name)) errors[name] = `Field '${name}' cannot be set. It is not on the appropriate screen, or unknown.`;
+  }
+  if (fields.priority && !PRIORITIES.includes(fields.priority.name)) errors.priority = "Specify a valid value for priority";
+  return Object.keys(errors).length > 0 ? { errorMessages: [], errors } : null;
+}
+
+function write(issue, { summary, description, priority, duedate }) {
+  if (summary !== undefined) issue.summary = summary;
+  if (description !== undefined) issue.description = description;
+  if (priority !== undefined) issue.priority = priority.name;
+  if (duedate !== undefined) issue.duedate = duedate;
+  issue.updated = new Date().toISOString();
+}
+
+function oneIssue(req, res, url, body) {
+  const [, id, transitions] = /^\/rest\/api\/2\/issue(?:\/([^/]+)(\/transitions)?)?$/.exec(url.pathname) ?? [];
+  if (!id && req.method === "POST") {
+    const errors = errorsIn(body.fields);
+    if (errors) return json(res, errors, 400);
+    const number = Math.max(0, ...state.issues.map(({ key }) => Number(key.split("-")[1]))) + 1;
+    const issue = {
+      id: String(95000 + number),
+      key: `${state.project}-${number}`,
+      type: body.fields.issuetype.name,
+      properties: Object.fromEntries((body.properties ?? []).map(({ key, value }) => [key, value])),
+    };
+    write(issue, body.fields);
+    state.issues.push({ ...issue, created: issue.updated });
+    return json(res, { id: issue.id, key: issue.key }, 201);
+  }
+  const issue = state.issues.find((one) => one.id === id);
+  if (!issue) return json(res, { errorMessages: ["Issue does not exist or you do not have permission to see it."] }, 404);
+  const ways = STATUSES.filter(({ name }) => name !== (issue.status ?? "To Do") && (!state.ways || state.ways.includes(name)));
+  if (req.method === "GET" && !transitions) return json(res, answerOf(issue, url.searchParams.get("fields")?.split(",")));
+  if (req.method === "GET") {
+    return json(res, { transitions: ways.map((to) => ({ id: `9${to.id}`, name: to.name, to, hasScreen: false, isAvailable: true })) });
+  }
+  if (req.method === "POST") {
+    const to = ways.find((way) => `9${way.id}` === body.transition.id);
+    if (!to) return json(res, { errorMessages: ["It seems that you have tried to perform an illegal workflow operation."] }, 400);
+    issue.status = to.name;
+    issue.updated = new Date().toISOString();
+    return res.writeHead(204).end();
+  }
+  const errors = errorsIn(body.fields);
+  if (errors) return json(res, errors, 400);
+  write(issue, body.fields);
+  return res.writeHead(204).end();
+}
+
 function search({ jql, fields, maxResults = 50, nextPageToken }) {
   const project = /^project = "([A-Z0-9_]+)"/.exec(jql)?.[1];
   const since = /AND updated >= "-(\d+)m"/.exec(jql)?.[1];
@@ -47,18 +115,14 @@ function search({ jql, fields, maxResults = 50, nextPageToken }) {
 
   const found = state.issues
     .filter((issue) => issue.key.startsWith(`${project}-`))
-    .map((issue) => ({ id: issue.id, key: issue.key, at: new Date(issue.updated).getTime(), fields: fieldsOf(issue) }))
+    .map((issue) => ({ issue, at: new Date(issue.updated).getTime(), fields: fieldsOf(issue) }))
     .filter(({ at, fields: f }) => !finished || f.status.statusCategory.key !== "done" || at >= Date.now() - finished * DAY)
     .filter(({ at }) => !since || at >= Date.now() - since * MINUTE)
     .sort((a, b) => a.at - b.at);
   const from = Number(nextPageToken ?? 0);
   const to = from + maxResults;
   return {
-    issues: found.slice(from, to).map(({ id, key, fields: all }) => ({
-      id,
-      key,
-      ...(fields && { fields: Object.fromEntries(fields.map((name) => [name, all[name]])) }),
-    })),
+    issues: found.slice(from, to).map(({ issue }) => answerOf(issue, fields)),
     isLast: to >= found.length,
     ...(to < found.length && { nextPageToken: String(to) }),
   };
@@ -80,6 +144,10 @@ serve({
       json(res, { ok: true });
       return;
     }
+    if (url.pathname === "/issues") {
+      json(res, state.issues);
+      return;
+    }
     if (url.pathname === "/log") {
       json(res, state.log);
       return;
@@ -98,6 +166,14 @@ serve({
     }
     if (req.method === "POST" && url.pathname === "/rest/api/2/search/jql") {
       json(res, search(body));
+      return;
+    }
+    if (/^\/rest\/api\/2\/issue(\/|$)/.test(url.pathname)) {
+      oneIssue(req, res, url, body);
+      return;
+    }
+    if (req.method === "GET" && url.pathname === `/rest/api/2/project/${state.project}`) {
+      json(res, { id: PROJECT_NUMBER, key: state.project });
       return;
     }
     const statuses = /^\/rest\/api\/2\/project\/([^/]+)\/statuses$/.exec(url.pathname);

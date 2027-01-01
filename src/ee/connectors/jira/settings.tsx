@@ -38,16 +38,19 @@ const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "
 interface SyncAnswer {
   created: number;
   updated: number;
+  sent: number;
   problems: number;
   more: boolean;
 }
 
-function outcomeOf({ created, updated, problems, more }: SyncAnswer): string {
-  const done =
-    created + updated + problems > 0 ? `${plural(created, "task")} created and ${updated} updated from Jira` : "No changes in Jira since the last sync";
-  return [done, problems > 0 && `${plural(problems, "change")} could not be made here`, more && "sync again for the rest"]
-    .filter(Boolean)
-    .join("; ");
+function outcomeOf({ created, updated, sent, problems, more }: SyncAnswer): string {
+  const parts = [
+    created + updated > 0 && `${plural(created, "task")} created and ${updated} updated from Jira`,
+    sent > 0 && `${plural(sent, "task")} sent to Jira`,
+    problems > 0 && `${plural(problems, "change")} could not be made`,
+    more && "sync again for the rest",
+  ].filter(Boolean);
+  return created + updated + sent + problems > 0 ? parts.join("; ") : ["No changes since the last sync", ...parts].join("; ");
 }
 
 function JiraForm({
@@ -83,8 +86,9 @@ function JiraForm({
   return (
     <>
       <p className="text-sm text-text-muted">
-        Brings the issues of one Jira Cloud project to this board as tasks, and keeps them up to date. Every unfinished
-        issue comes, and the ones finished in the last 30 days. Nothing is written to Jira.
+        Keeps this board and one Jira Cloud project the same: titles, statuses, priorities and due dates go both ways, and
+        of two changes to the same field the later one stays. Every unfinished issue comes, and the ones finished in the
+        last 30 days.
       </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="Site" {...field("jiraHost")} placeholder="https://your-team.atlassian.net" />
@@ -116,7 +120,7 @@ function JiraForm({
           Create an API token at Atlassian
         </a>
       </p>
-      {ready && <StatusMapping projectId={projectId} project={project} jira={jira} />}
+      {ready && <JiraChoices projectId={projectId} project={project} jira={jira} />}
       <div className="flex flex-wrap items-center gap-2">
         {ready && (
           <Button size="sm" variant="secondary" disabled={syncing || draft.count > 0} onClick={sync}>
@@ -132,9 +136,14 @@ function JiraForm({
 
 const automaticLabel = (column: string | undefined) => (column ? `Automatic (${column})` : "Choose a column");
 
-function StatusMapping({ projectId, project, jira }: { projectId: string; project: ApiProject; jira: ConnectorSettings }) {
+interface Choices {
+  statuses: JiraStatusChoice[];
+  issueTypes: string[];
+}
+
+function JiraChoices({ projectId, project, jira }: { projectId: string; project: ApiProject; jira: ConnectorSettings }) {
   const api = useApi();
-  const [statuses, setStatuses] = useState<JiraStatusChoice[] | null>(null);
+  const [offered, setOffered] = useState<Choices | null>(null);
   const [error, setError] = useState("");
   const { draft } = jira;
   const chosen = draft.value.jiraStatuses as Record<string, string>;
@@ -146,7 +155,7 @@ function StatusMapping({ projectId, project, jira }: { projectId: string; projec
     setError("");
     api
       .get(`/api/projects/${projectId}/jira/statuses`, { relayed: true })
-      .then((answer: { statuses: JiraStatusChoice[] }) => current && setStatuses(answer.statuses))
+      .then((answer: Choices) => current && setOffered(answer))
       .catch((err: unknown) => current && setError(err instanceof Error ? err.message : "The statuses could not be read from Jira."));
     return () => {
       current = false;
@@ -158,45 +167,65 @@ function StatusMapping({ projectId, project, jira }: { projectId: string; projec
     draft.set("jiraStatuses", columnId ? { ...rest, [statusId]: columnId } : rest);
   };
 
+  if (error) {
+    return (
+      <p role="alert" className="text-sm text-danger">
+        {error}
+      </p>
+    );
+  }
+  if (!offered) {
+    return (
+      <p role="status" className="text-sm text-text-muted">
+        Reading the statuses from Jira…
+      </p>
+    );
+  }
+
+  const type = String(draft.value.jiraIssueType);
+  const types = type && !offered.issueTypes.includes(type) ? [type, ...offered.issueTypes] : offered.issueTypes;
+
   return (
-    <div className="space-y-2">
-      <h4 className="flex items-center gap-2 text-sm font-medium text-text-muted">
-        Status Mapping
-        {draft.isDirty("jiraStatuses") && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warning" title="Unsaved" />}
-      </h4>
-      {error ? (
-        <p role="alert" className="text-sm text-danger">
-          {error}
+    <>
+      <div className="space-y-2">
+        <h4 className="flex items-center gap-2 text-sm font-medium text-text-muted">
+          Status Mapping
+          {draft.isDirty("jiraStatuses") && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warning" title="Unsaved" />}
+        </h4>
+        <ul className="divide-y divide-border rounded-lg border border-border text-sm" data-testid="jira-statuses">
+          {offered.statuses.map((status) => (
+            <li key={status.id} className="flex items-center gap-4 px-4 py-2">
+              <span className="min-w-0 flex-1 break-words">{status.name}</span>
+              <Select
+                size="sm"
+                wrapperClassName="w-44 shrink-0 sm:w-64"
+                aria-label={`Column for ${status.name}`}
+                value={chosen[status.id] ?? ""}
+                onChange={(e) => choose(status.id, e.target.value)}
+                options={[
+                  { value: "", label: automaticLabel(columns.find(({ id }) => id === status.automatic)?.label) },
+                  ...columns.map(({ id, label }) => ({ value: id, label })),
+                ]}
+              />
+            </li>
+          ))}
+        </ul>
+        <p className="text-xs text-text-muted">
+          A column chosen here applies from the next change of an issue&apos;s status. Tasks already on the board stay where they are.
         </p>
-      ) : !statuses ? (
-        <p role="status" className="text-sm text-text-muted">
-          Reading the statuses from Jira…
+      </div>
+      <div className="space-y-2">
+        <Select
+          label="New Tasks in Jira"
+          dirty={draft.isDirty("jiraIssueType")}
+          value={type}
+          onChange={(e) => draft.set("jiraIssueType", e.target.value)}
+          options={[{ value: "", label: "Do not create issues" }, ...types.map((name) => ({ value: name, label: `Create as ${name}` }))]}
+        />
+        <p className="text-xs text-text-muted">
+          Applies to tasks made here after you save this. Their descriptions are sent too, until somebody edits them in Jira.
         </p>
-      ) : (
-        <>
-          <ul className="divide-y divide-border rounded-lg border border-border text-sm" data-testid="jira-statuses">
-            {statuses.map((status) => (
-              <li key={status.id} className="flex items-center gap-4 px-4 py-2">
-                <span className="min-w-0 flex-1 break-words">{status.name}</span>
-                <Select
-                  size="sm"
-                  wrapperClassName="w-44 shrink-0 sm:w-64"
-                  aria-label={`Column for ${status.name}`}
-                  value={chosen[status.id] ?? ""}
-                  onChange={(e) => choose(status.id, e.target.value)}
-                  options={[
-                    { value: "", label: automaticLabel(columns.find(({ id }) => id === status.automatic)?.label) },
-                    ...columns.map(({ id, label }) => ({ value: id, label })),
-                  ]}
-                />
-              </li>
-            ))}
-          </ul>
-          <p className="text-xs text-text-muted">
-            A column chosen here applies from the next change of an issue&apos;s status. Tasks already on the board stay where they are.
-          </p>
-        </>
-      )}
-    </div>
+      </div>
+    </>
   );
 }

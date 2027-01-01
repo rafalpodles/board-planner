@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConnectorRefusal } from "../sync";
+import { ItemRefusal, Unconfirmed } from "../tracker/tracker";
 
 const safeFetch = vi.fn<(url: string, init: RequestInit, options: object) => Promise<Response>>();
 vi.mock("@/lib/safe-fetch", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/safe-fetch")>()), safeFetch }));
@@ -182,4 +183,124 @@ describe("what goes wrong", () => {
       expect(() => jiraTracker(ACCOUNT, key)).toThrow("project key");
     }
   });
+});
+
+describe("one issue", () => {
+  const requests = () =>
+    safeFetch.mock.calls.map(([url, init]) => [init.method, url.replace("https://team.atlassian.net/rest/api/2/", ""), init.body && JSON.parse(String(init.body))]);
+  const refusal = (code: number, body: object) => answer(body, { status: code });
+  const jira = () => jiraTracker(ACCOUNT, "ABC");
+
+  it("is read while it is in this project, whatever its key says", async () => {
+    const tracker = jira();
+    safeFetch
+      .mockResolvedValueOnce(answer({ ...issue({ project: { id: "7" } }), properties: { "board-planner": { task: "t1" } } }))
+      .mockResolvedValueOnce(answer({ id: "7" }))
+      .mockResolvedValueOnce(answer(issue({ project: { id: "8" } })));
+
+    expect(await tracker.item("10001")).toMatchObject({ key: "ABC-1", madeFrom: "t1" });
+    expect(await tracker.item("10001")).toBeNull();
+    expect(requests()[0][1]).toMatch(/^issue\/10001\?fields=summary,.*project&properties=board-planner$/);
+  });
+
+  it("is null once it is gone, and a project out of sight is not taken for that", async () => {
+    safeFetch.mockResolvedValueOnce(refusal(404, {}));
+    expect(await jira().item("10001")).toBeNull();
+
+    safeFetch.mockResolvedValueOnce(answer(issue({ project: { id: "7" } }))).mockResolvedValueOnce(refusal(404, {}));
+    await expect(jira().item("10001")).rejects.toThrow("cannot see a project ABC");
+  });
+
+  it("is edited in Jira's own words, and only in the fields given", async () => {
+    safeFetch.mockResolvedValue(new Response(null, { status: 204 }));
+
+    expect(await jira().edit("10001", { title: "New", description: "**bold**", priority: "urgent", dueDate: null })).toEqual({});
+    await jira().edit("10001", { priority: "low" });
+
+    expect(requests()).toEqual([
+      ["PUT", "issue/10001", { fields: { summary: "New", description: "*bold*", priority: { name: "Highest" }, duedate: null } }],
+      ["PUT", "issue/10001", { fields: { priority: { name: "Low" } } }],
+    ]);
+  });
+
+  it("is edited again without the field Jira does not take", async () => {
+    safeFetch
+      .mockResolvedValueOnce(refusal(400, { errorMessages: [], errors: { priority: "It is not on the appropriate screen." } }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    expect(await jira().edit("10001", { title: "New", priority: "low" })).toEqual({ priority: "It is not on the appropriate screen." });
+    expect(requests()[1][2]).toEqual({ fields: { summary: "New" } });
+  });
+
+  it.each([400, 403, 404, 409, 422])("refused with a %i says why, and concerns that issue alone", async (code) => {
+    safeFetch.mockResolvedValueOnce(refusal(code, { errorMessages: ["Issue is read only."], errors: { team: "is required" } }));
+
+    await expect(jira().edit("10001", { title: "New" })).rejects.toThrow(new ItemRefusal("Jira refused: Issue is read only. team: is required"));
+  });
+
+  it.each([401, 429, 500])("refused with a %i stops everything", async (code) => {
+    safeFetch.mockImplementation(async () => refusal(code, {}));
+
+    for (const ask of [() => jira().edit("1", { title: "New" }), () => jira().move("1", ["3"]), () => jira().item("1")]) {
+      await expect(ask()).rejects.toBeInstanceOf(ConnectorRefusal);
+    }
+  });
+
+  const way = (id: string, to: string, over: object = {}) => ({ id, to: { id: to }, hasScreen: false, isAvailable: true, ...over });
+
+  it("moves by a transition that is open and asks nothing, to the first status it can", async () => {
+    safeFetch
+      .mockResolvedValueOnce(answer({ transitions: [way("11", "2", { isAvailable: false }), way("12", "3", { hasScreen: true }), way("13", "3")] }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    expect(await jira().move("10001", ["2", "3"])).toBe("3");
+    expect(requests()).toEqual([
+      ["GET", "issue/10001/transitions", undefined],
+      ["POST", "issue/10001/transitions", { transition: { id: "13" } }],
+    ]);
+  });
+
+  it("stays where it is when no transition leads on", async () => {
+    safeFetch.mockResolvedValueOnce(answer({ transitions: [way("11", "9")] }));
+
+    expect(await jira().move("10001", ["2"])).toBeNull();
+    expect(safeFetch).toHaveBeenCalledTimes(1);
+  });
+
+  const values = { title: "New", description: "Text", priority: "medium", dueDate: null };
+
+  it("is made with the mark it is found by, without what Jira does not take", async () => {
+    safeFetch.mockResolvedValueOnce(refusal(400, { errors: { duedate: "not on the screen" } })).mockResolvedValueOnce(answer({ id: 10009, key: "ABC-9" }, { status: 201 }));
+
+    expect(await jira().create("Task", "t1", values)).toEqual({ id: "10009", key: "ABC-9", refused: { dueDate: "not on the screen" } });
+    expect(requests()[1]).toEqual([
+      "POST",
+      "issue",
+      {
+        fields: { project: { key: "ABC" }, issuetype: { name: "Task" }, summary: "New", description: "Text", priority: { name: "Medium" } },
+        properties: [{ key: "board-planner", value: { task: "t1" } }],
+      },
+    ]);
+  });
+
+  it("is known not to be made when Jira says so, and not known when it does not answer", async () => {
+    const attempt = async (response: Response | Error) => {
+      if (response instanceof Error) safeFetch.mockRejectedValueOnce(response);
+      else safeFetch.mockResolvedValueOnce(response);
+      return jira().create("Task", "t1", values).catch((err: unknown) => err);
+    };
+
+    expect(await attempt(refusal(400, { errors: { summary: "too long" } }))).toBeInstanceOf(ItemRefusal);
+    expect(await attempt(refusal(400, { errors: { team: "is required" } }))).toBeInstanceOf(ItemRefusal);
+    expect(await attempt(new Error("socket hang up"))).toBeInstanceOf(Unconfirmed);
+    expect(await attempt(refusal(503, {}))).toBeInstanceOf(Unconfirmed);
+    expect(await attempt(new Response("<html>", { status: 201 }))).toBeInstanceOf(Unconfirmed);
+    expect(await attempt(refusal(429, {}))).not.toBeInstanceOf(Unconfirmed);
+  });
+});
+
+it("offers the issue types a task can become, without subtasks", async () => {
+  safeFetch.mockResolvedValueOnce(answer([{ name: "Story", statuses: [] }, { name: "Sub-task", subtask: true, statuses: [] }]));
+
+  expect(await jiraTracker(ACCOUNT, "ABC").itemTypes()).toEqual(["Story"]);
 });

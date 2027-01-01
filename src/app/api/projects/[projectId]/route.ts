@@ -4,8 +4,8 @@ import { withoutHttpCredentials } from "@/lib/project-setup";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { entitlementRefusal, withProjectPermission, withProjectAccessOrWorker } from "@/lib/middleware";
-import { CONNECTOR_FIELDS, CONNECTOR_MAPS, CONNECTOR_SECRETS } from "@/ee/connectors";
-import { connectorsUsedBy, settleConnectorUpdates } from "@/ee/connectors/updates";
+import { CONNECTOR_FIELDS, CONNECTOR_MAPS, CONNECTOR_SECRETS, CONNECTOR_STAMPS } from "@/ee/connectors";
+import { connectorsUsedBy, settleConnectorUpdates, stampConnectorUpdates } from "@/ee/connectors/updates";
 import { permissionsIn } from "@/lib/grants";
 import { permissionForProjectField } from "@/lib/project-field-permissions";
 import { parseProjectWorkerConfig } from "@/lib/project-worker-config";
@@ -108,7 +108,7 @@ const MCP_SERVERS_WRITE_ATTEMPTS = 3;
 // The MCP list is written only over the one its tokens were merged from: a refresh rotates them on its own
 // The list mirrors repositoryUrl, which is described already; a connection is what a new token
 // resets, and the token itself is the change the trail names
-const UNAUDITED = new Set(["repositories", "githubConnection", "gitlabConnection"]);
+const UNAUDITED = new Set(["repositories", "githubConnection", "gitlabConnection", ...CONNECTOR_STAMPS.map(({ since }) => since)]);
 
 const MOST_REPOSITORIES_CHECKED = 10;
 
@@ -424,6 +424,10 @@ export const PUT = withProjectPermission("project.read", async (request, { param
 
   const connectorProblem = settleConnectorUpdates(updates);
   if (connectorProblem) return NextResponse.json({ error: connectorProblem }, { status: 400 });
+  if (CONNECTOR_STAMPS.some(({ field }) => updates[field] !== undefined)) {
+    const stamped = CONNECTOR_STAMPS.flatMap(({ field, since }) => [field, since]).join(" ");
+    stampConnectorUpdates(updates, (await db.Project.findById(projectId, stamped).lean()) as never);
+  }
 
   // A stored token is issued for one host. It is deliberately unreadable — sanitizeProjectSecrets
   // strips it from every response — but the host it is sent to was an ordinary editable field, so

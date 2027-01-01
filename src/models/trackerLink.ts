@@ -20,9 +20,20 @@ export interface ITrackerLink {
   /** Ids on the other side are only unique within one of its sites */
   site: string;
   externalId: string;
+  /** Empty until the item it asked for is made */
   externalKey: string;
+  /** The item was made from the task, rather than the task from the item */
+  madeHere: boolean;
   baseline: TrackerBaseline;
   remoteUpdatedAt: Date | null;
+  /** The `updatedAt` of the task when it was last compared; a later one means there may be something to send */
+  comparedAt: Date | null;
+  /** When the item was asked for, on a link that has no item yet */
+  askedAt: Date | null;
+  /** Changed on the other side while the task was archived */
+  stale: boolean;
+  /** Deleted on the other side, or out of its account's sight */
+  gone: boolean;
   /** The status a run holding the task kept out, tried again once the run is over */
   heldStatus: string;
   problem: string;
@@ -37,9 +48,14 @@ const trackerLinkSchema = new Schema<ITrackerLink>({
   source: { type: String, required: true },
   site: { type: String, required: true },
   externalId: { type: String, required: true },
-  externalKey: { type: String, required: true },
+  externalKey: { type: String, default: "" },
+  madeHere: { type: Boolean, default: false },
   baseline: Object.fromEntries(TRACKER_FIELDS.map((field) => [field, { type: fieldBaseline, default: undefined }])),
   remoteUpdatedAt: { type: Date, default: null },
+  comparedAt: { type: Date, default: null },
+  askedAt: { type: Date, default: null },
+  stale: { type: Boolean, default: false },
+  gone: { type: Boolean, default: false },
   heldStatus: { type: String, default: "" },
   problem: { type: String, default: "" },
 });

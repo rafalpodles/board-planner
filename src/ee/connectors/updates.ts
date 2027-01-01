@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Rafał Podleś. Licensed under the Board Planner Enterprise Edition Licence, see src/ee/LICENSE.
 import { isAllowedMcpServerUrl } from "@/lib/url-validation";
-import { CONNECTORS } from "./index";
+import { CONNECTORS, CONNECTOR_STAMPS } from "./index";
 import { normaliseHost, usesConnector, type Connector } from "./contract";
 
 const MAX_MAP_ENTRIES = 200;
@@ -36,4 +36,13 @@ export function settleConnectorUpdates(updates: Record<string, unknown>, connect
     updates[field.name] = host || field.fallback;
   }
   return null;
+}
+
+/** Notes when a setting was first filled in; changing it from one value to another keeps the time */
+export function stampConnectorUpdates(updates: Record<string, unknown>, before: Record<string, unknown> | null, stamps = CONNECTOR_STAMPS): void {
+  for (const { field, since } of stamps) {
+    if (updates[field] === undefined) continue;
+    if (!String(updates[field]).trim()) updates[since] = null;
+    else if (!before?.[field] || !before[since]) updates[since] = new Date();
+  }
 }

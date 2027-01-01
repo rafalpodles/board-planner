@@ -26,6 +26,8 @@ export interface StatusMap {
   columnFor(status: TrackerStatus): string | null;
   /** Whether a task in `columnId` already says what `status` says */
   agrees(status: TrackerStatus, columnId: string): boolean;
+  /** The statuses that say what a column says, by the same map read backwards */
+  statusesFor(columnId: string): string[];
 }
 
 export function statusMap(columns: AnyColumn[], statuses: TrackerStatus[], chosen: Record<string, string> = {}): StatusMap {
@@ -51,6 +53,13 @@ export function statusMap(columns: AnyColumn[], statuses: TrackerStatus[], chose
       const column = byId.get(columnId);
       if (!column || claimed.has(columnId) || specific(status)) return false;
       return GROUP_OF_ROLE[column.role] === status.group;
+    },
+    statusesFor(columnId) {
+      const column = byId.get(columnId);
+      if (!column) return [];
+      const exact = statuses.filter((status) => columnFor(status) === columnId);
+      const fitting = exact.length > 0 ? exact : statuses.filter((status) => status.group === GROUP_OF_ROLE[column.role]);
+      return fitting.map(({ id }) => id);
     },
   };
 }
