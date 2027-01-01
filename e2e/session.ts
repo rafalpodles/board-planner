@@ -1,4 +1,5 @@
 import { expect, type BrowserContext, type Page } from "@playwright/test";
+import { RUN_WEBKIT } from "../playwright.config";
 import {
   ADMIN_PASSWORD,
   ADMIN_SESSION_TOKEN,
@@ -16,13 +17,13 @@ import {
  *
  * seed() now lays down the session row itself, which makes signing in one cookie. The cookie is
  * `__Host-` prefixed and so must carry Secure, which Chrome accepts over http on localhost
- * because localhost is a trustworthy origin.
+ * because localhost is a trustworthy origin. WebKit does not, so its run has the plain cookie.
  *
  * This does NOT navigate: the caller goes wherever its test is about. Use `signInThroughForm`
  * where the form is the subject — the auth, password and reset specs — so the real path keeps a
  * reader.
  */
-const COOKIE_NAME = "__Host-bp_session";
+const COOKIE_NAME = RUN_WEBKIT ? "bp_session" : "__Host-bp_session";
 
 type Who = "admin" | "member" | "owner";
 
@@ -48,7 +49,7 @@ export async function signInContext(context: BrowserContext, who: Who = "admin")
       domain: "localhost",
       path: "/",
       httpOnly: true,
-      secure: true,
+      secure: !RUN_WEBKIT,
       sameSite: "Lax",
     },
   ]);

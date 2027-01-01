@@ -327,6 +327,19 @@ export const GROUPS = {
   a11y: ["a11y-sweep.spec.ts"],
 } as const satisfies Record<string, readonly string[]>;
 
+/**
+ * Run a second time in WebKit, the engine of Safari and of every browser on iOS (BP-1089): the board
+ * with its native drag, the task page, sign-in, and phone widths. Each is in a group above as well.
+ */
+export const WEBKIT_SPECS = [
+  "core-journey.spec.ts",
+  "kanban-board-core.spec.ts",
+  "board-move-without-drag.spec.ts",
+  "task-detail.spec.ts",
+  "ios-focus-zoom.spec.ts",
+  "dialog-buttons-on-a-phone.spec.ts",
+] as const;
+
 export type GroupName = keyof typeof GROUPS;
 
 export const GROUP_NAMES = Object.keys(GROUPS) as GroupName[];
