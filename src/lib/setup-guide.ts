@@ -20,6 +20,8 @@ export interface SetupGuideFacts {
   workerEnabled: boolean;
   lockedByInstance: boolean;
   machine: MachineState;
+  /** The machine is live, yet would not be given the work of the agent the board's first run uses */
+  machineFallsShort: boolean;
   handedOver: boolean;
   ssoConfigured: boolean;
   paidPlan: boolean;
@@ -61,7 +63,7 @@ export function setupGuideSteps(facts: SetupGuideFacts): ApiSetupGuideStep[] {
     pm: facts.pmEnabled,
     aiKey: facts.aiKeySet,
     runs: facts.workerEnabled && !facts.lockedByInstance,
-    machine: facts.machine === "live",
+    machine: facts.machine === "live" && !facts.machineFallsShort,
     handover: facts.handedOver,
     sso: facts.ssoConfigured,
     plan: facts.paidPlan,
@@ -78,6 +80,7 @@ export function setupGuideSteps(facts: SetupGuideFacts): ApiSetupGuideStep[] {
     group,
     done: done[id],
     locked: id === "runs" && lockedOut,
+    ...(id === "machine" && facts.machineFallsShort ? { fallsShort: true as const } : {}),
   }));
 }
 

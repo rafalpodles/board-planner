@@ -37,6 +37,25 @@ async function shown(over: Partial<ApiAgentSetup>) {
   await screen.findByTestId("setup-step-task");
 }
 
+describe("a machine that cannot run the board's checks (BP-1249)", () => {
+  it("is a link to where the board's own commands are set, with no Run and no finish", async () => {
+    await shown({
+      steps: DONE.steps.map((step) =>
+        step.key === "machine"
+          ? { ...step, state: "waiting", detail: "no package-lock.json. Fix that", href: "/projects/PAY/settings?section=workers" }
+          : step
+      ),
+    });
+
+    const row = screen.getByTestId("setup-step-machine");
+    expect(row.getAttribute("data-state")).toBe("waiting");
+    expect(row.querySelector("a")!.getAttribute("href")).toBe("/projects/PAY/settings?section=workers");
+    expect(row.textContent).toContain("no package-lock.json");
+    expect(screen.queryByTestId("run-first-task")).toBeNull();
+    expect(screen.queryByTestId("setup-finished")).toBeNull();
+  });
+});
+
 describe("the end of the setup when nothing can run the first task (BP-1191)", () => {
   it("says the board has no default agent, and leads to where one is set and to the task", async () => {
     await shown({ needsAgent: { taskNumber: 1, maySetDefault: true } });

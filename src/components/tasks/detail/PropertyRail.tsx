@@ -43,7 +43,7 @@ import {
   type Handover,
   type HandoverProblem,
 } from "@/lib/handover";
-import { missingRolesText, orList, readinessGaps, type ReadinessGap } from "@/lib/project-readiness";
+import { agentReach, missingRolesText, orList, readinessGaps, type ReadinessGap } from "@/lib/project-readiness";
 import { mergesWithoutAPerson } from "@/lib/agent-rules";
 import { describeBindingError } from "@/lib/binding-error";
 import { assigneeToShow, assigneeOptions } from "./assignee-display";
@@ -51,7 +51,7 @@ import type { AnyColumn } from "@/lib/columns";
 import { MAX_RECURRENCE_INTERVAL, clampInterval } from "@/lib/recurrence";
 import { formatDateOnly } from "@/lib/date-only";
 import { UPGRADE_HREF } from "@/lib/machine-limit-copy";
-import { PROVIDERS } from "@/lib/agent-kinds";
+import { providerLabel, signInCommands } from "@/lib/agent-kinds";
 
 const RECURRENCE_UNITS: Record<RecurrenceFrequency, string> = {
   daily: "day",
@@ -122,12 +122,6 @@ interface BlockerContext {
   /** The one person who can accept a hand-over somebody else made */
   viewerIsAssignee: boolean;
   assigneeName: string;
-}
-
-const SIGN_IN_COMMAND: Record<string, string> = { claude: "claude auth login", codex: "codex login" };
-
-function providerLabel(provider: string): string {
-  return PROVIDERS.find((p) => p.value === provider)?.label ?? provider;
 }
 
 function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }) {
@@ -358,7 +352,7 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
 }
 
 function SignInCommands({ providers }: { providers: string[] }) {
-  const commands = providers.map((provider) => SIGN_IN_COMMAND[provider]).filter(Boolean);
+  const commands = signInCommands(providers);
   if (commands.length === 0) return null;
   return (
     <>
@@ -433,10 +427,7 @@ function HandoverNotice({
   if (final?.reason === "no-agent") return null;
 
   const viewerIsAssignee = !!viewer && assignee?.username === viewer;
-  const outOfReach = board?.agentsOutOfReach?.find((entry) => entry.agent === agent);
-  const agentLacks = outOfReach?.lacks ?? [];
-  const agentSplit = board?.splitOutOfReach?.find((entry) => entry.agent === agent) ?? null;
-  const agentGatesRefused = !!agent && (board?.gatesOutOfReach?.agents.includes(agent) ?? false);
+  const reach = agentReach(board ?? {}, agent);
   const gaps =
     board && !final
       ? readinessGaps({
@@ -448,9 +439,8 @@ function HandoverNotice({
           machine: viewerIsAssignee ? board.machine : null,
           machineMissing: board.machineMissing,
           machineNeedsUpdate: board.machineNeedsUpdate,
-          agentLacks,
-          agentGatesRefused,
-          agentSplit: agentSplit !== null,
+          ...reach,
+          agentSplit: reach.agentSplit !== null,
         })
       : [];
   const blockers: Blocker[] = [
@@ -466,10 +456,10 @@ function HandoverNotice({
     bindingError: board?.bindingError ?? "",
     haltedBy: board?.haltedBy ?? null,
     missingRepositories: board?.machineMissing ?? [],
-    agentLacks,
-    agentLacksTogether: outOfReach?.together === true,
-    gatesRefusedReason: board?.gatesOutOfReach?.reason ?? "",
-    agentSplit,
+    agentLacks: reach.agentLacks,
+    agentLacksTogether: reach.agentLacksTogether,
+    gatesRefusedReason: reach.gatesRefusedReason,
+    agentSplit: reach.agentSplit,
     viewerIsAssignee,
     assigneeName: assignee ? assignee.fullName || assignee.username : "its assignee",
   };

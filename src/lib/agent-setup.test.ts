@@ -164,3 +164,60 @@ describe("a board with no repository or with runs off (BP-1155)", () => {
     expect(machine).toMatchObject({ state: "waiting", href: `/projects/${EVERYTHING.project!.key}/settings?section=workers` });
   });
 });
+
+describe("a live machine that cannot do the work of the agent Run uses (BP-1249)", () => {
+  type Obstacle = NonNullable<AgentSetupFacts["obstacle"]>;
+  const BARE: Obstacle = { gap: "machine-refuses-gates", agentName: "Default", missing: [], lacks: [], lacksTogether: false, reason: "" };
+  const machineOf = (obstacle: Partial<Obstacle>, over: Partial<AgentSetupFacts> = {}) =>
+    agentSetupSteps({ ...EVERYTHING, maySetCommands: true, obstacle: { ...BARE, ...obstacle }, ...over }).find((s) => s.key === "machine")!;
+  const WORKERS = "/projects/PAY/settings?section=workers";
+
+  it.each<[string, Partial<Obstacle>, string, string | undefined]>([
+    [
+      "refuses the gates and gives no reason",
+      {},
+      "The agent Default has a build or test gate, and your machines take no task with one from this board. Fix their checkouts, or set this board's own commands in Project settings → Workers.",
+      WORKERS,
+    ],
+    [
+      "has no checkout of some repositories",
+      { gap: "machine-missing-repository", missing: ["site", "docs"] },
+      "This board runs a task in all of its repositories at once, and your machine has no checkout of site or docs. Clone them on that machine, next to the others.",
+      undefined,
+    ],
+    [
+      "runs a worker too old for the board",
+      { gap: "machine-needs-update" },
+      "Your machine has this board's checkouts, but its worker is too old to run this board's tasks: it lists several repositories or names its own gate commands. Update the worker on that machine.",
+      undefined,
+    ],
+    [
+      "has one of the two tools the agent needs",
+      { gap: "machine-lacks-cli", lacks: ["claude", "codex"], lacksTogether: true },
+      "The agent Default runs on Claude Code and Codex, and none of your machines runs both. Sign in to the one it lacks on one of them (claude auth login, codex login) and restart its worker, or choose another agent.",
+      undefined,
+    ],
+    [
+      "lacks a tool where the other refuses the gates",
+      { gap: "machines-split", lacks: ["codex"], reason: "no build script" },
+      "The agent Default runs on Codex and has a build or test gate, and none of your machines can do both. Where Codex can run, this board's checkout refuses those gates: no build script. Fix that, or set this board's own commands in Project settings → Workers, or sign in to Codex on another machine (codex login) and restart its worker.",
+      WORKERS,
+    ],
+  ])("stays open and says what to do when it %s", (_name, obstacle, detail, href) => {
+    const machine = machineOf(obstacle);
+    expect(machine.state).toBe("waiting");
+    expect(machine.detail).toBe(detail);
+    expect(machine.href).toBe(href);
+  });
+
+  it("says so even while an earlier row is the one being waited on", () => {
+    const machine = machineOf({ reason: "no build script" }, { mcpConnected: false });
+    expect(machine.state).toBe("todo");
+    expect(machine.detail).toContain("no build script");
+  });
+
+  it("names runs being off first, and a machine that is not live by its own state", () => {
+    expect(machineOf({}, { runsOn: false }).detail).toMatch(/runs are off/);
+    expect(machineOf({}, { machine: "paused" }).detail).toMatch(/is paused/);
+  });
+});

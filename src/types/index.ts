@@ -2263,6 +2263,8 @@ export interface ApiSetupGuideStep {
   done: boolean;
   /** Only an instance admin can take this step: they locked agent runs off for the board */
   locked: boolean;
+  /** The machine step: one is connected, but cannot do this board's work, and the agent setup screen says why */
+  fallsShort?: true;
 }
 
 /** What GET /setup-guide answers: the guide for this reader on this board, or nothing to show */

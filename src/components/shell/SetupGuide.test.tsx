@@ -14,7 +14,7 @@ vi.mock("next/link", () => ({
 
 afterEach(cleanup);
 
-function guide(done: string[], over: Partial<Record<string, { locked?: boolean }>> = {}): ApiSetupGuide {
+function guide(done: string[], over: Partial<Record<string, { locked?: boolean; fallsShort?: true }>> = {}): ApiSetupGuide {
   const steps = [
     ["tasks", "board"],
     ["team", "board"],
@@ -24,7 +24,7 @@ function guide(done: string[], over: Partial<Record<string, { locked?: boolean }
   ] as const;
   return {
     show: true,
-    steps: steps.map(([id, group]) => ({ id, group, done: done.includes(id), locked: !!over[id]?.locked })),
+    steps: steps.map(([id, group]) => ({ id, group, done: done.includes(id), locked: !!over[id]?.locked, ...(over[id]?.fallsShort ? { fallsShort: true as const } : {}) })),
   };
 }
 
@@ -100,6 +100,16 @@ describe("SetupGuidePanel", () => {
     const link = screen.getByTestId("setup-guide-next").querySelector("a")!;
     expect(link.getAttribute("href")).toBe("/settings/machines");
     expect(link.getAttribute("target")).toBeNull();
+  });
+
+  // BP-1249
+  it("does not ask for a machine that is already connected, and leads to what it lacks", () => {
+    render_(guide(["tasks", "team", "repository", "runs"], { machine: { fallsShort: true } }));
+
+    const next = screen.getByTestId("setup-guide-next");
+    expect(next.textContent).toContain("Get Your Machine Ready");
+    expect(next.textContent).not.toContain("Connect a Machine");
+    expect(next.querySelector("a")!.getAttribute("href")).toBe("/setup/agent?project=ORB");
   });
 
   it("names the instance lock instead of offering a link nobody can follow", () => {
