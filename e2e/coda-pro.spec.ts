@@ -27,12 +27,12 @@ async function db() {
 async function openCoda(page: Page) {
   await page.goto(SETTINGS);
   const picker = page.getByRole("button", { name: /Add Integration/ });
-  const coda = page.getByRole("button", { name: /^Coda/ });
+  const coda = page.getByRole("button", { name: /^Superhuman Docs/ });
   await expect(picker.or(coda).first()).toBeVisible();
   await expect(async () => {
     if (!(await coda.first().isVisible())) await picker.click();
-    if (!(await page.getByRole("button", { name: /^Coda/, expanded: true }).isVisible())) await coda.first().click();
-    await expect(page.getByRole("button", { name: /^Coda/, expanded: true })).toBeVisible({ timeout: 2_000 });
+    if (!(await page.getByRole("button", { name: /^Superhuman Docs/, expanded: true }).isVisible())) await coda.first().click();
+    await expect(page.getByRole("button", { name: /^Superhuman Docs/, expanded: true })).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
 }
 
@@ -61,8 +61,8 @@ test("on a free instance the Coda panel is an upsell, and its sync and settings 
   await signIn(page);
   await openCoda(page);
 
-  const upsell = page.getByTestId("pro-upsell").filter({ hasText: "Coda" });
-  await expect(upsell).toContainText("Coda Sync");
+  const upsell = page.getByTestId("pro-upsell").filter({ hasText: "Superhuman Docs" });
+  await expect(upsell).toContainText("Superhuman Docs Sync");
   await expect(upsell.getByRole("link", { name: /^Try Pro Free for 30 Days/ })).toHaveAttribute(
     "href",
     "https://board-planner.com/trial/"
@@ -94,7 +94,7 @@ test("a configured Coda survives the drop to free, read-only, and syncs again wh
 
   await useLicenceKey(request, undefined);
   await openCoda(page);
-  await expect(page.getByTestId("pro-upsell").filter({ hasText: "Coda" })).toBeVisible();
+  await expect(page.getByTestId("pro-upsell").filter({ hasText: "Superhuman Docs" })).toBeVisible();
   // The list says what the row is on this plan rather than "Connected"
   await expect(page.getByText("Connected", { exact: true })).toHaveCount(0);
   const kept = page.getByTestId("coda-kept");
@@ -113,7 +113,7 @@ test("a configured Coda survives the drop to free, read-only, and syncs again wh
   const synced = page.waitForResponse((r) => r.url().endsWith(SYNC));
   await page.getByRole("button", { name: "Sync Tasks Now" }).click();
   expect((await synced).status()).toBe(200);
-  await expect(page.getByTestId("toast").last()).toHaveText(/Synced \d+ tasks? to Coda/);
+  await expect(page.getByTestId("toast").last()).toHaveText(/Synced \d+ tasks? to Superhuman Docs/);
 });
 
 test("a free board can still disconnect the Coda settings it kept", async ({ page, request }) => {
@@ -142,7 +142,7 @@ test("a plan that cannot be read is said so, not shown to a Pro board as an upse
   await openCoda(page);
 
   await expect(page.getByRole("alert").filter({ hasText: "Couldn't check this instance's plan" })).toBeVisible();
-  await expect(page.getByTestId("pro-upsell").filter({ hasText: "Coda" })).toHaveCount(0);
+  await expect(page.getByTestId("pro-upsell").filter({ hasText: "Superhuman Docs" })).toHaveCount(0);
   // Nor badged Pro in the list: an unread plan is not a Free one
   await expect(page.getByText("Pro feature", { exact: true })).toHaveCount(0);
 });

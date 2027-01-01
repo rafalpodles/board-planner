@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { GROUPS } from "./groups";
+import { GROUPS, WEBKIT_SPECS } from "./groups";
 import { SMOKES } from "./smoke/smokes";
 import { SECOND_PASS_ENV } from "./flaky-reporter";
 
@@ -111,6 +111,19 @@ describe("every end-to-end spec belongs to exactly one group", () => {
 
   it("puts no spec in two groups, which would run it twice", () => {
     expect(grouped.filter((f, i) => grouped.indexOf(f) !== i)).toEqual([]);
+  });
+});
+
+describe("the WebKit subset", () => {
+  it("names only specs that also run in Chromium, in a group", () => {
+    expect(WEBKIT_SPECS.filter((file) => !grouped.includes(file))).toEqual([]);
+  });
+
+  it("has a job that installs WebKit and runs the project", () => {
+    const job = workflow.match(/^  e2e_webkit:\n(?:(?: {4}.*)?\n)*/m)?.[0] ?? "";
+    expect(job).toContain("npx playwright install --with-deps webkit");
+    expect(job).toContain('E2E_WEBKIT: "1"');
+    expect(job).toContain("npx playwright test --project=webkit");
   });
 });
 

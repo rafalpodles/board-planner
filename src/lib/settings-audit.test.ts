@@ -39,8 +39,8 @@ describe("describeSettingsChanges", () => {
   // default back on every save: that is no move, and must not read as one
   it("reads a field missing from an older document as its default", () => {
     expect(
-      changes({ name: "Orbit" }, { codaHost: "https://coda.io", codaDocId: "doc-1" })
-    ).toEqual(["Coda Doc: none → doc-1"]);
+      changes({ name: "Orbit" }, { codaHost: "https://docs.superhuman.com", codaDocId: "doc-1" })
+    ).toEqual(["Superhuman Docs Doc ID: none → doc-1"]);
     expect(changes({ worker: {} }, { "worker.enabled": true })).toEqual(["Workers: off → on"]);
   });
 
@@ -51,7 +51,7 @@ describe("describeSettingsChanges", () => {
       ...changes({ codaToken: "enc:old" }, { codaToken: "" }),
     ];
 
-    expect(lines).toEqual(["GitHub token set", "GitLab token replaced", "Coda token cleared"]);
+    expect(lines).toEqual(["GitHub token set", "GitLab token replaced", "Superhuman Docs token cleared"]);
   });
 
   it("reads a legacy repository field as the repository it resolves to", () => {

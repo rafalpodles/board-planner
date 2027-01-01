@@ -187,7 +187,7 @@ jobs:
       - run: npm run build
 
   e2e_production_csp:
-    # Every other e2e job runs `next dev`. This one runs the standalone server the Docker image and
+    # Every other e2e job but the WebKit one runs `next dev`. This one runs the standalone server the Docker image and
     # Railway run (scripts/e2e-production-server.mjs): the CSP nonce, which dev loosens, the
     # keep-alive the image sets, the pages the browser keeps, which dev never prefetches, and a
     # person's core journey through the production bundles (BP-313, BP-814, BP-1088, BP-1238).
@@ -233,6 +233,56 @@ jobs:
         if: failure()
         with:
           name: playwright-artifacts-production-build
+          path: e2e/.artifacts
+          include-hidden-files: true
+          retention-days: 7
+
+  e2e_webkit:
+    # Every other e2e job drives Chromium. This one runs WEBKIT_SPECS (e2e/groups.ts) in WebKit, against
+    # the production build, which is what a person on Safari or an iPhone gets (BP-1089).
+    name: End to end — WebKit
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:4.4
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongo --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          check-latest: true
+          cache: npm
+      - run: npm ci
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        id: browser-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-webkit-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Install WebKit
+        run: npx playwright install --with-deps webkit
+        if: steps.browser-cache.outputs.cache-hit != 'true'
+      - name: Install WebKit system dependencies
+        run: npx playwright install-deps webkit
+        if: steps.browser-cache.outputs.cache-hit == 'true'
+      - name: Tests
+        env:
+          E2E_PROD: "1"
+          E2E_WEBKIT: "1"
+        run: npx playwright test --project=webkit
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-artifacts-webkit
           path: e2e/.artifacts
           include-hidden-files: true
           retention-days: 7
@@ -611,6 +661,7 @@ jobs:
       - worker_on_intel
       - worker-linux
       - e2e_production_csp
+      - e2e_webkit
       - smoke_worker
       - smoke_worker_on_intel
       - smoke_licence

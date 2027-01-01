@@ -23,7 +23,7 @@ export async function syncProjectToCoda(db: ScopedDb, projectId: string): Promis
   }
   if (!project.codaDocId || !project.codaTableId || !project.codaToken) {
     return NextResponse.json(
-      { error: "Coda doc, table and token must be configured in project settings" },
+      { error: "The Superhuman Docs doc, table and token must be configured in project settings" },
       { status: 400 }
     );
   }
@@ -34,7 +34,7 @@ export async function syncProjectToCoda(db: ScopedDb, projectId: string): Promis
     token = decryptSecret(project.codaToken, db.organisation);
   } catch {
     return NextResponse.json(
-      { error: "The stored Coda token can no longer be read. Enter it again in project settings." },
+      { error: "The stored Superhuman Docs token can no longer be read. Enter it again in project settings." },
       { status: 502 }
     );
   }
@@ -43,14 +43,14 @@ export async function syncProjectToCoda(db: ScopedDb, projectId: string): Promis
   try {
     columns = await fetchTableColumns(host, project.codaDocId, project.codaTableId, token);
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Coda request failed";
+    const message = err instanceof Error ? err.message : "Superhuman Docs request failed";
     return NextResponse.json({ error: message }, { status: 502 });
   }
 
   const missing = missingColumns(columns);
   if (missing.length > 0) {
     return NextResponse.json(
-      { error: `Coda table is missing columns: ${missing.join(", ")}` },
+      { error: `The Superhuman Docs table is missing columns: ${missing.join(", ")}` },
       { status: 400 }
     );
   }
@@ -111,7 +111,7 @@ export async function syncProjectToCoda(db: ScopedDb, projectId: string): Promis
       allApplied: result.allApplied,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Coda request failed";
+    const message = err instanceof Error ? err.message : "Superhuman Docs request failed";
     return NextResponse.json({ error: message }, { status: 502 });
   }
 }

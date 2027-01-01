@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useDraft } from "@/hooks/use-draft";
 import { useEntitlement, type EntitlementState } from "@/hooks/use-entitlement";
-import { clearsStoredToken } from "@/lib/host-bound-secrets";
+import { CODA_DEFAULT_HOST, clearsStoredToken } from "@/lib/host-bound-secrets";
 import { useToast } from "@/components/ui/Toast";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -13,8 +13,6 @@ import { ProUpsell } from "@/components/ui/ProUpsell";
 import { useDirtyGroup } from "@/components/settings/settings-context";
 import { ApiProject } from "@/types";
 import { CODA_COLUMNS, CODA_KEY_COLUMN } from "./client";
-
-const DEFAULT_HOST = "https://coda.io";
 
 type CodaDraft = ReturnType<typeof useCodaDraft>;
 
@@ -25,13 +23,13 @@ export interface CodaSettings {
   setSyncing: (syncing: boolean) => void;
 }
 
-const CLEARED = { codaDocId: "", codaTableId: "", codaHost: DEFAULT_HOST, codaToken: "" };
+const CLEARED = { codaDocId: "", codaTableId: "", codaHost: CODA_DEFAULT_HOST, codaToken: "" };
 
 function useCodaDraft(project: ApiProject) {
   return useDraft({
     codaDocId: project.codaDocId || "",
     codaTableId: project.codaTableId || "",
-    codaHost: project.codaHost || DEFAULT_HOST,
+    codaHost: project.codaHost || CODA_DEFAULT_HOST,
     codaToken: "",
   });
 }
@@ -58,7 +56,7 @@ export function useCodaSettings({
     {
       id: "integrations-coda",
       section: "integrations",
-      label: "Integrations · Coda",
+      label: "Integrations · Superhuman Docs",
       count: coda.count,
     },
     {
@@ -74,12 +72,12 @@ export function useCodaSettings({
           coda.commit({
             codaDocId: updated.codaDocId || "",
             codaTableId: updated.codaTableId || "",
-            codaHost: updated.codaHost || DEFAULT_HOST,
+            codaHost: updated.codaHost || CODA_DEFAULT_HOST,
             codaToken: "",
           });
-          toast("Coda settings saved", "success");
+          toast("Superhuman Docs settings saved", "success");
         } catch (err) {
-          fail(err, "Failed to save Coda settings");
+          fail(err, "Failed to save the Superhuman Docs settings");
         }
       },
       discard: coda.discard,
@@ -145,9 +143,9 @@ function Disconnect({
         try {
           replaceProject(await api.put(`/api/projects/${projectId}`, CLEARED));
           coda.draft.commit(CLEARED);
-          toast("Coda disconnected", "success");
+          toast("Superhuman Docs disconnected", "success");
         } catch (err) {
-          fail(err, "Failed to disconnect Coda");
+          fail(err, "Failed to disconnect Superhuman Docs");
         }
       }}
     >
@@ -160,7 +158,9 @@ function CodaOnFree({ project, disconnect }: { project: ApiProject; disconnect: 
   const configured = !!(project.codaDocId || project.codaTokenSet);
   return (
     <>
-      <ProUpsell title="Coda Sync">Mirroring this board into a Coda table is part of Board Planner Pro.</ProUpsell>
+      <ProUpsell title="Superhuman Docs Sync">
+        Mirroring this board into a Superhuman Docs (formerly Coda) table is part of Board Planner Pro.
+      </ProUpsell>
       {configured && (
         <>
           <p className="text-sm text-text-muted">These settings are kept for when this instance has Pro.</p>
@@ -168,7 +168,7 @@ function CodaOnFree({ project, disconnect }: { project: ApiProject; disconnect: 
             {[
               ["Doc ID", project.codaDocId || "-"],
               ["Table", project.codaTableId || "-"],
-              ["Host", project.codaHost || DEFAULT_HOST],
+              ["Host", project.codaHost || CODA_DEFAULT_HOST],
               ["API Token", project.codaTokenSet ? "Set" : "Not set"],
             ].map(([label, value]) => (
               <div key={label} className="flex gap-4 px-4 py-2">
@@ -202,7 +202,9 @@ function CodaForm({
   const { draft, syncing, setSyncing } = coda;
   return (
     <>
-      <p className="text-sm text-text-muted">Mirrors this board into a Coda table. One-way: Coda never writes back.</p>
+      <p className="text-sm text-text-muted">
+        Mirrors this board into a Superhuman Docs (formerly Coda) table. One-way: nothing is written back to this board.
+      </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <Input
           label="Doc ID"
@@ -224,10 +226,10 @@ function CodaForm({
         value={draft.value.codaHost}
         dirty={draft.isDirty("codaHost")}
         onChange={(e) => draft.set("codaHost", e.target.value)}
-        placeholder={DEFAULT_HOST}
+        placeholder={CODA_DEFAULT_HOST}
       />
       {project.codaTokenSet &&
-        clearsStoredToken(draft.value.codaHost, draft.baseline.codaHost, draft.value.codaToken, DEFAULT_HOST) && (
+        clearsStoredToken(draft.value.codaHost, draft.baseline.codaHost, draft.value.codaToken, CODA_DEFAULT_HOST) && (
           <p className="text-sm text-warning">
             The stored token was issued for the old host. Saving a new host clears it: enter the token for the new
             host below, or it will have to be re-entered before the next sync.
@@ -239,7 +241,7 @@ function CodaForm({
         value={draft.value.codaToken}
         dirty={draft.isDirty("codaToken")}
         onChange={(e) => draft.set("codaToken", e.target.value)}
-        placeholder={project.codaTokenSet ? "Set. Enter a new token to replace" : "Coda API token"}
+        placeholder={project.codaTokenSet ? "Set. Enter a new token to replace" : "Superhuman Docs API token"}
       />
       <p className="text-xs text-text-muted">
         The table must already have these columns: {CODA_COLUMNS.join(", ")}. Rows are matched on {CODA_KEY_COLUMN}, so
@@ -257,12 +259,12 @@ function CodaForm({
                 const result = await api.post(`/api/projects/${projectId}/coda/sync`, {});
                 toast(
                   result.allApplied
-                    ? `Synced ${result.tasksPushed} tasks to Coda`
-                    : `Sent ${result.tasksPushed} tasks; Coda is still applying them`,
+                    ? `Synced ${result.tasksPushed} tasks to Superhuman Docs`
+                    : `Sent ${result.tasksPushed} tasks; Superhuman Docs is still applying them`,
                   result.allApplied ? "success" : "info"
                 );
               } catch (err) {
-                fail(err, "Coda sync failed");
+                fail(err, "Superhuman Docs sync failed");
               } finally {
                 setSyncing(false);
               }

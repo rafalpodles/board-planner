@@ -200,7 +200,7 @@ test.describe("Coda", () => {
   test.afterEach(async ({ request }) => useLicenceKey(request, undefined));
 
   async function configureCoda(page: Page, tableId: string) {
-    await openIntegration(page, /^Coda/);
+    await openIntegration(page, /^Superhuman Docs/);
     await page.getByLabel("Doc ID").fill("doc-e2e");
     await page.getByLabel("Table ID or Name").fill(tableId);
     await page.getByLabel("Host").fill(CODA_STUB_URL);
@@ -225,7 +225,7 @@ test.describe("Coda", () => {
     await syncButton.click();
     const syncResponse = await synced;
     expect(syncResponse.status()).toBe(200);
-    await expect(lastToast(page)).toHaveText(/Synced \d+ tasks? to Coda/);
+    await expect(lastToast(page)).toHaveText(/Synced \d+ tasks? to Superhuman Docs/);
 
     const upsert = await (await request.get(`${CODA_STUB_URL}/last-upsert`)).json();
     expect(upsert.requestCount).toBeGreaterThan(0);
@@ -253,7 +253,7 @@ test.describe("Coda", () => {
     await configureCoda(page, "table-missing-columns");
 
     await page.getByRole("button", { name: "Sync Tasks Now" }).click();
-    await expect(lastToast(page)).toContainText("Coda table is missing columns");
+    await expect(lastToast(page)).toContainText("The Superhuman Docs table is missing columns");
     await expect(lastToast(page)).toContainText("Status");
 
     const upsert = await (await request.get(`${CODA_STUB_URL}/last-upsert`)).json();

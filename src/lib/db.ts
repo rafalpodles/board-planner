@@ -144,6 +144,7 @@ function releaseAbandonedClient(client: MongoClient | undefined): void {
 
 function openConnection(uri: string): Promise<typeof mongoose> {
   return mongoose.connect(uri, {
+    dbName: process.env.MONGODB_DB || undefined,
     serverSelectionTimeoutMS: SERVER_SELECTION_TIMEOUT_MS,
     socketTimeoutMS: SOCKET_TIMEOUT_MS,
   });

@@ -31,7 +31,7 @@ describe("tokensInvalidatedByHostChange", () => {
         gitlabHost: "https://collector.attacker.example",
         codaHost: "https://collector.attacker.example",
       })
-    ).toEqual(["GitLab", "Coda"]);
+    ).toEqual(["GitLab", "Superhuman Docs"]);
   });
 
   it("keeps the token when a new one is supplied in the same request", () => {
@@ -100,7 +100,7 @@ describe("tokensInvalidatedByHostChange", () => {
 
   it("treats a Coda save that only edits the doc id as no move at all", () => {
     const before = { ...stored, codaHost: undefined as unknown as string };
-    expect(labels({ codaHost: "https://coda.io", codaDocId: "d2" }, before)).toEqual([]);
+    expect(labels({ codaHost: "https://docs.superhuman.com", codaDocId: "d2" }, before)).toEqual([]);
   });
 });
 

@@ -46,11 +46,11 @@ dragging the card, and leaves the same trail in the same history.
 subdomain of board-planner.com. It starts with a 30-day Pro trial, no card, and then becomes **Free**
 — up to 10 members, unlimited projects and tasks, the REST API, the MCP server, and workers and
 agents on one machine — or **Pro**, which adds more members, any number of machines, a monthly AI
-allowance on our key and Coda sync. Agents, workers and API tokens never count as members.
+allowance on our key and Superhuman Docs (formerly Coda) sync. Agents, workers and API tokens never count as members.
 
 **On your own server**, `docker compose up` gives you one organisation of your own. The **Community**
 edition is AGPL-3.0, has no member or machine limit and runs the AI features on your own key; Pro
-self-hosted adds Coda sync and e-mail support.
+self-hosted adds Superhuman Docs (formerly Coda) sync and e-mail support.
 
 AI on your own key is free on every plan, and nothing that ships in Free will move to Pro. Prices and
 the full comparison are on [board-planner.com/pricing](https://board-planner.com/pricing/).
@@ -318,6 +318,7 @@ Everything is optional except the database. Put overrides in a `.env` file next 
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `MONGODB_URI` | `mongodb://mongo:27017/boardplanner` | Point the app at your own MongoDB instead of the bundled one |
+| `MONGODB_DB` | the database in `MONGODB_URI`'s path | The database to use, for the app and every script in `scripts/`. Set it when the connection string names none: MongoDB then falls back to one called `test`. Setting it moves no data: copy an existing database first |
 | `APP_PORT` | `3000` | Host port the app is published on |
 | `APP_ORIGIN` | `http://localhost:${APP_PORT}` | Comma-separated origins the app is served from. Together with `PUBLIC_ORIGIN`, what a write's `Origin` is checked against when the browser sends no `Sec-Fetch-Site` |
 | `PUBLIC_ORIGIN` | `NEXT_PUBLIC_APP_URL`, else `http://localhost:${APP_PORT}` (compose); otherwise `APP_ORIGIN` when it names exactly one origin | The one address this instance calls its own, and the base of every link it sends. Required for MCP, PM OAuth and enrolling a worker |
@@ -437,7 +438,7 @@ log stays the full one. A host that is handed a /56 or a /48 still spreads over 
 <details>
 <summary><strong><code>ENCRYPTION_KEY</code></strong> — how to generate one, and how to rotate it</summary>
 
-It encrypts the GitHub, GitLab, Coda and MCP credentials the app stores, and the Slack/Discord
+It encrypts the GitHub, GitLab, Superhuman Docs and MCP credentials the app stores, and the Slack/Discord
 webhook URLs behind a project's team channels and a person's own notifications — an incoming-webhook
 URL is a bearer credential, and anyone holding it posts into that room as the integration. Generate
 one with `openssl rand -hex 32`. Without it those fields cannot be saved — the app answers
@@ -464,7 +465,7 @@ id when it meets one it cannot read.
 <details>
 <summary><strong><code>PUBLIC_ORIGIN</code></strong> — set it to the address people use</summary>
 
-Every link the app builds to itself — in mail, in a Slack or Discord message, in a Coda row, the
+Every link the app builds to itself — in mail, in a Slack or Discord message, in a Superhuman Docs row, the
 page a worker's machine opens to be approved — starts with `PUBLIC_ORIGIN`. It is read when the app
 runs, so one published image serves every instance; nothing about the address is baked in when it is
 built.
@@ -479,7 +480,7 @@ When it resolves to nothing:
 - the MCP endpoint, both `/.well-known` documents, the PM agent's OAuth `redirect_uri`, enrolling a
   worker and a password reset by email answer **500**;
 - changing your email address answers **503**, because the confirmation link cannot be built;
-- notification mail, Slack and Discord messages still go out, without their links, and Coda rows
+- notification mail, Slack and Discord messages still go out, without their links, and Superhuman Docs rows
   get an empty Link.
 
 Deliberately: the values these used to fall back to were a request header or an address from the
@@ -551,5 +552,5 @@ on merge, so a page there is never behind the product.
 Board Planner is free software under the [GNU Affero General Public License v3](LICENSE). One
 directory is the exception: [`src/ee/`](src/ee/) is the commercial Enterprise Edition, licensed
 under [its own terms](src/ee/LICENSE) and usable with a Board Planner subscription or licence
-key. It holds the paid connectors, today the Coda sync; paid AI features will live there too.
+key. It holds the paid connectors, today the Superhuman Docs (formerly Coda) sync; paid AI features will live there too.
 Contributions are welcome to everything else, see [CONTRIBUTING.md](CONTRIBUTING.md).

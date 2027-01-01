@@ -17,7 +17,17 @@ vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
   safeFetch,
 }));
 
-const { fetchTableColumns } = await import("./client");
+const { fetchTableColumns, normaliseCodaHost } = await import("./client");
+
+describe("the host (BP-852)", () => {
+  it("is the one the API is published at now when a board names none", () => {
+    expect(normaliseCodaHost("")).toBe("https://docs.superhuman.com");
+  });
+
+  it("stays the former one on a board that stored it", () => {
+    expect(normaliseCodaHost("https://coda.io/")).toBe("https://coda.io");
+  });
+});
 
 describe("fetchTableColumns", () => {
   it("passes a DestinationOptions that allows loopback outside production", async () => {
@@ -28,5 +38,13 @@ describe("fetchTableColumns", () => {
     // vitest itself runs with NODE_ENV=test, so this is the same "not production" case the e2e
     // stub relies on — asserting the concrete value, not just that some object was passed
     expect(destination).toEqual({ allowLoopback: true });
+  });
+
+  it("names the status the service answered with when it refuses", async () => {
+    safeFetch.mockResolvedValueOnce(new Response("{}", { status: 403 }));
+
+    await expect(fetchTableColumns("https://coda.io", "doc1", "table1", "tok")).rejects.toThrow(
+      "Superhuman Docs API answered 403"
+    );
   });
 });

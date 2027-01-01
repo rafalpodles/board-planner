@@ -22,7 +22,7 @@ const BRANDS: Record<BrandId, Brand> = {
   github: { title: siGithub.title, path: siGithub.path, hex: `#${siGithub.hex}` },
   gitlab: { title: siGitlab.title, path: siGitlab.path, hex: `#${siGitlab.hex}` },
   discord: { title: siDiscord.title, path: siDiscord.path, hex: `#${siDiscord.hex}` },
-  coda: { title: siCoda.title, path: siCoda.path, hex: `#${siCoda.hex}` },
+  coda: { title: "Superhuman Docs (formerly Coda)", path: siCoda.path, hex: `#${siCoda.hex}` },
   mcp: {
     title: siModelcontextprotocol.title,
     path: siModelcontextprotocol.path,

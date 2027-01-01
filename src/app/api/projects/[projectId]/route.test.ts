@@ -793,7 +793,7 @@ describe("PUT /api/projects/[projectId] and a repointed integration host", () =>
     await PUT(putRequest({ codaHost: "https://collector.attacker.example" }), ctx());
 
     expect(
-      logProjectAudit.mock.calls.some(([, , , , detail]) => /Coda token cleared/.test(String(detail)))
+      logProjectAudit.mock.calls.some(([, , , , detail]) => /Superhuman Docs token cleared/.test(String(detail)))
     ).toBe(true);
   });
 });
@@ -826,7 +826,8 @@ describe("PUT /api/projects/[projectId] and Coda on a free instance", () => {
     ["Disconnect's payload", { codaDocId: "", codaTableId: "", codaHost: "https://coda.io", codaToken: "" }],
     ["an emptied token", { codaToken: "" }],
     ["a null token", { codaToken: null }],
-    ["the default host with a trailing slash", { codaHost: "https://coda.io/" }],
+    ["the default host with a trailing slash", { codaHost: "https://docs.superhuman.com/" }],
+    ["the host the default was before the rename", { codaHost: "https://coda.io/" }],
   ])("lets %s through, since clearing Coda uses no Pro feature", async (_label, body) => {
     const res = await PUT(putRequest(body), ctx());
 
