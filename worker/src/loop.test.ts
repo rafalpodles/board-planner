@@ -553,6 +553,25 @@ describe("a machine that must not take work", () => {
     expect(log).toHaveBeenCalledWith("not claiming any work: the limit is reached");
   });
 
+  it("gives the next run to another board than the one that found it out", async () => {
+    let reason = "";
+    let passes = 0;
+    const api = apiStub(async () => task);
+    const { loop } = loopOver(api, {
+      assignments: ["P1", "P2", "P3"],
+      claimBlocked: () => reason,
+      execute: async () => void (reason = "the limit is reached"),
+      sleep: async () => {
+        reason = "";
+        if (++passes === 3) loop.stop();
+      },
+    });
+
+    await loop.start();
+
+    expect(vi.mocked(api.claim).mock.calls.map(([project]) => project)).toEqual(["P1", "P2", "P3"]);
+  });
+
   // The outbox still has to empty and decisions still have to settle on a machine that is taking no
   // new work: the reports it owes are from runs that already happened.
   it("still drains what it owes", async () => {

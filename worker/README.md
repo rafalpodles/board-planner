@@ -331,9 +331,9 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   `codex login` does, goes on with Claude Code, and its `codex` row says why. `codex login status` cannot show this,
   because it reads the file and asks nobody (**BP-1095**).
 - **A usage limit on Claude Code holds Claude Code.** The task goes back with its attempt refunded, and the machine
-  takes no task that runs on Claude Code until the limit resets, when the CLI says when, and never longer than
-  an hour: somebody may have added credits or signed in to another account. When it does not say, the hold is
-  15 minutes. Tasks that run on Codex go on, and the `claude` row says why. A restart lifts it (**BP-1244**).
+  takes no task that runs on Claude Code until the limit resets, when the CLI reports the time, and never longer than
+  an hour: somebody may have added credits or signed in to another account. When it reports none,
+  as after a review, the hold is 15 minutes. Tasks that run on Codex go on, and the `claude` row says why. A restart lifts it (**BP-1244**).
 - **A usage limit on Codex is a limit, not a failure.** A step or a review that ends on Codex's own "You’ve hit
   your usage limit", "out of credits", "spend cap" or "Quota exceeded" message gives the task back with its attempt
   refunded and holds Codex in the same way, so the machine does not run into it again at once. The wording is

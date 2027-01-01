@@ -95,6 +95,7 @@ export function createLoop(deps: LoopDeps): Loop {
     async start() {
       while (running) {
         let claimedAny = false;
+        let ranLast: string | null = null;
         let faulted = false;
 
         if (deps.drain) {
@@ -119,12 +120,17 @@ export function createLoop(deps: LoopDeps): Loop {
           // is what keeps that from starving a sibling across passes.
           for (const projectId of passOrder(deps.assignments())) {
             if (!running) return;
-            // A run earlier in this pass can have found out that nothing more can run here
-            if (deps.claimBlocked?.()) break;
+            // A run earlier in this pass can have found out that nothing more can run here. Its board goes
+            // last in the next pass, as after a fault, or it would take every first run there is
+            if (ranLast && deps.claimBlocked?.()) {
+              faultedLast = ranLast;
+              break;
+            }
             try {
               const task = await deps.api.claim(projectId, randomUUID(), deps.heldAgents?.(projectId));
               if (refused.delete(projectId)) log(`project ${projectId} can be claimed from again`);
               if (task) {
+                ranLast = projectId;
                 const disposition = await deps.execute(task);
                 if (disposition) {
                   // The board gets a comment on the task; the operator watching this log got
