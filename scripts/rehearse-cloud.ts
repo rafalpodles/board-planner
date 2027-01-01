@@ -143,6 +143,7 @@ async function main() {
       HOME: process.env.HOME ?? "",
       NEXT_DIST_DIR: DIST,
       MONGODB_URI,
+      MONGODB_DB: DB,
       ORGANISATION_DOMAIN: DOMAIN,
       ORGANISATION_DEFAULT_HOST: DEFAULT_HOST,
       PUBLIC_ORIGIN: origin,

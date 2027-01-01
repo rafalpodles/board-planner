@@ -151,7 +151,8 @@ src/
 ```
 MONGODB_URI=              # Required — MongoDB connection string
 MONGODB_DB=               # Optional — the database, for the app and every script; unset, the one in the URI's path,
-                          # else the driver's default, `test`. The backup service reads the same name (BP-1188)
+                          # else the driver's default, `test`. The backup service has its own, `test` when unset:
+                          # change both together, and copy the data first (BP-1188)
 OPENROUTER_API_KEY=       # Optional — the PM agent (chat-driven project manager) and AI task generation both
                           # run on it (OPENAI_API_KEY is no longer read). Self-hosted, this is the customer's
                           # own key; with ORGANISATION_DOMAIN it is the operator's, used only by an organisation

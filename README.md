@@ -318,7 +318,7 @@ Everything is optional except the database. Put overrides in a `.env` file next 
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `MONGODB_URI` | `mongodb://mongo:27017/boardplanner` | Point the app at your own MongoDB instead of the bundled one |
-| `MONGODB_DB` | the database in `MONGODB_URI`'s path | The database to use, for the app and every script in `scripts/`. Set it when the connection string names none: MongoDB then falls back to one called `test` |
+| `MONGODB_DB` | the database in `MONGODB_URI`'s path | The database to use, for the app and every script in `scripts/`. Set it when the connection string names none: MongoDB then falls back to one called `test`. Setting it moves no data: copy an existing database first |
 | `APP_PORT` | `3000` | Host port the app is published on |
 | `APP_ORIGIN` | `http://localhost:${APP_PORT}` | Comma-separated origins the app is served from. Together with `PUBLIC_ORIGIN`, what a write's `Origin` is checked against when the browser sends no `Sec-Fetch-Site` |
 | `PUBLIC_ORIGIN` | `NEXT_PUBLIC_APP_URL`, else `http://localhost:${APP_PORT}` (compose); otherwise `APP_ORIGIN` when it names exactly one origin | The one address this instance calls its own, and the base of every link it sends. Required for MCP, PM OAuth and enrolling a worker |
