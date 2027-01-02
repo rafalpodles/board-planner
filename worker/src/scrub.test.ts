@@ -7,6 +7,7 @@ const GITHUB_PAT = "ghp_0123456789abcdefghijABCDEFGHIJ012345";
 const WORKER_CREDENTIAL = `cpw_${"9f3c".repeat(16)}`;
 const API_TOKEN = `cp_${"a1b2".repeat(10)}`;
 const ANTHROPIC_KEY = "sk-ant-api03-7Vd2mQx_pLr8Kt3NwZa5Yb1Ce6Hg9Jk4Ml0Op2Qs";
+const LONG_ANTHROPIC_KEY = `sk-ant-api03-${"aB3_xY-9".repeat(60)}`;
 const BEARER = "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ3b3JrZXIifQ.7sVn-_1qO0aP";
 const SESSION_TOKEN = `cps_${"7d1e".repeat(16)}`;
 
@@ -410,4 +411,15 @@ describe("scrubPatch", () => {
       expect(scrub("refresh_token handling was rewritten")).toBe("refresh_token handling was rewritten");
     });
   });
+});
+
+// BP-1275: both lookaheads used to run to the end of the text from every one of these, 36 s for this one
+it("is done with a long run of key prefixes before anybody waits for it", () => {
+  const started = performance.now();
+  scrub("sk-ant-".repeat(70_000));
+  expect(performance.now() - started).toBeLessThan(10_000);
+});
+
+it("takes an Anthropic key longer than its lookaheads reach whole", () => {
+  expect(scrub(`before ${LONG_ANTHROPIC_KEY} after`)).toBe("before [redacted] after");
 });

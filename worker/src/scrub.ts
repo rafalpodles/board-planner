@@ -35,7 +35,7 @@ const SECRET = new RegExp(
     // enrolment token, which it can read off its own disk and quote into a summary.
     "cp(?:w|s|e|d|at|rt|ac|ct|c)?_[a-fA-F0-9]{32,}",
     "sk-or-v1-[a-fA-F0-9]{32,}",
-    "sk-ant-(?=[\\w-]*\\d)(?=[\\w-]*[A-Z])[\\w-]{20,}",
+    "sk-ant-(?=[\\w-]{0,200}\\d)(?=[\\w-]{0,200}[A-Z])[\\w-]{20,}",
     // What an agent with Read and HOME finds on a developer's disk, rather than what this
     // codebase mints — ~/.aws, ~/.ssh and a GitLab checkout are all in reach (BP-306)
     "AKIA[0-9A-Z]{16}",
