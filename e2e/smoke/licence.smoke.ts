@@ -19,6 +19,7 @@ import { join, resolve } from "node:path";
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import { LICENCE_STUB_PORT, ORGANISATIONS_PLATFORM_ORIGIN, RUN_ORGANISATIONS_SERVER } from "../../playwright.config";
+import { e2eRoute } from "../dev-only";
 import { E2E_LICENCE_PULL_KEY, E2E_LICENCE_SIGNING_KEY, E2E_PLATFORM_REQUEST_KEY } from "../licence-key";
 import { ACME, GLOBEX, ORGANISATIONS_API, asOrganisation, bearer, originOf, seedTwoOrganisations, signInOn } from "../organisations";
 import { E2E_MONGODB_URI } from "../seed";
@@ -182,7 +183,7 @@ test("a trial, a checkout, a payment, the members and the portal, through the re
   await page.route("https://stripe.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>Stripe stand-in</h1>" }));
 
   // 1. The daily ask: the product signs it, the service answers a trial bound to the organisation, the product accepts the key
-  expect((await request.post(`${ORGANISATIONS_API}/api/e2e/licence-pull`, { headers: asOrganisation(ACME), data: {} })).status()).toBe(204);
+  expect((await request.post(e2eRoute("/api/e2e/licence-pull", ORGANISATIONS_API), { headers: asOrganisation(ACME), data: {} })).status()).toBe(204);
   expect(await organisationOf(request)).toMatchObject({ plan: "pro", trial: true });
   expect(await organisationOf(request, GLOBEX)).toMatchObject({ plan: "pro", trial: true });
 
@@ -243,7 +244,7 @@ test("a trial, a checkout, a payment, the members and the portal, through the re
 
   // 4. People arrive: the product tells the service, which sets the members above ten on Stripe's subscription
   await addPeople(12);
-  const sync = await (await request.post(`${ORGANISATIONS_API}/api/e2e/member-sync`, { headers: asOrganisation(ACME), data: {} })).json();
+  const sync = await (await request.post(e2eRoute("/api/e2e/member-sync", ORGANISATIONS_API), { headers: asOrganisation(ACME), data: {} })).json();
   expect(sync).toMatchObject({ sent: 1, failed: 0 });
   const update = (await stripeRequests()).find((r) => r.method === "POST" && r.path === "/v1/subscriptions/sub_smoke")!;
   expect(update.form).toMatchObject({ "items[0][price]": PRICES.launch.year.member, "items[0][quantity]": "3", proration_behavior: "always_invoice" });

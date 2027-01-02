@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { parseSkillDraft } from "@/lib/skill-rules";
 import type { ApiSkill, ApiSkillSummary, SkillCheck, SkillUpdate } from "@/types";
 
 const { api, who } = vi.hoisted(() => ({
@@ -158,6 +159,14 @@ describe("checking for updates", () => {
     expect(button("Update Available for review")).toBeTruthy();
   });
 
+  it("says why a newer version cannot be taken, and offers none", async () => {
+    checks = [check("notes", { problem: "Cannot be updated. tool is not a text file.", reason: "refused" }), check("review", { problem: "Repository deleted or private." })];
+    await run();
+    expect(screen.getByRole("status").textContent).toBe("1 cannot be updated, 1 not checked");
+    expect(screen.getByText("Cannot be updated. tool is not a text file.").className).toContain("danger");
+    expect(screen.queryByRole("button", { name: /^Update Available/ })).toBeNull();
+  });
+
   it("lets go of an update whose folder is gone by the next check", async () => {
     await run();
     checks = [check("notes"), check("review", { problem: "Its folder was moved or deleted." })];
@@ -230,18 +239,26 @@ describe("the changes of an update", () => {
     await openUpdate();
     expect(dialog().queryByText(/Left out/)).toBeNull();
     cleanup();
-    update = { ...update, leftOut: [{ path: "run.sh", reason: "Script" }], leftOutMore: 2 };
+    update = { ...update, leftOut: [{ path: "logo.png", reason: "Type not supported" }], leftOutMore: 2 };
     await openUpdate();
-    expect(dialog().getByText("Left out: script").parentElement?.textContent).toBe("run.sh Left out: script");
+    expect(dialog().getByText("Left out: type not supported").parentElement?.textContent).toBe("logo.png Left out: type not supported");
     expect(dialog().getByText("2 more files left out")).toBeTruthy();
   });
 
-  it("say in words that only the line ends changed", async () => {
+  it("name the lines when only their ends changed", async () => {
     update = { ...update, before: text({ "SKILL.md": "a\nb\n" }), after: text({ "SKILL.md": "a\r\nb\r\n" }) };
     await openUpdate();
-    expect(dialog().getByText("Line ends changed")).toBeTruthy();
+    expect(dialog().getByText("Line ends changed on lines 1-2")).toBeTruthy();
     expect(dialog().queryByRole("group")).toBeNull();
     expect(button("Update", dialog())).toBeTruthy();
+  });
+
+  it("show every line an interpreter would see, as it is stored", async () => {
+    const stored = ["#!/bin/sh", "\techo \u{1F469}\u200D\u{1F4BB} \u2764\uFE0F", "\f# <b>note</b> z\u0301\u00A0", "", "  run  it", "x"].join("\r\n");
+    expect(parseSkillDraft({ name: "review", description: "d", files: [{ path: "SKILL.md", text: "x" }, { path: "run.sh", text: stored }] }).ok).toBe(true);
+    update = { ...update, before: text({}), after: text({ "run.sh": stored }) };
+    await openUpdate();
+    expect(lines("run.sh").map((line) => line?.slice(1))).toEqual(stored.split(/\r\n|[\n\r\x85\u2028\u2029]/).map((line) => line || " "));
   });
 
   it("draw 500 lines of a file, and the rest when asked", async () => {
@@ -254,11 +271,46 @@ describe("the changes of an update", () => {
     expect(dialog().queryByRole("button", { name: /^Show All/ })).toBeNull();
   });
 
+  it("say which files are scripts, by their name or their first line, and name them before the others", async () => {
+    update = { ...update, before: text({ "old.sh": "x", before: "#!/bin/sh\n" }), after: text({ "part.xsd": "<a/>", "run.py": "print(1)", "SKILL.md": "x", tool: "#!/bin/sh\n" }) };
+    await openUpdate();
+    expect(dialog().getAllByText("Script").map((tag) => tag.parentElement?.firstChild?.textContent)).toEqual(["run.py", "tool", "old.sh", "before"]);
+    expect(dialog().getAllByRole("listitem").map((row) => row.firstChild?.firstChild?.textContent)).toEqual(["SKILL.md", "run.py", "tool", "old.sh", "before", "part.xsd"]);
+    expect(lines("run.py")).toEqual(["+print(1)"]);
+  });
+
+  it("name one commit when only the files that are kept changed", async () => {
+    update = { ...update, commit: OLD };
+    await run();
+    fireEvent.click(button("Update Available for review"));
+    expect(await dialog().findByText("aaaaaaa on main")).toBeTruthy();
+  });
+
+  it("name every file when there are many, and draw one when it is opened", async () => {
+    const all = Object.fromEntries(Array.from({ length: 11 }, (_, at) => [`f${at}.md`, `new ${at}`]));
+    update = { ...update, before: text({ "SKILL.md": "a" }), after: text({ "SKILL.md": "a", ...all }) };
+    await openUpdate();
+    expect(dialog().getAllByText("New")).toHaveLength(11);
+    expect(dialog().queryByRole("group")).toBeNull();
+    fireEvent.click(button("f7.md", dialog()));
+    expect(lines("f7.md")).toEqual(["+new 7"]);
+    expect(dialog().getAllByRole("group")).toHaveLength(1);
+    fireEvent.click(button("f7.md", dialog()));
+    expect(dialog().queryByRole("group")).toBeNull();
+  });
+
+  it("are all drawn while there are ten", async () => {
+    update = { ...update, before: text({}), after: text(Object.fromEntries(Array.from({ length: 10 }, (_, at) => [`f${at}.md`, "x"]))) };
+    await openUpdate();
+    expect(dialog().getAllByRole("group")).toHaveLength(10);
+    expect(dialog().queryByRole("button", { name: "f7.md" })).toBeNull();
+  });
+
   it("stay open with the reason when they are refused", async () => {
     await openUpdate();
-    api.post.mockRejectedValueOnce(new Error("No room: at most 1 MB"));
+    api.post.mockRejectedValueOnce(new Error("No room: at most 10 MB"));
     fireEvent.click(button("Update", dialog()));
-    expect((await dialog().findByRole("alert")).textContent).toBe("No room: at most 1 MB");
+    expect((await dialog().findByRole("alert")).textContent).toBe("No room: at most 10 MB");
   });
 
   it("cannot be taken when they break a rule, which is named", async () => {

@@ -187,6 +187,31 @@ describe("answering a refused change", () => {
    * to decide whether to render a button at all. Answering false here hides every control on the
    * record the person is looking at until they reload.
    */
+  it("refuses a verdict on another change than the one waiting now, whatever the verdict", async () => {
+    for (const verdict of ["accept", "decline", "abandon"]) {
+      const { req, ctx } = call({ verdict, commit: "b".repeat(40) });
+      const response = await POST(req as never, ctx as never);
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toMatch(/another change is waiting here now/);
+    }
+    expect(recordVerdict).not.toHaveBeenCalled();
+    expect(logInstanceAudit).not.toHaveBeenCalled();
+  });
+
+  it("takes a verdict on the change that waits, and one that names none, from a page of before", async () => {
+    for (const body of [{ verdict: "decline", commit: "a".repeat(40) }, { verdict: "decline" }]) {
+      const { req, ctx } = call(body);
+      expect((await POST(req as never, ctx as never)).status).toBe(200);
+    }
+    expect(recordVerdict).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a commit that is not text", async () => {
+    const { req, ctx } = call({ verdict: "decline", commit: null });
+    expect((await POST(req as never, ctx as never)).status).toBe(400);
+    expect(recordVerdict).not.toHaveBeenCalled();
+  });
+
   it("tells the answer it returns that this reader may decide", async () => {
     const { req, ctx } = call({ verdict: "accept" });
     await POST(req, ctx);

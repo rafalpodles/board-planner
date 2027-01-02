@@ -75,7 +75,7 @@ export function AutocompleteTextarea({
           onKeyDown?.(e);
         }}
         onBlur={() => {
-          setTimeout(autocomplete.close, 150);
+          autocomplete.closeAfterBlur();
           onBlur?.();
         }}
         className={`w-full ${className ?? ""}`}

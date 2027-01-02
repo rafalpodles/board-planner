@@ -1039,6 +1039,8 @@ export interface ITaskHold {
   credentialHash: string;
   takenAt: Date;
   renewedAt: Date;
+  // The open question its session waits on (BP-1270). Only this says it is open, so whatever ends the hold closes it
+  question?: Types.ObjectId | null;
   // What the task was before, which giving it back restores
   from: {
     status: string;
@@ -1073,7 +1075,8 @@ export interface ApiTaskHold {
   session?: string;
   since: string;
   renewedAt: string;
-  expiresAt: string;
+  /** Null while its session waits for an answer: until then it does not run out */
+  expiresAt: string | null;
   /** Nothing heard from the session for `SESSION_QUIET_MS` */
   quiet: boolean;
   /** Silent past its lease when this was answered, so another session may take the task */
@@ -1160,7 +1163,7 @@ export interface ITaskDecision {
 export const TASK_QUESTION_KINDS = ["question", "plan"] as const;
 export type TaskQuestionKind = (typeof TASK_QUESTION_KINDS)[number];
 
-/** `open` waits on a person. `closed` was never answered here: a run took the task up again first. */
+/** `open` waits on a person. `closed` was never answered here: a run took the task up again first, or the session that asked no longer holds it. */
 export const TASK_QUESTION_STATES = ["open", "answered", "closed"] as const;
 export type TaskQuestionState = (typeof TASK_QUESTION_STATES)[number];
 
@@ -1988,13 +1991,48 @@ export type ApiBoardLinkedPR = Omit<
   "_id" | "updatedAt" | "headSha" | "ciUrl" | "ciPassed" | "ciReadAt" | "baseBranch" | "draft" | "headRepository"
 >;
 
-export type WaitingReason = "verdict" | "handover" | "blocked" | "escalated";
+export type WaitingReason = "question" | "verdict" | "handover" | "blocked" | "escalated";
 
 /** What a task waits for a person for. Worked out when the board is read, never stored */
 export interface ApiWaitingFor {
   reason: WaitingReason;
-  /** When a refused change was offered, else when the task entered its column; absent when that is not known */
+  /** When the question was asked or the refused change offered, else when the task entered its column; absent when that is not known */
   since?: string;
+}
+
+/** One task that waits for the reader, from `GET /api/tasks/review` */
+export interface ApiReviewRow {
+  _id: string;
+  /** The key of `boards` in the same answer */
+  project: string;
+  taskNumber: number;
+  title: string;
+  status: string;
+  waitsFor: "review" | "question" | "verdict";
+  /** Since when; absent when the history does not show it */
+  since?: string;
+  may: { edit: boolean; move: boolean; approve: boolean };
+  /** On a review: what the board has read and is not closed */
+  linkedPRs?: ApiLinkedPR[];
+  approvals?: ApiPullRequestApproval[];
+  /** With the few reports a row shows; the others are counted in `omitted` */
+  proof?: Omit<ApiTaskProof, "lastRunWithoutPullRequest">;
+  question?: ApiTaskQuestion;
+}
+
+export interface ApiReviewBoard {
+  _id: string;
+  name: string;
+  key: string;
+  columns: Omit<ApiProjectColumn, "_id">[];
+}
+
+export interface ApiReviewQueue {
+  /** Oldest first */
+  rows: ApiReviewRow[];
+  /** How many newer ones were left out */
+  omitted: number;
+  boards: Record<string, ApiReviewBoard>;
 }
 
 /** What `GET /tasks?view=board` answers: a task without what no card, row or filter reads */
@@ -2412,7 +2450,7 @@ export interface FoundSkill {
   path: string;
   name: string;
   description: string;
-  files: { path: string; bytes: number; sha: string }[];
+  files: { path: string; bytes: number; sha: string; isScript: boolean }[];
   /** More than a skill may hold, so counted and not listed; `bytes` has them too */
   filesMore: number;
   bytes: number;
@@ -2445,8 +2483,8 @@ export interface SkillCheck {
   revision: number;
   commit: string | null;
   problem: string | null;
-  /** What the problem is: a failure, a skill that follows nothing, or one the hour's requests did not reach */
-  reason: "failed" | "fixed" | "waiting" | null;
+  /** What the problem is: a failure, a newer version that breaks a rule, a skill that follows nothing, or one the hour's requests did not reach */
+  reason: "failed" | "refused" | "fixed" | "waiting" | null;
 }
 
 export interface SkillText {
@@ -2927,6 +2965,8 @@ export interface ApiPullRequestProof {
   reports: ApiCheckReport[];
   /** Reports left out of the list, when there are too many */
   omitted?: number;
+  /** How many of those are refusals; absent when none is */
+  omittedRefused?: number;
 }
 
 export interface ApiTaskProof {

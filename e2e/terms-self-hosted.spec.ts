@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { createHash, randomBytes } from "crypto";
 import mongoose from "mongoose";
 import { ADMIN_ID, E2E_MONGODB_URI, seed } from "./seed";
+import { e2eRoute } from "./dev-only";
 
 // BP-939: the cloud terms are the cloud's; a self-hosted instance never shows them, whatever version is set
 async function db() {
@@ -10,7 +11,7 @@ async function db() {
 }
 
 const publish = async (request: import("@playwright/test").APIRequestContext, version: string | undefined) =>
-  expect((await request.post("/api/e2e/legal-terms", { data: { version } })).status()).toBe(204);
+  expect((await request.post(e2eRoute("/api/e2e/legal-terms"), { data: { version } })).status()).toBe(204);
 
 test.beforeEach(async ({ request }) => {
   await seed();

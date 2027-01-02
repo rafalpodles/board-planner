@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { BOOTSTRAP_TOKEN, E2E_ENCRYPTION_KEY, E2E_MONGODB_URI } from "./e2e/seed";
+import { devOnlyAddress } from "./e2e/dev-only";
 import { GROUPS, WEBKIT_SPECS } from "./e2e/groups";
 import { E2E_LICENCE_PUBLIC_KEY, E2E_LICENCE_PULL_KEY, E2E_PLATFORM_REQUEST_KEY } from "./e2e/licence-key";
 
@@ -24,7 +25,8 @@ export const WEBHOOK_SECRET = "e2e-webhook-signing-secret";
 // A webhook endpoint on this machine, in its own process: deliveries are sent after the request
 // that caused them has answered. Reachable only because `E2E=1` below widens WEBHOOK_DESTINATION.
 const WEBHOOK_RECEIVER_PORT = Number(process.env.WEBHOOK_RECEIVER_PORT ?? PORT + 3);
-export const WEBHOOK_RECEIVER_URL = `http://127.0.0.1:${WEBHOOK_RECEIVER_PORT}`;
+const webhookReceiverUrl = `http://127.0.0.1:${WEBHOOK_RECEIVER_PORT}`;
+export const WEBHOOK_RECEIVER_URL = devOnlyAddress("A webhook to this machine", webhookReceiverUrl);
 
 // A mail server on this machine, in its own process for the same reason as the webhook receiver:
 // the notification mail is handed over after the request that caused it has already answered. Two
@@ -51,7 +53,8 @@ export const MAIL_SERVER = {
 // end to end for the first time (BP-443). One port: the spec steers it through the same one it
 // serves on, since nothing here is fire-and-forget — the sync answers when it is done.
 const GITHUB_STUB_PORT = Number(process.env.GITHUB_STUB_PORT ?? PORT + 9);
-export const GITHUB_STUB_URL = `http://127.0.0.1:${GITHUB_STUB_PORT}`;
+const githubStubUrl = `http://127.0.0.1:${GITHUB_STUB_PORT}`;
+export const GITHUB_STUB_URL = devOnlyAddress("A GitHub on this machine", githubStubUrl);
 
 // MongoDB, through a proxy the suite can cut (e2e/mongo-proxy.mjs). The dev server is pointed at
 // the proxy rather than at the database, so a test can take the database away and give it back
@@ -63,7 +66,8 @@ export const MONGO_PROXY_CONTROL_URL = `http://127.0.0.1:${MONGO_PROXY_CONTROL_P
 // An external MCP server the PM connects out to, so a spec can drive a real catalogue of tools
 // rather than a fixture of one (BP-569).
 const MCP_SERVER_STUB_PORT = Number(process.env.MCP_SERVER_STUB_PORT ?? PORT + 6);
-export const MCP_SERVER_STUB_URL = `http://127.0.0.1:${MCP_SERVER_STUB_PORT}`;
+const mcpServerStubUrl = `http://127.0.0.1:${MCP_SERVER_STUB_PORT}`;
+export const MCP_SERVER_STUB_URL = devOnlyAddress("An MCP server on this machine", mcpServerStubUrl);
 
 // A second full app server, `TRUSTED_PROXY_HOPS` nonzero instead of pinned at 0, so
 // proxied-login-throttle.spec.ts can exercise the branch the suite-wide pin otherwise makes
@@ -102,10 +106,9 @@ export const ORGANISATIONS_RELAY_ORIGIN = `http://127.0.0.1:${ORGANISATIONS_PORT
 // The server production runs instead of `next dev`: a fresh standalone build started as the Docker
 // image starts it (scripts/e2e-production-server.mjs, BP-1088). For the specs whose subject only
 // exists in production output — the CSP nonce, where dev adds 'unsafe-eval' and scripts of its own
-// (BP-313) — and the core journey a person walks every day. Only the production-build job in ci.yml
-// (content-security-policy, keep-alive-timeout, kept-pages, core-journey), the WebKit job (BP-1089) and the
-// worker smoke (BP-1050) run this way; the rest of the suite leans on dev-only surfaces such as /api/e2e/digest and loopback
-// webhooks.
+// (BP-313) — and for every spec that needs nothing a production build refuses: it answers what
+// `next dev` compiles while the test waits (BP-1333). e2e/servers.ts says which spec runs where; the
+// WebKit job (BP-1089) and the worker smoke (BP-1050) run this way too.
 export const RUN_AGAINST_PRODUCTION_BUILD = process.env.E2E_PROD === "1";
 
 // The subset in e2e/groups.ts once more in WebKit (BP-1089). Opt-in, so a plain run needs no second
@@ -118,22 +121,26 @@ export const RUN_WEBKIT = process.env.E2E_WEBKIT === "1";
 // this URL into a project's Host field never reaches it. Out-of-band for the same reason the
 // proxied server above is: the `PORT + 0..9` block is exactly full (see the note at PORT+7).
 const CODA_STUB_PORT = Number(process.env.CODA_STUB_PORT ?? PORT + 10001);
-export const CODA_STUB_URL = `http://127.0.0.1:${CODA_STUB_PORT}`;
+const codaStubUrl = `http://127.0.0.1:${CODA_STUB_PORT}`;
+export const CODA_STUB_URL = devOnlyAddress("A Coda on this machine", codaStubUrl);
 
 // A stand-in for Jira Cloud, reached the same way: a board names it as its site (BP-686)
 const JIRA_STUB_PORT = Number(process.env.JIRA_STUB_PORT ?? PORT + 10013);
-export const JIRA_STUB_URL = `http://127.0.0.1:${JIRA_STUB_PORT}`;
+const jiraStubUrl = `http://127.0.0.1:${JIRA_STUB_PORT}`;
+export const JIRA_STUB_URL = devOnlyAddress("A Jira on this machine", jiraStubUrl);
 
 // The identity provider for sign-in through OIDC (BP-828), on loopback so the app's
 // http-only-on-this-machine rule lets it be plain http
 const OIDC_STUB_PORT = Number(process.env.OIDC_STUB_PORT ?? PORT + 10003);
-export const OIDC_STUB_URL = `http://127.0.0.1:${OIDC_STUB_PORT}`;
+const oidcStubUrl = `http://127.0.0.1:${OIDC_STUB_PORT}`;
+export const OIDC_STUB_URL = devOnlyAddress("A sign-in provider on this machine", oidcStubUrl);
 export const OIDC_STUB_LABEL = "E2E Identity";
 export const OIDC_STUB_ADMIN_GROUP = "e2e-admins";
 
 // GitLab's API, the same way: `gitlabHost` is per-project, so only a project pointed here reaches it.
 const GITLAB_STUB_PORT = Number(process.env.GITLAB_STUB_PORT ?? PORT + 10002);
-export const GITLAB_STUB_URL = `http://127.0.0.1:${GITLAB_STUB_PORT}`;
+const gitlabStubUrl = `http://127.0.0.1:${GITLAB_STUB_PORT}`;
+export const GITLAB_STUB_URL = devOnlyAddress("A GitLab on this machine", gitlabStubUrl);
 
 /** The seeded database's URI with its host swapped for the proxy's; credentials and options ride along. */
 function throughMongoProxy(uri: string): string {
@@ -188,7 +195,7 @@ function devServerEnv(origin: string) {
     WEBHOOK_SIGNING_SECRET: WEBHOOK_SECRET,
     // The stub above. Without it the sync reaches the real api.github.com, which is why no
     // spec drove one before BP-443.
-    GITHUB_API_BASE_URL: GITHUB_STUB_URL,
+    GITHUB_API_BASE_URL: githubStubUrl,
     // Off, so a tick cannot re-sync a project mid-spec and overwrite what the spec set up.
     // The specs drive the sync themselves, which is the half a person can see.
     GITHUB_SYNC_TICK_MS: "0",
@@ -204,14 +211,14 @@ function devServerEnv(origin: string) {
     SMTP_USER: MAIL_SERVER.user,
     SMTP_PASS: "e2e",
     SMTP_FROM: MAIL_SERVER.from,
-    OIDC_ISSUER: OIDC_STUB_URL,
+    OIDC_ISSUER: oidcStubUrl,
     OIDC_CLIENT_ID: "board-planner-e2e",
     OIDC_CLIENT_SECRET: "e2e-oidc-secret",
     OIDC_LABEL: OIDC_STUB_LABEL,
     // The GitHub stub is GitHub's sign-in too; its address is not one the site can be derived from
     GITHUB_OAUTH_CLIENT_ID: "board-planner-e2e-github",
     GITHUB_OAUTH_CLIENT_SECRET: "e2e-github-secret",
-    GITHUB_OAUTH_BASE_URL: GITHUB_STUB_URL,
+    GITHUB_OAUTH_BASE_URL: githubStubUrl,
     // Effectively never, for the reason PM_SCHEDULER_TICK_MS is. The digest scheduler starts
     // with the app whenever mail is configured, which it has been for every run since BP-465,
     // and at the 5-minute default it has been ticking all run long ever since — reaching the
@@ -248,13 +255,45 @@ function devServerEnv(origin: string) {
     // a deployment to quieten the indicator: outside a production build it opens both of those.
     // Only here; a developer running `next dev` by hand gets none of the three.
     E2E: "1",
-    NODE_OPTIONS: [
-      process.env.NODE_OPTIONS ?? "",
-      `--require ${JSON.stringify(`${__dirname}/e2e/keep-idle-connections.cjs`)}`,
-      `--require ${JSON.stringify(`${__dirname}/e2e/request-log.cjs`)}`,
-    ]
-      .join(" ")
-      .trim(),
+    NODE_OPTIONS: preloading("keep-idle-connections.cjs", "request-log.cjs"),
+  };
+}
+
+function preloading(...files: string[]): string {
+  const required = files.map((file) => `--require ${JSON.stringify(`${__dirname}/e2e/${file}`)}`);
+  return [process.env.NODE_OPTIONS ?? "", ...required].join(" ").trim();
+}
+
+type AppEnv = Record<string, string>;
+
+/**
+ * An app server, by `next dev` or from the production build. The first production server builds, unless
+ * E2E_PREBUILT=1 says the build is there; the others start from what it built, each with its own settings.
+ */
+function appServer(port: number, url: string, env: AppEnv, { devDistDir }: { devDistDir?: string } = {}) {
+  if (!RUN_AGAINST_PRODUCTION_BUILD) {
+    return {
+      command: `npm run dev -- --port ${port}`,
+      url,
+      reuseExistingServer: false,
+      // Turbopack compiles the board on first request
+      timeout: 240_000,
+      stdout: "pipe" as const,
+      stderr: "pipe" as const,
+      env: { ...env, ...(devDistDir ? { NEXT_DIST_DIR: devDistDir } : {}) },
+    };
+  }
+  const builds = port === PORT && process.env.E2E_PREBUILT !== "1";
+  return {
+    command: `node scripts/e2e-production-server.mjs${builds ? "" : " --start"}`,
+    url,
+    reuseExistingServer: false,
+    timeout: 600_000,
+    stdout: "pipe" as const,
+    stderr: "pipe" as const,
+    // Started the way the image starts it, and without the keep-alive preload, whose
+    // keepAliveTimeout of 0 would hide the one the image sets (BP-814)
+    env: { ...env, NODE_OPTIONS: preloading("request-log.cjs"), PORT: String(port), NEXT_DIST_DIR: ".next-e2e-prod" },
   };
 }
 
@@ -351,7 +390,7 @@ export default defineConfig({
     },
     {
       command: `node e2e/mcp-server-stub.mjs`,
-      url: `${MCP_SERVER_STUB_URL}/health`,
+      url: `${mcpServerStubUrl}/health`,
       reuseExistingServer: false,
       timeout: 30_000,
       stdout: "pipe",
@@ -360,7 +399,7 @@ export default defineConfig({
     },
     {
       command: `node e2e/webhook-receiver.mjs`,
-      url: `${WEBHOOK_RECEIVER_URL}/health`,
+      url: `${webhookReceiverUrl}/health`,
       reuseExistingServer: false,
       timeout: 30_000,
       stdout: "pipe",
@@ -381,7 +420,7 @@ export default defineConfig({
     },
     {
       command: `node e2e/github-stub.mjs`,
-      url: `${GITHUB_STUB_URL}/health`,
+      url: `${githubStubUrl}/health`,
       reuseExistingServer: false,
       timeout: 30_000,
       stdout: "pipe",
@@ -390,7 +429,7 @@ export default defineConfig({
     },
     {
       command: `node e2e/oidc-stub.mjs`,
-      url: `${OIDC_STUB_URL}/health`,
+      url: `${oidcStubUrl}/health`,
       reuseExistingServer: false,
       timeout: 30_000,
       stdout: "pipe",
@@ -399,7 +438,7 @@ export default defineConfig({
     },
     {
       command: `node e2e/coda-stub.mjs`,
-      url: `${CODA_STUB_URL}/health`,
+      url: `${codaStubUrl}/health`,
       reuseExistingServer: false,
       timeout: 30_000,
       stdout: "pipe",
@@ -408,7 +447,7 @@ export default defineConfig({
     },
     {
       command: `node e2e/jira-stub.mjs`,
-      url: `${JIRA_STUB_URL}/health`,
+      url: `${jiraStubUrl}/health`,
       reuseExistingServer: false,
       timeout: 30_000,
       stdout: "pipe",
@@ -417,42 +456,23 @@ export default defineConfig({
     },
     {
       command: `node e2e/gitlab-stub.mjs`,
-      url: `${GITLAB_STUB_URL}/health`,
+      url: `${gitlabStubUrl}/health`,
       reuseExistingServer: false,
       timeout: 30_000,
       stdout: "pipe",
       stderr: "pipe",
       env: { GITLAB_STUB_PORT: String(GITLAB_STUB_PORT) },
     },
-    {
-      command: RUN_AGAINST_PRODUCTION_BUILD
-        ? `node scripts/e2e-production-server.mjs`
-        : `npm run dev -- --port ${PORT}`,
-      url: BASE_URL,
-      reuseExistingServer: false,
-      // Turbopack compiles the board on first request; a production run builds the whole app first
-      timeout: RUN_AGAINST_PRODUCTION_BUILD ? 600_000 : 240_000,
-      stdout: "pipe",
-      stderr: "pipe",
-      // Started the way the image starts it, and without the keep-alive preload, whose
-      // keepAliveTimeout of 0 would hide the one the image sets (BP-814)
-      env: RUN_AGAINST_PRODUCTION_BUILD
-        ? { ...devServerEnv(BASE_URL), NODE_OPTIONS: process.env.NODE_OPTIONS ?? "", PORT: String(PORT), NEXT_DIST_DIR: ".next-e2e-prod" }
-        : devServerEnv(BASE_URL),
-    },
+    appServer(PORT, BASE_URL, devServerEnv(BASE_URL)),
     // Opt-in (RUN_PROXIED_SERVER): see the constant above. Same app, same seeded database, only
-    // TRUSTED_PROXY_HOPS, the compose cookie mode, its own origin and its own `.next` output differ — a second `next dev`
-    // sharing the first one's build directory corrupts both (BP-409).
+    // TRUSTED_PROXY_HOPS, the compose cookie mode, and its own origin differ; a second `next dev`
+    // also needs its own `.next`, since sharing the first one's corrupts both (BP-409).
     ...(RUN_PROXIED_SERVER
       ? [
-          {
-            command: `npm run dev -- --port ${PROXIED_PORT}`,
-            url: PROXIED_BASE_URL,
-            reuseExistingServer: false,
-            timeout: 240_000,
-            stdout: "pipe" as const,
-            stderr: "pipe" as const,
-            env: {
+          appServer(
+            PROXIED_PORT,
+            PROXIED_BASE_URL,
+            {
               ...devServerEnv(PROXIED_BASE_URL),
               TRUSTED_PROXY_HOPS: "1",
               // What docker-compose.yml passes, so compose-cookie.spec.ts signs in the way a
@@ -461,21 +481,17 @@ export default defineConfig({
               // setup-guide-off.spec.ts (BP-1166); no other spec on this server opens a board
               SETUP_GUIDE: "off",
               APP_ORIGIN: PROXIED_BASE_URL,
-              NEXT_DIST_DIR: ".next-proxied",
             },
-          },
+            { devDistDir: ".next-proxied" }
+          ),
         ]
       : []),
     ...(RUN_PASSWORDLESS_SERVER
       ? [
-          {
-            command: `npm run dev -- --port ${PASSWORDLESS_PORT}`,
-            url: PASSWORDLESS_BASE_URL,
-            reuseExistingServer: false,
-            timeout: 240_000,
-            stdout: "pipe" as const,
-            stderr: "pipe" as const,
-            env: {
+          appServer(
+            PASSWORDLESS_PORT,
+            PASSWORDLESS_BASE_URL,
+            {
               ...devServerEnv(PASSWORDLESS_BASE_URL),
               PASSWORD_SIGN_IN: "off",
               // Every sign-in here is through the provider, which makes it the server that maps
@@ -484,21 +500,17 @@ export default defineConfig({
               OIDC_ADMIN_GROUP: OIDC_STUB_ADMIN_GROUP,
               OIDC_RELAY_ORIGIN: PASSWORDLESS_RELAY_ORIGIN,
               APP_ORIGIN: PASSWORDLESS_BASE_URL,
-              NEXT_DIST_DIR: ".next-passwordless",
             },
-          },
+            { devDistDir: ".next-passwordless" }
+          ),
         ]
       : []),
     ...(RUN_ORGANISATIONS_SERVER
       ? [
-          {
-            command: `npm run dev -- --port ${ORGANISATIONS_PORT}`,
-            url: `http://127.0.0.1:${ORGANISATIONS_PORT}`,
-            reuseExistingServer: false,
-            timeout: 240_000,
-            stdout: "pipe" as const,
-            stderr: "pipe" as const,
-            env: {
+          appServer(
+            ORGANISATIONS_PORT,
+            `http://127.0.0.1:${ORGANISATIONS_PORT}`,
+            {
               ...devServerEnv(ORGANISATIONS_PLATFORM_ORIGIN),
               ORGANISATION_DOMAIN,
               ORGANISATION_DEFAULT_HOST: ORGANISATIONS_DEFAULT_HOST,
@@ -514,9 +526,9 @@ export default defineConfig({
               MEMBER_SYNC_TICK_MS: "0",
               // Off every organisation's host, as login.board-planner.com is (BP-895)
               OIDC_RELAY_ORIGIN: ORGANISATIONS_RELAY_ORIGIN,
-              NEXT_DIST_DIR: ".next-organisations",
             },
-          },
+            { devDistDir: ".next-organisations" }
+          ),
         ]
       : []),
   ],

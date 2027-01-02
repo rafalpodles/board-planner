@@ -11,6 +11,7 @@ vi.mock("@/lib/auth", () => ({ getAuthUser, RateLimitError: class extends Error 
 vi.mock("@/lib/instanceAudit", () => ({ logInstanceAudit }));
 vi.mock("@/lib/skills", () => ({ ...library, skillSize: () => "1 file, 1 B" }));
 
+const { SKILL_BODY_MAX_BYTES } = await import("@/lib/skill-rules");
 const list = await import("./route");
 const one = await import("./[skillId]/route");
 
@@ -115,6 +116,26 @@ describe("what the audit log is told", () => {
       expect((await call(one.DELETE, { revision: 1 })).status).toBe(status);
     }
     expect(logInstanceAudit).not.toHaveBeenCalled();
+  });
+});
+
+describe("how much is read of a request", () => {
+  const sized = (handler: Handler, bytes: number) => {
+    const body = JSON.stringify({ ...DRAFT, revision: 1 });
+    return handler(new Request("http://localhost/api", { method: "POST", body: body + " ".repeat(bytes - body.length) }), {
+      params: Promise.resolve({ skillId: SKILL }),
+    });
+  };
+  it.each([
+    ["adding", list.POST, SKILL_BODY_MAX_BYTES],
+    ["editing", one.PUT, SKILL_BODY_MAX_BYTES],
+    ["deleting", one.DELETE, 64 * 1024],
+  ] as [string, Handler, number][])("has a bound of its own when %s", async (_what, handler, most) => {
+    expect((await sized(handler, most)).status).toBeLessThan(300);
+    vi.clearAllMocks();
+    getAuthUser.mockResolvedValue(ADMIN);
+    expect((await sized(handler, most + 1)).status).toBe(413);
+    expect(touched()).toEqual([]);
   });
 });
 

@@ -55,8 +55,8 @@ describe("the server's instructions", () => {
     expect(SERVER_INSTRUCTIONS).toContain("\n- After a reconnect, take_task with resume: true only if the time in the refusal is your latest hold.since. Later means another agent has it: stop.\n");
   });
 
-  it("keep a question for a person held where there is no review column", () => {
-    expect(SERVER_INSTRUCTIONS).toContain("(else the first review column; with none, leave it there and keep the hold), and stop.");
+  it("ask a person on the task, and say what an agent decides alone", () => {
+    expect(SERVER_INSTRUCTIONS).toContain("ask_person with your recommendation while you hold the task, and read the reply with get_answer. The task stays yours meanwhile. What the task or the code settles, decide yourself and say so.");
   });
 
   it("ask for a person only for new group mappings, since removing one is allowed", () => {
@@ -113,7 +113,7 @@ describe("every text an agent here starts a task by", () => {
 
   it.each([
     [SKILL, "- **Stopping without finishing:** comment what is done and what is left, then `release_task`."],
-    [BP_TASK, "- Stopping before review: comment what is done and what is left, then `release_task`. Not when a question waits for a person: that is `needs_human_review`"],
+    [BP_TASK, "- Stopping before review: comment what is done and what is left, then `release_task`. Not when a question waits for a person: that is `ask_person`"],
   ])("releases what it will not finish, and not a question for a person (%s)", (file, sentence) => {
     expect(read(file)).toContain(sentence);
   });
@@ -144,8 +144,9 @@ describe("every text an agent here starts a task by", () => {
     expect(read(file)).toContain(sentence);
   });
 
-  it("does not release an open question on a board with no review column", () => {
-    expect(read(SKILL)).toContain("- On a board with no `review` column, leave the task where it is and do not release it:");
+  it("does not release a task with an open question, on a server with the tool or without", () => {
+    expect(read(SKILL)).toContain("- Leave the task where it is and do not release it: it stays yours, however long the answer takes, and moving it or giving it back closes the question.");
+    expect(read(SKILL)).toContain("With no `review` column, leave the task where it is and do not release it.");
   });
 
   it("is where AGENTS.md sends Codex", () => {
@@ -185,6 +186,8 @@ describe("the board-planner skill", () => {
     ["whoami", []],
     ["take_task", ["resume"]],
     ["release_task", []],
+    ["ask_person", ["options", "recommended"]],
+    ["get_answer", ["question"]],
   ])("%s takes every argument the skill names", (tool, args) => {
     const tools = registeredTools();
     expect(tools.has(tool)).toBe(true);

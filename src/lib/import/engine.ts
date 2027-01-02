@@ -383,7 +383,7 @@ interface Stored {
 
 async function storedTasks(db: ScopedDb, projectId: string, source: string, refs: string[]): Promise<Map<string, Stored>> {
   const rows = await db.Task.find({ project: projectId, "externalRef.source": source, "externalRef.id": { $in: refs } })
-    .select("_id status externalRef execution.runId checklist hold.renewedAt category linkedPRs")
+    .select("_id status externalRef execution.runId checklist hold.renewedAt hold.question category linkedPRs")
     .lean<{ _id: Types.ObjectId; status: string; externalRef: { id: string }; execution?: { runId?: string }; hold?: ITaskHold; checklist?: IChecklistItem[]; category: string; linkedPRs?: ILinkedPR[] }[]>();
   return new Map(rows.map((t) => [t.externalRef.id, { _id: t._id, status: t.status, held: !!t.execution?.runId, session: !!liveHold(t), checklist: t.checklist ?? [], category: t.category, linkedPRs: t.linkedPRs ?? [] }]));
 }

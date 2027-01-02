@@ -35,9 +35,14 @@ const plain = (value: unknown): unknown => {
 
 const matching = (name: keyof typeof rows, filter: Row) => rows[name].filter((row) => sift(plain(filter) as never)(plain(row)));
 
+const selected: string[] = [];
+
 function query(found: Row[], one: boolean) {
   const chain = {
-    select: () => chain,
+    select: (fields: string) => {
+      selected.push(fields);
+      return chain;
+    },
     sort: (by: Record<string, 1 | -1>) => {
       const [[field, direction]] = Object.entries(by);
       found = [...found].sort((a, b) => direction * (Number(a[field]) - Number(b[field])));
@@ -328,6 +333,34 @@ describe("a question answered on the task itself (BP-1267)", () => {
     comment(person("anna", "member"), "in a comment", { createdAt: at(2) });
 
     expect(await lastQuestionOf(db, PROJECT, TASK)).toMatchObject({ text: "as the run recorded it", comments: [{ body: "in a comment" }] });
+  });
+
+  it("is a worker's only: what a person's own session asked since does not stand in for it, nor hide it", async () => {
+    const anna = person("anna", "member");
+    const bySession = { ...answered(anna, "", "for the session"), askedBy: { kind: "session", runId: "" }, askedAt: at(30) };
+    rows.Task[0].question = bySession;
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toBeNull();
+
+    rows.Task[0].earlierQuestions = [answered(anna)];
+    run("blocked", "r1", -1);
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toMatchObject({ text: expect.stringContaining("Which database?"), comments: [{ body: "Mongo\n\nthe cluster is there" }] });
+
+    run("refused", "r2", 20, "no test");
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toMatchObject({ outcome: "refused", text: "no test" });
+  });
+
+  it("is the newest of a worker's, with the earlier ones read from the store", async () => {
+    const anna = person("anna", "member");
+    const earlier = (text: string, minutes: number, runId: string) => ({ ...answered(anna, "", text), text, askedAt: at(minutes), askedBy: { kind: "worker", runId } });
+    rows.Task[0].earlierQuestions = [earlier("first", -60, "r0"), earlier("second", -30, "r1")];
+    rows.Task[0].question = { ...answered(anna), askedBy: { kind: "session", runId: "" } };
+    selected.length = 0;
+
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toMatchObject({ comments: [{ body: "second" }] });
+    expect(selected.some((fields) => /\bquestion\b.*\bearlierQuestions\b/.test(fields))).toBe(true);
+
+    rows.Task[0].question = { ...earlier("newest", 0, "r2") };
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toMatchObject({ comments: [{ body: "newest" }] });
   });
 
   it("keeps an answer whose writer's account is gone", async () => {

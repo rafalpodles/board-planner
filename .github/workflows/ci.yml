@@ -102,7 +102,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Integration tests
-        run: npx vitest run src/lib/db.integration.test.ts src/lib/github-webhook.integration.test.ts src/lib/column-rules.integration.test.ts src/lib/approval.integration.test.ts src/lib/task-proof.integration.test.ts src/lib/board-version.integration.test.ts src/lib/run-stop.integration.test.ts
+        run: npx vitest run src/lib/db.integration.test.ts src/lib/github-webhook.integration.test.ts src/lib/column-rules.integration.test.ts src/lib/approval.integration.test.ts src/lib/task-proof.integration.test.ts src/lib/skills.integration.test.ts src/lib/review-queue.integration.test.ts src/lib/board-version.integration.test.ts src/lib/run-stop.integration.test.ts
         env:
           MONGODB_INTEGRATION_URI: mongodb://127.0.0.1:27017/db_integration
 
@@ -195,8 +195,8 @@ jobs:
       - run: npm run build
 
   e2e_production_csp:
-    # Every other e2e job but the WebKit one runs `next dev`. This one runs the standalone server the Docker image and
-    # Railway run (scripts/e2e-production-server.mjs): the CSP nonce, which dev loosens, the
+    # What only production output has, on every run whatever the change: the standalone server the Docker image and
+    # Railway run (scripts/e2e-production-server.mjs), the CSP nonce, which dev loosens, the
     # keep-alive the image sets, the pages the browser keeps, which dev never prefetches, and a
     # person's core journey through the production bundles (BP-313, BP-814, BP-1088, BP-1238).
     name: End to end — production build
@@ -484,19 +484,20 @@ jobs:
           fi
 
   e2e:
-    # One job per entry of plan_e2e's `e2e` output: a group in e2e/groups.ts, or a shard of one,
-    # each with a runner, a Mongo and a dev server of its own, so the jobs need no isolation from
-    # one another. The entry names its spec files, cut by measured time in e2e/shards.ts, and a
-    # group the change cannot affect has no entry and starts no job (BP-1332).
+    # One job per entry of plan_e2e's `e2e` output, each with a runner, a Mongo and an app server of its
+    # own, so the jobs need no isolation from one another. The server is a production build, or `next dev`
+    # for the specs that need what production refuses (e2e/servers.ts, BP-1333). The entry names its spec
+    # files, cut by measured time over all the picked groups (e2e/shards.ts), and a group the change cannot
+    # affect is in no entry (BP-1332).
     #
     # Everything runs when the plan is missing: plan_e2e failed outright (checkout, setup-node, an
     # infra hiccup), its script failed, or it answered an empty list. The matrix is then the list
-    # below, every group whole in a job of its own: slow, and nothing is left out. `groups.test.ts`
-    # fails the unit job when that list and e2e/groups.ts disagree, and when a spec belongs to no
-    # group at all. `!cancelled()` is what starts this job after a failed plan_e2e, and as a plan
-    # never answers "no tests", "CI passed" takes a skipped e2e job as red.
-    name: End to end — ${{ matrix.group }} (shard ${{ matrix.shard }})
-    # A shard has up to 20 minutes of tests and may run twice; without a plan `project` is one job of an hour
+    # below, every group whole in a job of its own, on the dev server, which runs any spec: slow, and
+    # nothing is left out. `groups.test.ts` fails the unit job when that list and e2e/groups.ts
+    # disagree, and when a spec belongs to no group at all. `!cancelled()` is what starts this job after
+    # a failed plan_e2e, and as a plan never answers "no tests", "CI passed" takes a skipped e2e job as red.
+    name: End to end — ${{ matrix.server }} ${{ matrix.shard }} (${{ matrix.groups }})
+    # A shard has up to 15 minutes of tests and may run twice; without a plan `project` is one job of an hour
     timeout-minutes: 90
     needs: plan_e2e
     if: ${{ !cancelled() }}
@@ -506,7 +507,7 @@ jobs:
       matrix:
         include: >-
           ${{ fromJSON(needs.plan_e2e.result == 'success' && needs.plan_e2e.outputs.e2e != '[]' && needs.plan_e2e.outputs.e2e
-          || '[{"group":"tasks","shard":1},{"group":"task-fields","shard":1},{"group":"board","shard":1},{"group":"project","shard":1},{"group":"people","shard":1},{"group":"automation","shard":1},{"group":"a11y","shard":1}]') }}
+          || '[{"server":"dev","shard":1,"groups":"tasks"},{"server":"dev","shard":2,"groups":"task-fields"},{"server":"dev","shard":3,"groups":"board"},{"server":"dev","shard":4,"groups":"project"},{"server":"dev","shard":5,"groups":"people"},{"server":"dev","shard":6,"groups":"automation"},{"server":"dev","shard":7,"groups":"a11y"}]') }}
     services:
       mongo:
         image: mongo:4.4
@@ -545,16 +546,17 @@ jobs:
 
       - name: Tests
         env:
+          PROJECTS: ${{ matrix.groups }}
           # This shard's files; empty, which is the whole group, when there was no plan
           SPECS: ${{ matrix.specs }}
-          # Only the job that owns proxied-login-throttle.spec.ts pays for the second dev server —
-          # see RUN_PROXIED_SERVER in playwright.config.ts. Every other group leaves this unset and
-          # gets exactly the servers it already started (BP-409).
-          E2E_PROXIED_SERVER: ${{ matrix.group == 'people' && '1' || '' }}
+          E2E_PROD: ${{ matrix.server == 'production' && '1' || '' }}
+          # Only a job with specs of `people` pays for the second app server — see RUN_PROXIED_SERVER in
+          # playwright.config.ts. Every other job leaves this unset and gets one server (BP-409).
+          E2E_PROXIED_SERVER: ${{ contains(matrix.groups, 'people') && '1' || '' }}
           # The same for the server with password sign-in off (BP-830)
-          E2E_PASSWORDLESS_SERVER: ${{ matrix.group == 'people' && '1' || '' }}
+          E2E_PASSWORDLESS_SERVER: ${{ contains(matrix.groups, 'people') && '1' || '' }}
           # And the one with ORGANISATION_DOMAIN set, where organisations live on subdomains (BP-670)
-          E2E_ORGANISATIONS_SERVER: ${{ matrix.group == 'people' && '1' || '' }}
+          E2E_ORGANISATIONS_SERVER: ${{ contains(matrix.groups, 'people') && '1' || '' }}
           # Every request the app server received and when each test ran, for route_groups below (BP-1081)
           E2E_REQUEST_LOG_DIR: ${{ github.workspace }}/e2e/.request-log
           FIRST_PASS: ${{ runner.temp }}/first-pass.json
@@ -566,17 +568,18 @@ jobs:
         # e2e/flaky-reporter.ts lists in the job summary every test that passed only on retry or on
         # that second pass, which E2E_SECOND_PASS tells it it is (BP-1086).
         run: |
-          if ! E2E_JSON_REPORT="$FIRST_PASS" npx playwright test --project=${{ matrix.group }} $SPECS; then
-            echo "::warning title=e2e second pass::the first pass of ${{ matrix.group }} shard ${{ matrix.shard }} failed; the files of its failed tests run once more on a fresh dev server (BP-1042)"
+          if ! E2E_JSON_REPORT="$FIRST_PASS" npx playwright test $(printf -- '--project=%s ' $PROJECTS) $SPECS; then
+            echo "::warning title=e2e second pass::the first pass of ${{ matrix.server }} ${{ matrix.shard }} failed; the files of its failed tests run once more on a fresh server (BP-1042)"
             rm -rf e2e/.artifacts-first-pass && cp -R e2e/.artifacts e2e/.artifacts-first-pass
             node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/second-pass.ts "$FIRST_PASS" "$AGAIN" $SPECS
-            E2E_SECOND_PASS=1 npx playwright test --project=${{ matrix.group }} $(cat "$AGAIN")
+            export E2E_PREBUILT="$E2E_PROD"
+            E2E_SECOND_PASS=1 npx playwright test $(printf -- '--project=%s ' $PROJECTS) $(cat "$AGAIN")
           fi
 
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: request-log-${{ matrix.group }}-${{ matrix.shard }}
+          name: request-log-${{ matrix.server }}-${{ matrix.shard }}
           path: e2e/.request-log
           include-hidden-files: true
           if-no-files-found: error
@@ -585,15 +588,17 @@ jobs:
           retention-days: 7
 
       # The trace is the only way to see what the page looked like when a run fails on a machine
-      # nobody can open
+      # nobody can open; also when the second pass then saved the job
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: ${{ failure() || hashFiles('e2e/.artifacts-first-pass/**') != '' }}
+        continue-on-error: true
         with:
-          name: playwright-artifacts-${{ matrix.group }}-${{ matrix.shard }}
+          name: playwright-artifacts-${{ matrix.server }}-${{ matrix.shard }}
           path: |
             e2e/.artifacts
             e2e/.artifacts-first-pass
           include-hidden-files: true
+          overwrite: true
           retention-days: 7
 
   route_groups:

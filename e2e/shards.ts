@@ -3,26 +3,35 @@
  * spec (e2e/spec-times.json, written by scripts/spec-times.ts). Playwright's own `--shard` counts
  * tests, which left one shard of `project` at twice the minutes of the others (BP-1332).
  *
- * A shard is a run of neighbours in the alphabetical list, the order Playwright runs the files of a
- * job in anyway: a spec keeps the specs before and after it, whatever the times say, and only the
- * cuts move.
+ * A job starts one server, so the specs are first parted by the server each needs (e2e/servers.ts), and
+ * the specs of all the groups are cut as one list: a group of five minutes needs no job of its own.
+ *
+ * A shard is a run of neighbours in that list, which is in the order Playwright runs a job in anyway,
+ * group by group and the files of each alphabetically: a spec keeps the specs before and after it,
+ * whatever the times say, and only the cuts move.
  */
-import { GROUPS, type GroupName } from "./groups.ts";
+import { GROUPS, GROUP_NAMES, type GroupName } from "./groups.ts";
+import { IN_THE_PRODUCTION_JOB, serverOf, type ServerName } from "./servers.ts";
 
 /**
  * The most seconds of tests one job is given. The account runs 20 jobs at once for every open pull
  * request together, and each job spends 1.5 to 3 minutes before its first test, so a run wants few
- * jobs; 20 minutes is where the longest jobs of `people`, `automation` and `project` come out even.
+ * jobs; and a pull request waits for its longest one.
  */
-export const SHARD_SECONDS = 20 * 60;
+export const SHARD_SECONDS = 15 * 60;
 
 export interface E2eJob {
-  group: GroupName;
+  server: ServerName;
+  /** Counted for each server on its own */
   shard: number;
+  /** The Playwright projects of its specs, a space between them */
+  groups: string;
   /** The files Playwright is given. Each keeps its `e2e/`: a bare `licence.spec.ts` also matches `organisations-licence.spec.ts` */
   specs: string;
   seconds: number;
 }
+
+const SERVERS: readonly ServerName[] = ["production", "dev"];
 
 export type SpecTimes = Readonly<Record<string, number>>;
 
@@ -64,16 +73,25 @@ export function evenCuts(seconds: readonly number[], parts: number): number[][] 
 
 export function planShards(groups: readonly GroupName[], times: SpecTimes): E2eJob[] {
   const unmeasured = median(Object.values(times));
-  return groups.flatMap((group) => {
-    const specs = [...GROUPS[group]].sort();
-    const seconds = specs.map((spec) => times[spec] ?? unmeasured);
-    const total = seconds.reduce((sum, value) => sum + value, 0);
-    const parts = Math.min(specs.length, Math.max(1, Math.ceil(total / SHARD_SECONDS)));
-    return evenCuts(seconds, parts).map(([start, end], i) => ({
-      group,
-      shard: i + 1,
-      specs: specs.slice(start, end).map((spec) => `e2e/${spec}`).join(" "),
-      seconds: Math.round(seconds.slice(start, end).reduce((sum, value) => sum + value, 0)),
-    }));
+  const secondsOf = (specs: readonly { spec: string }[]) => specs.map(({ spec }) => times[spec] ?? unmeasured);
+  const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
+  const all = GROUP_NAMES.filter((group) => groups.includes(group)).flatMap((group) =>
+    [...GROUPS[group]].sort().map((spec) => ({ group, spec }))
+  );
+
+  return SERVERS.flatMap((server) => {
+    const list = all.filter(({ spec }) => serverOf(spec) === server && !IN_THE_PRODUCTION_JOB.includes(spec));
+    if (list.length === 0) return [];
+    const parts = Math.min(list.length, Math.ceil(sum(secondsOf(list)) / SHARD_SECONDS));
+    return evenCuts(secondsOf(list), parts).map(([start, end], i) => {
+      const own = list.slice(start, end);
+      return {
+        server,
+        shard: i + 1,
+        groups: [...new Set(own.map(({ group }) => group))].join(" "),
+        specs: own.map(({ spec }) => `e2e/${spec}`).join(" "),
+        seconds: Math.round(sum(secondsOf(own))),
+      };
+    });
   });
 }

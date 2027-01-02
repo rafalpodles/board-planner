@@ -31,6 +31,7 @@ interface Open {
 }
 
 const MAX_SUGGESTIONS = 10;
+const CLOSE_AFTER_BLUR_MS = 150;
 
 /**
  * The autocomplete that used to live inside Comments, as five pieces of state and a lastIndexOf.
@@ -73,6 +74,14 @@ export function useTriggerAutocomplete(
     last.current = null;
     reset();
   }, [reset]);
+
+  const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(closing.current), []);
+
+  const closeAfterBlur = useCallback(() => {
+    clearTimeout(closing.current);
+    closing.current = setTimeout(close, CLOSE_AFTER_BLUR_MS);
+  }, [close]);
 
   const detect = useCallback(
     (value: string, caret: number, keepSelection = false) => {
@@ -169,6 +178,7 @@ export function useTriggerAutocomplete(
     detect,
     choose,
     close,
+    closeAfterBlur,
     onKeyDown,
   };
 }

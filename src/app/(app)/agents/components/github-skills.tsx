@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/Input";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { Modal } from "@/components/ui/Modal";
 import { Loading } from "@/components/ui/Spinner";
+import { Tag } from "@/components/ui/Tag";
 import { inShort, libraryProblem } from "@/lib/skill-rules";
 import { formatFileSize } from "@/lib/storage-size";
 import { Footer } from "./dialogs";
@@ -108,7 +109,7 @@ function FoundFiles({ skill, read }: { skill: FoundSkill; read: (path: string, s
   const [open, setOpen] = useState<string | null>(null);
   return (
     <ul className="mt-6 space-y-6 text-dense sm:mt-2 sm:space-y-2">
-      {skill.files.map(({ path, bytes, sha }) => (
+      {skill.files.map(({ path, bytes, sha, isScript }) => (
         <li key={path}>
           <Button
             variant="link"
@@ -118,7 +119,7 @@ function FoundFiles({ skill, read }: { skill: FoundSkill; read: (path: string, s
           >
             {path}
           </Button>{" "}
-          <span className="text-meta text-text-muted">{formatFileSize(bytes)}</span>
+          <span className="text-meta text-text-muted">{formatFileSize(bytes)}</span> {isScript && <Tag>Script</Tag>}
           {open === path && <FileText read={() => read(skill.path ? `${skill.path}/${path}` : path, sha)} />}
         </li>
       ))}
@@ -157,6 +158,7 @@ function FoundRow({
   const [open, setOpen] = useState(false);
   const problemId = useId();
   const left = skill.leftOut.length + skill.leftOutMore;
+  const scripts = skill.files.filter((file) => file.isScript).length;
   return (
     <li className="px-3.5 py-3">
       <Checkbox
@@ -187,6 +189,7 @@ function FoundRow({
         >
           <span className="sr-only">Files of {skill.name}: </span>
           {count(skill.files.length + skill.filesMore, "file")}, {formatFileSize(skill.bytes)}
+          {scripts > 0 && `, ${count(scripts, "script")}`}
           {left > 0 && `, ${left} left out`}
         </Button>
         {open && <FoundFiles skill={skill} read={read} />}

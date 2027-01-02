@@ -14,6 +14,8 @@ export const TOMBSTONE_DAYS = 30;
 // Longer than any request or job admitted before the suspension can still be writing: a PM turn is 300 s
 export const SUSPENSION_SETTLE_MS = 10 * 60 * 1000;
 const EXPORT_PAGE = 500;
+// A skill and the version before it may hold 4 MB
+const EXPORT_PAGES: Record<string, number> = { Skill: 1 };
 
 // Live credentials and in-flight sign-ins: an export is data to keep, and these are keys to open things
 export const NOT_EXPORTED: Record<string, string> = {
@@ -169,6 +171,7 @@ export async function* exportedRows(
 ): AsyncGenerator<string> {
   const model = modelOf(db, name);
   const hidden = hiddenPaths(name);
+  const size = EXPORT_PAGES[name] ?? EXPORT_PAGE;
   let after: Types.ObjectId | null = null;
   while (true) {
     await stillThere(db.organisation);
@@ -176,14 +179,14 @@ export async function* exportedRows(
       .find(after ? { $and: [filter, { _id: { $gt: after } }] } : filter)
       .select(hidden.join(" "))
       .sort({ _id: 1 })
-      .limit(EXPORT_PAGE)
+      .limit(size)
       .lean()) as unknown as Record<string, unknown>[];
     for (const document of page) {
       const row = exportableRow(name, document);
       onRow?.(row);
       yield line({ collection: name, document: row });
     }
-    if (page.length < EXPORT_PAGE) break;
+    if (page.length < size) break;
     after = page[page.length - 1]._id as Types.ObjectId;
   }
 }

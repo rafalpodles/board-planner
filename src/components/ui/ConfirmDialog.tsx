@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import { HELD_LOOK } from "@/hooks/use-seen";
 import { Modal } from "./Modal";
 import { Button } from "./Button";
 import { DialogActions } from "./DialogActions";
@@ -19,6 +20,8 @@ interface ConfirmDialogProps {
    */
   loadingLabel?: string;
   loading?: boolean;
+  /** Just opened under the hand: confirming waits for a moment */
+  held?: boolean;
   error?: string;
   /** Where focus lands when what opened the dialog was deleted with its row */
   returnFocusTo?: React.RefObject<HTMLElement | null>;
@@ -33,6 +36,7 @@ export function ConfirmDialog({
   confirmLabel = "Delete",
   loadingLabel = "Deleting…",
   loading = false,
+  held = false,
   error,
   returnFocusTo,
 }: ConfirmDialogProps) {
@@ -62,7 +66,9 @@ export function ConfirmDialog({
           ref={confirmRef}
           variant="danger"
           size="sm"
-          onClick={onConfirm}
+          className={HELD_LOOK}
+          onClick={held ? undefined : onConfirm}
+          aria-disabled={held || undefined}
           disabled={loading}
         >
           {loading ? loadingLabel : confirmLabel}

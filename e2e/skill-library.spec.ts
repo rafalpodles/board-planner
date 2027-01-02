@@ -122,9 +122,9 @@ test("every limit is refused with its number, and the dialog keeps what was past
   await button(page, "New Skill").click();
   await dialog.getByLabel("Name", { exact: true }).fill("too-big");
   await dialog.getByLabel("Description").fill("d");
-  await dialog.getByLabel("Instructions (SKILL.md)").fill("x".repeat(64 * 1024 + 1));
+  await dialog.getByLabel("Instructions (SKILL.md)").fill("x".repeat(256 * 1024 + 1));
   await button(dialog, "Create").click();
-  await expect(dialog.getByRole("alert")).toContainText("at most 64 KB");
+  await expect(dialog.getByRole("alert")).toContainText("at most 256 KB");
   await expect(dialog.getByLabel("Name", { exact: true })).toHaveValue("too-big");
 
   const post = (data: unknown) => page.request.post(API, { headers: SAME_ORIGIN, data });
@@ -136,12 +136,12 @@ test("every limit is refused with its number, and the dialog keeps what was past
   const files = (count: number, bytes: number) =>
     Array.from({ length: count }, (_, i) => ({ path: i === 0 ? "SKILL.md" : `f${i}.md`, text: "x".repeat(bytes) }));
 
-  expect(await refusal(skill({ files: files(1, 64 * 1024 + 1) }))).toContain("at most 64 KB");
-  expect(await refusal(skill({ files: files(21, 1) }))).toContain("at most 20 files");
-  expect(await refusal(skill({ files: files(5, 60 * 1024) }))).toContain("at most 256 KB");
+  expect(await refusal(skill({ files: files(1, 256 * 1024 + 1) }))).toContain("at most 256 KB");
+  expect(await refusal(skill({ files: files(81, 1) }))).toContain("at most 80 files");
+  expect(await refusal(skill({ files: files(9, 250 * 1024) }))).toContain("at most 2 MB");
 
-  for (let i = 0; i < 4; i++) expect((await post(skill({ name: `big-${i}`, files: files(4, 64 * 1024) }))).status()).toBe(201);
-  expect(await refusal(skill())).toContain("at most 1 MB");
+  for (let i = 0; i < 5; i++) expect((await post(skill({ name: `big-${i}`, files: files(8, 256 * 1024) }))).status()).toBe(201);
+  expect(await refusal(skill())).toContain("at most 10 MB");
 
   const skills = (await (await page.request.get(API)).json()) as { _id: string; revision: number }[];
   for (const { _id, revision } of skills) {
@@ -156,15 +156,15 @@ test("every limit is refused with its number, and the dialog keeps what was past
   await expect(dialog.getByRole("alert")).toContainText("at most 30 skills");
 });
 
-test("skills saved at the same moment do not take the library past 1 MB", async ({ page }) => {
+test("skills saved at the same moment do not take the library past 10 MB", async ({ page }) => {
   await signIn(page);
-  const files = Array.from({ length: 4 }, (_, i) => ({ path: i === 0 ? "SKILL.md" : `f${i}.md`, text: "x".repeat(64 * 1024) }));
+  const files = Array.from({ length: 8 }, (_, i) => ({ path: i === 0 ? "SKILL.md" : `f${i}.md`, text: "x".repeat(256 * 1024) }));
   const answers = await Promise.all(
     Array.from({ length: 8 }, (_, i) => page.request.post(API, { headers: SAME_ORIGIN, data: skill({ name: `s-${i}`, files }) }))
   );
   for (const answer of answers) expect([201, 400]).toContain(answer.status());
   const skills = (await (await page.request.get(API)).json()) as { bytes: number }[];
-  expect(skills.reduce((sum, { bytes }) => sum + bytes, 0)).toBeLessThanOrEqual(1024 * 1024);
+  expect(skills.reduce((sum, { bytes }) => sum + bytes, 0)).toBeLessThanOrEqual(10 * 1024 * 1024);
   expect(skills).toHaveLength(answers.filter((answer) => answer.status() === 201).length);
 });
 

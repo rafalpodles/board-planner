@@ -99,6 +99,12 @@ describe("the agent session on a task's page", () => {
     expect(onReload).toHaveBeenCalledTimes(1);
   });
 
+  it("says that the open question is lost too, when there is one", () => {
+    show({ expiresAt: null });
+    fireEvent.click(screen.getByRole("button", { name: "Take It Back" }));
+    expect(within(screen.getByRole("dialog")).getByText("The agent loses this task and its open question. Its work stays on its machine.")).toBeTruthy();
+  });
+
   it("says in a few words who holds the task now", async () => {
     const other = hold({ since: "2027-01-02T04:06:07.890Z", client: "Codex", user: { username: "ola", fullName: "Ola Reed" } });
     api.del.mockRejectedValue(Object.assign(refusal("TP-1 was not taken back: … since 2027-01-02T04:06:07.890Z (UTC)."), { body: { holdConflict: other } }));
@@ -180,6 +186,8 @@ describe("the agent session on a card and a row", () => {
     expect(document.querySelector(".task-running.run-quiet")).toBeTruthy();
     expect(screen.getByTestId("card-hold-quiet").textContent).toContain("Quiet ·Maya");
     cleanup();
+    render(<HoldLabel where="card" asks hold={hold({ quiet: true })} />);
+    expect(screen.getByTestId("card-hold-quiet").textContent).toBe("Agent session: Needs an answer ·Maya ·Claude Code· 4f2a");
     render(<HoldLabel where="row" hold={hold({ quiet: true })} />);
     expect(screen.getByTestId("row-hold-quiet").getAttribute("title")).toContain("gone quiet");
   });

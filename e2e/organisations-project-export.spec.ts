@@ -19,6 +19,7 @@ import {
   signInOn,
   signInWithToken,
 } from "./organisations";
+import { e2eRoute } from "./dev-only";
 
 test.skip(!RUN_ORGANISATIONS_SERVER, "needs the ORGANISATION_DOMAIN server — set E2E_ORGANISATIONS_SERVER=1");
 
@@ -166,11 +167,11 @@ test.beforeEach(async ({ request }) => {
     });
     expect(response.status(), await response.text()).toBe(200);
   });
-  expect((await request.post(`${ORGANISATIONS_API}/api/e2e/organisation-cache`, { headers: asOrganisation(ACME) })).status()).toBe(204);
+  expect((await request.post(e2eRoute("/api/e2e/organisation-cache", ORGANISATIONS_API), { headers: asOrganisation(ACME) })).status()).toBe(204);
 });
 
 test.afterEach(async ({ request }) => {
-  await request.post(`${ORGANISATIONS_API}/api/e2e/organisation-cache`, { headers: asOrganisation(ACME) });
+  await request.post(e2eRoute("/api/e2e/organisation-cache", ORGANISATIONS_API), { headers: asOrganisation(ACME) });
 });
 
 type Line = { collection: string; document: Record<string, unknown> };

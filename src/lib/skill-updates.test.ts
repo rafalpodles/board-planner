@@ -16,15 +16,15 @@ const SITE = "https://github.com/acme/skills";
 const API = "https://api.github.com/repos/acme/skills";
 const MAIN = `${API}/git/trees/refs%2Fheads%2Fmain?recursive=1`;
 const md = (name: string, body = "Do it.") => `---\nname: ${name}\ndescription: About ${name}\n---\n${body}\n`;
-const sha = (text: string) => createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0${text}`).digest("hex");
-const entry = (path: string, text: string) => ({ path, mode: "100644", type: "blob", sha: sha(text), size: Buffer.byteLength(text) });
+const sha = (text: string | Uint8Array) => createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest("hex");
+const entry = (path: string, text: string | Uint8Array) => ({ path, mode: "100644", type: "blob", sha: sha(text), size: Buffer.byteLength(text) });
 
 type Answer = { status?: number; body?: unknown; headers?: Record<string, string> };
 let answers: Record<string, Answer>;
 let asked: string[];
 const api = () => asked.filter((url) => url.startsWith("https://api.github.com"));
 
-const branch = (files: Record<string, string>, { commit = NEW, url = MAIN } = {}) => {
+const branch = (files: Record<string, string | Uint8Array>, { commit = NEW, url = MAIN } = {}) => {
   answers[url] = { body: { sha: commit, truncated: false, tree: Object.entries(files).map(([path, text]) => entry(path, text)) } };
   for (const [path, text] of Object.entries(files)) {
     answers[`https://raw.githubusercontent.com/acme/skills/${commit}/${path}`] = { body: text };
@@ -58,16 +58,29 @@ beforeEach(() => {
   safeFetch.mockReset().mockImplementation(async (url: string) => {
     asked.push(url);
     const { status = 200, body = { message: "Not Found" }, headers } = answers[url] ?? { status: 404 };
-    return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers });
+    return new Response(typeof body === "string" || body instanceof Uint8Array ? (body as string) : JSON.stringify(body), { status, headers });
   });
 });
 
 describe("checking installed skills", () => {
+  it("finds an update at the same commit for a skill added before its scripts were kept, and reads it", async () => {
+    const files = { "skills/a/SKILL.md": md("a"), "skills/a/run.py": "print(1)", "skills/a/logo.png": "x" };
+    branch(files, { commit: OLD });
+    branch(files, { commit: OLD, url: `${API}/git/trees/${OLD}?recursive=1` });
+    const skill = installed("a");
+    expect(await checkSkills("o1", [skill])).toMatchObject([{ commit: OLD, problem: null }]);
+    const update = await readUpdate("o1", skill);
+    expect(update.after?.files).toEqual([{ path: "SKILL.md", text: md("a") }, { path: "run.py", text: "print(1)" }]);
+    expect(update).toMatchObject({ commit: OLD, problem: null, leftOut: [] });
+    const taken = await readShown("o1", skill.source, { commit: OLD, files: update.files });
+    expect(await checkSkills("o1", [{ ...skill, files: taken.draft.files } as typeof skill])).toMatchObject([{ commit: null, problem: null }]);
+  });
+
   it("asks once for a repository and branch, however many skills came from it, and sends no token", async () => {
     branch({ "skills/a/SKILL.md": md("a"), "skills/b/SKILL.md": md("b", "New."), "README.md": "x" });
     expect(await check(installed("a"), installed("b", { address: "https://github.com/Acme/Skills" }))).toEqual([null, NEW]);
-    expect(asked).toEqual([MAIN]);
-    expect(Object.keys(safeFetch.mock.calls[0][1].headers)).toEqual(["Accept"]);
+    expect(api()).toEqual([MAIN]);
+    expect(safeFetch.mock.calls.map(([, { headers }]) => Object.keys(headers))).toEqual(Array(2).fill(["Accept"]));
   });
 
   it("names the version each skill was checked at", async () => {
@@ -80,19 +93,39 @@ describe("checking installed skills", () => {
     expect((await checkSkills("o1", [installed("a", { ref: undefined }), installed("b")])).map(({ reason }) => reason)).toEqual(["fixed", "failed"]);
   });
 
-  it("shows nothing for another commit, a script, a picture or another skill that changed", async () => {
-    branch({ "skills/a/SKILL.md": md("a"), "skills/a/run.py": "new", "skills/a/logo.png": "new", "skills/a/deeper/SKILL.md": md("deeper") });
+  it("shows nothing for another commit, a picture or another skill that changed", async () => {
+    branch({ "skills/a/SKILL.md": md("a"), "skills/a/logo.png": "new", "skills/a/deeper/SKILL.md": md("deeper") });
     expect(await check(installed("a"))).toEqual([null]);
   });
 
   it.each([
     ["a changed file", { "SKILL.md": md("a", "Other.") }],
     ["a new file", { "SKILL.md": md("a"), "more.md": "x" }],
+    ["a new script", { "SKILL.md": md("a"), "run.py": "x" }],
     ["a file taken away", { "SKILL.md": md("a") }, [{ path: "SKILL.md", text: md("a") }, { path: "old.md", text: "x" }]],
     ["a renamed file", { "SKILL.md": md("a"), "new.md": "x" }, [{ path: "SKILL.md", text: md("a") }, { path: "old.md", text: "x" }]],
   ])("sees %s", async (_what, files, stored?: { path: string; text: string }[]) => {
     branch(Object.fromEntries(Object.entries(files).map(([path, text]) => [`skills/a/${path}`, text])));
     expect(await check(installed("a", {}, stored))).toEqual([NEW]);
+  });
+
+  it.each([
+    ["a file that is not text", { tool: new Uint8Array([0xff, 0xfe]) }, "tool is not a text file"],
+    ["a command run as it loads", { "SKILL.md": `${md("a")}!\`date\`` }, "SKILL.md runs a command as it loads, on line 6"],
+    ["a file too large", { "big.md": "x".repeat(257 * 1024) }, "big.md is too large: at most 256 KB"],
+  ])("says why a version cannot be taken, and calls it no update: %s", async (_what, files, why) => {
+    branch(Object.fromEntries(Object.entries({ "SKILL.md": md("a"), ...files }).map(([path, text]) => [`skills/a/${path}`, text])));
+    branch({ "skills/b/SKILL.md": md("b", "New.") }, { url: MAIN.replace("main", "other"), commit: OLD });
+    const [refused, newer] = await checkSkills("o1", [installed("a"), installed("b", { ref: "other" })]);
+    expect(refused).toMatchObject({ commit: null, problem: `Cannot be updated. ${why}.`, reason: "refused" });
+    expect(newer).toMatchObject({ commit: OLD, problem: null, reason: null });
+  });
+
+  it("reads only the files it has not, and calls one GitHub does not give no obstacle", async () => {
+    branch({ "skills/a/SKILL.md": md("a"), "skills/a/new.md": "x" });
+    answers[`https://raw.githubusercontent.com/acme/skills/${NEW}/skills/a/new.md`] = { status: 503 };
+    expect(await check(installed("a"))).toEqual([NEW]);
+    expect(asked.filter((url) => url.startsWith("https://raw."))).toEqual([`https://raw.githubusercontent.com/acme/skills/${NEW}/skills/a/new.md`]);
   });
 
   it("finds a skill at the root of a repository, and text beyond ASCII unchanged", async () => {
@@ -130,7 +163,7 @@ describe("checking installed skills", () => {
       "Added at one commit, so it has no updates.",
       ...Array(4).fill("Its address cannot be read."),
     ]);
-    expect(asked.every((url) => url.startsWith("https://api.github.com/repos/acme/"))).toBe(true);
+    expect(asked.every((url) => /^https:\/\/(?:api\.github\.com\/repos|raw\.githubusercontent\.com)\/acme\//.test(url))).toBe(true);
   });
 
   it("reads a repository too large to list folder by folder", async () => {
@@ -202,7 +235,7 @@ describe("a library of more repositories than the hour has room for", () => {
     vi.stubEnv("ORGANISATION_DOMAIN", domain);
     const skills = library(45);
     expect(reached(await check(...skills))).toBe(part);
-    expect([asked.length, spent]).toEqual([part, part]);
+    expect([api().length, spent]).toEqual([part, part]);
     const update = await readUpdate("o1", skills[0]);
     answers[`https://api.github.com/repos/acme/r0/git/trees/${NEW}?recursive=1`] = answers[tree("r0")];
     expect((await readShown("o1", skills[0].source, update)).source.commit).toBe(NEW);
@@ -216,7 +249,7 @@ describe("a library of more repositories than the hour has room for", () => {
       spent = 0;
       asked = [];
       await check(...skills);
-      rounds.push(asked.map((url) => Number(/acme\/r(\d+)/.exec(url)?.[1])).sort((a, b) => a - b));
+      rounds.push(api().map((url) => Number(/acme\/r(\d+)/.exec(url)?.[1])).sort((a, b) => a - b));
     }
     const from = (start: number, end: number) => Array.from({ length: end - start }, (_, at) => start + at);
     expect(rounds).toEqual([from(0, 10), from(10, 20), [...from(0, 5), ...from(20, 25)]]);
@@ -226,7 +259,7 @@ describe("a library of more repositories than the hour has room for", () => {
     vi.stubEnv("ORGANISATION_DOMAIN", "board-planner.example");
     const skills = library(25);
     await Promise.all([check(...skills), check(...skills)]);
-    expect(asked).toHaveLength(10);
+    expect(api()).toHaveLength(10);
   });
 
   it("lets the first have the several requests it needs", async () => {
@@ -275,9 +308,9 @@ describe("reading an update", () => {
   });
 
   it.each([
-    ["hidden characters", { "SKILL.md": md("a", "a\u200Bb") }, "SKILL.md has hidden characters"],
+    ["hidden characters", { "SKILL.md": md("a", "a\u200Bb") }, "SKILL.md has hidden characters on line 5"],
     ["no description", { "SKILL.md": "Just text." }, "No description"],
-    ["a file too large", { "SKILL.md": md("a"), "big.md": "x".repeat(65 * 1024) }, "big.md is too large: at most 64 KB"],
+    ["a file too large", { "SKILL.md": md("a"), "big.md": "x".repeat(257 * 1024) }, "big.md is too large: at most 256 KB"],
   ])("has the rules of adding: %s", async (_what, files, problem) => {
     branch(Object.fromEntries(Object.entries(files).map(([path, text]) => [`skills/a/${path}`, text])));
     expect(await readUpdate("o1", installed("a"))).toMatchObject({ after: null, problem });
@@ -285,12 +318,12 @@ describe("reading an update", () => {
 
   describe("the files that are left out", () => {
     const before = `${API}/git/trees/${OLD}?recursive=1`;
-    const script = { leftOut: [{ path: "run.sh", reason: "Script" }], leftOutMore: 0 };
-    beforeEach(() => branch({ "skills/a/SKILL.md": md("a", "New."), "skills/a/run.sh": "x" }));
+    const image = { leftOut: [{ path: "logo.png", reason: "Type not supported" }], leftOutMore: 0 };
+    beforeEach(() => branch({ "skills/a/SKILL.md": md("a", "New."), "skills/a/logo.png": "x" }));
 
     it.each([
-      ["another", { "skills/a/SKILL.md": md("a") }, script],
-      ["the same", { "skills/a/SKILL.md": md("a"), "skills/a/run.sh": "old" }, { leftOut: [], leftOutMore: 0 }],
+      ["another", { "skills/a/SKILL.md": md("a") }, image],
+      ["the same", { "skills/a/SKILL.md": md("a"), "skills/a/logo.png": "old" }, { leftOut: [], leftOutMore: 0 }],
     ])("are named when the version stored here had %s list", async (_what, files, named) => {
       branch(files, { commit: OLD, url: before });
       expect(await readUpdate("o1", installed("a"))).toMatchObject(named);
@@ -299,7 +332,7 @@ describe("reading an update", () => {
 
     it.each([404, 500, 429])("are named when that version cannot be read: %s", async (status) => {
       answers[before] = { status };
-      expect(await readUpdate("o1", installed("a"))).toMatchObject({ ...script, problem: null });
+      expect(await readUpdate("o1", installed("a"))).toMatchObject({ ...image, problem: null });
     });
   });
 

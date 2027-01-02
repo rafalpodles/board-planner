@@ -313,7 +313,7 @@ export function Comments({
                       editMention.detect(e.target.value, e.target.selectionStart);
                     }}
                     onKeyDown={editMention.onKeyDown}
-                    onBlur={() => setTimeout(editMention.close, 150)}
+                    onBlur={editMention.closeAfterBlur}
                     rows={3}
                     autoFocus
                   />
@@ -465,7 +465,7 @@ export function Comments({
                 }
                 newMention.onKeyDown(e);
               }}
-              onBlur={() => setTimeout(newMention.close, 150)}
+              onBlur={newMention.closeAfterBlur}
               placeholder="Write a comment, @mention someone"
               rows={2}
               className="min-h-[70px]!"
