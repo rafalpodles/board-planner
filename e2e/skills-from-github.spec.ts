@@ -76,7 +76,7 @@ for (const width of [1280, 375]) {
     expect(await library(page)).toHaveLength(1);
 
     await dialog.getByRole("button", { name: /^Files of review:/ }).click();
-    await expect(dialog.getByRole("listitem").filter({ has: button(dialog, "scripts/run.py") }).last()).toContainText("8 B Script");
+    await expect(dialog.getByRole("listitem").filter({ has: button(page, "scripts/run.py") }).last()).toContainText("8 B Script");
     await expect(dialog.getByText("CLAUDE.md")).toContainText("Left out: name not allowed");
     await expect(dialog.getByText("logo.png")).toContainText("Left out: type not supported");
     await button(dialog, "scripts/run.py").click();
