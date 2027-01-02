@@ -315,9 +315,10 @@ describe("a commit a run pushed without a pull request", () => {
     expect(await against([link(1, { state: "merged", mergedAt: at(40) })])).toEqual([]);
   });
 
-  it("says by an empty list that the refused run moved nothing", async () => {
-    runs = [pushing(41, null)];
-    expect(await first([link(1)])).toMatchObject({ verdict: "proven", against: [] });
+  it("is not ruled out by an empty list: one accepted later is pushed with no record", async () => {
+    runs = [pushing(41, null), run(9, { pullRequests: [on(1, HEAD, [passed])] })];
+    expect(await first([link(1)])).toMatchObject({ verdict: "notProven", against: ["laterRunRefused"] });
+    expect(await first([link(1, { headSha: OLDER, updatedAt: at(42) })])).toMatchObject({ verdict: "proven", against: [] });
   });
 
   it("belongs to the pull request of its own repository", async () => {

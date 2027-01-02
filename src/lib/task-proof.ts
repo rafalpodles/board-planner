@@ -97,7 +97,8 @@ function mayHaveMoved(link: Link, run: RunRecord, board: Board | null): boolean 
   if (run.outcome !== "refused" || !afterLastChange(run, link)) return false;
   if (link.mergedAt && run.startedAt.getTime() >= new Date(link.mergedAt).getTime()) return false;
   if (statementsOn(link.url, link, run, board).length > 0) return true;
-  if (run.pushedCommits) return run.pushedCommits.some((entry) => mayCarry(link, entry, board) === null);
+  // An empty list is no answer: a refused commit accepted later is pushed with no record of its own
+  if (run.pushedCommits?.length) return run.pushedCommits.some((entry) => mayCarry(link, entry, board) === null);
   return !run.pullRequests?.length;
 }
 
