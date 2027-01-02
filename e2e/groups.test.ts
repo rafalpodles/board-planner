@@ -80,9 +80,9 @@ describe("the e2e jobs", () => {
   });
 
   // BP-1086: without it a test the first pass failed and this one passed is listed as nothing
-  it("tell the flake reporter which run is the second pass", () => {
+  it("run the second pass in the same groups, and tell the flake reporter which run it is", () => {
     const secondPass = workflow.split("\n").find((line) => line.includes('$(cat "$AGAIN")')) ?? "";
-    expect(secondPass.trim()).toMatch(new RegExp(`^${SECOND_PASS_ENV}=1 npx playwright test `));
+    expect(secondPass.trim()).toBe(`${SECOND_PASS_ENV}=1 npx playwright test $(printf -- '--project=%s ' $PROJECTS) $(cat "$AGAIN")`);
   });
 
   it("start the second pass from the first one's production build", () => {
