@@ -8,6 +8,7 @@ import { LIBRARY_MAX_BYTES, LIBRARY_MAX_SKILLS } from "@/lib/skill-rules";
 import { formatFileSize } from "@/lib/storage-size";
 import { useSkills } from "../skills-store";
 import { Section, SkillList } from "./lists";
+import { GitHubSkillsDialog } from "./github-skills";
 import { EditSkillDialog, NewSkillDialog } from "./skill-dialogs";
 import type { ApiSkillSummary } from "@/types";
 
@@ -15,12 +16,14 @@ export function SkillCatalog({
   active,
   mayChange,
   creating,
+  finding,
   onCreated,
   returnFocusTo,
 }: {
   active: boolean;
   mayChange: boolean;
   creating: boolean;
+  finding: boolean;
   onCreated: () => void;
   returnFocusTo: React.RefObject<HTMLButtonElement | null>;
 }) {
@@ -94,6 +97,9 @@ export function SkillCatalog({
         )}
       </Section>
 
+      {finding && (
+        <GitHubSkillsDialog onClose={onCreated} onFind={store.findSkills} onReadFile={store.readFoundFile} onAdd={store.addSkills} />
+      )}
       {creating && <NewSkillDialog onClose={onCreated} onCreate={store.createSkill} />}
       {editing && (
         <EditSkillDialog

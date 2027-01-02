@@ -96,6 +96,13 @@ const plural = (count: number, one: string) => `${count} ${count === 1 ? one : `
 export const skillSize = (skill: Pick<ISkill, "files">) =>
   `${plural(skill.files.length, "file")}, ${formatFileSize(filesBytes(skill.files))}`;
 
+const takenFrom = ({ address, path, commit }: SkillSource) => `Taken from ${address}${path ? `, ${path},` : ""} at ${commit}`;
+
+export async function libraryUse(db: ScopedDb): Promise<{ names: Set<string>; skills: number; bytes: number }> {
+  const rows = await takenSizes(db);
+  return { names: new Set(rows.map((row) => row.name)), skills: rows.length, bytes: sum(rows) };
+}
+
 export async function createSkill(
   db: ScopedDb,
   editor: Types.ObjectId,
@@ -122,7 +129,7 @@ export async function createSkill(
     await db.Skill.deleteOne({ _id: created._id, revision: created.revision });
     return overLimit(exceeded);
   }
-  return { ok: true, skill: created, changes: [skillSize(created)] };
+  return { ok: true, skill: created, changes: [skillSize(created), ...(source.kind === "github" ? [takenFrom(source)] : [])] };
 }
 
 function versionOf(skill: ISkillVersion): ISkillVersion {
@@ -143,7 +150,7 @@ function contentChanges(before: ISkillVersion, after: SkillDraft): string[] {
 
 function sourceChanges(before: SkillSource, after: SkillSource): string[] {
   if ((["kind", "address", "ref", "path", "commit"] as const).every((field) => before[field] === after[field])) return [];
-  return [after.kind === "github" ? `Taken from ${after.address} at ${after.commit}` : `No longer follows ${before.address}`];
+  return [after.kind === "github" ? takenFrom(after) : `No longer follows ${before.address}`];
 }
 
 export async function updateSkill(

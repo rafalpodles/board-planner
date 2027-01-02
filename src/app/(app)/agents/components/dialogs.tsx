@@ -24,6 +24,7 @@ export function Footer({
   onBusy,
   label = "Create",
   busyLabel = "Creating…",
+  cancelLabel = "Cancel",
 }: {
   onCancel: () => void;
   onCreate: () => Promise<void> | void;
@@ -32,6 +33,7 @@ export function Footer({
   onBusy: (busy: boolean) => void;
   label?: string;
   busyLabel?: string;
+  cancelLabel?: string;
 }) {
   const [error, setError] = useState("");
   const submitRef = useRef<HTMLButtonElement>(null);
@@ -53,7 +55,7 @@ export function Footer({
       )}
       <DialogActions className="mt-2">
         <Button variant="secondary" onClick={onCancel} disabled={busy}>
-          Cancel
+          {cancelLabel}
         </Button>
         <Button
           ref={submitRef}

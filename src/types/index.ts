@@ -2333,6 +2333,35 @@ export interface SkillSource {
   commit: string;
 }
 
+export interface FoundSkill {
+  /** The skill's folder in the repository, empty for its root */
+  path: string;
+  name: string;
+  description: string;
+  files: { path: string; bytes: number; sha: string }[];
+  bytes: number;
+  leftOut: { path: string; reason: string }[];
+  leftOutMore: number;
+  /** Why it cannot be added as it is */
+  problem: string | null;
+}
+
+export interface FoundSkills {
+  /** Where in the repository was looked: its own address, the branch or tag, the folder and the commit */
+  address: string;
+  ref?: string;
+  folder: string;
+  commit: string;
+  skills: FoundSkill[];
+  library: { skills: number; bytes: number };
+}
+
+export interface SkillAddResult {
+  path: string;
+  added: boolean;
+  error?: string;
+}
+
 export interface ISkillVersion {
   name: string;
   description: string;

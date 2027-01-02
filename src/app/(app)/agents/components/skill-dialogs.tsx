@@ -17,7 +17,7 @@ import {
   type SkillDraft,
 } from "@/lib/skill-rules";
 import { Footer } from "./dialogs";
-import type { ApiSkill, ApiSkillSummary } from "@/types";
+import type { ApiSkill, ApiSkillSummary, SkillSource } from "@/types";
 
 interface FileRow {
   key: number;
@@ -27,6 +27,9 @@ interface FileRow {
 }
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+const sourceAddress = ({ address, commit, path }: SkillSource) =>
+  `${address}/tree/${commit}${path ? `/${path.split("/").map(encodeURIComponent).join("/")}` : ""}`;
 
 const entryOf = (skill?: ApiSkill) => skill?.files.find((file) => file.path === SKILL_ENTRY_FILE)?.text ?? "";
 
@@ -89,6 +92,14 @@ function SkillFields({
       {skill && (
         <p className="text-meta text-text-muted">
           Edited by {skill.editedBy?.username ?? "a deleted user"} on {day(skill.editedAt)}
+          {skill.source.kind === "github" && (
+            <>
+              {" · "}
+              <a href={sourceAddress(skill.source)} target="_blank" rel="noreferrer" className="focus-ring rounded text-primary hover:underline wrap-anywhere">
+                From GitHub, {skill.source.commit.slice(0, 7)}
+              </a>
+            </>
+          )}
         </p>
       )}
       <Input

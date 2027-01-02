@@ -553,6 +553,15 @@
     "project",
     "people"
   ],
+  "src/app/api/skills/github/add/route.ts": [
+    "project"
+  ],
+  "src/app/api/skills/github/file/route.ts": [
+    "project"
+  ],
+  "src/app/api/skills/github/route.ts": [
+    "project"
+  ],
   "src/app/api/skills/route.ts": [
     "project",
     "people"
