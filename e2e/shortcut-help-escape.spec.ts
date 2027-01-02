@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { PROJECT_KEY, DECOY_TASK_NUMBER, SIBLING_TASK_NUMBER, seed } from "./seed";
+import { PROJECT_ID, PROJECT_KEY, DECOY_TASK_NUMBER, SIBLING_TASK_ID, SIBLING_TASK_NUMBER, seed } from "./seed";
+import { SAME_ORIGIN } from "./api";
 import { signIn } from "./session";
 import { cutBoardSignal } from "./board-poll";
 
@@ -194,7 +195,8 @@ test("Escape closes the bulk-delete confirm and leaves the selection it is about
  * all; the board owns that key.
  *
  * The reorder is what this test is about, so it has to happen before the key is pressed — and it
- * is not observable in the DOM, because the reload fetches identical data and paints nothing new.
+ * is not observable in the DOM. A reload that finds nothing new draws nothing and reorders nothing
+ * (BP-1313), so a card is renamed first.
  * An earlier version waited two animation frames and so passed against the bug it names: React
  * commits through the scheduler, not through rAF, and the reload awaits three requests of which
  * this waited on one. Counting the board's own re-subscription is the signal itself, and turns a
@@ -223,6 +225,11 @@ test("? still closes the help after a reload has reordered the listeners", async
   const before = await page.evaluate(
     () => (window as unknown as { __keydownSubs: number }).__keydownSubs
   );
+  const renamed = await page.request.put(`/api/projects/${PROJECT_ID}/tasks/${SIBLING_TASK_ID}`, {
+    headers: SAME_ORIGIN,
+    data: { title: "Renamed while the help is open" },
+  });
+  expect(renamed.status(), await renamed.text()).toBe(200);
   await page.keyboard.press("r");
   await page.waitForFunction(
     (n) => (window as unknown as { __keydownSubs: number }).__keydownSubs > n,
