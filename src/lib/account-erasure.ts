@@ -176,6 +176,12 @@ export async function eraseReferencesTo(db: ScopedDb, userId: Id): Promise<void>
   await db.Task.updateMany({ assignee: userId }, { $set: { assignee: null } }, quiet);
   await db.Task.updateMany({ assignedBy: userId }, { $set: { assignedBy: null } }, quiet);
   await db.Task.updateMany({ pmAssignedFor: userId }, { $set: { pmAssignedFor: null } }, quiet);
+  await db.Task.updateMany({ "hold.user": userId }, { $unset: { hold: "" } }, quiet);
+  await db.Task.updateMany({ "hold.from.assignee": userId }, { $set: { "hold.from.assignee": null } }, quiet);
+  await db.Task.updateMany({ "hold.from.assignedBy": userId }, { $set: { "hold.from.assignedBy": null } }, quiet);
+  await db.Task.updateMany({ "hold.from.pmAssignedFor": userId }, { $set: { "hold.from.pmAssignedFor": null } }, quiet);
+  await db.Task.updateMany({ "holdTakenBack.by": userId }, { $unset: { holdTakenBack: "" } }, quiet);
+  await db.Task.updateMany({ "holdTakenBack.user": userId }, { $unset: { holdTakenBack: "" } }, quiet);
   await db.Task.updateMany({ watchers: userId }, { $pull: { watchers: userId } }, quiet);
 
   await removePersonalAgentsOf(db, userId, quiet);
@@ -199,9 +205,9 @@ export async function eraseAccountTraces(db: ScopedDb, user: ErasedAccount): Pro
   // The assignee is written into history as a username, not as a reference
   await db.ActivityLog.updateMany({ field: "assignee", oldValue: user.username }, { $set: { oldValue: label } });
   await db.ActivityLog.updateMany({ field: "assignee", newValue: user.username }, { $set: { newValue: label } });
-  // And whoever handed over a task somebody then accepted (BP-420)
+  // And whoever handed over a task somebody then accepted (BP-420), or held one that was taken from their session
   await db.ActivityLog.updateMany(
-    { action: "handover_accepted", oldValue: user.username },
+    { action: { $in: ["handover_accepted", "hold_taken_over", "hold_taken_back"] }, oldValue: user.username },
     { $set: { oldValue: label } }
   );
 
@@ -217,6 +223,12 @@ export const ORPHAN_SOURCES = [
   ["Task", "assignee"],
   ["Task", "assignedBy"],
   ["Task", "pmAssignedFor"],
+  ["Task", "hold.user"],
+  ["Task", "hold.from.assignee"],
+  ["Task", "hold.from.assignedBy"],
+  ["Task", "hold.from.pmAssignedFor"],
+  ["Task", "holdTakenBack.by"],
+  ["Task", "holdTakenBack.user"],
   ["Task", "watchers"],
   ["Notification", "recipient"],
   ["Notification", "actor"],

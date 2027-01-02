@@ -25,6 +25,7 @@ vi.mock("@/lib/grants", () => ({ check }));
 vi.mock("@/lib/task-service", () => ({
   updateTask,
   heldRunRefusal,
+  stillAssignable: async (_db: unknown, _project: string, assignment: unknown) => assignment,
   toApiExecution: (e: unknown) => e,
   taskPopulateFields: [],
   LINKED_TASK_ASSIGNEE: { path: "assignee", select: "username fullName" },
@@ -48,6 +49,7 @@ vi.mock("@/models/comment", () => ({
 }));
 vi.mock("@/models/activityLog", () => ({ ActivityLog: { deleteMany: activityDeleteMany } }));
 vi.mock("@/models/notification", () => ({ Notification: { deleteMany: notificationDeleteMany } }));
+vi.mock("@/models/user", () => ({ User: { findOne: () => ({ lean: async () => ({ username: "maya", fullName: "Maya Stone" }) }) } }));
 vi.mock("@/models/worker", () => ({ Worker: { find: vi.fn(), findOne: workerFindOne } }));
 // `importOriginal`, so the projection constant the route selects with is the real string and this
 // file cannot pass by agreeing with its own copy of it.
@@ -87,6 +89,7 @@ vi.mock("@/lib/middleware", async () => {
 });
 
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
+const { PERSON, UNATTENDED } = await import("@/lib/task-hold");
 const { GET, PUT, DELETE } = await import("./route");
 
 const TASK = "507f1f77bcf86cd799439011";
@@ -175,6 +178,15 @@ describe("PUT .../tasks/:taskId and a body it cannot read", () => {
 
 // BP-320: PATCH .../status refused force from a machine credential; PUT .../tasks/:id reaches the
 // identical code path with the identical flag and did not. Same outcome, one door locked.
+describe("PUT .../tasks/:taskId and an agent's start (BP-1246)", () => {
+  it("answers beside the task what the session holds, or why it holds nothing", async () => {
+    updateTask.mockResolvedValueOnce({ ok: true, data: { _id: TASK }, hold: { client: "Codex", since: "x" } });
+    expect(await (await PUT(request({ status: "doing" }, true), ctx())).json()).toMatchObject({ _id: TASK, hold: { since: "x" } });
+    updateTask.mockResolvedValueOnce({ ok: true, data: { _id: TASK }, notice: "not taken" });
+    expect(await (await PUT(request({ status: "doing" }, true), ctx())).json()).toMatchObject({ _id: TASK, notice: "not taken" });
+  });
+});
+
 describe("PUT .../tasks/:taskId and force", () => {
   it("refuses force from a machine credential", async () => {
     const res = await PUT(request({ status: "done", force: true }, true), ctx());
@@ -187,21 +199,21 @@ describe("PUT .../tasks/:taskId and force", () => {
     const res = await PUT(request({ status: "done", force: true }), ctx());
 
     expect(res.status).toBe(200);
-    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { status: "done" }, "u1", true, null, { whileAssignedTo: null });
+    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { status: "done" }, "u1", true, null, { whileAssignedTo: null, holdActor: PERSON });
   });
 
   it("still lets a machine credential make an ordinary edit", async () => {
     const res = await PUT(request({ title: "renamed" }, true), ctx());
 
     expect(res.status).toBe(200);
-    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { title: "renamed" }, "u1", false, null, { whileAssignedTo: null });
+    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { title: "renamed" }, "u1", false, null, { whileAssignedTo: null, holdActor: UNATTENDED });
   });
 
   it("does not treat a non-true force as a force", async () => {
     const res = await PUT(request({ status: "done", force: "yes" }, true), ctx());
 
     expect(res.status).toBe(200);
-    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { status: "done" }, "u1", false, null, { whileAssignedTo: null });
+    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { status: "done" }, "u1", false, null, { whileAssignedTo: null, holdActor: UNATTENDED });
   });
 });
 
@@ -221,6 +233,7 @@ describe("PUT .../tasks/:taskId by the task's assignee (BP-1185)", () => {
     expect(res.status).toBe(200);
     expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { assignee: "bartek" }, "u1", false, null, {
       whileAssignedTo: "u1",
+      holdActor: PERSON,
     });
   });
 
@@ -231,6 +244,7 @@ describe("PUT .../tasks/:taskId by the task's assignee (BP-1185)", () => {
 
     expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { status: "done" }, "u1", false, null, {
       whileAssignedTo: "u1",
+      holdActor: PERSON,
     });
   });
 
@@ -241,6 +255,7 @@ describe("PUT .../tasks/:taskId by the task's assignee (BP-1185)", () => {
 
     expect(updateTask).toHaveBeenCalledWith(expect.anything(), "p1", TASK, expect.anything(), "u1", false, null, {
       whileAssignedTo: null,
+      holdActor: PERSON,
     });
   });
 
@@ -338,7 +353,7 @@ describe("PUT .../tasks/:taskId and the agent", () => {
     const res = await PUT(roleOf(role), ctx());
 
     expect(res.status).toBe(200);
-    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { agent: AGENT }, "u1", false, null, { whileAssignedTo: null });
+    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { agent: AGENT }, "u1", false, null, { whileAssignedTo: null, holdActor: PERSON });
   });
 
   // A scoped token's role is degraded to member in memory by getAuthUser, and the route no longer
@@ -586,6 +601,22 @@ describe("GET: whether machines have given up on the task", () => {
   });
 });
 
+describe("GET: who holds the task (BP-1246)", () => {
+  it("answers who, through what and until when, and none of the keys", async () => {
+    const at = new Date("2027-01-01T10:00:00.000Z");
+    const hold = { user: TASK, client: "Codex", sessionHash: "s-key", credentialHash: "c-key", takenAt: at, renewedAt: at, from: { status: "ready", assignee: TASK } };
+    projectFindOne.mockReturnValue({ lean: async () => ({ columns: [{ id: "ready", label: "Ready", role: "approved", order: 0 }] }) });
+    const task = { assignee: TASK, hold, decision: null, relations: [], toObject: () => ({ taskNumber: 1, hold }) };
+    const select = vi.fn(() => ({ populate: () => ({ populate: () => Promise.resolve(task) }) }));
+    taskFindOne.mockReturnValue({ select });
+    const res = await GET(new Request(`https://app.example.com/api/projects/p1/tasks/${TASK}`), ctx());
+    const body = await res.json();
+    expect(select).toHaveBeenCalledWith(expect.stringMatching(/\+hold \+hold\.sessionHash$/));
+    expect(body.hold).toMatchObject({ client: "Codex", session: "s-ke", since: "2027-01-01T10:00:00.000Z", expiresAt: "2027-01-01T12:00:00.000Z", back: { column: "Ready", assignee: { username: "maya", fullName: "Maya Stone" } } });
+    expect(JSON.stringify(body)).not.toMatch(/-key|Hash/);
+  });
+});
+
 describe("GET: a child's parent", () => {
   const parent = { _id: "t-epic", taskNumber: 1, title: "Ship the docs", status: "todo" };
 
@@ -717,5 +748,42 @@ describe("GET: an epic's progress", () => {
     const body = await served(new Map());
 
     expect(body).not.toHaveProperty("progress");
+  });
+});
+
+describe("DELETE .../tasks/:taskId and an agent session's hold (BP-1246)", () => {
+  const now = () => new Date();
+  const hold = () => ({ user: "u2", client: "Claude Code", sessionHash: "s", credentialHash: "c", takenAt: now(), renewedAt: now() });
+  const reads = (...tasks: unknown[]) => {
+    const next = () => Promise.resolve(tasks.length > 1 ? tasks.shift() : tasks[0]);
+    taskFindOne.mockImplementation(() => ({ select: () => ({ lean: next }), lean: next }));
+  };
+  const free = { _id: TASK, taskNumber: 7, title: "a", status: "doing", execution: {} };
+
+  beforeEach(() => {
+    heldRunRefusal.mockResolvedValue(null);
+    projectFindOne.mockReturnValue({ lean: () => Promise.resolve({ key: "TP" }) });
+  });
+
+  it("refuses a machine credential and deletes nothing", async () => {
+    reads({ ...free, hold: hold() });
+    const res = await DELETE(deleteRequest(undefined, true), ctx());
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: expect.stringMatching(/^TP-7 is held by .* so it was not deleted/), holdConflict: { client: "Claude Code" } });
+    expect(taskDeleteOne).not.toHaveBeenCalled();
+  });
+
+  it("refuses when a session takes the task between the read and the delete", async () => {
+    reads(free, { ...free, hold: hold() });
+    taskDeleteOne.mockResolvedValue({ deletedCount: 0 });
+    expect((await DELETE(deleteRequest(undefined, true), ctx())).status).toBe(409);
+    expect(taskDeleteOne).toHaveBeenCalledWith(expect.objectContaining({ $nor: [{ "hold.renewedAt": { $gte: expect.any(Date) } }] }));
+    expect(commentDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it("lets a person in the app delete it", async () => {
+    reads({ ...free, hold: hold() });
+    taskDeleteOne.mockResolvedValue({ deletedCount: 1 });
+    expect((await DELETE(deleteRequest(), ctx())).status).toBe(200);
   });
 });

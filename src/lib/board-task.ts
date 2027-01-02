@@ -1,5 +1,6 @@
 import type { ScopedDb } from "@/lib/db-scope";
-import { DEFAULT_PRIORITY, type ApiBoardLinkedPR, type ApiBoardTask, type ApiRecurrence } from "@/types";
+import { toApiHold } from "@/lib/task-hold";
+import { DEFAULT_PRIORITY, type ApiBoardHold, type ApiBoardLinkedPR, type ApiBoardTask, type ApiRecurrence, type ITaskHold } from "@/types";
 
 const COPIED = [
   "_id",
@@ -60,6 +61,7 @@ export const BOARD_TASK_SELECT = [
   "linkedPRs",
   "recurrence",
   "relations",
+  ...["user", "client", "takenAt", "renewedAt", "sessionHash"].map((field) => `hold.${field}`),
 ].join(" ");
 
 export const boardTaskPopulateFields = [
@@ -91,7 +93,21 @@ export async function linkedTaskIds(db: ScopedDb, tasks: Row[]): Promise<Set<str
   return found;
 }
 
-export function toBoardTask(task: Row, linked: ReadonlySet<string>): Row {
+export type Holders = ReadonlyMap<string, { username: string; fullName?: string }>;
+
+export async function holdersOf(db: ScopedDb, tasks: { hold?: ITaskHold | null }[]): Promise<Holders> {
+  const ids = [...new Set(tasks.flatMap((task) => (task.hold ? [String(task.hold.user)] : [])))];
+  if (ids.length === 0) return new Map();
+  const users = await db.User.find({ _id: { $in: ids } }, "username fullName").lean();
+  return new Map(users.map((user) => [String(user._id), user]));
+}
+
+function toBoardHold(hold: ITaskHold | null | undefined, holders: Holders): ApiBoardHold | undefined {
+  const shown = toApiHold(hold, holders.get(String(hold?.user)) ?? null);
+  return shown && { user: shown.user, client: shown.client, session: shown.session, since: shown.since, quiet: shown.quiet };
+}
+
+export function toBoardTask(task: Row, linked: ReadonlySet<string>, holders: Holders = new Map()): Row {
   const checklist = (task.checklist ?? []) as { done?: boolean }[];
   const links = (task.linkedPRs ?? []) as Row[];
   return {
@@ -101,6 +117,7 @@ export function toBoardTask(task: Row, linked: ReadonlySet<string>): Row {
     recurrence: task.recurrence ? pick(task.recurrence as Row, RECURRENCE_COPIED, RECURRENCE_DEFAULTS) : null,
     linkedPRs: links.map((link) => pick(link, LINK_COPIED, LINK_DEFAULTS)),
     checklist: checklist.map(({ done }) => ({ done: !!done })),
+    hold: toBoardHold(task.hold as ITaskHold | null | undefined, holders),
     relations: relationsOf(task).map(({ type, task: id }) => ({ type, task: linked.has(String(id)) ? { _id: id } : null })),
   };
 }

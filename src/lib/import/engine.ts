@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import type { ScopedDb } from "@/lib/db-scope";
-import type { IChecklistItem, ICustomField, IProjectColumn, Priority } from "@/types";
+import type { IChecklistItem, ICustomField, IProjectColumn, ITaskHold, Priority } from "@/types";
 import { defaultStatusFor, getProjectColumns } from "@/lib/columns";
 import { activeFields, matchOptionValue, normalizeFields, validateCustomFieldValues } from "@/lib/custom-fields";
 import { recipientsPermitted } from "@/lib/grants";
@@ -16,6 +16,7 @@ import {
   stripControlCharacters,
 } from "@/lib/identifiers";
 import { matchCriteria } from "@/lib/checklist";
+import { liveHold, notHeldAgainst, UNATTENDED } from "@/lib/task-hold";
 import { logActivities } from "@/lib/activity";
 import { actingThrough, type Provenance } from "@/lib/activity-source";
 import { logProjectAudit } from "@/lib/projectAudit";
@@ -368,14 +369,15 @@ interface Stored {
   _id: Types.ObjectId;
   status: string;
   held: boolean;
+  session: boolean;
   checklist: IChecklistItem[];
 }
 
 async function storedTasks(db: ScopedDb, projectId: string, source: string, refs: string[]): Promise<Map<string, Stored>> {
   const rows = await db.Task.find({ project: projectId, "externalRef.source": source, "externalRef.id": { $in: refs } })
-    .select("_id status externalRef execution.runId checklist")
-    .lean<{ _id: Types.ObjectId; status: string; externalRef: { id: string }; execution?: { runId?: string }; checklist?: IChecklistItem[] }[]>();
-  return new Map(rows.map((t) => [t.externalRef.id, { _id: t._id, status: t.status, held: !!t.execution?.runId, checklist: t.checklist ?? [] }]));
+    .select("_id status externalRef execution.runId checklist hold.renewedAt")
+    .lean<{ _id: Types.ObjectId; status: string; externalRef: { id: string }; execution?: { runId?: string }; hold?: ITaskHold; checklist?: IChecklistItem[] }[]>();
+  return new Map(rows.map((t) => [t.externalRef.id, { _id: t._id, status: t.status, held: !!t.execution?.runId, session: !!liveHold(t), checklist: t.checklist ?? [] }]));
 }
 
 // A criterion the file also has keeps its id and takes the file's tick; one only the board has stays
@@ -390,11 +392,12 @@ function mergedChecklist(report: ImportReport, t: Resolved, held: IChecklistItem
   return all.slice(0, MAX_CHECKLIST_ITEMS);
 }
 
-// A run's task refuses to leave its column through every writer, an import included
+// A task a run or an agent session holds refuses to leave its column through every writer, an import included
 function noteHeld(report: ImportReport, t: Resolved, stored: Stored) {
-  if (!t.given.status || !stored.held || stored.status === t.status) return;
+  if (stored.session && t.assignee) report.notImported.push({ id: t.ref, what: "its assignee: an agent session is working on it" });
+  if (!t.given.status || !(stored.held || stored.session) || stored.status === t.status) return;
   report.notImported = report.notImported.filter((n) => n !== t.finishNote);
-  report.notImported.push({ id: t.ref, what: "its column: a machine is running it" });
+  report.notImported.push({ id: t.ref, what: stored.held ? "its column: a machine is running it" : "its column: an agent session is working on it" });
 }
 
 async function storedComments(db: ScopedDb, source: string, taskIds: Types.ObjectId[]): Promise<Set<string>> {
@@ -486,15 +489,37 @@ async function writeChunk(
 
   const again = chunk.filter((t) => !fresh.includes(t));
   if (again.length > 0) {
-    const moves: Parameters<typeof logActivities>[1] = [];
+    // Apart from the rest, so a session that takes the task meanwhile costs the import only these, and
+    // each a write of its own, since a bulk write does not say which of them matched
+    const guarded: (() => Promise<Parameters<typeof logActivities>[1]>)[] = [];
     await db.Task.bulkWrite(
       again.map((t) => {
         const before = stored.get(t.ref)!;
         noteHeld(report, t, before);
         // Dated now, not at the source's finish: the board may have moved it since the last import
-        const moved = t.given.status && !before.held && before.status !== t.status;
-        if (moved) {
-          moves.push({ projectId, taskId: before._id, userId: importer, action: "status_changed", field: "status", oldValue: before.status, newValue: t.status, at: now });
+        const moved = t.given.status && !before.held && !before.session && before.status !== t.status;
+        const assigned = t.assignee && !before.session;
+        if (moved || assigned) {
+          guarded.push(async () => {
+            const { matchedCount } = await db.Task.updateOne(
+              { _id: before._id, ...notHeldAgainst(UNATTENDED) },
+              {
+                $set: {
+                  // An import never unassigns: somebody it cannot name is left as the board has it
+                  ...(assigned && { assignee: t.assignee, assignedBy: importer }),
+                  ...(moved && { status: t.status }),
+                },
+                $unset: { hold: "" },
+              }
+            );
+            if (matchedCount === 0) {
+              if (await db.Task.exists({ _id: before._id })) noteHeld(report, t, { ...before, session: true });
+              else report.notImported.push({ id: t.ref, what: "the task: it was deleted during the import" });
+            }
+            return matchedCount > 0 && moved
+              ? [{ projectId, taskId: before._id, userId: importer, action: "status_changed", field: "status", oldValue: before.status, newValue: t.status, at: now }]
+              : [];
+          });
         }
         return {
           updateOne: {
@@ -506,11 +531,8 @@ async function writeChunk(
                 ...(t.given.description && { description: t.description }),
                 ...(t.given.category && { category: t.category }),
                 ...(t.given.priority && { priority: t.priority }),
-                // An import never unassigns: somebody it cannot name is left as the board has it
-                ...(t.assignee && { assignee: t.assignee, assignedBy: importer }),
                 ...(t.dueDate && { dueDate: t.dueDate }),
                 ...(t.checklist.length > 0 && { checklist: mergedChecklist(report, t, before.checklist) }),
-                ...(moved && { status: t.status }),
                 ...Object.fromEntries(Object.entries(t.customFieldValues).map(([k, v]) => [`customFieldValues.${k}`, v])),
               },
             },
@@ -518,7 +540,7 @@ async function writeChunk(
         };
       })
     );
-    await logActivities(db, moves);
+    await logActivities(db, (await Promise.all(guarded.map((write) => write()))).flat());
     report.updated += again.length;
   }
 

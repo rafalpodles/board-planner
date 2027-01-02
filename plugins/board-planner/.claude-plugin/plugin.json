@@ -1,6 +1,6 @@
 {
   "name": "board-planner",
-  "description": "Teaches an agent to work tasks from a Board Planner board over its MCP server: pick, claim, report, escalate and close.",
+  "description": "Teaches an agent to work tasks from a Board Planner board over its MCP server: pick, take, report, escalate and close.",
   "author": {
     "name": "Board Planner",
     "url": "https://board-planner.com"

@@ -1,0 +1,164 @@
+{
+  "checks": {
+    "src/app/api/projects/[projectId]/tasks/[taskId]/route.ts#DELETE": 1,
+    "src/lib/github-sync.ts#storeRound": 1,
+    "src/lib/gitlab-sync.ts#syncGitlabRepository": 1,
+    "src/lib/import/engine.ts#writeChunk": 2,
+    "src/lib/task-archive-service.ts#archiveTask": 1,
+    "src/lib/task-hold-service.ts#releaseHold": 1,
+    "src/lib/task-hold-service.ts#takeTask": 2,
+    "src/lib/task-service.ts#writeStatus": 1,
+    "src/lib/task-service.ts#claimNextTask": 1,
+    "src/lib/task-service.ts#writeTask": 2
+  },
+  "ignores": {
+    "src/app/api/projects/[projectId]/route.ts#DELETE": {
+      "writes": 1,
+      "why": "deleting the project takes every task with it, and only its owner may"
+    },
+    "src/app/api/projects/[projectId]/sprints/[sprintId]/route.ts#DELETE": {
+      "writes": 1,
+      "why": "the sprint only"
+    },
+    "src/app/api/projects/[projectId]/sprints/[sprintId]/route.ts#PUT": {
+      "writes": 2,
+      "why": "the sprint only"
+    },
+    "src/app/api/projects/[projectId]/tasks/[taskId]/checklist/route.ts#POST": {
+      "writes": 1,
+      "why": "the checklist only"
+    },
+    "src/app/api/projects/[projectId]/tasks/[taskId]/watch/route.ts#POST": {
+      "writes": 3,
+      "why": "the watchers only"
+    },
+    "src/app/api/projects/[projectId]/tasks/reorder/route.ts#PUT": {
+      "writes": 1,
+      "why": "the order inside a column only"
+    },
+    "src/ee/ai/triage.ts#applyOne": {
+      "writes": 2,
+      "why": "triage's own state and suggestions; what it applies to the task goes through updateTask"
+    },
+    "src/ee/ai/triage.ts#drainTriage": {
+      "writes": 3,
+      "why": "triage's own state and suggestions; what it applies to the task goes through updateTask"
+    },
+    "src/ee/ai/triage.ts#settle": {
+      "writes": 1,
+      "why": "triage's own state and suggestions; what it applies to the task goes through updateTask"
+    },
+    "src/ee/connectors/tracker/send.ts#claim": {
+      "writes": 1,
+      "why": "which tracker issue the task is, nothing on the board"
+    },
+    "src/lib/account-erasure.ts#eraseReferencesTo": {
+      "writes": 10,
+      "why": "erasing an account is the law's business, and it ends that person's holds itself"
+    },
+    "src/lib/account-erasure.ts#removePersonalAgentsOf": {
+      "writes": 1,
+      "why": "takes an erased person's own agent off tasks, and take_task refuses a task that names one"
+    },
+    "src/lib/board-config/categories.ts#updateCategory": {
+      "writes": 1,
+      "why": "the category only"
+    },
+    "src/lib/board-config/custom-fields.ts#deleteField": {
+      "writes": 1,
+      "why": "custom field values only"
+    },
+    "src/lib/board-config/custom-fields.ts#updateField": {
+      "writes": 1,
+      "why": "custom field values only"
+    },
+    "src/lib/checklist-item-route.ts#DELETE": {
+      "writes": 1,
+      "why": "the checklist only"
+    },
+    "src/lib/checklist-item-route.ts#PATCH": {
+      "writes": 1,
+      "why": "the checklist only"
+    },
+    "src/lib/github-sync.ts#rereadPullRequest": {
+      "writes": 1,
+      "why": "what is known of a pull request only"
+    },
+    "src/lib/import/links.ts#linkImported": {
+      "writes": 1,
+      "why": "links only"
+    },
+    "src/lib/pr-links.ts#writeProviderLinks": {
+      "writes": 1,
+      "why": "links only: the move a merge makes is syncGithubRepository's and syncGitlabRepository's"
+    },
+    "src/lib/project-import/import.ts#discard": {
+      "writes": 1,
+      "why": "a failed project import takes back the tasks it has just written, which nobody could have taken"
+    },
+    "src/lib/task-archive-service.ts#unarchiveTask": {
+      "writes": 1,
+      "why": "archiving ended the hold, and an archived task cannot be taken"
+    },
+    "src/lib/task-decisions.ts#createDecision": {
+      "writes": 1,
+      "why": "the decision record of a worker's run"
+    },
+    "src/lib/task-decisions.ts#recordVerdict": {
+      "writes": 1,
+      "why": "the decision record of a worker's run"
+    },
+    "src/lib/task-decisions.ts#settleDecision": {
+      "writes": 1,
+      "why": "the decision record of a worker's run"
+    },
+    "src/lib/task-hold.ts#refuseTakenBack": {
+      "writes": 1,
+      "why": "notes that a session was told, nothing on the board"
+    },
+    "src/lib/task-hold.ts#renewHolds": {
+      "writes": 1,
+      "why": "renews the caller's own hold and nothing else"
+    },
+    "src/lib/task-links.ts#addTaskLink": {
+      "writes": 3,
+      "why": "links only"
+    },
+    "src/lib/task-links.ts#removeTaskLink": {
+      "writes": 1,
+      "why": "links only"
+    },
+    "src/lib/task-links.ts#severLinksToDeletedTask": {
+      "writes": 4,
+      "why": "links only"
+    },
+    "src/lib/task-links.ts#takeTheChildOffItsOtherParents": {
+      "writes": 1,
+      "why": "links only"
+    },
+    "src/lib/task-service.ts#acceptHandover": {
+      "writes": 1,
+      "why": "who assigned it, by the assignee in the app: the assignee and the column stay"
+    },
+    "src/lib/task-service.ts#addComment": {
+      "writes": 1,
+      "why": "the watchers only"
+    },
+    "src/lib/task-service.ts#recordTaskPhase": {
+      "writes": 1,
+      "why": "a worker's run, which a held task never has: a claim refuses a held task and a take refuses a running one"
+    },
+    "src/lib/task-service.ts#releaseTask": {
+      "writes": 2,
+      "why": "a worker's run, which a held task never has: a claim refuses a held task and a take refuses a running one"
+    },
+    "src/lib/task-service.ts#sweepExpiredTasks": {
+      "writes": 1,
+      "why": "a worker's run, which a held task never has: a claim refuses a held task and a take refuses a running one"
+    },
+    "src/migrations/0002-legacy-fields.ts#legacyFields": {
+      "writes": 1,
+      "why": "removes fields no code reads"
+    }
+  }
+}

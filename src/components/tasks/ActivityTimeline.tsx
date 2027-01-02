@@ -56,6 +56,13 @@ function actionIcon(action: string) {
       return "↺";
     case "handover_accepted":
       return "✓";
+    case "hold_taken":
+    case "hold_taken_over":
+    case "hold_resumed":
+      return "▶";
+    case "hold_released":
+    case "hold_taken_back":
+      return "↺";
     case "criterion_added":
       return "+";
     case "criterion_removed":
@@ -214,6 +221,20 @@ function describeAction(log: ApiActivityLog, people: ReadonlyMap<string, Mention
       return log.oldValue
         ? `${userName} accepted the hand-over from ${assigneeLabel(log.oldValue, people)}`
         : `${userName} accepted the hand-over`;
+    case "hold_taken":
+      return `${userName} took this task in an agent session`;
+    case "hold_taken_over":
+      return log.oldValue
+        ? `${userName} took this task over in an agent session, after the one of ${assigneeLabel(log.oldValue, people)} went quiet`
+        : `${userName} took this task over in an agent session, after the last one went quiet`;
+    case "hold_resumed":
+      return `${userName} carried on with this task in a new agent session`;
+    case "hold_released":
+      return `${userName} gave this task back from an agent session`;
+    case "hold_taken_back":
+      return log.oldValue
+        ? `${userName} took this task back from the agent session of ${assigneeLabel(log.oldValue, people)}`
+        : `${userName} took this task back from an agent session`;
     // Whole, not clipped: an edit past the sixtieth character would read as a change to nothing
     case "criterion_added":
       return `${userName} added criterion “${log.newValue}”`;

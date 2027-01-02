@@ -20,7 +20,7 @@ vi.mock("@/models/task", () => ({
 }));
 vi.mock("@/models/worker", () => ({ Worker: { find: workerFind } }));
 const userFindOne = vi.fn();
-vi.mock("@/models/user", () => ({ User: { findOne: userFindOne } }));
+vi.mock("@/models/user", () => ({ User: { findOne: userFindOne, find: () => ({ lean: async () => [] }) } }));
 const projectFindOne = vi.fn();
 vi.mock("@/models/project", () => ({ Project: { findOne: projectFindOne } }));
 // Partial, so `taskPopulateFields` is the REAL list this route hands to populate. Stubbing it here
@@ -1022,6 +1022,27 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
     listed = [again];
 
     expect((await GET(request("?view=board"), ctx())).headers.get("etag")).toBe(tag);
+  });
+
+  it("is the same list while an agent session works, and another once it has gone quiet", async () => {
+    const held = (silentMinutes: number) => ({
+      ...stored,
+      hold: {
+        user: "65a000000000000000000009",
+        client: "Claude Code",
+        sessionHash: "4f2a".padEnd(64, "9"),
+        takenAt: new Date("2027-01-02T10:00:00Z"),
+        renewedAt: new Date(Date.now() - silentMinutes * 60_000),
+      },
+    });
+    const tagAfter = async (silentMinutes: number) => {
+      listed = [held(silentMinutes)];
+      return (await GET(request("?view=board"), ctx())).headers.get("etag");
+    };
+    const working = await tagAfter(0);
+    expect(await tagAfter(1)).toBe(working);
+    expect(await tagAfter(20)).toBe(working);
+    expect(await tagAfter(40)).not.toBe(working);
   });
 
   it("answers the list to one whose copy is out of date", async () => {

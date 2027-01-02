@@ -9,8 +9,8 @@ shows what every agent is doing without anyone asking:
 - **Read** the board first and choose columns by their role, never by a guessed id.
 - **Pick** the task the request names, or the next one from an approved column — never from the
   backlog, and never one whose blocker is not done.
-- **Claim** it before writing code: active column, assigned to the connection's own account, a
-  comment with the approach.
+- **Take** it before writing code, so no other session or machine starts it: `take_task`, and a
+  comment with the approach. Stopping unfinished, it gives the task back with `release_task`.
 - **Work** with the task key in the branch name and the pull request title, ticking acceptance
   criteria as they are met.
 - **File** anything separate found along the way as a new backlog task, after looking for a

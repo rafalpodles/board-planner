@@ -33,8 +33,11 @@ export const NOT_EXPORTED: Record<string, string> = {
 
 const CREDENTIAL_FIELD = /hash$/i;
 
-// Stored in the clear, but a receiver's address often carries its own token
-const NOT_EXPORTED_PATHS: Record<string, string[][]> = { Project: [["webhooks", "*", "url"]] };
+// A receiver's address often carries its own token, and an agent session's key is nobody's data
+const NOT_EXPORTED_PATHS: Record<string, string[][]> = {
+  Project: [["webhooks", "*", "url"]],
+  Task: [["hold", "sessionHash"], ["hold", "credentialHash"], ["holdTakenBack", "sessionHash"], ["holdTakenBack", "credentialHash"]],
+};
 
 export function exportableRow(model: string, document: Record<string, unknown>): Record<string, unknown> {
   const kept = Object.fromEntries(Object.entries(document).filter(([key]) => key !== "password" && !CREDENTIAL_FIELD.test(key)));

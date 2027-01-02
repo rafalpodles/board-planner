@@ -1,3 +1,4 @@
+import { PERSON } from "@/lib/task-hold";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Types } from "mongoose";
 
@@ -268,6 +269,17 @@ describe("applyOne", () => {
     await applyOne(fakeDb(task), String(task._id), String(task.triage.suggestions[0]._id), "pm", "apply", { byTriage: true });
     expect(m.updateTask).not.toHaveBeenCalled();
     expect(task.triage.suggestions[0].outcome).toBe("dismissed");
+  });
+});
+
+describe("applyOne on a task an agent session holds (BP-1246)", () => {
+  it("writes as whoever asked, so a person is not held up by the hold", async () => {
+    const task = newTask({ state: "ready" });
+    task.assignee = { username: "bob" };
+    task.triage.suggestions = [{ _id: new Types.ObjectId(), field: "assignee", value: "ann", reason: "", outcome: "open" }];
+    m.updateTask.mockResolvedValue({ ok: true });
+    await applyOne(fakeDb(task), String(task._id), String(task.triage.suggestions[0]._id), "u-carla", "apply", { holdActor: PERSON });
+    expect(m.updateTask.mock.calls[0][7]).toEqual({ whileAssignedTo: null, holdActor: { kind: "person" } });
   });
 });
 

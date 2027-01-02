@@ -43,7 +43,7 @@ describe("archiveTask", () => {
     const [filter, update] = taskFindOneAndUpdate.mock.calls[0];
     expect(filter).toMatchObject({ _id: TASK, project: "p1", archivedAt: null, organisation: DEFAULT_ORGANISATION_ID });
     expect(update.$set).toMatchObject({ archivedBy: ACTOR, archivedAt: expect.any(Date) });
-    expect(update).not.toHaveProperty("$unset");
+    expect(update.$unset).toEqual({ hold: "" });
     expect(activityCreate).toHaveBeenCalledWith(expect.objectContaining({ project: "p1", task: TASK, user: ACTOR, action: "archived" }));
   });
 

@@ -1,8 +1,39 @@
 import mongoose, { Schema, Model } from "mongoose";
-import { ITask, PRIORITIES, DEFAULT_PRIORITY, RECURRENCE_FREQUENCIES, TASK_DECISION_STATES, TRIAGE_MODES, TRIAGE_OUTCOMES, TRIAGE_STATES } from "@/types";
+import { ITask, ITaskHold, ITaskHoldTakenBack, PRIORITIES, DEFAULT_PRIORITY, RECURRENCE_FREQUENCIES, TASK_DECISION_STATES, TRIAGE_MODES, TRIAGE_OUTCOMES, TRIAGE_STATES } from "@/types";
 import { withOrganisation } from "@/lib/organisation-field";
 import { externalRefSchema } from "@/lib/import/external-ref";
 import { generatedBySchema } from "@/lib/ai-generated";
+
+const holdSchema = new Schema<ITaskHold>(
+  {
+    user: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    client: { type: String, required: true },
+    sessionHash: { type: String, default: null, select: false },
+    credentialHash: { type: String, required: true, select: false },
+    takenAt: { type: Date, required: true },
+    renewedAt: { type: Date, required: true },
+    from: {
+      status: { type: String, required: true },
+      assignee: { type: Schema.Types.ObjectId, ref: "User", default: null },
+      assignedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+      pmAssignedFor: { type: Schema.Types.ObjectId, ref: "User", default: null },
+    },
+  },
+  { _id: false }
+);
+
+const holdTakenBackSchema = new Schema<ITaskHoldTakenBack>(
+  {
+    by: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    user: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    at: { type: Date, required: true },
+    sessionHash: { type: String, default: null, select: false },
+    credentialHash: { type: String, required: true, select: false },
+    told: { type: Boolean, default: false },
+    toldAnother: { type: Boolean, default: false },
+  },
+  { _id: false }
+);
 
 const taskSchema = new Schema<ITask>(
   {
@@ -187,6 +218,17 @@ const taskSchema = new Schema<ITask>(
       phaseAt: { type: Date },
       phaseSeq: { type: Number },
     },
+    // Hidden whole, because raw tasks are spread into many answers
+    hold: {
+      type: holdSchema,
+      default: undefined,
+      select: false,
+    },
+    holdTakenBack: {
+      type: holdTakenBackSchema,
+      default: undefined,
+      select: false,
+    },
     // Written by createTask (queued) and src/ee/ai/triage.ts only; like `decision`, absent from
     // updateTask's field list
     triage: {
@@ -299,6 +341,8 @@ taskSchema.index({ "execution.workerId": 1 });
 // The worker asks "what is waiting on me" on every refresh, and the answer is nearly always
 // nothing — unindexed, that question is a scan of every task in every project on each poll
 taskSchema.index({ "decision.workerId": 1 });
+// Every call of an agent session renews what it holds, and nearly every one holds nothing
+taskSchema.index({ "hold.sessionHash": 1 }, { sparse: true });
 taskSchema.index({ organisation: 1, "triage.state": 1, "triage.queuedAt": 1 }, { partialFilterExpression: { "triage.state": { $exists: true } } });
 // Closing a recurring task asks whether it already has a successor; unindexed that is a scan of
 // every task in every project, and the usual answer — no — is the one that scans to the end

@@ -10,6 +10,11 @@ The full list is at https://board-planner.com/docs/ai/claude-code-and-mcp/.
 - `my_tasks` lists the connection's own open tasks across boards.
 - `get_task_activity` reads a task's history.
 
+## Taking and giving back
+
+- `take_task` starts a task you will work yourself: the active column, the assignee and the hold in one step. It also takes a task from the person it is assigned to. `resume: true` is only for your own hold after a reconnect, which is the one whose time is your latest `hold.since`.
+- `release_task` gives back a task you will not finish: to the column it came from, or the approved one if that was active or is done. After a move to review or done there is nothing to release.
+
 ## Writing
 
 - `create_task` takes `status` as a column id. Left out, the task lands in the board's default column: its first `backlog` column, or on a board with none, its first `approved` one. Name another column only when you were asked to.

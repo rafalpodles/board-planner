@@ -458,6 +458,76 @@ export function registerPlannerTools(server: McpServer): void {
   );
 
   registerTool(
+    "take_task",
+    {
+      description:
+        "Take a task to work on it yourself: in one step it moves to the active column, is assigned to you and is held " +
+        "for this session, so no other session, worker machine or sync can start, move, reassign, archive or delete it. " +
+        "Of two sessions taking it at once exactly one gets it; the other is told who has it and since when. " +
+        "A task assigned to somebody else is not refused but taken from them, and a person working without an agent " +
+        "holds nothing: leave those unless you were asked for that task. A backlog task is taken too, so choose one from " +
+        "an approved column unless you were told otherwise. Refused for a done task and for one that names an agent, " +
+        "which a worker machine runs. The hold lasts 2 hours from this session's last call, reads included; then " +
+        "somebody else may take the task. A client that sends no session id, or has reconnected, does not renew it by " +
+        "other calls, so in long work read the task now and then, and call this again only while its hold.since is still your " +
+        "latest: it then answers alreadyHeld, or how to resume. If it is later, another agent has the task; with no " +
+        "hold, or another assignee, a person moved it: stop, since this would take it from them. Moving the task out of " +
+        "the active column or naming another assignee ends the hold, and release_task gives the task back. Keep the latest hold.since, which each resume renews: after a reconnect it is how you tell your " +
+        "own hold from another agent's. Subagents of one session share its hold and cannot be told apart, so hand each " +
+        "of them a different task.",
+      inputSchema: strictInput(
+        {
+          taskKey: z.string().describe("Task key (e.g. 'CP-1')"),
+          resume: z
+            .boolean()
+            .optional()
+            .describe(
+              "Only after a refusal naming your own connection, and only if the time in it is your latest hold.since: " +
+                "takes your own hold over into this session after a reconnect. A later time is another " +
+                "agent's hold, which the server cannot tell from yours, so never resume that one."
+            ),
+        },
+        { writes: true }
+      ),
+    },
+    async ({ taskKey, resume }, extra) => {
+      const client = clientFrom(extra);
+      const { projectId, taskId } = await client.resolveTaskKey(taskKey);
+      const task = (await client.takeTask(projectId, taskId, resume === true)) as { taskNumber?: number; hold?: unknown; alreadyHeld?: boolean };
+      return json({
+        taken: true,
+        ...summarised(client, task, taskKey),
+        hold: task.hold,
+        ...(task.alreadyHeld ? { alreadyHeld: true } : {}),
+        next:
+          (task.alreadyHeld
+            ? "This session held the task already. If you did not take it yourself, another agent of this session is on it: leave it. If you were asked for this one, say so and stop; if you were picking, take another. Otherwise carry on. "
+            : "The task is yours. ") +
+          "If your client sends a session id, any call you make here keeps it for another 2 hours. When the work is ready, move it to a " +
+          "review column with change_task_status; if you stop without finishing, call release_task.",
+      });
+    }
+  );
+
+  registerTool(
+    "release_task",
+    {
+      description:
+        "Give back a task this session took and will not finish: it returns to the column it came from, or to the " +
+        "approved column when that one is active or done, and to whoever it was assigned to before, free for anybody to " +
+        "take. Not for a question only a person can answer: move that one to a review column. Do not call it after moving the task to " +
+        "review or done, which already ended the hold. Refused for a task another session holds.",
+      inputSchema: strictInput({ taskKey: z.string().describe("Task key (e.g. 'CP-1')") }, { writes: true }),
+    },
+    async ({ taskKey }, extra) => {
+      const client = clientFrom(extra);
+      const { projectId, taskId } = await client.resolveTaskKey(taskKey);
+      const task = (await client.releaseTask(projectId, taskId)) as { taskNumber?: number };
+      return json({ released: true, ...summarised(client, task, taskKey) });
+    }
+  );
+
+  registerTool(
     "archive_task",
     {
       description:
@@ -650,7 +720,7 @@ export function registerPlannerTools(server: McpServer): void {
   register(
     "update_task",
     {
-      description: "Update an existing task's fields by task key",
+      description: "Update an existing task's fields by task key. Naming an assignee other than the one whose session holds the task ends that hold, even when the task was assigned to them already. Changing the assignee is refused while another session holds the task. Assigning a task holds it for nobody, the connected person included: take_task is what takes a task to work on",
       inputSchema: strictInput({
         taskKey: z.string().describe("Task key (e.g. 'CP-1')"),
         ...UPDATE_SHAPE,
@@ -864,7 +934,7 @@ export function registerPlannerTools(server: McpServer): void {
   registerTool(
     "change_task_status",
     {
-      description: "Change the status of a task. Statuses are the project's column ids (defaults: planned, todo, in_progress, in_review, needs_human_review, ready_to_test, done; see get_project for the actual list with roles)",
+      description: "Change the status of a task. Statuses are the project's column ids (defaults: planned, todo, in_progress, in_review, needs_human_review, ready_to_test, done; see get_project for the actual list with roles). To start work use take_task, which also assigns the task to you; a move into an active column takes the task for this session too when nobody or the connected person is assigned to it, and answers with hold.since. On a task assigned to somebody else it only moves the card: nothing is held, and the notice says whose it is. Any move is refused while another session holds the task",
       inputSchema: strictInput({
         taskKey: z.string().describe("Task key (e.g. 'CP-1')"),
         status: z.string().describe("New status"),
@@ -874,8 +944,8 @@ export function registerPlannerTools(server: McpServer): void {
     async ({ taskKey, status, minimal }, extra) => {
       const client = clientFrom(extra);
       const { projectId, taskId } = await client.resolveTaskKey(taskKey);
-      const changed = await client.changeTaskStatus(projectId, taskId, status);
-      return json(minimal ? summarised(client, changed as { taskNumber?: number }, taskKey) : changed);
+      const changed = (await client.changeTaskStatus(projectId, taskId, status)) as { taskNumber?: number; hold?: unknown; notice?: string };
+      return json(minimal ? { ...summarised(client, changed, taskKey), hold: changed.hold, notice: changed.notice } : changed);
     }
   );
 

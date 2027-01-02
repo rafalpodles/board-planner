@@ -650,7 +650,7 @@
       "file": "src/lib/task-service.ts",
       "edits": [
         {
-          "find": "    { $set: setFields, ...(leavesColumn ? { $unset: UNSET_RUN } : {}) },",
+          "find": "    { $set: setFields, ...(Object.keys(unset).length > 0 ? { $unset: unset } : {}) },",
           "replace": "    { $set: setFields },"
         }
       ],

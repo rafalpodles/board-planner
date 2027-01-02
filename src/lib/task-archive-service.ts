@@ -1,7 +1,9 @@
 import type { ScopedDb } from "@/lib/db-scope";
 import { connectDB } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
-import { heldRunRefusal, taskPopulateFields, UNSET_RUN, type TaskServiceResult } from "@/lib/task-service";
+import { heldRunRefusal, NO_RUN, taskPopulateFields, UNSET_RUN, type TaskServiceResult } from "@/lib/task-service";
+import { heldAgainst, notHeldAgainst, refuseHold, HOLD_PATHS, UNATTENDED, type HoldActor } from "@/lib/task-hold";
+import { taskKeyOf } from "@/lib/task-key";
 import type { ITask } from "@/types";
 
 export async function archiveTask(
@@ -9,7 +11,8 @@ export async function archiveTask(
   projectId: string,
   taskId: string,
   actorId: string,
-  force = false
+  force = false,
+  holdActor: HoldActor = UNATTENDED
 ): Promise<TaskServiceResult> {
   await connectDB();
 
@@ -17,7 +20,7 @@ export async function archiveTask(
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const current = await db.Task.findOne({ _id: taskId, project: projectId })
-      .select("execution taskNumber archivedAt")
+      .select(`execution taskNumber archivedAt ${HOLD_PATHS}`)
       .lean();
     if (!current) return { ok: false, error: "Task not found", status: 404 };
     if (current.archivedAt) return { ok: true, data: (await populated()) as ITask };
@@ -28,6 +31,11 @@ export async function archiveTask(
       const refusal = await heldRunRefusal(db, current, project?.key as string | undefined, "archive");
       if (refusal) return refusal;
     }
+    const hold = heldAgainst(current, holdActor);
+    if (hold) {
+      const project = await db.Project.findById(projectId, "key").lean();
+      return refuseHold(db, hold, taskKeyOf(project?.key, current.taskNumber), holdActor, "archived");
+    }
 
     const releasesWorker = held && current.execution?.assignedByRun !== false;
     const archived = await db.Task.findOneAndUpdate(
@@ -35,7 +43,8 @@ export async function archiveTask(
         _id: taskId,
         project: projectId,
         archivedAt: null,
-        ...(force ? {} : { "execution.runId": { $in: ["", null] } }),
+        ...(force ? {} : NO_RUN),
+        ...notHeldAgainst(holdActor),
       },
       {
         $set: {
@@ -43,7 +52,7 @@ export async function archiveTask(
           archivedBy: actorId,
           ...(force && releasesWorker ? { assignee: null, assignedBy: null } : {}),
         },
-        ...(force ? { $unset: { ...UNSET_RUN, "execution.startedAt": "" } } : {}),
+        $unset: { hold: "", ...(force ? { ...UNSET_RUN, "execution.startedAt": "" } : {}) },
       },
       { returnDocument: "after" }
     ).populate(taskPopulateFields);

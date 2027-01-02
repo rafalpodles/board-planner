@@ -196,6 +196,10 @@ describe("update_task and the agent that runs it", () => {
     expect(minimal.key).toBe("BP-1");
   });
 
+  it("says that assigning a task does not hold it, and which tool does (BP-1246)", () => {
+    expect(descriptions().get("update_task")).toContain("Assigning a task holds it for nobody, the connected person included: take_task is what takes a task");
+  });
+
   it("says in the agent's description that a hand-over to somebody else waits for them to accept it", () => {
     const description = (registered().get("update_task")!.schema.shape.agent as z.ZodType).description;
 
@@ -2155,6 +2159,57 @@ describe("board setup", () => {
 describe("archiving and deleting a task", () => {
   const parse = (result: unknown) => JSON.parse((result as { content: { text: string }[] }).content[0].text);
   const run = (name: string, args: Record<string, unknown>) => registered().get(name)!.handler(args, extra);
+
+  describe("take_task and release_task", () => {
+    it("say what an agent cannot see from an answer", () => {
+      const take = descriptions().get("take_task");
+      expect(take).toContain("A task assigned to somebody else is not refused but taken from them, and a person working without an agent holds nothing: leave those unless you were asked for that task.");
+      expect(take).toContain("A client that sends no session id, or has reconnected, does not renew it by other calls, so in long work read the task now and then, and call this again only while its hold.since is still your latest: it then answers alreadyHeld, or how to resume. If it is later, another agent has the task; with no hold, or another assignee, a person moved it: stop, since this would take it from them.");
+      expect(take).toContain("Keep the latest hold.since, which each resume renews");
+      expect(descriptions().get("release_task")).toContain("or to the approved column when that one is active or done");
+    });
+
+    const HOLD = { client: "Claude Code", since: "2027-01-02T10:00:00.000Z" };
+
+    it("take by key and say how long the task is held and what ends it", async () => {
+      const take = vi.spyOn(PlannerClient.prototype, "takeTask").mockResolvedValue({ taskNumber: 7, title: "T", status: "doing", hold: HOLD });
+
+      const answer = parse(await run("take_task", { taskKey: "bp-7" }));
+
+      expect(take).toHaveBeenCalledWith("p1", "t1", false);
+      expect(answer).toMatchObject({ taken: true, key: "BP-7", status: "doing", hold: HOLD });
+      expect(answer.next).toMatch(/2 hours.*change_task_status.*release_task/);
+    });
+
+    it("tell a second agent of the same session that the task was held already", async () => {
+      vi.spyOn(PlannerClient.prototype, "takeTask").mockResolvedValue({ taskNumber: 7, hold: HOLD, alreadyHeld: true });
+      const answer = parse(await run("take_task", { taskKey: "BP-7" }));
+      expect(answer.alreadyHeld).toBe(true);
+      expect(answer.next).toMatch(/held the task already.*another agent of this session.*leave it\. If you were asked for this one, say so and stop; if you were picking, take another\./);
+    });
+
+    it.each([[true], [false]])("leave it to a plain move to say what it took, or that it took nothing (minimal: %s)", async (minimal) => {
+      const move = vi.spyOn(PlannerClient.prototype, "changeTaskStatus").mockResolvedValue({ taskNumber: 7, title: "T", status: "doing", hold: HOLD });
+      expect(parse(await run("change_task_status", { taskKey: "BP-7", status: "doing", minimal })).hold).toEqual(HOLD);
+      move.mockResolvedValue({ taskNumber: 7, title: "T", status: "doing", notice: "not taken" });
+      expect(parse(await run("change_task_status", { taskKey: "BP-7", status: "doing", minimal })).notice).toBe("not taken");
+    });
+
+    it("resume only when asked to", async () => {
+      const take = vi.spyOn(PlannerClient.prototype, "takeTask").mockResolvedValue({ taskNumber: 7 });
+      await run("take_task", { taskKey: "BP-7", resume: true });
+      expect(take).toHaveBeenCalledWith("p1", "t1", true);
+    });
+
+    it("give back by key", async () => {
+      const release = vi.spyOn(PlannerClient.prototype, "releaseTask").mockResolvedValue({ taskNumber: 7, status: "todo" });
+
+      const answer = parse(await run("release_task", { taskKey: "BP-7" }));
+
+      expect(release).toHaveBeenCalledWith("p1", "t1");
+      expect(answer).toMatchObject({ released: true, key: "BP-7", status: "todo" });
+    });
+  });
 
   describe("archive_task and unarchive_task", () => {
     it("archive by key and answer with the task's key and link", async () => {

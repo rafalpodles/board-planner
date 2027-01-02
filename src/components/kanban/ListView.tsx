@@ -47,6 +47,7 @@ import { categoryColor, categoryTint } from "@/lib/category-colors";
 import { timeAgo } from "@/lib/time";
 import { daysUntil, dueDateClass, formatDateOnly } from "@/lib/date-only";
 import { RunDot } from "@/components/kanban/RunDot";
+import { HoldLabel } from "@/components/tasks/HoldLabel";
 import { PullRequestBadge } from "@/components/tasks/PullRequestBadge";
 import { TaskGroup } from "@/lib/task-grouping";
 import { ArrowDown, ArrowUp, ChevronRight, GripVertical, Square, SquareCheck } from "lucide-react";
@@ -634,6 +635,7 @@ export function ListView({
                       )}
                       <span className={`truncate ${task.archivedAt ? "text-text-muted" : ""}`}>{task.title}</span>
                     </div>
+                    {task.hold && !task.execution && <HoldLabel hold={task.hold} where="row" />}
                   </td>
                   {show("status") && (
                     <td className="px-2 py-2">

@@ -29,6 +29,8 @@ describe("what an export row keeps (BP-893)", () => {
       pm: { mcpServers: [{ name: "tracker", authToken: "enc:v3:k:ccc", oauth: { clientId: "id", accessToken: "enc:v3:k:ddd" } }] },
     });
     const user = exportableRow("User", { username: "boss", password: "$2b$...", notifications: { chat: { kind: "slack", webhookUrl: "enc:v3:k:eee" } } });
+    const task = exportableRow("Task", { title: "a", hold: { client: "Claude Code", sessionHash: "beef", credentialHash: "cafe" }, holdTakenBack: { told: true, sessionHash: "beef", credentialHash: "cafe" } });
+    expect(task).toEqual({ title: "a", hold: { client: "Claude Code" }, holdTakenBack: { told: true } });
     const token = exportableRow("ApiToken", { name: "ci", tokenHash: "f00", prefix: "cp_abc" });
 
     expect(JSON.stringify([project, user, token])).not.toMatch(/enc:v3|\$2b|f00|secret-token/);
@@ -66,5 +68,7 @@ describe("the fields an export reads although the schema hides them (BP-893)", (
       expect.arrayContaining(["+decision.files", "+decision.protectedFiles", "+decision.patch", "+decision.patchSha256", "+decision.attempts"])
     );
     expect(hiddenPaths("Worker")).toContain("+credentialHash");
+    // An agent session's hold: raw tasks are spread into many answers, and its keys belong in none (BP-1246)
+    expect(hiddenPaths("Task")).toEqual(expect.arrayContaining(["+hold", "+hold.sessionHash", "+hold.credentialHash", "+holdTakenBack", "+holdTakenBack.sessionHash", "+holdTakenBack.credentialHash"]));
   });
 });

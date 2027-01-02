@@ -242,6 +242,14 @@ export class PlannerClient {
     return this.request("PATCH", `/api/projects/${seg(projectId)}/tasks/${seg(taskId)}/status`, { status });
   }
 
+  async takeTask(projectId: string, taskId: string, resume: boolean): Promise<unknown> {
+    return this.request("POST", `/api/projects/${seg(projectId)}/tasks/${seg(taskId)}/hold`, resume ? { resume } : {});
+  }
+
+  async releaseTask(projectId: string, taskId: string): Promise<unknown> {
+    return this.request("DELETE", `/api/projects/${seg(projectId)}/tasks/${seg(taskId)}/hold`);
+  }
+
   async reorderTasks(projectId: string, taskIds: string[]): Promise<unknown> {
     return this.request("PUT", `/api/projects/${seg(projectId)}/tasks/reorder`, { order: taskIds });
   }

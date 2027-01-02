@@ -711,3 +711,15 @@ describe("ListView's row menu for a reader who may act on some tasks only (BP-11
     expect(prevented).toBe(true);
   });
 });
+
+describe("a row an agent session holds (BP-1281)", () => {
+  const held = { ...tasks[0], hold: { user: { username: "maya", fullName: "Maya Stone" }, client: "Claude Code", session: "4f2a", since: "2027-01-02T10:00:00.000Z", quiet: false } } as unknown as ApiTask;
+
+  it("names the person, the client and the session, unless a machine runs the task", () => {
+    renderList({ tasks: [held] });
+    expect(screen.getByTestId("row-hold-live").textContent).toMatch(/Maya.*Claude Code.*4f2a/);
+    cleanup();
+    renderList({ tasks: [{ ...held, execution: { workerId: "w1", phase: "agent" } } as unknown as ApiTask] });
+    expect(screen.queryByTestId("row-hold-live")).toBeNull();
+  });
+});

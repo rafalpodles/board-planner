@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { describe, expect, it, vi } from "vitest";
 import { Task } from "@/models/task";
 import type { ScopedDb } from "@/lib/db-scope";
-import { BOARD_TASK_SELECT, linkedTaskIds, toBoardTask } from "./board-task";
+import { BOARD_TASK_SELECT, holdersOf, linkedTaskIds, toBoardTask } from "./board-task";
 
 const id = () => new Types.ObjectId();
 const json = (value: unknown) => JSON.parse(JSON.stringify(value));
@@ -51,6 +51,46 @@ describe("toBoardTask", () => {
 
     for (const field of copied) expect(asked.map((path) => path.split(".")[0])).toContain(field);
     for (const field of ["description", "checklist", "checklist.text", "watchers"]) expect(asked).not.toContain(field);
+  });
+});
+
+describe("who holds a task, in a row", () => {
+  const maya = id();
+  const held = (silentMinutes: number) => ({
+    user: maya,
+    client: "Claude Code",
+    sessionHash: "4f2a".padEnd(64, "9"),
+    credentialHash: "c".repeat(64),
+    takenAt: new Date("2027-01-02T10:00:00.000Z"),
+    renewedAt: new Date(Date.now() - silentMinutes * 60_000),
+  });
+  const row = (silentMinutes: number) =>
+    json(toBoardTask({ _id: id(), hold: held(silentMinutes) }, new Set(), new Map([[String(maya), { username: "maya", fullName: "Maya Stone" }]]))).hold;
+
+  it("names the person, the client and a short label of the session, and no key", () => {
+    expect(row(1)).toEqual({ user: { username: "maya", fullName: "Maya Stone" }, client: "Claude Code", session: "4f2a", since: "2027-01-02T10:00:00.000Z", quiet: false });
+  });
+
+  it("asks the database for all it needs to say so, and not for what it must not", () => {
+    const asked = BOARD_TASK_SELECT.split(" ").filter((path) => path.startsWith("hold"));
+    expect(asked).toEqual(["hold.user", "hold.client", "hold.takenAt", "hold.renewedAt", "hold.sessionHash"]);
+  });
+
+  it("calls a session quiet after half an hour, not after a run's five minutes", () => {
+    expect([row(20).quiet, row(40).quiet]).toEqual([false, true]);
+  });
+
+  it("reads the same while the session goes on working, or every call it makes would resend the board", () => {
+    expect(row(3)).toEqual(row(0));
+  });
+
+  it("asks for each holder once, and for nobody when nothing is held", async () => {
+    const find = vi.fn((..._args: unknown[]) => ({ lean: async () => [{ _id: maya, username: "maya" }] }));
+    const db = { User: { find } } as unknown as ScopedDb;
+    expect((await holdersOf(db, [{}, { hold: null }])).size).toBe(0);
+    expect(find).not.toHaveBeenCalled();
+    await holdersOf(db, [{ hold: held(1) as never }, { hold: held(2) as never }]);
+    expect(find).toHaveBeenCalledExactlyOnceWith({ _id: { $in: [String(maya)] } }, "username fullName");
   });
 });
 

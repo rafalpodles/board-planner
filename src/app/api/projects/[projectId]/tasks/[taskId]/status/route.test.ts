@@ -1,3 +1,4 @@
+import { PERSON, UNATTENDED } from "@/lib/task-hold";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const changeStatus = vi.fn();
@@ -60,6 +61,13 @@ beforeEach(() => {
 });
 
 describe("PATCH .../tasks/:taskId/status", () => {
+  it("answers beside the task what an agent's session holds, or why it holds nothing (BP-1246)", async () => {
+    changeStatus.mockResolvedValueOnce({ ok: true, data: { _id: "t1" }, hold: { since: "x" } });
+    expect(await (await PATCH(request({ status: "doing" }, "machineToken"), ctx())).json()).toMatchObject({ _id: "t1", hold: { since: "x" } });
+    changeStatus.mockResolvedValueOnce({ ok: true, data: { _id: "t1" }, notice: "not taken" });
+    expect(await (await PATCH(request({ status: "doing" }, "machineToken"), ctx())).json()).toMatchObject({ _id: "t1", notice: "not taken" });
+  });
+
   // BP-305: force was read from the body regardless of principal, so a worker credential
   // could take a task off another machine mid-run. CLAUDE.md already records the principle
   // for the PM agent: an unattended agent must not take work off a machine.
@@ -77,6 +85,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
     expect(res.status).toBe(200);
     expect(changeStatus).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", "t1", "in_review", "u1", {
       force: false,
+      holdActor: UNATTENDED,
       workerId: "w1",
       refundAttempt: false,
       endedWithQuestion: false,
@@ -89,6 +98,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
     expect(res.status).toBe(200);
     expect(changeStatus).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", "t1", "in_review", "u1", {
       force: false,
+      holdActor: UNATTENDED,
       workerId: "w1",
       refundAttempt: true,
       endedWithQuestion: false,
@@ -101,6 +111,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
     expect(res.status).toBe(200);
     expect(changeStatus).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", "t1", "done", "u1", {
       force: false,
+      holdActor: UNATTENDED,
       workerId: "w1",
       refundAttempt: false,
       endedWithQuestion: false,
@@ -148,6 +159,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
     expect(res.status).toBe(200);
     expect(changeStatus).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", "t1", "todo", "u1", {
       force: true,
+      holdActor: PERSON,
       workerId: undefined,
       refundAttempt: false,
       endedWithQuestion: false,
@@ -170,6 +182,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
     expect(res.status).toBe(200);
     expect(changeStatus).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", "t1", "in_review", "u1", {
       force: false,
+      holdActor: PERSON,
       workerId: undefined,
       refundAttempt: false,
       endedWithQuestion: false,
@@ -182,6 +195,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
 
     expect(changeStatus).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", "t1", "in_review", "u1", {
       force: false,
+      holdActor: UNATTENDED,
       workerId: undefined,
       refundAttempt: false,
       endedWithQuestion: false,

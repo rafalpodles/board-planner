@@ -11,6 +11,7 @@ import { dateOnlyKey, dueDateClass, formatDateOnly } from "@/lib/date-only";
 import { CopyTaskLink } from "@/components/tasks/CopyTaskLink";
 import { PullRequestState } from "@/components/tasks/PullRequestBadge";
 import { EpicProgress } from "@/components/tasks/EpicProgress";
+import { HoldLabel } from "@/components/tasks/HoldLabel";
 import { TaskType } from "@/components/tasks/TaskType";
 import { avatarStyle } from "@/lib/avatar-color";
 import { Tag } from "@/components/ui/Tag";
@@ -58,6 +59,7 @@ export function TaskCard({
   // presence is the whole test — a claimed run that has not reported a phase included.
   const run = task.execution;
   const running = !!run;
+  const hold = running ? undefined : task.hold;
   // Ages are server-measured; the board repolls, so no local ticking is needed here. Shares
   // ExecutionPanel's threshold rather than a second opinion: a card claiming a run is alive
   // while the task's own panel calls it silent is worse than either verdict on its own.
@@ -66,7 +68,7 @@ export function TaskCard({
   // measured from the claim still catches it, where an absent phaseAt would read as live for
   // the whole two-hour lease.
   const quietFor = run ? ageAt(run.phaseAt ?? run.startedAt, run.asOf, 0) : NaN;
-  const quiet = Number.isFinite(quietFor) && quietFor > QUIET_MS;
+  const quiet = hold ? hold.quiet : Number.isFinite(quietFor) && quietFor > QUIET_MS;
   const look = runLook(quiet ? "quiet" : "live");
   const runPhase = run?.phase ?? "starting";
   const runLabel = [run?.workerName ?? run?.workerId, runPhase].filter(Boolean).join(" · ");
@@ -97,7 +99,7 @@ export function TaskCard({
       className={`block bg-bg-card rounded-lg border p-3 cursor-pointer card-edge
         transition-colors group
         focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary
-        ${running ? (quiet ? "task-running run-quiet" : "task-running") : ""}
+        ${running || hold ? (quiet ? "task-running run-quiet" : "task-running") : ""}
         ${task.archivedAt ? "border-dashed saturate-50" : ""}
         ${selected
           ? "border-primary bg-primary/5"
@@ -163,6 +165,12 @@ export function TaskCard({
           </span>
         )}
       </div>
+
+      {hold && (
+        <div className="mb-1">
+          <HoldLabel hold={hold} where="card" />
+        </div>
+      )}
 
       {task.parent && (
         <p

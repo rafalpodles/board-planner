@@ -89,6 +89,26 @@ describe("erasing the traces of a deleted account", () => {
     expect(calls.filter((c) => c.model === "Task" && c.op === "updateMany").every((c) => (c.options as { timestamps: boolean }).timestamps === false)).toBe(true);
   });
 
+  it("ends the person's own agent session's hold, and forgets them in what another one would give back", async () => {
+    const from = (assignee: unknown) => ({ status: "todo", assignee, assignedBy: assignee, pmAssignedFor: assignee });
+    const { db, rows } = memoryDb({
+      Task: [
+        { _id: "t1", watchers: [], hold: { user: JAN, from: from(OLA) } },
+        { _id: "t2", watchers: [], hold: { user: OLA, from: from(JAN) } },
+      ],
+      ActivityLog: [
+        { _id: "a1", action: "hold_taken_over", field: "hold", oldValue: "jan", newValue: "" },
+        { _id: "a2", action: "hold_taken_back", field: "hold", oldValue: "jan", newValue: "" },
+      ],
+    });
+    await eraseAccountTraces(db, USER);
+    expect(rows("Task")).toEqual([
+      { _id: "t1", watchers: [] },
+      { _id: "t2", watchers: [], hold: { user: OLA, from: from(null) } },
+    ]);
+    expect(rows("ActivityLog").map((r) => r.oldValue)).toEqual([LABEL, LABEL]);
+  });
+
   it("rewrites the username history keeps as the assignee, on both sides of a change", async () => {
     const { db, rows } = memoryDb({
       ActivityLog: [
@@ -536,10 +556,13 @@ describe("references an earlier deletion left behind", () => {
     expect(rows("Task")).toEqual([{ _id: "t1", assignee: null, assignedBy: HERE, pmAssignedFor: null, watchers: [HERE] }]);
   });
 
+  const nested = (path: string, value: unknown): Record<string, unknown> =>
+    path.split(".").reduceRight<unknown>((inner, key) => ({ [key]: inner }), value) as Record<string, unknown>;
+
   it.each([...ORPHAN_SOURCES])("finds an id that only %s still names", async (model, field) => {
     const { db } = memoryDb({
       User: [{ _id: HERE }],
-      [model]: [{ _id: "x", [field]: field === "watchers" ? [GONE, HERE] : GONE }],
+      [model]: [{ _id: "x", ...nested(field, field === "watchers" ? [GONE, HERE] : GONE) }],
     });
     const orphans = await findOrphanReferences(db);
     expect(orphans.ids).toEqual([String(GONE)]);
@@ -559,6 +582,12 @@ describe("references an earlier deletion left behind", () => {
         "Role.createdBy",
         "Task.assignedBy",
         "Task.assignee",
+        "Task.hold.from.assignedBy",
+        "Task.hold.from.assignee",
+        "Task.hold.from.pmAssignedFor",
+        "Task.hold.user",
+        "Task.holdTakenBack.by",
+        "Task.holdTakenBack.user",
         "Task.pmAssignedFor",
         "Task.watchers",
         "Worker.owner",

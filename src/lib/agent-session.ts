@@ -6,6 +6,11 @@ export const AGENT_SESSION_HEADER = "x-bp-agent-session";
 
 const SESSION_HASH = /^[0-9a-f]{64}$/;
 
+interface CredentialHolder {
+  user: unknown;
+  credential: string;
+}
+
 export const mcpSessionHash = (request: Request): string | undefined => {
   const raw = request.headers.get(MCP_SESSION_HEADER);
   return raw ? sha256(raw) : undefined;
@@ -18,11 +23,15 @@ export const mcpSessionHash = (request: Request): string | undefined => {
  * session of another person or credential. `credential` must outlive a token refresh, so an OAuth
  * token is named by its client, not by its row.
  */
-export function agentSessionOf(request: Request, holder: { user: unknown; credential: string }): string | undefined {
+export function agentSessionOf(request: Request, holder: CredentialHolder): string | undefined {
   const claimed = request.headers.get(AGENT_SESSION_HEADER) ?? "";
   if (!SESSION_HASH.test(claimed)) return undefined;
   return sha256(JSON.stringify([String(holder.user), holder.credential, claimed]));
 }
+
+/** The person's credential without the session: what two sessions of one connection have in common */
+export const agentCredentialOf = (holder: CredentialHolder): string =>
+  sha256(JSON.stringify([String(holder.user), holder.credential]));
 
 const isInitialize = (message: unknown): boolean => (message as { method?: unknown } | null)?.method === "initialize";
 

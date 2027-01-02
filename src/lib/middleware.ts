@@ -1,3 +1,4 @@
+import { renewHolds } from "@/lib/task-hold";
 import { NextResponse } from "next/server";
 import { isValidObjectId, type Types } from "mongoose";
 import { getAuthUser } from "./auth";
@@ -121,6 +122,7 @@ export function withAuth(handler: AuthenticatedHandler) {
       const db = scopedFor(user);
       const overLimit = await requestLimitRefusal(db.organisation, asPrincipal(user));
       if (overLimit) return overLimit;
+      await renewHolds(db, user);
       return await inOrganisation(db.organisation, () =>
         actingThrough(provenanceOfRequest(request, user), () => handler(request, { ...context, user, db }))
       );

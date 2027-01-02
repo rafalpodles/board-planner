@@ -31,10 +31,12 @@ const project = {
 };
 
 let linkFailure: Error | null = null;
+let takenMeanwhile = false;
+let deletedMeanwhile = false;
 
 const ACCOUNTS = [{ _id: MEMBER, username: "maya", email: "maya.k@example.com" }];
 
-type Existing = { id: string; status?: string; held?: boolean; comments?: string[]; checklist?: { _id: Types.ObjectId; text: string; done: boolean }[] };
+type Existing = { id: string; status?: string; held?: boolean; renewedAt?: Date; comments?: string[]; checklist?: { _id: Types.ObjectId; text: string; done: boolean }[] };
 
 function fakeDb({ existing = [] as Existing[], failOn = 0, landBeforeFailing = 0 } = {}) {
   let counter = 10;
@@ -46,7 +48,7 @@ function fakeDb({ existing = [] as Existing[], failOn = 0, landBeforeFailing = 0
     sources: [] as string[],
     taskQueries: [] as Record<string, unknown>[],
   };
-  const rows = existing.map((e) => ({ _id: new Types.ObjectId(), status: e.status ?? "backlog", externalRef: { id: e.id }, execution: e.held ? { runId: "r1" } : {}, comments: e.comments ?? [], checklist: e.checklist }));
+  const rows = existing.map((e) => ({ _id: new Types.ObjectId(), status: e.status ?? "backlog", externalRef: { id: e.id }, execution: e.held ? { runId: "r1" } : {}, ...(e.renewedAt ? { hold: { renewedAt: e.renewedAt } } : {}), comments: e.comments ?? [], checklist: e.checklist }));
   const chain = <T>(value: () => T) => ({ select: () => ({ lean: async () => value() }), lean: async () => value() });
   const db = {
     Project: {
@@ -85,6 +87,11 @@ function fakeDb({ existing = [] as Existing[], failOn = 0, landBeforeFailing = 0
       },
       bulkWrite: async (ops: { updateOne: { filter: unknown; update: { $set: Record<string, unknown> } } }[]) =>
         void writes.updates.push(...ops.map((o) => o.updateOne)),
+      updateOne: async (filter: unknown, update: { $set: Record<string, unknown> }) => {
+        writes.updates.push({ filter, update });
+        return { matchedCount: takenMeanwhile || deletedMeanwhile ? 0 : 1 };
+      },
+      exists: async () => (deletedMeanwhile ? null : { _id: "x" }),
     },
     Comment: {
       find: (filter: Record<string, unknown>) =>
@@ -110,6 +117,8 @@ const run = (db: never, tasks: Record<string, unknown>[], mapping = {}, dryRun =
 
 beforeEach(() => {
   vi.clearAllMocks();
+  takenMeanwhile = false;
+  deletedMeanwhile = false;
   recipientsWithAccess.mockImplementation(async (_db: unknown, ids: string[]) => ids);
 });
 
@@ -397,7 +406,7 @@ describe("runImport", () => {
   it("records a re-run's move between columns in the history, as any other move is", async () => {
     const { db, writes, rows } = fakeDb({ existing: [{ id: "1", status: "backlog" }] });
     await run(db, [{ id: "1", title: "a", status: "done", createdAt: "2025-01-01T00:00:00Z", completedAt: "2025-02-01T00:00:00Z" }]);
-    expect(writes.updates[0].update.$set.status).toBe("done");
+    expect(writes.updates[1].update.$set.status).toBe("done");
     expect(logActivities.mock.calls.at(-1)![1]).toEqual([
       expect.objectContaining({ taskId: rows[0]._id, action: "status_changed", oldValue: "backlog", newValue: "done" }),
     ]);
@@ -462,7 +471,7 @@ describe("runImport", () => {
     it("moves on a later import, as any other change of column does", async () => {
       const { db, writes } = fakeDb({ existing: [{ id: "1", status: "doing" }] });
       await run(db, [{ ...FINISHED, status: "This Week" }], { statuses: { "This Week": "doing" } });
-      expect(writes.updates[0].update.$set.status).toBe("done");
+      expect(writes.updates[1].update.$set.status).toBe("done");
     });
 
     it("stays out of it when the status was left out of the import, so a task moved by hand stays where it is", async () => {
@@ -475,7 +484,7 @@ describe("runImport", () => {
     it("moves on a later import from a status no column matches", async () => {
       const { db, writes } = fakeDb({ existing: [{ id: "1", status: "doing" }] });
       await run(db, [{ ...FINISHED, status: "Nowhere" }]);
-      expect(writes.updates[0].update.$set.status).toBe("done");
+      expect(writes.updates[1].update.$set.status).toBe("done");
     });
 
     it("stays with the machine running it, and only that is reported", async () => {
@@ -521,7 +530,7 @@ describe("runImport", () => {
       { id: "2", title: "b", status: "Waiting for QA" },
       { id: "3", title: "c", status: "done" },
     ]);
-    expect(writes.updates.map((u) => u.update.$set.status)).toEqual([undefined, undefined, "done"]);
+    expect(writes.updates.map((u) => u.update.$set.status).filter(Boolean)).toEqual(["done"]);
     expect(report.unmapped.statuses).toEqual(["Waiting for QA"]);
     expect((logActivities.mock.calls.at(-1)![1] as { taskId: unknown }[]).length).toBe(1);
   });
@@ -557,10 +566,59 @@ describe("runImport", () => {
       { id: "1", title: "a", assignee: "ghost" },
       { id: "2", title: "b", assignee: "maya" },
     ]);
-    expect(writes.updates.map((u) => [u.update.$set.assignee, u.update.$set.assignedBy])).toEqual([
-      [undefined, undefined],
+    expect(writes.updates.map((u) => [u.update.$set.assignee, u.update.$set.assignedBy]).filter(([assignee]) => assignee)).toEqual([
       [MEMBER, IMPORTER],
     ]);
+  });
+
+  it("leaves the column and the assignee of a task an agent session holds, and says so", async () => {
+    const { db, writes } = fakeDb({ existing: [{ id: "1", status: "doing", renewedAt: new Date() }] });
+    const report = await run(db, [{ id: "1", title: "renamed", status: "done", assignee: "maya" }]);
+    expect(writes.updates).toHaveLength(1);
+    expect(writes.updates[0].update.$set).toMatchObject({ title: "renamed" });
+    expect(writes.updates[0].update.$set).not.toHaveProperty("status");
+    expect(writes.updates[0].update.$set).not.toHaveProperty("assignee");
+    expect(report.notImported).toEqual([
+      { id: "1", what: "its assignee: an agent session is working on it" },
+      { id: "1", what: "its column: an agent session is working on it" },
+    ]);
+  });
+
+  it("writes no history row for a task a session took meanwhile, and says what it left", async () => {
+    const moved = () => logActivities.mock.calls.flatMap((c) => c[1] as { action: string }[]).filter((r) => r.action === "status_changed");
+    const { db } = fakeDb({ existing: [{ id: "1", status: "backlog" }] });
+    takenMeanwhile = true;
+    const report = await run(db, [{ id: "1", title: "a", status: "done", assignee: "maya" }]);
+    expect(moved()).toEqual([]);
+    expect(report.notImported).toEqual([
+      { id: "1", what: "its assignee: an agent session is working on it" },
+      { id: "1", what: "its column: an agent session is working on it" },
+    ]);
+
+    takenMeanwhile = false;
+    await run(fakeDb({ existing: [{ id: "1", status: "backlog" }] }).db, [{ id: "1", title: "a", status: "done", assignee: "maya" }]);
+    expect(moved()).toHaveLength(1);
+  });
+
+  it("says a task was deleted meanwhile, rather than that a session works on it", async () => {
+    deletedMeanwhile = true;
+    const report = await run(fakeDb({ existing: [{ id: "1", status: "backlog" }] }).db, [{ id: "1", title: "a", status: "done", assignee: "maya" }]);
+    expect(report.notImported).toEqual([{ id: "1", what: "the task: it was deleted during the import" }]);
+  });
+
+  it("guards the column and the assignee again in the write, for a session that takes the task meanwhile", async () => {
+    const { db, writes } = fakeDb({ existing: [{ id: "1", status: "doing", renewedAt: new Date(Date.now() - 3 * 60 * 60 * 1000) }] });
+    await run(db, [{ id: "1", title: "a", status: "done", assignee: "maya" }]);
+    expect(writes.updates[1]).toMatchObject({
+      filter: { $nor: [{ "hold.renewedAt": { $gte: expect.any(Date) } }] },
+      update: { $set: { status: "done", assignee: MEMBER }, $unset: { hold: "" } },
+    });
+  });
+
+  it("drops a hold that ran out when it only assigns the task", async () => {
+    const { db, writes } = fakeDb({ existing: [{ id: "1", status: "doing", renewedAt: new Date(Date.now() - 3 * 60 * 60 * 1000) }] });
+    await run(db, [{ id: "1", title: "a", assignee: "maya" }]);
+    expect(writes.updates[1].update).toEqual({ $set: { assignee: MEMBER, assignedBy: IMPORTER }, $unset: { hold: "" } });
   });
 
   it("writes a comment whose author has no account under the importer, keeping the author's name", async () => {

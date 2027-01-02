@@ -403,7 +403,8 @@
   ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/archive/route.ts": [
     "tasks",
-    "board"
+    "board",
+    "project"
   ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/checklist/route.ts": [
     "project",
@@ -418,6 +419,9 @@
   ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/decision/route.ts": [
     "automation"
+  ],
+  "src/app/api/projects/[projectId]/tasks/[taskId]/hold/route.ts": [
+    "project"
   ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/links/route.ts": [
     "tasks",

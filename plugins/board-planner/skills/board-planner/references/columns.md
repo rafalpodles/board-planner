@@ -6,7 +6,7 @@ A board's columns are set by its owner. Each has an `id` (what `change_task_stat
 |------|-------|-----|
 | `backlog` | Proposed, not yet approved | Never take from it. A task you file lands here, unless you were asked otherwise |
 | `approved` | Agreed, ready to be worked | Take work from here |
-| `active` | Being worked | Move a task here when you claim it |
+| `active` | Being worked | Starting a task with `take_task` moves it here |
 | `review` | Code complete; being checked | Move a task here when it is ready for review |
 | `blocked` | Waiting on something outside the task | Move here when you cannot go on for an outside reason |
 | `done` | Finished | Move here after the pull request merges |
@@ -27,7 +27,7 @@ When a role has several columns, take the first in `order` unless the stage belo
 
 ## The escalation column
 
-The column for "a person has to look at this" is the `review` column with `triggersPmReview: true` — Needs Human Review on a board with the default columns. With none flagged it is the first `review` column, as it is for the board's own workers; with no `review` column at all, leave the task where it is. The comment carries the question: the column is the signal, the comment is the content.
+The column for "a person has to look at this" is the `review` column with `triggersPmReview: true` — Needs Human Review on a board with the default columns. With none flagged it is the first `review` column, as it is for the board's own workers; with no `review` column at all, leave the task where it is and do not release it. The comment carries the question: the column is the signal, the comment is the content.
 
 A `blocked` column is for waiting on something outside the task, such as another team or a vendor, not for a question to a person.
 

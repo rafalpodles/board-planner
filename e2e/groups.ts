@@ -172,6 +172,7 @@ export const GROUPS = {
     "credential-rotation.spec.ts",
     "mcp-tools.spec.ts",
     "mcp-session.spec.ts",
+    "task-hold.spec.ts",
     "mcp-apps.spec.ts",
     "db-reconnect-leaks.spec.ts",
     "settings-fields-and-templates.spec.ts",

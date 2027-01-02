@@ -242,6 +242,8 @@ export interface IUser {
   oauthClientName?: string;
   // Runtime-only: which of this credential's agent sessions is calling. Coordination, not security (src/lib/agent-session.ts)
   agentSession?: string;
+  // Runtime-only: the same credential with no session named, so a new session can recognise a hold of an earlier one
+  agentCredential?: string;
   // Runtime-only, set for browser sessions — the Session row this request authenticated with, so a
   // handler can spare the calling session when it revokes the rest.
   sessionId?: Types.ObjectId;
@@ -959,6 +961,64 @@ export interface ITaskExecution {
 }
 
 /**
+ * An agent session working a task by hand over MCP (BP-1246). Not `execution`: nothing here drives a
+ * machine. The whole field is hidden from every read, and the two hashes are never in an answer.
+ */
+export interface ITaskHold {
+  user: Types.ObjectId;
+  client: string;
+  // Null for a connection that sends no session id
+  sessionHash: string | null;
+  credentialHash: string;
+  takenAt: Date;
+  renewedAt: Date;
+  // What the task was before, which giving it back restores
+  from: {
+    status: string;
+    assignee: Types.ObjectId | null;
+    assignedBy: Types.ObjectId | null;
+    pmAssignedFor: Types.ObjectId | null;
+  };
+}
+
+/**
+ * The session a person took a task back from (BP-1281), kept so its next write is refused and told
+ * who did. Hidden from every read, as the hold is.
+ */
+export interface ITaskHoldTakenBack {
+  by: Types.ObjectId;
+  // Whose session it was
+  user: Types.ObjectId;
+  at: Date;
+  sessionHash: string | null;
+  credentialHash: string;
+  // Set by the first refusal: after it the session may take the task again on purpose
+  told: boolean;
+  // The same for the connection's other sessions, one of which may be that agent after a reconnect
+  toldAnother: boolean;
+}
+
+/** Who holds a task, for a reader or a refusal. Absolute times: an age would change the answer on every poll. */
+export interface ApiTaskHold {
+  user: { username: string; fullName: string } | null;
+  client: string;
+  /** A few characters that tell two sessions of one person apart; absent for a client that sends no session id */
+  session?: string;
+  since: string;
+  renewedAt: string;
+  expiresAt: string;
+  /** Nothing heard from the session for `SESSION_QUIET_MS` */
+  quiet: boolean;
+  /** Silent past its lease when this was answered, so another session may take the task */
+  over: boolean;
+  /** Where the task goes if the hold is given back or taken back now (GET task only) */
+  back?: { column: string; assignee: { username: string; fullName: string } | null };
+}
+
+/** What a card or a row shows of a hold. No `renewedAt`: every call of the session would change the board's answer. */
+export type ApiBoardHold = Pick<ApiTaskHold, "user" | "client" | "session" | "since" | "quiet">;
+
+/**
  * How far a refused change has got. `pending` waits on a person; `accepted` and `declined` wait on
  * the machine that holds the work; the rest are what it reported back.
  *
@@ -1410,6 +1470,10 @@ export interface ITask {
   recurringParentId: Types.ObjectId | null;
   order: number;
   execution: ITaskExecution;
+  // Absent unless the read asks for it, and on every task no agent session holds
+  hold?: ITaskHold | null;
+  // The same, and on every task nobody took back from a session
+  holdTakenBack?: ITaskHoldTakenBack | null;
   // Absent on every task that has never had a change refused, which is nearly all of them
   decision?: ITaskDecision | null;
   // Absent on a task created while its board's triage was off
@@ -1729,6 +1793,8 @@ export interface ApiTask {
   createdAt: string;
   updatedAt: string;
   execution?: ApiTaskExecution;
+  /** The agent session working on it, live or expired (GET task and the hold route) */
+  hold?: ApiTaskHold;
   decision?: ApiTaskDecision;
   triage?: ApiTaskTriage;
   /** Machines have spent every attempt on it; no claim takes it again (GET task only) */
@@ -1778,6 +1844,7 @@ export interface ApiBoardTask
   linkedPRs: ApiBoardLinkedPR[];
   blockedBy: { _id: string }[];
   relations: ApiBoardRelation[];
+  hold?: ApiBoardHold;
   /** Derived in the browser from the other tasks on the board */
   relatedFrom?: ApiBoardRelation[];
 }
@@ -1904,8 +1971,20 @@ export type ActivityAction =
   | "unarchived"
   // The assignee consented to a hand-over somebody else made; `oldValue` is who made it (BP-420)
   | "handover_accepted"
+  // An agent session and its hold (BP-1246); `oldValue` is the username of whoever held it before, when somebody did
+  | HoldAction
   // `field` holds the criterion's id, so an edit is folded per criterion rather than per list
   | CriterionAction;
+
+export type HoldAction =
+  | "hold_taken"
+  // The session before it went quiet past the lease
+  | "hold_taken_over"
+  // The same connection, in a new session
+  | "hold_resumed"
+  | "hold_released"
+  // Ended by a person in the app
+  | "hold_taken_back";
 
 export type CriterionAction =
   | "criterion_added"
