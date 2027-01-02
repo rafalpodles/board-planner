@@ -2,10 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { Types } from "mongoose";
 import { chosenSkills } from "./agent-skills";
 import type { ScopedDb } from "./db-scope";
+import { AGENT_SKILLS_MAX_BYTES } from "./skill-rules";
 
 const [ONE, TWO] = ["6aa5093477594ac4be8677ea", "6aa5093477594ac4be8677eb"];
-const countDocuments = vi.fn(async ({ _id }: { _id: { $in: string[] } }) => _id.$in.filter((id) => [ONE, TWO].includes(id)).length);
-const choose = (raw: unknown) => chosenSkills({ Skill: { countDocuments } } as unknown as ScopedDb, raw);
+const sizes = new Map([[ONE, 10], [TWO, 20]]);
+const aggregate = vi.fn(async ([{ $match }]: [{ $match: { _id: { $in: Types.ObjectId[] } } }, unknown]) =>
+  $match._id.$in.flatMap((id) => (sizes.has(String(id)) && id instanceof Types.ObjectId ? [{ bytes: sizes.get(String(id)) }] : []))
+);
+const choose = (raw: unknown) => chosenSkills({ Skill: { aggregate } } as unknown as ScopedDb, raw);
 
 describe("choosing an agent's skills", () => {
   it("keeps the ids in the order they were given", async () => {
@@ -13,9 +17,20 @@ describe("choosing an agent's skills", () => {
     expect(await choose([])).toEqual({ ids: [] });
   });
 
+  it("takes as much as a claim may carry, and not a byte more", async () => {
+    sizes.set(ONE, AGENT_SKILLS_MAX_BYTES - 20);
+    expect(await choose([ONE, TWO])).toHaveProperty("ids");
+    sizes.set(ONE, AGENT_SKILLS_MAX_BYTES + 1024 * 1024);
+    expect(await choose([ONE, TWO])).toEqual({ error: "An agent's skills may take at most 4 MB. These take 5 MB." });
+    sizes.set(ONE, AGENT_SKILLS_MAX_BYTES - 19);
+    expect(await choose([ONE, TWO])).toHaveProperty("error");
+    expect(await choose([TWO])).toHaveProperty("ids");
+  });
+
   it.each([
     ["no list", "x", "skills must be a list of skill ids"],
     ["something else than an id", [ONE, { $ne: null }], "skills must be a list of skill ids"],
+    ["an object with an id, which Mongoose takes for one", [{ id: ONE }], "skills must be a list of skill ids"],
     ["a name", ["release-notes"], "skills must be a list of skill ids"],
     ["one twice", [ONE, ONE], "A skill is chosen twice"],
     ["one twice, written otherwise", [ONE, ONE.toUpperCase()], "A skill is chosen twice"],

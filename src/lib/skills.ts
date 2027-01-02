@@ -1,5 +1,6 @@
 import { isValidObjectId, type Types } from "mongoose";
 import type { ScopedDb } from "./db-scope";
+import { outgrownAgent } from "./agent-skills";
 import { libraryProblem, filesBytes, parseSkillDraft, textBytes, WRITTEN_HERE, type SkillDraft } from "./skill-rules";
 import { formatFileSize } from "./storage-size";
 import type { ApiSkill, ApiSkillSummary, ISkill, ISkillVersion, SkillSource } from "@/types";
@@ -188,7 +189,11 @@ export async function updateSkill(
   const others = (await takenSizes(db)).filter((skill) => skill.id !== String(current._id));
   if (others.some((skill) => skill.name === draft.name)) return nameTaken(draft.name);
   const grows = filesBytes(draft.files) > filesBytes(current.files);
-  const refusal = grows ? libraryProblem(others.length + 1, sum(others) + filesBytes(draft.files)) : null;
+  const sizes = [...others, { id: String(current._id), bytes: filesBytes(draft.files) }];
+  const refusal = grows
+    ? libraryProblem(sizes.length, sum(sizes)) ??
+      (await outgrownAgent(db, String(current._id), new Map(sizes.map(({ id, bytes }) => [id, bytes])), String(editor)))
+    : null;
   if (refusal) return broken(refusal);
 
   const previous = versionOf(current);

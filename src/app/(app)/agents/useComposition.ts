@@ -46,7 +46,7 @@ export function useChosenSkills(source: string[] | undefined) {
   const [chosen, setChosen] = useState<string[]>(source ?? []);
   const [seededFrom, setSeededFrom] = useState(source);
   if (source && source !== seededFrom) {
-    if (!seededFrom || sameSkills(chosen, seededFrom)) setChosen(source);
+    if (sameSkills(chosen, seededFrom)) setChosen(source);
     setSeededFrom(source);
   }
   return {

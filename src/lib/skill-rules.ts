@@ -12,6 +12,8 @@ export const SKILL_MAX_BYTES = 2 * MB;
 export const SKILL_BODY_MAX_BYTES = 2 * SKILL_MAX_BYTES + 64 * KB;
 export const LIBRARY_MAX_SKILLS = 30;
 export const LIBRARY_MAX_BYTES = 10 * MB;
+// They travel with every task a worker takes. Room for two of the largest
+export const AGENT_SKILLS_MAX_BYTES = 4 * MB;
 export const SKILL_NAME_MAX = 64;
 export const SKILL_DESCRIPTION_MAX = 1024;
 export const SKILL_PATH_MAX = 200;

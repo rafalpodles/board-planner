@@ -40,7 +40,7 @@ export interface AgentSnapshot {
   agentId: string;
   name: string;
   sequence: SnapshotEntry[];
-  /** Only for a worker that can use them. Within the library's own limits, so never more than 30 skills and 1 MB */
+  /** Only for a worker that can use them. At most AGENT_SKILLS_MAX_BYTES, which is kept where they are chosen */
   skills?: ClaimedSkill[];
 }
 

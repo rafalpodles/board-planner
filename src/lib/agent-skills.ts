@@ -1,16 +1,26 @@
 import { isValidObjectId, Types } from "mongoose";
 import type { ScopedDb } from "./db-scope";
-import type { NamedAgent } from "./agent-label";
+import { agentLabel, type NamedAgent } from "./agent-label";
+import { AGENT_SKILLS_MAX_BYTES } from "./skill-rules";
+import { formatFileSize } from "./storage-size";
 import type { ClaimedSkill, ISkill } from "@/types";
 
-/** The skills an agent is to have, or why it may not. Any number of them fits a claim, since the library itself is limited. */
+const LIMIT = formatFileSize(AGENT_SKILLS_MAX_BYTES);
+
+/** The skills an agent is to have, or why it may not */
 export async function chosenSkills(db: ScopedDb, raw: unknown): Promise<{ ids: Types.ObjectId[] } | { error: string }> {
   if (!Array.isArray(raw) || !raw.every((id) => typeof id === "string" && isValidObjectId(id))) return { error: "skills must be a list of skill ids" };
   const ids = [...new Set(raw.map((id) => String(new Types.ObjectId(id as string))))];
   if (ids.length !== raw.length) return { error: "A skill is chosen twice" };
-  const known = await db.Skill.countDocuments({ _id: { $in: ids } });
-  if (known !== ids.length) return { error: "A chosen skill is no longer in the library. Remove it." };
-  return { ids: ids.map((id) => new Types.ObjectId(id)) };
+  const chosen = ids.map((id) => new Types.ObjectId(id));
+  const known = await db.Skill.aggregate<{ bytes: number }>([
+    { $match: { _id: { $in: chosen } } },
+    { $project: { bytes: { $sum: { $map: { input: "$files", as: "file", in: { $strLenBytes: "$$file.text" } } } } } },
+  ]);
+  if (known.length !== ids.length) return { error: "A chosen skill is no longer in the library. Remove it." };
+  const bytes = known.reduce((total, skill) => total + skill.bytes, 0);
+  if (bytes > AGENT_SKILLS_MAX_BYTES) return { error: `An agent's skills may take at most ${LIMIT}. These take ${formatFileSize(bytes)}.` };
+  return { ids: chosen };
 }
 
 /** As they are now, in the order they were chosen */
@@ -29,8 +39,16 @@ export async function claimedSkills(db: ScopedDb, ids: readonly Types.ObjectId[]
 export const agentCount = (db: ScopedDb, skillId: string): Promise<number> => db.Agent.countDocuments({ skills: skillId });
 
 export async function agentsWithSkill(db: ScopedDb, skillId: string) {
-  return db.Agent.find({ skills: skillId }, "name scope owner")
+  return db.Agent.find({ skills: skillId }, "name scope owner skills")
     .sort({ name: 1 })
     .populate<{ owner: NamedAgent["owner"] }>("owner", "username")
     .lean();
+}
+
+/** Why a skill may not grow to these sizes: an agent that has it would be over its limit */
+export async function outgrownAgent(db: ScopedDb, skillId: string, sizes: ReadonlyMap<string, number>, viewerId: string): Promise<string | null> {
+  const agent = (await agentsWithSkill(db, skillId)).find(
+    ({ skills = [] }) => skills.reduce((total, id) => total + (sizes.get(String(id)) ?? 0), 0) > AGENT_SKILLS_MAX_BYTES
+  );
+  return agent ? `Too large for ${agentLabel(agent, viewerId)}: an agent's skills may take at most ${LIMIT}` : null;
 }

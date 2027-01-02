@@ -140,7 +140,7 @@ function PaletteSkill({ skill, chosen, onAdd }: { skill: ApiSkillSummary; chosen
         size="sm"
         aria-disabled={chosen}
         aria-label={`${chosen ? "Added" : "Add"} ${skill.name}`}
-        onClick={chosen ? undefined : onAdd}
+        onClick={onAdd}
         className="shrink-0"
       >
         {chosen ? "Added" : "Add"}

@@ -117,6 +117,24 @@ describe("an agent's skills in the editor", () => {
     expect(screen.getAllByRole("heading", { name: "Skills" })).toHaveLength(1);
   });
 
+  it("say nothing of an empty library before it is read", async () => {
+    agent.skills = [];
+    library = () => new Promise(() => {});
+    await open();
+    expect(bucket().getByText("Loading the skills")).toBeTruthy();
+    expect(bucket().queryByText(/No skills|Drag/)).toBeNull();
+  });
+
+  it("say why they were not saved, and stay as they were chosen", async () => {
+    api.put.mockRejectedValue(new Error("An agent's skills may take at most 4 MB. These take 5 MB."));
+    await open();
+    fireEvent.click(button("Add review"));
+    await act(async () => fireEvent.click(button("Save")));
+    expect(screen.getByText(/^Not saved. An agent's skills may take at most 4 MB/)).toBeTruthy();
+    expect(has()).toHaveLength(2);
+    expect(guarded()).toBe(true);
+  });
+
   it("say that they could not be read, rather than that there are none, and read them again", async () => {
     const working = library;
     library = async () => Promise.reject(new Error("network"));
