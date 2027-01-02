@@ -8,7 +8,7 @@ import type { Reporter, TestCase, TestResult } from "@playwright/test/reporter";
  *
  * `E2E_SECOND_PASS=1` says this run is that second pass. A test the first pass failed, by the
  * `.last-run.json` CI keeps of it, that passes here is a flake too. Without that file
- * `--last-failed` runs the whole group, and none of it is a flake for having passed.
+ * `--last-failed` runs the whole shard, and none of it is a flake for having passed.
  */
 export const SECOND_PASS_ENV = "E2E_SECOND_PASS";
 export const FIRST_PASS_LAST_RUN = "e2e/.artifacts-first-pass/.last-run.json";

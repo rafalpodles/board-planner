@@ -5,6 +5,19 @@ import { join } from "node:path";
 const CI = readFileSync(join(__dirname, "..", ".github", "workflows", "ci.yml"), "utf8");
 const smokeJob = CI.slice(CI.indexOf("\n  smoke_worker:\n"), CI.indexOf("\n  smoke_licence:\n"));
 
+describe("a push while an earlier run of the same branch is in progress", () => {
+  // Most merges to main used to end with a cancelled run (BP-1332)
+  it("cancels that run on a branch, and leaves it to finish on main", () => {
+    const concurrency = CI.match(/^concurrency:\n((?: {2}.*\n)+)/m)?.[1] ?? "";
+    const expression = concurrency.match(/cancel-in-progress: \$\{\{(.*)\}\}/)?.[1];
+    const cancels = (ref: string) => new Function("github", `return ${expression}`)({ ref });
+
+    expect(concurrency).toContain("group: ci-${{ github.ref }}\n");
+    expect(cancels("refs/heads/bp-1/some-branch")).toBe(true);
+    expect(cancels("refs/heads/main")).toBe(false);
+  });
+});
+
 describe("the worker smoke job", () => {
   // In one run under `next dev` the worker's comment, status and release calls answered 404 while claim
   // and runs succeeded; the cause was not established (BP-1050)

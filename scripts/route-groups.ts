@@ -12,12 +12,12 @@
  * never drops a group, because a call one run happened not to make would fail the next pull
  * request that saw it. A group a route really lost costs a CI run, not a missed regression.
  */
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { GROUP_NAMES } from "../e2e/groups.ts";
 import { computeAffectedGroups } from "../e2e/affected-groups.ts";
+import { filesOf, jobDirs, ndjson, testRunsOf } from "../e2e/request-logs.ts";
 import {
-  backToBack,
   groupsOf,
   lostLog,
   measureCallers,
@@ -25,7 +25,6 @@ import {
   unplannedCallers,
   type Caller,
   type LoggedRequest,
-  type TestWindow,
 } from "../e2e/route-groups.ts";
 
 const ROOT = join(import.meta.dirname, "..");
@@ -38,41 +37,12 @@ function routeFiles(): string[] {
     .sort();
 }
 
-function ndjson<T>(dir: string, file: string): T[] {
-  return readFileSync(join(dir, file), "utf8")
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as T);
-}
-
-function filesOf(dir: string, prefix: string): string[] {
-  return readdirSync(dir).filter((file) => file.startsWith(prefix) && file.endsWith(".ndjson"));
-}
-
-// One file per Playwright run; a second pass is a run of its own, with a global setup in between
-function testsOf(dir: string): TestWindow[] {
-  return filesOf(dir, "tests-").flatMap((file) => {
-    const lines = ndjson<TestWindow | { runEnd: number }>(dir, file);
-    const runEnd = lines.find((line): line is { runEnd: number } => "runEnd" in line)?.runEnd;
-    return backToBack(lines.filter((line): line is TestWindow => !("runEnd" in line)), runEnd);
-  });
-}
-
-function jobDirs(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  const own = readdirSync(dir).some((file) => file.endsWith(".ndjson")) ? [dir] : [];
-  const nested = readdirSync(dir)
-    .map((name) => join(dir, name))
-    .filter((path) => statSync(path).isDirectory());
-  return [...own, ...nested];
-}
-
 function measure(dir: string): Map<string, Caller[]> {
   const routeFor = routeResolver(routeFiles());
   const all = new Map<string, Caller[]>();
   for (const job of jobDirs(dir)) {
     const requests = filesOf(job, "requests-").flatMap((file) => ndjson<LoggedRequest>(job, file));
-    const tests = testsOf(job);
+    const tests = testRunsOf(job).flat();
     const callers = measureCallers(requests, tests, routeFor);
     const lost = lostLog(requests.length, tests.length, callers.size);
     if (lost) {
