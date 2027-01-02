@@ -5,6 +5,7 @@ import { Runner } from "./exec.js";
 import { unexpectedHistory } from "./provenance.js";
 import { RecordedDir } from "./sandbox.js";
 import { StreamEvent } from "./stream.js";
+import { SentTaskContext } from "./task-context.js";
 import { ClaimedTask, ExecutionResult, PassedCheck, SnapshotEntry } from "./types.js";
 
 export type StepOutcome =
@@ -71,6 +72,7 @@ export interface StepContext {
   signal?: AbortSignal;
   onEvent?: (event: StreamEvent) => void;
   onCost?: (usd: number | undefined) => void;
+  onContext?: (sent: SentTaskContext) => void;
   baseSha: string;
   runner: Runner;
   gitPath: string;
@@ -198,6 +200,7 @@ export async function runStep(
     signal: ctx.signal,
     onEvent: ctx.onEvent,
     onCost: ctx.onCost,
+    onContext: ctx.onContext,
     brief: {
       provider: entry.provider,
       prompt: entry.prompt ?? "",

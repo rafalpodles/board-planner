@@ -46,6 +46,7 @@ const task: ClaimedTask = {
   attempts: 1,
   previousRejectionReason: "",
   lastQuestion: null,
+  taskContext: null,
   runId: "run-1",
   agent: agentOf(DEFAULT_SEQUENCE),
 };
@@ -2201,6 +2202,22 @@ describe("runTask", () => {
     await runTask(h.deps, running("implement"));
 
     expect(h.recordRun.mock.calls[0][1].detail).not.toContain("cpw_");
+  });
+
+  it("keeps what the coding step was told around the task, and says nothing when none ran (BP-1275)", async () => {
+    const sent = { epic: true, links: 2, fields: 1, cut: false, characters: 900 };
+    const execute = vi.fn<Executor["execute"]>(async ({ onContext }) => {
+      onContext?.(sent);
+      return { kind: "result", result: completed };
+    });
+    const ran = harness({ executor: { execute } });
+    await runTask(ran.deps, running("implement"));
+    expect(ran.recordRun.mock.calls[0][1].taskContext).toEqual(sent);
+
+    const neverRan = harness({ executor: { execute } });
+    neverRan.workspace.create.mockRejectedValue(new Error("no space left"));
+    await runTask(neverRan.deps, running("implement"));
+    expect(neverRan.recordRun.mock.calls[0][1].taskContext).toBeUndefined();
   });
 
   const spending = (...costs: (number | undefined)[]) => ({

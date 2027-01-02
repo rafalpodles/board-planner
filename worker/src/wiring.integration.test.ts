@@ -91,13 +91,14 @@ async function readBody(request: IncomingMessage): Promise<Record<string, unknow
   }
 }
 
-function startBoard(lastQuestion?: unknown) {
+function startBoard(claimExtras: Record<string, unknown> = {}) {
   const calls: string[] = [];
   const events: RecordedEvent[] = [];
   const heartbeats: Array<Record<string, unknown>> = [];
   const comments: string[] = [];
   const statuses: string[] = [];
   const moves: Record<string, unknown>[] = [];
+  const runs: Record<string, unknown>[] = [];
   const unauthorized: string[] = [];
   const malformed: string[] = [];
   const streams = new Set<ServerResponse>();
@@ -234,7 +235,7 @@ function startBoard(lastQuestion?: unknown) {
           checklist: [{ text: "it works" }],
           execution: { attempts: execution.attempts, runId: execution.runId },
           agent: CLAIMED_AGENT,
-          ...(lastQuestion ? { lastQuestion } : {}),
+          ...claimExtras,
         });
         return;
       }
@@ -250,6 +251,12 @@ function startBoard(lastQuestion?: unknown) {
           moves.push(body);
         }
         json(response, 200, {});
+        return;
+      }
+
+      if (path === `/api/projects/${PROJECT_ID}/runs`) {
+        runs.push(body);
+        json(response, 201, {});
         return;
       }
 
@@ -283,6 +290,7 @@ function startBoard(lastQuestion?: unknown) {
     comments,
     statuses,
     moves,
+    runs,
     unauthorized,
     malformed,
     isRegistered: () => registered,
@@ -370,11 +378,11 @@ interface RunReport {
   pathRepairs: string[];
 }
 
-async function runWorkerAgainstTheBoard(opts: { takeTheTask: boolean; lastQuestion?: unknown; result?: unknown }): Promise<RunReport> {
+async function runWorkerAgainstTheBoard(opts: { takeTheTask: boolean; claim?: Record<string, unknown>; result?: unknown }): Promise<RunReport> {
   const stateDir = mkdtempSync(join(tmpdir(), "cp-int-"));
   writeFileSync(join(stateDir, "repos.json"), JSON.stringify({ repos: [REPO] }), { mode: 0o600 });
 
-  const board = startBoard(opts.lastQuestion);
+  const board = startBoard(opts.claim);
   const apiBaseUrl = await board.listen();
 
   const errors: string[] = [];
@@ -621,12 +629,19 @@ describe("a task an earlier run stopped on, answered by a person (BP-1266)", () 
   beforeAll(async () => {
     report = await runWorkerAgainstTheBoard({
       takeTheTask: false,
-      lastQuestion: {
-        outcome: "blocked",
-        text: "Which database?",
-        askedAt: "2027-01-01T10:00:00.000Z",
-        comments: [{ author: "Anna Nowak", username: "anna", body: "Postgres, please", createdAt: "2027-01-01T11:00:00.000Z" }],
-        olderLeftOut: false,
+      claim: {
+        lastQuestion: {
+          outcome: "blocked",
+          text: "Which database?",
+          askedAt: "2027-01-01T10:00:00.000Z",
+          comments: [{ author: "Anna Nowak", username: "anna", body: "Postgres, please", createdAt: "2027-01-01T11:00:00.000Z" }],
+          olderLeftOut: false,
+        },
+        taskContext: {
+          fields: [{ name: "Size", value: "M" }],
+          epic: { key: "CP-10", title: "Invoices", status: "Planned", description: "Why invoices matter.", descriptionCut: false },
+          links: [{ kind: "blocked_by", key: "CP-7", title: "Choose a database", status: "Done" }],
+        },
       },
       result: { ...RESULT_PAYLOAD, status: "blocked", filesChanged: [], blockedReason: "Which version of Postgres?" },
     });
@@ -637,6 +652,13 @@ describe("a task an earlier run stopped on, answered by a person (BP-1266)", () 
     expect(report.prompts[0]).toContain("Which database?");
     expect(report.prompts[0]).toContain('"Anna Nowak" (username "anna")');
     expect(report.prompts[0]).toContain("Postgres, please");
+  });
+
+  it("gives it the epic, the linked task and the field, and tells the board how much that was (BP-1275)", () => {
+    expect(report.prompts[0]).toContain("Why invoices matter.");
+    expect(report.prompts[0]).toContain('blocked by CP-7: "Choose a database"');
+    expect(report.prompts[0]).toContain('"Size": "M"');
+    expect(report.board.runs).toMatchObject([{ outcome: "blocked", taskContext: { epic: true, links: 1, fields: 1, cut: false, characters: expect.any(Number) } }]);
   });
 
   it("tells the board that the run ended with a question of its own", () => {

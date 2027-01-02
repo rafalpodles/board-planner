@@ -10,6 +10,8 @@ import {
   MEMBER_FULL_NAME,
   MEMBER_ID,
   MEMBER_USERNAME,
+  OTHER_PROJECT_ID,
+  OTHER_PROJECT_KEY,
   PROJECT_ID,
   PROJECT_KEY,
   WORKER_CREDENTIAL,
@@ -21,7 +23,8 @@ import { signIn, signInContext } from "./session";
 /**
  * BP-1266. An agent stops with a question, a person answers on the task, and the next claim carries
  * both. The worker is played over HTTP with its own credential, the person through the page; whose
- * comment counts and what a question costs are decided by queries and a pipeline only MongoDB judges.
+ * comment counts, what a question costs and what of a task's surroundings a machine's owner may read
+ * are decided by queries and a pipeline only MongoDB judges.
  */
 
 const REVIEW = "needs_human_review";
@@ -215,6 +218,82 @@ test("an answer counts by what its writer may do when the task is claimed", asyn
   } finally {
     await handle.collection("roles").deleteOne({ _id: roleId });
   }
+});
+
+// BP-1275. The machine is the member's, who reads this board and not the other one
+test("the epic, the linked tasks and the fields go with the claim, as far as the machine's owner may read", async ({ request }) => {
+  const handle = await db();
+  const [size, due] = [new mongoose.Types.ObjectId(), new mongoose.Types.ObjectId()];
+  const field = { required: false, showOnCard: false, showInList: false, filterable: false, archived: false };
+  await handle.collection("projects").updateOne({ _id: PROJECT_ID }, {
+    $set: {
+      customFields: [
+        { ...field, _id: size, name: "Sizes", fieldType: "multiselect", order: 0, options: [{ id: "opt_s", value: "Small", color: "#fff", order: 0 }, { id: "opt_l", value: "Large", color: "#fff", order: 1 }] },
+        { ...field, _id: due, name: "Launch", fieldType: "date", order: 1, options: [] },
+      ],
+    },
+  });
+  await handle.collection("projects").deleteMany({ _id: OTHER_PROJECT_ID });
+  await handle.collection("projects").insertOne({ _id: OTHER_PROJECT_ID, name: "Other", key: OTHER_PROJECT_KEY, columns: [], customFields: [], createdBy: ADMIN_ID, createdAt: new Date(), updatedAt: new Date() });
+  await handle.collection("workers").updateOne({ _id: WORKER_ID }, { $set: { owner: MEMBER_ID } });
+  await handle.collection("agents").updateOne({ _id: AGENT }, { $set: { owner: MEMBER_ID } });
+
+  let number = TASK_NUMBER;
+  const add = async (title: string, over: Record<string, unknown> = {}) => {
+    const _id = new mongoose.Types.ObjectId();
+    await handle.collection("tasks").insertOne({
+      _id, project: PROJECT_ID, taskNumber: ++number, title, description: "", priority: "medium", category: "user-story", status: "planned",
+      assignee: null, agent: null, checklist: [], linkedPRs: [], blockedBy: [], relations: [], watchers: [], customFieldValues: {}, order: 0,
+      archivedAt: null, createdBy: ADMIN_ID, createdAt: new Date(), updatedAt: new Date(), ...over,
+    });
+    return String(_id);
+  };
+  const epic = await add("Invoices", { description: "Customers ask for invoices." });
+  const blocker = await add("Choose a database", { status: "done" });
+  const archived = await add("Archived idea");
+  const elsewhere = await add("A secret of the other board", { project: OTHER_PROJECT_ID, taskNumber: 7 });
+  const link = async (from: string, to: string, type: string) => {
+    const linked = await request.post(`/api/projects/${PROJECT_ID}/tasks/${from}/links`, { headers: MEMBER_AUTH, data: { taskId: to, type } });
+    expect(linked.status(), await linked.text()).toBe(200);
+  };
+  await link(epic, String(taskId), "parent_of");
+  await link(String(taskId), blocker, "blocked_by");
+  await link(String(taskId), archived, "relates");
+  await handle.collection("tasks").updateOne({ title: "Archived idea" }, { $set: { archivedAt: new Date() } });
+  // The app refuses a link across boards, so this is how one could only be stored
+  await handle.collection("tasks").updateOne(
+    { _id: taskId },
+    {
+      $push: { relations: { task: new mongoose.Types.ObjectId(elsewhere), type: "relates" } } as never,
+      $set: { assignee: MEMBER_ID, assignedBy: MEMBER_ID, customFieldValues: { [String(size)]: ["opt_l", "opt_s"], [String(due)]: "2027-02-01" } },
+    }
+  );
+
+  const { runId, body } = await claim(request);
+
+  const own = {
+    fields: [{ name: "Sizes", value: "Small, Large" }, { name: "Launch", value: "2027-02-01" }],
+    epic: { key: `${PROJECT_KEY}-3401`, title: "Invoices", status: "Planned", description: "Customers ask for invoices.", descriptionCut: false },
+    links: [{ kind: "blocked_by", key: `${PROJECT_KEY}-3402`, title: "Choose a database", status: "Done" }],
+  };
+  expect(body.taskContext).toEqual(own);
+
+  const now = new Date().toISOString();
+  const taskContext = { epic: true, links: 1, fields: 2, cut: false, characters: 640 };
+  const posted = await request.post(`/api/projects/${PROJECT_ID}/runs`, {
+    headers: asWorker,
+    data: { taskId, taskKey: `${PROJECT_KEY}-${TASK_NUMBER}`, runId, outcome: "released", detail: "", startedAt: now, finishedAt: now, taskContext },
+  });
+  expect(posted.status(), await posted.text()).toBe(201);
+  expect((await handle.collection("agentruns").findOne({ runId }))?.taskContext).toEqual(taskContext);
+
+  // Given the other board to read, the owner's machine is told its task's key and no more
+  const released = await request.post(`/api/projects/${PROJECT_ID}/tasks/${taskId}/release`, { headers: asWorker });
+  expect(released.status(), await released.text()).toBe(200);
+  await handle.collection("grants").insertOne({ subject: MEMBER_ID, relation: "viewer", objectType: "project", object: OTHER_PROJECT_ID, createdBy: ADMIN_ID, createdAt: new Date(), updatedAt: new Date() });
+  const again = await claim(request);
+  expect(again.body.taskContext).toEqual({ ...own, links: [...own.links, { kind: "relates", key: `${OTHER_PROJECT_KEY}-7` }] });
+  expect(JSON.stringify(again.body)).not.toContain("A secret of the other board");
 });
 
 test("five questions spend no attempt and the sixth does", async ({ request }) => {

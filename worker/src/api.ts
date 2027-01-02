@@ -4,7 +4,7 @@ import { join } from "path";
 import { Bootstrap } from "./config.js";
 import { Identity, loadIdentity, PROTOCOL_VERSION, Store } from "./registration.js";
 import { RunRecord } from "./run-record.js";
-import { AgentSnapshot, ClaimedTask, LastQuestion, SnapshotEntry } from "./types.js";
+import { AgentSnapshot, ClaimedTask, LastQuestion, SnapshotEntry, TaskContext } from "./types.js";
 
 type Fetch = typeof globalThis.fetch;
 
@@ -155,6 +155,7 @@ interface RawTask {
   agent?: unknown;
   previousRejectionReason?: unknown;
   lastQuestion?: unknown;
+  taskContext?: unknown;
 }
 
 function parseLastQuestion(value: unknown): LastQuestion | null {
@@ -178,6 +179,31 @@ function parseLastQuestion(value: unknown): LastQuestion | null {
       ];
     }),
     olderLeftOut: raw.olderLeftOut === true,
+  };
+}
+
+function entriesOf(value: unknown): Record<string, unknown>[] {
+  return (Array.isArray(value) ? value : []).filter((entry) => typeof entry === "object" && entry !== null);
+}
+
+const textOr = (value: unknown, fallback = ""): string => (typeof value === "string" ? value : fallback);
+
+function parseTaskContext(value: unknown): TaskContext | null {
+  if (typeof value !== "object" || value === null) return null;
+  const raw = value as Record<string, unknown>;
+  const epic = entriesOf([raw.epic]).find((entry) => isSafeTaskKey(textOr(entry.key)));
+  return {
+    fields: entriesOf(raw.fields).flatMap(({ name, value: held }) =>
+      typeof name === "string" && typeof held === "string" ? [{ name, value: held }] : []
+    ),
+    epic: epic
+      ? { key: textOr(epic.key), title: textOr(epic.title), status: textOr(epic.status), description: textOr(epic.description), descriptionCut: epic.descriptionCut === true }
+      : null,
+    links: entriesOf(raw.links).flatMap((link) =>
+      isSafeTaskKey(textOr(link.key))
+        ? [{ key: textOr(link.key), kind: textOr(link.kind), title: typeof link.title === "string" ? link.title : null, status: textOr(link.status) }]
+        : []
+    ),
   };
 }
 
@@ -509,6 +535,7 @@ export function createApiClient(
         previousRejectionReason:
           typeof raw.previousRejectionReason === "string" ? raw.previousRejectionReason : "",
         lastQuestion: parseLastQuestion(raw.lastQuestion),
+        taskContext: parseTaskContext(raw.taskContext),
         // The run stored on the task wins over the one this call proposed: the server is what
         // every later event is checked against
         runId:

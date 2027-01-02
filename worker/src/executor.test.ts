@@ -5,7 +5,7 @@ import { describe, it, expect, vi, afterAll, afterEach } from "vitest";
 import { PROTECTED_PATHS_BRIEF } from "./gates/protected-paths.js";
 import { NO_RUN } from "./agents/agent.js";
 import { claudeAgent } from "./agents/claude.js";
-import { createExecutor } from "./executor.js";
+import { createExecutor, type ExecuteOptions } from "./executor.js";
 import { SANDBOX_COMMAND } from "./sandbox.js";
 import { UNCONFINED_ESCAPE_HATCH } from "./env.js";
 import { parseStream, StreamEvent } from "./stream.js";
@@ -677,7 +677,7 @@ describe("createExecutor", () => {
     const flagIndex = args.indexOf("--append-system-prompt");
     expect(flagIndex).toBeGreaterThanOrEqual(0);
     expect(args[flagIndex + 1]).toMatch(/untrusted/i);
-    expect(args[flagIndex + 1]).toMatch(/quoted between fences[^.]*a person commented/);
+    expect(args[flagIndex + 1]).toMatch(/quoted between fences[^.]*a person commented[^.]*an epic, a linked task or a field/);
   });
 
   // BP-289: a retry used to start cold, with no memory of why the last attempt's change was
@@ -722,6 +722,55 @@ describe("createExecutor", () => {
     const prompt = args[args.lastIndexOf("-p") + 1];
     expect(prompt).toContain("```\nWhich database?\n```");
     expect(prompt).toMatch(/"Anna Nowak" \(username "anna"\) wrote at \S+:\n\n```\nPostgres\n```/);
+  });
+
+  describe("what the board holds around the task (BP-1275)", () => {
+    const taskContext = {
+      fields: [{ name: "Size", value: "M" }],
+      epic: { key: "CP-10", title: "Invoices", status: "Planned", description: "Why invoices matter.", descriptionCut: false },
+      links: [{ key: "CP-7", kind: "blocked_by", title: "Choose a database", status: "Done" }],
+    };
+    const promptFor = async (over: Parameters<typeof claimedTask>[0], onContext?: ExecuteOptions["onContext"]) => {
+      const { runner, run } = runnerReturning({ code: 0, stdout: completed(FIXTURE_RESULT), stderr: "", timedOut: false });
+      await createExecutor(config, runner, CLAUDE_PATH).execute({ ...options, task: claimedTask(over), onContext });
+      const args = run.mock.calls[0][1] as string[];
+      return args[args.lastIndexOf("-p") + 1];
+    };
+
+    it("is in the prompt after the task's own words and before what a person answered", async () => {
+      const lastQuestion = { refused: false, text: "Which database?", answers: [], olderLeftOut: false };
+      const prompt = await promptFor({ acceptanceCriteria: ["it works"], taskContext, lastQuestion });
+
+      const order = ["it works", '"Size": "M"', "Invoices", "Choose a database", "Why invoices matter.", "Which database?"].map((words) => prompt.indexOf(words));
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(order).not.toContain(-1);
+    });
+
+    it("leaves the prompt as it was when the board sends nothing, or has nothing to say", async () => {
+      const asBefore = "Task CP-158: Add a thing\n\nbody\n\nAcceptance criteria:\n- it works";
+
+      expect(await promptFor({ acceptanceCriteria: ["it works"], taskContext: null })).toBe(asBefore);
+      expect(await promptFor({ acceptanceCriteria: ["it works"], taskContext: { fields: [], epic: null, links: [] } })).toBe(asBefore);
+    });
+
+    it("tells its caller what the prompt held, and nothing when the board sent nothing", async () => {
+      const onContext = vi.fn();
+      const prompt = await promptFor({ taskContext }, onContext);
+
+      expect(onContext).toHaveBeenCalledExactlyOnceWith({ epic: true, links: 1, fields: 1, cut: false, characters: prompt.length - "Task CP-158: Add a thing\n\nbody".length });
+      onContext.mockClear();
+      await promptFor({ taskContext: null }, onContext);
+      expect(onContext).not.toHaveBeenCalled();
+    });
+
+    it("tells it nothing of a step that never ran", async () => {
+      const { runner } = runnerReturning({ code: 0, stdout: "", stderr: "", timedOut: false });
+      const onContext = vi.fn();
+
+      const brief = { ...options.brief, provider: "codex" };
+      expect(await createExecutor(config, runner, CLAUDE_PATH).execute({ ...options, brief, task: claimedTask({ taskContext }), onContext })).toMatchObject({ kind: "machine_fault" });
+      expect(onContext).not.toHaveBeenCalled();
+    });
   });
 
   it("says nothing about a previous rejection when the claim did not carry one", async () => {

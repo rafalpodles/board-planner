@@ -23,6 +23,7 @@ import { pinGit } from "./worktree-pin.js";
 import { Reporter } from "./reporter.js";
 import { SHUTDOWN_SIGNAL } from "./commands.js";
 import { scrub } from "./scrub.js";
+import { SentTaskContext } from "./task-context.js";
 import { OutcomeKind, Phase, Telemetry } from "./telemetry.js";
 import {
   BaseUnavailableError,
@@ -600,6 +601,10 @@ export async function runTask(
   const cost = createRunCost();
   let delivered: () => DeliveredPullRequest[] = () => [];
   let stoppedAtMerge = false;
+  let taskContext: SentTaskContext | undefined;
+  const onContext = (sent: SentTaskContext): void => {
+    taskContext = sent;
+  };
 
   // Every exit goes through here, which is what makes it the one place a run can be recorded from.
   // `reason` only ever accompanies "gateRejected" — the gate's own verdict, read back at the next
@@ -620,6 +625,7 @@ export async function runTask(
         costReported: cost.reported,
         pullRequests: delivered(),
         stoppedAtMerge,
+        taskContext,
       }),
     );
   };
@@ -756,6 +762,7 @@ export async function runTask(
           signal: deps.signal,
           onEvent,
           onCost: cost.add,
+          onContext,
           baseSha: worktree.baseSha,
           runner,
           gitPath: deps.gitPath,

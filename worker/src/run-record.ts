@@ -1,6 +1,7 @@
 import { OutcomeKind } from "./telemetry.js";
 import { scrub } from "./scrub.js";
 import { RunState } from "./steps.js";
+import { SentTaskContext } from "./task-context.js";
 import { ClaimedTask } from "./types.js";
 
 // The worker's own vocabulary is about what it did; the board's is about what came of it. Only
@@ -48,6 +49,8 @@ export interface RunRecord {
   /** What repairing its own refused checks took (BP-1273). */
   repairs?: number;
   repairCostUsd?: number;
+  /** What the coding steps were told around the task; absent when none ran or the board sent nothing. */
+  taskContext?: SentTaskContext;
 }
 
 export interface DeliveredPullRequest {
@@ -76,7 +79,7 @@ export function recordFor(
    * attempt does not start cold; `detail` used to be left blank here for exactly the field it now
    * fills. */
   reason?: string,
-  facts: Pick<RunRecord, "costReported" | "pullRequests" | "stoppedAtMerge"> = {}
+  facts: Pick<RunRecord, "costReported" | "pullRequests" | "stoppedAtMerge" | "taskContext"> = {}
 ): RunRecord {
   const refused = kind === "gateRejected";
   return {

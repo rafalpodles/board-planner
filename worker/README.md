@@ -53,6 +53,15 @@ A `protected-paths` rejection also records the change on the task, so that a per
 there and **accept** it: the machine then pushes that exact commit and opens a pull request. See
 [Accepting a refused change](#accepting-a-refused-change).
 
+The coding step is also told what the board holds around the task, which the claim carries as
+`taskContext`: the task's own fields by name, the tasks linked to it with their column and the kind of
+link, and the epic it is part of with its description. The board picks it at the claim, as far as the
+machine's owner may read at that moment. A task of another board is its key and nothing else, and not
+even that where the owner cannot read that board; archived tasks are left out. It is quoted as other
+people's words, in that order, under one limit of 12,000 characters, and the prompt says what did not
+fit. The review gate is not told any of it. The run's record says how much was sent, in counts and
+characters. A board older than this worker sends none, and the prompt is then what it was.
+
 An agent that cannot finish stops with a question, which goes on the task as a comment, and the task
 goes to the review column. The first five questions of a task spend no attempt; from the sixth each
 spends one, as every question does on a board older than this worker. A usage limit returns the task to the queue with its attempt refunded — it is not the

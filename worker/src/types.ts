@@ -47,6 +47,22 @@ export interface LastQuestion {
   olderLeftOut: boolean;
 }
 
+/** A task linked to the claimed one, by a kind read from the claimed one. */
+export interface LinkedTask {
+  key: string;
+  kind: string;
+  /** Null for a task of another board, which is its key and nothing else */
+  title: string | null;
+  status: string;
+}
+
+/** What the board holds around a task, as far as the machine's owner may read it. */
+export interface TaskContext {
+  fields: { name: string; value: string }[];
+  epic: { key: string; title: string; status: string; description: string; descriptionCut: boolean } | null;
+  links: LinkedTask[];
+}
+
 export interface ClaimedTask {
   taskId: string;
   projectId: string;
@@ -64,6 +80,8 @@ export interface ClaimedTask {
   previousRejectionReason: string;
   /** Null on a server from before BP-1266, and where nothing stopped the task. The coding step's prompt only, as above. */
   lastQuestion: LastQuestion | null;
+  /** Null on a server from before BP-1275, where the owner may not read the board, and where reading it failed. The coding step's prompt only, as above. */
+  taskContext: TaskContext | null;
   // Resolved by the server at claim time and sent whole, not by reference: the agent can be edited
   // or deleted while this run holds the task, and a run has to mean what it meant when it started.
   agent: AgentSnapshot;

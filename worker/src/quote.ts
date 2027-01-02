@@ -28,17 +28,33 @@ export interface QuoteLimits {
   limit: number;
   /** Which end of a text over the limit is quoted. */
   keep: "start" | "end";
+  /** Part of it is missing already, so the quotation says so even when the rest fits. */
+  alreadyCut?: boolean;
 }
 
 /** Text somebody else wrote, as a block the agent can tell from its own instructions and the text cannot close. */
-export function quoteUntrusted(text: string, { limit, keep }: QuoteLimits): string {
-  const clean = cleanUntrusted(text);
-  const cut = clean.length > limit;
-  const kept = cut ? withoutUnprinted(keep === "start" ? clean.slice(0, limit) : clean.slice(-limit)) : clean;
-  const longestRun = Math.max(0, ...(kept.match(/`+/g) ?? []).map((run) => run.length));
+export function quoteUntrusted(text: string, limits: QuoteLimits): string {
+  return quoteCleaned(cleanUntrusted(text), limits);
+}
+
+/** The same for a text that went through cleanUntrusted. */
+export function quoteCleaned(clean: string, { limit, keep, alreadyCut = false }: QuoteLimits): string {
+  const over = clean.length > limit;
+  const kept = over ? withoutUnprinted(keep === "start" ? clean.slice(0, limit) : clean.slice(-limit)) : clean;
+  const note = over || alreadyCut ? `\n(Cut: only the ${keep === "start" ? "first" : "last"} ${Math.min(limit, clean.length)} characters are quoted.)` : "";
+  return `${fenced(kept)}${note}`;
+}
+
+/** Text already cleaned, between more backticks than it holds. */
+export function fenced(text: string): string {
+  const longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
   const fence = "`".repeat(Math.max(3, longestRun + 1));
-  const note = cut ? `\n(Cut: only the ${keep === "start" ? "first" : "last"} ${limit} characters are quoted.)` : "";
-  return `${fence}\n${kept}\n${fence}${note}`;
+  return `${fence}\n${text}\n${fence}`;
+}
+
+/** Untrusted text on one line, whole, in quotes it cannot close. */
+export function quoteLine(text: string): string {
+  return JSON.stringify(cleanUntrusted(text).replace(/\s+/g, " "));
 }
 
 /** An untrusted name on one line, in quotes it cannot close. */
