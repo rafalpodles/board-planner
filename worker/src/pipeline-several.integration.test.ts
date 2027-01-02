@@ -783,6 +783,14 @@ describe("a run across several repositories", () => {
     expect(vi.mocked(run.deps.logError!).mock.calls.flat().filter((line) => line.includes("README"))).toHaveLength(1);
   });
 
+  it("does not say it stopped at the merge when it had no pull request to merge", async () => {
+    const run = build({ write: (w) => write(w.api, "api.txt", "a\n") });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, MERGE));
+
+    expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1]).toMatchObject({ outcome: "failed", stoppedAtMerge: false, pullRequests: [] });
+  });
+
   it("names by repository a commit it pushed there without opening a pull request", async () => {
     const run = build({
       write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
