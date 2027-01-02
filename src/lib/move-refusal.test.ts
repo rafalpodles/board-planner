@@ -19,7 +19,7 @@ describe("what a refused move is missing", () => {
     ["ci_not_reported", { pullRequest: 7, check: "gate" }, "Required check gate not reported on #7"],
     ["ci_not_reported", { pullRequest: 7 }, "Required check not reported on #7"],
     ["ci_none", { pullRequest: 7 }, "No CI on #7"],
-    ["ci_not_passed", { pullRequest: 7 }, "No check passed on #7"],
+    ["ci_not_passed", { pullRequest: 7 }, "No CI pass recorded on #7"],
     ["unread", { pullRequest: 7 }, "CI on #7 could not be read"],
     ["unread", { rule: "merged", pullRequest: 7 }, "Pull request #7 could not be read"],
     ["unread", { rule: "merged" }, "Pull request could not be read"],

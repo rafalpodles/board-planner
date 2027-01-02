@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import bcrypt from "bcryptjs";
 import mongoose, { Types } from "mongoose";
+import { missingItems } from "./move-refusal";
 import type { ActivityAction, ApiTask, IColumnRule, ILinkedPR, RuleConflict } from "@/types";
 
 // Real routes, credentials and database; only GitHub is played. The unit job has no mongod:
@@ -535,6 +536,9 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
           const { id, answer } = await moveWith([11, "unit", null]);
           refusedFor(answer, "ci:unread");
           expect(answer.body.ruleConflict?.unread).toMatch(why);
+          expect(missingItems(answer.body.ruleConflict!).items).toEqual([
+            `CI on #7 could not be read: ${how === 403 ? "the token may not read workflow runs" : "GitHub did not answer"}`,
+          ]);
           expect(await stored(id)).toMatchObject({ status: "in_review", linkedPRs: [{ ci: "success", ciPassed: true }] });
         },
         15_000
