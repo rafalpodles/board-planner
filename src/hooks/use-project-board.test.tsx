@@ -1449,6 +1449,39 @@ describe("a board nothing has happened to (BP-1230)", () => {
       }
     });
 
+    it("goes on counting when the browser's clock is set back three hours", async () => {
+      const now = vi.spyOn(Date, "now").mockReturnValue(20_000_000);
+      try {
+        let readAt = "2027-01-02T10:05:00.000Z";
+        serve(() => readAt, run);
+        await mounted();
+
+        readAt = "2027-01-02T10:06:00.000Z";
+        now.mockReturnValue(20_000_000 - 3 * 60 * 60_000);
+        await act(async () => poll.tick());
+        expect(board.tasks.map((t) => t.asOf)).toEqual([readAt, readAt]);
+      } finally {
+        now.mockRestore();
+      }
+    });
+
+    it("leaves the last server time behind when an older server answers that nothing changed", async () => {
+      const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+      try {
+        let readAt: string | null = "2027-01-02T10:05:00.000Z";
+        serve(() => readAt, run);
+        await mounted();
+        expect(board.tasks[0].asOf).toBe(readAt);
+
+        readAt = null;
+        now.mockReturnValue(1_000_000 + 60_000);
+        await act(async () => poll.tick());
+        for (const shown of board.tasks) expect(shown).not.toHaveProperty("asOf");
+      } finally {
+        now.mockRestore();
+      }
+    });
+
     it("keeps the time in the rows of a server that puts it there", async () => {
       const older = { ...run, quiet: undefined, asOf: "2027-01-02T10:05:00.000Z" };
       serve(() => null, older);
