@@ -254,7 +254,7 @@ describe("the changes of an update", () => {
   });
 
   it("show every line an interpreter would see, as it is stored", async () => {
-    const stored = ["#!/bin/sh", "\techo \u{1F469}\u200D\u{1F4BB} \u2764\uFE0F", "# <b>note</b> \f z\u0301\u00A0", "", "  run  it", "x"].join("\r\n");
+    const stored = ["#!/bin/sh", "\techo \u{1F469}\u200D\u{1F4BB} \u2764\uFE0F", "\f# <b>note</b> z\u0301\u00A0", "", "  run  it", "x"].join("\r\n");
     expect(parseSkillDraft({ name: "review", description: "d", files: [{ path: "SKILL.md", text: "x" }, { path: "run.sh", text: stored }] }).ok).toBe(true);
     update = { ...update, before: text({}), after: text({ "run.sh": stored }) };
     await openUpdate();

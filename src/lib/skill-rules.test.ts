@@ -105,6 +105,9 @@ describe("what a skill may not hold", () => {
 
   it.each([
     ["a control character", "a\x1Bb"],
+    ["a form feed after an indentation", "    \fprint(1)"],
+    ["a form feed after text", "a\f"],
+    ["a second form feed", "\f\fa"],
     ["a next line", "a\x85b"],
     ["a line separator", "# a\u2028b"],
     ["a paragraph separator", "# a\u2029b"],
@@ -136,9 +139,10 @@ describe("what a skill may not hold", () => {
     expect(errorOf(skill({ description: "a\u{E0041}b" }))).toBe("The description has hidden characters");
   });
 
-  it("is not an emoji, a line end, a tab, a form feed or a byte order mark at the start", () => {
+  it("is not an emoji, a line end, a tab, a form feed that begins a line or a byte order mark at the start", () => {
     const emoji = "\u{1F469}\u{1F3FD}\u200D\u{1F4BB} \u2764\uFE0F\u200D\u{1F525} \u2764\uFE0E 1\uFE0F\u20E3 #\uFE0F\u20E3 \u{1F3F4}\u200D\u2620\uFE0F \u{1F1F5}\u{1F1F1} \u00A9\uFE0F";
-    expect(errorOf(withFile("run.sh", `\uFEFF${emoji}\r\n\n\ta\f\u0645\u06CC z\u0301\u00A0`))).toBeNull();
+    expect(errorOf(withFile("run.sh", `\uFEFF${emoji}\r\n\n\f\n\fdef a():\r\n\f    b\n\ta\u0645\u06CC z\u0301\u00A0`))).toBeNull();
+    expect(errorOf(withFile("LICENSE", "\fText"))).toBeNull();
     expect(errorOf(skill({ description: emoji }))).toBeNull();
   });
 });
@@ -154,7 +158,7 @@ describe("what an agent would run as it loads a skill", () => {
     ["over two lines", "x !`date\n-u`"],
     ["with something filled in between", "!$ARGUMENTS`date`"],
     ["with something filled in before", "$1!`date`"],
-    ["with several filled in", "!${CLAUDE_EFFORT}$ARGUMENTS[0]$name`date`"],
+    ["with several filled in", "!${CLAUDE_EFFORT}$ARGUMENTS[0]$2`date`"],
     ["as a block", "```!\ndate\n```"],
     ["as a block on a line", "a ```! date ```"],
     ["as a longer block", "````!\ndate\n````"],
@@ -163,16 +167,24 @@ describe("what an agent would run as it loads a skill", () => {
     ["as a block with something filled in last", "```$1!\ndate\n```"],
   ])("is refused with its line: a command %s", (_what, command) => {
     expect(at(`# Title\r\n\r\n${command}\n`)).toBe("SKILL.md runs a command as it loads, on line 3");
-    expect(header("name: x", `note: x ${command.split("\n")[0]}`)).toBe("SKILL.md runs a command as it loads, on line 3");
+    expect(header("name: x", `note: x ${command.replaceAll("\n", " ")}`)).toBe("SKILL.md runs a command as it loads, on line 3");
   });
 
-  it.each(["KEY=!`date`", "`!`", "Stop! `date`", "a ! `date`", "```sh\n! date\n```", "`$name!`", "if (!done) `x`", "```\n!x\n```", "![picture](a.md)"])("is not %j", (text) => {
+  it.each(["KEY=!`date`", "`!`", "Stop! `date`", "a ! `date`", "```sh\n! date\n```", "`$name!`", "`return !$user` and `$user`", "`test !$pid`", "`a !$1`", "`git commit !`", "Stop !`", "!`` x", "if (!done) `x`", "```\n!x\n```", "![picture](a.md)"])("is not %j", (text) => {
     expect(at(text)).toBeNull();
   });
 
   it("is refused in the description too, which an agent gets in the header", () => {
     expect(errorOf(skill({ description: "Does it --- !`date`" }))).toBe("The description runs a command as it loads");
     expect(frontmatterOf('---\ndescription: "\\u0021`date`"\n---\n').description).toBe("!`date`");
+  });
+
+  it("is looked for behind a named argument where the header names some", () => {
+    for (const command of ["!$user`date`", "$user!`date`", "``$user`!\ndate\n```"]) {
+      expect(at(command)).toBeNull();
+      expect(header("name: x", "arguments: [user]", "---", "", command, "---")).toBe("SKILL.md runs a command as it loads, on line 6");
+      expect(header("metadata:", "  arguments: 1", "---", "", command, "---")).toBeNull();
+    }
   });
 
   it("is only looked for in SKILL.md, the one file that is filled in", () => {

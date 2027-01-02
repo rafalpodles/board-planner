@@ -31,14 +31,20 @@ const SCRIPT_TYPES =
   /\.(?:sh|bash|zsh|ksh|csh|fish|ps1|psm1|bat|cmd|vbs|applescript|awk|tcl|py|pyw|ipynb|rb|pl|pm|php|lua|r|jl|jsx?|mjs|cjs|tsx?|mts|cts|go|rs|java|kts?|groovy|gradle|scala|swift|dart|exs?|c|cc|cpp|h|hpp|cs|mk|command|bats)$|(?:^|\/)(?:(?:Make|Rake|Just)file|Dockerfile(?:\.[\w-]+)?)$/i;
 // What no screen draws, what turns text round, and what ends a line for an interpreter but not for the reader: nobody
 // would see what is saved. An emoji may have its own marks, and a joiner to the next one; a file may begin with a
-// byte order mark; a form feed, as licences have, ends no line.
+// byte order mark and a line with a form feed, as sources and licences have: further in, Python forgets the indentation.
 const UNSEEN =
-  /[\0-\x08\v\x0E-\x1F\x7F-\x9F\u2028\u2029\uFFF9-\uFFFB]|\r(?!\n)|(?<!^)\uFEFF|(?<!\p{Extended_Pictographic}|[#*\d](?=\uFE0F\u20E3))[\uFE0E\uFE0F]|(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D|\u200D(?!\p{Extended_Pictographic})|(?![\u200D\uFE0E\uFE0F\uFEFF])\p{Default_Ignorable_Code_Point}/u;
+  /[\0-\x08\v\x0E-\x1F\x7F-\x9F\u2028\u2029\uFFF9-\uFFFB]|\r(?!\n)|(?<!^|\n)\f|(?<!^)\uFEFF|(?<!\p{Extended_Pictographic}|[#*\d](?=\uFE0F\u20E3))[\uFE0E\uFE0F]|(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D|\u200D(?!\p{Extended_Pictographic})|(?![\u200D\uFE0E\uFE0F\uFEFF])\p{Default_Ignorable_Code_Point}/u;
 
 // Claude Code runs these while it loads a skill, before anybody is asked: a command in backticks after a `!` that
-// begins a word, and a block opened with three backticks and a `!`. What it fills in (`$1`, `${NAME}`) may be empty.
-const FILLED_IN = String.raw`(?:\$(?:\{[^{}$\n]*\}|\w+(?:\[[^\[\]$\n]*\])?))*`;
-const RUNS_AT_LOAD = new RegExp(`(?<!\\S)${FILLED_IN}!${FILLED_IN}\`|\`${FILLED_IN}\`${FILLED_IN}\`${FILLED_IN}!`);
+// begins a word, and a block opened with three backticks and a `!`. What it fills in (`$1`, `${NAME}`) may be empty;
+// another `$name` is filled in only where the header has `arguments`.
+function runsAtLoad(names: string): RegExp {
+  const filledIn = String.raw`(?:\$(?:\{[^{}$\n]*\}|(?:${names})(?:\[[^\[\]$\n]*\])?))*`;
+  return new RegExp(`(?<!\\S)${filledIn}!${filledIn}\`[^\`]+\`|\`${filledIn}\`${filledIn}\`${filledIn}!`);
+}
+const RUNS_AT_LOAD = runsAtLoad(String.raw`ARGUMENTS|\d+`);
+const RUNS_AT_LOAD_NAMED = runsAtLoad(String.raw`\w+`);
+const NAMES_ARGUMENTS = /^arguments\s*:/im;
 const HEADER = /^\uFEFF?---[^\S\n]*\n([\s\S]*?)\n---[^\S\n]*(?:\n|$)/;
 const HEADER_BEGINS = /^\uFEFF?\s*---[^\S\n]*(?:\n|$)/;
 const HEADER_FIELD = /^([A-Za-z_][\w.-]*)\s*:(?:\s|$)/;
@@ -70,7 +76,7 @@ function headerProblem(text: string): string | null {
 /** What an agent would run as it loads the skill, and not by its own decision */
 export function entryProblem(text: string): string | null {
   const unix = text.replace(/\r\n/g, "\n");
-  const found = RUNS_AT_LOAD.exec(unix);
+  const found = (NAMES_ARGUMENTS.test(HEADER.exec(unix)?.[1] ?? "") ? RUNS_AT_LOAD_NAMED : RUNS_AT_LOAD).exec(unix);
   const command = found && `${SKILL_ENTRY_FILE} runs a command as it loads, on line ${unix.slice(0, found.index).split("\n").length}`;
   return headerProblem(unix) ?? command;
 }
