@@ -15,11 +15,11 @@ describe("what a task whose tests were red on base says", () => {
     expect(body).toContain("- `a.test.ts > adds`\n- `b.test.ts > takes`");
     expect(body).toContain("With it the suite names no other, ends with the same exit code and prints nothing else but what passed");
     expect(body).toContain(WHERE);
-    expect(body).not.toContain("takes no more tasks");
+    expect(body).not.toContain("takes no more");
   });
 
   it("says, once it holds the agent, what it waits for", () => {
-    expect(redOnBaseComment(red({ sincePassed: 2 }), "release/2", WHERE)).toContain("This worker takes no more tasks for this agent until the tests pass on `release/2`.\n\n");
+    expect(redOnBaseComment(red({ sincePassed: 2 }), "release/2", WHERE)).toContain("This worker takes no more of this project's tasks for this agent until the tests pass on `release/2`.\n\n");
   });
 
   it("shows the last lines of a suite that names no test", () => {
@@ -31,7 +31,7 @@ describe("what a task whose tests were red on base says", () => {
     for (const most of [red({ tests, sincePassed: 9 }), red({ tests: [], lastLines: tests.slice(0, 8), sincePassed: 9 })]) {
       const body = redOnBaseComment(most, "main", `In the worktree at \`/Users/someone/${"w".repeat(200)}\`.`);
       expect(body.length).toBeLessThan(2000);
-      expect(body).toContain("takes no more tasks for this agent");
+      expect(body).toContain("takes no more of this project's tasks for this agent");
     }
     expect(redOnBaseComment(red({ tests }), "main", WHERE)).toMatch(/- and 49\d\d more/);
   });

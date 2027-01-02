@@ -53,7 +53,7 @@ export function redOnBaseComment(red: RedOnBase, baseBranch: string, where: stri
   const branch = `\`${printed(baseBranch)}\``;
   const base = `${branch} at \`${red.baseSha.slice(0, 10)}\``;
   const held = holdsAgent(red)
-    ? ` This worker takes no more tasks for this agent until the tests pass on ${branch}.`
+    ? ` This worker takes no more of this project's tasks for this agent until the tests pass on ${branch}.`
     : "";
   const before =
     `The execution worker stopped: the tests were already failing before it changed anything, so this run did not spend an attempt. ` +
