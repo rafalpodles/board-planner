@@ -13,6 +13,11 @@ const CHANGED_MEANWHILE: SkillRefusal = {
   status: 409,
   error: "Somebody else changed this skill while you were editing it. Copy your text first, then open the skill again to see their version.",
 };
+const CHANGED_BEFORE_DELETE: SkillRefusal = {
+  ok: false,
+  status: 409,
+  error: "Somebody else changed this skill after you loaded it. Cancel and read their version, then delete it if you still want to.",
+};
 const nameTaken = (name: string): SkillRefusal => ({ ok: false, status: 409, error: `There is already a skill called ${name}` });
 const overLimit = (error: string): SkillRefusal => ({ ok: false, status: 400, error });
 const isDuplicate = (error: unknown) => (error as { code?: number } | null)?.code === 11000;
@@ -190,7 +195,13 @@ export async function updateSkill(
   return { ok: true, skill: saved, changes };
 }
 
-export async function deleteSkill(db: ScopedDb, skillId: string): Promise<ISkill | null> {
-  if (!isValidObjectId(skillId)) return null;
-  return db.Skill.findOneAndDelete({ _id: skillId }).lean<ISkill>();
+export async function deleteSkill(
+  db: ScopedDb,
+  skillId: string,
+  revision: number
+): Promise<{ ok: true; skill: ISkill } | SkillRefusal> {
+  if (!isValidObjectId(skillId)) return NOT_FOUND;
+  const skill = await db.Skill.findOneAndDelete({ _id: skillId, revision }).lean<ISkill>();
+  if (skill) return { ok: true, skill };
+  return (await findSkill(db, skillId)) ? CHANGED_BEFORE_DELETE : NOT_FOUND;
 }

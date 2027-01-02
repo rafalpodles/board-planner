@@ -234,10 +234,19 @@ describe("reading and removing", () => {
     const id = String(store[0]._id);
     for (const other of ["nope", new Types.ObjectId().toHexString()]) {
       expect(await findSkill(db, other)).toBeNull();
-      expect(await deleteSkill(db, other)).toBeNull();
+      expect(await deleteSkill(db, other, 1)).toMatchObject({ status: 404 });
       expect(await updateSkill(db, other, ANNA, 1, draft("one", 5))).toMatchObject({ status: 404 });
     }
-    expect(await deleteSkill(db, id)).toMatchObject({ name: "one" });
+    expect(await deleteSkill(db, id, 1)).toMatchObject({ ok: true, skill: { name: "one" } });
     expect(store).toEqual([]);
+  });
+
+  it("does not remove a skill somebody saved since it was read", async () => {
+    await create("one");
+    const id = String(store[0]._id);
+    await updateSkill(db, id, ANNA, 1, draft("one", 5));
+    expect(await deleteSkill(db, id, 1)).toMatchObject({ status: 409, error: expect.stringContaining("Somebody else changed this skill") });
+    expect(store).toHaveLength(1);
+    expect(await deleteSkill(db, id, 2)).toMatchObject({ ok: true });
   });
 });

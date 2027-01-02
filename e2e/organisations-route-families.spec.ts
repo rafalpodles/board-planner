@@ -116,7 +116,7 @@ test.describe("BP-670: what one organisation can reach of another's, route famil
 
     expect((await request.get(one, { headers: headers(GLOBEX) })).status()).toBe(404);
     expect((await request.put(one, { headers: headers(GLOBEX), data: { ...draft("taken over"), revision: 1 } })).status()).toBe(404);
-    expect((await request.delete(one, { headers: headers(GLOBEX) })).status()).toBe(404);
+    expect((await request.delete(one, { headers: headers(GLOBEX), data: { revision: 1 } })).status()).toBe(404);
     expect((await request.post(`${ORGANISATIONS_API}/api/skills`, { headers: headers(GLOBEX), data: draft("Globex's way") })).status()).toBe(201);
 
     const theirs = (await (await call(request, "get", "/api/skills", GLOBEX)).json()) as { name: string }[];

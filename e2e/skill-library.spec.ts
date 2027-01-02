@@ -142,8 +142,10 @@ test("every limit is refused with its number, and the dialog keeps what was past
   for (let i = 0; i < 4; i++) expect((await post(skill({ name: `big-${i}`, files: files(4, 64 * 1024) }))).status()).toBe(201);
   expect(await refusal(skill())).toContain("at most 1 MB");
 
-  const skills = (await (await page.request.get(API)).json()) as { _id: string }[];
-  for (const { _id } of skills) expect((await page.request.delete(`${API}/${_id}`, { headers: SAME_ORIGIN })).status()).toBe(200);
+  const skills = (await (await page.request.get(API)).json()) as { _id: string; revision: number }[];
+  for (const { _id, revision } of skills) {
+    expect((await page.request.delete(`${API}/${_id}`, { headers: SAME_ORIGIN, data: { revision } })).status()).toBe(200);
+  }
   for (let i = 0; i < 30; i++) expect((await post(skill({ name: `s-${i}` }))).status()).toBe(201);
   expect(await refusal(skill())).toContain("at most 30 skills");
 
@@ -179,6 +181,8 @@ test("an edit made on an older version is refused beside the text, which stays",
   await expect(dialog.getByRole("alert")).toContainText("Somebody else changed this skill");
   await expect(dialog.getByLabel("Instructions (SKILL.md)")).toHaveValue("mine");
 
+  const stale = await page.request.delete(`${API}/${made._id}`, { headers: SAME_ORIGIN, data: { revision: made.revision } });
+  expect(stale.status()).toBe(409);
   const kept = await (await page.request.get(`${API}/${made._id}`)).json();
   expect(kept.files).toEqual([{ path: "SKILL.md", text: "theirs", bytes: 6 }]);
   expect(kept).not.toHaveProperty("previous");
@@ -196,7 +200,7 @@ test("everybody reads the skills, and only an admin in the app changes one", asy
     for (const answer of [
       await page.request.post(API, { headers, data: skill({ name: "other" }) }),
       await page.request.put(one, { headers, data: { ...skill({ description: "changed" }), revision: 1 } }),
-      await page.request.delete(one, { headers }),
+      await page.request.delete(one, { headers, data: { revision: 1 } }),
     ]) {
       expect(answer.status(), `${answer.url()} ${await answer.text()}`).toBe(403);
     }

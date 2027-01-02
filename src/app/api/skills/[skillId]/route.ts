@@ -8,6 +8,8 @@ import { parseSkillDraft } from "@/lib/skill-rules";
 import { deleteSkill, findSkill, skillSize, toApiSkill, updateSkill } from "@/lib/skills";
 
 const notFound = () => NextResponse.json({ error: "Skill not found" }, { status: 404 });
+const revisionRequired = () =>
+  NextResponse.json({ error: "revision is required: the one the skill had when it was read" }, { status: 400 });
 
 export const GET = withAuth(async (_request, { params, db }) => {
   await connectDB();
@@ -23,9 +25,7 @@ export const PUT = withAdmin(async (request, { params, user, db }) => {
   const read = await readAuthenticatedJsonBody(request);
   if (!read.ok) return read.response;
   const { revision } = read.value;
-  if (!Number.isInteger(revision)) {
-    return NextResponse.json({ error: "revision is required: the one the skill had when it was read" }, { status: 400 });
-  }
+  if (!Number.isInteger(revision)) return revisionRequired();
   const parsed = parseSkillDraft(read.value);
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
 
@@ -43,18 +43,24 @@ export const PUT = withAdmin(async (request, { params, user, db }) => {
   return NextResponse.json(await toApiSkill(db, written.skill));
 });
 
-export const DELETE = withAdmin(async (_request, { params, user, db }) => {
+export const DELETE = withAdmin(async (request, { params, user, db }) => {
   const refused = machineRefusal(user);
   if (refused) return refused;
   await connectDB();
-  const removed = await deleteSkill(db, (await params).skillId);
-  if (!removed) return notFound();
+  const { skillId } = await params;
+  const read = await readAuthenticatedJsonBody(request);
+  if (!read.ok) return read.response;
+  const { revision } = read.value;
+  if (!Number.isInteger(revision)) return revisionRequired();
+
+  const removed = await deleteSkill(db, skillId, revision);
+  if (!removed.ok) return NextResponse.json({ error: removed.error }, { status: removed.status });
   await logInstanceAudit(db, {
     action: "skill_deleted",
     user: user._id,
     actorUsername: user.username,
-    target: removed.name,
-    detail: skillSize(removed),
+    target: removed.skill.name,
+    detail: skillSize(removed.skill),
   });
   return NextResponse.json({ ok: true });
 });

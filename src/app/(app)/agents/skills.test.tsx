@@ -186,6 +186,45 @@ describe("a new skill", () => {
     expect(valueOf("Name")).toBe("Bad Name");
   });
 
+  it("says a description is too long rather than cutting what was pasted", async () => {
+    await openNew();
+    const long = "d".repeat(1025);
+    expect((screen.getByLabelText("Description") as HTMLTextAreaElement).maxLength).toBe(-1);
+    type("Name", "review");
+    type("Description", long);
+    fireEvent.click(inDialog("Create"));
+    expect((await screen.findByRole("alert")).textContent).toBe("A skill's description may have at most 1024 characters");
+    expect(valueOf("Description")).toBe(long);
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["called off", async () => void fireEvent.keyDown(document, { key: "Escape" })],
+    ["created", async () => {
+      type("Name", "review");
+      type("Description", "d");
+      type("Instructions (SKILL.md)", "Look.");
+      fireEvent.click(inDialog("Create"));
+    }],
+  ])("gives the focus back to New Skill once it is %s", async (_how, finish) => {
+    await openTab();
+    const action = button("New Skill");
+    action.focus();
+    fireEvent.click(action);
+    await finish();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(action);
+  });
+
+  it("moves the focus into a file it adds, and to + Add File when one is removed, at the last one too", async () => {
+    await openNew();
+    for (let i = 1; i < 20; i++) fireEvent.click(button("+ Add File"));
+    const names = screen.getAllByLabelText("File Name");
+    expect(document.activeElement).toBe(names[18]);
+    fireEvent.click(button("Remove file 3"));
+    expect(document.activeElement).toBe(button("+ Add File"));
+  });
+
   it("starts empty the next time", async () => {
     await openNew();
     type("Name", "left-behind");
@@ -236,6 +275,52 @@ describe("an opened skill", () => {
   });
 });
 
+describe("a save on its way", () => {
+  it("holds the dialog until it is answered, and puts the focus back on Save when it is refused", async () => {
+    let refuse!: (error: Error) => void;
+    await openSkill();
+    api.put.mockImplementationOnce(() => new Promise((_resolve, reject) => (refuse = reject)));
+    inDialog("Save").focus();
+    fireEvent.click(inDialog("Save"));
+    expect(inDialog("Saving…")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    fireEvent.click(inDialog("Close dialog"));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+
+    // A browser takes the focus off a button that is disabled; happy-dom leaves it there
+    screen.getByLabelText("Name").focus();
+    screen.getByLabelText("Name").blur();
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => refuse(new Error("no")));
+    expect(document.activeElement).toBe(inDialog("Save"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("holds the new one too", async () => {
+    await openTab();
+    fireEvent.click(button("New Skill"));
+    api.post.mockImplementationOnce(() => new Promise(() => {}));
+    type("Name", "review");
+    type("Description", "d");
+    type("Instructions (SKILL.md)", "Look.");
+    fireEvent.click(inDialog("Create"));
+    await screen.findByRole("button", { name: "Creating…" });
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("leaves the focus where somebody has put it meanwhile", async () => {
+    let refuse!: (error: Error) => void;
+    await openSkill();
+    api.put.mockImplementationOnce(() => new Promise((_resolve, reject) => (refuse = reject)));
+    fireEvent.click(inDialog("Save"));
+    screen.getByLabelText("Description").focus();
+    await act(async () => refuse(new Error("no")));
+    expect(document.activeElement).toBe(screen.getByLabelText("Description"));
+  });
+});
+
 describe("deleting a skill", () => {
   it("waits for the answer to the question, then leaves the focus on New Skill", async () => {
     await openTab();
@@ -247,7 +332,7 @@ describe("deleting a skill", () => {
     stored = [];
     fireEvent.click(inDialog("Delete"));
     expect(await screen.findByText("No skills yet.")).toBeTruthy();
-    expect(api.del).toHaveBeenCalledWith(`${URL}/s1`);
+    expect(api.del).toHaveBeenCalledWith(`${URL}/s1`, { revision: 4 });
     await waitFor(() => expect(document.activeElement).toBe(button("New Skill")));
   });
 

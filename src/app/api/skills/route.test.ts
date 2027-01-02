@@ -28,7 +28,7 @@ const READS: [string, Handler][] = [
 const WRITES: [string, Handler, unknown][] = [
   ["POST", list.POST, DRAFT],
   ["PUT", one.PUT, { ...DRAFT, revision: 1 }],
-  ["DELETE", one.DELETE, undefined],
+  ["DELETE", one.DELETE, { revision: 1 }],
 ];
 
 const call = (handler: Handler, body?: unknown) =>
@@ -44,7 +44,7 @@ beforeEach(() => {
   library.findSkill.mockResolvedValue({ name: "one" });
   library.createSkill.mockResolvedValue({ ok: true, skill: { name: "one" }, changes: ["1 file, 1 B"] });
   library.updateSkill.mockResolvedValue({ ok: true, skill: { name: "two" }, changes: ["Renamed from one", "SKILL.md changed"] });
-  library.deleteSkill.mockResolvedValue({ name: "one" });
+  library.deleteSkill.mockResolvedValue({ ok: true, skill: { name: "one" } });
 });
 
 const touched = () => Object.entries(library).flatMap(([name, fn]) => (fn.mock.calls.length ? [name] : []));
@@ -89,7 +89,7 @@ describe("what the audit log is told", () => {
   it.each([
     ["skill_created", list.POST, DRAFT, "one", "1 file, 1 B"],
     ["skill_updated", one.PUT, { ...DRAFT, revision: 1 }, "two", "Renamed from one; SKILL.md changed"],
-    ["skill_deleted", one.DELETE, undefined, "one", "1 file, 1 B"],
+    ["skill_deleted", one.DELETE, { revision: 1 }, "one", "1 file, 1 B"],
   ] as [string, Handler, unknown, string, string][])("is %s", async (action, handler, body, target, detail) => {
     await call(handler, body);
     expect(logInstanceAudit).toHaveBeenCalledWith(expect.anything(), { action, user: "u1", actorUsername: "anna", target, detail });
@@ -102,8 +102,10 @@ describe("what the audit log is told", () => {
     expect((await call(one.PUT, { ...DRAFT, revision: 1 })).status).toBe(409);
     library.createSkill.mockResolvedValue({ ok: false, status: 400, error: "full" });
     expect(await (await call(list.POST, DRAFT)).json()).toEqual({ error: "full" });
-    library.deleteSkill.mockResolvedValue(null);
-    expect((await call(one.DELETE)).status).toBe(404);
+    for (const status of [404, 409]) {
+      library.deleteSkill.mockResolvedValue({ ok: false, status, error: "no" });
+      expect((await call(one.DELETE, { revision: 1 })).status).toBe(status);
+    }
     expect(logInstanceAudit).not.toHaveBeenCalled();
   });
 });
@@ -118,8 +120,9 @@ describe("what is refused before the library", () => {
     expect(touched()).toEqual([]);
   });
 
-  it("is an edit that does not say which version it was made on", async () => {
+  it("is an edit or a deletion that does not say which version it was made on", async () => {
     expect((await call(one.PUT, DRAFT)).status).toBe(400);
+    expect((await call(one.DELETE, {})).status).toBe(400);
     expect(touched()).toEqual([]);
   });
 

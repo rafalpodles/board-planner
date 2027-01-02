@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/Button";
 import { DialogActions } from "@/components/ui/DialogActions";
 import { Input } from "@/components/ui/Input";
@@ -11,11 +12,8 @@ import { Textarea } from "@/components/ui/Textarea";
 import {
   frontmatterOf,
   parseSkillDraft,
-  SKILL_DESCRIPTION_MAX,
   SKILL_ENTRY_FILE,
   SKILL_MAX_FILES,
-  SKILL_NAME_MAX,
-  SKILL_PATH_MAX,
   type SkillDraft,
 } from "@/lib/skill-rules";
 import { Footer } from "./dialogs";
@@ -25,6 +23,7 @@ interface FileRow {
   key: number;
   path: string;
   text: string;
+  added?: boolean;
 }
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -53,6 +52,7 @@ function SkillFields({
     (skill?.files ?? []).filter((file) => file.path !== SKILL_ENTRY_FILE).map(({ path, text }, key) => ({ key, path, text }))
   );
   const nextKey = useRef(files.length);
+  const addButton = useRef<HTMLButtonElement>(null);
 
   function changeInstructions(text: string) {
     if (!instructions) {
@@ -65,6 +65,11 @@ function SkillFields({
 
   const editFile = (key: number, patch: Partial<FileRow>) =>
     setFiles((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+
+  function removeFile(key: number) {
+    flushSync(() => setFiles((rows) => rows.filter((row) => row.key !== key)));
+    addButton.current?.focus();
+  }
 
   async function submit() {
     const parsed = parseSkillDraft({
@@ -89,9 +94,7 @@ function SkillFields({
       <Input
         label="Name"
         value={name}
-        maxLength={SKILL_NAME_MAX}
         placeholder="release-notes"
-        autoFocus={!skill}
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}
@@ -102,7 +105,6 @@ function SkillFields({
       <Textarea
         label="Description"
         value={description}
-        maxLength={SKILL_DESCRIPTION_MAX}
         placeholder="What the skill does, and when an agent should use it"
         rows={2}
         readOnly={readOnly}
@@ -128,8 +130,8 @@ function SkillFields({
                 label="File Name"
                 wrapperClassName="min-w-0 flex-1"
                 value={file.path}
-                maxLength={SKILL_PATH_MAX}
                 placeholder="references/format.md"
+                autoFocus={file.added}
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
@@ -140,7 +142,7 @@ function SkillFields({
                 <Button
                   variant="dangerSecondary"
                   aria-label={`Remove ${label}`}
-                  onClick={() => setFiles((rows) => rows.filter((row) => row.key !== file.key))}
+                  onClick={() => removeFile(file.key)}
                 >
                   Remove
                 </Button>
@@ -172,10 +174,11 @@ function SkillFields({
             </p>
           ) : (
             <Button
+              ref={addButton}
               variant="secondary"
               size="sm"
               className="self-start"
-              onClick={() => setFiles((rows) => [...rows, { key: nextKey.current++, path: "", text: "" }])}
+              onClick={() => setFiles((rows) => [...rows, { key: nextKey.current++, path: "", text: "", added: true }])}
             >
               + Add File
             </Button>

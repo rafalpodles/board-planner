@@ -36,7 +36,7 @@ export function SkillCatalog({
     setBusy(true);
     setError("");
     try {
-      await store.deleteSkill(deleting._id);
+      await store.deleteSkill(deleting._id, deleting.revision);
       setDeleting(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete");
@@ -97,7 +97,6 @@ export function SkillCatalog({
       {creating && <NewSkillDialog onClose={onCreated} onCreate={store.createSkill} />}
       {editing && (
         <EditSkillDialog
-          key={editing._id}
           skill={editing}
           readOnly={!mayChange}
           onRead={store.readSkill}

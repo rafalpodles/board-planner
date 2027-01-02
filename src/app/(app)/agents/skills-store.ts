@@ -64,6 +64,6 @@ export function useSkills(active: boolean) {
     readSkill,
     createSkill: (draft: SkillDraft) => write(api.post("/api/skills", draft)),
     updateSkill: (id: string, draft: SkillDraft, revision: number) => write(api.put(`/api/skills/${id}`, { ...draft, revision })),
-    deleteSkill: (id: string) => write(api.del(`/api/skills/${id}`)),
+    deleteSkill: (id: string, revision: number) => write(api.del(`/api/skills/${id}`, { revision })),
   };
 }
