@@ -23,6 +23,8 @@ import {
 const REPO = "https://github.com/acme/board";
 const HEAD = "a1b2c3d".padEnd(40, "0");
 const OLDER = "0f0f0f0".padEnd(40, "1");
+// A report follows its commit to every pull request that has it as its head
+const headOf = (number: number) => `a1b2c${number}`.padEnd(40, "0");
 const SECOND_WORKER_ID = new mongoose.Types.ObjectId("e2e00000000000000012b101");
 const SECOND_WORKER_NAME = "build-mini";
 const TASK_NUMBER = 1291;
@@ -190,17 +192,20 @@ test("the proof line opens what CI said: the failed check's page, else the pull 
 });
 
 test("nothing that is missing, late or a person's own word reads as a pass", async ({ page, request }) => {
-  await taskWith([pull(12, { ci: "none" }), pull(13, { ci: "none" }), pull(14, { ci: "none" }), pull(15, { ci: "none" })]);
+  await taskWith([12, 13, 14, 15].map((number) => pull(number, { ci: "none", headSha: headOf(number) })));
   const at = (number: number) => `${REPO}/pull/${number}`;
   await report(request, asMachine(WORKER_ID), 20, { pullRequests: [{ url: at(12), commit: OLDER, checks: [build] }] });
-  await report(request, asMachine(WORKER_ID), 15, { pullRequests: [{ url: at(13), commit: HEAD, checks: [] }] });
-  await report(request, asMachine(WORKER_ID), 10, { pullRequests: [{ url: at(14), commit: HEAD }] });
-  await report(request, asMember, 5, { pullRequests: [{ url: at(15), commit: HEAD, checks: [build, tests] }] });
+  await report(request, asMachine(WORKER_ID), 15, { pullRequests: [{ url: at(13), commit: headOf(13), checks: [] }] });
+  await report(request, asMachine(WORKER_ID), 10, { pullRequests: [{ url: at(14), commit: headOf(14) }] });
+  await report(request, asMember, 5, { pullRequests: [{ url: at(15), commit: headOf(15), checks: [build, tests] }] });
   await signIn(page, "member");
   await open(page);
 
   await expect(proofs(page)).toHaveCount(4);
-  for (const proof of await proofs(page).all()) await expect(proof).toContainText("Not Proven: no CI result for a1b2c3d");
+  await expect(reports(page)).toHaveCount(4);
+  for (const [at, number] of [12, 13, 14, 15].entries()) {
+    await expect(firstLine(page, at)).toHaveText(`Not Proven: no CI result for a1b2c${number}`);
+  }
   await expect(reports(page).nth(0)).toContainText("Out of Date✓ build passed");
   await expect(reports(page).nth(0)).toContainText("0f0f0f0 · ");
   await expect(reports(page).nth(1)).toContainText("No Result");
@@ -212,9 +217,9 @@ test("a green commit is not proven while the board knows of something later, or 
   const anHourAgo = new Date(Date.now() - 60 * 60_000);
   await taskWith([
     pull(12, { updatedAt: anHourAgo }),
-    pull(13, { ciPassed: false }),
-    pull(14, { headRepository: "mallory/board" }),
-    pull(15, { ci: "none", ciPassed: false, ciReadAt: null }),
+    pull(13, { headSha: headOf(13), ciPassed: false }),
+    pull(14, { headSha: headOf(14), headRepository: "mallory/board" }),
+    pull(15, { headSha: headOf(15), ci: "none", ciPassed: false, ciReadAt: null }),
   ]);
   await report(request, asMachine(WORKER_ID), 90, { pullRequests: [{ url: `${REPO}/pull/12`, commit: HEAD, checks: [build] }] });
   await report(request, asMachine(WORKER_ID), 30, { outcome: "refused", refusedBy: "review", pullRequests: [{ url: `${REPO}/pull/12`, commit: OLDER, checks: [build, reviewRefused] }] });
@@ -226,9 +231,9 @@ test("a green commit is not proven while the board knows of something later, or 
   await expect(firstLine(page)).toHaveText("Not Proven: CI passed on a1b2c3d, but a run has a newer commit");
   await expect(reports(page)).toHaveCount(2);
   await expect(reports(page).nth(1)).toContainText("Newer Commit✓ build passed✕ review refused");
-  await expect(firstLine(page, 1)).toHaveText("Not Proven: nothing ran in CI on a1b2c3d");
-  await expect(firstLine(page, 2)).toHaveText("Not Proven: CI passed on a1b2c3d, but it is from a fork");
-  await expect(firstLine(page, 3)).toHaveText("Not Proven: CI not read for a1b2c3d");
+  await expect(firstLine(page, 1)).toHaveText("Not Proven: nothing ran in CI on a1b2c13");
+  await expect(firstLine(page, 2)).toHaveText("Not Proven: CI passed on a1b2c14, but it is from a fork");
+  await expect(firstLine(page, 3)).toHaveText("Not Proven: CI not read for a1b2c15");
   await expect(page.getByText("GitHub not read since")).toBeVisible();
 
   // Somebody pushes again, and the board reads it
