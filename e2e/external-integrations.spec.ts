@@ -112,7 +112,7 @@ test.describe("repository sync", () => {
       `https://github.com/example/board/pull/${LINKED_PR_NUMBER}`
     );
 
-    const mergeRequest = page.getByRole("link", { name: new RegExp(`#${LINKED_MR_NUMBER}`) });
+    const mergeRequest = page.getByRole("link", { name: new RegExp(`!${LINKED_MR_NUMBER}`) });
     await expect(mergeRequest).toContainText(LINKED_MR_TITLE);
     await expect(mergeRequest).toContainText("merged");
     // The provider is named on the row rather than left to be guessed from the URL

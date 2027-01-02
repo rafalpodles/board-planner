@@ -4,7 +4,10 @@ import { useState, useEffect, useRef, useCallback, useMemo, FormEvent, KeyboardE
 import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
 import { ApiComment, ApiReaction, ApiTaskQuestion } from "@/types";
+import { ruleDraftFrom } from "@/lib/board-rule-text";
 import { withoutRepeatedQuestion } from "@/lib/question-in-comment";
+import { BoardRuleDialog } from "@/components/settings/BoardRuleDialog";
+import { SHOWN_ON_HOVER } from "@/components/tasks/shown-on-hover";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { SmilePlus } from "lucide-react";
@@ -39,6 +42,8 @@ interface CommentsProps {
   people?: Person[];
   /** False for a role that reads the board: no composer, no reactions, no edits */
   canComment?: boolean;
+  /** Whether the reader may make a person's or the reviewer's words a rule of the board */
+  canMakeRules?: boolean;
   /** Shown above the discussion, so a comment that repeats one points at it instead */
   questions?: ApiTaskQuestion[];
 }
@@ -53,6 +58,7 @@ export function Comments({
   scope,
   people: knownPeople,
   canComment = true,
+  canMakeRules = false,
   questions = [],
 }: CommentsProps) {
   const [comments, setComments] = useState<ApiComment[]>([]);
@@ -66,6 +72,7 @@ export function Comments({
   const [editLoading, setEditLoading] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+  const [ruleDraft, setRuleDraft] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const editTextareaRef = useRef<HTMLTextAreaElement>(null);
   const mentionDropdownRef = useRef<HTMLDivElement>(null);
@@ -223,6 +230,9 @@ export function Comments({
     return comment.author.username === user.username;
   }
 
+  const mayChange = (comment: ApiComment) => canComment && isOwnComment(comment);
+  const ruleFrom = (comment: ApiComment) => (canMakeRules ? ruleDraftFrom(comment) : null);
+
   // Two instances, one per composer: each owns a textarea, and the edit box used to share the new
   // comment's state through a "target" flag threaded into every handler.
   const fetchedPeople = useMentionablePeople(knownPeople ? null : projectId);
@@ -270,27 +280,42 @@ export function Comments({
                   <ActivitySourceTag source={comment.editedSource} detail={comment.editedSourceDetail} edited />
                 )}
               </div>
-              {canComment && isOwnComment(comment) && editingId !== comment._id && (
-                <div className="ml-auto flex gap-4 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
-                  <Button
-                    type="button"
-                    variant="linkMuted"
-                    size="sm"
-                    onClick={() => {
-                      setEditingId(comment._id);
-                      setEditBody(comment.body);
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="linkDanger"
-                    size="sm"
-                    onClick={() => setConfirmDeleteId(comment._id)}
-                  >
-                    Delete
-                  </Button>
+              {(mayChange(comment) || ruleFrom(comment) !== null) && editingId !== comment._id && (
+                <div className="ml-auto flex flex-wrap justify-end gap-x-4">
+                  {mayChange(comment) && (
+                    <div className={`flex gap-4 ${SHOWN_ON_HOVER}`}>
+                      <Button
+                        type="button"
+                        variant="linkMuted"
+                        size="sm"
+                        onClick={() => {
+                          setEditingId(comment._id);
+                          setEditBody(comment.body);
+                        }}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="linkDanger"
+                        size="sm"
+                        onClick={() => setConfirmDeleteId(comment._id)}
+                      >
+                        Delete
+                      </Button>
+                    </div>
+                  )}
+                  {ruleFrom(comment) !== null && (
+                    <Button
+                      type="button"
+                      variant="linkMuted"
+                      size="sm"
+                      className={comment.source === "worker" ? undefined : SHOWN_ON_HOVER}
+                      onClick={() => setRuleDraft(ruleFrom(comment))}
+                    >
+                      Make It a Rule
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
@@ -479,6 +504,10 @@ export function Comments({
           </div>
         </div>
       </form>
+      )}
+
+      {ruleDraft !== null && (
+        <BoardRuleDialog projectId={projectId} title="Make It a Rule" draft={ruleDraft} onClose={() => setRuleDraft(null)} />
       )}
 
       <ConfirmDialog

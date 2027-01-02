@@ -62,6 +62,7 @@
       "writes": 1,
       "why": "takes an erased person's own agent off tasks, and take_task refuses a task that names one"
     },
+    "src/lib/agent-skills.ts#keepWithheld": { "writes": 1, "why": "what the run went without only, and only while that run holds the task" },
     "src/lib/board-config/categories.ts#updateCategory": {
       "writes": 1,
       "why": "the category only"
@@ -81,6 +82,10 @@
     "src/lib/checklist-item-route.ts#PATCH": {
       "writes": 1,
       "why": "the checklist only"
+    },
+    "src/lib/github-sync.ts#endTurn": {
+      "writes": 1,
+      "why": "when CI of a pull request was last read only"
     },
     "src/lib/github-sync.ts#rereadPullRequest": {
       "writes": 1,

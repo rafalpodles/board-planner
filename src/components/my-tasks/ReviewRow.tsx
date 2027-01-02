@@ -78,7 +78,7 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
     if (done.current) return;
     const now = (await api.get(route)) as ApiTask;
     setTask(now);
-    onRead(underReview(now.linkedPRs), now.approvals ?? []);
+    onRead(now.linkedPRs ?? [], now.approvals ?? []);
   }
 
   // The row says already what was refused: a reading that fails adds nothing to it
@@ -145,6 +145,7 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
           prs={links}
           approvals={approvals}
           proof={proof && { ...proof, pullRequests: proof.pullRequests.filter(({ state }) => state !== null), omitted: undefined }}
+          approvalAsked={row.approvalAsked}
           mayApprove={row.may.approve}
           onApprovals={(url, now) => {
             links.filter((link) => link.url === url).forEach((link) => onApprovals(link, now));

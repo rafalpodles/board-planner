@@ -1,7 +1,13 @@
 "use client";
 
 import { ApiTaskQuestion } from "@/types";
+import { SHOWN_ON_HOVER } from "@/components/tasks/shown-on-hover";
+import { Button } from "@/components/ui/Button";
 import { Tag } from "@/components/ui/Tag";
+import { ruleDraftFromAnswer } from "@/lib/board-rule-text";
+
+/** Given what the rule begins as; absent for a reader who may not make one */
+export type MakeRule = (draft: string) => void;
 
 const PLAIN_TEXT = "whitespace-pre-wrap [overflow-wrap:anywhere]";
 
@@ -43,24 +49,39 @@ export function OptionList({ question }: { question: ApiTaskQuestion }) {
 }
 
 /** The options stay in sight of an answer in words, which may speak of one of them */
-export function AnsweredQuestion({ question, answer }: { question: ApiTaskQuestion; answer: NonNullable<ApiTaskQuestion["answer"]> }) {
+export function AnsweredQuestion({
+  question,
+  answer,
+  onMakeRule,
+}: {
+  question: ApiTaskQuestion;
+  answer: NonNullable<ApiTaskQuestion["answer"]>;
+  onMakeRule?: MakeRule;
+}) {
   return (
     <>
       {!answer.option && <OptionList question={question} />}
-      <GivenAnswer answer={answer} />
+      <GivenAnswer answer={answer} onMakeRule={onMakeRule} />
     </>
   );
 }
 
-function GivenAnswer({ answer }: { answer: NonNullable<ApiTaskQuestion["answer"]> }) {
+function GivenAnswer({ answer, onMakeRule }: { answer: NonNullable<ApiTaskQuestion["answer"]>; onMakeRule?: MakeRule }) {
   return (
-    <div className="flex flex-col gap-1 border-l-2 border-success pl-3" data-testid="question-answer">
+    <div className="group flex flex-col gap-1 border-l-2 border-success pl-3" data-testid="question-answer">
       {answer.option && <p className={`text-body-strong text-text ${PLAIN_TEXT}`}>{answer.option}</p>}
       {answer.text && <p className={`text-body text-text ${PLAIN_TEXT}`}>{answer.text}</p>}
-      <p className="text-meta text-text-muted">
-        Answered by {answer.by ? answer.by.fullName || answer.by.username : "Deleted user"} ·{" "}
-        {new Date(answer.at).toLocaleString()}
-      </p>
+      <div className="flex flex-wrap items-center gap-x-4">
+        <p className="text-meta text-text-muted">
+          Answered by {answer.by ? answer.by.fullName || answer.by.username : "Deleted user"} ·{" "}
+          {new Date(answer.at).toLocaleString()}
+        </p>
+        {onMakeRule && (
+          <Button type="button" variant="linkMuted" size="sm" className={`ml-auto ${SHOWN_ON_HOVER}`} onClick={() => onMakeRule(ruleDraftFromAnswer(answer))}>
+            Make It a Rule
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

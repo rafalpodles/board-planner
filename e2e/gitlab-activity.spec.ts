@@ -211,18 +211,18 @@ test.describe("the merge-request sync", () => {
 
     // Before the sync: the page is loaded and there is no link yet
     await openTask(page);
-    await expect(page.getByRole("link", { name: /#12/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /!12/ })).toHaveCount(0);
 
     expect(await syncMergeRequests(page)).toMatchObject({ prsFound: 1, tasksLinked: 1, prsLinked: 1 });
     await expect(page.getByTestId("toast").last()).toContainText("Synced: 1 MRs linked to 1 tasks");
 
     await openTask(page);
-    const link = page.getByRole("link", { name: /#12/ });
+    const link = page.getByRole("link", { name: /!12/ });
     await expect(link).toContainText(mergeRequest.title);
     await expect(link).toContainText("GitLab");
     await expect(link).toContainText("open");
     await expect(link).toHaveAttribute("href", mergeRequest.web_url);
-    await expect(page.getByRole("link", { name: /#13/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /!13/ })).toHaveCount(0);
 
     expect((await asked(request)).some((r) => r.path.endsWith("/merge_requests"))).toBe(true);
   });
@@ -248,18 +248,18 @@ test.describe("the merge-request sync", () => {
     await expect(page.getByTestId("toast").last()).toContainText("Synced: 1 MRs linked to 2 tasks");
 
     await openTask(page);
-    await expect(page.getByRole("link", { name: /#14/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /!14/ })).toBeVisible();
     await page.goto(`/projects/${GITLAB_PROJECT_KEY}/tasks/${GITLAB_SIBLING_TASK_NUMBER}`);
     await expect(page.getByRole("textbox", { name: "Task title" })).toHaveValue(GITLAB_SIBLING_TASK_TITLE);
-    await expect(page.getByRole("link", { name: /#14/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /!14/ })).toBeVisible();
 
     await stub(request, { mergeRequests: [{ ...mergeRequest, title: `Mirror one fix (${GITLAB_TASK_KEY})` }] });
     expect(await syncMergeRequests(page)).toMatchObject({ tasksLinked: 1, prsLinked: 1, prsUnlinked: 1 });
 
     await page.goto(`/projects/${GITLAB_PROJECT_KEY}/tasks/${GITLAB_SIBLING_TASK_NUMBER}`);
     await expect(page.getByRole("textbox", { name: "Task title" })).toHaveValue(GITLAB_SIBLING_TASK_TITLE);
-    await expect(page.getByRole("link", { name: /#14/ })).toHaveCount(0, { timeout: 1_000 });
+    await expect(page.getByRole("link", { name: /!14/ })).toHaveCount(0, { timeout: 1_000 });
     await openTask(page);
-    await expect(page.getByRole("link", { name: /#14/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /!14/ })).toBeVisible();
   });
 });

@@ -157,7 +157,7 @@ export function ProjectImport() {
         <div data-testid="project-import-preview" className="space-y-6">
           <SettingsCard
             title="The New Board"
-            description={`${count(preview.counts.tasks, "task")}, ${count(preview.counts.comments, "comment")}, ${count(preview.counts.history, "history entry", "history entries")}, ${count(preview.counts.sprints, "sprint")} and ${count(preview.counts.files, "file")} (${formatStorage(preview.counts.fileBytes)}).`}
+            description={`${count(preview.counts.tasks, "task")}, ${count(preview.counts.comments, "comment")}, ${count(preview.counts.history, "history entry", "history entries")}, ${count(preview.counts.sprints, "sprint")}${preview.counts.boardRules > 0 ? `, ${count(preview.counts.boardRules, "board rule")}` : ""} and ${count(preview.counts.files, "file")} (${formatStorage(preview.counts.fileBytes)}).`}
           >
             <div className="grid gap-4 sm:grid-cols-2">
               <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={200} />

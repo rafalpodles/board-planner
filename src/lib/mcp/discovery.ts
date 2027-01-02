@@ -1,5 +1,5 @@
 import { taskKeyOf } from "@/lib/task-key";
-import type { DeliveredPullRequest, PushedCommit } from "@/types";
+import type { DeliveredPullRequest, PushedCommit, RunSkill } from "@/types";
 
 const SHOWN = 300;
 const clip = (value: string) => (value.length > SHOWN ? `${value.slice(0, SHOWN)}…` : value);
@@ -50,6 +50,11 @@ type Run = {
   minutes?: number;
   costUsd?: number | null;
   costComplete?: boolean;
+  skills?: RunSkill[];
+  skillsUnsupported?: boolean;
+  skillsLeftOut?: string[];
+  rulesUnsupported?: boolean;
+  rulesLeftOut?: number;
   finishedAt?: string;
 };
 
@@ -69,6 +74,11 @@ export const runLines = (runs: Run[]) =>
     minutes: run.minutes ?? 0,
     costUsd: run.costUsd ?? null,
     costComplete: run.costComplete ?? false,
+    skills: run.skills?.map(({ name, source, revision }) => ({ name, source, version: revision ?? null })) ?? null,
+    ...(run.skillsUnsupported ? { skillsUnsupported: true } : {}),
+    ...(run.skillsLeftOut?.length ? { skillsLeftOut: run.skillsLeftOut } : {}),
+    ...(run.rulesUnsupported ? { rulesUnsupported: true } : {}),
+    ...(run.rulesLeftOut ? { rulesLeftOut: run.rulesLeftOut } : {}),
     finishedAt: run.finishedAt ?? null,
   }));
 

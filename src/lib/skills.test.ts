@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Types } from "mongoose";
 import type { ScopedDb } from "./db-scope";
 import type { ISkill } from "@/types";
-import { LIBRARY_MAX_SKILLS, SKILL_FILE_MAX_BYTES, textBytes, type SkillDraft } from "./skill-rules";
+import { AGENT_SKILLS_MAX_BYTES, LIBRARY_MAX_SKILLS, SKILL_FILE_MAX_BYTES, textBytes, type SkillDraft } from "./skill-rules";
 import { createSkill, deleteSkill, findSkill, installedSkills, listSkills, restoreSkill, toApiSkill, updateSkill } from "./skills";
 
 const ANNA = new Types.ObjectId();
@@ -13,6 +13,7 @@ const MB = 1024 * KB;
 type Filter = { _id?: unknown; revision?: number };
 
 let store: ISkill[];
+let agents: { name: string; scope: string; owner: { _id: Types.ObjectId; username: string } | null; skills: unknown[] }[];
 // When set, every count waits until this many are asking, so each save passes its first check together
 let barrier: { size: number; waiting: (() => void)[] } | null;
 
@@ -28,6 +29,7 @@ async function meet() {
   });
 }
 
+const read = vi.fn();
 const fits = (row: ISkill, filter: Filter) =>
   (filter._id === undefined || String(row._id) === String(filter._id)) &&
   (filter.revision === undefined || row.revision === filter.revision);
@@ -52,7 +54,7 @@ const db = {
         sort: () => ({ lean: async () => store.filter((row) => row.source.kind === kind).map((row) => (fields === "-previous" ? { ...row, previous: undefined } : row)) }),
       }),
     }),
-    findOne: (filter: Filter) => lean(store.find((row) => fits(row, filter))),
+    findOne: (filter: Filter, fields?: string) => (fields && read(String(filter._id)), lean(store.find((row) => fits(row, filter)))),
     findOneAndUpdate(filter: Filter, { $set }: { $set: Partial<ISkill> }) {
       const row = store.find((candidate) => fits(candidate, filter));
       if (row) Object.assign(row, $set);
@@ -68,6 +70,12 @@ const db = {
       const row = store.find((candidate) => fits(candidate, filter));
       store = store.filter((candidate) => candidate !== row);
       return lean(row);
+    },
+  },
+  Agent: {
+    find: ({ skills }: { skills: string }) => {
+      const found = { sort: () => found, populate: () => found, lean: async () => agents.filter((agent) => agent.skills.map(String).includes(skills)) };
+      return found;
     },
   },
   User: {
@@ -87,6 +95,7 @@ const stored = () => store.reduce((sum, row) => sum + row.files.reduce((total, f
 
 beforeEach(() => {
   store = [];
+  agents = [];
   barrier = null;
 });
 
@@ -299,6 +308,20 @@ describe("reading and removing", () => {
     expect(JSON.stringify(list)).not.toContain("xxx");
   });
 
+  it("marks one that breaks a rule made after it was saved, and reads each saved version for it once", async () => {
+    read.mockClear();
+    await create("one");
+    await create("two");
+    store[1].files[0].text = "---\nhooks: {}\n---\nLook.";
+    const marks = async () => (await listSkills(db)).map(({ name, unusable }) => [name, unusable]);
+    expect(await marks()).toEqual([["one", undefined], ["two", "SKILL.md sets up hooks on line 2"]]);
+    expect(await marks()).toEqual([["one", undefined], ["two", "SKILL.md sets up hooks on line 2"]]);
+    expect(read).toHaveBeenCalledTimes(2);
+    await updateSkill(db, String(store[1]._id), ANNA, 1, draft("two"));
+    expect(await marks()).toEqual([["one", undefined], ["two", undefined]]);
+    expect(read).toHaveBeenCalledTimes(3);
+  });
+
   it("reads the skills to check for updates without the version before each", async () => {
     const source = { kind: "github", address: "https://github.com/acme/skills", commit: "a".repeat(40) } as const;
     await create("mine");
@@ -327,5 +350,42 @@ describe("reading and removing", () => {
     expect(await deleteSkill(db, id, 1)).toMatchObject({ status: 409, error: expect.stringContaining("Somebody else changed this skill") });
     expect(store).toHaveLength(1);
     expect(await deleteSkill(db, id, 2)).toMatchObject({ ok: true });
+  });
+});
+
+describe("a skill that agents have", () => {
+  const FULL = 2 * MB;
+  const edit = async (name: string, bytes: number) => {
+    const row = store.find((skill) => skill.name === name)!;
+    return updateSkill(db, String(row._id), ANNA, row.revision, draft(name, bytes, "other"));
+  };
+  const agent = (over: object = {}) => ({ name: "Writer", scope: "instance", owner: null, skills: store.slice(0, 3).map((row) => row._id), ...over });
+
+  beforeEach(async () => {
+    for (const [name, bytes] of [["one", FULL], ["two", FULL - 10], ["three", 10], ["four", 10]] as const) await create(name, bytes);
+    agents = [agent()];
+  });
+
+  it("may grow until one of them has all it may have", async () => {
+    expect(AGENT_SKILLS_MAX_BYTES).toBe(2 * FULL);
+    expect(await edit("three", 11)).toEqual({ ok: false, status: 400, error: "Too large for Writer: an agent's skills may take at most 4 MB" });
+    expect(store[2].revision).toBe(1);
+    expect((await edit("two", FULL - 11)).ok).toBe(true);
+    expect((await edit("three", 11)).ok).toBe(true);
+  });
+
+  it("may grow when none of those agents has it", async () => {
+    expect((await edit("four", FULL)).ok).toBe(true);
+  });
+
+  it("is not restored to a size an agent has no room for", async () => {
+    expect((await edit("two", 10)).ok).toBe(true);
+    expect((await edit("three", FULL - 10)).ok).toBe(true);
+    expect(await restoreSkill(db, String(store[1]._id), ANNA, 2)).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it("does not tell the name of somebody else's own agent", async () => {
+    agents = [agent({ scope: "user", owner: { _id: BEN, username: "ben" } })];
+    expect(await edit("three", 11)).toMatchObject({ error: "Too large for a personal agent of ben: an agent's skills may take at most 4 MB" });
   });
 });

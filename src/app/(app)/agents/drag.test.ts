@@ -1,6 +1,7 @@
-import { describe, it, expect } from "vitest";
-import type { ClientRect, CollisionDetection, DroppableContainer } from "@dnd-kit/core";
-import { collisionDetection, landsAfter } from "./drag";
+// @vitest-environment happy-dom
+import { describe, it, expect, vi } from "vitest";
+import type { ClientRect, CollisionDetection, DroppableContainer, KeyboardCoordinateGetter } from "@dnd-kit/core";
+import { accepting, collisionDetection, keyboardCoordinates, landsAfter } from "./drag";
 
 type Args = Parameters<CollisionDetection>[0];
 
@@ -98,5 +99,70 @@ describe("which side of the card a drop lands", () => {
 
   it("is not claimed when there is no pointer", () => {
     expect(collide(null, rect(365, 30)).some(landsAfter)).toBe(false);
+  });
+});
+
+describe("accepting", () => {
+  const places = ["bucket:delivery", "push", "bucket:skills"].map((id) => ({ id }));
+  const ids = (active: string) => accepting(active, places).map(({ id }) => id);
+
+  it("keeps a skill out of the steps and gates, and them out of the skills", () => {
+    expect(ids("skill:s1")).toEqual(["bucket:skills"]);
+    expect(ids("new:push")).toEqual(["bucket:delivery", "push"]);
+    expect(ids("push")).toEqual(["bucket:delivery", "push"]);
+  });
+});
+
+// As on the page: the skills stand between the steps and the next phase
+describe("the skills among the phases", () => {
+  const places: [DroppableContainer, ClientRect][] = [
+    [container("bucket:implementation"), rect(100, 80)],
+    [container("implement", "bucket:implementation"), rect(108, 50)],
+    [container("bucket:skills"), rect(200, 80)],
+    [container("bucket:delivery"), rect(300, 80)],
+    [container("push", "bucket:delivery"), rect(308, 50)],
+  ];
+  const rects = new Map(places.map(([each, at]) => [each.id, at]));
+
+  const landing = (active: string, y: number) =>
+    collisionDetection({
+      active: { id: active } as Args["active"],
+      collisionRect: rect(y, 10),
+      droppableRects: rects,
+      droppableContainers: places.map(([each]) => each),
+      pointerCoordinates: { x: 300, y },
+    }).map(({ id }) => id);
+
+  it("take a skill and nothing else when something is dropped on them", () => {
+    expect(landing("skill:s1", 240)).toEqual(["bucket:skills"]);
+    expect(landing("implement", 240)).toEqual([]);
+    expect(landing("skill:s1", 330)).toEqual([]);
+  });
+
+  const arrow = (active: string, from: ClientRect, sortable: boolean, code = "ArrowDown") => {
+    const containers = new Map(places.map(([each]) => [each.id, { ...each, node: { current: document.createElement("div") } }]));
+    const droppableContainers = Object.assign(containers, { getEnabled: () => [...containers.values()] });
+    return keyboardCoordinates({ code, preventDefault: vi.fn() } as unknown as KeyboardEvent, {
+      active,
+      currentCoordinates: { x: from.left, y: from.top },
+      context: {
+        active: { id: active, data: { current: sortable ? { sortable: {} } : {} } },
+        collisionRect: from,
+        droppableRects: rects,
+        droppableContainers,
+        over: null,
+        scrollableAncestors: [],
+      },
+    } as unknown as Parameters<KeyboardCoordinateGetter>[1]);
+  };
+
+  it("are stepped over by a step that the arrow keys move", () => {
+    expect(arrow("implement", rect(108, 50), true)?.y).toBe(308);
+    expect(arrow("implement", rect(300, 50), true, "ArrowUp")?.y).toBeLessThan(200);
+  });
+
+  it("are stepped over by a block from the palette, and are all a skill can reach", () => {
+    expect(arrow("new:build", rect(190, 50), false)?.y).toBe(308);
+    expect(arrow("skill:s1", rect(90, 50), false)?.y).toBe(200);
   });
 });

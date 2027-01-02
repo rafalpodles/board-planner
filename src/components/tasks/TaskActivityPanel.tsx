@@ -19,6 +19,7 @@ interface TaskActivityPanelProps {
   // The board's people, when the caller already holds them, so they are not fetched again
   people?: Person[];
   canComment?: boolean;
+  canMakeRules?: boolean;
   /** What agents asked on this task, shown above and so not printed again in a comment */
   questions?: ApiTaskQuestion[];
 }
@@ -33,6 +34,7 @@ export function TaskActivityPanel({
   historyRefreshKey = 0,
   people: knownPeople,
   canComment = true,
+  canMakeRules,
   questions,
 }: TaskActivityPanelProps) {
   const fetchedPeople = useMentionablePeople(knownPeople ? null : projectId);
@@ -67,6 +69,7 @@ export function TaskActivityPanel({
           scope={scope}
           people={people}
           canComment={canComment}
+          canMakeRules={canMakeRules}
           questions={questions}
           refreshKey={commentRefreshKey}
           hideHeading

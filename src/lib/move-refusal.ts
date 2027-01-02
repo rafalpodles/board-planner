@@ -1,8 +1,10 @@
+import { pullRequestNumber } from "@/lib/review-row";
 import type { ColumnRuleKind, RuleConflict, RuleShortfall, RuleShortfallReason, RunConflict } from "@/types";
 
 const criteria = (open: number | undefined) => (open === undefined ? "Acceptance criteria open" : `${open} acceptance ${open === 1 ? "criterion" : "criteria"} open`);
-const pullRequest = ({ pullRequest: number }: RuleShortfall) => (number === undefined ? "Pull request" : `Pull request #${number}`);
-const onPullRequest = ({ pullRequest: number }: RuleShortfall) => (number === undefined ? "" : ` on #${number}`);
+const numbered = (before: string, { pullRequest: number, provider }: RuleShortfall) => (number === undefined ? "" : `${before}${pullRequestNumber({ number, provider })}`);
+const pullRequest = (one: RuleShortfall) => `Pull request${numbered(" ", one)}`;
+const onPullRequest = (one: RuleShortfall) => numbered(" on ", one);
 
 /** What a refused move says is missing, on every screen that says it. A new reason is one more line here */
 const MISSING: Record<Exclude<RuleShortfallReason, "unread">, (shortfall: RuleShortfall) => string> = {
@@ -26,7 +28,7 @@ const READS: Record<ColumnRuleKind, (shortfall: RuleShortfall) => string> = {
   merged: pullRequest,
   ci: (one) => `CI${onPullRequest(one)}`,
   // Whether somebody approved it the board knows; at which commit it stands now is what its host was asked
-  approved: ({ pullRequest: number }) => (number === undefined ? "Latest commit" : `Latest commit of #${number}`),
+  approved: (one) => `Latest commit${numbered(" of ", one)}`,
   checklist: () => "Acceptance criteria",
 };
 

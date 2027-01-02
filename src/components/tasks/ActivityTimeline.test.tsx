@@ -457,15 +457,15 @@ describe("ActivityTimeline — what a sync did to the links", () => {
     );
   });
 
-  it("names who approved which pull request at which commit, and who withdrew it (BP-1290)", async () => {
+  it("names who approved which pull request, and who withdrew it (BP-1290)", async () => {
     const commit = "abc1234def5678";
     api.get.mockResolvedValue([
       { ...log, _id: "given", action: "approval_given", field: "approval", oldValue: `${commit} main`, newValue: PR },
       { ...log, _id: "withdrawn", action: "approval_withdrawn", field: "approval", oldValue: `${commit} release/2.0`, newValue: PR },
     ]);
     render(<ActivityTimeline projectId="TP" taskId="t1" />);
-    await waitFor(() => expect(screen.getByText("Owner Name approved example/board#412 at abc1234, going into main")).toBeTruthy());
-    expect(screen.getByText("Owner Name withdrew the approval of example/board#412 at abc1234, going into release/2.0")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("Owner Name approved example/board#412, going into main")).toBeTruthy());
+    expect(screen.getByText("Owner Name withdrew the approval of example/board#412, going into release/2.0")).toBeTruthy();
   });
 
   it.each([
@@ -483,7 +483,7 @@ describe("ActivityTimeline — what a sync did to the links", () => {
     render(<ActivityTimeline projectId="TP" taskId="t1" />);
     await waitFor(() => expect(screen.getByText(`Owner Name linked ${label}`).title).toBe(address));
     expect(screen.getByText(`Owner Name unlinked ${label}`).title).toBe(address);
-    expect(screen.getByText(`Owner Name approved ${label} at abc1234`).title).toBe(address);
+    expect(screen.getByText(`Owner Name approved ${label}`).title).toBe(address);
     expect(screen.getByText("Owner Name added a comment").hasAttribute("title")).toBe(false);
   });
 

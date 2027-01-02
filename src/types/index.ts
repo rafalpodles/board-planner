@@ -196,6 +196,8 @@ export interface RuleShortfall {
   text: string;
   /** The number of the pull request it is about */
   pullRequest?: number;
+  /** On a GitLab merge request, which writes its number `!12` */
+  provider?: "gitlab";
   /** How many acceptance criteria are open */
   open?: number;
   /** The branch the pull request has to go into */
@@ -586,6 +588,32 @@ export interface ITaskTemplate {
   description: string;
   category: Category;
   acceptanceCriteria: string;
+}
+
+/** One sentence every agent of the board is told, and its reviewer too */
+export interface IBoardRule {
+  _id: Types.ObjectId;
+  text: string;
+  author: Types.ObjectId | null;
+  createdAt: Date;
+  editedBy: Types.ObjectId | null;
+  editedAt: Date | null;
+}
+
+export interface ApiBoardRule {
+  _id: string;
+  text: string;
+  author: { username: string; fullName: string } | null;
+  createdAt: string;
+  editedBy: { username: string; fullName: string } | null;
+  editedAt: string | null;
+  /** Why no agent is told it: it breaks a check made after it was saved */
+  unusable?: string;
+}
+
+export interface ApiBoardRules {
+  rules: ApiBoardRule[];
+  outdatedWorkers: OutdatedWorkers;
 }
 
 export type WebhookEvent =
@@ -1025,6 +1053,22 @@ export interface ITaskExecution {
   phaseSeq?: number;
   // Who asked for the run named here to end, until it does (BP-1278)
   stop?: { runId: string; by: Types.ObjectId | string; at: Date };
+  withheld?: (Withheld & { runId: string })[];
+}
+
+/** Which of the workers in use are too old for something; null where none is */
+export type OutdatedWorkers = "all" | "some" | null;
+
+/** What a claim did not give its run, by the run's own record once it ends */
+export interface Withheld {
+  /** The agent had skills, and the worker was too old to use any */
+  skillsUnsupported?: boolean;
+  /** By name: skills saved before a rule they break */
+  skillsLeftOut?: string[];
+  /** The board had rules, and the worker was too old to use any */
+  rulesUnsupported?: boolean;
+  /** How many of the board's rules break a check made after they were saved */
+  rulesLeftOut?: number;
 }
 
 /**
@@ -1334,6 +1378,8 @@ export interface IProject {
   columns: IProjectColumn[];
   /** Absent on a board that never had any */
   columnRules?: IColumnRule[];
+  /** Only where it is asked for by name */
+  boardRules?: IBoardRule[];
   taskTemplates: ITaskTemplate[];
   savedViews: ISavedView[];
   customFields: ICustomField[];
@@ -1478,8 +1524,7 @@ export interface ILinkedPR {
   ciNotReported?: boolean;
   /** `ci` is from an earlier read: a newer run may have replaced it, and GitHub did not say */
   ciDoubted?: boolean;
-  /** When `ci` was first read; reading the same again does not move it. On a merged pull request a value
-   *  means a sync will not ask about it again. */
+  /** When `ci` was read, null where it has not been */
   ciReadAt?: Date | null;
   baseBranch?: string | null;
   draft?: boolean;
@@ -1536,8 +1581,7 @@ export interface ApiLinkedPR {
   ciNotReported?: boolean;
   /** `ci` is from an earlier read: a newer run may have replaced it, and GitHub did not say */
   ciDoubted?: boolean;
-  /** When `ci` was first read; reading the same again does not move it. On a merged pull request a value
-   *  means a sync will not ask about it again. */
+  /** When `ci` was read, null where it has not been */
   ciReadAt?: string | null;
   baseBranch?: string | null;
   draft?: boolean;
@@ -2022,6 +2066,8 @@ export interface ApiReviewRow {
   /** On a review: what the board has read and is not closed */
   linkedPRs?: ApiLinkedPR[];
   approvals?: ApiPullRequestApproval[];
+  /** A done column asks for an approval, so a merged pull request can be approved too: those of which one is enough */
+  approvalAsked?: string[];
   /** With the few reports a row shows; the others are counted in `omitted` */
   proof?: Omit<ApiTaskProof, "lastRunWithoutPullRequest">;
   question?: ApiTaskQuestion;
@@ -2344,6 +2390,9 @@ export const PROJECT_AUDIT_ACTIONS = [
   "project_imported",
   // A task refused by a column's rules before it existed, so it has no history to say it in
   "task_creation_refused",
+  "board_rule_added",
+  "board_rule_changed",
+  "board_rule_removed",
 ] as const;
 
 export type ProjectAuditAction = (typeof PROJECT_AUDIT_ACTIONS)[number];
@@ -2522,6 +2571,8 @@ export interface SkillUpdate {
   /** The files of its folder that are not kept, when they are others than at the stored version */
   leftOut: FoundSkill["leftOut"];
   leftOutMore: number;
+  /** How many agents use the skill, and so get the new text with their next run */
+  agents: number;
 }
 
 export interface ISkillVersion {
@@ -2542,6 +2593,41 @@ export interface ISkill extends ISkillVersion {
   updatedAt: Date;
 }
 
+/**
+ * A skill as a claim hands it over (`agent.skills`), with its text as it is at that moment. Every
+ * writing step of the run gets it; the worker's own rules stand above it, and the reviewer gets none.
+ * The worker treats it as it does a skill of the repository: it writes the files as they are, none of them
+ * executable, writes no header into `SKILL.md`, which comes without one, and tells the agent in the prompt the
+ * name, the description and where the file is. So no tool's own skill loader reads any of it. The name is
+ * lower-case letters, digits and hyphens, and the description one line with no hidden character.
+ *
+ * `agent.skillsLeftOut` names the chosen skills that are not among these because they break a rule made after
+ * they were saved. The board puts them on the run's record by itself; the worker may say so in its log.
+ *
+ * Beside `agent`, a claim has `boardRules`: the board's own rules, each a sentence on one line, in the order
+ * they were added and empty for none. They are text for the prompt and no file. Every writing step gets them
+ * and so does the reviewer, below the worker's own rules; they are never read as part of the change under review.
+ */
+export interface ClaimedSkill extends SkillText {
+  id: string;
+  source: SkillSource;
+  revision: number;
+}
+
+/** A skill of the library, or one from a folder of the repository the run worked in */
+export const RUN_SKILL_SOURCES = [...SKILL_SOURCES, "repository"] as const;
+
+/**
+ * A skill a run was given, as the worker sends it with the run's record and as it is kept: without the
+ * text, and true after the skill is changed or deleted. A claimed skill goes back with its own `name`,
+ * `source` and `revision`; one from a repository has its address, folder and commit, and no revision.
+ */
+export interface RunSkill {
+  name: string;
+  source: Omit<SkillSource, "kind"> & { kind: (typeof RUN_SKILL_SOURCES)[number] };
+  revision?: number;
+}
+
 export interface ApiSkillSummary {
   _id: string;
   name: string;
@@ -2552,6 +2638,8 @@ export interface ApiSkillSummary {
   editedAt: string;
   files: { path: string; bytes: number }[];
   bytes: number;
+  /** Why no agent is given it: saved before a rule it breaks */
+  unusable?: string;
 }
 
 export interface ApiSkill extends Omit<ApiSkillSummary, "files"> {
@@ -2740,6 +2828,8 @@ export interface IAgent {
   owner: Types.ObjectId | IUser | null;
   project: Types.ObjectId | IProject | null;
   composition: AgentComposition;
+  /** Of the library. Absent on an agent nobody has chosen any for */
+  skills?: Types.ObjectId[];
   builtIn: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -2852,6 +2942,8 @@ export interface ApiAgent {
   projectId: string | null;
   projectName: string | null;
   composition: AgentComposition;
+  /** Ids of skills in the library */
+  skills: string[];
   builtIn: boolean;
 }
 
@@ -2990,7 +3082,7 @@ export interface ApiTaskProof {
   pullRequests: ApiPullRequestProof[];
   /** Pull requests only a run named, left out of the list when there are too many */
   omitted?: number;
-  /** The board runs workers or one has run, so a pull request nobody reported on is worth saying */
+  /** An agent has run on the task, so a pull request nobody reported on is worth saying */
   expectsReports: boolean;
   /** Since when GitHub refuses the board's token: what is known of an open pull request stopped there */
   githubRejectedAt?: string;
@@ -3029,6 +3121,12 @@ export interface IAgentRun {
   taskContext?: SentTaskContext;
   /** How many pictures of the task its coding steps could open; absent for none */
   pictures?: number;
+  /** What the run was given. Absent when the worker did not say */
+  skills?: RunSkill[];
+  skillsUnsupported?: Withheld["skillsUnsupported"];
+  skillsLeftOut?: Withheld["skillsLeftOut"];
+  rulesUnsupported?: Withheld["rulesUnsupported"];
+  rulesLeftOut?: Withheld["rulesLeftOut"];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -3057,6 +3155,11 @@ export interface ApiAgentRun {
   costUsd: number | null;
   /** False when the run cost more than `costUsd`, or may have */
   costComplete?: boolean;
+  skills?: RunSkill[];
+  skillsUnsupported?: boolean;
+  skillsLeftOut?: string[];
+  rulesUnsupported?: boolean;
+  rulesLeftOut?: number;
   finishedAt: string;
 }
 

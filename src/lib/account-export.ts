@@ -11,7 +11,7 @@ export const ACTIVITY_EXPORT_LIMIT = 20_000;
 /**
  * What the account holds about one person (GDPR arts. 15 and 20), as JSON. Board content belongs to
  * the organisation, so it is here only where the person wrote it: their comments, their
- * answers to agents' questions, the tasks they created, the changes they made to tasks, their conversations with the PM agent and the personal
+ * answers to agents' questions, the rules they wrote for a board's agents, the tasks they created, the changes they made to tasks, their conversations with the PM agent and the personal
  * agents they composed. A change is shown with its old and new value only on a board they still reach,
  * because the old value may be somebody else's text. Besides those, what the account holds about their
  * own use of it: sessions and the apps they connected. Never a password hash, a token's hash or a
@@ -21,7 +21,7 @@ export async function accountExport(db: ScopedDb, user: IdentifiedSubject) {
   const userId = user._id as Id;
   const reach = await accessibleProjectIds(db, user);
   const mayRead = (project: unknown) => reach === null || reach.includes(String(project));
-  const [record, grants, identities, apiTokens, tasks, comments, questioned, pmMessages, notifications, sessions, connections, activity, agents] =
+  const [record, grants, identities, apiTokens, tasks, comments, questioned, pmMessages, notifications, sessions, connections, activity, agents, ruled] =
     await Promise.all([
     db.User.findById(userId).lean(),
     db.Grant.find({ subject: userId }).lean(),
@@ -41,8 +41,13 @@ export async function accountExport(db: ScopedDb, user: IdentifiedSubject) {
       .sort({ createdAt: -1, _id: -1 })
       .limit(ACTIVITY_EXPORT_LIMIT + 1)
       .lean(),
-    db.Agent.find({ scope: "user", owner: userId }).select("name description composition createdAt").sort({ createdAt: 1 }).lean(),
+    db.Agent.find({ scope: "user", owner: userId }).select("name description composition skills createdAt").sort({ createdAt: 1 }).lean(),
+    db.Project.find({ $or: [{ "boardRules.author": userId }, { "boardRules.editedBy": userId }] }).select("key boardRules").lean(),
   ]);
+
+  const chosen = agents.flatMap((agent) => agent.skills ?? []);
+  const skills = chosen.length > 0 ? await db.Skill.find({ _id: { $in: chosen } }).select("name").lean() : [];
+  const skillNames = new Map(skills.map((skill) => [String(skill._id), skill.name]));
 
   const activityTruncated = activity.length > ACTIVITY_EXPORT_LIMIT;
   const changes = activity.slice(0, ACTIVITY_EXPORT_LIMIT).reverse();
@@ -111,6 +116,12 @@ export async function accountExport(db: ScopedDb, user: IdentifiedSubject) {
           : []
       )
     ),
+    // One that somebody else changed since is that person's text
+    boardRules: ruled.flatMap((project) =>
+      (project.boardRules ?? [])
+        .filter(({ author, editedBy, editedAt }) => String(editedAt ? editedBy : author) === String(userId))
+        .map(({ text, createdAt, editedAt }) => ({ board: project.key, createdAt: editedAt ?? createdAt, text }))
+    ),
     // A board the person no longer reaches shows them only that they made the task: what it says now
     // is other people's work, and an export is not a way back in
     tasksCreated: tasks.map((t) =>
@@ -161,6 +172,7 @@ export async function accountExport(db: ScopedDb, user: IdentifiedSubject) {
       description: x.description,
       createdAt: x.createdAt,
       steps: normaliseComposition(x.composition),
+      skills: (x.skills ?? []).flatMap((id) => skillNames.get(String(id)) ?? []),
     })),
   };
 }

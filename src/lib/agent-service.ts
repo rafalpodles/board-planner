@@ -76,6 +76,7 @@ export function toApiAgent(agent: AgentDoc): ApiAgent {
     projectId: project ? String(project._id) : null,
     projectName: project?.name ?? null,
     composition: normaliseComposition(agent.composition),
+    skills: (agent.skills ?? []).map(String),
     builtIn: agent.builtIn,
   };
 }
@@ -149,6 +150,11 @@ export function toApiRun(run: IAgentRun, { withDetail = true }: { withDetail?: b
     // Whole minutes: a run is measured in tens of them, and a decimal reads as precision it has not
     minutes: Math.max(0, Math.round(ms / 60000)),
     ...costOfRun(run),
+    ...(run.skills ? { skills: run.skills.map(({ name, source, revision }) => ({ name, source, revision })) } : {}),
+    ...(run.skillsUnsupported ? { skillsUnsupported: true } : {}),
+    ...(run.skillsLeftOut?.length ? { skillsLeftOut: run.skillsLeftOut } : {}),
+    ...(run.rulesUnsupported ? { rulesUnsupported: true } : {}),
+    ...(run.rulesLeftOut ? { rulesLeftOut: run.rulesLeftOut } : {}),
     finishedAt: run.finishedAt.toISOString(),
   };
 }

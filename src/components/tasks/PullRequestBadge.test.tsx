@@ -181,6 +181,20 @@ describe("the badge on the board", () => {
     }
   });
 
+  it("writes a GitLab request as GitLab does, on the list, on the card and in its sentence", () => {
+    const request = pr({ provider: "gitlab" });
+    expect(pullRequestSummary(request)).toMatch(/^!12 /);
+
+    render(<PullRequestBadge pr={request} />);
+    expect(screen.getByRole("link").textContent).toContain("!12");
+
+    cleanup();
+    render(<PullRequestState pr={request} />);
+    const state = screen.getByTestId("pr-state").textContent;
+    expect(state).toContain("!12");
+    expect(state).not.toContain("#12");
+  });
+
   /**
    * Shape, not hue: red against green on a badge this size is the pair colour blindness separates
    * worst, and the pulse is dropped under prefers-reduced-motion.

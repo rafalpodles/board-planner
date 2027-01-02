@@ -79,10 +79,11 @@ function database() {
       { user: JAN, task: "gone", action: "updated", field: "title", oldValue: "Deleted task's old", newValue: "Deleted task's new", createdAt: "2026-04-06" },
     ],
     Agent: [
-      { _id: "a1", scope: "user", owner: JAN, name: "Jan's refactorer", description: "mine", composition: { analysis: ["scan"], implementation: [{ key: "write", params: { n: 1 } }] }, createdAt: "2026-09-01" },
+      { _id: "a1", scope: "user", owner: JAN, name: "Jan's refactorer", description: "mine", composition: { analysis: ["scan"], implementation: [{ key: "write", params: { n: 1 } }] }, skills: ["s1", "gone"], createdAt: "2026-09-01" },
       { _id: "a2", scope: "user", owner: OLA, name: "Olas agent", description: "", composition: {} },
       { _id: "a3", scope: "global", owner: null, name: "Default", description: "", composition: {} },
     ],
+    Skill: [{ _id: "s1", name: "release-notes" }, { _id: "s2", name: "review" }],
   });
 }
 
@@ -129,6 +130,24 @@ describe("a person's own export", () => {
     expect(JSON.stringify(data)).not.toMatch(/olas (other )?answer|the agent's question|its reason/);
   });
 
+  it("holds the rules they wrote for a board's agents, as they left them, and not one somebody else changed since", async () => {
+    const { db, store } = database();
+    Object.assign(store.Project.find((p) => p._id === OPEN)!, {
+      boardRules: [
+        { text: "jans rule", author: JAN, createdAt: "2026-11-01", editedBy: null, editedAt: null },
+        { text: "jans wording", author: OLA, createdAt: "2026-11-01", editedBy: JAN, editedAt: "2026-11-02" },
+        { text: "olas wording", author: JAN, createdAt: "2026-11-01", editedBy: OLA, editedAt: "2026-11-03" },
+        { text: "wording of somebody whose account is gone", author: JAN, createdAt: "2026-11-01", editedBy: null, editedAt: "2026-11-04" },
+        { text: "olas rule", author: OLA, createdAt: "2026-11-01", editedBy: null, editedAt: null },
+      ],
+    });
+    const data = await accountExport(db, ME);
+    expect(data.boardRules).toEqual([
+      { board: "BP", createdAt: "2026-11-01", text: "jans rule" },
+      { board: "BP", createdAt: "2026-11-02", text: "jans wording" },
+    ]);
+  });
+
   it("never carries a password hash, a token hash, a provider's subject or a webhook address", async () => {
     const text = JSON.stringify(await accountExport(database().db, ME));
     for (const secret of ["bcrypt-hash-never-exported", "never-exported", "g-secret-subject", "hooks.slack.com", "SECRET", "access-hash", "refresh-hash", "second-access", "second-refresh", "third-access", "third-refresh"]) {
@@ -172,6 +191,7 @@ describe("a person's own export", () => {
           verification: [],
           delivery: [],
         },
+        skills: ["release-notes"],
       },
     ]);
     expect(JSON.stringify(data.personalAgents)).not.toContain("Default");

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { costLabel, endState, endedBadly, mergeWasRefused } from "./run-outcome";
+import { costLabel, endState, endedBadly, mergeWasRefused, skillsLabel } from "./run-outcome";
 import { AGENT_RUN_OUTCOMES, AgentRunOutcome } from "@/types";
 
 const ended = (outcome: AgentRunOutcome, refusedBy = "") => ({ outcome, refusedBy });
@@ -113,4 +113,31 @@ it("never says a cost nobody reported was zero", () => {
   expect(costLabel({ costUsd: null, costComplete: false })).toBe("Not reported");
   expect(costLabel({ costUsd: 0.001, costComplete: true })).toBe("$0.01");
   expect(costLabel({ costUsd: 1.2, costComplete: false })).toBe("$1.20+");
+});
+
+describe("the skills of a run", () => {
+  it("are named with version and source, or said to be out of the machine's reach, or not mentioned", () => {
+    const from = (kind: "manual" | "github" | "repository") => ({ kind, address: "", commit: "" });
+    expect(
+      skillsLabel({
+        skills: [
+          { name: "notes", source: from("manual"), revision: 2 },
+          { name: "review", source: from("github"), revision: 7 },
+          { name: "review", source: from("repository") },
+        ],
+      })
+    ).toBe("Skills: notes v2, review v7 from GitHub, review from the repository");
+    expect(skillsLabel({ skillsUnsupported: true })).toBe("Without the agent's skills: this machine is too old for them.");
+    expect([skillsLabel({}), skillsLabel({ skills: [] })]).toEqual(["", ""]);
+  });
+
+  it("name what was left out, also when nothing else is left", () => {
+    expect(skillsLabel({ skills: [], skillsLeftOut: ["beta"] })).toBe("Left out: beta");
+    const notes = { name: "notes", source: { kind: "manual", address: "", commit: "" }, revision: 2 } as const;
+    expect(skillsLabel({ rulesLeftOut: 1 })).toBe("Left out: 1 board rule");
+    expect(skillsLabel({ skillsLeftOut: ["beta"], rulesLeftOut: 2 })).toBe("Left out: beta, 2 board rules");
+    expect(skillsLabel({ rulesUnsupported: true })).toBe("Without the board's rules: this machine is too old for them.");
+    expect(skillsLabel({ skillsUnsupported: true, rulesUnsupported: true })).toBe("Without the agent's skills and the board's rules: this machine is too old for them.");
+    expect(skillsLabel({ skills: [notes], skillsLeftOut: ["beta", "gamma"] })).toBe("Skills: notes v2. Left out: beta, gamma");
+  });
 });

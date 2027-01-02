@@ -128,6 +128,8 @@ const MERGED: IColumnRule = { column: "done", rule: "merged", categories: ["feat
 const CI: IColumnRule = { column: "done", rule: "ci", categories: ["feature"] };
 const CHECKLIST: IColumnRule = { column: "done", rule: "checklist", categories: ["feature"] };
 
+const ADMIN = "the admin";
+
 type Who = "admin" | "member" | "owner" | "adminToken" | "memberToken" | "worker";
 type Answer = { status: number; body: ApiTask & { error?: string; reason?: string; ruleConflict?: RuleConflict; notImported?: { id: string; what: string }[] } };
 type Handler = (request: Request, context: { params: Promise<Record<string, string>> }) => Promise<Response>;
@@ -1898,7 +1900,10 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     expect((await stored(id)).linkedPRs).toMatchObject([{ state: "merged", ci: "success", ciPassed: true, ciDoubted: false }]);
   });
 
-  it("reads a pass from before the merge once more for a person's sync only (BP-1318)", async () => {
+  it.each([
+    ["a pass", { ci: "success", ciPassed: true }, [[null, 1], [null, 0], [ADMIN, 0]]],
+    ["a failure", { ci: "failure", ciPassed: false }, [[null, 0], [ADMIN, 1], [ADMIN, 0]]],
+  ] as const)("reads %s from before the merge once more, a failure for a person's sync only (BP-1318, BP-1340)", async (_what, said, rounds) => {
     const { syncGithubPullRequests } = await import("./github-sync");
     const columns = COLUMNS.map((column) => (column.id === "ready_to_test" ? { ...column, role: "done" } : column));
     await board([{ ...CI, column: "ready_to_test" }], { columns });
@@ -1907,13 +1912,131 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     const mergedAt = new Date();
     const pull: Pull = { number: 5, merged: true, mergedAt, title: `feat: it (${project.key}-1)`, runs: [[80, "gate", "success"]] };
     github.pulls.set(5, pull);
-    const before = link({ number: 5, url: `${REPO}/pull/5`, state: "open", headSha: "sha5", ciReadAt: new Date(mergedAt.getTime() - 60_000) });
+    const before = link({ number: 5, url: `${REPO}/pull/5`, state: "open", headSha: "sha5", ciReadAt: new Date(mergedAt.getTime() - 60_000), ...said });
     await task({ linkedPRs: [before] });
-    for (const [actor, reads] of [[null, 0], [adminId, 1], [adminId, 0]] as const) {
+    for (const [who, reads] of rounds) {
       github.calls.length = 0;
-      await syncGithubPullRequests(db, project as never, actor);
+      await syncGithubPullRequests(db, project as never, who && adminId);
       expect(github.calls.filter((path) => path.includes("/commits/sha5/check-runs"))).toHaveLength(reads);
     }
+  });
+
+  describe("a merge the background sync stored after CI was read (BP-1340)", () => {
+    const merge = async (over: Partial<Pull> = {}) => {
+      const { syncGithubPullRequests } = await import("./github-sync");
+      const { encryptSecret } = await import("./encryption");
+      await board([MERGED, CI]);
+      await db.Project.updateOne({ _id: projectId }, { $set: { githubToken: encryptSecret(`ghp_${projectId}`, db.organisation) } });
+      const project = (await db.Project.findById(projectId).lean())!;
+      const mergedAt = new Date();
+      github.pulls.set(7, { number: 7, merged: true, mergedAt, title: `feat: it (${project.key}-1)`, ...over });
+      const id = await task({ linkedPRs: [link({ state: "open", ciReadAt: new Date(mergedAt.getTime() - 60_000) })] });
+      const sync = () => syncGithubPullRequests(db, project as never, null);
+      await sync();
+      return { id, sync };
+    };
+
+    it.each(["admin", "adminToken"] as Who[])("does not let %s in on the older green when the newest run is red", async (who) => {
+      const { id } = await merge({ check: "failure" });
+      const answer = await move(id, who);
+      refusedFor(answer, "ci:ci_failed");
+      expect(await stored(id)).toMatchObject({ status: "in_review", linkedPRs: [{ state: "merged", ci: "failure" }] });
+    });
+
+    it("lets a task in whose newest run is green, and asks GitHub nothing more", async () => {
+      const { id } = await merge();
+      github.calls.length = 0;
+      expect((await move(id, "adminToken")).status).toBe(200);
+      expect(github.calls).toEqual([]);
+    });
+
+    it.each([502, 403])("refuses while CI cannot be read, says so, and lets the task in once it can: %s", async (status) => {
+      const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+      github.ci = status;
+      const { id } = await merge();
+      expect((await stored(id)).linkedPRs).toMatchObject([{ state: "merged", ci: "success", ciDoubted: true }]);
+      const answer = await move(id, "admin");
+      refusedFor(answer, "ci:unread");
+      expect(answer.body.error).toContain("what CI says about its pull request #7 is not known");
+      expect(answer.body.ruleConflict?.unread).toBeTruthy();
+
+      github.ci = 200;
+      expect((await move(id, "admin")).status).toBe(200);
+      warned.mockRestore();
+    });
+
+    it("asks in the move itself when the sync could not, and refuses on the red it finds", async () => {
+      github.ci = 502;
+      const { id } = await merge({ check: "failure" });
+      github.ci = 200;
+      refusedFor(await move(id, "adminToken"), "ci:ci_failed");
+    });
+
+    it.each([["success", 200], ["failure", 409]] as const)("judges by a workflow that started after the merge once it ends: %s", async (conclusion, status) => {
+      const { id, sync } = await merge({ check: "running" });
+      refusedFor(await move(id, "adminToken"), "ci:ci_running");
+      (github.pulls.get(7) as Pull).check = conclusion;
+      await sync();
+      github.calls.length = 0;
+      const answer = await move(id, "adminToken");
+      expect(answer.status).toBe(status);
+      if (status === 409) refusedFor(answer, "ci:ci_failed");
+      else expect(github.calls).toEqual([]);
+    });
+
+    it("moves the task on by a person's sync once the build that was going has ended", async () => {
+      const { syncGithubPullRequests } = await import("./github-sync");
+      const { id } = await merge({ check: "running" });
+      const columns = COLUMNS.map((column) => (column.id === "ready_to_test" ? { ...column, role: "done" } : column));
+      await db.Project.updateOne({ _id: projectId }, { $set: { columns, columnRules: [{ ...CI, column: "ready_to_test" }] } });
+      const sync = async () => syncGithubPullRequests(db, (await db.Project.findById(projectId).lean()) as never, adminId);
+      await sync();
+      expect((await stored(id)).status).toBe("in_review");
+      (github.pulls.get(7) as Pull).check = "success";
+      await sync();
+      expect((await stored(id)).status).toBe("ready_to_test");
+    });
+
+    it("does not let a task in on a green an older version stored, when the cap left no room to read it", async () => {
+      const { id, sync } = await merge({ check: "failure" });
+      const { key } = (await db.Project.findById(projectId).lean())!;
+      await db.Task.updateOne({ _id: id }, { $set: { linkedPRs: [link({ mergedAt: (github.pulls.get(7) as Pull).mergedAt, ciReadAt: new Date(Date.now() - 600_000) })] } });
+      for (let number = 20; number < 40; number++) {
+        await task();
+        github.pulls.set(number, { number, title: `feat: it (${key}-${number - 18})`, at: "2027-01-01T12:00:00Z" });
+      }
+      await sync();
+      expect((await stored(id)).linkedPRs).toMatchObject([{ state: "merged", ci: "success", ciDoubted: true }]);
+      refusedFor(await move(id, "adminToken"), "ci:ci_failed");
+    });
+
+    it("takes turns where a required check has not reported, without the task reading as edited", async () => {
+      github.required = ["gate"];
+      const { id, sync } = await merge();
+      const { key } = (await db.Project.findById(projectId).lean())!;
+      const other = await task();
+      github.pulls.set(8, { number: 8, merged: true, mergedAt: new Date(), title: `feat: it (${key}-2)` });
+      await sync();
+      const before = await Promise.all([id, other].map(stored));
+      const asked: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        github.calls.length = 0;
+        await sync();
+        asked.push(...github.calls.filter((path) => path.endsWith("/check-runs")).map((path) => /sha\d/.exec(path)![0]));
+      }
+      expect(asked).toHaveLength(4);
+      expect(new Set(asked.slice(0, 2))).toEqual(new Set(["sha7", "sha8"]));
+      expect(asked.slice(2)).toEqual(asked.slice(0, 2));
+      const after = await Promise.all([id, other].map(stored));
+      expect(after.map(({ updatedAt }) => updatedAt)).toEqual(before.map(({ updatedAt }) => updatedAt));
+    });
+
+    it("makes the same requests as before for what did not change", async () => {
+      const { sync } = await merge();
+      github.calls.length = 0;
+      await sync();
+      expect(github.calls.filter((path) => !path.endsWith("/pulls"))).toEqual([]);
+    });
   });
 
   it("asks by itself about only the latest merge whose pass is doubted, and a person's sync about each (BP-1318)", async () => {

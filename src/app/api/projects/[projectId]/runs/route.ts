@@ -6,7 +6,7 @@ import { check } from "@/lib/grants";
 import { toApiRun } from "@/lib/agent-service";
 import { projectRepositories } from "@/lib/repositories";
 import { Types } from "mongoose";
-import { AGENT_RUN_OUTCOMES, AgentRunOutcome, DeliveredPullRequest, IAgentRun, PushedCommit, RUN_CHECK_RESULTS, RunCheck, SentTaskContext } from "@/types";
+import { AGENT_RUN_OUTCOMES, AgentRunOutcome, DeliveredPullRequest, IAgentRun, PushedCommit, RUN_CHECK_RESULTS, RUN_SKILL_SOURCES, RunCheck, RunSkill, SentTaskContext } from "@/types";
 
 const MAX_DETAIL = 2000;
 // A key and an agent's name, both of which a member can post directly. Far past anything the
@@ -18,6 +18,8 @@ const MAX_PULL_REQUESTS = 50;
 const COMMIT = /^[0-9a-f]{40,64}$/i;
 // Over everything one record names
 const MAX_CHECKS = 200;
+// As many as a worker hands to one run, the repository's own among them
+const MAX_SKILLS = 50;
 const CHECK_NAME = /^[\w.-]{1,100}$/;
 
 // All of them or none: with one left out, what remains could read as everything having passed
@@ -86,6 +88,31 @@ function taskContextIn(value: unknown): SentTaskContext | undefined {
   return { epic, cut, links: links as number, fields: fields as number, characters: characters as number };
 }
 
+function skillsIn(value: unknown): RunSkill[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const skills = value.slice(0, MAX_SKILLS).flatMap((entry): RunSkill[] => {
+    const { name, source, revision } = (entry ?? {}) as Record<string, unknown>;
+    const from = (source ?? {}) as Record<string, unknown>;
+    const kind = RUN_SKILL_SOURCES.find((known) => known === from.kind);
+    if (!kind || typeof name !== "string" || !name.trim()) return [];
+    const text = (field: unknown) => (typeof field === "string" ? field.slice(0, MAX_URL) : "");
+    return [
+      {
+        name: name.slice(0, MAX_NAME),
+        source: {
+          kind,
+          address: text(from.address),
+          ...(text(from.ref) ? { ref: text(from.ref) } : {}),
+          ...(text(from.path) ? { path: text(from.path) } : {}),
+          commit: COMMIT.test(text(from.commit)) ? text(from.commit) : "",
+        },
+        ...(Number.isSafeInteger(revision) && (revision as number) > 0 ? { revision: revision as number } : {}),
+      },
+    ];
+  });
+  return orNotReported(skills, value);
+}
+
 export const GET = withProjectAccessOrWorker("project.read", async (request, { params, user, workerId, db }) => {
   const { projectId } = await params;
   await connectDB();
@@ -123,7 +150,8 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
   if (!Types.ObjectId.isValid(body.taskId)) {
     return NextResponse.json({ error: "taskId is not an id" }, { status: 400 });
   }
-  if (!(await db.Task.exists({ _id: body.taskId, project: projectId }))) {
+  const task = await db.Task.findOne({ _id: body.taskId, project: projectId }, "execution.withheld").lean();
+  if (!task) {
     return NextResponse.json({ error: "That task is not on this project" }, { status: 400 });
   }
 
@@ -170,6 +198,8 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
     for (const { id, url } of projectRepositories(project ?? {})) addressOf.set(id, url);
   }
 
+  const withheld = runId ? task.execution?.withheld?.find((each) => each.runId === runId) : undefined;
+
   const record = {
     project: projectId,
     task: body.taskId,
@@ -191,6 +221,11 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
     repairCostUsd: amountIn(body.repairCostUsd),
     taskContext: taskContextIn(body.taskContext),
     pictures: isCount(body.pictures) ? body.pictures : undefined,
+    skills: skillsIn(body.skills),
+    skillsUnsupported: withheld?.skillsUnsupported,
+    skillsLeftOut: withheld?.skillsLeftOut,
+    rulesUnsupported: withheld?.rulesUnsupported,
+    rulesLeftOut: withheld?.rulesLeftOut,
   };
 
   try {

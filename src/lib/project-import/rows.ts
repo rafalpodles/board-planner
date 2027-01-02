@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { BOARD_RULES_MAX, parseBoardRule } from "@/lib/board-rule-text";
 
 type Row = Record<string, unknown>;
 
@@ -35,11 +36,25 @@ export interface RowContext {
   keysTaken: Set<string>;
 }
 
+/** The board's rules that may come across: checked as if they were written here */
+export function rulesIn(project: Row): (Row & { text: string })[] {
+  const taken = new Set<string>();
+  return list(project.boardRules)
+    .flatMap((each) => {
+      const parsed = parseBoardRule(record(each).text);
+      if (!parsed.ok || taken.has(parsed.text)) return [];
+      taken.add(parsed.text);
+      return [{ ...record(each), text: parsed.text }];
+    })
+    .slice(0, BOARD_RULES_MAX);
+}
+
 export function personRefs(collection: string, document: Row): string[] {
   const refs: unknown[] = [];
   switch (collection) {
     case "Project":
       refs.push(document.createdBy, document.owner, ...list(document.savedViews).map((view) => record(view).owner));
+      refs.push(...rulesIn(document).flatMap((rule) => [rule.author, rule.editedBy]));
       break;
     case "Task":
       refs.push(
@@ -136,6 +151,14 @@ function importedProject(source: Row, { boardVersion: _boardVersion, ...row }: R
       return [{ ...record(view), owner: mapped.id }];
     }),
     groupRoleMap: [],
+    boardRules: rulesIn(source).map(({ text, author, createdAt, editedBy, editedAt }) => ({
+      _id: new Types.ObjectId(),
+      text,
+      author: personId(ctx, author),
+      createdAt: createdAt instanceof Date ? createdAt : new Date(),
+      editedBy: personId(ctx, editedBy),
+      editedAt: editedAt instanceof Date ? editedAt : null,
+    })),
   };
 }
 

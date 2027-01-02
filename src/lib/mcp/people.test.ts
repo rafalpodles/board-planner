@@ -69,17 +69,19 @@ describe("myTaskLines", () => {
 describe("agentLines", () => {
   const agents: AgentRow[] = [
     { name: "Default", scope: "global", composition: { steps: [{}, {}], gates: [{}] } },
-    { name: "Mine", scope: "user", description: "personal", composition: { steps: [{}] } },
+    { name: "Mine", scope: "user", description: "personal", composition: { steps: [{}] }, skills: ["s1"] },
     { name: "Here", scope: "project", projectId: "p1", composition: {} },
     { name: "Elsewhere", scope: "project", projectId: "p2", composition: { steps: [{}] } },
   ];
 
+  const names = (ids: string[]) => ({ skills: ids.map((id) => `name of ${id}`) });
+
   it("offers the project's own, and the ones that belong to no project", () => {
-    expect(agentLines(agents, "p1").map((a) => a.name)).toEqual(["Default", "Mine", "Here"]);
+    expect(agentLines(agents, "p1", names).map((a) => a.name)).toEqual(["Default", "Mine", "Here"]);
   });
 
   it("counts every step across the composition, so an agent with none can be seen to be unusable", () => {
-    expect(agentLines(agents, "p1").map((a) => [a.name, a.steps])).toEqual([
+    expect(agentLines(agents, "p1", names).map((a) => [a.name, a.steps])).toEqual([
       ["Default", 3],
       ["Mine", 1],
       ["Here", 0],
@@ -87,6 +89,14 @@ describe("agentLines", () => {
   });
 
   it("carries no ids", () => {
-    expect(Object.keys(agentLines(agents, "p1")[0]).sort()).toEqual(["description", "name", "scope", "steps"]);
+    expect(Object.keys(agentLines(agents, "p1", names)[0]).sort()).toEqual(["composition", "description", "name", "scope", "skills", "steps"]);
+  });
+
+  it("shows whole what update_agent would replace whole", () => {
+    expect(agentLines(agents, "p1", names).map((agent) => ({ composition: agent.composition, skills: "skills" in agent && agent.skills }))).toEqual([
+      { composition: { steps: [{}, {}], gates: [{}] }, skills: [] },
+      { composition: { steps: [{}] }, skills: ["name of s1"] },
+      { composition: {}, skills: [] },
+    ]);
   });
 });

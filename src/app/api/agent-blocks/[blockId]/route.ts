@@ -6,6 +6,7 @@ import { withAuth } from "@/lib/middleware";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import { blockAction, blockChanges, blockSetup } from "@/lib/agent-block-audit";
 import type { ScopedDb } from "@/lib/db-scope";
+import { agentLabel, stillUsedBy, type NamedAgent } from "@/lib/agent-label";
 import { allBlocks, toApiBlock } from "@/lib/agent-service";
 import {
   capabilityRefusal,
@@ -29,24 +30,13 @@ function agentsNaming(key: string) {
   };
 }
 
-interface AgentNamingBlock {
-  name: string;
-  scope: string;
-  composition?: unknown;
-  owner: { _id: unknown; username: string } | null;
-}
+type AgentNamingBlock = NamedAgent & { composition?: unknown };
 
 function agentsUsing(db: ScopedDb, key: string, fields: string): Promise<AgentNamingBlock[]> {
   return db.Agent.find(agentsNaming(key), `${fields} scope owner`)
     .sort({ name: 1 })
     .populate<{ owner: AgentNamingBlock["owner"] }>("owner", "username")
     .lean() as Promise<AgentNamingBlock[]>;
-}
-
-// /api/agents sends a personal agent only to its owner: an admin is told whom to ask, not its name
-function agentLabel(agent: AgentNamingBlock, viewerId: string): string {
-  if (agent.scope !== "user" || String(agent.owner?._id) === viewerId) return agent.name;
-  return `a personal agent of ${agent.owner?.username ?? "a deleted account"}`;
 }
 
 type Body = Record<string, unknown>;
@@ -210,13 +200,7 @@ export const DELETE = withAuth(async (_request, { params, user, db }) => {
   // worker refuses an unknown key mid-run rather than at the moment somebody caused it.
   const users = await agentsUsing(db, block.key, "name");
 
-  if (users.length > 0) {
-    const named = users.map((agent) => agentLabel(agent, String(user._id))).join(", ");
-    return NextResponse.json(
-      { error: `Still used by ${named}. Take it out of those agents first.` },
-      { status: 409 }
-    );
-  }
+  if (users.length > 0) return NextResponse.json({ error: stillUsedBy(users, String(user._id)) }, { status: 409 });
 
   await block.deleteOne();
   await logInstanceAudit(db, {

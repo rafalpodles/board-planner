@@ -482,7 +482,7 @@ describe("a write whose list refresh fails", () => {
    * — `agents/[agentId]/page.tsx` renders "Not saved." over whatever the store rejected with — but
    * this covers the store, not that banner.
    */
-  it("saveComposition survives a refetch that fails", async () => {
+  it("saveAgent survives a refetch that fails", async () => {
     api.get.mockResolvedValue([]);
     api.put.mockResolvedValue({});
     let save: (() => Promise<void>) | null = null;
@@ -495,7 +495,7 @@ describe("a write whose list refresh fails", () => {
 
     function Host() {
       const store = useStore();
-      save = () => store.saveComposition("a1", composition);
+      save = () => store.saveAgent("a1", { composition, skills: [] });
       return null;
     }
     render(<Host />);
@@ -505,6 +505,6 @@ describe("a write whose list refresh fails", () => {
     await act(async () => {
       await expect(save!()).resolves.toBeUndefined();
     });
-    expect(api.put).toHaveBeenCalledWith("/api/agents/a1", { composition });
+    expect(api.put).toHaveBeenCalledWith("/api/agents/a1", { composition, skills: [] });
   });
 });

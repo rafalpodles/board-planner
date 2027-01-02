@@ -1,4 +1,5 @@
 import { stripControlCharacters } from "./identifiers";
+import { firstUnseen, onOneLine } from "./unseen-characters";
 import { formatFileSize } from "./storage-size";
 import type { SkillSource } from "@/types";
 
@@ -12,12 +13,14 @@ export const SKILL_MAX_BYTES = 2 * MB;
 export const SKILL_BODY_MAX_BYTES = 2 * SKILL_MAX_BYTES + 64 * KB;
 export const LIBRARY_MAX_SKILLS = 30;
 export const LIBRARY_MAX_BYTES = 10 * MB;
+// They travel with every task a worker takes. Room for two of the largest
+export const AGENT_SKILLS_MAX_BYTES = 4 * MB;
 export const SKILL_NAME_MAX = 64;
 export const SKILL_DESCRIPTION_MAX = 1024;
 export const SKILL_PATH_MAX = 200;
 export const SKILL_ENTRY_FILE = "SKILL.md";
 
-// A board's own list of rules is rendered as a skill under this name (BP-1277)
+// What a board's own rules are called, which are not a skill of the library (BP-1277)
 export const RESERVED_SKILL_NAMES: readonly string[] = ["board-rules"];
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -29,12 +32,6 @@ const LOADED_AT_THE_TOP = new Set(["agents/openai.yaml", "hooks/hooks.json", "mo
 
 const SCRIPT_TYPES =
   /\.(?:sh|bash|zsh|ksh|csh|fish|ps1|psm1|bat|cmd|vbs|applescript|awk|tcl|py|pyw|ipynb|rb|pl|pm|php|lua|r|jl|jsx?|mjs|cjs|tsx?|mts|cts|go|rs|java|kts?|groovy|gradle|scala|swift|dart|exs?|c|cc|cpp|h|hpp|cs|mk|command|bats)$|(?:^|\/)(?:(?:Make|Rake|Just)file|Dockerfile(?:\.[\w-]+)?)$/i;
-// What no screen draws, what turns text round, and what ends a line for an interpreter but not for the reader: nobody
-// would see what is saved. An emoji may have its own marks, and a joiner to the next one; a file may begin with a
-// byte order mark and a line with a form feed, as sources and licences have: further in, Python forgets the indentation.
-const UNSEEN =
-  /[\0-\x08\v\x0E-\x1F\x7F-\x9F\u2028\u2029\uFFF9-\uFFFB]|\r(?!\n)|(?<!^|\n)\f|(?<!^)\uFEFF|(?<!\p{Extended_Pictographic}|[#*\d](?=\uFE0F\u20E3))[\uFE0E\uFE0F]|(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D|\u200D(?!\p{Extended_Pictographic})|(?![\u200D\uFE0E\uFE0F\uFEFF])\p{Default_Ignorable_Code_Point}/u;
-
 // Claude Code runs these while it loads a skill, before anybody is asked: a command in backticks after a `!` that
 // begins a word, and a block opened with three backticks and a `!`. What it fills in (`$1`, `${NAME}`) may be empty;
 // another `$name` is filled in only where the header has `arguments`.
@@ -52,7 +49,7 @@ const HEADER_FIELD = /^([A-Za-z_][\w.-]*)\s*:(?:\s|$)/;
 export const isScript = (path: string, text = "") => SCRIPT_TYPES.test(path) || text.startsWith("#!");
 
 export function unseenProblem(path: string, text: string): string | null {
-  const at = text.search(UNSEEN);
+  const at = firstUnseen(text);
   return at === -1 ? null : `${path} has hidden characters on line ${text.slice(0, at).split("\n").length}`;
 }
 
@@ -164,8 +161,6 @@ function filesProblem(files: readonly SkillFile[]): string | null {
   );
 }
 
-const oneLine = (description: string) => stripControlCharacters(description.replace(/\s+/g, " ")).trim();
-
 export function descriptionProblem(description: string): string | null {
   if (!description) return "A skill needs a description";
   // An escape in the front matter is plain text in the file and a hidden character once it is read
@@ -190,7 +185,7 @@ export function parseSkillDraft(raw: unknown): ParsedSkill {
 
   const draft: SkillDraft = {
     name: name.trim(),
-    description: oneLine(description),
+    description: onOneLine(description),
     files: files.map((file) => ({ path: file.path.trim(), text: file.text })),
   };
   const problem = nameProblem(draft.name) ?? descriptionProblem(draft.description) ?? filesProblem(draft.files);
@@ -230,11 +225,17 @@ function scalar(block: string, key: string): string {
   const after = lines.slice(at + 1);
   const end = after.findIndex((line) => /^\S/.test(line));
   const rest = (end === -1 ? after : after.slice(0, end)).map((line) => line.trim());
-  if (/^[>|][-+\d]*(?:\s+#.*)?$/.test(first)) return oneLine(rest.join(" "));
-  return oneLine(unquoted([first, ...rest].join(" ").trim()));
+  if (/^[>|][-+\d]*(?:\s+#.*)?$/.test(first)) return onOneLine(rest.join(" "));
+  return onOneLine(unquoted([first, ...rest].join(" ").trim()));
 }
 
 export function frontmatterOf(text: string): { name: string; description: string } {
   const block = HEADER.exec(text.replace(/\r\n/g, "\n"))?.[1] ?? "";
   return { name: scalar(block, "name"), description: scalar(block, "description") };
 }
+
+/** SKILL.md without its header. An agent gets the name and the description, and no other field there has an effect */
+export const instructionsOf = (text: string) => text.replace(HEADER, "").replace(/^\uFEFF/, "").trimStart();
+
+/** Why a skill of the library may not reach an agent: it was saved before a rule it breaks */
+export const cannotBeUsed = (name: string, problem: string) => `${name} cannot be used. ${problem}.`;

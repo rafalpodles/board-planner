@@ -5,6 +5,7 @@ import { withAuth } from "@/lib/middleware";
 import { accessibleProjectIds, check } from "@/lib/grants";
 import { compositionRefusal, toApiAgent, visibleAgents } from "@/lib/agent-service";
 import { normaliseComposition } from "@/lib/agent-rules";
+import { chosenSkills } from "@/lib/agent-skills";
 import { AgentComposition } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
 
@@ -50,6 +51,8 @@ export const POST = withAuth(async (request, { user, db }) => {
   const composition = normaliseComposition(body.composition);
   const refusal = await refusalFor(db, composition);
   if (refusal) return refusal;
+  const skills = await chosenSkills(db, body.skills ?? []);
+  if ("error" in skills) return NextResponse.json({ error: skills.error }, { status: 400 });
 
   const agent = await db.Agent.create({
     name,
@@ -58,6 +61,7 @@ export const POST = withAuth(async (request, { user, db }) => {
     owner: projectId ? null : user._id,
     project: projectId || null,
     composition,
+    skills: skills.ids,
     builtIn: false,
   });
 

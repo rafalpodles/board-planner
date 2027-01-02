@@ -19,7 +19,7 @@ export interface ImportPreview {
   dryRun: boolean;
   exportedAt: string | null;
   project: { name: string; key: string; sourceKey: string; keyTaken: boolean };
-  counts: { tasks: number; comments: number; history: number; sprints: number; auditEntries: number; files: number; fileBytes: number };
+  counts: { tasks: number; comments: number; history: number; sprints: number; boardRules: number; auditEntries: number; files: number; fileBytes: number };
   people: PersonPlan[];
   leftOut: string[];
   storage: { needed: number; stored: number; limit: number };

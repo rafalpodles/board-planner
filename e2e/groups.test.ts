@@ -157,7 +157,7 @@ describe("the CI passed gate", () => {
 
   it("needs every other job, so a job added later cannot fail unnoticed", () => {
     expect(jobIds).toContain("ci-passed");
-    expect(needed.sort()).toEqual(jobIds.filter((id) => id !== "ci-passed").sort());
+    expect(needed.sort()).toEqual(jobIds.filter((id) => id !== "ci-passed" && id !== "main-issue").sort());
   });
 
   it("runs even when a needed job failed", () => {

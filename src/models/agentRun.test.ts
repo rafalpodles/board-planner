@@ -40,3 +40,10 @@ describe("the checks stored on a run record", () => {
     await expect(run("skipped").validate()).rejects.toThrow(/`skipped` is not a valid enum value/);
   });
 });
+
+it("keeps what the run went without, and its absence", () => {
+  const without = { skillsUnsupported: true, skillsLeftOut: ["beta"], rulesUnsupported: true, rulesLeftOut: 2 };
+  expect(new AgentRun(without).toObject()).toMatchObject(without);
+  const silent = built([]).toObject();
+  expect([silent.skillsUnsupported, silent.skillsLeftOut]).toEqual([undefined, undefined]);
+});

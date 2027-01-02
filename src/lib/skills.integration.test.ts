@@ -34,7 +34,10 @@ describe.skipIf(!uri)("the library of skills, on a real database (BP-1334)", () 
 
   const saw = (text: string) => sent.some((reply) => reply.includes(text.trim()));
 
-  it("is listed with names and sizes, and no file's text leaves the database", async () => {
+  it("is listed with names and sizes, and a file's text leaves the database once, to be checked", async () => {
+    await skills.listSkills(db);
+    expect([saw(TEXT), saw(OLDER)]).toEqual([true, false]);
+    sent.length = 0;
     const list = await skills.listSkills(db);
     const bytes = Buffer.byteLength(TEXT);
     expect(list.map(({ name, files }) => [name, files])).toEqual(
@@ -53,5 +56,22 @@ describe.skipIf(!uri)("the library of skills, on a real database (BP-1334)", () 
     await db.Skill.updateMany({}, { $set: { source: { kind: "github", address: "https://github.com/acme/skills", ref: "main", commit: "a".repeat(40) } } });
     expect(await skills.installedSkills(db)).toHaveLength(2);
     expect([saw(TEXT), saw(OLDER)]).toEqual([true, false]);
+  });
+
+  it("that a run goes without are kept for the last few runs, and only by the run that holds the task", async () => {
+    const { keepWithheld } = await import("./agent-skills");
+    const project = new Types.ObjectId();
+    const task = await db.Task.create({ project, taskNumber: 1, title: "t", category: "feature", createdBy: project, execution: { runId: "r0" } } as never);
+    const kept = async () => (await db.Task.findById(task._id).lean())?.execution?.withheld;
+    expect(await kept()).toBeUndefined();
+    await keepWithheld(db, String(task._id), "r0", { skillsUnsupported: true });
+    expect(await kept()).toEqual([{ runId: "r0", skillsUnsupported: true }]);
+    await keepWithheld(db, String(task._id), "another", { skillsLeftOut: ["beta"] });
+    expect(await kept()).toHaveLength(1);
+    for (let run = 1; run <= 6; run++) {
+      await db.Task.updateOne({ _id: task._id }, { $set: { "execution.runId": `r${run}` } });
+      await keepWithheld(db, String(task._id), `r${run}`, { skillsLeftOut: [`s${run}`], rulesUnsupported: true, rulesLeftOut: 2 });
+    }
+    expect(await kept()).toEqual([2, 3, 4, 5, 6].map((run) => ({ runId: `r${run}`, skillsLeftOut: [`s${run}`], rulesUnsupported: true, rulesLeftOut: 2 })));
   });
 });

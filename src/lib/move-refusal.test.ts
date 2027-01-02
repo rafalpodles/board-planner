@@ -10,6 +10,8 @@ describe("what a refused move is missing", () => {
   it.each<[RuleShortfall["reason"], Partial<RuleShortfall>, string]>([
     ["no_pull_request", {}, "No pull request"],
     ["other_repository", { pullRequest: 7 }, "Pull request in another repository"],
+    ["not_approved", { pullRequest: 12, provider: "gitlab" }, "Pull request !12 not approved"],
+    ["approval_out_of_date", { pullRequest: 12, provider: "gitlab" }, "Approval out of date on !12"],
     ["other_branch", { pullRequest: 7, baseBranch: "main" }, "Pull request #7 does not go into main"],
     ["other_branch", { pullRequest: 7 }, "Pull request #7 goes into another branch"],
     ["not_merged", { pullRequest: 7 }, "Pull request #7 not merged"],

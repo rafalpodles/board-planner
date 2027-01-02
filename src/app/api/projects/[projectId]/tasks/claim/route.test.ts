@@ -43,6 +43,9 @@ vi.mock("@/lib/task-pictures", () => ({ filesNamedBy }));
 // branch where it resolves to none, which no test reached while this always succeeded.
 const snapshotFor = vi.fn(async () => ({ agentId: "a1", name: "Default", sequence: [] as unknown[] }));
 vi.mock("@/lib/agent-snapshot", () => ({ snapshotFor }));
+// What of it is kept is agent-skills.test.ts's subject
+const keepWithheld = vi.fn(async (..._args: unknown[]) => {});
+vi.mock("@/lib/agent-skills", () => ({ keepWithheld }));
 // Which agents a machine cannot run is agent-providers.test.ts's subject; here it is what the claim is told
 const agentsBeyond = vi.fn(async (..._args: unknown[]): Promise<string[]> => []);
 vi.mock("@/lib/agent-providers", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/agent-providers")>()), agentsBeyond }));
@@ -198,7 +201,7 @@ describe("POST /tasks/claim", () => {
     await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
 
     expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", OWNER, null, []);
-    expect(snapshotFor).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, undefined, OWNER);
+    expect(snapshotFor).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, undefined, OWNER, { withSkills: false });
   });
 
   // The fleet route populates `owner`, and String() on a populated document is its inspect output —
@@ -213,7 +216,7 @@ describe("POST /tasks/claim", () => {
     await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
 
     expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", OWNER, null, []);
-    expect(snapshotFor).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, undefined, OWNER);
+    expect(snapshotFor).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, undefined, OWNER, { withSkills: false });
   });
 
   it("resolves a project key before asking the verdict or the claim", async () => {
@@ -836,5 +839,74 @@ describe("claiming for a checkout that cannot run the command gates", () => {
 
     expect(response.status).toBe(400);
     expect(claimNextTask).not.toHaveBeenCalled();
+  });
+});
+
+describe("the skills of the task's agent", () => {
+  const claim = (capabilities?: string) =>
+    POST(request(capabilities ? { ...authed, "x-cp-capabilities": capabilities } : authed), { params: Promise.resolve({ projectId: "CP" }) });
+
+  it("are asked for only when the worker says it can use them, and a worker that cannot still gets its task", async () => {
+    for (const [capabilities, withSkills] of [["gate-commands,skills", true], ["gate-commands", false], [undefined, false]] as const) {
+      expect((await claim(capabilities)).status).toBe(200);
+      expect((snapshotFor.mock.calls as unknown[][]).at(-1)?.[4]).toEqual({ withSkills });
+    }
+  });
+
+  it("reach the worker inside the agent", async () => {
+    const skills = [{ id: "s1", name: "review", description: "d", source: { kind: "manual", address: "", commit: "" }, revision: 2, files: [{ path: "SKILL.md", text: "x" }] }];
+    snapshotFor.mockResolvedValueOnce({ agentId: "a1", name: "Default", sequence: [], skills } as never);
+    expect((await (await claim("skills")).json()).agent.skills).toEqual(skills);
+  });
+
+  it("that the run goes without are kept with its claim, and a claim stands when they could not be", async () => {
+    const snapshot = { agentId: "a1", name: "Default", sequence: [], skills: [], skillsLeftOut: ["beta"] };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    keepWithheld.mockRejectedValueOnce(new Error("down"));
+    snapshotFor.mockResolvedValueOnce(snapshot as never);
+    const response = await claim("skills");
+    expect(response.status).toBe(200);
+    const task = await response.json();
+    expect(task.agent.skillsLeftOut).toEqual(["beta"]);
+    expect(keepWithheld).toHaveBeenLastCalledWith(scopedToDefaultOrganisation(), String(task._id), "run-1", expect.objectContaining(snapshot));
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
+  });
+});
+
+describe("the board's rules", () => {
+  const claim = (capabilities: string) => POST(request({ ...authed, "x-cp-capabilities": capabilities }), { params: Promise.resolve({ projectId: "CP" }) });
+  const withheld = () => keepWithheld.mock.calls.at(-1)?.[3];
+  const board = async (texts: string[]) => {
+    const usual = await projectFindOne();
+    projectFindOne.mockResolvedValue({ ...usual, boardRules: texts.map((text) => ({ text })) });
+  };
+
+  it("come with a task, in their order, for a worker that tells its agents them", async () => {
+    await board(["One.", "Two."]);
+    expect((await (await claim("board-rules")).json()).boardRules).toEqual(["One.", "Two."]);
+    expect(projectSelect.mock.lastCall?.[0]).toContain("boardRules");
+    expect(withheld()).toMatchObject({ rulesLeftOut: 0 });
+    expect(withheld()).not.toHaveProperty("rulesUnsupported");
+  });
+
+  it("are an empty list on a board without any, which no run goes without", async () => {
+    expect((await (await claim("board-rules")).json()).boardRules).toEqual([]);
+    await claim("skills");
+    expect(withheld()).toMatchObject({ rulesUnsupported: false });
+  });
+
+  it("are not sent to an older worker, which gets its task and is marked", async () => {
+    await board(["One."]);
+    const response = await claim("skills");
+    expect(response.status).toBe(200);
+    expect(await response.json()).not.toHaveProperty("boardRules");
+    expect(withheld()).toMatchObject({ rulesUnsupported: true });
+  });
+
+  it("are counted when one breaks a check made after it was saved", async () => {
+    await board(["One.", "Two\u202E."]);
+    expect((await (await claim("board-rules")).json()).boardRules).toEqual(["One."]);
+    expect(withheld()).toMatchObject({ rulesLeftOut: 1 });
   });
 });
