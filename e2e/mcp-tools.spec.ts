@@ -1685,7 +1685,7 @@ test("list_agents offers what update_task can choose on the board, and not anoth
   expect(names).toContain(PROJECT_AGENT_NAME);
   expect(names).not.toContain(FOREIGN_ONLY_AGENT_NAME);
   for (const agent of agents.parsed) {
-    expect(Object.keys(agent).sort()).toEqual(["description", "name", "scope", "steps"]);
+    expect(Object.keys(agent).sort()).toEqual(["composition", "description", "name", "scope", "skills", "steps"]);
     expect(agent.steps).toBeGreaterThanOrEqual(0);
   }
 

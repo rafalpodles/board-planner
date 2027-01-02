@@ -602,6 +602,7 @@
     "project"
   ],
   "src/app/api/skills/route.ts": [
+    "board",
     "project",
     "people",
     "automation"
