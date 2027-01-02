@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRunner, Runner } from "./exec.js";
@@ -53,13 +53,13 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  const workspace = (runner: Runner = createRunner()) =>
+  const workspace = (runner: Runner = createRunner(), remote = origin) =>
     createWorkspace(
       workerConfig({ repoPath: clone, worktreeRoot: join(dir, "worktrees"), baseBranch: "main" }),
       runner,
       gitPath,
       () => ({}),
-      origin,
+      remote,
       { name: "worker", email: "worker@example.com" },
       undefined,
       undefined,
@@ -164,6 +164,56 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
 
       expect(git(worktree.path, "rev-parse", "HEAD")).toBe(theirs);
       expect(git(clone, "for-each-ref", "refs/remotes")).toBe(before);
+    });
+
+    describe("in a partial clone that has no symlink's target", () => {
+      const url = () => `file://${origin}`;
+      function link(target: string): string {
+        mkdirSync(join(person, "sub", "deep"), { recursive: true });
+        rmSync(join(person, "sub", "deep", "link"), { force: true });
+        symlinkSync(target, join(person, "sub", "deep", "link"));
+        git(person, "add", "--all");
+        git(person, "commit", "--quiet", "-m", target);
+        return git(person, "rev-parse", "HEAD");
+      }
+      /** The link differs in the merge base, in a person's commit, and in the worker's on top of it. */
+      function linkedHistory() {
+        const mergeBase = link("../at-the-base");
+        git(person, "push", "--quiet", "origin", "main");
+        git(person, "checkout", "--quiet", "-b", BRANCH);
+        const theirs = link("../by-a-person");
+        const start = link("../by-the-worker");
+        git(person, "push", "--quiet", "origin", BRANCH);
+        git(person, "checkout", "--quiet", "main");
+        git(person, "rm", "--quiet", "sub/deep/link");
+        personMovesMain("the link is gone\n");
+        createPushedCommits(store, () => {})("acme/api").making(BRANCH, { commit: start, base: theirs });
+
+        git(origin, "config", "uploadpack.allowFilter", "true");
+        rmSync(clone, { recursive: true });
+        execFileSync("git", ["clone", "--quiet", "--filter=blob:none", "--sparse", url(), clone], { stdio: "pipe" });
+        return { mergeBase, theirs, start };
+      }
+      const targetsAt = (commits: string[]) => commits.map((sha) => git(clone, "--no-lazy-fetch", "cat-file", "blob", `${sha}:sub/deep/link`));
+
+      it("fetches what the links say in all three commits the run is judged from", async () => {
+        const { mergeBase, theirs, start } = linkedHistory();
+        expect(() => targetsAt([theirs])).toThrow();
+
+        const worktree = await workspace(createRunner(), url()).create("BP-1", "worker", { startFrom: start });
+
+        expect(worktree).toMatchObject({ baseSha: mergeBase, pushJudgedFrom: theirs, continuedFrom: start });
+        expect(targetsAt([mergeBase, theirs, start])).toEqual(["../at-the-base", "../by-a-person", "../by-the-worker"]);
+      });
+
+      it("says which commit's links it could not read when they cannot be fetched", async () => {
+        const { start } = linkedHistory();
+        git(clone, "remote", "set-url", "origin", `file://${join(dir, "gone")}`);
+
+        const creating = workspace(createRunner(), url()).create("BP-1", "worker", { startFrom: start });
+
+        await expect(creating).rejects.toThrow(`could not read the symlinks of main and ${start.slice(0, 10)}`);
+      });
     });
 
     describe("what no agent may push is judged", () => {
