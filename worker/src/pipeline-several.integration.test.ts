@@ -195,6 +195,7 @@ describe("a run across several repositories", () => {
   }
 
   const write = (path: string, file: string, text: string) => writeFileSync(join(path, file), text);
+  const baseOf = (name: Name) => git(clones[name], "rev-parse", "refs/remotes/origin/main").trim();
   // The linked worktrees a clone has, the main one not counted
   const linkedWorktrees = (name: Name) => git(clones[name], "worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")).length - 1;
   const pushedTo = (run: ReturnType<typeof build>, name: Name) => vi.mocked(run.deliveries[name].push).mock.calls;
@@ -208,7 +209,7 @@ describe("a run across several repositories", () => {
       expect(pushedTo(run, name)).toHaveLength(1);
       const [, branch, commit, baseSha] = pushedTo(run, name)[0];
       expect(branch).toBe("bp-1/worker");
-      expect(baseSha).toBe(git(clones[name], "rev-parse", "refs/remotes/origin/main").trim());
+      expect(baseSha).toBe(baseOf(name));
       expect(vi.mocked(run.deliveries[name].takenBy).mock.calls[0][3]).toBe(baseSha);
       expect(commit).toMatch(/^[0-9a-f]{40}$/);
     }
@@ -234,11 +235,11 @@ describe("a run across several repositories", () => {
       expect(vi.mocked(run.deliveries[name].openPr)).not.toHaveBeenCalled();
       const commit = vi.mocked(run.deliveries[name].takenBy).mock.calls[0][2];
       expect(commit).toMatch(/^[0-9a-f]{40}$/);
-      expect(vi.mocked(run.deliveries[name].pushAside)).toHaveBeenCalledWith(expect.any(String), "bp-1/worker", commit);
+      expect(vi.mocked(run.deliveries[name].pushAside)).toHaveBeenCalledWith(expect.any(String), "bp-1/worker", commit, baseOf(name));
     }
     const reason = run.reporter.failed.mock.calls[0][1];
     expect(reason).toContain("web: `bp-1/worker` holds commits by Jan");
-    expect(reason).toContain("on other branches, with no pull request opened from them: api `bp-1/worker-2`, web `bp-1/worker-3`.");
+    expect(reason).toContain("on other branches, with no pull request opened from them: api `bp-1/worker-2`, web `bp-1/worker-3`. Delete a branch once nobody needs it");
     expect(reason.indexOf("bp-1/worker-3")).toBeLessThan(reason.indexOf("by Jan"));
   });
 
@@ -268,7 +269,7 @@ describe("a run across several repositories", () => {
     await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, GATE, PUSH, PR));
 
     const reason = run.reporter.failed.mock.calls[0][1];
-    expect(reason).toContain("opened from them: api `bp-1/worker-2`.");
+    expect(reason).toContain("opened from them: api `bp-1/worker-2`. Delete a branch");
     expect(reason).toMatch(/could not be pushed under another name in web \(.*remote hung up/);
     expect(names.map(linkedWorktrees)).toEqual([1, 1]);
   });

@@ -4,7 +4,7 @@ import { childEnv } from "./env.js";
 import { CommandResult, Runner } from "./exec.js";
 import { GIT_SAFE_ENV, refuseOptionShapedPositionals, NO_GLOBAL_CONFIG, requireGitPath } from "./git-safety.js";
 import { nestedRepositories } from "./hidden-files.js";
-import { NOTHING_PUSHED, PushedCommits } from "./pushed-commits.js";
+import { NOTHING_PUSHED, Pushed, PushedCommits } from "./pushed-commits.js";
 import { plantedConfig } from "./repos.js";
 import { ClaimedTask, PassedCheck } from "./types.js";
 import { scrub } from "./scrub.js";
@@ -32,7 +32,7 @@ export class BranchTakenError extends Error {
   ) {
     super(
       savedTo
-        ? `This run's work is on \`${savedTo}\`, with no pull request opened from it: ${why}`
+        ? `This run's work is on \`${savedTo}\`, with no pull request opened from it: ${why}. Delete either branch once nobody needs it; without the usual one a later run uses that name again`
         : `This run's work could not be pushed: ${why}. Another branch name did not work either (${notSaved})`,
     );
     this.name = "BranchTakenError";
@@ -47,15 +47,14 @@ export interface Delivery {
   /**
    * Replaces on the remote only a commit this machine pushed there itself. Anything else stays where
    * it is, the commit goes to another branch and this throws `BranchTakenError` (BP-1292). `baseSha`
-   * is the base branch's commit: a branch already in it has nothing to lose. Never a person's commit
-   * the run was started from, or the run after this one would drop that commit.
+   * is what the run was built on: a branch already in it has nothing to lose, and it is recorded with
+   * the commit, so that a run built on something else does not replace the two together.
    */
   push(worktreePath: string, branch: string, commit: string, baseSha: string): Promise<void>;
   /** Why `push` would leave the branch alone, or null. For a run that must ask of every repository before it pushes to any. */
   takenBy(worktreePath: string, branch: string, commit: string, baseSha: string): Promise<string | null>;
   /** Pushes the commit to the first of `<branch>-2`, `<branch>-3`… that is free or this machine's own, and names it. */
-  pushAside(worktreePath: string, branch: string, commit: string): Promise<string>;
-  /** For `branch` by name: gh otherwise wants the checkout's tracking ref to be at the run's commit, which a fetch moves. */
+  pushAside(worktreePath: string, branch: string, commit: string, baseSha: string): Promise<string>;
   openPr(
     worktreePath: string,
     branch: string,
@@ -284,6 +283,8 @@ const UPLOAD_PACK = "--upload-pack=git-upload-pack";
 
 const LAST_ASIDE = 50;
 const MAX_ASIDE_REFUSALS = 3;
+const REF_REFUSED = /\[(?:remote )?rejected\]/;
+const NOT_PUSHED_SAYS_GH = /must first push the current branch/;
 const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const AUTHORS_READ = 50;
 const AUTHORS_NAMED = 3;
@@ -297,6 +298,9 @@ function authorName(raw: string): string {
     .trim()
     .slice(0, MAX_AUTHOR_CHARS);
 }
+
+/** The remote answered and would not take this ref, as against a push that never got an answer. */
+class RefusedRefError extends Error {}
 
 type Standing = { kind: "free" } | { kind: "already-there" } | { kind: "taken"; why: string };
 
@@ -513,6 +517,15 @@ export function createDelivery(
     return pushed.stdout.trim() === fetched.stdout.trim() ? "origin" : pushed.stdout.trim();
   }
 
+  // gh finds `branch` in the repository the pull request goes to, and wants `owner:branch` for a fork's
+  async function headFor(worktreePath: string, branch: string): Promise<string> {
+    const pushed = await run(requireGitPath(gitPath), ["remote", "get-url", "--push", "origin"], worktreePath);
+    const target = await run(requireToolPath("gh", ghPath), ["repo", "view", "--json", "owner", "--jq", ".owner.login"], worktreePath);
+    const owner = repositoryOf(pushed.stdout)?.split("/").at(-2);
+    const base = target.code === 0 ? target.stdout.trim() : "";
+    return owner && base && owner.toLowerCase() !== base.toLowerCase() ? `${owner}:${branch}` : branch;
+  }
+
   /** The commits at `branch` and at every `<branch>-…`, read from the remote and never from the clone's refs. */
   async function remoteHeads(worktreePath: string, address: string, branch: string): Promise<Map<string, string>> {
     const prefix = "refs/heads/";
@@ -530,13 +543,17 @@ export function createDelivery(
     return heads;
   }
 
-  function mayReplace(branch: string, head: string | undefined, commit: string): boolean {
-    return head === undefined || head === commit || pushedCommits.ours(branch).includes(head);
+  const ownPush = (branch: string, head: string) => pushedCommits.ours(branch).find((each) => each.commit === head);
+
+  async function mayReplace(worktreePath: string, branch: string, head: string | undefined, next: Pushed): Promise<boolean> {
+    if (head === undefined || head === next.commit) return true;
+    const own = ownPush(branch, head);
+    return own !== undefined && (await holds(worktreePath, next.base, own.base));
   }
 
-  async function pushOver(worktreePath: string, branch: string, commit: string, head: string | undefined): Promise<void> {
-    if (head === commit) return pushedCommits.pushed(branch, commit);
-    pushedCommits.pushing(branch, commit);
+  async function pushOver(worktreePath: string, branch: string, next: Pushed, head: string | undefined): Promise<void> {
+    if (head === next.commit) return pushedCommits.pushed(branch, next);
+    pushedCommits.pushing(branch, next);
     // The expected commit is named: a bare --force-with-lease compares with the clone's tracking ref,
     // which any `git fetch` in the checkout moves onto somebody else's commit. Empty means "no such branch"
     // -- keeps the refspec in git's positional slot: without it a name beginning with a dash is
@@ -556,15 +573,22 @@ export function createDelivery(
         `--force-with-lease=refs/heads/${branch}:${head ?? ""}`,
         "origin",
         "--",
-        `${commit}:refs/heads/${branch}`,
+        `${next.commit}:refs/heads/${branch}`,
       ]),
       worktreePath,
+      { LC_ALL: "C" },
     );
-    if (result.code !== 0) throw failure("git push", result);
-    pushedCommits.pushed(branch, commit);
+    if (result.code !== 0) {
+      const failed = failure("git push", result);
+      throw REF_REFUSED.test(`${result.stdout}\n${result.stderr}`) ? new RefusedRefError(failed.message) : failed;
+    }
+    pushedCommits.pushed(branch, next);
   }
 
-  // A graft in the clone can claim any parent for a commit, and the agent can write one
+  const holds = async (worktreePath: string, base: string, commit: string): Promise<boolean> =>
+    OBJECT_ID.test(base) && OBJECT_ID.test(commit) && (await isAncestor(worktreePath, commit, base));
+
+  // A graft in the clone can claim any parent for a commit
   async function isAncestor(worktreePath: string, ancestor: string, of: string): Promise<boolean> {
     const result = await run(
       requireGitPath(gitPath),
@@ -579,12 +603,11 @@ export function createDelivery(
     worktreePath: string,
     address: string,
     branch: string,
-    commit: string,
-    baseSha: string,
+    next: Pushed,
     heads: Map<string, string>,
   ): Promise<Standing> {
     const head = heads.get(branch);
-    if (head === undefined || mayReplace(branch, head, commit)) return { kind: "free" };
+    if (head === undefined || (await mayReplace(worktreePath, branch, head, next))) return { kind: "free" };
 
     // --refmap= leaves the checkout's own tracking refs where the person's last fetch put them
     await run(
@@ -592,15 +615,18 @@ export function createDelivery(
       ["fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", UPLOAD_PACK, "--", address, `refs/heads/${branch}`],
       worktreePath,
     );
-    if (OBJECT_ID.test(baseSha) && (await isAncestor(worktreePath, head, baseSha))) return { kind: "free" };
-    if (await isAncestor(worktreePath, commit, head)) return { kind: "already-there" };
+    if (await holds(worktreePath, next.base, head)) return { kind: "free" };
+    if (await isAncestor(worktreePath, next.commit, head)) return { kind: "already-there" };
 
-    const authors = await authorsOf(worktreePath, head, [commit, ...pushedCommits.ours(branch)]);
+    const own = ownPush(branch, head);
+    const what = own
+      ? "holds, under a commit this worker pushed, commits that are not in the base this run started from"
+      : "holds commits this worker has no record of pushing";
+    const known = own ? [next.base] : [next.commit, ...pushedCommits.ours(branch).map((each) => each.commit)];
+    const authors = await authorsOf(worktreePath, own ? own.base : head, known);
     return {
       kind: "taken",
-      why: `\`${branch}\` on the remote is at \`${head.slice(0, 10)}\` and holds commits this worker has no record of pushing${
-        authors ? `, by ${authors}` : ""
-      }, so it was left as it is. Delete either branch once nobody needs it; without \`${branch}\` a later run uses that name again`,
+      why: `\`${branch}\` on the remote is at \`${head.slice(0, 10)}\` and ${what}${authors ? `, by ${authors}` : ""}, so it was left as it is`,
     };
   }
 
@@ -616,17 +642,17 @@ export function createDelivery(
     return names.length > AUTHORS_NAMED ? `${named} and others` : named;
   }
 
-  async function aside(worktreePath: string, branch: string, commit: string, heads: Map<string, string>): Promise<string> {
+  async function aside(worktreePath: string, branch: string, next: Pushed, heads: Map<string, string>): Promise<string> {
     let refusals = 0;
     for (let n = 2; n <= LAST_ASIDE; n++) {
       const name = `${branch}-${n}`;
       const head = heads.get(name);
-      if (!mayReplace(name, head, commit)) continue;
+      if (!(await mayReplace(worktreePath, name, head, next))) continue;
       try {
-        await pushOver(worktreePath, name, commit, head);
+        await pushOver(worktreePath, name, next, head);
         return name;
       } catch (error) {
-        if (++refusals >= MAX_ASIDE_REFUSALS) throw error;
+        if (!(error instanceof RefusedRefError) || ++refusals >= MAX_ASIDE_REFUSALS) throw error;
       }
     }
     throw new Error(`every branch from ${branch}-2 to ${branch}-${LAST_ASIDE} is taken`);
@@ -634,17 +660,18 @@ export function createDelivery(
 
   return {
     async push(worktreePath, branch, commit, baseSha) {
+      const next = { commit, base: baseSha };
       await refuseUnpushable(worktreePath, branch, commit);
       const address = await pushAddress(worktreePath);
       const heads = await remoteHeads(worktreePath, address, branch);
-      const standing = await standingOf(worktreePath, address, branch, commit, baseSha, heads);
+      const standing = await standingOf(worktreePath, address, branch, next, heads);
       if (standing.kind === "already-there") return;
-      if (standing.kind === "free") return pushOver(worktreePath, branch, commit, heads.get(branch));
+      if (standing.kind === "free") return pushOver(worktreePath, branch, next, heads.get(branch));
 
       let savedTo = "";
       let notSaved = "";
       try {
-        savedTo = await aside(worktreePath, branch, commit, heads);
+        savedTo = await aside(worktreePath, branch, next, heads);
       } catch (error) {
         notSaved = String(error);
       }
@@ -655,34 +682,25 @@ export function createDelivery(
       await refuseUnpushable(worktreePath, branch, commit);
       const address = await pushAddress(worktreePath);
       const heads = await remoteHeads(worktreePath, address, branch);
-      const standing = await standingOf(worktreePath, address, branch, commit, baseSha, heads);
+      const standing = await standingOf(worktreePath, address, branch, { commit, base: baseSha }, heads);
       return standing.kind === "taken" ? standing.why : null;
     },
 
-    async pushAside(worktreePath, branch, commit) {
+    async pushAside(worktreePath, branch, commit, baseSha) {
       await refuseUnpushable(worktreePath, branch, commit);
-      return aside(worktreePath, branch, commit, await remoteHeads(worktreePath, await pushAddress(worktreePath), branch));
+      return aside(worktreePath, branch, { commit, base: baseSha }, await remoteHeads(worktreePath, await pushAddress(worktreePath), branch));
     },
 
     async openPr(worktreePath, branch, task, summary, checks = []) {
       const gh = requireToolPath("gh", ghPath);
       if (!isGitRefName(branch)) throw new Error(`refusing to open a pull request: ${JSON.stringify(branch)} is not a git ref name`);
       await refuseIfNested(worktreePath, "open a pull request");
-      const result = await run(
-        gh,
-        [
-          "pr",
-          "create",
-          "--title",
-          prTitle(task),
-          "--body",
-          prBody(summary, checks),
-          "--head",
-          branch,
-          ...baseArgs,
-        ],
-        worktreePath,
-      );
+      const create = ["pr", "create", "--title", prTitle(task), "--body", prBody(summary, checks), ...baseArgs];
+      let result = await run(gh, create, worktreePath);
+      // gh asks the checkout's tracking ref, which a fetch moves once somebody adds a commit on top
+      if (result.code !== 0 && NOT_PUSHED_SAYS_GH.test(result.stderr)) {
+        result = await run(gh, [...create, "--head", await headFor(worktreePath, branch)], worktreePath);
+      }
 
       if (result.code === 0) {
         const url = lastPrUrl(result.stdout) || lastPrUrl(result.stderr);

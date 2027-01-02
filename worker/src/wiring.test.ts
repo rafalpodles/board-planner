@@ -285,7 +285,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
   const OTHER_REPO = join(REPO_ROOT, "other");
   const OTHER_REMOTE = "git@github.com:owner/other.git";
   const remoteFor = (cwd?: string) => (cwd === OTHER_REPO ? OTHER_REMOTE : REMOTE);
-  const BASE_SHA = "cafef00d";
+  const BASE_SHA = "cafef00d".repeat(5);
   const SERVER_RUN_ID = "run-minted-by-the-server";
   const AGENT_SECRET = "cpw_deadbeef0123456789abcdef01234567";
   // establishPreflight resolves git's absolute path with `<shell> -lc "command -v git"` before any
@@ -741,7 +741,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
             return Promise.resolve({ code: 0, stdout: `${opts.branchHead}\trefs/heads/cp-9/worker\n`, stderr: "", timedOut: false });
           }
           if (opts.branchHead && args.includes("merge-base")) {
-            return Promise.resolve({ code: 1, stdout: "", stderr: "", timedOut: false });
+            return Promise.resolve({ code: args.at(-1) === args.at(-2) ? 0 : 1, stdout: "", stderr: "", timedOut: false });
           }
           if (opts.mergeSettings !== undefined && command.endsWith("/gh") && args[0] === "api" && args[1] === "graphql") {
             return Promise.resolve({ code: 0, stdout: opts.mergeSettings, stderr: "", timedOut: false });
@@ -1852,12 +1852,12 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       const before = "b".repeat(40);
       const first = await runOneTask(undefined, undefined, { tasks: [THROUGH_EVERY_TOOL], deliverable: true });
       const [entry] = first.pushedCommits();
-      expect(entry).toMatchObject({ branch: "cp-9/worker", commits: [expect.stringMatching(/^[0-9a-f]{40}$/)] });
+      expect(entry).toMatchObject({ branch: "cp-9/worker", commits: [{ commit: expect.stringMatching(/^[0-9a-f]{40}$/), base: BASE_SHA }] });
 
       const { everyCall, pushedCommits } = await runOneTask(undefined, undefined, {
         tasks: [THROUGH_EVERY_TOOL],
         deliverable: true,
-        pushedCommits: JSON.stringify([{ ...entry, commits: [before] }]),
+        pushedCommits: JSON.stringify([{ ...entry, commits: [{ commit: before, base: BASE_SHA }] }]),
         branchHead: before,
       });
 

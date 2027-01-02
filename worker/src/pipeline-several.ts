@@ -540,13 +540,13 @@ export async function runTaskInRepositories(
     const lost: string[] = [];
     for (const leg of active) {
       try {
-        saved.push(`${leg.label} \`${await leg.delivery.pushAside(leg.worktree.path, branch, lastCommitOf(leg))}\``);
+        saved.push(`${leg.label} \`${await leg.delivery.pushAside(leg.worktree.path, branch, lastCommitOf(leg), leg.worktree.baseSha)}\``);
       } catch (error) {
         lost.push(`${leg.label} (${String(error).slice(0, 200)})`);
       }
     }
     return [
-      saved.length > 0 ? `This run's work is on other branches, with no pull request opened from them: ${saved.join(", ")}.` : "",
+      saved.length > 0 ? `This run's work is on other branches, with no pull request opened from them: ${saved.join(", ")}. Delete a branch once nobody needs it; without \`${branch}\` a later run uses that name again.` : "",
       lost.length > 0 ? `It could not be pushed under another name in ${lost.join(", ")}.` : "",
       `This step pushed nothing to \`${branch}\` in any repository.`,
     ]

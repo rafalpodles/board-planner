@@ -377,8 +377,8 @@ export interface SettleDecisionsDeps {
    * - the push finds the SAME commit already at the branch, or under commits somebody added to it
    *   since, and sends nothing.
    * - `openPr` returns the pull request that already exists, which `delivery.test.ts` pins against
-   *   gh's own "already exists" wording. It names the branch with `--head`: without it gh stops
-   *   earlier, at a tracking ref some fetch moved onto those added commits.
+   *   gh's own "already exists" wording. Where a fetch has moved the checkout's tracking ref
+   *   onto those added commits gh stops earlier, and it is asked again with the branch named.
    *
    * And the retry stops on its own, because a settled decision leaves the list the server sends.
    */

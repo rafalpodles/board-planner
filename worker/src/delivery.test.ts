@@ -46,7 +46,7 @@ function fakeCli(responses: Record<string, Partial<CommandResult>>) {
 // Neither is the ls-remote that reads what the branch holds: delivery.foreign-commits is about that.
 function deliveryCalls(run: ReturnType<typeof vi.fn>): unknown[][] {
   return run.mock.calls.filter(
-    ([, args]) => !/^(config (--local|--list)|ls-files |ls-remote |remote get-url )/.test(withoutConfigFlags(args as string[]).join(" "))
+    ([, args]) => !/^(config (--local|--list)|ls-files |ls-remote |remote get-url |merge-base )/.test(withoutConfigFlags(args as string[]).join(" "))
   );
 }
 
@@ -131,17 +131,17 @@ describe("push", () => {
 
   // BP-1292. A bare --force-with-lease compares with the clone's tracking ref, which any fetch moves
   it("names the commit this machine pushed before as the only one it may replace", async () => {
-    const before = "a".repeat(40);
+    const [before, base] = ["a".repeat(40), "b".repeat(40)];
     const { runner, run } = fakeCli({ "git ls-remote": { stdout: `${before}\trefs/heads/cp-158/worker\n` } });
-    const pushed = { ours: () => [before], pushing: vi.fn(), pushed: vi.fn() };
-    await createDelivery(runner, gitPath, ghPath, "main", undefined, pushed).push("/wt", "cp-158/worker", COMMIT, "");
+    const pushed = { ours: () => [{ commit: before, base }], pushing: vi.fn(), pushed: vi.fn() };
+    await createDelivery(runner, gitPath, ghPath, "main", undefined, pushed).push("/wt", "cp-158/worker", COMMIT, base);
 
     const args = argsOf(run);
     expect(args).toContain(`--force-with-lease=refs/heads/cp-158/worker:${before}`);
     expect(args).not.toContain("--force-with-lease");
     expect(args).not.toContain("--force");
-    expect(pushed.pushing).toHaveBeenCalledWith("cp-158/worker", COMMIT);
-    expect(pushed.pushed).toHaveBeenCalledWith("cp-158/worker", COMMIT);
+    expect(pushed.pushing).toHaveBeenCalledWith("cp-158/worker", { commit: COMMIT, base });
+    expect(pushed.pushed).toHaveBeenCalledWith("cp-158/worker", { commit: COMMIT, base });
   });
 
   it("does not count a push that failed as one that landed", async () => {
@@ -317,14 +317,46 @@ describe("push", () => {
 });
 
 describe("openPr", () => {
-  // BP-1292. Without --head gh stops at "you must first push the current branch" once a fetch has moved the
-  // checkout's tracking ref past the run's commit, even when the pull request exists. Measured with gh 2.
-  it("names the branch, so a commit somebody added on top cannot stop it", async () => {
-    const run = vi.fn().mockResolvedValue({ ...ok, stdout: "https://github.com/o/r/pull/7\n" });
-    await createDelivery({ run }, gitPath, ghPath).openPr("/wt", "cp-158/worker", task, "summary");
+  // BP-1292. What gh answers once a fetch has moved the checkout's tracking ref past the run's commit, even
+  // when the pull request exists. Each answer below was taken from gh 2.103.3
+  describe("after a commit somebody added on top", () => {
+    const NOT_PUSHED = "aborted: you must first push the current branch to a remote, or use the --head flag";
+    const exists = (head: string) => `a pull request for branch "${head}" into branch "main" already exists:\nhttps://github.com/up/parent/pull/7`;
+    const asked = async (origin: string, target: string) => {
+      const calls: string[][] = [];
+      const run = vi.fn(async (command: string, args: string[]) => {
+        if (args.includes("get-url")) return { ...ok, stdout: `${origin}\n` };
+        if (args[0] === "repo") return target ? { ...ok, stdout: `${target}\n` } : { ...ok, code: 1, stderr: "no base repository" };
+        if (command === ghPath) {
+          calls.push(args);
+          const at = args.indexOf("--head");
+          return { ...ok, code: 1, stderr: at === -1 ? NOT_PUSHED : exists(args[at + 1]) };
+        }
+        return ok;
+      });
+      const url = await createDelivery({ run } as never, gitPath, ghPath).openPr("/wt", "bp-1/worker", task, "summary");
+      expect(calls).toHaveLength(2);
+      expect(calls[0]).not.toContain("--head");
+      expect(url).toBe("https://github.com/up/parent/pull/7");
+      return calls[1][calls[1].indexOf("--head") + 1];
+    };
 
-    const args = argsOf(run);
-    expect(args[args.indexOf("--head") + 1]).toBe("cp-158/worker");
+    it("names the branch, which finds the pull request that exists", async () => {
+      expect(await asked("git@github.com:up/parent.git", "up")).toBe("bp-1/worker");
+      expect(await asked("git@github.com:up/parent.git", "")).toBe("bp-1/worker");
+    });
+
+    it("names the fork's owner when the pull request goes to the parent", async () => {
+      expect(await asked("https://github.com/me/fork.git", "up")).toBe("me:bp-1/worker");
+    });
+  });
+
+  it("leaves the head to gh otherwise, which knows a fork from its parent", async () => {
+    const run = vi.fn(async (command: string) => (command === ghPath ? { ...ok, code: 1, stderr: "GraphQL: something else" } : ok));
+    await expect(createDelivery({ run } as never, gitPath, ghPath).openPr("/wt", "cp-158/worker", task, "summary")).rejects.toThrow(/something else/);
+
+    expect(run.mock.calls.filter(([command]) => command === ghPath)).toHaveLength(1);
+    expect(argsOf(run)).not.toContain("--head");
   });
 
   // gh does not understand git's -c flag, so only git invocations may carry it

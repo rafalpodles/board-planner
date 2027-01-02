@@ -6,16 +6,25 @@ import { Store } from "./outbox.js";
  * first, and the second is whatever somebody configured (BP-1292).
  */
 export interface PushedCommits {
-  ours(branch: string): string[];
+  ours(branch: string): Pushed[];
   /** Before the push: one that lands and is then killed, or whose second write fails, is still known. */
-  pushing(branch: string, commit: string): void;
-  pushed(branch: string, commit: string): void;
+  pushing(branch: string, pushed: Pushed): void;
+  pushed(branch: string, pushed: Pushed): void;
+}
+
+/**
+ * `base` is what the commit was built on. Replacing the commit drops everything under it too, so it is
+ * safe only for a run whose own base still holds `base`; empty when nobody recorded it.
+ */
+export interface Pushed {
+  commit: string;
+  base: string;
 }
 
 interface Entry {
   repository: string;
   branch: string;
-  commits: string[];
+  commits: Pushed[];
 }
 
 const MAX_ENTRIES = 2000;
@@ -23,15 +32,20 @@ const MAX_COMMITS = 10;
 
 type Log = (message: string) => void;
 
-function isEntry(value: unknown): value is Entry {
-  if (typeof value !== "object" || value === null) return false;
-  const entry = value as Record<string, unknown>;
-  return (
-    typeof entry.repository === "string" &&
-    typeof entry.branch === "string" &&
-    Array.isArray(entry.commits) &&
-    entry.commits.every((commit) => typeof commit === "string")
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function entriesIn(value: unknown): Entry[] {
+  if (!isRecord(value) || !Array.isArray(value.commits)) return [];
+  const { repository, branch } = value;
+  if (typeof repository !== "string" || typeof branch !== "string") return [];
+  const commits = value.commits.flatMap((each): Pushed[] =>
+    isRecord(each) && typeof each.commit === "string"
+      ? [{ commit: each.commit, base: typeof each.base === "string" ? each.base : "" }]
+      : [],
   );
+  return [{ repository, branch, commits }];
 }
 
 /** Nothing recorded, so nothing on a remote is taken for this machine's own. */
@@ -48,17 +62,17 @@ export function createPushedCommits(
   function list(): Entry[] {
     try {
       const parsed: unknown = JSON.parse(store.read() || "[]");
-      return Array.isArray(parsed) ? parsed.filter(isEntry) : [];
+      return Array.isArray(parsed) ? parsed.flatMap(entriesIn) : [];
     } catch {
       return [];
     }
   }
 
   return (repository) => {
-    const ours = (branch: string): string[] =>
+    const ours = (branch: string): Pushed[] =>
       list().find((entry) => entry.repository === repository && entry.branch === branch)?.commits ?? [];
 
-    function record(branch: string, commits: string[]): void {
+    function record(branch: string, commits: Pushed[]): void {
       const others = list().filter((entry) => entry.repository !== repository || entry.branch !== branch);
       try {
         store.write(JSON.stringify([...others, { repository, branch, commits }].slice(-MAX_ENTRIES)));
@@ -69,12 +83,12 @@ export function createPushedCommits(
 
     return {
       ours,
-      pushing: (branch, commit) => {
+      pushing: (branch, next) => {
         // The first is the one that landed, so a run of failed pushes must not crowd it out
-        const [landed, ...tried] = ours(branch).filter((each) => each !== commit);
-        record(branch, [...(landed ? [landed] : []), ...[...tried, commit].slice(1 - MAX_COMMITS)]);
+        const [landed, ...tried] = ours(branch).filter((each) => each.commit !== next.commit);
+        record(branch, [...(landed ? [landed] : []), ...[...tried, next].slice(1 - MAX_COMMITS)]);
       },
-      pushed: (branch, commit) => record(branch, [commit]),
+      pushed: (branch, landed) => record(branch, [landed]),
     };
   };
 }

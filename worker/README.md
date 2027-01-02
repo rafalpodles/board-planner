@@ -950,6 +950,9 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   lost. The worker uses the branch again once everything on it is in the base branch, as after a merge
   commit. After a squash or a rebase merge the base holds other commits, so the branch still has to be
   deleted on the remote.
+  Beside each commit the record keeps the base it was built on. If that base is no longer in the base of
+  the next run, as after a force push to the base branch or a change of it in the project's settings, the
+  worker leaves its own commit alone too, because replacing it would also drop what is under it.
   The branch is read at the address the push goes to, so a checkout with a `pushurl` of its own is judged
   by the repository it pushes to.
 - **The base a run is judged against comes off the wire, every run.** Before the agent starts, the
