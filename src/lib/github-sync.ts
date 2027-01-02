@@ -706,12 +706,13 @@ async function storeRound(
         seen,
         new Set(prDocs.map((doc) => doc.url))
       );
-      await writeProviderLinks(db, task._id, "github", prDocs, seenList);
-      // After the write, so a row never claims a change the write then failed to make
-      await recordLinkChanges(db, project._id, task._id, actor, added, removed);
-      unlinked += removed.length;
-      if (removed.length > 0) unlinkedTasks++;
-      written++;
+      if (await writeProviderLinks(db, task._id, "github", prDocs, seenList)) {
+        // After the write, so a row never claims a change the write then failed to make
+        await recordLinkChanges(db, project._id, task._id, actor, added, removed);
+        unlinked += removed.length;
+        if (removed.length > 0) unlinkedTasks++;
+        written++;
+      }
     }
     for (const pr of prs) linked.add(pr.url);
     tasksLinked.add(taskNumber);
@@ -814,7 +815,7 @@ export type RereadPullRequest = Omit<CheckedPR, "matchedTaskNumbers" | "requirem
  *
  * `ci` is `unknown` when the checks could not be read; what was stored for the same commit is then
  * kept. Null when the pull request is not one of this project's repositories'. A refusal by GitHub
- * throws, as it does in a sync.
+ * throws, as it does in a sync. A newer answer stored meanwhile, by a reread that overtook this one, stays.
  *
  * A repository renamed on GitHub answers under its old address too, so the link and the project may
  * spell it differently, either way round: they are the same one when GitHub answers both with the
@@ -868,7 +869,7 @@ export async function rereadPullRequest(
       { project: project._id, linkedPRs: { $elemMatch: { url: link.url, provider: { $in: ["github", null] } } } },
       { $set: Object.fromEntries(Object.entries(stored).map(([field, value]) => [`linkedPRs.$[link].${field}`, value])) },
       // For the reason `writeProviderLinks` gives: a badge refreshed is not a task edited
-      { arrayFilters: [{ "link.url": link.url, "link.provider": { $in: ["github", null] } }], timestamps: false }
+      { arrayFilters: [{ "link.url": link.url, "link.provider": { $in: ["github", null] }, "link.updatedAt": { $not: { $gt: pull.updatedAt } } }], timestamps: false }
     );
     return { ...fresh, missingAccess };
   }

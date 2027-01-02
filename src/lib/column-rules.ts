@@ -30,6 +30,8 @@ export interface RuledTask {
   checklist?: { done?: boolean }[] | null;
   /** Links GitHub has just answered for from the board's own repository, which was renamed since one of them was written */
   confirmed?: readonly string[];
+  /** Links already asked about in this move, whether or not there was an answer */
+  asked?: readonly string[];
 }
 
 export interface RuleVerdict {
@@ -38,6 +40,8 @@ export interface RuleVerdict {
   missing: RuleShortfall[];
   /** What the verdict rested on, for the write itself: a pull request read green a moment ago may be red by then */
   filter: Record<string, unknown>;
+  /** The open pull request that lets the task in by what is stored about its latest commit: there may be a newer one */
+  toAsk?: string;
 }
 
 export const NO_RULES: RuleVerdict = { ruled: false, missing: [], filter: {} };
@@ -60,9 +64,6 @@ export function leavesRules(board: RuleBoard | null | undefined, before: string 
 
 export const isOwnPullRequest = (board: RuleBoard, url: string): boolean =>
   repositoryUrlCandidates(board).length > 0 && prUrlNamesProjectRepo(url, board);
-
-export const PULL_REQUEST_RULES: readonly ColumnRuleKind[] = ["merged", "ci"];
-export const needsPullRequest = (missing: RuleShortfall[]): boolean => missing.some(({ rule }) => PULL_REQUEST_RULES.includes(rule));
 
 function mergedShortfall(pr: Link, base: string): Omit<RuleShortfall, "rule"> | null {
   const named = `its pull request #${pr.number}`;
@@ -93,7 +94,24 @@ function ciShortfall(pr: Link, base: string): Omit<RuleShortfall, "rule"> | null
   }
 }
 
-const SHORTFALL_OF = { merged: mergedShortfall, ci: ciShortfall };
+interface PullRequestRule {
+  shortfall: (pr: Link, base: string) => Omit<RuleShortfall, "rule"> | null;
+  /** Met by one commit, so a push undoes it until the pull request is merged */
+  restsOnCommit: boolean;
+  /** What the write is pinned to, of the links that meet every rule */
+  pins: (met: Link[]) => Record<string, unknown>;
+}
+
+const PULL_REQUEST_RULE = {
+  merged: { shortfall: mergedShortfall, restsOnCommit: false, pins: () => ({ state: "merged" }) },
+  ci: { shortfall: ciShortfall, restsOnCommit: true, pins: () => ({ ciPassed: true, ciNotReported: { $ne: true } }) },
+} satisfies Partial<Record<ColumnRuleKind, PullRequestRule>>;
+type PullRequestRuleKind = keyof typeof PULL_REQUEST_RULE;
+const ruleFor = (kind: PullRequestRuleKind): PullRequestRule => PULL_REQUEST_RULE[kind];
+
+export const PULL_REQUEST_RULES = Object.keys(PULL_REQUEST_RULE) as PullRequestRuleKind[];
+const isAboutPullRequest = (rule: ColumnRuleKind) => rule in PULL_REQUEST_RULE;
+export const needsPullRequest = (missing: RuleShortfall[]): boolean => missing.some(({ rule }) => isAboutPullRequest(rule));
 
 const newestFirst = (one: Link, other: Link) => new Date(other.updatedAt ?? 0).getTime() - new Date(one.updatedAt ?? 0).getTime();
 
@@ -122,9 +140,9 @@ function otherRepository(board: RuleBoard, link: Link): string {
 /** One pull request has to meet every rule about one: a merged one beside a green one proves neither */
 function judgePullRequests(
   board: RuleBoard,
-  { linkedPRs, confirmed = [] }: RuledTask,
-  rules: ("merged" | "ci")[]
-): RuleVerdict["missing"] | { met: string[] } {
+  { linkedPRs, confirmed = [], asked = [] }: RuledTask,
+  rules: PullRequestRuleKind[]
+): RuleVerdict["missing"] | { met: Link[]; toAsk?: string } {
   const base = baseBranchOf(board);
   const links = linkedPRs ?? [];
   const own = links.filter((link) => confirmed.includes(link.url) || isOwnPullRequest(board, link.url));
@@ -135,15 +153,20 @@ function judgePullRequests(
     return rules.map((rule) => ({ rule, ...shortfall }));
   }
   const judged = [...own].sort(newestFirst).map((link) => ({
-    url: link.url,
+    link,
     closed: link.state === "closed",
     missing: rules.flatMap((rule): RuleShortfall[] => {
-      const shortfall = SHORTFALL_OF[rule](link, base);
+      const shortfall = ruleFor(rule).shortfall(link, base);
       return shortfall ? [{ rule, ...shortfall }] : [];
     }),
   }));
-  const met = judged.filter(({ missing }) => missing.length === 0).map(({ url }) => url);
-  if (met.length > 0) return { met };
+  const met = judged.filter(({ missing }) => missing.length === 0).map(({ link }) => link);
+  if (met.length > 0) {
+    const sure = rules.some((rule) => ruleFor(rule).restsOnCommit)
+      ? met.filter(({ state, url }) => state === "merged" || asked.includes(url))
+      : met;
+    return sure.length > 0 ? { met: sure } : { met, toAsk: met[0].url };
+  }
   return judged.reduce((best, next) => {
     if (best.closed !== next.closed) return best.closed ? next : best;
     return next.missing.length < best.missing.length ? next : best;
@@ -161,16 +184,18 @@ export function judgeRules(board: RuleBoard | null | undefined, column: string, 
   const missing: RuleShortfall[] = [];
   const filter: Record<string, unknown> = { category: task.category ?? null };
 
-  const aboutPullRequests = (["merged", "ci"] as const).filter((rule) => wanted.has(rule));
+  let toAsk: string | undefined;
+  const aboutPullRequests = PULL_REQUEST_RULES.filter((rule) => wanted.has(rule));
   if (aboutPullRequests.length > 0) {
     const verdict = judgePullRequests(board, task, aboutPullRequests);
     if ("met" in verdict) {
+      toAsk = verdict.toAsk;
       filter.linkedPRs = {
         $elemMatch: {
-          url: { $in: verdict.met },
+          url: { $in: verdict.met.map(({ url }) => url) },
           baseBranch: baseBranchOf(board),
-          state: wanted.has("merged") ? "merged" : { $in: ["open", "merged"] },
-          ...(wanted.has("ci") ? { ciPassed: true, ciNotReported: { $ne: true } } : {}),
+          state: { $in: ["open", "merged"] },
+          ...Object.assign({}, ...aboutPullRequests.map((rule) => ruleFor(rule).pins(verdict.met))),
         },
       };
     } else missing.push(...verdict);
@@ -186,7 +211,7 @@ export function judgeRules(board: RuleBoard | null | undefined, column: string, 
     filter.checklist = { $not: { $elemMatch: { done: { $ne: true } } } };
   }
 
-  return { ruled: true, missing, filter };
+  return { ruled: true, missing, filter, ...(toAsk && missing.length === 0 ? { toAsk } : {}) };
 }
 
 /** What could not be read again just now, and why */

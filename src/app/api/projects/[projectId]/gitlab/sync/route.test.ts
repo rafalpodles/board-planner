@@ -142,7 +142,7 @@ describe("POST .../gitlab/sync — linking", () => {
     const [filter, update, options] = taskUpdateOne.mock.calls[0];
     // Both options, for the reason its GitHub twin carries: a sync is not an edit (BP-627)
     expect(options).toEqual({ updatePipeline: true, timestamps: false });
-    expect(filter).toEqual({ _id: doc._id, organisation: DEFAULT_ORGANISATION_ID });
+    expect(filter).toMatchObject({ _id: doc._id, organisation: DEFAULT_ORGANISATION_ID });
     expect(update).toEqual(
       replaceProviderLinks(
         "gitlab",

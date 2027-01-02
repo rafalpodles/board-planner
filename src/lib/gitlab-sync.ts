@@ -154,10 +154,11 @@ async function syncGitlabRepository(db: ScopedDb, project: GitlabSyncProject, re
       seen,
       new Set(mrDocs.map((doc) => doc.url))
     );
-    await writeProviderLinks(db, task._id, "gitlab", mrDocs, seenList);
-    // The trace a link change leaves on the task, since nothing else does any more (BP-628)
-    await recordLinkChanges(db, project._id, task._id, actor, added, removed);
-    unlinked += removed.length;
+    if (await writeProviderLinks(db, task._id, "gitlab", mrDocs, seenList)) {
+      // The trace a link change leaves on the task, since nothing else does any more (BP-628)
+      await recordLinkChanges(db, project._id, task._id, actor, added, removed);
+      unlinked += removed.length;
+    }
     for (const mr of mrs) linked.add(mr.url);
     tasksLinked.add(taskNumber);
 

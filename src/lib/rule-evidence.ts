@@ -24,6 +24,21 @@ const READ_WINDOW_MS = 10 * 60_000;
  */
 export type RereadDepth = "full" | "linked" | "none";
 
+/** What one move has asked GitHub so far: it has one deadline and takes one place in the limits, however much it asks */
+export interface Asking {
+  reread: RereadDepth;
+  /** Whose share of the rereads this takes, null for a worker: its report comes once and nobody is there to try again */
+  asker: string | null;
+  /** The links it has asked about, whether or not there was an answer */
+  asked: string[];
+  /** The links GitHub has answered for from the board's own repository, under whatever name */
+  confirmed: string[];
+  /** Why something could not be read */
+  unread: Unread | null;
+  until?: number;
+  tooOften?: string | null;
+}
+
 type Task = { _id: unknown; taskNumber: number; linkedPRs?: ILinkedPR[] | null };
 
 const PROJECT_PATHS = "key formerKeys githubRepo repositoryUrl repositories gitlabRepo gitlabHost githubToken";
@@ -42,7 +57,12 @@ function refusedBecause(err: GitHubRateLimited | GitHubRefused): string {
   return `GitHub answered ${err.status}${check}`;
 }
 
-async function spent(projectId: string, asker: string): Promise<string | null> {
+async function spent(projectId: string, asking: Asking): Promise<string | null> {
+  if (asking.tooOften === undefined) asking.tooOften = asking.asker === null ? null : await overLimit(projectId, asking.asker);
+  return asking.tooOften;
+}
+
+async function overLimit(projectId: string, asker: string): Promise<string | null> {
   const over = async (key: string, limit: number) => (await countInWindow(`rule-reread:${projectId}${key}`, READ_WINDOW_MS)).count > limit;
   // One's own first: what that refuses is not counted against the board
   if (await over(`:${asker}`, OWN_READS)) return "this account or token has had GitHub asked too often in the last ten minutes";
@@ -62,10 +82,12 @@ function ciUnread(pulls: (RereadPullRequest | null)[]): Unread | null {
   };
 }
 
-const withinDeadline = (work: Promise<Unread | null>): Promise<Unread | null> => {
+const withinDeadline = (asking: Asking, work: Promise<Unread | null>): Promise<Unread | null> => {
+  asking.until ??= Date.now() + REREAD_DEADLINE_MS;
+  const left = asking.until - Date.now();
   let timer: ReturnType<typeof setTimeout>;
   const late = new Promise<Unread>((resolve) => {
-    timer = setTimeout(() => resolve(nothingRead(`GitHub did not answer within ${REREAD_DEADLINE_MS / 1000} seconds`, "now")), REREAD_DEADLINE_MS);
+    timer = setTimeout(() => resolve(nothingRead(`GitHub did not answer within ${REREAD_DEADLINE_MS / 1000} seconds`, "now")), left);
   });
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 };
@@ -103,25 +125,47 @@ async function linkWhatIsMissing(db: ScopedDb, project: SyncableProject, task: T
   return links;
 }
 
-export interface Reread {
-  /** Why they could not be read; null when they were, or when there is nothing to ask GitHub about */
-  unread: Unread | null;
-  /** The links GitHub has just answered for from the board's own repository, under whatever name */
-  confirmed: string[];
+type Reader = (db: ScopedDb, project: SyncableProject, link: ILinkedPR) => Promise<RereadPullRequest | null>;
+/** Who can read one pull request again. What is at a host that is not here is judged on what is stored. */
+const READERS: Partial<Record<NonNullable<ILinkedPR["provider"]>, Reader>> = { github: rereadPullRequest };
+
+/**
+ * Asks about the one open pull request that would let a task in, since somebody may have pushed to it
+ * since it was read. When its host cannot be asked, or may not be asked again yet, what is stored stands.
+ */
+export async function rereadOne(db: ScopedDb, projectId: string, task: Task, url: string, asking: Asking): Promise<void> {
+  asking.asked.push(url);
+  const link = (task.linkedPRs ?? []).find((one) => one.url === url);
+  const reader = link && READERS[link.provider ?? "github"];
+  const project = reader && (await db.Project.findById(projectId, PROJECT_PATHS).lean<SyncableProject & RuleBoard>());
+  if (!project || (await spent(projectId, asking))) return;
+  const confirmed: string[] = [];
+  const read = async () => {
+    const pull = await reader(db, project, link);
+    if (pull) confirmed.push(url);
+    return ciUnread([pull]);
+  };
+  asking.unread = (await withinDeadline(asking, read().catch((err) => couldNotRead(err, task, project)))) ?? asking.unread;
+  asking.confirmed.push(...confirmed);
 }
 
 /**
- * Asks GitHub about a task's pull requests before a rule refuses it, and stores the answers. What was
- * asked goes on past the deadline and is stored, so the next try may find it there. `asker` is whose
- * share of the rereads it takes, null for a worker: its report comes once and nobody is there to try again.
+ * Asks GitHub about the rest of a task's pull requests before a rule refuses it, and stores the answers.
+ * What was asked goes on past the deadline and is stored, so the next try may find it there.
  */
-export async function rereadForRules(db: ScopedDb, projectId: string, task: Task, depth: RereadDepth, asker: string | null): Promise<Reread> {
+export async function rereadForRules(db: ScopedDb, projectId: string, task: Task, asking: Asking): Promise<void> {
   const confirmed: string[] = [];
-  const unread = await readAgain(db, projectId, task, depth, asker, confirmed);
-  return { unread, confirmed: [...confirmed] };
+  asking.unread = (await readAgain(db, projectId, task, asking, confirmed)) ?? asking.unread;
+  asking.confirmed.push(...confirmed);
 }
 
-async function readAgain(db: ScopedDb, projectId: string, task: Task, depth: RereadDepth, asker: string | null, confirmed: string[]): Promise<Unread | null> {
+function couldNotRead(err: unknown, task: Task, project: SyncableProject): Unread {
+  console.warn(`Could not read the pull requests of task ${task.taskNumber} on ${project.key} again:`, err instanceof Error ? err.message : err);
+  return notRead(err);
+}
+
+async function readAgain(db: ScopedDb, projectId: string, task: Task, asking: Asking, confirmed: string[]): Promise<Unread | null> {
+  const { reread: depth, asked } = asking;
   if (depth === "none") return null;
   const project = await db.Project.findById(projectId, PROJECT_PATHS).lean<SyncableProject & RuleBoard>();
   const repositories = project ? githubRepositories(project) : [];
@@ -137,7 +181,7 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, depth: Rer
   if (!project.githubToken) return nothingRead("the board has no GitHub token", "fixed");
 
   const linked = (task.linkedPRs ?? [])
-    .filter((link) => (link.provider ?? "github") === "github")
+    .filter((link) => (link.provider ?? "github") === "github" && !asked.includes(link.url))
     .sort(
       (one, other) =>
         Number(isOwnPullRequest(project, other.url)) - Number(isOwnPullRequest(project, one.url)) ||
@@ -146,13 +190,14 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, depth: Rer
     )
     .slice(0, MOST_READ);
   if (linked.length === 0 && depth !== "full") return null;
-  const tooOften = asker === null ? null : await spent(projectId, asker);
+  const tooOften = await spent(projectId, asking);
   if (tooOften) return nothingRead(tooOften, "fixed");
 
   const read = async (): Promise<Unread | null> => {
     const reread = (links: ILinkedPR[]) =>
       Promise.all(
         links.map(async (link) => {
+          asked.push(link.url);
           const pull = await rereadPullRequest(db, project, link);
           if (pull) confirmed.push(link.url);
           return pull;
@@ -165,12 +210,7 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, depth: Rer
     if (refused) return notRead(refused.reason);
     return ciUnread(answers.flatMap((answer) => (answer.status === "fulfilled" ? answer.value : [])));
   };
-  return withinDeadline(
-    read().catch((err) => {
-      console.warn(`Could not read the pull requests of task ${task.taskNumber} on ${project.key} again:`, err instanceof Error ? err.message : err);
-      return notRead(err);
-    })
-  );
+  return withinDeadline(asking, read().catch((err) => couldNotRead(err, task, project)));
 }
 
 export interface RuleRefusal {

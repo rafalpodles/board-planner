@@ -18,6 +18,9 @@ interface Pull {
   merged?: boolean;
   base?: string;
   check?: "success" | "failure" | "running" | "none";
+  /** What follows `sha7` in its latest commit, and when GitHub says it last changed */
+  push?: string;
+  at?: string;
 }
 
 const github = vi.hoisted(() => ({
@@ -57,9 +60,9 @@ vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
       state: pull.merged ? "closed" : (pull.state ?? "open"),
       merged_at: pull.merged ? "2027-01-01T10:00:00Z" : null,
       draft: false,
-      updated_at: "2027-01-01T10:00:00Z",
+      updated_at: pull.at ?? "2027-01-01T10:00:00Z",
       created_at: "2027-01-01T09:00:00Z",
-      head: { ref: "branch", sha: `sha${pull.number}` },
+      head: { ref: "branch", sha: `sha${pull.number}${pull.push ?? ""}` },
       base: { ref: pull.base ?? "main" },
       user: { login: "maya" },
     });
@@ -68,7 +71,7 @@ vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
     const one = /\/pulls\/(\d+)$/.exec(pathname);
     if (one) return github.pulls.has(Number(one[1])) ? json(shape(github.pulls.get(Number(one[1])) as Pull)) : new Response("{}", { status: 404 });
     if (pathname.endsWith("/pulls")) return json(url.includes("state=open") ? pulls.filter((p) => !p.merged && p.state !== "closed").map(shape) : pulls.filter((p) => p.merged || p.state === "closed").map(shape));
-    const sha = /\/commits\/sha(\d+)\//.exec(pathname);
+    const sha = /\/commits\/sha(\d+)\w*\//.exec(pathname);
     const check = sha ? ((github.pulls.get(Number(sha[1])) as Pull).check ?? "success") : "none";
     if (pathname.endsWith("/check-runs")) {
       const run = { id: 1, name: "ci", status: check === "running" ? "in_progress" : "completed", conclusion: check === "running" ? null : check, completed_at: "2027-01-01T10:00:00Z" };
@@ -409,6 +412,176 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect((await move(await task(), "memberToken", { status: "dropped" })).status).toBe(200);
       expect((await move(await task({ status: "done" }), "memberToken")).status).toBe(200);
       expect(github.calls).toEqual([]);
+    });
+  });
+
+  describe("an open pull request that lets a task in by what CI said of its latest commit", () => {
+    const pushed: Pull = { number: 7, push: "b", at: "2027-01-01T11:00:00Z", check: "running" };
+    const asksAbout = (number: number) => github.calls.filter((path) => path.endsWith(`/pulls/${number}`)).length;
+    const open = (over: Partial<ILinkedPR> = {}) => link({ state: "open", ...over });
+    const warn = () => vi.spyOn(console, "warn").mockImplementation(() => {});
+    beforeEach(() => board([CI]));
+
+    it.each(["admin", "adminToken"] as Who[])("does not let %s in on the green of a commit somebody has pushed over", async (who) => {
+      github.pulls.set(7, pushed);
+      const moved = await task({ linkedPRs: [open()] });
+      const answer = await move(moved, who);
+      refusedFor(answer, "ci:ci_running");
+      expect(answer.body.error).toContain("CI is still running on its pull request #7 (ci)");
+      expect(asksAbout(7)).toBe(1);
+      expect(await stored(moved)).toMatchObject({ status: "in_review", linkedPRs: [{ headSha: "sha7b", ciPassed: false }] });
+      expect(await rows(moved)).toHaveLength(1);
+
+      const saved = await task({ linkedPRs: [open()] });
+      refusedFor(await save(saved, who, { status: "done" }), "ci:ci_running");
+      expect(asksAbout(7)).toBe(2);
+    });
+
+    it("lets the task in when nobody has pushed, for one request about the pull request", async () => {
+      github.pulls.set(7, { number: 7 });
+      const id = await task({ linkedPRs: [open()] });
+      expect(await move(id, "adminToken")).toMatchObject({ status: 200, body: { status: "done" } });
+      expect(asksAbout(7)).toBe(1);
+      expect(github.calls.some((path) => path.endsWith("/pulls"))).toBe(false);
+    });
+
+    it("asks nothing when a merged one is green too: nobody pushes to that", async () => {
+      const merged = link({ number: 8, url: `${REPO}/pull/8`, headSha: "sha8", updatedAt: new Date("2026-12-01") });
+      for (const linkedPRs of [[link()], [open(), merged]]) {
+        expect((await move(await task({ linkedPRs }), "adminToken")).status).toBe(200);
+      }
+      expect(github.calls).toEqual([]);
+    });
+
+    it("goes on to the next green one when the first was pushed to, and asks once about each", async () => {
+      github.pulls.set(7, pushed);
+      github.pulls.set(8, { number: 8 });
+      const second = open({ number: 8, url: `${REPO}/pull/8`, headSha: "sha8", updatedAt: new Date("2026-12-01") });
+      expect((await move(await task({ linkedPRs: [open(), second] }), "adminToken")).status).toBe(200);
+      github.pulls.set(8, { number: 8, push: "b", at: "2027-01-01T12:00:00Z", check: "failure" });
+      refusedFor(await move(await task({ linkedPRs: [open(), second] }), "adminToken"), "ci:ci_failed");
+      expect([asksAbout(7), asksAbout(8)]).toEqual([2, 2]);
+    });
+
+    it("asks once when it turned green only just before the refusal", async () => {
+      github.pulls.set(7, { number: 7 });
+      expect((await move(await task({ linkedPRs: [open({ ci: "running", ciPassed: false })] }), "adminToken")).status).toBe(200);
+      expect(asksAbout(7)).toBe(1);
+    });
+
+    it.each(["down", 401] as const)("judges by what is stored when GitHub is %s", async (state) => {
+      const warned = warn();
+      github.pulls.set(7, pushed);
+      github.answer = state;
+      expect((await move(await task({ linkedPRs: [open()] }), "adminToken")).status).toBe(200);
+      expect(warned).toHaveBeenCalledOnce();
+      warned.mockRestore();
+    });
+
+    it("still says why it could not be read when it is red by then, though the rest was read", async () => {
+      const warned = warn();
+      const id = await task({ linkedPRs: [open()] });
+      github.reading = async () => {
+        github.reading = null;
+        await db.Task.updateOne({ _id: id }, { $set: { "linkedPRs.0.ci": "failure", "linkedPRs.0.ciPassed": false } });
+        throw new Error("socket hang up");
+      };
+      const answer = await move(id, "adminToken");
+      refusedFor(answer, "ci:unread");
+      expect(answer.body.ruleConflict?.unread).toBe("GitHub did not answer");
+      expect(asksAbout(7)).toBe(1);
+      warned.mockRestore();
+    });
+
+    it("judges by what is stored once the limit is spent, which one move takes one place in", async () => {
+      const { OWN_READS } = await import("./rule-evidence");
+      const { RateLimit } = await import("@/models/rateLimit");
+      github.pulls.set(7, pushed);
+      refusedFor(await move(await task({ linkedPRs: [open()] }), "adminToken"), "ci:ci_running");
+      expect((await RateLimit.findById(`rule-reread:${projectId}`).lean())?.count).toBe(1);
+
+      await RateLimit.updateMany({ _id: { $regex: `^rule-reread:${projectId}:` } }, { $set: { count: OWN_READS } });
+      github.calls.length = 0;
+      expect((await move(await task({ linkedPRs: [open()] }), "adminToken")).status).toBe(200);
+      expect(github.calls).toEqual([]);
+    });
+
+    it("waits no longer than the one deadline of a move", async () => {
+      github.answer = "hangs";
+      const silent = await task({ linkedPRs: [open()] });
+      const red = await task({ linkedPRs: [open({ url: `${REPO}/pull/9`, number: 9 })] });
+      const began = Date.now();
+      const moves = Promise.all([move(silent, "adminToken"), move(red, "adminToken")]);
+      await vi.waitFor(() => expect(asksAbout(9)).toBe(1));
+      await db.Task.updateOne({ _id: red }, { $set: { "linkedPRs.0.ci": "failure", "linkedPRs.0.ciPassed": false } });
+      const [passed, refused] = await moves;
+      expect(passed.status).toBe(200);
+      refusedFor(refused, "ci:unread");
+      expect(Date.now() - began).toBeLessThan(13_000);
+    }, 25_000);
+
+    it("is not asked about for a held Jira move, which the clock tries again", async () => {
+      const { changeStatus } = await import("./task-service");
+      github.pulls.set(7, pushed);
+      const id = await task({ linkedPRs: [open()] });
+      expect(await changeStatus(db, projectId, id, "done", adminId, { rules: { reread: "none" } })).toMatchObject({ ok: true });
+      expect(github.calls).toEqual([]);
+    });
+
+    describe("read again while something older is on its way", () => {
+      const rereadNow = async (id: string) => {
+        const { rereadPullRequest } = await import("./github-sync");
+        const project = (await db.Project.findById(projectId).lean())!;
+        await rereadPullRequest(db, project as never, (await stored(id)).linkedPRs![0]);
+      };
+      const later = { headSha: "sha7b", ci: "running", ciPassed: false };
+
+      it("keeps the later commit when a sync that listed the older one writes", async () => {
+        const { syncGithubPullRequests } = await import("./github-sync");
+        const { Task } = await import("@/models/task");
+        const { key } = (await db.Project.findById(projectId).lean())!;
+        const title = `feat: it (${key}-1)`;
+        const id = await task({ linkedPRs: [open({ headSha: "sha7older", ciPassed: false, ci: "running", updatedAt: new Date("2027-01-01T09:00:00Z") })] });
+        github.pulls.set(7, { number: 7, title });
+        const real = Task.updateOne.bind(Task);
+        let first = true;
+        const spy = vi.spyOn(Task, "updateOne").mockImplementation(((...args: Parameters<typeof real>) => {
+          const query = real(...args);
+          if (!first) return query;
+          first = false;
+          const exec = query.exec.bind(query);
+          query.exec = (async () => {
+            github.pulls.set(7, { ...pushed, title });
+            await rereadNow(id);
+            return exec();
+          }) as never;
+          return query;
+        }) as never);
+        await syncGithubPullRequests(db, (await db.Project.findById(projectId).lean()) as never, null);
+        spy.mockRestore();
+        expect(first).toBe(false);
+        expect((await stored(id)).linkedPRs).toMatchObject([later]);
+
+        github.pulls.set(7, { ...pushed, title, check: "success" });
+        await syncGithubPullRequests(db, (await db.Project.findById(projectId).lean()) as never, null);
+        expect((await stored(id)).linkedPRs).toMatchObject([{ headSha: "sha7b", ci: "success", ciPassed: true }]);
+      });
+
+      it("keeps the later commit when a reread that began before it ends after", async () => {
+        const id = await task({ linkedPRs: [open()] });
+        github.pulls.set(7, { number: 7 });
+        const waiting: (() => void)[] = [];
+        github.reading = () => (github.calls.at(-1)?.includes("/commits/") ? new Promise((resolve) => void waiting.push(resolve)) : Promise.resolve());
+        const slow = rereadNow(id);
+        await vi.waitFor(() => expect(waiting).toHaveLength(2));
+        github.reading = null;
+        github.pulls.set(7, pushed);
+        await rereadNow(id);
+        expect((await stored(id)).linkedPRs).toMatchObject([later]);
+        waiting.forEach((goOn) => goOn());
+        await slow;
+        expect((await stored(id)).linkedPRs).toMatchObject([later]);
+      });
     });
   });
 

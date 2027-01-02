@@ -178,7 +178,7 @@ describe("who asked, and what that earns", () => {
     ]);
     // The status write is the one that must not happen; the link write still must
     expect(taskUpdateOne).toHaveBeenCalledTimes(1);
-    expect(taskUpdateOne.mock.calls[0][0]).toEqual({ _id: "t1", organisation: DEFAULT_ORGANISATION_ID });
+    expect(taskUpdateOne.mock.calls[0][0]).toMatchObject({ _id: "t1", organisation: DEFAULT_ORGANISATION_ID });
     // The control: the sync ran, so the silence above is the rule rather than an empty fetch
     expect(result).toMatchObject({ prsLinked: 1 });
   });
@@ -2171,7 +2171,7 @@ describe("reading one pull request again (BP-1289)", () => {
     expect(taskUpdateMany).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ project: "p1", linkedPRs: { $elemMatch: { url: prUrl(1), provider: { $in: ["github", null] } } } }),
       expect.anything(),
-      { arrayFilters: [{ "link.url": prUrl(1), "link.provider": { $in: ["github", null] } }], timestamps: false }
+      { arrayFilters: [{ "link.url": prUrl(1), "link.provider": { $in: ["github", null] }, "link.updatedAt": { $not: { $gt: new Date(mergedPR.updated_at) } } }], timestamps: false }
     );
     expect(written()).toMatchObject({ "linkedPRs.$[link].ci": "failure", "linkedPRs.$[link].ciPassed": false });
   });

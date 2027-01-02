@@ -78,7 +78,7 @@ import {
   type HoldVerdict,
 } from "@/lib/task-hold";
 import { judgeRules, leavesRules, needsPullRequest, RULE_PATHS, type RuleBoard, type Unread } from "@/lib/column-rules";
-import { recordRuleOverride, recordRuleRefusal, rereadForRules, ruleRefusal, type RereadDepth, type RuleRefusal } from "@/lib/rule-evidence";
+import { recordRuleOverride, recordRuleRefusal, rereadForRules, rereadOne, ruleRefusal, type Asking, type RereadDepth, type RuleRefusal } from "@/lib/rule-evidence";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { withAiMark } from "@/lib/pm/username";
 import { nameMentions } from "@/lib/mention-names";
@@ -865,18 +865,14 @@ export interface RuleOverride {
 }
 
 /** How a writer meets a column's rules, and what one request has done about them so far */
-interface RuleAnswer {
+interface RuleAnswer extends Asking {
   override: RuleOverride | null;
-  reread: RereadDepth;
   /** Tried again by the clock, or reported twice: refused before, maybe in the same words */
   repeated: boolean;
   /** Left in review for a person when it is refused, which is how a worker's task is */
   waits: boolean;
-  /** Whose share of the rereads this takes, null for a worker's report */
-  asker: string | null;
-  asked: boolean;
-  unread: Unread | null;
-  confirmed: string[];
+  /** GitHub was asked about everything there is to ask it before a refusal */
+  askedAll: boolean;
 }
 
 export interface RuleOptions {
@@ -892,14 +888,15 @@ const ruleAnswer = ({ override = null, reread = "full", repeated = false }: Rule
   repeated,
   waits: false,
   asker: workerId ? null : actor.kind === "connection" ? actor.credential : `${actor.kind}:${actorId}`,
-  asked: false,
+  askedAll: false,
+  asked: [],
   unread: null,
   confirmed: [],
 });
 
 /**
- * What to do about a move its column's rules do not allow: "again" once GitHub has been asked and the
- * task has to be judged afresh, null when a person overrides it, or the refusal.
+ * What a column's rules make of a move: "again" once GitHub has been asked and the task has to be judged
+ * afresh, null when they or a person's override let it through, or the refusal.
  */
 async function meetRules(
   db: ScopedDb,
@@ -912,10 +909,15 @@ async function meetRules(
   actorId: string,
   key: string
 ): Promise<"again" | RuleRefusal | null> {
-  if (verdict.missing.length === 0 || answer.override) return null;
-  if (!answer.asked && needsPullRequest(verdict.missing)) {
-    answer.asked = true;
-    Object.assign(answer, await rereadForRules(db, projectId, task, answer.reread, answer.asker));
+  if (answer.override) return null;
+  if (verdict.missing.length === 0) {
+    if (!verdict.toAsk || answer.reread === "none") return null;
+    await rereadOne(db, projectId, task, verdict.toAsk, answer);
+    return "again";
+  }
+  if (!answer.askedAll && needsPullRequest(verdict.missing)) {
+    answer.askedAll = true;
+    await rereadForRules(db, projectId, task, answer);
     return "again";
   }
   const { unread, repeated, waits } = answer;
@@ -1029,7 +1031,7 @@ async function writeStatus(
   // force — is still refused (BP-335).
   const byItsHolder = !!conflict && !!callerWorkerId && conflict.workerId === callerWorkerId;
 
-  const hold = judgeHold({ ...oldTask, confirmed: answer.confirmed }, { status }, holdActor, projectColumns);
+  const hold = judgeHold({ ...oldTask, confirmed: answer.confirmed, asked: answer.asked }, { status }, holdActor, projectColumns);
   const key = taskKeyOf(projectColumns?.key, oldTask.taskNumber);
 
   if (!force && (leavesColumn || hold.takes) && conflict && !byItsHolder) {
@@ -1643,7 +1645,7 @@ async function writeTask(
     ...(updates.category !== undefined ? { category: String(updates.category) } : {}),
     ...(updates.checklist !== undefined ? { checklist: asStored(updates.checklist as ChecklistInput[]) } : {}),
   };
-  const hold = judgeHold({ ...oldTask, confirmed: answer.confirmed }, write, holdActor, keyAndColumns);
+  const hold = judgeHold({ ...oldTask, confirmed: answer.confirmed, asked: answer.asked }, write, holdActor, keyAndColumns);
   const undone = leavesColumn || !(handsOver || renamesAgent) ? "moved" : "reassigned";
   if (hold.conflict) return refuseHold(db, hold.conflict, taskKey, holdActor, undone);
   const ruled = await meetRules(db, projectId, oldTask, keyAndColumns, String(updates.status), hold.rules, answer, actorId, taskKey);

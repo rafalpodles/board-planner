@@ -88,6 +88,26 @@ describe("judgeRules", () => {
     expect(reasons([rule("checklist")], { checklist: [] })).toEqual([]);
   });
 
+  it("names the open pull request to ask about when only a commit of it meets the rules, until it has been asked", () => {
+    const open = pr({ state: "open" });
+    const merged = pr({ number: 8, url: `${REPO}/pull/8`, updatedAt: new Date(0) });
+    const toAsk = (rules: IColumnRule[], over: RuledTask) => judgeRules(board(rules), "shipped", task(over)).toAsk;
+    expect(toAsk([rule("ci")], { linkedPRs: [open] })).toBe(open.url);
+    expect(toAsk([rule("ci")], { linkedPRs: [open], asked: [open.url] })).toBeUndefined();
+    expect(toAsk([rule("ci")], { linkedPRs: [open, merged] })).toBeUndefined();
+    expect(toAsk(ALL, {})).toBeUndefined();
+    expect(toAsk([rule("checklist")], { linkedPRs: [open] })).toBeUndefined();
+    expect(toAsk([rule("ci"), rule("checklist")], { linkedPRs: [open], checklist: [{ done: false }] })).toBeUndefined();
+  });
+
+  it("pins the write to the one it was sure of, not to another that looks as good", () => {
+    const open = pr({ state: "open" });
+    const other = pr({ number: 8, url: `${REPO}/pull/8`, state: "open" });
+    const { filter } = judgeRules(board([rule("ci")]), "shipped", task({ linkedPRs: [open, other], asked: [other.url] }));
+    expect(sift(filter as never)(task({ linkedPRs: [open] }) as never)).toBe(false);
+    expect(sift(filter as never)(task({ linkedPRs: [other] }) as never)).toBe(true);
+  });
+
   it("pins the write to what it was judged on", () => {
     const { filter } = judgeRules(board(ALL), "shipped", task());
     const still = (over: RuledTask) => sift(filter as never)(task(over) as never);

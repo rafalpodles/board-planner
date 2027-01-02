@@ -76,6 +76,17 @@ describe("a merge request that names several tasks (BP-635)", () => {
     expect(result).toMatchObject({ prsFound: 1, prsLinked: 1, tasksLinked: 2 });
   });
 
+  it("records no link on a task that came to hold something newer about the merge request", async () => {
+    taskUpdateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0 });
+    await syncGitlabMergeRequests(db, project, "u1");
+    expect(taskUpdateOne.mock.calls[0][0]).toMatchObject({ linkedPRs: { $not: { $elemMatch: { $or: [{ updatedAt: { $gt: expect.any(Date) } }] } } } });
+    expect(logActivity).not.toHaveBeenCalled();
+
+    taskUpdateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
+    await syncGitlabMergeRequests(db, project, "u1");
+    expect(logActivity).toHaveBeenCalled();
+  });
+
   it("unlinks only the task whose key left the list", async () => {
     fetchMergeRequests.mockResolvedValue([mergeRequest({ title: "Mirror one fix (GL-5)" })]);
     taskFindOne.mockImplementation(async ({ taskNumber }: { taskNumber: number }) =>
