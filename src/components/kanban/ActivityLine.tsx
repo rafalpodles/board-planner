@@ -33,7 +33,7 @@ function Waiting({ task, activity, columns }: ActivityLineProps) {
       return (
         <>
           <span>An agent needs an answer</span>
-          {since && <Since at={since}>asked {agoOrOn(since)}</Since>}
+          {since && <Since at={since}>asked {agoOrOn(since, now)}</Since>}
         </>
       );
     case "handover":

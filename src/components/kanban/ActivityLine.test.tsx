@@ -43,6 +43,7 @@ describe("the line under a title in Now", () => {
       ["a quiet session", { hold: { ...hold, quiet: true, lastHeardAt: before(45) } }, "last heard 45m ago"],
       ["a person", { activeSince: before(50) }, "in this column for 50m"],
       ["a refused change", { waitingFor: { reason: "verdict", since: before(5) } }, "asked 5m ago"],
+      ["a question", { waitingFor: { reason: "question", since: before(8) } }, "asked 8m ago"],
       ["a hand-over", { status: "c2", waitingFor: { reason: "handover", since: before(20) } }, "in this column for 20m"],
       ["a blocked task", { status: "c6", waitingFor: { reason: "blocked", since: before(25) } }, "for 25m"],
     ])("counts the time of %s by the server's", (_what, over, said) => {
