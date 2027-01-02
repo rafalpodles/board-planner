@@ -23,7 +23,7 @@ const AT_ONCE = 8;
 const TIMEOUT_MS = 15_000;
 const HOSTED_API = "https://api.github.com";
 
-const TEXT_TYPES = /\.(?:md|markdown|txt|json|jsonl|ya?ml|toml|csv|tsv|xml|xsd)$|(?:^|\/)(?:LICEN[CS]E|NOTICE|COPYING)$/i;
+const TEXT_TYPES = /\.(?:md|markdown|txt|json|jsonl|ya?ml|toml|csv|tsv|xml)$|(?:^|\/)(?:LICEN[CS]E|NOTICE|COPYING)$/i;
 const SCRIPT_TYPES = /\.(?:sh|bash|zsh|fish|ps1|bat|cmd|py|ipynb|rb|pl|php|lua|r|jsx?|mjs|cjs|tsx?|mts|cts|go|rs|java|kts?|swift|c|cc|cpp|cs)$/i;
 // Marks that turn text round on the screen, and letters that no screen draws: the reader would not see what is saved
 const UNSEEN = /[\u202A-\u202E\u2066-\u2069\u{E0000}-\u{E007F}]/u;
