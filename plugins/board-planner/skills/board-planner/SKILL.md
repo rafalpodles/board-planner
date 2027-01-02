@@ -34,7 +34,7 @@ Two writes, before the first line of code:
 - **The hold lasts** 2 hours from your last call, reads included, and ends when you move the task to review. During long work away from the board, read the task now and then.
 - **After a reconnect** the session is new and the refusal names your own connection. If its time is your own `hold.since`, call `take_task` with `resume: true`. If it is later, another agent has the task: stop.
 - **Stopping without finishing:** `release_task` puts the task back in its column and with the person it had. Comment what is done and what is left first.
-- **A person took it back:** your next move is refused and names them. Stop, and say so.
+- **A refusal says a person took the task back?** Stop, say so to the person you work for, and take it again only if they ask.
 - **Server with no `take_task`** (an older one): move the task to the `active` column, then `update_task` with yourself as `assignee`.
 
 ### Dispatching is not taking

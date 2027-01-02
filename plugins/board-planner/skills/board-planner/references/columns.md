@@ -6,7 +6,7 @@ A board's columns are set by its owner. Each has an `id` (what `change_task_stat
 |------|-------|-----|
 | `backlog` | Proposed, not yet approved | Never take from it. A task you file lands here, unless you were asked otherwise |
 | `approved` | Agreed, ready to be worked | Take work from here |
-| `active` | Being worked | `take_task` moves a task here |
+| `active` | Being worked | Starting a task with `take_task` moves it here |
 | `review` | Code complete; being checked | Move a task here when it is ready for review |
 | `blocked` | Waiting on something outside the task | Move here when you cannot go on for an outside reason |
 | `done` | Finished | Move here after the pull request merges |

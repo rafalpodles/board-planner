@@ -68,6 +68,7 @@ describe("every text an agent here starts a task by", () => {
     }
     expect(agents).toContain("`take_task`");
     expect(agents).toContain("`release_task`");
+    expect(agents).toContain("Started by a Board Planner worker?");
   });
 });
 
