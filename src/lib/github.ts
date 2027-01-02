@@ -679,7 +679,7 @@ const NOTHING_REQUIRED: RequiredChecks = { checks: [], partial: false };
 /**
  * What a base branch of this repository requires, asked about once per branch for as long as the reader is
  * kept. With `recent` every list read is kept under its `tokenId`, and `accept` takes one this process read in
- * the last five minutes instead of asking. The caller names the token because a browser bundle reaches this file.
+ * the last five minutes instead of asking.
  */
 export function requiredChecksOf(owner: string, repo: string, token: string, recent?: { tokenId: string; accept: boolean }) {
   const repository = `${API_BASE()}/repos/${owner}/${repo}`;

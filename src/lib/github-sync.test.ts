@@ -1679,6 +1679,18 @@ describe("what CI said, after the merge (BP-1289)", () => {
       expect(paths.filter((path) => path.endsWith("/check-runs"))).toHaveLength(4);
     });
 
+    it("keeps what the branch requires under a hash of the token, never under the token", async () => {
+      rules.main = [requires("gate")];
+      answering(open);
+      github[HEAD] = runs("success");
+      const kept = vi.spyOn(Map.prototype, "set");
+      await syncGithubPullRequest(db, board(), "https://github.com/o/r", 1);
+      const keys = kept.mock.calls.map(([key]) => String(key)).filter((key) => key.includes("/repos/o/r "));
+      kept.mockRestore();
+
+      expect(keys).toEqual([expect.stringMatching(/\/repos\/o\/r [0-9a-f]{64} main$/)]);
+    });
+
     it("never judges a merged one by a list read before, since no later round puts it right", async () => {
       rules.main = [requires("job-0"), requires("stuck")];
       const pull = { ...open };
