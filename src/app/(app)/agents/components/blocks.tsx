@@ -3,7 +3,7 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AgentBucket, ApiAgentBlock, ApiSkillSummary } from "@/types";
+import { AgentBucket, ApiAgentBlock, ApiSkillSummary, OutdatedWorkers } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { LoadFailed } from "@/components/ui/LoadFailed";
@@ -344,6 +344,7 @@ export function SkillBucket({
   busy,
   onRetry,
   onRemove,
+  outdatedWorkers,
 }: {
   chosen: string[];
   /** Null until it has been read */
@@ -353,6 +354,7 @@ export function SkillBucket({
   onRetry: () => void;
   /** Absent for a reader who cannot save */
   onRemove?: (id: string) => void;
+  outdatedWorkers: OutdatedWorkers;
 }) {
   const empty = !onRemove ? "Nothing here." : library?.length ? "Drag a skill here." : "No skills in the library yet.";
   return (
@@ -373,6 +375,11 @@ export function SkillBucket({
         <Loading label="Loading the skills" className="py-3" />
       )}
       {library && chosen.length === 0 && <p className="py-3 text-center text-meta text-text-muted">{empty}</p>}
+      {chosen.length > 0 && outdatedWorkers && (
+        <p role="status" className="px-1 pt-2 text-meta text-warning">
+          {outdatedWorkers === "all" ? "Your workers" : "Some workers"} need a newer version to use skills.
+        </p>
+      )}
     </Drop>
   );
 }

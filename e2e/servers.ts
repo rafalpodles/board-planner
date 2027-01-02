@@ -108,6 +108,8 @@ export const PRODUCTION_SPECS: readonly string[] = [
   "agent-provider.spec.ts",
   "agent-question.spec.ts",
   "agent-setup.spec.ts",
+  "agent-skills-claim.spec.ts",
+  "agent-skills.spec.ts",
   "agents-catalog.spec.ts",
   "ai-generated-marker.spec.ts",
   "ai-keys.spec.ts",

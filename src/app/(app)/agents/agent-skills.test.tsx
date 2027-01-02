@@ -30,14 +30,16 @@ const COMPOSITION = { analysis: [], implementation: [{ key: "implement" }], veri
 
 let agent: Record<string, unknown>;
 let library: () => Promise<unknown>;
+let workers: () => Promise<unknown>;
 
 beforeEach(() => {
   vi.resetAllMocks();
   who.isAdmin = true;
   agent = { _id: "a1", name: "Ship it", description: "", scope: "global", composition: COMPOSITION, skills: ["s1"] };
+  workers = async () => ({ outdatedWorkers: null });
   library = async () => [skill("s1", "notes"), skill("s2", "review")];
   api.get.mockImplementation((url: string) =>
-    url === "/api/skills" ? library() : Promise.resolve(url.includes("/api/agent-blocks") ? [IMPLEMENT] : [agent])
+    url === "/api/skills" ? library() : url === "/api/skills/workers" ? workers() : Promise.resolve(url.includes("/api/agent-blocks") ? [IMPLEMENT] : [agent])
   );
   api.put.mockImplementation(async (_url: string, body: object) => (agent = { ...agent, ...body }));
 });
@@ -58,6 +60,30 @@ const guarded = () => {
 };
 
 describe("an agent's skills in the editor", () => {
+  it("say that workers are too old to use them, once the agent has any", async () => {
+    workers = async () => ({ outdatedWorkers: "all" });
+    await open();
+    expect(bucket().getByRole("status").textContent).toBe("Your workers need a newer version to use skills.");
+    fireEvent.click(button("Remove notes"));
+    expect(bucket().queryByRole("status")).toBeNull();
+    fireEvent.click(button("Add review"));
+    expect(bucket().getByRole("status")).toBeTruthy();
+
+    cleanup();
+    workers = async () => ({ outdatedWorkers: "some" });
+    await open();
+    expect(bucket().getByRole("status").textContent).toBe("Some workers need a newer version to use skills.");
+  });
+
+  it("say nothing of workers that can use them, or where that could not be read", async () => {
+    await open();
+    expect(bucket().queryByRole("status")).toBeNull();
+    cleanup();
+    workers = async () => { throw new Error("down"); };
+    await open();
+    expect(bucket().queryByRole("status")).toBeNull();
+  });
+
   it("are added from the library and taken off, each once, and saved with the steps", async () => {
     await open();
     expect(has()).toEqual(["notesAbout notes"]);

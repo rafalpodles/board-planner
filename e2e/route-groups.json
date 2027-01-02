@@ -603,6 +603,11 @@
     "project",
     "people"
   ],
+  "src/app/api/skills/workers/route.ts": [
+    "project",
+    "people",
+    "automation"
+  ],
   "src/app/api/task-leaf/checklist-item/[...ids]/route.ts": [
     "project"
   ],

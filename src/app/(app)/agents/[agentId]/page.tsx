@@ -25,7 +25,7 @@ import { agentProblems } from "@/lib/agent-rules";
 import type { AgentComposition, ApiSkillSummary } from "@/types";
 import { BUCKETS } from "../catalog";
 import { useStore } from "../store";
-import { useSkills } from "../skills-store";
+import { useOutdatedWorkers, useSkills } from "../skills-store";
 import { sameComposition, sameSkills, useChosenSkills, useComposition } from "../useComposition";
 import { BlockBody, Bucket, Palette, SKILL_PREFIX, SkillBody, SkillBucket } from "../components/blocks";
 import { AUTO_SCROLL, collisionDetection, keyboardCoordinates } from "../drag";
@@ -62,6 +62,7 @@ export default function AgentDetailPage() {
   const { shown: saved, show: showSaved } = useShownBriefly();
 
   const library = useSkills(true);
+  const outdatedWorkers = useOutdatedWorkers();
   const skills = useChosenSkills(agent?.skills);
   const [draggedSkill, setDraggedSkill] = useState<ApiSkillSummary | null>(null);
   const [refusal, setRefusal] = useState("");
@@ -290,6 +291,7 @@ export default function AgentDetailPage() {
                 busy={library.refreshing}
                 onRetry={library.reload}
                 onRemove={mayEdit ? skills.remove : undefined}
+                outdatedWorkers={outdatedWorkers}
               />
             </div>
 

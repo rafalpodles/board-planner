@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 import { ADMIN_AUTH, MEMBER_AUTH, SAME_ORIGIN } from "./api";
 import { McpSession } from "./mcp";
 import { cutOffAtTheRight, expectNoHorizontalPageScroll } from "./reachable";
-import { E2E_MONGODB_URI, MEMBER_API_TOKEN, MEMBER_ID, PROJECT_KEY, SPARE_COLUMN, seed, storedTask, taskFactory } from "./seed";
+import { ADMIN_ID, E2E_MONGODB_URI, MEMBER_API_TOKEN, MEMBER_ID, PROJECT_KEY, SPARE_COLUMN, WORKER_ID, seed, storedTask, taskFactory } from "./seed";
 import { signIn } from "./session";
 
 /** BP-1263. The skills of an agent: chosen in its editor, and read by a person's own coding agent over MCP. */
@@ -103,6 +103,28 @@ test("a skill is dragged among the agent's skills, and not among its steps", asy
   await expect(chosen(page)).toHaveCount(0);
   await dragTo("bucket-skills");
   await expect(chosen(page)).toHaveCount(1);
+});
+
+test("an agent with skills says that the workers are too old to use them", async ({ page }) => {
+  const workers = (await db()).collection("workers");
+  const says = page.getByTestId("bucket-skills").getByRole("status");
+  await workers.updateOne({ _id: WORKER_ID }, { $set: { owner: ADMIN_ID } });
+  await signIn(page);
+  await addSkills(page.request, "review");
+  await page.goto(`/agents/${AGENT}`);
+  await expect(button(page, "Add review")).toBeVisible();
+  await expect(says).toHaveCount(0);
+  await button(page, "Add review").click();
+  await expect(says).toHaveText("Your workers need a newer version to use skills.");
+
+  await workers.updateOne({ _id: WORKER_ID }, { $set: { capabilities: ["skills"] } });
+  await button(page, "Save").click();
+  await expect(button(page, "Saved")).toBeVisible();
+  const read = page.waitForResponse((response) => response.url().endsWith("/api/skills/workers"));
+  await page.reload();
+  expect(await (await read).json()).toEqual({ outdatedWorkers: null });
+  await expect(chosen(page)).toHaveCount(1);
+  await expect(says).toHaveCount(0);
 });
 
 test("a step moves past the skills to the next phase with the arrow keys", async ({ page }) => {

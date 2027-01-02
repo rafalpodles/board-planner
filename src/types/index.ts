@@ -1028,6 +1028,9 @@ export interface ITaskExecution {
   withheld?: (Withheld & { runId: string })[];
 }
 
+/** Which of the workers in use are too old for something; null where none is */
+export type OutdatedWorkers = "all" | "some" | null;
+
 /** What a claim did not give its run, by the run's own record once it ends */
 export interface Withheld {
   /** The agent had skills, and the worker was too old to use any */
