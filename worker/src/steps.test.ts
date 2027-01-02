@@ -485,7 +485,7 @@ describe("runStep — a worker action", () => {
     c.state.prUrl = "https://x/pull/7";
     await runStep(entry({ key: "merge", deterministic: true }), c);
 
-    expect(c.delivery.merge).toHaveBeenCalledWith("/wt", "https://x/pull/7", "start1");
+    expect(c.delivery.merge).toHaveBeenCalledWith("/wt", "https://x/pull/7", "start1", c.signal);
   });
 
   // BP-1127: a pull request waiting on required checks is not merged, and must not be reported so
