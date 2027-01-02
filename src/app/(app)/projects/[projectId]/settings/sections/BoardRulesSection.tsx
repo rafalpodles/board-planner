@@ -85,7 +85,7 @@ export function BoardRulesSection({ projectId, active }: { projectId: string; ac
             <li key={rule._id}>
               <ListRow align="start">
                 <div className="min-w-0 flex-1 basis-56">
-                  <p className="text-sm wrap-anywhere">{rule.text}</p>
+                  <p className="text-body wrap-anywhere">{rule.text}</p>
                   {rule.unusable && <p className="mt-0.5 text-meta text-danger wrap-anywhere">{`Cannot be used: ${rule.unusable}`}</p>}
                   <p className="mt-0.5 text-meta text-text-muted wrap-anywhere">{byline(rule)}</p>
                 </div>

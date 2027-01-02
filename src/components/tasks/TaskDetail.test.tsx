@@ -1044,7 +1044,7 @@ describe("TaskDetail, delivered work sent back (BP-1269)", () => {
     const reply = { status: "todo", sendBack: { pullRequest: PULL_REQUEST, canSend: false, sent: { remarks: "Use the helper", by: null, at: "2027-01-01T10:00:00Z" } } };
     api.post.mockImplementation(async () => ({ ...task, ...(now = reply) }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Send Back With Remarks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send Back with Remarks" }));
     fireEvent.change(screen.getByRole("textbox", { name: "What to Change" }), { target: { value: "Use the helper" } });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Send Back" })));
 

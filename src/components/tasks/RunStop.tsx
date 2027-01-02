@@ -79,7 +79,7 @@ export function RunStop({ projectId, taskId, execution, onReload, onAnswered }: 
 
   return (
     <div className="flex flex-col gap-2">
-      <p ref={status} role="status" tabIndex={-1} className={stopper || !execution ? "focus-ring rounded-sm text-sm text-text-muted" : "sr-only"}>
+      <p ref={status} role="status" tabIndex={-1} className={stopper || !execution ? "focus-ring rounded-tag text-body text-text-muted" : "sr-only"}>
         {!execution && "The run has ended."}
         {stopper && `Stopped by ${stopper}. ${stop?.machineSilent ? `${workerName || "The machine"} is offline.` : `Waiting for ${machine}.`}`}
       </p>

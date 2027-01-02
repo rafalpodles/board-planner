@@ -80,7 +80,7 @@ describe.skipIf(!uri)("what CI says of delivered work, and the round it starts, 
       if (commit) {
         const at = commit === MAIN ? "main" : commit;
         const status = (github.runs[at] as ReturnType<typeof job>[] | undefined)?.some(({ conclusion, check_suite }) => !conclusion && check_suite.id === 70) ? "in_progress" : "completed";
-        const run = { id: 7, check_suite_id: 70, event: at === "main" ? "push" : "pull_request", status, head_branch: at === "main" ? "main" : "BP-1/worker", head_repository: { full_name: "acme/app" } };
+        const run = { id: 7, workflow_id: 5, check_suite_id: 70, event: at === "main" ? "push" : "pull_request", status, head_branch: at === "main" ? "main" : "BP-1/worker", head_repository: { full_name: "acme/app" } };
         return answer({ workflow_runs: [run, ...(github.workflows[at] ?? [])] });
       }
       if (path.includes("/pulls?state=open")) return answer([github.pull, ...github.pulls]);
@@ -243,10 +243,12 @@ describe.skipIf(!uri)("what CI says of delivered work, and the round it starts, 
   it("tells an open board of the result GitHub gave and of the round, and of nothing that stayed as it was", async () => {
     const version = async () => (await db.Project.findById(projectId).select("+boardVersion").lean())!.boardVersion ?? 0;
     const link = { number: 12, url: PR, title: "Store the invoices", state: "open", provider: "github", ci: "running", updatedAt: new Date(0) };
-    await db.Task.updateOne({ _id: taskId }, { $set: { linkedPRs: [link] } });
     const runId = await delivers();
 
     const before = await version();
+    await ask(runId);
+    expect(await version()).toBe(before);
+    await db.Task.updateOne({ _id: taskId }, { $set: { linkedPRs: [link] } });
     await ask(runId);
     expect((await stored()).linkedPRs).toMatchObject([{ ci: "failure" }]);
     expect(await version()).toBe(before + 1);
@@ -467,6 +469,36 @@ describe.skipIf(!uri)("what CI says of delivered work, and the round it starts, 
     expect((await ask(runId)).failed).toMatchObject([{ name: "test", onBase: false }]);
     github.pulls = [];
     expect(await ask(runId)).toEqual({ state: "wait" });
+  });
+
+  const again = (suite: number, over: Record<string, unknown> = {}) =>
+    ({ id: suite, workflow_id: 5, check_suite_id: suite, event: "pull_request", status: "completed", head_branch: "BP-1/worker", head_repository: { full_name: "acme/app" }, ...over });
+
+  it("is red while a required job that failed was only skipped since, and green once it passed", async () => {
+    const runId = await delivers();
+    github.required = ["gate"];
+    github.runs[HEAD] = [job(2, "gate", "failure"), job(3, "gate", "skipped", { check_suite: { id: 90 } })];
+    github.workflows[HEAD] = [again(90)];
+    expect(await ask(runId)).toMatchObject({ state: "red", failed: [{ name: "gate", job: 2, blocks: true }] });
+
+    github.runs[HEAD].push(job(4, "gate", "success", { check_suite: { id: 95 } }));
+    github.workflows[HEAD].push(again(95));
+    expect(await ask(runId)).toEqual({ state: "green" });
+  });
+
+  it("goes by the newest run of a workflow on the base branch too", async () => {
+    const runId = await delivers();
+    const nightly = { event: "push", head_branch: "main" };
+    github.runs[HEAD] = [job(2, "test", "failure")];
+    github.runs.main = [job(20, "test", "failure")];
+    expect((await ask(runId)).failed).toMatchObject([{ name: "test", onBase: true }]);
+
+    github.runs.main.push(job(21, "test", "success", { check_suite: { id: 90 } }));
+    github.workflows.main = [again(90, nightly)];
+    expect((await ask(runId)).failed).toMatchObject([{ name: "test", onBase: false }]);
+
+    github.workflows.main = [again(90, { ...nightly, workflow_id: 6 })];
+    expect((await ask(runId)).failed).toMatchObject([{ name: "test", onBase: true }]);
   });
 
   it("ends where the board's token may not read workflow runs, unless nothing failed", async () => {

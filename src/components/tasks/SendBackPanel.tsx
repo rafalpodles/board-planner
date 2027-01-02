@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/Textarea";
 import { nameOf } from "@/components/tasks/HoldPanel";
 import { nameOfComment, PickFrom, SentComments } from "@/components/tasks/PullRequestComments";
 import { SectionLabel } from "@/components/tasks/detail/atoms";
+import { IN_LINE_WITH_APPROVE } from "@/components/tasks/detail/PullRequestApproval";
 import { WillNotRun } from "@/components/tasks/question-view";
 import { underReview } from "@/lib/review-row";
 import { COMMENTS_CHANGED, COMMENTS_UNREAD, wasSettled } from "@/lib/send-back-words";
@@ -217,7 +218,7 @@ export function SendBackPanel({ projectId, task, onSent, onReload, inRow, held =
   return (
     <section className="flex flex-col gap-3" data-testid="send-back-panel" aria-labelledby={`${id}-headline`}>
       {!inRow && <SectionLabel>Delivered Work</SectionLabel>}
-      <div className={`flex flex-col gap-4 ${inRow ? "" : "rounded-lg border border-border bg-bg-card p-4"}`}>
+      <div className={`flex flex-col gap-4 ${inRow ? "" : "rounded-container border border-border bg-bg-card p-4"}`}>
         <div className={inRow && offered && !namesPullRequest ? "sr-only" : "flex flex-col gap-1"}>
           <h2 ref={headline} id={`${id}-headline`} tabIndex={-1} className="focus-ring rounded-tag text-title-xs text-text" data-testid="send-back-headline">
             {sent?.round ? `Correction ${sent.round.number} of ${sent.round.of}: CI failed` : sent ? "Sent back to be corrected" : offered ? "The pull request is open" : whyUnsent.replace(/\.$/, "")}
@@ -268,7 +269,7 @@ export function SendBackPanel({ projectId, task, onSent, onReload, inRow, held =
                 </div>
               </>
             )}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Button type="submit" aria-disabled={busy || reading || held || nothingToSend} className={WAITS}>
                 {busy ? "Sending…" : "Send Back"}
               </Button>
@@ -289,7 +290,7 @@ export function SendBackPanel({ projectId, task, onSent, onReload, inRow, held =
           </form>
         ) : (
           offered && (
-            <div>
+            <div className={inRow && IN_LINE_WITH_APPROVE}>
               <Button
                 ref={opener}
                 type="button"
@@ -300,7 +301,7 @@ export function SendBackPanel({ projectId, task, onSent, onReload, inRow, held =
                 className={HELD_LOOK}
                 onClick={() => !held && setWriting(true)}
               >
-                {inRow ? "Send Back" : "Send Back With Remarks"}
+                {inRow ? "Send Back" : "Send Back with Remarks"}
               </Button>
             </div>
           )

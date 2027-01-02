@@ -30,10 +30,11 @@ const EVER = new Date(0);
 
 type Answer = ITaskQuestion["answer"];
 
-/** What people wrote on the cards of a run's questions; a session reads its own answer. Of the remarks on its plans, only those the next run is told. */
+/** What people wrote on the cards of a run's questions; a session reads its own answer. Of the remarks on its plans and on delivered work, only those the next run is told. */
 function writtenOnCards(task: Pick<ITask, "question" | "earlierQuestions">, stops: Stops): Answer[] {
   const questions = [task.question, ...(task.earlierQuestions ?? [])].filter((asked) => asked?.kind !== "plan" && asked?.askedBy?.kind !== "session");
-  return [...questions.map((asked) => asked?.answer), newestPlan(task)?.answer, ...remarksStillTold(stops)];
+  const onDelivered = stops.stops.flatMap(({ sentBack, answer }) => (sentBack ? [answer] : []));
+  return [...questions.map((asked) => asked?.answer), newestPlan(task)?.answer, ...remarksStillTold(stops), ...onDelivered];
 }
 
 // Not the option they chose, which is the agent's wording. Unlike a verdict's words, its pictures count only

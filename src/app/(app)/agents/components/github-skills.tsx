@@ -68,7 +68,7 @@ function FileText({ read }: { read: () => Promise<string> }) {
   }, [retrying]);
 
   return (
-    <div ref={box} tabIndex={-1} className="focus-ring mt-2 rounded-lg">
+    <div ref={box} tabIndex={-1} className="focus-ring mt-2 rounded-control">
       {text !== null ? (
         <FileBody text={text} />
       ) : failure ? (
@@ -84,7 +84,7 @@ function FileBody({ text }: { text: string }) {
   return (
     <pre
       tabIndex={0}
-      className="focus-ring max-h-80 overflow-auto rounded-lg border border-border bg-bg-input p-3 font-mono text-meta whitespace-pre-wrap wrap-anywhere"
+      className="focus-ring max-h-80 overflow-auto rounded-control border border-border bg-bg-input p-3 font-mono text-meta whitespace-pre-wrap wrap-anywhere"
     >
       {text}
     </pre>
@@ -295,7 +295,7 @@ export function GitHubSkillsDialog({
         {found && (
           <div>
             <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
-              <p ref={heading} tabIndex={-1} className="focus-ring rounded text-dense text-text-muted wrap-anywhere">
+              <p ref={heading} tabIndex={-1} className="focus-ring rounded-tag text-dense text-text-muted wrap-anywhere">
                 {count(skills.length, "skill")} {found.ref ? `on ${found.ref}` : `at ${found.commit.slice(0, 7)}`}
               </p>
               {possible.size > 1 && added.size === 0 && (
@@ -310,7 +310,7 @@ export function GitHubSkillsDialog({
                 </Button>
               )}
             </div>
-            <ul aria-label="Skills Found" className="divide-y divide-border rounded-lg border border-border">
+            <ul aria-label="Skills Found" className="divide-y divide-border rounded-control border border-border">
               {rows.map(({ skill, blocking }) => (
                 <FoundRow
                   key={skill.path}

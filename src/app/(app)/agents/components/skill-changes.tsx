@@ -71,7 +71,7 @@ function Difference({ before, after, label }: { before: string; after: string; l
           tabIndex={0}
           role="group"
           aria-label={`Changes in ${label}`}
-          className="focus-ring mt-2 max-h-80 overflow-auto rounded-lg border border-border bg-bg-input py-2 font-mono text-meta"
+          className="focus-ring mt-2 max-h-80 overflow-auto rounded-control border border-border bg-bg-input py-2 font-mono text-meta"
         >
           {(all ? parts : parts.slice(0, MAX_ROWS)).map((part, at) =>
             part.kind === "gap" ? (
@@ -141,7 +141,7 @@ export function SkillChanges({ before, after, heading }: { before: SkillText; af
 
   return (
     <div>
-      <h3 ref={title} tabIndex={-1} className="focus-ring rounded text-dense text-text-muted wrap-anywhere">
+      <h3 ref={title} tabIndex={-1} className="focus-ring rounded-tag text-dense text-text-muted wrap-anywhere">
         {heading}
       </h3>
       {changes.length === 0 && <p className="mt-3 text-body">Nothing has changed.</p>}

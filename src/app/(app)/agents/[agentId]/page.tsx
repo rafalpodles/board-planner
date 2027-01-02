@@ -171,7 +171,12 @@ export default function AgentDetailPage() {
             {/* Mounted empty: a live region that arrives already filled is often not announced */}
             {mayEdit && (
               <span role="status" className="text-meta text-warning">
-                {unsaved ? "Unsaved changes" : ""}
+                {unsaved && (
+                  <span className="flex items-center gap-1.5">
+                    <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-warning" />
+                    <span className="sr-only sm:not-sr-only">Unsaved changes</span>
+                  </span>
+                )}
               </span>
             )}
           </>

@@ -58,7 +58,7 @@ test("an approval names the person, a later commit ends it, and a column that as
   expect((await (await moveToDone(page)).json()).error).toContain("nobody has approved its pull request #41 on this board");
 
   await page.goto(TASK);
-  await expect(approval(page)).toContainText("Not approved · into main");
+  await expect(approval(page)).toContainText("Not Approved · into main");
   await expect(approve(page)).toHaveText("Approve #41");
   await approve(page).click();
   await expect(approval(page)).toContainText(/Approved by .+/);
@@ -67,7 +67,7 @@ test("an approval names the person, a later commit ends it, and a column that as
   await headIs(request, SECOND);
   await sync(request);
   await page.reload();
-  await expect(approval(page)).toContainText("Approval out of date: new commits since");
+  await expect(approval(page)).toContainText("Approval Out of Date: new commits since");
   const refused = await moveToDone(page);
   expect(refused.status()).toBe(409);
   expect((await refused.json()).ruleConflict.missing).toMatchObject([{ rule: "approved", reason: "approval_out_of_date" }]);
@@ -75,7 +75,7 @@ test("an approval names the person, a later commit ends it, and a column that as
   await approve(page).click();
   await expect(approval(page)).toContainText(/Approved by .+/);
   await withdraw(page).click();
-  await expect(approval(page)).toContainText("Not approved");
+  await expect(approval(page)).toContainText("Not Approved");
 
   const history = await (await page.request.get(`${TASK_API}/activity`)).json();
   const told = history.filter(({ action }: { action: string }) => action.startsWith("approval_"));
@@ -98,7 +98,7 @@ test("a commit that came after the page was opened is not approved unseen: the p
   await approve(page).click();
 
   await expect(approval(page).getByRole("alert")).toHaveText("New commits since. Nothing was approved.");
-  await expect(approval(page)).toContainText("Not approved · into main");
+  await expect(approval(page)).toContainText("Not Approved · into main");
   expect((await (await page.request.get(TASK_API)).json()).approvals).toEqual([]);
   await approve(page).click();
   await expect(approval(page)).toContainText(/Approved by .+/);
@@ -109,14 +109,14 @@ test("a commit that came after the page was opened is not approved unseen: the p
 test("a commit that a sync brought to the open page is said before the button approves it", async ({ page, request }) => {
   await signIn(page);
   await page.goto(TASK);
-  await expect(approval(page)).toContainText("Not approved · into main");
+  await expect(approval(page)).toContainText("Not Approved · into main");
   await headIs(request, SECOND);
   await sync(request);
   await page.getByRole("button", { name: "Refresh PR Status" }).click();
-  await expect(approval(page)).toContainText("New commits since · into main");
+  await expect(approval(page)).toContainText("New Commits Since · into main");
   await page.reload();
-  await expect(approval(page)).toContainText("Not approved · into main");
-  await expect(approval(page)).not.toContainText("New commits since");
+  await expect(approval(page)).toContainText("Not Approved · into main");
+  await expect(approval(page)).not.toContainText("New Commits Since");
 });
 
 test("a merged one is past approving, unless the done column still asks for it", async ({ page, request }) => {
@@ -133,7 +133,7 @@ test("a merged one is past approving, unless the done column still asks for it",
   const set = await page.request.put(PROJECT, { headers: SAME_ORIGIN, data: { columnRules: [{ column: "done", rule: "approved", categories: [category] }] } });
   expect(set.status(), await set.text()).toBe(200);
   await page.reload();
-  await expect(approval(page)).toContainText("Not approved · into main");
+  await expect(approval(page)).toContainText("Not Approved · into main");
   await approve(page).click();
   await expect(approval(page)).toContainText(/Approved by .+/);
   expect((await moveToDone(page)).status()).toBe(200);
@@ -142,7 +142,7 @@ test("a merged one is past approving, unless the done column still asks for it",
   await expect(approve(page)).toHaveCount(0);
 
   await withdraw(page).click();
-  await expect(approval(page)).toContainText("No approval");
+  await expect(approval(page)).toContainText("No Approval");
   await page.reload();
   await expect(link).toContainText("merged");
   await expect(approval(page)).toHaveCount(0);

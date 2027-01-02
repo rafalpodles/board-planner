@@ -107,7 +107,7 @@ export function RunJournal({ projectId, taskId, runningSince, awaitsRun, lastRun
   if (current === null || (runningSince !== null && !latest)) return null;
 
   return (
-    <div className="flex flex-col gap-2 text-sm" data-testid="run-journal">
+    <div className="flex flex-col gap-2 text-body" data-testid="run-journal">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <Button variant="secondary" size="sm" aria-expanded={open} aria-controls={open ? listId : undefined} onClick={() => setOpen(!open)}>
           {open ? "Hide Journal" : "Show Journal"}
@@ -124,7 +124,7 @@ export function RunJournal({ projectId, taskId, runningSince, awaitsRun, lastRun
           id={listId}
           tabIndex={0}
           aria-label="Run Journal, newest first"
-          className="focus-ring-inset flex max-h-80 flex-col gap-1.5 overflow-y-auto rounded-lg border border-border bg-bg-card p-3"
+          className="focus-ring-inset flex max-h-80 flex-col gap-1.5 overflow-y-auto rounded-container border border-border bg-bg-card p-3"
         >
           {entries.toReversed().map((entry) => (
             <li key={entry.seq} className="flex gap-3"><Entry entry={entry} /></li>

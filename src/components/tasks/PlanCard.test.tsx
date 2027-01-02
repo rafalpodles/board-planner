@@ -82,7 +82,7 @@ describe("a plan that waits for approval", () => {
 
   it.each([
     ["approved", "", "Approve", { verdict: "approved", basis: BASIS }],
-    ["approved with remarks", "  leave b.ts  ", "Approve With Remarks", { verdict: "approved", basis: BASIS, text: "leave b.ts" }],
+    ["approved with remarks", "  leave b.ts  ", "Approve with Remarks", { verdict: "approved", basis: BASIS, text: "leave b.ts" }],
     ["rejected", "", "Reject", { verdict: "rejected", basis: BASIS }],
     ["rejected with a reason", "too wide", "Reject", { verdict: "rejected", basis: BASIS, text: "too wide" }],
   ])("is %s", async (_name, words, name, sent) => {
@@ -99,7 +99,7 @@ describe("a plan that waits for approval", () => {
 
   it("is never approved without the remarks that are written", () => {
     open();
-    expect(screen.queryByRole("button", { name: "Approve With Remarks" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Approve with Remarks" })).toBeNull();
     write("leave b.ts");
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
     write("  ");
@@ -249,7 +249,7 @@ describe("a decision that is not taken", () => {
     const { afterReload } = open();
     afterReload(task({ status: "todo", handover: { willRun: true }, question: decidedBy(BEN) }));
     write("leave b.ts");
-    fireEvent.click(press("Approve With Remarks"));
+    fireEvent.click(press("Approve with Remarks"));
     await waitFor(() => expect(status()).toBe("Not saved: somebody decided first. Post your remarks as a comment for the next run."));
     expect(screen.getByTestId("question-unsent").textContent).toContain("leave b.ts");
   });

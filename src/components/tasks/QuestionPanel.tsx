@@ -233,7 +233,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, sco
       )}
 
       <div
-        className={`flex flex-col gap-4 ${inRow ? "" : `rounded-lg border bg-bg-card p-4 ${standing === "answerable" ? "border-primary" : "border-border"}`}`}
+        className={`flex flex-col gap-4 ${inRow ? "" : `rounded-container border bg-bg-card p-4 ${standing === "answerable" ? "border-warning/50" : "border-border"}`}`}
       >
         <div className={inRow && standing === "answerable" ? "sr-only" : "flex flex-col gap-1"}>
           <h2
@@ -271,7 +271,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, sco
           <form onSubmit={answer} className="flex flex-col gap-4">
             {question.options.length > 0 && (
               <fieldset className="flex min-w-0 flex-col gap-2" disabled={busy !== null}>
-                <legend className="mb-2 text-sm font-medium text-text-muted">Choose an Option</legend>
+                <legend className="mb-2 text-body-strong text-text-muted">Choose an Option</legend>
                 {question.options.map((each) => (
                   <label
                     key={each}
@@ -422,9 +422,9 @@ function PlanForm({ text, busy, held, mayApprove, onWrite, onDecide }: PlanFormP
         readOnly={busy !== null}
         onChange={(event) => onWrite(event.target.value)}
       />
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" className={HELD_LOOK} aria-disabled={held || undefined} disabled={busy !== null || !mayApprove}>
-          {busy === "approved" ? "Approving…" : remarks ? "Approve With Remarks" : "Approve"}
+          {busy === "approved" ? "Approving…" : remarks ? "Approve with Remarks" : "Approve"}
         </Button>
         <Button
           type="button"

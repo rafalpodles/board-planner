@@ -108,6 +108,7 @@ describe("what the panel shows", () => {
     panel();
 
     expect(screen.getByTestId("decision-commit").textContent).toBe("a1b2c3d4e5f6");
+    expect(screen.getByTestId("decision-commit").parentElement!.textContent).toBe("Refused by protected-paths at a1b2c3d4e5f6");
     expect(screen.getByTestId("decision-panel").textContent).toContain("protected-paths");
     expect(screen.getByTestId("decision-panel").textContent).toContain("e2e-macbook-pro");
   });
@@ -380,7 +381,7 @@ describe("what it stops saying once the answer is in", () => {
       panel({ state });
 
       expect(screen.getByTestId("decision-panel").textContent).not.toContain(
-        "The branch was not pushed"
+        "Not pushed."
       );
     }
   );
@@ -388,7 +389,7 @@ describe("what it stops saying once the answer is in", () => {
   it("says where the work is while that is still true", () => {
     panel();
 
-    expect(screen.getByTestId("decision-panel").textContent).toContain("The branch was not pushed");
+    expect(screen.getByTestId("decision-panel").textContent).toContain("Not pushed.");
   });
 
   // Worst instance: a pending record nobody may accept, which offers no Accept button either

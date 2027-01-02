@@ -183,7 +183,7 @@ describe("JiraPanel", () => {
     });
     show(CONNECTED);
 
-    expect(await state()).toContain("Not in Step With Jira (60)");
+    expect(await state()).toContain("Not in Step with Jira (60)");
     expect((await screen.findByRole("alert")).textContent).toMatch(/asked to slow down.*goes on by itself after \d/);
     expect(screen.getByRole("link", { name: "BP-7 Ship it" }).getAttribute("href")).toBe("/projects/BP/tasks/7");
     expect(await state()).toContain("The newest 1 are shown.");

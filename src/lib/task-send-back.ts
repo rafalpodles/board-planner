@@ -280,7 +280,6 @@ export async function sendBack(
   const picks = await stillAsPicked(db, project, url, picked, actorId);
   if (!picks.ok) return picks;
 
-
   const moved = await putBack(db, project, task, { reason: "remarks", remarks, pullRequest: url, ...(picks.comments.length > 0 ? { comments: picks.comments } : {}) }, { actorId, whileAssignedTo, holdActor });
   if (moved.ok || moved.error) return moved;
   const now = await read();

@@ -41,7 +41,7 @@ function bucket(rows: Row[]) {
 
 // What else in the organisation still names a file, by where it is named. The fakes honour the
 // regex and the id list the query sends, so a query that forgets a place finds nothing there.
-function organisationWith(named: { description?: string[]; checklist?: string[]; answer?: string[]; earlierAnswer?: string[]; comment?: string[]; content?: string[]; attachments?: string[]; template?: string[]; goal?: string[] }) {
+function organisationWith(named: { description?: string[]; checklist?: string[]; answer?: string[]; earlierAnswer?: string[]; remarks?: string[]; comment?: string[]; content?: string[]; attachments?: string[]; template?: string[]; goal?: string[] }) {
   const hits = (list: string[] | undefined, filter: { $regex: string; $options?: string }) =>
     (list ?? []).filter((value) => new RegExp(filter.$regex, filter.$options).test(value));
   const rows = <T,>(found: T[]) => ({ select: () => ({ lean: async () => found }) });
@@ -57,6 +57,7 @@ function organisationWith(named: { description?: string[]; checklist?: string[];
           ...inPlace("checklist.text", named.checklist, (text) => ({ checklist: [{ text }] })),
           ...inPlace("question.answer.text", named.answer, (text) => ({ question: { answer: { text } } })),
           ...inPlace("earlierQuestions.answer.text", named.earlierAnswer, (text) => ({ earlierQuestions: [{}, { answer: { text } }] })),
+          ...inPlace("sentBack.remarks", named.remarks, (remarks) => ({ sentBack: [{}, { remarks }] })),
         ];
         return { select: (paths: string) => ({ lean: async () => found.filter(({ path }) => paths.split(" ").includes(path)).map(({ row }) => row) }) };
       },
@@ -124,7 +125,7 @@ describe("releasing the files of a deleted task or comment (BP-1054)", () => {
     expect(state.files).toHaveLength(5);
   });
 
-  it.each(["answer", "earlierAnswer"])("keeps a file that only an answer on a question's card still names: %s (BP-1329)", async (place) => {
+  it.each(["answer", "earlierAnswer", "remarks"])("keeps a file that only an answer on a question's card, or the remarks on sent-back work, still name: %s (BP-1329)", async (place) => {
     const state = bucket([file(1), file(2)]);
 
     await releaseUploads(organisationWith({ [place]: [`like /api/uploads/${id(1)}`] }), String(BOARD), [1, 2].map((n) => String(id(n))));

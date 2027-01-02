@@ -1,5 +1,6 @@
 import { githubApiBase } from "@/lib/github-host";
 import { type CheckRun, type CommitReports, type CommitStatus, fetchCheckRuns, fetchJson, GitHubRefused, headersFor } from "@/lib/github";
+import { standing, withFailures } from "@/lib/workflow-reruns";
 
 const PAGE = 100;
 const MAX_PAGES = 10;
@@ -23,6 +24,7 @@ export type JudgedFor = { pullRequest: number; repository: string | null; branch
 
 interface WorkflowRun {
   check_suite_id?: number;
+  workflow_id?: number;
   event?: string;
   status?: string | null;
   head_branch?: string | null;
@@ -31,6 +33,8 @@ interface WorkflowRun {
 
 export interface CountedChecks extends Pick<CommitReports, "runs" | "status"> {
   workflowsRun: boolean;
+  /** Which workflow a run is of and what started it, for a job of GitHub Actions */
+  workflowOf: (run: CheckRun) => string | undefined;
 }
 
 const asked = <T>({ owner, repo, token }: Repository, path: string) => fetchJson<T>(`${githubApiBase()}/repos/${owner}/${repo}/${path}`, headersFor(token));
@@ -54,10 +58,11 @@ async function everyPage<T>(read: (page: string) => Promise<T[]>): Promise<{ all
  */
 export async function countedChecks(at: Repository, sha: string, { runs, status }: Pick<CommitReports, "runs" | "status">, judged: JudgedFor): Promise<CountedChecks | "forbidden" | null> {
   try {
-    const workflows = await everyPage(async (page) => (await asked<{ workflow_runs?: WorkflowRun[] }>(at, `actions/runs?head_sha=${sha}&exclude_pull_requests=true&${page}`)).workflow_runs ?? []);
-    if (!workflows.complete) return null;
-    const own = workflows.all.filter((run) => isFor(run, judged, `${at.owner}/${at.repo}`));
+    const listed = await everyPage(async (page) => (await asked<{ workflow_runs?: WorkflowRun[] }>(at, `actions/runs?head_sha=${sha}&exclude_pull_requests=true&${page}`)).workflow_runs ?? []);
+    if (!listed.complete) return null;
+    const own = listed.all.filter((run) => isFor(run, judged, `${at.owner}/${at.repo}`));
     const suites = new Set(own.map((run) => run.check_suite_id));
+    const workflows = new Map(own.flatMap((run) => (run.workflow_id ? [[run.check_suite_id, `${run.workflow_id} ${run.event}`] as const] : [])));
     const isActions = (run: CheckRun) => run.app?.slug === ACTIONS;
     const ofOthers = runs.some((run) => !isActions(run)) || (status?.statuses.length ?? 0) > 0;
     const othersCount = ofOthers && !(await headOfAnother(at, sha, "pullRequest" in judged ? judged.pullRequest : null));
@@ -68,6 +73,7 @@ export async function countedChecks(at: Repository, sha: string, { runs, status 
         .filter((run) => run.conclusion !== null || (run.status !== WAITS_FOR_A_PERSON && ((isActions(run) && workflowsRun) || !isGivenUp(run.started_at)))),
       status: othersCount && status ? withoutGivenUp(status) : null,
       workflowsRun,
+      workflowOf: (run) => (isActions(run) ? workflows.get(run.check_suite?.id) : undefined),
     };
   } catch (error) {
     return isLasting(error) ? "forbidden" : null;
@@ -133,7 +139,7 @@ export async function branchCi(at: Repository, branch: string): Promise<BranchCi
   const open = new Set<string>();
   const over = new Set<string>();
   const failing = new Set<string>();
-  for (const { name, conclusion } of counted.runs) {
+  for (const { name, conclusion } of withFailures(standing(counted.runs, counted.workflowOf, new Map()))) {
     (conclusion === null ? open : over).add(name);
     if (BROKEN.has(conclusion ?? "")) failing.add(name);
   }

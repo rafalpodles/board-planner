@@ -95,7 +95,7 @@ describe("what waits for me", () => {
     show([row(1, { linkedPRs: [link(1, { ci: "failure", ciLabel: "unit" })] as never, proof: proof as never, approvals: [approval(1, { outOfDate: true, commit: "b".repeat(40) })] as never })]);
     expect(screen.getByTestId("pr-proof").textContent).toContain("Not Proven: CI failed in unit");
     expect(within(screen.getByTestId("check-report")).getByText("Out of Date")).toBeTruthy();
-    expect(screen.getByTestId("pr-approval").textContent).toContain("Approval out of date");
+    expect(screen.getByTestId("pr-approval").textContent).toContain("Approval Out of Date");
   });
 
   it("shows ten at first, then all of them, and says how many were left out", async () => {
@@ -256,7 +256,7 @@ describe("approving", () => {
   it("is not offered to somebody who may not", () => {
     show([row(1, { may: { ...ALL, move: false, approve: false } })]);
     expect(within(rowOf(1)).queryAllByRole("button")).toEqual([]);
-    expect(screen.getByTestId("pr-approval").textContent).toContain("Not approved");
+    expect(screen.getByTestId("pr-approval").textContent).toContain("Not Approved");
   });
 });
 
@@ -771,7 +771,7 @@ describe("where the focus goes in a row that still waits", () => {
     await approve(7);
     expect(titles()).toEqual(["Task 1", "Task 3"]);
     expect(rowOf(1).contains(document.activeElement)).toBe(true);
-    expect(document.activeElement!.textContent).toContain("Not approved");
+    expect(document.activeElement!.textContent).toContain("Not Approved");
     expect(line()).toBe(within(rowOf(1)).getAllByTestId("pr-approval")[1]);
   });
 
@@ -827,7 +827,7 @@ describe("a pull request on two tasks", () => {
     api.post.mockResolvedValue({ approvals: [approval(7)] });
     show([shared(1, 7), shared(2, 7, 8)]);
     await press(/^Approve/, 1);
-    expect(within(rowOf(2)).getAllByTestId("pr-approval").map((each) => /Not approved|Approved/.exec(each.textContent!)![0])).toEqual(["Approved", "Not approved"]);
+    expect(within(rowOf(2)).getAllByTestId("pr-approval").map((each) => /Not Approved|Approved/.exec(each.textContent!)![0])).toEqual(["Approved", "Not Approved"]);
   });
 
   it("is not taken for approved where the board read another commit of it", async () => {
@@ -835,7 +835,7 @@ describe("a pull request on two tasks", () => {
     show([shared(1, 7), row(2, { linkedPRs: [link(7, { headSha: "c".repeat(40) })] as never })]);
     await press(/^Approve/, 1);
     expect(titles()).toEqual(["Task 2"]);
-    expect(screen.getByTestId("pr-approval").textContent).toContain("Not approved");
+    expect(screen.getByTestId("pr-approval").textContent).toContain("Not Approved");
   });
 });
 

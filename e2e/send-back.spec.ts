@@ -96,7 +96,7 @@ const card = (page: Page) => page.getByTestId("send-back-panel");
 const openTask = (page: Page) => page.goto(`/projects/${PROJECT_KEY}/tasks/${TASK_NUMBER}`);
 
 async function sendBack(page: Page, remarks = REMARKS) {
-  await card(page).getByRole("button", { name: "Send Back With Remarks" }).click();
+  await card(page).getByRole("button", { name: "Send Back with Remarks" }).click();
   await card(page).getByRole("textbox", { name: "What to Change" }).fill(remarks);
   await card(page).getByRole("button", { name: "Send Back", exact: true }).click();
 }
@@ -204,7 +204,7 @@ test("failed CI goes back to the agent twice, and the third time it waits for a 
   expect(await ask()).toMatchObject({ state: "red", round: 3, of: 2 });
   expect(await ask(["job:41"])).toEqual({ state: "over", why: "told" });
   await page.reload();
-  await expect(card(page).getByRole("button", { name: "Send Back With Remarks" })).toBeVisible();
+  await expect(card(page).getByRole("button", { name: "Send Back with Remarks" })).toBeVisible();
   await sendBack(page, "Look at the time zone.");
   await expect(card(page).getByTestId("send-back-headline")).toHaveText("Sent back to be corrected");
 });
@@ -262,7 +262,7 @@ test.describe("comments on the pull request", () => {
     await gitHubSays(request, { reviewThreads: { nodes: [thread("src/a.ts", {}, comment("a", "Round it")), other] } });
     await signIn(page, "admin");
     await openTask(page);
-    await card(page).getByRole("button", { name: "Send Back With Remarks" }).click();
+    await card(page).getByRole("button", { name: "Send Back with Remarks" }).click();
     expect(await asked(request)).toBe(0);
     await card(page).getByRole("button", { name: "Pick Comments" }).press("Enter");
 
@@ -296,7 +296,7 @@ test.describe("comments on the pull request", () => {
     await gitHubSays(request, "forbidden");
     await signIn(page, "admin");
     await openTask(page);
-    await card(page).getByRole("button", { name: "Send Back With Remarks" }).click();
+    await card(page).getByRole("button", { name: "Send Back with Remarks" }).click();
     await card(page).getByRole("textbox", { name: "What to Change" }).fill("Use the helper.");
     await card(page).getByRole("button", { name: "Pick Comments" }).click();
 

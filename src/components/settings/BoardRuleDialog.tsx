@@ -71,7 +71,7 @@ export function BoardRuleDialog({ projectId, title, rule, draft = "", onSaved, o
           save();
         }}
       >
-        <p id={aboutId} className="mb-3 text-sm text-text-muted">
+        <p id={aboutId} className="mb-3 text-body text-text-muted">
           Every agent on this board follows it.
         </p>
         <Textarea
@@ -92,7 +92,7 @@ export function BoardRuleDialog({ projectId, title, rule, draft = "", onSaved, o
           }}
         />
         {error && (
-          <p id={errorId} role="alert" className="mt-2 text-sm text-danger wrap-anywhere">
+          <p id={errorId} role="alert" className="mt-2 text-body text-danger wrap-anywhere">
             {error}
           </p>
         )}

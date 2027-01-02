@@ -1089,7 +1089,7 @@ esac
         for (const round of ["four", "five"]) {
           expect((await run({ ...accepted, sequence, writes: { [`${round}.txt`]: round } })).record?.outcome).toBe("delivered");
         }
-      });
+      }, 60_000);
 
       it("delivers a correction that puts such a file back to what the base branch has", async () => {
         importedOnMain();

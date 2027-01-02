@@ -114,7 +114,7 @@ test("a plan waits for a person, and the run after the approval gets it with the
   await expect(card(page).getByTestId("question-headline")).toHaveText("Plan waits for approval");
   await expect(card(page).getByTestId("plan-text").getByRole("heading", { name: "What Changes" })).toBeVisible();
   await card(page).getByRole("textbox").fill("Leave the old invoices alone.");
-  await press(page, "Approve With Remarks").click();
+  await press(page, "Approve with Remarks").click();
 
   await expect(card(page).getByTestId("question-headline")).toHaveText("Approved");
   await expect(card(page).getByTestId("question-headline")).toBeFocused();

@@ -6,8 +6,8 @@ export interface Run {
   conclusion: string | null;
   app?: { id?: number; slug?: string } | null;
   check_suite?: { id?: number } | null;
-  /** Skipped, where the last run that did say something had not passed */
-  afterFailure?: boolean;
+  /** Of a skipped one: the runs before it that failed, and that it says nothing of */
+  afterFailure?: Run[];
 }
 
 export const isRunOf = (check: RequiredCheck, run: Pick<Run, "name" | "app">) =>
@@ -62,7 +62,7 @@ function unasked(check: RequiredCheck, runs: Run[]): Unasked {
  * of each workflow decides. Where it has no such job, the job is open again, or unreported if that run is over.
  * Where it skipped the job, the last run that did not skip it still counts, unless that one did not pass.
  */
-function standing<R extends Run>(runs: R[], workflowOf: (run: R) => string | undefined, withoutJobs: Map<number, string>): R[] {
+export function standing<R extends Run>(runs: R[], workflowOf: (run: R) => string | undefined, withoutJobs: Map<number, string>): R[] {
   return runs.flatMap((run) => {
     const workflow = workflowOf(run);
     if (!workflow) return [run];
@@ -79,11 +79,14 @@ function standing<R extends Run>(runs: R[], workflowOf: (run: R) => string | und
 
     const spoke = all.filter((other) => other.name === run.name && !silent(other));
     const before = spoke.filter((other) => suiteOf(other) === newestOf(spoke));
-    const didNotPass = before.some(failed);
-    if (suiteOf(run) === newest) return [didNotPass ? { ...run, afterFailure: true } : run];
-    return !didNotPass && before.includes(run) ? [run] : [];
+    const afterFailure = before.filter(failed);
+    if (suiteOf(run) === newest) return [afterFailure.length > 0 ? { ...run, afterFailure } : run];
+    return afterFailure.length === 0 && before.includes(run) ? [run] : [];
   });
 }
+
+/** The same, to tell what has to be corrected: the failures a skipped run stands for, in its place. */
+export const withFailures = <R extends Run>(runs: R[]): R[] => [...new Set(runs.flatMap((run) => (run.afterFailure as R[] | undefined) ?? [run]))];
 
 export const MAX_KEPT_SUITES = 5_000;
 export const ASK_AGAIN_MS = 60 * 60 * 1000;

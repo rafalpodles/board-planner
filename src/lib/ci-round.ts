@@ -68,7 +68,8 @@ export async function ciOf(db: ScopedDb, worker: IWorker, delivered: Delivered, 
   const rounds = roundsOf(task.sentBack, url);
   if (rounds.some(({ round }) => round!.head === head)) return over("told");
 
-  const link = task.linkedPRs?.find((each) => each.url === url) ?? ({ url, provider: "github" } as ILinkedPR);
+  const linked = task.linkedPRs?.find((each) => each.url === url);
+  const link = linked ?? ({ url, provider: "github" } as ILinkedPR);
   const now = await rereadPullRequest(db, project as unknown as SyncableProject, link).catch((error) => {
     if (isLasting(error)) return "no access" as const;
     if (error instanceof GitHubRefused || error instanceof GitHubRateLimited) return "refused" as const;
@@ -77,7 +78,7 @@ export async function ciOf(db: ScopedDb, worker: IWorker, delivered: Delivered, 
   if (now === "refused") return { state: "wait" };
   if (now === "no access") return over("no-access");
   if (!now) return over("unsupported");
-  if (now.state !== link.state || (now.ci !== "unknown" && now.ci !== link.ci)) await raiseBoardVersion(db, project._id);
+  if (linked && (now.state !== linked.state || (now.ci !== "unknown" && now.ci !== linked.ci))) await raiseBoardVersion(db, project._id);
   if (now.state !== "open") return over(now.state);
   if (now.headSha !== head) return over("another-head");
 

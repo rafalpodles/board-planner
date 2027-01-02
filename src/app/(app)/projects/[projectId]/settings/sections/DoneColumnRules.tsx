@@ -135,7 +135,7 @@ export function DoneColumnRules({ projectId, project, replaceProject }: Pick<Sec
         const sets = RULE_SETS.filter(([first]) => !obstacleTo(first)).map((kinds) => kinds.filter((rule) => !obstacleTo(rule)));
         const merged = own.find(({ rule }) => rule === "merged")?.categories ?? [];
         return (
-          <div key={column.id} data-column={column.id} role="group" aria-label={`Rules of ${column.label}`} className="rounded-lg border border-border bg-bg-input/30 px-3 pt-3">
+          <div key={column.id} data-column={column.id} role="group" aria-label={`Rules of ${column.label}`} className="rounded-container border border-border bg-bg-input/30 px-3 pt-3">
             <div className="flex flex-wrap items-center gap-2.5">
               <h4 className="min-w-0 break-words text-title-xs">{column.label}</h4>
               {own.length === 0 && <Pill tone="warning">No Rules</Pill>}
@@ -192,7 +192,7 @@ export function DoneColumnRules({ projectId, project, replaceProject }: Pick<Sec
                 );
               })}
             </div>
-            <div aria-live="polite" className="text-sm text-text-muted">
+            <div aria-live="polite" className="text-body text-text-muted">
               {asking && answer && own.length > 0 && (
                 <div className={`border-t border-border py-3 ${answer.asked === question ? "" : "opacity-60"}`}>
                   {answer.preview ? <Preview answer={answer.preview} column={column.id} /> : <p>The tasks in review could not be checked.</p>}
@@ -223,7 +223,7 @@ export function DoneColumnRules({ projectId, project, replaceProject }: Pick<Sec
         </SettingRow>
       )}
       {rules.length > 0 && project.jiraHost && project.jiraProjectKey && project.jiraTokenSet && (
-        <p className="text-sm text-text-muted">Issues Jira brings in as done are not checked.</p>
+        <p className="text-body text-text-muted">Issues Jira brings in as done are not checked.</p>
       )}
     </SettingsCard>
   );

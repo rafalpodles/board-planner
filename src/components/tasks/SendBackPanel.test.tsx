@@ -64,7 +64,7 @@ describe("sending delivered work back", () => {
     const { onSent, afterwards } = open();
     afterwards(task({ pullRequest: PULL_REQUEST, canSend: false, sent: { ...SENT, handover: { willRun: true } } as ApiSendBack["sent"] }));
 
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     expect(document.activeElement).toBe(box());
     expect(screen.getByRole("button", { name: "Send Back" }).getAttribute("aria-disabled")).toBe("true");
     write("  Use the helper  ");
@@ -82,11 +82,11 @@ describe("sending delivered work back", () => {
 
   it("gives the focus back to its button on Cancel, and keeps what was written", async () => {
     open();
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     write("Half a thought");
     press("Cancel");
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Send Back With Remarks" })));
-    press("Send Back With Remarks");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Send Back with Remarks" })));
+    press("Send Back with Remarks");
     expect(box().value).toBe("Half a thought");
     expect(post).not.toHaveBeenCalled();
   });
@@ -102,7 +102,7 @@ describe("sending delivered work back", () => {
     post.mockRejectedValue(error);
     const { onReload, onSent, afterwards } = open();
     afterwards(task());
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     write("Use the helper");
     press("Send Back");
 
@@ -120,7 +120,7 @@ describe("sending delivered work back", () => {
     post.mockRejectedValue(refusal(409, "changed"));
     const { afterwards } = open();
     afterwards(byBen);
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     write("Use the helper");
     press("Send Back");
 
@@ -134,7 +134,7 @@ describe("sending delivered work back", () => {
     ["moved", task(), "Not sent: the task has changed", ""],
   ])("keeps what is being written where the task turns out to be %s", (_, now, title, line) => {
     const { becomes } = open();
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     write("Half a thought");
     becomes(now);
 
@@ -150,7 +150,7 @@ describe("sending delivered work back", () => {
   it("does not give what was said of an attempt as the reason the form is gone", async () => {
     post.mockRejectedValue(new Error("Failed to fetch"));
     const { becomes } = open();
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     write("Use the helper");
     press("Send Back");
     await waitFor(() => expect(status()).toBe("Not sent. Try again."));
@@ -161,7 +161,7 @@ describe("sending delivered work back", () => {
   it("says nothing of unsent remarks where its own arrived though the answer did not", async () => {
     post.mockRejectedValue(new Error("Failed to fetch"));
     const { becomes } = open();
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     write(SENT.remarks);
     press("Send Back");
     await waitFor(() => expect(status()).toBe("Not sent. Try again."));
@@ -173,7 +173,7 @@ describe("sending delivered work back", () => {
   it("says why in its place where it can still be sent", async () => {
     post.mockRejectedValue(refusal(409, NO_WAY_BACK));
     open();
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     write("Use the helper");
     press("Send Back");
 
@@ -185,7 +185,7 @@ describe("sending delivered work back", () => {
   it("lets a failed one be tried again", async () => {
     post.mockRejectedValue(new Error("Failed to fetch"));
     const { onReload } = open();
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     write("Use the helper");
     press("Send Back");
 
@@ -223,7 +223,7 @@ describe("picking comments from the pull request (BP-1286)", () => {
   async function openList(...comments: ApiPullRequestComment[]) {
     get.mockResolvedValueOnce(answer(...comments));
     const opened = open(task(PICKABLE));
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     press("Pick Comments");
     await screen.findByTestId("pick-comments");
     return opened;
@@ -232,7 +232,7 @@ describe("picking comments from the pull request (BP-1286)", () => {
   it("asks for them only when told to, and ticks none", async () => {
     get.mockResolvedValue(answer(comment("ann"), comment("bob", { bot: true, resolved: true, outdated: true, place: "" })));
     open(task(PICKABLE));
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     expect(get).not.toHaveBeenCalled();
     press("Pick Comments");
     await screen.findByTestId("pick-comments");
@@ -247,7 +247,7 @@ describe("picking comments from the pull request (BP-1286)", () => {
 
   it("is not offered where the board has no token", () => {
     open();
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     expect(screen.queryByRole("button", { name: "Pick Comments" })).toBeNull();
   });
 
@@ -403,7 +403,7 @@ describe("picking comments from the pull request (BP-1286)", () => {
     becomes(task(PICKABLE));
     expect(headline().textContent).toBe("The pull request is open");
     expect(status()).toBe("");
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     expect(box().value).toBe("");
     expect(screen.queryByTestId("pick-comments")).toBeNull();
     press("Send Back");
@@ -429,7 +429,7 @@ describe("picking comments from the pull request (BP-1286)", () => {
 
     becomes(task(PICKABLE));
     expect(status()).toBe("");
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     expect(box().value).toBe("");
   });
 
@@ -496,7 +496,7 @@ describe("picking comments from the pull request (BP-1286)", () => {
   it.each(Object.values(COMMENTS_UNREAD).filter((why) => why !== COMMENTS_UNREAD.none))("says why there is no list: %s", async (why) => {
     get.mockRejectedValue(refusal(409, why));
     const { onReload } = open(task(PICKABLE));
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     write("Mine");
     press("Pick Comments");
     await waitFor(() => expect(status()).toBe(why));
@@ -553,7 +553,7 @@ describe("picking comments from the pull request (BP-1286)", () => {
     get.mockRejectedValue(refusal(409, COMMENTS_UNREAD.none));
     const { onReload, afterwards } = open(task(PICKABLE));
     afterwards(task(OFFERED));
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     press("Pick Comments");
     await waitFor(() => expect(status()).toBe(COMMENTS_UNREAD.none));
     expect(onReload).toHaveBeenCalledOnce();
@@ -564,7 +564,7 @@ describe("picking comments from the pull request (BP-1286)", () => {
     let answered = (_: unknown) => {};
     get.mockReturnValue(new Promise((resolve) => (answered = resolve)));
     open(task(PICKABLE));
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     write("Mine");
     press("Pick Comments");
     const waiting = screen.getByRole("button", { name: "Reading…" }) as HTMLButtonElement;
@@ -586,7 +586,7 @@ describe("picking comments from the pull request (BP-1286)", () => {
   it("says that some are only on GitHub", async () => {
     get.mockResolvedValue({ ...answer(comment("ann")), incomplete: true });
     open(task(PICKABLE));
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     press("Pick Comments");
     expect(await screen.findByText("Some comments are only on GitHub.")).toBeTruthy();
   });
@@ -632,7 +632,7 @@ describe("a correction that failed CI started (BP-1274)", () => {
 
   it("keeps what somebody was writing when it starts", () => {
     const { becomes } = open();
-    press("Send Back With Remarks");
+    press("Send Back with Remarks");
     write("Use the helper");
     becomes(round());
     expect(status()).toBe("Not sent: the work was sent back already.");

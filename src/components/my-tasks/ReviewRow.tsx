@@ -8,6 +8,7 @@ import { DecisionPanel } from "@/components/tasks/DecisionPanel";
 import { QuestionPanel } from "@/components/tasks/QuestionPanel";
 import { SendBackPanel } from "@/components/tasks/SendBackPanel";
 import { LinkedPullRequests } from "@/components/tasks/detail/LinkedPullRequests";
+import { IN_LINE_WITH_APPROVE } from "@/components/tasks/detail/PullRequestApproval";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { columnFor } from "@/lib/columns";
@@ -208,7 +209,7 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
           ) : (
             row.sendBack &&
             sending !== "gone" && (
-              <div>
+              <div className={IN_LINE_WITH_APPROVE}>
                 <Button
                   type="button"
                   variant="secondary"

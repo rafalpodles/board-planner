@@ -100,7 +100,7 @@ function JiraForm({
 
   return (
     <>
-      <p className="text-sm text-text-muted">
+      <p className="text-body text-text-muted">
         Keeps this board and one Jira Cloud project the same: titles, statuses, priorities and due dates go both ways, and
         of two changes to the same field the later one stays. Every unfinished issue comes, and the ones finished in the
         last 30 days.
@@ -119,12 +119,12 @@ function JiraForm({
         />
       </div>
       {project.jiraTokenSet && clearsStoredToken(text("jiraHost"), String(draft.baseline.jiraHost), text("jiraToken"), "") && (
-        <p className="text-sm text-warning">
+        <p className="text-body text-warning">
           The stored token was issued for the old site. Saving a new site clears it: enter the token for the new site, or
           it will have to be re-entered before the next sync. The status mapping starts over too.
         </p>
       )}
-      <p className="text-xs text-text-muted">
+      <p className="text-meta text-text-muted">
         Jira shows the sync only what this account can see.{" "}
         <a
           className="text-primary underline"
@@ -143,7 +143,7 @@ function JiraForm({
           </Button>
         )}
         {disconnect}
-        {ready && draft.count > 0 && <span className="text-xs text-text-muted">Save your changes before syncing.</span>}
+        {ready && draft.count > 0 && <span className="text-meta text-text-muted">Save your changes before syncing.</span>}
       </div>
       {ready && state && <SyncState projectKey={project.key} state={state} makesIssues={!!project.jiraIssueType} />}
     </>
@@ -168,9 +168,9 @@ function SyncState({ projectKey, state, makesIssues }: { projectKey: string; sta
   const { everyMs, automatic, syncedAt, error, pausedUntil, problems, problemCount } = state;
   return (
     <div className="space-y-2" data-testid="jira-sync-state">
-      <p className="text-xs text-text-muted">{rhythmOf(state)}</p>
+      <p className="text-meta text-text-muted">{rhythmOf(state)}</p>
       {error && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-body text-danger">
           The last sync stopped: {error}
           {pausedUntil && ` ${automatic ? "It goes on by itself" : "Try again"} after ${clockTime(new Date(pausedUntil))}.`}
           {everyMs > 0 && syncedAt && !automatic && " It goes on by itself once the e-mail or the token is corrected."}
@@ -178,8 +178,8 @@ function SyncState({ projectKey, state, makesIssues }: { projectKey: string; sta
       )}
       {problemCount > 0 && (
         <>
-          <h4 className="text-sm font-medium text-text-muted">Not in Step With Jira ({problemCount})</h4>
-          <ul className="divide-y divide-border rounded-lg border border-border text-sm">
+          <h4 className="text-body-strong text-text-muted">Not in Step with Jira ({problemCount})</h4>
+          <ul className="divide-y divide-border rounded-control border border-border text-body">
             {problems.map(({ taskNumber, title, problem }) => (
               <li key={taskNumber} className="space-y-1 px-4 py-2">
                 <Link href={`/projects/${projectKey}/tasks/${taskNumber}`} className="block break-words text-primary hover:underline">
@@ -189,7 +189,7 @@ function SyncState({ projectKey, state, makesIssues }: { projectKey: string; sta
               </li>
             ))}
           </ul>
-          <p className="text-xs text-text-muted">
+          <p className="text-meta text-text-muted">
             {problemCount > problems.length && `The newest ${problems.length} are shown. `}
             Each is tried again when the task or its issue changes.{makesIssues && " A task Jira would not make an issue from is also tried every hour."}
           </p>
@@ -234,14 +234,14 @@ function JiraChoices({ projectId, project, jira }: { projectId: string; project:
 
   if (error) {
     return (
-      <p role="alert" className="text-sm text-danger">
+      <p role="alert" className="text-body text-danger">
         {error}
       </p>
     );
   }
   if (!offered) {
     return (
-      <p role="status" className="text-sm text-text-muted">
+      <p role="status" className="text-body text-text-muted">
         Reading the statuses from Jira…
       </p>
     );
@@ -253,11 +253,11 @@ function JiraChoices({ projectId, project, jira }: { projectId: string; project:
   return (
     <>
       <div className="space-y-2">
-        <h4 className="flex items-center gap-2 text-sm font-medium text-text-muted">
+        <h4 className="flex items-center gap-2 text-body-strong text-text-muted">
           Status Mapping
           {draft.isDirty("jiraStatuses") && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warning" title="Unsaved" />}
         </h4>
-        <ul className="divide-y divide-border rounded-lg border border-border text-sm" data-testid="jira-statuses">
+        <ul className="divide-y divide-border rounded-control border border-border text-body" data-testid="jira-statuses">
           {offered.statuses.map((status) => (
             <li key={status.id} className="flex items-center gap-4 px-4 py-2">
               <span className="min-w-0 flex-1 break-words">{status.name}</span>
@@ -275,7 +275,7 @@ function JiraChoices({ projectId, project, jira }: { projectId: string; project:
             </li>
           ))}
         </ul>
-        <p className="text-xs text-text-muted">
+        <p className="text-meta text-text-muted">
           A column chosen here applies from the next change of an issue&apos;s status. Tasks already on the board stay where they are.
         </p>
       </div>
@@ -287,7 +287,7 @@ function JiraChoices({ projectId, project, jira }: { projectId: string; project:
           onChange={(e) => draft.set("jiraIssueType", e.target.value)}
           options={[{ value: "", label: "Do not create issues" }, ...types.map((name) => ({ value: name, label: `Create as ${name}` }))]}
         />
-        <p className="text-xs text-text-muted">
+        <p className="text-meta text-text-muted">
           Applies to tasks made here after you save this. Their descriptions are sent too, until somebody edits them in Jira.
         </p>
       </div>

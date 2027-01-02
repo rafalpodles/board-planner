@@ -3,7 +3,7 @@ import { safeUrl } from "./email-template";
 import { githubApiBase, githubGraphqlUrl } from "./github-host";
 import { BlockedDestinationError, MAX_RESPONSE_BYTES, readBoundedJson, readBoundedText, safeFetch } from "@/lib/safe-fetch";
 import { type RequiredChecks, requiredChecksReader } from "./required-checks";
-import { isRunOf, type Run, withoutReplaced } from "./workflow-reruns";
+import { isRunOf, type Run, withFailures, withoutReplaced } from "./workflow-reruns";
 import type { FailedCheck, FailedOnCommit } from "@/types";
 
 /**
@@ -85,7 +85,7 @@ export interface CommitChecks extends PullRequestChecks {
   reports?: CommitReports;
 }
 
-/** What speaks for a commit, whoever reported it: a run that a newer one of its workflow replaced is not here. */
+/** What speaks for a commit, whoever reported it: a run that a newer one of its workflow replaced is not here, unless it failed and the newer one skipped its job. */
 export interface CommitReports {
   runs: CheckRun[];
   status: CommitStatus | null;
@@ -762,7 +762,7 @@ export async function fetchChecks(
     ciReadAt: answer.ci === "unknown" && notAnswered ? null : new Date(),
     ...(required ? {} : { requirementsUnread: true }),
     ...(answer.ci === "unknown" && standing.unread ? { workflowsUnread: standing.unread } : {}),
-    ...(required && !checks.refusal && standing.unread !== "failed" && status.status === "fulfilled" ? { reports: { runs: standing.runs, status: statuses, required, complete: checks.complete } } : {}),
+    ...(required && !checks.refusal && standing.unread !== "failed" && status.status === "fulfilled" ? { reports: { runs: withFailures(standing.runs), status: statuses, required, complete: checks.complete } } : {}),
     missingAccess: lacking.length > 0 || wholeStory ? lacking : undefined,
   };
 }

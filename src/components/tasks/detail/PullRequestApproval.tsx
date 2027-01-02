@@ -10,12 +10,12 @@ import type { ApiLinkedPR, ApiPullRequestApproval } from "@/types";
 // A date and not "5m ago": a screen reader would be told of every minute that passes
 const at = (time: string) => new Date(time).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 const goingInto = (branch: string | null | undefined) => (branch ? `, going into ${branch}` : "");
-const NO_APPROVAL = "No approval";
-const NEW_COMMITS = "New commits since";
+/** For an action that stands under Approve */
+export const IN_LINE_WITH_APPROVE = "flex px-3 sm:justify-end";
 
 /** All there is to say, for a screen reader and a pointer that rests on the line */
 function inFull(pr: ApiLinkedPR, approval: ApiPullRequestApproval | undefined, settled: boolean): string {
-  if (!approval) return settled ? NO_APPROVAL : `Not approved${pr.headSha ? goingInto(pr.baseBranch) : ": its latest commit is not known"}`;
+  if (!approval) return settled ? "No approval" : `Not approved${pr.headSha ? goingInto(pr.baseBranch) : ": its latest commit is not known"}`;
   const by = approval.by?.fullName ?? "a deleted user";
   const when = `on ${at(approval.at)}`;
   if (!approval.outOfDate) return `Approved by ${by}${goingInto(approval.baseBranch)}, ${when}`;
@@ -26,11 +26,11 @@ function inFull(pr: ApiLinkedPR, approval: ApiPullRequestApproval | undefined, s
 }
 
 function InShort({ pr, approval, settled, isNews }: { pr: ApiLinkedPR; approval: ApiPullRequestApproval | undefined; settled: boolean; isNews: boolean }) {
-  if (!approval && settled) return <span className="font-semibold">{NO_APPROVAL}</span>;
+  if (!approval && settled) return <span className="font-semibold">No Approval</span>;
   if (!approval || isNews) {
     return (
       <>
-        {isNews ? <span className="font-semibold text-warning">{NEW_COMMITS}</span> : <span className="font-semibold">Not approved</span>}
+        {isNews ? <span className="font-semibold text-warning">New Commits Since</span> : <span className="font-semibold">Not Approved</span>}
         {pr.baseBranch && <span className="text-text-muted"> · into {pr.baseBranch}</span>}
       </>
     );
@@ -43,10 +43,10 @@ function InShort({ pr, approval, settled, isNews }: { pr: ApiLinkedPR; approval:
       </>
     );
   }
-  if (!pr.headSha) return <span className="font-semibold text-warning">Approval not confirmed</span>;
+  if (!pr.headSha) return <span className="font-semibold text-warning">Approval Not Confirmed</span>;
   return (
     <>
-      <span className="font-semibold text-warning">Approval out of date</span>
+      <span className="font-semibold text-warning">Approval Out of Date</span>
       <span className="text-text-muted">: {pr.headSha === approval.commit ? `now goes into ${pr.baseBranch}` : "new commits since"}</span>
     </>
   );
@@ -114,7 +114,7 @@ export function PullRequestApproval({
   const { headSha } = pr;
   const isNews = offersApprove && !!headSha && !!lookedAt && headSha !== lookedAt && headSha !== toldOf && approval?.commit !== lookedAt;
   const offersWithdraw = mayApprove && !!approval;
-  const full = `${isNews ? `${NEW_COMMITS}. ` : ""}${inFull(pr, approval, settled)}`;
+  const full = `${isNews ? "New commits since. " : ""}${inFull(pr, approval, settled)}`;
   const waits = doing !== null || !seen;
   const route = `/api/projects/${projectId}/tasks/${taskId}/approval`;
 
@@ -168,7 +168,7 @@ export function PullRequestApproval({
   });
 
   return (
-    <div data-testid="pr-approval" className="flex flex-col gap-1.5 px-3 pb-2 text-xs">
+    <div data-testid="pr-approval" className="flex flex-col gap-1.5 px-3 pb-2 text-meta">
       <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
         <p ref={standing} tabIndex={-1} data-waits={offersApprove || undefined} className="min-w-0 break-words">
           <span aria-hidden title={full}>

@@ -662,6 +662,12 @@ describe("a commit one workflow ran on more than once", () => {
     expect(failedChecks(required, runs, status)).toEqual([]);
   });
 
+  it("names the failure behind a run that only skipped its job", async () => {
+    commit.runs = [...said(newest, "skipped"), ...said(old, "failed")];
+    const { required, runs, status } = (await fetchChecks("o", "r", "sha1", "t", (await requiredChecksOf("o", "r", "t")("main"))!)).reports!;
+    expect(failedChecks(required, runs, status)).toHaveLength(1);
+  });
+
   it("names the check and no page while a newer run has not come to it", async () => {
     commit.runs = [...said(newest, "notReached"), ...said(old, "passed")];
     expect(await check()).toMatchObject({ ...running("gate"), ciUrl: null });

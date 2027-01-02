@@ -82,8 +82,8 @@ export function GithubWebhook({ projectId, hasToken, maySync }: { projectId: str
   return (
     <section aria-label="GitHub Webhook" className="space-y-3 border-t border-border pt-4">
       <div>
-        <h4 className="text-sm font-medium">Webhook</h4>
-        <p className="text-sm text-text-muted">
+        <h4 className="text-body-strong">Webhook</h4>
+        <p className="text-body text-text-muted">
           Updates pull requests and CI within seconds.{" "}
           <a href={GITHUB_WEBHOOK_DOCS_URL} target="_blank" rel="noreferrer" className="text-primary underline">
             How to Set It Up
@@ -92,13 +92,13 @@ export function GithubWebhook({ projectId, hasToken, maySync }: { projectId: str
       </div>
 
       {!webhook.address && (
-        <p role="status" className="text-sm text-warning">
-          This instance&apos;s operator must set PUBLIC_ORIGIN first.
+        <p role="status" className="text-body text-warning">
+          The operator must set this instance&apos;s address first.
         </p>
       )}
 
       {webhook.unreadable && (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="text-body text-danger">
           Every delivery is refused: the stored secret cannot be read.
           {webhook.address && " Replace it."}
         </p>
@@ -108,7 +108,7 @@ export function GithubWebhook({ projectId, hasToken, maySync }: { projectId: str
         <>
           <Copyable label="Payload URL" value={webhook.address} />
           {secret && <Copyable label="Secret" value={secret} note="Shown once. Copy it to GitHub now." />}
-          <p role="status" className="text-sm">
+          <p role="status" className="text-body">
             <span className="font-medium">Last delivery: </span>
             {last ? `${formatMoment(new Date(last.at))} (${last.event}). ${resultOf(last, webhook.syncs, maySync)}` : "never"}
           </p>
@@ -175,9 +175,9 @@ function Copyable({ label, value, note }: { label: string; value: string; note?:
 
   return (
     <div role="group" aria-label={label} className="space-y-1">
-      <p className="text-sm font-medium">{label}</p>
+      <p className="text-body-strong">{label}</p>
       <div className="flex gap-2">
-        <code className="min-w-0 flex-1 select-all break-all rounded border border-border bg-bg px-3 py-2 text-sm">
+        <code className="min-w-0 flex-1 select-all break-all rounded-tag border border-border bg-bg px-3 py-2 text-body">
           {value}
         </code>
         <Button size="sm" variant="secondary" aria-label={`Copy ${label}`} onClick={copy}>
@@ -187,7 +187,7 @@ function Copyable({ label, value, note }: { label: string; value: string; note?:
       <span aria-live="polite" className="sr-only">
         {copied ? `${label} copied` : ""}
       </span>
-      {note && <p className="text-xs text-text-muted">{note}</p>}
+      {note && <p className="text-meta text-text-muted">{note}</p>}
     </div>
   );
 }

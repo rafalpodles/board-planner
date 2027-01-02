@@ -99,7 +99,7 @@ describe("Settings → GitHub → Webhook (BP-1256)", () => {
 
   it("says so on an instance that does not know its address, and offers no secret", async () => {
     show({ ...NONE, address: null });
-    expect(await screen.findByText(/PUBLIC_ORIGIN/)).toBeTruthy();
+    expect(await screen.findByText("The operator must set this instance's address first.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Set Up Webhook" })).toBeNull();
   });
 

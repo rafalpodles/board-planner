@@ -40,7 +40,7 @@ test("one list across boards, oldest first, and each decision leads to the next 
   await expect(title(page, header)).toBeVisible();
   expect(await keys(page)).toEqual([keyOf(header), keyOf(question), keyOf(refused), keyOf(red), keyOf(exported, SECOND_PROJECT_KEY)]);
   await expect(row(page, red).getByTestId("pr-proof")).toContainText("CI failed in unit");
-  await expect(row(page, red).getByTestId("pr-approval")).toContainText("Approval out of date");
+  await expect(row(page, red).getByTestId("pr-approval")).toContainText("Approval Out of Date");
   await expect(queue(page).getByRole("button", { name: /send back/i })).toHaveCount(0);
 
   await row(page, header).getByRole("button", { name: "Approve #41 into main", exact: true }).click();
