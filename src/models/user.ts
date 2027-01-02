@@ -4,15 +4,16 @@ import { withOrganisation } from "@/lib/organisation-field";
 
 // One sub-schema reused by the global grid and by every project override, so a row cannot mean
 // one thing in one place and something else in the other. `_id: false` keeps Mongoose from
-// stamping an id onto each cell.
+// stamping an id onto each cell. No defaults: saving an account for any other reason would write
+// them into a row added since the grid was saved, and that reads as the person's own "no" (BP-1285).
 const notificationMatrixSchema = new Schema(
   Object.fromEntries(
     NOTIFICATION_TYPES.map((type) => [
       type,
       {
-        inApp: { type: Boolean, default: false },
-        email: { type: Boolean, default: false },
-        chat: { type: Boolean, default: false },
+        inApp: Boolean,
+        email: Boolean,
+        chat: Boolean,
       },
     ])
   ),

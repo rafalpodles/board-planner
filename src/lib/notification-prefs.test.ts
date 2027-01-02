@@ -139,6 +139,22 @@ describe("a row nobody has been asked about", () => {
     );
   });
 
+  // BP-1285: a question used to arrive as a comment and a status change
+  it("rings the bell for agent_asks and sends it where comments or status changes were sent", () => {
+    const stored = allOff();
+    delete (stored as Partial<NotificationMatrix>).agent_asks;
+    expect(defaultMatrix({ notifications: { defaults: stored } }).agent_asks).toEqual({ inApp: true, email: false, chat: false });
+
+    stored.comment_added = { inApp: false, email: true, chat: false };
+    stored.status_changed = { inApp: false, email: false, chat: true };
+    expect(defaultMatrix({ notifications: { defaults: stored } }).agent_asks).toEqual({ inApp: true, email: true, chat: true });
+  });
+
+  it("stays quiet for agent_asks once somebody has unticked it", () => {
+    const stored = { ...allOff(), comment_added: { inApp: true, email: true, chat: true } };
+    expect(defaultMatrix({ notifications: { defaults: stored } }).agent_asks).toEqual({ inApp: false, email: false, chat: false });
+  });
+
   // The firehose row is the exception everywhere, including here
   it("leaves the board-wide row off", () => {
     const stored = allOff();
@@ -204,12 +220,23 @@ describe("a row nobody has been asked about", () => {
 });
 
 describe("normalising what a client sends", () => {
-  it("fills in every row and drops anything it does not recognise", () => {
+  it("keeps the rows it was sent and drops anything it does not recognise", () => {
     const m = normaliseMatrix({ mentioned: { inApp: true }, nonsense: { inApp: true } });
 
-    expect(Object.keys(m).sort()).toEqual([...NOTIFICATION_TYPES].sort());
-    expect(m.mentioned).toEqual({ inApp: true, email: false, chat: false });
-    expect(m.comment_added).toEqual({ inApp: false, email: false, chat: false });
+    expect(m).toEqual({ mentioned: { inApp: true, email: false, chat: false } });
+  });
+
+  it("leaves a row the request does not name unanswered, as a page opened before the row existed sends it (BP-1285)", () => {
+    const { agent_asks: _new, ...before } = Object.fromEntries(NOTIFICATION_TYPES.map((type) => [type, { inApp: false, email: type === "comment_added", chat: false }]));
+    const saved = normaliseMatrix(before) as NotificationMatrix;
+
+    expect(defaultMatrix({ notifications: { defaults: saved } }).agent_asks).toEqual({ inApp: true, email: true, chat: false });
+    expect(matrixInForce({ notifications: { projects: [{ project: P1, matrix: saved }] } }, P1).agent_asks).toEqual({ inApp: true, email: true, chat: false });
+    expect(defaultMatrix({ notifications: { defaults: saved } }).status_changed).toEqual({ inApp: false, email: false, chat: false });
+  });
+
+  it("keeps a row the request turns off", () => {
+    expect(normaliseMatrix({ mentioned: { inApp: true }, agent_asks: null }).agent_asks).toEqual({ inApp: false, email: false, chat: false });
   });
 
   it("coerces junk to false rather than storing it", () => {

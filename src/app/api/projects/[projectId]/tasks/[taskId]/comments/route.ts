@@ -24,18 +24,22 @@ export const GET = withProjectPermission("project.read", async (_request, { para
   return NextResponse.json(comments.map(withShownSource));
 });
 
-export const POST = withProjectAccessOrWorker("task.comment", async (request, { params, user, db }) => {
+export const POST = withProjectAccessOrWorker("task.comment", async (request, { params, user, db, workerId }) => {
   const { projectId, taskId } = await params;
   await connectDB();
 
   const read = await readAuthenticatedJsonBody(request);
   if (!read.ok) return read.response;
-  const { body } = read.value;
+  const { body, repeatsQuestion } = read.value;
 
-  const result = await addComment(db, projectId, taskId, body, {
-    id: String(user._id),
-    username: user.username,
-  });
+  const result = await addComment(
+    db,
+    projectId,
+    taskId,
+    body,
+    { id: String(user._id), username: user.username },
+    repeatsQuestion === true ? { repeatsQuestionOf: workerId } : {}
+  );
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: result.status });
   }

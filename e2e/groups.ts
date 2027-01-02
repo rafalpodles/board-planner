@@ -306,6 +306,8 @@ export const GROUPS = {
     "settings-fault-hold.spec.ts",
     "command-gates-claim.spec.ts",
     "answers-reach-the-next-run.spec.ts",
+    "agent-question.spec.ts",
+    "question-card.spec.ts",
     "in-app-notifications.spec.ts",
     "board-feed-notifications.spec.ts",
     "notification-grid-delivery.spec.ts",

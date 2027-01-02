@@ -1,6 +1,7 @@
-import { ApiClient, StatusIds, StatusOptions } from "./api.js";
+import { ApiClient, CommentOptions, StatusIds, StatusOptions } from "./api.js";
 import { Outbox, OutboxOp } from "./outbox.js";
 import { QueuedMerges } from "./queued-merges.js";
+import { AskedByStep, askOrMove, besideTheQuestion, literally, questionText } from "./question.js";
 import { scrub } from "./scrub.js";
 import { ClaimedTask } from "./types.js";
 
@@ -12,6 +13,8 @@ const MAX_PATCH_COMMENT_CHARS = 12_000;
 
 export interface Reporter {
   blocked(task: ClaimedTask, reason: string): Promise<void>;
+  /** `files` is the worker's own sentence on what becomes of what the run wrote. */
+  asked(task: ClaimedTask, question: AskedByStep, files: string): Promise<void>;
   gateRejected(
     task: ClaimedTask,
     gate: string,
@@ -77,14 +80,16 @@ export function createReporter(
     if (outbox) outbox.add(op);
   }
 
-  async function comment(task: ClaimedTask, body: string): Promise<boolean> {
+  async function comment(task: ClaimedTask, body: string, options?: CommentOptions): Promise<boolean> {
     try {
-      await api.comment(task.projectId, task.taskId, body);
+      await (options
+        ? api.comment(task.projectId, task.taskId, body, options)
+        : api.comment(task.projectId, task.taskId, body));
       return true;
     } catch (error) {
       queue(
         task,
-        { kind: "comment", projectId: task.projectId, taskId: task.taskId, body },
+        { kind: "comment", projectId: task.projectId, taskId: task.taskId, body, ...options },
         "post the board comment",
         error
       );
@@ -141,6 +146,23 @@ export function createReporter(
         `The execution worker stopped: the agent reported it could not finish.\n\n${safeText(reason)}`,
         { endedWithQuestion: true }
       );
+    },
+
+    // The comment stays with a board that keeps the question too: it says what becomes of the files,
+    // the PM reads it, and it is all there is on a board from before the record
+    async asked(task, question, files) {
+      lastRelease.delete(task.taskId);
+      const commented = await comment(
+        task,
+        `The execution worker stopped: the agent needs an answer before it can finish.\n\n${literally(questionText(question))}\n\n${safeText(besideTheQuestion(question, files))}`,
+        { repeatsQuestion: true }
+      );
+      const op = { projectId: task.projectId, taskId: task.taskId, runId: task.runId, review: statusIds.review, question, commented };
+      try {
+        await askOrMove(api, op);
+      } catch (error) {
+        queue(task, { kind: "question", ...op }, "leave the question on the task", error);
+      }
     },
 
     async gateRejected(task, gate, reason, branch, patch) {

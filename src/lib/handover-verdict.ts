@@ -5,6 +5,7 @@ import { getProjectColumns, type AnyColumn } from "@/lib/columns";
 import { isWorkerLockedByInstance } from "@/lib/worker-gate";
 import { MAX_EXECUTION_ATTEMPTS } from "@/lib/task-service";
 import type { ScopedDb } from "@/lib/db-scope";
+import type { ApiHandoverVerdict } from "@/types";
 
 export interface JudgedTask {
   agent?: unknown;
@@ -15,8 +16,6 @@ export interface JudgedTask {
   blockedBy?: unknown;
   execution?: { attempts?: number } | null;
 }
-
-export type HandoverVerdict = { willRun: true } | { willRun: false; why: string };
 
 /**
  * Why nothing will run this task, or "" when nothing about it is in the way.
@@ -63,7 +62,7 @@ export async function handoverVerdict(
   db: ScopedDb,
   projectId: string,
   task: JudgedTask
-): Promise<HandoverVerdict> {
+): Promise<ApiHandoverVerdict> {
   const why = await whyItWillNotRun(db, projectId, task);
   return why ? { willRun: false, why } : { willRun: true };
 }

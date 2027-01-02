@@ -276,7 +276,8 @@ describe("POST /tasks/claim", () => {
       lastQuestionOf.mockImplementation(async (db, ...ids: [string, string]) => {
         const sort = () => ({ lean: async () => ({ outcome: "delivered", detail: "https://example.test/pr/1", finishedAt: new Date() }) });
         const actual = await vi.importActual<typeof import("@/lib/last-question")>("@/lib/last-question");
-        return actual.lastQuestionOf({ ...db, AgentRun: { findOne: () => ({ sort }) } } as never, ...ids);
+        const Task = { findOne: () => ({ select: () => ({ lean: async () => ({}) }) }) };
+        return actual.lastQuestionOf({ ...db, Task, AgentRun: { findOne: () => ({ sort }) } } as never, ...ids);
       });
 
       expect(await claimed()).toMatchObject({ previousRejectionReason: "", lastQuestion: null });

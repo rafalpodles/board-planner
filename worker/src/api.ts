@@ -84,7 +84,7 @@ export interface ApiClient {
     unrunnable?: UnrunnableGates
   ): Promise<ClaimedTask | null>;
   setStatus(projectId: string, taskId: string, status: string, options?: StatusOptions): Promise<void>;
-  comment(projectId: string, taskId: string, body: string): Promise<void>;
+  comment(projectId: string, taskId: string, body: string, options?: CommentOptions): Promise<void>;
   release(projectId: string, taskId: string, options?: { refund?: boolean }): Promise<void>;
   statusIds(projectId: string): Promise<StatusIds>;
   /**
@@ -104,8 +104,28 @@ export interface ApiClient {
    * so a project route would let any member post a record marked acceptable and then accept it.
    */
   createDecision(record: DecisionRequest): Promise<void>;
+  /** The question a run ended with, which also moves the task to review and ends the run. */
+  askQuestion(request: QuestionRequest): Promise<void>;
   /** What came of the verdict. Only the machine holding the record may say. */
   settleDecision(settlement: DecisionSettlement): Promise<void>;
+}
+
+export interface CommentOptions {
+  /** The question follows and is announced by itself, so this comment is not; an older board ignores it */
+  repeatsQuestion?: boolean;
+}
+
+export interface QuestionRequest {
+  kind: "question";
+  taskId: string;
+  runId: string;
+  question: string;
+  reason: string;
+  options: string[];
+  recommended: string;
+  step: string;
+  stepName: string;
+  stepIndex: number | null;
 }
 
 export interface DecisionRequest {
@@ -564,8 +584,8 @@ export function createApiClient(
       });
     },
 
-    async comment(projectId, taskId, body) {
-      await send(projectId, `/tasks/${taskId}/comments`, "POST", { body });
+    async comment(projectId, taskId, body, options) {
+      await send(projectId, `/tasks/${taskId}/comments`, "POST", { body, ...options });
     },
 
     async release(projectId, taskId, options) {
@@ -593,6 +613,11 @@ export function createApiClient(
     async createDecision(record) {
       const { workerId } = identityOrThrow();
       await request(`/api/workers/${workerId}/decisions`, "POST", record);
+    },
+
+    async askQuestion(question) {
+      const { workerId } = identityOrThrow();
+      await request(`/api/workers/${workerId}/questions`, "POST", question);
     },
 
     async settleDecision(settlement) {

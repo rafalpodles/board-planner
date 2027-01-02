@@ -1276,6 +1276,8 @@ interface StatusChangeAnnouncement {
   actorId: string;
   // The project document, not its columns array: roleOf reads `.columns` itself
   project: Parameters<typeof roleOf>[0];
+  /** False where the move has a personal notification of its own */
+  tellFollowers?: boolean;
 }
 
 function capitalise(value: string): string {
@@ -1313,7 +1315,7 @@ export async function announceStatusChange(db: ScopedDb, a: StatusChangeAnnounce
   const from = columns.find((c) => c.id === String(a.oldTask.status));
   const to = columns.find((c) => c.id === status);
   const toLabel = to?.label ?? status;
-  createNotifications(db, {
+  if (a.tellFollowers !== false) createNotifications(db, {
     type: "status_changed",
     taskId: a.taskId,
     projectId: a.projectId,
@@ -1357,7 +1359,7 @@ export async function announceStatusChange(db: ScopedDb, a: StatusChangeAnnounce
   }).catch((err) => console.error("PM status trigger failed:", err));
 }
 
-const HANDED_ON = "This task is no longer assigned to you, so it was not changed.";
+export const HANDED_ON = "This task is no longer assigned to you, so it was not changed.";
 
 export async function updateTask(
   db: ScopedDb,
@@ -2050,18 +2052,31 @@ export async function acceptHandover(
   return { ok: true, data: accepted as ITask };
 }
 
+function questionAnnouncesItself(
+  { execution, question }: Pick<ITask, "execution" | "question">,
+  project: Parameters<typeof getProjectColumns>[0],
+  workerId: string
+): boolean {
+  if (!escalationColumnId(getProjectColumns(project))) return false;
+  const aboutToAsk = !!execution?.runId && String(execution.workerId) === workerId;
+  const hasAsked = !!question && String(question.askedBy.workerId) === workerId;
+  return aboutToAsk || hasAsked;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function addComment(
   db: ScopedDb,
   projectId: string,
   taskId: string,
   bodyText: string,
-  actor: { id: string; username: string }
+  actor: { id: string; username: string },
+  // The machine that says this comment repeats a question of its own, which is announced by itself
+  { repeatsQuestionOf }: { repeatsQuestionOf?: string } = {}
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): Promise<TaskServiceResult<any>> {
   await connectDB();
 
-  const task = await db.Task.findOne({ _id: taskId, project: projectId });
+  const task = await db.Task.findOne({ _id: taskId, project: projectId }, "+question");
   if (!task) {
     return { ok: false, error: "Task not found", status: 404 };
   }
@@ -2130,7 +2145,8 @@ export async function addComment(
   // mention is the one that says why they were wanted, so it wins and the other skips them.
   const mentioned = new Set(mentionedIds);
   const commentRecipients = collectRecipients(task).filter((id) => !mentioned.has(id));
-  if (commentRecipients.length > 0) {
+  const announcedByTheQuestion = !!repeatsQuestionOf && questionAnnouncesItself(task, project, repeatsQuestionOf);
+  if (commentRecipients.length > 0 && !announcedByTheQuestion) {
     createNotifications(db, {
       type: "comment_added",
       taskId,
@@ -2619,6 +2635,14 @@ export async function claimNextTask(
               { $in: [{ $ifNull: ["$decision.state", ""] }, SUPERSEDABLE_DECISIONS] },
               { $mergeObjects: ["$decision", { state: "superseded" }] },
               "$decision",
+            ],
+          },
+          // Whole, for the reason above: a task nobody asked anything about must not grow a question
+          question: {
+            $cond: [
+              { $eq: [{ $ifNull: ["$question.state", ""] }, "open"] },
+              { $mergeObjects: ["$question", { state: "closed" }] },
+              "$question",
             ],
           },
         },

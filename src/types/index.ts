@@ -1125,6 +1125,59 @@ export interface ITaskDecision {
   createdAt: Date;
 }
 
+export const TASK_QUESTION_KINDS = ["question", "plan"] as const;
+export type TaskQuestionKind = (typeof TASK_QUESTION_KINDS)[number];
+
+/** `open` waits on a person. `closed` was never answered here: a run took the task up again first. */
+export const TASK_QUESTION_STATES = ["open", "answered", "closed"] as const;
+export type TaskQuestionState = (typeof TASK_QUESTION_STATES)[number];
+
+export const TASK_QUESTION_ASKERS = ["worker", "session"] as const;
+
+export interface ITaskQuestion {
+  _id: Types.ObjectId;
+  kind: TaskQuestionKind;
+  askedBy: {
+    kind: (typeof TASK_QUESTION_ASKERS)[number];
+    workerId: string;
+    runId: string;
+    /** The block that asked, and its place in the agent's sequence: a sequence may hold one block twice */
+    step: string;
+    stepName: string;
+    stepIndex: number | null;
+  };
+  text: string;
+  reason: string;
+  options: string[];
+  /** One of `options`, or empty */
+  recommended: string;
+  state: TaskQuestionState;
+  /** The column the question left the task in, and the one an answer sends it back to */
+  askedIn: string;
+  returnTo: string;
+  askedAt: Date;
+  answer?: { option: string; text: string; by: Types.ObjectId | IUser; at: Date };
+}
+
+export interface ApiTaskQuestion {
+  id: string;
+  kind: TaskQuestionKind;
+  askedBy: { kind: (typeof TASK_QUESTION_ASKERS)[number]; stepName: string };
+  text: string;
+  reason: string;
+  options: string[];
+  recommended: string;
+  state: TaskQuestionState;
+  /** The column the task waits in for an answer */
+  askedIn: string;
+  /** Whether this reader could answer it now: a person in the app who may edit and move the task */
+  canAnswer: boolean;
+  askedAt: string;
+  answer: { option: string; text: string; by: { _id: string; username: string; fullName: string } | null; at: string } | null;
+}
+
+export type ApiHandoverVerdict = { willRun: true } | { willRun: false; why: string };
+
 export interface ApiTaskDecision {
   gate: string;
   /**
@@ -1516,6 +1569,10 @@ export interface ITask {
   holdTakenBack?: ITaskHoldTakenBack | null;
   // Absent on every task that has never had a change refused, which is nearly all of them
   decision?: ITaskDecision | null;
+  // Absent until a run ends with a question for a person; never selected unless asked for
+  question?: ITaskQuestion;
+  /** Answered ones a newer question took the place of, oldest first */
+  earlierQuestions?: ITaskQuestion[];
   // Absent on a task created while its board's triage was off
   triage?: ITaskTriage;
   // Absent or null on a task nobody archived, which is nearly all of them
@@ -1836,6 +1893,11 @@ export interface ApiTask {
   /** The agent session working on it, live or expired (GET task and the hold route) */
   hold?: ApiTaskHold;
   decision?: ApiTaskDecision;
+  /** GET task only */
+  question?: ApiTaskQuestion;
+  earlierQuestions?: ApiTaskQuestion[];
+  /** Set only while an answered question waits for the run that will read it */
+  handover?: ApiHandoverVerdict;
   triage?: ApiTaskTriage;
   /** Machines have spent every attempt on it; no claim takes it again (GET task only) */
   attemptsExhausted?: boolean;
@@ -2014,6 +2076,7 @@ export type ActivityAction =
   // An agent session and its hold (BP-1246); `oldValue` is the username of whoever held it before, when somebody did
   | HoldAction
   | RuleAction
+  | "question_answered"
   // `field` holds the criterion's id, so an edit is folded per criterion rather than per list
   | CriterionAction;
 
@@ -2250,7 +2313,8 @@ export type NotificationType =
   | "task_created"
   | "task_linked"
   | "board_access"
-  | "token_expiring";
+  | "token_expiring"
+  | "agent_asks";
 
 // The order the settings grid renders them in. task_created is last because it is the only row
 // that selects its recipients by the tick itself; board_access has exactly one, the person whose
@@ -2258,6 +2322,7 @@ export type NotificationType =
 export const NOTIFICATION_TYPES: NotificationType[] = [
   "task_assigned",
   "mentioned",
+  "agent_asks",
   "status_changed",
   "comment_added",
   "task_linked",

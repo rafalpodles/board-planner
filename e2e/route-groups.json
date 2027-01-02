@@ -401,6 +401,9 @@
     "people",
     "automation"
   ],
+  "src/app/api/projects/[projectId]/tasks/[taskId]/answer/route.ts": [
+    "automation"
+  ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/archive/route.ts": [
     "tasks",
     "board",
@@ -605,6 +608,9 @@
   ],
   "src/app/api/workers/[workerId]/projects/route.ts": [
     "project",
+    "automation"
+  ],
+  "src/app/api/workers/[workerId]/questions/route.ts": [
     "automation"
   ],
   "src/app/api/workers/[workerId]/route.ts": [

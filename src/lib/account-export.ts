@@ -10,8 +10,8 @@ export const ACTIVITY_EXPORT_LIMIT = 20_000;
 
 /**
  * What the account holds about one person (GDPR arts. 15 and 20), as JSON. Board content belongs to
- * the organisation, so it is here only where the person wrote it: their comments, the tasks they
- * created, the changes they made to tasks, their conversations with the PM agent and the personal
+ * the organisation, so it is here only where the person wrote it: their comments, their
+ * answers to agents' questions, the tasks they created, the changes they made to tasks, their conversations with the PM agent and the personal
  * agents they composed. A change is shown with its old and new value only on a board they still reach,
  * because the old value may be somebody else's text. Besides those, what the account holds about their
  * own use of it: sessions and the apps they connected. Never a password hash, a token's hash or a
@@ -21,7 +21,7 @@ export async function accountExport(db: ScopedDb, user: IdentifiedSubject) {
   const userId = user._id as Id;
   const reach = await accessibleProjectIds(db, user);
   const mayRead = (project: unknown) => reach === null || reach.includes(String(project));
-  const [record, grants, identities, apiTokens, tasks, comments, pmMessages, notifications, sessions, connections, activity, agents] =
+  const [record, grants, identities, apiTokens, tasks, comments, questioned, pmMessages, notifications, sessions, connections, activity, agents] =
     await Promise.all([
     db.User.findById(userId).lean(),
     db.Grant.find({ subject: userId }).lean(),
@@ -29,6 +29,9 @@ export async function accountExport(db: ScopedDb, user: IdentifiedSubject) {
     db.ApiToken.find({ user: userId }).select("name prefix createdAt lastUsedAt").lean(),
     db.Task.find({ createdBy: userId }).select("project taskNumber title description status createdAt").lean(),
     db.Comment.find({ author: userId }).select("task body createdAt").lean(),
+    db.Task.find({ $or: [{ "question.answer.by": userId }, { "earlierQuestions.answer.by": userId }] })
+      .select("project taskNumber question earlierQuestions")
+      .lean(),
     db.PmMessage.find({ triggeredBy: userId }).select("project role content createdAt").sort({ createdAt: 1 }).lean(),
     db.Notification.find({ recipient: userId }).select("type title body createdAt").sort({ createdAt: 1 }).lean(),
     db.Session.find({ user: userId }).select("userAgent ip createdAt lastUsedAt expiresAt").sort({ createdAt: 1 }).lean(),
@@ -55,6 +58,7 @@ export async function accountExport(db: ScopedDb, user: IdentifiedSubject) {
     ...grants.map((g) => g.object),
     ...tasks.map((t) => t.project),
     ...referencedTasks.map((t) => t.project),
+    ...questioned.map((t) => t.project),
     ...pmMessages.map((m) => m.project),
     ...connections.flatMap((c) => c.allowedProjects ?? []),
   ] as Types.ObjectId[];
@@ -100,6 +104,13 @@ export async function accountExport(db: ScopedDb, user: IdentifiedSubject) {
       createdAt: c.createdAt,
       body: c.body,
     })),
+    answersToAgents: questioned.flatMap((t) =>
+      [...(t.earlierQuestions ?? []), ...(t.question ? [t.question] : [])].flatMap(({ answer }) =>
+        answer && String(answer.by) === String(userId)
+          ? [{ task: taskKey(t), createdAt: answer.at, option: answer.option, text: answer.text }]
+          : []
+      )
+    ),
     // A board the person no longer reaches shows them only that they made the task: what it says now
     // is other people's work, and an export is not a way back in
     tasksCreated: tasks.map((t) =>

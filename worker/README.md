@@ -62,8 +62,23 @@ people's words, in that order, under one limit of 12,000 characters, and the pro
 fit. The review gate is not told any of it. The run's record says how much was sent, in counts and
 characters. A board older than this worker sends none, and the prompt is then what it was.
 
-An agent that cannot finish stops with a question, which goes on the task as a comment, and the task
-goes to the review column. The first five questions of a task spend no attempt; from the sixth each
+An agent that needs a person's decision ends its step with `needs_answer`: one question, why it
+matters, up to four options and the one it recommends. The worker strips secrets and control characters
+from it, shortens what is too long, posts it as a comment exactly as written (in a block
+of its own, never as Markdown, with a sentence on what becomes of the run's files) and leaves it on the task (`POST /api/workers/:id/questions`), which goes to the
+review column. Somebody signed in to the app who may edit and move the task answers it (`POST
+/api/projects/:id/tasks/:id/answer`): the task returns to the approved column it came from with all its
+attempts back, and the answer reaches the next run in `lastQuestion`. No token, connected app or machine
+can answer. A new claim closes a question nobody answered. A question that could not be delivered
+waits in the outbox; if the task has left the run by then, a comment says it could not be kept on the
+task. The next run gets the comments written since the question was recorded, so one
+written while it still waited in the outbox is not among them. A board older than this has no such endpoint,
+so there the worker posts the comment and moves the task, and the run is recorded as `blocked` on
+either. The comment says `repeatsQuestion`, so a board that shows the question on the task's page sends
+people one notification about it rather than two; an older board ignores that.
+
+An agent that cannot finish for another reason stops with that reason, which goes on the task as a
+comment, and the task goes to the review column. For both, the first five questions of a task spend no attempt; from the sixth each
 spends one, as every question does on a board older than this worker. A usage limit returns the task to the queue with its attempt refunded — it is not the
 task's failure. A crash or timeout also returns it to the queue, but spends the attempt, so a
 repeating failure runs out of retries and lands in front of a human instead of cycling forever.

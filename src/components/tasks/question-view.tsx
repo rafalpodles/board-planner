@@ -1,0 +1,66 @@
+"use client";
+
+import { ApiTaskQuestion } from "@/types";
+import { Tag } from "@/components/ui/Tag";
+
+const PLAIN_TEXT = "whitespace-pre-wrap [overflow-wrap:anywhere]";
+
+export function QuestionText({ question }: { question: ApiTaskQuestion }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className={`text-body-strong text-text ${PLAIN_TEXT}`} data-testid="question-text">
+        {question.text}
+      </p>
+      {question.reason && (
+        <p className={`text-body text-text-muted ${PLAIN_TEXT}`} data-testid="question-reason">
+          Why it matters: {question.reason}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function OptionText({ question, option }: { question: ApiTaskQuestion; option: string }) {
+  return (
+    <span className="min-w-0 text-body text-text [overflow-wrap:anywhere]">
+      {option}
+      {option === question.recommended && <Tag className="ml-2 align-middle">Recommended</Tag>}
+    </span>
+  );
+}
+
+export function OptionList({ question }: { question: ApiTaskQuestion }) {
+  if (question.options.length === 0) return null;
+  return (
+    <ul aria-label="Options" className="flex list-disc flex-col gap-1.5 pl-5" data-testid="question-options">
+      {question.options.map((option) => (
+        <li key={option} className="text-body">
+          <OptionText question={question} option={option} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The options stay in sight of an answer in words, which may speak of one of them */
+export function AnsweredQuestion({ question, answer }: { question: ApiTaskQuestion; answer: NonNullable<ApiTaskQuestion["answer"]> }) {
+  return (
+    <>
+      {!answer.option && <OptionList question={question} />}
+      <GivenAnswer answer={answer} />
+    </>
+  );
+}
+
+function GivenAnswer({ answer }: { answer: NonNullable<ApiTaskQuestion["answer"]> }) {
+  return (
+    <div className="flex flex-col gap-1 border-l-2 border-success pl-3" data-testid="question-answer">
+      {answer.option && <p className={`text-body-strong text-text ${PLAIN_TEXT}`}>{answer.option}</p>}
+      {answer.text && <p className={`text-body text-text ${PLAIN_TEXT}`}>{answer.text}</p>}
+      <p className="text-meta text-text-muted">
+        Answered by {answer.by ? answer.by.fullName || answer.by.username : "Deleted user"} ·{" "}
+        {new Date(answer.at).toLocaleString()}
+      </p>
+    </div>
+  );
+}

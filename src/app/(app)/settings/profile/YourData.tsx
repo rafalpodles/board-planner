@@ -68,7 +68,7 @@ export function YourData({ asksPassword }: { asksPassword: boolean }) {
       <SettingsCard title="Your Data">
         <SettingRow
           label="A Copy of Your Data"
-          hint="Your details, your comments, the tasks you created, the changes you made to tasks, your conversations with the PM agent, your personal agents, your sign-in sessions and the apps you connected."
+          hint="Your details, your comments, your answers to agents' questions, the tasks you created, the changes you made to tasks, your conversations with the PM agent, your personal agents, your sign-in sessions and the apps you connected."
         >
           <Button variant="secondary" onClick={() => void download()} disabled={downloading} aria-busy={downloading}>
             {downloading ? "Preparing…" : "Download My Data"}

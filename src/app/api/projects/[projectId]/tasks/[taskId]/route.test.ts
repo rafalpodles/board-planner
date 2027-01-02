@@ -787,3 +787,113 @@ describe("DELETE .../tasks/:taskId and an agent session's hold (BP-1246)", () =>
     expect((await DELETE(deleteRequest(), ctx())).status).toBe(200);
   });
 });
+
+describe("GET: an agent's question (BP-1267)", () => {
+  const ANNA = { _id: "u9", username: "anna", fullName: "Anna", password: "never" };
+  const question = (over: object = {}) => ({
+    _id: "q2",
+    kind: "question",
+    askedBy: { kind: "worker", workerId: "w1", runId: "r1", step: "implement", stepName: "Implement", stepIndex: 0 },
+    text: "Which database?",
+    reason: "It decides the schema",
+    options: ["Postgres", "Mongo"],
+    recommended: "Postgres",
+    state: "open",
+    askedIn: "review",
+    returnTo: "todo",
+    askedAt: new Date("2027-01-01T10:00:00Z"),
+    ...over,
+  });
+
+  async function served(over: object, { allow = ["edit", "move"], machine = false } = {}) {
+    const task = {
+      _id: TASK,
+      status: "review",
+      execution: { lastRunId: "r1" },
+      decision: null,
+      relations: [],
+      toObject: () => ({ taskNumber: 1, question: { leaked: true }, earlierQuestions: [{ leaked: true }] }),
+      ...over,
+    };
+    const select = vi.fn(() => ({ populate: () => ({ populate: () => Promise.resolve(task) }) }));
+    taskFindOne.mockReturnValue({ select });
+    workerFindOne.mockReturnValue({ select: () => ({ lean: async () => null }) });
+    taskVerdict.mockImplementation(async (_db, _user, _project, _task, action) => ({ kind: allow.includes(action) ? "allowed" : "refused" }));
+    const res = await GET(
+      new Request(`https://app.example.com/api/projects/p1/tasks/${TASK}`, { headers: machine ? { "x-machine": "1" } : {} }),
+      ctx()
+    );
+    expect(select).toHaveBeenCalledWith(expect.stringContaining("+question +earlierQuestions"));
+    return res.json();
+  }
+
+  it("is served whole to whoever reads the task, without what identifies the run", async () => {
+    expect((await served({ question: question() })).question).toEqual({
+      id: "q2",
+      askedIn: "review",
+      kind: "question",
+      askedBy: { kind: "worker", stepName: "Implement" },
+      text: "Which database?",
+      reason: "It decides the schema",
+      options: ["Postgres", "Mongo"],
+      recommended: "Postgres",
+      state: "open",
+      canAnswer: true,
+      askedAt: "2027-01-01T10:00:00.000Z",
+      answer: null,
+    });
+  });
+
+  it.each([
+    ["somebody who may not edit", {}, { allow: ["move"] }],
+    ["somebody who may not move", {}, { allow: ["edit"] }],
+    ["a machine credential", {}, { machine: true }],
+    ["a task moved since", { status: "done" }, {}],
+  ])("offers no answer to %s", async (_, over, who) => {
+    expect((await served({ question: question(), ...over }, who)).question).toMatchObject({ text: "Which database?", canAnswer: false });
+  });
+
+  it("keeps who answered, and the questions before it", async () => {
+    const answer = { option: "Postgres", text: "", by: ANNA, at: new Date("2027-01-01T11:00:00Z") };
+    const body = await served({
+      question: question({ state: "answered", answer }),
+      earlierQuestions: [question({ _id: "q1", state: "answered", answer })],
+    });
+
+    const by = { _id: "u9", username: "anna", fullName: "Anna" };
+    expect(body.question).toMatchObject({ canAnswer: false, answer: { option: "Postgres", by } });
+    expect(body.question.answer.by).toEqual(by);
+    expect(body.earlierQuestions).toMatchObject([{ id: "q1", canAnswer: false }]);
+  });
+
+  describe("what happens next, once it is answered (BP-1285)", () => {
+    const answered = question({ state: "answered", answer: { option: "Postgres", text: "", by: ANNA, at: new Date() } });
+    const back = { status: "todo", question: answered };
+    beforeEach(() =>
+      projectFindOne.mockReturnValue({ lean: async () => ({ columns: [{ id: "todo", label: "To Do", role: "approved", order: 0 }, { id: "review", label: "Review", role: "review", order: 1 }] }) })
+    );
+
+    it("is the verdict of whether anything will run, while the task waits for the run that reads the answer", async () => {
+      expect((await served(back)).handover).toEqual({ willRun: false, why: "it waits for @bartek to accept it in the app" });
+    });
+
+    it.each([
+      ["while nobody has answered", { question: question() }],
+      ["on a task without a question", { status: "todo" }],
+      ["once a run has started", { ...back, execution: { runId: "r2", lastRunId: "r2" } }],
+      ["once a run has started on a question a session asked", { ...back, question: { ...answered, askedBy: { ...answered.askedBy, kind: "session" } }, execution: { runId: "r2", lastRunId: "r2" } }],
+      ["once a later run has read the answer", { ...back, execution: { lastRunId: "r2" } }],
+      ["outside a column work is taken from", { question: answered }],
+      ["on an archived task", { ...back, archivedAt: new Date() }],
+    ])("is not said %s", async (_name, over) => {
+      expect(await served(over)).not.toHaveProperty("handover");
+      expect(handoverVerdict).not.toHaveBeenCalled();
+    });
+  });
+
+  it("is absent from a task no run asked about", async () => {
+    const body = await served({});
+    expect(body).not.toHaveProperty("question");
+    expect(body).not.toHaveProperty("earlierQuestions");
+  });
+});

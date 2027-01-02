@@ -31,8 +31,8 @@ vi.mock("@/components/tasks/detail/MobileCommentBar", () => ({
 
 // The self-fetching panels are stubbed; this spec is about the assembly
 vi.mock("./TaskActivityPanel", () => ({
-  TaskActivityPanel: ({ historyRefreshKey, canComment }: { historyRefreshKey?: number; canComment?: boolean }) => (
-    <div data-testid="activity-panel" data-history-key={historyRefreshKey} data-can-comment={String(canComment)} />
+  TaskActivityPanel: ({ historyRefreshKey, canComment, questions }: { historyRefreshKey?: number; canComment?: boolean; questions?: { id: string }[] }) => (
+    <div data-testid="activity-panel" data-history-key={historyRefreshKey} data-can-comment={String(canComment)} data-questions={questions?.map((q) => q.id).join()} />
   ),
 }));
 vi.mock("./TaskLinks", () => ({
@@ -922,6 +922,98 @@ describe("TaskDetail for a role that may act only on the tasks assigned to it (B
     expect(screen.getByTestId("status-read-only")).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Assignee" }).closest("fieldset")?.disabled).toBe(true);
     expect(screen.queryAllByRole("button", { name: "Archive Task" })).toHaveLength(0);
+  });
+});
+
+describe("TaskDetail, a question an agent asked (BP-1285)", () => {
+  const COLUMNS = [
+    { id: "todo", label: "To Do", role: "approved", order: 0 },
+    { id: "checking", label: "Checking", role: "review", order: 1, triggersPmReview: true },
+    { id: "done", label: "Done", role: "done", order: 2 },
+  ];
+  const asked = (over: object = {}) => ({
+    id: "q2", kind: "question", askedBy: { kind: "worker", stepName: "Implement" }, text: "Which database?", reason: "", options: [], recommended: "", askedIn: "checking",
+    state: "open", canAnswer: true, askedAt: "2027-01-01T09:00:00Z", answer: null, ...over,
+  });
+  const ANSWERED = asked({ state: "answered", canAnswer: false, answer: { option: "", text: "Postgres", by: null, at: "2027-01-01T10:00:00Z" } });
+  let now: object;
+
+  beforeEach(() => {
+    api.post.mockReset();
+    const base = api.get.getMockImplementation()!;
+    api.get.mockImplementation((url: string) => {
+      if (url === "/api/projects/TP/tasks/6") return Promise.resolve({ ...task, ...now });
+      if (url === "/api/projects/TP") return Promise.resolve({ ...project, columns: COLUMNS });
+      return base(url);
+    });
+  });
+
+  async function opened(over: object) {
+    now = over;
+    renderDetail();
+    await loaded();
+  }
+
+  it("stands above the description while somebody has to answer", async () => {
+    await opened({ status: "checking", question: asked() });
+    const card = screen.getByTestId("question-panel");
+    expect(card.compareDocumentPosition(screen.getByText("Description")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByTestId("earlier-questions")).toBeNull();
+  });
+
+  it("stays through the answer and says what happens next", async () => {
+    await opened({ status: "checking", question: asked() });
+    now = { status: "todo", question: ANSWERED, handover: { willRun: false, why: "no machine is on" } };
+    api.post.mockResolvedValue({ ...task, ...now });
+    fireEvent.change(screen.getByRole("textbox", { name: "Your Answer" }), { target: { value: "Postgres" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Answer and Continue" })));
+    await waitFor(() => expect(screen.getByTestId("question-will-not-run").textContent).toBe("Nothing will run it yet. See the Agent field in All Details."));
+    expect(emitBoardRefresh).toHaveBeenCalledWith("TP");
+  });
+
+  it("keeps the answered card where it was answered, even when a run takes the task at once", async () => {
+    await opened({ status: "checking", question: asked() });
+    now = { status: "todo", question: ANSWERED };
+    api.post.mockResolvedValue({ ...task, ...now });
+    fireEvent.change(screen.getByRole("textbox", { name: "Your Answer" }), { target: { value: "Postgres" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Answer and Continue" })));
+    await waitFor(() => expect(screen.getByTestId("question-panel").dataset.standing).toBe("answered"));
+    expect(screen.queryByTestId("earlier-questions")).toBeNull();
+  });
+
+  it("comes up on a page already open when the task changes under it", async () => {
+    await opened({ status: "todo" });
+    expect(screen.queryByTestId("question-panel")).toBeNull();
+    now = { status: "checking", question: asked() };
+    api.patch.mockResolvedValue({});
+    await act(async () => screen.getByRole("combobox", { name: "Status" }).click());
+    await act(async () => screen.getByRole("option", { name: /Checking/ }).click());
+    await waitFor(() => expect(screen.getByTestId("question-panel").dataset.standing).toBe("answerable"));
+  });
+
+  it("stays on top after a reload while the answer waits for its run", async () => {
+    await opened({ status: "todo", question: ANSWERED, handover: { willRun: true } });
+    expect(screen.getByTestId("question-panel").dataset.standing).toBe("answered");
+  });
+
+  it.each([
+    ["an answer a run has read", { status: "todo", question: ANSWERED }],
+    ["a question left open on a finished task", { status: "done", question: asked({ canAnswer: false }) }],
+  ])("moves %s down to the earlier questions, newest first", async (_name, over) => {
+    await opened({ ...over, earlierQuestions: [asked({ id: "q0", text: "First?" }), asked({ id: "q1", text: "Second?" })] });
+    expect(screen.queryByTestId("question-panel")).toBeNull();
+    expect(within(screen.getByTestId("earlier-questions")).getAllByTestId("question-text").map((each) => each.textContent)).toEqual(["Which database?", "Second?", "First?"]);
+    expect(screen.getByTestId("activity-panel").dataset.questions).toBe("q2,q0,q1");
+  });
+
+  it("asks the server again whether it can be answered once the task is restored", async () => {
+    await opened({ status: "checking", archivedAt: "2027-01-01T11:00:00Z", question: asked({ canAnswer: false }) });
+    expect(screen.getByTestId("question-panel").dataset.standing).toBe("archived");
+    api.del.mockResolvedValue({});
+    api.post.mockResolvedValue({});
+    now = { status: "checking", question: asked() };
+    await act(async () => screen.getByRole("button", { name: "Restore" }).click());
+    await waitFor(() => expect(screen.getByTestId("question-panel").dataset.standing).toBe("answerable"));
   });
 });
 

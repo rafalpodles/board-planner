@@ -13,9 +13,8 @@ import {
  *
  *  **Lean, and that is now correctness rather than cost.** A grid is read row by row, and a row the
  *  stored document does not mention is the signal that nobody has been asked about it. Hydrating
- *  the document first would have Mongoose materialise that row from the sub-schema's own `false`
- *  defaults, which is indistinguishable from an answered "no" — and the row would fall silent with
- *  nothing to say so.
+ *  the document first would have Mongoose answer with an empty object for that row, which reads as
+ *  an answered "no" — and the row would fall silent with nothing to say so.
  *
  *  No test can hold this: a spec passes a plain object, which always looks lean. The four callers
  *  and this paragraph are the whole of the defence. */
@@ -68,8 +67,15 @@ function legacyMatrix(emailNotifications: boolean): NotificationMatrix {
  */
 function answered(stored: NotificationMatrix): NotificationMatrix {
   return Object.fromEntries(
-    NOTIFICATION_TYPES.map((type) => [type, stored[type] ?? unanswered(type, false)])
+    NOTIFICATION_TYPES.map((type) => [type, stored[type] ?? (type === "agent_asks" ? asksAsBefore(stored) : unanswered(type, false))])
   ) as NotificationMatrix;
+}
+
+/** agent_asks took over what used to arrive as a comment and a status change, so it goes wherever
+ *  either of those was sent, and always to the bell. */
+function asksAsBefore(stored: NotificationMatrix): NotificationChannels {
+  const before = [stored.comment_added, stored.status_changed];
+  return { inApp: true, email: before.some((row) => row?.email), chat: before.some((row) => row?.chat) };
 }
 
 export function defaultMatrix(user: PrefsSource | null | undefined): NotificationMatrix {
@@ -143,11 +149,13 @@ export function wantsChat(matrix: NotificationMatrix): boolean {
   return NOTIFICATION_TYPES.some((type) => matrix[type]?.chat);
 }
 
-/** Whatever a client sent, reduced to a grid of exactly the rows we know and exactly booleans. */
-export function normaliseMatrix(input: unknown): NotificationMatrix {
+/** Whatever a client sent, reduced to rows we know and to booleans. A row it does not name stays unanswered,
+ *  since a page opened before the row existed never showed it; naming no row at all is the all-off grid. */
+export function normaliseMatrix(input: unknown): Partial<NotificationMatrix> {
   const source = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const named = NOTIFICATION_TYPES.filter((type) => source[type] !== undefined);
   return Object.fromEntries(
-    NOTIFICATION_TYPES.map((type) => {
+    (named.length > 0 ? named : NOTIFICATION_TYPES).map((type) => {
       const row = (source[type] && typeof source[type] === "object" ? source[type] : {}) as Record<
         string,
         unknown
@@ -161,5 +169,5 @@ export function normaliseMatrix(input: unknown): NotificationMatrix {
         },
       ];
     })
-  ) as NotificationMatrix;
+  );
 }

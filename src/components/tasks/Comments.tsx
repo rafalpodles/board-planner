@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef, useCallback, useMemo, FormEvent, KeyboardEvent } from "react";
 import { useApi } from "@/hooks/use-api";
 import { useAuth } from "@/hooks/use-auth";
-import { ApiComment, ApiReaction } from "@/types";
+import { ApiComment, ApiReaction, ApiTaskQuestion } from "@/types";
+import { withoutRepeatedQuestion } from "@/lib/question-in-comment";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { SmilePlus } from "lucide-react";
@@ -38,6 +39,8 @@ interface CommentsProps {
   people?: Person[];
   /** False for a role that reads the board: no composer, no reactions, no edits */
   canComment?: boolean;
+  /** Shown above the discussion, so a comment that repeats one points at it instead */
+  questions?: ApiTaskQuestion[];
 }
 
 export function Comments({
@@ -50,6 +53,7 @@ export function Comments({
   scope,
   people: knownPeople,
   canComment = true,
+  questions = [],
 }: CommentsProps) {
   const [comments, setComments] = useState<ApiComment[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -336,7 +340,7 @@ export function Comments({
               </div>
             ) : (
               <div className="text-sm prose prose-sm max-w-none overflow-x-auto">
-                <MarkdownContent mentions={people} reader={user?.username} scope={scope}>{comment.body}</MarkdownContent>
+                <MarkdownContent mentions={people} reader={user?.username} scope={scope}>{withoutRepeatedQuestion(comment, questions)}</MarkdownContent>
               </div>
             )}
 

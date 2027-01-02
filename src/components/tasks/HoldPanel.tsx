@@ -19,7 +19,7 @@ interface HoldPanelProps {
   onReload: () => void | Promise<void>;
 }
 
-const nameOf = (user: { username: string; fullName: string } | null) => user?.fullName || user?.username || "Somebody";
+export const nameOf = (user: { username: string; fullName: string } | null) => user?.fullName || user?.username || "Somebody";
 
 function consequences(hold: ApiTaskHold): string {
   const goes = hold.back

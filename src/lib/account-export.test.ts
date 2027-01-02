@@ -108,6 +108,27 @@ describe("a person's own export", () => {
     }
   });
 
+  it("holds their own answers to agents' questions, the last and the earlier ones, and nobody else's", async () => {
+    const { db, store } = database();
+    const given = (by: string, option: string, text: string, at: string) => ({ text: "the agent's question", reason: "its reason", answer: { by, option, text, at } });
+    Object.assign(store.Task.find((t) => t._id === "t2")!, {
+      question: given(JAN, "Postgres", "the cluster is there", "2026-10-03"),
+      earlierQuestions: [given(OLA, "", "olas answer", "2026-10-01"), given(JAN, "", "the first", "2026-10-02")],
+    });
+    Object.assign(store.Task.find((t) => t._id === "t3")!, { question: given(OLA, "", "olas other answer", "2026-10-04") });
+    store.Project.push({ _id: "6a9d0f0b5d781bded2cb9805", key: "ANSWERED", name: "Named nowhere else" });
+    store.Task.push({ _id: "t8", createdBy: OLA, project: "6a9d0f0b5d781bded2cb9805", taskNumber: 3, earlierQuestions: [given(JAN, "", "elsewhere", "2026-10-05")], question: { text: "unanswered" } });
+
+    const data = await accountExport(db, ME);
+
+    expect(data.answersToAgents).toEqual([
+      { task: "BP-8", createdAt: "2026-10-02", option: "", text: "the first" },
+      { task: "BP-8", createdAt: "2026-10-03", option: "Postgres", text: "the cluster is there" },
+      { task: "ANSWERED-3", createdAt: "2026-10-05", option: "", text: "elsewhere" },
+    ]);
+    expect(JSON.stringify(data)).not.toMatch(/olas (other )?answer|the agent's question|its reason/);
+  });
+
   it("never carries a password hash, a token hash, a provider's subject or a webhook address", async () => {
     const text = JSON.stringify(await accountExport(database().db, ME));
     for (const secret of ["bcrypt-hash-never-exported", "never-exported", "g-secret-subject", "hooks.slack.com", "SECRET", "access-hash", "refresh-hash", "second-access", "second-refresh", "third-access", "third-refresh"]) {

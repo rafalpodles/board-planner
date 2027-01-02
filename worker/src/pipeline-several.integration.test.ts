@@ -12,7 +12,7 @@ import { Executor } from "./executor.js";
 import { PipelineDeps } from "./pipeline.js";
 import { RepositoryRunDeps, runTaskInRepositories, SeveralRepositoriesDeps } from "./pipeline-several.js";
 import { Reporter } from "./reporter.js";
-import { ClaimedTask, Gate, SnapshotEntry } from "./types.js";
+import { ClaimedTask, ExecutionResult, Gate, SnapshotEntry } from "./types.js";
 import { createWorkspace, PoisonedCheckoutError, Workspace } from "./workspace.js";
 import { claimedTask } from "./__fixtures__/task.js";
 import { workerConfig } from "./__fixtures__/config.js";
@@ -88,6 +88,7 @@ describe("a run across several repositories", () => {
 
   function build(over: {
     write?: (worktrees: Record<Name, string>, call: number) => void;
+    result?: (call: number) => ExecutionResult;
     gates?: Partial<Record<string, Gate["run"]>>;
     delivery?: Partial<Record<Name, Partial<Delivery>>>;
     createFails?: Name;
@@ -99,6 +100,7 @@ describe("a run across several repositories", () => {
   } = {}) {
     const reporter = {
       blocked: vi.fn<Reporter["blocked"]>(async () => {}),
+      asked: vi.fn<Reporter["asked"]>(async () => {}),
       gateRejected: vi.fn<Reporter["gateRejected"]>(async () => {}),
       released: vi.fn<Reporter["released"]>(async () => {}),
       requeued: vi.fn<Reporter["requeued"]>(async () => {}),
@@ -165,7 +167,7 @@ describe("a run across several repositories", () => {
         seen.push({ repositories: refs?.map((r) => ({ name: r.name, path: r.path })), cwd: worktreePath, brief });
         const byName = Object.fromEntries((refs ?? []).map((r) => [r.name, r.path])) as Record<Name, string>;
         over.write?.(byName, seen.length - 1);
-        return { kind: "result" as const, result: COMPLETED };
+        return { kind: "result" as const, result: over.result?.(seen.length - 1) ?? COMPLETED };
       }),
     };
 
@@ -267,6 +269,42 @@ describe("a run across several repositories", () => {
     expect(reason).toContain("on other branches, with no pull request opened from them: api `bp-1/worker-2`, web `bp-1/worker-3`. Delete a branch once nobody needs it");
     expect(reason.indexOf("bp-1/worker-3")).toBeLessThan(reason.indexOf("by Jan"));
     expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1]).toMatchObject({ outcome: "failed", stoppedAtMerge: false, pullRequests: [], pushedCommits: [] });
+  });
+
+  it("ends with the agent's question, delivers nothing and says where earlier work is", async () => {
+    const question = { text: "Which database?", reason: "It decides the schema", options: ["Postgres", "Mongo"], recommended: "Mongo" };
+    const run = build({
+      write: (w, call) => { if (call === 0) write(w.api, "api.txt", "a\n"); },
+      result: (call) => (call === 0 ? COMPLETED : { ...COMPLETED, status: "needs_answer", question }),
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, { ...IMPLEMENT, name: "Polish" }, PUSH, PR));
+
+    expect(run.reporter.asked).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      { ...question, optionsLeftOut: 0, step: IMPLEMENT.key, stepName: "Polish", stepIndex: 1 },
+      expect.stringMatching(/^What the run committed in .*api.* is not pushed\. It is only on the worker host, in .*web/)
+    );
+    expect(run.reporter.blocked).not.toHaveBeenCalled();
+    for (const name of names) expect(pushedTo(run, name)).toHaveLength(0);
+    expect(vi.mocked(run.deps.recordRun).mock.calls[0][1]).toMatchObject({ outcome: "blocked", detail: expect.stringContaining("Which database?") });
+  });
+
+  it("records what it had pushed when a later step ends with a question", async () => {
+    const question = { text: "Which database?", reason: "", options: [], recommended: "" };
+    const run = build({
+      write: (w, call) => { if (call === 0) write(w.api, "api.txt", "a\n"); },
+      result: (call) => (call === 0 ? COMPLETED : { ...COMPLETED, status: "needs_answer", question }),
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, TESTS, PUSH, { ...IMPLEMENT, name: "Polish" }, PR));
+
+    expect(run.reporter.asked).toHaveBeenCalledTimes(1);
+    expect(run.reporter.asked.mock.calls[0][2]).toMatch(/^What the agent wrote after the last push is only on the worker host/);
+    expect(run.deps.recordRun).toHaveBeenCalledTimes(1);
+    const record = vi.mocked(run.deps.recordRun).mock.calls[0][1];
+    expect(record).toMatchObject({ outcome: "blocked", detail: expect.stringContaining("Which database?"), pullRequests: [] });
+    expect(record.pushedCommits).toEqual([{ repositoryId: "id-api", commit: pushedTo(run, "api")[0][2], checks: [{ name: "Tests", result: "passed" }] }]);
   });
 
   it("does not deny the pull requests an earlier step of the run opened", async () => {

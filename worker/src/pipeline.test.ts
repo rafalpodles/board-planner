@@ -176,11 +176,13 @@ function harness(overrides: Partial<PipelineDeps> = {}) {
     postRun: vi.fn<ApiClient["postRun"]>().mockResolvedValue(undefined),
     boardColumns: vi.fn<ApiClient["boardColumns"]>().mockResolvedValue(board),
     createDecision: vi.fn<ApiClient["createDecision"]>().mockResolvedValue(undefined),
+    askQuestion: vi.fn<ApiClient["askQuestion"]>().mockResolvedValue(undefined),
     settleDecision: vi.fn<ApiClient["settleDecision"]>().mockResolvedValue(undefined),
   };
   const boardColumns = vi.fn<PipelineDeps["boardColumns"]>().mockResolvedValue(board);
   const reporter = {
     blocked: vi.fn<Reporter["blocked"]>().mockResolvedValue(undefined),
+    asked: vi.fn<Reporter["asked"]>().mockResolvedValue(undefined),
     gateRejected: vi.fn<Reporter["gateRejected"]>().mockResolvedValue(undefined),
     released: vi.fn<Reporter["released"]>().mockResolvedValue(undefined),
     requeued: vi.fn<Reporter["requeued"]>().mockResolvedValue(undefined),
@@ -813,6 +815,20 @@ describe("runTask", () => {
     expect(h.reporter.blocked).toHaveBeenCalledWith(task, "ambiguous");
     expect(h.delivery.openPr).not.toHaveBeenCalled();
     expect(h.workspace.destroy).toHaveBeenCalledWith("CP-158");
+  });
+
+  it("ends with the agent's question, recorded as blocked because an older board knows no other word", async () => {
+    const question = { text: "Which database?", reason: "", options: ["Postgres"], recommended: "Postgres" };
+    const asked: ExecutionResult = { ...completed, status: "needs_answer", question };
+    const execute = vi.fn<Executor["execute"]>().mockResolvedValue({ kind: "result", result: asked });
+    const h = harness({ executor: { execute } });
+    await runTask(h.deps, task);
+
+    expect(h.reporter.asked).toHaveBeenCalledExactlyOnceWith(task, expect.objectContaining({ ...question, stepIndex: expect.any(Number) }), expect.stringMatching(/^No files of this run are kept/));
+    expect(h.reporter.blocked).not.toHaveBeenCalled();
+    expect(h.delivery.openPr).not.toHaveBeenCalled();
+    expect(h.workspace.destroy).toHaveBeenCalledWith("CP-158");
+    expect(h.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "blocked", detail: "Which database?\n\nOptions:\n1. Postgres (recommended)" });
   });
 
   describe("a file hidden from git by a rule the repository does not own (BP-640)", () => {
@@ -2398,6 +2414,49 @@ describe("runTask", () => {
     expect(h.reporter.blocked.mock.calls[0][1]).toMatch(/not pushed/);
   });
 
+  it("says that a question asked after a commit leaves that work in the worktree, unpushed", async () => {
+    let calls = 0;
+    const runner = {
+      run: vi.fn<Runner["run"]>(async (_command, args) => {
+        // The pre-staging config scan (BP-403) is not one of the calls this fixture counts
+        if (args.includes("--list")) return shell("");
+        if (args.includes("ls-files")) return shell("");
+        calls += 1;
+        // rev-parse HEAD is what commitAll hands back as the sha it made — a real commit always
+        // resolves it, so a mock that left it empty would prove nothing about state.committed
+        // beyond what an unconditional flag already faked.
+        if (args.includes("rev-parse")) return shell(IMPLEMENT_COMMIT_SHA);
+        // 1: the commit's status, dirty so a commit happens; the rest clean
+        return calls === 1 ? shell(" M src/a.ts\n") : shell("");
+      }),
+    };
+    const second: SnapshotEntry = {
+      key: "polish",
+      kind: "step",
+      name: "Polish",
+      capability: "edit",
+    };
+    let step = 0;
+    const executor = {
+      execute: vi.fn<Executor["execute"]>(async () => {
+        step += 1;
+        return step === 1
+          ? { kind: "result", result: completed }
+          : {
+              kind: "result",
+              result: { ...completed, status: "needs_answer", question: { text: "Which database?" } },
+            };
+      }),
+    };
+    const h = harness({ runner, executor });
+
+    await runTask(h.deps, { ...task, agent: agentOf([KNOWN.get("implement")!, second]) });
+
+    expect(h.reporter.asked).toHaveBeenCalled();
+    expect(h.workspace.destroy).not.toHaveBeenCalled();
+    expect(h.reporter.asked.mock.calls[0][2]).toMatch(/^An earlier step had already committed, and that work is not pushed\. It is only on the worker host, in `.+`/);
+  });
+
   // gh pr merge deliberately runs with no signal, so a stop pressed during it is only observed
   // afterwards. Releasing there puts a task whose change is already on the base branch back in the
   // queue, and the next claim runs the whole agent again over work that has landed.
@@ -3507,6 +3566,27 @@ describe("the checks a pull request lists", () => {
         expect(h.reporter.released).toHaveBeenCalledTimes(1);
         expect(endings).toEqual([{ outcome: "released", taskKey: task.taskKey, detail: "the run was stopped" }]);
       });
+    });
+
+    it.each([
+      ["beside the question", ["implement", "build", "push", "polish"], (commit: object) => ({ pullRequests: [], pushedCommits: [commit] })],
+      ["under its pull request", ["implement", "build", "push", "pull-request", "polish"], (commit: object) => ({ pullRequests: [{ url: "https://x/pull/7", ...commit }], pushedCommits: [] })],
+    ])("is named %s when a later step asks one", async (_where, keys, reached) => {
+      const run = committing(...keys);
+      const edit = run.over.executor.execute;
+      const execute = vi.fn<Executor["execute"]>(async (options) => {
+        await edit(options);
+        const asks = edit.mock.calls.length > 1;
+        return { kind: "result", result: asks ? { ...completed, status: "needs_answer", question: { text: "Which database?" } } : completed };
+      });
+      const h = harness({ ...run.over, executor: { execute } });
+
+      await runTask(h.deps, run.task);
+
+      expect(h.reporter.asked).toHaveBeenCalledTimes(1);
+      expect(h.recordRun).toHaveBeenCalledTimes(1);
+      expect(recorded(h)).toMatchObject({ outcome: "blocked", detail: expect.stringContaining("Which database?"), stoppedAtMerge: false });
+      expect(recorded(h)).toMatchObject(reached({ commit: "sha-edit-1", checks: [passed("build")] }));
     });
 
     it.each([

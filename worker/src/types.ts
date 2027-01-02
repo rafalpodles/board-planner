@@ -90,12 +90,23 @@ export interface ClaimedTask {
   runId: string;
 }
 
+/** What a step asks a person. Every field is what the person is shown, and what the next run reads. */
+export interface AgentQuestion {
+  text: string;
+  reason: string;
+  options: string[];
+  /** One of `options`, or empty */
+  recommended: string;
+}
+
 export interface ExecutionResult {
-  status: "completed" | "blocked";
+  status: "completed" | "blocked" | "needs_answer";
   summary: string;
   filesChanged: string[];
   testsAdded: string[];
   blockedReason: string;
+  /** As the model wrote it; `questionIn` is what reads it */
+  question?: unknown;
 }
 
 export type RunOutcome =

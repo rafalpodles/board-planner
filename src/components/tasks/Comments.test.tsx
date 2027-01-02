@@ -50,6 +50,15 @@ describe("Comments", () => {
     expect(screen.getByText("A remark")).toBeTruthy();
   });
 
+  it("points at a question the page already shows instead of printing it again (BP-1285)", async () => {
+    serve([{ ...comment, source: "worker", body: "The worker stopped.\n\n```question\nWhich database?\n```\n\nThe worktree is kept." }]);
+    const question = { id: "q1", text: "Which database?", reason: "", options: [], recommended: "", state: "open", canAnswer: true } as never;
+    render(<Comments projectId="TP" taskId="t1" questions={[question]} />);
+    await waitFor(() => expect(screen.getByText("Answer above to send the task back to work.")).toBeTruthy());
+    expect(screen.queryByText("Which database?")).toBeNull();
+    expect(screen.getByText("The worktree is kept.")).toBeTruthy();
+  });
+
   it("renders a reaction whose author was deleted", async () => {
     serve([{ ...comment, reactions: [{ emoji: "👍", user: null }] }]);
     render(<Comments projectId="TP" taskId="t1" />);

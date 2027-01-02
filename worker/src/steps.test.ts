@@ -182,6 +182,20 @@ describe("runStep — a model step", () => {
     });
   });
 
+  it("carries a question out with the step that asked it", async () => {
+    const question = { text: "Which database?", reason: "", options: [], recommended: "" };
+    const c = ctx({
+      position: 2,
+      executor: { execute: vi.fn(async () => ({ kind: "result", result: { ...completed, status: "needs_answer", question } })) } as never,
+    });
+
+    expect(await runStep(entry({ key: "implement", name: "Implement", capability: "edit" }), c)).toEqual({
+      kind: "asked",
+      question: { ...question, optionsLeftOut: 0, step: "implement", stepName: "Implement", stepIndex: 2 },
+    });
+    expect(c.commit).not.toHaveBeenCalled();
+  });
+
   it("passes a usage limit and a timeout straight through", async () => {
     for (const kind of ["usage_limit", "timeout"] as const) {
       const c = ctx({ executor: { execute: vi.fn(async () => ({ kind })) } as never });

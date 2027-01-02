@@ -76,6 +76,8 @@ describe("importedRow", () => {
         holdTakenBack: { by: w.member, told: false },
         decision: { gate: "protected-paths", state: "pending" },
         triage: { state: "queued" },
+        question: { text: "Which?", state: "open" },
+        earlierQuestions: [{ text: "Where?" }],
         blockedBy: [w.otherTask, w.foreignTask],
         relations: [{ task: w.otherTask, type: "relates" }, { task: w.foreignTask, type: "parent_of" }],
         recurringParentId: w.foreignTask,
@@ -105,6 +107,8 @@ describe("importedRow", () => {
     expect(row).not.toHaveProperty("hold");
     expect(row).not.toHaveProperty("holdTakenBack");
     expect(row).not.toHaveProperty("triage");
+    expect(row).not.toHaveProperty("question");
+    expect(row).not.toHaveProperty("earlierQuestions");
     expect(row.blockedBy).toEqual([w.ids.get(w.otherTask.toHexString())]);
     expect(row.relations).toEqual([{ task: w.ids.get(w.otherTask.toHexString()), type: "relates" }]);
     expect(row.recurringParentId).toBeNull();

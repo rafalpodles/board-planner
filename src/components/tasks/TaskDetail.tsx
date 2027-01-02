@@ -21,12 +21,14 @@ import {
 import { useStore } from "@/app/(app)/agents/store";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { APP_NAME } from "@/lib/brand";
-import { effectiveColumns } from "@/lib/columns";
+import { columnFor, effectiveColumns } from "@/lib/columns";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
 import { TaskForm } from "@/components/tasks/TaskForm";
 import { TaskActivityPanel } from "@/components/tasks/TaskActivityPanel";
 import { DecisionPanel } from "@/components/tasks/DecisionPanel";
+import { EarlierQuestions } from "@/components/tasks/EarlierQuestions";
+import { QuestionPanel } from "@/components/tasks/QuestionPanel";
 import { DuplicatesCheck } from "@/ee/ai/DuplicatesCheck";
 import { TriagePanel } from "@/ee/ai/TriagePanel";
 import { ExecutionPanel } from "@/components/tasks/ExecutionPanel";
@@ -335,6 +337,16 @@ function TaskDetailView({
   );
 
   const columns = effectiveColumns(project.columns);
+  const question = task.question;
+  const waitsOnTheQuestion =
+    (question?.state === "open" && columnFor({ columns }, task.status)?.role !== "done") || !!task.handover;
+  // Once shown it stays for the visit: what somebody is typing must outlive whatever settles the question
+  const [questionShown, setQuestionShown] = useState(waitsOnTheQuestion);
+  if (waitsOnTheQuestion && !questionShown) setQuestionShown(true);
+  const earlierQuestions = [
+    ...(question && !questionShown ? [question] : []),
+    ...[...(task.earlierQuestions ?? [])].reverse(),
+  ];
   // What a written task key is measured against. Former keys included, because this board renamed
   // itself once and everything written before that still says the old prefix.
   const scope = { key: project.key, formerKeys: project.formerKeys };
@@ -394,7 +406,7 @@ function TaskDetailView({
       // A status change ends any run the task was under, and the server clears the execution phase
       // in the same write — so patching status alone would leave the panel asserting a live run the
       // user just stopped, counting up from a snapshot that is no longer true
-      onReload();
+      await onReload();
     } catch (err) {
       // The board asks before taking a task off a worker; the detail view reaches the same refusal
       // through the same endpoint and has to offer the same way out, or the only answer here is an
@@ -522,6 +534,8 @@ function TaskDetailView({
       onTaskChange((prev) => (prev ? { ...prev, archivedAt: null } : prev));
       wroteHistory();
       emitBoardRefresh(projectId);
+      // Whether its question can be answered now is the server's word
+      if (question?.state === "open") await onReload();
       toast("Task restored", "success");
       return true;
     } catch {
@@ -648,6 +662,24 @@ function TaskDetailView({
               </div>
             </div>
 
+            {question && questionShown && (
+              <QuestionPanel
+                projectId={projectId}
+                task={{ ...task, question }}
+                columns={columns}
+                viewerId={currentUser?._id}
+                mayMove={may.edit && may.move}
+                onAnswered={async (reply) => {
+                  onTaskChange((prev) => (prev ? { ...prev, status: reply.status, question: reply.question } : prev));
+                  wroteHistory();
+                  emitBoardRefresh(projectId);
+                  await onReload();
+                }}
+                onReload={async () => onReload()}
+                onMove={handleStatusChange}
+              />
+            )}
+
             <MobileSummary
               draft={draft}
               assignee={assignee}
@@ -750,6 +782,8 @@ function TaskDetailView({
 
             <GitlabActivity projectId={projectId} taskId={task._id} />
 
+            <EarlierQuestions questions={earlierQuestions} />
+
             <section className="border-t border-border pt-5">
               <TaskActivityPanel
                 projectId={projectId}
@@ -759,6 +793,7 @@ function TaskDetailView({
                 historyRefreshKey={historyWrites + savedCount}
                 people={users}
                 canComment={may.comment}
+                questions={question ? [question, ...(task.earlierQuestions ?? [])] : task.earlierQuestions}
               />
             </section>
           </div>

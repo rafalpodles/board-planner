@@ -238,6 +238,7 @@ const {
   updateTask,
   createTask,
   addComment,
+  announceStatusChange,
   MAX_EXECUTION_ATTEMPTS,
   MAX_PHASE_LENGTH,
   EXECUTION_LEASE_MS,
@@ -564,6 +565,23 @@ describe("claimNextTask", () => {
    * so `decision.state` alone would grow a one-field decision on every task with `decision: null`,
    * which is nearly all of them.
    */
+  describe("a question still waiting on somebody (BP-1267)", () => {
+    async function claimedQuestion(before: Record<string, unknown>): Promise<unknown> {
+      findOneAndUpdate.mockResolvedValue({ _id: "t1", taskNumber: 1 });
+      await claimNextTask(db, "p1", "worker-a", "run-1", OWNER);
+      return evaluateExpr(claimSet(findOneAndUpdate.mock.calls[0]).question, before);
+    }
+
+    it("is closed by the claim, whole", async () => {
+      expect(await claimedQuestion({ question: { text: "Which?", state: "open" } })).toEqual({ text: "Which?", state: "closed" });
+    });
+
+    it("is left alone once answered, and not made up where there is none", async () => {
+      expect(await claimedQuestion({ question: { text: "Which?", state: "answered" } })).toEqual({ text: "Which?", state: "answered" });
+      expect(await claimedQuestion({})).toBeUndefined();
+    });
+  });
+
   describe("a change still waiting on somebody", () => {
     async function claimedDecision(before: unknown): Promise<unknown> {
       findOneAndUpdate.mockResolvedValue({ _id: "t1", taskNumber: 1 });
@@ -2535,6 +2553,19 @@ describe("a status change announces the same things whichever path made it", () 
       project: { key: "TP" },
       task: { taskKey: "TP-7", status: "shipped" },
     });
+  });
+
+  it("leaves the personal notification out of a move that has one of its own, and still tells the channels (BP-1285)", async () => {
+    setup();
+    const moved = { _id: "t1", taskNumber: 7, title: "x", status: "shipped" } as never;
+    const move = { projectId: "p1", taskId: "t1", oldTask: { _id: "t1", taskNumber: 7, title: "x", status: "doing" } as never, task: moved, actorId: "actor", project: board as never };
+
+    await announceStatusChange(db, { ...move, tellFollowers: false });
+    expect(createNotificationsMock).not.toHaveBeenCalled();
+    expect(webhookPayloads()).toHaveLength(1);
+
+    await announceStatusChange(db, move);
+    expect(createNotificationsMock).toHaveBeenCalledTimes(1);
   });
 
   it("dispatches the identical webhook from the edit form", async () => {
@@ -5186,6 +5217,52 @@ describe("a comment mentioning a watcher", () => {
     const byType = notificationsByType();
     expect(byType.comment_added, "the same person got both mails").toBeUndefined();
     expect(byType.mentioned.recipientIds).toEqual([MENTIONED_WATCHER]);
+  });
+
+  describe("that repeats a question its machine asks (BP-1285)", () => {
+    const repeated = (by?: string) => addComment(db, "p1", "t1", "the agent needs an answer", { id: "actor", username: "worker" }, { repeatsQuestionOf: by });
+    const asked = (workerId: string, state = "open") => ({ state, askedBy: { workerId } });
+    function on(task: object, columns: object[] = [...board.columns, { id: "checking", label: "Checking", role: "review", order: 2, triggersPmReview: true }]) {
+      setup([], [WATCHER]);
+      findOne.mockReturnValue({ _id: "t1", taskNumber: 7, title: "x", status: "doing", ...task });
+      projectFindOne.mockReturnValue({ lean: () => Promise.resolve({ ...board, columns }) });
+    }
+
+    it("reads the question, which a plain read leaves out", async () => {
+      on({});
+      await repeated("w1");
+      expect(findOne.mock.calls[0][1]).toBe("+question");
+    });
+
+    it.each([
+      ["its run holds the task", { execution: { runId: "r1", workerId: "w1" } }],
+      ["its question is kept and the run is over", { execution: { workerId: "w1" }, question: asked("w1") }],
+      ["its question is answered already", { question: asked("w1", "answered") }],
+      ["another machine holds the task by now", { execution: { runId: "r2", workerId: "w2" }, question: asked("w1", "answered") }],
+    ])("leaves the personal notification to the question when %s, and still tells the project's channels", async (_name, task) => {
+      on(task);
+      await repeated("w1");
+      expect(notificationsByType().comment_added).toBeUndefined();
+      expect((dispatchWebhooks as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[2])).toContain("comment_added");
+    });
+
+    it.each([
+      ["nobody holds the task and nothing was asked", "w1", { execution: {} }],
+      ["the run is over and left no question", "w1", { execution: { workerId: "w1" } }],
+      ["another machine holds the task", "w1", { execution: { runId: "r1", workerId: "w2" } }],
+      ["another machine asked", "w1", { question: asked("w2") }],
+      ["the comment does not say so", undefined, { execution: { runId: "r1", workerId: "w1" }, question: asked("w1") }],
+    ])("tells the watchers when %s", async (_name, by, task) => {
+      on(task);
+      await repeated(by);
+      expect(notificationsByType().comment_added.recipientIds).toEqual([WATCHER]);
+    });
+
+    it("tells the watchers where the board has no column for the question to go to", async () => {
+      on({ execution: { runId: "r1", workerId: "w1" } }, board.columns);
+      await repeated("w1");
+      expect(notificationsByType().comment_added.recipientIds).toEqual([WATCHER]);
+    });
   });
 
   it("still tells the watchers who were not mentioned", async () => {
