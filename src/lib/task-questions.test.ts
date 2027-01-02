@@ -49,7 +49,7 @@ function put(doc: Doc, path: string, value: unknown) {
 }
 
 /** One task, its filters judged by MongoDB's semantics. `beforeWrite` lands between a read and the write that follows it. */
-function board(task: Doc, { columns = COLUMNS, beforeWrite }: { columns?: Doc[]; beforeWrite?: (doc: Doc) => void } = {}) {
+function board(task: Doc, { columns = COLUMNS, columnRules = [], beforeWrite }: { columns?: Doc[]; columnRules?: Doc[]; beforeWrite?: (doc: Doc) => void } = {}) {
   let doc: Doc | null = { _id: TASK, project: PROJECT, title: "Store it", taskNumber: 7, archivedAt: null, watchers: [], ...task };
   const copy = () => (doc ? structuredCloneWithIds(doc) : null);
   const query = (value: Doc | null) => {
@@ -71,7 +71,7 @@ function board(task: Doc, { columns = COLUMNS, beforeWrite }: { columns?: Doc[];
         return query(copy());
       },
     },
-    Project: { findById: () => query({ _id: PROJECT, key: "AA", columns }) },
+    Project: { findById: () => query({ _id: PROJECT, key: "AA", columns, columnRules }) },
     User: { findById: (id: unknown) => query(String(id) === BEN ? { _id: BEN, username: "ben", fullName: "Ben" } : { _id: id, username: "anna", fullName: "Anna" }) },
   };
   return { db: db as never, task: () => doc as Doc, remove: () => (doc = null) };
@@ -326,6 +326,17 @@ describe("a run that ends with a question", () => {
     expect(await ask(db)).toEqual({ ok: true });
     expect(task()).not.toHaveProperty("hold");
   });
+});
+
+it("asks and is answered whatever a done column wants of a task, or wanted before its role changed (BP-1253)", async () => {
+  const columnRules = COLUMNS.flatMap(({ id }) => ["merged", "ci", "checklist"].map((rule) => ({ column: id, rule, categories: ["bug"] })));
+  const { db, task } = board({ ...running(), category: "bug", linkedPRs: [], checklist: [{ done: false }] }, { columnRules });
+
+  expect(await ask(db)).toEqual({ ok: true });
+  expect(task().status).toBe("review");
+  const questionId = String((task().question as Doc)._id);
+  expect(await answerQuestion(db, { projectId: PROJECT, taskId: TASK, questionId, actorId: BEN }, { option: "Mongo", text: "" })).toMatchObject({ ok: true });
+  expect(task().status).toBe("next");
 });
 
 describe("an answer", () => {
