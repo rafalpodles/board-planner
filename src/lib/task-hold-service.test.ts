@@ -489,7 +489,8 @@ describe("giving a task back", () => {
   it("does not touch a worker's run, should a task ever carry both", async () => {
     await take();
     Object.assign(task(), { execution: { runId: "r1", phase: "agent" } });
-    expect(await free(PERSON, String(OLA))).toMatchObject({ ok: false, status: 409 });
+    expect(await free(PERSON, String(OLA))).toMatchObject({ ok: false, status: 409, error: "A worker machine is running BP-7, so the hold on it was not ended. Take the task off the machine first." });
+    expect(await free()).toMatchObject({ ok: false, status: 409, error: "A worker machine is running BP-7, so the hold on it was not ended." });
     expect(task()).toMatchObject({ status: "doing", execution: { runId: "r1", phase: "agent" } });
   });
 
@@ -511,6 +512,14 @@ describe("giving a task back", () => {
     store.beforeWrite = () => { takenBy(olas); hold()!.takenAt = new Date(seen.getTime() + 1); };
     expect(await free(PERSON, String(OLA), seen)).toMatchObject({ ok: false, status: 409, holdConflict: { client: "Codex" } });
     expect(hold()).toMatchObject({ sessionHash: "session-ola" });
+  });
+
+  it("is not done to the same session's next hold, taken between the read and the write", async () => {
+    await take();
+    const seen = hold()!.takenAt as Date;
+    store.beforeWrite = () => { hold()!.takenAt = new Date(seen.getTime() + 1); };
+    expect(await free(PERSON, String(OLA), seen)).toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/^BP-7 was not taken back/) });
+    expect(hold()).toMatchObject({ sessionHash: "session-1" });
   });
 
   it("is refused to another session and to the PM, and done by a person in the app", async () => {
@@ -859,6 +868,16 @@ describe("a session whose task a person took back", () => {
     toldOfAnother(await take(second));
     told(await take());
     expect(await take()).toMatchObject({ ok: true });
+  });
+
+  it.each([["another session of its connection", second], ["another person's agent", olas]])("is still told when %s took the task and gave it back meanwhile", async (_who, actor) => {
+    await takenBack();
+    if (actor === second) toldOfAnother(await take(actor));
+    expect(await take(actor)).toMatchObject({ ok: true });
+    expect(await releaseHold(db, P, T, String(actor.user), actor)).toMatchObject({ ok: true });
+    told(await changeStatus(db, P, T, "review", String(MAYA), { holdActor: first }));
+    expect(await take()).toMatchObject({ ok: true });
+    expect(task().holdTakenBack).toBeUndefined();
   });
 
   it("is not in another connection's way, nor a person's, nor in its own a day later", async () => {

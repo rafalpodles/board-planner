@@ -129,6 +129,8 @@ export async function takeTask(
 
     const hold = newHold(task, actor, now);
     const moves = column !== task.status;
+    // Only by the session that knows by now: taken by anybody else, it would never be told
+    const unset = { ...(moves ? UNSET_RUN : {}), ...(back ? { holdTakenBack: "" } : {}) };
     const taken = await db.Task.findOneAndUpdate(
       {
         _id: taskId,
@@ -143,7 +145,8 @@ export async function takeTask(
       {
         $set: { hold, status: column, assignee: actor.user, assignedBy: actor.user, pmAssignedFor: null },
         $addToSet: { watchers: actor.user },
-        $unset: { ...(moves ? UNSET_RUN : {}), holdTakenBack: "" },
+        // MongoDB 4.4 refuses an empty $unset
+        ...(Object.keys(unset).length ? { $unset: unset } : {}),
       },
       { returnDocument: "after" }
     ).populate(taskPopulateFields);
@@ -212,6 +215,9 @@ export async function releaseHold(
     if (!hold) {
       const error = actor.kind === "person" ? `No agent session holds ${key} any more.` : `No agent session holds ${key}, so there is nothing to give back.`;
       return { ok: false, error, status: 409 };
+    }
+    if (task.execution?.runId) {
+      return { ok: false, error: `A worker machine is running ${key}, so the hold on it was not ended.${actor.kind === "person" ? " Take the task off the machine first." : ""}`, status: 409 };
     }
     if (seen && hold.takenAt.getTime() !== seen.getTime()) return refuseOtherHold(db, hold, key);
     const own = isHolder(hold, actor);
