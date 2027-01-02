@@ -4,18 +4,19 @@ import { connectDB } from "@/lib/db";
 import { protocolOf, resolveProjectId, withWorker } from "@/lib/middleware";
 import { claimNextTask, releaseExpiredTasks } from "@/lib/task-service";
 import { BoardCannotClaim } from "@/lib/claim-refusal";
-import { ownerReachableProjectIds, verdictFor } from "@/lib/worker-service";
+import { liveMachinesFor, ownerReachableProjectIds, verdictFor } from "@/lib/worker-service";
 import { claimedRules } from "@/lib/board-rules";
-import { BOARD_RULES, capabilitiesOf, SKILLS } from "@/lib/worker-capabilities";
+import { BOARD_RULES, capabilitiesOf, PLAN_STEP, SKILLS } from "@/lib/worker-capabilities";
 import { snapshotFor } from "@/lib/agent-snapshot";
 import { keepWithheld } from "@/lib/agent-skills";
 import { agentsBeyond, lackedBy } from "@/lib/agent-providers";
 import { agentsWithGates, commandGatesFrom, gateAmong, GATES_STEPPED_OVER_HEADER } from "@/lib/command-gates";
 import { AGENTS_HELD_HEADER, agentsStillHeld, heldAgentsFrom } from "@/lib/held-agents";
 import { releaseTask } from "@/lib/task-service";
-import { lastQuestionOf } from "@/lib/last-question";
+import { answeredBeforeOf, lastQuestionOf, stopsSinceDelivery } from "@/lib/last-question";
 import { taskContextOf } from "@/lib/task-context";
 import { filesNamedBy } from "@/lib/task-pictures";
+import { agentsThatPlan, asLastQuestion, claimedPlanOf, plans, withRemarksInPlace, withRemarksOnAPlan, type ClaimedPlan } from "@/lib/task-plan";
 import { claimingMachineIds, HELD_BY_PLAN_ON_THE_MACHINE, isHeldByPlan } from "@/lib/machine-limit";
 
 // The ref, never a populated document: `IWorker["owner"]` admits both since the fleet route
@@ -49,7 +50,7 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
     db.Project.findById(projectId).select("_id repositoryUrl repositories githubRepo gitlabRepo gitlabHost worker boardRules").lean(),
     // A worker that lost a contested checkout must be refused here too, not merely left unassigned
     db.Worker.find({ _id: { $ne: worker._id } }).select(
-      "_id name host repos enabled lastSeenAt createdAt"
+      "_id name host repos enabled lastSeenAt createdAt owner preflight command commandIssuedAt commandAckedAt bindingError halt"
     ),
     ownerReachableProjectIds(db, worker),
   ]);
@@ -65,7 +66,8 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   if (!verdict.ok) return NextResponse.json({ error: verdict.reason }, { status: 403 });
   // 409, the refusal a worker says once and shows in the menubar app (BP-512). Its assignments stay, so
   // decisions it already holds still settle.
-  if (isHeldByPlan(worker, await claimingMachineIds(db))) {
+  const claiming = await claimingMachineIds(db);
+  if (isHeldByPlan(worker, claiming)) {
     return NextResponse.json({ error: HELD_BY_PLAN_ON_THE_MACHINE }, { status: 409 });
   }
 
@@ -93,6 +95,7 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
 
   const machineOwnerId = ownerIdOf(worker.owner);
   const capabilities = capabilitiesOf(request);
+  const knowsPlans = capabilities.includes(PLAN_STEP);
 
   const stillHeld = await agentsStillHeld(db, projectId, held, machineOwnerId);
   // Which of the machine's holds the board still honours, so a hold lifted here by a change to the
@@ -103,6 +106,9 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
     if (cannotRunGates !== undefined) response.headers.set(GATES_STEPPED_OVER_HEADER, JSON.stringify(unrunnableGates));
     return response;
   };
+
+  const sameOwner = others.filter((other) => ownerIdOf(other.owner) === machineOwnerId);
+  const otherMachines = liveMachinesFor(sameOwner, project as never, new Date(), claiming).map((other) => String(other._id));
 
   let task: Awaited<ReturnType<typeof claimNextTask>>;
   try {
@@ -115,7 +121,8 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
       identityOf(worker),
       // What this machine says it can run, read from this request and never from a stored heartbeat,
       // and what a project's own commands stopped it running
-      [...(await agentsBeyond(db, capabilities)), ...(await agentsWithGates(db, unrunnableGates)), ...stillHeld]
+      [...(await agentsBeyond(db, capabilities)), ...(await agentsWithGates(db, unrunnableGates)), ...(knowsPlans ? [] : await agentsThatPlan(db)), ...stillHeld],
+      otherMachines
     );
   } catch (error) {
     // 409 with the reason, never 204: 204 is what an empty queue answers, and a board with no
@@ -135,18 +142,24 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   // The owner goes with it: a personal agent is a composition nobody vetted, and this is the last
   // point before it runs at which anyone can ask whether the machine about to run it is that
   // person's own.
-  const [agent, lastQuestion, taskContext, namedFiles] = await Promise.all([
+  const claimed = { projectId, taskId: String(task._id) };
+  const stopped = stopsSinceDelivery(db, projectId, claimed.taskId);
+  const [agent, lastQuestion, answeredBefore, taskContext, namedFiles] = await Promise.all([
     snapshotFor(db, projectId, task.agent, machineOwnerId, { withSkills: capabilities.includes(SKILLS) }),
     // The task is held by now, so a failure here would strand it for the lease over something extra
-    lastQuestionOf(db, projectId, String(task._id)).catch((error) => {
+    stopped.then((stops) => lastQuestionOf(db, claimed, stops)).catch((error) => {
       console.error(`Could not read the last question of ${projectId}/${String(task._id)}; claimed without it`, error);
       return null;
+    }),
+    stopped.then((stops) => answeredBeforeOf(db, claimed, stops)).catch((error) => {
+      console.error(`Could not read the earlier answers of ${projectId}/${String(task._id)}; claimed without them`, error);
+      return [];
     }),
     taskContextOf(db, { projectId, taskId: String(task._id), readerId: machineOwnerId }).catch((error) => {
       console.error(`Could not read what surrounds ${projectId}/${String(task._id)}; claimed without it`, error);
       return null;
     }),
-    filesNamedBy(db, { projectId, taskId: String(task._id) }).catch((error) => {
+    filesNamedBy(db, claimed, stopped).catch((error) => {
       console.error(`Could not read which files ${projectId}/${String(task._id)} names; claimed without them`, error);
       return null;
     }),
@@ -188,17 +201,42 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   // need a coding CLI this machine does not have, or a gate its checkout cannot run, and the run
   // would be refused on the machine, so it goes back now. Refunded, because nothing ran: and it
   // cannot loop, since the next claim filters it.
-  const lacking = lackedBy(agent.sequence, capabilities) ?? gateAmong(agent.sequence, unrunnableGates);
-  if (lacking) {
+  const handBack = async (why: string, refund = true) => {
     await releaseTask(db, projectId, String(task._id), {
-      refund: true,
+      refund,
       workerId: String(worker._id),
       actorId: identityOf(worker),
     }).catch(() => {});
     await raiseBoardVersion(db, projectId);
-    console.error(`Claim released: ${projectId}/${String(task._id)} needs ${lacking}, which this machine cannot run here`);
+    console.error(`Claim released: ${projectId}/${String(task._id)} ${why}`);
     return answer(new NextResponse(null, { status: 204 }));
+  };
+  const hasPlanStep = plans(agent.sequence);
+  const lacking =
+    lackedBy(agent.sequence, capabilities) ??
+    gateAmong(agent.sequence, unrunnableGates) ??
+    (hasPlanStep && !knowsPlans ? PLAN_STEP : null);
+  if (lacking) return handBack(`needs ${lacking}, which this machine cannot run here`);
+
+  let standing: ClaimedPlan;
+  try {
+    standing = await claimedPlanOf(db, projectId, task);
+  } catch (error) {
+    // Claimed without it, a run would go against what a person approved. An agent that plans is not refunded,
+    // as above: a plan that is never readable would hold up every task behind this one
+    console.error(error);
+    return handBack("has a plan that could not be read", !hasPlanStep);
   }
+  // An approval outlives the agent's Plan step: what was agreed about the task still holds
+  const plan = hasPlanStep || standing.approved ? standing : null;
+  const toldInAComment = () =>
+    standing.approved ? asLastQuestion(standing.approved, lastQuestion) : withRemarksOnAPlan(standing.previous, lastQuestion);
+  // A worker that knows plans reads `answeredBefore` as well, so what was said of a plan stands where it was said
+  const told = !knowsPlans
+    ? { lastQuestion: toldInAComment(), answeredBefore }
+    : plan
+      ? { lastQuestion, answeredBefore }
+      : withRemarksInPlace(standing.previous, { lastQuestion, answeredBefore });
 
   const { boardRules, rulesLeftOut } = claimedRules(project?.boardRules);
   const takesRules = capabilities.includes(BOARD_RULES);
@@ -212,5 +250,5 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   // read taskNumber as undefined, refused the key "BP-undefined", and left the task held for the
   // full lease. This route used to hand the document straight to NextResponse.json, which called
   // toJSON itself; adding a field alongside it is what removed that.
-  return answer(NextResponse.json({ ...task.toJSON(), agent, previousRejectionReason, lastQuestion, taskContext, namedFiles, ...(takesRules ? { boardRules } : {}) }));
+  return answer(NextResponse.json({ ...task.toJSON(), agent, previousRejectionReason, ...told, taskContext, namedFiles, ...(plan ? { plan } : {}), ...(takesRules ? { boardRules } : {}) }));
 });

@@ -150,6 +150,7 @@ export function toApiRun(run: IAgentRun, { withDetail = true }: { withDetail?: b
     // Whole minutes: a run is measured in tens of them, and a decimal reads as precision it has not
     minutes: Math.max(0, Math.round(ms / 60000)),
     ...costOfRun(run),
+    ...(run.repairs === undefined ? {} : { repairs: run.repairs, repairCostUsd: run.repairCostUsd || null }),
     ...(run.skills ? { skills: run.skills.map(({ name, source, revision }) => ({ name, source, revision })) } : {}),
     ...(run.skillsUnsupported ? { skillsUnsupported: true } : {}),
     ...(run.skillsLeftOut?.length ? { skillsLeftOut: run.skillsLeftOut } : {}),

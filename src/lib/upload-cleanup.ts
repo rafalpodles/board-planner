@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
+import { asValueRecord } from "./custom-fields";
 import type { ScopedDb } from "./db-scope";
 import { organisationUploads } from "./upload-ownership";
+import type { ITask } from "@/types";
 
 export const UPLOAD_ADDRESS = "/api/uploads/([0-9a-f]{24})";
 const REFERENCE = new RegExp(UPLOAD_ADDRESS, "gi");
@@ -14,24 +16,60 @@ export function uploadIdsIn(...texts: (string | null | undefined)[]): string[] {
   return [...ids];
 }
 
-// One pass over each collection for the whole set, not one per file: neither has an index to search these fields by
+/** Where people name a file on a task itself, its comments apart. What an agent asked, and the options it gave, are not read. */
+export const TASK_TEXTS = "description checklist.text question.answer.text earlierQuestions.answer.text customFieldValues";
+
+type WithTexts = Partial<Pick<ITask, "description" | "checklist" | "question" | "earlierQuestions" | "customFieldValues">>;
+
+export function textsOfTask({ description, checklist, question, earlierQuestions, customFieldValues }: WithTexts): (string | undefined)[] {
+  return [
+    description,
+    ...(checklist ?? []).map(({ text }) => text),
+    ...[question, ...(earlierQuestions ?? [])].map((asked) => asked?.answer?.text),
+    ...Object.values(asValueRecord(customFieldValues)).filter((value) => typeof value === "string"),
+  ];
+}
+
+const BOARD_TEXTS = "description taskTemplates.description taskTemplates.acceptanceCriteria pm.contextNotes pm.links.url boardRules.text";
+
+// Custom fields are keyed by their id, so no path names them all
+const inACustomField = (regex: string) => ({
+  $expr: {
+    $anyElementTrue: {
+      $map: {
+        input: { $objectToArray: { $ifNull: ["$customFieldValues", {}] } },
+        as: "field",
+        in: { $regexMatch: { input: { $cond: [{ $eq: [{ $type: "$$field.v" }, "string"] }, "$$field.v", ""] }, regex, options: "i" } },
+      },
+    },
+  },
+});
+
+// One pass over each collection for the whole set, not one per file: none has an index to search these fields by
 async function namedElsewhere(db: ScopedDb, ids: string[]): Promise<Set<string>> {
   const pattern = `/api/uploads/(${ids.join("|")})`;
   const matching = { $regex: pattern, $options: "i" };
-  const [tasks, comments, messages] = await Promise.all([
-    db.Task.find({ $or: [{ description: matching }, { "checklist.text": matching }] })
-      .select("description checklist.text")
+  const inAny = (paths: string) => paths.split(" ").map((path) => (path === "customFieldValues" ? inACustomField(pattern) : { [path]: matching }));
+  const [tasks, comments, messages, boards, sprints] = await Promise.all([
+    db.Task.find({ $or: inAny(TASK_TEXTS) })
+      .select(TASK_TEXTS)
       .lean(),
     db.Comment.find({ body: matching }).select("body").lean(),
     db.PmMessage.find({ $or: [{ "attachments.fileId": { $in: ids } }, { content: matching }] })
       .select("attachments content")
       .lean(),
+    db.Project.find({ $or: inAny(BOARD_TEXTS) })
+      .select(BOARD_TEXTS)
+      .lean(),
+    db.Sprint.find({ goal: matching }).select("goal").lean(),
   ]);
   return new Set([
     ...uploadIdsIn(
-      ...tasks.flatMap((task) => [task.description, ...(task.checklist ?? []).map((item: { text: string }) => item.text)]),
+      ...tasks.flatMap(textsOfTask),
       ...comments.map((comment) => comment.body),
-      ...messages.map((message) => message.content)
+      ...messages.map((message) => message.content),
+      ...boards.map((board) => JSON.stringify(board)),
+      ...sprints.map((sprint) => sprint.goal)
     ),
     ...messages.flatMap((message) => (message.attachments ?? []).map((attachment: { fileId: string }) => attachment.fileId.toLowerCase())),
   ]);

@@ -27,6 +27,7 @@ const question = (over: Partial<ApiTaskQuestion> = {}): ApiTaskQuestion => ({
   recommended: "Postgres",
   state: "open",
   askedIn: "checking",
+  returnTo: "todo",
   canAnswer: true,
   askedAt: new Date(Date.now() - 60_000).toISOString(),
   answer: null,

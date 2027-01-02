@@ -7,11 +7,14 @@ import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
 import { nameOf } from "@/components/tasks/HoldPanel";
 import { SectionLabel } from "@/components/tasks/detail/atoms";
-import { AnsweredQuestion, OptionList, OptionText, QuestionText, type MakeRule } from "@/components/tasks/question-view";
+import { isPlan, PlanText, PlanVerdictLine } from "@/components/tasks/plan-view";
+import { NOT_SAVED, planHeadline, PlanWarning, whatToDecide, whyUndecided } from "@/components/tasks/plan-words";
+import { AnsweredQuestion, OptionList, OptionText, QuestionText, WillNotRun, type MakeRule } from "@/components/tasks/question-view";
 import { columnFor, type AnyColumn } from "@/lib/columns";
-import { MAX_ANSWER_CHARS, NO_WAY_BACK } from "@/lib/task-question-record";
+import { MAX_ANSWER_CHARS, NO_WAY_BACK, stillApproved } from "@/lib/task-question-record";
+import type { ReferenceScope } from "@/lib/task-references";
 import { timeAgo } from "@/lib/time";
-import { ApiTask, ApiTaskHold, ApiTaskQuestion } from "@/types";
+import { ApiTask, ApiTaskHold, ApiTaskQuestion, type PlanVerdict } from "@/types";
 
 interface QuestionPanelProps {
   projectId: string;
@@ -19,6 +22,7 @@ interface QuestionPanelProps {
   columns: AnyColumn[];
   viewerId?: string;
   mayMove: boolean;
+  scope?: ReferenceScope | null;
   /** Takes the answer's own reply, and settles once the page shows the task as it is now */
   onAnswered: (reply: ApiTask) => Promise<void>;
   onReload: () => Promise<void>;
@@ -31,12 +35,14 @@ interface QuestionPanelProps {
 }
 
 /** What stands between the reader and an answer, judged from the task on screen. */
-type Standing = "answerable" | "answered" | "new-run" | "agent-gone" | "archived" | "taken" | "moved" | "no-right" | "closed";
+export type Standing = "answerable" | "answered" | "new-run" | "agent-gone" | "archived" | "taken" | "moved" | "no-right" | "closed";
 
-interface Refusal {
+export interface Refusal {
   question: string;
   message: string;
   holder?: ApiTaskHold;
+  /** What was decided on a plan when it was refused */
+  verdict?: PlanVerdict;
 }
 
 const isRunning = (task: ApiTask) => !!(task.execution?.phase || task.execution?.workerId);
@@ -78,19 +84,31 @@ function headlineFor(standing: Standing, { hold }: ApiTask): string {
   }
 }
 
-export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onAnswered, onReload, onMove, onMakeRule, inRow = false, held = false }: QuestionPanelProps) {
+/** A rejected plan with no run since: the task stays where it waited, until somebody sends it back. */
+export function waitsAfterARejection({ status, question }: Pick<ApiTask, "status" | "question">): boolean {
+  return question?.answer?.verdict === "rejected" && status === question.askedIn && !!question.plan && !question.plan.ranSince;
+}
+
+/** An approved plan stays in front of the reader until the work it is for is delivered, edited or finished. */
+export function carriesOutAPlan(task: Pick<ApiTask, "question" | "execution" | "handover">): boolean {
+  const { question, handover } = task;
+  return question?.answer?.verdict === "approved" && stillApproved(question.plan) && (!!handover || isRunning(task as ApiTask));
+}
+
+export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, scope, onAnswered, onReload, onMove, onMakeRule, inRow = false, held = false }: QuestionPanelProps) {
   const api = useApi();
   const { question } = task;
+  const plan = isPlan(question);
   const [choice, setChoice] = useState({ question: "", option: "" });
   const [draft, setDraft] = useState({ question: "", text: "" });
-  const [busy, setBusy] = useState<"send" | "move" | null>(null);
+  const [busy, setBusy] = useState<"send" | PlanVerdict | "move" | null>(null);
   const [failedFor, setFailedFor] = useState("");
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [savedFor, setSavedFor] = useState("");
   const card = useRef<HTMLElement>(null);
   const headline = useRef<HTMLHeadingElement>(null);
-  const submit = useRef<HTMLButtonElement>(null);
-  const [focus, setFocus] = useState<"headline" | "submit" | null>(null);
+  const pressed = useRef<HTMLButtonElement | null>(null);
+  const [focus, setFocus] = useState<"headline" | "pressed" | null>(null);
   const group = useId();
 
   useEffect(() => {
@@ -99,7 +117,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
     // Disabling the button that was pressed leaves the focus on the page's body
     const held = document.activeElement;
     if (held && held !== document.body && !card.current?.contains(held)) return;
-    (focus === "submit" && submit.current ? submit.current : headline.current)?.focus();
+    (focus === "pressed" && pressed.current?.isConnected ? pressed.current : headline.current)?.focus();
   }, [focus]);
 
   const waitsIn = columns.find((column) => column.id === question.askedIn);
@@ -112,9 +130,10 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
   const unsent = !busy && written;
 
   const savedAfterAll = [question, ...(task.earlierQuestions ?? [])].find(({ id, answer }) => {
+    if (!choice.option && !text) return false;
     if ((choice.option && choice.question !== id) || (text && draft.question !== id)) return false;
     const sent = { option: choice.option, text };
-    return !!viewerId && answer?.by?._id === viewerId && answer.option === sent.option && answer.text === sent.text;
+    return !!viewerId && answer?.by?._id === viewerId && answer.option === sent.option && answer.text === sent.text && (!refused?.verdict || refused.verdict === answer.verdict);
   });
   if (savedAfterAll) {
     setSavedFor(savedAfterAll.id);
@@ -129,14 +148,23 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
   function notice(): { text: string; refusal: boolean } | null {
     if (busy) return null;
     if (refused && refused.question !== question.id && refused.question !== savedFor) {
-      return { text: "Not sent: the agent asked something new.", refusal: true };
+      return { text: plan ? "Not saved: there is a newer plan." : "Not sent: the agent asked something new.", refusal: true };
     }
-    if (text && standing === "answerable" && draft.question !== question.id) return { text: "The agent asked something new.", refusal: false };
-    if (standing === "answerable" && failedFor === question.id) return { text: NOT_SENT, refusal: true };
-    const why = refused && unsent ? whyUnsent(standing, refused, mine, !!task.handover) : "";
+    if (text && standing === "answerable" && draft.question !== question.id) {
+      return { text: plan ? "This plan is newer than your remarks." : "The agent asked something new.", refusal: false };
+    }
+    if (standing === "answerable" && failedFor === question.id) return { text: plan ? NOT_SAVED : NOT_SENT, refusal: true };
+    const why = !refused ? "" : plan ? planRefusal(refused) : unsent ? whyUnsent(standing, refused, mine, !!task.handover) : "";
     return why ? { text: why, refusal: true } : null;
   }
   const noted = notice();
+  const approved = columns.find(({ id, role }) => id === question.returnTo && role === "approved") ?? columns.find(({ role }) => role === "approved");
+  const newPlanIn = waitsAfterARejection(task) && !task.archivedAt && approved ? approved.id : null;
+  const sendsTo = standing === "moved" ? question.askedIn : newPlanIn;
+
+  function planRefusal(refusal: Refusal): string {
+    return refusal.question === question.id ? whyUndecided(standing, refusal, { mine: (mine && question.answer?.verdict) || null, unsent: written, aCommentIsRead: !!task.handover }) : "";
+  }
 
   function choose(next: string) {
     setChoice({ question: question.id, option: next });
@@ -148,18 +176,23 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
     if (refused?.question !== question.id) setRefused(null);
   }
 
-  async function send(event: FormEvent) {
+  function answer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || held || !written) return;
-    setBusy("send");
+    if (written) void send("send", submitOf(event.currentTarget), { ...(option ? { option } : {}), ...(text ? { text } : {}) });
+  }
+
+  function decide(verdict: PlanVerdict, button: HTMLButtonElement | null) {
+    void send(verdict, button, { verdict, basis: question.plan?.basis ?? "", ...(text ? { text } : {}) });
+  }
+
+  async function send(how: "send" | PlanVerdict, button: HTMLButtonElement | null, said: Record<string, string>) {
+    if (busy || held) return;
+    pressed.current = button;
+    setBusy(how);
     setFailedFor("");
     setRefused(null);
     try {
-      const reply = (await api.post(`/api/projects/${projectId}/tasks/${task._id}/answer`, {
-        question: question.id,
-        ...(option ? { option } : {}),
-        ...(text ? { text } : {}),
-      })) as ApiTask;
+      const reply = (await api.post(`/api/projects/${projectId}/tasks/${task._id}/answer`, { question: question.id, ...said })) as ApiTask;
       await onAnswered(reply);
       clearForm();
       setFocus("headline");
@@ -167,23 +200,24 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
       const status = (error as { status?: number } | null)?.status;
       if (status === 409 || status === 403 || status === 404) {
         const holder = (error as { body?: { holdConflict?: ApiTaskHold } }).body?.holdConflict;
-        setRefused({ question: question.id, message: error instanceof Error ? error.message : "", holder });
+        setRefused({ question: question.id, message: error instanceof Error ? error.message : "", holder, ...(how === "send" ? {} : { verdict: how }) });
         await onReload();
         setFocus("headline");
       } else {
         setFailedFor(question.id);
-        setFocus("submit");
+        // Never another button than the one pressed: Enter would send what that one says
+        setFocus("pressed");
       }
     } finally {
       setBusy(null);
     }
   }
 
-  async function moveBack() {
-    if (!waitsIn || busy || held) return;
+  async function moveTo(status: string) {
+    if (busy || held) return;
     setBusy("move");
     try {
-      await onMove(question.askedIn);
+      await onMove(status);
     } finally {
       setBusy(null);
       setFocus("headline");
@@ -191,8 +225,12 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
   }
 
   return (
-    <section ref={card} className="flex flex-col gap-3" data-testid="question-panel" data-standing={standing} aria-labelledby={`${group}-headline`}>
-      {!inRow && <SectionLabel>Question from an Agent</SectionLabel>}
+    <section ref={card} className="flex flex-col gap-3" data-testid="question-panel" data-standing={standing} aria-labelledby={`${plan && !inRow ? `${group}-label ` : ""}${group}-headline`}>
+      {!inRow && (
+        <div id={`${group}-label`}>
+          <SectionLabel>{plan ? "Plan from an Agent" : "Question from an Agent"}</SectionLabel>
+        </div>
+      )}
 
       <div
         className={`flex flex-col gap-4 ${inRow ? "" : `rounded-lg border bg-bg-card p-4 ${standing === "answerable" ? "border-primary" : "border-border"}`}`}
@@ -205,20 +243,32 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
             className="focus-ring rounded-tag text-title-xs text-text"
             data-testid="question-headline"
           >
-            {headlineFor(standing, task)}
+            {plan ? planHeadline(standing, task) : headlineFor(standing, task)}
           </h2>
           {!inRow && (
             <p className="text-meta text-text-muted">
-              {question.askedBy.stepName ? `Asked during ${question.askedBy.stepName} · ` : "Asked "}
+              {plan ? "Written " : question.askedBy.stepName ? `Asked during ${question.askedBy.stepName} · ` : "Asked "}
               {timeAgo(question.askedAt)}
             </p>
           )}
         </div>
 
-        <QuestionText question={question} />
+        {plan && (
+          <div role="status" className="empty:-mt-4" data-testid="plan-warning">
+            <PlanWarning task={task} standing={standing} />
+          </div>
+        )}
 
-        {standing === "answerable" ? (
-          <form onSubmit={send} className="flex flex-col gap-4">
+        {plan ? <PlanText text={question.text} scope={scope} /> : <QuestionText question={question} />}
+
+        {plan ? (
+          standing === "answerable" ? (
+            <PlanForm text={draft.text} busy={busy} held={held} mayApprove={question.plan?.agentPlans !== false} onWrite={write} onDecide={decide} />
+          ) : (
+            <PlanVerdictLine plan={question} onMakeRule={onMakeRule} />
+          )
+        ) : standing === "answerable" ? (
+          <form onSubmit={answer} className="flex flex-col gap-4">
             {question.options.length > 0 && (
               <fieldset className="flex min-w-0 flex-col gap-2" disabled={busy !== null}>
                 <legend className="mb-2 text-sm font-medium text-text-muted">Choose an Option</legend>
@@ -258,7 +308,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
               onChange={(event) => write(event.target.value)}
             />
             <div>
-              <Button ref={submit} type="submit" className={HELD_LOOK} aria-disabled={held || undefined} disabled={busy !== null || !written}>
+              <Button type="submit" className={HELD_LOOK} aria-disabled={held || undefined} disabled={busy !== null || !written}>
                 {busy === "send" ? "Sending…" : question.askedBy.kind === "session" ? "Answer" : "Answer and Continue"}
               </Button>
             </div>
@@ -270,9 +320,13 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
         )}
 
         <div role="status" className="flex flex-col gap-2 empty:-mt-4" data-testid="question-status">
-          {busy === "send" && <span className="sr-only">Sending your answer…</span>}
+          {busy && busy !== "move" && <span className="sr-only">{plan ? "Saving your decision…" : "Sending your answer…"}</span>}
           {noted && <p className={`text-body ${noted.refusal ? "text-danger" : "text-text-muted"}`}>{noted.text}</p>}
-          <WhatNow standing={standing} mayMove={mayMove} unsent={unsent} willRun={task.handover?.willRun} />
+          {plan ? (
+            <NextLine text={whatToDecide({ standing, mayMove, unsent })} />
+          ) : (
+            <WhatNow standing={standing} mayMove={mayMove} unsent={unsent} willRun={task.handover?.willRun} />
+          )}
         </div>
 
         {unsent && standing !== "answerable" && (
@@ -283,10 +337,10 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
           </div>
         )}
 
-        {standing === "moved" && mayMove && (
+        {sendsTo && mayMove && (
           <div>
-            <Button variant="secondary" size="sm" className={HELD_LOOK} onClick={moveBack} aria-disabled={held || undefined} disabled={busy !== null}>
-              {busy === "move" ? "Moving…" : `Move Back to ${labelOf(question.askedIn)}`}
+            <Button variant="secondary" size="sm" className={HELD_LOOK} onClick={() => moveTo(sendsTo)} aria-disabled={held || undefined} disabled={busy !== null}>
+              {busy === "move" ? "Moving…" : newPlanIn ? `Move to ${labelOf(newPlanIn)} for a New Plan` : `Move Back to ${labelOf(sendsTo)}`}
             </Button>
           </div>
         )}
@@ -312,15 +366,14 @@ const COMMENT_INSTEAD = "Post your answer as a comment for the next run.";
 
 function WhatNow({ standing, mayMove, unsent, willRun }: { standing: Standing; mayMove: boolean; unsent: boolean; willRun?: boolean }) {
   if (standing === "answered") {
-    return willRun === false ? (
-      <p className="text-body text-warning" data-testid="question-will-not-run">
-        Nothing will run it yet. See the Agent field<span className="lg:hidden"> in All Details</span>.
-      </p>
-    ) : null;
+    return willRun === false ? <WillNotRun /> : null;
   }
-  const line = whatToDo(standing, mayMove, unsent);
-  return line ? <p className="text-body text-text-muted">{line}</p> : null;
+  return <NextLine text={whatToDo(standing, mayMove, unsent)} />;
 }
+
+const NextLine = ({ text }: { text: string }) => (text ? <p className="text-body text-text-muted">{text}</p> : null);
+
+const submitOf = (form: HTMLFormElement) => form.querySelector<HTMLButtonElement>("button[type=submit]");
 
 function whatToDo(standing: Standing, mayMove: boolean, unsent: boolean): string {
   switch (standing) {
@@ -340,4 +393,50 @@ function whatToDo(standing: Standing, mayMove: boolean, unsent: boolean): string
     default:
       return "";
   }
+}
+
+interface PlanFormProps {
+  text: string;
+  busy: string | null;
+  held: boolean;
+  mayApprove: boolean;
+  onWrite: (text: string) => void;
+  onDecide: (verdict: PlanVerdict, button: HTMLButtonElement | null) => void;
+}
+
+function PlanForm({ text, busy, held, mayApprove, onWrite, onDecide }: PlanFormProps) {
+  const remarks = text.trim() !== "";
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (mayApprove) onDecide("approved", submitOf(event.currentTarget));
+      }}
+      className="flex flex-col gap-4"
+    >
+      <Textarea
+        label="Remarks or Reason"
+        value={text}
+        maxLength={MAX_ANSWER_CHARS}
+        rows={3}
+        readOnly={busy !== null}
+        onChange={(event) => onWrite(event.target.value)}
+      />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button type="submit" className={HELD_LOOK} aria-disabled={held || undefined} disabled={busy !== null || !mayApprove}>
+          {busy === "approved" ? "Approving…" : remarks ? "Approve With Remarks" : "Approve"}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          className={HELD_LOOK}
+          aria-disabled={held || undefined}
+          disabled={busy !== null}
+          onClick={(event) => onDecide("rejected", event.currentTarget)}
+        >
+          {busy === "rejected" ? "Rejecting…" : "Reject"}
+        </Button>
+      </div>
+    </form>
+  );
 }

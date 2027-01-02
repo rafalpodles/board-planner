@@ -2,6 +2,7 @@ import { RedOnBase, redOnBaseComment } from "./red-on-base.js";
 import { describe, it, expect, vi } from "vitest";
 import { ApiClient, StatusIds } from "./api.js";
 import { createReporter, ReleaseMemory } from "./reporter.js";
+import { inOneLine } from "./repair.js";
 import { QueuedMerge } from "./queued-merges.js";
 import { ClaimedTask } from "./types.js";
 import { claimedTask } from "./__fixtures__/task.js";
@@ -408,6 +409,31 @@ describe("createReporter", () => {
     const body = api.comment.mock.calls[0][2];
     expect(body).toContain(`${output}\n\nalso `);
     expect(body).toContain("to the end\n\nThe work is pushed");
+  });
+
+  it("lists what was refused and repaired on the way after a long summary, and nothing where nothing was", async () => {
+    const api = apiSpy();
+    const reporter = createReporter(api, statuses);
+    await reporter.delivered(task, "https://x/pull/7", "s".repeat(5_000), false, ["**review**: no", "**build**: ghp_0123456789abcdefghijABCDEFGHIJ012345"]);
+    await reporter.merged(task, "https://x/pull/7", "did it", ["**review**: no"]);
+    await reporter.delivered(task, "https://x/pull/7", "did it");
+
+    const [delivered, merged, plain] = api.comment.mock.calls.map(([, , body]) => body);
+    expect(delivered.endsWith("\n\nRefused earlier in this run, and repaired:\n\n- **review**: no\n- **build**: [redacted]")).toBe(true);
+    expect(merged.endsWith("did it\n\nRefused earlier in this run, and repaired:\n\n- **review**: no")).toBe(true);
+    expect(plain.endsWith("did it")).toBe(true);
+  });
+
+  it.each([
+    ["a name whose end a scrub would take with what follows it", ["sends bp_session=", "![x](https://a.example/p.png)"], "` sends bp_session= `, ` ![x](https://a.example/p.png) `"],
+    ["names with nothing to show", ["", "\u200b", "![x](https://a.example/p.png)"], "` ![x](https://a.example/p.png) `"],
+  ])("shows the names of repaired tests as code: %s", async (_what, tests, shown) => {
+    const api = apiSpy();
+    const suite = { code: 1, tests, lines: null, fingerprint: "", lastLines: [] };
+    const line = inOneLine({ gate: "Tests", verdict: { ok: false, reason: "the test suite failed (exit 1)", suite } });
+    await createReporter(api, statuses).delivered(task, "https://x/pull/7", "did it", false, [line]);
+
+    expect(api.comment.mock.calls[0][2].split("\n").at(-1)).toBe(`- **Tests**: the test suite failed (exit 1): ${shown}`);
   });
 
   describe("redOnBase", () => {

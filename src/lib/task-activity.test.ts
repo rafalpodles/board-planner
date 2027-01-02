@@ -87,6 +87,7 @@ describe("a row changed in the browser", () => {
     expect(reads(handed, { assignee: maya })).toBe(true);
     expect(reads(handed, { status: "c1" })).toBe(true);
     expect(reads(task({ status: "c3", waitingFor: { reason: "question", since: ago(5) } }), { assignee: maya })).toBe(true);
+    expect(reads(task({ status: "c3", waitingFor: { reason: "plan", since: ago(5) } }), { assignee: maya })).toBe(true);
     expect(reads(mine, { status: "c2" })).toBe(true);
     expect(reads(mine, { assignee: { ...maya, username: "ann" } })).toBe(false);
 

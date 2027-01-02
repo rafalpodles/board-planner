@@ -5,7 +5,7 @@ import { RunOutcome } from "../types.js";
 
 export type AgentId = "claude" | "codex";
 
-export type Capability = "read-only" | "edit";
+export type Capability = "read-only" | "edit" | "plan";
 
 /**
  * What one run needs beyond its argv, made before the spawn and torn down after it. An agent whose
@@ -19,6 +19,8 @@ export interface AgentRun {
   writable: string[];
   /** Where this run keeps what it needs; the argv may name files in it */
   dir?: string;
+  /** What the CLI is told for this run alone, in its own words */
+  settings?: readonly string[];
   /** Removes whatever was made, credentials included; called once, whether the run ended well or not, and must not throw */
   cleanup(): Promise<void>;
 }
@@ -76,8 +78,11 @@ export interface CodingAgent {
   sessionReadable(): string[];
   /** The environment and the writable folders of a run that keeps its home in this folder, whatever is in it */
   runIn(home: string): Pick<AgentRun, "env" | "writable">;
-  /** The per-run setup for a call whose answer must have this shape, or why this machine cannot make it */
-  prepare(schema: object): Promise<AgentRun | { refusal: string }>;
+  /**
+   * The per-run setup for a call in this directory whose answer must have this shape, or why it cannot be
+   * made: for what the checkout holds, or else on this machine at all
+   */
+  prepare(schema: object, cwd: string): Promise<AgentRun | { refusal: string; ofTheCheckout?: boolean }>;
   editArgs(call: EditCall): string[];
   reviewArgs(call: ReviewCall): string[];
   /** Whole lines of the CLI's live output, in the shape telemetry reads */

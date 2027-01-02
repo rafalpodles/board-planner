@@ -1,11 +1,12 @@
 import { Types } from "mongoose";
-import type { ITask, ITaskQuestion } from "@/types";
+import type { ApiPlanStanding, ITask, ITaskQuestion } from "@/types";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
 import { HOLD_PATHS, isHolder, liveHold, refuseHold, refuseTakenBack, takenBackFrom, WITH_HOLD, type Connection, type HoldActor, type HoldRefusal } from "@/lib/task-hold";
 import { samePin } from "@/lib/task-hold-service";
 import { taskKeyOf } from "@/lib/task-key";
+import { newestPlan, planStanding } from "@/lib/task-plan";
 import { shelved, standingState } from "@/lib/task-question-record";
 import { announceQuestion, EARLIER_QUESTIONS_KEPT } from "@/lib/task-questions";
 import { CHANGED_MEANWHILE, NO_RUN } from "@/lib/task-service";
@@ -76,19 +77,21 @@ export async function questionOf(
   db: ScopedDb,
   { projectId, taskId, questionId }: { projectId: string; taskId: string; questionId?: string },
   actor: HoldActor
-): Promise<{ question: ITaskQuestion; holding: boolean } | null> {
+): Promise<{ question: ITaskQuestion; plan?: ApiPlanStanding; holding: boolean } | null> {
   await connectDB();
   const task = await db.Task.findOne({ _id: taskId, project: projectId })
-    .select(`question earlierQuestions status ${HOLD_PATHS}`)
+    .select(`question earlierQuestions status project title description checklist agent execution.runId execution.lastRunId ${HOLD_PATHS}`)
     .populate("question.answer.by earlierQuestions.answer.by", "username fullName")
     .lean<ITask | null>();
   if (!task) return null;
   const hold = liveHold(task);
   const holding = !!hold && isHolder(hold, actor);
   const { question } = task;
-  if (question && (!questionId || String(question._id) === questionId)) {
-    return { question: { ...question, state: standingState(task, question) }, holding };
-  }
-  const earlier = task.earlierQuestions?.find(({ _id }) => String(_id) === questionId);
-  return earlier ? { question: earlier, holding } : null;
+  const asked =
+    question && (!questionId || String(question._id) === questionId)
+      ? { ...question, state: standingState(task, question) }
+      : task.earlierQuestions?.find(({ _id }) => String(_id) === questionId);
+  if (!asked) return null;
+  const plan = String(newestPlan(task)?._id) === String(asked._id) ? await planStanding(db, task, asked) : undefined;
+  return { question: asked, plan, holding };
 }

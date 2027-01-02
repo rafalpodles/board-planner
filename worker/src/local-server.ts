@@ -3,6 +3,7 @@ import { createServer, IncomingMessage, ServerResponse } from "http";
 import { dirname } from "path";
 import { LocalCommands, WorkerCommand } from "./commands.js";
 import { Telemetry } from "./telemetry.js";
+import { WaitingTask } from "./waiting.js";
 
 // A unix domain socket, not a TCP port: a port is reachable by every process on the machine and by
 // anything that can make a browser issue a request to localhost. Filesystem permissions are the
@@ -63,6 +64,7 @@ export interface LocalConfigView {
     servedHere: boolean;
     wanted: boolean;
   }[];
+  waiting: WaitingTask[];
 }
 
 export interface LocalServerDeps {

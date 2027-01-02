@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 
 // The integration suites drive the real binaries, and production only ever hands a spawn an
 // absolute path, so they resolve one the way preflight does rather than passing the bare name.
-export function installedToolPath(tool: "git" | "gh" | "npm" | "claude"): string {
+export function installedToolPath(tool: "git" | "gh" | "npm" | "claude" | "codex"): string {
   return execFileSync("/bin/sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).trim();
 }
 

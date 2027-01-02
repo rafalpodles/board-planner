@@ -33,6 +33,7 @@ export function askedReviewer(provider: "claude" | "codex", verdict = { approved
 
 export const ANSWERED = {
   refused: false,
+  askedAt: "2027-01-01T10:00:00.000Z",
   text: "Which database?",
   answers: [{ author: "Anna Nowak", username: "anna", body: "Leave the second criterion out", writtenAt: "2027-01-01T11:00:00.000Z" }],
   olderLeftOut: false,

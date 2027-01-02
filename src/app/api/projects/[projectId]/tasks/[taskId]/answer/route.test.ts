@@ -112,3 +112,36 @@ describe("POST .../tasks/:taskId/answer", () => {
     expect((await post({ question: "q1", text: "yes" })).status).toBe(409);
   });
 });
+
+// BP-1276
+describe("a verdict on a plan", () => {
+  it("passes an approval with its remarks and the text it was read against, and a rejection without either", async () => {
+    expect((await post({ question: "q1", verdict: "approved", text: " Keep it small ", basis: "b" })).status).toBe(200);
+    expect(answerQuestion.mock.calls[0][2]).toEqual({ option: "", text: "Keep it small", verdict: "approved", basis: "b" });
+
+    expect((await post({ question: "q1", verdict: "rejected" })).status).toBe(200);
+    expect(answerQuestion.mock.calls[1][2]).toEqual({ option: "", text: "", verdict: "rejected", basis: "" });
+  });
+
+  it.each([
+    ["a verdict it does not know", { verdict: "maybe" }],
+    ["an approval that does not say what was read", { verdict: "approved" }],
+    ["an option beside it", { verdict: "approved", basis: "b", option: "A" }],
+    ["remarks past the limit", { verdict: "approved", basis: "b", text: "x".repeat(MAX_ANSWER_CHARS + 1) }],
+  ])("refuses %s", async (_, body) => {
+    expect((await post({ question: "q1", ...body })).status).toBe(400);
+    expect(answerQuestion).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an API token, MCP or a connected app", { ...ANNA, viaMachineCredential: true }],
+    ["a worker", { _id: "u2", username: "worker-1", kind: "machine", viaMachineCredential: true }],
+    ["the PM", { _id: "u3", username: "pm", kind: "human" }],
+  ])("is not %s's to give", async (_, machine) => {
+    user = machine;
+    for (const verdict of ["approved", "rejected"]) {
+      expect((await post({ question: "q1", verdict, basis: "b" })).status).toBe(403);
+    }
+    expect(answerQuestion).not.toHaveBeenCalled();
+  });
+});

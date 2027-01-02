@@ -85,6 +85,27 @@ export function agentProblems(composition: AgentComposition, lookup: Lookup): Pr
   const lastWriteAt = writesAt[writesAt.length - 1] ?? -1;
 
   const problems: Problem[] = [];
+
+  const plansAt = sequence.flatMap((key, i) => (lookup(key)?.capability === "plan" ? [i] : []));
+  if (plansAt.length > 1) {
+    problems.push({
+      severity: "broken",
+      message: "Only one Plan step is allowed.",
+    });
+  }
+  if (plansAt[0] > 0) {
+    problems.push({
+      severity: "broken",
+      message: "Put the Plan step first.",
+    });
+  }
+  if (plansAt.length > 0 && writesAt.length === 0) {
+    problems.push({
+      severity: "broken",
+      message: "Add a step that carries out the plan, such as Implement.",
+    });
+  }
+
   const mergeAt = firstAt(MERGE_STEP);
 
   if (mergeAt !== -1) {

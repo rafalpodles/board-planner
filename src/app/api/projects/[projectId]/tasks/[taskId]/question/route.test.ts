@@ -92,6 +92,12 @@ describe("a question asked on a task", () => {
     expect(m.questionOf).toHaveBeenLastCalledWith({}, { projectId: "p1", taskId: TASK, questionId: undefined }, expect.anything());
   });
 
+  it("is read with how an approved plan stands now", async () => {
+    const plan = { basis: "b", edited: true, finished: false, ranSince: true, agentPlans: true };
+    m.questionOf.mockResolvedValue({ question: question({ kind: "plan" }), plan, holding: false });
+    expect((await (await GET(new Request(url), ctx())).json()).question).toMatchObject({ kind: "plan", plan: { edited: true } });
+  });
+
   it("says so when there is none, and refuses a bad task id", async () => {
     m.questionOf.mockResolvedValue(null);
     expect((await GET(new Request(url), ctx())).status).toBe(404);

@@ -21,7 +21,7 @@ export type IgnoredFiles =
   | { kind: "listed"; files: ReadonlyMap<string, string> }
   | { kind: "unreadable"; detail: string };
 
-class Unreadable extends Error {}
+export class Unreadable extends Error {}
 
 interface GitOptions {
   cwd?: string;
@@ -30,7 +30,7 @@ interface GitOptions {
   bytes?: boolean;
 }
 
-function nulFields(stdout: string): string[] {
+export function nulFields(stdout: string): string[] {
   const fields = stdout.split("\0");
   if (fields[fields.length - 1] === "") fields.pop();
   return fields;
@@ -59,9 +59,9 @@ function safeRelative(path: string): boolean {
   return path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
 }
 
-type Git = (what: string, args: string[], options?: GitOptions) => Promise<string>;
+export type Git = (what: string, args: string[], options?: GitOptions) => Promise<string>;
 
-function gitIn(runner: Runner, gitPath: string, worktreePath: string): Git {
+export function gitIn(runner: Runner, gitPath: string, worktreePath: string): Git {
   return async (what, args, options = {}) => {
     const result: CommandResult = await runner.run(requireGitPath(gitPath), gitArgs(args), {
       cwd: options.cwd ?? worktreePath,

@@ -35,6 +35,7 @@ arrives over HTTP.
 | checkout paths | `repos.json`, written by the step above | `git -C <path> …` | option values, never positionals; contained once the key above is |
 | `apiURL`, `workerName`, `toolPath` | the operator, through onboarding | the worker's environment | not the server's to set |
 | `toolPaths` | `--preflight`, through onboarding | the executable every git and gh the app spawns runs as | `ToolCommand.make` — an absolute path that is still there, or no spawn at all, never a name looked up on `PATH`; a stale one is looked for again at launch (BP-733) |
+| task `key` | an outcome and the `waiting` list, over the socket | the address a click on a notification or a row opens | `BoardURL.task` — `PROJECT-NUMBER` or no link |
 | status, config, telemetry | the worker's socket | rendered | display only |
 
 **Two transports run a program, and neither is refused by looking at the URL.** `ext::` hands the
@@ -138,6 +139,15 @@ same wall. The usage limit has that property too and carries the same guard (BP-
 rather than per project, because the limit is the account's and the event carries no task key. It
 re-arms on a quota reading that is not rejected, on a run that merged or delivered, and when the
 socket drops; not on the `released` outcome the limit itself produces.
+
+A click on one opens its task. The task and the board's address travel in the notification itself, so
+this also works for one clicked after a restart.
+
+A notification passes, a question does not: the panel lists under **Waiting for You** every task whose
+run on this machine ended with a question or a plan the owner can answer, and the icon keeps its
+attention badge, until each is answered. The list is the server's (`waiting` in `/config`, key and title
+only, as of the worker's last heartbeat), so neither restarting the app nor the worker loses it. A
+worker older than BP-1271 sends none, and the list is empty (BP-1271).
 
 The icon has a clock the panel's words do not need. `faulted` is sticky and nothing clears it on an
 idle machine, so the wrench outlived the fault by a night; `WorkerState.effectiveHealth(now:)` ages

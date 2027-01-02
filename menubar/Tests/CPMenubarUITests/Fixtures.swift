@@ -60,6 +60,13 @@ enum Fixtures {
         return try! JSONDecoder().decode(ConfigResponse.self, from: Data(json.utf8))
     }()
 
+    static func waiting(_ count: Int) -> ConfigResponse {
+        let titles = ["Store the invoices in the billing schema", "Rename the export button", "A title so long that it has to end before the edge of the panel does", "Speed up the board", "Fix the sign-in page", "Move the settings", "Drop the old importer"] + Array(repeating: "Another task", count: 13)
+        let tasks = titles.prefix(count).enumerated().map { #"{"key":"BP-\#(1075 + $0.offset)","title":"\#($0.element)"}"# }.joined(separator: ",")
+        let json = #"{"apiUrl":"https://app.board-planner.com","workerName":"MAC","projectCount":1,"pollIntervalMs":30000,"projects":[],"waiting":[\#(tasks)]}"#
+        return try! JSONDecoder().decode(ConfigResponse.self, from: Data(json.utf8))
+    }
+
     static func preflight(claudeSignedIn: Bool) -> PreflightReport {
         let claude = claudeSignedIn
             ? #"{"name":"claude","ok":true,"detail":"signed in as rafal@example.com"}"#

@@ -4,11 +4,29 @@ import UserNotifications
 public struct NotificationRequest: Equatable, Sendable {
     public let title: String
     public let body: String
+    public var taskKey: String? = nil
+
+    /// What a click needs to open the task, kept with the notification: it can outlive this process.
+    public func userInfo(board: String?) -> [String: String] {
+        guard let taskKey, let board else { return [:] }
+        return ["task": taskKey, "board": board]
+    }
+
+    public static func taskURL(from userInfo: [AnyHashable: Any]) -> URL? {
+        guard let key = userInfo["task"] as? String, let board = userInfo["board"] as? String else { return nil }
+        return BoardURL.task(apiURL: board, key: key)
+    }
+}
+
+public func notification(for event: TelemetryEvent) -> NotificationRequest? {
+    guard var request = wording(for: event) else { return nil }
+    if case .outcome(let outcome) = event { request.taskKey = outcome.taskKey }
+    return request
 }
 
 // Split from delivery so the decision is testable: UNUserNotificationCenter needs a signed bundle
 // and a running app, and none of that is what could be wrong here.
-public func notification(for event: TelemetryEvent) -> NotificationRequest? {
+private func wording(for event: TelemetryEvent) -> NotificationRequest? {
     switch event {
     case .progress:
         return nil
@@ -206,11 +224,12 @@ public final class Notifier: Sendable {
     }
 
     @MainActor
-    public func handle(_ event: TelemetryEvent) {
+    public func handle(_ event: TelemetryEvent, board: String?) {
         guard let request = request(for: event) else { return }
         let content = UNMutableNotificationContent()
         content.title = request.title
         content.body = request.body
+        content.userInfo = request.userInfo(board: board)
         UNUserNotificationCenter.current().add(
             UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }

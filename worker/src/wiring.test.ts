@@ -1,4 +1,5 @@
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "fs";
 import { agentArgs, answerSandboxProbe, isAgentSpawn, isLoginRenewal, isSandboxProbe, isStartProbe } from "./__fixtures__/agent-spawn.js";
 import { SANDBOX_COMMAND } from "./sandbox.js";
 import { tmpdir } from "os";
@@ -125,6 +126,20 @@ function harness(overrides: Partial<WorkerDeps> = {}) {
   const worker = createWorker(deps);
   return { worker, seen, heartbeat, control, local, logError };
 }
+
+// BP-1271
+describe("the tasks waiting for the owner", () => {
+  it("are on the local socket as the last heartbeat named them, key and title only", () => {
+    const { seen } = harness();
+    expect(seen.local?.config().waiting).toEqual([]);
+
+    seen.heartbeat?.onWaiting?.([{ key: "BP-7", title: "Store the invoices", text: "Which database?" } as never]);
+    expect(seen.local?.config().waiting).toEqual([{ key: "BP-7", title: "Store the invoices" }]);
+
+    seen.heartbeat?.onWaiting?.([]);
+    expect(seen.local?.config().waiting).toEqual([]);
+  });
+});
 
 describe("the enrolment token file in the wiring", () => {
   it("tells the heartbeat which file to name when it has no token to register with", () => {
@@ -311,8 +326,11 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     attempts: 1,
     previousRejectionReason: "",
     lastQuestion: null,
+    answeredBefore: [],
     taskContext: null,
     namedFiles: null,
+    plan: null,
+    boardRules: [],
     runId: SERVER_RUN_ID,
     // The default agent, as the server resolves it: today's pipeline, one entry per stage. The
     // blocks name no model, so the project's policy is still what these tests are reading.
@@ -582,7 +600,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       claimRefusal?: string | Record<string, string>;
       onAgentStart?: (nth: number) => void;
       // The heartbeat and the control stream as the worker wired them, before it runs
-      onChannels?: (channels: { heartbeat: HeartbeatDeps; control: ControlDeps }) => void;
+      onChannels?: (channels: { heartbeat: HeartbeatDeps; control: ControlDeps; config: () => LocalConfigView | undefined }) => void;
       // The run id the worker sent with the claim, as the board answers it
       echoRunIds?: boolean;
       onSpawn?: (args: string[], runOpts: RunOpts) => void;
@@ -652,6 +670,8 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       // What pushed-commits.json holds, and what the remote answers for the task's branch (BP-1292)
       pushedCommits?: string;
       branchHead?: string;
+      // What kept-work.json holds (BP-1268)
+      keptWork?: string;
     } = {}
   ) {
     const queuedMergesStore = memoryStore(opts.queuedMerges ?? "");
@@ -869,7 +889,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
           ? queuedMergesStore
           : path === join(stateDir, "pushed-commits.json")
             ? pushedCommitsStore
-            : memoryStore(path.endsWith("worker.json") ? IDENTITY : path.endsWith("outbox.jsonl") ? (opts.outbox ?? "") : ""),
+            : memoryStore(path === join(stateDir, "kept-work.json") ? (opts.keptWork ?? "") : path.endsWith("worker.json") ? IDENTITY : path.endsWith("outbox.jsonl") ? (opts.outbox ?? "") : ""),
       createApi: () => api as unknown as ApiClient,
       createTelemetry: () => telemetry,
       // A checkout with what the gates need, unless a test says otherwise. Left to the real
@@ -893,7 +913,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         return fakeHeartbeat(bindingErrors, gatesRefused);
       },
       connectControl: (controlDeps) => {
-        if (seenHeartbeat) opts.onChannels?.({ heartbeat: seenHeartbeat, control: controlDeps });
+        if (seenHeartbeat) opts.onChannels?.({ heartbeat: seenHeartbeat, control: controlDeps, config: () => localConfig?.() });
         return { close: vi.fn() };
       },
       startLocalServer: (localDeps) => {
@@ -941,6 +961,14 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       pushedCommits: () => JSON.parse(pushedCommitsStore.read() || "[]") as { repository: string; branch: string; commits: string[]; made: string[] }[],
     };
   }
+
+  it("looks up the work kept for an answered question in its own state directory (BP-1268)", async () => {
+    const lastQuestion = { refused: false, askedAt: "2027-01-01T10:00:00.000Z", text: "Which?", answers: [], olderLeftOut: false, runId: "run-0", workKept: true };
+    const kept = { taskId: "t1", runId: "run-0", agent: "another", position: 0, commit: "", pushedCommit: "", prUrl: "", summary: "", checks: [], repaired: [], keptAt: Date.now() };
+    const { api } = await runOneTask(undefined, undefined, { tasks: [{ ...CLAIMED, lastQuestion }], keptWork: JSON.stringify([kept]) });
+
+    expect(api.comment).toHaveBeenCalledWith("p1", "t1", expect.stringContaining("its agent was changed after the question was asked"));
+  });
 
   it("watches the pull request a run left with auto-merge armed (BP-1128)", async () => {
     const queuing: ClaimedTask = {
@@ -1123,6 +1151,22 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       writeFileSync(join(home, "auth.json"), "{}");
       return home;
     };
+
+    it("sweeps at boot what a killed worker left in the temp folder, the login copies and the skills", async () => {
+      const tmp = mkdtempSync(join(tmpdir(), "cp-wiring-sweep-"));
+      codexHomes.push(tmp);
+      const dead = spawnSync(process.execPath, ["-e", ""]).pid!;
+      const live = `cp-skills-${process.pid}-live`;
+      for (const name of [`cp-skills-${dead}-aaaa`, `cp-codex-${dead}-bbbb`, live]) mkdirSync(join(tmp, name));
+      vi.stubEnv("TMPDIR", tmp);
+      try {
+        await runOneTask(undefined, undefined, { tasks: [] });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+
+      expect(readdirSync(tmp).filter((name) => /^cp-(skills|codex)-/.test(name))).toEqual([live]);
+    });
 
     it("claims with claude missing, telling the server it runs Codex and not Claude Code", async () => {
       const { claims, logError, heartbeatDeps } = await runOneTask(undefined, undefined, {
@@ -1481,6 +1525,46 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(capabilities()).not.toContain("agent-codex");
       expect(codexRow(heartbeatDeps)).toMatchObject({ detail: expect.stringContaining(CODEX_LIMIT_REACHED) });
       expect(logError).toHaveBeenCalledWith(expect.stringContaining(CODEX_LIMIT_REACHED));
+    });
+
+    it("holds Codex while this machine has more skills than it can be kept from, and finds them gone when 15 minutes are up", async () => {
+      const home = mkdtempSync(join(tmpdir(), "cp-wiring-home-"));
+      homes.push(home);
+      for (let n = 0; n < 250; n += 1) {
+        const skill = join(home, ".agents/skills", `${"x".repeat(200)}${n}`);
+        mkdirSync(skill, { recursive: true });
+        writeFileSync(join(skill, "SKILL.md"), "");
+      }
+      vi.stubEnv("HOME", home);
+      // The board hands out a Codex task only while this machine says that it takes them
+      const tasks: (ClaimedTask | null)[] = [];
+      let minute = 0;
+      const claimedAt: number[] = [];
+      const ranAt: number[] = [];
+      try {
+        const { api, logError } = await runOneTask(undefined, undefined, {
+          codexHome: signedInCodex(),
+          codexResult: () => (ranAt.push(minute), LIMIT),
+          tasks: tasks as ClaimedTask[],
+          onClaim: () => {
+            const takes = capabilities().includes("agent-codex") && claimedAt.length < 10;
+            if (takes) claimedAt.push(minute);
+            tasks.push(takes ? ON_CODEX : null);
+          },
+          passes: 6,
+          clockJumpOnSleepMs: 10 * 60_000,
+          onSleep: () => {
+            minute += 10;
+            if (minute === 30) rmSync(join(home, ".agents"), { recursive: true });
+          },
+        });
+
+        expect({ claimedAt, ranAt }).toEqual({ claimedAt: [0, 20, 40], ranAt: [40] });
+        expect(api.release).toHaveBeenCalledTimes(3);
+        expect(logError).toHaveBeenCalledWith(expect.stringMatching(/^taking no task that runs on Codex for up to 15 minutes: codex cannot be kept from the skills on this machine: /));
+      } finally {
+        vi.unstubAllEnvs();
+      }
     });
 
     it("holds Codex for a limit a review ran into", async () => {
@@ -3091,6 +3175,20 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
   // person can override with force, and the server then clears the run from the task. Every phase
   // post after that comes back applied:false — the only sign the worker gets that the rest of this
   // run is tokens spent on work whose result will be refused.
+  it("no longer lists a task as waiting once a run has it again (BP-1271)", async () => {
+    let listed: () => LocalConfigView | undefined = () => undefined;
+    const during: (string[] | undefined)[] = [];
+    await runOneTask(undefined, undefined, {
+      onChannels: ({ heartbeat, config }) => {
+        listed = config;
+        heartbeat.onWaiting?.([{ key: CLAIMED.taskKey, title: "Answered" }, { key: "CP-7", title: "Another" }]);
+      },
+      onAgentStart: () => during.push(listed()?.waiting.map(({ key }) => key)),
+    });
+
+    expect(during[0]).toEqual(["CP-7"]);
+  });
+
   // BP-1278
   describe("a run a person stopped from its task", () => {
     const stopFor = (task: ClaimedTask, runId = task.runId) => ({ runId, projectId: task.projectId, taskId: task.taskId, by: "Ann" });
@@ -3680,7 +3778,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       });
 
       expect(seen.length).toBeGreaterThan(0);
-      expect(seen.every((headers) => headers["X-CP-Capabilities"] === "gate-commands,stop-run,multi-repository,agent-claude")).toBe(true);
+      expect(seen.every((headers) => headers["X-CP-Capabilities"] === "gate-commands,stop-run,plan-step,board-rules,skills,multi-repository,agent-claude")).toBe(true);
     });
 
     // BP-688. The third site of the same class: a server this worker cannot reach at all (as

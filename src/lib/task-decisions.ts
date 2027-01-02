@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { raiseBoardVersion } from "@/lib/board-version";
 import { connectDB } from "@/lib/db";
-import { ApiTaskDecision, ITaskDecision, IUser, TaskDecisionState } from "@/types";
+import { ApiTaskDecision, ITask, ITaskDecision, IUser, TaskDecisionState } from "@/types";
 import { prUrlNamesProjectRepo as namesProjectRepo } from "@/lib/repo-match";
 import type { RepositoryFields } from "@/lib/repository";
 import type { ScopedDb } from "@/lib/db-scope";
@@ -86,6 +86,14 @@ export interface DecisionRecord {
   unacceptableReason: string;
 }
 
+/** When the machine last delivered a refused change a person accepted: no run of its own records it. */
+export function lastAcceptedDelivery(
+  decision: Pick<ITaskDecision, "state" | "decidedAt" | "deliveredAt"> | null | undefined
+): Date | null {
+  // A delivery from before deliveredAt was kept has only the time it was accepted
+  return decision?.deliveredAt ?? (decision?.state === "delivered" ? decision.decidedAt : null);
+}
+
 export type DecisionResult =
   | { ok: true; decision: ITaskDecision }
   | { ok: false; error: string; status: number };
@@ -106,6 +114,11 @@ export async function createDecision(
   record: DecisionRecord
 ): Promise<DecisionResult> {
   await connectDB();
+
+  const before = await db.Task.findOne({ _id: taskId })
+    .select("decision.state decision.decidedAt decision.deliveredAt")
+    .lean<Pick<ITask, "decision"> | null>();
+  const deliveredAt = lastAcceptedDelivery(before?.decision);
 
   const updated = await db.Task.findOneAndUpdate(
     {
@@ -132,6 +145,7 @@ export async function createDecision(
           error: "",
           attempts: 0,
           createdAt: new Date(),
+          ...(deliveredAt ? { deliveredAt } : {}),
         },
       },
     },
@@ -177,6 +191,7 @@ export async function settleDecision(
         "decision.prUrl": fields.prUrl ?? "",
         "decision.error": fields.error ?? "",
         "decision.attempts": fields.attempts ?? 0,
+        ...(state === "delivered" ? { "decision.deliveredAt": new Date() } : {}),
       },
     },
     { returnDocument: "after" }

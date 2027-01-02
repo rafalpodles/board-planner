@@ -133,6 +133,38 @@ struct NoteCard: View {
     }
 }
 
+struct WaitingList: View {
+    static let shown = 5
+
+    let tasks: [WaitingTask]
+    let open: (WaitingTask) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Waiting for You").font(.caption).foregroundStyle(.secondary)
+            ForEach(tasks.prefix(Self.shown)) { task in
+                Button { open(task) } label: {
+                    HStack(spacing: 6) {
+                        Text(task.key).fontWeight(.medium)
+                        Text(task.title).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                        Spacer(minLength: 4)
+                        Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(FooterButtonStyle())
+                .padding(.horizontal, -8)
+                .help(task.title)
+                .accessibilityHint("Opens the task")
+            }
+            if tasks.count > Self.shown {
+                Text("\(WaitingTask.count(tasks.count - Self.shown, of: tasks)) more").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 struct FooterButtonStyle: ButtonStyle {
     var tint: Color?
     @State private var hovering = false

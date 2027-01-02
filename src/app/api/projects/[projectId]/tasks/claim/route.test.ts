@@ -22,17 +22,23 @@ vi.mock("@/models/worker", () => ({
   Worker: { find: () => ({ select: workerFindOthers }) },
 }));
 const ownerReachableProjectIds = vi.fn();
+// Which machines take work now is worker-service.test.ts's subject
+const liveMachinesFor = vi.fn();
 vi.mock("@/lib/worker-service", () => ({
   verifyWorkerCredential,
   verdictFor,
   ownerReachableProjectIds,
+  liveMachinesFor,
   PROTOCOL_VERSION: 1,
 }));
 const releaseTask = vi.fn();
 vi.mock("@/lib/task-service", () => ({ claimNextTask, releaseExpiredTasks, releaseTask }));
 // What the last question is, and whose comments answer it, is editor-comments.test.ts's subject
 const lastQuestionOf = vi.fn();
-vi.mock("@/lib/last-question", () => ({ lastQuestionOf }));
+const answeredBeforeOf = vi.fn();
+const stopsSinceDelivery = vi.fn();
+const STOPS = { stops: [], doneAt: null };
+vi.mock("@/lib/last-question", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/last-question")>()), lastQuestionOf, answeredBeforeOf, stopsSinceDelivery }));
 // Who may read what of it is task-context.test.ts's subject
 const taskContextOf = vi.fn();
 vi.mock("@/lib/task-context", () => ({ taskContextOf }));
@@ -51,6 +57,10 @@ const agentsBeyond = vi.fn(async (..._args: unknown[]): Promise<string[]> => [])
 vi.mock("@/lib/agent-providers", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/agent-providers")>()), agentsBeyond }));
 const agentsWithGates = vi.fn(async (..._args: unknown[]): Promise<string[]> => []);
 vi.mock("@/lib/command-gates", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/command-gates")>()), agentsWithGates }));
+// What a plan says is task-plan.test.ts's subject
+const agentsThatPlan = vi.fn(async (..._args: unknown[]): Promise<string[]> => []);
+const claimedPlanOf = vi.fn();
+vi.mock("@/lib/task-plan", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/task-plan")>()), agentsThatPlan, claimedPlanOf }));
 vi.mock("@/lib/middleware", async () => {
   const { scopedToDefaultOrganisation } = await vi.importActual<typeof import("@/lib/db-scope")>("@/lib/db-scope");
   return {
@@ -124,16 +134,21 @@ beforeEach(() => {
   verifyWorkerCredential.mockResolvedValue({ _id: OID, assignments: [] });
   verdictFor.mockReturnValue({ ok: true });
   ownerReachableProjectIds.mockResolvedValue(["p1"]);
+  liveMachinesFor.mockReturnValue([]);
   claimNextTask.mockResolvedValue(hydrated({ _id: "t1", taskNumber: 1 }));
   snapshotFor.mockResolvedValue({ agentId: "a1", name: "Default", sequence: [] });
   releaseExpiredTasks.mockResolvedValue(0);
   releaseTask.mockResolvedValue(undefined);
   lastQuestionOf.mockResolvedValue(null);
+  answeredBeforeOf.mockResolvedValue([]);
+  stopsSinceDelivery.mockResolvedValue(STOPS);
   taskContextOf.mockResolvedValue(null);
   filesNamedBy.mockResolvedValue({ files: [], more: false });
   claimingMachineIds.mockResolvedValue(null);
   agentsBeyond.mockResolvedValue([]);
   agentsWithGates.mockResolvedValue([]);
+  agentsThatPlan.mockResolvedValue([]);
+  claimedPlanOf.mockResolvedValue({ basis: "b", approved: null, previous: null });
 });
 
 // BP-989
@@ -171,6 +186,21 @@ describe("POST /tasks/claim", () => {
     expect(claimNextTask).not.toHaveBeenCalled();
   });
 
+  // BP-1268
+  it("names the owner's other machines that would take the work now, and nobody else's", async () => {
+    verifyWorkerCredential.mockResolvedValue({ _id: OID, owner: OWNER, assignments: [] });
+    const claiming = new Set([OID, "m-live", "m-stale"]);
+    claimingMachineIds.mockResolvedValue(claiming);
+    const mine = [{ _id: "m-live", owner: OWNER }, { _id: "m-stale", owner: { _id: OWNER } }];
+    workerFindOthers.mockResolvedValue([...mine, { _id: "m-hers", owner: "u2" }, { _id: "m-nobodys" }]);
+    liveMachinesFor.mockReturnValue([mine[0]]);
+
+    await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
+
+    expect(liveMachinesFor).toHaveBeenCalledWith(mine, expect.objectContaining({ _id: "p1" }), expect.any(Date), claiming);
+    expect(claimNextTask.mock.calls[0][7]).toEqual(["m-live"]);
+  });
+
   // The control this whole plan exists for: it must hold on the polling path, with SSE gone
   it("refuses a locked worker even though its credential is valid", async () => {
     verdictFor.mockReturnValue({ ok: false, reason: "this worker is locked by the instance" });
@@ -186,7 +216,7 @@ describe("POST /tasks/claim", () => {
       params: Promise.resolve({ projectId: "CP" }),
     });
 
-    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", null, null, []);
+    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", null, null, [], []);
   });
 
   /**
@@ -200,7 +230,7 @@ describe("POST /tasks/claim", () => {
 
     await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
 
-    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", OWNER, null, []);
+    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", OWNER, null, [], []);
     expect(snapshotFor).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, undefined, OWNER, { withSkills: false });
   });
 
@@ -215,7 +245,7 @@ describe("POST /tasks/claim", () => {
 
     await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
 
-    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", OWNER, null, []);
+    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", OWNER, null, [], []);
     expect(snapshotFor).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, undefined, OWNER, { withSkills: false });
   });
 
@@ -304,12 +334,12 @@ describe("POST /tasks/claim", () => {
     });
 
     it("is empty both ways when the last run was not a rejection but a delivery", async () => {
-      lastQuestionOf.mockImplementation(async (db, ...ids: [string, string]) => {
-        const sort = () => ({ lean: async () => ({ outcome: "delivered", detail: "https://example.test/pr/1", finishedAt: new Date() }) });
-        const actual = await vi.importActual<typeof import("@/lib/last-question")>("@/lib/last-question");
-        const Task = { findOne: () => ({ select: () => ({ lean: async () => ({}) }) }) };
-        return actual.lastQuestionOf({ ...db, Task, AgentRun: { findOne: () => ({ sort }) } } as never, ...ids);
-      });
+      const actual = await vi.importActual<typeof import("@/lib/last-question")>("@/lib/last-question");
+      const lean = async () => [{ outcome: "delivered", detail: "https://example.test/pr/1", finishedAt: new Date() }];
+      const AgentRun = { find: () => ({ sort: () => ({ limit: () => ({ lean }) }) }) };
+      const Task = { findOne: () => ({ select: () => ({ lean: async () => ({}) }) }) };
+      stopsSinceDelivery.mockImplementation((db, ...ids: [string, string]) => actual.stopsSinceDelivery({ ...db, Task, AgentRun } as never, ...ids));
+      lastQuestionOf.mockImplementation(actual.lastQuestionOf);
 
       expect(await claimed()).toMatchObject({ previousRejectionReason: "", lastQuestion: null });
     });
@@ -327,12 +357,44 @@ describe("POST /tasks/claim", () => {
       logged.mockRestore();
     });
 
+    // BP-1314
+    it("carries what was answered before it beside it, leaving the field an older worker reads as it was", async () => {
+      const before = [question("blocked", "Which database?")];
+      answeredBeforeOf.mockResolvedValue(before);
+      lastQuestionOf.mockResolvedValue({ ...question("refused", "no test"), comments: [] });
+
+      const body = await claimed();
+
+      expect(body).toMatchObject({ previousRejectionReason: "no test", lastQuestion: { outcome: "refused", text: "no test", comments: [] } });
+      expect(body.answeredBefore).toEqual(JSON.parse(JSON.stringify(before)));
+      expect(answeredBeforeOf).toHaveBeenCalledWith(scopedToDefaultOrganisation(), { projectId: OID, taskId: "t1" }, STOPS);
+    });
+
+    it("keeps the newest stop when the earlier answers cannot be read", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      answeredBeforeOf.mockRejectedValue(new Error("mongo went away"));
+      lastQuestionOf.mockResolvedValue(question("blocked", "Which database?"));
+
+      expect(await claimed()).toMatchObject({ lastQuestion: { text: "Which database?" }, answeredBefore: [] });
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining("Could not read the earlier answers"), expect.any(Error));
+      logged.mockRestore();
+    });
+
+    it("hands the task over when what stopped it cannot be read at all", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      stopsSinceDelivery.mockRejectedValue(new Error("mongo went away"));
+
+      expect(await claimed()).toMatchObject({ lastQuestion: null, answeredBefore: [], agent: { agentId: "a1" } });
+      logged.mockRestore();
+    });
+
     it("asks about the claimed task on its own board", async () => {
       claimNextTask.mockResolvedValue(hydrated({ _id: "t-specific", taskNumber: 1 }));
 
       await claimed();
 
-      expect(lastQuestionOf).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, "t-specific");
+      expect(stopsSinceDelivery).toHaveBeenCalledExactlyOnceWith(scopedToDefaultOrganisation(), OID, "t-specific");
+      expect(lastQuestionOf).toHaveBeenCalledWith(scopedToDefaultOrganisation(), { projectId: OID, taskId: "t-specific" }, STOPS);
     });
   });
 
@@ -374,7 +436,8 @@ describe("POST /tasks/claim", () => {
       filesNamedBy.mockResolvedValue(NAMED);
 
       expect((await (await claimed()).json()).namedFiles).toEqual(NAMED);
-      expect(filesNamedBy).toHaveBeenCalledWith(scopedToDefaultOrganisation(), { projectId: OID, taskId: "t-specific" });
+      expect(filesNamedBy).toHaveBeenCalledWith(scopedToDefaultOrganisation(), { projectId: OID, taskId: "t-specific" }, expect.any(Promise));
+      expect(await filesNamedBy.mock.calls[0][2]).toBe(STOPS);
     });
 
     it("do not hold the task back when they cannot be read", async () => {
@@ -601,7 +664,7 @@ describe("the worker's identity does not decide what is claimed", () => {
 
     // The owner is what is claimed on. The identity is the sixth argument, who the History row is
     // written as, and nothing in the claim's filter reads it (BP-1045)
-    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", "u-owner", "u-worker", []);
+    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", "u-owner", "u-worker", [], []);
   });
 });
 
@@ -636,7 +699,7 @@ describe("the worker's owner travels with the claim", () => {
 
     await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
 
-    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", "u-owner", null, []);
+    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", "u-owner", null, [], []);
   });
 
   it("passes the owner set at enrolment", async () => {
@@ -645,7 +708,7 @@ describe("the worker's owner travels with the claim", () => {
 
     await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
 
-    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", "u-owner", null, []);
+    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", "u-owner", null, [], []);
   });
 });
 
@@ -839,6 +902,104 @@ describe("claiming for a checkout that cannot run the command gates", () => {
 
     expect(response.status).toBe(400);
     expect(claimNextTask).not.toHaveBeenCalled();
+  });
+});
+
+// BP-1276
+describe("claiming a task whose agent has a Plan step", () => {
+  const planStep = { key: "plan-for-approval", kind: "step", name: "Plan", capability: "plan", provider: "claude" };
+  const claim = (headers: Record<string, string> = {}) => POST(request({ ...authed, ...headers }), { params: Promise.resolve({ projectId: "CP" }) });
+  const KNOWS = { "x-cp-capabilities": "gate-commands,plan-step" };
+
+  it("steps over those agents for a worker that does not know the step, and only for one", async () => {
+    agentsThatPlan.mockResolvedValue(["planner"]);
+
+    await claim({ "x-cp-capabilities": "gate-commands,multi-repository" });
+    expect(claimNextTask.mock.calls[0][6]).toEqual(["planner"]);
+
+    await claim(KNOWS);
+    expect(claimNextTask.mock.calls[1][6]).toEqual([]);
+  });
+
+  it("hands back, refunded, a task whose agent was given the step after the filter", async () => {
+    snapshotFor.mockResolvedValue({ agentId: "a1", name: "Edited", sequence: [planStep] });
+
+    expect((await claim()).status).toBe(204);
+    expect(releaseTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, "t1", expect.objectContaining({ refund: true }));
+    expect(claimedPlanOf).not.toHaveBeenCalled();
+  });
+
+  it("carries the plan, judged against the task it hands over, and only for such an agent", async () => {
+    claimedPlanOf.mockResolvedValue({ basis: "b", approved: null, previous: null });
+    expect(await (await claim(KNOWS)).json()).not.toHaveProperty("plan");
+
+    snapshotFor.mockResolvedValue({ agentId: "a1", name: "Plans first", sequence: [planStep] });
+    expect(await (await claim(KNOWS)).json()).toMatchObject({ plan: { basis: "b", approved: null, previous: null } });
+    expect(claimedPlanOf.mock.calls[0][2]).toMatchObject({ _id: "t1", taskNumber: 1 });
+  });
+
+  it("hands the task back rather than have it planned again when the plan cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    snapshotFor.mockResolvedValue({ agentId: "a1", name: "Plans first", sequence: [planStep] });
+    claimedPlanOf.mockRejectedValue(new Error("down"));
+
+    expect((await claim(KNOWS)).status).toBe(204);
+    // Refunded, it would be claimed first again and again, and every task behind it would wait
+    expect(releaseTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, "t1", expect.objectContaining({ refund: false }));
+  });
+
+  it("gives the attempt back when the agent would not have read the plan as its step", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    claimedPlanOf.mockRejectedValue(new Error("down"));
+
+    expect((await claim(KNOWS)).status).toBe(204);
+    expect(releaseTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, "t1", expect.objectContaining({ refund: true }));
+  });
+
+  describe("rejected, and then given to an agent without the step", () => {
+    const previous = { text: "1. Add a table", why: "rejected", remarks: "We use files", by: "Anna", username: "anna", at: new Date("2027-01-02T10:00:00Z") };
+    beforeEach(() => claimedPlanOf.mockResolvedValue({ basis: "b", approved: null, previous }));
+
+    it.each([["knows plans", KNOWS], ["knows none", {}]])("tells a worker that %s why, and not what was rejected", async (_, headers) => {
+      const told = await (await claim(headers)).json();
+      expect(told.lastQuestion.comments).toEqual([expect.objectContaining({ username: "anna", body: expect.stringMatching(/I rejected the plan[^]*We use files$/) })]);
+      expect(JSON.stringify(told)).not.toContain("Add a table");
+    });
+
+    it("stands before a later answer for a worker that reads the earlier stops, and with the newest stop for one that does not", async () => {
+      const at = (hour: number) => new Date(Date.UTC(2027, 0, 2, hour));
+      const asked = { outcome: "blocked", text: "Files?", askedAt: at(11), comments: [{ author: "Jan", username: "jan", body: "Use the database after all", createdAt: at(12) }], olderLeftOut: false };
+      const refused = { outcome: "refused", text: "a test fails", askedAt: at(13), comments: [], olderLeftOut: false };
+      answeredBeforeOf.mockResolvedValue([asked]);
+      lastQuestionOf.mockResolvedValue(refused);
+
+      const told = await (await claim(KNOWS)).json();
+      expect(told.answeredBefore.map(({ comments }: typeof asked) => comments.map(({ body }) => body))).toEqual([[expect.stringMatching(/We use files$/)], ["Use the database after all"]]);
+      expect(told.lastQuestion.comments).toEqual([]);
+
+      expect((await (await claim()).json()).lastQuestion.comments).toMatchObject([{ username: "anna" }]);
+    });
+
+    it("says it once to an agent that plans, in the plan itself", async () => {
+      snapshotFor.mockResolvedValue({ agentId: "a1", name: "Plans first", sequence: [planStep] });
+      expect(await (await claim(KNOWS)).json()).toMatchObject({ plan: { previous: { remarks: "We use files" } }, lastQuestion: null });
+    });
+  });
+
+  describe("approved for an agent that has lost the step since", () => {
+    const approved = { text: "1. Add a table", remarks: "Keep it small", by: "Anna", username: "anna", at: new Date("2027-01-02T10:00:00Z") };
+    beforeEach(() => claimedPlanOf.mockResolvedValue({ basis: "b", approved, previous: null }));
+
+    it("travels all the same", async () => {
+      expect(await (await claim(KNOWS)).json()).toMatchObject({ plan: { approved: { text: "1. Add a table", remarks: "Keep it small" } }, lastQuestion: null });
+    });
+
+    it("reaches a worker that knows no plans as the question it can read", async () => {
+      expect((await (await claim()).json()).lastQuestion).toMatchObject({
+        outcome: "blocked",
+        comments: [{ username: "anna", body: expect.stringMatching(/1\. Add a table[^]*Keep it small/) }],
+      });
+    });
   });
 });
 

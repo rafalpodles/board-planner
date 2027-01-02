@@ -8,6 +8,7 @@ import { runDirectoryPrefix, sweepRunDirectories } from "../run-directories.js";
 import { parseStream, StreamEvent } from "../stream.js";
 import { ExecutionResult, RunOutcome } from "../types.js";
 import { AgentRun, CodingAgent, EditCall, ReviewCall, Verdict } from "./agent.js";
+import { everySkillOff } from "./codex-skills.js";
 import { isExecutionResult, isRecord, isVerdict } from "./shapes.js";
 
 /**
@@ -36,6 +37,9 @@ import { isExecutionResult, isRecord, isVerdict } from "./shapes.js";
  *   it, a diff included, loads that skill's whole text. `skills.include_instructions=false` takes away
  *   the list and not the second, so the reviewer's checkout loses both folders as well (BP-1297,
  *   measured on 0.167.0). A setting the CLI does not know is ignored, and the run goes on.
+ * - A step keeps the folders, which its task may be about, and every skill Codex would find there is
+ *   switched off by its path: it loads only one it found and that is on, whatever in a prompt names it.
+ *   The worker hands the base commit's skills over itself (BP-1261, measured on 0.167.0).
  * - A refresh token works once. A run that renewed its copy of the login would leave the operator's
  *   own dead, so the copy carries none and the worker renews the login before the run, outside the
  *   sandbox (BP-1095, measured on 0.167.0 with a made-up login against a local stand-in server).
@@ -43,7 +47,10 @@ import { isExecutionResult, isRecord, isVerdict } from "./shapes.js";
  *   not yet with a real limit.
  */
 
-const REVIEWER_TAKES_NO_INSTRUCTIONS = ["project_doc_max_bytes=0", "skills.include_instructions=false", "skills.bundled.enabled=false"];
+const NO_SKILLS_LISTED = ["skills.include_instructions=false", "skills.bundled.enabled=false"];
+const REVIEWER_TAKES_NO_INSTRUCTIONS = ["project_doc_max_bytes=0", ...NO_SKILLS_LISTED];
+
+const settings = (values: string[]): string[] => values.flatMap((value) => ["-c", value]);
 
 // Every feature `codex features list` reports as stable and on that is a capability beyond a shell,
 // the patch tool and image viewing
@@ -344,8 +351,13 @@ export function codexAgent(path: string, options: CodexOptions = {}): CodingAgen
     sessionReadable: () => [],
     runIn,
 
-    async prepare(schema: object) {
+    async prepare(schema: object, cwd: string) {
+      const skillsOff = everySkillOff(cwd, childEnv().HOME);
       const sourceHome = options.sourceHome ?? codexSourceHome();
+      if ("refusal" in skillsOff) {
+        if (!skillsOff.ofTheCheckout) options.hold?.(skillsOff.refusal, codexLoginStamp(sourceHome));
+        return skillsOff;
+      }
       const source = join(sourceHome, "auth.json");
       if (!existsSync(source)) {
         return { refusal: `codex is not signed in as this user: there is no ${source} (run \`codex login\` as the user the worker runs as)` };
@@ -367,17 +379,19 @@ export function codexAgent(path: string, options: CodexOptions = {}): CodingAgen
       return {
         ...runIn(dir),
         dir,
+        settings: [skillsOff.setting],
         cleanup: async () => removeRunHome(dir, options.logError),
       };
     },
 
     editArgs(call: EditCall) {
       // No system-prompt flag: the rules go first in the one prompt. `--` so a prompt can never read as a flag
-      return [...base(call.model, call.run, []), "--", `${call.systemPrompt}\n\n---\n\n${call.prompt}`];
+      const prompt = `${call.systemPrompt}\n\n---\n\n${call.prompt}`;
+      return [...base(call.model, call.run, settings([...NO_SKILLS_LISTED, ...(call.run.settings ?? [])])), "--", prompt];
     },
 
     reviewArgs(call: ReviewCall) {
-      return [...base(call.model, call.run, REVIEWER_TAKES_NO_INSTRUCTIONS.flatMap((setting) => ["-c", setting])), "--", `${call.systemPrompt}\n\n---\n\n${call.prompt}`];
+      return [...base(call.model, call.run, settings([...REVIEWER_TAKES_NO_INSTRUCTIONS, ...(call.run.settings ?? [])])), "--", `${call.systemPrompt}\n\n---\n\n${call.prompt}`];
     },
 
     parseEvents: (text) => parseStream(text).flatMap(toTelemetry),

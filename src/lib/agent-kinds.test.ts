@@ -119,8 +119,8 @@ describe("gateKindByKey", () => {
 
 describe("CAPABILITIES", () => {
   // What a step may touch. The worker owns these: the UI names one, it never composes a tool list.
-  it("names exactly the two the worker implements", () => {
-    expect(CAPABILITIES.map((c) => c.value)).toEqual(["read-only", "edit"]);
+  it("names exactly the three the worker implements", () => {
+    expect(CAPABILITIES.map((c) => c.value)).toEqual(["read-only", "edit", "plan"]);
   });
 
   it("gives each one a label and a hint saying what it permits", () => {

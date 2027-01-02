@@ -3,6 +3,7 @@ import { RepoInventory } from "./config.js";
 import { CommandHandlers, HaltReport, isWorkerCommand } from "./commands.js";
 import { PreflightCheck } from "./preflight.js";
 import { parseStops, RunStop } from "./run-stops.js";
+import { parseWaiting, WaitingTask } from "./waiting.js";
 
 export const PROTOCOL_VERSION = 1;
 
@@ -49,6 +50,8 @@ export interface HeartbeatDeps {
   handlers: CommandHandlers;
   // Runs of this machine that somebody stopped from their task, on every answer until they have ended
   onStops?: (stops: RunStop[]) => void;
+  // The whole list on every answer; an unreachable server leaves the last one standing
+  onWaiting?: (waiting: WaitingTask[]) => void;
   // Called once a registration has stored a new identity
   onRegistered?: () => void;
   // Whether the loop is paused and who paused it. The board cannot see a pause made on the machine
@@ -276,6 +279,7 @@ export function startHeartbeat(deps: HeartbeatDeps): Heartbeat {
       if (lastUnreachableReason) log("heartbeat reached the server again");
       lastUnreachableReason = "";
 
+      if (response.status === 401 || response.status === 403) deps.onWaiting?.([]);
       if (response.status === 403) {
         for (const cb of abortCallbacks) cb();
       } else if (response.status === 401) {
@@ -288,7 +292,9 @@ export function startHeartbeat(deps: HeartbeatDeps): Heartbeat {
           command?: unknown;
           commandIssuedAt?: unknown;
           stops?: unknown;
+          waiting?: unknown;
         } | null;
+        if (body) deps.onWaiting?.(parseWaiting(body.waiting));
         const stops = parseStops(body?.stops);
         if (stops.length > 0) deps.onStops?.(stops);
         if (body && isWorkerCommand(body.command)) {

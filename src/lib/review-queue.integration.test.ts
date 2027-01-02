@@ -214,6 +214,13 @@ describe.skipIf(!uri)("reviewQueue against a real mongod", () => {
       expect(await titles(viewer)).toEqual([]);
     });
 
+    it("that is a plan comes as the start of it, in plain text", async () => {
+      await task("asks", asking({ question: question({ kind: "plan", options: [], text: `## What Changes\n\n- keep **the owner**\n${"and more ".repeat(1_000)}` }) }));
+      const { question: plan } = await only();
+      expect(plan).toMatchObject({ kind: "plan", text: expect.stringMatching(/^What Changes: keep the owner and more .*…$/) });
+      expect(plan!.text.length).toBeLessThanOrEqual(300);
+    });
+
     it("is a session's too, in the column it works in, as long as the hold waits for it", async () => {
       const _id = new Types.ObjectId();
       const hold = { user: bob._id, client: "Claude Code", takenAt: day(4), renewedAt: day(4), question: _id, credentialHash: "c", from: { status: "todo", assignee: bob._id } };

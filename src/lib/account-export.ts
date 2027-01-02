@@ -112,7 +112,7 @@ export async function accountExport(db: ScopedDb, user: IdentifiedSubject) {
     answersToAgents: questioned.flatMap((t) =>
       [...(t.earlierQuestions ?? []), ...(t.question ? [t.question] : [])].flatMap(({ answer }) =>
         answer && String(answer.by) === String(userId)
-          ? [{ task: taskKey(t), createdAt: answer.at, option: answer.option, text: answer.text }]
+          ? [{ task: taskKey(t), createdAt: answer.at, option: answer.option, text: answer.text, ...(answer.verdict ? { verdict: answer.verdict } : {}) }]
           : []
       )
     ),

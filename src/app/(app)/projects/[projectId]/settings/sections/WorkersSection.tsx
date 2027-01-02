@@ -23,7 +23,7 @@ import {
 import { projectRemotes, sameRepo } from "@/lib/repo-match";
 import { ApiAgentRun, ApiProject, ApiWorker } from "@/types";
 import { SectionProps } from "./types";
-import { COST_PLUS_NOTE, costLabel, endedBadly, endState, skillsLabel } from "@/lib/run-outcome";
+import { COST_PLUS_NOTE, costLabel, endedBadly, endState, repairsLabel, skillsLabel } from "@/lib/run-outcome";
 import Link from "next/link";
 import { agentSetupHref } from "@/lib/agent-setup";
 import { useStore } from "@/app/(app)/agents/store";
@@ -524,6 +524,11 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
                         className={`px-3 py-2 ${endedBadly(run) ? "text-danger" : "text-success"}`}
                       >
                         {endState(run, "project")}
+                        {repairsLabel(run) && (
+                          <span data-testid="run-repairs" className="mt-0.5 block text-xs text-text-muted">
+                            {repairsLabel(run)}
+                          </span>
+                        )}
                         {/* What the run said on the way out. It was written to the database and
                             rendered nowhere, so the only way to read it was a Mongo shell. */}
                         {run.detail && (

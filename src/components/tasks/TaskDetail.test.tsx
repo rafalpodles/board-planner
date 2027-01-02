@@ -1129,6 +1129,40 @@ describe("TaskDetail, a question an agent asked (BP-1285)", () => {
     expect(screen.getByTestId("activity-panel").dataset.questions).toBe("q2,q0,q1");
   });
 
+  it("keeps a rejected plan on top, with the way to a new one, until a run has started since (BP-1276)", async () => {
+    const answer = { option: "", text: "too wide", verdict: "rejected", by: null, at: "2027-01-01T10:00:00Z" };
+    const plan = { basis: "b", edited: false, agentPlans: true, ranSince: false, finished: false };
+    const rejected = asked({ kind: "plan", text: "1. Change a.ts", state: "answered", canAnswer: false, returnTo: "todo", answer, plan });
+    await opened({ status: "checking", question: rejected });
+    expect(screen.getByTestId("question-headline").textContent).toBe("Rejected");
+    expect(screen.getByRole("button", { name: "Move to To Do for a New Plan" })).toBeTruthy();
+
+    cleanup();
+    await opened({ status: "checking", question: { ...rejected, plan: { ...plan, ranSince: true } } });
+    expect(screen.queryByTestId("question-panel")).toBeNull();
+    expect(screen.getByText("Earlier Questions and Plans (1)")).toBeTruthy();
+  });
+
+  it("keeps an approved plan on top while it waits for its run and while that run works, and no longer (BP-1276)", async () => {
+    const answer = { option: "", text: "", verdict: "approved", by: null, at: "2027-01-01T10:00:00Z" };
+    const plan = { basis: "b", edited: false, agentPlans: true, ranSince: true, finished: false };
+    const question = (over: object = {}) => asked({ kind: "plan", text: "1. Change a.ts", state: "answered", canAnswer: false, returnTo: "todo", answer, plan: { ...plan, ...over } });
+    const waiting = { status: "todo", handover: { willRun: true } };
+    const working = { status: "doing", execution: { workerId: "w1", phase: "Implement" } };
+
+    for (const task of [waiting, working]) {
+      await opened({ ...task, question: question() });
+      expect(screen.getByTestId("question-headline").textContent).toBe("Approved");
+      cleanup();
+    }
+    for (const task of [{ status: "checking" }, { ...working, question: question({ edited: true }) }, { ...working, question: question({ finished: true }) }]) {
+      await opened({ question: question(), ...task });
+      expect(screen.queryByTestId("question-panel")).toBeNull();
+      expect(screen.getByText("Earlier Questions and Plans (1)")).toBeTruthy();
+      cleanup();
+    }
+  });
+
   it.each([
     ["the card", { status: "todo", question: ANSWERED, handover: { willRun: true } }],
     ["the earlier questions", { status: "todo", question: ANSWERED }],

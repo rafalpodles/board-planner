@@ -34,6 +34,7 @@ describe("a question on both sides", () => {
     expect(limit(RECORD, "MAX_REASON_CHARS")).toBeGreaterThanOrEqual(MAX_REASON_CHARS);
     expect(limit(RECORD, "MAX_OPTION_CHARS")).toBeGreaterThanOrEqual(MAX_OPTION_CHARS);
     expect(limit(RECORD, "MAX_QUESTION_OPTIONS")).toBe(MAX_OPTIONS);
-    expect(ROUTE).toMatch(/import \{ MAX_OPTION_CHARS, MAX_QUESTION_CHARS, MAX_QUESTION_OPTIONS, MAX_REASON_CHARS[^}]*\} from "@\/lib\/task-question-record"/);
+    const imported = /import \{([^}]*)\} from "@\/lib\/task-question-record"/.exec(ROUTE)?.[1].split(",").map((name) => name.trim());
+    expect(imported).toEqual(expect.arrayContaining(["MAX_OPTION_CHARS", "MAX_PLAN_CHARS", "MAX_QUESTION_CHARS", "MAX_QUESTION_OPTIONS", "MAX_REASON_CHARS"]));
   });
 });

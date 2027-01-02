@@ -8,6 +8,13 @@ public struct PanelSummary: Equatable, Sendable {
 }
 
 extension WorkerState {
+    /// What the menu bar icon says aloud: the headline, and the badge the headline does not explain
+    public func spokenSummary(now: Date) -> String {
+        let headline = panelSummary(now: now, pollSeconds: nil).headline
+        guard !waiting.isEmpty, effectiveHealth(now: now) != .needsHuman else { return "Board Planner, \(headline)" }
+        return "Board Planner, \(headline), \(WaitingTask.count(waiting.count, of: waiting)) waiting for you"
+    }
+
     /// The three lines the panel opens with. Built from `effectiveHealth`, the same reading the icon
     /// takes, so the two channels cannot say different things about one machine (BP-616).
     public func panelSummary(now: Date, pollSeconds: Int?) -> PanelSummary {
@@ -27,7 +34,7 @@ extension WorkerState {
                 : "Not claiming new tasks."
             return PanelSummary(headline: "Paused", detail: detail, pill: "Paused")
         case .needsHuman:
-            let detail = currentTaskKey.map { "\($0) is waiting for you." } ?? "A task is waiting for you."
+            let detail = currentTaskIsWaiting ? "" : currentTaskKey.map { "\($0) is waiting for you." } ?? "A task is waiting for you."
             return PanelSummary(headline: "Needs a human", detail: detail, pill: "Needs you")
         case .faulted:
             return PanelSummary(headline: machineFaultHeadline, detail: "See the task for the reason.", pill: "Fault")

@@ -114,6 +114,7 @@ const FILES_THAT_RUN_GIT = [
   "pipeline-several.ts",
   "pipeline.ts",
   "provenance.ts",
+  "repaired-change.ts",
   "repos.ts",
   "workspace.ts",
   "worktree-pin.ts",

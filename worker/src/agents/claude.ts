@@ -18,6 +18,7 @@ import { isExecutionResult, isRecord, isVerdict } from "./shapes.js";
 const CAPABILITY_TOOLS: Record<Capability, string> = {
   "read-only": "Read Grep Glob",
   edit: "Read Edit Write Grep Glob",
+  plan: "Read Grep Glob",
 };
 
 // No settings file applies to a run, neither the operator's (BP-1123) nor the checkout's (BP-1241)
@@ -175,7 +176,7 @@ export function claudeAgent(
     id: "claude",
     tool: "claude",
     path,
-    worktreeWritable: () => true,
+    worktreeWritable: (capability) => capability !== "plan",
     reviewerWritesCheckout: true,
     reviewCheckoutWithout: [],
     hasShell: false,

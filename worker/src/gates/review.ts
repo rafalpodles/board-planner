@@ -12,6 +12,7 @@ import { startFault } from "../agents/start.js";
 import { nodeWorktreeDisk, WorktreeDisk } from "../worktree-disk.js";
 import { gitArgs, localGitEnv, requireGitPath } from "../git-safety.js";
 import { plantedConfig } from "../repos.js";
+import { boardRulesForReview } from "../board-rules.js";
 import { answersForReview } from "../last-question.js";
 import { namesUploadedFile } from "../pictures.js";
 import { ClaimedTask, Gate, GateContext } from "../types.js";
@@ -281,14 +282,14 @@ export function reviewGate(
 
       let run: AgentRun | undefined;
       try {
-        const prepared = await agent.prepare(VERDICT_SCHEMA);
-        if ("refusal" in prepared) return { ok: false, reason: prepared.refusal, machineFault: true };
-        run = prepared;
         const removed = await removeFromCheckout(checkout.path, agent.reviewCheckoutWithout);
+        const prepared = await agent.prepare(VERDICT_SCHEMA, checkout.path);
+        if ("refusal" in prepared) return { ok: false, reason: prepared.refusal, machineFault: !prepared.ofTheCheckout };
+        run = prepared;
         const answers = answersForReview(context.task);
         const reviewArgs = agent.reviewArgs({
           prompt: buildPrompt(context, answers?.quoted, removed),
-          systemPrompt: reviewRules(prompt, context.task, answers),
+          systemPrompt: `${reviewRules(prompt, context.task, answers)}${boardRulesForReview(context.task)}`,
           model,
           verdictSchema: VERDICT_SCHEMA,
           run,
@@ -324,6 +325,7 @@ export function reviewGate(
         if (result.timedOut) {
           return {
             ok: false,
+            outOfTime: true,
             reason: `the review could not be completed: it timed out after ${timeoutMs}ms`,
           };
         }
@@ -354,6 +356,7 @@ export function reviewGate(
           : {
               ok: false,
               reason: `the reviewer rejected the change: ${capped(verdict.reason)}`,
+              repairable: true,
             };
       } finally {
         // Whatever the run's own cleanup does, the checkout still goes

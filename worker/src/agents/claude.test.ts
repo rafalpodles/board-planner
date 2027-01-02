@@ -32,7 +32,7 @@ describe("the claude adapter's argv", () => {
 
       expect(args).toContain("--setting-sources=");
       expect(value(args, "--add-dir")).toBe(".");
-      expect(await agent.prepare({})).toMatchObject({ env: { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1" } });
+      expect(await agent.prepare({}, "/nowhere")).toMatchObject({ env: { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1" } });
       expect(args).not.toContain("--safe-mode");
       expect(args).not.toContain("--bare");
     },
@@ -287,7 +287,7 @@ describe("the login's renewal before a run", () => {
     vi.stubEnv("CP_API_TOKEN", "cp_secret");
     const runner = runnerAnswering(ok);
 
-    expect(await claudeAgent("/opt/bin/claude", runner).prepare({})).not.toHaveProperty("refusal");
+    expect(await claudeAgent("/opt/bin/claude", runner).prepare({}, "/nowhere")).not.toHaveProperty("refusal");
 
     expect(runner.run).toHaveBeenCalledTimes(1);
     const [command, args, opts] = runner.run.mock.calls[0];
@@ -304,15 +304,15 @@ describe("the login's renewal before a run", () => {
 
   it("lets the run go on, and say what is wrong itself, when the renewal fails", async () => {
     const refusing = runnerAnswering(async () => ({ code: 1, stdout: "", stderr: "Login expired", timedOut: false }));
-    expect(await claudeAgent("/opt/bin/claude", refusing).prepare({})).not.toHaveProperty("refusal");
+    expect(await claudeAgent("/opt/bin/claude", refusing).prepare({}, "/nowhere")).not.toHaveProperty("refusal");
 
     const broken = runnerAnswering(async () => Promise.reject(new Error("spawn EAGAIN")));
-    expect(await claudeAgent("/opt/bin/claude", broken).prepare({})).not.toHaveProperty("refusal");
+    expect(await claudeAgent("/opt/bin/claude", broken).prepare({}, "/nowhere")).not.toHaveProperty("refusal");
   });
 
   it("spawns nothing for a claude that was never found", async () => {
     const runner = runnerAnswering(ok);
-    await claudeAgent("", runner).prepare({});
+    await claudeAgent("", runner).prepare({}, "/nowhere");
     expect(runner.run).not.toHaveBeenCalled();
   });
 });

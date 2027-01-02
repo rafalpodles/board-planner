@@ -16,19 +16,39 @@ export interface EditorComments {
   olderLeftOut: boolean;
 }
 
-/** The newest comments a person wrote in the app since a moment, by somebody who may edit this task now, oldest first. */
+export const namesOf = ({ fullName, username }: { fullName?: string; username: string }) => ({
+  author: fullName?.trim() || username,
+  username,
+});
+
+/** Those of these people whose words count: with an active account, and allowed to edit this task now. */
+export async function editorsAmong(
+  db: ScopedDb,
+  { projectId, taskId, people }: { projectId: string; taskId: string; people: string[] }
+) {
+  const active = await db.User.find({ _id: { $in: people }, deactivatedAt: null })
+    .select("username fullName role organisation")
+    .lean();
+  const verdicts = await Promise.all(active.map((person) => taskVerdict(db, person, projectId, taskId, "edit")));
+  return new Map(
+    active.filter((_, index) => verdicts[index].kind === "allowed").map((person) => [String(person._id), person])
+  );
+}
+
+/** The newest comments a person wrote in the app since a moment, or between two, by somebody who may edit this task now, oldest first. */
 export async function editorCommentsSince(
   db: ScopedDb,
   {
     projectId,
     taskId,
     since,
+    until,
     namingFiles = false,
-  }: { projectId: string; taskId: string; since: Date; /** Only those that name an uploaded file */ namingFiles?: boolean }
+  }: { projectId: string; taskId: string; since: Date; until?: Date; /** Only those that name an uploaded file */ namingFiles?: boolean }
 ): Promise<EditorComments> {
   const writtenInTheApp = {
     task: taskId,
-    createdAt: { $gt: since },
+    createdAt: { $gt: since, ...(until ? { $lte: until } : {}) },
     source: "web-ui" as const,
     editedSource: { $in: [null, "web-ui" as const] },
     ...(namingFiles ? { body: { $regex: UPLOAD_ADDRESS, $options: "i" } } : {}),
@@ -37,13 +57,7 @@ export async function editorCommentsSince(
   // Whoever may not edit is left out before the limit, or their comments could push an editor's out
   const writers = (await db.Comment.distinct("author", writtenInTheApp)).map(String);
   if (writers.length === 0) return { comments: [], olderLeftOut: false };
-  const people = await db.User.find({ _id: { $in: writers }, deactivatedAt: null })
-    .select("username fullName role organisation")
-    .lean();
-  const verdicts = await Promise.all(people.map((person) => taskVerdict(db, person, projectId, taskId, "edit")));
-  const editors = new Map(
-    people.filter((_, index) => verdicts[index].kind === "allowed").map((person) => [String(person._id), person])
-  );
+  const editors = await editorsAmong(db, { projectId, taskId, people: writers });
   if (editors.size === 0) return { comments: [], olderLeftOut: false };
 
   const newestFirst = await db.Comment.find({
@@ -59,15 +73,11 @@ export async function editorCommentsSince(
     comments: newestFirst
       .slice(0, EDITOR_COMMENTS_LIMIT)
       .reverse()
-      .map((comment) => {
-        const person = editors.get(String(comment.author))!;
-        return {
-          author: person.fullName?.trim() || person.username,
-          username: person.username,
-          body: comment.body,
-          createdAt: comment.createdAt,
-        };
-      }),
+      .map((comment) => ({
+        ...namesOf(editors.get(String(comment.author))!),
+        body: comment.body,
+        createdAt: comment.createdAt,
+      })),
     olderLeftOut: newestFirst.length > EDITOR_COMMENTS_LIMIT,
   };
 }

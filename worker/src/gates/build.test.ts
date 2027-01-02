@@ -103,6 +103,8 @@ describe("buildGate", () => {
       // command ends — not the whole of `/var/folders`, which every process of this user writes to
       expect.stringMatching(/^W1=.*cp-gate-/),
       `W2=${realpathSync(npmCacheDir())}`,
+      // The same for the cache directory macOS names for the user (BP-1345)
+      expect.stringMatching(/^W3=\/private\/var\/folders\/[^/]+\/[^/]+\/C\/cp-gate-/),
     ]);
     // npm is told where it is, or it would reach for the operator's own `~/.npm` and be denied
     expect(run.mock.calls[0][2].env?.npm_config_cache).toBe(npmCacheDir());
@@ -123,11 +125,13 @@ describe("buildGate", () => {
     await buildGate(r, NPM_PATH, TIMEOUT_MS).run(context);
 
     const args = run.mock.calls[1][1];
-    // The list, not its length: two entries with the cache swapped in for the scratch directory is
-    // also two, and that is the mistake this test exists to catch (found in review)
+    // The list, not its length: as many entries with the npm cache swapped in for the scratch
+    // directory is the same length, and that is the mistake this test exists to catch (found in review)
     expect(args.filter((_, index) => args[index - 1] === "-D")).toEqual([
       `W0=${realpathSync(worktree)}`,
       expect.stringMatching(/^W1=.*cp-gate-/),
+      // The same for the cache directory macOS names for the user (BP-1345)
+      expect.stringMatching(/^W2=\/private\/var\/folders\/[^/]+\/[^/]+\/C\/cp-gate-/),
     ]);
     expect(args.join(" ")).not.toContain(npmCacheDir());
   });
@@ -375,7 +379,7 @@ describe("buildGate", () => {
 
     const result = await buildGate(r, NPM_PATH, TIMEOUT_MS).run(context);
 
-    expect(result.ok).toBe(false);
+    expect(result).toMatchObject({ ok: false, outOfTime: true });
     expect(result.reason).toMatch(/never started/);
     expect(run).toHaveBeenCalledTimes(1);
   });

@@ -48,6 +48,7 @@ const SOME_CONFIG: LocalConfigView = {
   githubAccounts: [{ login: "octocat", active: true }],
   offers: [],
   catalogue: [],
+  waiting: [],
   projects: [
     {
       project: "p1",
@@ -377,6 +378,7 @@ describe("the progress stream", () => {
         githubAccounts: [{ login: "owner", active: true }],
         offers: [],
         catalogue: [],
+        waiting: [],
         projects: [
           {
             project: "BP",
@@ -406,6 +408,7 @@ describe("the progress stream", () => {
       githubAccounts: [{ login: "owner", active: true }],
       offers: [],
       catalogue: [],
+      waiting: [],
       projects: [
         {
           project: "BP",
@@ -447,6 +450,7 @@ describe("the progress stream", () => {
         githubAccounts: [{ login: "owner", active: true }],
         offers: [],
         catalogue: [],
+        waiting: [],
         projects: [
           {
             project: "BP",

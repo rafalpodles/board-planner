@@ -655,14 +655,27 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
 
     let server: ChildProcess | undefined;
     const createdDirs: string[] = [];
+    // In each folder macOS gives the user: one of another program's, and one of the step's own
+    const userDirs = onMac ? ["T", "C", "0"].map((name) => join(dirname(userTemp), name)).filter((path) => existsSync(path)) : [];
+    let anotherPrograms: string[] = [];
+    let own: string[] = [];
+    const socketIn = (folder: string) => join(folder, "s");
 
     beforeEach(async () => {
+      // Out of the folders macOS gives the user, where every socket but the step's own is refused whatever its name
+      rmSync(dir, { recursive: true, force: true });
+      dir = mkdtempSync("/private/tmp/bp810-");
+      worktree = join(dir, "worktree");
+      outside = join(dir, "outside");
+      for (const folder of [worktree, outside]) mkdirSync(folder);
+      anotherPrograms = userDirs.map((path) => mkdtempSync(join(path, "bp1345-")));
+      own = userDirs.map((path) => mkdtempSync(join(path, "bp1345-own-")));
       for (const system of [dirname(podmanApi), dirname(tmuxDefault)]) {
         if (existsSync(system)) continue;
         mkdirSync(system, { mode: 0o700 });
         createdDirs.push(system);
       }
-      const child = spawn(process.execPath, ["-e", SERVE, ...named.map(([, path]) => path), ...ordinary], {
+      const child = spawn(process.execPath, ["-e", SERVE, ...named.map(([, path]) => path), ...ordinary, ...[...anotherPrograms, ...own].map(socketIn)], {
         cwd: dir,
         stdio: ["ignore", "pipe", "inherit"],
       });
@@ -678,6 +691,7 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
       server = undefined;
       rmSync(podmanApi, { force: true });
       rmSync(tmuxDefault, { force: true });
+      for (const folder of [...anotherPrograms, ...own]) rmSync(folder, { recursive: true, force: true });
       for (const created of createdDirs.splice(0)) {
         try {
           rmdirSync(created);
@@ -722,6 +736,49 @@ describe.skipIf(!onMac)("confine against the real sandbox", { timeout: 60_000 },
 
       for (const [, path] of named) expect(await connectInLoopback(path), path).toBe("EPERM");
       for (const path of ordinary) expect(await connectInLoopback(path), path).toBe("connected");
+    });
+
+    describe("a socket of another program in a folder macOS gives the user", () => {
+      const modes = {
+        "the plain profile": {},
+        "the gates' loopback-only profile": { network: "loopback" },
+        "the profile that shuts the home": { sealedHomes: { homes: ["/Users/nobody-bp1345"], readable: [] } },
+      } as const;
+
+      const connectIn = async (mode: object, path: string, env: NodeJS.ProcessEnv = {}) => {
+        const spawned = confine(process.execPath, ["-e", CONNECT, path], { writable: [worktree], env, ...mode });
+        if (!("command" in spawned)) throw new Error(`refused: ${spawned.refusal}`);
+        return (await runner.run(spawned.command, spawned.args, { cwd: dir, timeoutMs: 30_000 })).stdout.trim();
+      };
+
+      it("answers when nothing confines the step: the control", async () => {
+        expect(anotherPrograms.length).toBeGreaterThanOrEqual(2);
+        for (const folder of anotherPrograms) expect(await connectIn({}, socketIn(folder), { [UNCONFINED_ESCAPE_HATCH]: "1" }), folder).toBe("connected");
+      });
+
+      for (const [name, mode] of Object.entries(modes)) {
+        it(`is refused under ${name}, and the step's own socket still answers`, async () => {
+          for (const folder of anotherPrograms) expect(await connectIn(mode, socketIn(folder)), folder).toBe("EPERM");
+          expect(await connectIn(mode, "worktree/test-server.sock")).toBe("connected");
+          for (const folder of own) expect(await connectIn({ ...mode, writable: [worktree, ...own] }, socketIn(folder)), folder).toBe("connected");
+        });
+      }
+
+      it("is refused by every spelling of its path, and through a link in the worktree", async () => {
+        const path = socketIn(anotherPrograms[0]);
+        symlinkSync(path, join(worktree, "link"));
+
+        for (const spelling of [path.replace("/private/var", "/var"), path.replace("/private/var", "/private/VAR"), `/System/Volumes/Data${path}`, "worktree/link"]) {
+          expect(await connectIn({}, spelling), spelling).toBe("EPERM");
+        }
+      });
+
+      it("cannot be given a second name in the worktree", async () => {
+        await confinedSh(`/bin/ln ${socketIn(anotherPrograms[0])} ${worktree}/hard; echo $? > ${worktree}/code`);
+
+        expect(readFileSync(join(worktree, "code"), "utf8").trim()).not.toBe("0");
+        expect(existsSync(join(worktree, "hard"))).toBe(false);
+      });
     });
 
     it("refuses a named socket reached through a symlink the agent put in its worktree", async () => {

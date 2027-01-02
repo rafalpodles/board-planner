@@ -248,6 +248,7 @@ const {
   heldRunRefusal,
   CRITERION_ROWS_PER_WRITE,
 } = await import("./task-service");
+const { onTaskStatusChanged } = await import("@/lib/pm/triggers");
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
 const { DEFAULT_ORGANISATION_ID } = await import("@/lib/organisation-field");
 const db = scopedToDefaultOrganisation();
@@ -2589,6 +2590,20 @@ describe("a status change announces the same things whichever path made it", () 
 
     await announceStatusChange(db, move);
     expect(createNotificationsMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks the PM to look at a move, except at one that waits for a person", async () => {
+    setup();
+    const moved = { _id: "t1", taskNumber: 7, title: "x", status: "shipped" } as never;
+    const move = { projectId: "p1", taskId: "t1", oldTask: { _id: "t1", taskNumber: 7, title: "x", status: "doing" } as never, task: moved, actorId: "actor", project: board as never };
+    vi.mocked(onTaskStatusChanged).mockClear();
+
+    await announceStatusChange(db, { ...move, forAPerson: true });
+    expect(onTaskStatusChanged).not.toHaveBeenCalled();
+    expect(webhookPayloads()).toHaveLength(1);
+
+    await announceStatusChange(db, move);
+    expect(onTaskStatusChanged).toHaveBeenCalledTimes(1);
   });
 
   it("dispatches the identical webhook from the edit form", async () => {

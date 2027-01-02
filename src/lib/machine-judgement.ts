@@ -1,10 +1,11 @@
 import type { ApiHandoverReadiness } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
-import { agentsOutOfReach } from "@/lib/agent-providers";
+import { type AgentReader, agentsOutOfReach } from "@/lib/agent-providers";
 import { agentsSplitOutOfReach, gatesOutOfReach } from "@/lib/command-gates";
 import { hasSeveralRepositories } from "@/lib/repositories";
+import { agentsThatPlanHere } from "@/lib/task-plan";
 import { repositoryCoverage } from "@/lib/repo-match";
-import { GATE_COMMANDS, MULTI_REPOSITORY } from "@/lib/worker-capabilities";
+import { GATE_COMMANDS, MULTI_REPOSITORY, PLAN_STEP } from "@/lib/worker-capabilities";
 import { liveMachinesFor, machineReadinessFor, namesGateCommands } from "@/lib/worker-service";
 
 /** What judgeMachines reads of a worker, for every route that asks it */
@@ -21,6 +22,7 @@ export type MachineVerdict = Pick<
   | "agentsOutOfReach"
   | "gatesOutOfReach"
   | "splitOutOfReach"
+  | "plansOutOfReach"
 >;
 
 type JudgedProject = Parameters<typeof hasSeveralRepositories>[0] &
@@ -54,18 +56,53 @@ export async function judgeMachines(
   const readiness = machineReadinessFor(counted, project, now, claiming);
   const live = liveMachinesFor(counted, project, now, claiming);
   const reader = { projectId: project._id, userId };
-  const [outOfReach, gatesRefused, split] = await Promise.all([
-    agentsOutOfReach(db, live.map((worker) => worker.capabilities ?? []), reader),
-    gatesOutOfReach(db, live, reader),
-    agentsSplitOutOfReach(db, live, reader),
-  ]);
+  const planning = live.filter((worker) => (worker.capabilities ?? []).includes(PLAN_STEP));
+  const plansSome = planning.length < live.length ? await agentsThatPlanHere(db, reader) : [];
+  const reach = await reachOf(db, live, reader);
   return {
     machine: readiness.state,
     bindingError: readiness.bindingError,
     haltedBy: readiness.haltedBy,
     ...extra,
+    ...(plansSome.length === 0
+      ? reach
+      : planning.length === 0
+        ? { ...reach, plansOutOfReach: plansSome }
+        : judgedApart(reach, await reachOf(db, planning, reader), plansSome)),
+  };
+}
+
+type Reach = Pick<MachineVerdict, "agentsOutOfReach" | "gatesOutOfReach" | "splitOutOfReach">;
+
+async function reachOf(db: ScopedDb, machines: JudgedMachine[], reader: AgentReader): Promise<Reach> {
+  const [outOfReach, gatesRefused, split] = await Promise.all([
+    agentsOutOfReach(db, machines.map((worker) => worker.capabilities ?? []), reader),
+    gatesOutOfReach(db, machines, reader),
+    agentsSplitOutOfReach(db, machines, reader),
+  ]);
+  return {
     ...(outOfReach.length > 0 ? { agentsOutOfReach: outOfReach } : {}),
     ...(gatesRefused ? { gatesOutOfReach: gatesRefused } : {}),
+    ...(split.length > 0 ? { splitOutOfReach: split } : {}),
+  };
+}
+
+/** An agent with a Plan step is offered only to the machines that know the step, so only they speak for it */
+function judgedApart(all: Reach, planning: Reach, plansSome: string[]): Reach {
+  const own = <T extends { agent: string }>(everyone: T[] = [], planners: T[] = []) => [
+    ...everyone.filter(({ agent }) => !plansSome.includes(agent)),
+    ...planners.filter(({ agent }) => plansSome.includes(agent)),
+  ];
+  const outOfReach = own(all.agentsOutOfReach, planning.agentsOutOfReach);
+  const split = own(all.splitOutOfReach, planning.splitOutOfReach);
+  const gates = planning.gatesOutOfReach ?? all.gatesOutOfReach;
+  const gated = [
+    ...(all.gatesOutOfReach?.agents ?? []).filter((agent) => !plansSome.includes(agent)),
+    ...(planning.gatesOutOfReach?.agents ?? []).filter((agent) => plansSome.includes(agent)),
+  ];
+  return {
+    ...(outOfReach.length > 0 ? { agentsOutOfReach: outOfReach } : {}),
+    ...(gates && gated.length > 0 ? { gatesOutOfReach: { agents: gated, reason: gates.reason } } : {}),
     ...(split.length > 0 ? { splitOutOfReach: split } : {}),
   };
 }

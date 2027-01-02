@@ -7,11 +7,12 @@ import { commitAll, TamperedCheckoutError } from "./commit.js";
 import { branchFor, WORKER_BRANCH_SLUG } from "./decisions.js";
 import { Delivery, pushFault, UnansweredPushError } from "./delivery.js";
 import { Runner } from "./exec.js";
-import { WorktreeRef } from "./executor.js";
 import { WorkerConfig } from "./config.js";
 import { ignoredFiles } from "./hidden-files.js";
 import {
+  above,
   askOfBase,
+  asksAModel,
   AtStop,
   EMPTY_RESULT,
   fitDetail,
@@ -19,7 +20,6 @@ import {
   faultOf,
   hitUsageLimit,
   keptNote,
-  keptWorktree,
   mergeFaultOf,
   MIN_ENTRY_MS,
   noCommitAtStop,
@@ -40,13 +40,19 @@ import {
   whatLanded,
 } from "./pipeline.js";
 import { unexpectedHistory } from "./provenance.js";
-import { filesAfterAQuestion, questionText, stoppedForAPerson } from "./question.js";
+import { startedOver } from "./kept-work.js";
+import { skillsForRun } from "./repository-skills.js";
+import { createGivenSkills, notedOnce, Skill } from "./skills.js";
+import { endedWith, endedWithoutText, planIsApproved } from "./plan.js";
+import { filesAfterAQuestion } from "./question.js";
+import { askedInRepair, inOneLine } from "./repair.js";
+import { createRepairLoop, GateRefused, LeftBehind, PUT_BACK, RepairLoop } from "./repair-loop.js";
 import { besideRefusal, redOnBaseDetail } from "./red-on-base.js";
 import { createRunCost } from "./run-cost.js";
 import { describedOnPushedCommit, onTheRemote, recordFor, toldOfTheRemote } from "./run-record.js";
 import { StoppedByPerson } from "./run-stops.js";
 import { scrub } from "./scrub.js";
-import { changedNothing, earlierWork, failedToMerge, leftOut, newestCommit, onlyHere, RunState, STOPPED_IN_STEP } from "./steps.js";
+import { callModel, changedNothing, earlierWork, failedToMerge, leftOut, newestCommit, onlyHere, refusedOver, RunState } from "./steps.js";
 import { StreamEvent } from "./stream.js";
 import { PictureInChangeError } from "./picture-leak.js";
 import { GivenPicture } from "./pictures.js";
@@ -134,10 +140,13 @@ type Ending = {
   outcome: OutcomeKind;
   detail?: string;
   reason?: string;
+  onSocket?: string;
   keep?: boolean;
   report: () => Promise<void>;
   disposition?: RunDisposition;
 };
+/** The run is over and reported. */
+type Ended = Pick<Ending, "disposition">;
 
 /**
  * One run of one task across every repository of its project: a worktree in each, the agent may write
@@ -154,8 +163,10 @@ type Ending = {
  *   of them, and a check that skipped one would be a hole in it;
  * - steps run entry by entry across the repositories, never repository by repository, so a gate
  *   failing in the second repository is known before anything of the first is pushed;
- * - nothing is pushed unless every repository's checks passed first, and a refused change is never
- *   pushed at all;
+ * - nothing is delivered unless every repository's checks passed first; a refused change is pushed
+ *   for inspection only, to every repository it touched or, where that cannot be, to none;
+ * - a repair may change any of the repositories, every check then runs again in each one that carries
+ *   a change, and a repair that did not help is taken back in all of them (BP-1294);
  * - a repository the agent did not change is checked for tampering and then left alone: it gets no
  *   gate, no push and no pull request.
  *
@@ -176,6 +187,7 @@ export async function runTaskInRepositories(
   const cost = createRunCost();
   let reached = () => onTheRemote([]);
   let stoppedAtMerge = false;
+  let repairs: RepairLoop | undefined;
   let taskContext: SentTaskContext | undefined;
   const onContext = (sent: SentTaskContext): void => {
     taskContext = sent;
@@ -184,11 +196,12 @@ export async function runTaskInRepositories(
   const onPictures = (given: GivenPicture[]): void => {
     for (const picture of given) pictures.set(picture.fileId, picture);
   };
-  const settle = (outcome: OutcomeKind, detail?: string, reason?: string): void => {
+  const skillsGiven = createGivenSkills();
+  const settle = (outcome: OutcomeKind, detail?: string, reason?: string, onSocket = detail): void => {
     telemetry?.emit(
-      detail === undefined
+      onSocket === undefined
         ? { outcome, taskKey: task.taskKey }
-        : { outcome, taskKey: task.taskKey, detail: fitDetail(scrub(detail)) },
+        : { outcome, taskKey: task.taskKey, detail: fitDetail(scrub(onSocket)) },
     );
     deps.recordRun(
       task.projectId,
@@ -196,8 +209,11 @@ export async function runTaskInRepositories(
         costReported: cost.reported,
         ...reached(),
         stoppedAtMerge,
+        repairs: repairs?.count() ?? 0,
+        ...(repairs?.count() ? { repairCostUsd: repairs.costUsd() } : {}),
         taskContext,
         pictures: pictures.size || undefined,
+        skills: skillsGiven.list(),
       }),
     );
   };
@@ -291,6 +307,7 @@ export async function runTaskInRepositories(
   const where = (): string =>
     legs.map((leg) => `${leg.label}: \`${leg.worktree.path}\``).join("; ");
   const kept = (): string => `\n\nThe worktrees are kept on the worker host, with what this run wrote, until the next attempt on this task rebuilds them: ${where()}`;
+  const anyMerged = (): boolean => legs.some((leg) => leg.state.merged || leg.state.mergeQueued);
   const landed = (): string =>
     legs
       .map((leg) => whatLanded(leg.state, branch).replace(/^: /, ""))
@@ -306,15 +323,25 @@ export async function runTaskInRepositories(
   const atStop = (): AtStop => ({ settle: legs.some((leg) => leg.state.pushedCommit !== "") ? settle : undefined, onStop });
   const end = async (ending: Ending): Promise<RunDisposition> => {
     if (ending.keep) keepWorktrees = true;
-    settle(ending.outcome, ending.detail, ending.reason);
+    settle(ending.outcome, ending.detail, ending.reason, ending.onSocket);
     await ending.report();
     return ending.disposition;
   };
 
   // All of them or none, as the Push step: half of one change on the usual branches helps nobody
   let mergeFault = "";
+  /** What a person has to know of worktrees a repair was not taken back out of, which are then kept. */
+  let unclean = "";
   const onStop = async (by: string): Promise<void> => {
-    let active = legs.filter(hasWork);
+    const stop = (await repairs?.atStop()) ?? { note: "", ...PUT_BACK };
+    unclean = stop.unclean;
+    const report = (work: string) => reportStop(by, [work, unclean, stop.note].filter(Boolean).join("\n\n"));
+    if (!stop.atRefused) {
+      keepWorktrees = true;
+      await report("Nothing was pushed.");
+      return;
+    }
+    const active = legs.filter(hasWork);
     const own = active.filter((leg) => leg.state.committed);
     const named = (some: Leg[]) => some.map((leg) => leg.label).join(", ");
     const onBranch = (what: string, some: Leg[]) => (some.length > 0 ? `${what} on the branch \`${branch}\` in ${named(some)}.` : "");
@@ -322,13 +349,36 @@ export async function runTaskInRepositories(
     const pushedNone = active.every((leg) => leg.state.pushedCommit === "");
     const unsaved = own.length === 0 && pushedNone && (await Promise.all(active.map((leg) => onlyHere(leg.delivery, leg.worktree, branch)))).includes(true);
     const uncommitted = own.length === 0 && legs.some((leg) => leg.state.uncommittedWork);
+    const keep = unclean !== "" || uncommitted;
     if (own.length === 0 && !unsaved && (pushedNone || active.every((leg) => leg.state.pushed))) {
-      keepWorktrees = uncommitted;
+      keepWorktrees = keep;
       const keeping = keepWorktrees ? kept() : "";
-      if (!pushedNone) await reportStop(by, onlyEarlierAtStop(`\`${branch}\` in ${named(active)}`, standing, keeping));
-      else await reportStop(by, keeping ? `Nothing had been committed.${keeping}` : noCommitAtStop(legs.some((leg) => leg.worktree.continuedFrom !== null)));
+      if (!pushedNone) await report(onlyEarlierAtStop(`\`${branch}\` in ${named(active)}`, standing, keeping));
+      else await report(keeping ? `Nothing had been committed.${keeping}` : noCommitAtStop(legs.some((leg) => leg.worktree.continuedFrom !== null)));
       return;
     }
+    const { working, left, unpushed } = await pushOrTell(active, keep);
+    if (working.length === 0) {
+      await report(`It had committed nothing of its own.${left}${standing}${keepWorktrees ? kept() : ""}`);
+      return;
+    }
+    if (!unpushed) {
+      const earlier = working.filter((leg) => !leg.state.committed);
+      await report(
+        `${[onBranch("What it had committed is", own), onBranch("The commits it continued from are", earlier)].filter(Boolean).join(" ")}${left}${standing}${uncommitted ? kept() : unclean ? "" : " Anything the step under way had not committed is gone."}`,
+      );
+      return;
+    }
+    await report(
+      `${own.length ? "What it had committed was" : "The commits it continued from were"} not all pushed to the usual branches: ${unpushed.why}${left}${standing}${unpushed.where}`,
+    );
+  };
+  /**
+   * Pushes what the run has, in every repository or in none. `working` are those left to push, `left` says
+   * which were left out, and `unpushed` why it failed and where the work of each is. With `keep` the worktrees
+   * stay whatever the push did.
+   */
+  const pushOrTell = async (active: Leg[], keep: boolean): Promise<{ working: Leg[]; left: string; unpushed: { why: string; where: string } | null }> => {
     let refusal: string | null;
     let tampered: string | null = null;
     try {
@@ -337,30 +387,21 @@ export async function runTaskInRepositories(
     } catch (error) {
       refusal = shortFault(String(error));
     }
-    active = active.filter(hasWork);
-    const earlier = active.filter((leg) => !leg.state.committed);
+    const working = active.filter(hasWork);
     const left = legs.filter((leg) => leg.leftOut && !leg.state.committed).map((leg) => ` ${leftOutNote(leg)}`).join("");
-    if (active.length === 0) {
-      keepWorktrees = false;
-      await reportStop(by, `It had committed nothing of its own.${left}${standing}`);
-      return;
+    if (working.length === 0) {
+      keepWorktrees = keep;
+      return { working, left, unpushed: null };
     }
     if (refusal === null) {
-      keepWorktrees = uncommitted;
-      await reportStop(
-        by,
-        `${[onBranch("What it had committed is", own), onBranch("The commits it continued from are", earlier)].filter(Boolean).join(" ")}${left}${standing}${uncommitted ? kept() : " Anything the step under way had not committed is gone."}`,
-      );
-      return;
+      keepWorktrees = keep;
+      return { working, left, unpushed: null };
     }
-    keepWorktrees = uncommitted || tampered !== null || !active.every((leg) => leg.savedTo || leg.overtaken);
-    const aside = active.filter((leg) => leg.savedTo);
+    keepWorktrees = keep || tampered !== null || !working.every((leg) => leg.savedTo || leg.overtaken);
+    const aside = working.filter((leg) => leg.savedTo);
     const told = aside.length > 0 && aside.every((leg) => refusal.includes(`${leg.label} \`${leg.savedTo}\``));
-    const each = told ? "" : `\n\n${(await Promise.all(active.map(async (leg) => `- ${leg.label}: ${await whereAtStop(leg)}`))).join("\n")}`;
-    await reportStop(
-      by,
-      `${own.length ? "What it had committed was" : "The commits it continued from were"} not all pushed to the usual branches: ${refusal.replace(/\.?$/, ".")}${left}${standing}${each}${keepWorktrees ? kept() : ""}`,
-    );
+    const each = told ? "" : `\n\n${(await Promise.all(working.map(async (leg) => `- ${leg.label}: ${await whereAtStop(leg)}`))).join("\n")}`;
+    return { working, left, unpushed: { why: refusal.replace(/\.?$/, "."), where: `${each}${keepWorktrees ? kept() : ""}` } };
   };
   const leftOutNote = (leg: Leg): string => `${leg.label} is left out: ${shortFault(leg.leftOut, 2)}.`;
   const whereAtStop = async (leg: Leg): Promise<string> => {
@@ -388,10 +429,11 @@ export async function runTaskInRepositories(
 
   const budget = createBudget(config.runCeilingMs, now);
   const onOwnCommands = usesOwnCommands(gateCommandsOf(config));
+  let skills: Skill[] = [];
+  const noted = notedOnce((note) => reporter.noted(task, note));
 
   try {
     for (const leg of legs) leg.ignoredBeforeSteps = await ignoredFiles(runner, deps.gitPath, leg.worktree.path);
-    const anyMerged = (): boolean => legs.some((leg) => leg.state.merged || leg.state.mergeQueued);
 
     // Every repository or none: a gate runs only where the agent changes something, so a `./gradlew` one
     // of them lacks says nothing about this task
@@ -403,14 +445,59 @@ export async function runTaskInRepositories(
       return "settings-fault";
     }
 
-    for (const [position, entry] of task.agent.sequence.entries()) {
-      if (await releaseIfAborted(deps, reporter, task, landed(), atStop())) return;
+    if (asksAModel(task.agent.sequence)) {
+      const checkouts = legs.map((leg) => ({ path: leg.worktree.path, baseSha: leg.worktree.baseSha, repository: leg.label, address: leg.repo.remote }));
+      skills = await skillsForRun(runner, deps.gitPath, checkouts, noted, task.agent.skills);
+    }
+
+    const loop = createRepairLoop({
+      runner,
+      gitPath: deps.gitPath,
+      trees: legs,
+      sequence: task.agent.sequence,
+      onOwnCommands,
+      remainingMs: () => budget.remaining(),
+      log: (message) => deps.logError?.(`${task.taskKey}: ${scrub(message)}`),
+      write: (entry, position, refused, onCost) => {
+        enter(phaseFor(entry));
+        return modelStep(entry, position, { refused, onCost });
+      },
+      onCost: cost.add,
+      unfinishedWork: leftIn,
+      ends: {
+        stopped: () => {
+          if (deps.signal?.aborted) keepWorktrees = true;
+          return releaseIfAborted(deps, reporter, task, kept(), atStop());
+        },
+        refused: endRefused,
+        tampered: endTampered,
+        asked: async (question, refused) => {
+          keepWorktrees = true;
+          settle("blocked", endedWith(question), undefined, endedWithoutText(question));
+          const files = filesAfterAQuestion({ keptAt: where(), unpushed: legs.some((leg) => leg.state.commits.length > 0) ? "The refused change is not pushed." : "" });
+          await reporter.asked(task, question, [askedInRepair(refused), files].join("\n\n"));
+        },
+      },
+    });
+    repairs = loop;
+
+    if (task.lastQuestion?.workKept && !task.lastQuestion.refused) {
+      await reporter.noted(task, startedOver("it now works in several repositories"));
+    }
+
+    for (let position = 0; position < task.agent.sequence.length; position += 1) {
+      const entry = task.agent.sequence[position];
+      const rechecking = loop.rechecking(position);
+      if (rechecking && entry.kind === "step") continue;
+
+      if (await stopped()) return;
 
       if (budget.exhausted() || budget.remaining() < MIN_ENTRY_MS) {
+        if (rechecking) return await loop.endOutOfRunTime(rechecking);
         settle("requeued", "the run hit its ceiling");
         await reporter.requeued(
           task,
-          `the run hit its ceiling of ${config.runCeilingMs}ms before reaching ${entry.name}`,
+          `the run hit its ceiling of ${config.runCeilingMs}ms before reaching ${entry.name}${keptRepair()}`,
         );
         return;
       }
@@ -427,20 +514,21 @@ export async function runTaskInRepositories(
         if (outcome.kind !== "ok" && legs.some((leg) => leg.state.committed || leg.state.uncommittedWork)) {
           keepWorktrees = true;
         }
-        if (!anyMerged() && (await releaseIfAborted(deps, reporter, task, landed(), atStop()))) return;
+        if (!anyMerged() && (await stopped())) return;
 
         const ended = await settleStep(outcome, entry);
         if (ended !== undefined) return ended.disposition;
       } else {
-        const ended = await gateEntry(entry, position);
-        if (ended !== undefined) return ended.disposition;
+        const ended = await gateEntry(entry, position, loop, rechecking);
+        if (ended === "repaired") position = -1;
+        else if (ended !== undefined) return ended.disposition;
       }
 
       // After every step that could write, and in every worktree: an unclean tree poisons everything
       // after it, and the agent could have written in any of them
       if (entry.kind !== "step" || entry.capability !== "edit") continue;
       for (const leg of legs) {
-        const leftover = await unfinishedWork(runner, deps.gitPath, leg.worktree.path, leg.worktree.baseSha, onOwnCommands ? leg.ignoredBeforeSteps : undefined);
+        const leftover = await leftIn(leg);
         if (leftover) {
           return (
             await end({
@@ -450,7 +538,7 @@ export async function runTaskInRepositories(
               report: () =>
                 reporter.failed(
                   task,
-                  `${entry.name} left the ${leg.label} worktree unclean, so anything after it would judge a tree that is not what was committed:\n\n${leftover}\n\n${pushedSoFar()}${kept()}`,
+                  `${entry.name} left the ${leg.label} worktree unclean, so anything after it would judge a tree that is not what was committed:\n\n${shortFault(leftover)}\n\n${pushedSoFar()}${kept()}`,
                 ),
             })
           );
@@ -465,11 +553,11 @@ export async function runTaskInRepositories(
     const summary = legs.find((leg) => leg.state.summary)?.state.summary ?? "";
     if (delivered.length > 0 && delivered.every((leg) => leg.state.merged)) {
       settle("merged");
-      await reporter.merged(task, urls, summary);
+      await reporter.merged(task, urls, summary, loop.answered.map(inOneLine));
     } else {
       settle("delivered", urls);
       const queued = delivered.length > 0 && delivered.every((leg) => leg.state.merged || leg.state.mergeQueued);
-      await reporter.delivered(task, urls, summary, queued);
+      await reporter.delivered(task, urls, summary, queued, loop.answered.map(inOneLine));
     }
   } catch (error) {
     if (
@@ -484,66 +572,110 @@ export async function runTaskInRepositories(
     settle("requeued", "the worker hit an unexpected error");
     await reporter.requeued(
       task,
-      `the worker hit an unexpected error: ${String(error)}${keeping ? keptWorktree(where()) : ""}`,
+      above(`the worker hit an unexpected error: ${String(error)}`, keeping ? kept() : ""),
     );
   } finally {
     if (!keepWorktrees) await destroyAll();
   }
 
-  // A step the agent runs in every worktree at once: confined to all of them, told where each is
-  async function modelStep(entry: SnapshotEntry, position: number): Promise<StepOutcome> {
-    const tampered = await tamperingAnywhere();
-    if (tampered) {
-      return { kind: "tampered", finding: tampered, message: `refusing to run ${entry.name}: the checkout now has ${tampered}` };
-    }
-    const repositories: WorktreeRef[] = legs.map((leg) => ({
-      name: leg.label,
-      path: leg.worktree.path,
-      dir: leg.worktree.dir,
-    }));
-    const sequence = task.agent.sequence;
-    const later = sequence
-      .slice(position + 1)
-      .filter((next) => next.kind === "gate")
-      .map((next) => next.gateKind ?? "");
+  function leftIn({ worktree, ignoredBeforeSteps }: Pick<Leg, "worktree" | "ignoredBeforeSteps">): Promise<string | null> {
+    return unfinishedWork(runner, deps.gitPath, worktree.path, worktree.baseSha, onOwnCommands ? ignoredBeforeSteps : undefined);
+  }
 
-    const outcome = await executor.execute({
+  /** Keeps and names the worktrees where a repaired change is in them alone. */
+  function keptRepair(): string {
+    if (!repairs?.answered.length || legs.some((leg) => leg.state.pushedCommit !== "")) return "";
+    keepWorktrees = true;
+    return kept();
+  }
+
+  async function stopped(): Promise<boolean> {
+    return Boolean(deps.signal?.aborted) && (await releaseIfAborted(deps, reporter, task, `${landed()}${keptRepair()}`, atStop()));
+  }
+
+  async function endTampered(message: string): Promise<void> {
+    await end({ outcome: "failed", detail: message, keep: true, report: () => reporter.failed(task, `${message}\n\n${pushedSoFar()}${kept()}`) });
+  }
+
+  // The refused change is pushed for a person to look at, by the rules of every other push. What the
+  // Protected files gate refused is not: a pushed branch can run with the repository's secrets
+  async function endRefused(refused: GateRefused, sentBack = "", by: LeftBehind = PUT_BACK): Promise<void> {
+    const { gate, entry, verdict, onBase, diff } = refused;
+    const leg = legs[refused.tree];
+    const withheld = entry.gateKind === "protected-paths";
+    unclean = by.unclean;
+    // A branch that is merged may be gone, and a push would bring it back
+    const merged = anyMerged();
+    const before = withheld || merged ? pushedSoFar() : "";
+    const standing = pullRequestAtStop(legs.map((each) => each.state.prUrl).filter(Boolean), "");
+    const { working, left, unpushed } = withheld || merged || !by.atRefused ? { working: [], left: "", unpushed: null } : await pushOrTell(legs.filter(hasWork), unclean !== "");
+    if (working.length === 0) keepWorktrees = true;
+    const branches = `\`${branch}\` in ${working.map((each) => each.label).join(", ")}`;
+    const nothing = !by.atRefused ? "**The change was not pushed**: not every worktree could be confirmed to be at the commit that was refused." : merged ? `${before}${kept()}` : `Nothing was pushed: this run committed nothing of its own.${left}${kept()}`;
+
+    if (onBase?.kind === "red-on-base") {
+      const work = unpushed
+        ? `The work was not all pushed to the usual branches: ${unpushed.why}${left}${standing}${unpushed.where}`
+        : working.length === 0
+          ? nothing
+          : `The work is kept: it is pushed to ${branches}.${left}${standing}`;
+      settle("machineFault", `in ${leg.label}, ${redOnBaseDetail(onBase)}`);
+      await reporter.redOnBase(task, onBase, leg.repo.config.baseBranch, [`This is the ${leg.label} repository. ${work}`, sentBack].filter(Boolean).join("\n\n"));
+      return;
+    }
+
+    const repeats = task.previousRejectionReason !== "" && verdict.reason === task.previousRejectionReason;
+    const reason = repeats
+      ? `A previous attempt at this task was already rejected for this same reason, which was in this attempt's brief; it made no difference:\n\n${verdict.reason}`
+      : verdict.reason;
+    const work = withheld
+      ? `**The change was not pushed**, on purpose: what it carries is exactly what this gate refused. ${before}${kept()}`
+      : unpushed
+        ? `**The change was not all pushed to the usual branches**: ${unpushed.why}${left}${standing}${unpushed.where}`
+        : working.length === 0
+          ? nothing
+          : `The work is pushed to ${branches}, for inspection.${left}${standing}`;
+    settle("gateRejected", gate, verdict.reason);
+    await reporter.gateRejected(
       task,
-      worktreePath: legs[0].worktree.path,
-      worktreeDir: legs[0].worktree.dir,
-      repositories,
-      checkoutGitDirs: legs.map((leg) => dirname(dirname(leg.worktree.pin.gitDir))),
-      signal: deps.signal,
-      onEvent,
-      onCost: cost.add,
-      onContext,
-      onPictures,
-      brief: {
-        provider: entry.provider,
-        prompt: entry.prompt ?? "",
-        capability: entry.capability ?? "read-only",
-        model: entry.model ?? "",
-        fallbackModel: entry.fallbackModel ?? "",
+      gate,
+      `In ${leg.label}: ${reason}`,
+      "",
+      keepWorktrees ? diff.patch : undefined,
+      // Not in the reason, whose end is cut off where a suite printed much
+      [work, sentBack, besideRefusal(onBase)].filter(Boolean).join("\n\n"),
+    );
+  }
+
+  // A step the agent runs in every worktree at once: confined to all of them, told where each is
+  async function modelStep(entry: SnapshotEntry, position: number, repair?: { refused: string; onCost: (usd: number | undefined) => void }): Promise<StepOutcome> {
+    if (planIsApproved(entry, task)) return { kind: "ok" };
+    const tampered = await tamperingAnywhere();
+    if (tampered) return refusedOver(entry, tampered);
+    const stopped = await callModel(
+      entry,
+      {
+        task,
+        executor,
+        worktreePath: legs[0].worktree.path,
+        worktreeDir: legs[0].worktree.dir,
+        repositories: legs.map((leg) => ({ name: leg.label, path: leg.worktree.path, dir: leg.worktree.dir })),
+        checkoutGitDirs: legs.map((leg) => dirname(dirname(leg.worktree.pin.gitDir))),
+        skills,
+        noted,
         timeoutMs: budget.forEntry(config.taskTimeoutMs),
-        laterChecks: later,
+        position,
+        signal: deps.signal,
+        onEvent,
+        onCost: cost.add,
+        onContext,
+        onPictures,
+        onSkills: skillsGiven.add,
+        ...repair,
       },
-    });
-
-    if (outcome.kind === "usage_limit") return { kind: "usage_limit" };
-    if (outcome.kind === "timeout") return { kind: "timeout" };
-    if (outcome.kind === "machine_fault") return { kind: "machine_fault", message: outcome.message };
-    if (outcome.kind === "tampered") {
-      return { kind: "tampered", finding: outcome.finding, message: `refusing to run ${entry.name}: the checkout now has ${outcome.finding}` };
-    }
-    if (outcome.kind === "error") return { kind: "error", message: outcome.message };
-    const stopped = stoppedForAPerson(outcome.result, entry, position);
+      legs.map((leg) => leg.state),
+    );
     if (stopped) return stopped;
-    if (deps.signal?.reason instanceof StoppedByPerson) return STOPPED_IN_STEP;
-
-    for (const leg of legs) {
-      leg.state.summary = outcome.result.summary || leg.state.summary;
-      leg.state.lastResult = outcome.result;
-    }
 
     if (entry.capability === "edit") {
       // Every repository is committed, or the step fails: what the agent wrote is in the trees and in
@@ -573,7 +705,7 @@ export async function runTaskInRepositories(
         } catch (error) {
           for (const each of legs) each.state.uncommittedWork = true;
           if (error instanceof TamperedCheckoutError || error instanceof PictureInChangeError) {
-            return { kind: "tampered", finding: error.finding, message: `${leg.label}: ${error.message}` };
+            return { kind: "tampered", finding: error.finding, repository: leg.label, message: `${leg.label}: ${error.message}`, ...(error instanceof PictureInChangeError ? { picture: true } : {}) };
           }
           return { kind: "error", message: `${leg.label}: ${String(error)}` };
         }
@@ -623,7 +755,7 @@ export async function runTaskInRepositories(
             try {
               leg.state.prUrl = await leg.delivery.openPr(leg.worktree.path, branch, task, summary, describedOnPushedCommit(leg.state));
             } catch (error) {
-              return { kind: "error", message: `${leg.label}: ${String(error)}` };
+              return { kind: "error", message: `${leg.label}: ${shortFault(String(error))}` };
             }
           }
           await listRelated(active, privacy);
@@ -664,7 +796,7 @@ export async function runTaskInRepositories(
               const armed = queued.length > 0 ? ` Auto-merge armed: ${queued.join(", ")}.` : "";
               return {
                 kind: "error",
-                message: `${leg.label}: ${String(error)}\n\nMerged: ${done.join(", ") || "none"}.${armed} Not merged: ${left.join(", ")}. Merging stopped at the first refusal and nothing was rolled back.`,
+                message: `${leg.label}: ${shortFault(String(error))}\n\nMerged: ${done.join(", ") || "none"}.${armed} Not merged: ${left.join(", ")}. Merging stopped at the first refusal and nothing was rolled back.`,
               };
             }
             leg.state.merged = true;
@@ -676,7 +808,7 @@ export async function runTaskInRepositories(
           return { kind: "error", message: `this worker implements no action named ${entry.key}` };
       }
     } catch (error) {
-      return { kind: "error", message: String(error) };
+      return { kind: "error", message: shortFault(String(error)) };
     }
   }
 
@@ -755,7 +887,7 @@ export async function runTaskInRepositories(
         leg.savedTo = await leg.delivery.pushAside(leg.worktree.path, branch, lastCommitOf(leg), leg.worktree.baseSha);
         saved.push(`${leg.label} \`${leg.savedTo}\``);
       } catch (error) {
-        lost.push(`${leg.label} (${String(error).slice(0, 200)})`);
+        lost.push(`${leg.label} (${fitDetail(scrub(String(error)))})`);
       }
     }
     return [
@@ -828,18 +960,18 @@ export async function runTaskInRepositories(
         outcome: "machineFault",
         detail: outcome.message,
         disposition: faultOf(outcome.message),
-        report: () => reporter.released(task, `${outcome.message}${unpushed()}`),
+        report: () => reporter.released(task, above(outcome.message, unpushed())),
       });
     }
     if (outcome.kind === "timeout") {
-      return done({ outcome: "requeued", detail: `${entry.name} timed out`, report: () => reporter.requeued(task, `${entry.name} timed out`) });
+      return done({ outcome: "requeued", detail: `${entry.name} timed out`, report: () => reporter.requeued(task, `${entry.name} timed out${keepWorktrees ? kept() : ""}`) });
     }
     if (outcome.kind === "blocked") {
-      return done({ outcome: "blocked", detail: outcome.reason, report: () => reporter.blocked(task, `${outcome.reason}${unpushed()}`) });
+      return done({ outcome: "blocked", detail: outcome.reason, report: () => reporter.blocked(task, above(outcome.reason, unpushed())) });
     }
     if (outcome.kind === "asked") {
       const files = filesAfterAQuestion({ keptAt: keepWorktrees ? where() : "", unpushed: notPushed() && `${notPushed()}.` });
-      return done({ outcome: "blocked", detail: questionText(outcome.question), report: () => reporter.asked(task, outcome.question, files) });
+      return done({ outcome: "blocked", detail: endedWith(outcome.question), onSocket: endedWithoutText(outcome.question), report: () => reporter.asked(task, outcome.question, files) });
     }
     if (outcome.kind === "tampered") {
       return done({
@@ -855,7 +987,12 @@ export async function runTaskInRepositories(
         outcome: "failed",
         detail: outcome.message,
         keep: true,
-        report: () => reporter.failed(task, `${entry.name} failed${landed()}: ${outcome.message}${kept()}`),
+        report: () =>
+          reporter.failed(
+            task,
+            `${entry.name} failed${landed()}: ${outcome.message}${kept()}`,
+            ...(repairs?.answered.length ? [repairs.answered.map(inOneLine)] : []),
+          ),
       });
     }
     return done({
@@ -864,12 +1001,12 @@ export async function runTaskInRepositories(
       report: () =>
         reporter.requeued(
           task,
-          `${entry.name} failed: ${outcome.message}${legs.some((leg) => leg.state.committed || leg.state.uncommittedWork) ? kept() : ""}`,
+          above(`${entry.name} failed: ${outcome.message}`, legs.some((leg) => leg.state.committed || leg.state.uncommittedWork) ? kept() : ""),
         ),
     });
   }
 
-  async function gateEntry(entry: SnapshotEntry, position: number): Promise<Ending | undefined> {
+  async function gateEntry(entry: SnapshotEntry, position: number, loop: RepairLoop, rechecking: GateRefused | undefined): Promise<Ended | "repaired" | undefined> {
     const done = async (ending: Ending): Promise<Ending> => {
       await end(ending);
       return ending;
@@ -879,7 +1016,8 @@ export async function runTaskInRepositories(
       maxDiffFiles: config.maxDiffFiles,
       reviewModel: config.reviewModel ?? "",
     };
-    const gate = deps.gateFor(entry, runner, budget.forEntry(gateCapFor(config)), gateOptions);
+    let allowedMs = budget.forEntry(gateCapFor(config));
+    const gate = deps.gateFor(entry, runner, allowedMs, gateOptions);
     if (!gate) {
       return done({
         outcome: "failed",
@@ -905,6 +1043,10 @@ export async function runTaskInRepositories(
         (note) => reporter.noted(task, `${leg.label}: ${note}`),
         onOwnCommands ? leg.ignoredBeforeSteps : undefined,
       );
+      if (refused && rechecking && !refused.tampered) {
+        await loop.endUnjudged(rechecking, gate.name, refused.detail, leg.label);
+        return {};
+      }
       if (refused) {
         return done({
           outcome: "failed",
@@ -940,6 +1082,10 @@ export async function runTaskInRepositories(
       // A gate takes its time limit when it is made, so one shared by every repository would give
       // each of them the whole of what was left
       if (index > 0 && (budget.exhausted() || budget.remaining() < MIN_ENTRY_MS)) {
+        if (rechecking) {
+          await loop.endOutOfRunTime(rechecking);
+          return {};
+        }
         return done({
           outcome: "requeued",
           detail: "the run hit its ceiling",
@@ -951,7 +1097,8 @@ export async function runTaskInRepositories(
             ),
         });
       }
-      const legGate = index === 0 ? gate : (deps.gateFor(entry, runner, budget.forEntry(gateCapFor(config)), gateOptions) ?? gate);
+      if (index > 0) allowedMs = budget.forEntry(gateCapFor(config));
+      const legGate = index === 0 ? gate : (deps.gateFor(entry, runner, allowedMs, gateOptions) ?? gate);
       const diff = await deps.collectDiff(runner, leg.worktree.path, leg.worktree.baseSha);
       const pass = await passOver(runner, deps.gitPath, entry, leg.worktree.path, (message) =>
         deps.logError?.(`${task.taskKey}, ${leg.label}: ${message}`),
@@ -975,7 +1122,7 @@ export async function runTaskInRepositories(
         commands: verdict.commands ?? [],
         durationMs: Math.max(0, now() - startedGate),
       });
-      if (await releaseIfAborted(deps, reporter, task, "", atStop())) return { outcome: "released", report: async () => {}, disposition: undefined };
+      if (await stopped()) return {};
       if (verdict.ok) {
         leg.ignoredBeforeSteps = await ignoredFiles(runner, deps.gitPath, leg.worktree.path);
         leg.state.checks.push(judged(pass));
@@ -985,7 +1132,12 @@ export async function runTaskInRepositories(
 
       if (verdict.tampered) {
         const message = `refusing to run the ${gate.name} gate: the ${leg.label} checkout now has ${verdict.tampered}`;
-        return done({ outcome: "failed", detail: message, keep: true, report: () => reporter.failed(task, `${message}\n\n${pushedSoFar()}${kept()}`) });
+        await endTampered(message);
+        return {};
+      }
+      if (rechecking && (verdict.machineFault || hitUsageLimit(verdict))) {
+        await loop.endUnjudged(rechecking, gate.name, verdict.reason, leg.label);
+        return { disposition: verdict.machineFault ? faultOf(verdict.reason) : undefined };
       }
       if (verdict.machineFault) {
         return done({
@@ -993,7 +1145,7 @@ export async function runTaskInRepositories(
           detail: `the ${gate.name} gate could not run: ${verdict.reason}`,
           keep: true,
           disposition: faultOf(verdict.reason),
-          report: () => reporter.released(task, `the ${gate.name} gate could not run in ${leg.label}: ${verdict.reason}${unpushed()}`),
+          report: () => reporter.released(task, above(`the ${gate.name} gate could not run in ${leg.label}: ${verdict.reason}`, unpushed())),
         });
       }
       if (hitUsageLimit(verdict)) {
@@ -1004,7 +1156,13 @@ export async function runTaskInRepositories(
         });
       }
 
+      if (rechecking && verdict.outOfTime && allowedMs < gateCapFor(config)) {
+        await loop.endHurried(rechecking, gate.name, verdict.reason, leg.label);
+        return {};
+      }
+
       leg.state.checks.push(judged("refused"));
+      loop.refusedBy(gate.name, verdict, leg.label);
 
       const onBase = await askOfBase(deps, {
         task,
@@ -1016,45 +1174,17 @@ export async function runTaskInRepositories(
         fallbacks: gateOptions,
         budget,
       });
-      if (onBase && (await releaseIfAborted(deps, reporter, task, "", atStop()))) return { outcome: "released", report: async () => {}, disposition: undefined };
-      if (onBase?.kind === "red-on-base") {
-        return done({
-          outcome: "machineFault",
-          detail: `in ${leg.label}, ${redOnBaseDetail(onBase)}`,
-          keep: true,
-          report: () =>
-            reporter.redOnBase(
-              task,
-              onBase,
-              leg.repo.config.baseBranch,
-              `This is the ${leg.label} repository. ${pushedSoFar()} The work is in the worktrees on the worker host, until the next attempt rebuilds them: ${where()}`,
-            ),
-        });
+      if (onBase && (await stopped())) return {};
+      const touched: { repository: string; files: string[] }[] = [];
+      for (const each of active) {
+        const { changedFiles } = each === leg ? diff : await deps.collectDiff(runner, each.worktree.path, each.worktree.baseSha).catch(() => ({ changedFiles: null }));
+        if (changedFiles) touched.push({ repository: each.label, files: changedFiles });
       }
-
-      // Refused: nothing more is pushed in any repository. A branch carrying what a gate refused is not
-      // offered for a person's decision here yet, since that marker is one worktree; the change is in
-      // the worktrees, and the patch is in this comment.
-      const repeats = task.previousRejectionReason !== "" && verdict.reason === task.previousRejectionReason;
-      const reason = repeats
-        ? `A previous attempt at this task was already rejected for this same reason, which was in this attempt's brief; it made no difference:\n\n${verdict.reason}`
-        : verdict.reason;
-      return done({
-        outcome: "gateRejected",
-        detail: gate.name,
-        reason: verdict.reason,
-        keep: true,
-        report: () =>
-          reporter.gateRejected(
-            task,
-            gate.name,
-            `In ${leg.label}: ${reason}`,
-            "",
-            diff.patch,
-            // Not in the reason, whose end is cut off where a suite printed much
-            [`${pushedSoFar()} The work is in the worktrees on the worker host, until the next attempt on this task rebuilds them: ${where()}`, besideRefusal(onBase)].filter(Boolean).join("\n\n"),
-          ),
-      });
+      const refusal: GateRefused = { gate: gate.name, entry, verdict, onBase, diff, repository: leg.label, touched, tree: legs.indexOf(leg), commits: legs.map(lastCommitOf) };
+      const next = await loop.repair(refusal, position);
+      if (next.kind === "repaired") return "repaired";
+      if (next.kind === "refused") await endRefused(refusal, next.sentBack);
+      return { disposition: next.kind === "ended" && next.machineFault !== undefined ? faultOf(next.machineFault) : undefined };
     }
     return undefined;
   }

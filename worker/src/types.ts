@@ -1,6 +1,7 @@
 import type { SuiteFailure } from "./gates/suite-failure.js";
 import { FaultyLink, PlacedLink, TreeLink } from "./links.js";
 import { RecordedDir } from "./sandbox.js";
+import type { Skill } from "./skills.js";
 
 /**
  * One position in the agent the claim resolved. The prompt and the parameter values travel; a tool
@@ -13,7 +14,7 @@ export interface SnapshotEntry {
   name: string;
   /** step only */
   prompt?: string;
-  capability?: "read-only" | "edit";
+  capability?: "read-only" | "edit" | "plan";
   /** the coding CLI the step runs on; absent is Claude Code, as it was before BP-987 */
   provider?: string;
   model?: string;
@@ -28,6 +29,8 @@ export interface AgentSnapshot {
   agentId: string;
   name: string;
   sequence: SnapshotEntry[];
+  /** Chosen for the agent in the library, as they were at the claim. Every step that runs a model gets them, and the reviewer none. */
+  skills?: Skill[];
 }
 
 /** A comment written in the app by somebody who may edit the task. */
@@ -44,8 +47,18 @@ export interface LastQuestion {
   /** A gate refused the change; otherwise the agent itself stopped and asked. */
   refused: boolean;
   text: string;
+  /** ISO time, or empty where the server sent none this worker can read */
+  askedAt: string;
+  /** Somebody answered it on the task who may not edit the task any more, so the answer is not among these */
+  answerNoLongerCounts?: boolean;
   answers: Answer[];
   olderLeftOut: boolean;
+  /** The stop was a plan to approve, which the reviewer is not told of */
+  isPlan?: boolean;
+  /** The run that stopped. Absent on a server from before BP-1268. */
+  runId?: string;
+  /** Its machine kept what it had done, for the next run to go on from. */
+  workKept?: boolean;
 }
 
 /** A task linked to the claimed one, by a kind read from the claimed one. */
@@ -74,6 +87,16 @@ export interface NamedFile {
   writtenAt?: string;
 }
 
+/** The newest plan an agent wrote for the task, as the board judged it against the task's text when it was claimed. */
+export interface TaskPlan {
+  /** Names the text the task had then; sent back with a plan written for it */
+  basis: string;
+  /** `at` is empty where the board sent no moment */
+  approved: { text: string; remarks: string; by: string; username: string; at: string } | null;
+  /** One that cannot be carried out, for the next plan to start from */
+  previous: { text: string; why: "rejected" | "outdated" | "finished" | "unanswered"; remarks: string; by: string } | null;
+}
+
 export interface ClaimedTask {
   taskId: string;
   projectId: string;
@@ -89,10 +112,16 @@ export interface ClaimedTask {
   previousRejectionReason: string;
   /** Null on a server from before BP-1266, and where nothing stopped the task. Reaches the reviewer only once answered, as above. */
   lastQuestion: LastQuestion | null;
+  /** The stops before that one which people answered, oldest first; empty from a server before BP-1314 */
+  answeredBefore: LastQuestion[];
   /** Null on a server from before BP-1275, where the owner may not read the board, and where reading it failed. The coding step's prompt only: the reviewer never gets it. */
   taskContext: TaskContext | null;
   /** Null on a server from before BP-1287, and where reading it failed. `more`: the task names files that are not listed. */
   namedFiles: { files: NamedFile[]; more: boolean } | null;
+  /** Null unless the agent has a Plan step or a person approved a plan for the task. The model steps' prompts only; of it the reviewer gets the remarks of an approval. */
+  plan: TaskPlan | null;
+  /** What people of the board want of everything an agent writes, each on one line. Empty on a server from before BP-1277. Every step that writes or plans gets them, and the reviewer. */
+  boardRules: string[];
   // Resolved by the server at claim time and sent whole, not by reference: the agent can be edited
   // or deleted while this run holds the task, and a run has to mean what it meant when it started.
   agent: AgentSnapshot;
@@ -111,13 +140,16 @@ export interface AgentQuestion {
 }
 
 export interface ExecutionResult {
-  status: "completed" | "blocked" | "needs_answer";
+  /** `not_caused` is offered only to a repair: what was refused is not this change's doing. */
+  status: "completed" | "blocked" | "needs_answer" | "not_caused";
   summary: string;
   filesChanged: string[];
   testsAdded: string[];
   blockedReason: string;
   /** As the model wrote it; `questionIn` is what reads it */
   question?: unknown;
+  /** A Plan step's, as the model wrote it; `planToApprove` is what reads it */
+  plan?: unknown;
 }
 
 export type RunOutcome =
@@ -221,6 +253,26 @@ export interface GateResult {
   tampered?: string;
   /** Set only where the suite itself ran to its end and failed: never for an install, a timeout or a missing program. */
   suite?: SuiteFailure;
+  /** The change caused this and another edit may settle it. Absent is no: a gate that does not know must not start a repair. */
+  repairable?: boolean;
+  /** It was stopped by its time limit, and judged nothing. */
+  outOfTime?: boolean;
+  /** What a failed command printed, for the step that repairs it. */
+  printed?: PrintedOutput;
+}
+
+/** Cleaned of secrets and of what does not print, and cut to its end. */
+export interface PrintedText {
+  text: string;
+  cut: boolean;
+}
+
+/** Apart, because warnings on one stream crowd out the failure on the other. */
+export interface PrintedOutput {
+  stdout: PrintedText;
+  stderr: PrintedText;
+  /** The whole of it without times, process ids and order, so that one failure can be told from another. */
+  fingerprint: string;
 }
 
 export interface PassedCheck {

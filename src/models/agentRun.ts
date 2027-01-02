@@ -69,6 +69,7 @@ const agentRunSchema = new Schema<IAgentRun>(
 
     startedAt: { type: Date, required: true },
     finishedAt: { type: Date, required: true },
+    endedAt: { type: Date },
     costUsd: { type: Number, default: 0 },
     costReported: { type: Boolean },
     pullRequests: { type: [pullRequestSchema], default: undefined },

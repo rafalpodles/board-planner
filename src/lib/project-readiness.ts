@@ -21,7 +21,8 @@ export type ReadinessGap =
   | "machine-needs-update"
   | "machine-lacks-cli"
   | "machine-refuses-gates"
-  | "machines-split";
+  | "machines-split"
+  | "machine-cannot-plan";
 
 export interface ReadinessFacts {
   repositoryUrl?: string | null;
@@ -42,6 +43,8 @@ export interface ReadinessFacts {
   agentGatesRefused?: boolean | null;
   /** Every live machine of the reader's refuses the task's agent, some for a missing CLI and the others for its gates */
   agentSplit?: boolean | null;
+  /** The task's agent has a Plan step, which the worker of none of the reader's live machines knows */
+  agentPlanUnknown?: boolean | null;
 }
 
 export interface AgentReach {
@@ -52,11 +55,12 @@ export interface AgentReach {
   /** Why the checkouts refuse the gates, as the machines said it */
   gatesRefusedReason: string;
   agentSplit: { lacks: string[]; reason: string } | null;
+  agentPlanUnknown: boolean;
 }
 
 /** What the judgement of somebody's machines (judgeMachines) says about one agent */
 export function agentReach(
-  judged: Pick<ApiHandoverReadiness, "agentsOutOfReach" | "gatesOutOfReach" | "splitOutOfReach">,
+  judged: Pick<ApiHandoverReadiness, "agentsOutOfReach" | "gatesOutOfReach" | "splitOutOfReach" | "plansOutOfReach">,
   agent: string | null
 ): AgentReach {
   const outOfReach = judged.agentsOutOfReach?.find((entry) => entry.agent === agent);
@@ -66,6 +70,7 @@ export function agentReach(
     agentGatesRefused: !!agent && (judged.gatesOutOfReach?.agents.includes(agent) ?? false),
     gatesRefusedReason: judged.gatesOutOfReach?.reason ?? "",
     agentSplit: judged.splitOutOfReach?.find((entry) => entry.agent === agent) ?? null,
+    agentPlanUnknown: !!agent && (judged.plansOutOfReach?.includes(agent) ?? false),
   };
 }
 
@@ -123,7 +128,7 @@ export function readinessGaps(facts: ReadinessFacts): ReadinessGap[] {
 
 export type LiveMachineGap = Extract<
   ReadinessGap,
-  "machine-missing-repository" | "machine-needs-update" | "machine-lacks-cli" | "machine-refuses-gates" | "machines-split"
+  "machine-missing-repository" | "machine-needs-update" | "machine-lacks-cli" | "machine-refuses-gates" | "machines-split" | "machine-cannot-plan"
 >;
 
 /** What a machine that is otherwise ready cannot do: a stopped or failing one has a better reason to give */
@@ -131,6 +136,7 @@ export function liveMachineGap(facts: ReadinessFacts): LiveMachineGap | null {
   if (facts.machine !== "live") return null;
   if (facts.machineMissing?.length) return "machine-missing-repository";
   if (facts.machineNeedsUpdate) return "machine-needs-update";
+  if (facts.agentPlanUnknown) return "machine-cannot-plan";
   if (facts.agentLacks?.length) return "machine-lacks-cli";
   if (facts.agentGatesRefused) return "machine-refuses-gates";
   return facts.agentSplit ? "machines-split" : null;

@@ -1,9 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
-import type { MergeOutcome } from "./delivery.js";
+import { BranchTakenError, RefusedRefError, UnansweredPushError, type MergeOutcome } from "./delivery.js";
 import { TamperedCheckoutError } from "./commit.js";
 import { StoppedByPerson } from "./run-stops.js";
+import { REPAIR_PROMPT } from "./repair.js";
 import { runStep, StepContext } from "./steps.js";
-import { ExecutionResult, JudgedCheck, SnapshotEntry } from "./types.js";
+import { ClaimedTask, ExecutionResult, JudgedCheck, SnapshotEntry } from "./types.js";
+import { claimedTask } from "./__fixtures__/task.js";
 
 const base = { key: "implement", kind: "step" as const, name: "Implement" };
 
@@ -184,6 +186,40 @@ describe("runStep — a model step", () => {
     expect(c.executor.execute.mock.calls[0][0].onEvent).toBeTypeOf("function");
   });
 
+  it("runs a repair on the worker's own prompt, with what was refused, and is told every check of the agent follows", async () => {
+    const sequence = [{ key: "a", kind: "gate", name: "A", gateKind: "diff-size" }, entry({ capability: "edit" }), { key: "b", kind: "gate", name: "B", gateKind: "review" }];
+    const c = ctx({ refused: "the refusal", position: 1, task: { taskKey: "CP-1", agent: { sequence } } as unknown as StepContext["task"] });
+
+    await runStep(entry({ capability: "edit", prompt: "do it", model: "m", provider: "codex" }), c);
+
+    expect(c.executor.execute.mock.calls[0][0].brief).toMatchObject({ prompt: REPAIR_PROMPT, refused: "the refusal", model: "m", provider: "codex", laterChecks: ["diff-size", "review"] });
+    expect(c.commit).toHaveBeenCalledWith("CP-1: implement");
+  });
+
+  it("keeps the result of the step a repair follows, and adds to its summary", async () => {
+    const first = { ...completed, filesChanged: ["a.ts"] };
+    const c = ctx({ refused: "the refusal" });
+    c.state.summary = "Added the thing.";
+    c.state.lastResult = first;
+
+    await runStep(entry({ capability: "edit" }), c);
+
+    expect(c.state.lastResult).toBe(first);
+    expect(c.state.summary).toBe("Added the thing.\n\ndid it");
+  });
+
+  it("takes the answer that the change did not cause it from a repair alone", async () => {
+    const answer = { kind: "result", result: { ...completed, status: "not_caused", blockedReason: "the service is down" } };
+    const repair = ctx({ refused: "the refusal" });
+    repair.executor.execute.mockResolvedValue(answer);
+    expect(await runStep(entry({ capability: "edit" }), repair)).toEqual({ kind: "blocked", reason: "the service is down", notCaused: true });
+
+    const ordinary = ctx();
+    ordinary.executor.execute.mockResolvedValue(answer);
+    expect(await runStep(entry({ capability: "edit" }), ordinary)).toEqual({ kind: "blocked", reason: "the service is down" });
+    expect(ordinary.commit).not.toHaveBeenCalled();
+  });
+
   it("carries a blocked result out rather than treating it as success", async () => {
     const c = ctx({
       executor: {
@@ -212,6 +248,46 @@ describe("runStep — a model step", () => {
       question: { ...question, optionsLeftOut: 0, step: "implement", stepName: "Implement", stepIndex: 2 },
     });
     expect(c.commit).not.toHaveBeenCalled();
+  });
+
+  describe("that plans (BP-1276)", () => {
+    const plan = { basis: "a".repeat(64), approved: null, previous: null };
+    const approved = { text: "1. Change a.ts", remarks: "", by: "Anna", username: "anna", at: "2027-01-02T10:00:00Z" };
+    const planning = (standing: ClaimedTask["plan"], result: object) =>
+      ctx({
+        position: 0,
+        task: claimedTask({ plan: standing }),
+        executor: { execute: vi.fn(async () => ({ kind: "result", result: { ...completed, ...result } })) } as never,
+      });
+    const PLAN = { key: "plan-for-approval", name: "Plan", capability: "plan" } as const;
+
+    it("stops the run with the plan, and commits nothing", async () => {
+      const c = planning(plan, { plan: "1. Change a.ts" });
+
+      expect(await runStep(entry(PLAN), c)).toMatchObject({ kind: "asked", question: { kind: "plan", text: "1. Change a.ts", basis: plan.basis, step: "plan-for-approval", stepIndex: 0 } });
+      expect(c.commit).not.toHaveBeenCalled();
+    });
+
+    it("goes on without asking the model anything once a person approved the plan", async () => {
+      const c = planning({ ...plan, approved }, { plan: "another" });
+
+      expect(await runStep(entry(PLAN), c)).toEqual({ kind: "ok" });
+      expect(c.executor.execute).not.toHaveBeenCalled();
+    });
+
+    it("asks again where the board says nothing of a plan", async () => {
+      expect(await runStep(entry(PLAN), planning(null, { plan: "1. Change a.ts" }))).toMatchObject({ kind: "asked", question: { kind: "plan" } });
+    });
+
+    it("may ask a question instead, which is then a question", async () => {
+      const outcome = await runStep(entry(PLAN), planning(plan, { status: "needs_answer", question: { text: "Which database?" }, plan: "" }));
+      expect(outcome).toMatchObject({ kind: "asked", question: { text: "Which database?" } });
+      expect(outcome).not.toHaveProperty("question.kind");
+    });
+
+    it("fails on an empty plan, rather than go on to write without one", async () => {
+      expect(await runStep(entry(PLAN), planning(plan, {}))).toEqual({ kind: "error", message: "the step ended without a plan" });
+    });
   });
 
   it("passes a usage limit and a timeout straight through", async () => {
@@ -371,7 +447,7 @@ describe("runStep — a worker action", () => {
 
     const outcome = await runStep(entry({ key: "push", deterministic: true }), c);
 
-    expect(outcome).toEqual({ kind: "error", message: expect.stringMatching(/^refusing to push: .*ci\.yml/) });
+    expect(outcome).toEqual({ kind: "error", message: expect.stringMatching(/^refusing to push: .*ci\.yml/), undeliverable: true });
     expect(c.delivery.push).not.toHaveBeenCalled();
     expect(c.state.pushed).toBe(false);
   });
@@ -535,7 +611,7 @@ describe("runStep — a worker action", () => {
 
     const outcome = await runStep(entry({ key, deterministic: true }), c);
 
-    expect(outcome).toEqual({ kind: "error", message: `${said}: the checkout now has its .git file reading "gitdir: /wt/.y"` });
+    expect(outcome).toEqual({ kind: "error", message: `${said}: the checkout now has its .git file reading "gitdir: /wt/.y"`, undeliverable: true });
     expect(c.delivery.push).not.toHaveBeenCalled();
     expect(c.delivery.openPr).not.toHaveBeenCalled();
     expect(c.delivery.merge).not.toHaveBeenCalled();
@@ -558,8 +634,26 @@ describe("runStep — a worker action", () => {
     expect(outcome).toEqual({
       kind: "error",
       message: expect.stringContaining("refusing to push"),
+      undeliverable: true,
     });
     expect(c.delivery.push).not.toHaveBeenCalled();
     expect(c.state.pushed).toBe(false);
+  });
+
+  it.each([
+    [new BranchTakenError("cp-1/x", "cp-1/x-2"), true],
+    [new BranchTakenError("cp-1/x", "", "declined", true), true],
+    [new BranchTakenError("cp-1/x", "", "Connection refused"), undefined],
+    [new RefusedRefError("pre-receive hook declined", true), true],
+    [new RefusedRefError("failed to update ref", false), undefined],
+    [new Error("Push failed: Connection refused"), undefined],
+    [new UnansweredPushError("no answer"), undefined],
+  ])("says that the work cannot be delivered only when the server declined it or has it elsewhere: %s", async (error, undeliverable) => {
+    const c = ctx();
+    vi.mocked(c.delivery.push).mockRejectedValue(error);
+
+    const outcome = await runStep(entry({ key: "push", deterministic: true }), c);
+
+    expect(outcome.kind === "error" && outcome.undeliverable).toBe(undeliverable);
   });
 });

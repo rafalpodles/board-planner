@@ -1201,6 +1201,8 @@ export interface ITaskDecision {
   prUrl: string;
   error: string;
   attempts: number;
+  /** When the machine last delivered a change a person accepted here, this one or one before it. */
+  deliveredAt?: Date;
   createdAt: Date;
 }
 
@@ -1210,6 +1212,23 @@ export type TaskQuestionKind = (typeof TASK_QUESTION_KINDS)[number];
 /** `open` waits on a person. `closed` was never answered here: a run took the task up again first, or the session that asked no longer holds it. */
 export const TASK_QUESTION_STATES = ["open", "answered", "closed"] as const;
 export type TaskQuestionState = (typeof TASK_QUESTION_STATES)[number];
+
+export const PLAN_VERDICTS = ["approved", "rejected"] as const;
+export type PlanVerdict = (typeof PLAN_VERDICTS)[number];
+
+/** What the page needs to know of the task's newest plan besides its text */
+export interface ApiPlanStanding {
+  /** The task text a reader has in front of them; sent back with an approval */
+  basis: string;
+  /** The task's title, description or checklist changed since the plan was written, or since it was approved */
+  edited: boolean;
+  /** The agent the task names now has a Plan step */
+  agentPlans: boolean;
+  /** The task reached a done column after the approval, which used it up */
+  finished: boolean;
+  /** A run has started since, whatever it did */
+  ranSince: boolean;
+}
 
 export const TASK_QUESTION_ASKERS = ["worker", "session"] as const;
 
@@ -1224,6 +1243,8 @@ export interface ITaskQuestion {
     step: string;
     stepName: string;
     stepIndex: number | null;
+    /** The asking machine can go on from what the run had done, so it is offered the answered task first */
+    workKept?: boolean;
   };
   text: string;
   reason: string;
@@ -1235,7 +1256,10 @@ export interface ITaskQuestion {
   askedIn: string;
   returnTo: string;
   askedAt: Date;
-  answer?: { option: string; text: string; by: Types.ObjectId | IUser; at: Date };
+  /** For a plan: the fingerprint (planBasis) of the task text it was written for */
+  basis?: string;
+  /** For a plan, `verdict`, with the remarks or the reason in `text` and the task text it was judged against in `basis` */
+  answer?: { option: string; text: string; by: Types.ObjectId | IUser; at: Date; verdict?: PlanVerdict; basis?: string };
 }
 
 export interface ApiTaskQuestion {
@@ -1249,10 +1273,20 @@ export interface ApiTaskQuestion {
   state: TaskQuestionState;
   /** The column the task waits in for an answer */
   askedIn: string;
+  /** The approved column the run took it from */
+  returnTo: string;
   /** Whether this reader could answer it now: a person in the app who may edit and move the task */
   canAnswer: boolean;
   askedAt: string;
-  answer: { option: string; text: string; by: { _id: string; username: string; fullName: string } | null; at: string } | null;
+  answer: {
+    option: string;
+    text: string;
+    by: { _id: string; username: string; fullName: string } | null;
+    at: string;
+    verdict?: PlanVerdict;
+  } | null;
+  /** On the task's newest plan only */
+  plan?: ApiPlanStanding;
 }
 
 export type ApiHandoverVerdict = { willRun: true } | { willRun: false; why: string };
@@ -2042,7 +2076,7 @@ export type ApiBoardLinkedPR = Omit<
   ciRead?: boolean;
 };
 
-export type WaitingReason = "question" | "verdict" | "handover" | "blocked" | "escalated";
+export type WaitingReason = "question" | "plan" | "verdict" | "handover" | "blocked" | "escalated";
 
 /** What a task waits for a person for. Worked out when the board is read, never stored */
 export interface ApiWaitingFor {
@@ -2277,6 +2311,8 @@ export type ActivityAction =
   | "question_answered"
   | ApprovalAction
   | "stop_asked"
+  | "plan_approved"
+  | "plan_rejected"
   // `field` holds the criterion's id, so an edit is folded per criterion rather than per list
   | CriterionAction;
 
@@ -2776,7 +2812,7 @@ export const BLOCK_KINDS = ["step", "gate"] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 
 // What a step may touch. The worker owns these; the server names one and never composes a tool list.
-export const STEP_CAPABILITIES = ["read-only", "edit"] as const;
+export const STEP_CAPABILITIES = ["read-only", "edit", "plan"] as const;
 export type { ProviderId };
 export type StepCapability = (typeof STEP_CAPABILITIES)[number];
 
@@ -2881,6 +2917,8 @@ export interface ApiHandoverReadiness {
   machineNeedsUpdate?: boolean;
   /** The agents none of the reader's live machines can run, with the coding CLIs (`claude`, `codex`) they lack */
   agentsOutOfReach?: { agent: string; lacks: string[]; together?: true }[];
+  /** The agents with a Plan step that no live machine of the reader's is offered, because its worker does not know the step */
+  plansOutOfReach?: string[];
   /** When every live machine of the reader's refuses this board's build and test gates: the agents that have one, and why */
   gatesOutOfReach?: { agents: string[]; reason: string };
   /** The agents each live machine of the reader's refuses for a reason of its own: some lack a CLI, the others' checkouts refuse the gates */
@@ -3105,7 +3143,10 @@ export interface IAgentRun {
   refusedBy: string;
   detail: string;
   startedAt: Date;
+  /** The machine's clock, which may be wrong */
   finishedAt: Date;
+  /** The same moment by this server's clock. Absent from an older worker and on a person's record. */
+  endedAt?: Date;
   costUsd: number;
   /** Absent on a record from a worker that could not say; false when part of the cost is missing from `costUsd`. */
   costReported?: boolean;
@@ -3115,7 +3156,9 @@ export interface IAgentRun {
   pushedCommits?: PushedCommit[];
   /** The merge step is what failed, every pull request being open. Absent from an older worker. */
   stoppedAtMerge?: boolean;
+  /** How often the run sent a change its own checks refused back to the agent. Absent from an older worker. */
   repairs?: number;
+  /** What those calls said they cost. It is part of `costUsd`. */
   repairCostUsd?: number;
   /** Absent from an older worker or board, and from a run that never reached a coding step */
   taskContext?: SentTaskContext;
@@ -3155,6 +3198,10 @@ export interface ApiAgentRun {
   costUsd: number | null;
   /** False when the run cost more than `costUsd`, or may have */
   costComplete?: boolean;
+  /** How often the run sent a change its own checks refused back to the agent. Absent when the record does not say */
+  repairs?: number;
+  /** The part of `costUsd` those repairs took, null when they named no price */
+  repairCostUsd?: number | null;
   skills?: RunSkill[];
   skillsUnsupported?: boolean;
   skillsLeftOut?: string[];

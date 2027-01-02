@@ -451,12 +451,14 @@ describe("a rerun and the commits somebody else pushed to its branch", () => {
     const lost = await refusal(refusing(/./, tried).push(checkout, BRANCH, second, base(checkout)));
     expect(lost.savedTo).toBe("");
     expect(lost.message).toContain("[remote rejected]");
+    expect(lost.declined).toBe(true);
     expect(tried).toEqual([`${BRANCH}-2`, `${BRANCH}-3`, `${BRANCH}-4`]);
 
     const cut: string[] = [];
     const unreachable = await refusal(refusing(/./, cut, "fatal: the remote end hung up").push(checkout, BRANCH, second, base(checkout)));
     expect(cut).toEqual([`${BRANCH}-2`]);
     expect(unreachable.message).toContain("hung up");
+    expect(unreachable.declined).toBe(false);
     expect(unreachable.message).not.toContain("Delete either branch");
 
     const saved = await refusal(refusing(/worker-2$/, []).push(checkout, BRANCH, second, base(checkout)));

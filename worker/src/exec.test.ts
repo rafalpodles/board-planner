@@ -72,6 +72,12 @@ describe("createRunner", () => {
     10000,
   );
 
+  it("says in words that a command was told more than the system allows", async () => {
+    const result = await createRunner().run("/bin/echo", Array.from({ length: 40 }, () => "x".repeat(100_000)), { cwd: process.cwd(), timeoutMs: 5000 });
+
+    expect(result).toMatchObject({ code: -1, stderr: "the command and what it is told are longer than this system allows" });
+  });
+
   it("resolves exactly once with the informative error for a missing binary", async () => {
     const result = await createRunner().run("cp158-definitely-not-a-real-binary-xyz", [], {
       cwd: process.cwd(),

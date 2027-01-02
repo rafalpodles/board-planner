@@ -185,6 +185,7 @@ const STATUSES = { approved: "ready", review: "checking", done: "shipped" };
 const REQUEST = {
   kind: "question", taskId: TASK.taskId, runId: TASK.runId, question: "Which database?", reason: "It decides the schema",
   options: ["Postgres", "Mongo"], recommended: "Postgres", step: "implement", stepName: "Implement", stepIndex: 1,
+  workKept: false,
 };
 
 function board(askQuestion: ApiClient["askQuestion"], setStatus: ApiClient["setStatus"] = async () => {}) {
@@ -214,6 +215,15 @@ describe("reporting a question", () => {
     expect(api.comment.mock.calls[0][3]).toEqual({ repeatsQuestion: true });
     expect(api.askQuestion).toHaveBeenCalledWith(REQUEST);
     expect(outbox.pending()).toBe(0);
+  });
+
+  it("tells the board when this machine kept the work, also when it is told later (BP-1268)", async () => {
+    const { api, reporter, outbox } = board(async () => {});
+    api.askQuestion.mockRejectedValueOnce(new ApiError("down", 502, ""));
+    await reporter.asked(TASK, { ...BY_STEP, workKept: true }, "");
+    await outbox.flush(api);
+
+    expect(api.askQuestion.mock.calls.map(([request]) => request)).toEqual([{ ...REQUEST, workKept: true }, { ...REQUEST, workKept: true }]);
   });
 
   it("still says a comment kept through a redeploy repeats the question", async () => {

@@ -29,6 +29,8 @@ const ACTIONS = [
   "approval_given",
   "approval_withdrawn",
   "stop_asked",
+  "plan_approved",
+  "plan_rejected",
   "criterion_added",
   "criterion_removed",
   "criterion_edited",

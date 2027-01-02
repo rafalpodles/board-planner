@@ -235,9 +235,12 @@ function compare(
 
 export const gateKindsOf = (entries: SnapshotEntry[]): string => entries.map((entry) => entry.gateKind).join();
 
+export const buildBefore = (sequence: SnapshotEntry[], position: number): SnapshotEntry | undefined =>
+  sequence.slice(0, position).filter((entry) => entry.kind === "gate" && entry.gateKind === "build").at(-1);
+
 /** The gates that say what the tests need before they run on base: the last build before them, and the tests. */
 export function entriesForBase(sequence: SnapshotEntry[], position: number): SnapshotEntry[] {
-  const build = sequence.slice(0, position).filter((entry) => entry.kind === "gate" && entry.gateKind === "build").at(-1);
+  const build = buildBefore(sequence, position);
   return build ? [build, sequence[position]] : [sequence[position]];
 }
 

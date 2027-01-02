@@ -39,8 +39,13 @@ describe("POST /api/workers/:workerId/questions", () => {
     expect(askQuestion).toHaveBeenCalledWith(
       expect.anything(),
       { taskId: TASK_ID, runId: "r1", workerId: WORKER_ID, actorId: IDENTITY },
-      { kind, text, reason, options, recommended, step, stepName, stepIndex }
+      { kind, text, reason, options, recommended, step, stepName, stepIndex, workKept: false }
     );
+  });
+
+  it.each([[true, true], ["yes", false], [undefined, false]])("takes that the machine kept the work only from a plain true (%j)", async (workKept, stored) => {
+    await post({ ...ASKED, workKept });
+    expect(askQuestion.mock.calls[0][2]).toMatchObject({ workKept: stored });
   });
 
   it("is a machine's only", async () => {
@@ -57,7 +62,7 @@ describe("POST /api/workers/:workerId/questions", () => {
     ["a question that is not text", { question: { text: "x" } }],
     ["five options", { options: ["1", "2", "3", "4", "5"] }],
     ["options that are no list", { options: "Postgres" }],
-    ["a kind it does not take", { kind: "plan" }],
+    ["a kind it does not take", { kind: "verdict" }],
     ["no task", { taskId: { $ne: null } }],
     ["no run", { runId: "" }],
   ])("refuses %s with 400, which a worker answers with its plain move", async (_, over) => {
@@ -78,5 +83,34 @@ describe("POST /api/workers/:workerId/questions", () => {
     askQuestion.mockResolvedValue({ ok: false, error: "gone", status: 412 });
 
     expect((await post(ASKED)).status).toBe(412);
+  });
+});
+
+// BP-1276
+describe("a plan a run leaves for a person", () => {
+  const BASIS = "ab".repeat(32);
+  const PLAN = { kind: "plan", taskId: TASK_ID, runId: "r1", question: "1. Add a table", basis: BASIS, step: "plan-for-approval", stepName: "Plan", stepIndex: 0 };
+
+  it("is stored with the text it was written for", async () => {
+    expect((await post(PLAN)).status).toBe(201);
+    expect(askQuestion.mock.calls[0][2]).toEqual({
+      kind: "plan", text: "1. Add a table", basis: BASIS, reason: "", options: [], recommended: "", step: "plan-for-approval", stepName: "Plan", stepIndex: 0, workKept: false,
+    });
+  });
+
+  it("may be longer than a question, and is still bounded", async () => {
+    await post({ ...PLAN, question: "p".repeat(20_000) });
+    expect(askQuestion.mock.calls[0][2].text).toHaveLength(10_000);
+  });
+
+  it.each([
+    ["no fingerprint", { basis: undefined }],
+    ["one that is no fingerprint", { basis: { $ne: null } }],
+    ["text that is no fingerprint", { basis: "today's" }],
+    ["options", { options: ["A"] }],
+    ["no text", { question: " " }],
+  ])("is refused with %s", async (_, over) => {
+    expect((await post({ ...PLAN, ...over })).status).toBe(400);
+    expect(askQuestion).not.toHaveBeenCalled();
   });
 });

@@ -25,7 +25,9 @@ struct PanelView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(summary.headline).font(.system(size: 17, weight: .semibold))
-                Text(summary.detail).font(.callout).foregroundStyle(.secondary)
+                if !summary.detail.isEmpty {
+                    Text(summary.detail).font(.callout).foregroundStyle(.secondary)
+                }
                 if let caption = summary.caption {
                     Text(caption).font(.caption).foregroundStyle(.secondary)
                 }
@@ -40,7 +42,14 @@ struct PanelView: View {
                 ToolLog(tools: tools).padding(.top, 12)
             }
 
-            note.padding(.top, health == .needsHuman || health == .faulted ? 12 : 0)
+            note.padding(.top, hasNote ? 12 : 0)
+
+            if !model.state.waiting.isEmpty {
+                WaitingList(tasks: model.state.waiting) { task in
+                    if let url = model.taskURL(task.key) { NSWorkspace.shared.open(url) }
+                }
+                .padding(.top, 12)
+            }
 
             if quota?.exhausted == true, let quota {
                 NoteCard(text: "Usage limit reached\(quota.resets.map { ", \($0)" } ?? "").", tint: .orange)
@@ -88,13 +97,19 @@ struct PanelView: View {
 
     private var tools: [ToolActivity] { Array(model.state.recentTools.prefix(3)) }
 
+    private var hasNote: Bool {
+        health == .faulted || (health == .needsHuman && !model.state.currentTaskIsWaiting)
+    }
+
     @ViewBuilder
     private var note: some View {
         switch health {
+        case .needsHuman where model.state.currentTaskIsWaiting:
+            EmptyView()
         case .needsHuman:
             VStack(alignment: .leading, spacing: 8) {
                 NoteCard(text: outcomeNote ?? "Read the task on the board, then decide what happens to it.", tint: .orange)
-                if let url = taskURL {
+                if let url = model.state.currentTaskKey.flatMap(model.taskURL) {
                     Button { NSWorkspace.shared.open(url) } label: {
                         Label("Open \(model.state.currentTaskKey ?? "task")", systemImage: "arrow.up.right.square")
                             .frame(maxWidth: .infinity)
@@ -111,11 +126,6 @@ struct PanelView: View {
     private var outcomeNote: String? {
         guard let detail = model.state.lastOutcome?.detail, !detail.isEmpty else { return nil }
         return detail
-    }
-
-    private var taskURL: URL? {
-        guard let key = model.state.currentTaskKey, let api = model.config?.apiUrl else { return nil }
-        return BoardURL.task(apiURL: api, key: key)
     }
 
     private func tiles(_ quota: QuotaSummary?) -> some View {

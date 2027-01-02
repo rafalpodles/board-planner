@@ -497,7 +497,10 @@ export function registerSetupTools(registerTool: RegisterTool): void {
 
   const stepFields = {
     prompt: z.string().optional().describe("Step only: what the coding CLI is told to do"),
-    capability: z.enum(STEP_CAPABILITIES).optional().describe("Step only: read-only, or edit (may change files)"),
+    capability: z.enum(STEP_CAPABILITIES).optional().describe(
+      "Step only: read-only, edit (may change files), or plan (reads, writes a plan and stops until a person approves it in the app; " +
+        "it goes first in an agent, once, with a step that edits after it)"
+    ),
     provider: z.string().optional().describe(`Step only: the coding CLI, one of ${PROVIDER_IDS.join(", ")}`),
     model: z.string().optional().describe("Step only: the model, as that CLI names it"),
   };

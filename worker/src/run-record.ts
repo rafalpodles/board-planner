@@ -1,5 +1,6 @@
 import { OutcomeKind } from "./telemetry.js";
 import { scrub } from "./scrub.js";
+import { GivenSkill } from "./skills.js";
 import { RunState } from "./steps.js";
 import { SentTaskContext } from "./task-context.js";
 import { ClaimedTask, JudgedCheck } from "./types.js";
@@ -49,13 +50,15 @@ export interface RunRecord {
   pushedCommits?: PushedCommit[];
   /** The run had opened every pull request it meant to, and its merge step is what failed. */
   stoppedAtMerge?: boolean;
-  /** What repairing its own refused checks took (BP-1273). */
+  /** How often this run sent a refused change back to the agent, and what those calls said they cost (BP-1273). */
   repairs?: number;
   repairCostUsd?: number;
   /** What the coding steps were told around the task; absent when none ran or the board sent nothing. */
   taskContext?: SentTaskContext;
   /** How many pictures of the task its steps were given; absent for none. */
   pictures?: number;
+  /** The skills its steps were given, by name, source and version; absent when none ran, empty for none. */
+  skills?: GivenSkill[];
 }
 
 export interface DeliveredPullRequest {
@@ -150,7 +153,7 @@ export function recordFor(
    * attempt does not start cold; `detail` used to be left blank here for exactly the field it now
    * fills. */
   reason?: string,
-  facts: Pick<RunRecord, "costReported" | "pullRequests" | "pushedCommits" | "stoppedAtMerge" | "taskContext" | "pictures"> = {}
+  facts: Pick<RunRecord, "costReported" | "pullRequests" | "pushedCommits" | "stoppedAtMerge" | "repairs" | "repairCostUsd" | "taskContext" | "pictures" | "skills"> = {}
 ): RunRecord {
   const refused = kind === "gateRejected";
   return {

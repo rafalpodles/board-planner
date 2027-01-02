@@ -1,21 +1,25 @@
 import { TamperedCheckoutError } from "./commit.js";
 import { StoppedByPerson } from "./run-stops.js";
-import { Delivery, pushFault, STOPPED_BEFORE_MERGE, UnansweredPushError } from "./delivery.js";
-import { Executor } from "./executor.js";
+import { Delivery, isUndeliverable, pushFault, STOPPED_BEFORE_MERGE, UnansweredPushError } from "./delivery.js";
+import { Executor, WorktreeRef } from "./executor.js";
 import { Runner } from "./exec.js";
 import { unexpectedHistory } from "./provenance.js";
+import { planIsApproved, planToApprove } from "./plan.js";
 import { AskedByStep, stoppedForAPerson } from "./question.js";
 import { RecordedDir } from "./sandbox.js";
+import { GivenSkill, Skill } from "./skills.js";
 import { StreamEvent } from "./stream.js";
 import { PictureInChangeError } from "./picture-leak.js";
 import { GivenPicture } from "./pictures.js";
 import { describedOnPushedCommit } from "./run-record.js";
 import { SentTaskContext } from "./task-context.js";
+import { REPAIR_PROMPT } from "./repair.js";
 import { ClaimedTask, ExecutionResult, JudgedCheck, SnapshotEntry } from "./types.js";
 
 export type StepOutcome =
   | { kind: "ok" }
-  | { kind: "blocked"; reason: string }
+  /** `notCaused` only from a repair: what was refused is not this change's doing. */
+  | { kind: "blocked"; reason: string; notCaused?: boolean }
   | { kind: "asked"; question: AskedByStep }
   | { kind: "usage_limit" }
   | { kind: "timeout" }
@@ -24,8 +28,10 @@ export type StepOutcome =
   // kind rather than an `error` carrying a sentence, because the pipeline owes it a different
   // answer: a person has to look at the tree, so the run is parked and the worktree is kept, where
   // an `error` from a model step is requeued and the tree destroyed (BP-506).
-  | { kind: "tampered"; finding: string; message: string }
-  | { kind: "error"; message: string };
+  /** `picture`: nothing is wrong with the checkout, and the agent put a picture of the task into the change. */
+  | { kind: "tampered"; finding: string; message: string; picture?: boolean; repository?: string }
+  /** `undeliverable`: something in what was to be pushed was refused, whichever step wrote it, so the next run starts over. */
+  | { kind: "error"; message: string; undeliverable?: true };
 
 export interface RunState {
   /** Whether any step has committed yet — an exit after one must not destroy the worktree. */
@@ -67,6 +73,8 @@ export interface StepContext {
   worktreePath: string;
   worktreeDir: RecordedDir;
   checkoutGitDirs?: string[];
+  skills?: readonly Skill[];
+  noted?: (note: string) => Promise<void>;
   branch: string;
   task: ClaimedTask;
   executor: Executor;
@@ -83,6 +91,7 @@ export interface StepContext {
   onCost?: (usd: number | undefined) => void;
   onContext?: (sent: SentTaskContext) => void;
   onPictures?: (given: GivenPicture[]) => void;
+  onSkills?: (given: GivenSkill[]) => void;
   baseSha: string;
   /** The commit a continued run goes on from, or null for a run from base. */
   continuedFrom: string | null;
@@ -90,6 +99,10 @@ export interface StepContext {
   gitPath: string;
   /** Where this entry sits in the agent's sequence — two identical steps are not the same step */
   position?: number;
+  /** The step is run again to repair what a check refused, which this quotes. */
+  refused?: string;
+  /** The files changed so far, where this step asked a question in an earlier run and goes on from there. */
+  goesOnFrom?: string[];
   /** What the change carries that no agent may push, read just before the push. */
   refusedAtPush: () => Promise<string | null>;
 }
@@ -152,7 +165,7 @@ async function runWorkerAction(
   try {
     return await deliver(entry, ctx);
   } catch (error) {
-    return { kind: "error", message: pushFault(error) };
+    return { kind: "error", message: pushFault(error), ...(isUndeliverable(error) ? { undeliverable: true } : {}) };
   }
 }
 
@@ -163,7 +176,7 @@ async function deliver(
   const tampered = await ctx.tampering();
   if (tampered) {
     const act = entry.key === "pull-request" ? "open a pull request" : entry.key;
-    return { kind: "error", message: `refusing to ${act}: the checkout now has ${tampered}` };
+    return { kind: "error", message: `refusing to ${act}: the checkout now has ${tampered}`, undeliverable: true };
   }
   switch (entry.key) {
     case "push": {
@@ -176,18 +189,19 @@ async function deliver(
         ctx.continuedFrom !== null,
       );
       if (wrong)
-        return { kind: "error", message: `refusing to push: ${wrong}` };
+        return { kind: "error", message: `refusing to push: ${wrong}`, undeliverable: true };
       const refused = await ctx.refusedAtPush();
       if (refused)
-        return { kind: "error", message: `refusing to push: ${refused}` };
+        return { kind: "error", message: `refusing to push: ${refused}`, undeliverable: true };
       const { continuedFrom } = ctx;
       // Before the push, which answers a commit already on the branch with success
       if (continuedFrom !== null && ctx.state.commits.length === 0) {
-        if (earlierWork(ctx) === null) return { kind: "error", message: changedNothing(continuedFrom, "the base branch") };
-        if (await ctx.delivery.onRemote(ctx.worktreePath, ctx.branch, continuedFrom))
-          return { kind: "error", message: changedNothing(continuedFrom) };
+        const pushedBefore = ctx.state.pushedCommit === continuedFrom;
+        if (!pushedBefore && earlierWork(ctx) === null) return { kind: "error", message: changedNothing(continuedFrom, "the base branch"), undeliverable: true };
+        if (!pushedBefore && (await ctx.delivery.onRemote(ctx.worktreePath, ctx.branch, continuedFrom)))
+          return { kind: "error", message: changedNothing(continuedFrom), undeliverable: true };
         const left = await leftOut(ctx.delivery, { ...ctx, path: ctx.worktreePath }, ctx.branch, ctx.state);
-        if (left) return { kind: "error", message: `the agent changed nothing: ${left.why}` };
+        if (left) return { kind: "error", message: `the agent changed nothing: ${left.why}`, undeliverable: true };
       }
       const commit = newestCommit(ctx.state.commits, ctx);
       try {
@@ -240,8 +254,10 @@ export function failedToMerge(entry: SnapshotEntry, outcome: StepOutcome): boole
   return Boolean(entry.deterministic) && entry.key === "merge" && outcome.kind === "error" && !outcome.message.includes(STOPPED_BEFORE_MERGE);
 }
 
-function laterGateKinds(ctx: StepContext, entry: SnapshotEntry): string[] {
+function laterGateKinds(ctx: ModelCall, entry: SnapshotEntry): string[] {
   const sequence = ctx.task.agent?.sequence ?? [];
+  // Every check runs again after a repair, those before this step too
+  if (ctx.refused) return sequence.filter((other) => other.kind === "gate").map((gate) => gate.gateKind ?? "");
   // indexOf finds the first entry that looks like this one, and a sequence may hold the same step
   // twice — the caller knows which position this is
   const at = ctx.position ?? sequence.indexOf(entry);
@@ -252,42 +268,46 @@ function laterGateKinds(ctx: StepContext, entry: SnapshotEntry): string[] {
     .map((later) => later.gateKind ?? "");
 }
 
-function refusedOver(entry: SnapshotEntry, finding: string): StepOutcome {
+export function refusedOver(entry: SnapshotEntry, finding: string): StepOutcome {
   return { kind: "tampered", finding, message: `refusing to run ${entry.name}: the checkout now has ${finding}` };
 }
 
 export const STOPPED_IN_STEP: StepOutcome = { kind: "error", message: "the run was stopped during this step" };
 
-/** One position in the sequence: a call to the model, or something the worker does itself. */
-export async function runStep(
-  entry: SnapshotEntry,
-  ctx: StepContext,
-): Promise<StepOutcome> {
-  if (entry.deterministic) return runWorkerAction(entry, ctx);
+export interface ModelCall
+  extends Pick<
+    StepContext,
+    "worktreePath" | "worktreeDir" | "checkoutGitDirs" | "skills" | "noted" | "task" | "executor" | "timeoutMs" | "signal" | "onEvent" | "onCost" | "onContext" | "onPictures" | "onSkills" | "position" | "refused" | "goesOnFrom"
+  > {
+  repositories?: readonly WorktreeRef[];
+}
 
-  // A step is the next confinement, and what the one before it left behind can have replaced the
-  // worktree itself (BP-804) — so the same check a gate and a delivery get, before the spawn.
-  const tampered = await ctx.tampering();
-  if (tampered) return refusedOver(entry, tampered);
-
+/** Runs the agent and keeps what it says of its work in `states`. Null where it ended as a step should. */
+export async function callModel(entry: SnapshotEntry, ctx: ModelCall, states: RunState[]): Promise<StepOutcome | null> {
   const outcome = await ctx.executor.execute({
     task: ctx.task,
     worktreePath: ctx.worktreePath,
     worktreeDir: ctx.worktreeDir,
+    ...(ctx.repositories ? { repositories: ctx.repositories } : {}),
     checkoutGitDirs: ctx.checkoutGitDirs,
+    skills: ctx.skills,
+    noted: ctx.noted,
     signal: ctx.signal,
     onEvent: ctx.onEvent,
     onCost: ctx.onCost,
     onContext: ctx.onContext,
     onPictures: ctx.onPictures,
+    onSkills: ctx.onSkills,
     brief: {
       provider: entry.provider,
-      prompt: entry.prompt ?? "",
+      prompt: ctx.refused ? REPAIR_PROMPT : (entry.prompt ?? ""),
       capability: entry.capability ?? "read-only",
       model: entry.model ?? "",
       fallbackModel: entry.fallbackModel ?? "",
       timeoutMs: ctx.timeoutMs,
       laterChecks: laterGateKinds(ctx, entry),
+      ...(ctx.refused ? { refused: ctx.refused } : {}),
+      ...(ctx.goesOnFrom ? { goesOnFrom: ctx.goesOnFrom } : {}),
     },
   });
 
@@ -299,14 +319,43 @@ export async function runStep(
     return refusedOver(entry, outcome.finding);
   if (outcome.kind === "error")
     return { kind: "error", message: outcome.message };
+  if (outcome.result.status === "not_caused" && ctx.refused) {
+    return { kind: "blocked", reason: outcome.result.blockedReason || outcome.result.summary, notCaused: true };
+  }
   const stopped = stoppedForAPerson(outcome.result, entry, ctx.position);
   if (stopped) return stopped;
 
   // An agent told to end can still exit 0 with a result, and what it wrote is half of a step
   if (ctx.signal?.reason instanceof StoppedByPerson) return STOPPED_IN_STEP;
+  if (entry.capability === "plan") return planToApprove(outcome.result, entry, ctx.position, ctx.task);
 
-  ctx.state.summary = outcome.result.summary || ctx.state.summary;
-  ctx.state.lastResult = outcome.result;
+  for (const state of states) {
+    // A repair speaks of its own few lines, and the summary describes the whole change
+    if (ctx.refused) {
+      state.summary = [state.summary, outcome.result.summary].filter(Boolean).join("\n\n");
+    } else {
+      state.summary = outcome.result.summary || state.summary;
+      state.lastResult = outcome.result;
+    }
+  }
+  return null;
+}
+
+/** One position in the sequence: a call to the model, or something the worker does itself. */
+export async function runStep(
+  entry: SnapshotEntry,
+  ctx: StepContext,
+): Promise<StepOutcome> {
+  if (entry.deterministic) return runWorkerAction(entry, ctx);
+  if (planIsApproved(entry, ctx.task)) return { kind: "ok" };
+
+  // A step is the next confinement, and what the one before it left behind can have replaced the
+  // worktree itself (BP-804) — so the same check a gate and a delivery get, before the spawn.
+  const tampered = await ctx.tampering();
+  if (tampered) return refusedOver(entry, tampered);
+
+  const stopped = await callModel(entry, ctx, [ctx.state]);
+  if (stopped) return stopped;
 
   // Only a step that could write has anything to commit. A commit that fails is the step's failure:
   // letting it throw would reach the pipeline's outer catch, which destroys the worktree holding the
@@ -326,7 +375,7 @@ export async function runStep(
       // the agent wrote is in the worktree and in no history, whichever call threw.
       ctx.state.uncommittedWork = true;
       if (error instanceof TamperedCheckoutError || error instanceof PictureInChangeError) {
-        return { kind: "tampered", finding: error.finding, message: error.message };
+        return { kind: "tampered", finding: error.finding, message: error.message, ...(error instanceof PictureInChangeError ? { picture: true } : {}) };
       }
       return { kind: "error", message: String(error) };
     }

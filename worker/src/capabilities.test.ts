@@ -6,6 +6,9 @@ import {
   capabilityHeaders,
   GATE_COMMANDS,
   STOP_RUN,
+  PLAN_STEP,
+  BOARD_RULES,
+  SKILLS,
   MULTI_REPOSITORY,
   reportAgents,
   SAYS_IT_RUNS_SEVERAL_REPOSITORIES,
@@ -21,13 +24,13 @@ describe("what this worker says it can do", () => {
 
   it("says it runs several repositories", () => {
     expect(SAYS_IT_RUNS_SEVERAL_REPOSITORIES).toBe(true);
-    expect(capabilities()).toEqual([GATE_COMMANDS, STOP_RUN, MULTI_REPOSITORY]);
-    expect(capabilityHeaders()).toEqual({ "X-CP-Capabilities": "gate-commands,stop-run,multi-repository" });
+    expect(capabilities()).toEqual([GATE_COMMANDS, STOP_RUN, PLAN_STEP, BOARD_RULES, SKILLS, MULTI_REPOSITORY]);
+    expect(capabilityHeaders()).toEqual({ "X-CP-Capabilities": "gate-commands,stop-run,plan-step,board-rules,skills,multi-repository" });
   });
 
   it("takes back only that capability, so the server hands this worker no such project", () => {
-    expect(capabilities(false)).toEqual([GATE_COMMANDS, STOP_RUN]);
-    expect(capabilityHeaders(false)).toEqual({ "X-CP-Capabilities": "gate-commands,stop-run" });
+    expect(capabilities(false)).toEqual([GATE_COMMANDS, STOP_RUN, PLAN_STEP, BOARD_RULES, SKILLS]);
+    expect(capabilityHeaders(false)).toEqual({ "X-CP-Capabilities": "gate-commands,stop-run,plan-step,board-rules,skills" });
   });
 });
 
@@ -36,14 +39,14 @@ describe("what this worker says it can run", () => {
   afterEach(() => reportAgents([]));
 
   it("says nothing about agents until preflight has looked", () => {
-    expect(capabilities()).toEqual([GATE_COMMANDS, STOP_RUN, MULTI_REPOSITORY]);
+    expect(capabilities()).toEqual([GATE_COMMANDS, STOP_RUN, PLAN_STEP, BOARD_RULES, SKILLS, MULTI_REPOSITORY]);
   });
 
   it("names each usable CLI as agent-<id>, after the capability it already said", () => {
     reportAgents(["claude", "codex"]);
 
-    expect(capabilities()).toEqual([GATE_COMMANDS, STOP_RUN, "multi-repository", "agent-claude", "agent-codex"]);
-    expect(capabilityHeaders()).toEqual({ "X-CP-Capabilities": "gate-commands,stop-run,multi-repository,agent-claude,agent-codex" });
+    expect(capabilities()).toEqual([GATE_COMMANDS, STOP_RUN, PLAN_STEP, BOARD_RULES, SKILLS, "multi-repository", "agent-claude", "agent-codex"]);
+    expect(capabilityHeaders()).toEqual({ "X-CP-Capabilities": "gate-commands,stop-run,plan-step,board-rules,skills,multi-repository,agent-claude,agent-codex" });
   });
 
   it("says nothing of Codex on a machine that has none", () => {
@@ -55,14 +58,14 @@ describe("what this worker says it can run", () => {
   it("keeps saying what the machine can run when the several-repositories capability is taken back", () => {
     reportAgents(["claude", "codex"]);
 
-    expect(capabilities(false)).toEqual([GATE_COMMANDS, STOP_RUN, "agent-claude", "agent-codex"]);
+    expect(capabilities(false)).toEqual([GATE_COMMANDS, STOP_RUN, PLAN_STEP, BOARD_RULES, SKILLS, "agent-claude", "agent-codex"]);
   });
 
   it("stops saying it when the report is emptied, as a restart does", () => {
     reportAgents(["codex"]);
     reportAgents([]);
 
-    expect(capabilities()).toEqual([GATE_COMMANDS, STOP_RUN, MULTI_REPOSITORY]);
+    expect(capabilities()).toEqual([GATE_COMMANDS, STOP_RUN, PLAN_STEP, BOARD_RULES, SKILLS, MULTI_REPOSITORY]);
   });
 
   it("stops claiming a CLI the moment it is no longer usable, without waiting for a new preflight", () => {
@@ -72,8 +75,8 @@ describe("what this worker says it can run", () => {
 
     codexIsThere = false;
 
-    expect(capabilities()).toEqual([GATE_COMMANDS, STOP_RUN, "multi-repository", "agent-claude"]);
-    expect(capabilityHeaders()).toEqual({ "X-CP-Capabilities": "gate-commands,stop-run,multi-repository,agent-claude" });
+    expect(capabilities()).toEqual([GATE_COMMANDS, STOP_RUN, PLAN_STEP, BOARD_RULES, SKILLS, "multi-repository", "agent-claude"]);
+    expect(capabilityHeaders()).toEqual({ "X-CP-Capabilities": "gate-commands,stop-run,plan-step,board-rules,skills,multi-repository,agent-claude" });
   });
 
   it("claims it again when it comes back", () => {

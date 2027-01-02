@@ -11,6 +11,7 @@ import { BranchTakenError, Delivery, STOPPED_BEFORE_MERGE, UnansweredPushError }
 import { CommandResult, Runner } from "./exec.js";
 import { Executor } from "./executor.js";
 import { gitArgs } from "./git-safety.js";
+import { STOPPED_WITH_A_QUESTION, STOPPED_WITH_A_PLAN } from "./plan.js";
 import { createReporter, Reporter } from "./reporter.js";
 import { RunCheck } from "./run-record.js";
 import { createTelemetry, isOutcome, isQuota, Progress, TelemetryUpdate } from "./telemetry.js";
@@ -18,7 +19,7 @@ import { MissingIdentityError } from "./commit.js";
 import { BaseUnavailableError, PoisonedCheckoutError, RemoteUnavailableError, StartUnavailableError, Workspace } from "./workspace.js";
 import { UNREADABLE_CONFIG } from "./repos.js";
 import { scopedConfigListZ } from "./config-list.fixtures.js";
-import { ClaimedTask, DiffStats, ExecutionResult, Gate, GateResult, SnapshotEntry } from "./types.js";
+import { ClaimedTask, DiffStats, ExecutionResult, Gate, GateResult, RunOutcome, SnapshotEntry } from "./types.js";
 import { ANSWER_AS_ASKED, ANSWERED, askedReviewer } from "./__fixtures__/asked-reviewer.js";
 import { GATE_CAP_MS, gateCapFor, keptNote, PipelineDeps, pushJudgedFrom, resolveStatusIds, runTask } from "./pipeline.js";
 
@@ -51,8 +52,11 @@ const task: ClaimedTask = {
   attempts: 1,
   previousRejectionReason: "",
   lastQuestion: null,
+  answeredBefore: [],
   taskContext: null,
   namedFiles: null,
+  plan: null,
+  boardRules: [],
   runId: "run-1",
   agent: agentOf(DEFAULT_SEQUENCE),
 };
@@ -426,6 +430,71 @@ describe("a test gate whose tests were red before the run", () => {
   });
 });
 
+describe("the repository's skills", () => {
+  const sha = "a".repeat(40);
+  const body = "---\nname: deploy\ndescription: How\n---\n";
+  const withASkill = () => {
+    const { run } = defaultRunner();
+    return {
+      run: vi.fn<Runner["run"]>(async (command, args, options) => {
+        if (args.includes("ls-tree")) {
+          expect(args.at(-1)).toBe("base1");
+          return shell(`100644 blob ${sha}\t.claude/skills/deploy/SKILL.md\x00120000 blob ${sha}\t.claude/skills/gone\0`);
+        }
+        if (args.some((arg) => arg.startsWith("--batch-check"))) return shell(`${sha} ${body.length}\n`);
+        if (args.includes("--batch")) return shell(`${sha} blob ${body.length}\n${body}\n`);
+        return run(command, args, options);
+      }),
+    };
+  };
+
+  it("are read from the base commit once, go to every step, and what was left out is said once", async () => {
+    const h = harness({ runner: withASkill() });
+    const again: SnapshotEntry = { ...KNOWN.get("implement")!, key: "polish", name: "Polish" };
+
+    await runTask(h.deps, { ...task, agent: agentOf([KNOWN.get("implement")!, again]) });
+
+    const given = h.executor.execute.mock.calls.map(([options]) => options.skills?.map(({ name }) => name));
+    expect(given).toEqual([["deploy"], ["deploy"]]);
+    expect(vi.mocked(h.runner.run).mock.calls.filter(([, args]) => args.includes("ls-tree"))).toHaveLength(1);
+    expect(h.reporter.noted).toHaveBeenCalledTimes(1);
+    expect(h.reporter.noted.mock.calls[0][1]).toContain("- .claude/skills/gone: a link to nothing in the repository");
+  });
+
+  it("that no step could write are noted on the task once", async () => {
+    const h = harness();
+    h.executor.execute.mockImplementation(async ({ noted }) => {
+      await noted?.("could not write it");
+      return { kind: "result", result: completed };
+    });
+    const again: SnapshotEntry = { ...KNOWN.get("implement")!, key: "polish", name: "Polish" };
+
+    await runTask(h.deps, { ...task, agent: agentOf([KNOWN.get("implement")!, again]) });
+
+    expect(h.executor.execute).toHaveBeenCalledTimes(2);
+    expect(h.reporter.noted).toHaveBeenCalledExactlyOnceWith(expect.anything(), "could not write it");
+  });
+
+  it("are not handed to the reviewer", async () => {
+    const reviewer = passingGate("review");
+    const h = harness({ runner: withASkill(), gateFor: () => reviewer });
+
+    await runTask(h.deps, running("implement", "review"));
+
+    expect(h.executor.execute.mock.calls[0][0].skills).toHaveLength(1);
+    expect(reviewer.run).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(vi.mocked(reviewer.run).mock.calls[0][0])).not.toMatch(/deploy|skills/);
+  });
+
+  it("are not read for an agent that asks no model", async () => {
+    const h = harness({ runner: withASkill() });
+
+    await runTask(h.deps, running("diff-size"));
+
+    expect(vi.mocked(h.runner.run).mock.calls.some(([, args]) => args.includes("ls-tree"))).toBe(false);
+  });
+});
+
 describe("resolveStatusIds", () => {
   it("returns the ids when every role maps to a column the board carries", async () => {
     const resolved = await resolveStatusIds(
@@ -496,7 +565,7 @@ describe("runTask", () => {
     expect(h.delivery.push).toHaveBeenCalledWith("/wt", "cp-158/worker", IMPLEMENT_COMMIT_SHA, "base1");
     expect(h.delivery.openPr).toHaveBeenCalledWith("/wt", "cp-158/worker", merging, "did it", expect.any(Array));
     expect(h.delivery.merge).toHaveBeenCalledWith("/wt", "https://x/pull/7", IMPLEMENT_COMMIT_SHA, undefined);
-    expect(h.reporter.merged).toHaveBeenCalledWith(merging, "https://x/pull/7", "did it");
+    expect(h.reporter.merged).toHaveBeenCalledWith(merging, "https://x/pull/7", "did it", []);
     expect(h.workspace.destroy).toHaveBeenCalledWith("CP-158");
   });
 
@@ -506,7 +575,7 @@ describe("runTask", () => {
     vi.mocked(h.delivery.merge).mockResolvedValue("queued");
     await runTask(h.deps, merging);
 
-    expect(h.reporter.delivered).toHaveBeenCalledWith(merging, "https://x/pull/7", "did it", true);
+    expect(h.reporter.delivered).toHaveBeenCalledWith(merging, "https://x/pull/7", "did it", true, []);
     expect(h.reporter.merged).not.toHaveBeenCalled();
   });
 
@@ -1289,7 +1358,7 @@ describe("runTask", () => {
       run: vi.fn<Runner["run"]>(async (_command, args) => {
         // The pre-staging config scan (BP-403) is not one of the calls this fixture counts
         if (args.includes("--list")) return shell("");
-        if (args.includes("ls-files")) return shell("");
+        if (args.includes("ls-files") || args.includes("ls-tree")) return shell("");
         calls += 1;
         return calls === 1
           ? shell("")
@@ -2389,7 +2458,7 @@ describe("runTask", () => {
         // shape rather than counted: BP-403 added one call to it and BP-346 a second, and each
         // time the numbering below moved while still reading as though it named the checks
         if (args.includes("--list")) return shell("");
-        if (args.includes("ls-files")) return shell("");
+        if (args.includes("ls-files") || args.includes("ls-tree")) return shell("");
         calls += 1;
         // 1: the first commit's status, 2: the check after step one, 3: the second commit's status,
         // 4: the check after step two — the one that only exists because steps can follow steps
@@ -2412,6 +2481,25 @@ describe("runTask", () => {
     expect(h.delivery.merge).not.toHaveBeenCalled();
   });
 
+  it.each([[true, "clean"], [false, "unclean"]])("promises the work of a step that asked: %s, when its commit leaves the tree %s (BP-1268)", async (promised, tree) => {
+    const git = defaultRunner();
+    const runner = {
+      run: vi.fn<Runner["run"]>(async (command, args, opts) => {
+        const answer = await git.run(command, args, opts);
+        return tree === "unclean" && args.includes("status") && answer.stdout === "" ? shell(" M src/b.ts\n") : answer;
+      }),
+    };
+    const keptWorks = { of: () => null, keep: vi.fn(() => true), giveUpEarlier: vi.fn(), whyGivenUp: () => "" };
+    const h = harness({ runner, keptWorks });
+    h.executor.execute.mockResolvedValue({ kind: "result", result: { ...completed, status: "needs_answer", question: { text: "Which database?" } } });
+
+    await runTask(h.deps, running("implement"));
+
+    expect(keptWorks.keep).toHaveBeenCalledTimes(promised ? 1 : 0);
+    expect(h.reporter.asked.mock.calls[0][1].workKept ?? false).toBe(promised);
+    expect(h.workspace.destroy).toHaveBeenCalledTimes(promised ? 1 : 0);
+  });
+
   // A gate that runs npm ci or the project's suite leaves build output behind; failing the run over
   // an artifact the target repo does not gitignore would be a refusal of nothing
   it("does not judge the tree after a gate, only after a step that could write", async () => {
@@ -2424,7 +2512,7 @@ describe("runTask", () => {
         if (args.includes("rev-parse")) return shell("base1");
         // The pre-staging config scan (BP-403) is not one of the calls this fixture counts
         if (args.includes("--list")) return shell("");
-        if (args.includes("ls-files")) return shell("");
+        if (args.includes("ls-files") || args.includes("ls-tree")) return shell("");
         calls += 1;
         return shell(calls > 2 ? "?? dist/main.js\n" : "");
       }),
@@ -2829,7 +2917,7 @@ describe("runTask", () => {
       run: vi.fn<Runner["run"]>(async (_command, args) => {
         // The pre-staging config scan (BP-403) is not one of the calls this fixture counts
         if (args.includes("--list")) return shell("");
-        if (args.includes("ls-files")) return shell("");
+        if (args.includes("ls-files") || args.includes("ls-tree")) return shell("");
         calls += 1;
         // rev-parse HEAD is what commitAll hands back as the sha it made — a real commit always
         // resolves it, so a mock that left it empty would prove nothing about state.committed
@@ -2866,6 +2954,45 @@ describe("runTask", () => {
     expect(h.reporter.blocked.mock.calls[0][1]).toMatch(/not pushed/);
   });
 
+  describe("with a Plan step first (BP-1276)", () => {
+    const plan = { basis: "a".repeat(64), approved: null, previous: null };
+    const PLAN: SnapshotEntry = { key: "plan", kind: "step", name: "Plan", capability: "plan" };
+    const agent = agentOf([PLAN, KNOWN.get("implement")!]);
+
+    it("ends there, recorded as blocked in one sentence, and the next step never starts", async () => {
+      const execute = vi.fn<Executor["execute"]>().mockResolvedValue({ kind: "result", result: { ...completed, plan: "1. Change a.ts" } });
+      const h = harness({ executor: { execute } });
+      await runTask(h.deps, { ...task, agent, plan });
+
+      expect(h.reporter.asked).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({ kind: "plan", text: "1. Change a.ts" }), expect.any(String));
+      expect(execute).toHaveBeenCalledOnce();
+      expect(h.reporter.requeued).not.toHaveBeenCalled();
+      expect(h.workspace.destroy).toHaveBeenCalled();
+      expect(h.deps.recordRun).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ outcome: "blocked", detail: STOPPED_WITH_A_PLAN }));
+    });
+
+    it("can ask a person instead of writing a plan", async () => {
+      const question = { text: 'May the axis break "Money is in cents."?', reason: "", options: [], recommended: "" };
+      const execute = vi.fn<Executor["execute"]>().mockResolvedValue({ kind: "result", result: { ...completed, status: "needs_answer", question } });
+      const h = harness({ executor: { execute } });
+      await runTask(h.deps, { ...task, agent, plan });
+
+      expect(h.reporter.asked).toHaveBeenCalledOnce();
+      expect(h.reporter.asked.mock.calls[0][1]).toMatchObject({ text: question.text });
+      expect(h.reporter.asked.mock.calls[0][1]).not.toMatchObject({ kind: "plan" });
+      expect(execute).toHaveBeenCalledOnce();
+    });
+
+    it("starts with the step after it once the plan is approved", async () => {
+      const execute = vi.fn<Executor["execute"]>().mockResolvedValue({ kind: "result", result: completed });
+      const h = harness({ executor: { execute } });
+      await runTask(h.deps, { ...task, agent, plan: { ...plan, approved: { text: "1. Change a.ts", remarks: "", by: "Anna", username: "anna", at: "2027-01-02T10:00:00Z" } } });
+
+      expect(execute.mock.calls.map(([asked]) => asked.brief.capability)).toEqual(["edit"]);
+      expect(h.reporter.asked).not.toHaveBeenCalled();
+    });
+  });
+
   it("says that a question asked after a commit leaves that work in the worktree, unpushed", async () => {
     let calls = 0;
     const runner = {
@@ -2873,11 +3000,12 @@ describe("runTask", () => {
         // The pre-staging config scan (BP-403) is not one of the calls this fixture counts
         if (args.includes("--list")) return shell("");
         if (args.includes("ls-files")) return shell("");
-        calls += 1;
         // rev-parse HEAD is what commitAll hands back as the sha it made — a real commit always
         // resolves it, so a mock that left it empty would prove nothing about state.committed
         // beyond what an unconditional flag already faked.
         if (args.includes("rev-parse")) return shell(IMPLEMENT_COMMIT_SHA);
+        if (args.includes("ls-tree")) return shell("");
+        calls += 1;
         // 1: the commit's status, dirty so a commit happens; the rest clean
         return calls === 1 ? shell(" M src/a.ts\n") : shell("");
       }),
@@ -2906,7 +3034,7 @@ describe("runTask", () => {
 
     expect(h.reporter.asked).toHaveBeenCalled();
     expect(h.workspace.destroy).not.toHaveBeenCalled();
-    expect(h.reporter.asked.mock.calls[0][2]).toMatch(/^An earlier step had already committed, and that work is not pushed\. It is only on the worker host, in `.+`/);
+    expect(h.reporter.asked.mock.calls[0][2]).toMatch(/^What this run had committed is not pushed\. It is only on the worker host, in `.+`/);
   });
 
   // gh pr merge deliberately runs with no signal, so a stop pressed during it is only observed
@@ -2948,7 +3076,7 @@ describe("runTask", () => {
 
     await runTask(h.deps, merging);
 
-    expect(h.reporter.delivered).toHaveBeenCalledWith(merging, "https://x/pull/7", "did it", true);
+    expect(h.reporter.delivered).toHaveBeenCalledWith(merging, "https://x/pull/7", "did it", true, []);
     expect(h.reporter.released).not.toHaveBeenCalled();
     expect(h.reporter.requeued).not.toHaveBeenCalled();
   });
@@ -3043,6 +3171,20 @@ describe("what the run says it is doing", () => {
     expect(outcomes()).toEqual([
       { outcome: "blocked", taskKey: "CP-158", detail: "the scope is ambiguous" },
     ]);
+  });
+
+  // BP-1271. Another agent on this machine can read the socket these go to
+  it.each([
+    ["a question", { question: { text: "Which database?" } }, STOPPED_WITH_A_QUESTION],
+    ["a question with options", { question: { text: "Which database?", options: ["Postgres"] } }, STOPPED_WITH_A_QUESTION],
+  ])("says that %s was asked, never what it says", async (_what, asked, detail) => {
+    const execute = vi.fn<Executor["execute"]>().mockResolvedValue({ kind: "result", result: { ...completed, status: "needs_answer", ...asked } });
+    const { h, outcomes } = watched({ executor: { execute } });
+
+    await runTask(h.deps, task);
+
+    expect(outcomes()).toEqual([{ outcome: "blocked", taskKey: "CP-158", detail }]);
+    expect(h.recordRun.mock.calls[0][1].detail).toContain("Which database?");
   });
 
   it("emits a released outcome when the usage limit ends the run", async () => {
@@ -3175,7 +3317,7 @@ describe("whether a run merges", () => {
 
     await runTask(h.deps, task);
 
-    expect(h.reporter.delivered).toHaveBeenCalledWith(task, "https://x/pull/7", "did it", false);
+    expect(h.reporter.delivered).toHaveBeenCalledWith(task, "https://x/pull/7", "did it", false, []);
     expect(h.reporter.merged).not.toHaveBeenCalled();
   });
 
@@ -4013,6 +4155,100 @@ describe("the checks a pull request lists", () => {
         const comment = h.api.comment.mock.calls.at(-1)![2];
         for (const sentence of [...said, "the worktree at `/wt`"]) expect(comment).toContain(sentence);
         expect(comment).toContain("1 of these tests fails on the base branch too. Only with this change:\n\n- `a > b`");
+      });
+
+      const told = (h: ReturnType<typeof harness>) => h.api.comment.mock.calls.at(-1)![2];
+      const onTheBoard = { createReporter: (api: unknown, ids: StatusIds) => createReporter(api as ApiClient, ids) };
+
+      it("the comment still says it when a later step leaves a long git status", async () => {
+        const run = committing("implement", "push", "pull-request", "polish");
+        const git = run.over.runner.run;
+        const status = Array.from({ length: 200 }, (_, at) => `?? generated/file-${at}.ts`).join("\n");
+        const runner = { run: vi.fn<Runner["run"]>(async (...args) => {
+          const answer = await git(...args);
+          return run.shas.length === 2 && args[1].includes("status") ? shell(status) : answer;
+        }) };
+        const h = harness({ ...run.over, ...onTheBoard, runner });
+
+        await runTask(h.deps, run.task);
+
+        for (const sentence of ["Polish left the worktree unclean", "?? generated/file-0.ts", "file-199.ts", earlier, "The worktree is kept at `/wt`"]) expect(told(h)).toContain(sentence);
+      });
+
+      it("the comment still says it when the Push step itself fails at length", async () => {
+        const run = committing("implement", "push", "pull-request", "polish", "push");
+        const push = vi.fn<Delivery["push"]>().mockResolvedValueOnce(undefined).mockRejectedValue(new Error(atLength));
+        const h = harness({ ...run.over, ...onTheBoard, createDelivery: () => deliverySpy({ push }) });
+
+        await runTask(h.deps, run.task);
+
+        for (const sentence of ["Push failed: `cp-158/worker` is pushed and https://x/pull/7 is open", "Error: git push failed (exit 1):", "fatal: offline", "The worktree is kept at `/wt`"]) expect(told(h)).toContain(sentence);
+      });
+
+      const AT_LENGTH = `It starts here. ${"and goes on ".repeat(400)}It ends here.`;
+      const secondStep = (outcome: RunOutcome) => (run: ReturnType<typeof committing>): Partial<PipelineDeps> => {
+        const { execute } = run.over.executor;
+        return { executor: { execute: vi.fn(async (options) => (run.shas.length === 0 ? execute(options) : outcome)) } };
+      };
+      const reviewer = (verdict: () => Promise<GateResult>) => () => ({ gateFor: gateForOnly("review", { name: "review", run: verdict }) });
+
+      it.each<[string, (run: ReturnType<typeof committing>) => Partial<PipelineDeps>, string]>([
+        ["a step gives a long reason for stopping", secondStep({ kind: "result", result: { ...completed, status: "blocked", blockedReason: AT_LENGTH } }), "could not finish.\n\nIt starts here."],
+        ["a step fails at length", secondStep({ kind: "error", message: AT_LENGTH }), "failed: It starts here."],
+        ["this machine cannot run a step, at length", secondStep({ kind: "machine_fault", message: AT_LENGTH }), "The worker stopped working on the task: It starts here."],
+        ["this machine cannot run a gate, at length", reviewer(async () => ({ ok: false, reason: AT_LENGTH, machineFault: true })), "the review gate could not run: It starts here."],
+        ["something unforeseen is thrown at length", reviewer(async () => Promise.reject(new Error(AT_LENGTH))), "the worker hit an unexpected error: Error: It starts here."],
+      ])("the comment still says where the worktree is when %s", async (_when, over, said) => {
+        const run = committing("implement", "polish", "review");
+        const h = harness({ ...run.over, ...onTheBoard, ...over(run) });
+
+        await runTask(h.deps, run.task);
+
+        for (const sentence of [said, "It ends here.", "he worktree is kept at `/wt` on the worker host"]) expect(told(h)).toContain(sentence);
+        expect(told(h)).not.toContain("[truncated");
+      });
+
+      it("a long reason with no worktree to name is cut where it always was", async () => {
+        const blocked: ExecutionResult = { ...completed, status: "blocked", blockedReason: AT_LENGTH };
+        const h = harness({ ...onTheBoard, executor: { execute: vi.fn(async () => ({ kind: "result" as const, result: blocked })) } });
+        await runTask(h.deps, task);
+        expect(told(h)).toContain("[truncated to 2000 characters]");
+      });
+
+      it("no half of a token is left where what a push printed is cut", async () => {
+        const token = "ghp_0123456789abcdefghijABCDEFGHIJ012345";
+        for (const [before, after] of [[270, 2000], [280, 2000], [2000, 270], [2000, 285]]) {
+          const error = new Error(`${"=".repeat(before)}${token}${"=".repeat(after)}`);
+          const run = committing("implement", "push", "test-run");
+          const push = vi.fn<Delivery["push"]>().mockRejectedValue(error);
+          const gates = committing("implement", "test-run");
+          const refused = harness({ ...gates.over, ...onTheBoard, createDelivery: () => deliverySpy({ push }), gateFor: refusing("test-run") });
+          const failed = harness({ ...run.over, ...onTheBoard, createDelivery: () => deliverySpy({ push }) });
+          await runTask(refused.deps, gates.task);
+          await runTask(failed.deps, run.task);
+
+          for (const h of [refused, failed]) {
+            expect(told(h)).toContain("=…");
+            expect(told(h)).not.toMatch(/ghp_|0123456789|ABCDEFGHIJ|012345/);
+          }
+        }
+      });
+
+      it("what follows the reason starts with the push, and goes on with the agent and then with base", async () => {
+        const run = committing("implement", "push", "pull-request", "polish", "test-run");
+        const push = vi.fn<Delivery["push"]>().mockResolvedValueOnce(undefined).mockRejectedValue(new Error("offline"));
+        const failing = { name: "test-run", run: vi.fn<Gate["run"]>(async () => ({ ok: false, reason: printed, suite, repairable: true })) };
+        const ask = async (): Promise<BaseTestsAnswer> => ({ kind: "only-with-change", newlyRed: ["a > b"], alreadyRed: ["c > d"] });
+        const h = harness({ ...run.over, createDelivery: () => deliverySpy({ push }), base, baseTests: { ask, runOnBase: vi.fn(), passed: vi.fn() }, gateFor: gateForOnly("test-run", failing) });
+
+        await runTask(h.deps, run.task);
+
+        expect(h.reporter.gateRejected.mock.calls[0][5]!.split("\n\n").map((part) => part.slice(0, 34))).toEqual([
+          "**The branch was not pushed again**",
+          "The worker did not send this back to",
+          "1 of these tests fails on the base",
+          "- `a > b`",
+        ].map((part) => part.slice(0, 34)));
       });
 
       it("the comment on a red base still says it after a push that failed at length", async () => {

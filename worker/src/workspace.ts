@@ -85,7 +85,7 @@ export class PoisonedCheckoutError extends Error {
 
 /** The run was to go on from a commit and cannot. Never answered with a run from base: the caller decides that. */
 export class StartUnavailableError extends Error {
-  constructor(commit: string, why: string) {
+  constructor(commit: string, readonly why: string) {
     const named = OBJECT_ID.test(commit) ? `\`${commit.slice(0, SHORT)}\`` : "an earlier commit";
     super(`this run was to continue from ${named}, but ${why}. Nothing was run, and the work was not started over from the base branch`);
     this.name = "StartUnavailableError";

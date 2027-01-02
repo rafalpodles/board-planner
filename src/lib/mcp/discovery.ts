@@ -50,6 +50,8 @@ type Run = {
   minutes?: number;
   costUsd?: number | null;
   costComplete?: boolean;
+  repairs?: number;
+  repairCostUsd?: number | null;
   skills?: RunSkill[];
   skillsUnsupported?: boolean;
   skillsLeftOut?: string[];
@@ -74,6 +76,8 @@ export const runLines = (runs: Run[]) =>
     minutes: run.minutes ?? 0,
     costUsd: run.costUsd ?? null,
     costComplete: run.costComplete ?? false,
+    repairs: run.repairs ?? null,
+    repairCostUsd: run.repairCostUsd ?? null,
     skills: run.skills?.map(({ name, source, revision }) => ({ name, source, version: revision ?? null })) ?? null,
     ...(run.skillsUnsupported ? { skillsUnsupported: true } : {}),
     ...(run.skillsLeftOut?.length ? { skillsLeftOut: run.skillsLeftOut } : {}),

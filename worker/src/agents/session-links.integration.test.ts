@@ -179,7 +179,7 @@ describe.skipIf(process.platform !== "darwin")("a session kept behind a link", (
 
     expect(codexUsable(at("bin/codex"), at(".codex"))).toBe(true);
     expect(codexLoginStamp(at(".codex"))).toBeGreaterThan(0);
-    const run = await agent.prepare({});
+    const run = await agent.prepare({}, "/nowhere");
     if ("refusal" in run) throw new Error(run.refusal);
     try {
       expect(JSON.parse(readFileSync(join(run.dir!, "auth.json"), "utf8")).tokens.access_token).toBe("fake");

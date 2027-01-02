@@ -39,13 +39,13 @@ describe("statsSummary", () => {
 describe("runLines", () => {
   it("says how each run ended and what refused it, clipping a long detail", () => {
     const [ok, refused] = runLines([
-      { taskKey: "BP-1", agentName: "Default", outcome: "delivered", detail: "x".repeat(2_000), minutes: 12, costUsd: 1.5, costComplete: true, finishedAt: "2026-10-05T10:00:00.000Z" },
+      { taskKey: "BP-1", agentName: "Default", outcome: "delivered", detail: "x".repeat(2_000), minutes: 12, costUsd: 1.5, costComplete: true, repairs: 2, repairCostUsd: 0.4, finishedAt: "2026-10-05T10:00:00.000Z" },
       { taskKey: "BP-2", outcome: "refused", refusedBy: "review-gate" },
     ]);
 
-    expect(ok).toMatchObject({ taskKey: "BP-1", agent: "Default", outcome: "delivered", refusedBy: null, minutes: 12, costUsd: 1.5, costComplete: true });
+    expect(ok).toMatchObject({ taskKey: "BP-1", agent: "Default", outcome: "delivered", refusedBy: null, minutes: 12, costUsd: 1.5, costComplete: true, repairs: 2, repairCostUsd: 0.4 });
     expect(ok.detail).toBe(`${"x".repeat(300)}…`);
-    expect(refused).toMatchObject({ refusedBy: "review-gate", agent: "", minutes: 0, costUsd: null, costComplete: false, mergeRefused: false, finishedAt: null });
+    expect(refused).toMatchObject({ refusedBy: "review-gate", agent: "", minutes: 0, costUsd: null, costComplete: false, mergeRefused: false, repairs: null, repairCostUsd: null, finishedAt: null });
   });
 
   // BP-1257

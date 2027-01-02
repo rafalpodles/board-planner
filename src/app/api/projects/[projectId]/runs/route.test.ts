@@ -1,8 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 
 const create = vi.fn();
 const findOne = vi.fn();
+const claimedTask = vi.fn();
+const lastMove = vi.fn();
 const taskRead = vi.fn();
 const taskFilter = vi.fn();
 const find = vi.fn();
@@ -13,7 +15,8 @@ const declaredReach: unknown[] = [];
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/models/agentRun", () => ({ AgentRun: { create, findOne, find } }));
 vi.mock("@/models/project", () => ({ Project: { findOne: () => ({ lean: project }) } }));
-vi.mock("@/models/task", () => ({ Task: { findOne: (filter: unknown) => (taskFilter(filter), { lean: taskRead }) } }));
+vi.mock("@/models/task", () => ({ Task: { findOne: (filter: unknown) => (taskFilter(filter), { lean: taskRead, select: () => ({ lean: claimedTask }) }) } }));
+vi.mock("@/models/activityLog", () => ({ ActivityLog: { findOne: (filter: unknown) => ({ sort: () => ({ lean: () => lastMove(filter) }) }) } }));
 const agent = vi.fn();
 vi.mock("@/models/agent", () => ({ Agent: { findOne: () => ({ lean: agent }) } }));
 vi.mock("@/lib/grants", () => ({ check }));
@@ -245,6 +248,66 @@ describe("POST .../runs keeps one record per run", () => {
 // BP-758 review: the newest record is what the next claim reads the previous rejection from, and
 // every date on it came from the body
 describe("POST .../runs dates a record no later than now", () => {
+  describe("keeps when the run ended by this server's clock (BP-1314)", () => {
+    const NOW = new Date("2027-01-02T12:00:00.000Z");
+    const TEN_MINUTES_AGO = { finishedAt: "2027-01-02T11:50:00Z", sentAt: "2027-01-02T12:00:00Z" };
+    const held = (lastRunId: string, startedAt: string | null) => claimedTask.mockResolvedValue({ execution: { lastRunId, startedAt: startedAt && new Date(startedAt) } });
+    const send = (body: object) => post({ runId: "run-1", ...body });
+    const ended = () => stored().endedAt?.toISOString();
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+      held("run-1", "2027-01-02T11:00:00.000Z");
+      lastMove.mockResolvedValue(null);
+      project.mockResolvedValue({ columns: [{ id: "doing", label: "Doing", role: "active", order: 0 }, { id: "done", label: "Done", role: "done", order: 1 }] });
+    });
+    afterEach(() => void vi.useRealTimers());
+
+    it.each([
+      ["on a machine whose clock is right", "2027-01-02T11:50:00Z", "2027-01-02T12:00:00Z", "2027-01-02T11:50:00.000Z"],
+      ["on one half an hour behind", "2027-01-02T11:20:00Z", "2027-01-02T11:30:00Z", "2027-01-02T11:50:00.000Z"],
+      ["on one half an hour ahead", "2027-01-02T12:20:00Z", "2027-01-02T12:30:00Z", "2027-01-02T11:50:00.000Z"],
+      ["and never later than now, for a clock set back in between", "2027-01-02T12:30:00Z", "2027-01-02T12:00:00Z", "2027-01-02T12:00:00.000Z"],
+      ["and never before its claim, for a clock set forward in between", "2027-01-02T10:50:00Z", "2027-01-02T12:00:00Z", "2027-01-02T11:00:00.000Z"],
+      ["and never before its claim, for an end in 1970", "1970-01-01T00:00:00Z", "2027-01-02T12:00:00Z", "2027-01-02T11:00:00.000Z"],
+    ])("%s", async (_what, finishedAt, sentAt, expected) => {
+      const response = await send({ finishedAt, sentAt });
+
+      expect(ended()).toBe(expected);
+      expect(stored()).not.toHaveProperty("sentAt");
+      const answer = await response.json();
+      expect(answer).not.toHaveProperty("sentAt");
+      expect(answer).not.toHaveProperty("endedAt");
+    });
+
+    it.each([
+      ["between the two claims", "2027-01-02T10:30:00Z", "2027-01-02T10:30:00.000Z"],
+      ["no earlier than its own", "2027-01-02T09:30:00Z", "2027-01-02T10:00:00.000Z"],
+      ["no later than the next", "2027-01-02T11:30:00Z", "2027-01-02T11:00:00.000Z"],
+    ])("%s, where the task was claimed again before the record arrived", async (_what, finishedAt, expected) => {
+      held("run-2", "2027-01-02T11:00:00.000Z");
+      lastMove.mockResolvedValue({ createdAt: new Date("2027-01-02T10:00:00.000Z") });
+      await send({ finishedAt, sentAt: "2027-01-02T12:00:00Z" });
+
+      expect(ended()).toBe(expected);
+      expect(lastMove).toHaveBeenCalledWith(
+        expect.objectContaining({ task: TASK_ID, action: "status_changed", newValue: { $in: ["doing"] }, user: "u1", createdAt: { $lt: new Date("2027-01-02T11:00:00.000Z") } })
+      );
+    });
+
+    it.each<[string, object, (() => void)?]>([
+      ["an older worker, which says not when it sent it", { finishedAt: "2027-01-02T11:50:00Z" }],
+      ["a time that is none", { finishedAt: "2027-01-02T11:50:00Z", sentAt: null }],
+      ["no finish", { sentAt: "2027-01-02T12:00:00Z" }],
+      ["a run whose claim is not known", TEN_MINUTES_AGO, () => held("run-2", "2027-01-02T11:00:00.000Z")],
+      ["a task no machine claimed", TEN_MINUTES_AGO, () => held("", null)],
+      ["a person", TEN_MINUTES_AGO, () => void (callingWorker = undefined)],
+    ])("and none from %s", async (_what, body, given) => {
+      given?.();
+      await send(body);
+      expect(stored().endedAt).toBeUndefined();
+    });
+  });
+
   it("brings a finish in the future back to now", async () => {
     const before = Date.now();
 
@@ -276,9 +339,15 @@ describe("POST .../runs takes what a run delivered and whether it said its cost"
   const url = "https://github.com/acme/web/pull/7";
 
   it("stores them", async () => {
-    await post({ pullRequests: [{ url, commit: COMMIT }], costReported: false, stoppedAtMerge: true, repairs: 2, repairCostUsd: 0.4 });
+    const res = await post({ pullRequests: [{ url, commit: COMMIT }], costReported: false, stoppedAtMerge: true, repairs: 2, repairCostUsd: 0.4 });
 
     expect(stored()).toMatchObject({ pullRequests: [{ url, commit: COMMIT }], costReported: false, stoppedAtMerge: true, repairs: 2, repairCostUsd: 0.4 });
+    expect(await res.json()).toMatchObject({ repairs: 2, repairCostUsd: 0.4 });
+  });
+
+  it("answers a run that repaired nothing with none, and a repair that named no price with no cost", async () => {
+    expect(await (await post({ repairs: 0 })).json()).toMatchObject({ repairs: 0, repairCostUsd: null });
+    expect(await (await post({ repairs: 1, repairCostUsd: 0 })).json()).toMatchObject({ repairs: 1, repairCostUsd: null });
   });
 
   it("accepts an older worker's record, and claims nothing for it", async () => {
@@ -286,7 +355,10 @@ describe("POST .../runs takes what a run delivered and whether it said its cost"
 
     expect(res.status).toBe(201);
     for (const field of ["pullRequests", "costReported", "stoppedAtMerge", "repairs", "repairCostUsd"]) expect(stored()[field], field).toBeUndefined();
-    expect(await res.json()).toMatchObject({ costUsd: 1, costComplete: false });
+    const answered = await res.json();
+    expect(answered).toMatchObject({ costUsd: 1, costComplete: false });
+    expect(answered).not.toHaveProperty("repairs");
+    expect(answered).not.toHaveProperty("repairCostUsd");
   });
 
   it("keeps the record when a field makes no sense, and drops the field", async () => {

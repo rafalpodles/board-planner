@@ -305,6 +305,14 @@ describe("what a finished run said on the way out", () => {
     );
   });
 
+  it("says how often a run repaired its change, and nothing of it for a run that did not", async () => {
+    answerWithRuns(run({ costComplete: true, repairs: 1, repairCostUsd: 0.1 }), run({ _id: "r2", repairs: 0 }), run({ _id: "r3" }));
+
+    renderSection(true);
+
+    expect((await screen.findAllByTestId("run-repairs")).map((each) => each.textContent)).toEqual(["1 repair, $0.10 of the cost"]);
+  });
+
   it("explains the plus after a cost that is only part of it, and only then", async () => {
     answerWithRuns(run({ costComplete: false }));
     renderSection(true);

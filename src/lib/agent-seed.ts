@@ -23,6 +23,18 @@ function gateSeeds(): SeedBlock[] {
 
 export const BUILT_IN_BLOCKS: SeedBlock[] = [
   {
+    // Not "plan", which a step somebody named Plan already took on its instance
+    key: "plan-for-approval",
+    kind: "step",
+    name: "Plan",
+    description: "Writes a plan and waits for approval.",
+    capability: "plan",
+    model: "opus",
+    fallbackModel: "sonnet",
+    prompt:
+      "Read the code the task touches and write a short plan: what you would change and where, in what order, how it would be tested, and what you are unsure of.",
+  },
+  {
     key: "implement",
     kind: "step",
     name: "Implement",

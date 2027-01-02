@@ -194,7 +194,7 @@ describe("connectControl — frame parsing", () => {
     expect(init.headers.Authorization).toBe("Bearer cpw_x");
     expect(init.headers["X-Worker-Id"]).toBe("6a7c686f70ed274cf658b1b3");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,plan-step,board-rules,skills,multi-repository");
     control.close();
   });
 });

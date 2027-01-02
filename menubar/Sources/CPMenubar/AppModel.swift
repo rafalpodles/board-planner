@@ -5,7 +5,11 @@ import CPMenubarCore
 @MainActor
 final class AppModel {
     private(set) var state = WorkerState()
-    private(set) var config: ConfigResponse?
+    private(set) var config: ConfigResponse? {
+        didSet { adoptConfig() }
+    }
+    // Outlives a config that could not be read once, so a waiting row never stops opening
+    private var board: String?
 
     private var client: SocketClient
     private let fixedClient: Bool
@@ -25,8 +29,19 @@ final class AppModel {
         self.configRefresh = .seconds(30)
         self.state = previewState
         self.config = config
+        adoptConfig()
     }
     #endif
+
+    private func adoptConfig() {
+        guard let config else { return }
+        board = config.apiUrl
+        state.adopt(waiting: config.waiting ?? [])
+    }
+
+    func taskURL(_ key: String) -> URL? {
+        board.flatMap { BoardURL.task(apiURL: $0, key: key) }
+    }
 
     private static func liveClient() -> SocketClient {
         SocketClient(socketPath: SocketClient.defaultSocketPath(), transport: POSIXTransport())
@@ -42,6 +57,7 @@ final class AppModel {
         // the fault streak lives in a static that a reconnect would otherwise carry across.
         Notifier.shared.workerDisconnected()
         config = nil
+        board = nil
         start()
     }
 
@@ -98,7 +114,7 @@ final class AppModel {
                 defer { refresh.cancel() }
                 for await event in client.stream() {
                     state.apply(event, at: Date())
-                    Notifier.shared.handle(event)
+                    Notifier.shared.handle(event, board: board)
                 }
             } catch SocketError.unsafeDirectory(let reason) {
                 refusal = reason

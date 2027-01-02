@@ -13,10 +13,10 @@ import { columnFor } from "@/lib/columns";
 import { approvalsNow, underReview, type KnownApprovals } from "@/lib/review-row";
 import { forHowLong } from "@/lib/time";
 import { taskPath } from "@/lib/urls";
-import type { ApiLinkedPR, ApiPullRequestApproval, ApiReviewBoard, ApiReviewRow, ApiTask } from "@/types";
+import type { ApiLinkedPR, ApiPullRequestApproval, ApiReviewBoard, ApiReviewRow, ApiTask, PlanVerdict } from "@/types";
 
-const WAITS_FOR = { question: "Question", verdict: "Refused Change" };
-const OPENS = { question: "Answer", verdict: "Review Change" };
+const WAITS_FOR = { question: "Question", plan: "Plan", verdict: "Refused Change" };
+const OPENS = { question: "Answer", plan: "Review Plan", verdict: "Review Change" };
 
 const notRecorded = (refusal: unknown) =>
   (refusal as { status?: number }).status === 409 ? "Not recorded: it has changed or been answered." : "Not recorded. Try again.";
@@ -35,7 +35,7 @@ interface ReviewRowProps {
   onRead: (links: ApiLinkedPR[], approvals: ApiPullRequestApproval[]) => void;
   /** Answers whether nothing is left to approve, and the row has gone */
   onApproved: () => boolean;
-  onAnswered: () => void;
+  onAnswered: (verdict?: PlanVerdict) => void;
 }
 
 export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown, onApprovals, onRead, onApproved, onAnswered }: ReviewRowProps) {
@@ -55,6 +55,7 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
   const links = underReview(task?.linkedPRs ?? row.linkedPRs);
   const approvals = approvalsNow(known, row.project, links, row.approvals);
   const proof = task?.proof ?? row.proof;
+  const asks = row.waitsFor === "question" && row.question?.kind === "plan" ? "plan" : row.waitsFor;
   const { question, decision } = task ?? {};
   const what = JSON.stringify([
     open, failed, links, approvals, proof, task?.status, task?.execution?.phase,
@@ -69,9 +70,9 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
     if (document.activeElement === document.body) item.current?.querySelector<HTMLElement>("[data-waits]")?.focus({ preventScroll: true });
   }, [approvedOne]);
 
-  function answered() {
+  function answered(verdict?: PlanVerdict) {
     done.current = true;
-    onAnswered();
+    onAnswered(verdict);
   }
 
   async function read() {
@@ -117,10 +118,10 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
     >
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 sm:flex-nowrap">
         <span className="shrink-0 whitespace-nowrap font-mono text-key tabular-nums text-text-muted">{key}</span>
-        {row.waitsFor === "review" ? (
+        {asks === "review" ? (
           <Badge color={column?.color}>{column?.label ?? row.status}</Badge>
         ) : (
-          <Badge accent="var(--color-warning)">{WAITS_FOR[row.waitsFor]}</Badge>
+          <Badge accent="var(--color-warning)">{WAITS_FOR[asks]}</Badge>
         )}
         <Link
           ref={titleRef}
@@ -137,7 +138,7 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
         )}
       </div>
 
-      {row.waitsFor === "review" ? (
+      {asks === "review" ? (
         // TODO(BP-1269): Send Back goes under the pull requests
         <LinkedPullRequests
           projectId={row.project}
@@ -156,7 +157,11 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
         />
       ) : (
         <>
-          {row.question && !open && <p className="line-clamp-2 text-body text-text-muted [overflow-wrap:anywhere]">{row.question.text}</p>}
+          {row.question && !open && (
+            <p className="line-clamp-2 text-body text-text-muted [overflow-wrap:anywhere]">
+              {row.question.text}
+            </p>
+          )}
           {open && task && (
             <div id={panel}>
               {row.waitsFor === "question" && task.question && (
@@ -166,7 +171,7 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
                   columns={board.columns}
                   viewerId={viewerId}
                   mayMove={row.may.edit && row.may.move}
-                  onAnswered={async () => answered()}
+                  onAnswered={async (reply) => answered(reply.question?.answer?.verdict)}
                   onReload={readAgain}
                   onMove={moveBack}
                   inRow
@@ -194,12 +199,12 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
               size="sm"
               aria-expanded={open}
               aria-controls={open ? panel : undefined}
-              aria-label={`${open ? "Close" : OPENS[row.waitsFor]} ${key}`}
+              aria-label={`${open ? "Close" : OPENS[asks]} ${key}`}
               className={HELD_LOOK}
               aria-disabled={reading || held}
               onClick={reading || held ? undefined : toggle}
             >
-              {reading ? "Loading…" : open ? "Close" : OPENS[row.waitsFor]}
+              {reading ? "Loading…" : open ? "Close" : OPENS[asks]}
             </Button>
           </div>
         </>

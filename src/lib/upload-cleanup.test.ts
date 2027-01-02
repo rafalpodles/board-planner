@@ -41,18 +41,25 @@ function bucket(rows: Row[]) {
 
 // What else in the organisation still names a file, by where it is named. The fakes honour the
 // regex and the id list the query sends, so a query that forgets a place finds nothing there.
-function organisationWith(named: { description?: string[]; checklist?: string[]; comment?: string[]; content?: string[]; attachments?: string[] }) {
+function organisationWith(named: { description?: string[]; checklist?: string[]; answer?: string[]; earlierAnswer?: string[]; comment?: string[]; content?: string[]; attachments?: string[]; template?: string[]; goal?: string[] }) {
   const hits = (list: string[] | undefined, filter: { $regex: string; $options?: string }) =>
     (list ?? []).filter((value) => new RegExp(filter.$regex, filter.$options).test(value));
   const rows = <T,>(found: T[]) => ({ select: () => ({ lean: async () => found }) });
   return {
     organisation: ORGANISATION,
     Task: {
-      find: (filter: { $or: [{ description: { $regex: string; $options?: string } }, { "checklist.text": { $regex: string; $options?: string } }] }) =>
-        rows([
-          ...hits(named.description, filter.$or[0].description).map((description) => ({ description, checklist: [] })),
-          ...hits(named.checklist, filter.$or[1]["checklist.text"]).map((text) => ({ description: "", checklist: [{ text }] })),
-        ]),
+      find: (filter: { $or: Record<string, { $regex: string; $options?: string }>[] }) => {
+        const asked = Object.assign({}, ...filter.$or);
+        const inPlace = (path: string, list: string[] | undefined, row: (text: string) => object) =>
+          asked[path] ? hits(list, asked[path]).map((text) => ({ path, row: row(text) })) : [];
+        const found = [
+          ...inPlace("description", named.description, (description) => ({ description })),
+          ...inPlace("checklist.text", named.checklist, (text) => ({ checklist: [{ text }] })),
+          ...inPlace("question.answer.text", named.answer, (text) => ({ question: { answer: { text } } })),
+          ...inPlace("earlierQuestions.answer.text", named.earlierAnswer, (text) => ({ earlierQuestions: [{}, { answer: { text } }] })),
+        ];
+        return { select: (paths: string) => ({ lean: async () => found.filter(({ path }) => paths.split(" ").includes(path)).map(({ row }) => row) }) };
+      },
     },
     Comment: { find: (filter: { body: { $regex: string; $options?: string } }) => rows(hits(named.comment, filter.body).map((body) => ({ body }))) },
     PmMessage: {
@@ -64,6 +71,11 @@ function organisationWith(named: { description?: string[]; checklist?: string[];
           ...hits(named.content, filter.$or[1].content).map((content) => ({ content, attachments: [] })),
         ]),
     },
+    Project: {
+      find: (filter: { $or: Record<string, { $regex: string; $options?: string }>[] }) =>
+        rows(hits(named.template, Object.assign({}, ...filter.$or)["taskTemplates.description"]).map((description) => ({ taskTemplates: [{ description }] }))),
+    },
+    Sprint: { find: (filter: { goal: { $regex: string; $options?: string } }) => rows(hits(named.goal, filter.goal).map((goal) => ({ goal }))) },
   } as never;
 }
 
@@ -110,6 +122,23 @@ describe("releasing the files of a deleted task or comment (BP-1054)", () => {
     await releaseUploads(named, String(BOARD), [1, 2, 3, 4, 5].map((n) => String(id(n))));
 
     expect(state.files).toHaveLength(5);
+  });
+
+  it.each(["answer", "earlierAnswer"])("keeps a file that only an answer on a question's card still names: %s (BP-1329)", async (place) => {
+    const state = bucket([file(1), file(2)]);
+
+    await releaseUploads(organisationWith({ [place]: [`like /api/uploads/${id(1)}`] }), String(BOARD), [1, 2].map((n) => String(id(n))));
+
+    expect(state.files.map((f) => String(f._id))).toEqual([String(id(1))]);
+  });
+
+  // The other texts of a board, and a task's own fields, are read on a real database: last-question.integration.test.ts
+  it.each(["template", "goal"])("keeps a file that only a task template or a sprint still names: %s (BP-1342)", async (place) => {
+    const state = bucket([file(1), file(2)]);
+
+    await releaseUploads(organisationWith({ [place]: [`like /api/uploads/${id(1)}`] }), String(BOARD), [1, 2].map((n) => String(id(n))));
+
+    expect(state.files.map((f) => String(f._id))).toEqual([String(id(1))]);
   });
 
   it("keeps a file that another row names with capital letters", async () => {
@@ -172,6 +201,8 @@ describe("releasing the files of a deleted task or comment (BP-1054)", () => {
       Task: { find: () => { throw new Error("mongo went away"); } },
       Comment: { find: () => ({ select: () => ({ lean: async () => [] }) }) },
       PmMessage: { find: () => ({ select: () => ({ lean: async () => [] }) }) },
+      Project: { find: () => ({ select: () => ({ lean: async () => [] }) }) },
+      Sprint: { find: () => ({ select: () => ({ lean: async () => [] }) }) },
     } as never;
 
     await expect(releaseUploads(broken, String(BOARD), [String(id(1))])).resolves.toBeUndefined();
@@ -180,18 +211,20 @@ describe("releasing the files of a deleted task or comment (BP-1054)", () => {
 
   it("looks in each collection once for the whole set, not once per file", async () => {
     bucket([file(1), file(2), file(3)]);
-    const calls = { task: 0, comment: 0, message: 0 };
+    const calls = { task: 0, comment: 0, message: 0, board: 0, sprint: 0 };
     const empty = { select: () => ({ lean: async () => [] }) };
     const counted = {
       organisation: ORGANISATION,
       Task: { find: () => (calls.task++, empty) },
       Comment: { find: () => (calls.comment++, empty) },
       PmMessage: { find: () => (calls.message++, empty) },
+      Project: { find: () => (calls.board++, empty) },
+      Sprint: { find: () => (calls.sprint++, empty) },
     } as never;
 
     await releaseUploads(counted, String(BOARD), [1, 2, 3].map((n) => String(id(n))));
 
-    expect(calls).toEqual({ task: 1, comment: 1, message: 1 });
+    expect(calls).toEqual({ task: 1, comment: 1, message: 1, board: 1, sprint: 1 });
   });
 });
 

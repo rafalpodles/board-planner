@@ -66,6 +66,15 @@ export function AnsweredQuestion({
   );
 }
 
+/** Shown while the `group` around it is pointed at */
+export function MakeRuleButton({ answer, onMakeRule }: { answer: NonNullable<ApiTaskQuestion["answer"]>; onMakeRule: MakeRule }) {
+  return (
+    <Button type="button" variant="linkMuted" size="sm" className={`ml-auto ${SHOWN_ON_HOVER}`} onClick={() => onMakeRule(ruleDraftFromAnswer(answer))}>
+      Make It a Rule
+    </Button>
+  );
+}
+
 function GivenAnswer({ answer, onMakeRule }: { answer: NonNullable<ApiTaskQuestion["answer"]>; onMakeRule?: MakeRule }) {
   return (
     <div className="group flex flex-col gap-1 border-l-2 border-success pl-3" data-testid="question-answer">
@@ -76,12 +85,16 @@ function GivenAnswer({ answer, onMakeRule }: { answer: NonNullable<ApiTaskQuesti
           Answered by {answer.by ? answer.by.fullName || answer.by.username : "Deleted user"} ·{" "}
           {new Date(answer.at).toLocaleString()}
         </p>
-        {onMakeRule && (
-          <Button type="button" variant="linkMuted" size="sm" className={`ml-auto ${SHOWN_ON_HOVER}`} onClick={() => onMakeRule(ruleDraftFromAnswer(answer))}>
-            Make It a Rule
-          </Button>
-        )}
+        {onMakeRule && <MakeRuleButton answer={answer} onMakeRule={onMakeRule} />}
       </div>
     </div>
+  );
+}
+
+export function WillNotRun() {
+  return (
+    <p className="text-body text-warning" data-testid="question-will-not-run">
+      Nothing will run it yet. See the Agent field<span className="lg:hidden"> in All Details</span>.
+    </p>
   );
 }

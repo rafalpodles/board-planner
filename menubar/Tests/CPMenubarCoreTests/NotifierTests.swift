@@ -498,3 +498,20 @@ private func gateFault(_ taskKey: String) -> TelemetryEvent {
         #expect(streak.admit(.quota(Quota(status: "rejected"))) != nil)
     }
 }
+
+// BP-1271
+@Test(arguments: ["merged", "delivered", "gateRejected", "blocked", "machineFault"])
+func aClickOnANotificationAboutATaskOpensIt(outcome: String) {
+    let info = notification(for: .outcome(Outcome(outcome: outcome, taskKey: "WEB-API-7")))?.userInfo(board: "https://board.example")
+
+    #expect(NotificationRequest.taskURL(from: info ?? [:])?.absoluteString == "https://board.example/projects/WEB-API/tasks/7")
+}
+
+@Test func aClickOpensNothingWithoutATaskABoardOrAKeyThatIsOne() {
+    let blocked = notification(for: .outcome(Outcome(outcome: "blocked", taskKey: "BP-7")))
+
+    #expect(blocked?.userInfo(board: nil) == [:])
+    #expect(notification(for: .quota(Quota(status: "rejected")))?.userInfo(board: "https://board.example") == [:])
+    #expect(NotificationRequest.taskURL(from: [:]) == nil)
+    #expect(NotificationRequest.taskURL(from: ["task": "../7", "board": "https://board.example"]) == nil)
+}

@@ -93,7 +93,7 @@ export async function boardActivity(db: ScopedDb, projectId: string, tasks: Row[
   const dated: Row[] = [];
   for (const task of open) {
     if (task.question && !whyUnanswerable(task, String(task.question._id))) {
-      activity.set(String(task._id), { waitingFor: { reason: "question", since: new Date(task.question.askedAt).toISOString() } });
+      activity.set(String(task._id), { waitingFor: { reason: task.question.kind, since: new Date(task.question.askedAt).toISOString() } });
       continue;
     }
     if (waitsForAnAnswer(task.decision)) {

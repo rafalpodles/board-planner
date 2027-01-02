@@ -2,6 +2,7 @@ import { Runner } from "../exec.js";
 import { Gate } from "../types.js";
 import { LOOPBACK_ONLY_NOTE, outputTail, refused, runConfinedNpm } from "./confined-npm.js";
 import { gateDirectory, GateCommands, NPM_GATES, runOwnTests, usesOwnCommands } from "./gate-commands.js";
+import { printedBy } from "./printed.js";
 import { suiteFailure } from "./suite-failure.js";
 
 export function testRunGate(runner: Runner, npmPath: string, timeoutMs: number, commands: GateCommands = NPM_GATES): Gate {
@@ -28,13 +29,15 @@ export function testRunGate(runner: Runner, npmPath: string, timeoutMs: number, 
       if ("refusal" in result) return refused(result);
 
       if (result.timedOut) {
-        return { ok: false, reason: `the test suite timed out after ${timeoutMs}ms` };
+        return { ok: false, outOfTime: true, reason: `the test suite timed out after ${timeoutMs}ms` };
       }
       if (result.code !== 0) {
         return {
           ok: false,
           reason: `the test suite failed (exit ${result.code}${result.loopbackOnly ? `; ${LOOPBACK_ONLY_NOTE}` : ""}):\n${outputTail(result)}`,
           suite: suiteFailure(result, [context.worktreePath, worktreeDir.path]),
+          repairable: true,
+          printed: printedBy(result),
         };
       }
       return { ok: true, reason: "", commands: [commands.workingDirectory ? `npm test (in ${commands.workingDirectory})` : "npm test"] };

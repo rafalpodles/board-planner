@@ -22,8 +22,9 @@ import {
 import { severLinksToDeletedTask } from "@/lib/task-links";
 import { epicProgressFor } from "@/lib/epics";
 import { taskProofs } from "@/lib/task-proof";
-import { releaseUploads, uploadIdsIn } from "@/lib/upload-cleanup";
-import { ITask, ITaskExecution, IUser } from "@/types";
+import { releaseUploads, TASK_TEXTS, textsOfTask, uploadIdsIn } from "@/lib/upload-cleanup";
+import { ApiPlanStanding, ITask, ITaskExecution, ITaskQuestion, IUser } from "@/types";
+import { newestPlan, planStanding } from "@/lib/task-plan";
 import { withApiExecution } from "@/lib/task-execution-view";
 import { check } from "@/lib/grants";
 import { handoverVerdict } from "@/lib/handover-verdict";
@@ -35,7 +36,7 @@ import {
   prUrlNamesProjectRepo,
   DECISION_FIELDS_A_READER_NEEDS,
 } from "@/lib/task-decisions";
-import { asksPerson, QUESTION_FIELDS_A_READER_NEEDS, standingState, toApiQuestion } from "@/lib/task-question-record";
+import { asksPerson, QUESTION_FIELDS_A_READER_NEEDS, standingState, stillApproved, toApiQuestion } from "@/lib/task-question-record";
 
 
 export const GET = withProjectPermission("project.read", async (_request, { params, user, db }) => {
@@ -118,10 +119,16 @@ export const GET = withProjectPermission("project.read", async (_request, { para
     task.decision ? await mayDecide(db, task.decision.workerId, user, decider) : false,
     await prUrlNamesProjectRepo(db, task.decision?.prUrl, projectId)
   );
+  const plan = newestPlan(task);
+  const standing = plan ? await planStanding(db, task, plan) : undefined;
+  const standingOf = (question: ITaskQuestion) => (String(question._id) === String(plan?._id) ? standing : undefined);
   const { question } = task;
-  taskObj.question = question && { ...toApiQuestion(question, await mayAnswer(db, user, projectId, task)), state: standingState(task, question) };
-  taskObj.earlierQuestions = task.earlierQuestions?.map((question) => toApiQuestion(question));
-  if (await waitsForTheRunThatReadsTheAnswer(db, projectId, task)) {
+  taskObj.question = question && {
+    ...toApiQuestion(question, await mayAnswer(db, user, projectId, task), standingOf(question)),
+    state: standingState(task, question),
+  };
+  taskObj.earlierQuestions = task.earlierQuestions?.map((question) => toApiQuestion(question, false, standingOf(question)));
+  if (await waitsForTheRunThatReadsTheAnswer(db, projectId, task, standingOf)) {
     taskObj.handover = await handoverVerdict(db, projectId, task);
   }
 
@@ -140,10 +147,19 @@ async function deciderOf(db: ScopedDb, workerId: string | undefined) {
     .lean<{ name?: string; lastSeenAt?: Date | null; owner?: unknown } | null>();
 }
 
-async function waitsForTheRunThatReadsTheAnswer(db: ScopedDb, projectId: string, task: ITask): Promise<boolean> {
+async function waitsForTheRunThatReadsTheAnswer(
+  db: ScopedDb,
+  projectId: string,
+  task: ITask,
+  standingOf: (question: ITaskQuestion) => ApiPlanStanding | undefined
+): Promise<boolean> {
   const { question, execution } = task;
-  if (question?.state !== "answered" || task.archivedAt || execution?.runId) return false;
-  if (question.askedBy.kind === "session" || execution?.lastRunId !== question.askedBy.runId) return false;
+  if (task.archivedAt || execution?.runId) return false;
+  // An answer is read by one run, or by the session that asked, and an approved plan by every run until the task is edited or finished
+  const plan = newestPlan(task);
+  const everyRunReadsIt = plan?.answer?.verdict === "approved" && stillApproved(standingOf(plan));
+  const nextRunReadsIt = question?.state === "answered" && question.askedBy.kind === "worker" && execution?.lastRunId === question.askedBy.runId;
+  if (!everyRunReadsIt && !nextRunReadsIt) return false;
   const project = await db.Project.findById(projectId, "columns").lean();
   return columnIdsWithRole(project, "approved").includes(String(task.status));
 }
@@ -247,7 +263,7 @@ export const DELETE = withTaskPermission("delete", async (request, { params, use
   // and it reaches a strictly stronger outcome than the three that do, since the task is not moved
   // but gone, with the comments the run was writing into it (BP-337).
   const task = await db.Task.findOne({ _id: taskId, project: projectId })
-    .select(`execution taskNumber title status description checklist ${HOLD_PATHS}`)
+    .select(`execution taskNumber title status ${TASK_TEXTS} ${HOLD_PATHS}`)
     .lean();
 
   if (!task) {
@@ -271,8 +287,7 @@ export const DELETE = withTaskPermission("delete", async (request, { params, use
   if (heldByASession) return heldByASession;
 
   const quoted = uploadIdsIn(
-    task.description,
-    ...(task.checklist ?? []).map((item: { text: string }) => item.text),
+    ...textsOfTask(task),
     ...(await db.Comment.find({ task: taskId }).select("body").lean()).map((comment: { body: string }) => comment.body)
   );
 

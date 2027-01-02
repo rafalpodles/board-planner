@@ -138,6 +138,11 @@ export const GATE_KINDS: GateKind[] = [
 export const CAPABILITIES = [
   { value: "read-only", label: "Read Only", hint: "Can read the repository. Cannot change anything." },
   { value: "edit", label: "Read and Write", hint: "Can change files. The worker commits afterwards." },
+  {
+    value: "plan",
+    label: "Plan for Approval",
+    hint: "Writes a plan and waits for approval.",
+  },
 ] as const;
 
 export function gateKindByKey(key: string): GateKind | undefined {

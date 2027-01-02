@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import type { ColumnRole } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
-import { getProjectColumns } from "@/lib/columns";
+import { columnIdsWithRole, getProjectColumns } from "@/lib/columns";
 
 export type HistoryRole = ColumnRole | "unknown";
 
@@ -133,6 +133,26 @@ export const STATUS_CHANGE_ACTION = "status_changed" as const;
 export function statusChangeFilter(projectId: string | Types.ObjectId) {
   return { project: projectId, action: STATUS_CHANGE_ACTION };
 }
+
+/** When this task last reached a column of this role, by moves that also match `also` */
+export async function lastReached(
+  db: ScopedDb,
+  projectId: string,
+  taskId: string,
+  role: ColumnRole,
+  also: { user?: Types.ObjectId; createdAt?: { $lt: Date } } = {}
+): Promise<Date | null> {
+  const project = await db.Project.findById(projectId, "columns").lean();
+  const moved = await db.ActivityLog.findOne(
+    { task: taskId, action: STATUS_CHANGE_ACTION, newValue: { $in: columnIdsWithRole(project, role) }, ...also },
+    "createdAt"
+  )
+    .sort({ createdAt: -1 })
+    .lean();
+  return moved?.createdAt ?? null;
+}
+
+export const lastDoneAt = (db: ScopedDb, projectId: string, taskId: string) => lastReached(db, projectId, taskId, "done");
 
 export const STATUS_CHANGE_SORT = { createdAt: 1 } as const;
 

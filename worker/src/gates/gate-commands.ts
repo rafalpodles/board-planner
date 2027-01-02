@@ -8,6 +8,7 @@ import { RecordedDir } from "../sandbox.js";
 import { programDirectory } from "../sealed-home.js";
 import { GateContext, GateResult } from "../types.js";
 import { outputTail, refused, runConfinedProgram } from "./confined-npm.js";
+import { printedBy } from "./printed.js";
 import { suiteFailure } from "./suite-failure.js";
 
 export interface GateCommands {
@@ -121,7 +122,7 @@ async function runOwnSteps(runner: Runner, steps: OwnStep[], directory: string, 
     if (!path) return { ok: false, reason: `${label} command: ${program} was not found, or cannot be run` };
 
     const remainingMs = deadline - Date.now();
-    if (remainingMs <= 0) return { ok: false, reason: `the ${timeoutMs}ms budget ran out before the ${label} command started` };
+    if (remainingMs <= 0) return { ok: false, outOfTime: true, reason: `the ${timeoutMs}ms budget ran out before the ${label} command started` };
 
     const result = await runConfinedProgram(runner, path, args, {
       cwd: place.path,
@@ -133,11 +134,12 @@ async function runOwnSteps(runner: Runner, steps: OwnStep[], directory: string, 
       signal: context.signal,
     });
     if ("refusal" in result) return refused(result);
-    if (result.timedOut) return { ok: false, reason: `the ${label} command timed out after ${remainingMs}ms` };
+    if (result.timedOut) return { ok: false, outOfTime: true, reason: `the ${label} command timed out after ${remainingMs}ms` };
     if (result.code !== 0) {
       return {
         ok: false,
         reason: `the ${label} command failed (exit ${result.code}):\n${outputTail(result)}`,
+        ...(label === "install" ? {} : { repairable: true, printed: printedBy(result) }),
         ...(label === "test"
           ? { suite: suiteFailure(result, [context.worktreePath, context.worktreeDir.path, context.gateHome.path]) }
           : {}),

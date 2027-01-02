@@ -4,6 +4,7 @@ import { connectDB } from "@/lib/db";
 import { withProjectAccessOrWorker } from "@/lib/middleware";
 import { check } from "@/lib/grants";
 import { toApiRun } from "@/lib/agent-service";
+import { runEndedAt } from "@/lib/run-end";
 import { projectRepositories } from "@/lib/repositories";
 import { Types } from "mongoose";
 import { AGENT_RUN_OUTCOMES, AgentRunOutcome, DeliveredPullRequest, IAgentRun, PushedCommit, RUN_CHECK_RESULTS, RUN_SKILL_SOURCES, RunCheck, RunSkill, SentTaskContext } from "@/types";
@@ -132,7 +133,7 @@ export const GET = withProjectAccessOrWorker("project.read", async (request, { p
   return NextResponse.json(runs.map((run) => toApiRun(run, { withDetail })));
 });
 
-export const POST = withProjectAccessOrWorker("run.manage", async (request, { params, workerId: caller, db }) => {
+export const POST = withProjectAccessOrWorker("run.manage", async (request, { params, user, workerId: caller, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -162,8 +163,7 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
     if (usable) agentId = body.agentId;
   }
 
-  // Never later than now: the newest record is the one the next claim reads its rejection reason
-  // from, so a record dated in the future would speak for every run after it
+  // The machine's own clock, for people to read; what a claim is told goes by endedAt
   const now = new Date();
   const notAfterNow = (value: unknown) => {
     const date = new Date((value as string | number | undefined) ?? now);
@@ -213,6 +213,7 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
     detail,
     startedAt: notAfterNow(body.startedAt),
     finishedAt: notAfterNow(body.finishedAt),
+    endedAt: runId ? await runEndedAt(db, { projectId, taskId: body.taskId, runId, machine: user._id }, now, body) : undefined,
     costUsd: typeof body.costUsd === "number" && body.costUsd >= 0 ? body.costUsd : 0,
     costReported: typeof body.costReported === "boolean" ? body.costReported : undefined,
     ...reachedRemoteIn(body, addressOf),

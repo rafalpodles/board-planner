@@ -1,9 +1,8 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import { AddressInfo } from "node:net";
-import { delimiter, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { CODEX, promptFromCodex } from "../__fixtures__/codex-stand-in.js";
 import { installedToolPath } from "../__fixtures__/tool-paths.js";
 import { claimedTask } from "../__fixtures__/task.js";
 import { CodingAgent } from "../agents/agent.js";
@@ -14,7 +13,6 @@ import { GateContext } from "../types.js";
 import { reviewGate } from "./review.js";
 
 const gitPath = installedToolPath("git");
-const CODEX = (process.env.PATH ?? "").split(delimiter).map((dir) => join(dir, "codex")).find((path) => existsSync(path));
 const onMac = process.platform === "darwin";
 
 let root: string;
@@ -123,49 +121,19 @@ describe.skipIf(!onMac)("the codex reviewer in a repository that has skills", { 
   });
 
   // The real CLI, with a key that does not exist and a stand-in for the API: what it puts in a prompt is
-  // its own business and changes with its version. The profile keeps it off the network, the Keychain and
-  // the operator's own home.
+  // its own business and changes with its version.
   describe.skipIf(!CODEX)("as the installed codex builds its prompt", () => {
     async function prompt(agent: CodingAgent, argsOf = (args: string[]) => args): Promise<string> {
-      const asked: string[] = [];
-      const api = createServer((request, response) => {
-        const chunks: Buffer[] = [];
-        request.on("data", (chunk: Buffer) => chunks.push(chunk));
-        request.on("end", () => {
-          if (request.url === "/v1/responses") asked.push(Buffer.concat(chunks).toString());
-          response.writeHead(400, { "content-type": "application/json" });
-          response.end('{"error":{"message":"stand-in","type":"invalid_request_error"}}');
-        });
+      let text = "";
+      await review(agent, async (args, cwd, env) => {
+        text = await promptFromCodex(argsOf(args), { cwd, home: operatorHome, tmp: root, codexHome: env.CODEX_HOME! });
       });
-      await new Promise<void>((ready) => api.listen(0, "127.0.0.1", ready));
-      const url = `http://127.0.0.1:${(api.address() as AddressInfo).port}/v1`;
-      const profile = `(version 1)(allow default)
-(deny process-exec (literal "/usr/bin/security"))
-(deny file-read* file-write* (regex #"/Library/Keychains/") (regex #"^/Users/[^/]+/\\.(codex|agents)(/|$)"))
-(deny mach-lookup (global-name "com.apple.SecurityServer"))
-(deny network-outbound (remote ip))
-(allow network-outbound (remote ip "localhost:*"))`;
-      try {
-        await review(agent, async (args, cwd, env) => {
-          const provider = ["-c", `model_providers.standin={name="standin",base_url="${url}",wire_api="responses"}`, "-c", 'model_provider="standin"'];
-          const child = spawn(SANDBOX_COMMAND, ["-p", profile, CODEX!, ...provider, ...argsOf(args)], {
-            cwd,
-            stdio: "ignore",
-            timeout: 45_000,
-            env: { PATH: "/usr/bin:/bin", HOME: operatorHome, TMPDIR: root, CODEX_HOME: env.CODEX_HOME },
-          });
-          await new Promise((ended) => child.on("close", ended));
-        });
-      } finally {
-        api.close();
-      }
-      expect(asked.length).toBeGreaterThan(0);
-      return asked.join("\n");
+      return text;
     }
 
     const skillsIn = (text: string) =>
       ["<skills_instructions>", "LISTED-from-agents", "LISTED-from-codex", "LOADED-from-agents", "LOADED-from-codex", "name: skill-creator"].filter((mark) => text.includes(mark));
-    const without = (setting: string) => (args: string[]) => args.map((arg) => (arg === setting ? "skills.no_version_knows_this=false" : arg));
+    const without = (setting: string) => (args: string[]) => args.map((arg) => (arg.startsWith(setting) ? "skills.no_version_knows_this=false" : arg));
 
     it("names no skill, and loads none the diff happens to name", async () => {
       const text = await prompt(codex(CODEX));
@@ -174,15 +142,19 @@ describe.skipIf(!onMac)("the codex reviewer in a repository that has skills", { 
       expect(skillsIn(text)).toEqual([]);
     });
 
+    it("loads none the diff names even if the folders stayed", async () => {
+      expect(skillsIn(await prompt({ ...codex(CODEX), reviewCheckoutWithout: [] }))).toEqual([]);
+    });
+
     it("would load what the diff names if the folders stayed", async () => {
-      const text = await prompt({ ...codex(CODEX), reviewCheckoutWithout: [] });
+      const text = await prompt({ ...codex(CODEX), reviewCheckoutWithout: [] }, without("skills.config="));
 
       expect(skillsIn(text)).toEqual(expect.arrayContaining(["LOADED-from-agents", "LOADED-from-codex"]));
       expect(skillsIn(text)).not.toContain("<skills_instructions>");
     });
 
     it("would list them without the setting", async () => {
-      const text = await prompt({ ...codex(CODEX), reviewCheckoutWithout: [] }, without("skills.include_instructions=false"));
+      const text = await prompt({ ...codex(CODEX), reviewCheckoutWithout: [] }, (args) => without("skills.config=")(without("skills.include_instructions=false")(args)));
 
       expect(skillsIn(text)).toEqual(expect.arrayContaining(["<skills_instructions>", "LISTED-from-agents", "LISTED-from-codex"]));
     });

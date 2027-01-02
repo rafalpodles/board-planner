@@ -288,6 +288,28 @@ describe("a question", () => {
     expect(rowOf(1).textContent).toContain("The first");
   });
 
+  it.each([["Approve", "approved"], ["Reject", "rejected"]] as const)("that is a plan is named so, and %s takes it out of the list and says so", async (button, verdict) => {
+    const plan = { ...question, kind: "plan", text: "What Changes: keep the owner", plan: { basis: "b1", edited: false, finished: false, ranSince: false, agentPlans: true } };
+    api.get.mockResolvedValue(task({ question: plan }));
+    api.post.mockResolvedValue(task({ question: { ...plan, state: "answered", answer: { option: "", text: "", verdict } } }));
+    show([row(1, { waitsFor: "question", status: "asked", question: plan as never, linkedPRs: undefined }), row(2)]);
+    expect(rowOf(1).textContent).toContain("Plan");
+    expect(rowOf(1).textContent).not.toContain("Question");
+    expect(rowOf(1).querySelector("p")?.textContent).toBe("What Changes: keep the owner");
+
+    await press("Review Plan ONE-1", 1);
+    const panel = within(rowOf(1)).getByTestId("question-panel");
+    expect(panel.getAttribute("aria-labelledby")!.split(" ").map((id) => document.getElementById(id)?.textContent)).toEqual(["Plan waits for approval"]);
+    expect([waits("Approve", 1), waits("Reject", 1)]).toEqual([true, true]);
+    await pressAgain("Reject", 1);
+    await pressAgain("Approve", 1);
+    expect(api.post).not.toHaveBeenCalled();
+    await press(button, 1);
+    expect(api.post).toHaveBeenCalledWith("/api/projects/p1/tasks/t1/answer", { question: "q1", verdict, basis: "b1" });
+    expect(titles()).toEqual(["Task 2"]);
+    expect(screen.getByRole("status").textContent).toBe(`ONE-1 plan ${verdict}`);
+  });
+
   it("of an agent session is answered in its row too, with nothing said of a run to continue", async () => {
     const ofSession = { ...question, askedBy: { kind: "session", stepName: "" } };
     api.get.mockResolvedValue(task({ question: ofSession }));

@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { scrub } from "../scrub.js";
 
 const MAX_TEXT_CHARS = 300;
+/** A program can print a line of any length, and no pattern here is to read a longer one. */
+export const MAX_LINE_CHARS = 500;
 
 // A slice keeps the whole output it was cut from in memory, and a result is remembered for hours
 export const copied = (text: string): string => Buffer.from(text).toString();
