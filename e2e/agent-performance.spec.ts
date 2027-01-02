@@ -1,8 +1,11 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
 import { signIn } from "./session";
 import {
   CODEX_AGENT_NAME,
   DELETED_AGENT_NAME,
+  E2E_MONGODB_URI,
   HELD_TASK_ID,
   HELD_TASK_KEY,
   MEMBER_API_TOKEN,
@@ -23,6 +26,24 @@ const rowOf = (page: Page, name: string) =>
   page.getByTestId("agent-performance").filter({ has: page.getByText(name, { exact: true }) });
 const figureOf = (page: Page, name: string, label: string) =>
   rowOf(page, name).locator("dl > div").filter({ has: page.getByText(label, { exact: true }) }).locator("dd");
+
+// The seeded machine has none, and every route a worker writes through refuses it without one
+async function giveWorkerAnIdentity() {
+  if (mongoose.connection.readyState === 0) await mongoose.connect(E2E_MONGODB_URI);
+  const db = mongoose.connection.db!;
+  const identity = new mongoose.Types.ObjectId();
+  await db.collection("users").insertOne({
+    _id: identity,
+    username: "worker-agent-performance",
+    fullName: "rig · worker-agent-performance",
+    password: await bcrypt.hash("unused-agent-performance", 4),
+    email: "",
+    kind: "machine",
+    role: "member",
+    createdAt: new Date(),
+  });
+  await db.collection("workers").updateOne({ _id: WORKER_ID }, { $set: { identity } });
+}
 
 test.beforeEach(async () => {
   await seed();
@@ -88,6 +109,7 @@ for (const width of [1280, 375]) {
 }
 
 test("a record with the new fields and one from an older worker are both counted", async ({ page, request }) => {
+  await giveWorkerAnIdentity();
   const record = (over: Record<string, unknown>) =>
     request.post(`/api/projects/${PROJECT_ID}/runs`, {
       headers: { Authorization: `Bearer ${WORKER_CREDENTIAL}`, "X-Worker-Id": String(WORKER_ID), "X-CP-Protocol": "1" },
