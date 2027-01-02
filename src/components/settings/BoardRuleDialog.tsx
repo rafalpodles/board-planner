@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { useApi } from "@/hooks/use-api";
 import { Button } from "@/components/ui/Button";
 import { DialogActions } from "@/components/ui/DialogActions";
@@ -21,9 +21,11 @@ interface BoardRuleDialogProps {
   /** The server refused, so the list on screen may be out of date */
   onRefused?: () => void;
   onClose: () => void;
+  /** Where focus lands when what opened the dialog is gone */
+  returnFocusTo?: RefObject<HTMLElement | null>;
 }
 
-export function BoardRuleDialog({ projectId, title, rule, draft = "", onSaved, onRefused, onClose }: BoardRuleDialogProps) {
+export function BoardRuleDialog({ projectId, title, rule, draft = "", onSaved, onRefused, onClose, returnFocusTo }: BoardRuleDialogProps) {
   const api = useApi();
   const { toast } = useToast();
   const [text, setText] = useState(rule?.text ?? draft);
@@ -32,14 +34,14 @@ export function BoardRuleDialog({ projectId, title, rule, draft = "", onSaved, o
   const aboutId = useId();
   const errorId = useId();
   const fieldRef = useRef<HTMLTextAreaElement>(null);
-  const nothingToSave = !text.trim() || text === rule?.text;
+  const parsed = parseBoardRule(text);
+  const nothingToSave = !text.trim() || (parsed.ok && parsed.text === rule?.text);
 
   // Not autoFocus: that runs before the dialog notes where the focus came from, so it could not give it back
   useEffect(() => fieldRef.current?.focus(), []);
 
   async function save() {
     if (saving || nothingToSave) return;
-    const parsed = parseBoardRule(text);
     if (!parsed.ok) return setError(parsed.error);
     setSaving(true);
     setError("");
@@ -59,7 +61,7 @@ export function BoardRuleDialog({ projectId, title, rule, draft = "", onSaved, o
   }
 
   return (
-    <Modal open onClose={onClose} title={title} closeDisabled={saving} describedBy={aboutId}>
+    <Modal open onClose={onClose} title={title} closeDisabled={saving} describedBy={aboutId} returnFocusTo={returnFocusTo}>
       <form
         onSubmit={(event) => {
           event.preventDefault();

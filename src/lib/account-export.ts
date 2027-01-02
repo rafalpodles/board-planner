@@ -119,7 +119,7 @@ export async function accountExport(db: ScopedDb, user: IdentifiedSubject) {
     // One that somebody else changed since is that person's text
     boardRules: ruled.flatMap((project) =>
       (project.boardRules ?? [])
-        .filter(({ author, editedBy }) => String(editedBy ?? author) === String(userId))
+        .filter(({ author, editedBy, editedAt }) => String(editedAt ? editedBy : author) === String(userId))
         .map(({ text, createdAt, editedAt }) => ({ board: project.key, createdAt: editedAt ?? createdAt, text }))
     ),
     // A board the person no longer reaches shows them only that they made the task: what it says now

@@ -43,6 +43,8 @@ it("sends with a change what the person read before it", async () => {
   api.put.mockResolvedValue(LIST);
   open({ rule: { _id: "r1", text: "One." } });
   expect(button("Save").disabled).toBe(true);
+  write(" One. ");
+  expect(button("Save").disabled).toBe(true);
   write("Two.");
   await press("Save");
   expect(api.put.mock.calls).toEqual([["/api/projects/TP/board-rules/r1", { text: "Two.", was: "One." }]]);

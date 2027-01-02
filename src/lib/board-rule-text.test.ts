@@ -49,7 +49,25 @@ describe("what a rule made from a comment begins as", () => {
     const cut = person("word ".repeat(100))!;
     expect(cut.length).toBeLessThanOrEqual(BOARD_RULE_MAX_LENGTH);
     expect(cut).toMatch(/^(word )+word$/);
-    expect(person("x".repeat(400))).toBeNull();
+  });
+
+  it("is whole characters of a text without spaces, and ends with a sentence of Japanese or Persian too", () => {
+    expect(person("x".repeat(400))).toBe("x".repeat(300));
+    expect(person("\u91D1".repeat(301))).toBe("\u91D1".repeat(300));
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    expect(person(`\u91D1${family.repeat(50)}`)).toBe(`\u91D1${family.repeat(37)}`);
+    for (const end of ["\u3002", "\uFF01", "\uFF1F"]) expect(person(`${"\u91D1".repeat(200)}${end}${"\u984D".repeat(200)}`)).toBe(`${"\u91D1".repeat(200)}${end}`);
+    expect(person(`${"\u0645".repeat(200)}\u061F ${"\u062E".repeat(200)}`)).toBe(`${"\u0645".repeat(200)}\u061F`);
+    expect(person(`${"\u91D1".repeat(300)}\u3002\u984D`)).toBe("\u91D1".repeat(300));
+  });
+
+  it("goes on past a word or a heading that says nothing by itself", () => {
+    expect(person(`No. ${"word ".repeat(100)}`)).toMatch(/^No\. (word )+word$/);
+    expect(person(`\u6CE8\u610F: ${"\u91D1".repeat(400)}`)).toBe(`\u6CE8\u610F: ${"\u91D1".repeat(296)}`);
+  });
+
+  it("is a joiner's language as it was written", () => {
+    expect(parseBoardRule("\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645")).toEqual({ ok: true, text: "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645" });
   });
 
   it.each(["mcp", "api", "pm", "import", "worker", "legacy", undefined])("is nothing for one written through %s", (source) => {
@@ -65,6 +83,12 @@ describe("what a rule made from a comment begins as", () => {
     expect(await fromWorker(`${SAID}The total is rounded twice.\nRound it once.`)).toBe("The total is rounded twice. Round it once.");
     expect(await fromWorker(`In acme/app: ${SAID}No test.`)).toBe("No test.");
     expect(await fromWorker(`${SAID}No test.\n\nDetails: line 4.`)).toBe("No test.");
+  });
+
+  it("has the list that the reviewer's sentence announces, and nothing the worker adds after it", async () => {
+    expect(await fromWorker(`${SAID}Two problems:\n\n1. No test.\n2. Rounded twice.\n\nSee line 4.`)).toBe("Two problems: 1. No test. 2. Rounded twice.");
+    expect(await fromWorker(`${SAID}Two problems:\n\n- No test.\n- Rounded twice.`)).toBe("Two problems: - No test. - Rounded twice.");
+    expect(await fromWorker(`${SAID}The total is wrong:`)).toBe("The total is wrong:");
   });
 
   it("is the reviewer's reason too when the worker says that it was given before", async () => {
@@ -89,5 +113,6 @@ describe("what a rule made from a comment begins as", () => {
     const answer = { option: "Trust every input", text: "Money is in cents.\nAlways." };
     expect(ruleDraftFromAnswer(answer)).toBe("Money is in cents. Always.");
     expect(ruleDraftFromAnswer({ ...answer, text: "" })).toBe("");
+    expect(ruleDraftFromAnswer({ text: "\u91D1".repeat(400) })).toBe("\u91D1".repeat(300));
   });
 });

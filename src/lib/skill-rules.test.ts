@@ -122,8 +122,6 @@ describe("what a skill may not hold", () => {
     ["a reserved one", "a\uFFF0b"],
     ["an annotation mark", "a\uFFF9b"],
     ["a blank Braille pattern", "a\u2800b"],
-    ["a character of private use", "a\uE000b"],
-    ["a character of private use further up", "a\u{F0000}b"],
     ["a value that is no character", "a\uFFFEb"],
     ["a tag", "\u{1F3F4}\u{E0067}"],
     ["a selector of another shape", "\u8FBB\u{E0100}"],
@@ -134,7 +132,15 @@ describe("what a skill may not hold", () => {
     ["a joiner between letters", "a\u200Db"],
     ["a joiner with nothing to join", "\u{1F469}\u200D b"],
     ["a joiner after no emoji", "a\u200D\u{1F4BB}"],
-    ["a mark that keeps letters apart", "\u0645\u200C\u062E"],
+    ["a joiner between Cyrillic letters", "\u0430\u200D\u0431"],
+    ["a mark that keeps Latin letters apart", "a\u200Cb"],
+    ["two marks that keep Persian letters apart", "\u06CC\u200C\u200C\u062E"],
+    ["a mark after a Persian word", "\u06CC\u200C \u062E"],
+    ["a mark between a Persian letter and a Latin one", "\u06CC\u200Cb"],
+    ["a mark between a Latin letter and a Persian one", "a\u200C\u062E"],
+    ["a mark before a Persian word", " \u200C\u062E"],
+    ["a mark between a Persian letter and a digit", "\u06CC\u200C1"],
+    ["a mark between Arabic punctuation", "\u061F\u200C\u061F"],
   ])("%s, in any file, with its line", (_what, hidden) => {
     expect(errorOf(withFile("run.sh", `#!/bin/sh\r\n${hidden}\n`))).toBe("run.sh has hidden characters on line 2");
   });
@@ -148,6 +154,22 @@ describe("what a skill may not hold", () => {
     expect(errorOf(withFile("run.sh", `\uFEFF${emoji}\r\n\n\f\n\fdef a():\r\n\f    b\n\ta\u0645\u06CC z\u0301\u00A0`))).toBeNull();
     expect(errorOf(withFile("LICENSE", "\fText"))).toBeNull();
     expect(errorOf(skill({ description: emoji }))).toBeNull();
+  });
+
+  it("is not an icon of private use, which a terminal's font draws", () => {
+    expect(errorOf(withFile("prompt.sh", "\uE0B0 \uF8FF \u{F0001}"))).toBeNull();
+  });
+
+  it.each([
+    ["Persian", "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645"],
+    ["Persian with a vowel mark", "\u0645\u06CC\u0650\u200C\u062E"],
+    ["Hindi", "\u0915\u094D\u200D\u0937 \u0915\u094D\u200C\u0937"],
+    ["Sinhala", "\u0DC1\u0DCA\u200D\u0DBB\u0DD3"],
+    ["an emoji of several", "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}"],
+  ])("is not a joiner that %s is spelled with, in a file and in the description, which keeps it", (_what, text) => {
+    expect(errorOf(withFile("run.sh", text))).toBeNull();
+    expect(parseSkillDraft(skill({ description: text }))).toMatchObject({ ok: true, draft: { description: text } });
+    expect(frontmatterOf(`---\ndescription: ${text}\n---\n`).description).toBe(text);
   });
 });
 

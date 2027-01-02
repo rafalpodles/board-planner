@@ -122,6 +122,7 @@ export function BoardRulesSection({ projectId, active }: { projectId: string; ac
           onSaved={show}
           onRefused={load}
           onClose={() => setEditing(null)}
+          returnFocusTo={addRef}
         />
       )}
       <ConfirmDialog

@@ -96,6 +96,28 @@ describe("the rules of a board in its settings", () => {
     expect((within(screen.getByRole("dialog", { name: "Edit Rule" })).getByRole("textbox") as HTMLTextAreaElement).value).toBe("One.");
   });
 
+  it("give the focus to Add Rule once the button that opened a dialog is gone with its rule", async () => {
+    api.get.mockResolvedValue([ONE, TWO]);
+    await open();
+    const from = async (name: string) => {
+      screen.getByRole("button", { name }).focus();
+      await press(name);
+      return within(screen.getByRole("dialog"));
+    };
+    api.del.mockResolvedValue([ONE]);
+    await press("Delete", await from("Delete Two."));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add Rule" }));
+
+    const dialog = await from("Edit One.");
+    fireEvent.change(dialog.getByRole("textbox"), { target: { value: "Uno." } });
+    api.put.mockRejectedValue(new Error("Somebody else removed this rule."));
+    api.get.mockResolvedValue([]);
+    await press("Save", dialog);
+    expect(screen.getByText("No rules yet.")).toBeTruthy();
+    await press("Cancel", dialog);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add Rule" }));
+  });
+
   it("say which one cannot be used and why", async () => {
     api.get.mockResolvedValue([rule("r1", "One.", { unusable: "The rule has hidden characters. Type it again." })]);
     await open();

@@ -17,17 +17,30 @@ export function parseBoardRule(raw: unknown): ParsedRule {
   return text.length > BOARD_RULE_MAX_LENGTH ? refused(`A rule may have at most ${BOARD_RULE_MAX_LENGTH} characters`) : { ok: true, text };
 }
 
-/** As much of a text as fits a rule: whole sentences, or whole words of a longer one */
+// Less than this is a heading or a "No.", and not what somebody said
+const A_SENTENCE = 15;
+const A_LINE = BOARD_RULE_MAX_LENGTH / 2;
+
+/** As much of a text as fits a rule: whole sentences, whole words of a longer one, or whole characters where no spaces are */
 function shortened(raw: string): string {
   const text = oneLine(raw);
   if (text.length <= BOARD_RULE_MAX_LENGTH) return text;
   const start = text.slice(0, BOARD_RULE_MAX_LENGTH + 1);
-  return /^.*[.!?](?=\s)/.exec(start)?.[0] ?? /^.*(?=\s)/.exec(start)?.[0] ?? "";
+  const sentences = /^.*(?:[.!?](?=\s)|[。！？؟](?=.))/.exec(start)?.[0] ?? "";
+  if (sentences.length >= A_SENTENCE) return sentences;
+  const words = /^.*(?=\s)/.exec(start)?.[0] ?? "";
+  if (words.length >= A_LINE) return words;
+  let end = 0;
+  for (const { index, segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)) {
+    if (index + segment.length > BOARD_RULE_MAX_LENGTH) break;
+    end = index + segment.length;
+  }
+  return text.slice(0, end);
 }
 
-// The reviewer's own words, and no other check's: each of those begins its reason in another way
+// The reviewer's own words, with the list they announce, and no other check's: each of those begins its reason in another way
 const REVIEWER_REFUSED =
-  /^The execution worker blocked the merge at the \*\*.+?\*\* gate\.\n\n(?:In [^\n]+?: )?(?:A previous attempt [^\n]+\n\n)?the reviewer rejected the change: (.*(?:\n.+)*)/;
+  /^The execution worker blocked the merge at the \*\*.+?\*\* gate\.\n\n(?:In [^\n]+?: )?(?:A previous attempt [^\n]+\n\n)?the reviewer rejected the change: ((?:.*(?:\n.+)*:\n\n(?=[-*•] |\d+[.)] ))?.*(?:\n.+)*)/;
 
 /** What a rule made from this comment begins as, or null for one that no rule is made from */
 export function ruleDraftFrom({ body, source, editedSource }: Pick<ApiComment, "body" | "source" | "editedSource">): string | null {

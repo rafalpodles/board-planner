@@ -137,6 +137,7 @@ describe("a person's own export", () => {
         { text: "jans rule", author: JAN, createdAt: "2026-11-01", editedBy: null, editedAt: null },
         { text: "jans wording", author: OLA, createdAt: "2026-11-01", editedBy: JAN, editedAt: "2026-11-02" },
         { text: "olas wording", author: JAN, createdAt: "2026-11-01", editedBy: OLA, editedAt: "2026-11-03" },
+        { text: "wording of somebody whose account is gone", author: JAN, createdAt: "2026-11-01", editedBy: null, editedAt: "2026-11-04" },
         { text: "olas rule", author: OLA, createdAt: "2026-11-01", editedBy: null, editedAt: null },
       ],
     });
