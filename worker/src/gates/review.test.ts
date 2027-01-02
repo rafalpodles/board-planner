@@ -149,7 +149,7 @@ describe("reviewGate", () => {
 
   // BP-1309: asked of the machine, since the code and the words are the reviewer's own to print
   it.each([
-    ["the machine's fault when the CLI does not start", 71, { ok: false, machineFault: true, reason: "claude does not start inside this worker's sandbox: sandbox-exec: no" }],
+    ["the machine's fault when the CLI does not start", 71, { ok: false, machineFault: true, reason: "claude does not start inside this worker's sandbox: sandbox-exec: no (this check keeps ~/.claude and the Keychain shut)" }],
     ["a review that failed when it does", 0, { ok: false, reason: "the review could not be completed: claude exited 71\nsandbox-exec: no" }],
   ])("reads a reviewer that exits 71 as %s", async (_, startsWith, expected) => {
     const run = vi.fn<Runner["run"]>(async (command, args) => ({

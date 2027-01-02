@@ -330,7 +330,8 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   every 15 minutes, and as soon as somebody signs in. A step or a review that ends in an error
   asks it too, and nothing the run printed or exited with decides the answer. Only a CLI that does not start then makes it the
   machine's fault, with the attempt refunded; one that starts, or that did not answer within 20 seconds,
-  leaves the failure with the run (**BP-1309**).
+  leaves the failure with the run. One limit: a wrapper that must read a file under `~/.claude`, or the
+  Keychain, in order to start fails the check, though a step would start it (**BP-1309**).
 - **`~/.claude` and `~/.claude.json` may be links**, as in a dotfiles repository. The sandbox opens the folder
   or file behind them, and nothing beside it or beside a link on the way. Codex needs nothing opened: the
   worker reads `~/.codex`, linked or not, and a run gets a copy of the login. A link *inside* `~/.claude`

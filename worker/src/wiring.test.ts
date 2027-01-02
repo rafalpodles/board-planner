@@ -1301,6 +1301,51 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(api.comment).toHaveBeenCalledTimes(1);
     });
 
+    describe("asked again while it does not start", () => {
+      const started = { code: 0, stdout: "codex-cli\n", stderr: "", timedOut: false };
+      const not = { code: 71, stdout: "", stderr: "sandbox-exec: no\n", timedOut: false };
+
+      // A pass every ten minutes; it started at startup, and then not before `repairedAt`
+      async function asked(repairedAt: number, passes: number, opts: object) {
+        let minute = 0;
+        const asks: number[] = [];
+        const offeredAt: number[] = [];
+        const { api } = await runOneTask(undefined, undefined, {
+          codexHome: signedInCodex(),
+          startProbe: { cli: "codex", answer: (nth) => (asks.push(minute), nth === 0 || minute >= repairedAt ? started : not) },
+          codexResult: () => not,
+          tasks: [ON_CODEX],
+          passes,
+          clockJumpOnSleepMs: 10 * 60_000,
+          onSleep: () => {
+            if (capabilities().includes("agent-codex")) offeredAt.push(minute);
+            minute += 10;
+          },
+          ...opts,
+        });
+        return { asks, offeredAt, api };
+      }
+
+      it("is asked when its 15 minutes are up and not on every poll", async () => {
+        const { asks, offeredAt } = await asked(Infinity, 6, {});
+
+        expect(asks).toEqual([0, 0, 20, 40]);
+        expect(offeredAt).toEqual([]);
+      });
+
+      it("is found once repaired, though Claude Code could not run for a part of that time", async () => {
+        const limited = JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: Math.round(Date.now() / 1000) + 35 * 60 } });
+        const { asks, offeredAt, api } = await asked(50, 8, {
+          tasks: [ON_CODEX, CLAIMED],
+          agentResult: () => ({ code: 1, stdout: `${limited}\n`, stderr: "", timedOut: false }),
+        });
+
+        expect(api.release).toHaveBeenCalledTimes(2);
+        expect(asks).toEqual([0, 0, 20, 40, 60]);
+        expect(offeredAt).toEqual([60, 70]);
+      });
+    });
+
     const LIMIT = { ...ended(), stdout: `${JSON.stringify({ type: "turn.failed", error: { message: "You’ve hit your usage limit." } })}\n` };
 
     it("does not run into a usage limit again at once: no Codex task is asked for after the first", async () => {
@@ -1448,7 +1493,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     describe("a CLI that does not start inside the sandbox", () => {
       const NOT_STARTING = { code: 71, stdout: "", stderr: "sandbox-exec: execvp() of '/opt/homebrew/bin/claude' failed: No such file or directory\n", timedOut: false };
       const STARTING = { code: 0, stdout: "2.1.358 (Claude Code)\n", stderr: "", timedOut: false };
-      const REASON = "claude does not start inside this worker's sandbox: sandbox-exec: execvp() of '/opt/homebrew/bin/claude' failed: No such file or directory";
+      const REASON = "claude does not start inside this worker's sandbox: sandbox-exec: execvp() of '/opt/homebrew/bin/claude' failed: No such file or directory (this check keeps ~/.claude and the Keychain shut)";
       const homes: string[] = [];
       afterAll(() => homes.forEach((home) => rmSync(home, { recursive: true, force: true })));
       const signedInCodex = () => {

@@ -509,13 +509,17 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     return !codexHold || Date.now() >= codexHold.until || codexLoginStamp(codexSourceHome(deps.env)) !== codexHold.login;
   }
 
-  // One for a CLI that does not start stands until it was asked again, which needs no run to find out
+  // This one stands until the CLI was asked again, which needs no run to find out
+  function codexHeldForNotStarting(): boolean {
+    return !!codexHold && saysCannotStart("codex", codexHold.reason);
+  }
+
   function codexHeld(): string {
-    return codexHold && (saysCannotStart("codex", codexHold.reason) || !codexHoldIsOver()) ? codexHold.reason : "";
+    return codexHold && (codexHeldForNotStarting() || !codexHoldIsOver()) ? codexHold.reason : "";
   }
 
   async function askWhetherCodexStarts(): Promise<void> {
-    if (!codexHold || !saysCannotStart("codex", codexHold.reason) || !codexHoldIsOver()) return;
+    if (!codexHeldForNotStarting() || !codexHoldIsOver()) return;
     const path = preflight?.paths.codex;
     const start = path ? await startConfined(codexAgent(path), deps.runner) : undefined;
     if (start && !start.started) return holdCodex(start.reason, codexLoginStamp(codexSourceHome(deps.env)));
@@ -597,7 +601,8 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   // Once per poll while claude cannot run and Codex is not usable either, so that `codex login`, like
   // `claude auth login`, needs no restart
   async function askCodexAgain(): Promise<void> {
-    if (!preflight || !claudeUnusable() || codexRunnable()) return;
+    // A refresh forgets where a Codex that does not start is, and the end of its hold has to ask it
+    if (!preflight || !claudeUnusable() || codexRunnable() || codexHeldForNotStarting()) return;
     try {
       preflight = await refreshCodexSession({ runner: deps.runner, env: deps.env, isExecutable: deps.isExecutable }, preflight);
     } catch (error) {

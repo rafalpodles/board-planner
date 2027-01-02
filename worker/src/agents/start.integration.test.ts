@@ -77,7 +77,7 @@ describe.skipIf(process.platform !== "darwin")("whether a coding CLI starts insi
     expect(await startConfined(adapter(path), runner)).toEqual({
       started: false,
       timedOut: false,
-      reason: `${name} does not start inside this worker's sandbox: sandbox-exec: execvp() of '${path}' failed: No such file or directory`,
+      reason: `${name} does not start inside this worker's sandbox: sandbox-exec: execvp() of '${path}' failed: No such file or directory${name === "claude" ? " (this check keeps ~/.claude and the Keychain shut)" : ""}`,
     });
   });
 
@@ -105,6 +105,14 @@ describe.skipIf(process.platform !== "darwin")("whether a coding CLI starts insi
     expect(outcome.kind).toBe(starts ? "error" : "machine_fault");
     expect(told).toHaveBeenCalledTimes(starts ? 0 : 1);
     expect((await startConfined((name === "claude" ? claudeAgent : codexAgent)(path), runner)).started).toBe(starts);
+  });
+
+  // A step with the least to write: Claude Code always has its worktree, Codex only the home made for the run
+  it.each([
+    ["claude", claudeAgent, true],
+    ["codex", codexAgent, false],
+  ] as const)("asks a %s that must write where it is started what the strictest step finds", async (name, adapter, starts) => {
+    expect((await startConfined(adapter(cli(name, "echo x > needed")), runner)).started).toBe(starts);
   });
 
   it("asks for the version alone, in an empty folder that is gone afterwards, with the session and the keychain shut", async () => {

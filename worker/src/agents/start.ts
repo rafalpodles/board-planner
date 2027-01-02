@@ -15,6 +15,9 @@ export const cannotStartReason = (agent: CodingAgent["id"], why: string): string
 
 export const saysCannotStart = (agent: CodingAgent["id"], detail: string): boolean => detail.startsWith(`${agent} ${CANNOT_START}`);
 
+// Or "No such file or directory" about a file that is there sends its reader the wrong way
+const SESSION_SHUT = " (this check keeps ~/.claude and the Keychain shut)";
+
 const firstLine = (text: string): string => text.trim().split("\n")[0].slice(0, 200);
 
 export type Start = { started: true } | { started: false; reason: string; timedOut: boolean };
@@ -51,7 +54,7 @@ export async function startConfined(
     const why = result.timedOut
       ? `it did not answer within ${START_TIMEOUT_MS / 1000}s`
       : firstLine(result.stderr) || firstLine(result.stdout) || `it exited ${result.code}`;
-    return { started: false, reason: cannotStartReason(agent.id, why), timedOut: result.timedOut };
+    return { started: false, reason: cannotStartReason(agent.id, `${why}${agent.id === "claude" ? SESSION_SHUT : ""}`), timedOut: result.timedOut };
   } catch {
     return { started: true };
   } finally {
