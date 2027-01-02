@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { ciVerdict, type CiResult, type CiVerdict } from "@/lib/ci-verdict";
+import { pullRequestNumber } from "@/lib/review-row";
 import type { ApiBoardLinkedPR, ApiLinkedPR } from "@/types";
 
 /**
@@ -77,9 +78,9 @@ export function pullRequestStatusText(
 
 /** The sentence the badge carries as its tooltip and as its accessible name. */
 export function pullRequestSummary(
-  pr: Pick<ApiLinkedPR, "number" | "title" | "state"> & CiResult
+  pr: Pick<ApiLinkedPR, "provider" | "number" | "title" | "state"> & CiResult
 ): string {
-  return `#${pr.number} ${pr.title} · ${pullRequestStatusText(pr)}`;
+  return `${pullRequestNumber(pr)} ${pr.title} · ${pullRequestStatusText(pr)}`;
 }
 
 // Shape as well as colour, every time. Red against green on a badge this size is the pair that
@@ -190,7 +191,7 @@ export function PullRequestState({
           "#41 #41 Keep the header visible — e2e failed": the summary already opens with the
           number. The status form needs neither — it says the state in words. */}
       <span aria-hidden={says === "number"} className="contents">
-        <Face look={look} label={says === "status" ? pullRequestStatusText(pr) : `#${pr.number}`} />
+        <Face look={look} label={says === "status" ? pullRequestStatusText(pr) : pullRequestNumber(pr)} />
       </span>
       {says === "number" && <span className="sr-only">{summary}</span>}
     </span>
@@ -227,7 +228,7 @@ export function PullRequestBadge({ pr, className = "" }: { pr: ApiBoardLinkedPR;
       className={`${CHIP} focus-ring transition-opacity hover:opacity-80 ${className}`}
       style={{ "--chip": ACCENT[look] } as CSSProperties}
     >
-      <Face look={look} label={`#${pr.number}`} />
+      <Face look={look} label={pullRequestNumber(pr)} />
     </a>
   );
 }

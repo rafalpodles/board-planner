@@ -6,6 +6,7 @@ import { runLook, runStateOf } from "@/lib/run-state";
 import { PriorityBars } from "@/components/tasks/detail/atoms";
 import { categoryColor, categoryTint } from "@/lib/category-colors";
 import { cardBadges } from "@/lib/custom-fields";
+import { pullRequestNumber } from "@/lib/review-row";
 import { taskPath } from "@/lib/urls";
 import { dateOnlyKey, dueDateClass, formatDateOnly } from "@/lib/date-only";
 import { CopyTaskLink } from "@/components/tasks/CopyTaskLink";
@@ -260,7 +261,7 @@ export function TaskCard({
             <span
               title={task.linkedPRs
                 .slice(MAX_CARD_BADGES)
-                .map((pr) => `#${pr.number} ${pr.title}`)
+                .map((pr) => `${pullRequestNumber(pr)} ${pr.title}`)
                 .join(", ")}
               className="text-caption px-1.5 py-0.5 text-text-muted"
             >
