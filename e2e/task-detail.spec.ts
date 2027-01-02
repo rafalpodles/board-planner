@@ -26,6 +26,7 @@ import {
   seedDottedUser,
 } from "./seed";
 import { signIn as arriveSignedIn } from "./session";
+import { slowFrames, typeFast } from "./slow-frames";
 import { TASK_TITLE_MAX_LENGTH } from "@/lib/identifiers";
 
 /**
@@ -802,6 +803,25 @@ test("uploads: an image attaches into the description, an oversized one is refus
     expect(carried.status()).toBe(200);
     expect(carried.headers()["content-type"]).toContain("image/png");
   });
+});
+
+// BP-1337
+test("uploads: what is typed straight after a file is attached follows it", async ({ page }) => {
+  await slowFrames(page);
+  await openTask(page, FINISHED_TASK_NUMBER);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const field = page
+    .locator("section")
+    .filter({ has: page.getByText("Description", { exact: true }) })
+    .locator("textarea");
+  await field.fill("before after");
+  await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(7, 7));
+
+  await page.locator('input[type="file"]').setInputFiles({ name: "proof.png", mimeType: "image/png", buffer: TINY_PNG });
+  await expect(field).toHaveValue(/!\[.*\]\(.+\)/);
+  await typeFast(page, "soon", "er");
+
+  await expect(field).toHaveValue(/^before !\[.*\]\(.+\)\nsoonerafter$/);
 });
 
 test("uploads: an HTML file attaches as a link and is served as a download, never rendered", async ({

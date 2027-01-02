@@ -51,11 +51,8 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
         nativeInputValueSetter?.call(textarea, newValue);
         textarea.dispatchEvent(new Event("input", { bubbles: true }));
 
-        // Set cursor after inserted text
-        requestAnimationFrame(() => {
-          textarea.selectionStart = textarea.selectionEnd = start + text.length;
-          textarea.focus();
-        });
+        textarea.focus();
+        textarea.setSelectionRange(start + text.length, start + text.length);
       },
       []
     );
