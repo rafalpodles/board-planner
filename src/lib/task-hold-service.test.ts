@@ -769,6 +769,26 @@ describe("a session whose task a person took back", () => {
     told(await changeStatus(db, P, T, "review", String(MAYA), { holdActor: first }));
   });
 
+  it("is told when it only names another assignee as the person takes it", async () => {
+    await take();
+    store.beforeWrite = () => {
+      const held = hold()!;
+      task().holdTakenBack = { by: OLA, at: new Date(), sessionHash: held.sessionHash, credentialHash: held.credentialHash, told: false };
+      delete task().hold;
+    };
+    told(await updateTask(db, P, T, { assignee: "ola" }, String(MAYA), false, null, { holdActor: first }));
+    expect(String(task().assignee)).toBe(String(MAYA));
+  });
+
+  it("with no session id is known by its credential, so another person's nameless connection is not stopped", async () => {
+    await take(agent(null));
+    await free(PERSON as never, String(OLA));
+    const olasNameless = agent(null, { user: String(OLA), credential: "ola-credential" });
+    expect(await changeStatus(db, P, T, "review", String(OLA), { holdActor: olasNameless })).toMatchObject({ ok: true });
+    Object.assign(task(), { status: "todo" });
+    told(await changeStatus(db, P, T, "review", String(MAYA), { holdActor: agent(null) }));
+  });
+
   it("is not in anybody else's way, nor in its own a day later", async () => {
     await takenBack();
     const back = { ...(task().holdTakenBack as Doc) };

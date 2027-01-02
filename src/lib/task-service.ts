@@ -949,7 +949,6 @@ async function writeStatus(
     return refuseHeldRun(db, conflict, key);
   }
   if (hold.conflict) return refuseHold(db, hold.conflict, key, holdActor, "moved");
-  if (hold.takenBack) return refuseTakenBack(db, taskId, hold.takenBack, key, "moved");
 
   const assignment = await stillAssignable(db, projectId, hold.assignment);
   const holdSet = { ...(hold.takes ? { hold: { $literal: hold.takes } } : {}), ...assignment };
@@ -1521,7 +1520,6 @@ async function writeTask(
   const hold = judgeHold(oldTask, write, holdActor, keyAndColumns);
   const undone = leavesColumn || !(handsOver || renamesAgent) ? "moved" : "reassigned";
   if (hold.conflict) return refuseHold(db, hold.conflict, taskKey, holdActor, undone);
-  if (hold.takenBack) return refuseTakenBack(db, taskId, hold.takenBack, taskKey, undone);
   const assignment = handsOver ? null : await stillAssignable(db, projectId, hold.assignment);
 
   // A pure reorder is not an edit. Without this every card dragged inside a column

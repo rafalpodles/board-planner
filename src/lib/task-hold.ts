@@ -152,8 +152,6 @@ export interface HoldVerdict {
   /** Whether this write is one a hold guards at all: then the filter below goes into it */
   guarded: boolean;
   conflict: ITaskHold | null;
-  /** A person took the task back from this session, and it has not taken it again since */
-  takenBack: ITaskHoldTakenBack | null;
   /**
    * Older installed skills start a task by moving it, so over MCP such a move is a take, unless the
    * task is somebody else's: a lead's agent moving a card must not lock out the person it belongs to
@@ -213,7 +211,6 @@ export function judgeHold(
   return {
     guarded,
     conflict: guarded ? (indistinct ? live : heldAgainst(task, actor, now)) : null,
-    takenBack: guarded ? takenBackFrom(task, actor, now) : null,
     takes,
     holds,
     leftTo: starts && !holds ? owner : null,
