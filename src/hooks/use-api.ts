@@ -3,6 +3,7 @@
 import { useAuth } from "./use-auth";
 import { useCallback, useMemo } from "react";
 import { ORGANISATION_LIMIT_HEADER, ORGANISATION_SUSPENDED_HEADER, type RequestLimitScope } from "@/lib/organisation-limit-header";
+import { READ_AT_HEADER } from "@/lib/read-at-header";
 
 /** Fired on window after any write that succeeded, so what is derived from the data can read it again */
 export const API_WRITE_EVENT = "bp:api-write";
@@ -18,6 +19,8 @@ interface ApiOptions {
   /** The tag of the answer already held. When it is still current the call resolves to null */
   ifNoneMatch?: string;
   onTag?: (tag: string | null) => void;
+  /** Asks for the time of the read beside the answer. Null from a server that does not know how; told with a 304 too */
+  onReadAt?: (at: string | null) => void;
   /** This endpoint answers 502 for "a third party refused", not for its own health (BP-607) */
   relayed?: boolean;
 }
@@ -45,6 +48,7 @@ export function useApi() {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
         ...(opts?.ifNoneMatch ? { "If-None-Match": opts.ifNoneMatch } : {}),
+        ...(opts?.onReadAt ? { [READ_AT_HEADER]: "1" } : {}),
         ...opts?.headers,
       };
 
@@ -59,6 +63,7 @@ export function useApi() {
       // and the shell still has to hear it.
       noteApiStatus(res, { relayed: opts?.relayed === true && res.status === 502 });
 
+      if (res.ok || res.status === 304) opts?.onReadAt?.(res.headers.get(READ_AT_HEADER));
       if (res.status === 304) return null;
 
       if (!res.ok) {
@@ -125,7 +130,7 @@ export function useApi() {
   );
 
   const get = useCallback(
-    (url: string, opts?: Pick<ApiOptions, "relayed" | "ifNoneMatch" | "onTag">) => request("GET", url, opts),
+    (url: string, opts?: Pick<ApiOptions, "relayed" | "ifNoneMatch" | "onTag" | "onReadAt">) => request("GET", url, opts),
     [request]
   );
   const post = useCallback(

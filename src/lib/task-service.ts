@@ -2900,7 +2900,7 @@ export async function recordTaskPhase(db: ScopedDb, event: TaskPhaseUpdate): Pro
         "execution.phaseSeq": event.seq,
       },
     },
-    { returnDocument: "before", projection: { project: 1, "execution.phase": 1, "execution.phaseAt": 1, "execution.startedAt": 1 } }
+    { returnDocument: "before", timestamps: false, projection: { project: 1, "execution.phase": 1, "execution.phaseAt": 1, "execution.startedAt": 1 } }
   ).lean();
   if (!before) return false;
 

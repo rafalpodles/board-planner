@@ -1,7 +1,7 @@
 import { HoldLabel } from "@/components/tasks/HoldLabel";
 import { columnFor, type AnyColumn } from "@/lib/columns";
 import { runLook } from "@/lib/run-state";
-import type { TaskActivity } from "@/lib/task-activity";
+import { readTimeOf, type TaskActivity } from "@/lib/task-activity";
 import { agoOrOn, forHowLong } from "@/lib/time";
 import type { ApiBoardTask } from "@/types";
 
@@ -16,30 +16,31 @@ function Since({ at, children }: { at: string; children: React.ReactNode }) {
 }
 
 const NO_TIME = "The history does not show when this started";
-const inColumn = (at: string | undefined) => at && <Since at={at}>in this column for {forHowLong(at)}</Since>;
+const inColumn = (at: string | undefined, now: number | undefined) => at && <Since at={at}>in this column for {forHowLong(at, now)}</Since>;
 
 function Waiting({ task, activity, columns }: ActivityLineProps) {
   const { reason, since } = activity.waitingFor!;
+  const now = readTimeOf(task);
   switch (reason) {
     case "verdict":
       return (
         <>
           <span>A refused change waits for an answer</span>
-          {since && <Since at={since}>asked {agoOrOn(since)}</Since>}
+          {since && <Since at={since}>asked {agoOrOn(since, now)}</Since>}
         </>
       );
     case "question":
       return (
         <>
           <span>An agent needs an answer</span>
-          {since && <Since at={since}>asked {agoOrOn(since)}</Since>}
+          {since && <Since at={since}>asked {agoOrOn(since, now)}</Since>}
         </>
       );
     case "handover":
       return (
         <>
           <span className="wrap-anywhere" title={since ? undefined : NO_TIME}>{nameOf(task)} has not accepted it</span>
-          {inColumn(since)}
+          {inColumn(since, now)}
         </>
       );
     default:
@@ -48,7 +49,7 @@ function Waiting({ task, activity, columns }: ActivityLineProps) {
           <span className="wrap-anywhere" title={since ? undefined : NO_TIME}>
             Column: {columnFor({ columns }, task.status)?.label ?? task.status}
           </span>
-          {since && <Since at={since}>for {forHowLong(since)}</Since>}
+          {since && <Since at={since}>for {forHowLong(since, now)}</Since>}
         </>
       );
   }
@@ -64,6 +65,7 @@ interface ActivityLineProps {
 export function ActivityLine({ task, activity, columns }: ActivityLineProps) {
   const { execution: run, hold } = task;
   const quiet = activity.group === "quiet";
+  const now = readTimeOf(task);
   const line = "mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 text-caption font-medium";
 
   if (activity.group === "waiting") {
@@ -85,8 +87,8 @@ export function ActivityLine({ task, activity, columns }: ActivityLineProps) {
           {run.workerName || run.workerId || "a worker"} · {run.phase ?? "starting"}
         </span>
         {quiet
-          ? heard && <Since at={heard}>last heard {agoOrOn(heard)}</Since>
-          : run.startedAt && <Since at={run.startedAt}>started {agoOrOn(run.startedAt)}</Since>}
+          ? heard && <Since at={heard}>last heard {agoOrOn(heard, now)}</Since>
+          : run.startedAt && <Since at={run.startedAt}>started {agoOrOn(run.startedAt, now)}</Since>}
       </div>
     );
   }
@@ -95,15 +97,15 @@ export function ActivityLine({ task, activity, columns }: ActivityLineProps) {
       <div data-testid="activity-line" className={line}>
         <HoldLabel hold={hold} where="row" />
         {quiet
-          ? hold.lastHeardAt && <Since at={hold.lastHeardAt}>last heard {agoOrOn(hold.lastHeardAt)}</Since>
-          : <Since at={hold.since}>took it {agoOrOn(hold.since)}</Since>}
+          ? hold.lastHeardAt && <Since at={hold.lastHeardAt}>last heard {agoOrOn(hold.lastHeardAt, now)}</Since>
+          : <Since at={hold.since}>took it {agoOrOn(hold.since, now)}</Since>}
       </div>
     );
   }
   return (
     <div data-testid="activity-line" className={`${line} text-text`}>
       <span className="wrap-anywhere" title={task.activeSince ? undefined : NO_TIME}>{nameOf(task)}</span>
-      {inColumn(task.activeSince)}
+      {inColumn(task.activeSince, now)}
     </div>
   );
 }

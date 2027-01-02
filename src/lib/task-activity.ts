@@ -38,6 +38,12 @@ export function columnWaits(columns: AnyColumn[] | null | undefined, status: str
 
 export type TaskActivity = { group: Activity; waitingFor?: ApiWaitingFor };
 
+/** The moment a task's ages count to, by the server's clock: the browser's may be hours off. Undefined when no server told it */
+export function readTimeOf(task: ApiBoardTask): number | undefined {
+  const at = task.asOf ?? task.execution?.asOf;
+  return at ? Date.parse(at) : undefined;
+}
+
 /** The one group a task is in, or null. Waiting wins: what a person must do is not hidden behind who holds the task */
 export function activityReader(columns: AnyColumn[] | null | undefined) {
   const board = effectiveColumns(columns);

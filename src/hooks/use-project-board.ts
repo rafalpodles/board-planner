@@ -110,11 +110,18 @@ function withIncomingRelations(tasks: ApiBoardTask[]): ApiBoardTask[] {
   return tasks.map((task) => ({ ...task, relatedFrom: incoming.get(task._id) || [] }));
 }
 
+/** The list leaves the time of the read out, or it would differ at every one; the ages it shows count from it */
+const readAsOf = (tasks: ApiBoardTask[], readAt: string | null): ApiBoardTask[] =>
+  tasks.map(({ asOf: _asOf, ...task }) => (readAt ? { ...task, asOf: readAt } : task));
+
 // Ages, overdue marks and date filters are worked out while drawing, so an unchanged board is still
 // drawn again now and then
-const REPAINT_MS = 60_000;
+const REPAINT_MS = LIVE_BOARD_POLL_MS - BOARD_POLL_MS;
 // A load this old may be on a dead connection, so another is sent beside it; it still counts if it lands
 const STALLED_LOAD_MS = 30_000;
+
+/** A clock set back says nothing about how long ago it was, and must not stop what waits for it */
+const elapsedSince = (at: number) => Math.abs(Date.now() - at);
 
 function keptIfSame<T>(shown: T, read: T): T {
   return JSON.stringify(shown) === JSON.stringify(read) ? shown : read;
@@ -269,12 +276,13 @@ export function useProjectBoard(
     const requestScope = scope;
     const known = listOnScreen.current?.url === tasksUrl ? listOnScreen.current : null;
     let tag: string | null = null;
+    let readAt: string | null = null;
     try {
       const [proj, taskList, sprintList] = await Promise.all([
         api.get(`/api/projects/${projectId}`),
         tasksUrl === null
           ? Promise.resolve(null)
-          : api.get(tasksUrl, { ifNoneMatch: known?.tag, onTag: (answered) => (tag = answered) }),
+          : api.get(tasksUrl, { ifNoneMatch: known?.tag, onTag: (answered) => (tag = answered), onReadAt: (at) => (readAt = at) }),
         api.get(`/api/projects/${projectId}/sprints`),
       ]);
       // A slower earlier request must not overwrite what a later one already applied,
@@ -295,14 +303,14 @@ export function useProjectBoard(
         viewOnScreen.current = view;
         if (taskList !== null) {
           const windowedList = !Array.isArray(taskList) && Array.isArray(taskList.tasks);
-          paintTasks(withIncomingRelations(windowedList ? taskList.tasks : taskList));
+          paintTasks(readAsOf(withIncomingRelations(windowedList ? taskList.tasks : taskList), readAt));
           setOlderDone(
             windowedList ? { hidden: Number(taskList.olderDone) || 0, days: Number(taskList.doneWindowDays) || 0 } : null
           );
           listOnScreen.current = tag ? { url: tasksUrl, tag } : null;
           paintedAt.current = Date.now();
-        } else if (Date.now() - paintedAt.current >= REPAINT_MS) {
-          paintTasks((shown) => [...shown]);
+        } else if (elapsedSince(paintedAt.current) >= REPAINT_MS) {
+          paintTasks((shown) => readAsOf(shown, readAt));
           paintedAt.current = Date.now();
         }
         setLoadedScope(requestScope);
@@ -346,10 +354,10 @@ export function useProjectBoard(
     const load = inFlight.current;
     const landed = lastLanded.current;
     // One more period without a read would be longer than the slow poll allows
-    const fresh = landed?.view === view && Date.now() - landed.at + BOARD_POLL_MS <= LIVE_BOARD_POLL_MS;
+    const fresh = landed?.view === view && elapsedSince(landed.at) + BOARD_POLL_MS <= LIVE_BOARD_POLL_MS;
     if (!load && ((live.current && fresh) || mustWait(view))) return;
     if (load?.view !== view || load.seq !== loadSeq.current) loadData();
-    else if (Date.now() - load.since >= STALLED_LOAD_MS) runLoad(load.seq);
+    else if (elapsedSince(load.since) >= STALLED_LOAD_MS) runLoad(load.seq);
   }, [loadData, runLoad, view]);
 
   useEffect(() => {

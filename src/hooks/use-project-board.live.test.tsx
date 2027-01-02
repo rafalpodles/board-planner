@@ -101,6 +101,27 @@ describe("a followed board asked to show something else", () => {
     expect(shown()).toBe("all:a");
   });
 
+  it("is still read once a minute when the browser's clock is set back three hours (BP-1313)", async () => {
+    await followed();
+    const before = taskReads().length;
+    vi.setSystemTime(Date.now() - 3 * 60 * 60_000);
+    await tick(60_000);
+    expect(taskReads().length).toBeGreaterThan(before);
+    const after = taskReads().length;
+    await tick(40_000);
+    expect(taskReads().length).toBeLessThanOrEqual(after + 1);
+  });
+
+  it("does not wait for ever for a stalled read when the browser's clock is set back (BP-1313)", async () => {
+    await followed();
+    answer = () => new Promise(() => {});
+    await tick(60_000);
+    const stalled = taskReads().length;
+    vi.setSystemTime(Date.now() - 3 * 60 * 60_000);
+    await tick(20_000);
+    expect(taskReads().length).toBeGreaterThan(stalled);
+  });
+
   it("with no sprint resolved still asks only once a minute", async () => {
     scope = null;
     await followed();

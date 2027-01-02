@@ -2075,6 +2075,8 @@ export interface ApiBoardTask
   waitingFor?: ApiWaitingFor;
   /** When a task a person works on entered its active column; absent when the history does not show it */
   activeSince?: string;
+  /** The server's clock when the list was read, put here by the page; absent from a server that does not tell it */
+  asOf?: string;
   /** Derived in the browser from the other tasks on the board */
   relatedFrom?: ApiBoardRelation[];
 }
@@ -2100,6 +2102,8 @@ export interface ApiTaskExecution {
   // the server's clock when this was serialised, so ages can be measured against it rather than
   // against the reader's, which may be minutes off in either direction
   asOf?: string;
+  // Worked out by the server, in a board's list only, where phaseAt then comes with a quiet run alone
+  quiet?: boolean;
   stopAskedAt?: string;
   // Only on the task's own page
   stop?: ApiRunStop;

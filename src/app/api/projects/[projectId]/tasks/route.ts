@@ -13,6 +13,7 @@ import { noBoardAccess } from "@/lib/assignee-refusal";
 import { withApiExecutions } from "@/lib/task-execution-view";
 import { BOARD_TASK_SELECT, boardTaskPopulateFields, holdersOf, linkedTaskIds, toBoardTask } from "@/lib/board-task";
 import { boardActivity } from "@/lib/board-activity";
+import { READ_AT_HEADER } from "@/lib/read-at-header";
 import { parentsOf } from "@/lib/task-parents";
 import { epicClauses, epicProgressFor } from "@/lib/epics";
 import { columnIdsWithRole, getColumnIds } from "@/lib/columns";
@@ -36,15 +37,15 @@ const isCalendarDay = (value: string) => {
 /** What a card in a list needs, and what an agent reading a board needs to pick work from it. */
 const SUMMARY_FIELDS = "taskNumber title status priority assignee dueDate sprint order updatedAt archivedAt generatedBy";
 
-/** The board polls this every ten seconds, mostly to find nothing new. A live run's age keeps the tag moving */
-function answerTagged(request: Request, body: unknown): NextResponse {
+/** An open board asks for this again and again, mostly to find nothing new */
+function answerTagged(request: Request, body: unknown, headers: Record<string, string>): NextResponse {
   const json = JSON.stringify(body);
   // Weak: the compression middleware may gzip the body after this
   const tag = `W/"${createHash("sha256").update(json).digest("base64url")}"`;
   if (request.headers.get("if-none-match") === tag) {
-    return new NextResponse(null, { status: 304, headers: { ETag: tag } });
+    return new NextResponse(null, { status: 304, headers: { ...headers, ETag: tag } });
   }
-  return new NextResponse(json, { headers: { "Content-Type": "application/json", ETag: tag } });
+  return new NextResponse(json, { headers: { ...headers, "Content-Type": "application/json", ETag: tag } });
 }
 
 export const GET = withProjectPermission("project.read", async (request, { params, db }) => {
@@ -325,6 +326,7 @@ export const GET = withProjectPermission("project.read", async (request, { param
   }
 
   const view = url.searchParams.get("view");
+  const timeless = request.headers.has(READ_AT_HEADER);
   if (view && view !== "summary" && view !== "board") {
     return refuse(`Invalid view "${view.slice(0, 64)}": summary or board`);
   }
@@ -380,7 +382,7 @@ export const GET = withProjectPermission("project.read", async (request, { param
   const listed = published.map((task) => {
     const counted = progress.get(String(task._id));
     const whole = { ...task, parent: parents.get(String(task._id)) ?? null, ...(counted ? { progress: counted } : {}), ...activity?.get(String(task._id)) };
-    return view === "board" ? toBoardTask(whole, linked, holders) : whole;
+    return view === "board" ? toBoardTask(whole, linked, holders, { timeless }) : whole;
   });
   const page = paged ? { total, limit, offset } : {};
   const body = doneWindow
@@ -388,7 +390,7 @@ export const GET = withProjectPermission("project.read", async (request, { param
     : paged
       ? { tasks: listed, ...page }
       : listed;
-  return view === "board" ? answerTagged(request, body) : NextResponse.json(body);
+  return view === "board" ? answerTagged(request, body, timeless ? { [READ_AT_HEADER]: new Date().toISOString() } : {}) : NextResponse.json(body);
 });
 
 

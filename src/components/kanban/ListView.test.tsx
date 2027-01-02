@@ -74,6 +74,13 @@ describe("ListView columns", () => {
   });
 });
 
+describe("ListView's Updated column", () => {
+  it("counts by the server's clock, however wrong the browser's is", () => {
+    renderList({ tasks: [{ ...tasks[0], updatedAt: "2026-08-01T00:00:00Z", asOf: "2026-08-01T00:25:00Z" }] as unknown as ApiBoardTask[] });
+    expect(screen.getByText("25m ago")).toBeTruthy();
+  });
+});
+
 describe("ListView truncated cells", () => {
   // Every capped column clips its text, so the full value has to stay reachable on hover
   it("keeps the whole title reachable", () => {

@@ -2,7 +2,7 @@
 
 import { useRef, type CSSProperties } from "react";
 import { ApiBoardTask, ApiCustomField, ApiProjectCategory, PRIORITY_LABELS } from "@/types";
-import { ageAt, QUIET_MS, runLook } from "@/lib/run-state";
+import { runLook, runStateOf } from "@/lib/run-state";
 import { PriorityBars } from "@/components/tasks/detail/atoms";
 import { categoryColor, categoryTint } from "@/lib/category-colors";
 import { cardBadges } from "@/lib/custom-fields";
@@ -60,15 +60,7 @@ export function TaskCard({
   const run = task.execution;
   const running = !!run;
   const hold = running ? undefined : task.hold;
-  // Ages are server-measured; the board repolls, so no local ticking is needed here. Shares
-  // ExecutionPanel's threshold rather than a second opinion: a card claiming a run is alive
-  // while the task's own panel calls it silent is worse than either verdict on its own.
-  // Falls back to startedAt: phase events are fire-and-forget and may be dropped, so a worker
-  // that claimed a task and died before its first report has no phaseAt at all — silence
-  // measured from the claim still catches it, where an absent phaseAt would read as live for
-  // the whole two-hour lease.
-  const quietFor = run ? ageAt(run.phaseAt ?? run.startedAt, run.asOf, 0) : NaN;
-  const quiet = hold ? hold.quiet : Number.isFinite(quietFor) && quietFor > QUIET_MS;
+  const quiet = hold ? hold.quiet : runStateOf(run) === "quiet";
   const look = runLook(quiet ? "quiet" : "live");
   const runPhase = run?.phase ?? "starting";
   const runLabel = [run?.workerName ?? run?.workerId, runPhase].filter(Boolean).join(" · ");
