@@ -2788,7 +2788,7 @@ export async function recordTaskPhase(db: ScopedDb, event: TaskPhaseUpdate): Pro
   ).lean();
   if (!before) return false;
 
-  // A worker repeats its phase on every tool call, and a card shows it again only as a run that had gone quiet
+  // A worker repeats its phase on every tool call. That only keeps a card from going quiet, which the board's poll shows; a card already quiet is told
   const heardAt = before.execution?.phaseAt ?? before.execution?.startedAt;
   const wasQuiet = !!heardAt && Date.now() - heardAt.getTime() > QUIET_MS;
   if (before.execution?.phase !== event.phase || wasQuiet) await raiseBoardVersion(db, before.project);

@@ -1432,7 +1432,7 @@ describe("recordTaskPhase", () => {
     expect(raiseBoardVersion).not.toHaveBeenCalled();
   });
 
-  // A worker reports on every tool call, and the board shows nothing new for the same phase again (BP-1248)
+  // A worker reports on every tool call; the same phase again only keeps a card from going quiet, which the board's poll shows (BP-1248)
   it.each([
     ["another phase", { phase: "build", phaseAt: new Date() }, 1],
     ["the first one of a run", { startedAt: new Date() }, 1],

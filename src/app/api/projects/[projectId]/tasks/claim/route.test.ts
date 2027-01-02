@@ -243,6 +243,9 @@ describe("POST /tasks/claim", () => {
 
     releaseExpiredTasks.mockResolvedValue(2);
     expect(await claim()).toEqual([raise]);
+
+    releaseExpiredTasks.mockRejectedValue(new Error("after the first of two"));
+    expect(await claim()).toEqual([raise]);
   });
 
   it("frees expired leases before the verdict can refuse the caller", async () => {

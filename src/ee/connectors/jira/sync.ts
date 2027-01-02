@@ -67,6 +67,8 @@ async function round(db: ScopedDb, board: Board): Promise<RoundResult> {
     return result;
   } catch (err) {
     if (err instanceof ConnectorRefusal && err.status === 409) throw err;
+    // It may have written before it broke off
+    await raiseBoardVersion(db, board.projectId);
     const refusal = err instanceof JiraRefusal ? err : null;
     const wait = refusal?.retryAfterMs;
     const reason = wait && refusal?.jiraStatus === 429 ? SLOW_DOWN : err instanceof ConnectorRefusal ? err.message : BROKE_OFF;
@@ -88,15 +90,8 @@ export async function syncInBackground(db: ScopedDb, projectId: string, now = ne
   const project = await db.Project.findById(projectId, SIGN_IN).lean();
   const state = project && (await stateOf(db, projectId, project));
   if (!project || !runsByItself(state, project) || (state.pausedUntil && state.pausedUntil > now)) return false;
-  const board = await open(db, projectId);
-  // A round that broke off may have written before it did
-  let changed = true;
-  try {
-    const { created, updated, sent } = await round(db, board);
-    changed = created + updated + sent > 0;
-  } finally {
-    if (changed) await raiseBoardVersion(db, projectId);
-  }
+  const { created, updated, sent } = await round(db, await open(db, projectId));
+  if (created + updated + sent > 0) await raiseBoardVersion(db, projectId);
   return true;
 }
 

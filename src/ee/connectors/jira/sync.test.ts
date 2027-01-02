@@ -90,6 +90,15 @@ describe("what a round leaves behind", () => {
     expect(state[0].error).not.toContain("E11000");
   });
 
+  it("raises the board's version when it broke off, since the answer is no success and the first page may be written (BP-1248)", async () => {
+    await sync();
+    expect(raiseBoardVersion, "the project middleware raises for a success").not.toHaveBeenCalled();
+
+    runRound.mockRejectedValueOnce(new JiraRefusal("Jira answered 503.", 503));
+    expect(await sync()).not.toBe(200);
+    expect(raiseBoardVersion.mock.calls).toEqual([[db, String(PROJECT)]]);
+  });
+
   it("is nothing when another round had the board", async () => {
     runRound.mockRejectedValue(new ConnectorRefusal("already running", 409));
 

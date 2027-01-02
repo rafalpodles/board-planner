@@ -94,15 +94,16 @@ export async function removeAccount(
   try {
     label = await eraseAccountTraces(db, user);
   } catch (error) {
+    await raiseBoardVersion(db, boards);
     if (markedAt) await unmark(db, user, markedAt).catch(() => {});
     throw error;
   }
 
   // The delete's own answer, not a discarded one: two requests deleting the same account otherwise
   // both hear that they did it, and the checks above are read-then-write.
-  const deleted = await db.User.findByIdAndDelete(user._id);
+  // The boards hear of it even if this fails: they are erased already, and a retry would not find them.
+  const deleted = await db.User.findByIdAndDelete(user._id).finally(() => raiseBoardVersion(db, boards));
   if (!deleted) return { ok: false, status: 404, error: "User not found" };
-  await raiseBoardVersion(db, boards);
 
   // After the delete: the account is already gone, and a step that throws would take the only record
   // of it having existed with it. Named by an opaque label, not the username, so the log does not keep it.

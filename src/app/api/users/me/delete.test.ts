@@ -118,6 +118,16 @@ describe("DELETE /api/users/me — a person deletes their own account", () => {
     expect((await DELETE(request({ currentPassword: "correct horse" }), context)).status).toBe(200);
   });
 
+  it.each([
+    ["the erasure", () => eraseAccountTraces.mockRejectedValueOnce(new Error("no server"))],
+    ["the delete", () => userFindByIdAndDelete.mockRejectedValueOnce(new Error("no server"))],
+  ])("tells them when %s failed too, since a retry would not find what is erased already (BP-1248)", async (_what, fail) => {
+    taskDistinct.mockResolvedValue(["p1"]);
+    fail();
+    await expect(DELETE(request({ currentPassword: "correct horse" }), context)).rejects.toThrow("no server");
+    expect(raiseBoardVersion.mock.calls).toEqual([[expect.anything(), ["p1"]]]);
+  });
+
   it("refuses without the password, deleting nothing", async () => {
     const res = await DELETE(request({}), context);
 

@@ -40,8 +40,8 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
 
   // Before the verdict on purpose: locking the only worker of a project must not also stop the
   // queue from healing tasks its previous run abandoned
-  const swept = await releaseExpiredTasks(db, projectId).catch(() => 0);
-  if (swept > 0) await raiseBoardVersion(db, projectId);
+  const swept = await releaseExpiredTasks(db, projectId).catch(() => "some, maybe" as const);
+  if (swept !== 0) await raiseBoardVersion(db, projectId);
 
   const [project, others, reachable] = await Promise.all([
     db.Project.findById(projectId).select("_id repositoryUrl repositories githubRepo gitlabRepo gitlabHost worker").lean(),
