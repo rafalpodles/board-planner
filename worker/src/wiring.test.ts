@@ -920,7 +920,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       stagingEnvs,
       queuedMerges: () => JSON.parse(queuedMergesStore.read() || "[]") as { taskId: string }[],
       prViews,
-      pushedCommits: () => JSON.parse(pushedCommitsStore.read() || "[]") as { repository: string; branch: string; commits: string[] }[],
+      pushedCommits: () => JSON.parse(pushedCommitsStore.read() || "[]") as { repository: string; branch: string; commits: string[]; made: string[] }[],
     };
   }
 
@@ -2292,6 +2292,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       const first = await runOneTask(undefined, undefined, { tasks: [THROUGH_EVERY_TOOL], deliverable: true });
       const [entry] = first.pushedCommits();
       expect(entry).toMatchObject({ branch: "cp-9/worker", commits: [{ commit: expect.stringMatching(/^[0-9a-f]{40}$/), base: BASE_SHA }] });
+      expect(entry.made).toEqual(entry.commits);
 
       const { everyCall, pushedCommits } = await runOneTask(undefined, undefined, {
         tasks: [THROUGH_EVERY_TOOL],
@@ -3111,6 +3112,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       });
 
       expect(run.pushedCommits().map((entry) => entry.repository)).toEqual(["owner/repo", "owner/other"]);
+      for (const entry of run.pushedCommits()) expect(entry.made).toEqual(entry.commits);
     });
 
     it("binds none of them when one is not on this machine, and names the repository", async () => {
