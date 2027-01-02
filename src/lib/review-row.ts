@@ -12,6 +12,16 @@ export function isReviewed(links: Links | null | undefined, approvals: readonly 
   return open.length > 0 && open.every(({ url }) => approvals?.some((approval) => approval.url === url && !approval.outOfDate));
 }
 
+export const isRefusal = ({ checks, refusedBy }: Pick<ApiCheckReport, "checks" | "refusedBy">): boolean =>
+  refusedBy !== undefined || (checks ?? []).some(({ result }) => result === "refused");
+
+/** The first reports, and how many were left out, refusals said apart: one that is not listed must still be known of */
+export function cutReports(reports: readonly ApiCheckReport[], listed: readonly ApiCheckReport[]) {
+  const left = reports.filter((report) => !listed.includes(report));
+  const refused = left.filter(isRefusal).length;
+  return { reports: [...listed], ...(left.length > 0 ? { omitted: left.length } : {}), ...(refused > 0 ? { omittedRefused: refused } : {}) };
+}
+
 /** Of the reports on a pull request, those said at once: on its latest commit, else the newest there is */
 export function reportsToShow(reports: readonly ApiCheckReport[]): ApiCheckReport[] {
   const comparable = reports.filter(({ standing }) => standing !== "outOfDate");

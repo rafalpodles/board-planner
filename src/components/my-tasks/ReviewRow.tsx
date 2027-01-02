@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from "react";
 import Link from "next/link";
 import { useApi } from "@/hooks/use-api";
 import { HELD_LOOK } from "@/hooks/use-seen";
@@ -44,7 +44,9 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
   const [open, setOpen] = useState(false);
   const [reading, setReading] = useState(false);
   const [failed, setFailed] = useState("");
+  const [approvedOne, setApprovedOne] = useState(false);
   const done = useRef(false);
+  const item = useRef<HTMLLIElement>(null);
   const panel = useId();
 
   const route = `/api/projects/${row.project}/tasks/${row._id}`;
@@ -59,6 +61,13 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
     question?.id, question?.state, decision?.commit, decision?.createdAt, decision?.state, decision?.error,
   ]);
   useLayoutEffect(() => onShown(row._id, what), [onShown, row._id, what]);
+
+  useEffect(() => {
+    if (!approvedOne) return;
+    setApprovedOne(false);
+    // The button went with the approval. Where the focus is anywhere else, the reader has put it there.
+    if (document.activeElement === document.body) item.current?.querySelector<HTMLElement>("[data-waits]")?.focus({ preventScroll: true });
+  }, [approvedOne]);
 
   function answered() {
     done.current = true;
@@ -101,6 +110,7 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
 
   return (
     <li
+      ref={item}
       data-testid="review-row"
       data-waits-for={row.waitsFor}
       className="flex flex-col gap-2 rounded-control border border-border bg-bg-card p-3"
@@ -136,7 +146,10 @@ export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown
           approvals={approvals}
           proof={proof && { ...proof, pullRequests: proof.pullRequests.filter(({ state }) => state !== null), omitted: undefined }}
           mayApprove={row.may.approve}
-          onApprovals={(url, now) => links.filter((link) => link.url === url).forEach((link) => onApprovals(link, now))}
+          onApprovals={(url, now) => {
+            links.filter((link) => link.url === url).forEach((link) => onApprovals(link, now));
+            setApprovedOne(now.some((approval) => approval.url === url && !approval.outOfDate));
+          }}
           onChanged={() => (onApproved() ? undefined : readAgain())}
           held={held}
         />

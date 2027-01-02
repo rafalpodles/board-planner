@@ -306,21 +306,22 @@ describe.skipIf(!uri)("reviewQueue against a real mongod", () => {
 
     it("carry the few reports a row shows, a refusal before a pass, and count the others", async () => {
       const id = await task("to review", { linkedPRs: [link(1)] });
+      const NEWER = "d".repeat(40);
       const report = (minute: number, commit: string, result = "passed") => ({
         project: mine, task: id, taskKey: "MINE-1", worker: machine, outcome: "delivered", startedAt: day(1), finishedAt: new Date(day(1).getTime() + minute * 60_000),
         pullRequests: [{ url: `${REPO}/pull/1`, commit, checks: [{ name: `run ${minute}`, result }] }],
       });
-      await db.AgentRun.insertMany([...Array.from({ length: 6 }, (_, at) => report(at, HEAD, at === 0 ? "refused" : "passed")), ...Array.from({ length: 4 }, (_, at) => report(at - 9, OLDER))] as never);
+      await db.AgentRun.insertMany([...Array.from({ length: 6 }, (_, at) => report(at, HEAD)), report(7, NEWER, "refused"), ...Array.from({ length: 16 }, (_, at) => report(at - 3000, OLDER, "refused"))] as never);
       const { proof } = await only();
-      const [{ reports, omitted }] = proof!.pullRequests;
-      expect(reports.map(({ commit, checks }) => [commit, checks![0].name])).toEqual([[HEAD, "run 0"], [HEAD, "run 5"], [HEAD, "run 4"]]);
-      expect(omitted).toBe(7);
+      const [{ reports, omitted, omittedRefused }] = proof!.pullRequests;
+      expect(reports.map(({ commit, checks }) => [commit, checks![0].name])).toEqual([[NEWER, "run 7"], [HEAD, "run 5"], [HEAD, "run 4"]]);
+      expect({ omitted, omittedRefused }).toEqual({ omitted: 20, omittedRefused: 16 });
       expect(proof).not.toHaveProperty("lastRunWithoutPullRequest");
 
       await db.Task.updateOne({ _id: id }, { $set: { "linkedPRs.0.headSha": "c".repeat(40), "linkedPRs.0.updatedAt": day(9) } });
       const [later] = (await only()).proof!.pullRequests;
       expect(later.reports.map(({ standing }) => standing)).toEqual(["outOfDate"]);
-      expect(later.omitted).toBe(9);
+      expect(later).toMatchObject({ omitted: 22, omittedRefused: 16 });
     });
 
     it("say nothing of one that only a run has named", async () => {
@@ -352,6 +353,25 @@ describe.skipIf(!uri)("reviewQueue against a real mongod", () => {
     expect(together.get(String(quiet))!.pullRequests[0].reports).toHaveLength(1);
   });
 
+  async function filtersOfTasks(during: () => Promise<unknown>) {
+    const filters: Record<string, unknown>[] = [];
+    mongoose.set("debug", (collection: string, method: string, filter: Record<string, unknown>) => void (collection === "tasks" && method === "find" && filters.push(filter)));
+    try {
+      await during();
+    } finally {
+      mongoose.set("debug", false);
+    }
+    return filters;
+  }
+
+  it("asks for nobody's tasks only where the reader owns a board, and for none where they read none", async () => {
+    const nobodys = async (user: typeof ann) => (await filtersOfTasks(() => reviewQueue(db, user))).map(({ $or }) => ($or as { assignee?: unknown }[]).some(({ assignee }) => assignee === null));
+    expect(await nobodys(ann)).toEqual([true]);
+    expect(await nobodys(bob)).toEqual([]);
+    await grant(bob, theirs, "member");
+    expect(await nobodys(bob)).toEqual([false]);
+  });
+
   it("reads by an index the tasks that may wait, and not every task of every board", async () => {
     await mongoose.models.Task.createIndexes();
     const elsewhere = ["todo", "doing", "done", "checking"];
@@ -363,13 +383,7 @@ describe.skipIf(!uri)("reviewQueue against a real mongod", () => {
     await task("mine");
     await task("asks", asking());
     await task("refused", refused());
-    const filters: Record<string, unknown>[] = [];
-    mongoose.set("debug", (collection: string, method: string, filter: Record<string, unknown>) => void (collection === "tasks" && method === "find" && filters.push(filter)));
-    try {
-      expect(await titles()).toHaveLength(3);
-    } finally {
-      mongoose.set("debug", false);
-    }
+    const filters = await filtersOfTasks(async () => expect(await titles()).toHaveLength(3));
     expect(filters).toHaveLength(1);
     expect(filters[0].organisation).toEqual(db.organisation);
     const { executionStats, queryPlanner } = (await mongoose.connection.db!.collection("tasks").find(filters[0]).explain("executionStats")) as {

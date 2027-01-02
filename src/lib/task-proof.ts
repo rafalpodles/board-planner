@@ -4,6 +4,7 @@ import type { ScopedDb } from "@/lib/db-scope";
 import { prUrlNamesProjectRepo, sameRepo } from "@/lib/repo-match";
 import { projectRepositories } from "@/lib/repositories";
 import { repositoryUrlCandidates, type RepositoryFields } from "@/lib/repository";
+import { cutReports, isRefusal } from "@/lib/review-row";
 import { mergeWasRefused } from "@/lib/run-outcome";
 import { projectRunsWorkers } from "@/lib/worker-gate";
 import type { ApiCheckReport, ApiPullRequestProof, ApiTaskProof, DeliveredPullRequest, IAgentRun, ILinkedPR, IProject, ProofObjection, PushedCommit } from "@/types";
@@ -44,7 +45,6 @@ const senderOf = (run: RunRecord, machines: Map<string, Machine>) => {
 };
 
 const checkRefused = (report: ApiCheckReport) => (report.checks ?? []).some(({ result }) => result === "refused");
-const isRefusal = (report: ApiCheckReport) => report.refusedBy !== undefined || checkRefused(report);
 
 const afterLastChange = (run: RunRecord, link: Link) => run.finishedAt.getTime() > new Date(link.updatedAt ?? 0).getTime();
 
@@ -171,8 +171,7 @@ function proofOf(link: Link | null, url: string, records: Records): ApiPullReque
     ciUrl: ciPage(link, ci),
     ...(ci === "failure" && link?.ciLabel ? { failedCheck: link.ciLabel } : {}),
     ...(waitingFor ? { waitingFor } : {}),
-    reports: reports.slice(0, MAX_REPORTS),
-    ...(reports.length > MAX_REPORTS ? { omitted: reports.length - MAX_REPORTS } : {}),
+    ...cutReports(reports, reports.slice(0, MAX_REPORTS)),
   };
 }
 

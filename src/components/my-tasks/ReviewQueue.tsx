@@ -43,12 +43,15 @@ export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewer
 
   const keyOf = (row: ApiReviewRow) => `${queue.boards[row.project].key}-${row.taskNumber}`;
 
-  function finish(done: ApiReviewRow[], did: string) {
+  /** `pressed` is where the reader was: as long as it stays, so do they */
+  function finish(pressed: ApiReviewRow, done: ApiReviewRow[], did: (row: ApiReviewRow) => string) {
     const now = new Set([...latest.current.gone, ...done.map(({ _id }) => _id)]);
     latest.current.gone = now;
     setGone(now);
-    setSaid(`${done.map(keyOf).join(", ")} ${did}`);
-    const at = queue.rows.indexOf(done[0]);
+    const ways = [...new Set(done.map(did))];
+    setSaid(ways.map((way) => `${done.filter((row) => did(row) === way).map(keyOf).join(", ")} ${way}`).join("; "));
+    if (!done.includes(pressed)) return;
+    const at = queue.rows.indexOf(pressed);
     const next = [...queue.rows.slice(at + 1), ...queue.rows.slice(0, at).reverse()].find(({ _id }) => !now.has(_id));
     setFocusOn(next?._id ?? "");
   }
@@ -60,15 +63,25 @@ export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewer
     setKnown(now);
   }
 
+  function approvalsOf(row: ApiReviewRow) {
+    const links = latest.current.links.get(row._id) ?? row.linkedPRs ?? [];
+    return { links, approvals: approvalsNow(latest.current.known, row.project, links, row.approvals) };
+  }
+
+  function approvedBy(row: ApiReviewRow): string {
+    const people = new Map(approvalsOf(row).approvals.filter(({ outOfDate }) => !outOfDate).map(({ by }) => [by?._id, by?.fullName ?? "a deleted user"]));
+    if (viewerId && people.has(viewerId)) people.set(viewerId, "you");
+    return people.size === 1 && viewerId && people.has(viewerId) ? "approved" : `approved by ${[...people.values()].join(" and ")}`;
+  }
+
   /** Whether the row went: with it go the others that had only the same pull request to wait for */
   function leaveWhenReviewed(row: ApiReviewRow): boolean {
-    const { gone: left, known: approvals, links } = latest.current;
     const reviewed = [row, ...queue.rows.filter((other) => other !== row)].filter((each) => {
-      if (each.waitsFor !== "review" || left.has(each._id)) return false;
-      const own = links.get(each._id) ?? each.linkedPRs ?? [];
-      return isReviewed(own, approvalsNow(approvals, each.project, own, each.approvals));
+      if (each.waitsFor !== "review" || latest.current.gone.has(each._id)) return false;
+      const { links, approvals } = approvalsOf(each);
+      return isReviewed(links, approvals);
     });
-    if (reviewed.length > 0) finish(reviewed, "approved");
+    if (reviewed.length > 0) finish(row, reviewed, approvedBy);
     return reviewed[0] === row;
   }
 
@@ -103,7 +116,7 @@ export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewer
                 learn(row.project, links, approvals);
               }}
               onApproved={() => leaveWhenReviewed(row)}
-              onAnswered={() => finish([row], "answered")}
+              onAnswered={() => finish(row, [row], () => "answered")}
             />
           ))}
         </ol>

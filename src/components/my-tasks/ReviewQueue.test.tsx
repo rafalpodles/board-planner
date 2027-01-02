@@ -27,8 +27,9 @@ const proofOf = (number: number, over = {}) => ({
 });
 const approval = (number: number, over = {}) => ({
   url: `https://github.com/o/r/pull/${number}`, commit: HEAD, baseBranch: "main", outOfDate: false,
-  by: { _id: "u2", username: "bob", fullName: "Bob" }, at: "2027-01-01T00:00:00Z", ...over,
+  by: { _id: "u1", username: "ann", fullName: "Ann" }, at: "2027-01-01T00:00:00Z", ...over,
 });
+const BOB = { by: { _id: "u2", username: "bob", fullName: "Bob" } };
 const row = (taskNumber: number, over: Partial<ApiReviewRow> = {}): ApiReviewRow =>
   ({
     _id: `t${taskNumber}`, project: "p1", taskNumber, title: `Task ${taskNumber}`, status: "checking", waitsFor: "review",
@@ -355,6 +356,63 @@ describe("where the focus goes", () => {
     await first.arrive({ approvals: [approval(1)] });
     expect(titles()).toEqual(["Task 3"]);
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "Task 3" }));
+  });
+});
+
+describe("where the focus goes in a row that still waits", () => {
+  const shared = (n: number, ...links: number[]) => row(n, { linkedPRs: links.map((each) => link(each)) as never });
+  const approve = async (number: number) => {
+    await look();
+    const button = within(rowOf(1)).getByRole("button", { name: new RegExp(`^Approve .*#${number} `) });
+    button.focus();
+    await act(async () => fireEvent.click(button));
+  };
+  const line = () => document.activeElement?.closest("[data-testid=pr-approval]");
+
+  it("is its next pull request, even when the same approval takes another row away", async () => {
+    api.post.mockResolvedValue({ approvals: [approval(7)] });
+    show([shared(1, 7, 8), shared(2, 7), row(3)]);
+    await approve(7);
+    expect(titles()).toEqual(["Task 1", "Task 3"]);
+    expect(rowOf(1).contains(document.activeElement)).toBe(true);
+    expect(document.activeElement!.textContent).toContain("Not approved");
+    expect(line()).toBe(within(rowOf(1)).getAllByTestId("pr-approval")[1]);
+  });
+
+  it("is the one left before it", async () => {
+    api.post.mockResolvedValue({ approvals: [approval(8)] });
+    show([shared(1, 7, 8), row(3)]);
+    await approve(8);
+    expect(line()).toBe(within(rowOf(1)).getAllByTestId("pr-approval")[0]);
+  });
+});
+
+it("keeps the focus in a row whose approval is withdrawn, whatever leaves the list with it", async () => {
+  api.del.mockResolvedValue({ approvals: [] });
+  api.get.mockResolvedValue({ _id: "t1", status: "checking", linkedPRs: [link(7), link(8)], approvals: [] });
+  show([row(1, { linkedPRs: [link(7), link(8)] as never, approvals: [approval(8)] as never }), row(2, { approvals: [approval(2)] as never }), row(3)]);
+  await look();
+  const button = within(rowOf(1)).getByRole("button", { name: /^Withdraw/ });
+  button.focus();
+  await act(async () => fireEvent.click(button));
+  expect(titles()).toEqual(["Task 1", "Task 3"]);
+  expect(document.activeElement).toBe(within(rowOf(1)).getAllByTestId("pr-approval")[1].querySelector("p"));
+});
+
+describe("a row somebody else has approved", () => {
+  it("is not called the reader's own work", async () => {
+    api.post.mockResolvedValue({ approvals: [approval(1, BOB)] });
+    show([row(1), row(2)]);
+    await press(/^Approve/, 1);
+    expect(titles()).toEqual(["Task 2"]);
+    expect(screen.getByRole("status").textContent).toBe("ONE-1 approved by Bob");
+  });
+
+  it("is said apart from the reader's own, and both are named where both approved", async () => {
+    api.post.mockResolvedValue({ approvals: [approval(1)] });
+    show([row(1), row(2, { linkedPRs: [link(1), link(2)] as never, approvals: [approval(2, BOB)] as never })]);
+    await press(/^Approve/, 1);
+    expect(screen.getByRole("status").textContent).toBe("ONE-1 approved; ONE-2 approved by you and Bob");
   });
 });
 

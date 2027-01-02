@@ -6,7 +6,7 @@ import { columnIdsWithRole, getProjectColumns } from "@/lib/columns";
 import type { ScopedDb } from "@/lib/db-scope";
 import { accessibleProjectIds, permissionsInEach, projectIdsManagedBy } from "@/lib/grants";
 import { mayOnTask } from "@/lib/permissions";
-import { isReviewed, reportsToShow, underReview } from "@/lib/review-row";
+import { cutReports, isRefusal, isReviewed, reportsToShow, underReview } from "@/lib/review-row";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
 import { mayDecide, waitsForAnAnswer, waitsForItsMachine, WAITS_FOR_AN_ANSWER } from "@/lib/task-decisions";
 import { proofsAcrossBoards, PROOF_BOARD_PATHS, type ProofBoard } from "@/lib/task-proof";
@@ -43,17 +43,19 @@ export async function reviewQueue(db: ScopedDb, user: IUser): Promise<ApiReviewQ
     ).map((board) => [String(board._id), board])
   );
   const ids = [...boards.keys()];
+  if (ids.length === 0) return { rows: [], omitted: 0, boards: {} };
   const reviewColumns = new Map([...boards].map(([id, board]) => [id, columnIdsWithRole(board, "review")]));
   const inReview = { status: { $in: [...new Set([...reviewColumns.values()].flat())] } };
   const [permissions, managed] = await Promise.all([permissionsInEach(db, user, ids), projectIdsManagedBy(db, String(user._id))]);
   const owned = ids.filter((id) => managed.has(id));
 
   // Each branch by an index of its own. A list of boards beside $or would win over them, and read every task there.
+  // No branch with an empty list: it costs nothing by any index, and the plan chosen for it is kept for the next reader.
   const found = await db.Task.find({
     ...NOT_ARCHIVED,
     $or: [
       { assignee: user._id, project: { $in: ids }, ...inReview },
-      { assignee: null, project: { $in: owned }, ...inReview },
+      ...(owned.length > 0 ? [{ assignee: null, project: { $in: owned }, ...inReview }] : []),
       { organisation: db.organisation, "question.state": "open" },
       WAITS_FOR_AN_ANSWER,
     ],
@@ -149,10 +151,13 @@ function shownInARow(proof: ApiTaskProof | undefined): ApiReviewRow["proof"] {
     ...(githubRejectedAt ? { githubRejectedAt } : {}),
     pullRequests: proof.pullRequests
       .filter(({ state }) => state !== null && state !== "closed")
-      .map(({ omitted = 0, ...pullRequest }) => {
-        const reports = reportsToShow(pullRequest.reports).slice(0, MAX_REPORTS_IN_A_ROW);
-        const left = omitted + pullRequest.reports.length - reports.length;
-        return { ...pullRequest, reports, ...(left > 0 ? { omitted: left } : {}) };
+      .map(({ omitted = 0, omittedRefused = 0, ...pullRequest }) => {
+        const shown = reportsToShow(pullRequest.reports);
+        const refusalsFirst = [...shown.filter(isRefusal), ...shown.filter((report) => !isRefusal(report))];
+        const cut = cutReports(pullRequest.reports, refusalsFirst.slice(0, MAX_REPORTS_IN_A_ROW));
+        const left = omitted + (cut.omitted ?? 0);
+        const refused = omittedRefused + (cut.omittedRefused ?? 0);
+        return { ...pullRequest, reports: cut.reports, ...(left > 0 ? { omitted: left } : {}), ...(refused > 0 ? { omittedRefused: refused } : {}) };
       }),
   };
 }

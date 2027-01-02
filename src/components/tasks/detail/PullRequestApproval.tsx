@@ -150,7 +150,7 @@ export function PullRequestApproval({
   return (
     <div data-testid="pr-approval" className="flex flex-col gap-1.5 px-3 pb-2 text-xs">
       <div className="flex flex-col items-start gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-        <p ref={standing} tabIndex={-1} className="min-w-0 break-words">
+        <p ref={standing} tabIndex={-1} data-waits={offersApprove || undefined} className="min-w-0 break-words">
           <span aria-hidden title={inFull(pr, approval)}>
             <InShort pr={pr} approval={approval} />
           </span>

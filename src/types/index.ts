@@ -2935,6 +2935,8 @@ export interface ApiPullRequestProof {
   reports: ApiCheckReport[];
   /** Reports left out of the list, when there are too many */
   omitted?: number;
+  /** How many of those are refusals; absent when none is */
+  omittedRefused?: number;
 }
 
 export interface ApiTaskProof {
