@@ -30,7 +30,8 @@ function checksIn(value: unknown): RunCheck[] | undefined {
   return checks.length === value.length ? checks : undefined;
 }
 
-// An entry that makes no sense is dropped and the record kept: the worker has nothing else to tell
+// An entry that makes no sense is dropped and the record kept: the worker has nothing else to tell.
+// The checks of the others go with it, since it may be the one a check refused
 function pullRequestsIn(value: unknown): DeliveredPullRequest[] | undefined {
   if (!Array.isArray(value)) return undefined;
   const pullRequests = value.slice(0, MAX_PULL_REQUESTS).flatMap((entry): DeliveredPullRequest[] => {
@@ -41,7 +42,7 @@ function pullRequestsIn(value: unknown): DeliveredPullRequest[] | undefined {
     return [{ url, commit, ...(checks ? { checks } : {}) }];
   });
   const total = pullRequests.reduce((sum, { checks }) => sum + (checks?.length ?? 0), 0);
-  return total > MAX_CHECKS ? pullRequests.map(({ url, commit }) => ({ url, commit })) : pullRequests;
+  return pullRequests.length < value.length || total > MAX_CHECKS ? pullRequests.map(({ url, commit }) => ({ url, commit })) : pullRequests;
 }
 
 const amountIn = (value: unknown) =>

@@ -2410,8 +2410,8 @@ export interface DeliveredPullRequest {
   url: string;
   commit: string;
   /**
-   * What the run's gates said of `commit` and of no other. A gate that did not run on it is not in the
-   * list. Absent when nobody reported them, which is not the same as none having run.
+   * What the run's gates said of `commit` and of no other. A gate that is not in the list has no result
+   * for it, which is not a pass. Absent when nobody reported them.
    */
   checks?: RunCheck[];
 }
@@ -2466,7 +2466,10 @@ export interface ApiAgentRun {
   /** Recorded as failed, though it opened its pull request and stopped only at the merge */
   mergeRefused?: boolean;
   minutes: number;
-  /** False when somebody posted the record themselves: what it says of its checks is their word */
+  /**
+   * Sent with an enrolled machine's credential, which the machine's owner could use too. When false, what
+   * the record says of its checks is the word of whoever posted it.
+   */
   fromWorker: boolean;
   /** Absent when the record does not say */
   pullRequests?: DeliveredPullRequest[];

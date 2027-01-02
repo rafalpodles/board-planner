@@ -348,6 +348,16 @@ describe("POST .../runs takes what each check said of the delivered commit", () 
     expect(stored().pullRequests).toEqual([api, web]);
   });
 
+  it.each([
+    ["an address that cannot be kept", [{ ...web, url: "javascript:x", checks: [review] }]],
+    ["more pull requests than are kept", Array.from({ length: 50 }, (_, n) => ({ ...web, url: `${web.url}${n}`, checks: [] }))],
+  ])("reports no checks at all for a record with %s", async (_what, others) => {
+    await post({ outcome: "delivered", pullRequests: [{ ...api, checks: [build] }, ...others] });
+
+    expect(stored().pullRequests[0]).toEqual(api);
+    expect(stored().pullRequests.every((entry: object) => !("checks" in entry))).toBe(true);
+  });
+
   it("marks a record a person posted, whatever it claims", async () => {
     callingWorker = undefined;
 
