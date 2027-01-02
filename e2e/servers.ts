@@ -316,6 +316,7 @@ export const PRODUCTION_SPECS: readonly string[] = [
   "sprints-ui.spec.ts",
   "status-history.spec.ts",
   "sticky-task-header.spec.ts",
+  "stop-this-run.spec.ts",
   "stub-survives-a-throw.spec.ts",
   "task-composing-controls.spec.ts",
   "task-detail-remainder.spec.ts",
