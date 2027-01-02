@@ -104,8 +104,8 @@ for (const width of [1280, 375]) {
     expect(review.source).toMatchObject({ kind: "github", address: ADDRESS });
     expect(review.files.map(({ path, text }: { path: string; text: string }) => [path, text])).toEqual([
       ["SKILL.md", FILES["skills/review/SKILL.md"]],
-      ["references/format.md", FILES["skills/review/references/format.md"]],
       ["scripts/run.py", "print(1)"],
+      ["references/format.md", FILES["skills/review/references/format.md"]],
     ]);
 
     await button(page, "review").click();
