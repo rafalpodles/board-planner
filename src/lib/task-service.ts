@@ -70,6 +70,7 @@ import {
   liveHold,
   notHeldAgainst,
   refuseHold,
+  startAnswer,
   type HoldActor,
   type HoldVerdict,
 } from "@/lib/task-hold";
@@ -250,7 +251,7 @@ function populatedAgentName(ref: unknown): string {
 }
 
 export type TaskServiceResult<T = ITask> =
-  | { ok: true; data: T }
+  | { ok: true; data: T; hold?: ApiTaskHold; notice?: string }
   | { ok: false; error: string; status: number; runConflict?: RunConflict; holdConflict?: ApiTaskHold };
 
 /**
@@ -884,9 +885,20 @@ export async function changeStatus(
   options: StatusChangeOptions | boolean = {}
 ): Promise<TaskServiceResult> {
   // The boolean form is the old signature; kept so a caller passing `true` still means force
-  const { force = false, workerId: callerWorkerId, refundAttempt = false, endedWithQuestion = false, from, fromRun, holdActor = UNATTENDED }: StatusChangeOptions =
-    typeof options === "boolean" ? { force: options } : options;
+  const asked: StatusChangeOptions = typeof options === "boolean" ? { force: options } : options;
+  return settled(asked.holdActor ?? UNATTENDED, async (echoed) =>
+    echoed.includes("status") ? null : writeStatus(db, projectId, taskId, status, actorId, asked)
+  );
+}
 
+async function writeStatus(
+  db: ScopedDb,
+  projectId: string,
+  taskId: string,
+  status: string,
+  actorId: string,
+  { force = false, workerId: callerWorkerId, refundAttempt = false, endedWithQuestion = false, from, fromRun, holdActor = UNATTENDED }: StatusChangeOptions
+): Promise<TaskServiceResult | LostRace> {
   await connectDB();
 
   const projectColumns = await db.Project.findById(projectId, "columns key").lean();
@@ -948,8 +960,8 @@ export async function changeStatus(
       _id: taskId,
       organisation: db.organisation,
       project: projectId,
-      status: oldTask.status,
       ...hold.filter,
+      status: oldTask.status,
       ...(hold.takes ? NO_RUN : {}),
     },
     leavesColumn
@@ -965,15 +977,7 @@ export async function changeStatus(
   ).populate(populateWithin(taskPopulateFields, db.organisation) as typeof taskPopulateFields);
 
   if (!task) {
-    const taken = await takenMeanwhile(db, projectId, taskId, hold, holdActor, key, { status }, "moved");
-    if (taken) return taken;
-    // Lost the race rather than deleted: report the state another request already put this
-    // task into, instead of a 404 for a task that plainly still exists.
-    const current = await db.Task.findOne({ _id: taskId, project: projectId }).populate(
-      taskPopulateFields
-    );
-    if (current) return { ok: true, data: current as ITask };
-    return { ok: false, error: "Task not found", status: 404 };
+    return lostTo(db, projectId, taskId, hold, holdActor, key, { status }, "moved", leavesColumn ? [] : ["status"]);
   }
 
   if (hold.takes) await logTake(db, projectId, taskId, actorId, oldTask.hold, hold.takes);
@@ -990,7 +994,7 @@ export async function changeStatus(
     });
   }
 
-  return { ok: true, data: task as ITask };
+  return { ok: true, data: task as ITask, ...(await startAnswer(db, hold, key)) };
 }
 
 /** A person the board no longer lets hold work gets none back */
@@ -999,9 +1003,59 @@ export async function stillAssignable<A extends HoldVerdict["assignment"]>(db: S
   return { assignee: null, assignedBy: null, pmAssignedFor: null } as A;
 }
 
+/** Somebody else changed the task between the read and the write: `current` is what they left */
+interface LostRace {
+  ok: null;
+  current: ITask;
+  /** What the request sent back as it had read it, which a second try must not write over the change */
+  echoed: string[];
+}
+
 /**
- * A write that matched nothing: refused when a session took the task since it was read, and for an
- * agent also when anybody else changed it. An agent told "ok" would work on a task it does not have.
+ * The one place a write that lost such a race is settled, for both writers of a status. A person is
+ * never blocked and never loses work silently: the write is decided again on what is there now, and
+ * if that loses too, everything that does not depend on the column is written and the task is
+ * answered as it is. Anybody else is answered with what the winner left; what an agent has to be
+ * told was refused in `lostTo`. A writer answers null when nothing is left to write.
+ */
+async function settled(
+  actor: HoldActor,
+  write: (left: string[]) => Promise<TaskServiceResult | LostRace | null>
+): Promise<TaskServiceResult> {
+  const first = (await write([]))!;
+  if (first.ok !== null) return first;
+  if (actor.kind !== "person") return { ok: true, data: first.current };
+  const second = await write(first.echoed);
+  if (!second) return { ok: true, data: first.current };
+  if (second.ok !== null) return second;
+  const rest = await write([...first.echoed, "status"]);
+  if (!rest) return { ok: true, data: second.current };
+  return rest.ok === null ? { ok: false, error: CHANGED_MEANWHILE, status: 409 } : rest;
+}
+
+/** What a write that matched nothing lost to */
+async function lostTo(
+  db: ScopedDb,
+  projectId: string,
+  taskId: string,
+  verdict: HoldVerdict,
+  actor: HoldActor,
+  key: string,
+  write: { status?: string },
+  undone: string,
+  echoed: string[] = []
+): Promise<TaskServiceResult | LostRace> {
+  const taken = await takenMeanwhile(db, projectId, taskId, verdict, actor, key, write, undone);
+  if (taken) return taken;
+  const current = await db.Task.findOne({ _id: taskId, project: projectId }).populate(taskPopulateFields);
+  if (!current) return { ok: false, error: "Task not found", status: 404 };
+  if (write.status === undefined && actor.kind !== "person") return { ok: false, error: CHANGED_MEANWHILE, status: 409 };
+  return { ok: null, current: current as ITask, echoed };
+}
+
+/**
+ * Refused when a session took the task since it was read, and for an agent also when anybody else
+ * changed it. An agent told "ok" would work on a task it does not have.
  */
 async function takenMeanwhile(
   db: ScopedDb,
@@ -1174,6 +1228,25 @@ export async function updateTask(
   onWhoseInstruction: string | null = null,
   { whileAssignedTo = null, holdActor = UNATTENDED }: { whileAssignedTo?: string | null; holdActor?: HoldActor } = {}
 ): Promise<TaskServiceResult> {
+  return settled(holdActor, async (left) => {
+    // A position belongs to a column, so it goes with the move
+    const dropped = left.includes("status") ? [...left, "order"] : left;
+    const fields = Object.fromEntries(Object.entries(body).filter(([name]) => !dropped.includes(name)));
+    if (left.length > 0 && Object.keys(fields).length === 0) return null;
+    return writeTask(db, projectId, taskId, fields, actorId, force, onWhoseInstruction, { whileAssignedTo, holdActor });
+  });
+}
+
+async function writeTask(
+  db: ScopedDb,
+  projectId: string,
+  taskId: string,
+  body: Body,
+  actorId: string,
+  force: boolean,
+  onWhoseInstruction: string | null,
+  { whileAssignedTo, holdActor }: { whileAssignedTo: string | null; holdActor: HoldActor }
+): Promise<TaskServiceResult | LostRace> {
   await connectDB();
 
   // Whitelist allowed fields to prevent overwriting protected fields
@@ -1421,13 +1494,16 @@ export async function updateTask(
   const renamesAgent = updates.agent !== undefined && refId(updates.agent) !== refId(oldTask.agent);
   // Over MCP a column resent is an agent starting the task, as it is in changeStatus
   const resent = updates.status !== undefined && holdActor.kind === "connection" && holdActor.overMcp;
-  const touchesHold = handsOver || renamesAgent || leavesColumn || resent;
+  // An agent naming an assignee means it, unchanged or not
+  const named = updates.assignee !== undefined && !handsOver && !!oldTask.hold;
+  const touchesHold = handsOver || renamesAgent || leavesColumn || resent || named;
   const keyAndColumns = touchesHold ? await db.Project.findById(projectId, "key columns").lean() : null;
   const taskKey = taskKeyOf(keyAndColumns?.key, oldTask.taskNumber);
   const write = {
     ...(leavesColumn || resent ? { status: String(updates.status) } : {}),
     ...(handsOver ? { assignee: refId(updates.assignee) } : {}),
     ...(renamesAgent ? { agent: refId(updates.agent) } : {}),
+    ...(named ? { named: refId(updates.assignee) } : {}),
   };
   const hold = judgeHold(oldTask, write, holdActor, keyAndColumns);
   const undone = leavesColumn || !(handsOver || renamesAgent) ? "moved" : "reassigned";
@@ -1457,9 +1533,12 @@ export async function updateTask(
   };
   // What is sent back unchanged is not written, or it would undo what somebody changed since the
   // read: a take, above all. A run's release clears the assignee, so there the echo is what keeps it.
-  if (!leavesColumn) delete setFields.status;
-  if (updates.assignee !== undefined && !handsOver && !releasesWorker && !assignment) delete setFields.assignee;
-  if (updates.agent !== undefined && !renamesAgent) delete setFields.agent;
+  const echoed = [
+    ...(updates.status !== undefined && !leavesColumn ? ["status"] : []),
+    ...(updates.assignee !== undefined && !handsOver && !releasesWorker ? ["assignee"] : []),
+    ...(updates.agent !== undefined && !renamesAgent ? ["agent"] : []),
+  ];
+  for (const field of echoed) if (!assignment || field !== "assignee") delete setFields[field];
 
   // Same rule as `onlyOrder`, for the other way a write can not be an edit: an empty body leaves
   // `updatedAt` as the only field that moved, which is the one a caller reads as proof something
@@ -1511,9 +1590,8 @@ export async function updateTask(
     {
       _id: taskId,
       project: projectId,
-      ...(leavesColumn || hold.takes ? { status: oldTask.status } : {}),
-      ...(whileAssignedTo ? { assignee: whileAssignedTo } : {}),
       ...hold.filter,
+      ...(whileAssignedTo ? { assignee: whileAssignedTo } : {}),
       ...(hold.takes ? NO_RUN : {}),
     },
     // One `$set`, so nothing decided after `setFields` was built can reach one arm and not the other
@@ -1526,18 +1604,13 @@ export async function updateTask(
     if (current && whileAssignedTo && refId(current.assignee) !== whileAssignedTo) {
       return { ok: false, error: HANDED_ON, status: 403 };
     }
-    const taken = await takenMeanwhile(db, projectId, taskId, hold, holdActor, taskKey, write, undone);
-    if (taken) return taken;
-    // Lost the race rather than deleted: see the identical branch in changeStatus.
-    if (current && leavesColumn) return { ok: true, data: current as ITask };
-    if (current) return { ok: false, error: CHANGED_MEANWHILE, status: 409 };
-    return { ok: false, error: "Task not found", status: 404 };
+    return lostTo(db, projectId, taskId, hold, holdActor, taskKey, write, undone, echoed);
   }
 
   // Log field changes (parallel)
   const activities: Promise<void>[] = [];
-  // What this write did not change may still read differently, when somebody changed it meanwhile
-  const trackFields = ["title", "description", "priority", "category", ...(leavesColumn ? ["status"] : [])];
+  // What this write did not send may still read differently, when somebody changed it meanwhile
+  const trackFields = ["title", "description", "priority", "category", "status"].filter((field) => field in setFields);
   for (const field of trackFields) {
     const oldVal = refId(oldTask[field as keyof typeof oldTask]);
     const newVal = refId(task[field as keyof typeof task]);
@@ -1579,12 +1652,13 @@ export async function updateTask(
     );
   }
 
+  const sentFields = fieldDefs.filter((def) => "customFieldValues" in updates || `customFieldValues.${def._id}` in updates);
   // Since CP-213 the fields a project defines are most of what people actually edit, so a
   // fixed trackFields list leaves the bulk of every change unrecorded.
   activities.push(
     logActivities(
       db,
-      customFieldActivityChanges(oldTask.customFieldValues, task.customFieldValues, fieldDefs).map(
+      customFieldActivityChanges(oldTask.customFieldValues, task.customFieldValues, sentFields).map(
         (change) => ({
           projectId,
           taskId,
@@ -1703,7 +1777,7 @@ export async function updateTask(
     });
   }
 
-  return { ok: true, data: task as ITask };
+  return { ok: true, data: task as ITask, ...(await startAnswer(db, hold, taskKey)) };
 }
 
 export const NOT_THE_ASSIGNEE = "Only the task's assignee can accept its hand-over.";

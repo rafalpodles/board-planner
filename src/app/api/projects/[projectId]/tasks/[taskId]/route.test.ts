@@ -177,6 +177,15 @@ describe("PUT .../tasks/:taskId and a body it cannot read", () => {
 
 // BP-320: PATCH .../status refused force from a machine credential; PUT .../tasks/:id reaches the
 // identical code path with the identical flag and did not. Same outcome, one door locked.
+describe("PUT .../tasks/:taskId and an agent's start (BP-1246)", () => {
+  it("answers beside the task what the session holds, or why it holds nothing", async () => {
+    updateTask.mockResolvedValueOnce({ ok: true, data: { _id: TASK }, hold: { client: "Codex", since: "x" } });
+    expect(await (await PUT(request({ status: "doing" }, true), ctx())).json()).toMatchObject({ _id: TASK, hold: { since: "x" } });
+    updateTask.mockResolvedValueOnce({ ok: true, data: { _id: TASK }, notice: "not taken" });
+    expect(await (await PUT(request({ status: "doing" }, true), ctx())).json()).toMatchObject({ _id: TASK, notice: "not taken" });
+  });
+});
+
 describe("PUT .../tasks/:taskId and force", () => {
   it("refuses force from a machine credential", async () => {
     const res = await PUT(request({ status: "done", force: true }, true), ctx());

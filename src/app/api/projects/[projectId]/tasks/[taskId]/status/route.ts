@@ -4,7 +4,7 @@ import { connectDB } from "@/lib/db";
 import { withProjectAccessOrWorker } from "@/lib/middleware";
 import { changeStatus } from "@/lib/task-service";
 import { withApiExecution } from "@/lib/task-execution-view";
-import { holdActorOf, refusalBody } from "@/lib/task-hold";
+import { heldBeside, holdActorOf, refusalBody } from "@/lib/task-hold";
 import { machineMayNotForce, MACHINE_FORCE_REFUSAL } from "@/lib/force-guard";
 
 export const PATCH = withProjectAccessOrWorker("task.move", async (request, { params, user, workerId, db }) => {
@@ -52,5 +52,5 @@ export const PATCH = withProjectAccessOrWorker("task.move", async (request, { pa
   // The stored execution has defaults on every field, so answering with the raw document tells the
   // board a machine is holding this task and paints the red run indicator on the card the reader
   // just moved (BP-558 review)
-  return NextResponse.json(await withApiExecution(db, result.data));
+  return NextResponse.json({ ...(await withApiExecution(db, result.data)), ...heldBeside(result) });
 }, { onTask: "move" });

@@ -12,6 +12,7 @@ const PEOPLE = [
   { _id: MAYA, username: "maya", fullName: "Maya Stone" },
   { _id: OLA, username: "ola", fullName: "Ola Reed" },
 ];
+const FIELDS = [new Types.ObjectId(), new Types.ObjectId()].map((_id, order) => ({ _id, name: ["Size", "Team"][order], fieldType: "text", options: [], order }));
 const COLUMNS = [
   { id: "backlog", label: "Backlog", role: "backlog", order: 0 },
   { id: "todo", label: "To Do", role: "approved", order: 1 },
@@ -84,14 +85,19 @@ vi.mock("@/models/task", async () => ({
     findOne: (filter: Doc, projection?: string) => query((asked) => { const t = find(filter); return t ? shown(t, asked) : null; }, projection),
     findOneAndUpdate: (filter: Doc, update: unknown) =>
       query(() => {
-        store.beforeWrite?.();
+        const happens = store.beforeWrite;
         store.beforeWrite = null;
+        happens?.();
         const t = find(filter);
         if (!t) return null;
         applied(t, update);
         return shown(t);
       }),
-    updateOne: vi.fn(async () => ({ modifiedCount: 0 })),
+    updateOne: vi.fn(async (filter: Doc, update: unknown, _options?: unknown) => {
+      const t = find(filter);
+      if (t) applied(t, update);
+      return { modifiedCount: t ? 1 : 0 };
+    }),
     updateMany: vi.fn(async (filter: Doc, update: unknown) => {
       for (const t of store.tasks.filter((t) => sift(plain(filter) as never)(plain(t) as never))) applied(t, update);
     }),
@@ -102,7 +108,7 @@ vi.mock("@/models/task", async () => ({
     exists: vi.fn(async () => null),
   },
 }));
-vi.mock("@/models/project", () => ({ Project: { findOne: () => ({ lean: async () => ({ _id: "p1", key: "BP", name: "Board", columns: COLUMNS }) }) } }));
+vi.mock("@/models/project", () => ({ Project: { findOne: () => ({ lean: async () => ({ _id: "p1", key: "BP", name: "Board", columns: COLUMNS, customFields: FIELDS }) }) } }));
 vi.mock("@/models/user", () => ({
   User: {
     findOne: (filter: { _id?: unknown; username?: string }) => {
@@ -132,6 +138,7 @@ const { DEFAULT_ORGANISATION_ID } = await import("@/lib/organisation-field");
 const { canBeAssigned, permissionsIn } = await import("@/lib/grants");
 const { dispatchWebhooks } = await import("@/lib/webhooks");
 const { createNotifications } = await import("@/lib/in-app-notifications");
+const { logActivities } = await import("@/lib/activity");
 const { releaseHold, takeTask } = await import("./task-hold-service");
 const { HOLD_LEASE_MS, PERSON, UNATTENDED, renewHolds } = await import("./task-hold");
 const { changeStatus, updateTask } = await import("./task-service");
@@ -191,7 +198,7 @@ describe("taking a task", () => {
     expect(results.map((r) => r.ok).sort()).toEqual([false, true]);
     const refused = results.find((r) => !r.ok)!;
     expect(refused).toMatchObject({ status: 409, holdConflict: { client: "Claude Code", user: { username: "maya", fullName: "Maya Stone" } } });
-    expect(!refused.ok && refused.error).toMatch(/^BP-7 is held by Maya Stone \(@maya\) through Claude Code since \d{4}-\d\d-\d\d \d\d:\d\d UTC, so it was not taken\. .*compare that time with when you took the task yourself.*Later than that, or you never took it: another agent has it now, so stop.*The same time: .*resume: true/);
+    expect(!refused.ok && refused.error).toMatch(/^BP-7 is held by Maya Stone \(@maya\) through Claude Code since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \(UTC\), so it was not taken\. .*compare that time with when you took the task yourself.*Later than that, or you never took it: another agent has it now, so stop.*The same time: .*resume: true/);
     expect(store.logs.filter((l) => l.action === "hold_taken")).toHaveLength(1);
     expect(warned).toHaveBeenCalledWith(expect.stringMatching(/^BP-7 not taken by Claude Code/));
   });
@@ -303,6 +310,32 @@ describe("the two hours", () => {
     expect(store.logs.at(-1)).toMatchObject({ action: "hold_resumed" });
   });
 
+  it("is renewed for somebody whose role lets them move only what they created", async () => {
+    Object.assign(task(), { createdBy: MAYA, assignee: null });
+    await changeStatus(db, P, T, "doing", String(MAYA), { holdActor: first });
+    age(60 * 60 * 1000);
+    vi.mocked(permissionsIn).mockResolvedValueOnce(["project.read", "task.edit.own"]);
+    await renewHolds(db, { _id: MAYA, agentSession: "session-1" } as never);
+    expect(Date.now() - (hold()!.renewedAt as Date).getTime()).toBeLessThan(5000);
+  });
+
+  it.each([["an agent", olas], ["a sync", UNATTENDED]])("gives the work back to whoever had it when %s returns it to the queue after the hold ran out", async (_name, holdActor) => {
+    await take();
+    age(HOLD_LEASE_MS + 1000);
+    await changeStatus(db, P, T, "todo", String(OLA), { holdActor });
+    expect(task().status).toBe("todo");
+    expect(String(task().assignee)).toBe(String(OLA));
+  });
+
+  it("is left to the session that takes the task over while a person writes on what had run out", async () => {
+    await take();
+    age(HOLD_LEASE_MS + 1000);
+    store.beforeWrite = () => takenBy(olas);
+    await updateTask(db, P, T, { agent: String(new Types.ObjectId()) }, String(MAYA), false, null, { holdActor: PERSON });
+    expect(task().agent).toBeTruthy();
+    expect(hold()).toMatchObject({ sessionHash: "session-ola" });
+  });
+
   it("is not renewed on a board its holder was taken off", async () => {
     await take();
     age(60 * 60 * 1000);
@@ -346,7 +379,7 @@ describe("the two hours", () => {
     expect(await asked("session-2")).toBe(false);
     expect(await asked("session-1")).toBe(true);
     const { Task } = await import("@/models/task");
-    expect(vi.mocked(Task.updateMany).mock.lastCall![2]).toEqual({ timestamps: false });
+    expect(vi.mocked(Task.updateOne).mock.lastCall![2]).toEqual({ timestamps: false });
   });
 });
 
@@ -599,6 +632,87 @@ describe("a value sent back unchanged while a session takes the task", () => {
   });
 });
 
+describe("a person whose write loses to somebody else's", () => {
+  const edit = (body: Doc) => updateTask(db, P, T, body, String(OLA), false, null, { holdActor: PERSON });
+
+  it.each([["changeStatus"], ["updateTask"]])("has it decided again on what is there now (%s)", async (how) => {
+    store.beforeWrite = () => takenBy(first);
+    const result = how === "changeStatus" ? await changeStatus(db, P, T, "review", String(OLA), { holdActor: PERSON }) : await edit({ title: "b", status: "review" });
+    expect(result).toMatchObject({ ok: true, data: { status: "review" } });
+    expect(hold()).toBeUndefined();
+    if (how === "updateTask") expect(task().title).toBe("b");
+  });
+
+  it("does not write over the change what the form only sent back", async () => {
+    store.beforeWrite = () => takenBy(first);
+    await edit({ title: "b", status: "review", assignee: "ola" });
+    expect(String(task().assignee)).toBe(String(MAYA));
+  });
+
+  it("keeps the rest of the edit when it loses twice, and shows where the task is", async () => {
+    store.beforeWrite = () => {
+      takenBy(first);
+      store.beforeWrite = () => { task().status = "pairing"; };
+    };
+    expect(await edit({ title: "b", status: "review", order: 3 })).toMatchObject({ ok: true, data: { status: "pairing", title: "b" } });
+    expect(task()).not.toHaveProperty("order");
+    expect(store.logs.map((l) => l.field)).toEqual(["title"]);
+  });
+
+  it("is told where the task is when a move that loses twice was all there was", async () => {
+    store.beforeWrite = () => {
+      takenBy(first);
+      store.beforeWrite = () => { task().status = "pairing"; };
+    };
+    expect(await changeStatus(db, P, T, "review", String(OLA), { holdActor: PERSON })).toMatchObject({ ok: true, data: { status: "pairing" } });
+  });
+});
+
+describe("the history of an update", () => {
+  it("leaves out what somebody else changed meanwhile and this one did not send", async () => {
+    store.beforeWrite = () => Object.assign(task(), { title: "theirs", priority: "high", customFieldValues: { [String(FIELDS[1]._id)]: "theirs" } });
+    await updateTask(db, P, T, { assignee: "maya", customFieldChanges: { [String(FIELDS[0]._id)]: { from: "", to: "L" } } }, String(OLA), false, null, { holdActor: PERSON });
+    expect(store.logs.filter((l) => l.field !== "assignee")).toEqual([]);
+    expect(vi.mocked(logActivities).mock.lastCall![1].map((l) => l.field)).toEqual(["Size"]);
+  });
+});
+
+describe("a task that is somebody else's", () => {
+  const LEAD = first;
+  const move = (how: string, who = LEAD) =>
+    how === "changeStatus"
+      ? changeStatus(db, P, T, "doing", who.user, { holdActor: who })
+      : updateTask(db, P, T, { status: "doing" }, who.user, false, null, { holdActor: who });
+
+  it.each([["changeStatus"], ["updateTask"]])("is moved by another person's agent and not taken, and its own agent takes it (%s)", async (how) => {
+    const moved = await move(how);
+    expect(moved).toMatchObject({ ok: true, notice: expect.stringMatching(/^BP-7 is assigned to Ola Reed \(@ola\), so this session did not take it .* call take_task\.$/) });
+    expect(moved).not.toHaveProperty("hold");
+    expect(task().status).toBe("doing");
+    expect(String(task().assignee)).toBe(String(OLA));
+    expect(hold()).toBeUndefined();
+    expect(await move(how, olas)).toMatchObject({ ok: true, hold: { client: "Codex" } });
+  });
+
+  it("is still taken on purpose with take_task", async () => {
+    expect(await take(LEAD)).toMatchObject({ ok: true });
+  });
+
+  it.each([["changeStatus"], ["updateTask"]])("is not taken when it becomes so between the read and the write (%s)", async (how) => {
+    task().assignee = null;
+    store.beforeWrite = () => { task().assignee = OLA; };
+    expect(await move(how)).toMatchObject({ ok: false, status: 409 });
+    expect(hold()).toBeUndefined();
+  });
+
+  it.each([[true], [false]])("loses a hold of another once an agent names its assignee, unchanged or not (over MCP: %s)", async (overMcp) => {
+    await take(LEAD);
+    task().assignee = OLA;
+    expect(await updateTask(db, P, T, { assignee: "ola" }, LEAD.user, false, null, { holdActor: agent("session-1", { overMcp }) })).toMatchObject({ ok: true });
+    expect(!hold()).toBe(overMcp);
+  });
+});
+
 describe("an agent sent back unchanged while somebody names another", () => {
   it("stays as it was named, and is nobody else's entry in the history", async () => {
     const named = new Types.ObjectId();
@@ -610,6 +724,23 @@ describe("an agent sent back unchanged while somebody names another", () => {
 });
 
 describe("a skill that still starts a task by moving it", () => {
+  beforeEach(() => { task().assignee = null; });
+
+  it.each([["changeStatus"], ["updateTask"]])("is told when it took the task, in the words a refusal uses later (%s)", async (how) => {
+    const started = await moveBy(first, how);
+    const since = (hold()!.takenAt as Date).toISOString();
+    expect(started).toMatchObject({ ok: true, hold: { since } });
+    expect(await moveBy(first, how)).toMatchObject({ ok: true, hold: { since } });
+    const refused = await moveBy(second, how);
+    expect(!refused.ok && refused.error).toContain(`since ${since} (UTC)`);
+  });
+
+  it.each([["changeStatus"], ["updateTask"]])("is told so when a person moves its task away while it starts it again (%s)", async (how) => {
+    await moveBy(first, how);
+    store.beforeWrite = () => { task().status = "review"; };
+    expect(await moveBy(first, how)).toMatchObject({ ok: false, status: 409 });
+  });
+
   const moveBy = (who: typeof first, how: string, status = "doing") =>
     how === "changeStatus"
       ? changeStatus(db, P, T, status, who.user, { holdActor: who })

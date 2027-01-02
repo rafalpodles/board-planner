@@ -5,7 +5,7 @@ import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { withProjectPermission, withTaskPermission } from "@/lib/middleware";
 import { taskVerdict } from "@/lib/task-permission";
-import { heldAgainst, holdActorOf, notHeldAgainst, refusalBody, refuseHold, shownHold, HOLD_PATHS, WITH_HOLD } from "@/lib/task-hold";
+import { heldAgainst, heldBeside, holdActorOf, notHeldAgainst, refusalBody, refuseHold, shownHold, HOLD_PATHS, WITH_HOLD } from "@/lib/task-hold";
 import { taskKeyOf } from "@/lib/task-key";
 import { machineMayNotForce, MACHINE_FORCE_REFUSAL } from "@/lib/force-guard";
 import {
@@ -170,7 +170,7 @@ export const PUT = withTaskPermission("edit", async (request, { params, user, db
   });
   if (!result.ok) return NextResponse.json(refusalBody(result), { status: result.status });
 
-  const answer = await withApiExecution(db, result.data);
+  const answer = { ...(await withApiExecution(db, result.data)), ...heldBeside(result) } as Record<string, unknown>;
   // Only where this write could have made or unmade a hand-over: it costs a read of the board
   if ("agent" in updates || "assignee" in updates) {
     answer.handover = await handoverVerdict(db, projectId, result.data);

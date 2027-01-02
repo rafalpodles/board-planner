@@ -3,13 +3,13 @@
     "src/app/api/projects/[projectId]/tasks/[taskId]/route.ts#DELETE": 1,
     "src/lib/github-sync.ts#syncGithubRepository": 1,
     "src/lib/gitlab-sync.ts#syncGitlabRepository": 1,
-    "src/lib/import/engine.ts#writeChunk": 1,
+    "src/lib/import/engine.ts#writeChunk": 2,
     "src/lib/task-archive-service.ts#archiveTask": 1,
     "src/lib/task-hold-service.ts#releaseHold": 1,
     "src/lib/task-hold-service.ts#takeTask": 2,
-    "src/lib/task-service.ts#changeStatus": 1,
+    "src/lib/task-service.ts#writeStatus": 1,
     "src/lib/task-service.ts#claimNextTask": 1,
-    "src/lib/task-service.ts#updateTask": 2
+    "src/lib/task-service.ts#writeTask": 2
   },
   "ignores": {
     "src/app/api/projects/[projectId]/route.ts#DELETE": {

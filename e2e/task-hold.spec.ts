@@ -68,7 +68,7 @@ test("of two sessions of one connection that take a task at once, one gets it an
   expect(won, calls.map((c) => c.text).join("\n")).toHaveLength(1);
   expect(won[0].parsed).toMatchObject({ taken: true, key: KEY, status: SOURCE_COLUMN.id, hold: { client: "an API token" } });
   const lost = calls.find((call) => call.raw.result?.isError)!;
-  expect(lost.text).toMatch(new RegExp(`${KEY} is held by .* through an API token since \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC`));
+  expect(lost.text).toMatch(new RegExp(`${KEY} is held by .* through an API token since \\d{4}-\\d\\d-\\d\\dT[\\d:.]+Z \\(UTC\\)`));
   expect(lost.text).toContain("take another task");
 
   const secrets = (await stored())!.hold as { sessionHash: string; credentialHash: string };
@@ -168,8 +168,10 @@ test("giving a task back restores the column and the assignee, and the history t
 });
 
 test("a skill that only moves the task takes the hold with the move, and a person's move in the app ends it", async ({ page, request }) => {
-  const [one, two] = [await agent(request), await agent(request)];
-  accepted(await one.callTool("change_task_status", { taskKey: KEY, status: SOURCE_COLUMN.id }));
+  const [one, two] = [await agent(request, MEMBER_API_TOKEN), await agent(request, MEMBER_API_TOKEN)];
+  const started = await one.callTool("change_task_status", { taskKey: KEY, status: SOURCE_COLUMN.id });
+  accepted(started);
+  expect(started.parsed).toMatchObject({ hold: { since: ((await stored())!.hold.takenAt as Date).toISOString() } });
   refused(await two.callTool("change_task_status", { taskKey: KEY, status: SOURCE_COLUMN.id }));
 
   await signIn(page);
@@ -179,6 +181,15 @@ test("a skill that only moves the task takes the hold with the move, and a perso
 
   const asPerson = await page.request.post(`/api/projects/${PROJECT_ID}/tasks/${taskId}/hold`, { headers: SAME_ORIGIN, data: {} });
   expect(asPerson.status()).toBe(403);
+});
+
+test("another person's agent only moves a task that is not its own, so the agent of the one it belongs to takes it", async ({ request }) => {
+  const moved = await (await agent(request)).callTool("change_task_status", { taskKey: KEY, status: SOURCE_COLUMN.id, minimal: true });
+  accepted(moved);
+  expect((moved.parsed as { notice: string }).notice).toContain(`${KEY} is assigned to ${MEMBER_FULL_NAME} (@member), so this session did not take it`);
+  const now = (await stored())!;
+  expect([now.status, String(now.assignee), now.hold]).toEqual([SOURCE_COLUMN.id, String(MEMBER_ID), undefined]);
+  accepted(await (await agent(request, MEMBER_API_TOKEN)).callTool("take_task", { taskKey: KEY }));
 });
 
 test("the REST route takes and gives back with a token, and a delete is refused meanwhile", async ({ request }) => {

@@ -400,21 +400,6 @@ function noteHeld(report: ImportReport, t: Resolved, stored: Stored) {
   report.notImported.push({ id: t.ref, what: stored.held ? "its column: a machine is running it" : "its column: an agent session is working on it" });
 }
 
-/** The rows of the moves that matched. A session that took a task since it was read kept it, and the report says so. */
-async function landed<Row>(db: ScopedDb, report: ImportReport, guarded: { t: Resolved; before: Stored; row: Row | null }[]): Promise<Row[]> {
-  if (guarded.length === 0) return [];
-  const now = await db.Task.find({ _id: { $in: guarded.map(({ before }) => before._id) } })
-    .select("_id status hold.renewedAt")
-    .lean<{ _id: Types.ObjectId; status: string; hold?: ITaskHold }[]>();
-  const stood = new Map(now.map((task) => [String(task._id), task]));
-  return guarded.flatMap(({ t, before, row }) => {
-    const task = stood.get(String(before._id));
-    if (!task || !liveHold(task) || (row && task.status === t.status)) return row ? [row] : [];
-    noteHeld(report, t, { ...before, session: true });
-    return [];
-  });
-}
-
 async function storedComments(db: ScopedDb, source: string, taskIds: Types.ObjectId[]): Promise<Set<string>> {
   if (taskIds.length === 0) return new Set();
   const rows = await db.Comment.find({ task: { $in: taskIds }, "externalRef.source": source })
@@ -504,31 +489,36 @@ async function writeChunk(
 
   const again = chunk.filter((t) => !fresh.includes(t));
   if (again.length > 0) {
-    const guardedRows: { t: Resolved; before: Stored; row: Parameters<typeof logActivities>[1][number] | null }[] = [];
+    // Apart from the rest, so a session that takes the task meanwhile costs the import only these, and
+    // one by one, since a bulk write does not say which of them matched
+    const guarded: (() => Promise<Parameters<typeof logActivities>[1]>)[] = [];
     await db.Task.bulkWrite(
-      again.flatMap((t) => {
+      again.map((t) => {
         const before = stored.get(t.ref)!;
         noteHeld(report, t, before);
         // Dated now, not at the source's finish: the board may have moved it since the last import
         const moved = t.given.status && !before.held && !before.session && before.status !== t.status;
         const assigned = t.assignee && !before.session;
-        const row = { projectId, taskId: before._id, userId: importer, action: "status_changed" as const, field: "status", oldValue: before.status, newValue: t.status, at: now };
-        if (moved || assigned) guardedRows.push({ t, before, row: moved ? row : null });
-        // Apart from the rest, so a session that takes the task meanwhile costs the import only these
-        const guarded = {
-          updateOne: {
-            filter: { _id: before._id, ...notHeldAgainst(UNATTENDED) },
-            update: {
-              $set: {
-                // An import never unassigns: somebody it cannot name is left as the board has it
-                ...(assigned && { assignee: t.assignee, assignedBy: importer }),
-                ...(moved && { status: t.status }),
-              },
-              $unset: { hold: "" },
-            },
-          },
-        };
-        const written = {
+        if (moved || assigned) {
+          guarded.push(async () => {
+            const { matchedCount } = await db.Task.updateOne(
+              { _id: before._id, ...notHeldAgainst(UNATTENDED) },
+              {
+                $set: {
+                  // An import never unassigns: somebody it cannot name is left as the board has it
+                  ...(assigned && { assignee: t.assignee, assignedBy: importer }),
+                  ...(moved && { status: t.status }),
+                },
+                $unset: { hold: "" },
+              }
+            );
+            if (matchedCount === 0) noteHeld(report, t, { ...before, session: true });
+            return matchedCount > 0 && moved
+              ? [{ projectId, taskId: before._id, userId: importer, action: "status_changed", field: "status", oldValue: before.status, newValue: t.status, at: now }]
+              : [];
+          });
+        }
+        return {
           updateOne: {
             filter: { _id: before._id },
             update: {
@@ -545,10 +535,9 @@ async function writeChunk(
             },
           },
         };
-        return assigned || moved ? [written, guarded] : [written];
       })
     );
-    await logActivities(db, await landed(db, report, guardedRows));
+    await logActivities(db, (await Promise.all(guarded.map((write) => write()))).flat());
     report.updated += again.length;
   }
 

@@ -15,10 +15,12 @@ vi.mock("./auth", () => ({ getAuthUser }));
 vi.mock("./db", () => ({ connectDB: vi.fn() }));
 vi.mock("./organisation", () => ({ getOrganisation }));
 vi.mock("@/models/user", () => ({ User: { exists: userExists } }));
-const taskUpdateMany = vi.hoisted(() => vi.fn());
+const taskUpdateOne = vi.hoisted(() => vi.fn());
 const BOARD = "64b7f0000000000000000009";
-vi.mock("@/models/task", () => ({ Task: { updateMany: taskUpdateMany, find: () => ({ select: () => ({ lean: async () => [{ project: BOARD }, { project: BOARD }] }) }) } }));
-vi.mock("./grants", async (original) => ({ ...(await original<typeof import("./grants")>()), permissionsIn: async () => ["task.edit.assigned"] }));
+const HELD = "64b7f0000000000000000008";
+vi.mock("@/models/task", () => ({ Task: { updateOne: taskUpdateOne, find: () => ({ select: () => ({ lean: async () => [{ _id: HELD, project: BOARD }] }) }) } }));
+const taskVerdict = vi.hoisted(() => vi.fn(async () => ({ kind: "allowed" })));
+vi.mock("./task-permission", () => ({ taskVerdict }));
 
 const { withWorker, withAuth, protocolOf, withEntitlement, refusedOnThisHost } = await import("./middleware");
 const { scoped } = await import("./db-scope");
@@ -189,17 +191,19 @@ describe("the db a handler is handed (BP-663)", () => {
   it("withAuth renews what the caller's agent session holds before the handler runs, and asks nothing for anybody else (BP-1246)", async () => {
     onOthersHost();
     const order: string[] = [];
-    taskUpdateMany.mockImplementation(async () => void order.push("renewed"));
+    taskUpdateOne.mockImplementation(async () => void order.push("renewed"));
     const handler = async () => (order.push("handled"), new Response(null, { status: 200 }));
 
     getAuthUser.mockResolvedValue({ _id: "u1", organisation: OTHER, agentSession: "session" });
     await withAuth(handler)(request(), { params: paramsOf() });
     expect(order).toEqual(["renewed", "handled"]);
-    expect(taskUpdateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ "hold.sessionHash": "session", project: BOARD, organisation: Types.ObjectId.createFromHexString(OTHER) }),
+    expect(taskUpdateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ "hold.sessionHash": "session", _id: HELD, organisation: Types.ObjectId.createFromHexString(OTHER) }),
       { $set: { "hold.renewedAt": expect.any(Date) } },
       { timestamps: false }
     );
+
+    expect(taskVerdict).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ _id: "u1" }), BOARD, HELD, "move");
 
     getAuthUser.mockResolvedValue({ _id: "u1", organisation: OTHER });
     await withAuth(handler)(request(), { params: paramsOf() });
@@ -209,7 +213,7 @@ describe("the db a handler is handed (BP-663)", () => {
   it("withAuth answers the request even when the renewal fails", async () => {
     onOthersHost();
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
-    taskUpdateMany.mockRejectedValue(new Error("down"));
+    taskUpdateOne.mockRejectedValue(new Error("down"));
     getAuthUser.mockResolvedValue({ _id: "u1", organisation: OTHER, agentSession: "session" });
     const res = await withAuth(async () => new Response(null, { status: 200 }))(request(), { params: paramsOf() });
     expect(res.status).toBe(200);

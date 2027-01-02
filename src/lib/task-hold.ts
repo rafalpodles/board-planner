@@ -4,9 +4,8 @@ import type { ScopedDb } from "@/lib/db-scope";
 import { provenanceOfRequest } from "@/lib/activity-source";
 import { roleOf } from "@/lib/columns";
 import { echo } from "@/lib/echo";
-import { permissionsIn } from "@/lib/grants";
 import { stripControlCharacters } from "@/lib/identifiers";
-import { TAKES_ASSIGNMENTS } from "@/lib/permissions";
+import { taskVerdict } from "@/lib/task-permission";
 
 export const HOLD_LEASE_MS = 2 * 60 * 60 * 1000;
 // A tool call makes several requests, and a hold this fresh needs no second write
@@ -137,8 +136,15 @@ export interface HoldVerdict {
   /** Whether this write is one a hold guards at all: then the filter below goes into it */
   guarded: boolean;
   conflict: ITaskHold | null;
-  /** Older installed skills start a task by moving it, so over MCP such a move is a take */
+  /**
+   * Older installed skills start a task by moving it, so over MCP such a move is a take, unless the
+   * task is somebody else's: a lead's agent moving a card must not lock out the person it belongs to
+   */
   takes: ITaskHold | null;
+  /** What this session has once it has started the task */
+  holds: ITaskHold | null;
+  /** Or whose the task is instead, "" for nobody, when it was started and not taken */
+  leftTo: string | null;
   /** Goes into the write as an unset of `hold` */
   ends: boolean;
   filter: Record<string, unknown>;
@@ -153,28 +159,34 @@ export interface HoldVerdict {
  * takes the task out of there or gives it to anybody else ends it, and any other one drops a hold
  * that has run out, which a late call of its session would otherwise revive.
  *
- * `assignee` and `agent` are the values written, "" for nobody; a field that is not written is left out.
+ * `assignee` and `agent` are the values that change, "" for nobody; one that does not is left out.
+ * `named` is an assignee sent back unchanged: an agent naming one over MCP means it, a form does not.
  */
 export function judgeHold(
   task: HoldableTask,
-  write: { status?: string; assignee?: string; agent?: string },
+  write: { status?: string; assignee?: string; agent?: string; named?: string },
   actor: HoldActor,
   board: Board,
   now = new Date()
 ): HoldVerdict {
   const leaves = write.status !== undefined && write.status !== task.status;
   const active = write.status !== undefined && roleOf(board, write.status) === "active";
-  const starts = active && actor.kind === "connection" && actor.overMcp;
-  const guarded = leaves || starts || write.assignee !== undefined || write.agent !== undefined;
+  const overMcp = actor.kind === "connection" && actor.overMcp;
+  const starts = active && overMcp;
   const live = liveHold(task, now);
+  const holder = idOf(task.hold?.user);
+  const namesAnother = overMcp && !!holder && !!write.named && write.named !== holder && !heldAgainst(task, actor, now);
+  const guarded = leaves || starts || namesAnother || write.assignee !== undefined || write.agent !== undefined;
   const mine = !!live && isHolder(live, actor);
   // Two agents on a connection that sends no session id look the same, so the second start is refused
   const indistinct = starts && !leaves && mine && !live.sessionHash;
   const role = write.status === undefined ? null : roleOf(board, write.status);
-  const keeper = starts && !mine ? (actor as Connection).user : idOf(task.hold?.user);
-  const givesAway = write.assignee !== undefined && (!write.assignee || write.assignee !== keeper);
-  const takes = starts && !mine && !givesAway ? newHold(task, actor, now) : null;
+  const owner = write.assignee ?? idOf(task.assignee);
+  const own = actor.kind === "connection" && (owner === actor.user || (!owner && write.assignee === undefined));
+  const givesAway = namesAnother || (write.assignee !== undefined && (!write.assignee || write.assignee !== holder));
+  const takes = starts && !mine && own ? newHold(task, actor, now) : null;
   const ends = !takes && ((leaves && !active) || givesAway || (guarded && !!task.hold && !live));
+  const holds = takes ?? (starts && mine && !ends ? live : null);
   const requeues = leaves && (role === "approved" || role === "backlog");
   // Somebody dragging a card days after the session went quiet is not giving its work back
   const restores = requeues && (!!live || actor.kind !== "person");
@@ -183,13 +195,22 @@ export function judgeHold(
     guarded,
     conflict: guarded ? (indistinct ? live : heldAgainst(task, actor, now)) : null,
     takes,
+    holds,
+    leftTo: starts && !holds ? owner : null,
     ends,
-    filter: guarded ? notHeldAgainst(takes ? UNATTENDED : actor, now) : {},
+    filter: {
+      ...(guarded ? notHeldAgainst(takes ? UNATTENDED : actor, now) : {}),
+      ...(leaves || starts ? { status: task.status } : {}),
+      // Whose the task is decided the take, and that it had run out decided the drop
+      ...(takes ? { assignee: objectId(task.assignee) } : {}),
+      ...(actor.kind === "person" && guarded && task.hold && !live ? { "hold.renewedAt": task.hold.renewedAt } : {}),
+    },
     assignment: restores ? givenBack(task, actor) : null,
   };
 }
 
-const utc = (at: Date) => `${new Date(at).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+// To the millisecond, as `since` in an answer: an agent compares the two
+const utc = (at: Date) => `${new Date(at).toISOString()} (UTC)`;
 
 export function toApiHold(
   hold: ITaskHold | null | undefined,
@@ -209,6 +230,28 @@ export async function shownHold(db: ScopedDb, hold: ITaskHold | null | undefined
   if (!hold) return undefined;
   return toApiHold(hold, await db.User.findById(hold.user, "username fullName").lean());
 }
+
+const personNamed = (user: { username: string; fullName?: string }) => `${echo(user.fullName || user.username)} (@${user.username})`;
+
+/** What an agent that started a task by moving it is told beside the task: what it holds, or that it holds nothing */
+export async function startAnswer(
+  db: ScopedDb,
+  { holds, leftTo }: HoldVerdict,
+  taskKey: string
+): Promise<{ hold?: ApiTaskHold; notice?: string }> {
+  if (holds) return { hold: await shownHold(db, holds) };
+  if (leftTo === null) return {};
+  const owner = leftTo ? await db.User.findById(leftTo, "username fullName").lean() : null;
+  const whose = owner ? personNamed(owner) : leftTo ? "a deleted user" : "nobody";
+  return {
+    notice: `${taskKey} is assigned to ${whose}, so this session did not take it and nothing holds it for you. To work on it yourself, call take_task.`,
+  };
+}
+
+export const heldBeside = ({ hold, notice }: { hold?: ApiTaskHold; notice?: string }) => ({
+  ...(hold ? { hold } : {}),
+  ...(notice ? { notice } : {}),
+});
 
 /** A refusal as a route answers it: who holds the task travels beside the sentence, for a screen to use */
 export function refusalBody(refusal: { error: string; runConflict?: RunConflict; holdConflict?: ApiTaskHold }) {
@@ -249,18 +292,13 @@ export async function refuseHold(
   const shown = (await shownHold(db, hold))!;
   const by = actor.kind === "connection" ? `${actor.client} of user ${actor.user}` : actor.kind;
   console.warn(`${taskKey} not ${undone} by ${by}: held by @${shown.user?.username ?? "?"} through ${hold.client} since ${shown.since}`);
-  const person = shown.user ? `${echo(shown.user.fullName || shown.user.username)} (@${shown.user.username})` : "a deleted user";
+  const person = shown.user ? personNamed(shown.user) : "a deleted user";
   return {
     ok: false,
     error: `${taskKey} is held by ${person} through ${hold.client} since ${utc(hold.takenAt)}, so it was not ${undone}. ${whatNext(hold, actor)}`,
     status: 409,
     holdConflict: shown,
   };
-}
-
-async function mayStillWorkOn(db: ScopedDb, user: IUser, projectId: string): Promise<boolean> {
-  const permissions = await permissionsIn(db, user, projectId);
-  return permissions.includes("task.move") || TAKES_ASSIGNMENTS.some((p) => permissions.includes(p));
 }
 
 /**
@@ -273,11 +311,10 @@ export async function renewHolds(db: ScopedDb, user: IUser): Promise<void> {
   const now = new Date();
   const due = { "hold.sessionHash": user.agentSession, "hold.renewedAt": { $lt: new Date(now.getTime() - RENEW_AFTER_MS) } };
   try {
-    const held = await db.Task.find(due).select("project").lean();
-    for (const project of new Set(held.map((t) => String(t.project)))) {
+    for (const { _id, project } of await db.Task.find(due).select("project").lean()) {
       // Somebody taken off one board and still at work on another keeps nothing on the first
-      if (!(await mayStillWorkOn(db, user, project))) continue;
-      await db.Task.updateMany({ ...due, project }, { $set: { "hold.renewedAt": now } }, { timestamps: false });
+      if ((await taskVerdict(db, user, String(project), String(_id), "move")).kind !== "allowed") continue;
+      await db.Task.updateOne({ ...due, _id }, { $set: { "hold.renewedAt": now } }, { timestamps: false });
     }
   } catch (err) {
     console.warn("Failed to renew an agent session's hold:", err);

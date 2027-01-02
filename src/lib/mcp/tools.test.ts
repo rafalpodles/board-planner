@@ -2176,6 +2176,13 @@ describe("archiving and deleting a task", () => {
       expect(answer.next).toMatch(/held the task already.*another agent of this session.*leave it/);
     });
 
+    it.each([[true], [false]])("leave it to a plain move to say what it took, or that it took nothing (minimal: %s)", async (minimal) => {
+      const move = vi.spyOn(PlannerClient.prototype, "changeTaskStatus").mockResolvedValue({ taskNumber: 7, title: "T", status: "doing", hold: HOLD });
+      expect(parse(await run("change_task_status", { taskKey: "BP-7", status: "doing", minimal })).hold).toEqual(HOLD);
+      move.mockResolvedValue({ taskNumber: 7, title: "T", status: "doing", notice: "not taken" });
+      expect(parse(await run("change_task_status", { taskKey: "BP-7", status: "doing", minimal })).notice).toBe("not taken");
+    });
+
     it("resume only when asked to", async () => {
       const take = vi.spyOn(PlannerClient.prototype, "takeTask").mockResolvedValue({ taskNumber: 7 });
       await run("take_task", { taskKey: "BP-7", resume: true });

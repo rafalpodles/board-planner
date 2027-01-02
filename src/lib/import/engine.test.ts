@@ -31,7 +31,7 @@ const project = {
 };
 
 let linkFailure: Error | null = null;
-let takenMeanwhile: { status?: string; hold?: { renewedAt: Date } } = {};
+let takenMeanwhile = false;
 
 const ACCOUNTS = [{ _id: MEMBER, username: "maya", email: "maya.k@example.com" }];
 
@@ -68,7 +68,6 @@ function fakeDb({ existing = [] as Existing[], failOn = 0, landBeforeFailing = 0
     Task: {
       find: (filter: Record<string, unknown>) => {
         writes.taskQueries.push(filter);
-        if (filter._id) return chain(() => rows.filter((r) => (filter._id as { $in: unknown[] }).$in.includes(r._id)).map((r) => ({ ...r, ...takenMeanwhile })));
         if (!filter["externalRef.id"]) return chain(() => (linkFailure ? (() => { throw linkFailure; })() : []));
         const ids = (filter["externalRef.id"] as { $in: string[] }).$in;
         return chain(() => [
@@ -87,6 +86,10 @@ function fakeDb({ existing = [] as Existing[], failOn = 0, landBeforeFailing = 0
       },
       bulkWrite: async (ops: { updateOne: { filter: unknown; update: { $set: Record<string, unknown> } } }[]) =>
         void writes.updates.push(...ops.map((o) => o.updateOne)),
+      updateOne: async (filter: unknown, update: { $set: Record<string, unknown> }) => {
+        writes.updates.push({ filter, update });
+        return { matchedCount: takenMeanwhile ? 0 : 1 };
+      },
     },
     Comment: {
       find: (filter: Record<string, unknown>) =>
@@ -112,7 +115,7 @@ const run = (db: never, tasks: Record<string, unknown>[], mapping = {}, dryRun =
 
 beforeEach(() => {
   vi.clearAllMocks();
-  takenMeanwhile = {};
+  takenMeanwhile = false;
   recipientsWithAccess.mockImplementation(async (_db: unknown, ids: string[]) => ids);
 });
 
@@ -581,7 +584,7 @@ describe("runImport", () => {
   it("writes no history row for a task a session took meanwhile, and says what it left", async () => {
     const moved = () => logActivities.mock.calls.flatMap((c) => c[1] as { action: string }[]).filter((r) => r.action === "status_changed");
     const { db } = fakeDb({ existing: [{ id: "1", status: "backlog" }] });
-    takenMeanwhile = { status: "doing", hold: { renewedAt: new Date() } };
+    takenMeanwhile = true;
     const report = await run(db, [{ id: "1", title: "a", status: "done", assignee: "maya" }]);
     expect(moved()).toEqual([]);
     expect(report.notImported).toEqual([
@@ -589,7 +592,7 @@ describe("runImport", () => {
       { id: "1", what: "its column: an agent session is working on it" },
     ]);
 
-    takenMeanwhile = {};
+    takenMeanwhile = false;
     await run(fakeDb({ existing: [{ id: "1", status: "backlog" }] }).db, [{ id: "1", title: "a", status: "done", assignee: "maya" }]);
     expect(moved()).toHaveLength(1);
   });
@@ -601,6 +604,12 @@ describe("runImport", () => {
       filter: { $nor: [{ "hold.renewedAt": { $gte: expect.any(Date) } }] },
       update: { $set: { status: "done", assignee: MEMBER }, $unset: { hold: "" } },
     });
+  });
+
+  it("drops a hold that ran out when it only assigns the task", async () => {
+    const { db, writes } = fakeDb({ existing: [{ id: "1", status: "doing", renewedAt: new Date(Date.now() - 3 * 60 * 60 * 1000) }] });
+    await run(db, [{ id: "1", title: "a", assignee: "maya" }]);
+    expect(writes.updates[1].update).toEqual({ $set: { assignee: MEMBER, assignedBy: IMPORTER }, $unset: { hold: "" } });
   });
 
   it("writes a comment whose author has no account under the importer, keeping the author's name", async () => {
