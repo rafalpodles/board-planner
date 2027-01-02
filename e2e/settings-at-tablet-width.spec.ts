@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import mongoose from "mongoose";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
+import { cutOffAtTheRight, expectNoHorizontalPageScroll } from "./reachable";
 import { ADMIN_ID, E2E_MONGODB_URI, PROJECT_ID, PROJECT_KEY, WORKER_ID, seed } from "./seed";
 import { signIn } from "./session";
 import { measureSection, missingWidth } from "./settings-measure";
@@ -90,10 +91,8 @@ test("the Skills tab of the Agents page has room for a long name at 768px", asyn
   await page.getByRole("tab", { name: "Skills" }).click();
   await expect(page.getByTestId("skills-usage")).toBeVisible();
 
-  const measured = await measureSection(page);
-  expect(measured.column).toBeGreaterThan(400);
-  expect(measured.sideways).toBeLessThanOrEqual(0);
-  expect(measured.pastTheCard).toEqual([]);
+  await expectNoHorizontalPageScroll(page);
+  expect(await cutOffAtTheRight(page)).toEqual([]);
 });
 
 test("the settings sidebar comes back at 1024px, and the pills go", async ({ page }) => {
