@@ -1218,7 +1218,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
 
     // BP-1316. A poll every ten minutes: Claude Code reaches its limit on the first and is back at 40
     describe("a codex that is away while claude is at its limit", () => {
-      async function awayFrom(minuteGone: number, minuteBack: number, home = signedInCodex()) {
+      async function awayFrom(minuteGone: number, minuteBack: number, { home = signedInCodex(), goneAgain = Infinity } = {}) {
         const resetsAt = Math.round(Date.now() / 1000) + 35 * 60;
         const limited = JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt } });
         const offeredAt: number[] = [];
@@ -1239,7 +1239,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
           onSleep: () => {
             if (capabilities().includes("agent-codex")) offeredAt.push(minute);
             minute += 10;
-            if (minute === minuteGone) rmSync(join(home, "codex"));
+            if (minute === minuteGone || minute === goneAgain) rmSync(join(home, "codex"));
             if (minute === minuteBack) writeFileSync(join(home, "codex"), "", { mode: 0o755 });
           },
         });
@@ -1259,10 +1259,17 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         expect(askedAt).toEqual([0, 30, 50, 70, 90]);
       });
 
+      it("is not asked for on and on once it was found again", async () => {
+        const { offeredAt, askedAt } = await awayFrom(30, 40, { goneAgain: 70 });
+
+        expect(offeredAt).toEqual([0, 10, 20, 50, 60]);
+        expect(askedAt).toEqual([0, 30, 50]);
+      });
+
       it("is never asked for once claude is back on a machine that never had it", async () => {
         const home = signedInCodex();
         rmSync(join(home, "codex"));
-        const { offeredAt, askedAt } = await awayFrom(Infinity, Infinity, home);
+        const { offeredAt, askedAt } = await awayFrom(Infinity, Infinity, { home });
 
         expect(offeredAt).toEqual([]);
         // Twice at 0: preflight, and the poll right after the run that met the limit

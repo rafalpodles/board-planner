@@ -738,13 +738,20 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   later confined spawn until a retry finds nothing left. The preflight sandbox row reports only what
   is known when the worker starts — the helper, and the startup reap. Under
   `CP_ALLOW_UNCONFINED_AGENT=1` there is no sandbox to mark, so none of this applies, and what the
-  worker can find is less (**BP-1312**). When a command is stopped or runs into its time limit, it kills
-  the command's process group and every process that descends from the command, in a session of its own
-  too. It knows those by their parents, from `ps`, and tells them from a later process given the same pid
-  by the start time. Left running, because nothing ties it to the step and the worker does not guess: a
-  process outside the group whose parent had already exited (`nohup … &` from a shell that ended, a double
-  fork), and any process outside the group where `ps` cannot print start times, as in Alpine. What a
-  command that ended by itself leaves in the background is not looked for.
+  worker can find is less (**BP-1312**).
+
+  **A command outside the sandbox**, which is every one under `CP_ALLOW_UNCONFINED_AGENT=1` and on any
+  worker its own `git`, `gh` and CLI checks, takes its child processes with it when it is stopped or runs
+  into its time limit (**BP-1312**). The worker kills its process group, once more after the command has
+  exited, and every process that descends from it, in a session of its own too. It knows descendants by
+  their parents, from `/bin/ps`, and by their start time, so a later process given the same pid is left
+  alone. The group is signalled by its number, with no such check: a number is not given out again while
+  the group has a member, and the last signal follows the exit within a fraction of a second. Left running,
+  because nothing ties it to the command and the worker does not guess: a process outside the group whose
+  parent had already exited (`nohup … &` from a shell that ended, a double fork), and any process outside
+  the group where `/bin/ps` is missing, does not answer or cannot print start times, as in Alpine. What a
+  command that ended by itself leaves in the background is not looked for. A command under `sandbox-exec`
+  has its group killed in the same way, and then the reaper above looks for the rest.
 
   **A program launched on the process's behalf** was the same shape with a worse outcome
   (**BP-807**): `open -g -j <bundle>` returned 0 under the profile and LaunchServices started the

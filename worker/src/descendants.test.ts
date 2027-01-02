@@ -31,6 +31,11 @@ describe("createDescendants", () => {
     expect(looks(table([ROOT, self, "b"], [102, ROOT, "c"]), table([102, 1, "later"], [103, 102, "later"]))).toEqual([[102], []]);
   });
 
+  it("finds none where ps does not answer, and knows them still at the next look", () => {
+    const running = table([ROOT, self, "b"], [102, ROOT, "c"]);
+    expect(looks(running, table(), table([102, 1, "c"]))).toEqual([[102], [], [102]]);
+  });
+
   it("leaves the children of a later process that was given the command's own pid alone", () => {
     expect(looks(table([ROOT, self, "b"]), table([ROOT, 1, "later"], [103, ROOT, "later"]))).toEqual([[], []]);
   });

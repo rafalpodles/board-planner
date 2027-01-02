@@ -42,6 +42,7 @@ export function createDescendants(root: number, list: () => ProcessList = listPr
     /** The descendants running now. The start time tells one from a later process given its pid. */
     look(): number[] {
       const processes = list();
+      if (processes.size === 0) return [];
       for (const [pid, started] of known) {
         if (processes.get(pid)?.started !== started) known.delete(pid);
       }

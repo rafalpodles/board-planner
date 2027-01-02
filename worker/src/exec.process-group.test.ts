@@ -3,7 +3,17 @@ import { existsSync, readFileSync, rmSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import { describe, it, expect, vi } from "vitest";
+import { createDescendants } from "./descendants.js";
 import { createRunner, killGroup } from "./exec.js";
+import { SANDBOX_COMMAND } from "./sandbox.js";
+
+vi.mock("./descendants.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./descendants.js")>();
+  return { ...real, createDescendants: vi.fn(real.createDescendants) };
+});
+
+// Long past any test, and an end of its own for what a killed test run leaves behind
+const LIVES = "setTimeout(() => process.exit(), 60_000);";
 
 function alive(pid: number): boolean {
   try {
@@ -44,15 +54,15 @@ function pidFiles(label: string): { stubborn: string; obedient: string } {
 function childSpawningGrandchildren(files: { stubborn: string; obedient: string }): string {
   const announce = (file: string): string =>
     `require('fs').writeFileSync(${JSON.stringify(file)}, String(process.pid))`;
-  const stubborn = `process.on('SIGTERM', () => {}); ${announce(files.stubborn)}; setInterval(() => {}, 1000)`;
-  const obedient = `${announce(files.obedient)}; setInterval(() => {}, 1000)`;
+  const stubborn = `process.on('SIGTERM', () => {}); ${announce(files.stubborn)}; ${LIVES}`;
+  const obedient = `${announce(files.obedient)}; ${LIVES}`;
 
   return `
     const { spawn } = require("child_process");
     spawn(process.execPath, ["-e", ${JSON.stringify(stubborn)}], { stdio: "ignore" });
     spawn(process.execPath, ["-e", ${JSON.stringify(obedient)}], { stdio: "ignore" });
     process.on("SIGTERM", () => {});
-    setInterval(() => {}, 1000);
+    ${LIVES}
   `;
 }
 
@@ -158,19 +168,17 @@ describe("what a stopped command leaves behind", () => {
     ["a stop", (stop: AbortController) => stop.abort(), 60_000],
   ] as const;
 
-  // Ignores SIGTERM and says so in `file`, in the command's own group or, detached, in its own session
-  function leaver(file: string, detached: boolean, ignoresTerm = false): string {
-    const child = `process.on('SIGTERM', () => {}); require('fs').writeFileSync(${JSON.stringify(file)}, String(process.pid)); setInterval(() => {}, 1000)`;
-    return `
-      require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(child)}], { stdio: "ignore", detached: ${detached} });
-      ${ignoresTerm ? 'process.on("SIGTERM", () => {});' : ""}
-      setInterval(() => {}, 1000);
-    `;
-  }
+  const starts = (script: string, detached = false) =>
+    `require("child_process").spawn(process.execPath, ["-e", ${JSON.stringify(script)}], { stdio: "ignore", detached: ${detached} }).unref();`;
+  // Ignores SIGTERM, and says so in `file`
+  const stubborn = (file: string) =>
+    `process.on('SIGTERM', () => {}); require('fs').writeFileSync(${JSON.stringify(file)}, String(process.pid)); ${LIVES}`;
+  const inItsGroup = (file: string) => `${starts(stubborn(file))} ${LIVES}`;
+  const inItsOwnSession = (file: string) => `${starts(stubborn(file), true)} ${LIVES}`;
 
   async function leftBy(script: (file: string) => string, end: (stop: AbortController) => void, timeoutMs: number) {
     const file = join(tmpdir(), `bp1312-${process.pid}-${Date.now()}`);
-    const bystander = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore", detached: true });
+    const bystander = spawn(process.execPath, ["-e", LIVES], { stdio: "ignore", detached: true });
     const stop = new AbortController();
     try {
       const running = createRunner().run(process.execPath, ["-e", script(file)], { cwd: process.cwd(), timeoutMs, signal: stop.signal });
@@ -185,6 +193,7 @@ describe("what a stopped command leaves behind", () => {
       expect(alive(bystander.pid!)).toBe(true);
       return result;
     } finally {
+      stop.abort();
       bystander.kill("SIGKILL");
       reap({ stubborn: file, obedient: `${file}-none` });
     }
@@ -192,18 +201,36 @@ describe("what a stopped command leaves behind", () => {
 
   for (const [name, end, timeoutMs] of ends) {
     it(`ends a child that ignores SIGTERM after ${name}, though the command itself obeyed it`, async () => {
-      const result = await leftBy((file) => leaver(file, false), end, timeoutMs);
+      const result = await leftBy(inItsGroup, end, timeoutMs);
       expect(result.timedOut).toBe(name === "a time limit");
     }, 30_000);
 
     it(`ends a child in a session of its own after ${name}`, async () => {
-      await leftBy((file) => leaver(file, true), end, timeoutMs);
+      await leftBy(inItsOwnSession, end, timeoutMs);
     }, 30_000);
   }
 
   it("ends a child in a session of its own when the command had to be killed as well", async () => {
-    await leftBy((file) => leaver(file, true, true), ends[1][1], ends[1][2]);
+    await leftBy((file) => `process.on("SIGTERM", () => {}); ${inItsOwnSession(file)}`, ends[1][1], ends[1][2]);
   }, 30_000);
+
+  it("ends one in its group whose parent had exited, which nothing but the group still ties to it", async () => {
+    await leftBy((file) => `${starts(starts(stubborn(file)))} ${LIVES}`, ends[1][1], ends[1][2]);
+  }, 30_000);
+
+  it.skipIf(process.platform !== "darwin")("looks for the children of a command outside the sandbox only: the reaper finds the others", async () => {
+    const reaper = { ready: async () => "", reap: vi.fn(async () => ({ ok: true as const, killed: 0 })) };
+    const script = [process.execPath, "-e", LIVES];
+    const looksFor = async (command: string, args: string[]) => {
+      vi.mocked(createDescendants).mockClear();
+      await createRunner({ reaper }).run(command, args, { cwd: process.cwd(), timeoutMs: 200 });
+      return vi.mocked(createDescendants).mock.calls.length;
+    };
+
+    expect(await looksFor(script[0], script.slice(1))).toBe(1);
+    expect(await looksFor(SANDBOX_COMMAND, ["-p", "(version 1)(allow default)", ...script])).toBe(0);
+    expect(reaper.reap).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("killGroup", () => {
