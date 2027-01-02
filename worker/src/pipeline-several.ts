@@ -1,6 +1,7 @@
 import { dirname } from "path";
 import { gateCommandsOf, gateConfigFault, usesOwnCommands } from "./gates/gate-commands.js";
 import { refusedAtPush } from "./gates/protected-paths.js";
+import { noteMovedBase } from "./base-moved.js";
 import { createBudget } from "./budget.js";
 import { commitAll, TamperedCheckoutError } from "./commit.js";
 import { branchFor, WORKER_BRANCH_SLUG } from "./decisions.js";
@@ -10,6 +11,7 @@ import { WorktreeRef } from "./executor.js";
 import { WorkerConfig } from "./config.js";
 import { ignoredFiles } from "./hidden-files.js";
 import {
+  askOfBase,
   EMPTY_RESULT,
   fitDetail,
   gateCapFor,
@@ -31,6 +33,7 @@ import {
 } from "./pipeline.js";
 import { unexpectedHistory } from "./provenance.js";
 import { filesAfterAQuestion, questionText, stoppedForAPerson } from "./question.js";
+import { besideRefusal, redOnBaseDetail } from "./red-on-base.js";
 import { createRunCost } from "./run-cost.js";
 import { describedOnPushedCommit, onTheRemote, recordFor } from "./run-record.js";
 import { scrub } from "./scrub.js";
@@ -40,7 +43,7 @@ import { SentTaskContext } from "./task-context.js";
 import { OutcomeKind } from "./telemetry.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { pinGit } from "./worktree-pin.js";
-import { Workspace, Worktree } from "./workspace.js";
+import { BaseAccess, Workspace, Worktree } from "./workspace.js";
 import { ClaimedTask, JudgedCheck, SnapshotEntry } from "./types.js";
 import { StepOutcome } from "./steps.js";
 
@@ -58,11 +61,12 @@ export interface RepositoryRunDeps {
   remote: string;
   config: WorkerConfig;
   workspace: Workspace;
+  base?: BaseAccess;
   createDelivery: (runner: Runner, baseBranch?: string) => Delivery;
 }
 
 export interface SeveralRepositoriesDeps
-  extends Omit<PipelineDeps, "workspace" | "createDelivery" | "quarantineProject"> {
+  extends Omit<PipelineDeps, "workspace" | "base" | "createDelivery" | "quarantineProject"> {
   /** Every repository of the project, the primary first. `config` above is the project's. */
   repositories: RepositoryRunDeps[];
   /**
@@ -307,7 +311,7 @@ export async function runTaskInRepositories(
         const ended = await settleStep(outcome, entry);
         if (ended !== undefined) return ended.disposition;
       } else {
-        const ended = await gateEntry(entry);
+        const ended = await gateEntry(entry, position);
         if (ended !== undefined) return ended.disposition;
       }
 
@@ -520,6 +524,18 @@ export async function runTaskInRepositories(
             }
           }
           await listRelated(active, privacy);
+          for (const leg of active) {
+            await noteMovedBase({
+              base: leg.repo.base,
+              baseBranch: leg.repo.config.baseBranch,
+              baseSha: leg.worktree.baseSha,
+              changedFiles: async () => (await deps.collectDiff(runner, leg.worktree.path, leg.worktree.baseSha)).changedFiles,
+              delivery: leg.delivery,
+              worktreePath: leg.worktree.path,
+              prUrl: leg.state.prUrl,
+              failed: (message) => quietly(() => reporter.noted(task, message)),
+            });
+          }
           return { kind: "ok" };
         }
 
@@ -679,7 +695,7 @@ export async function runTaskInRepositories(
     });
   }
 
-  async function gateEntry(entry: SnapshotEntry): Promise<Ending | undefined> {
+  async function gateEntry(entry: SnapshotEntry, position: number): Promise<Ending | undefined> {
     const done = async (ending: Ending): Promise<Ending> => {
       await end(ending);
       return ending;
@@ -789,6 +805,7 @@ export async function runTaskInRepositories(
       if (verdict.ok) {
         leg.ignoredBeforeSteps = await ignoredFiles(runner, deps.gitPath, leg.worktree.path);
         leg.state.checks.push(judged(pass));
+        if (entry.gateKind === "test-run" && leg.repo.base) deps.baseTests?.passed(leg.repo.base.remote, gateCommandsOf(config));
         continue;
       }
 
@@ -814,6 +831,33 @@ export async function runTaskInRepositories(
       }
 
       leg.state.checks.push(judged("refused"));
+
+      const onBase = await askOfBase(deps, {
+        task,
+        position,
+        verdict,
+        base: leg.repo.base,
+        baseSha: leg.worktree.baseSha,
+        runner,
+        fallbacks: gateOptions,
+        budget,
+      });
+      if (onBase && (await releaseIfAborted(deps, reporter, task, "", settleStop()))) return { outcome: "released", report: async () => {}, disposition: undefined };
+      if (onBase?.kind === "red-on-base") {
+        return done({
+          outcome: "machineFault",
+          detail: `in ${leg.label}, ${redOnBaseDetail(onBase)}`,
+          keep: true,
+          report: () =>
+            reporter.redOnBase(
+              task,
+              onBase,
+              leg.repo.config.baseBranch,
+              `This is the ${leg.label} repository. Nothing was pushed, in any repository, since a run that spans several delivers all of them or none. The work is in the worktrees on the worker host, until the next attempt rebuilds them: ${where()}`,
+            ),
+        });
+      }
+
       // Refused: nothing is pushed in any repository. A branch carrying what a gate refused is not
       // offered for a person's decision here yet, since that marker is one worktree; the change is in
       // the worktrees, and the patch is in this comment.
@@ -833,6 +877,7 @@ export async function runTaskInRepositories(
             `In ${leg.label}: ${reason}\n\n**Nothing was pushed, in any repository**, on purpose: a run that spans several repositories delivers all of them or none. The work is in the worktrees on the worker host: ${where()}`,
             "",
             diff.patch,
+            besideRefusal(onBase),
           ),
       });
     }

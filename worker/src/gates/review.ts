@@ -16,6 +16,8 @@ import { Gate, GateContext } from "../types.js";
 
 const MAX_REASON_CHARS = 2000;
 
+import { scrub } from "../scrub.js";
+import { outputTail } from "./confined-npm.js";
 import { instructionHits, named } from "./protected-paths.js";
 
 const VERDICT_SCHEMA = {
@@ -49,17 +51,10 @@ const FOCUS: Record<string, string> = {
     " Judge only whether the change satisfies the task's acceptance criteria, and say which one it misses.",
 };
 
-function outputTail(result: CommandResult): string {
-  const output = [result.stdout, result.stderr]
-    .filter((stream) => stream.trim())
-    .join("\n");
-  if (output.length <= MAX_REASON_CHARS) return output;
-  return `[output truncated to the last ${MAX_REASON_CHARS} characters]\n${output.slice(-MAX_REASON_CHARS)}`;
-}
-
 function capped(reason: string): string {
-  if (reason.length <= MAX_REASON_CHARS) return reason;
-  return `${reason.slice(0, MAX_REASON_CHARS)}\n[reason truncated to ${MAX_REASON_CHARS} characters]`;
+  const safe = scrub(reason);
+  if (safe.length <= MAX_REASON_CHARS) return safe;
+  return `${safe.slice(0, MAX_REASON_CHARS)}\n[reason truncated to ${MAX_REASON_CHARS} characters]`;
 }
 
 /**

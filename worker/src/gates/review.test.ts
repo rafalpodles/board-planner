@@ -706,6 +706,20 @@ describe("reviewGate", () => {
     expect(run.mock.calls.filter(([command, args]) => isStartProbe(command, args)).map(([, , opts]) => opts.signal === controller.signal)).toEqual([true]);
   });
 
+  it("shows no half of a key where the reviewer's output is cut", async () => {
+    const { runner } = claudeStdout(`-----BEGIN PRIVATE KEY-----\n${"MIIEow".repeat(200)}\n-----END PRIVATE KEY-----\n${"x".repeat(1500)}`);
+    const { reason } = await reviewGate(runner, gitPath, CLAUDE_PATH, TIMEOUT_MS).run(context());
+    expect(reason).toContain("[redacted]");
+    expect(reason).not.toContain("MIIEow");
+  });
+
+  it.each([true, false])("shows no half of a secret where the reviewer's reason is cut, approved or not (%s)", async (approved) => {
+    const { runner } = claudeReturning({ approved, reason: `${"x".repeat(1980)} ghp_${"a1B2".repeat(10)} ${"y".repeat(500)}` });
+    const { reason } = await reviewGate(runner, gitPath, CLAUDE_PATH, TIMEOUT_MS).run(context());
+    expect(reason).toContain("truncated");
+    expect(reason).not.toContain("ghp_");
+  });
+
   it("fails closed when the reviewer output cannot be parsed, keeping the raw output", async () => {
     const { runner } = claudeStdout("garbage");
 

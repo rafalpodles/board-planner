@@ -256,6 +256,7 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
         delivered: vi.fn<Reporter["delivered"]>(async () => {}),
         failed: vi.fn<Reporter["failed"]>(async () => {}),
         settingsFault: vi.fn<Reporter["settingsFault"]>(async () => {}),
+        redOnBase: vi.fn<Reporter["redOnBase"]>(async () => {}),
         noted: vi.fn<Reporter["noted"]>(async () => {}),
       };
       const delivery = {
@@ -266,6 +267,7 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
         merge: vi.fn<Delivery["merge"]>(async () => "merged"),
         isPrivate: vi.fn<Delivery["isPrivate"]>(async () => null),
         linkRelated: vi.fn<Delivery["linkRelated"]>(async () => {}),
+        noteBaseMoved: vi.fn<Delivery["noteBaseMoved"]>(async () => {}),
         pullRequestState: vi.fn<Delivery["pullRequestState"]>(async () => "open"),
       };
       const gate = { name: "Size", run: vi.fn(async () => ({ ok: true, reason: "" })) };

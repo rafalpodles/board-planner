@@ -128,6 +128,31 @@ export interface Workspace {
   listWorktrees(): Promise<string[]>;
 }
 
+/** A clean checkout of a base commit that no step has written in, for running the repository's own tests. */
+export interface BaseCheckout {
+  path: string;
+  dir: RecordedDir;
+  gateHome: RecordedDir;
+  /** The clone's `.git`, as `GateContext` wants it. */
+  checkoutGitDir: string;
+  discard(): void;
+}
+
+/** What a run may ask of one repository's base branch beyond the commit it started from. */
+export interface BaseAccess {
+  /** The server's address for the repository, which is what an answer about it is remembered under. */
+  remote: string;
+  branch: string;
+  /** Beside the run's own worktree and under the same key, so whatever clears the one clears the other. */
+  checkoutBase(taskKey: string, baseSha: string): Promise<BaseCheckout>;
+  /** Where the base branch is now, and the files that differ there from `baseSha`. */
+  changedOnBase(baseSha: string): Promise<{ head: string; files: string[] }>;
+  /** Where the base branch is now, without fetching anything. */
+  baseHead(): Promise<string>;
+  /** Fetches the base branch, for `checkoutBase` of the commit it answers. */
+  fetchBase(): Promise<string>;
+}
+
 const GATE_HOME_SUFFIX = ".home";
 
 /** The task a directory under the root belongs to: `<KEY>`, since BP-804 `<KEY>.<nonce>`, and that with `.home`. */
@@ -169,7 +194,7 @@ export function createWorkspace(
   pinnedIdentity?: CommitIdentity,
   files: PointerFiles = nodePointerFiles,
   disk: WorktreeDisk = nodeWorktreeDisk
-): Workspace {
+): Workspace & BaseAccess {
   // api.ts refuses a key that is not a name; this is the sink where a key becomes a path, and the
   // only place that can still tell a traversal from a directory name
   function pathFor(taskKey: string): string {
@@ -340,16 +365,7 @@ export function createWorkspace(
     return "";
   }
 
-  // FETCH_HEAD, refs/remotes/origin/<branch> — whatever `git fetch` leaves behind to say what it
-  // got — lives in the same shared ref store this module stopped trusting names in. BP-349's
-  // confinement keeps the agent out of it, and none of what follows leans on that: the store is
-  // shared with every other worktree of this clone, and the confinement is the operator's to
-  // switch off. ls-remote's answer is read straight off this process's own stdout, in memory, before
-  // anything is written to disk; rev-parse is then asked about that exact object id, a
-  // content-addressed lookup no planted ref can redirect. The fetch itself may still be
-  // redirected — it has to run inside the clone to write objects there — but that is harmless:
-  // a server the agent points us at cannot make *this* sha appear.
-  async function resolveFreshBase(env: () => NodeJS.ProcessEnv, url: string): Promise<string> {
+  async function readRemoteHead(env: () => NodeJS.ProcessEnv, url: string): Promise<string> {
     const ref = `refs/heads/${config.baseBranch}`;
     const lsRemote = await withNeutralGitHome(({ cwd, env: neutralEnv }) =>
       remoteRun(env, cwd, ["ls-remote", "--", url, ref], neutralEnv)
@@ -364,6 +380,20 @@ export function createWorkspace(
     if (!remoteSha) {
       throw new BaseUnavailableError(`${url} did not report ${ref}`, "configuration");
     }
+    return remoteSha;
+  }
+
+  // FETCH_HEAD, refs/remotes/origin/<branch> — whatever `git fetch` leaves behind to say what it
+  // got — lives in the same shared ref store this module stopped trusting names in. BP-349's
+  // confinement keeps the agent out of it, and none of what follows leans on that: the store is
+  // shared with every other worktree of this clone, and the confinement is the operator's to
+  // switch off. ls-remote's answer is read straight off this process's own stdout, in memory, before
+  // anything is written to disk; rev-parse is then asked about that exact object id, a
+  // content-addressed lookup no planted ref can redirect. The fetch itself may still be
+  // redirected — it has to run inside the clone to write objects there — but that is harmless:
+  // a server the agent points us at cannot make *this* sha appear.
+  async function resolveFreshBase(env: () => NodeJS.ProcessEnv, url: string): Promise<string> {
+    const remoteSha = await readRemoteHead(env, url);
 
     // `--` guards both positional arguments: without it a value beginning with a dash is read as
     // an option, and --upload-pack=<cmd> runs that command. delivery.ts guards its push the same
@@ -401,14 +431,19 @@ export function createWorkspace(
   // purpose by planting an http.proxy or an insteadOf that points at nothing. A base that cannot
   // be verified fails the run instead: an operator sees why, and no gate ever judges a diff
   // against a base somebody else chose.
-  async function resolveBase(): Promise<string> {
+  async function resolveBase(read: typeof resolveFreshBase = resolveFreshBase): Promise<string> {
     if (!remoteEnv || !remoteUrl) {
       throw new BaseUnavailableError(
         `no remote is configured for this checkout, so ${config.baseBranch} could only be read from the local ref store, which a previous run's agent can write`,
         "configuration"
       );
     }
-    return resolveFreshBase(remoteEnv, remoteUrl);
+    return read(remoteEnv, remoteUrl);
+  }
+
+  async function fetchBase(): Promise<string> {
+    await refuseIfPoisoned();
+    return resolveBase();
   }
 
   /**
@@ -547,6 +582,49 @@ export function createWorkspace(
     async destroy(taskKey) {
       await clear(taskKey);
     },
+
+    remote: remoteUrl ?? "",
+    branch: config.baseBranch,
+
+    async checkoutBase(taskKey, baseSha) {
+      const root = resolve(config.worktreeRoot);
+      const path = `${pathFor(taskKey)}.${disk.nonce()}`;
+      const gateHomePath = `${path}${GATE_HOME_SUFFIX}`;
+      const common = await commonDir();
+      const discard = () => {
+        disk.discard(root, path);
+        disk.discard(root, gateHomePath);
+        disk.forget(join(common, "worktrees"), (workTree) => basename(workTree) === basename(path));
+      };
+      try {
+        // The run has executed the agent's code since `create` asked, and this checks files out too
+        await refuseIfPoisoned();
+        await git(["worktree", "add", "--detach", "--", path, baseSha]);
+        disk.makeDir(gateHomePath);
+        return {
+          path,
+          dir: recordDir(path, files.realpath, files.lstat),
+          gateHome: recordDir(gateHomePath, files.realpath, files.lstat),
+          checkoutGitDir: files.realpath(common),
+          discard,
+        };
+      } catch (error) {
+        discard();
+        throw error;
+      }
+    },
+
+    async changedOnBase(baseSha) {
+      const head = await fetchBase();
+      if (head === baseSha) return { head, files: [] };
+      // Two trees and no renames, as collectDiff reads the change, so the names of both can be compared
+      const names = await git(["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-only", "-z", baseSha, head, "--"]);
+      return { head, files: names.split("\0").filter(Boolean) };
+    },
+
+    baseHead: () => resolveBase(readRemoteHead),
+
+    fetchBase,
 
     listWorktrees() {
       return registeredWorktreePaths();

@@ -1,3 +1,4 @@
+import type { SuiteFailure } from "./gates/suite-failure.js";
 import { FaultyLink, PlacedLink, TreeLink } from "./links.js";
 import { RecordedDir } from "./sandbox.js";
 
@@ -208,6 +209,8 @@ export interface GateResult {
   machineFault?: boolean;
   /** The worktree was replaced under the gate, which is the run's doing and not the machine's (BP-804). */
   tampered?: string;
+  /** Set only where the suite itself ran to its end and failed: never for an install, a timeout or a missing program. */
+  suite?: SuiteFailure;
 }
 
 export interface PassedCheck {

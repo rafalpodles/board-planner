@@ -620,6 +620,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       // What `--version` inside the sandbox answers, for the one CLI named; it starts otherwise
       startProbe?: { cli: "claude" | "codex"; answer: (nth: number, path: string) => CommandResult };
       agentResult?: (args: string[]) => CommandResult | undefined;
+      answerRun?: (command: string, args: string[], cwd?: string, signal?: AbortSignal) => CommandResult | undefined;
       // A Codex installed and signed in, on disk, since whether it still is is asked of the disk
       codexHome?: string;
       // What `codex login status` answers, when not signed in
@@ -628,7 +629,11 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       codexResult?: () => CommandResult;
       // Run between passes, after the clock jump — the one hook point available to change what is
       // on disk mid-run, for a test about recovering from a failure and then repeating it.
-      onSleep?: (stateDir: string, sleepIndex: number) => void;
+      onSleep?: (stateDir: string, sleepIndex: number, pause: () => void) => void;
+      // The worker's own stops, for a test that lands one in the middle of something
+      onStart?: (halt: Record<"pause" | "stop" | "shutdown", () => void>) => void;
+      // Called for each comment before the board has it, and what it throws the board answers
+      onComment?: (nth: number) => void;
       // What queued-merges.json holds when the worker starts, and what `gh pr view` answers (BP-1128)
       queuedMerges?: string;
       prView?: string;
@@ -678,6 +683,8 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     let serverFetch = vi.fn();
     const wallClock = Date.now;
     let localConfig: (() => LocalConfigView) | undefined;
+    let pause = (): void => {};
+    let comments = 0;
 
     const api = {
       claim: vi.fn<ApiClient["claim"]>(async (projectId, _runId, heldAgents, onStillHeld, unrunnable) => {
@@ -689,9 +696,10 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         return queue[claims++] ?? null;
       }),
       setStatus: vi.fn<ApiClient["setStatus"]>().mockResolvedValue(undefined),
-      comment: vi.fn<ApiClient["comment"]>().mockResolvedValue(undefined),
+      comment: vi.fn<ApiClient["comment"]>(async () => {
+        opts.onComment?.(comments++);
+      }),
       release: vi.fn<ApiClient["release"]>().mockResolvedValue(undefined),
-      postRun: vi.fn<ApiClient["postRun"]>().mockResolvedValue(undefined),
       statusIds: vi
         .fn<ApiClient["statusIds"]>()
         .mockResolvedValue({ approved: "todo", review: "in_review", done: "done" }),
@@ -701,6 +709,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         { id: "in_review", role: "review" },
         { id: "done", role: "done" },
       ]),
+      postRun: vi.fn<ApiClient["postRun"]>().mockResolvedValue(undefined),
       postEvent: (event: PhaseEvent) => {
         posted.push(event);
         return postEvent(event);
@@ -743,6 +752,8 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
           : {}),
         ...inner,
         run: (command: string, args: string[], runOpts: RunOpts) => {
+          const answered = opts.answerRun?.(command, args, runOpts.cwd, runOpts.signal);
+          if (answered) return Promise.resolve(answered);
           if (opts.branchHead && args.includes("ls-remote") && args.includes("refs/heads/cp-9/worker")) {
             return Promise.resolve({ code: 0, stdout: `${opts.branchHead}\trefs/heads/cp-9/worker\n`, stderr: "", timedOut: false });
           }
@@ -799,7 +810,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       // the loop only sleeps once it has nothing left to claim, which is one pass after the run
       sleep: async () => {
         clockOffset += opts.clockJumpOnSleepMs ?? 0;
-        opts.onSleep?.(stateDir, slept);
+        opts.onSleep?.(stateDir, slept, () => pause());
         if (++slept >= (opts.passes ?? 1)) stop();
       },
       log,
@@ -868,6 +879,8 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       connectControl: () => ({ close: vi.fn() }),
       startLocalServer: (localDeps) => {
         localConfig = localDeps.config;
+        pause = () => localDeps.handlers.pause();
+        opts.onStart?.({ pause, stop: () => localDeps.handlers.stop(), shutdown: () => worker.shutdown() });
         return { ready: Promise.resolve(), close: vi.fn().mockResolvedValue(undefined) };
       },
     });
@@ -1963,6 +1976,208 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     const next = api.claim.mock.calls.findIndex(([project]) => project === "p2");
     expect(api.postRun).toHaveBeenCalledOnce();
     expect(api.postRun.mock.invocationCallOrder[0]).toBeLessThan(api.claim.mock.invocationCallOrder[next]);
+  });
+
+  // BP-1295, at the join between what a run finds out and what the next claim steps over
+  describe("tests that are red on base, across polls", () => {
+    const tested: ClaimedTask = { ...CLAIMED, agent: { ...CLAIMED.agent, sequence: CLAIMED.agent.sequence.filter(({ key }) => key === "implement" || key === "test-run") } };
+    const held = { agentId: "a1", gates: ["test-run"] };
+    const PASSES: CommandResult = { code: 0, stdout: "", stderr: "", timedOut: false };
+    const second: ClaimedTask = { ...tested, taskId: "t2", taskKey: "CP-10" };
+    const another: ClaimedTask = { ...tested, taskId: "t3", taskKey: "CP-11", agent: { ...tested.agent, agentId: "a2" } };
+    const nothing = null as unknown as ClaimedTask;
+    const TWO_REPOSITORIES = {
+      repos: [REPO, OTHER_REPO],
+      assignments: [{ project: "p1", remote: REMOTE, repositories: [{ id: "r1", name: "api", remote: REMOTE }, { id: "r2", name: "web", remote: OTHER_REMOTE }] }],
+    };
+    interface Over extends NonNullable<Parameters<typeof runOneTask>[2]> {
+      passes: number;
+      /** The sleep after which base has moved, and the one after which the tests pass. */
+      movesAt?: number;
+      greenAt?: number;
+      pausedAt?: number;
+      /** Part of the path the tests pass in whatever else they do, and one they never fail outside of. */
+      greenIn?: string;
+      redIn?: string;
+      /** Called for each of git's questions to the remote, once base has moved. */
+      onRemote?: (command: string) => void;
+    }
+    const runs = async ({ movesAt, greenAt, pausedAt, greenIn, redIn, onRemote, onSleep, ...over }: Over) => {
+      let moved = false;
+      let green = false;
+      const suites: { signal?: AbortSignal; cwd: string; order: number }[] = [];
+      const checkouts = new Map<string, string>();
+      const order = vi.fn();
+      const ended = await runOneTask(undefined, undefined, {
+        tasks: [tested, second],
+        deliverable: true,
+        clockJumpOnSleepMs: 6 * 60_000,
+        ...over,
+        onSleep: (stateDir, sleepIndex, pause) => {
+          if (sleepIndex === movesAt) moved = true;
+          if (sleepIndex === greenAt) green = true;
+          if (sleepIndex === pausedAt) pause();
+          onSleep?.(stateDir, sleepIndex, pause);
+        },
+        answerRun: (command, args, cwd = "", signal) => {
+          if (args.includes("worktree") && args.includes("add")) checkouts.set(args[args.indexOf("--") + 1], cwd);
+          if (moved && (args[0] === "ls-remote" || args[0] === "fetch")) onRemote?.(args[0]);
+          if (moved && args[0] === "ls-remote") return { ...PASSES, stdout: `feedface\t${args[args.length - 1]}\n` };
+          if (moved && args.includes("rev-parse") && args.some((arg) => arg.startsWith("feedface"))) return { ...PASSES, stdout: "feedface\n" };
+          if (command !== SANDBOX_COMMAND || !args.includes("test") || !args.some((arg) => arg.endsWith("/npm"))) return undefined;
+          order();
+          suites.push({ signal, cwd, order: order.mock.invocationCallOrder.at(-1) ?? 0 });
+          const passes = green || (greenIn && cwd.includes(greenIn)) || (redIn && checkouts.get(cwd) !== redIn);
+          return passes ? PASSES : { ...PASSES, code: 1, stdout: ` FAIL  ${cwd}/old.test.ts > adds\n` };
+        },
+      });
+      return { ...ended, suites, checkouts, claims: ended.api.claim.mock.calls.map((call) => call[2]) };
+    };
+
+    it("leaves the queue running after the first and holds the agent after the second, saying what lets it go", async () => {
+      const { api, claims, heartbeatDeps, localConfig } = await runs({ passes: 1 });
+      expect(api.setStatus.mock.calls).toEqual([
+        ["p1", "t1", "in_review", { refundAttempt: true }],
+        ["p1", "t2", "in_review", { refundAttempt: true }],
+      ]);
+      expect(claims).toEqual([[], [], [held]]);
+      expect(heartbeatDeps?.preflight?.()?.checks.find((check) => check.name === "agent held")?.detail).toContain("until the tests pass on main");
+      expect(localConfig?.().projects[0].held).toEqual([
+        { agent: "Default", reason: expect.stringContaining("already failing on base"), lifts: expect.stringMatching(/once the tests pass on main.*commands or the agent's gates change.*or when the worker restarts/) },
+      ]);
+    });
+
+    it.each([["one repository", false], ["several repositories", true]])("lets the agent go when the tests pass on a base that moved, in %s", async (_what, several) => {
+      const { claims, api } = await runs({ passes: 3, movesAt: 1, greenAt: 1, ...(several ? TWO_REPOSITORIES : {}) });
+      if (several) expect(api.comment.mock.calls[0][2]).toContain("This is the api repository");
+      expect(claims).toEqual([[], [], [held], [held], []]);
+    });
+
+    it("keeps the agent held when they are still red there", async () => {
+      const { claims, suites } = await runs({ passes: 3, movesAt: 1 });
+      expect(claims).toEqual([[], [], [held], [held], [held]]);
+      // Two runs and the base of the first, then base again, which the operator's stop must reach too
+      expect(suites.map(({ signal }) => signal instanceof AbortSignal)).toEqual([true, true, true, true]);
+    });
+
+    it("lets the agent go when they pass on a base that never moved, and runs no agent to find out", async () => {
+      const { claims, api } = await runs({ passes: 4, greenAt: 0 });
+      expect(claims).toEqual([[], [], [held], [held], [], []]);
+      expect(api.setStatus).toHaveBeenCalledTimes(2);
+    });
+
+    it("asks base at once when they pass in another agent's run, and lets the agent go only if they pass there", async () => {
+      const tasks = [tested, second, nothing, another];
+      const merged = await runs({ passes: 2, greenAt: 0, tasks });
+      expect(merged.claims).toEqual([[], [], [held], [held], []]);
+      const unmerged = await runs({ passes: 2, greenIn: "CP-11", tasks });
+      expect(unmerged.claims).toEqual([[], [], [held], [held], [held]]);
+      expect(unmerged.suites.map(({ cwd }) => cwd.includes("CP-11"))).toEqual([false, false, false, true, false]);
+      expect(unmerged.logError.mock.calls.flat().filter((line) => /since the tests pass/.test(String(line)))).toEqual([]);
+    });
+
+    it("runs them in the checkout of the repository that is red, and not of the first one", async () => {
+      const { suites, checkouts, claims } = await runs({ passes: 3, movesAt: 1, redIn: OTHER_REPO, ...TWO_REPOSITORIES });
+      expect(claims.at(-1)).toEqual([held]);
+      // Both legs of a run and base of the red one, both of the next, and then base again
+      expect(suites.map(({ cwd }) => checkouts.get(cwd))).toEqual([REPO, OTHER_REPO, OTHER_REPO, REPO, OTHER_REPO, OTHER_REPO]);
+    });
+
+    it.each(["pause", "stop", "shutdown"] as const)("starts no tests on base after a %s that lands while git asks the remote", async (how) => {
+      const during = async (command: string) => {
+        let halt: () => void = () => {};
+        const asked: string[] = [];
+        const { suites, logError } = await runs({
+          passes: 4,
+          movesAt: 1,
+          onStart: (halts) => { halt = halts[how]; },
+          onRemote: (ran) => { asked.push(ran); if (ran === command) halt(); },
+        });
+        return { asked: asked[0] === "ls-remote" && asked.includes(command), suites: suites.length, said: logError.mock.calls.flat().some((line) => /ran the tests on/.test(String(line))) };
+      };
+      // Three are the two runs and the base of the first
+      expect(await during("none")).toMatchObject({ suites: 4, said: true });
+      expect(await during("ls-remote")).toEqual({ asked: true, suites: 3, said: false });
+      expect(await during("fetch")).toEqual({ asked: true, suites: 3, said: false });
+    });
+
+    describe("in the pass that also gets a report out which was left", () => {
+      const pass = async (then: () => void = () => {}, onStart?: Over["onStart"]) => {
+        let offline = true;
+        return runs({
+          passes: 2,
+          movesAt: 0,
+          onStart,
+          onSleep: () => { offline = false; },
+          onComment: (nth) => { if (nth === 0) return; if (offline) throw new Error("offline"); then(); },
+        });
+      };
+
+      it("asks base after that report and before the next claim", async () => {
+        const { api, suites } = await pass();
+        expect(suites).toHaveLength(4);
+        const onBase = suites[3].order;
+        expect(api.comment.mock.calls.at(-1)?.[1]).toBe("t2");
+        expect(api.comment.mock.invocationCallOrder.at(-1)).toBeLessThan(onBase);
+        const claims = api.claim.mock.invocationCallOrder;
+        expect(claims.filter((claim) => claim < onBase)).toHaveLength(3);
+        expect(claims.filter((claim) => claim > onBase).length).toBeGreaterThan(0);
+      });
+
+      it("asks nothing when a shutdown lands before its turn", async () => {
+        let shutdown = (): void => {};
+        const { suites, api } = await pass(() => shutdown(), (halts) => { shutdown = halts.shutdown; });
+        expect(api.claim).toHaveBeenCalledTimes(3);
+        expect(suites).toHaveLength(3);
+      });
+    });
+
+    it("never asks base between two claims of one pass", async () => {
+      const { api, suites } = await runs({
+        passes: 2,
+        greenIn: "CP-11",
+        repos: [REPO, OTHER_REPO],
+        assignments: [{ project: "p1", remote: REMOTE }, { project: "p2", remote: OTHER_REMOTE }],
+        tasks: [tested, nothing, second, nothing, nothing, nothing, another],
+      });
+      const [run, onBase] = suites.slice(-2);
+      expect([run.cwd.includes("CP-11"), onBase.cwd.includes("CP-11")]).toEqual([true, false]);
+      const between = api.claim.mock.calls.filter((_call, n) => {
+        const at = api.claim.mock.invocationCallOrder[n];
+        return at > run.order && at < onBase.order;
+      });
+      expect(between.map(([project]) => project)).toEqual(["p2"]);
+    });
+
+    it("asks nothing of a project whose checkout cannot pass the gates, or on a machine that claims nothing", async () => {
+      let broken = false;
+      const unusable = await runs({
+        passes: 3,
+        movesAt: 1,
+        onSleep: (_stateDir, sleepIndex) => { if (sleepIndex === 1) broken = true; },
+        readFile: (path) => (path.endsWith("package-lock.json") ? (broken ? null : "{}") : path.endsWith("package.json") ? JSON.stringify({ scripts: { build: "tsc", test: "vitest" } }) : existsSync(path) ? readFileSync(path, "utf8") : null),
+      });
+      expect(unusable.suites).toHaveLength(3);
+
+      let spawned = 0;
+      const REFUSED = JSON.stringify({ type: "result", is_error: true, total_cost_usd: 0, result: "Failed to authenticate: OAuth session expired and could not be refreshed" });
+      const signedOut = await runs({
+        passes: 3,
+        movesAt: 1,
+        tasks: [tested, second, nothing, another],
+        claudeAuth: () => ({ ...PASSES, stdout: JSON.stringify({ loggedIn: true, email: "a@b.c" }) }),
+        agentResult: () => (++spawned > 2 ? { ...PASSES, code: 1, stdout: REFUSED } : undefined),
+      });
+      expect(signedOut.logError).toHaveBeenCalledWith(expect.stringContaining("not claiming any work"));
+      expect(signedOut.suites).toHaveLength(3);
+    });
+
+    it("runs nothing on base while the worker is paused", async () => {
+      const onRemote = vi.fn();
+      const { suites } = await runs({ passes: 5, movesAt: 0, pausedAt: 0, onRemote });
+      expect(suites).toHaveLength(3);
+      expect(onRemote).not.toHaveBeenCalled();
+    });
   });
 
   it("keeps one project's commands from another's on the same machine", async () => {

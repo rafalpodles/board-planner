@@ -1,4 +1,5 @@
 import { isAbsolute } from "node:path";
+import type { BaseMoved } from "./base-moved.js";
 import { isGitRefName } from "./config.js";
 import { childEnv } from "./env.js";
 import { CommandResult, Runner } from "./exec.js";
@@ -7,7 +8,7 @@ import { nestedRepositories } from "./hidden-files.js";
 import { NOTHING_PUSHED, Pushed, PushedCommits } from "./pushed-commits.js";
 import { plantedConfig } from "./repos.js";
 import { ClaimedTask, JudgedCheck, PassedCheck } from "./types.js";
-import { scrub } from "./scrub.js";
+import { scrub, scrubbedTail } from "./scrub.js";
 import { requireToolPath } from "./tool-path.js";
 
 const TIMEOUT_MS = 120_000;
@@ -84,6 +85,8 @@ export interface Delivery {
    * repositories to the end of this one's description (BP-1072).
    */
   linkRelated(worktreePath: string, prUrl: string, related: string[]): Promise<void>;
+  /** Replaces what an earlier run said of the base branch, and only removes it where `files` is empty. */
+  noteBaseMoved(worktreePath: string, prUrl: string, moved: BaseMoved): Promise<void>;
   /** What GitHub says of a pull request now; "unknown" when gh could not be asked or did not answer. */
   pullRequestState(cwd: string, prUrl: string): Promise<PullRequestState>;
 }
@@ -99,8 +102,9 @@ function outputTail(result: CommandResult): string {
     .filter((stream) => stream.trim())
     .join("\n")
     .trim();
-  if (output.length <= MAX_OUTPUT_CHARS) return output;
-  return `[output truncated to the last ${MAX_OUTPUT_CHARS} characters]\n${output.slice(-MAX_OUTPUT_CHARS)}`;
+  const tail = scrubbedTail(output, MAX_OUTPUT_CHARS);
+  if (output.length <= MAX_OUTPUT_CHARS) return tail;
+  return `[output truncated to the last ${MAX_OUTPUT_CHARS} characters]\n${tail}`;
 }
 
 class CommandFailure extends Error {
@@ -161,13 +165,15 @@ export function prBody(summary: string, checks: DescribedCheck[] = []): string {
 
 const CHECKS_HEADING = "### Checks run by the worker, not written by the agent";
 const RELATED_HEADING = "### Pull requests in the task's other repositories, listed by the worker";
+const BASE_MOVED_HEADING = "### The base branch changed the same files meanwhile, found by the worker";
+const MAX_MOVED_FILES = 20;
 // A heading, not a sentence: a Markdown heading or a whole line in bold, about checks and the
 // worker. The rule above the worker's own section and the "not written by the agent" label are
 // what a reader goes by; this keeps the obvious impostor out of the body (BP-780 review).
 // What the worker writes under its rules: the checks it ran, and the pull requests it listed from the
 // same run. "Related" alone is enough for the second; "pull request(s) ... other" catches the
 // worker's own wording being copied.
-const WORKER_HEADING_TEXT = String.raw`(?:checks?\b|related\s+pull\s+requests?\b|pull requests?\b[^\n]*\bother\b)[^\n]*`;
+const WORKER_HEADING_TEXT = String.raw`(?:checks?\b|related\s+pull\s+requests?\b|pull requests?\b[^\n]*\bother\b|(?:the\s+)?base\s+branch\s+changed\b)[^\n]*`;
 const WORKER_HEADING = new RegExp(
   String.raw`^\s*(?:#{1,6}\s*${WORKER_HEADING_TEXT}|(?:\*\*|__)\s*${WORKER_HEADING_TEXT}(?:\*\*|__))\s*$`,
   "i",
@@ -193,6 +199,40 @@ function checksSection(checks: DescribedCheck[]): string {
     return `- **${check.name}**${ran} (${formatDuration(check.durationMs)})`;
   });
   return ["---", "", CHECKS_HEADING, "", ...lines].join("\n");
+}
+
+// A file name is the agent's or a colleague's word: one line, and no backtick to close the span
+const inCode = (text: string) => `\`${scrub(text).replace(/[\p{Cc}\u2028\u2029`]+/gu, " ")}\``;
+
+// The whole of what baseMovedSection writes and nothing looser: the rest of the description is somebody's own
+const BASE_MOVED_SECTION = new RegExp(
+  String.raw`(?:^|\n)---\r?\n\r?\n${BASE_MOVED_HEADING}\r?\n\r?\n` +
+    "`[^`\n]*` moved from `[0-9a-f]{1,10}` to `[0-9a-f]{1,10}` after this change was started, and changed " +
+    String.raw`(?:a file|\d+ files) this pull request changes too\. Check that merging it keeps both:\r?\n\r?\n` +
+    String.raw`- [^\n]*(?:\n- [^\n]*)*(?=\n|$)`,
+  "g",
+);
+
+// The last, since the worker writes below what was there
+function withoutBaseMoved(body: string): string {
+  const section = [...body.matchAll(BASE_MOVED_SECTION)].at(-1);
+  if (!section) return body;
+  const around = [body.slice(0, section.index).trimEnd(), body.slice(section.index + section[0].length).trimStart()];
+  return around.filter(Boolean).join("\n\n");
+}
+
+function baseMovedSection({ branch, from, to, files }: BaseMoved): string {
+  const more = files.length - MAX_MOVED_FILES;
+  return [
+    "---",
+    "",
+    BASE_MOVED_HEADING,
+    "",
+    `${inCode(branch)} moved from ${inCode(from.slice(0, 10))} to ${inCode(to.slice(0, 10))} after this change was started, and changed ${files.length === 1 ? "a file" : `${files.length} files`} this pull request changes too. Check that merging it keeps both:`,
+    "",
+    ...files.slice(0, MAX_MOVED_FILES).map((file) => `- ${inCode(file)}`),
+    ...(more > 0 ? [`- and ${more} more`] : []),
+  ].join("\n");
 }
 
 const SCP_REMOTE = /^[\w.-]+@([a-z0-9.-]+\.[a-z]{2,}):([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i;
@@ -500,6 +540,28 @@ export function createDelivery(
     }
   }
 
+  async function editBody(worktreePath: string, prUrl: string, edit: (body: string) => string): Promise<void> {
+    const repo = repoArgs(prUrl);
+    if (repo.length === 0) {
+      throw new Error(`refusing to edit ${prUrl}: it names no repository, so gh would read the local checkout`);
+    }
+    const gh = requireToolPath("gh", ghPath);
+    const view = await run(gh, ["pr", "view", prUrl, "--json", "body", ...repo], worktreePath);
+    if (view.code !== 0) throw failure("gh pr view", view);
+    let body: unknown;
+    try {
+      const parsed: unknown = JSON.parse(view.stdout);
+      body = isRecord(parsed) ? parsed.body : undefined;
+    } catch {
+      body = undefined;
+    }
+    if (typeof body !== "string") throw new Error(`gh pr view printed no description for ${prUrl}`);
+    const edited = edit(body);
+    if (edited === body) return;
+    const result = await run(gh, ["pr", "edit", prUrl, "--body", edited, ...repo], worktreePath);
+    if (result.code !== 0) throw failure("gh pr edit", result);
+  }
+
   async function refuseUnpushable(worktreePath: string, branch: string, commit: string): Promise<void> {
     // Refused rather than falling back to the branch name: the worktree's ref store is exactly
     // what an agent running inside it can rewrite, so a push that trusts the branch name sends
@@ -774,27 +836,17 @@ export function createDelivery(
     async linkRelated(worktreePath, prUrl, related) {
       const urls = related.filter((url) => PR_URL_EXACT.test(url) && url !== prUrl);
       if (urls.length === 0) return;
-      const repo = repoArgs(prUrl);
-      if (repo.length === 0) {
-        throw new Error(`refusing to edit ${prUrl}: it names no repository, so gh would read the local checkout`);
-      }
-      const gh = requireToolPath("gh", ghPath);
-      const view = await run(gh, ["pr", "view", prUrl, "--json", "body", ...repo], worktreePath);
-      if (view.code !== 0) throw failure("gh pr view", view);
-      let body: unknown;
-      try {
-        const parsed: unknown = JSON.parse(view.stdout);
-        body = isRecord(parsed) ? parsed.body : undefined;
-      } catch {
-        body = undefined;
-      }
-      if (typeof body !== "string") throw new Error(`gh pr view printed no description for ${prUrl}`);
       // Named by the repository in the url gh printed, never by anything the server or the agent wrote
       const lines = urls.map((url) => `- ${url}`);
       const section = ["---", "", RELATED_HEADING, "", ...lines].join("\n");
-      const edited = `${body.replace(/\s+$/, "")}\n\n${section}`;
-      const result = await run(gh, ["pr", "edit", prUrl, "--body", edited, ...repo], worktreePath);
-      if (result.code !== 0) throw failure("gh pr edit", result);
+      await editBody(worktreePath, prUrl, (body) => `${body.replace(/\s+$/, "")}\n\n${section}`);
+    },
+
+    async noteBaseMoved(worktreePath, prUrl, moved) {
+      await editBody(worktreePath, prUrl, (body) => {
+        const without = withoutBaseMoved(body);
+        return moved.files.length === 0 ? without : `${without.replace(/\s+$/, "")}\n\n${baseMovedSection(moved)}`;
+      });
     },
 
     pullRequestState,

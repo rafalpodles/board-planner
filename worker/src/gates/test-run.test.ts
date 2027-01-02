@@ -46,6 +46,13 @@ function runnerReturning(result: CommandResult) {
 }
 
 describe("testRunGate", () => {
+  it("shows no half of a key where the output is cut", async () => {
+    const { runner } = runnerReturning({ ...ok, code: 1, stdout: `-----BEGIN PRIVATE KEY-----\n${"MIIEow".repeat(200)}\n-----END PRIVATE KEY-----\n${"x".repeat(1500)}` });
+    const { reason } = await testRunGate(runner, NPM_PATH, TIMEOUT_MS).run(context);
+    expect(reason).toContain("[redacted]");
+    expect(reason).not.toContain("MIIEow");
+  });
+
   it("accepts a passing suite", async () => {
     const { runner } = runnerReturning(ok);
 

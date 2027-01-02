@@ -33,7 +33,7 @@ repository's own scripts. The first rejection stops the run:
 | `protected-paths` | the change touches files a later step executes or loads as instructions — manifests and lockfiles, build and test configs, anything under `scripts/`, `.husky/`, `.github/workflows/`, `.github/actions/` or `.claude/`, agent instruction files, container and CI manifests, the build manifests of other ecosystems, and `.gitattributes`/`.gitmodules` |
 | `test-presence` | the change touches code without touching a test |
 | `build` | `npm run build` fails |
-| `test-run` | the test suite fails |
+| `test-run` | the test suite fails, unless the same tests already fail on the base commit (below) |
 | `review` | a second Claude, with a clean context, rejects the diff — present because the agent carries a Reviewed gate |
 
 A rejection pushes the branch — unless the run committed nothing, the provenance check refuses the
@@ -107,6 +107,66 @@ when that stays open, the record has no `pushedCommits` at all: the remote canno
 has moved to another commit, or the push timed out, which a slow remote may still finish. An empty list says
 that this run pushed none, and not that nothing newer is on the branch: a worker that crashed leaves
 no record, and neither does the push of a refused change a person accepted.
+
+When the base branch has moved since the run began and changed a file the pull request changes too,
+the worker says so in the description, with the two commits and the files (BP-1295). It is asked once,
+right after the pull request is opened; a later attempt replaces or removes what an earlier one wrote.
+
+### Tests that were already failing
+
+When the suite runs to its end and fails, the worker runs it again on the commit the run started from
+before it blames the change (BP-1295, `base-tests.ts`). Nothing runs on base while the tests pass.
+
+- **The same run.** The Builds gate before the tests, if the agent has one, and then the Tests gate: the same
+  commands, working directory, time limits and confinement, in a clean checkout of its own beside the run's
+  worktree, removed afterwards. Both count against the run's ceiling.
+- **The same failure.** Base is blamed only when nothing the suite said speaks against it. The failing tests
+  are read from the whole output (`gates/suite-failure.ts` knows vitest, jest, mocha, `node --test`, TAP,
+  Playwright, pytest, unittest, go, cargo, Maven, Gradle and RSpec), without their order, timing, place or
+  paths, and each name as often as it is printed, since two tests can share one. A name that fails more often
+  with the change makes it the change's, and the comment says which. Otherwise the exit codes must be the same
+  and the change may print no line that base does not print as often, whatever it says: a formatter prints the
+  name of a file and nothing else. A line, or a number in one, is left out only in the shape a runner is known
+  to print it in (`gates/compared-lines.ts`): passing tests, totals, how long a test took, the line number of
+  a stack frame, a download of Maven's. Everything else is compared as printed, a check's own percentage or
+  duration included. Past 50,000 lines or 5 million characters nothing is compared. A runner that names no
+  test has to print the same both times. A check that fails without printing anything, beside tests that were
+  red already, cannot be seen this way, and base is blamed for it.
+- **Limits.** Undecided although base is red, because the output cannot be told from a new failure: a change
+  that adds a group to `jest --verbose` or mocha, moves the lines of the red test's own file, adds a skipped
+  test, or changes the numbers of a coverage report or the time stamps of a log; Playwright's `line` and `dot`
+  reporters with retries, and vitest's `tap-flat`. So is a runner whose output is known in part (mocha, cargo,
+  RSpec) or not at all (PHPUnit), where it prints anything else that moves. Undecided costs nothing new: the
+  failure counts as the change's own, as it did before base was asked. The other way round, a line that begins
+  with a tick or with `ok` and a number is taken for a passed test whatever follows, so a check that reports a
+  problem that way is not seen. And a secret with a space in it can lose its beginning, and show the rest, in
+  the end of an output where nearly everything after it is hidden too. A key that is cut off before its end is
+  not recognised where its lines are wrapped at under 32 characters.
+- **Base is the reason.** The run is recorded as a machine fault, the task goes to the review column with its
+  attempt given back and a comment naming the tests and the commit, and the branch is pushed for inspection (a
+  run in several repositories pushes nothing, and keeps its worktrees). The run's record lists the tests gate
+  as refused on that commit, never as passed, and its detail says that base was red.
+- **It cannot be told** (`undecided`, with a typed reason). The build fails on base, the suite does not finish
+  there, the two failures cannot be shown to be the same, a program or a package is missing on both sides and
+  no gate of the agent installs any, or the run has under half a minute left: the change is refused as before,
+  and the comment says after the gate's output why base could not answer. A passing test that logs a line base
+  never logged is enough for that.
+- **Remembered.** A red base commit is kept in memory for six hours, fifty of them, per repository, commit,
+  commands and build gate, and dropped as soon as the suite passes anywhere on that repository. A green one is
+  never kept: it is asked again, which costs machine time, where a database that went down after it was
+  remembered would charge every run to its agent.
+- **A base that stays red.** The first such run leaves the queue going, since the next task may be the one
+  that repairs the tests. When they were already red there in the last day or so and have not been seen to
+  pass since, the agent is held as for a settings fault, and the worker runs the tests on base again between
+  tasks (`base-watch.ts`): when the branch has moved, looked at every five minutes, when the same commands
+  pass in a run with a change in it, and otherwise after 10, 20, 40 and then every 60 minutes. A commit that
+  gives no answer is asked again after 5, 10, 20 and so on. That starts no agent. It runs the gates of the
+  agent whose run is held, so two agents with other gates are asked for and let go apart. One repository's
+  tests run at a time, the one that waited longest first, and after each the worker leaves at least as long
+  for other work as they took, or as a repository that does not answer did. The hold lifts when they pass on
+  base, and not when they pass with a change that is not merged; also when the project's commands or the
+  agent's gates change, after a day, or when the worker restarts. Nothing starts on base while the worker is
+  paused, and a stop ends what runs there.
 
 ## Configuration
 

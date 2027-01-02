@@ -86,6 +86,7 @@ describe("an ignored file a step wrote, before a gate runs it", () => {
       delivered: vi.fn<Reporter["delivered"]>(async () => {}),
       failed: vi.fn<Reporter["failed"]>(async () => {}),
       settingsFault: vi.fn<Reporter["settingsFault"]>(async () => {}),
+      redOnBase: vi.fn<Reporter["redOnBase"]>(async () => {}),
       noted: vi.fn<Reporter["noted"]>(async () => {}),
     };
     const delivery = {
@@ -96,6 +97,7 @@ describe("an ignored file a step wrote, before a gate runs it", () => {
       merge: vi.fn<Delivery["merge"]>(async () => "merged"),
       isPrivate: vi.fn<Delivery["isPrivate"]>(async () => null),
       linkRelated: vi.fn<Delivery["linkRelated"]>(async () => {}),
+      noteBaseMoved: vi.fn<Delivery["noteBaseMoved"]>(async () => {}),
       pullRequestState: vi.fn<Delivery["pullRequestState"]>(async () => "open"),
     };
     const ran: string[] = [];

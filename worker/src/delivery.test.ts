@@ -500,6 +500,13 @@ describe("openPr", () => {
     );
   });
 
+  it("says why gh failed without half of a key where its output is cut", async () => {
+    const { runner } = fakeCli({ "gh pr create": { code: 1, stderr: `-----BEGIN PRIVATE KEY-----\n${"MIIEow".repeat(200)}\n-----END PRIVATE KEY-----\n${"x".repeat(1500)}` } });
+    const failed = await createDelivery(runner, gitPath, ghPath).openPr("/wt", "cp-9/worker", task, "summary").catch(String);
+    expect(failed).toContain("[redacted]");
+    expect(failed).not.toContain("MIIEow");
+  });
+
   it("caps a runaway summary so the body cannot exceed the argument limit", async () => {
     const run = vi.fn().mockResolvedValue({ ...ok, stdout: "https://github.com/x/y/pull/7" });
     await createDelivery({ run }, gitPath, ghPath).openPr("/wt", "cp-158/worker", task, "x".repeat(200_000));
@@ -1061,6 +1068,64 @@ describe("the pull requests a run in several repositories lists in each other", 
         delivery({ "gh pr view": { stdout: JSON.stringify({ body: "x" }) }, "gh pr edit": { code: 1, stderr: "nope" } }).delivery.linkRelated("/wt", A, [B])
       ).rejects.toThrow(/gh pr edit failed/);
       await expect(delivery({ "gh pr view": { stdout: "{}" } }).delivery.linkRelated("/wt", A, [B])).rejects.toThrow(/no description/);
+    });
+  });
+
+  describe("noteBaseMoved", () => {
+    const MOVED = { branch: "main", from: "0123456789abcdef", to: "fedcba9876543210", files: ["src/a.ts"] };
+    const edited = async (body: string, moved = MOVED) => {
+      const { delivery: d, run } = delivery({ "gh pr view": { stdout: JSON.stringify({ body }) } });
+      await d.noteBaseMoved("/wt", A, moved);
+      const edit = run.mock.calls.map(([, args]) => args as string[]).find((args) => args[1] === "edit");
+      return edit ? valueOf(edit, "--body") : null;
+    };
+    const SECTION =
+      "---\n\n### The base branch changed the same files meanwhile, found by the worker\n\n`main` moved from `0123456789` to `fedcba9876` after this change was started, and changed a file this pull request changes too. Check that merging it keeps both:\n\n- `src/a.ts`";
+
+    it("says which files, under a heading of the worker's own", async () => {
+      expect(await edited("The change.\n")).toBe(`The change.\n\n${SECTION}`);
+    });
+
+    it("replaces what an earlier run said, and keeps the sections on either side", async () => {
+      const related = `---\n\n### Pull requests in the task's other repositories, listed by the worker\n\n- ${B}`;
+      const before = `The change.\n\n${SECTION.replace("src/a.ts", "src/old.ts")}\n\n${related}`;
+      expect(await edited(before)).toBe(`The change.\n\n${related}\n\n${SECTION}`);
+      expect(await edited(before, { ...MOVED, files: [] })).toBe(`The change.\n\n${related}`);
+      expect(await edited(`The change.\n\n${SECTION}`, { ...MOVED, files: [] })).toBe("The change.");
+    });
+
+    it("leaves alone everything that is not exactly its own section", async () => {
+      const heading = SECTION.slice(5, SECTION.indexOf("\n\n`main`"));
+      const before = [
+        `Somebody wrote: ${heading} is what the worker says.\n\n---\n\nkeep`,
+        `> ${SECTION.replaceAll("\n", "\n> ")}\n\nkeep`,
+        `A sentence that ends in a rule ${SECTION}\n\nkeep`,
+        `keep\n\n---\n\n${heading}\n\nMy own words about it.\n\nkeep`,
+      ];
+      for (const body of before) {
+        expect(await edited(body, { ...MOVED, files: [] })).toBeNull();
+        expect(await edited(body)).toBe(`${body}\n\n${SECTION}`);
+      }
+      expect(await edited(`above\n\n${SECTION}\n\nA reviewer's own words.\n`, { ...MOVED, files: [] })).toBe("above\n\nA reviewer's own words.\n");
+      expect(await edited(`above\r\n\r\n${SECTION.replaceAll("\n", "\r\n")}\r\n`, { ...MOVED, files: [] })).toBe("above");
+    });
+
+    it("writes nothing where there is nothing to say or to remove", async () => {
+      expect(await edited("The change.\n\n---\n\nmore", { ...MOVED, files: [] })).toBeNull();
+    });
+
+    it("lists twenty files, and no name that could leave its line", async () => {
+      const files = ["a`b\n## c.ts", ...Array.from({ length: 24 }, (_, n) => `src/${n}.ts`)];
+      const body = (await edited("x", { ...MOVED, files })) ?? "";
+      expect(body).toContain("changed 25 files this pull request changes too");
+      expect(body).toContain("- `a b ## c.ts`\n");
+      expect(body.match(/^- `/gm)).toHaveLength(20);
+      expect(body).toContain("- and 5 more");
+    });
+
+    it("takes the heading out of the agent's own summary", () => {
+      expect(prBody("did it\n### The base branch changed nothing\n**Base branch changed the same files**")).toBe("did it");
+      expect(prBody("The base branch changed meanwhile, so I rebased.")).toBe("The base branch changed meanwhile, so I rebased.");
     });
   });
 

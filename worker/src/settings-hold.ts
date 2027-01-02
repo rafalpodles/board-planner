@@ -1,6 +1,7 @@
 import type { HeldAgent } from "./api.js";
+import { gateKindsOf } from "./base-tests.js";
 import { gateCommandsOf, GateCommands } from "./gates/gate-commands.js";
-import type { ClaimedTask } from "./types.js";
+import type { ClaimedTask, SnapshotEntry } from "./types.js";
 
 type GateSettings = Partial<GateCommands> & { baseBranch?: string; remotes?: string[] };
 
@@ -20,28 +21,50 @@ const NAME_LIMIT = 60;
 // length a program path decides
 export function describeHold(project: string, hold: StandingHold): string {
   const name = hold.agentName.length > NAME_LIMIT ? `${hold.agentName.slice(0, NAME_LIMIT - 1)}…` : hold.agentName;
+  if (hold.base) {
+    return (
+      `${project}: agent "${name}" is held, its tasks left in their column until the tests pass on ${hold.base.branch}, ` +
+      `which this worker checks between tasks, or the project's commands or the agent's gates change; a day at most, ` +
+      `or until this worker restarts: ${hold.reason}`
+    );
+  }
   return (
     `${project}: agent "${name}" is held, its tasks left in their column until the project's commands, repositories ` +
     `or base branch change, or the agent's gates do; a day at most, or until this worker restarts: ${hold.reason}`
   );
 }
 
+/** A hold on a base branch whose tests are red, which ends when they pass. */
+export interface BaseHold {
+  remote: string;
+  branch: string;
+  sha: string;
+  /** The task whose run found it, and the gates that did, for running them there again. */
+  task: ClaimedTask;
+  entries: SnapshotEntry[];
+}
+
 interface Hold {
   fingerprint: string;
+  commands: string;
   gates: string[];
   agentName: string;
   reason: string;
   since: number;
+  base?: BaseHold;
 }
 
 export interface StandingHold {
   agentId: string;
   agentName: string;
   reason: string;
+  base?: BaseHold;
 }
 
 export interface SettingsHolds {
-  hold(task: ClaimedTask, settings: GateSettings, reason: string): void;
+  hold(task: ClaimedTask, settings: GateSettings, reason: string, base?: BaseHold): void;
+  /** These gates passed on that base branch with these commands, so no agent is held for having failed them there. */
+  basePassed(base: Pick<BaseHold, "remote" | "branch">, commands: GateCommands, entries: SnapshotEntry[]): void;
   /** A task of a held agent was handed out, so the server no longer holds it. */
   release(task: ClaimedTask): void;
   /** What the board said it still steps over on this project; it lifts a hold when the agent's gates change. */
@@ -67,14 +90,24 @@ export function createSettingsHolds(log: (message: string) => void, now: () => n
   }
 
   return {
-    hold(task, settings, reason) {
+    basePassed(base, commands, entries) {
+      for (const [projectId, ofProject] of held) {
+        for (const [agentId, hold] of ofProject) {
+          if (hold.base?.remote !== base.remote || hold.base.branch !== base.branch || hold.commands !== JSON.stringify(gateCommandsOf(commands)) || gateKindsOf(hold.base.entries) !== gateKindsOf(entries)) continue;
+          ofProject.delete(agentId);
+          log(`project ${projectId}: claiming for agent ${agentId} again, since the tests pass on ${hold.base.branch}`);
+        }
+      }
+    },
+
+    hold(task, settings, reason, base) {
       const { agentId, name, sequence } = task.agent;
       if (!agentId) return;
       const gates = sequence.filter((entry) => entry.kind === "gate").map((entry) => entry.gateKind ?? "");
       const ofProject = held.get(task.projectId) ?? new Map<string, Hold>();
-      ofProject.set(agentId, { fingerprint: fingerprintOf(settings), gates, agentName: name, reason, since: now() });
+      ofProject.set(agentId, { fingerprint: fingerprintOf(settings), commands: JSON.stringify(gateCommandsOf(settings)), gates, agentName: name, reason, since: now(), base });
       held.set(task.projectId, ofProject);
-      log(`holding agent ${agentId} on project ${task.projectId} until its settings change, for a day at most`);
+      log(`holding agent ${agentId} on project ${task.projectId} until ${base ? `the tests pass on ${base.branch}` : "its settings change"}, for a day at most`);
     },
 
     release(task) {
@@ -97,7 +130,7 @@ export function createSettingsHolds(log: (message: string) => void, now: () => n
     },
 
     standing(projectId, settings) {
-      return current(projectId, settings).map(([agentId, { agentName, reason }]) => ({ agentId, agentName, reason }));
+      return current(projectId, settings).map(([agentId, { agentName, reason, base }]) => ({ agentId, agentName, reason, ...(base ? { base } : {}) }));
     },
   };
 }

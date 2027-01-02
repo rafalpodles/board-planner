@@ -1,6 +1,8 @@
 import { dirname } from "path";
 import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
 import { ApiClient, BoardColumnRole, COMMAND_GATES, StatusIds } from "./api.js";
+import { noteMovedBase } from "./base-moved.js";
+import { BaseTests, BaseTestsAnswer, entriesForBase, inFull } from "./base-tests.js";
 import { createBudget } from "./budget.js";
 import { commitAll, MissingIdentityError, TamperedCheckoutError } from "./commit.js";
 import { WorkerConfig } from "./config.js";
@@ -9,6 +11,7 @@ import { refusedAtPush } from "./gates/protected-paths.js";
 import { gateCommandsOf, gateConfigFault, usesOwnCommands } from "./gates/gate-commands.js";
 import { unexpectedHistory } from "./provenance.js";
 import { failedToMerge, RunState, runStep } from "./steps.js";
+import { besideRefusal, redOnBaseDetail } from "./red-on-base.js";
 import { createRunCost } from "./run-cost.js";
 import { onTheRemote, recordFor, RunRecord } from "./run-record.js";
 import { StreamEvent } from "./stream.js";
@@ -27,6 +30,7 @@ import { scrub } from "./scrub.js";
 import { SentTaskContext } from "./task-context.js";
 import { OutcomeKind, Phase, Telemetry } from "./telemetry.js";
 import {
+  BaseAccess,
   BaseUnavailableError,
   PoisonedCheckoutError,
   Workspace,
@@ -49,6 +53,9 @@ export interface PipelineDeps {
   createReporter: (api: ApiClient, statusIds: StatusIds) => Reporter;
   createDelivery: (runner: Runner, baseBranch?: string) => Delivery;
   workspace: Workspace;
+  /** With `baseTests`, what tells a test that fails because of the change from one that failed before it. */
+  base?: BaseAccess;
+  baseTests?: BaseTests;
   executor: Executor;
   collectDiff: (
     runner: Runner,
@@ -98,6 +105,39 @@ export interface PipelineDeps {
   // Where the run says what it is doing. Left out entirely, the run behaves exactly as it did
   // before there was anything to say it to.
   telemetry?: Pick<Telemetry, "emit" | "emitEvent">;
+}
+
+/**
+ * Whether the tests a gate just refused were red before the run changed anything. Null where the
+ * question does not arise: the gate is not the tests, or the suite did not run to its end.
+ */
+export async function askOfBase(
+  deps: Pick<PipelineDeps, "baseTests" | "gateFor" | "config" | "signal" | "logError">,
+  run: {
+    task: ClaimedTask;
+    position: number;
+    verdict: GateResult;
+    base: BaseAccess | undefined;
+    baseSha: string;
+    runner: Runner;
+    fallbacks: GateFallbacks;
+    budget: ReturnType<typeof createBudget>;
+  },
+): Promise<BaseTestsAnswer | null> {
+  if (!deps.baseTests || !run.base || !run.verdict.suite) return null;
+  const answer = await deps.baseTests.ask({
+    task: run.task,
+    base: run.base,
+    baseSha: run.baseSha,
+    failure: run.verdict.suite,
+    commands: gateCommandsOf(deps.config),
+    entries: entriesForBase(run.task.agent.sequence, run.position),
+    gateFor: (entry, timeoutMs) => deps.gateFor(entry, run.runner, timeoutMs, run.fallbacks),
+    timeoutFor: () => (run.budget.remaining() < MIN_ENTRY_MS ? 0 : run.budget.forEntry(gateCapFor(deps.config))),
+    signal: deps.signal,
+  });
+  if (answer.kind === "undecided") deps.logError?.(`${run.task.taskKey}: ${scrub(inFull(answer))}`);
+  return answer;
 }
 
 // Named for what it bounds. run-record.ts has a cap of its own, ten times this, for the wire
@@ -833,6 +873,19 @@ export async function runTask(
           return;
         }
 
+        if (outcome.kind === "ok" && entry.key === "pull-request") {
+          await noteMovedBase({
+            base: deps.base,
+            baseBranch: config.baseBranch,
+            baseSha: worktree.baseSha,
+            changedFiles: async () => (await deps.collectDiff(runner, pinned.path, pinned.baseSha)).changedFiles,
+            delivery,
+            worktreePath: worktree.path,
+            prUrl: state.prUrl,
+            failed: (message) => quietly(() => reporter.noted(task, message)),
+          });
+        }
+
         if (outcome.kind === "usage_limit") {
           settle("released", "usage limit reached");
           await reporter.released(
@@ -912,11 +965,12 @@ export async function runTask(
           return;
         }
       } else {
-        const gate = deps.gateFor(entry, runner, budget.forEntry(gateCapFor(config)), {
+        const fallbacks: GateFallbacks = {
           maxDiffLines: config.maxDiffLines,
           maxDiffFiles: config.maxDiffFiles,
           reviewModel: config.reviewModel ?? "",
-        });
+        };
+        const gate = deps.gateFor(entry, runner, budget.forEntry(gateCapFor(config)), fallbacks);
         // Not skipped: skipping runs a shorter agent than the one somebody composed, and a missing
         // check looks exactly like a check that passed.
         if (!gate) {
@@ -981,6 +1035,7 @@ export async function runTask(
         if (verdict.ok) {
           ignoredBeforeSteps = await ignoredFiles(runner, deps.gitPath, worktree.path);
           state.checks.push(judged(pass));
+          if (entry.gateKind === "test-run" && deps.base) deps.baseTests?.passed(deps.base.remote, gateCommandsOf(config));
         }
 
         if (!verdict.ok) {
@@ -1031,6 +1086,18 @@ export async function runTask(
             return;
           }
           state.checks.push(judged("refused"));
+
+          const onBase = await askOfBase(deps, {
+            task,
+            position,
+            verdict,
+            base: deps.base,
+            baseSha: worktree.baseSha,
+            runner,
+            fallbacks,
+            budget,
+          });
+          if (onBase && (await releaseIfAborted(deps, reporter, task, "", settleStop()))) return;
 
           // The refusals that must not push: a pushed branch carrying .github/workflows/*.yml
           // runs in Actions with the repository's secrets, whatever this verdict said — and since
@@ -1088,6 +1155,22 @@ export async function runTask(
           // A comment of its own, because a long verdict is cut and would take this with it
           if (taken) await reporter.noted(task, `${taken.message}.`);
 
+          if (onBase?.kind === "red-on-base") {
+            const notPushed = withholdsPush ? withheldAtPush : pushFailed && `${pushFailed}.`;
+            settle("machineFault", redOnBaseDetail(onBase));
+            await reporter.redOnBase(
+              task,
+              onBase,
+              config.baseBranch,
+              state.pushedCommit === null
+                ? `The worker could not confirm that the work was pushed: ${pushFailed}. \`${branch}\` may or may not have it; it is also in the worktree at \`${worktree.path}\` on the worker host, until the next attempt rebuilds it.`
+                : notPushed
+                  ? `The work was not pushed: ${notPushed} It is in the worktree at \`${worktree.path}\` on the worker host, until the next attempt rebuilds it.`
+                  : `The work is kept: it is pushed to \`${taken?.savedTo ?? branch}\`.`,
+            );
+            return;
+          }
+
           // The comparison is against the raw verdict, before either annotation below: a decorated
           // copy fed back as next attempt's "previous reason" would never equal itself again, and
           // the repeat this is meant to catch would go unnoticed a second time running (BP-289).
@@ -1118,6 +1201,7 @@ export async function runTask(
             // gate's demand is that a human read the change — which otherwise means a shell on
             // whichever machine happened to claim the task.
             diff.patch,
+            besideRefusal(onBase),
           );
           return;
         }
