@@ -53,6 +53,16 @@ describe("judgeRules", () => {
     expect(reasons(ALL, over)).toEqual(expected);
   });
 
+  it("says which pull request and how many criteria, for a screen's own short words (BP-1255)", () => {
+    const over = { linkedPRs: [pr({ state: "open", ci: "failure", ciPassed: false })], checklist: [{ done: true }, { done: false }, {}] };
+    expect(judgeRules(board(ALL), "shipped", task(over)).missing).toMatchObject([
+      { rule: "merged", pullRequest: 7 },
+      { rule: "ci", pullRequest: 7 },
+      { rule: "checklist", open: 2 },
+    ]);
+    expect(judgeRules(board(ALL), "shipped", task({ linkedPRs: [] })).missing[0]).not.toHaveProperty("pullRequest");
+  });
+
   it("asks for the branch the board merges into, not one called main", () => {
     const develop = { worker: { policy: { baseBranch: "develop" } } };
     expect(reasons([rule("merged")], {}, develop)).toEqual(["merged:other_branch"]);

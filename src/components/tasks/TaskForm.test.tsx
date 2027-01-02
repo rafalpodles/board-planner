@@ -166,3 +166,50 @@ describe("a form for somebody who may not place or assign the task (BP-1184)", (
     expect(body).toHaveProperty("assignee", null);
   });
 });
+
+describe("a task created straight into a column whose rules refuse it (BP-1255)", () => {
+  const refusal = Object.assign(new Error("TP-4 cannot be created: no pull request is linked to it"), {
+    status: 409,
+    body: { ruleConflict: { column: { id: "in_progress", label: "In Progress" }, missing: [{ rule: "merged", reason: "no_pull_request", text: "no pull request is linked to it" }] } },
+  });
+  async function create(mayOverride: boolean) {
+    const onSaved = vi.fn();
+    api.post.mockRejectedValueOnce(refusal);
+    render(<TaskForm projectId="p1" onSaved={onSaved} onCancel={() => {}} mayOverride={mayOverride} />);
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Login is broken" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create Task" }));
+    return { onSaved, dialog: await screen.findByRole("dialog", { name: "Not Created: 1 Thing Missing" }) };
+  }
+
+  it("says what is missing in short, and creates it with a reason", async () => {
+    const { onSaved, dialog } = await create(true);
+    expect(dialog.textContent).toContain("No pull request");
+    expect(document.body.textContent).not.toContain("is linked to it");
+
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Shipped by hand" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create Anyway" }));
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(api.post.mock.calls.map(([, body]) => body.overrideReason)).toEqual([undefined, "Shipped by hand"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the form as it was when the reader closes the list", async () => {
+    const { onSaved } = await create(false);
+    expect(screen.queryByLabelText("Reason")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe("Login is broken");
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it("keeps the dialog and the reason when creating it fails again", async () => {
+    await create(true);
+    api.post.mockRejectedValueOnce(new Error("offline"));
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Shipped by hand" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create Anyway" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Not created. Try again.");
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Reason").value).toBe("Shipped by hand");
+  });
+});

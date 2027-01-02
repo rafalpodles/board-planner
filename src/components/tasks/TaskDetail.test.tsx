@@ -36,9 +36,10 @@ vi.mock("./TaskActivityPanel", () => ({
   ),
 }));
 vi.mock("./TaskLinks", () => ({
-  TaskLinks: ({ mayEditTask }: { mayEditTask?: (other: { createdBy?: unknown; status: string }) => boolean }) => (
+  TaskLinks: ({ mayEditTask, mayOverride }: { mayEditTask?: (other: { createdBy?: unknown; status: string }) => boolean; mayOverride?: boolean }) => (
     <div
       data-testid="task-links"
+      data-may-override={String(mayOverride)}
       data-edits-mine={String(mayEditTask?.({ createdBy: { _id: "u1" }, status: "todo" }))}
       data-edits-theirs={String(mayEditTask?.({ createdBy: { _id: "u2" }, status: "todo" }))}
     />
@@ -922,6 +923,56 @@ describe("TaskDetail for a role that may act only on the tasks assigned to it (B
     expect(screen.getByTestId("status-read-only")).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Assignee" }).closest("fieldset")?.disabled).toBe(true);
     expect(screen.queryAllByRole("button", { name: "Archive Task" })).toHaveLength(0);
+  });
+});
+
+describe("TaskDetail, a move the column's rules refuse (BP-1255)", () => {
+  const refusal = () => Object.assign(new Error("TP-4 cannot move: no pull request is linked to it"), {
+      status: 409,
+      body: { ruleConflict: { column: { id: "in_progress", label: "In Progress" }, missing: [{ rule: "merged", reason: "no_pull_request", text: "no pull request is linked to it" }] } },
+    });
+  const moveIt = async () => {
+    api.patch.mockRejectedValueOnce(refusal());
+    await loaded();
+    await act(async () => screen.getByRole("combobox", { name: "Status" }).click());
+    await act(async () => screen.getByRole("option", { name: /In Progress/i }).click());
+  };
+  const as = (permissions: Iterable<string>) => {
+    const base = api.get.getMockImplementation()!;
+    api.get.mockImplementation((url: string) => (url === "/api/projects/TP" ? Promise.resolve({ ...project, permissions: [...permissions] }) : base(url)));
+  };
+
+  it("says what is missing, reads the history the refusal wrote, and moves it with a reason", async () => {
+    renderDetail();
+    await loaded();
+    const key = () => Number(screen.getByTestId("activity-panel").dataset.historyKey);
+    const before = key();
+    await moveIt();
+
+    expect(screen.getByRole("dialog", { name: "Not Moved: 1 Thing Missing" }).textContent).toContain("No pull request");
+    expect(toast).not.toHaveBeenCalledWith("Failed to update status", "error");
+    expect(key()).toBeGreaterThan(before);
+
+    api.patch.mockResolvedValueOnce({});
+    vi.mocked(emitBoardRefresh).mockClear();
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Shipped by hand" } });
+    await act(async () => screen.getByRole("button", { name: "Move Anyway" }).click());
+
+    expect(api.patch).toHaveBeenLastCalledWith("/api/projects/TP/tasks/t1/status", { status: "in_progress", overrideReason: "Shipped by hand" });
+    expect(emitBoardRefresh).toHaveBeenCalledWith("TP");
+  });
+
+  it.each([
+    ["owner", "true", 1],
+    ["member", "false", 0],
+  ] as const)("lets the %s past the rules here and on a linked task: %s", async (role, linked, fields) => {
+    as(PRESET_ROLES[role]);
+    renderDetail();
+    await moveIt();
+
+    expect(screen.getByRole("dialog", { name: "Not Moved: 1 Thing Missing" })).toBeTruthy();
+    expect(screen.queryAllByLabelText("Reason")).toHaveLength(fields);
+    expect(screen.getByTestId("task-links").dataset.mayOverride).toBe(linked);
   });
 });
 

@@ -597,6 +597,25 @@ describe("editing a linked task from its row (BP-1187)", () => {
     expect((trigger as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("says what a linked task is missing for its column, and moves it past that with a reason", async () => {
+    api.patch.mockRejectedValueOnce(Object.assign(new Error("TP-4 cannot move: no pull request is linked to it"), {
+      status: 409,
+      body: { ruleConflict: { column: { id: "in_progress", label: "In Progress" }, missing: [{ rule: "merged", reason: "no_pull_request", text: "no pull request is linked to it" }] } },
+    }));
+    renderRow({ mayOverride: true });
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Status of TP-4: To Do" }));
+    fireEvent.click(await screen.findByRole("option", { name: /In Progress/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Not Moved: 1 Thing Missing" });
+    expect(dialog.textContent).toContain("No pull request");
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Shipped by hand" } });
+    fireEvent.click(screen.getByRole("button", { name: "Move Anyway" }));
+
+    await vi.waitFor(() =>
+      expect(api.patch).toHaveBeenLastCalledWith("/api/projects/p1/tasks/child/status", { status: "in_progress", overrideReason: "Shipped by hand" })
+    );
+  });
+
   it("does not force a held linked task when the dialog is cancelled", async () => {
     api.patch.mockRejectedValueOnce(
       Object.assign(new Error("held"), {
