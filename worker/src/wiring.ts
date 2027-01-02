@@ -81,6 +81,8 @@ import {
   PreflightReport,
   markClaudeLimitReached,
   markClaudeLoginRefused,
+  claudeCannotStart,
+  markClaudeCannotStart,
   refreshClaudeSession,
   refreshCodexSession,
   runPreflight,
@@ -524,11 +526,24 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     return claudeRow()?.detail === CLAUDE_SIGNED_OUT;
   }
 
-  // Once per poll while claude says it is signed out, and after a run found it so, which is how a
-  // session that ended under a running worker first shows: `claude auth login` needs no restart
+  function claudeDown(): boolean {
+    return claudeSignedOut() || claudeCannotStart(preflight);
+  }
+
+  // A new version of the CLI can end it, so it is asked again on every poll, like a signed-out one
+  function stopClaimsForClaudeStart(reason: string): void {
+    if (!preflight) return;
+    preflight = markClaudeCannotStart(preflight, reason);
+    reportRunnableAgents(preflight);
+    deps.logError(`taking no task that runs on Claude Code: ${reason}`);
+  }
+
+  // Once per poll while claude says it is signed out or does not start, and after a run found it so, which
+  // is how a session that ended under a running worker first shows: `claude auth login` needs no restart
   async function askClaudeAgain(): Promise<void> {
     if (!preflight) return;
     const wasSignedOut = claudeSignedOut();
+    const wasNotStarting = claudeCannotStart(preflight);
     try {
       preflight = await refreshClaudeSession({ runner: deps.runner, env: deps.env }, preflight);
     } catch (error) {
@@ -536,7 +551,8 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       return;
     }
     reportRunnableAgents(preflight);
-    if (wasSignedOut && !claudeSignedOut()) deps.log("claude is signed in again");
+    if (wasSignedOut && !claudeDown()) deps.log("claude is signed in again");
+    if (wasNotStarting && !claudeDown()) deps.log("claude starts inside the sandbox again");
   }
 
   // `auth status` reads the stored token and never asks the server, so an expired or revoked one reads
@@ -545,7 +561,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   async function holdClaimsForSession(): Promise<void> {
     await askClaudeAgain();
     const row = claudeRow();
-    if (!preflight || !row || claudeSignedOut()) return;
+    if (!preflight || !row || claudeDown()) return;
     sessionHold = { until: Date.now() + SESSION_HOLD_MS, row, account: preflight.account };
     preflight = markClaudeLoginRefused(preflight);
     reportRunnableAgents(preflight);
@@ -589,7 +605,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       sessionHold = null;
       deps.log("the hold on claude is up");
       await askClaudeAgain();
-    } else if (claudeSignedOut()) {
+    } else if (claudeDown()) {
       await askClaudeAgain();
     }
   }
@@ -974,7 +990,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       loginRanOutOn.add(key);
       return true;
     };
-    const claude = claudeAgent(resolvedToolPath("claude"), deps.runner, () => forgiveLogin("claude"), holdClaudeForLimit);
+    const claude = claudeAgent(resolvedToolPath("claude"), deps.runner, () => forgiveLogin("claude"), holdClaudeForLimit, stopClaimsForClaudeStart);
     // Empty where Codex is not installed and signed in, which is what both users below read as absent
     const codexPath = resolvedToolPath("codex") || undefined;
     const codex =
@@ -1223,7 +1239,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   }
 
   function claudeUnusable(): string {
-    if (claudeSignedOut() || sessionHold) return claudeRow()?.detail ?? CLAUDE_LOGIN_REFUSED;
+    if (claudeDown() || sessionHold) return claudeRow()?.detail ?? CLAUDE_LOGIN_REFUSED;
     return isAbsolute(preflight?.paths.claude ?? "") ? "" : `${CLAUDE_MISSING}, and no task can run without it or a signed-in Codex`;
   }
 

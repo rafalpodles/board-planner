@@ -18,12 +18,17 @@ function isClaude(value: string): boolean {
 }
 
 export function isAgentSpawn(command: string, args: readonly string[]): boolean {
-  return !isLoginRenewal(command, args) && (isClaude(command) || args.some(isClaude));
+  return !isLoginRenewal(command, args) && !isStartProbe(command, args) && (isClaude(command) || args.some(isClaude));
 }
 
 /** The worker's own call to the CLI before a run, outside the sandbox and asking no model (BP-1239) */
 export function isLoginRenewal(command: string, args: readonly string[]): boolean {
   return isClaude(command) && args[0] === "-p" && args[1] === "/usage";
+}
+
+/** The worker asking whether a coding CLI starts confined at all (BP-1309) */
+export function isStartProbe(command: string, args: readonly string[]): boolean {
+  return command === SANDBOX_COMMAND && args[args.length - 1] === "--version";
 }
 
 /** What the CLI itself was asked, with any confinement wrapper stripped off the front. */

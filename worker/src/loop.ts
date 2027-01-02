@@ -57,7 +57,8 @@ export interface LoopDeps {
    * gate is for what a machine is, not for what one run met. A run that found claude with no login is
    * the exception (BP-1077): it repeats on every task, a login can end at any time, and `auth status`
    * cannot see every way it ends. That hold expires whatever `auth status` says, so nothing here is an
-   * outage nobody can end.
+   * outage nobody can end. A CLI that stopped starting in the sandbox (BP-1309) is the other one, and it
+   * is asked again on every poll.
    */
   claimBlocked?: () => string;
   log?: (message: string) => void;

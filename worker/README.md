@@ -320,6 +320,15 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   request and Merge, and every gate but the review, run no coding CLI. The `claude` row is a warning
   there, and turns red again if Codex is signed out. A machine held for want of both notices `codex
   login` on the next poll, as it does `claude auth login` (**BP-1125**).
+- **A CLI that does not start inside the sandbox takes no work.** Running it from a shell proves nothing:
+  the sandbox shuts the home, and an install laid out in a way the profile does not open fails there alone.
+  So preflight also runs each CLI's `--version` in the profile a step gets, built by the same function
+  (`confineAgent`), with an empty temporary home and no login. One that does not start turns its row the way
+  a missing login does: the other CLI's tasks are still claimed, and while it is Claude Code the question is
+  asked again on every poll, so a fixed install needs no restart. A step or a review that ends in an error
+  asks it too, whatever the run printed or exited with. Only a CLI that does not start then makes it the
+  machine's fault, with the attempt refunded; one that starts, or that did not answer within 20 seconds,
+  leaves the failure with the run (**BP-1309**).
 - **The worker renews claude's login, because a run cannot.** The sandbox keeps a run from writing the
   Keychain, and a `claude` that cannot store a new token does not ask for one: on a Mac where nobody
   uses `claude` by hand the login used to run out within hours and every run ended in a 401. Before

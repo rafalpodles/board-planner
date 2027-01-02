@@ -15,8 +15,9 @@ import { fileURLToPath } from "node:url";
 const SRC = dirname(fileURLToPath(import.meta.url));
 
 // The implementer step and the review gate. Nothing else in this package gives the CLI a prompt: preflight
-// asks it who is signed in, and its adapter has the login renewed, both with fixed arguments (BP-1239).
-const MAY_SPAWN_THE_AGENT = ["executor.ts", "gates/review.ts"];
+// asks it who is signed in, its adapter has the login renewed, and `start.ts` asks whether it starts, all
+// with fixed arguments (BP-1239, BP-1309).
+const MAY_SPAWN_THE_AGENT = ["agents/start.ts", "executor.ts", "gates/review.ts"];
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -43,13 +44,14 @@ describe("every spawn of the agent is confined", () => {
   // The control for the assertion above, which is "nothing matches" and would stay green for ever
   // if the pattern stopped matching anything at all — a typo, or `runner.run` renamed. Everything
   // that spawns through `confine` hands the runner what it gave back, and these are all of them:
-  // the two agent calls plus preflight's own probe, which confines a shell rather than the CLI.
+  // the two agent calls, the question whether the CLI starts, and preflight's own probe of a shell.
   it("is looking for a spawn shape this package still uses", () => {
     expect(filesMatching(/\.run\(\s*spawn\.command/)).toEqual([
       // The npm gates, since BP-608: `npm test` and `npm run build` run agent-written code, and
       // `npm ci` runs it too through any dependency that ships a lifecycle script.
       "gates/confined-npm.ts",
       "gates/review.ts",
+      "agents/start.ts",
       "executor.ts",
       "preflight.ts",
     ].sort());
@@ -61,8 +63,13 @@ describe("every spawn of the agent is confined", () => {
     expect(filesMatching(/confineTool\(\s*"(claude|codex|cursor-agent)"/)).toEqual([]);
   });
 
-  it("only the implementer step and the review gate run the agent at all", () => {
-    expect(filesMatching(/confineTool\(\s*agent\.tool/)).toEqual(MAY_SPAWN_THE_AGENT);
+  it("only the implementer step, the review gate and the start check run the agent at all", () => {
+    expect(filesMatching(/confineAgent\(\s*agent,/)).toEqual(MAY_SPAWN_THE_AGENT);
+  });
+
+  // One profile for all three, or the check would pass on a CLI that a step cannot start
+  it("confines it in one place", () => {
+    expect(filesMatching(/confineTool\(\s*agent\.tool/)).toEqual(["sealed-home.ts"]);
   });
 
   // What each of them does with a refusal is behaviour, and asserted as behaviour: executor.test.ts

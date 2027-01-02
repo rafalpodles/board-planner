@@ -1,4 +1,4 @@
-import { sealedHomesFor } from "../sealed-home.js";
+import { confineAgent } from "../sealed-home.js";
 import { lstatSync, realpathSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,7 +9,7 @@ import { agentEnv } from "../env.js";
 import { CommandResult, Runner, wasStarted } from "../exec.js";
 import { AgentRun, CodingAgent } from "../agents/agent.js";
 import { claudeAgent } from "../agents/claude.js";
-import { confineTool } from "../sandbox.js";
+import { startFault } from "../agents/start.js";
 import { nodeWorktreeDisk, WorktreeDisk } from "../worktree-disk.js";
 import { gitArgs, localGitEnv, requireGitPath } from "../git-safety.js";
 import { plantedConfig } from "../repos.js";
@@ -299,9 +299,9 @@ export function reviewGate(
         // confine. It is what keeps the gate shut if either of those changes: a write tool added to
         // the reviewer's capability, or `--safe-mode` narrowed. Confined to the clean checkout,
         // which is a throwaway directory, so nothing it leaves survives the gate that made it.
-        const spawn = confineTool(agent.tool, agent.path, reviewArgs, {
+        const spawn = confineAgent(agent, reviewArgs, {
           writable: [...(agent.reviewerWritesCheckout ? [checkout.path] : []), ...run.writable],
-          sealedHomes: { ...sealedHomesFor([...agent.sessionReadable(), checkout.path]), keychain: true },
+          readable: [checkout.path],
         });
         // machineFault, not a plain refusal: an unconfinable machine has not judged the change, and
         // reporting it as the reviewer rejecting one would blame the diff and push its branch.
@@ -328,6 +328,8 @@ export function reviewGate(
         if (result.code !== 0 && agent.hitUsageLimit(result)) {
           return { ok: false, reason: `the review could not be completed: ${agent.id} usage limit reached` };
         }
+        const startFailure = await startFault(agent, runner, result, context.signal);
+        if (startFailure) return { ok: false, reason: startFailure, machineFault: true };
         if (result.code !== 0) {
           return {
             ok: false,

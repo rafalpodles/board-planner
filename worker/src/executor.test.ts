@@ -11,6 +11,7 @@ import { UNCONFINED_ESCAPE_HATCH } from "./env.js";
 import { parseStream, StreamEvent } from "./stream.js";
 import { claimedTask } from "./__fixtures__/task.js";
 import { workerConfig } from "./__fixtures__/config.js";
+import { isStartProbe } from "./__fixtures__/agent-spawn.js";
 import { CLAUDE_PATH } from "./__fixtures__/tool-paths.js";
 import { recordDir } from "./sandbox.js";
 
@@ -101,8 +102,11 @@ function fixtureWithRateLimitStatus(status: string): string {
   return stream(...events);
 }
 
+const STARTED = { code: 0, stdout: "2.1.358 (Claude Code)\n", stderr: "", timedOut: false };
+
 function runnerReturning(result: Record<string, unknown>) {
-  const run = vi.fn().mockResolvedValue(result);
+  const run = vi.fn();
+  run.mockImplementation(async (command: string, args: string[]) => (isStartProbe(command, args) ? STARTED : result));
   return { runner: { run }, run };
 }
 

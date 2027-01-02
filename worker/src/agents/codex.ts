@@ -371,6 +371,7 @@ export function codexAgent(path: string, options: CodexOptions = {}): CodingAgen
     reviewerWritesCheckout: false,
     reviewCheckoutWithout: [".agents", ".codex"],
     hasShell: true,
+    cannotStart: (reason) => options.hold?.(reason, login),
     // Its session is the copy of auth.json in the run's own home, which the confinement already lets it reach
     sessionReadable: () => [programDirectory(path)],
 

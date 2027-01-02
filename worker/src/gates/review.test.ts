@@ -5,7 +5,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { CLAUDE_SIGNED_OUT } from "../agents/claude.js";
 import { reviewGate } from "./review.js";
 import { SANDBOX_COMMAND, UNCONFINED_REASON } from "../sandbox.js";
-import { isAgentSpawn } from "../__fixtures__/agent-spawn.js";
+import { isAgentSpawn, isStartProbe } from "../__fixtures__/agent-spawn.js";
 import { CommandResult, Runner } from "../exec.js";
 import { ClaimedTask, DiffStats, GateContext } from "../types.js";
 import { claimedTask } from "../__fixtures__/task.js";
@@ -48,8 +48,8 @@ function context(diff: Partial<DiffStats> = {}, task: Partial<ClaimedTask> = {})
 // anything git would run while checking out, and then for the checkout itself — so the reviewer is
 // no longer the first call, and these tests find it by name rather than by index.
 function claudeStdout(stdout: string, overrides: Partial<CommandResult> = {}) {
-  const run = vi.fn<Runner["run"]>(async (command) =>
-    command === gitPath
+  const run = vi.fn<Runner["run"]>(async (command, args) =>
+    command === gitPath || isStartProbe(command, args)
       ? { code: 0, stdout: "", stderr: "", timedOut: false }
       : { code: 0, stdout, stderr: "", timedOut: false, ...overrides }
   );
@@ -145,6 +145,23 @@ describe("reviewGate", () => {
     const unasked = vi.fn();
     await reviewGate(claudeStdout("").runner, gitPath, CLAUDE_PATH, TIMEOUT_MS).run({ ...context({ patch: "" }), onCost: unasked });
     expect(unasked).not.toHaveBeenCalled();
+  });
+
+  // BP-1309: asked of the machine, since the code and the words are the reviewer's own to print
+  it.each([
+    ["the machine's fault when the CLI does not start", 71, { ok: false, machineFault: true, reason: "claude does not start inside this worker's sandbox: sandbox-exec: no" }],
+    ["a review that failed when it does", 0, { ok: false, reason: "the review could not be completed: claude exited 71\nsandbox-exec: no" }],
+  ])("reads a reviewer that exits 71 as %s", async (_, startsWith, expected) => {
+    const run = vi.fn<Runner["run"]>(async (command, args) => ({
+      code: command === gitPath ? 0 : isStartProbe(command, args) ? startsWith : 71,
+      stdout: "",
+      stderr: command === gitPath ? "" : "sandbox-exec: no\n",
+      timedOut: false,
+    }));
+
+    const verdict = await reviewGate({ run }, gitPath, CLAUDE_PATH, TIMEOUT_MS).run(context());
+
+    expect({ ...verdict, reason: verdict.reason.trim() }).toEqual(expected);
   });
 
   it("rejects and carries the reviewer's reason", async () => {

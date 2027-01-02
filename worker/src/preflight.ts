@@ -1,7 +1,9 @@
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { dirname, join } from "path";
-import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
+import { CLAUDE_SIGNED_OUT, claudeAgent } from "./agents/claude.js";
+import { codexAgent } from "./agents/codex.js";
+import { saysCannotStart, startConfined } from "./agents/start.js";
 import { childEnv, unconfinedAgentAllowed } from "./env.js";
 import { confine, recordDir, SANDBOX_COMMAND, UNCONFINED_ACCEPTED_DETAIL } from "./sandbox.js";
 import { npmCacheDir } from "./gates/confined-npm.js";
@@ -248,6 +250,32 @@ async function claudeSession(
   };
 }
 
+const claudeCannotStartRow = (detail: string): PreflightCheck => ({ name: "claude", ok: false, stopsClaims: true, detail });
+
+/** Red because claude does not start confined, which a new version of it can end under a running worker */
+export function claudeCannotStart(report: Pick<PreflightReport, "checks"> | null): boolean {
+  return !!report?.checks.some((check) => check.name === "claude" && !check.ok && saysCannotStart("claude", check.detail));
+}
+
+export function markClaudeCannotStart(report: PreflightReport, reason: string): PreflightReport {
+  return withClaudeSession(report, claudeCannotStartRow(reason), report.account);
+}
+
+// Where nothing is confined, or nothing can be, the sandbox row already says so
+const confines = (sandbox: PreflightCheck | undefined): boolean => !!sandbox?.ok && !sandbox.warn;
+
+async function usableClaude(
+  deps: Pick<PreflightDeps, "runner" | "env">,
+  path: string,
+  env: NodeJS.ProcessEnv,
+  sandbox: PreflightCheck | undefined
+): Promise<{ check: PreflightCheck; account: string; answered: boolean }> {
+  const session = await claudeSession(deps, path, env);
+  if (!session.check.ok || !confines(sandbox)) return session;
+  const start = await startConfined(claudeAgent(path), deps.runner, env);
+  return start.started ? session : { ...session, check: claudeCannotStartRow(start.reason) };
+}
+
 /**
  * Asks claude again and puts the answer in the report: preflight runs once, and a session can end
  * under a running worker or come back without a restart. A row that is red for any other reason is
@@ -259,13 +287,14 @@ export async function refreshClaudeSession(
 ): Promise<PreflightReport> {
   const row = report.checks.find((check) => check.name === "claude");
   const path = report.paths.claude;
-  if (!row || !path || (!row.ok && row.detail !== CLAUDE_SIGNED_OUT)) return report;
+  const sandbox = report.checks.find((check) => check.name === SANDBOX_CHECK);
+  const couldNotStart = claudeCannotStart(report);
+  if (!row || !path || (!row.ok && row.detail !== CLAUDE_SIGNED_OUT && !couldNotStart)) return report;
+  if (couldNotStart && !confines(sandbox)) return report;
 
-  const session = await claudeSession(deps, path, {
-    ...childEnv([], deps.env),
-    PATH: pathWithTools(report.paths, deps.env.PATH ?? ""),
-  });
-  return session.answered ? withClaudeSession(report, session.check, session.account) : report;
+  const env = { ...childEnv([], deps.env), PATH: pathWithTools(report.paths, deps.env.PATH ?? "") };
+  const session = await usableClaude(deps, path, env, sandbox);
+  return session.answered || couldNotStart ? withClaudeSession(report, session.check, session.account) : report;
 }
 
 /** For a run refused a login `auth status` still calls good, which only the server can know */
@@ -295,7 +324,11 @@ export async function refreshCodexSession(
   deps: Pick<PreflightDeps, "runner" | "env" | "isExecutable">,
   report: PreflightReport
 ): Promise<PreflightReport> {
-  const codex = await codexSession(deps, { ...childEnv([], deps.env), PATH: pathWithTools(report.paths, deps.env.PATH ?? "") });
+  const codex = await codexSession(
+    deps,
+    { ...childEnv([], deps.env), PATH: pathWithTools(report.paths, deps.env.PATH ?? "") },
+    report.checks.find((check) => check.name === SANDBOX_CHECK)
+  );
   const { codex: _previous, ...paths } = report.paths;
   const checks = report.checks.map((check) => (check.name === CODEX_CHECK ? codex.check : check));
   return {
@@ -339,7 +372,8 @@ export function withCodexHeld(checks: PreflightCheck[], reason: string): Preflig
 // Codex task never start" is otherwise unanswerable from the board.
 async function codexSession(
   deps: Pick<PreflightDeps, "runner" | "env" | "isExecutable">,
-  env: NodeJS.ProcessEnv
+  env: NodeJS.ProcessEnv,
+  sandbox: PreflightCheck | undefined
 ): Promise<{ check: PreflightCheck; path: string }> {
   const name = CODEX_CHECK;
   const path = await resolve(deps, "codex");
@@ -366,6 +400,12 @@ async function codexSession(
         detail: "installed but not signed in: run `codex login` as the user the worker runs as, or this machine takes no task whose agent runs on Codex",
       },
     };
+  }
+  if (confines(sandbox)) {
+    const start = await startConfined(codexAgent(path), deps.runner, env);
+    if (!start.started) {
+      return { path: "", check: { name, ok: true, warn: true, detail: `${start.reason}. This machine takes no task whose agent runs on Codex` } };
+    }
   }
   const said = (login.stdout || login.stderr).trim().split("\n").pop()?.trim() ?? "";
   return { path, check: { name, ok: true, detail: said ? `${said} (${path})` : path } };
@@ -712,6 +752,8 @@ export async function runPreflight(deps: PreflightDeps): Promise<PreflightReport
   let githubPinned = false;
   let githubToken = "";
 
+  const sandbox = await sandboxCheck(deps, env);
+
   for (const tool of TOOLS) {
     const path = paths[tool];
     if (!path) {
@@ -726,7 +768,7 @@ export async function runPreflight(deps: PreflightDeps): Promise<PreflightReport
     }
 
     if (tool === "claude") {
-      const session = await claudeSession(deps, path, env);
+      const session = await usableClaude(deps, path, env, sandbox);
       account = session.account;
       checks.push(session.check);
     } else if (tool === "gh") {
@@ -741,7 +783,7 @@ export async function runPreflight(deps: PreflightDeps): Promise<PreflightReport
     }
   }
 
-  const codex = await codexSession(deps, env);
+  const codex = await codexSession(deps, env, sandbox);
   checks.push(codex.check);
   if (codex.path) paths.codex = codex.path;
   // Claude Code counts only when its own row passed: a machine that cannot run it is offered only
@@ -756,7 +798,7 @@ export async function runPreflight(deps: PreflightDeps): Promise<PreflightReport
       token: githubToken,
     })
   );
-  checks.push(await sandboxCheck(deps, env));
+  checks.push(sandbox);
   checks.push(npmCacheCheck(deps.env));
 
   return {

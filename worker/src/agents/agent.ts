@@ -68,6 +68,8 @@ export interface CodingAgent {
   readonly reviewCheckoutWithout: readonly string[];
   /** Whether it reads, edits and runs commands through a shell of its own, so a prompt must not deny it one (BP-1138) */
   readonly hasShell: boolean;
+  /** Told when a run found that this CLI does not start confined on this machine, so that no further task is taken for it */
+  cannotStart(reason: string): void;
   /** What its session and its own files need of a shut home (BP-985), measured per CLI */
   sessionReadable(): string[];
   /** The per-run setup for a call whose answer must have this shape, or why this machine cannot make it */
