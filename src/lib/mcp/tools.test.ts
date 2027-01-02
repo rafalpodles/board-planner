@@ -2164,7 +2164,7 @@ describe("archiving and deleting a task", () => {
     it("say what an agent cannot see from an answer", () => {
       const take = descriptions().get("take_task");
       expect(take).toContain("A task assigned to somebody else is not refused but taken from them, and a person working without an agent holds nothing: leave those unless you were asked for that task.");
-      expect(take).toContain("A client that sends no session id, or has reconnected, does not renew it by other calls");
+      expect(take).toContain("A client that sends no session id, or has reconnected, does not renew it by other calls, so in long work read the task now and then, and call this again only while its hold.since is still your latest: it then answers alreadyHeld, or how to resume. If it is later, another agent has the task; with no hold, or another assignee, a person moved it: stop, since this would take it from them.");
       expect(take).toContain("Keep the latest hold.since, which each resume renews");
       expect(descriptions().get("release_task")).toContain("or to the approved column when that one is active or done");
     });
@@ -2185,7 +2185,7 @@ describe("archiving and deleting a task", () => {
       vi.spyOn(PlannerClient.prototype, "takeTask").mockResolvedValue({ taskNumber: 7, hold: HOLD, alreadyHeld: true });
       const answer = parse(await run("take_task", { taskKey: "BP-7" }));
       expect(answer.alreadyHeld).toBe(true);
-      expect(answer.next).toMatch(/held the task already.*another agent of this session.*leave it/);
+      expect(answer.next).toMatch(/held the task already.*another agent of this session.*leave it\. If you were asked for this one, say so and stop; if you were picking, take another\./);
     });
 
     it.each([[true], [false]])("leave it to a plain move to say what it took, or that it took nothing (minimal: %s)", async (minimal) => {

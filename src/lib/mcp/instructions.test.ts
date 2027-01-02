@@ -63,6 +63,11 @@ describe("the server's instructions", () => {
     expect(SERVER_INSTRUCTIONS).toContain(" new group mappings,");
   });
 
+  it("take only approved work, and force nothing a machine runs", () => {
+    expect(SERVER_INSTRUCTIONS).toContain("\n- Take work from an approved column, never a backlog one.");
+    expect(SERVER_INSTRUCTIONS).toContain(" Never force a task a worker machine is running.\n");
+  });
+
   it("fit in the 2,048 characters an older Claude Code keeps of them", () => {
     expect(SERVER_INSTRUCTIONS.length).toBeLessThanOrEqual(2048);
   });
@@ -117,6 +122,24 @@ describe("every text an agent here starts a task by", () => {
     [SKILL, "When the request named this task, say who has it, or that it is done, and stop."],
     [BP_TASK, "Refused: when the request named this task, say who has it and stop; otherwise pick another."],
   ])("does not swap a task it was asked for (%s)", (file, sentence) => {
+    expect(read(file)).toContain(sentence);
+  });
+
+  it.each([
+    ["moving by hand", SKILL, "- **Do not move and assign it by hand instead.** On a task assigned to somebody else that moves the card and holds nothing."],
+    ["somebody else's task", SKILL, "- **Assigned to somebody else?** `take_task` is not refused: it takes the task from them, and a person working without an agent holds nothing that would stop you. Leave such a task unless you were asked for that very one."],
+    ["somebody else's task", BP_TASK, "A task assigned to another person is not refused but taken from them: leave it unless it was named."],
+    ["a take-back", SKILL, "- **A refusal says a person took the task back?** Stop, say so to the person you work for, and take it again only if they ask. It may name another session of your connection. If you worked on the task before a reconnect, that was you: stop. If not, and you were asked for this task, send the same call again; if you were picking, take another."],
+    ["a take-back", BP_TASK, "When the refusal says a person took the task back, stop and say so; if it names another session and you never worked on the task, send the same call again when the request named it, otherwise pick another."],
+    ["long work", SKILL, "So during long work read the task with `get_task` now and then. If `hold.since` is still your latest, call `take_task` again, which renews the hold or says how to. If it is later, another agent has the task: stop. If there is no hold, or somebody else is the assignee, a person moved the task: stop and say so, since `take_task` would take it from them."],
+    ["moving to active for another", SKILL, "Moving it to an `active` column can take it for your own session and lock out the agent you gave it to."],
+    ["subagents", SKILL, "Give every subagent a different task: subagents of one session share its hold, so it does not keep them apart."],
+    ["subagents", BP_TASK, "Two subagents of one session never get the same task, since the hold cannot tell them apart."],
+    ["the backlog", SKILL, "- Otherwise take from an `approved` column, never a `backlog` one: backlog is unapproved ideas."],
+    ["the backlog", BP_TASK, "Otherwise pick from `todo`, never from `planned`:"],
+    ["a worker's task", SKILL, "Do not try to force it; say so and leave it."],
+    ["a resume", "plugins/board-planner/skills/board-planner/references/tools.md", "`resume: true` is only for your own hold after a reconnect, which is the one whose time is your latest `hold.since`."],
+  ])("says what it must about %s (%s)", (_what, file, sentence) => {
     expect(read(file)).toContain(sentence);
   });
 

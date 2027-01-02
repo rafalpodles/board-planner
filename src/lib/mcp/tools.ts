@@ -469,9 +469,10 @@ export function registerPlannerTools(server: McpServer): void {
         "an approved column unless you were told otherwise. Refused for a done task and for one that names an agent, " +
         "which a worker machine runs. The hold lasts 2 hours from this session's last call, reads included; then " +
         "somebody else may take the task. A client that sends no session id, or has reconnected, does not renew it by " +
-        "other calls, so in long work call this again now and then: on a task this session holds it is safe and answers " +
-        "alreadyHeld. Moving it out of the active column or naming another assignee ends the hold, and release_task gives " +
-        "the task back. Keep the latest hold.since, which each resume renews: after a reconnect it is how you tell your " +
+        "other calls, so in long work read the task now and then, and call this again only while its hold.since is still your " +
+        "latest: it then answers alreadyHeld, or how to resume. If it is later, another agent has the task; with no " +
+        "hold, or another assignee, a person moved it: stop, since this would take it from them. Moving the task out of " +
+        "the active column or naming another assignee ends the hold, and release_task gives the task back. Keep the latest hold.since, which each resume renews: after a reconnect it is how you tell your " +
         "own hold from another agent's. Subagents of one session share its hold and cannot be told apart, so hand each " +
         "of them a different task.",
       inputSchema: strictInput(
@@ -500,9 +501,9 @@ export function registerPlannerTools(server: McpServer): void {
         ...(task.alreadyHeld ? { alreadyHeld: true } : {}),
         next:
           (task.alreadyHeld
-            ? "This session held the task already. If you did not take it yourself, another agent of this session is on it: leave it and take another task. Otherwise carry on. "
+            ? "This session held the task already. If you did not take it yourself, another agent of this session is on it: leave it. If you were asked for this one, say so and stop; if you were picking, take another. Otherwise carry on. "
             : "The task is yours. ") +
-          "Any call you make here keeps it for another 2 hours. When the work is ready, move it to a " +
+          "If your client sends a session id, any call you make here keeps it for another 2 hours. When the work is ready, move it to a " +
           "review column with change_task_status; if you stop without finishing, call release_task.",
       });
     }

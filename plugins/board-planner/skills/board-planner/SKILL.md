@@ -32,8 +32,8 @@ Two writes, before the first line of code:
 - **Do not move and assign it by hand instead.** On a task assigned to somebody else that moves the card and holds nothing.
 - **Assigned to somebody else?** `take_task` is not refused: it takes the task from them, and a person working without an agent holds nothing that would stop you. Leave such a task unless you were asked for that very one.
 - **Refused?** Do what the refusal says. When the request named this task, say who has it, or that it is done, and stop. Only when you were picking for yourself, take another one.
-- **A refusal says a person took the task back?** Stop, say so to the person you work for, and take it again only if they ask. It may name another session of your connection: if you worked on the task before a reconnect, that was you.
-- **The hold lasts** 2 hours from your last call and ends when you move the task to review. Your calls renew it, unless your client sends no session id or has reconnected without your noticing. So during long work call `take_task` again now and then: it answers that you have the task, or says what to do.
+- **A refusal says a person took the task back?** Stop, say so to the person you work for, and take it again only if they ask. It may name another session of your connection. If you worked on the task before a reconnect, that was you: stop. If not, and you were asked for this task, send the same call again; if you were picking, take another.
+- **The hold lasts** 2 hours from your last call and ends when you move the task to review. Your calls renew it, unless your client sends no session id or has reconnected without your noticing. So during long work read the task with `get_task` now and then. If `hold.since` is still your latest, call `take_task` again, which renews the hold or says how to. If it is later, another agent has the task: stop. If there is no hold, or somebody else is the assignee, a person moved the task: stop and say so, since `take_task` would take it from them.
 - **After a reconnect** the session is new and the refusal names your own connection. Call `take_task` with `resume: true` only if the time in the refusal is your latest `hold.since`. If it is later, another agent has the task: stop. Each resume gives a new `hold.since`; keep that one.
 - **Stopping without finishing:** comment what is done and what is left, then `release_task`. The task goes back to the column and the person it had, or to the approved column if it was already being worked when you took it. A question for a person is not this case: see stage 5.
 - **Server with no `take_task`** (an older one): move the task to the `active` column, then `update_task` with yourself as `assignee`.
@@ -81,6 +81,7 @@ More on columns, fields and batches: `references/columns.md`, `references/tools.
 | "I'll set the status and assign myself" | That is the old way, and on somebody else's task it holds nothing. `take_task`. |
 | "I'll take it, or move it to In Progress, then give it to a subagent or a colleague" | Assign it and leave it in its column. Whoever does the work takes it. |
 | "I'm out of time, I'll leave it in progress" | `release_task`, with a comment on what is left. |
+| "I'll call `take_task` again to be safe" | Read the task first. If its `hold.since` is not your latest, that call takes it from whoever has it now. |
 | "It is assigned to a colleague, but `take_task` let me" | It took the task from them. Take another, unless you were asked for this one. |
 | "The column is probably called `todo`" | Read `get_project`. Columns are the board's own. |
 | "This backlog item looks easy, I'll take it" | Backlog is unapproved. Take from `approved`. |
