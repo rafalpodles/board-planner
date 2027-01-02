@@ -36,11 +36,11 @@ describe("useSetupGuide", () => {
   });
 
   // BP-1249: the same clock as the checklist, so both judge the same agent
-  it("says when this browser opened the board's setup, or else the one for a new board", async () => {
+  it("says when this browser opened the board's setup, and never when it opened the one for a new board", async () => {
     const [board, fresh] = [60_000, 120_000].map((ago) => new Date(Date.now() - ago).toISOString());
     localStorage.setItem("agent-setup-since", fresh);
     renderHook(() => useSetupGuide("ORB", "/projects/ORB", true));
-    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(`/api/projects/ORB/setup-guide?since=${encodeURIComponent(fresh)}`));
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith("/api/projects/ORB/setup-guide"));
 
     localStorage.setItem("agent-setup-since:ORB", board);
     renderHook(() => useSetupGuide("ORB", "/projects/ORB", true));

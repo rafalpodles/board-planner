@@ -90,12 +90,36 @@ describe("the moment the checklist and the setup guide send (BP-1249)", () => {
     return sent(path);
   }
 
-  it("is the one kept for a new board, when the board has none of its own", async () => {
+  it("is never borrowed from a visit to New Project by a board made another way", async () => {
+    localStorage.setItem("agent-setup-since", ago(60_000));
+    expect(await guide("PAY")).toBeNull();
+    await checklist("PAY");
+    expect(sent("/api/onboarding/agent-setup")).toBeNull();
+  });
+
+  it("becomes the board's own once the New Project screen sees the board appear", async () => {
     const opened = ago(60_000);
     localStorage.setItem("agent-setup-since", opened);
-    await checklist("PAY");
-    expect(sent("/api/onboarding/agent-setup")).toBe(opened);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await checklist(undefined, { variant: "new", projectId: null, projectKey: null });
+      expect(await guide("PAY")).toBeNull();
+      get.mockImplementation(async () => ({ ...DONE, variant: "new", since: opened }));
+      await vi.advanceTimersByTimeAsync(3_500);
+    } finally {
+      vi.useRealTimers();
+    }
+    cleanup();
     expect(await guide("PAY")).toBe(opened);
+    await checklist("p1");
+    expect(sent("/api/onboarding/agent-setup")).toBe(opened);
+  });
+
+  it("stays the New Project screen's own when the board was already there as it opened", async () => {
+    localStorage.setItem("agent-setup-since", ago(60_000));
+    await checklist(undefined, { variant: "new" });
+    cleanup();
+    expect(await guide("PAY")).toBeNull();
   });
 
   it.each(["PAY", "p1", "pay"])("is found as %s after an invitation opened the board by its id", async (ref) => {
@@ -109,8 +133,7 @@ describe("the moment the checklist and the setup guide send (BP-1249)", () => {
 
   it("is spent for both by Run, under every name, and another board's stays", async () => {
     const opened = ago(60_000);
-    localStorage.setItem("agent-setup-since", opened);
-    localStorage.setItem("agent-setup-since:OTHER", opened);
+    for (const entry of ["", ":PAY", ":p1", ":OTHER"]) localStorage.setItem(`agent-setup-since${entry}`, opened);
     await checklist("p1", { run: { projectId: "p1", projectKey: "PAY", taskId: "t1", taskNumber: 1, agentId: "a1", status: "todo" } });
     fireEvent.click(screen.getByTestId("run-first-task"));
     await waitFor(() => expect(Object.keys(localStorage)).toEqual(["agent-setup-since:OTHER"]));

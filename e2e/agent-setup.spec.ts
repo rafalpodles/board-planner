@@ -78,6 +78,32 @@ test("a board made before the screen opened is not taken for the agent's work", 
   await expect(step(page, "board")).not.toHaveAttribute("data-state", "done");
 });
 
+test("a full board made by hand after a visit to New Project is not one waiting for its first task", async ({ page }) => {
+  await openSetup(page);
+  await page.goto("/projects/new?by=hand");
+  await expect(page.getByRole("heading", { name: "New Project" })).toBeVisible();
+  const handle = await db();
+  await handle.collection("projects").updateOne(
+    { _id: PROJECT_ID },
+    { $set: { createdBy: ADMIN_ID, createdAt: new Date(), repositoryUrl: REMOTE, githubRepo: "", "worker.enabled": true, "worker.agent": PROJECT_AGENT_ID } }
+  );
+  await handle.collection("workers").updateOne(
+    { _id: WORKER_ID },
+    { $set: { owner: ADMIN_ID, repos: [{ remote: `${REMOTE}.git`, path: "/e2e/agent-setup" }], lastSeenAt: new Date() } }
+  );
+  await mongoose.disconnect();
+  for (const title of ["The oldest task", "Another one"]) {
+    const created = await page.request.post(`/api/projects/${PROJECT_ID}/tasks`, { headers: SAME_ORIGIN, data: { title } });
+    expect(created.status()).toBe(201);
+  }
+
+  await page.goto(`/setup/agent?project=${PROJECT_KEY}`);
+  await expect(step(page, "machine")).toHaveAttribute("data-state", "done");
+  await expect(step(page, "task")).toHaveCount(0);
+  await expect(page.getByTestId("run-first-task")).toHaveCount(0);
+  await expect(page.getByTestId("setup-prompt")).not.toContainText("first task");
+});
+
 test("each row ticks as the agent's work lands, and Run hands the first task to this Mac", async ({ page }) => {
   await openSetup(page);
   await expect(step(page, "agent")).toHaveAttribute("data-state", "waiting");

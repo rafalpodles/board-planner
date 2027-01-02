@@ -48,7 +48,8 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
   const [copied, setCopied] = useState(false);
   const [running, setRunning] = useState(false);
   const since = useRef<string | null>(null);
-  const kept = useRef(false);
+  const startKept = useRef(false);
+  const awaitsBoard = useRef(!!project);
 
   const load = useCallback(async () => {
     try {
@@ -58,10 +59,13 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
       const suffix = query.toString() ? `?${query}` : "";
       const next: ApiAgentSetup = await api.get(`/api/onboarding/agent-setup${suffix}`);
       since.current ??= next.since;
-      if (!kept.current) {
-        kept.current = true;
-        if (!project) keepSetupSince(since.current);
-        else if (next.projectId && next.projectKey) keepSetupSince(since.current, { id: next.projectId, key: next.projectKey });
+      if (!project && !startKept.current) keepSetupSince(since.current);
+      startKept.current = true;
+      if (!next.projectId || !next.projectKey) {
+        awaitsBoard.current = true;
+      } else if (awaitsBoard.current) {
+        keepSetupSince(since.current, { id: next.projectId, key: next.projectKey });
+        awaitsBoard.current = false;
       }
       setSetup(next);
       setArrival((first) => first ?? { offered: next.offered, prompt: next.prompt, machineConnected: next.machineConnected });
@@ -73,7 +77,8 @@ export function AgentSetup({ project, embedded = false, fallback }: Props) {
 
   useEffect(() => {
     since.current = readSetupSince(project);
-    kept.current = false;
+    startKept.current = false;
+    awaitsBoard.current = !!project;
     load();
   }, [load, project]);
 
