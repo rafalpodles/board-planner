@@ -31,15 +31,19 @@ function checksIn(value: unknown): RunCheck[] | undefined {
   return checks.length === value.length ? checks : undefined;
 }
 
+// An empty list says there were none, which a list with nothing readable in it does not
+const orNotReported = <T>(kept: T[], sent: unknown[]) => (kept.length === 0 && sent.length > 0 ? undefined : kept);
+
 function pullRequestsIn(value: unknown): DeliveredPullRequest[] | undefined {
   if (!Array.isArray(value)) return undefined;
-  return value.slice(0, MAX_PULL_REQUESTS).flatMap((entry): DeliveredPullRequest[] => {
+  const pullRequests = value.slice(0, MAX_PULL_REQUESTS).flatMap((entry): DeliveredPullRequest[] => {
     const { url, commit, checks: sent } = (entry ?? {}) as Record<string, unknown>;
     if (typeof url !== "string" || url.length > MAX_URL || !/^https?:\/\//.test(url)) return [];
     if (typeof commit !== "string" || !COMMIT.test(commit)) return [{ url, commit: "" }];
     const checks = checksIn(sent);
     return [{ url, commit, ...(checks ? { checks } : {}) }];
   });
+  return orNotReported(pullRequests, value);
 }
 
 function pushedCommitsIn(value: unknown, addressOf: Map<string, string>): PushedCommit[] | undefined {
@@ -51,8 +55,7 @@ function pushedCommitsIn(value: unknown, addressOf: Map<string, string>): Pushed
     const checks = checksIn(sent);
     return [{ commit, ...(repository ? { repository } : {}), ...(checks ? { checks } : {}) }];
   });
-  // An empty list says the run pushed none, which a list with nothing readable in it does not
-  return commits.length === 0 && value.length > 0 ? undefined : commits;
+  return orNotReported(commits, value);
 }
 
 const withoutChecks = <T extends { checks?: RunCheck[] }>({ checks: _checks, ...rest }: T) => rest;

@@ -449,6 +449,14 @@ describe("POST .../runs takes what a run pushed without a pull request", () => {
     expect(await res.json()).not.toHaveProperty("pushedCommits");
   });
 
+  it("does the same with a list of pull requests", async () => {
+    const res = await post({ pullRequests: [null, { url: "javascript:alert(1)", commit }], pushedCommits: [{ commit, checks: [] }] });
+
+    expect(res.status).toBe(201);
+    expect(stored().pullRequests).toBeUndefined();
+    expect(stored().pushedCommits).toEqual([{ commit }]);
+  });
+
   it.each([
     ["an object", { toString: null }],
     ["a list of one id", [API._id]],
