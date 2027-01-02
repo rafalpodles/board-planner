@@ -269,7 +269,7 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       const { key } = (await db.Project.findById(projectId).lean())!;
       github.pulls.set(5, { number: 5, title: `feat: it (${key}-1)` });
       refusedFor(await move(id, "adminToken"), "merged:not_merged");
-      expect(await version()).toBeGreaterThan(0);
+      expect(await version()).toBe(1);
       expect((await card(id)).linkedPRs).toMatchObject([{ number: 5 }]);
     });
 
@@ -283,8 +283,41 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect(await version()).toBe(1);
     });
 
+    it.each(["changeStatus", "updateTask"] as const)("is a move GitHub let through once, and not first what it said: %s", async (writer) => {
+      const go = (id: string) => (writer === "changeStatus" ? move(id, "adminToken") : save(id, "adminToken", { status: "done" }));
+      github.pulls.set(7, { number: 7, merged: true });
+      expect((await go(await task({ linkedPRs: [link({ state: "open", ci: "running", ciPassed: false })] }))).status).toBe(200);
+      expect(await version()).toBe(1);
+
+      await board([CI]);
+      github.pulls.set(7, { number: 7 });
+      expect((await go(await task({ linkedPRs: [link({ state: "open" })] }))).status).toBe(200);
+      expect(await version()).toBe(1);
+    });
+
+    it("is what GitHub said of a pull request when a save is refused for it", async () => {
+      const id = await task({ linkedPRs: [link({ state: "open", ci: "running", ciPassed: false })] });
+      github.pulls.set(7, { number: 7, check: "failure" });
+      refusedFor(await save(id, "admin", { status: "done" }), "merged:not_merged", "ci:ci_failed");
+      expect(await version()).toBe(1);
+    });
+
+    it("is an answer that came after the move was refused for the want of it", async () => {
+      const id = await task({ linkedPRs: [link({ state: "open", ci: "running", ciPassed: false })] });
+      github.pulls.set(7, { number: 7, check: "failure" });
+      let answers!: () => void;
+      const waits = new Promise<void>((resolve) => (answers = resolve));
+      github.reading = () => waits;
+      expect((await move(id, "admin")).status).toBe(409);
+      expect(await version()).toBe(0);
+      answers();
+      await vi.waitFor(async () => expect(await version()).toBe(1), { timeout: 3_000 });
+      expect((await card(id)).linkedPRs).toMatchObject([{ number: 7, ci: "failure" }]);
+    }, 20_000);
+
     it("is not a refusal that stored nothing on the card", async () => {
       refusedFor(await move(await task(), "adminToken"), "merged:no_pull_request", "ci:no_pull_request");
+      refusedFor(await save(await task(), "adminToken", { status: "done" }), "merged:no_pull_request", "ci:no_pull_request");
       github.answer = "down";
       const id = await task({ linkedPRs: [link({ state: "open", ci: "running", ciPassed: false })] });
       expect((await move(id, "adminToken")).status).toBe(409);

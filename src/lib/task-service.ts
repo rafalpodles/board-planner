@@ -994,9 +994,11 @@ export async function changeStatus(
   // The boolean form is the old signature; kept so a caller passing `true` still means force
   const asked: StatusChangeOptions = typeof options === "boolean" ? { force: options } : options;
   const answer = ruleAnswer(asked.rules ?? {}, asked.holdActor ?? UNATTENDED, actorId, asked.workerId);
-  return settled(asked.holdActor ?? UNATTENDED, async (echoed) =>
+  const result = await settled(asked.holdActor ?? UNATTENDED, async (echoed) =>
     echoed.includes("status") ? null : writeStatus(db, projectId, taskId, status, actorId, asked, answer)
   );
+  if (!result.ok && answer.stored) await raiseBoardVersion(db, projectId);
+  return result;
 }
 
 async function writeStatus(
@@ -1383,13 +1385,15 @@ export async function updateTask(
   { whileAssignedTo = null, holdActor = UNATTENDED, rules = {} }: { whileAssignedTo?: string | null; holdActor?: HoldActor; rules?: RuleOptions } = {}
 ): Promise<TaskServiceResult> {
   const answer = ruleAnswer(rules, holdActor, actorId);
-  return settled(holdActor, async (left) => {
+  const result = await settled(holdActor, async (left) => {
     // A position belongs to a column, so it goes with the move
     const dropped = left.includes("status") ? [...left, "order"] : left;
     const fields = Object.fromEntries(Object.entries(body).filter(([name]) => !dropped.includes(name)));
     if (left.length > 0 && Object.keys(fields).length === 0) return null;
     return writeTask(db, projectId, taskId, fields, actorId, force, onWhoseInstruction, { whileAssignedTo, holdActor }, answer);
   });
+  if (!result.ok && answer.stored) await raiseBoardVersion(db, projectId);
+  return result;
 }
 
 const valueAt = (task: object, path: string): unknown =>

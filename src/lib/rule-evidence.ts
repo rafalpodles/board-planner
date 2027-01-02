@@ -39,6 +39,10 @@ export interface Asking {
   /** Why something could not be read */
   unread: Unread | null;
   until?: number;
+  /** The deadline has passed, so the move may be over before the rest of the answers is stored */
+  late?: boolean;
+  /** An answer was stored on the task in time: open boards hear of it with the move, or from its writer when it is refused */
+  stored?: boolean;
   limit?: { who: string; resetAt: Date } | null;
   /** That it may not ask again yet, and for how long */
   tooOften?: Unread;
@@ -119,13 +123,21 @@ function ciUnread(pulls: (ReadAgain | null)[]): Unread | null {
   };
 }
 
+async function noteStored(db: ScopedDb, projectId: string, asking: Asking): Promise<void> {
+  if (asking.late) await raiseBoardVersion(db, projectId);
+  else asking.stored = true;
+}
+
 const withinDeadline = (asking: Asking, work: Promise<Unread | null>, host: Host): Promise<Unread | null> => {
   asking.until ??= Date.now() + REREAD_DEADLINE_MS;
   const left = asking.until - Date.now();
   let timer: ReturnType<typeof setTimeout>;
   const late = new Promise<Unread>((resolve) => {
     const why = `${HOST_NAMES[host]} did not answer within ${REREAD_DEADLINE_MS / 1000} seconds`;
-    timer = setTimeout(() => resolve(nothingRead({ why, short: `${HOST_NAMES[host]} did not answer`, again: "now" })), left);
+    timer = setTimeout(() => {
+      asking.late = true;
+      resolve(nothingRead({ why, short: `${HOST_NAMES[host]} did not answer`, again: "now" }));
+    }, left);
   });
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 };
@@ -159,7 +171,7 @@ export function unreadWithoutAsking(project: RuleBoard & Tokens, links: ILinkedP
   return withoutTokenFor(project, canBeAsked(project, links)) ?? (githubRepositories(project).length > 0 ? null : unlinkedOnGitlab(project, links));
 }
 
-async function linkWhatIsMissing(db: ScopedDb, project: SyncableProject, task: Task, repositories: string[]): Promise<ILinkedPR[]> {
+async function linkWhatIsMissing(db: ScopedDb, project: SyncableProject, task: Task, repositories: string[], asking: Asking): Promise<ILinkedPR[]> {
   const token = decryptSecret(project.githubToken!, db.organisation);
   const found = await Promise.all(
     repositories.slice(0, MOST_READ).map(async (url) => {
@@ -175,7 +187,6 @@ async function linkWhatIsMissing(db: ScopedDb, project: SyncableProject, task: T
     .sort((one, other) => other.updatedAt.getTime() - one.updatedAt.getTime())
     .slice(0, MOST_READ)
     .map(({ matchedTaskNumbers: _numbers, ...pr }) => ({ ...pr, provider: "github" as const, ci: "unknown" as const }) as unknown as ILinkedPR);
-  let added = false;
   for (const link of links) {
     const { modifiedCount } = await db.Task.updateOne(
       { _id: String(task._id), project: project._id, "linkedPRs.url": { $ne: link.url } },
@@ -183,10 +194,9 @@ async function linkWhatIsMissing(db: ScopedDb, project: SyncableProject, task: T
       { timestamps: false }
     );
     if (modifiedCount === 0) continue;
-    added = true;
     await recordLinkChanges(db, project._id, String(task._id), null, [link], []);
+    await noteStored(db, String(project._id), asking);
   }
-  if (added) await raiseBoardVersion(db, project._id);
   return links;
 }
 
@@ -209,8 +219,7 @@ export async function rereadOne(db: ScopedDb, projectId: string, task: Task, url
     const pull = await READERS[host](db, project, link);
     if (pull) {
       confirmed.push(url);
-      // Stored even when the move is then refused, which the project middleware does not raise for
-      await raiseBoardVersion(db, projectId);
+      await noteStored(db, projectId, asking);
     } else if (!project[TOKENS[host]]) return noTokenFor(host);
     return ciUnread([pull]);
   };
@@ -265,14 +274,16 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, asking: As
         links.map(async (link) => {
           asked.push(link.url);
           const pull = await READERS[hostOf(link)](db, project, link);
-          if (pull) confirmed.push(link.url);
+          if (pull) {
+            confirmed.push(link.url);
+            await noteStored(db, projectId, asking);
+          }
           return pull;
         })
       );
     // Beside what is linked too: a second pull request may have merged seconds ago, after the first was closed
-    const missing = looksForMore ? linkWhatIsMissing(db, project, task, repositories).then(reread) : Promise.resolve([]);
+    const missing = looksForMore ? linkWhatIsMissing(db, project, task, repositories, asking).then(reread) : Promise.resolve([]);
     const answers = await Promise.allSettled([...linked.map(async (link) => reread([link])), missing]);
-    if (confirmed.length > 0) await raiseBoardVersion(db, projectId);
     const at = answers.findIndex(({ status }) => status === "rejected");
     if (at >= 0) return notRead((answers[at] as PromiseRejectedResult).reason, hostOf(linked[at]));
     return withoutToken ?? ciUnread(answers.flatMap((answer) => (answer.status === "fulfilled" ? answer.value : [])));
