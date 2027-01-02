@@ -806,8 +806,8 @@ export type CheckedPR = ParsedPR & CommitChecks;
  * A pull request that is merged or closed is not asked about: its build is history, the badge shows
  * the merge rather than the checks, and not asking is both the rate-limit answer and the "stop
  * polling what has finished" one. The exception is `unsettled`, the merged ones whose result the
- * board never learned: a column's rule may need it, so they are asked about once, inside the same cap
- * (BP-1289). An open one past the cap is `unknown` for the honest reason — nobody asked.
+ * board never learned, or whose pass it learned before the merge: a column's rule may need it, so they
+ * are asked about once, inside the same cap (BP-1289, BP-1340). An open one past the cap is `unknown` for the honest reason — nobody asked.
  */
 export async function withChecks(
   prs: ParsedPR[],

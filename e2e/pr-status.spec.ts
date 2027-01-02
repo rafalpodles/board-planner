@@ -330,7 +330,7 @@ test.describe("what CI said stays known after the merge", () => {
   const asksAbout = async (request: APIRequestContext) =>
     (await askedFor(request)).filter((path) => path.includes(`/commits/${HEAD}/`));
 
-  test("a green read before the merge is kept without asking again, and the badge says merged", async ({ page, request }) => {
+  test("a green read before the merge is read once more after it and then kept, and the badge says merged (BP-1340)", async ({ page, request }) => {
     await github(request, { pulls: [pull()], checks: { [HEAD]: passing } });
     await syncNow(request);
 
@@ -339,15 +339,15 @@ test.describe("what CI said stays known after the merge", () => {
       await syncNow(request);
       expect(await storedLink(request)).toMatchObject({
         state: "merged",
-        ci: "success",
-        ciPassed: true,
+        ci: "failure",
+        ciPassed: false,
         baseBranch: "main",
         draft: false,
         headRepository: "example/board",
         ciReadAt: expect.any(String),
       });
     }
-    expect(await asksAbout(request)).toEqual([]);
+    expect(await asksAbout(request)).toHaveLength(2);
 
     await signIn(page);
     await page.goto(`/projects/${PROJECT_KEY}`);

@@ -145,6 +145,7 @@ function carryForward(
   const stands = fresh.requirementsUnread === true;
   if (previous?.ci && (stands || CARRYABLE.has(previous.ci) || settled || (nobodyAsked && previous.state === "merged"))) {
     const kept = keptChecks(previous, fresh);
+    if (isPassBeforeMerge(previous, fresh) && !(nobodyAsked && previous.state === "merged")) kept.ciDoubted = true;
     // A build that was still going at the merge is owed its one look until GitHub answers
     return stands && merged && !settled ? { ...kept, ciReadAt: null } : kept;
   }
@@ -169,19 +170,23 @@ const readTime = (checks: { ciReadAt?: Date | null }) => (checks.ciReadAt ? new 
 
 type ReadChecks = Pick<CheckedPR, "ci" | "ciLabel" | "ciUrl" | "ciNotReported" | "ciPassed" | "ciReadAt">;
 type StoredChecks = ReadChecks & { ciDoubted: boolean };
-type Answered = ReadChecks & Pick<CheckedPR, "state" | "headSha" | "baseBranch" | "requirementsUnread" | "workflowsUnread">;
+type Answered = ReadChecks & Pick<CheckedPR, "state" | "mergedAt" | "headSha" | "baseBranch" | "requirementsUnread" | "workflowsUnread">;
 
 /** An answer is about a commit and about what the branch it goes into requires. A link stored before BP-1289 names no branch. */
 const answersFor = (link: ILinkedPR, pr: { headSha: string | null; baseBranch: string | null }) =>
   link.headSha === pr.headSha && (link.baseBranch ?? pr.baseBranch) === pr.baseBranch;
 
+/** A run that started between that read and the merge may have replaced the pass; anything else lets no task in */
+const isPassBeforeMerge = (link: ILinkedPR, pr: Pick<ParsedPR, "state" | "mergedAt">): boolean =>
+  pr.state === "merged" && !!link.ciPassed && (link.state !== "merged" || readTime(link) < (pr.mergedAt?.getTime() ?? 0));
+
 /**
- * Whether a merged pull request has its last answer: an outcome read before the merge, or whatever
+ * Whether a merged pull request has its last answer: a failure read before the merge, or whatever
  * the one look after it found. `ciReadAt` is absent on a link stored before BP-1289, and null on one
  * the cap skipped or the token was refused; none of them has had its look, nor has one whose result is doubted.
  */
-function isSettled(link: ILinkedPR, pr: { headSha: string | null; baseBranch: string | null }): boolean {
-  if (!link.ciReadAt || link.ciDoubted || !pr.headSha || !answersFor(link, pr)) return false;
+function isSettled(link: ILinkedPR, pr: Pick<ParsedPR, "state" | "mergedAt" | "headSha" | "baseBranch">): boolean {
+  if (!link.ciReadAt || link.ciDoubted || !pr.headSha || !answersFor(link, pr) || isPassBeforeMerge(link, pr)) return false;
   return link.state === "merged" || CARRYABLE.has(link.ci ?? "none");
 }
 
@@ -199,8 +204,8 @@ const RECENTLY_MERGED_MS = 7 * 24 * 60 * 60 * 1000;
  * notice that access was given, after which the next round asks about the rest. The same goes for the
  * merges whose result is doubted, unless a person asked: GitHub may never say which workflow ran.
  *
- * A person's round moves a merged task on, so where that takes a green CI, one read before the merge
- * is read once more: a run that started in between may have replaced it.
+ * A person's round moves a merged task on, so where that takes a green CI, a failure read before the
+ * merge is read once more too: a run that started in between may have replaced it.
  */
 async function recentMerges(
   db: ScopedDb,
