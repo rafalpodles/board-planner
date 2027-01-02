@@ -211,6 +211,7 @@ export const GROUPS = {
     "insights-page.spec.ts",
     "insights-dora.spec.ts",
     "organisation-uploads.spec.ts",
+    "organisation-save-bar.spec.ts",
     "upload-cleanup.spec.ts",
     "db-scope.spec.ts",
     "organisation-wall.spec.ts",

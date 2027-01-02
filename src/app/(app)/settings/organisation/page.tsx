@@ -25,16 +25,11 @@ export default function OrganisationSettingsPage() {
   const { organisation, failed, reload, rename } = useOrganisation();
   const { toast } = useToast();
 
-  const [name, setName] = useState("");
+  const [edited, setEdited] = useState<string | null>(null);
+  const name = edited ?? organisation?.name ?? "";
   const [licence, setLicence] = useState<LicenceSummary | null>(null);
   const [licenceFailed, setLicenceFailed] = useState(false);
   const [filesDeleted, setFilesDeleted] = useState(0);
-
-  // The name, not the summary: the summary is read again while a payment is followed, and an unsaved edit stays
-  const organisationName = organisation?.name;
-  useEffect(() => {
-    if (organisationName !== undefined) setName(organisationName);
-  }, [organisationName]);
 
   const loadLicence = useCallback(async () => {
     setLicenceFailed(false);
@@ -64,12 +59,13 @@ export default function OrganisationSettingsPage() {
         }
         try {
           await rename(name.trim());
+          setEdited(null);
           toast("Organisation renamed", "success");
         } catch (err) {
           toast(err instanceof Error && err.message ? err.message : "Could not rename the organisation", "error");
         }
       },
-      discard: () => setName(organisation?.name ?? ""),
+      discard: () => setEdited(null),
     }
   );
 
@@ -97,7 +93,7 @@ export default function OrganisationSettingsPage() {
               dirty={renamed}
               error={renamed && !name.trim() ? "A name is required." : undefined}
               maxLength={ORGANISATION_NAME_MAX}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => setEdited(e.target.value)}
               data-testid="organisation-name-input"
             />
           </SettingRow>
