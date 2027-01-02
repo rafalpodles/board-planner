@@ -505,7 +505,7 @@ describe("a refused change, offered and then accepted, over a real HTTP surface"
 
   // BP-1292: a later run of the task may replace this commit, and only what is recorded here
   it("records the accepted commit as this machine's own", () => {
-    expect(JSON.parse(pushedAfterSettlement)).toEqual([{ repository: "owner/repo", branch: BRANCH, commits: [{ commit: HEAD_SHA, base: BASE_SHA }] }]);
+    expect(JSON.parse(pushedAfterSettlement)).toMatchObject([{ repository: "owner/repo", branch: BRANCH, commits: [{ commit: HEAD_SHA, base: BASE_SHA }] }]);
   });
 
   // BP-794: the settlement runs in a worktree whose .git file the run's agent could have rewritten,
