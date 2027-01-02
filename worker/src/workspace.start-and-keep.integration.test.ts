@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createRunner } from "./exec.js";
 import { createPushedCommits } from "./pushed-commits.js";
 import { createWorkspace, CreateOptions, KeptCommits, StartUnavailableError, startOf, Worktree } from "./workspace.js";
+import { reparentInGraph } from "./__fixtures__/commit-graph.js";
 import { workerConfig } from "./__fixtures__/config.js";
 import { installedToolPath } from "./__fixtures__/tool-paths.js";
 
@@ -265,14 +266,20 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
         expect((await create()).continuedFrom).toBeNull();
       });
 
-      // A graft hangs the unrelated commit under the base's history, which is what would be judged from
-      it("does not take a graft's word for what the commit was built on", async () => {
+      // Either hangs the unrelated commit under the base's history, and that is what would be judged from
+      it.each(["a graft", "a commit-graph"])("does not take the word of %s for what the commit was built on", async (lie) => {
+        const main = git(clone, "rev-parse", "main");
         git(clone, "checkout", "--quiet", "--orphan", "unrelated");
         const unrelated = commit(clone, "u.txt", "unrelated\n");
         git(clone, "checkout", "--quiet", "main");
-        mkdirSync(join(clone, ".git", "info"), { recursive: true });
-        writeFileSync(join(clone, ".git", "info", "grafts"), `${unrelated} ${git(clone, "rev-parse", "main")}\n`);
-        expect(git(clone, "merge-base", unrelated, "main")).toBe(git(clone, "rev-parse", "main"));
+        if (lie === "a graft") {
+          mkdirSync(join(clone, ".git", "info"), { recursive: true });
+          writeFileSync(join(clone, ".git", "info", "grafts"), `${unrelated} ${main}\n`);
+        } else {
+          git(clone, "-c", "commitGraph.generationVersion=1", "commit-graph", "write", "--reachable");
+          reparentInGraph(join(clone, ".git", "objects", "info", "commit-graph"), unrelated, main);
+        }
+        expect(git(clone, "merge-base", unrelated, "main")).toBe(main);
 
         expect(await refused(unrelated)).toContain("shares no history");
       });

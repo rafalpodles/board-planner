@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BranchTakenError, createDelivery } from "./delivery.js";
 import { createRunner, Runner } from "./exec.js";
 import { Store } from "./outbox.js";
 import { createPushedCommits } from "./pushed-commits.js";
+import { reparentInGraph } from "./__fixtures__/commit-graph.js";
 import { serveRepositories } from "./__fixtures__/git-daemon.js";
 import { GH_PATH, installedToolPath } from "./__fixtures__/tool-paths.js";
 
@@ -27,23 +27,6 @@ function git(cwd: string, author: string, ...args: string[]): string {
       GIT_COMMITTER_EMAIL: "someone@example.com",
     },
   }).trim();
-}
-
-/** Rewrites a version 1 commit-graph so that it gives `child` the one parent `parent`, past any generation cut-off. */
-function reparentInGraph(path: string, child: string, parent: string): void {
-  const graph = readFileSync(path);
-  const chunks: Record<string, number> = {};
-  for (let at = 8; at < 8 + 12 * graph[6]; at += 12) {
-    chunks[graph.toString("latin1", at, at + 4)] = Number(graph.readBigUInt64BE(at + 4));
-  }
-  const total = graph.readUInt32BE(chunks.OIDF + 255 * 4);
-  const ids = Array.from({ length: total }, (_, n) => graph.toString("hex", chunks.OIDL + n * 20, chunks.OIDL + n * 20 + 20));
-  const row = chunks.CDAT + ids.indexOf(child) * 36;
-  graph.writeUInt32BE(ids.indexOf(parent), row + 20);
-  graph.writeUInt32BE(((100 << 2) | (graph.readUInt32BE(row + 28) & 3)) >>> 0, row + 28);
-  createHash("sha1").update(graph.subarray(0, -20)).digest().copy(graph, graph.length - 20);
-  chmodSync(path, 0o644);
-  writeFileSync(path, graph);
 }
 
 const base = (checkout: string): string => git(checkout, "x", "rev-parse", "refs/remotes/origin/main");
