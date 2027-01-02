@@ -30,6 +30,7 @@ const holdTakenBackSchema = new Schema<ITaskHoldTakenBack>(
     sessionHash: { type: String, default: null, select: false },
     credentialHash: { type: String, required: true, select: false },
     told: { type: Boolean, default: false },
+    toldAnother: { type: Boolean, default: false },
   },
   { _id: false }
 );

@@ -18,6 +18,7 @@ import {
   refuseTakenBack,
   shownHold,
   takenBackFrom,
+  takenFromThis,
   UNATTENDED,
   WITH_HOLD,
   type Connection,
@@ -51,6 +52,7 @@ const takenBackNow = (hold: ITaskHold, by: string): ITaskHoldTakenBack => ({
   sessionHash: hold.sessionHash ?? null,
   credentialHash: hold.credentialHash,
   told: false,
+  toldAnother: false,
 });
 
 function refuse(taskKey: string, by: string, error: string, status = 409): Refusal {
@@ -106,7 +108,7 @@ export async function takeTask(
       firstSeen?.takenAt.getTime() === live.takenAt.getTime();
     if (live && !resumes) return refuseHold(db, live, key, actor, "taken");
     const back = takenBackFrom(task, actor, now);
-    if (back && !back.told) return refuseTakenBack(db, taskId, back, key, "taken");
+    if (back && !(back.told && takenFromThis(back, actor))) return refuseTakenBack(db, taskId, back, actor, key, "taken");
 
     // After the hold: a task that came to name an agent while this connection had it is still its to carry on or give back
     if (task.agent && !resumes) {
@@ -206,7 +208,7 @@ export async function releaseHold(
     const key = taskKeyOf(project?.key, task.taskNumber);
     const hold = task.hold;
     const back = takenBackFrom(task, actor);
-    if (!hold && back) return refuseTakenBack(db, taskId, back, key, "given back");
+    if (!hold && back) return refuseTakenBack(db, taskId, back, actor, key, "given back");
     if (!hold) {
       const error = actor.kind === "person" ? `No agent session holds ${key} any more.` : `No agent session holds ${key}, so there is nothing to give back.`;
       return { ok: false, error, status: 409 };

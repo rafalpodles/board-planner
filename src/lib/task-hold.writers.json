@@ -53,7 +53,7 @@
       "why": "which tracker issue the task is, nothing on the board"
     },
     "src/lib/account-erasure.ts#eraseReferencesTo": {
-      "writes": 9,
+      "writes": 10,
       "why": "erasing an account is the law's business, and it ends that person's holds itself"
     },
     "src/lib/account-erasure.ts#removePersonalAgentsOf": {

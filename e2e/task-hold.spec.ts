@@ -155,7 +155,10 @@ test("giving a task back restores the column and the assignee, and the history t
   accepted(await (await agent(request, MEMBER_API_TOKEN)).callTool("take_task", { taskKey: KEY }));
   await signIn(page);
   // A person in the app is never held up by an agent
-  const taken = await page.request.delete(`/api/projects/${PROJECT_ID}/tasks/${taskId}/hold`, { headers: SAME_ORIGIN });
+  const unseen = await page.request.delete(`/api/projects/${PROJECT_ID}/tasks/${taskId}/hold`, { headers: SAME_ORIGIN, data: { since: new Date(0).toISOString() } });
+  expect(unseen.status()).toBe(409);
+  const since = ((await stored())!.hold.takenAt as Date).toISOString();
+  const taken = await page.request.delete(`/api/projects/${PROJECT_ID}/tasks/${taskId}/hold`, { headers: SAME_ORIGIN, data: { since } });
   expect(taken.status(), await taken.text()).toBe(200);
 
   await page.goto(`/projects/${PROJECT_KEY}/tasks/${NUMBER}`);
@@ -212,8 +215,11 @@ test("a person takes the task back on its page, and the session's next move is r
   await signIn(page);
   await page.goto(`/projects/${PROJECT_KEY}/tasks/${NUMBER}`);
   await page.getByRole("button", { name: "Take It Back" }).click();
+  await expect(page.getByRole("dialog")).toContainText(`goes to ${SPARE_COLUMN.label} and is assigned to ${MEMBER_FULL_NAME}`);
   await page.getByRole("dialog").getByRole("button", { name: "Take It Back" }).click();
-  await expect(page.getByText("Agent Session", { exact: true })).toBeHidden();
+  const line = page.getByText(`You took this task back from ${MEMBER_FULL_NAME}'s session.`);
+  await expect(line).toBeFocused();
+  await expect(page.getByRole("button", { name: "Take It Back" })).toBeHidden();
   expect((await stored())!.status).toBe(SPARE_COLUMN.id);
 
   for (const status of [TARGET_COLUMN.id, SOURCE_COLUMN.id]) {

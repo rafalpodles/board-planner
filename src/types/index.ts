@@ -994,6 +994,8 @@ export interface ITaskHoldTakenBack {
   credentialHash: string;
   // Set by the first refusal: after it the session may take the task again on purpose
   told: boolean;
+  // The same for the connection's other sessions, one of which may be that agent after a reconnect
+  toldAnother: boolean;
 }
 
 /** Who holds a task, for a reader or a refusal. Absolute times: an age would change the answer on every poll. */

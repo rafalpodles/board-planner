@@ -83,17 +83,23 @@ export function notHeldAgainst(actor: HoldActor, now = new Date()): Record<strin
   };
 }
 
-/** The person who took this task back from the very session that now writes to it, or null */
+export const takenFromThis = (back: ITaskHoldTakenBack, actor: HoldActor): boolean =>
+  actor.kind === "connection" && back.credentialHash === actor.credential && (back.sessionHash ?? null) === actor.session;
+
+/**
+ * The take-back that stops this writer, or null: of its very session, or once of any other session of
+ * the same connection, since an agent that reconnected before it was told cannot be told apart from a new one
+ */
 export function takenBackFrom(task: Held, actor: HoldActor, now = new Date()): ITaskHoldTakenBack | null {
   const back = task.holdTakenBack;
   if (actor.kind !== "connection" || !back || back.at < new Date(now.getTime() - TAKEN_BACK_MS)) return null;
-  return back.credentialHash === actor.credential && (back.sessionHash ?? null) === actor.session ? back : null;
+  return takenFromThis(back, actor) || (back.credentialHash === actor.credential && !back.toldAnother) ? back : null;
 }
 
 const takenBackClause = (actor: Connection, now: Date) => ({
   "holdTakenBack.credentialHash": actor.credential,
-  "holdTakenBack.sessionHash": actor.session,
   "holdTakenBack.at": { $gte: new Date(now.getTime() - TAKEN_BACK_MS) },
+  $or: [{ "holdTakenBack.sessionHash": actor.session }, { "holdTakenBack.toldAnother": { $ne: true } }],
 });
 
 interface HoldableTask extends Held {
@@ -291,10 +297,18 @@ export interface HoldRefusal {
 }
 
 /** What a session reads once a person took its task back. From then on it may take it again, on purpose */
-export async function refuseTakenBack(db: ScopedDb, taskId: string, back: ITaskHoldTakenBack, taskKey: string, undone: string) {
+export async function refuseTakenBack(db: ScopedDb, taskId: string, back: ITaskHoldTakenBack, actor: HoldActor, taskKey: string, undone: string) {
+  const fromThis = takenFromThis(back, actor);
   const by = await db.User.findById(back.by, "username fullName").lean();
-  await db.Task.updateOne({ _id: taskId, "holdTakenBack.at": back.at }, { $set: { "holdTakenBack.told": true } }, { timestamps: false });
-  console.warn(`${taskKey} not ${undone}: @${by?.username ?? "?"} took it back from this session`);
+  await db.Task.updateOne({ _id: taskId, "holdTakenBack.at": back.at }, { $set: { [fromThis ? "holdTakenBack.told" : "holdTakenBack.toldAnother"]: true } }, { timestamps: false });
+  console.warn(`${taskKey} not ${undone}: @${by?.username ?? "?"} took it back from ${fromThis ? "this session" : "another session of this connection"}`);
+  if (!fromThis) {
+    return {
+      ok: false as const,
+      error: `${by ? personNamed(by) : "A person"} took ${taskKey} back from another session of your connection at ${utc(back.at)}, so it was not ${undone}. If you worked on it before a reconnect, that was you: stop working on it and say so to the person you work for. If you were asked for it since then, send the same call again.`,
+      status: 409,
+    };
+  }
   return {
     ok: false as const,
     error: `${by ? personNamed(by) : "A person"} took ${taskKey} back from this session at ${utc(back.at)}, so it was not ${undone} and it is no longer yours. Stop working on it and say so to the person you work for. Call take_task again only if they ask you to go on.`,

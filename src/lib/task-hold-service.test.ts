@@ -827,10 +827,31 @@ describe("a session whose task a person took back", () => {
     expect(await take(olasNameless)).toMatchObject({ ok: true });
   });
 
-  it("is not in anybody else's way, nor in its own a day later", async () => {
+  const toldOfAnother = (result: unknown) =>
+    expect(result).toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/^Ola Reed \(@ola\) took BP-7 back from another session of your connection .* send the same call again\.$/) });
+
+  it.each([["take_task"], ["a move"], ["an edit"]])("is told once after a reconnect too, whoever that new session is, and then %s goes through", async (how) => {
+    await takenBack();
+    const call = () =>
+      how === "take_task" ? take(second)
+      : how === "a move" ? changeStatus(db, P, T, "review", String(MAYA), { holdActor: second })
+      : updateTask(db, P, T, { status: "review" }, String(MAYA), false, null, { holdActor: second });
+    toldOfAnother(await call());
+    expect(task().status).toBe("todo");
+    expect(await call()).toMatchObject({ ok: true });
+  });
+
+  it("is still told itself when another session of its connection was told first", async () => {
+    await takenBack();
+    toldOfAnother(await take(second));
+    told(await take());
+    expect(await take()).toMatchObject({ ok: true });
+  });
+
+  it("is not in another connection's way, nor a person's, nor in its own a day later", async () => {
     await takenBack();
     const back = { ...(task().holdTakenBack as Doc) };
-    for (const actor of [second, olas, PERSON]) {
+    for (const actor of [olas, PERSON]) {
       Object.assign(task(), { status: "todo", holdTakenBack: back });
       delete task().hold;
       expect(await changeStatus(db, P, T, "review", "x", { holdActor: actor })).toMatchObject({ ok: true });
@@ -839,14 +860,11 @@ describe("a session whose task a person took back", () => {
     expect(await changeStatus(db, P, T, "review", String(MAYA), { holdActor: first })).toMatchObject({ ok: true });
   });
 
-  it("is refused a take only by the very session it was taken from, and only for a day", async () => {
+  it.each([["itself", first], ["another session of its connection", second], ["a nameless one", agent(null)]])("is not told a day later (%s)", async (_who, actor) => {
     await takenBack();
-    const back = { ...(task().holdTakenBack as Doc) };
-    expect(back).toMatchObject({ told: false });
-    expect(await take(second)).toMatchObject({ ok: true });
-    Object.assign(task(), { status: "todo", holdTakenBack: { ...back, at: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
-    delete task().hold;
-    expect(await take()).toMatchObject({ ok: true });
+    Object.assign(task().holdTakenBack as Doc, { at: new Date(Date.now() - 25 * 60 * 60 * 1000) });
+    expect(task().holdTakenBack).toMatchObject({ told: false, toldAnother: false });
+    expect(await take(actor)).toMatchObject({ ok: true });
   });
 
   it("is sent to a person, not from one tool to the other, when the task is done by now", async () => {
@@ -856,7 +874,7 @@ describe("a session whose task a person took back", () => {
     const refused = await take();
     expect(refused).toMatchObject({ ok: false, status: 409, error: expect.stringContaining("a person has to move it out of that column in the app") });
     expect((refused as { error: string }).error).not.toContain("change_task_status");
-    expect(await take(second)).toMatchObject({ ok: false, error: expect.stringContaining("change_task_status") });
+    expect(await take(olas)).toMatchObject({ ok: false, error: expect.stringContaining("change_task_status") });
   });
 
   it("is remembered with whose session it was, so erasing that account forgets it", async () => {

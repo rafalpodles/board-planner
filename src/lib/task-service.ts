@@ -1088,7 +1088,7 @@ async function takenMeanwhile(
   const hold = heldAgainst(now, actor) ?? indistinct;
   if (hold) return refuseHold(db, hold, key, actor, undone);
   const back = verdict.guarded ? takenBackFrom(now, actor) : null;
-  if (back) return refuseTakenBack(db, taskId, back, key, undone);
+  if (back) return refuseTakenBack(db, taskId, back, actor, key, undone);
   if (actor.kind !== "connection" || !actor.overMcp) return null;
   const asAsked = write.status === undefined || now.status === write.status;
   if (asAsked && (!verdict.takes || live)) return null;
