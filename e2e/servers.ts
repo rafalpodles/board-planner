@@ -228,6 +228,7 @@ export const PRODUCTION_SPECS: readonly string[] = [
   "onboarding-next-step.spec.ts",
   "organisation-migration.spec.ts",
   "organisation-on-product-writes.spec.ts",
+  "organisation-save-bar.spec.ts",
   "organisation-uploads.spec.ts",
   "organisation-wall-values.spec.ts",
   "organisation-wall.spec.ts",
