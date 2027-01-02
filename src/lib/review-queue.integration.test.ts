@@ -214,6 +214,15 @@ describe.skipIf(!uri)("reviewQueue against a real mongod", () => {
       expect(await titles(viewer)).toEqual([]);
     });
 
+    it("is a session's too, in the column it works in, as long as the hold waits for it", async () => {
+      const _id = new Types.ObjectId();
+      const hold = { user: bob._id, client: "Claude Code", takenAt: day(4), renewedAt: day(4), question: _id, credentialHash: "c", from: { status: "todo", assignee: bob._id } };
+      await task("asks", { project: theirs, status: "doing", assignee: bob._id, question: question({ _id, askedBy: { kind: "session" }, askedIn: "doing" }), hold });
+      expect(await only()).toMatchObject({ waitsFor: "question", question: { askedBy: { kind: "session" }, canAnswer: true } });
+      await db.Task.updateMany({ project: theirs }, { $unset: { hold: "" } });
+      expect(await titles()).toEqual([]);
+    });
+
     it("and a refused change never leave a board the reader cannot read, the machine's owner or not", async () => {
       await task("asks", asking({ project: hidden }));
       await task("mine, asks", asking({ project: hidden, assignee: ann._id }));

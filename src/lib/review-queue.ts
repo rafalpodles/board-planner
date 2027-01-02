@@ -18,12 +18,12 @@ const MAX_REPORTS_IN_A_ROW = 3;
 
 const TASK_PATHS =
   "project taskNumber title status assignee createdBy archivedAt linkedPRs execution.runId execution.lastRunId " +
-  "question decision.state decision.workerId decision.createdAt";
+  "question hold.question decision.state decision.workerId decision.createdAt";
 
 type Board = Pick<IProject, "name" | "key" | "columns"> & ProofBoard & { _id: Types.ObjectId };
 type Waiting = Pick<
   ITask,
-  "_id" | "taskNumber" | "title" | "status" | "assignee" | "createdBy" | "archivedAt" | "execution" | "question" | "decision"
+  "_id" | "taskNumber" | "title" | "status" | "assignee" | "createdBy" | "archivedAt" | "execution" | "hold" | "question" | "decision"
 > & { project: Types.ObjectId; linkedPRs?: ILinkedPR[] };
 
 const time = (at: Date | string | null | undefined) => (at ? new Date(at).getTime() : 0);

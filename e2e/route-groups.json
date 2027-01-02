@@ -390,7 +390,8 @@
     "people"
   ],
   "src/app/api/projects/[projectId]/stream/route.ts": [
-    "board"
+    "board",
+    "project"
   ],
   "src/app/api/projects/[projectId]/summaries/post/route.ts": [
     "project"

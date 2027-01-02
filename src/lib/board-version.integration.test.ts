@@ -28,7 +28,7 @@ describe.skipIf(!uri)("the board's version, on a real database (BP-1248)", () =>
   const version = async () => (await project()).boardVersion;
 
   async function call(method: string, path: string, body?: unknown, credential: Record<string, string> = { authorization: `Bearer ${token}` }): Promise<Response> {
-    const [pattern] = Object.keys(routes).filter((route) => new RegExp(`^${route.replace(/:\w+/g, "[^/]+")}$`).test(path)).sort((a, b) => a.split(":").length - b.split(":").length);
+    const [pattern] = Object.keys(routes).filter((route) => new RegExp(`^${route.replace(/:\w+/g, "[^/]+")}$`).test(path.split("?")[0])).sort((a, b) => a.split(":").length - b.split(":").length);
     const at = path.split("/");
     const params = Object.fromEntries(pattern.split("/").flatMap((part, i) => (part.startsWith(":") ? [[part.slice(1), at[i]]] : [])));
     const headers = { "content-type": "application/json", ...credential };
@@ -51,6 +51,8 @@ describe.skipIf(!uri)("the board's version, on a real database (BP-1248)", () =>
     routes["/api/projects/:projectId/tasks/:taskId"] = (await import("@/app/api/projects/[projectId]/tasks/[taskId]/route")) as never;
     routes["/api/projects/:projectId/tasks/:taskId/status"] = (await import("@/app/api/projects/[projectId]/tasks/[taskId]/status/route")) as never;
     routes["/api/projects/:projectId/tasks/:taskId/hold"] = (await import("@/app/api/projects/[projectId]/tasks/[taskId]/hold/route")) as never;
+    routes["/api/projects/:projectId/tasks/:taskId/question"] = (await import("@/app/api/projects/[projectId]/tasks/[taskId]/question/route")) as never;
+    routes["/api/projects/:projectId/tasks/:taskId/answer"] = (await import("@/app/api/projects/[projectId]/tasks/[taskId]/answer/route")) as never;
     routes["/api/projects/:projectId/import"] = (await import("@/app/api/projects/[projectId]/import/route")) as never;
 
     const name = `bv-${crypto.randomBytes(4).toString("hex")}`;
@@ -169,6 +171,29 @@ describe.skipIf(!uri)("the board's version, on a real database (BP-1248)", () =>
 
     expect((await call("DELETE", hold, undefined, session)).status).toBe(200);
     expect(await version()).toBe(3);
+  });
+
+  it("moves when a session asks a person and when they answer, and the list says so each time", async () => {
+    const session = { authorization: `Bearer ${token}`, "x-bp-agent-session": "a".repeat(64) };
+    const task = `/api/projects/${projectId}/tasks/${taskId}`;
+    const row = async () => (await (await call("GET", `/api/projects/${projectId}/tasks?view=board`)).json()).find((each: { _id: string }) => each._id === taskId);
+    expect((await call("POST", `${task}/hold`, {}, session)).status).toBe(200);
+    const before = await version();
+
+    const asked = await call("POST", `${task}/question`, { question: "Delete them?" }, session);
+    expect(asked.status).toBe(201);
+    expect(await version()).toBe(before + 1);
+    expect(await row()).toMatchObject({ waitingFor: { reason: "question" } });
+
+    expect((await call("POST", `${task}/question`, { question: "And these?" }, session)).status).toBe(409);
+    expect(await (await call("GET", `${task}/question`, undefined, session)).json()).toMatchObject({ question: { state: "open" }, holding: true });
+    expect(await version()).toBe(before + 1);
+
+    const { question } = await asked.json();
+    expect((await call("POST", `${task}/answer`, { question: question.id, text: "Keep them" }, browser)).status).toBe(200);
+    expect(await version()).toBe(before + 2);
+    expect(await row()).not.toHaveProperty("waitingFor");
+    expect(await (await call("GET", `${task}/question`, undefined, session)).json()).toMatchObject({ question: { state: "answered" }, holding: true });
   });
 
   it("moves for every board an erased person was on, and for no other", async () => {

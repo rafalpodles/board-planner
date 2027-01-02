@@ -1,6 +1,7 @@
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
 import mongoose from "mongoose";
 import { ADMIN_AUTH, MEMBER_AUTH } from "./api";
+import { dropBoardPoll, openPastTheFirstSignal } from "./board-poll";
 import { McpSession, type ToolCall } from "./mcp";
 import {
   ADMIN_USERNAME, API_TOKEN, E2E_MONGODB_URI, GRANT_ID, MEMBER_API_TOKEN, MEMBER_FULL_NAME, MEMBER_ID, PROJECT_ID, PROJECT_KEY, SOURCE_COLUMN, SPARE_COLUMN,
@@ -143,6 +144,30 @@ test("the board shows which task waits for an answer, and taking it back closes 
   await page.reload();
   await page.getByText("Earlier Questions from Agents (1)").click();
   await expect(page.getByTestId("earlier-questions")).toContainText("Not answered");
+});
+
+test("an open board is told of the question, and of the answer", async ({ page, request }) => {
+  const holder = await agent(request);
+  accepted(await holder.callTool("take_task", { taskKey: KEY }));
+  await dropBoardPoll(page);
+  await signIn(page, "admin");
+  const asks = page.getByTestId("card-hold-live").filter({ hasText: "Needs an answer" });
+  await openPastTheFirstSignal(page, async () => {
+    await page.goto(`/projects/${PROJECT_KEY}`);
+    await expect(page.getByTestId("card-hold-live")).toBeVisible();
+  });
+  await expect(asks).toHaveCount(0);
+
+  accepted(await holder.callTool("ask_person", ASKED));
+  await expect(asks).toBeVisible({ timeout: 10_000 });
+
+  const answering = await page.context().newPage();
+  await openTask(answering);
+  await card(answering).getByText("Keep them").click();
+  await card(answering).getByRole("button", { name: "Answer", exact: true }).click();
+  await expect(card(answering).getByTestId("question-headline")).toHaveText("Answered");
+  await expect(asks).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.getByTestId("card-hold-live")).toBeVisible();
 });
 
 test("a session that lost its access to the board cannot read the answer", async ({ request }) => {
