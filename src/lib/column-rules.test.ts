@@ -1,0 +1,215 @@
+import { describe, expect, it } from "vitest";
+import sift from "sift";
+import type { IColumnRule, ILinkedPR } from "@/types";
+import {
+  asUnread,
+  describeRuleChanges,
+  judgeRules,
+  missingText,
+  parseColumnRules,
+  weakensRules,
+  type RuleBoard,
+  type RuledTask,
+} from "./column-rules";
+import { judgeHold, PERSON, refusalBody, UNATTENDED } from "./task-hold";
+
+const COLUMNS = [
+  { id: "todo", label: "To Do", role: "approved", order: 0 },
+  { id: "review", label: "Review", role: "review", order: 1 },
+  { id: "shipped", label: "Shipped", role: "done", order: 2 },
+  { id: "dropped", label: "Dropped", role: "done", order: 3 },
+] as RuleBoard["columns"];
+const REPO = "https://github.com/acme/app";
+const rule = (kind: IColumnRule["rule"], categories = ["Bug", "Feature"], column = "shipped"): IColumnRule => ({ column, rule: kind, categories });
+const board = (rules: IColumnRule[], more: Partial<RuleBoard> = {}): RuleBoard => ({ columns: COLUMNS, repositoryUrl: REPO, columnRules: rules, ...more });
+const pr = (over: Partial<ILinkedPR> = {}) =>
+  ({ number: 7, url: `${REPO}/pull/7`, state: "merged", baseBranch: "main", ci: "success", ciPassed: true, updatedAt: new Date(1), ...over }) as ILinkedPR;
+const task = (over: RuledTask = {}): RuledTask => ({ category: "Bug", linkedPRs: [pr()], checklist: [{ done: true }], ...over });
+const ALL = [rule("merged"), rule("ci"), rule("checklist")];
+const reasons = (rules: IColumnRule[], over: RuledTask, more: Partial<RuleBoard> = {}) =>
+  judgeRules(board(rules, more), "shipped", task(over)).missing.map(({ rule: kind, reason }) => `${kind}:${reason}`);
+
+describe("judgeRules", () => {
+  it("lets in a task that has everything its column asks for", () => {
+    expect(judgeRules(board(ALL), "shipped", task())).toMatchObject({ ruled: true, missing: [] });
+  });
+
+  it.each([
+    ["no pull request", { linkedPRs: [] }, ["merged:no_pull_request", "ci:no_pull_request"]],
+    ["a pull request of another repository", { linkedPRs: [pr({ url: "https://github.com/me/own/pull/7" })] }, ["merged:other_repository", "ci:other_repository"]],
+    ["one merged into another branch", { linkedPRs: [pr({ baseBranch: "playground" })] }, ["merged:other_branch", "ci:other_branch"]],
+    ["one whose target nobody read", { linkedPRs: [pr({ baseBranch: null })] }, ["merged:unread", "ci:unread"]],
+    ["an open one", { linkedPRs: [pr({ state: "open" })] }, ["merged:not_merged"]],
+    ["a closed one", { linkedPRs: [pr({ state: "closed" })] }, ["merged:closed", "ci:closed"]],
+    ["red CI", { linkedPRs: [pr({ ci: "failure", ciPassed: false })] }, ["ci:ci_failed"]],
+    ["running CI", { linkedPRs: [pr({ ci: "running", ciPassed: false })] }, ["ci:ci_running"]],
+    ["no CI", { linkedPRs: [pr({ ci: "none", ciPassed: false })] }, ["ci:ci_none"]],
+    ["CI nobody read", { linkedPRs: [pr({ ci: "unknown", ciPassed: false })] }, ["ci:unread"]],
+    ["green with nothing that passed", { linkedPRs: [pr({ ci: "success", ciPassed: false })] }, ["ci:ci_not_passed"]],
+    ["an open criterion", { checklist: [{ done: true }, { done: false }, {}] }, ["checklist:unticked"]],
+  ])("refuses %s", (_name, over, expected) => {
+    expect(reasons(ALL, over)).toEqual(expected);
+  });
+
+  it("asks for the branch the board merges into, not one called main", () => {
+    const develop = { worker: { policy: { baseBranch: "develop" } } };
+    expect(reasons([rule("merged")], {}, develop)).toEqual(["merged:other_branch"]);
+    expect(reasons([rule("merged")], { linkedPRs: [pr({ baseBranch: "develop" })] }, develop)).toEqual([]);
+  });
+
+  it("takes no pull request at all as the board's own when the board names no repository", () => {
+    expect(reasons([rule("merged")], {}, { repositoryUrl: "" })).toEqual(["merged:other_repository"]);
+  });
+
+  it("wants one pull request to meet both rules, not two halves", () => {
+    const merged = pr({ ci: "failure", ciPassed: false });
+    const green = pr({ number: 8, url: `${REPO}/pull/8`, state: "open", updatedAt: new Date(2) });
+    expect(reasons([rule("merged"), rule("ci")], { linkedPRs: [merged, green] })).toHaveLength(1);
+    expect(reasons([rule("merged"), rule("ci")], { linkedPRs: [merged, green, pr({ number: 9, url: `${REPO}/pull/9` })] })).toEqual([]);
+  });
+
+  it("describes the pull request that is nearest, before one that was closed", () => {
+    const closed = pr({ number: 9, url: `${REPO}/pull/9`, state: "closed", updatedAt: new Date(9) });
+    const { missing } = judgeRules(board([rule("merged")]), "shipped", task({ linkedPRs: [closed, pr({ state: "open" })] }));
+    expect(missing[0].text).toBe("its pull request #7 is not merged into main yet");
+  });
+
+  it("judges only a done column with rules, and only the categories a rule names", () => {
+    const empty = task({ linkedPRs: [], checklist: [] });
+    expect(judgeRules(board([rule("merged", ["Bug"], "review")]), "review", empty)).toMatchObject({ ruled: false, missing: [] });
+    expect(judgeRules(board(ALL), "dropped", empty)).toMatchObject({ ruled: false, missing: [], filter: {} });
+    expect(judgeRules(board([rule("merged", ["Bug"])]), "shipped", { ...empty, category: "Docs" })).toMatchObject({ ruled: true, missing: [] });
+    expect(judgeRules({ columns: COLUMNS }, "shipped", empty)).toEqual({ ruled: false, missing: [], filter: {} });
+  });
+
+  it("finds an empty list of criteria complete: there is nothing left to tick", () => {
+    expect(reasons([rule("checklist")], { checklist: [] })).toEqual([]);
+  });
+
+  it("pins the write to what it was judged on", () => {
+    const { filter } = judgeRules(board(ALL), "shipped", task());
+    const still = (over: RuledTask) => sift(filter as never)(task(over) as never);
+    expect(still({})).toBe(true);
+    expect(still({ linkedPRs: [pr({ ci: "failure", ciPassed: false })] })).toBe(false);
+    expect(still({ linkedPRs: [pr({ state: "open" })] })).toBe(false);
+    expect(still({ linkedPRs: [pr({ baseBranch: "playground" })] })).toBe(false);
+    expect(still({ linkedPRs: [] })).toBe(false);
+    expect(still({ checklist: [{ done: false }] })).toBe(false);
+    expect(still({ category: "Docs" })).toBe(false);
+  });
+
+  it("pins the category of a task its rules do not cover, or a change of it would slip past them", () => {
+    const { filter } = judgeRules(board([rule("merged", ["Bug"])]), "shipped", task({ category: "Docs" }));
+    expect(filter).toEqual({ category: "Docs" });
+  });
+});
+
+describe("judgeHold with a column's rules", () => {
+  const stored = { ...task({ linkedPRs: [] }), status: "review", assignee: null, agent: null };
+  const on = board([rule("merged")]);
+
+  it("asks only when the task enters the column", () => {
+    expect(judgeHold(stored, { status: "shipped" }, UNATTENDED, on).rules.missing).toHaveLength(1);
+    expect(judgeHold({ ...stored, status: "shipped" }, { status: "shipped" }, UNATTENDED, on).rules).toMatchObject({ ruled: false, missing: [] });
+    expect(judgeHold(stored, { assignee: "x" }, PERSON, on).rules.ruled).toBe(false);
+  });
+
+  it("judges what the same write leaves, and does not pin what it sets", () => {
+    const ready = { ...stored, linkedPRs: [pr()], checklist: [{ done: false }] };
+    const rules = board([rule("merged"), rule("checklist")]);
+    const verdict = judgeHold(ready, { status: "shipped", checklist: [{ done: true }], category: "Feature" }, PERSON, rules);
+    expect(verdict.rules.missing).toEqual([]);
+    expect(verdict.filter).toHaveProperty("linkedPRs");
+    expect(verdict.filter).not.toHaveProperty("checklist");
+    expect(verdict.filter).not.toHaveProperty("category");
+    expect(judgeHold(ready, { status: "shipped", category: "Feature" }, PERSON, rules).rules.missing).toHaveLength(1);
+  });
+
+  it("adds nothing to the write of a board without rules", () => {
+    const before = judgeHold(stored, { status: "shipped" }, PERSON, { columns: COLUMNS });
+    expect(before.rules).toEqual({ ruled: false, missing: [], filter: {} });
+    expect(Object.keys(before.filter)).not.toEqual(expect.arrayContaining(["category"]));
+  });
+});
+
+describe("what a refusal says", () => {
+  it("names everything missing in one sentence, each thing once", () => {
+    const { missing } = judgeRules(board(ALL), "shipped", task({ linkedPRs: [], checklist: [{ done: true }, {}] }));
+    expect(missingText(missing)).toBe("no pull request is linked to it, and 1 of its 2 acceptance criteria is not ticked");
+  });
+
+  it("says what could not be read again, and leaves the rest as it was", () => {
+    const { missing } = judgeRules(board(ALL), "shipped", task({ linkedPRs: [pr({ state: "open" })], checklist: [{}] }));
+    const said = asUnread(missing, { why: "GitHub did not answer", rules: ["merged", "ci"] });
+    expect(said.map(({ reason }) => reason)).toEqual(["unread", "unticked"]);
+    expect(said[0].text).toBe("its pull request #7 is not merged into main yet as far as this board knows, and it could not be read again now: GitHub did not answer");
+  });
+
+  it("carries a reason code of its own beside the sentence", () => {
+    const ruleConflict = { column: { id: "shipped", label: "Shipped" }, missing: [] };
+    expect(refusalBody({ error: "no", ruleConflict })).toEqual({ error: "no", reason: "column_rules", ruleConflict });
+    expect(refusalBody({ error: "no" })).toEqual({ error: "no" });
+  });
+});
+
+describe("parseColumnRules", () => {
+  const project = { ...board([]), categories: [{ name: "Bug" }, { name: "Feature" }], githubToken: "t" };
+  const refusal = (input: unknown, over = {}) => (parseColumnRules(input, { ...project, ...over }) as { error?: string }).error ?? "";
+
+  it("takes the whole list, each category once", () => {
+    expect(parseColumnRules([rule("merged", ["Bug", "Bug"])], project)).toEqual({ rules: [rule("merged", ["Bug"])] });
+    expect(parseColumnRules([], project)).toEqual({ rules: [] });
+  });
+
+  it.each([
+    ["a list", {}, /must be an array/],
+    ["an entry that is not an object", ["x"], /must be objects/],
+    ["a column the board lacks", [rule("merged", ["Bug"], "nope")], /does not have: "nope"/],
+    ["a column that is not done", [rule("merged", ["Bug"], "review")], /not a done column/],
+    ["a rule nobody can judge", [{ column: "shipped", rule: "approved", categories: ["Bug"] }], /one of: merged, ci, checklist/],
+    ["no category", [rule("merged", [])], /at least one category/],
+    ["a category the board lacks", [rule("merged", ["Nope"])], /does not have: "Nope"/],
+    ["one rule twice", [rule("merged", ["Bug"]), rule("merged", ["Feature"])], /twice/],
+  ])("refuses %s", (_name, input, said) => {
+    expect(refusal(input)).toMatch(said);
+  });
+
+  it("refuses a rule the board has no way to judge", () => {
+    expect(refusal([rule("merged")], { repositoryUrl: "" })).toMatch(/needs a repository/);
+    expect(refusal([rule("ci")], { githubToken: "" })).toMatch(/GitHub token/);
+    const gitlab = { repositoryUrl: "https://gitlab.com/acme/app", githubToken: "", gitlabToken: "t" };
+    expect(refusal([rule("ci")], gitlab)).toMatch(/GitLab merge request is not read/);
+    expect(refusal([rule("merged")], gitlab)).toBe("");
+    expect(refusal([rule("merged")], { ...gitlab, gitlabToken: "" })).toMatch(/GitLab token/);
+    expect(refusal([rule("checklist")], { repositoryUrl: "", githubToken: "" })).toBe("");
+  });
+
+  it("keeps a rule the board has already, though its token is gone", () => {
+    expect(refusal([rule("merged", ["Bug"])], { columnRules: [rule("merged")], githubToken: "" })).toBe("");
+  });
+});
+
+describe("weakensRules", () => {
+  it.each([
+    ["the same rules", ALL, false],
+    ["one more", [...ALL, rule("checklist", ["Bug"], "dropped")], false],
+    ["a rule taken off", [rule("merged"), rule("ci")], true],
+    ["a category taken out", [rule("merged", ["Bug"]), rule("ci"), rule("checklist")], true],
+    ["a rule put on another column", [rule("merged", undefined, "dropped"), rule("ci"), rule("checklist")], true],
+  ])("%s", (_name, after, weaker) => {
+    expect(weakensRules(ALL, after)).toBe(weaker);
+  });
+
+  it("is never so where there were none", () => {
+    expect(weakensRules(undefined, [])).toBe(false);
+  });
+});
+
+it("describes what changed in the rules, before and after, and nothing that did not", () => {
+  const after = [rule("merged", ["Bug"]), rule("ci"), rule("checklist", ["Bug"], "dropped")];
+  expect(describeRuleChanges(board([]), ALL, after)).toEqual([
+    "Shipped · Pull Request Merged: Bug, Feature → Bug",
+    "Shipped · Acceptance Criteria Ticked: Bug, Feature → none",
+    "Dropped · Acceptance Criteria Ticked: none → Bug",
+  ]);
+});

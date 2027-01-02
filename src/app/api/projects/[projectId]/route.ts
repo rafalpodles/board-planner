@@ -24,7 +24,7 @@ import { encryptSecret, isEncryptionConfigured } from "@/lib/encryption";
 import { isAllowedMcpServerUrl } from "@/lib/url-validation";
 import { validatePmConfig, pmAvailability, mergeMcpServerTokens, sanitizeMcpServers } from "@/lib/pm/config";
 import { sanitizeProjectSecrets } from "@/lib/project-secrets";
-import { PROJECT_ICONS, TRIAGE_MODES, type IPmMcpServer } from "@/types";
+import { PROJECT_ICONS, TRIAGE_MODES, type IColumnRule, type IPmMcpServer } from "@/types";
 import { DONE_WINDOW_DAYS, isDoneWindowDays } from "@/lib/done-window";
 import {
   projectRepositories,
@@ -45,6 +45,7 @@ import { freshConnection, hideConnectionIdentity } from "@/lib/repository-connec
 import { repositoriesOfProvider } from "@/lib/repo-match";
 import type { RepositoryFields } from "@/lib/repository";
 import { changedLine } from "@/lib/audit-readable";
+import { describeRuleChanges, parseColumnRules, RULE_PATHS, weakensRules } from "@/lib/column-rules";
 
 const MAX_DEPLOYMENT_ENVIRONMENT = 255;
 
@@ -108,7 +109,7 @@ const MCP_SERVERS_WRITE_ATTEMPTS = 3;
 // The MCP list is written only over the one its tokens were merged from: a refresh rotates them on its own
 // The list mirrors repositoryUrl, which is described already; a connection is what a new token
 // resets, and the token itself is the change the trail names
-const UNAUDITED = new Set(["repositories", "githubConnection", "gitlabConnection", ...CONNECTOR_STAMPS.map(({ since }) => since)]);
+const UNAUDITED = new Set(["repositories", "columnRules", "githubConnection", "gitlabConnection", ...CONNECTOR_STAMPS.map(({ since }) => since)]);
 
 const MOST_REPOSITORIES_CHECKED = 10;
 
@@ -137,7 +138,9 @@ async function writeProjectSettings(
   pmServers: { incoming: IPmMcpServer[]; stored: unknown } | null,
   // The list the new one was worked out from: the whole array is replaced, so a save that raced this
   // one would otherwise lose its entries without either of them knowing
-  repositoriesBefore?: StoredRepository[]
+  repositoriesBefore?: StoredRepository[],
+  // The same, and for a machine also what "not weaker" was judged against
+  rulesBefore?: IColumnRule[]
 ) {
   for (let attempt = 1; ; attempt++) {
     const conditions: unknown[] = [];
@@ -145,16 +148,23 @@ async function writeProjectSettings(
     if (repositoriesBefore) {
       conditions.push({ $eq: [STORED_REPOSITORY_FINGERPRINT, { $literal: repositoryFingerprint(repositoriesBefore) }] });
     }
+    if (rulesBefore) conditions.push({ $eq: [{ $ifNull: ["$columnRules", []] }, { $literal: rulesBefore }] });
     const before = await db.Project.findOneAndUpdate(
       conditions.length > 0 ? { _id: projectId, $expr: conditions.length === 1 ? conditions[0] : { $and: conditions } } : { _id: projectId },
       updates,
       { returnDocument: "before" }
     ).lean();
     if (before) return { before };
-    if (!pmServers && !repositoriesBefore) return { error: "Project not found", status: 404 as const };
+    if (!pmServers && !repositoriesBefore && !rulesBefore) return { error: "Project not found", status: 404 as const };
 
-    const fresh = await db.Project.findById(projectId).select("pm.mcpServers repositories").lean();
+    const fresh = await db.Project.findById(projectId).select("pm.mcpServers repositories columnRules").lean();
     if (!fresh) return { error: "Project not found", status: 404 as const };
+    if (rulesBefore && JSON.stringify(fresh.columnRules ?? []) !== JSON.stringify(rulesBefore)) {
+      return {
+        error: "The column rules changed while this was saved. Nothing was saved; reload and save again.",
+        status: 409 as const,
+      };
+    }
     if (repositoriesBefore) {
       const now = repositoryFingerprint(fresh.repositories ?? []);
       const was = repositoryFingerprint(repositoriesBefore);
@@ -282,9 +292,14 @@ export const PUT = withProjectPermission("project.read", async (request, { param
   }
   if (typeof updates.repositoryUrl === "string") updates.repositoryUrl = withoutHttpCredentials(updates.repositoryUrl.trim());
   // With workers on, a new repository sends agent-written code into another checkout its owner has (BP-1186)
-  if (user.viaMachineCredential && (updates.repositoryUrl !== undefined || body.additionalRepositories !== undefined)) {
-    const running = await db.Project.findById(projectId).select("worker");
-    if (projectRunsWorkers(running?.worker)) {
+  // And on a board with rules, a pull request merged in a repository of the machine's own would meet them (BP-1253)
+  const repoints = updates.repositoryUrl !== undefined || body.additionalRepositories !== undefined;
+  if (user.viaMachineCredential && (repoints || updates.gitlabHost !== undefined)) {
+    const running = await db.Project.findById(projectId).select("worker columnRules");
+    if ((running?.columnRules ?? []).length > 0) {
+      return machineRefusal(user, "A token or connection may not change the repositories of a board whose done columns have rules")!;
+    }
+    if (repoints && projectRunsWorkers(running?.worker)) {
       return machineRefusal(user, "A token or connection may change the repositories only while workers are off for this board")!;
     }
   }
@@ -522,7 +537,22 @@ export const PUT = withProjectPermission("project.read", async (request, { param
     updates.gitlabConnection = freshConnection();
   }
 
-  const written = await writeProjectSettings(db, projectId, updates, pmServers, repositoriesBefore);
+  let rulesBefore: IColumnRule[] | undefined;
+  if (body.columnRules !== undefined) {
+    const stored = await db.Project.findById(projectId, `${RULE_PATHS} categories githubToken gitlabToken`).lean();
+    if (!stored) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+    // With the repository and the token this same save sets, since a board is often set up in one
+    const parsed = parseColumnRules(body.columnRules, { ...stored, ...updates } as never);
+    if ("error" in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
+    rulesBefore = stored.columnRules ?? [];
+    if (weakensRules(rulesBefore, parsed.rules)) {
+      const refusal = machineRefusal(user, "A token or connection may add to a column's rules, never take one off or narrow it: a person does that in the app");
+      if (refusal) return refusal;
+    }
+    updates.columnRules = parsed.rules;
+  }
+
+  const written = await writeProjectSettings(db, projectId, updates, pmServers, repositoriesBefore, rulesBefore);
   if ("error" in written) {
     return NextResponse.json({ error: written.error }, { status: written.status });
   }
@@ -572,6 +602,7 @@ export const PUT = withProjectPermission("project.read", async (request, { param
       )
     );
   }
+  if (rulesBefore) changes.push(...describeRuleChanges(beforeImage, rulesBefore, updates.columnRules as IColumnRule[]));
   if (changes.length > 0) {
     logProjectAudit(db, projectId, user._id, "settings_updated", changes);
   }

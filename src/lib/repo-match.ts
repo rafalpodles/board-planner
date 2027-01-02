@@ -167,7 +167,7 @@ export function matchRepo(project: MatchableProject, reported: RepoReport[]): st
  * A project that names no repository is not a mismatch: there is nothing to disagree with, and
  * this answers true so such a board reads exactly as it does today.
  */
-export function prUrlNamesProjectRepo(prUrl: string, project: MatchableProject): boolean {
+export function prUrlNamesProjectRepo(prUrl: string, project: Partial<MatchableProject>): boolean {
   // `repositoryUrlCandidates`, not `projectRemotes`: the latter hands out the legacy fields exactly
   // as stored, and a bare `owner/repo` has no host — which `sameRepo` reads as "matches any host",
   // deliberately, for matching a worker's checkout. Against a url a machine supplied that rule

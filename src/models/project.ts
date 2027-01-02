@@ -1,5 +1,5 @@
 import mongoose, { Schema, Model } from "mongoose";
-import { IProject, DEFAULT_PROJECT_CATEGORIES, DEFAULT_PROJECT_COLUMNS, COLUMN_ROLES, WEBHOOK_EVENTS, NOTIFICATION_CHANNEL_TYPES, CUSTOM_FIELD_TYPES, TRIAGE_MODES } from "@/types";
+import { IProject, DEFAULT_PROJECT_CATEGORIES, DEFAULT_PROJECT_COLUMNS, COLUMN_ROLES, COLUMN_RULE_KINDS, WEBHOOK_EVENTS, NOTIFICATION_CHANNEL_TYPES, CUSTOM_FIELD_TYPES, TRIAGE_MODES } from "@/types";
 import { STORED_RELATION } from "@/lib/permissions";
 import { withOrganisation } from "@/lib/organisation-field";
 import { MAX_REPOSITORY_URL_LENGTH, REPOSITORY_NAME_MAX_LENGTH } from "@/lib/repositories";
@@ -22,6 +22,15 @@ const columnSchema = new Schema(
     order: { type: Number, required: true },
     triggersPmReview: { type: Boolean, default: false },
   }
+);
+
+const columnRuleSchema = new Schema(
+  {
+    column: { type: String, required: true },
+    rule: { type: String, enum: COLUMN_RULE_KINDS, required: true },
+    categories: { type: [String], required: true },
+  },
+  { _id: false }
 );
 
 const taskTemplateSchema = new Schema(
@@ -143,6 +152,12 @@ const projectSchema = new Schema<IProject>(
       type: [columnSchema],
       default: () =>
         DEFAULT_PROJECT_COLUMNS.map((c) => ({ ...c })) as unknown as IProject["columns"],
+    },
+    // Beside the columns rather than in them: the columns editor rewrites its whole list, and a client
+    // that does not know the rules would take them off
+    columnRules: {
+      type: [columnRuleSchema],
+      default: undefined,
     },
     taskTemplates: {
       type: [taskTemplateSchema],

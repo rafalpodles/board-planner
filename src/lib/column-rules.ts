@@ -1,0 +1,246 @@
+import { COLUMN_RULE_KINDS } from "@/types";
+import type { ColumnRuleKind, IColumnRule, ILinkedPR, IProjectColumn, RuleConflict, RuleShortfall } from "@/types";
+import { columnFor, getProjectColumns, roleOf } from "@/lib/columns";
+import { echo } from "@/lib/echo";
+import { prUrlNamesProjectRepo } from "@/lib/repo-match";
+import { projectRepositoryUrl, repositoryProvider, repositoryUrlCandidates, type RepositoryFields } from "@/lib/repository";
+import { PROJECT_POLICY_DEFAULTS } from "@/lib/worker-policy";
+
+/** What a board has to be read with to judge its rules */
+export const RULE_PATHS = "columns columnRules repositoryUrl repositories githubRepo gitlabRepo gitlabHost worker.policy.baseBranch";
+
+export const COLUMN_RULE_LABELS: Record<ColumnRuleKind, string> = {
+  merged: "Pull Request Merged",
+  ci: "CI Green",
+  checklist: "Acceptance Criteria Ticked",
+};
+
+export type RuleBoard = RepositoryFields & {
+  columns?: IProjectColumn[] | null;
+  columnRules?: IColumnRule[] | null;
+  worker?: { policy?: { baseBranch?: string } } | null;
+};
+
+type Link = Pick<ILinkedPR, "number" | "state" | "url"> &
+  Partial<Pick<ILinkedPR, "ci" | "ciLabel" | "ciPassed" | "baseBranch" | "updatedAt">>;
+
+export interface RuledTask {
+  category?: string;
+  linkedPRs?: Link[] | null;
+  checklist?: { done?: boolean }[] | null;
+}
+
+export interface RuleVerdict {
+  /** Whether the column has rules at all, for any category: then the filter below goes into the write */
+  ruled: boolean;
+  missing: RuleShortfall[];
+  /** What the verdict rested on, for the write itself: a pull request read green a moment ago may be red by then */
+  filter: Record<string, unknown>;
+}
+
+export const NO_RULES: RuleVerdict = { ruled: false, missing: [], filter: {} };
+
+export const baseBranchOf = (board: RuleBoard): string => board.worker?.policy?.baseBranch || PROJECT_POLICY_DEFAULTS.baseBranch;
+
+export function rulesOf(board: RuleBoard | null | undefined, column: string): IColumnRule[] {
+  const rules = (board?.columnRules ?? []).filter((rule) => rule.column === column);
+  return rules.length > 0 && roleOf(board, column) === "done" ? rules : [];
+}
+
+export const isOwnPullRequest = (board: RuleBoard, url: string): boolean =>
+  repositoryUrlCandidates(board).length > 0 && prUrlNamesProjectRepo(url, board);
+
+export const PULL_REQUEST_RULES: readonly ColumnRuleKind[] = ["merged", "ci"];
+export const needsPullRequest = (missing: RuleShortfall[]): boolean => missing.some(({ rule }) => PULL_REQUEST_RULES.includes(rule));
+
+function mergedShortfall(pr: Link, base: string): Omit<RuleShortfall, "rule"> | null {
+  const named = `its pull request #${pr.number}`;
+  if (pr.state === "closed") return { reason: "closed", text: `${named} was closed without being merged` };
+  if (!pr.baseBranch) return { reason: "unread", text: `which branch ${named} goes into is not known` };
+  if (pr.baseBranch !== base) return { reason: "other_branch", text: `${named} goes into ${echo(pr.baseBranch)}, not ${base}` };
+  return pr.state === "merged" ? null : { reason: "not_merged", text: `${named} is not merged into ${base} yet` };
+}
+
+function ciShortfall(pr: Link, base: string): Omit<RuleShortfall, "rule"> | null {
+  const where = mergedShortfall(pr, base);
+  if (where && where.reason !== "not_merged") return where;
+  if (pr.ciPassed) return null;
+  const named = `its pull request #${pr.number}`;
+  const check = pr.ciLabel ? ` (${echo(pr.ciLabel)})` : "";
+  switch (pr.ci) {
+    case "failure":
+      return { reason: "ci_failed", text: `CI failed on ${named}${check}` };
+    case "running":
+      return { reason: "ci_running", text: `CI is still running on ${named}${check}` };
+    case "success":
+      return { reason: "ci_not_passed", text: `no check has passed on ${named}: what ran was skipped or has not finished` };
+    case "unknown":
+      return { reason: "unread", text: `what CI says about ${named} is not known` };
+    default:
+      return { reason: "ci_none", text: `no CI has run on ${named}` };
+  }
+}
+
+const SHORTFALL_OF = { merged: mergedShortfall, ci: ciShortfall };
+
+const newestFirst = (one: Link, other: Link) => new Date(other.updatedAt ?? 0).getTime() - new Date(one.updatedAt ?? 0).getTime();
+
+/** One pull request has to meet every rule about one: a merged one beside a green one proves neither */
+function judgePullRequests(board: RuleBoard, links: Link[], rules: ("merged" | "ci")[]): RuleVerdict["missing"] | { met: string[] } {
+  const base = baseBranchOf(board);
+  const own = links.filter((link) => isOwnPullRequest(board, link.url));
+  if (own.length === 0) {
+    const shortfall = links.length > 0
+      ? { reason: "other_repository" as const, text: "its pull request is not in this board's repository" }
+      : { reason: "no_pull_request" as const, text: "no pull request is linked to it" };
+    return rules.map((rule) => ({ rule, ...shortfall }));
+  }
+  const judged = [...own].sort(newestFirst).map((link) => ({
+    url: link.url,
+    closed: link.state === "closed",
+    missing: rules.flatMap((rule): RuleShortfall[] => {
+      const shortfall = SHORTFALL_OF[rule](link, base);
+      return shortfall ? [{ rule, ...shortfall }] : [];
+    }),
+  }));
+  const met = judged.filter(({ missing }) => missing.length === 0).map(({ url }) => url);
+  if (met.length > 0) return { met };
+  return judged.reduce((best, next) => {
+    if (best.closed !== next.closed) return best.closed ? next : best;
+    return next.missing.length < best.missing.length ? next : best;
+  }).missing;
+}
+
+/**
+ * Whether a task may enter a column, by what it will be once the write lands. Only a column with the
+ * role done has rules, and only entering it is judged: a task already there stays.
+ */
+export function judgeRules(board: RuleBoard | null | undefined, column: string, task: RuledTask): RuleVerdict {
+  const all = rulesOf(board, column);
+  if (!board || all.length === 0) return NO_RULES;
+  const wanted = new Set(all.filter(({ categories }) => categories.includes(task.category ?? "")).map(({ rule }) => rule));
+  const missing: RuleShortfall[] = [];
+  const filter: Record<string, unknown> = { category: task.category ?? null };
+
+  const aboutPullRequests = (["merged", "ci"] as const).filter((rule) => wanted.has(rule));
+  if (aboutPullRequests.length > 0) {
+    const verdict = judgePullRequests(board, task.linkedPRs ?? [], aboutPullRequests);
+    if ("met" in verdict) {
+      filter.linkedPRs = {
+        $elemMatch: {
+          url: { $in: verdict.met },
+          baseBranch: baseBranchOf(board),
+          state: wanted.has("merged") ? "merged" : { $in: ["open", "merged"] },
+          ...(wanted.has("ci") ? { ciPassed: true } : {}),
+        },
+      };
+    } else missing.push(...verdict);
+  }
+
+  if (wanted.has("checklist")) {
+    const criteria = task.checklist ?? [];
+    const open = criteria.filter(({ done }) => !done).length;
+    if (open > 0) {
+      const of = criteria.length === 1 ? "its one acceptance criterion is" : `${open} of its ${criteria.length} acceptance criteria ${open === 1 ? "is" : "are"}`;
+      missing.push({ rule: "checklist", reason: "unticked", text: `${of} not ticked` });
+    }
+    filter.checklist = { $not: { $elemMatch: { done: { $ne: true } } } };
+  }
+
+  return { ruled: true, missing, filter };
+}
+
+/** What could not be read again just now, and why */
+export interface Unread {
+  why: string;
+  rules: readonly ColumnRuleKind[];
+}
+
+export function asUnread(missing: RuleShortfall[], { why, rules }: Unread): RuleShortfall[] {
+  return missing.map((shortfall) =>
+    rules.includes(shortfall.rule)
+      ? { ...shortfall, reason: "unread", text: `${shortfall.text} as far as this board knows, and it could not be read again now: ${why}` }
+      : shortfall
+  );
+}
+
+export const missingText = (missing: RuleShortfall[]): string => {
+  const said = [...new Set(missing.map(({ text }) => text))];
+  return said.length > 1 ? `${said.slice(0, -1).join(", ")}, and ${said.at(-1)}` : (said[0] ?? "");
+};
+
+export const ruleConflictOf = (board: RuleBoard | null | undefined, column: string, missing: RuleShortfall[]): RuleConflict => ({
+  column: { id: column, label: columnFor(board, column)?.label ?? column },
+  missing,
+});
+
+export const MAX_OVERRIDE_REASON = 500;
+
+const sameRule = (one: IColumnRule, other: IColumnRule) => one.column === other.column && one.rule === other.rule;
+
+type RuleSettingsBoard = RuleBoard & {
+  categories?: { name: string }[] | null;
+  githubToken?: string | null;
+  gitlabToken?: string | null;
+};
+
+function cannotBeJudged(board: RuleSettingsBoard, rule: ColumnRuleKind): string | null {
+  if (rule === "checklist") return null;
+  const urls = repositoryUrlCandidates(board);
+  if (urls.length === 0) return "needs a repository: name the board's repository first";
+  const providers = urls.map((url) => repositoryProvider({ repositoryUrl: url, gitlabHost: board.gitlabHost }));
+  if (providers.includes("github")) return board.githubToken ? null : "needs the board's GitHub token: without one its pull requests cannot be read";
+  if (rule === "ci") return "needs a GitHub repository: what CI says about a GitLab merge request is not read";
+  if (!providers.includes("gitlab")) return `needs a repository on GitHub or GitLab, and ${echo(projectRepositoryUrl(board))} is on neither`;
+  return board.gitlabToken ? null : "needs the board's GitLab token: without one its merge requests cannot be read";
+}
+
+/**
+ * The whole list of a board's rules, as the settings send it. Whether the board can judge a rule is
+ * asked only of one it does not have yet: a token taken away since must not stop every later save.
+ */
+export function parseColumnRules(input: unknown, board: RuleSettingsBoard): { rules: IColumnRule[] } | { error: string } {
+  if (!Array.isArray(input)) return { error: "columnRules must be an array of { column, rule, categories }" };
+  const names = (board.categories ?? []).map(({ name }) => name);
+  const rules: IColumnRule[] = [];
+  for (const raw of input) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { error: "columnRules entries must be objects" };
+    const { column, rule, categories } = raw as Record<string, unknown>;
+    const found = typeof column === "string" ? getProjectColumns(board).find(({ id }) => id === column) : undefined;
+    if (!found) return { error: `columnRules names a column this board does not have: "${echo(column)}"` };
+    if (found.role !== "done") return { error: `"${found.label}" is not a done column, and only a done column has rules` };
+    if (!(COLUMN_RULE_KINDS as readonly unknown[]).includes(rule)) {
+      return { error: `A column rule must be one of: ${COLUMN_RULE_KINDS.join(", ")}` };
+    }
+    if (!Array.isArray(categories) || categories.length === 0) {
+      return { error: `The rule "${rule}" of "${found.label}" must name at least one category` };
+    }
+    const unknown = categories.find((name) => !names.includes(name as string));
+    if (unknown !== undefined) return { error: `columnRules names a category this board does not have: "${echo(unknown)}"` };
+    const next: IColumnRule = { column: found.id, rule: rule as ColumnRuleKind, categories: [...new Set(categories as string[])] };
+    if (rules.some((one) => sameRule(one, next))) return { error: `"${found.label}" has the rule "${next.rule}" twice: put its categories in one` };
+    if (!(board.columnRules ?? []).some((one) => sameRule(one, next))) {
+      const problem = cannotBeJudged(board, next.rule);
+      if (problem) return { error: `The rule "${next.rule}" ${problem}` };
+    }
+    rules.push(next);
+  }
+  return { rules };
+}
+
+/** Whether something a rule asked for before is no longer asked for */
+export function weakensRules(before: IColumnRule[] | null | undefined, after: IColumnRule[]): boolean {
+  return (before ?? []).some((rule) => {
+    const kept = after.find((one) => sameRule(one, rule));
+    return !kept || rule.categories.some((name) => !kept.categories.includes(name));
+  });
+}
+
+export function describeRuleChanges(board: RuleBoard, before: IColumnRule[] | null | undefined, after: IColumnRule[]): string[] {
+  const was = before ?? [];
+  const shown = (rule?: IColumnRule) => (rule ? rule.categories.join(", ") : "none");
+  return [...was, ...after.filter((rule) => !was.some((one) => sameRule(one, rule)))].flatMap((rule) => {
+    const [then, now] = [shown(was.find((one) => sameRule(one, rule))), shown(after.find((one) => sameRule(one, rule)))];
+    return then === now ? [] : [`${columnFor(board, rule.column)?.label ?? rule.column} · ${COLUMN_RULE_LABELS[rule.rule]}: ${then} → ${now}`];
+  });
+}

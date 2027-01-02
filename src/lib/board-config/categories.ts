@@ -2,6 +2,7 @@ import type { ScopedDb } from "@/lib/db-scope";
 import type { IdentifiedSubject } from "@/lib/grants";
 // A category name lands in the PM's SYSTEM prompt, and any member can write one (BP-321)
 import { CATEGORY_NAME_MAX_LENGTH, hasControlCharacters, MAX_CATEGORIES } from "@/lib/identifiers";
+import { columnFor } from "@/lib/columns";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { refused, type ConfigResult } from "./result";
 
@@ -97,6 +98,10 @@ export async function updateCategory(
     color: color || current.color,
   } as (typeof categories)[number]);
   project.categories = categories;
+  // A rule names its categories too, and both names while both are in use, or a task renamed first would
+  // be outside it for a moment
+  const ruled = (project.columnRules ?? []).filter((rule) => rule.categories.includes(name));
+  for (const rule of ruled) rule.categories = [...rule.categories, target];
   await project.save();
 
   await db.Task.updateMany({ project: projectId, category: name }, { $set: { category: target } });
@@ -105,6 +110,7 @@ export async function updateCategory(
   for (const template of project.taskTemplates || []) {
     if (template.category === name) template.category = target;
   }
+  for (const rule of ruled) rule.categories = rule.categories.filter((c) => c !== name);
   await project.save();
 
   logProjectAudit(db, projectId, actor._id, "settings_updated", `Category renamed: ${name} → ${target}`);
@@ -127,6 +133,13 @@ export async function deleteCategory(
   const removed = categories.find((c) => c.name === name);
   if (!removed) return refused("Category not found", 404);
   if (categories.length === 1) return refused("A project must keep at least one category", 400);
+
+  // Taken off the rule with it, the same name added again would be a category the rule no longer covers
+  const rule = (project.columnRules ?? []).find((one) => one.categories.includes(name));
+  if (rule) {
+    const column = columnFor(project, rule.column)?.label ?? rule.column;
+    return refused(`Category "${name}" is named by a rule of the column "${column}". Take it out of the rule first.`, 400);
+  }
 
   const inUse = await db.Task.find({ project: projectId, category: name })
     .select("taskNumber")

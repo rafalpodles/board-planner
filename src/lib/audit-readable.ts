@@ -29,6 +29,7 @@ const ROOT_LABELS: Record<string, string> = {
   pm: "PM Agent Settings",
   worker: "Worker Settings",
   columns: "Columns",
+  columnRules: "Column Rules",
   categories: "Categories",
   customFields: "Task Fields",
   notificationChannels: "Team Channels",
