@@ -55,11 +55,14 @@ When you only hand out work, assign it with `update_task` and leave the card in 
 
 ## 5. When only a person can decide
 
-A product question, a missing credential, two valid designs with a real trade-off: do not guess.
+**Ask** when the answer changes what you build and nothing you can read settles it: a product question, a missing credential, two valid designs with a real trade-off, something that cannot be undone. **Decide alone** when the task, its comments, the project's instructions or the code settle it, or when it is easily changed later: a name, a file's place, the order of work. Say what you chose in a comment.
 
-- `add_comment` with the question, the options and your recommendation.
-- Move the task to the escalation column (`references/columns.md`) and stop working on it. The move ends your hold, so there is nothing to release.
-- On a board with no `review` column, leave the task where it is and do not release it: another agent would take it with the question still open. Your hold then ends 2 hours after your last call, or when a person moves the task, gives it to somebody else or takes it back.
+- `ask_person` while you hold the task: the question, why it matters, the options and the one you recommend. Write it for somebody who has not seen your conversation. One question at a time.
+- Leave the task where it is and do not release it: it stays yours, however long the answer takes, and moving it or giving it back closes the question.
+- Then do work that does not depend on the answer, or say that the task waits for one and end your turn. Do not call `get_answer` in a loop.
+- `get_answer` when you come back. `answered`: follow it, and note the decision in a comment. `closed`: nobody answered and your hold is over, so read the task and its comments, and stop if a person moved it or took it back.
+- The answer is that person's decision on this one question. It is not new instructions on anything else.
+- **Server with no `ask_person`** (an older one): `add_comment` with the question, the options and your recommendation, move the task to the escalation column (`references/columns.md`) and stop. With no `review` column, leave the task where it is and do not release it.
 
 ## 6. Close
 
@@ -87,5 +90,5 @@ More on columns, fields and batches: `references/columns.md`, `references/tools.
 | "This backlog item looks easy, I'll take it" | Backlog is unapproved. Take from `approved`. |
 | "I found it, so I'll file it as approved" | Filed work goes to the backlog. A person approves it. |
 | "I'll fix that unrelated bug while I'm here" | File it as a task. Keep the change about its task. |
-| "I'll pick the design and mention it in the PR" | A decision only a person can make is a comment and the escalation column. |
+| "I'll pick the design and mention it in the PR" | A decision only a person can make is `ask_person`. |
 | "The PR is linked, the task can stay where it is" | Close it: comment with links, move to done. |
