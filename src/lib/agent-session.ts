@@ -26,18 +26,16 @@ export function agentSessionOf(request: Request, holder: { user: unknown; creden
 
 const isInitialize = (message: unknown): boolean => (message as { method?: unknown } | null)?.method === "initialize";
 
-async function opensSession(request: Request): Promise<boolean> {
+function opensSession(request: Request, message: unknown): boolean {
   if (request.method !== "POST" || request.headers.get(MCP_SESSION_HEADER)) return false;
-  const body: unknown = await request.clone().json().catch(() => null);
-  return Array.isArray(body) ? body.some(isInitialize) : isInitialize(body);
+  return Array.isArray(message) ? message.some(isInitialize) : isInitialize(message);
 }
 
 // The library's own session ids need the transport that answered `initialize`; ours is made anew for every request
 export function withMintedSession(handler: (request: Request) => Promise<Response>) {
-  return async (request: Request): Promise<Response> => {
-    const opens = await opensSession(request);
+  return async (request: Request, message?: unknown): Promise<Response> => {
     const response = await handler(request);
-    if (opens && response.ok) response.headers.set(MCP_SESSION_HEADER, randomUUID());
+    if (opensSession(request, message) && response.ok) response.headers.set(MCP_SESSION_HEADER, randomUUID());
     return response;
   };
 }

@@ -15,13 +15,13 @@ export const MAX_JSON_BODY_BYTES = 64 * 1024;
  * How much of a refused upload is read and thrown away before the refusal is sent. Node 26.11 tears
  * the socket down when a response goes out while the client is still sending, so the browser reports a
  * network failure and never sees the 413 a person dragging a file in needs to read. Opt-in through
- * `drainRefused`, for a route a signed-in person's browser posts to: an anonymous endpoint, and a refused
- * JSON body, must not be made to read what they refuse. Past this the connection is dropped as before.
+ * `drainRefused`, for a route a signed-in person's browser or their MCP client posts to: an anonymous
+ * endpoint, and any other refused JSON body, must not be made to read what they refuse. Past this the
+ * connection is dropped as before.
  */
 export const MAX_DRAINED_BYTES = 16 * 1024 * 1024;
 
-async function discard(request: Request): Promise<void> {
-  const reader = request.body?.getReader();
+async function discard(reader: ReadableStreamDefaultReader<Uint8Array> | undefined): Promise<void> {
   if (!reader) return;
   let size = 0;
   try {
@@ -53,10 +53,14 @@ export type JsonBody<T> = { ok: true; value: T } | BodyRefusal;
  */
 export async function readBodyBytes(
   request: Request,
-  maxBytes: number = MAX_JSON_BODY_BYTES
-): Promise<{ ok: true; value: Uint8Array } | BodyRefusal> {
+  maxBytes: number = MAX_JSON_BODY_BYTES,
+  { drainRefused = false }: { drainRefused?: boolean } = {}
+): Promise<{ ok: true; value: Uint8Array<ArrayBuffer> } | BodyRefusal> {
   const declared = Number(request.headers.get("content-length"));
-  if (Number.isFinite(declared) && declared > maxBytes) return tooLarge(maxBytes);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    if (drainRefused && declared <= MAX_DRAINED_BYTES) await discard(request.body?.getReader());
+    return tooLarge(maxBytes);
+  }
 
   const reader = request.body?.getReader();
   if (!reader) return { ok: true, value: new Uint8Array(0) };
@@ -68,9 +72,7 @@ export async function readBodyBytes(
     if (done) break;
     size += value.byteLength;
     if (size > maxBytes) {
-      // Releases the connection rather than draining the rest of what was sent, which would be
-      // paying for the request this refusal exists to avoid paying for
-      await reader.cancel();
+      await (drainRefused ? discard(reader) : reader.cancel());
       return tooLarge(maxBytes);
     }
     chunks.push(value);
@@ -136,7 +138,7 @@ export async function readFormBody(
 ): Promise<JsonBody<FormData>> {
   const declared = Number(request.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) {
-    if (drainRefused && declared <= MAX_DRAINED_BYTES) await discard(request);
+    if (drainRefused && declared <= MAX_DRAINED_BYTES) await discard(request.body?.getReader());
     return tooLarge(maxBytes);
   }
   if (!request.body) return { ok: true, value: new FormData() };

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  readBodyBytes,
   readJsonBody,
   readFormBody,
   readAuthenticatedJsonBody,
@@ -313,5 +314,21 @@ describe("readFormBody", () => {
 
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.response.status).toBe(400);
+  });
+});
+
+describe("readBodyBytes", () => {
+  it.each([true, false])("reads a refused body to its end only when asked, its length declared: %s", async (declared) => {
+    const total = 400 * 1024;
+    const headers: Record<string, string> = declared ? { "content-length": String(total) } : {};
+
+    const drained = countingBody(total);
+    const refused = await readBodyBytes(request(drained.stream, headers), 64 * 1024, { drainRefused: true });
+    const dropped = countingBody(total);
+    await readBodyBytes(request(dropped.stream, headers), 64 * 1024);
+
+    expect(refused.ok).toBe(false);
+    expect(drained.state.pulled).toBe(total);
+    expect(dropped.state.pulled).toBeLessThan(total / 2);
   });
 });

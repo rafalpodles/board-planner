@@ -46,6 +46,23 @@ test("a client that sends no session id, or one from before a restart, is served
   }
 });
 
+test("a body that is not JSON, or is over the limit, is answered instead of left waiting (BP-1299)", async ({ request }) => {
+  const send = (data: Buffer) =>
+    request.post("/api/mcp", { headers: { ...MCP_HEADERS, Authorization: `Bearer ${API_TOKEN}` }, data, timeout: 20_000 });
+
+  for (const body of ["{not json", " "]) {
+    const broken = await send(Buffer.from(body));
+    expect(broken.status()).toBe(400);
+    expect(await broken.json()).toEqual({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error: Invalid JSON" }, id: null });
+  }
+
+  const oversized = await send(Buffer.alloc(5 * 1024 * 1024, " "));
+  expect(oversized.status()).toBe(413);
+  expect((await oversized.json()).error.message).toContain("must not exceed 4194304 bytes");
+
+  expect((await listProjects(request)).text).toContain(PROJECT_NAME);
+});
+
 test("a session id is no credential: without a token it opens nothing, and with another person's it changes nothing", async ({ request }) => {
   const { session } = await open(request);
 
