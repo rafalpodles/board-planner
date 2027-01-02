@@ -3,7 +3,7 @@ import { agentEnv } from "./env.js";
 import { GateCommands, gateCommandsOf, NPM_GATES } from "./gates/gate-commands.js";
 import { sealedHomesFor } from "./sealed-home.js";
 import { PROTECTED_PATHS_BRIEF } from "./gates/protected-paths.js";
-import { Runner } from "./exec.js";
+import { Runner, wasStarted } from "./exec.js";
 import { confineTool, RecordedDir } from "./sandbox.js";
 import { AgentRun, CodingAgent } from "./agents/agent.js";
 import { claudeAgent } from "./agents/claude.js";
@@ -202,6 +202,8 @@ export interface ExecuteOptions {
   repositories?: readonly WorktreeRef[];
   signal?: AbortSignal;
   onEvent?: StreamListener;
+  /** Told once per call that ran; undefined when the call named no price */
+  onCost?: (usd: number | undefined) => void;
 }
 
 export interface Executor {
@@ -220,7 +222,7 @@ export function createExecutor(
     codex: !codex ? undefined : typeof codex === "string" ? codexAgent(codex) : codex,
   };
   return {
-    async execute({ task, worktreePath, worktreeDir, brief, repositories, checkoutGitDirs = [], signal, onEvent }) {
+    async execute({ task, worktreePath, worktreeDir, brief, repositories, checkoutGitDirs = [], signal, onEvent, onCost }) {
       const provider = brief.provider || "claude";
       const chosen = Object.hasOwn(agents, provider) ? agents[provider] : undefined;
       // Before anything is made: a machine that cannot run this step will be just as unable on the
@@ -294,6 +296,7 @@ export function createExecutor(
         }
       );
       parser?.close();
+      if (wasStarted(result)) onCost?.(agent.costOf(result));
 
       if (result.machineFault) return { kind: "machine_fault", message: result.machineFault };
       if (result.timedOut) return { kind: "timeout" };

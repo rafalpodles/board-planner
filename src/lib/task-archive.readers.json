@@ -33,6 +33,7 @@
     "src/lib/board-config/custom-fields.ts": "removing a field strips its values from every task, archived or not, or restoring one brings them back",
     "src/app/api/projects/[projectId]/insights/route.ts": "a merged pull request was shipped whether or not its task was archived afterwards; DORA's lead time for changes counts it",
     "src/app/api/projects/[projectId]/route.ts": "deleting a project takes every task with it",
+    "src/app/api/projects/[projectId]/runs/agents/route.ts": "what became of a run's pull request, whether or not its task was archived afterwards",
     "src/app/api/projects/[projectId]/runs/route.ts": "a run record names its task by id",
     "src/app/api/projects/[projectId]/setup-guide/route.ts": "whether a task was ever added or handed to an agent: a step done stays done when its task is archived",
     "src/app/api/projects/[projectId]/tasks/[taskId]/activity/route.ts": "by id: an archived task keeps its history",

@@ -1328,6 +1328,7 @@ describe("runTask", () => {
       task: merging,
       result: completed,
       diff,
+      onCost: expect.any(Function),
     });
     expect(h.reporter.merged).toHaveBeenCalled();
   });
@@ -1856,6 +1857,7 @@ describe("runTask", () => {
     expect(reason).toMatch(/by Jan/);
     expect(reason).toContain("This run's work is on `cp-158/worker-2`, with no pull request opened from it");
     expect(reason).not.toContain("BranchTakenError");
+    expect(h.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "failed", stoppedAtMerge: false, pullRequests: [] });
     expect(delivery.openPr).not.toHaveBeenCalled();
     expect(delivery.merge).not.toHaveBeenCalled();
     expect(h.workspace.destroy).not.toHaveBeenCalled();
@@ -2192,18 +2194,134 @@ describe("runTask", () => {
     expect(h.recordRun.mock.calls[0][1].detail).not.toContain("cpw_");
   });
 
-  it("counts what the agent's own stream said the run cost", async () => {
-    const executor = {
-      execute: vi.fn<Executor["execute"]>(async ({ onEvent }) => {
-        onEvent?.({ type: "result", subtype: "success", is_error: false, total_cost_usd: 0.25 });
-        return { kind: "result", result: completed };
-      }),
+  const spending = (...costs: (number | undefined)[]) => ({
+    execute: vi.fn<Executor["execute"]>(async ({ onCost }) => {
+      for (const cost of costs) onCost?.(cost);
+      return { kind: "result", result: completed };
+    }),
+  });
+
+  it("adds up what every model call of the run cost, the reviewer's included", async () => {
+    const reviewer: Gate = {
+      name: "review",
+      run: async (context) => {
+        context.onCost?.(0.5);
+        return { ok: true, reason: "" };
+      },
     };
-    const h = harness({ executor });
+    const h = harness({ executor: spending(0.25), gateFor: gateForOnly("review", reviewer) });
+
+    await runTask(h.deps, running("implement", "review"));
+
+    expect(h.recordRun.mock.calls[0][1]).toMatchObject({ costUsd: 0.75, costReported: true });
+  });
+
+  it("counts the reviewer that refused the change", async () => {
+    const reviewer: Gate = {
+      name: "review",
+      run: async (context) => {
+        context.onCost?.(0.5);
+        return { ok: false, reason: "wrong" };
+      },
+    };
+    const h = harness({ executor: spending(0.25), gateFor: gateForOnly("review", reviewer) });
+
+    await runTask(h.deps, running("implement", "review"));
+
+    expect(h.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "refused", costUsd: 0.75, costReported: true });
+  });
+
+  it("says the cost is not all there when one call named no price", async () => {
+    const h = harness({ executor: spending(0.25, undefined) });
 
     await runTask(h.deps, running("implement"));
 
-    expect(h.recordRun.mock.calls[0][1].costUsd).toBe(0.25);
+    expect(h.recordRun.mock.calls[0][1]).toMatchObject({ costUsd: 0.25, costReported: false });
+  });
+
+  it("keeps the pull request and the commit pushed to it, whether or not the merge was refused", async () => {
+    const pullRequests = [{ url: "https://x/pull/7", commit: IMPLEMENT_COMMIT_SHA }];
+    const delivered = harness();
+    await runTask(delivered.deps, task);
+    expect(delivered.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "delivered", stoppedAtMerge: false, pullRequests });
+
+    const delivery = deliverySpy({ merge: vi.fn<Delivery["merge"]>().mockRejectedValue(new Error("gh pr merge failed (exit 1): blocked")) });
+    const refused = harness({ createDelivery: () => delivery });
+    await runTask(refused.deps, merging);
+    expect(refused.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "failed", stoppedAtMerge: true, pullRequests });
+  });
+
+  it("does not say it stopped at the merge when the pull request is what failed", async () => {
+    const delivery = deliverySpy({ openPr: vi.fn<Delivery["openPr"]>().mockRejectedValue(new Error("gh pr create failed (exit 1)")) });
+    const h = harness({ createDelivery: () => delivery });
+
+    await runTask(h.deps, merging);
+
+    expect(h.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "failed", stoppedAtMerge: false, pullRequests: [] });
+  });
+
+  describe("when the run pushes again after its pull request is open", () => {
+    const polish: SnapshotEntry = { key: "polish", kind: "step", name: "Polish", capability: "edit" };
+    const byJan = (savedTo: string) => new BranchTakenError("`cp-158/worker` holds commits by Jan", savedTo, "remote hung up");
+
+    function committing() {
+      const made: string[] = [];
+      let dirty = false;
+      const run = vi.fn<Runner["run"]>(async (_command, args) => {
+        if (args.includes("status")) return shell(dirty ? " M a.ts\n" : "");
+        if (args.includes("commit")) {
+          made.push(`sha-${made.length + 1}`);
+          dirty = false;
+        }
+        if (args.includes("rev-list")) return shell(made.map((sha) => `${sha}\n`).join(""));
+        if (args.includes("rev-parse")) return shell(made.at(-1) ?? "base1");
+        return shell();
+      });
+      return { run, writes: () => { dirty = true; } };
+    }
+
+    async function recordOf(last: string, secondPush: Error | null) {
+      const runner = committing();
+      const push = vi.fn<Delivery["push"]>().mockResolvedValueOnce(undefined);
+      if (secondPush) push.mockRejectedValue(secondPush);
+      const h = harness({
+        runner,
+        createDelivery: () => deliverySpy({ push }),
+        executor: { execute: vi.fn<Executor["execute"]>(async () => { runner.writes(); return { kind: "result", result: completed }; }) },
+        gateFor: () => rejectingGate("diff-size", "too big"),
+      });
+      const sequence = [...running("implement", "push", "pull-request").agent!.sequence, polish, ...running(last).agent!.sequence];
+      await runTask(h.deps, { ...task, agent: agentOf(sequence) });
+      expect(push.mock.calls.map(([, , commit]) => commit)).toEqual(["sha-1", "sha-2"]);
+      return h.recordRun.mock.calls[0][1];
+    }
+
+    const at = (commit: string) => [{ url: "https://x/pull/7", commit }];
+
+    it("records the commit a push step moved it to", async () => {
+      expect((await recordOf("push", null)).pullRequests).toEqual(at("sha-2"));
+    });
+
+    it("records the commit a rejected change was pushed there for inspection", async () => {
+      expect(await recordOf("diff-size", null)).toMatchObject({ outcome: "refused", pullRequests: at("sha-2") });
+    });
+
+    it.each([["push", "failed"], ["diff-size", "refused"]])(
+      "keeps the commit the pull request still has when %s finds somebody's commits there",
+      async (last, outcome) => {
+        for (const savedTo of ["cp-158/worker-2", ""]) {
+          expect(await recordOf(last, byJan(savedTo))).toMatchObject({ outcome, stoppedAtMerge: false, pullRequests: at("sha-1") });
+        }
+      },
+    );
+  });
+
+  it("names no pull request for a run that opened none", async () => {
+    const h = harness({ gateFor: () => rejectingGate("diff-size", "too big") });
+
+    await runTask(h.deps, running("implement", "diff-size"));
+
+    expect(h.recordRun.mock.calls[0][1].pullRequests).toEqual([]);
   });
 
   // With one step this could not happen — a step that blocks never reaches its commit. With two,
@@ -2490,14 +2608,12 @@ describe("what the run says it is doing", () => {
     expect(JSON.stringify(seen)).not.toContain("cpw_deadbeef");
   });
 
-  // It used to hand the executor nothing when no bus was attached. Cost is read off the same
-  // stream, and a run record with costUsd permanently 0 is worse than a listener nobody watches.
-  it("listens to the agent's stream even with no bus attached, because cost is measured there", async () => {
+  it("asks the executor for its cost even with no bus attached", async () => {
     const h = harness();
 
     await runTask(h.deps, task);
 
-    expect(h.executor.execute.mock.calls[0][0].onEvent).toBeTypeOf("function");
+    expect(h.executor.execute.mock.calls[0][0].onCost).toBeTypeOf("function");
     expect(h.reporter.delivered).toHaveBeenCalled();
   });
 });

@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ApiClient } from "./api.js";
-import { Delivery } from "./delivery.js";
+import { BranchTakenError, Delivery } from "./delivery.js";
 import { collectDiff } from "./diff.js";
 import { createRunner } from "./exec.js";
 import { Executor } from "./executor.js";
@@ -241,6 +241,7 @@ describe("a run across several repositories", () => {
     expect(reason).toContain("web: `bp-1/worker` holds commits by Jan");
     expect(reason).toContain("on other branches, with no pull request opened from them: api `bp-1/worker-2`, web `bp-1/worker-3`. Delete a branch once nobody needs it");
     expect(reason.indexOf("bp-1/worker-3")).toBeLessThan(reason.indexOf("by Jan"));
+    expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1]).toMatchObject({ outcome: "failed", stoppedAtMerge: false, pullRequests: [] });
   });
 
   it("does not deny the pull requests an earlier step of the run opened", async () => {
@@ -256,6 +257,31 @@ describe("a run across several repositories", () => {
     expect(reason).toMatch(/is open|are open/);
     expect(reason).toContain("This step pushed nothing to `bp-1/worker` in any repository.");
     expect(reason).not.toMatch(/Nothing of this run was pushed|no pull request was opened/);
+    expect(vi.mocked(run.deliveries.api.pushAside).mock.calls[0][2]).not.toBe(pushedTo(run, "api")[0][2]);
+    expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1]).toMatchObject({
+      outcome: "failed",
+      stoppedAtMerge: false,
+      pullRequests: [
+        { url: "https://github.com/acme/api/pull/3", commit: pushedTo(run, "api")[0][2] },
+        { url: "https://github.com/acme/web/pull/9", commit: pushedTo(run, "web")[0][2] },
+      ],
+    });
+  });
+
+  it("records for each repository the commit its own pull request has when a later push reached only the first", async () => {
+    const run = build({
+      write: (w, call) => { write(w.api, `api${call}.txt`, "a\n"); write(w.web, `web${call}.txt`, "w\n"); },
+      delivery: { web: { push: vi.fn().mockResolvedValueOnce(undefined).mockRejectedValue(new BranchTakenError("`bp-1/worker` holds commits by Jan", "bp-1/worker-2")) } },
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, PR, { ...IMPLEMENT, name: "Polish" }, PUSH));
+
+    const [api, web] = names.map((name) => pushedTo(run, name).map((call) => call[2]));
+    expect([api.length, web.length]).toEqual([2, 2]);
+    expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1].pullRequests).toEqual([
+      { url: "https://github.com/acme/api/pull/3", commit: api[1] },
+      { url: "https://github.com/acme/web/pull/9", commit: web[0] },
+    ]);
   });
 
   it("says which repository's work could not go to another branch, and keeps the worktrees", async () => {
@@ -618,6 +644,48 @@ describe("a run across several repositories", () => {
     expect(message).toContain("web: Error: not mergeable");
     expect(message).toContain("Merged: api. Not merged: web.");
     expect(run.reporter.merged).not.toHaveBeenCalled();
+  });
+
+  it("records every pull request with the commit pushed to it, and every call's cost", async () => {
+    const run = build({
+      write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
+      gates: { "diff-size": async (context) => { context.onCost?.(0.5); return { ok: true, reason: "" }; } },
+      delivery: { web: { merge: vi.fn(async () => { throw new Error("not mergeable"); }) } },
+    });
+    run.deps.executor.execute = vi.fn(async ({ repositories, onCost }) => {
+      for (const ref of repositories ?? []) write(ref.path, "new.txt", "n\n");
+      onCost?.(undefined);
+      return { kind: "result" as const, result: COMPLETED };
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, GATE, PUSH, PR, MERGE));
+
+    expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1]).toMatchObject({
+      outcome: "failed",
+      costUsd: 1,
+      costReported: false,
+      stoppedAtMerge: true,
+      pullRequests: [
+        { url: "https://github.com/acme/api/pull/3", commit: pushedTo(run, "api")[0][2] },
+        { url: "https://github.com/acme/web/pull/9", commit: pushedTo(run, "web")[0][2] },
+      ],
+    });
+  });
+
+  it("does not say it stopped at the merge when the second pull request could not be opened", async () => {
+    const run = build({
+      write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
+      delivery: { web: { openPr: vi.fn(async () => { throw new Error("gh pr create failed (exit 1)"); }) } },
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, PR, MERGE));
+
+    expect(vi.mocked(run.deliveries.api.merge)).not.toHaveBeenCalled();
+    expect(vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1]).toMatchObject({
+      outcome: "failed",
+      stoppedAtMerge: false,
+      pullRequests: [{ url: "https://github.com/acme/api/pull/3" }],
+    });
   });
 
   it("reports a merge of every pull request as merged", async () => {

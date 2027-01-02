@@ -40,6 +40,8 @@ export interface RunState {
   commits: string[];
   /** What has already reached the remote, so an interrupted run can say where the work is. */
   pushed: boolean;
+  /** The commit the last push sent, which is what a pull request of this run carries. */
+  pushedCommit: string;
   prUrl: string;
   merged: boolean;
   /** The Merge step armed GitHub's auto-merge: the pull request merges once its required checks pass. */
@@ -68,6 +70,7 @@ export interface StepContext {
   timeoutMs: number;
   signal?: AbortSignal;
   onEvent?: (event: StreamEvent) => void;
+  onCost?: (usd: number | undefined) => void;
   baseSha: string;
   runner: Runner;
   gitPath: string;
@@ -113,13 +116,10 @@ async function deliver(
       const refused = await ctx.refusedAtPush();
       if (refused)
         return { kind: "error", message: `refusing to push: ${refused}` };
-      await ctx.delivery.push(
-        ctx.worktreePath,
-        ctx.branch,
-        ctx.state.commits[ctx.state.commits.length - 1] ?? "",
-        ctx.baseSha,
-      );
+      const commit = ctx.state.commits[ctx.state.commits.length - 1] ?? "";
+      await ctx.delivery.push(ctx.worktreePath, ctx.branch, commit, ctx.baseSha);
       ctx.state.pushed = true;
+      ctx.state.pushedCommit = commit;
       return { kind: "ok" };
     }
 
@@ -158,6 +158,10 @@ async function deliver(
   }
 }
 
+export function failedToMerge(entry: SnapshotEntry, outcome: StepOutcome): boolean {
+  return Boolean(entry.deterministic) && entry.key === "merge" && outcome.kind === "error";
+}
+
 function laterGateKinds(ctx: StepContext, entry: SnapshotEntry): string[] {
   const sequence = ctx.task.agent?.sequence ?? [];
   // indexOf finds the first entry that looks like this one, and a sequence may hold the same step
@@ -193,6 +197,7 @@ export async function runStep(
     checkoutGitDirs: ctx.checkoutGitDirs,
     signal: ctx.signal,
     onEvent: ctx.onEvent,
+    onCost: ctx.onCost,
     brief: {
       provider: entry.provider,
       prompt: entry.prompt ?? "",

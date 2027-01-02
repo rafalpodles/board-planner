@@ -41,9 +41,11 @@ type Run = {
   agentName?: string;
   outcome: string;
   refusedBy?: string;
+  mergeRefused?: boolean;
   detail?: string;
   minutes?: number;
-  costUsd?: number;
+  costUsd?: number | null;
+  costComplete?: boolean;
   finishedAt?: string;
 };
 
@@ -54,9 +56,11 @@ export const runLines = (runs: Run[]) =>
     agent: run.agentName ?? "",
     outcome: run.outcome,
     refusedBy: run.refusedBy || null,
+    mergeRefused: run.mergeRefused ?? false,
     detail: clip(run.detail ?? ""),
     minutes: run.minutes ?? 0,
-    costUsd: run.costUsd ?? 0,
+    costUsd: run.costUsd ?? null,
+    costComplete: run.costComplete ?? false,
     finishedAt: run.finishedAt ?? null,
   }));
 

@@ -48,15 +48,27 @@ const ok = (): CommandResult => ({
   timedOut: false,
 });
 
-function executeWith(run: Runner["run"], over: { worktreeDir?: ReturnType<typeof recordDir>; sourceHome?: string } = {}) {
+function executeWith(
+  run: Runner["run"],
+  over: { worktreeDir?: ReturnType<typeof recordDir>; sourceHome?: string; onCost?: (usd: number | undefined) => void } = {}
+) {
   const executor = createExecutor(workerConfig(), { run }, codexAgent(CODEX, { sourceHome: over.sourceHome ?? sourceHome, tmp }));
   return executor.execute({
     task: claimedTask({}),
     worktreePath: worktree,
     worktreeDir: over.worktreeDir ?? recordDir(worktree),
     brief: { prompt: "do it", capability: "edit", model: "gpt-x", fallbackModel: "", timeoutMs: 1000 },
+    onCost: over.onCost,
   });
 }
+
+it("says a finished codex step named no price, rather than nothing at all", async () => {
+  const onCost = vi.fn();
+
+  expect(await executeWith(async () => ok(), { onCost })).toMatchObject({ kind: "result" });
+
+  expect(onCost.mock.calls).toEqual([[undefined]]);
+});
 
 describe("a codex step's run home", () => {
   it("is removed after a step that finished", async () => {

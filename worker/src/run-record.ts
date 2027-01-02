@@ -1,4 +1,6 @@
 import { OutcomeKind } from "./telemetry.js";
+import { scrub } from "./scrub.js";
+import { RunState } from "./steps.js";
 import { ClaimedTask } from "./types.js";
 
 // The worker's own vocabulary is about what it did; the board's is about what came of it. Only
@@ -37,6 +39,26 @@ export interface RunRecord {
   startedAt: string;
   finishedAt: string;
   costUsd: number;
+  /** False when a model call of this run named no price, so `costUsd` is not all of it. */
+  costReported?: boolean;
+  /** Every pull request this run opened or moved, with the commit it pushed there. */
+  pullRequests?: DeliveredPullRequest[];
+  /** The run had opened every pull request it meant to, and its merge step is what failed. */
+  stoppedAtMerge?: boolean;
+  /** What repairing its own refused checks took (BP-1273). */
+  repairs?: number;
+  repairCostUsd?: number;
+}
+
+export interface DeliveredPullRequest {
+  url: string;
+  commit: string;
+}
+
+export function pullRequestsOf(states: Pick<RunState, "prUrl" | "pushedCommit">[]): DeliveredPullRequest[] {
+  return states
+    .filter((state) => state.prUrl)
+    .map((state) => ({ url: scrub(state.prUrl), commit: state.pushedCommit }));
 }
 
 /**
@@ -53,7 +75,8 @@ export function recordFor(
   /** The gate's own reason, for a rejection — see BP-289. Read back at the next claim so that
    * attempt does not start cold; `detail` used to be left blank here for exactly the field it now
    * fills. */
-  reason?: string
+  reason?: string,
+  facts: Pick<RunRecord, "costReported" | "pullRequests" | "stoppedAtMerge"> = {}
 ): RunRecord {
   const refused = kind === "gateRejected";
   return {
@@ -70,5 +93,6 @@ export function recordFor(
     startedAt: new Date(startedAt).toISOString(),
     finishedAt: new Date(finishedAt).toISOString(),
     costUsd,
+    ...facts,
   };
 }

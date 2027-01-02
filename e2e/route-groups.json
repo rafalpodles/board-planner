@@ -356,6 +356,11 @@
     "people",
     "automation"
   ],
+  "src/app/api/projects/[projectId]/runs/agents/route.ts": [
+    "project",
+    "people",
+    "automation"
+  ],
   "src/app/api/projects/[projectId]/runs/route.ts": [
     "project",
     "people",

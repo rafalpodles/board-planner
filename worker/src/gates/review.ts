@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from "node:path";
 
 import { DEFAULT_REVIEW_MODEL, modelOr } from "../config.js";
 import { agentEnv } from "../env.js";
-import { CommandResult, Runner } from "../exec.js";
+import { CommandResult, Runner, wasStarted } from "../exec.js";
 import { AgentRun, CodingAgent } from "../agents/agent.js";
 import { claudeAgent } from "../agents/claude.js";
 import { confineTool } from "../sandbox.js";
@@ -314,6 +314,7 @@ export function reviewGate(
           spawn.args,
           { cwd: checkout.path, timeoutMs, env: { ...env, ...run.env }, signal: context.signal },
         );
+        if (wasStarted(result)) context.onCost?.(agent.costOf(result));
         if (result.machineFault) return { ok: false, reason: result.machineFault, machineFault: true };
 
         if (result.timedOut) {

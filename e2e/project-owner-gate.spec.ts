@@ -18,6 +18,7 @@ import {
   seedAgents,
   seedCustomFields,
   seedMachine,
+  seedRuns,
 } from "./seed";
 import { signInContext } from "./session";
 import { useLicenceKey } from "./licence-key";
@@ -532,6 +533,14 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
     send: withBody("put", {}),
     member: { status: 403, body: /Forbidden/ },
     owner: { status: 200, body: /"ok":true/ },
+  },
+  "GET /api/projects/[projectId]/runs": {
+    // Both read the history; why each run ended is for whoever manages the board's workers (BP-1279)
+    setup: seedRuns,
+    send: get,
+    read: field((runs: { detail?: string }[]) => [runs.length, runs.filter((run) => run.detail).length]),
+    member: { status: 200, body: /^\[2,0\]$/ },
+    owner: { status: 200, body: /^\[2,2\]$/ },
   },
   "GET /api/projects/[projectId]/handover": {
     send: get,

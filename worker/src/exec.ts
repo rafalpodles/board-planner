@@ -72,6 +72,11 @@ export interface RunnerOptions {
   env?: NodeJS.ProcessEnv;
 }
 
+/** False for a command the runner refused to start, which cannot have spent anything. */
+export function wasStarted(result: CommandResult): boolean {
+  return !result.machineFault || result.stdout !== "";
+}
+
 function faulted(machineFault: string): CommandResult {
   return { code: -1, stdout: "", stderr: machineFault, timedOut: false, machineFault };
 }

@@ -2,16 +2,34 @@ import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { withProjectAccessOrWorker } from "@/lib/middleware";
+import { check } from "@/lib/grants";
 import { toApiRun } from "@/lib/agent-service";
 import { Types } from "mongoose";
-import { AGENT_RUN_OUTCOMES, AgentRunOutcome, IAgentRun } from "@/types";
+import { AGENT_RUN_OUTCOMES, AgentRunOutcome, DeliveredPullRequest, IAgentRun } from "@/types";
 
 const MAX_DETAIL = 2000;
 // A key and an agent's name, both of which a member can post directly. Far past anything the
 // worker sends, and short enough that a record cannot be made a sink.
 const MAX_NAME = 200;
 
-export const GET = withProjectAccessOrWorker("project.read", async (request, { params, db }) => {
+const MAX_URL = 500;
+const MAX_PULL_REQUESTS = 50;
+const COMMIT = /^[0-9a-f]{40,64}$/i;
+
+// An entry that makes no sense is dropped and the record kept: the worker has nothing else to tell
+function pullRequestsIn(value: unknown): DeliveredPullRequest[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.slice(0, MAX_PULL_REQUESTS).flatMap((entry) => {
+    const { url, commit } = (entry ?? {}) as Record<string, unknown>;
+    if (typeof url !== "string" || url.length > MAX_URL || !/^https?:\/\//.test(url)) return [];
+    return [{ url, commit: typeof commit === "string" && COMMIT.test(commit) ? commit : "" }];
+  });
+}
+
+const amountIn = (value: unknown) =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+
+export const GET = withProjectAccessOrWorker("project.read", async (request, { params, user, workerId, db }) => {
   const { projectId } = await params;
   await connectDB();
 
@@ -26,7 +44,8 @@ export const GET = withProjectAccessOrWorker("project.read", async (request, { p
     .limit(limit)
     .lean();
 
-  return NextResponse.json(runs.map(toApiRun));
+  const withDetail = !workerId && (await check(db, user, projectId, "worker.manage"));
+  return NextResponse.json(runs.map((run) => toApiRun(run, { withDetail })));
 });
 
 export const POST = withProjectAccessOrWorker("run.manage", async (request, { params, workerId: caller, db }) => {
@@ -102,6 +121,11 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
     startedAt: notAfterNow(body.startedAt),
     finishedAt: notAfterNow(body.finishedAt),
     costUsd: typeof body.costUsd === "number" && body.costUsd >= 0 ? body.costUsd : 0,
+    costReported: typeof body.costReported === "boolean" ? body.costReported : undefined,
+    pullRequests: pullRequestsIn(body.pullRequests),
+    stoppedAtMerge: typeof body.stoppedAtMerge === "boolean" ? body.stoppedAtMerge : undefined,
+    repairs: Number.isInteger(body.repairs) ? amountIn(body.repairs) : undefined,
+    repairCostUsd: amountIn(body.repairCostUsd),
   };
 
   try {

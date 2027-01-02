@@ -2398,6 +2398,11 @@ export const AGENT_RUN_OUTCOMES = [
 ] as const;
 export type AgentRunOutcome = (typeof AGENT_RUN_OUTCOMES)[number];
 
+export interface DeliveredPullRequest {
+  url: string;
+  commit: string;
+}
+
 export interface IAgentRun {
   _id: Types.ObjectId;
   project: Types.ObjectId | IProject;
@@ -2413,6 +2418,14 @@ export interface IAgentRun {
   startedAt: Date;
   finishedAt: Date;
   costUsd: number;
+  /** Absent on a record from a worker that could not say; false when part of the cost is missing from `costUsd`. */
+  costReported?: boolean;
+  /** Absent from an older worker. The commit is the one the run pushed, and may be blank. */
+  pullRequests?: DeliveredPullRequest[];
+  /** The merge step is what failed, every pull request being open. Absent from an older worker. */
+  stoppedAtMerge?: boolean;
+  repairs?: number;
+  repairCostUsd?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -2423,9 +2436,15 @@ export interface ApiAgentRun {
   agentName: string;
   outcome: AgentRunOutcome;
   refusedBy: string;
-  detail: string;
+  /** Only for a reader who manages the board's workers: it can carry gate output */
+  detail?: string;
+  /** Recorded as failed, though it opened its pull request and stopped only at the merge */
+  mergeRefused?: boolean;
   minutes: number;
-  costUsd: number;
+  /** Null when the run named no price, which includes one that called no model */
+  costUsd: number | null;
+  /** False when the run cost more than `costUsd`, or may have */
+  costComplete?: boolean;
   finishedAt: string;
 }
 

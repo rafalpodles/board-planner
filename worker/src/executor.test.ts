@@ -1023,3 +1023,26 @@ describe("an agent that works across several repositories", () => {
     expect(outcome).toEqual({ kind: "tampered", finding: `its directory ${gone} removed` });
   });
 });
+
+describe("what a step cost", () => {
+  const costOf = async (result: Record<string, unknown>) => {
+    const onCost = vi.fn();
+    const run = vi.fn(async () => ({ code: 0, stdout: "", stderr: "", timedOut: false, ...result }));
+    await createExecutor(config, { run } as never, CLAUDE_PATH).execute({ ...options, onCost });
+    return onCost.mock.calls;
+  };
+  const priced = JSON.stringify({ type: "result", subtype: "success", is_error: false, total_cost_usd: 0.25 });
+
+  it("is what the CLI's last word said, once, however the step ended", async () => {
+    expect(await costOf({ stdout: priced })).toEqual([[0.25]]);
+    expect(await costOf({ stdout: priced, code: 1 })).toEqual([[0.25]]);
+  });
+
+  it("is unknown for a call that was killed before it said", async () => {
+    expect(await costOf({ stdout: `${JSON.stringify({ type: "system" })}\n`, timedOut: true })).toEqual([[undefined]]);
+  });
+
+  it("is not asked of a call the runner refused to start", async () => {
+    expect(await costOf({ code: -1, machineFault: "no reaper" })).toEqual([]);
+  });
+});

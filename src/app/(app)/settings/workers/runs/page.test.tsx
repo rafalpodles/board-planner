@@ -50,6 +50,17 @@ afterEach(cleanup);
  * account a finished run left behind was reachable only through a Mongo shell.
  */
 describe("the fleet's run history", () => {
+  it("never shows a cost nobody reported as zero, and explains one that is only part of it", async () => {
+    api.get.mockResolvedValue([run({ costUsd: null, costComplete: false }), run({ _id: "r2", costUsd: 1.2, costComplete: false })]);
+
+    render(<FleetRunsPage />);
+
+    expect(await screen.findByText("Not reported")).toBeTruthy();
+    expect(screen.getByText("$1.20+")).toBeTruthy();
+    expect(screen.getByText(/A plus after a cost/)).toBeTruthy();
+    expect(screen.queryByText("$0.00")).toBeNull();
+  });
+
   it("renders what a finished run said on the way out", async () => {
     api.get.mockResolvedValue([run()]);
 

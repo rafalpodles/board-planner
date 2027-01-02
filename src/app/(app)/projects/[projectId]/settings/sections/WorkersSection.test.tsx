@@ -280,6 +280,19 @@ describe("what a finished run said on the way out", () => {
     );
   });
 
+  it("explains the plus after a cost that is only part of it, and only then", async () => {
+    answerWithRuns(run({ costComplete: false }));
+    renderSection(true);
+    expect(await screen.findByText("$0.42+")).toBeTruthy();
+    expect(screen.getByText(/A plus after a cost/)).toBeTruthy();
+
+    cleanup();
+    answerWithRuns(run({ costComplete: true }));
+    renderSection(true);
+    expect(await screen.findByText("$0.42")).toBeTruthy();
+    expect(screen.queryByText(/A plus after a cost/)).toBeNull();
+  });
+
   // The control: a refusal files the gate's key and leaves the detail empty, so a blank here is the
   // record being what it is rather than the rendering failing
   it("names the gate on a refusal, which records no detail", async () => {

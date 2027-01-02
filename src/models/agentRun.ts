@@ -28,6 +28,14 @@ const agentRunSchema = new Schema<IAgentRun>(
     startedAt: { type: Date, required: true },
     finishedAt: { type: Date, required: true },
     costUsd: { type: Number, default: 0 },
+    costReported: { type: Boolean },
+    pullRequests: {
+      type: [new Schema({ url: { type: String, required: true }, commit: { type: String, default: "" } }, { _id: false })],
+      default: undefined,
+    },
+    stoppedAtMerge: { type: Boolean },
+    repairs: { type: Number },
+    repairCostUsd: { type: Number },
   },
   { timestamps: true }
 );

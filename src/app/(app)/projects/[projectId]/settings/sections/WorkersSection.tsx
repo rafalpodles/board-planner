@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Switch } from "@/components/ui/Switch";
 import { SettingsCard } from "@/components/settings/SettingsCard";
+import { AgentPerformanceCard } from "@/components/settings/AgentPerformanceCard";
 import { useDirtyGroup } from "@/components/settings/settings-context";
 import {
   GATE_COMMAND_FIELDS,
@@ -22,7 +23,7 @@ import {
 import { projectRemotes, sameRepo } from "@/lib/repo-match";
 import { ApiAgentRun, ApiProject, ApiWorker } from "@/types";
 import { SectionProps } from "./types";
-import { endedBadly, endState } from "@/lib/run-outcome";
+import { COST_PLUS_NOTE, costLabel, endedBadly, endState } from "@/lib/run-outcome";
 import Link from "next/link";
 import { agentSetupHref } from "@/lib/agent-setup";
 import { useStore } from "@/app/(app)/agents/store";
@@ -489,7 +490,12 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
           {runs.length === 0 ? (
             <p className="text-xs text-text-muted">Nothing has run yet.</p>
           ) : (
-            <div className="overflow-hidden rounded-lg border border-border">
+            <div
+              role="region"
+              aria-label="Recent Runs"
+              tabIndex={0}
+              className="overflow-x-auto rounded-lg border border-border"
+            >
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border bg-bg-input text-xs text-text-muted">
@@ -520,9 +526,9 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
                           </span>
                         )}
                       </td>
-                      <td className="px-3 py-2 text-right text-text-muted">{run.minutes} min</td>
-                      <td className="px-3 py-2 text-right text-text-muted">
-                        ${run.costUsd.toFixed(2)}
+                      <td className="whitespace-nowrap px-3 py-2 text-right text-text-muted">{run.minutes} min</td>
+                      <td className="whitespace-nowrap px-3 py-2 text-right text-text-muted">
+                        {costLabel(run)}
                       </td>
                     </tr>
                   ))}
@@ -530,8 +536,13 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
               </table>
             </div>
           )}
+          {runs.some((run) => run.costUsd !== null && run.costComplete === false) && (
+            <p className="mt-2 text-xs text-text-muted">{COST_PLUS_NOTE}</p>
+          )}
         </div>
       </SettingsCard>
+
+      <AgentPerformanceCard projectId={projectId} />
     </div>
   );
 }

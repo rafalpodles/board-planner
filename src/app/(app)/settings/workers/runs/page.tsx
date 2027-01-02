@@ -7,7 +7,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { useToast } from "@/components/ui/Toast";
 import { timeAgo } from "@/lib/time";
-import { endedBadly, endState } from "@/lib/run-outcome";
+import { COST_PLUS_NOTE, costLabel, endedBadly, endState } from "@/lib/run-outcome";
 import { ApiFleetRun } from "@/types";
 import { Loading } from "@/components/ui/Spinner";
 import { SettingsHeading } from "@/components/settings/SettingsHeading";
@@ -128,7 +128,8 @@ export default function FleetRunsPage() {
                       {run.minutes} min
                     </td>
                     <td className={`${CELL} whitespace-nowrap text-text-muted @min-[34rem]:pr-4 @min-[34rem]:text-right`}>
-                      <NarrowLabel>Cost</NarrowLabel>${run.costUsd.toFixed(2)}
+                      <NarrowLabel>Cost</NarrowLabel>
+                      {costLabel(run)}
                     </td>
                   </tr>,
                   <tr
@@ -157,6 +158,9 @@ export default function FleetRunsPage() {
                 ])}
               </tbody>
             </table>
+            {runs.some((run) => run.costUsd !== null && run.costComplete === false) && (
+              <p className="px-4 py-3 text-xs text-text-muted">{COST_PLUS_NOTE}</p>
+            )}
           </div>
         )}
       </SettingsCard>
