@@ -455,6 +455,14 @@ const runOnSomebodyElsesMachine = () =>
     );
   });
 
+const outdatedMachine = async () => {
+  const remote = "https://github.com/e2e-org/gate-rules";
+  await onProject({ repositoryUrl: remote, repositories: [], githubRepo: "", gitlabRepo: "", "worker.enabled": true });
+  await inDb((db) =>
+    db.collection("workers").updateOne({ _id: WORKER_ID }, { $set: { owner: OWNER_ID, capabilities: [], repos: [{ remote, path: "/e2e/gate-rules" }], lastSeenAt: new Date() } })
+  );
+};
+
 const INLINE_RECIPES: Record<string, InlineRecipe> = {
   "GET /api/projects/[projectId]/views": {
     // Whether the reader may change a shared view somebody else made is what the grant decides
@@ -532,6 +540,14 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
     read: field((project: Listed) => project.permissions?.includes("integration.manage")),
     member: { status: 403, body: /^\{"error":"Your role on this board does not let you change these settings","permissions":\["integration\.manage"\]\}$/ },
     owner: { status: 200, body: YES },
+  },
+  "GET /api/projects/[projectId]/board-rules": {
+    // Whether the machines that serve the board are too old is said only to whoever may write a rule (BP-1277)
+    setup: outdatedMachine,
+    send: get,
+    read: field((answer: { outdatedWorkers: string | null }) => answer.outdatedWorkers),
+    member: { status: 200, body: /^null$/ },
+    owner: { status: 200, body: /^"all"$/ },
   },
   "PUT /api/projects/[projectId]/agent": {
     send: withBody("put", { agentId: "" }),
