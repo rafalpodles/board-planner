@@ -804,6 +804,40 @@ describe("what a move or an edit over MCP does with the hold", () => {
   const nameless = agent(null);
   const edit = (body: Doc, who: typeof nameless = first) => updateTask(db, P, T, body, who.user, false, null, { holdActor: who });
 
+  it("stores the new hold when its person's task moves between active columns over an expired one", async () => {
+    await take(second);
+    age(HOLD_LEASE_MS + 1000);
+    const moved = await changeStatus(db, P, T, "pairing", String(MAYA), { holdActor: first });
+    expect(hold()).toMatchObject({ sessionHash: "session-1" });
+    expect(moved).toMatchObject({ ok: true, hold: { since: (hold()!.takenAt as Date).toISOString() } });
+  });
+
+  it("is refused naming an assignee again over an expired hold when another session takes the task meanwhile", async () => {
+    await take(first);
+    age(HOLD_LEASE_MS + 1000);
+    task().assignee = OLA;
+    store.beforeWrite = () => takenBy(olas);
+    expect(await edit({ assignee: "ola" })).toMatchObject({ ok: false, status: 409 });
+    expect(hold()).toMatchObject({ sessionHash: "session-ola" });
+  });
+
+  it("leaves a new hold alone when it only changes the title over an expired one", async () => {
+    await take(first);
+    age(HOLD_LEASE_MS + 1000);
+    store.beforeWrite = () => takenBy(olas);
+    expect(await edit({ title: "b" })).toMatchObject({ ok: true });
+    expect(task().title).toBe("b");
+    expect(hold()).toMatchObject({ sessionHash: "session-ola" });
+  });
+
+  it("does not answer with a hold the same edit ended by giving the task away", async () => {
+    await take(first);
+    const given = await edit({ status: "doing", assignee: "ola" });
+    expect(given).toMatchObject({ ok: true });
+    expect(given).not.toHaveProperty("hold");
+    expect(hold()).toBeUndefined();
+  });
+
   it("lets a client with no session id move its own task to another active column, and keeps its hold", async () => {
     await take(nameless);
     const { takenAt } = hold()!;
