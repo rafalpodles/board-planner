@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import type { SkillDraft } from "@/lib/skill-rules";
-import type { ApiSkill, ApiSkillSummary, FoundSkills, OutdatedWorkers, SkillAddResult, SkillCheck, SkillUpdate } from "@/types";
+import type { AgentScope, ApiSkill, ApiSkillSummary, FoundSkills, OutdatedWorkers, SkillAddResult, SkillCheck, SkillUpdate } from "@/types";
 
 // Apart from the catalog's own store, which the task page and Project Settings read too
 export function useSkills(active: boolean) {
@@ -97,22 +97,24 @@ export function useSkills(active: boolean) {
   };
 }
 
-export function useOutdatedWorkers(): OutdatedWorkers {
+/** A personal agent runs on its owner's machines only; with no agent yet, nothing is asked */
+export function useOutdatedWorkers(scope?: AgentScope): OutdatedWorkers {
   const api = useApi();
   const [outdated, setOutdated] = useState<OutdatedWorkers>(null);
 
   useEffect(() => {
+    if (!scope) return;
     let current = true;
     void (async () => {
       try {
-        const answer: { outdatedWorkers: OutdatedWorkers } = await api.get("/api/skills/workers");
+        const answer: { outdatedWorkers: OutdatedWorkers } = await api.get(`/api/skills/workers${scope === "user" ? "?own=1" : ""}`);
         if (current) setOutdated(answer.outdatedWorkers);
       } catch {}
     })();
     return () => {
       current = false;
     };
-  }, [api]);
+  }, [api, scope]);
 
   return outdated;
 }

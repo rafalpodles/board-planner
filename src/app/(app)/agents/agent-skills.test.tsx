@@ -39,7 +39,7 @@ beforeEach(() => {
   workers = async () => ({ outdatedWorkers: null });
   library = async () => [skill("s1", "notes"), skill("s2", "review")];
   api.get.mockImplementation((url: string) =>
-    url === "/api/skills" ? library() : url === "/api/skills/workers" ? workers() : Promise.resolve(url.includes("/api/agent-blocks") ? [IMPLEMENT] : [agent])
+    url === "/api/skills" ? library() : url.startsWith("/api/skills/workers") ? workers() : Promise.resolve(url.includes("/api/agent-blocks") ? [IMPLEMENT] : [agent])
   );
   api.put.mockImplementation(async (_url: string, body: object) => (agent = { ...agent, ...body }));
 });
@@ -73,6 +73,17 @@ describe("an agent's skills in the editor", () => {
     workers = async () => ({ outdatedWorkers: "some" });
     await open();
     expect(bucket().getByRole("status").textContent).toBe("Some workers need a newer version to use skills.");
+  });
+
+  it("ask about the owner's machines only, for a personal agent", async () => {
+    const asked = () => api.get.mock.calls.map(([url]) => url).filter((url) => url.startsWith("/api/skills/workers"));
+    await open();
+    expect(asked()).toEqual(["/api/skills/workers"]);
+    cleanup();
+    api.get.mockClear();
+    agent = { ...agent, scope: "user" };
+    await open();
+    expect(asked()).toEqual(["/api/skills/workers?own=1"]);
   });
 
   it("say nothing of workers that can use them, or where that could not be read", async () => {

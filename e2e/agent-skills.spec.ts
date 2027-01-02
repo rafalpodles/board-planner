@@ -153,9 +153,14 @@ test("a member sees a global agent's skills and cannot change them", async ({ pa
   expect(put.status(), await put.text()).toBe(200);
   await admin.close();
 
+  await (await db()).collection("workers").updateOne({ _id: WORKER_ID }, { $set: { owner: ADMIN_ID } });
   await signIn(page, "member");
+  const read = page.waitForResponse((response) => response.url().endsWith("/api/skills/workers"));
   await page.goto(`/agents/${AGENT}`);
   await expect(chosen(page)).toContainText("review");
+  // Somebody else's machine, which a member is not told about
+  expect(await (await read).json()).toEqual({ outdatedWorkers: null });
+  await expect(page.getByTestId("bucket-skills").getByRole("status")).toHaveCount(0);
   await expect(page.getByTestId("bucket-skills").getByRole("button")).toHaveCount(0);
   expect((await page.request.put(`/api/agents/${AGENT}`, { headers: SAME_ORIGIN, data: { skills: [] } })).status()).toBe(403);
 });

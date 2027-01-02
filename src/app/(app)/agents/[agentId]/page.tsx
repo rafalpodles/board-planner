@@ -62,7 +62,7 @@ export default function AgentDetailPage() {
   const { shown: saved, show: showSaved } = useShownBriefly();
 
   const library = useSkills(true);
-  const outdatedWorkers = useOutdatedWorkers();
+  const outdatedWorkers = useOutdatedWorkers(agent?.scope);
   const skills = useChosenSkills(agent?.skills);
   const [draggedSkill, setDraggedSkill] = useState<ApiSkillSummary | null>(null);
   const [refusal, setRefusal] = useState("");
