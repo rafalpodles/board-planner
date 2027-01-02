@@ -92,6 +92,8 @@ function makeBoard(overrides: Partial<ProjectBoard> = {}): ProjectBoard {
     confirmContextDelete: null,
     setConfirmContextDelete: vi.fn(),
     moveQuestions: { question: null, sending: false, error: "", ask: () => false, answer: async () => {}, close: () => {} },
+    bulkMoveResult: null,
+    setBulkMoveResult: () => {},
     heldDelete: null,
     setHeldDelete: () => {},
     forceHeldDelete: async () => {},

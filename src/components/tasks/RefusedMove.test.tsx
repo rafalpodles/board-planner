@@ -1,0 +1,168 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useMoveQuestion, type MoveAnswers, type MoveQuestions } from "@/hooks/use-move-question";
+import { BulkMoveRefused, MoveQuestionDialog } from "./RefusedMove";
+
+const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
+vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast }) }));
+
+const refused = (body: object, status = 409) => Object.assign(new Error("no"), { status, body });
+const RULES = refused({
+  ruleConflict: {
+    column: { id: "done", label: "Done" },
+    missing: [
+      { rule: "merged", reason: "no_pull_request", text: "no pull request is linked to it" },
+      { rule: "checklist", reason: "unticked", text: "2 of its 3 acceptance criteria are not ticked", open: 2 },
+    ],
+  },
+});
+const HELD = refused({ runConflict: { workerId: "w1", workerName: "mac-mini", phase: "agent", phaseAt: null } });
+
+const calls = { onMoved: vi.fn(), onSettled: vi.fn(), onRefusedByRules: vi.fn() };
+const write = vi.fn<(answers: MoveAnswers) => Promise<unknown>>();
+let questions: MoveQuestions;
+
+function Board({ mayOverride }: { mayOverride: boolean }) {
+  questions = useMoveQuestion({ failed: "Failed to move task", ...calls });
+  return <MoveQuestionDialog questions={questions} mayOverride={mayOverride} />;
+}
+function refuse(err: unknown, { mayOverride = true, taskKey = "TP-1" } = {}) {
+  render(<Board mayOverride={mayOverride} />);
+  let asked: boolean | undefined;
+  act(() => void (asked = questions.ask(err, { taskKey, write })));
+  return asked;
+}
+const rulesDialog = () => screen.queryByRole("dialog", { name: "Not Moved: 2 Things Missing" });
+const heldDialog = () => screen.queryByRole("dialog", { name: "This Task Is Being Executed" });
+const press = (name: string) => act(async () => screen.getByRole("button", { name }).click());
+const giveReason = (value: string) => fireEvent.change(screen.getByLabelText("Reason"), { target: { value } });
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  write.mockResolvedValue({});
+});
+afterEach(cleanup);
+
+describe("a move a column's rules refuse", () => {
+  it("lists what is missing in short, and prints none of the server's sentences", () => {
+    expect(refuse(RULES)).toBe(true);
+
+    const dialog = rulesDialog()!;
+    expect(within(dialog).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["No pull request", "2 acceptance criteria open"]);
+    expect(dialog.textContent).not.toMatch(/linked to it|not ticked/);
+    expect(calls.onRefusedByRules).toHaveBeenCalledOnce();
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it("moves it only with a reason that says something", async () => {
+    refuse(RULES);
+    const anyway = screen.getByRole<HTMLButtonElement>("button", { name: "Move Anyway" });
+    expect(anyway.disabled).toBe(true);
+    giveReason("   ");
+    expect(anyway.disabled).toBe(true);
+    giveReason("  Shipped by hand ");
+    await press("Move Anyway");
+
+    expect(write.mock.calls).toEqual([[{ overrideReason: "Shipped by hand" }]]);
+    expect(toast.mock.calls).toEqual([["TP-1 moved to Done", "success"]]);
+    expect(calls.onMoved).toHaveBeenCalledOnce();
+    expect(calls.onSettled).toHaveBeenCalledOnce();
+    expect(rulesDialog()).toBeNull();
+  });
+
+  it("gives a role without the permission the list and no way past it", () => {
+    refuse(RULES, { mayOverride: false });
+
+    expect(rulesDialog()).not.toBeNull();
+    expect(screen.queryByLabelText("Reason")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Move Anyway" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(rulesDialog()).toBeNull();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [new Error("offline"), "Not moved. Try again."],
+    [refused({}, 403), "Your role does not allow this."],
+  ])("keeps the typed reason when the write fails: %s", async (err, said) => {
+    refuse(RULES);
+    write.mockRejectedValueOnce(err);
+    giveReason("Shipped by hand");
+    await press("Move Anyway");
+
+    expect(screen.getByRole("alert").textContent).toBe(said);
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Reason").value).toBe("Shipped by hand");
+    expect(calls.onSettled).not.toHaveBeenCalled();
+  });
+});
+
+describe("a held task that also fails a rule", () => {
+  it("asks two questions, and the first answer does not stand for the second", async () => {
+    refuse(HELD);
+    write.mockRejectedValueOnce(RULES);
+    expect(heldDialog()).not.toBeNull();
+    await press("Move Anyway");
+
+    expect(write.mock.calls).toEqual([[{ force: true }]]);
+    expect(heldDialog()).toBeNull();
+    expect(rulesDialog()).not.toBeNull();
+    expect(toast).not.toHaveBeenCalled();
+    expect(calls.onSettled).not.toHaveBeenCalled();
+
+    giveReason("Shipped by hand");
+    await press("Move Anyway");
+    expect(write).toHaveBeenLastCalledWith({ force: true, overrideReason: "Shipped by hand" });
+    expect(toast.mock.calls).toEqual([["TP-1 taken from the worker", "success"]]);
+  });
+
+  it("asks about the worker too when one took the task after the rules were answered", async () => {
+    refuse(RULES);
+    write.mockRejectedValueOnce(HELD);
+    giveReason("Shipped by hand");
+    await press("Move Anyway");
+
+    expect(write.mock.calls).toEqual([[{ overrideReason: "Shipped by hand" }]]);
+    expect(heldDialog()).not.toBeNull();
+    await press("Move Anyway");
+    expect(write).toHaveBeenLastCalledWith({ overrideReason: "Shipped by hand", force: true });
+  });
+});
+
+describe("the questions", () => {
+  it("leaves a failure that is not one to the caller", () => {
+    expect(refuse(refused({ error: "Conflict" }))).toBe(false);
+    expect(questions.question).toBeNull();
+  });
+
+  it("keeps a second refusal waiting behind the first, with an empty reason of its own", () => {
+    refuse(RULES);
+    giveReason("For the first");
+    act(() => void questions.ask(RULES, { taskKey: "TP-2", write }));
+    expect(questions.question?.taskKey).toBe("TP-1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(questions.question?.taskKey).toBe("TP-2");
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Reason").value).toBe("");
+  });
+});
+
+describe("a bulk move some tasks were refused in", () => {
+  it("has one line for each of them", () => {
+    render(
+      <BulkMoveRefused
+        result={{
+          moved: 2,
+          of: 4,
+          refused: [
+            { taskKey: "TP-3", why: "No pull request" },
+            { taskKey: "TP-4", why: "Running on mac-mini" },
+          ],
+        }}
+        onClose={() => {}}
+      />
+    );
+    const dialog = screen.getByRole("dialog", { name: "Moved 2 of 4 Tasks" });
+    expect(within(dialog).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["TP-3No pull request", "TP-4Running on mac-mini"]);
+  });
+});

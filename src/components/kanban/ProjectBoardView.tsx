@@ -629,7 +629,7 @@ export function ProjectBoardView({
 
       {/* A refused move needs a deliberate click rather than a link in a toast that disappears */}
       <MoveQuestionDialog questions={moveQuestions} mayOverride={holds(project, "column.override")} onCancel={reload} />
-      {bulkMoveResult && <BulkMoveRefused result={bulkMoveResult} onClose={() => setBulkMoveResult?.(null)} />}
+      {bulkMoveResult && <BulkMoveRefused result={bulkMoveResult} onClose={() => setBulkMoveResult(null)} />}
 
       {mayCreate && (
         <NewTaskModal

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useToast } from "@/components/ui/Toast";
-import { ruleConflictIn, runConflictIn } from "@/lib/move-refusal";
+import { overrideFailed, ruleConflictIn, runConflictIn } from "@/lib/move-refusal";
 import type { RuleConflict, RunConflict } from "@/types";
 
 /** What a person has agreed to so far. Each comes from its own question: one click never agrees to both */
@@ -37,8 +37,6 @@ export interface MoveQuestions {
   answer: (more: MoveAnswers) => Promise<void>;
   close: () => void;
 }
-
-const notMoved = (err: unknown) => ((err as { status?: number } | null)?.status === 403 ? "Your role does not allow this." : "Not moved. Try again.");
 
 /** A refused move is a question to a person: take it from the worker, or past the column's rules */
 export function useMoveQuestion({ failed, onMoved, onSettled, onRefusedByRules }: Options): MoveQuestions {
@@ -84,7 +82,7 @@ export function useMoveQuestion({ failed, onMoved, onSettled, onRefusedByRules }
         return;
       }
       if (question.rules) {
-        setError(notMoved(err));
+        setError(overrideFailed(err, "moved"));
         return;
       }
       toast(failed, "error");

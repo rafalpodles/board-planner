@@ -56,8 +56,8 @@ export interface ProjectBoard {
   /** What a refused drag or status change asks, and the answers to it */
   moveQuestions: MoveQuestions;
   /** A bulk move that a column's rules stopped in part, task by task */
-  bulkMoveResult?: BulkMoveResult | null;
-  setBulkMoveResult?: (result: BulkMoveResult | null) => void;
+  bulkMoveResult: BulkMoveResult | null;
+  setBulkMoveResult: (result: BulkMoveResult | null) => void;
   /** True while a "do it anyway" is running, so its confirmation can say so */
   forcing: boolean;
   // Its own state, not moveQuestions': that dialog says moving costs the run, and this one costs the

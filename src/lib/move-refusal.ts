@@ -34,6 +34,9 @@ export const ruleConflictIn = (err: unknown): RuleConflict | undefined => confli
 
 export const workerIn = ({ workerName, workerId }: RunConflict): string => workerName || workerId || "a worker";
 
+export const overrideFailed = (err: unknown, done: "moved" | "created"): string =>
+  (err as Refused)?.status === 403 ? "Your role does not allow this." : `Not ${done}. Try again.`;
+
 /** One task of a bulk move, on one line */
 export function refusedBecause(err: unknown): string {
   const rules = ruleConflictIn(err);
