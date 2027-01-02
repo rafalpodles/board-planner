@@ -177,7 +177,7 @@
       "src/lib/task-service.ts#writeStatus",
       "src/lib/task-service.ts#writeTask",
       "src/lib/import/engine.ts#writeChunk",
-      "src/lib/github-sync.ts#syncGithubRepository"
+      "src/lib/github-sync.ts#storeRound"
     ],
     "judgedInPart": {
       "src/lib/import/engine.ts#writeChunk": "judges a move of a task the board already has. A task it does not have yet, from a file or from Jira, comes in where its source says, a done column included: it was finished there, and landing old finished work in review would flood the board and could be written back to Jira"
