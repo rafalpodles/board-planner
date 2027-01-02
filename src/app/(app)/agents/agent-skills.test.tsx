@@ -117,6 +117,17 @@ describe("an agent's skills in the editor", () => {
     expect(screen.getAllByText("Cannot be used: SKILL.md sets up hooks on line 2")).toHaveLength(2);
   });
 
+  it("are not offered when they cannot be used, and one the agent has can still be taken off", async () => {
+    const unusable = "SKILL.md sets up hooks on line 2";
+    library = async () => [{ ...skill("s1", "notes"), unusable }, { ...skill("s2", "review"), unusable }];
+    await open();
+    expect(screen.queryByRole("button", { name: "Add review" })).toBeNull();
+    expect(screen.getAllByText(`Cannot be used: ${unusable}`).some((each) => each.closest('[aria-roledescription="draggable"]'))).toBe(false);
+    expect(button("Added notes")).toBeTruthy();
+    fireEvent.click(button("Remove notes"));
+    expect(screen.queryByRole("button", { name: "Add notes" })).toBeNull();
+  });
+
   it("say that the library is empty, and offer none", async () => {
     agent.skills = [];
     library = async () => [];

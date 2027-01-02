@@ -108,6 +108,7 @@ describe("create_agent and update_agent", () => {
     const answer = await run("update_agent", { agent: "ship it", name: "Ship it" });
     expect(answer.name).toBe("Ship it");
     expect(answer).not.toHaveProperty("skills");
+    expect(answer.skillsNotRead).toContain("the library could not be read");
   });
 
   it("leave the skills alone when they are not named, and write nothing for a name that is not there", async () => {
@@ -134,7 +135,9 @@ describe("list_agents", () => {
 
   it("does not say an agent has none when the library could not be read", async () => {
     spy("listSkills").mockRejectedValue(new Error("down"));
-    expect((await run("list_agents", { project: "BP" }))[0]).not.toHaveProperty("skills");
+    const [agent] = await run("list_agents", { project: "BP" });
+    expect(agent).not.toHaveProperty("skills");
+    expect(agent.skillsNotRead).toContain("the library could not be read");
   });
 });
 

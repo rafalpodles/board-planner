@@ -49,7 +49,7 @@ export function BlockBody({ block }: { block: ApiAgentBlock }) {
 }
 
 export function SkillBody({ skill }: { skill: Pick<ApiSkillSummary, "name" | "description" | "unusable"> }) {
-  return <Body kind="skill" name={skill.name} description={skill.description} problem={skill.unusable && `Cannot be used: ${skill.unusable}`} />;
+  return <Body kind="skill" name={skill.name} description={skill.description} problem={unusableNote(skill)} />;
 }
 
 export function PaletteItem({
@@ -115,10 +115,13 @@ export function PaletteItem({
   );
 }
 
+export const unusableNote = ({ unusable }: Pick<ApiSkillSummary, "unusable">) => unusable && `Cannot be used: ${unusable}`;
+
 function PaletteSkill({ skill, chosen, onAdd }: { skill: ApiSkillSummary; chosen: boolean; onAdd: () => void }) {
+  const fixed = chosen || !!skill.unusable;
   const { setNodeRef, attributes, listeners, isDragging } = useDraggable({
     id: `${SKILL_PREFIX}${skill._id}`,
-    disabled: chosen,
+    disabled: fixed,
   });
 
   return (
@@ -128,7 +131,7 @@ function PaletteSkill({ skill, chosen, onAdd }: { skill: ApiSkillSummary; chosen
         isDragging ? "opacity-40" : ""
       }`}
     >
-      {chosen ? (
+      {fixed ? (
         <span className="min-w-0 flex-1">
           <SkillBody skill={skill} />
         </span>
@@ -138,17 +141,19 @@ function PaletteSkill({ skill, chosen, onAdd }: { skill: ApiSkillSummary; chosen
         </span>
       )}
       {/* Not disabled once it is added, which would take the focus off it */}
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        aria-disabled={chosen}
-        aria-label={`${chosen ? "Added" : "Add"} ${skill.name}`}
-        onClick={onAdd}
-        className="shrink-0"
-      >
-        {chosen ? "Added" : "Add"}
-      </Button>
+      {(chosen || !skill.unusable) && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          aria-disabled={chosen}
+          aria-label={`${chosen ? "Added" : "Add"} ${skill.name}`}
+          onClick={onAdd}
+          className="shrink-0"
+        >
+          {chosen ? "Added" : "Add"}
+        </Button>
+      )}
     </li>
   );
 }

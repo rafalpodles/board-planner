@@ -6,6 +6,7 @@ import { ApiAgent, ApiAgentBlock, ApiSkillSummary, SkillCheck } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { BUCKETS, CAPABILITIES, gateKindByKey } from "../catalog";
+import { unusableNote } from "./blocks";
 import { formatFileSize } from "@/lib/storage-size";
 import { X } from "lucide-react";
 
@@ -178,7 +179,12 @@ export function SkillList({
           key={row._id}
           name={row.name}
           summary={`${row.files.length} ${row.files.length === 1 ? "file" : "files"} · ${formatFileSize(row.bytes)}`}
-          description={<span className="line-clamp-2">{row.description}</span>}
+          description={
+            <>
+              <span className="line-clamp-2">{row.description}</span>
+              {row.unusable && <span className="mt-1 block text-danger wrap-anywhere">{unusableNote(row)}</span>}
+            </>
+          }
           onOpen={() => onEdit(row)}
           note={<CheckNote skill={row} check={checks.get(row._id)} onUpdate={() => onUpdate(row)} />}
           action={

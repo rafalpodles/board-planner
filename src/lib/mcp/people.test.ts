@@ -74,7 +74,7 @@ describe("agentLines", () => {
     { name: "Elsewhere", scope: "project", projectId: "p2", composition: { steps: [{}] } },
   ];
 
-  const names = (ids: string[]) => ids.map((id) => `name of ${id}`);
+  const names = (ids: string[]) => ({ skills: ids.map((id) => `name of ${id}`) });
 
   it("offers the project's own, and the ones that belong to no project", () => {
     expect(agentLines(agents, "p1", names).map((a) => a.name)).toEqual(["Default", "Mine", "Here"]);
@@ -93,7 +93,7 @@ describe("agentLines", () => {
   });
 
   it("shows whole what update_agent would replace whole", () => {
-    expect(agentLines(agents, "p1", names).map(({ composition, skills }) => ({ composition, skills }))).toEqual([
+    expect(agentLines(agents, "p1", names).map((agent) => ({ composition: agent.composition, skills: "skills" in agent && agent.skills }))).toEqual([
       { composition: { steps: [{}, {}], gates: [{}] }, skills: [] },
       { composition: { steps: [{}] }, skills: ["name of s1"] },
       { composition: {}, skills: [] },

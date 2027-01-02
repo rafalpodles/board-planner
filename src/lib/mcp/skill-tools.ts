@@ -22,9 +22,11 @@ export function findSkill(name: string, skills: ApiSkillSummary[]): ApiSkillSumm
 }
 
 /** Undefined when the library could not be read, so that nobody takes it for no skills */
-export function namesOfSkills(ids: string[], library: ApiSkillSummary[] | null): string[] | undefined {
-  if (ids.length > 0 && !library) return undefined;
-  return ids.map((id) => library?.find((skill) => skill._id === id)?.name ?? "a deleted skill");
+export type NamedSkills = { skills: string[] } | { skillsNotRead: string };
+
+export function namesOfSkills(ids: string[], library: ApiSkillSummary[] | null): NamedSkills {
+  if (ids.length > 0 && !library) return { skillsNotRead: "It has skills, but the library could not be read. Ask again before changing them." };
+  return { skills: ids.map((id) => library?.find((skill) => skill._id === id)?.name ?? "a deleted skill") };
 }
 
 export function registerSkillTools(registerTool: RegisterTool): void {

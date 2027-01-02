@@ -22,7 +22,7 @@ import {
 import type { McpProject, PlannerClient } from "./planner-client";
 import { clientFrom, json, type RegisterTool } from "./tool-kit";
 import { strictInput, NOTHING_TO_CHANGE } from "./strict-input";
-import { findSkill, namesOfSkills } from "./skill-tools";
+import { findSkill, namesOfSkills, type NamedSkills } from "./skill-tools";
 import { COLOUR_PARAM, columnSummary, fieldSummary, findColumn, findField, requireOwner } from "./board-config";
 import {
   columnsInOrder,
@@ -80,21 +80,21 @@ const blockLine = (block: ApiAgentBlock) => ({
     : { capability: block.capability, provider: block.provider, model: block.model, prompt: block.prompt }),
 });
 
-const agentLine = (agent: { name: string; scope: string; projectName?: string | null; description?: string; composition?: Record<string, { key: string; params?: Record<string, string> }[]> }, skills: string[] | undefined) => ({
+const agentLine = (agent: { name: string; scope: string; projectName?: string | null; description?: string; composition?: Record<string, { key: string; params?: Record<string, string> }[]> }, skills: NamedSkills) => ({
   name: agent.name,
   scope: agent.scope,
   ...(agent.projectName ? { project: agent.projectName } : {}),
   description: agent.description ?? "",
   composition: agent.composition,
-  skills,
+  ...skills,
 });
 
 const SKILLS_PARAM = z
   .array(z.string())
   .describe("The skills every writing step of its runs gets, by name (list_skills lists them). The list replaces the one it has; [] is none");
 
-// The agent is saved by now, so a library that cannot be read only leaves the names out
-async function skillNames(client: PlannerClient, ids: string[] = []): Promise<string[] | undefined> {
+// The agent is saved by now, so a library that cannot be read is no failure
+async function namedSkills(client: PlannerClient, ids: string[] = []): Promise<NamedSkills> {
   return namesOfSkills(ids, ids.length > 0 ? await client.listSkills().catch(() => null) : []);
 }
 
@@ -453,7 +453,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
         composition: compositionFrom(composition as CompositionInput, await client.listAgentBlocks()),
         ...(skills !== undefined ? { skills: await skillIds(client, skills) } : {}),
       });
-      return json(agentLine(agent, await skillNames(client, agent.skills)));
+      return json(agentLine(agent, await namedSkills(client, agent.skills)));
     }
   );
 
@@ -491,7 +491,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
           : {}),
         ...(skills !== undefined ? { skills: await skillIds(client, skills) } : {}),
       });
-      return json(agentLine(updated, await skillNames(client, updated.skills)));
+      return json(agentLine(updated, await namedSkills(client, updated.skills)));
     }
   );
 

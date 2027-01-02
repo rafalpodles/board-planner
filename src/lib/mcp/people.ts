@@ -1,3 +1,4 @@
+import type { NamedSkills } from "./skill-tools";
 import { taskKeyOf } from "@/lib/task-key";
 import { pageOf } from "./paging";
 
@@ -53,7 +54,7 @@ export type AgentRow = {
  * with no steps is refused as a hand-over, so the count is what says it is usable. What it runs and its
  * skills are here whole, because update_agent replaces each whole.
  */
-export function agentLines(agents: AgentRow[], projectId: string, skillNames: (ids: string[]) => string[] | undefined) {
+export function agentLines(agents: AgentRow[], projectId: string, namedSkills: (ids: string[]) => NamedSkills) {
   return agents
     .filter((agent) => agent.scope !== "project" || agent.projectId === projectId)
     .map((agent) => ({
@@ -62,6 +63,6 @@ export function agentLines(agents: AgentRow[], projectId: string, skillNames: (i
       description: agent.description ?? "",
       steps: Object.values(agent.composition ?? {}).reduce((n, entries) => n + entries.length, 0),
       composition: agent.composition,
-      skills: skillNames(agent.skills ?? []),
+      ...namedSkills(agent.skills ?? []),
     }));
 }
