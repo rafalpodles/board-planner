@@ -36,37 +36,44 @@ export interface Asking {
   /** Why something could not be read */
   unread: Unread | null;
   until?: number;
-  tooOften?: string | null;
+  tooOften?: Unread | null;
 }
 
 type Task = { _id: unknown; taskNumber: number; linkedPRs?: ILinkedPR[] | null };
 
 const PROJECT_PATHS = "key formerKeys githubRepo repositoryUrl repositories gitlabRepo gitlabHost githubToken";
 
-const nothingRead = (why: string, again?: Unread["again"]): Unread => ({ why, rules: PULL_REQUEST_RULES, again });
+const nothingRead = (cause: Omit<Unread, "rules">): Unread => ({ ...cause, rules: PULL_REQUEST_RULES });
+const tryIn = (at: Date): string => `try in ${Math.max(1, Math.ceil((at.getTime() - Date.now()) / 60_000))} min`;
 
 function notRead(err: unknown): Unread {
-  if (!(err instanceof GitHubRateLimited || err instanceof GitHubRefused)) return nothingRead("GitHub did not answer", "now");
-  return nothingRead(refusedBecause(err), "fixed");
+  if (!(err instanceof GitHubRateLimited || err instanceof GitHubRefused)) return nothingRead({ why: "GitHub did not answer", short: "GitHub did not answer", again: "now" });
+  return nothingRead({ ...refusedBecause(err), again: "fixed" });
 }
 
-function refusedBecause(err: GitHubRateLimited | GitHubRefused): string {
-  if (err instanceof GitHubRateLimited) return "GitHub's rate limit for this board's token is spent";
-  if (err.status === 401) return "GitHub refused this board's token";
-  const check = err.status === 404 ? ": check the repository's address in Settings, Integrations, and that the board's token may read it" : "";
-  return `GitHub answered ${err.status}${check}`;
+function refusedBecause(err: GitHubRateLimited | GitHubRefused): Pick<Unread, "why" | "short"> {
+  if (err instanceof GitHubRateLimited) return { why: "GitHub's rate limit for this board's token is spent", short: `GitHub's limit is spent, ${tryIn(err.until)}` };
+  if (err.status === 401) return { why: "GitHub refused this board's token", short: "GitHub refused the token" };
+  const answered = `GitHub answered ${err.status}`;
+  if (err.status !== 404) return { why: answered, short: answered };
+  return { why: `${answered}: check the repository's address in Settings, Integrations, and that the board's token may read it`, short: "GitHub did not find the repository" };
 }
 
-async function spent(projectId: string, asking: Asking): Promise<string | null> {
+async function spent(projectId: string, asking: Asking): Promise<Unread | null> {
   if (asking.tooOften === undefined) asking.tooOften = asking.asker === null ? null : await overLimit(projectId, asking.asker);
   return asking.tooOften;
 }
 
-async function overLimit(projectId: string, asker: string): Promise<string | null> {
-  const over = async (key: string, limit: number) => (await countInWindow(`rule-reread:${projectId}${key}`, READ_WINDOW_MS)).count > limit;
+async function overLimit(projectId: string, asker: string): Promise<Unread | null> {
+  const over = async (key: string, limit: number, why: string) => {
+    const { count, resetAt } = await countInWindow(`rule-reread:${projectId}${key}`, READ_WINDOW_MS);
+    return count > limit ? nothingRead({ why, short: `Too many checks, ${tryIn(resetAt)}`, again: "fixed" }) : null;
+  };
   // One's own first: what that refuses is not counted against the board
-  if (await over(`:${asker}`, OWN_READS)) return "this account or token has had GitHub asked too often in the last ten minutes";
-  return (await over("", BOARD_READS)) ? "this board has asked GitHub too often in the last ten minutes" : null;
+  return (
+    (await over(`:${asker}`, OWN_READS, "this account or token has had GitHub asked too often in the last ten minutes")) ??
+    (await over("", BOARD_READS, "this board has asked GitHub too often in the last ten minutes"))
+  );
 }
 
 const ACCESS = { checks: "check runs", statuses: "commit statuses" };
@@ -77,6 +84,7 @@ function ciUnread(pulls: (RereadPullRequest | null)[]): Unread | null {
   const lacking = [...new Set(unknown.flatMap((pull) => pull?.missingAccess ?? []))].map((access) => ACCESS[access]);
   return {
     why: lacking.length > 0 ? `the board's GitHub token may not read ${lacking.join(" or ")}` : "GitHub did not say what CI has found",
+    short: lacking.length > 0 ? `The token may not read ${lacking.join(" or ")}` : "GitHub did not answer",
     rules: ["ci"],
     again: lacking.length > 0 ? "fixed" : "now",
   };
@@ -87,7 +95,10 @@ const withinDeadline = (asking: Asking, work: Promise<Unread | null>): Promise<U
   const left = asking.until - Date.now();
   let timer: ReturnType<typeof setTimeout>;
   const late = new Promise<Unread>((resolve) => {
-    timer = setTimeout(() => resolve(nothingRead(`GitHub did not answer within ${REREAD_DEADLINE_MS / 1000} seconds`, "now")), left);
+    timer = setTimeout(
+      () => resolve(nothingRead({ why: `GitHub did not answer within ${REREAD_DEADLINE_MS / 1000} seconds`, short: "GitHub did not answer", again: "now" })),
+      left
+    );
   });
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 };
@@ -175,10 +186,10 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, asking: As
     // What the refusal says of these already ends with the sync: a sync links them under the address the board has now
     if (links.length > 0 && !links.some((link) => isOwnPullRequest(project, link.url))) return null;
     return repositoriesOfProvider(project, "gitlab").length > 0 || repositoryProvider(project) === "gitlab"
-      ? nothingRead("GitLab is read only when the board is synced, in its settings")
+      ? nothingRead({ why: "GitLab is read only when the board is synced, in its settings", short: "Sync the board" })
       : null;
   }
-  if (!project.githubToken) return nothingRead("the board has no GitHub token", "fixed");
+  if (!project.githubToken) return nothingRead({ why: "the board has no GitHub token", short: "No GitHub token", again: "fixed" });
 
   const linked = (task.linkedPRs ?? [])
     .filter((link) => (link.provider ?? "github") === "github" && !asked.includes(link.url))
@@ -191,7 +202,7 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, asking: As
     .slice(0, MOST_READ);
   if (linked.length === 0 && depth !== "full") return null;
   const tooOften = await spent(projectId, asking);
-  if (tooOften) return nothingRead(tooOften, "fixed");
+  if (tooOften) return tooOften;
 
   const read = async (): Promise<Unread | null> => {
     const reread = (links: ILinkedPR[]) =>
@@ -221,8 +232,8 @@ export interface RuleRefusal {
 }
 
 export function ruleRefusal(board: RuleBoard | null | undefined, column: string, found: RuleShortfall[], subject: string, unread: Unread | null = null): RuleRefusal {
-  const { missing, why } = asUnread(found, unread);
-  const ruleConflict = { ...ruleConflictOf(board, column, missing), ...(why ? { unread: why } : {}) };
+  const { missing, why, short } = asUnread(found, unread);
+  const ruleConflict = { ...ruleConflictOf(board, column, missing), ...(why ? { unread: why, unreadShort: short } : {}) };
   return { ok: false, error: `${subject} ${ruleConflict.column.label}: ${missingText(missing, why)}.`, status: 409, ruleConflict };
 }
 

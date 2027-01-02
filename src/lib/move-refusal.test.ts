@@ -10,33 +10,62 @@ describe("what a refused move is missing", () => {
   it.each<[RuleShortfall["reason"], Partial<RuleShortfall>, string]>([
     ["no_pull_request", {}, "No pull request"],
     ["other_repository", { pullRequest: 7 }, "Pull request in another repository"],
+    ["other_branch", { pullRequest: 7, baseBranch: "main" }, "Pull request #7 does not go into main"],
     ["other_branch", { pullRequest: 7 }, "Pull request #7 goes into another branch"],
     ["not_merged", { pullRequest: 7 }, "Pull request #7 not merged"],
     ["closed", { pullRequest: 7 }, "Pull request #7 closed, not merged"],
     ["ci_failed", { pullRequest: 7 }, "CI failed on #7"],
     ["ci_running", { pullRequest: 7 }, "CI still running on #7"],
+    ["ci_not_reported", { pullRequest: 7, check: "gate" }, "Required check gate not reported on #7"],
     ["ci_not_reported", { pullRequest: 7 }, "Required check not reported on #7"],
     ["ci_none", { pullRequest: 7 }, "No CI on #7"],
     ["ci_not_passed", { pullRequest: 7 }, "No check passed on #7"],
     ["unread", { pullRequest: 7 }, "CI on #7 could not be read"],
     ["unread", { rule: "merged", pullRequest: 7 }, "Pull request #7 could not be read"],
-    ["unread", { rule: "merged" }, "Pull requests could not be read"],
+    ["unread", { rule: "merged" }, "Pull request could not be read"],
     ["unread", {}, "CI could not be read"],
     ["unticked", { rule: "checklist", open: 2 }, "2 acceptance criteria open"],
     ["unticked", { rule: "checklist", open: 1 }, "1 acceptance criterion open"],
   ])("%s %o is said as %s", (reason, more, said) => {
-    expect(missingItems(conflict({ reason, ...more }))).toEqual([said]);
+    expect(missingItems(conflict({ reason, ...more }))).toEqual({ items: [said], cause: undefined });
   });
 
   it("says once what two rules both miss", () => {
-    expect(missingItems(conflict({ rule: "merged", reason: "no_pull_request" }, { reason: "no_pull_request" }, { rule: "checklist", reason: "unticked", open: 3 }))).toEqual([
+    expect(missingItems(conflict({ rule: "merged", reason: "no_pull_request" }, { reason: "no_pull_request" }, { rule: "checklist", reason: "unticked", open: 3 })).items).toEqual([
       "No pull request",
       "3 acceptance criteria open",
     ]);
   });
 
   it("falls back to the server's sentence for a reason this page does not know yet", () => {
-    expect(missingItems(conflict({ reason: "from_tomorrow" as never }))).toEqual(["the long sentence"]);
+    expect(missingItems(conflict({ reason: "from_tomorrow" as never })).items).toEqual(["the long sentence"]);
+  });
+
+  describe("when its pull request could not be read again", () => {
+    const unread = (short: string, ...missing: Partial<RuleShortfall>[]) => ({ ...conflict(...missing), unread: "the long cause", unreadShort: short });
+
+    it("says what the board knew before, and the cause once beside it", () => {
+      const both = [{ rule: "merged", reason: "unread", known: "not_merged", pullRequest: 7 }, { reason: "unread", known: "ci_failed", pullRequest: 7 }] as const;
+      expect(missingItems(unread("GitHub did not answer", ...both))).toEqual({ items: ["Pull request #7 not merged", "CI failed on #7"], cause: "GitHub did not answer" });
+      expect(missingItems(unread("No GitHub token", { rule: "merged", reason: "unread", known: "no_pull_request" }, { reason: "unread", known: "no_pull_request" }))).toEqual({
+        items: ["No pull request"],
+        cause: "No GitHub token",
+      });
+    });
+
+    it.each([
+      ["GitHub did not answer", "Pull request #7 and CI could not be read: GitHub did not answer"],
+      ["Sync the board", "Pull request #7 and CI could not be read: sync the board"],
+    ])("is one thing with the cause in it when the board knew nothing: %s", (short, said) => {
+      const nothing = [{ rule: "merged", reason: "unread", known: "unread", pullRequest: 7 }, { reason: "unread", known: "unread", pullRequest: 7 }] as const;
+      expect(missingItems(unread(short, ...nothing, { rule: "checklist", reason: "unticked", open: 1 }))).toEqual({ items: [said, "1 acceptance criterion open"], cause: undefined });
+    });
+
+    it("is on the one line of a bulk move too", () => {
+      expect(refusedBecause(refusal({ ruleConflict: unread("Too many checks, try in 4 min", { rule: "merged", reason: "unread", known: "not_merged", pullRequest: 7 }) }))).toBe(
+        "Pull request #7 not merged. Too many checks, try in 4 min"
+      );
+    });
   });
 });
 
@@ -61,6 +90,9 @@ describe("a refusal", () => {
 
   it("of an override says whether trying again can help", () => {
     expect(overrideFailed(refusal({}, 403), "moved")).toBe("Your role does not allow this.");
+    expect(overrideFailed(refusal({}, 404), "moved")).toBe("Not moved: the task is gone.");
+    expect(overrideFailed(refusal({}, 409), "moved")).toBe("Not moved: the task has just changed.");
+    expect(overrideFailed(refusal({}, 404), "created")).toBe("Not created: the board is gone.");
     expect(overrideFailed(new Error("boom"), "created")).toBe("Not created. Try again.");
   });
 });

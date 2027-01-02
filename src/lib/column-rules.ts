@@ -69,7 +69,7 @@ function mergedShortfall(pr: Link, base: string): Omit<RuleShortfall, "rule"> | 
   const named = `its pull request #${pr.number}`;
   if (pr.state === "closed") return { reason: "closed", text: `${named} was closed without being merged` };
   if (!pr.baseBranch) return { reason: "unread", text: `which branch ${named} goes into is not known` };
-  if (pr.baseBranch !== base) return { reason: "other_branch", text: `${named} goes into ${echo(pr.baseBranch)}, not ${base} (the base branch in Settings, Workers)` };
+  if (pr.baseBranch !== base) return { reason: "other_branch", text: `${named} goes into ${echo(pr.baseBranch)}, not ${base} (the base branch in Settings, Workers)`, baseBranch: base };
   return pr.state === "merged" ? null : { reason: "not_merged", text: `${named} is not merged into ${base} yet` };
 }
 
@@ -78,7 +78,7 @@ function ciShortfall(pr: Link, base: string): Omit<RuleShortfall, "rule"> | null
   if (where && where.reason !== "not_merged") return where;
   const named = `its pull request #${pr.number}`;
   const check = pr.ciLabel ? ` (${echo(pr.ciLabel)})` : "";
-  if (pr.ciNotReported) return { reason: "ci_not_reported", text: `a check that ${base} requires has not reported on ${named}${check}` };
+  if (pr.ciNotReported) return { reason: "ci_not_reported", text: `a check that ${base} requires has not reported on ${named}${check}`, ...(pr.ciLabel ? { check: echo(pr.ciLabel) } : {}) };
   if (pr.ciPassed) return null;
   switch (pr.ci) {
     case "failure":
@@ -218,17 +218,20 @@ export function judgeRules(board: RuleBoard | null | undefined, column: string, 
 /** What could not be read again just now, and why */
 export interface Unread {
   why: string;
+  /** `why` in a few words, for a screen */
+  short: string;
   /** When moving the task again would read it: now, or once `why` is fixed. Absent when a move reads nothing */
   again?: "now" | "fixed";
   rules: readonly ColumnRuleKind[];
 }
 
 /** `why` only when something missing is among what could not be read */
-export function asUnread(missing: RuleShortfall[], unread: Unread | null): { missing: RuleShortfall[]; why?: string; again?: Unread["again"] } {
+export function asUnread(missing: RuleShortfall[], unread: Unread | null): { missing: RuleShortfall[]; why?: string; short?: string; again?: Unread["again"] } {
   if (!unread || !missing.some(({ rule }) => unread.rules.includes(rule))) return { missing };
   return {
-    missing: missing.map((shortfall) => (unread.rules.includes(shortfall.rule) ? { ...shortfall, reason: "unread" } : shortfall)),
+    missing: missing.map((shortfall) => (unread.rules.includes(shortfall.rule) ? { ...shortfall, reason: "unread", known: shortfall.reason } : shortfall)),
     why: unread.why,
+    short: unread.short,
     again: unread.again,
   };
 }

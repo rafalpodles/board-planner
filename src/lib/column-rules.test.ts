@@ -172,10 +172,17 @@ describe("what a refusal says", () => {
     expect(missingText(missing)).toBe("no pull request is linked to it, and 1 of its 2 acceptance criteria is not ticked");
   });
 
+  it("names the branch a pull request has to go into and the check that has not reported, for a screen to print", () => {
+    const missing = (over: Parameters<typeof pr>[0]) => judgeRules(board([rule("merged"), rule("ci")]), "shipped", task({ linkedPRs: [pr(over)] })).missing;
+    expect(missing({ baseBranch: "release" })).toMatchObject([{ reason: "other_branch", baseBranch: "main", pullRequest: 7 }, { reason: "other_branch", baseBranch: "main" }]);
+    expect(missing({ ciPassed: false, ci: "running", ciNotReported: true, ciLabel: "gate" })).toMatchObject([{ reason: "ci_not_reported", check: "gate" }]);
+  });
+
   it("says what could not be read again, and leaves the rest as it was", () => {
     const { missing } = judgeRules(board(ALL), "shipped", task({ linkedPRs: [pr({ state: "open" })], checklist: [{}] }));
-    const said = asUnread(missing, { why: "GitHub did not answer", rules: ["merged", "ci"] });
-    expect(said.missing.map(({ reason }) => reason)).toEqual(["unread", "unticked"]);
+    const said = asUnread(missing, { why: "GitHub did not answer", short: "No answer", rules: ["merged", "ci"] });
+    expect(said.missing.map(({ reason, known }) => [reason, known])).toEqual([["unread", "not_merged"], ["unticked", undefined]]);
+    expect(said.short).toBe("No answer");
     expect(missingText(said.missing, said.why)).toBe(
       "its pull request #7 is not merged into main yet, and its one acceptance criterion is not ticked. This is what the board knew before, and it could not be read again now: GitHub did not answer"
     );
@@ -183,9 +190,9 @@ describe("what a refusal says", () => {
 
   it("says why once, however many rules it is about, and not at all when they are not among what is missing", () => {
     const { missing } = judgeRules(board(ALL), "shipped", task({ linkedPRs: [pr({ state: "open", ci: "running", ciPassed: false })] }));
-    const { why } = asUnread(missing, { why: "GitHub did not answer", rules: ["merged", "ci"] });
+    const { why } = asUnread(missing, { why: "GitHub did not answer", short: "No answer", rules: ["merged", "ci"] });
     expect(missingText(missing, why).match(/GitHub did not answer/g)).toHaveLength(1);
-    expect(asUnread(missing.slice(0, 1), { why: "GitHub did not say", rules: ["ci"] })).toEqual({ missing: missing.slice(0, 1) });
+    expect(asUnread(missing.slice(0, 1), { why: "GitHub did not say", short: "No answer", rules: ["ci"] })).toEqual({ missing: missing.slice(0, 1) });
   });
 
   it.each([

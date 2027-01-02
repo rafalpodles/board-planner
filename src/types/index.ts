@@ -196,6 +196,12 @@ export interface RuleShortfall {
   pullRequest?: number;
   /** How many acceptance criteria are open */
   open?: number;
+  /** The branch the pull request has to go into */
+  baseBranch?: string;
+  /** The required check that has not reported */
+  check?: string;
+  /** With the reason `unread`: what the board knew of it before; `unread` when it knew nothing */
+  known?: RuleShortfallReason;
 }
 
 /** Returned with a 409 whose `reason` is `column_rules` */
@@ -204,6 +210,8 @@ export interface RuleConflict {
   missing: RuleShortfall[];
   /** Why what is missing could not be read again before the refusal; absent when it was */
   unread?: string;
+  /** The same in a few words, for a screen */
+  unreadShort?: string;
 }
 
 export interface ApiProjectColumn {
