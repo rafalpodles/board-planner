@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { collectDiff } from "./diff.js";
 import { createRunner } from "./exec.js";
 import { acceptability } from "./decisions.js";
-import { isProtectedPath, protectedPathsGate, workflowPaths } from "./gates/protected-paths.js";
+import { isProtectedPath, protectedPathsGate, isWorkflowPath } from "./gates/protected-paths.js";
 import { GateContext } from "./types.js";
 import { installedToolPath } from "./__fixtures__/tool-paths.js";
 
@@ -275,7 +275,7 @@ describe("a path git would rather quote", () => {
 
   /**
    * Measured before the fix: `--numstat` printed `".github/workflows/ci\303\251.yml"`, quotes
-   * included, and against that string `isProtectedPath` AND `workflowPaths` both answered false —
+   * included, and against that string `isProtectedPath` AND `isWorkflowPath` both answered false —
    * so the gate passed, the branch was pushed, and GitHub ran the file. It is the same `.yml`
    * under the same directory; only the spelling of one character differs.
    */
@@ -290,7 +290,7 @@ describe("a path git would rather quote", () => {
 
     expect(diff.changedFiles).toEqual([path]);
     expect(isProtectedPath(diff.changedFiles[0])).toBe(true);
-    expect(workflowPaths(diff.changedFiles)).toEqual([path]);
+    expect(diff.changedFiles.filter(isWorkflowPath)).toEqual([path]);
   });
 
   // BP-1127: numstat printed this new file exactly like a rename, and it was read back as `r.yml`
@@ -304,7 +304,7 @@ describe("a path git would rather quote", () => {
     const diff = await collectDiff(createRunner(), gitPath, work, baseSha);
 
     expect(diff.changedFiles).toEqual([path]);
-    expect(workflowPaths(diff.changedFiles)).toEqual([path]);
+    expect(diff.changedFiles.filter(isWorkflowPath)).toEqual([path]);
   });
 
   it("lists both sides of a rename out of the workflows directory", async () => {

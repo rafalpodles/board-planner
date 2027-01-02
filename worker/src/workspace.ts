@@ -8,8 +8,10 @@ import {
   resolveCommitIdentity,
 } from "./commit.js";
 import { WorkerConfig } from "./config.js";
+import { entriesOf, FETCH_ALL_OBJECTS } from "./diff.js";
+import { blobsFromBatch } from "./hidden-files.js";
 import { plantedConfig, UNREADABLE_CONFIG } from "./repos.js";
-import { CommandResult, Runner } from "./exec.js";
+import { CommandResult, Runner, RunOpts } from "./exec.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { dirReplaced, RecordedDir, recordDir } from "./sandbox.js";
 import { GitPin, nodePointerFiles, pinTampering, PointerFiles, recordPin } from "./worktree-pin.js";
@@ -276,9 +278,11 @@ export function createWorkspace(
     env: () => NodeJS.ProcessEnv,
     cwd: string,
     args: string[],
-    extraEnv: NodeJS.ProcessEnv = {}
+    extraEnv: NodeJS.ProcessEnv = {},
+    input: Pick<RunOpts, "stdin" | "stdoutEncoding"> = {}
   ): Promise<CommandResult> {
     const result = await runner.run(requireGitPath(gitPath), args, {
+      ...input,
       cwd,
       timeoutMs: GIT_TIMEOUT_MS,
       env: {
@@ -408,6 +412,27 @@ export function createWorkspace(
   }
 
   /**
+   * Every diff of the run reads where the links lead, without the credentials of the remote. In a
+   * partial clone that may need a fetch, so it is made here, with them, before a model step is paid for.
+   */
+  async function bringLinks(env: () => NodeJS.ProcessEnv, baseSha: string): Promise<void> {
+    const { links } = entriesOf(await git(["ls-tree", "-r", "-z", "--full-tree", baseSha]));
+    if (links.length === 0) return;
+    const read = await remoteRun(env, config.repoPath, ["cat-file", "--batch"], {}, {
+      stdin: links.map(({ blob }) => `${blob}\n`).join(""),
+      stdoutEncoding: "latin1",
+    });
+    try {
+      if (read.code !== 0 || read.timedOut) throw new Error(read.stderr || "git cat-file failed");
+      blobsFromBatch(read.stdout, links.length);
+    } catch (error) {
+      throw new BaseUnavailableError(
+        `could not read the symlinks of ${config.baseBranch}: run \`${FETCH_ALL_OBJECTS}\` in ${config.repoPath} (${error instanceof Error ? error.message : String(error)})`
+      );
+    }
+  }
+
+  /**
    * Whether the machine has nobody to commit as, or this checkout is what broke the answer.
    *
    * Asked in a directory with no repository in it, so the answer is the machine's own config and
@@ -494,6 +519,7 @@ export function createWorkspace(
       await refuseIfPoisoned();
       // -B resets the branch instead of failing if a crashed previous attempt already created it
       await git(["worktree", "add", "-B", branch, "--", path, baseSha]);
+      if (remoteEnv) await bringLinks(remoteEnv, baseSha);
       const dir = recordDir(path, files.realpath, files.lstat);
       const gateHomePath = `${path}${GATE_HOME_SUFFIX}`;
       disk.makeDir(gateHomePath);

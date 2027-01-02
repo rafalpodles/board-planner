@@ -1,4 +1,4 @@
-import { FaultyLink, TreeLink } from "./links.js";
+import { FaultyLink, PlacedLink, TreeLink } from "./links.js";
 import { RecordedDir } from "./sandbox.js";
 
 /**
@@ -98,7 +98,7 @@ export interface DiffStats {
   patch: string;
   truncated: boolean;
   /**
-   * The symlinks the change adds or rewrites, with what they point at. `--numstat` renders a
+   * The symlinks the change adds, rewrites or sends elsewhere by way of another, with what they point at. `--numstat` renders a
    * symlink as one added line in a file of that name, indistinguishable from an ordinary one-line
    * file — measured — so a gate reading `changedFiles` alone cannot see that the change added a
    * door out of the checkout (BP-509).
@@ -106,6 +106,8 @@ export interface DiffStats {
   symlinks: TreeLink[];
   /** The links that lead out of the checkout, or nowhere that can be worked out, because of the change. */
   faultyLinks: FaultyLink[];
+  /** The links the change leaves as they were: what it edits may be read through one (BP-1305). */
+  unchangedLinks: PlacedLink[];
   /**
    * The changed files whose contents the patch does NOT carry, whatever the reason.
    *

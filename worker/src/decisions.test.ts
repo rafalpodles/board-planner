@@ -20,6 +20,7 @@ import {
   sha256,
 } from "./decisions.js";
 import { BranchTakenError } from "./delivery.js";
+import { UnreadableLinksError } from "./diff.js";
 import { claimedTask } from "./__fixtures__/task.js";
 import { gateCommandsOf } from "./gates/gate-commands.js";
 import { DiffStats } from "./types.js";
@@ -51,7 +52,7 @@ function diff(over: Partial<DiffStats> = {}): DiffStats {
     patch: "diff --git a/package.json b/package.json\n+  \"x\": 1\n",
     truncated: false,
     headSha: "a".repeat(40),
-    symlinks: [], faultyLinks: [],
+    symlinks: [], faultyLinks: [], unchangedLinks: [],
     suppressedDiffs: [], gitlinks: [],
     ...over,
   };
@@ -241,6 +242,17 @@ describe("opening a decision", () => {
     await openDecision(d, input(diff({ changedFiles: ["a/b"], faultyLinks: [{ path: "x", target: "a/b/..", fault: "leaves" }] })));
 
     expect(d.createDecision.mock.calls[0][0]).toMatchObject({ protectedFiles: ["x"], acceptable: false });
+  });
+
+  it("shows a file a protected link leads to, which a person may accept unless it is a workflow", async () => {
+    const behind = (path: string) => diff({ changedFiles: ["d/x.yml", "src/a.ts"], unchangedLinks: [{ path, target: "d", at: "d" }] });
+    const d = deps();
+    await openDecision(d, input(behind(".agents")));
+    await openDecision(d, input(behind(".github/workflows")));
+
+    expect(d.createDecision.mock.calls[0][0]).toMatchObject({ protectedFiles: ["d/x.yml"], acceptable: true });
+    expect(d.createDecision.mock.calls[1][0]).toMatchObject({ protectedFiles: ["d/x.yml"], acceptable: false });
+    expect(d.createDecision.mock.calls[1][0].unacceptableReason).toContain("`d/x.yml`, which the link `.github/workflows` leads to");
   });
 
   it("shows a symlink in place of a folder the project's own command runs from", async () => {
@@ -549,6 +561,25 @@ describe("acting on a verdict", () => {
 
     expect(h.push).not.toHaveBeenCalled();
     expect(h.settled[0]).toMatchObject({ state: "refused" });
+  });
+
+  it("calls it failed, not refused, when this machine cannot read the links", async () => {
+    const h = harness();
+    h.collectDiff.mockRejectedValue(new UnreadableLinksError(new Error("could not fetch 5c45")));
+
+    await settleDecisions(h.deps, [decision()], LATER);
+
+    expect(h.push).not.toHaveBeenCalled();
+    expect(h.settled[0]).toMatchObject({ state: "failed", error: expect.stringContaining("could not fetch 5c45") });
+  });
+
+  it("calls it refused when the change could not be read for any other reason", async () => {
+    const h = harness();
+    h.collectDiff.mockRejectedValue(new Error("git quoted the path"));
+
+    await settleDecisions(h.deps, [decision()], LATER);
+
+    expect(h.settled[0]).toMatchObject({ state: "refused", error: expect.stringContaining("git quoted the path") });
   });
 
   // Against the base the run recorded, which is the only thing that makes the digest comparable:

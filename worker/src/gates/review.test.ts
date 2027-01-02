@@ -40,7 +40,7 @@ function context(diff: Partial<DiffStats> = {}, task: Partial<ClaimedTask> = {})
       testsAdded: ["a.test.ts"],
       blockedReason: "",
     },
-    diff: { changedLines: 2, changedFiles: ["a.ts"], patch, truncated: false, headSha: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c", symlinks: [], faultyLinks: [], suppressedDiffs: [], gitlinks: [], ...diff },
+    diff: { changedLines: 2, changedFiles: ["a.ts"], patch, truncated: false, headSha: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c", symlinks: [], faultyLinks: [], unchangedLinks: [], suppressedDiffs: [], gitlinks: [], ...diff },
   };
 }
 
@@ -276,6 +276,17 @@ describe("reviewGate", () => {
 
     expect(result.ok).toBe(false);
     expect(result.reason).toContain(`\`${path}\` → \`${target}\``);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("rejects a diff that edits what an instruction link already leads to", async () => {
+    const { runner, run } = claudeReturning({ approved: true, reason: "" });
+
+    const result = await reviewGate(runner, gitPath, CLAUDE_PATH, TIMEOUT_MS).run(
+      context({ changedFiles: ["docs/rules.md"], unchangedLinks: [{ path: "CLAUDE.md", target: "docs/rules.md", at: "docs/rules.md" }] })
+    );
+
+    expect(result.reason).toContain("`docs/rules.md`, which the link `CLAUDE.md` leads to");
     expect(run).not.toHaveBeenCalled();
   });
 

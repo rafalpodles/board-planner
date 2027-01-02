@@ -423,6 +423,22 @@ describe("a run across several repositories", () => {
     expect(run.reporter.failed.mock.calls[0][1]).toContain("lead out of the checkout (`x` → `a/b/top/..`)");
   });
 
+  it("pushes nothing when one repository has its linked workflows edited", async () => {
+    mkdirSync(join(clones.web, "ci"));
+    mkdirSync(join(clones.web, ".github"));
+    write(clones.web, "ci/x.yml", "on: push\n");
+    symlinkSync("../ci", join(clones.web, ".github", "workflows"));
+    git(clones.web, "add", ".");
+    git(clones.web, "commit", "-qm", "linked workflows");
+    git(clones.web, "push", "-q", "origin", "HEAD:main");
+    const run = build({ write: (w) => (write(w.api, "api.txt", "a\n"), write(w.web, "ci/x.yml", "on: pull_request\n")) });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH));
+
+    for (const name of names) expect(pushedTo(run, name)).toHaveLength(0);
+    expect(run.reporter.failed.mock.calls[0][1]).toContain("`ci/x.yml`, which the link `.github/workflows` leads to");
+  });
+
   it("leaves a repository the agent did not change with no gate, no push and no pull request", async () => {
     const run = build({ write: (w) => write(w.api, "api.txt", "a\n") });
 

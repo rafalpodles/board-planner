@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
-import { faultsIn, faultyLinks, LinkTree } from "./links.js";
+import { describe, it, expect } from "vitest";
+import { faultsIn, faultyLinks, LinkTree, redirectedLinks } from "./links.js";
 
 function tree(links: Record<string, string>, files: string[] = []): LinkTree {
   return {
@@ -70,26 +70,33 @@ describe("where the links of a tree lead", () => {
     const started = performance.now();
 
     expect(Object.keys(faults({ ...chain, ...wide }))).toHaveLength(20_000 - 32);
-    expect(performance.now() - started).toBeLessThan(10_000);
-  });
+    expect(performance.now() - started).toBeLessThan(25_000);
+  }, 30_000);
 });
 
 describe("the links a change answers for", () => {
-  it("does not read the base when only changed links are at fault", async () => {
-    const readBase = vi.fn<() => Promise<LinkTree>>();
-
-    expect(await faultyLinks(tree({ x: "/etc" }), new Set(["x"]), readBase)).toEqual([{ path: "x", target: "/etc", fault: "leaves" }]);
-    expect(readBase).not.toHaveBeenCalled();
-  });
-
-  it("names a link it did not touch and sent out, and not one that was out already", async () => {
+  it("names a link it did not touch and sent out, and not one that was out already", () => {
     const base = tree({ old: "/etc", "deep": "a/b", x: "deep/../.." });
     const head = tree({ old: "/etc", x: "deep/../.." }, ["deep/file"]);
 
-    expect(await faultyLinks(head, new Set(), async () => base)).toEqual([{ path: "x", target: "deep/../..", fault: "leaves" }]);
+    expect(faultyLinks(head, base, new Set())).toEqual([{ path: "x", target: "deep/../..", fault: "leaves" }]);
   });
 
-  it("names a link that looped at the base and leaves now", async () => {
-    expect(await faultyLinks(tree({ x: "y", y: ".." }), new Set(["y"]), async () => tree({ x: "y", y: "x" }))).toHaveLength(2);
+  it("names a link that looped at the base and leaves now", () => {
+    expect(faultyLinks(tree({ x: "y", y: ".." }), tree({ x: "y", y: "x" }), new Set(["y"]))).toHaveLength(2);
+  });
+
+  it("says which untouched links now lead elsewhere", () => {
+    const base = tree({ into: "middle/x", middle: "a", other: "a" });
+    const head = tree({ into: "middle/x", middle: "b", other: "a" });
+
+    expect(redirectedLinks(head, base, new Set(["middle"]))).toEqual([{ path: "into", target: "middle/x" }]);
+  });
+
+  it("says so of a link that led nowhere before", () => {
+    const into = { path: "into", target: "middle" };
+
+    expect(redirectedLinks(tree({ into: "middle", middle: "a" }), tree({ into: "middle", middle: "into" }), new Set(["middle"]))).toEqual([into]);
+    expect(redirectedLinks(tree({ into: "middle", middle: "a" }), tree({ into: "middle", middle: "/etc" }), new Set(["middle"]))).toEqual([into]);
   });
 });

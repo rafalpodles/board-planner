@@ -42,7 +42,7 @@ const context: GateContext = {
     patch: "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-a\n+b\n",
     truncated: false,
     headSha: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c",
-    symlinks: [], faultyLinks: [],
+    symlinks: [], faultyLinks: [], unchangedLinks: [],
     suppressedDiffs: [],
     gitlinks: [],
   },
