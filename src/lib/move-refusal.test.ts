@@ -19,7 +19,7 @@ describe("what a refused move is missing", () => {
     ["ci_not_reported", { pullRequest: 7, check: "gate" }, "Required check gate not reported on #7"],
     ["ci_not_reported", { pullRequest: 7 }, "Required check not reported on #7"],
     ["ci_none", { pullRequest: 7 }, "No CI on #7"],
-    ["ci_not_passed", { pullRequest: 7 }, "No check passed on #7"],
+    ["ci_not_passed", { pullRequest: 7 }, "No CI pass recorded on #7"],
     ["not_approved", { rule: "approved", pullRequest: 7 }, "Pull request #7 not approved"],
     ["approval_out_of_date", { rule: "approved", pullRequest: 7 }, "Approval out of date on #7"],
     ["unread", { rule: "approved", pullRequest: 7 }, "Latest commit of #7 could not be read"],

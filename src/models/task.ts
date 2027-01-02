@@ -162,6 +162,7 @@ const taskSchema = new Schema<ITask>(
         ciPassed: { type: Boolean, default: false },
         ciNotReported: { type: Boolean, default: false },
         ciReadAt: { type: Date, default: null },
+        ciDoubted: { type: Boolean, default: false },
         baseBranch: { type: String, default: null },
         draft: { type: Boolean, default: false },
         // Null is "unknown or deleted", never "the same repository"

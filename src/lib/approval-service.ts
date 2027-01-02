@@ -83,7 +83,7 @@ type Seen = Asked & { commit: string | null; baseBranch: string | null };
  * another branch, is refused, with what it is now. A null `commit` is a screen that had none to show: it is read and answered, and nothing is approved.
  */
 export async function giveApproval(db: ScopedDb, asked: Seen): Promise<ApprovalResult> {
-  const asking: Asking = { reread: "linked", asker: `person:${asked.userId}`, asked: [], confirmed: [], unread: null };
+  const asking: Asking = { reread: "linked", asker: `person:${asked.userId}`, asked: [], confirmed: [], doubted: new Map(), unread: null };
   const result = await approve(db, asked, asking);
   if (!result.ok && asking.stored) await raiseBoardVersion(db, asked.projectId);
   return result;

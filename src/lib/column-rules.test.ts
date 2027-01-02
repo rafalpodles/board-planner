@@ -53,6 +53,8 @@ describe("judgeRules", () => {
     ["no CI", { linkedPRs: [pr({ ci: "none", ciPassed: false })] }, ["ci:ci_none"]],
     ["CI nobody read", { linkedPRs: [pr({ ci: "unknown", ciPassed: false })] }, ["ci:unread"]],
     ["green with nothing that passed", { linkedPRs: [pr({ ci: "success", ciPassed: false })] }, ["ci:ci_not_passed"]],
+    ["CI where everything was skipped", { linkedPRs: [pr({ ci: "success", ciPassed: false, ciReadAt: new Date() })] }, ["ci:ci_not_passed"]],
+    ["CI where the required check was skipped", { linkedPRs: [pr({ ci: "success", ciPassed: false, ciReadAt: new Date(), ciLabel: "unit" })] }, ["ci:ci_not_passed"]],
     ["an open criterion", { checklist: [{ done: true }, { done: false }, {}] }, ["checklist:unticked"]],
   ])("refuses %s", (_name, over, expected) => {
     expect(reasons(ALL, over)).toEqual(expected);
@@ -191,6 +193,25 @@ describe("judgeRules", () => {
     expect(toAsk(ALL, {})).toBeUndefined();
     expect(toAsk([rule("checklist")], { linkedPRs: [open] })).toBeUndefined();
     expect(toAsk([rule("ci"), rule("checklist")], { linkedPRs: [open], checklist: [{ done: false }] })).toBeUndefined();
+  });
+
+  it("knows nothing of CI while a newer run may have replaced what is stored, by this move or an earlier read (BP-1318)", () => {
+    for (const state of ["open", "merged"] as const) {
+      for (const was of [pr({ state }), pr({ state, ci: "failure", ciPassed: false })]) {
+        const asked = [was.url];
+        expect(reasons([rule("ci")], { linkedPRs: [was], asked, doubted: new Set([was.url]) })).toEqual(["ci:unread"]);
+        expect(reasons([rule("ci")], { linkedPRs: [{ ...was, ciDoubted: true }], asked })).toEqual(["ci:unread"]);
+      }
+      expect(reasons([rule("ci")], { linkedPRs: [pr({ state })], asked: [pr().url], doubted: new Set([`${REPO}/pull/8`]) })).toEqual([]);
+    }
+    expect(reasons([rule("merged")], { linkedPRs: [pr({ ciDoubted: true })] })).toEqual([]);
+  });
+
+  it("pins the write to a pass nobody has come to doubt meanwhile", () => {
+    const link = pr();
+    const { filter } = judgeRules(board([rule("ci")]), "shipped", task({ linkedPRs: [link] }));
+    expect(sift(filter as never)(task({ linkedPRs: [link] }) as never)).toBe(true);
+    expect(sift(filter as never)(task({ linkedPRs: [{ ...link, ciDoubted: true }] }) as never)).toBe(false);
   });
 
   it("pins the write to the one it was sure of, not to another that looks as good", () => {

@@ -1476,6 +1476,8 @@ export interface ILinkedPR {
   ciPassed?: boolean;
   /** `ciLabel` is a required check that has not reported. Only ever with `ci: "running"`. */
   ciNotReported?: boolean;
+  /** `ci` is from an earlier read: a newer run may have replaced it, and GitHub did not say */
+  ciDoubted?: boolean;
   /** When `ci` was first read; reading the same again does not move it. On a merged pull request a value
    *  means a sync will not ask about it again. */
   ciReadAt?: Date | null;
@@ -1532,6 +1534,8 @@ export interface ApiLinkedPR {
   ciPassed?: boolean;
   /** `ciLabel` is a required check that has not reported. Only ever with `ci: "running"`. */
   ciNotReported?: boolean;
+  /** `ci` is from an earlier read: a newer run may have replaced it, and GitHub did not say */
+  ciDoubted?: boolean;
   /** When `ci` was first read; reading the same again does not move it. On a merged pull request a value
    *  means a sync will not ask about it again. */
   ciReadAt?: string | null;
@@ -1988,8 +1992,11 @@ export interface ApiBoardRelation {
 
 export type ApiBoardLinkedPR = Omit<
   ApiLinkedPR,
-  "_id" | "updatedAt" | "headSha" | "ciUrl" | "ciPassed" | "ciReadAt" | "baseBranch" | "draft" | "headRepository"
->;
+  "_id" | "updatedAt" | "headSha" | "ciUrl" | "ciReadAt" | "baseBranch" | "draft" | "headRepository"
+> & {
+  /** Whether CI was read, not when: the time would make every read a changed list */
+  ciRead?: boolean;
+};
 
 export type WaitingReason = "question" | "verdict" | "handover" | "blocked" | "escalated";
 

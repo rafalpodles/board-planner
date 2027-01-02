@@ -248,6 +248,7 @@ function rulesEntering(task: HoldableTask, write: { status?: string } & Pick<Rul
     checklist: write.checklist ?? task.checklist,
     linkedPRs: task.linkedPRs,
     confirmed: task.confirmed,
+    doubted: task.doubted,
     asked: task.asked,
     approvals: task.approvals,
   };

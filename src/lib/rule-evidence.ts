@@ -36,6 +36,8 @@ export interface Asking {
   asked: string[];
   /** The links that were answered for from the board's own repository, under whatever name */
   confirmed: string[];
+  /** The links a newer run may speak for, from when GitHub is asked which until it has said so, and why it has not */
+  doubted: Map<string, Unread>;
   /** Why something could not be read */
   unread: Unread | null;
   until?: number;
@@ -109,18 +111,18 @@ async function overLimit(projectId: string, asker: string): Promise<Asking["limi
 
 const ACCESS = { checks: "check runs", statuses: "commit statuses" };
 
-type ReadAgain = Pick<RereadPullRequest, "headSha"> & Partial<Pick<RereadPullRequest, "ci" | "missingAccess">>;
+type ReadAgain = Pick<RereadPullRequest, "headSha"> & Partial<Pick<RereadPullRequest, "ci" | "missingAccess" | "workflowsUnread">>;
+
+const CI_NOT_SAID: Unread = { why: "GitHub did not say what CI has found", short: "GitHub did not answer", rules: ["ci"], again: "now" };
 
 function ciUnread(pulls: (ReadAgain | null)[]): Unread | null {
   const unknown = pulls.filter((pull) => pull?.ci === "unknown");
   if (unknown.length === 0) return null;
-  const lacking = [...new Set(unknown.flatMap((pull) => pull?.missingAccess ?? []))].map((access) => ACCESS[access]);
-  return {
-    why: lacking.length > 0 ? `the board's GitHub token may not read ${lacking.join(" or ")}` : "GitHub did not say what CI has found",
-    short: lacking.length > 0 ? `The token may not read ${lacking.join(" or ")}` : "GitHub did not answer",
-    rules: ["ci"],
-    again: lacking.length > 0 ? "fixed" : "now",
-  };
+  const refused = unknown.some((pull) => pull?.workflowsUnread === "refused") ? ["workflow runs"] : [];
+  const lacking = [...new Set(unknown.flatMap((pull) => pull?.missingAccess ?? []))].map((access) => ACCESS[access]).concat(refused);
+  if (lacking.length === 0) return CI_NOT_SAID;
+  const named = lacking.join(" or ");
+  return { why: `the board's GitHub token may not read ${named}`, short: `The token may not read ${named}`, rules: ["ci"], again: "fixed" };
 }
 
 async function noteStored(db: ScopedDb, projectId: string, asking: Asking): Promise<void> {
@@ -200,8 +202,25 @@ async function linkWhatIsMissing(db: ScopedDb, project: SyncableProject, task: T
   return links;
 }
 
-type Reader = (db: ScopedDb, project: SyncableProject, link: ILinkedPR) => Promise<ReadAgain | null>;
+type Reader = (...args: Parameters<typeof rereadPullRequest>) => Promise<ReadAgain | null>;
 const READERS: Record<Host, Reader> = { github: rereadPullRequest, gitlab: rereadMergeRequest };
+
+/** A doubt counts as soon as it arises: the move may not wait long enough to hear what came of it */
+async function readInDoubt(db: ScopedDb, project: SyncableProject, link: ILinkedPR, { doubted }: Asking) {
+  const pull = await READERS[hostOf(link)](db, project, link, undefined, () => doubted.set(link.url, CI_NOT_SAID));
+  const why = pull?.workflowsUnread ? ciUnread([pull]) : null;
+  if (why) doubted.set(link.url, why);
+  else doubted.delete(link.url);
+  return pull;
+}
+
+/** Why what is missing could not be read. CI in doubt has its own reason: what else was not read may be on another host. */
+export function whyUnread(missing: RuleShortfall[], links: ILinkedPR[] | null | undefined, { unread, doubted }: Pick<Asking, "unread" | "doubted">): Unread | null {
+  const inDoubt = missing.find(({ rule, reason }) => rule === "ci" && reason === "unread");
+  const link = inDoubt && links?.find(({ number, url }) => number === inDoubt.pullRequest && doubted.has(url));
+  const why = link && doubted.get(link.url);
+  return why ? { ...why, rules: [...new Set([...why.rules, ...(unread?.rules ?? [])])] } : unread;
+}
 
 /**
  * Asks about the one open pull request that would let a task in, since somebody may have pushed to it
@@ -216,7 +235,7 @@ export async function rereadOne(db: ScopedDb, projectId: string, task: Task, url
   if (!project || (await spent(projectId, asking, host))) return;
   const confirmed: string[] = [];
   const read = async () => {
-    const pull = await READERS[host](db, project, link);
+    const pull = await readInDoubt(db, project, link, asking);
     if (pull) {
       confirmed.push(url);
       await noteStored(db, projectId, asking);
@@ -273,7 +292,7 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, asking: As
       const answers = await Promise.allSettled(
         links.map(async (link) => {
           asked.push(link.url);
-          const pull = await READERS[hostOf(link)](db, project, link);
+          const pull = await readInDoubt(db, project, link, asking);
           if (pull) {
             confirmed.push(link.url);
             await noteStored(db, projectId, asking);

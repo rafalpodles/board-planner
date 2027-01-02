@@ -81,7 +81,7 @@ import {
 } from "@/lib/task-hold";
 import { withApprovals } from "@/lib/approvals";
 import { judgeRules, leavesRules, needsPullRequest, RULE_PATHS, type RuleBoard, type Unread } from "@/lib/column-rules";
-import { recordRuleOverride, recordRuleRefusal, rereadForRules, rereadOne, ruleRefusal, type Asking, type RereadDepth, type RuleRefusal } from "@/lib/rule-evidence";
+import { recordRuleOverride, recordRuleRefusal, rereadForRules, rereadOne, ruleRefusal, whyUnread, type Asking, type RereadDepth, type RuleRefusal } from "@/lib/rule-evidence";
 import { logProjectAudit } from "@/lib/projectAudit";
 import { withAiMark } from "@/lib/pm/username";
 import { nameMentions } from "@/lib/mention-names";
@@ -903,6 +903,7 @@ const ruleAnswer = ({ override = null, reread = "full", repeated = false }: Rule
   asked: [],
   unread: null,
   confirmed: [],
+  doubted: new Map(),
 });
 
 /**
@@ -937,7 +938,8 @@ async function meetRules(
     await rereadForRules(db, projectId, task, answer);
     return "again";
   }
-  const { unread, repeated, waits } = answer;
+  const { repeated, waits } = answer;
+  const unread = whyUnread(missing, task.linkedPRs, answer);
   await recordRuleRefusal(db, { projectId, taskId: String(task._id), actorId, missing, column, unread, repeated, waits });
   return ruleRefusal(board, column, missing, `${key} was not moved to`, unread);
 }
@@ -1055,7 +1057,7 @@ async function writeStatus(
   const byItsHolder = !!conflict && !!callerWorkerId && conflict.workerId === callerWorkerId;
 
   const ruledTask = await withApprovals(db, projectId, projectColumns, status, oldTask);
-  const hold = judgeHold({ ...ruledTask, confirmed: answer.confirmed, asked: answer.asked }, { status }, holdActor, projectColumns);
+  const hold = judgeHold({ ...ruledTask, confirmed: answer.confirmed, asked: answer.asked, doubted: answer.doubted }, { status }, holdActor, projectColumns);
   const key = taskKeyOf(projectColumns?.key, oldTask.taskNumber);
 
   if (!force && (leavesColumn || hold.takes) && conflict && !byItsHolder) {
@@ -1711,7 +1713,7 @@ async function writeTask(
     ...(updates.checklist !== undefined ? { checklist: asStored(updates.checklist as ChecklistInput[]) } : {}),
   };
   const ruledTask = leavesColumn ? await withApprovals(db, projectId, keyAndColumns, String(updates.status), oldTask) : oldTask;
-  const hold = judgeHold({ ...ruledTask, confirmed: answer.confirmed, asked: answer.asked }, write, holdActor, keyAndColumns);
+  const hold = judgeHold({ ...ruledTask, confirmed: answer.confirmed, asked: answer.asked, doubted: answer.doubted }, write, holdActor, keyAndColumns);
   const undone = leavesColumn || !(handsOver || renamesAgent) ? "moved" : "reassigned";
   if (hold.conflict) return refuseHold(db, hold.conflict, taskKey, holdActor, undone);
   const back = hold.guarded ? takenBackFrom(oldTask, holdActor) : null;

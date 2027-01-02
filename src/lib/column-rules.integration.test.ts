@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import bcrypt from "bcryptjs";
 import mongoose, { Types } from "mongoose";
+import { missingItems } from "./move-refusal";
 import type { ActivityAction, ApiTask, IColumnRule, ILinkedPR, RuleConflict } from "@/types";
 
 // Real routes, credentials and database; only GitHub is played. The unit job has no mongod:
@@ -16,8 +17,11 @@ interface Pull {
   title?: string;
   state?: "open" | "closed";
   merged?: boolean;
+  mergedAt?: Date;
   base?: string;
   check?: "success" | "failure" | "running" | "none";
+  /** In place of `check`: each run as [suite, check, conclusion], null while it is going */
+  runs?: [number, string, string | null][];
   /** What follows `sha7` in its latest commit, and when GitHub says it last changed */
   push?: string;
   at?: string;
@@ -28,22 +32,37 @@ const github = vi.hoisted(() => ({
   calls: [] as string[],
   answer: "ok" as "ok" | "down" | "hangs" | 401 | 503,
   reading: null as null | (() => Promise<void>),
+  /** Added to every suite, since what GitHub said of one is remembered between tests */
+  suites: 0,
+  /** How long each request takes, in milliseconds */
+  takes: 0,
   /** What each repository address answers as today */
   repositories: { "acme/app": "acme/app" } as Record<string, string>,
   ci: 200,
+  /** The commit of merge request !9 on GitLab, or how GitLab does not say it */
+  mergeRequest: 404 as string | number,
+  /** The workflow of each suite, or how GitHub does not say it */
+  workflows: {} as Record<number, number> | number | "hangs",
   /** The checks each base branch requires, or the status GitHub refuses to say it with */
   required: [] as string[] | number,
 }));
 
 vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/safe-fetch")>()),
-  safeFetch: async (url: string) => {
+  safeFetch: async (url: string, init?: RequestInit) => {
     const { pathname } = new URL(url);
     github.calls.push(pathname);
     if (github.answer === "down") throw new Error("connect ECONNREFUSED");
     if (github.answer === "hangs") return new Promise(() => {});
     if (typeof github.answer === "number") return new Response("{}", { status: github.answer });
     await github.reading?.();
+    if (github.takes > 0) await new Promise((resolve) => setTimeout(resolve, github.takes));
+    if (pathname.startsWith("/api/v4/")) {
+      if (github.mergeRequest === "hangs") return new Promise(() => {});
+      if (typeof github.mergeRequest === "number") return new Response("{}", { status: github.mergeRequest });
+      const mr = { iid: 9, title: "A change", web_url: "https://gitlab.com/acme/lib/-/merge_requests/9", sha: github.mergeRequest, source_branch: "branch", target_branch: "main", state: "opened", merged_at: null, updated_at: "2027-01-01T09:00:00Z", draft: false };
+      return new Response(JSON.stringify(mr), { status: 200, headers: { "content-type": "application/json" } });
+    }
     const repository = github.repositories[pathname.split("/").slice(2, 4).join("/")];
     if (!repository) return new Response("{}", { status: 404 });
     if (pathname.includes("/branches/")) {
@@ -53,12 +72,18 @@ vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
       return new Response(JSON.stringify(pathname.includes("/rules/") ? rulesets : { protected: false }), { status: 200, headers: { "content-type": "application/json" } });
     }
     if (pathname.includes("/commits/") && github.ci !== 200) return new Response("{}", { status: github.ci });
+    if (pathname.endsWith("/actions/runs")) {
+      if (typeof github.workflows === "number") return new Response("{}", { status: github.workflows });
+      if (github.workflows === "hangs") return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("timed out"))));
+      const workflow_runs = Object.entries(github.workflows).map(([suite, workflow_id]) => ({ check_suite_id: Number(suite) + github.suites, workflow_id, event: "pull_request" }));
+      return new Response(JSON.stringify({ total_count: workflow_runs.length, workflow_runs }), { status: 200, headers: { "content-type": "application/json" } });
+    }
     const shape = (pull: Pull) => ({
       number: pull.number,
       title: pull.title ?? "A change",
       html_url: `https://github.com/${repository}/pull/${pull.number}`,
       state: pull.merged ? "closed" : (pull.state ?? "open"),
-      merged_at: pull.merged ? "2027-01-01T10:00:00Z" : null,
+      merged_at: pull.merged ? (pull.mergedAt?.toISOString() ?? "2027-01-01T10:00:00Z") : null,
       draft: false,
       updated_at: pull.at ?? "2027-01-01T10:00:00Z",
       created_at: "2027-01-01T09:00:00Z",
@@ -74,6 +99,13 @@ vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
     const sha = /\/commits\/sha(\d+)\w*\//.exec(pathname);
     const check = sha ? ((github.pulls.get(Number(sha[1])) as Pull).check ?? "success") : "none";
     if (pathname.endsWith("/check-runs")) {
+      const runs = sha && (github.pulls.get(Number(sha[1])) as Pull).runs;
+      if (runs) {
+        const check_runs = runs.map(([suite, name, conclusion], id) => ({
+          id, name, conclusion, status: conclusion ? "completed" : "in_progress", check_suite: { id: suite + github.suites }, app: { id: 15368, slug: "github-actions" },
+        }));
+        return json({ total_count: check_runs.length, check_runs });
+      }
       const run = { id: 1, name: "ci", status: check === "running" ? "in_progress" : "completed", conclusion: check === "running" ? null : check, completed_at: "2027-01-01T10:00:00Z" };
       return json(check === "none" ? { total_count: 0, check_runs: [] } : { total_count: 1, check_runs: [run] });
     }
@@ -171,9 +203,13 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     github.calls.length = 0;
     github.answer = "ok";
     github.reading = null;
+    github.takes = 0;
+    github.suites += 1_000;
     github.repositories = { "acme/app": "acme/app" };
     github.ci = 200;
     github.required = [];
+    github.workflows = {};
+    github.mergeRequest = 404;
     await board([MERGED, CI]);
   });
 
@@ -666,6 +702,128 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect((await move(await task({ linkedPRs: [open()] }), "adminToken")).status).toBe(200);
       expect(warned).toHaveBeenCalledOnce();
       warned.mockRestore();
+    });
+
+    describe("when GitHub will not tell which workflow ran (BP-1318)", () => {
+      const settingsSay = /may not read workflow runs$/;
+      const green: [number, string, string | null][] = [[10, "unit", "success"], [10, "gate", "success"]];
+      const linked = () => open({ ciLabel: "gate", ciReadAt: new Date("2027-01-01T10:00:00Z") });
+      const moveWith = async (...runs: [number, string, string | null][]) => {
+        github.required = ["gate"];
+        github.pulls.set(7, { number: 7, runs: [...green, ...runs] });
+        // Each test its own token, since a refusal is remembered for one
+        const { encryptSecret } = await import("./encryption");
+        await db.Project.updateOne({ _id: projectId }, { $set: { githubToken: encryptSecret(`ghp_${projectId}`, db.organisation) } });
+        const id = await task({ linkedPRs: [linked()] });
+        return { id, answer: await move(id, "adminToken") };
+      };
+
+      it.each([403, 502])("does not let a task in whose required check failed or is going in a newer run: %s", async (status) => {
+        github.workflows = status;
+        for (const [conclusion, reason] of [["failure", "ci:ci_failed"], [null, "ci:ci_running"]] as const) {
+          const { id, answer } = await moveWith([11, "unit", "success"], [11, "gate", conclusion], [12, "lint", "success"]);
+          refusedFor(answer, reason);
+          expect((await stored(id)).linkedPRs![0]).toMatchObject({ ciPassed: false, ciLabel: "gate" });
+        }
+      });
+
+      it.each([[403, settingsSay], [502, /did not say/], ["hangs", /did not say/]] as const)(
+        "nor one whose newer run may not have come to the check yet, and keeps the stored green: %s",
+        async (how, why) => {
+          github.workflows = how;
+          const { id, answer } = await moveWith([11, "unit", null]);
+          refusedFor(answer, "ci:unread");
+          expect(answer.body.ruleConflict?.unread).toMatch(why);
+          expect(missingItems(answer.body.ruleConflict!).items).toEqual([
+            `CI on #7 could not be read: ${how === 403 ? "the token may not read workflow runs" : "GitHub did not answer"}`,
+          ]);
+          expect(await stored(id)).toMatchObject({ status: "in_review", linkedPRs: [{ ci: "success", ciPassed: true }] });
+        },
+        15_000
+      );
+
+      it("says the same of one that merged while it was asked", async () => {
+        await board([MERGED, CI]);
+        github.workflows = 502;
+        github.required = ["gate"];
+        github.pulls.set(7, { number: 7, merged: true, runs: [...green, [11, "unit", null]] });
+        refusedFor(await move(await task({ linkedPRs: [linked()] }), "adminToken"), "ci:unread");
+      });
+
+      it.each([403, 502])("does not take the pass it doubted for one once the pull request has merged: %s", async (status) => {
+        github.workflows = status;
+        github.required = ["gate"];
+        const merged = { number: 7, merged: true };
+        github.pulls.set(7, { ...merged, runs: [...green, [11, "unit", null]] });
+        const id = await task({ linkedPRs: [linked()] });
+        for (let attempt = 0; attempt < 2; attempt++) refusedFor(await move(id, "adminToken"), "ci:unread");
+        expect(asksAbout(7)).toBe(2);
+
+        github.pulls.set(7, { ...merged, runs: [...green, [11, "unit", "success"], [11, "gate", "failure"]] });
+        refusedFor(await move(id, "adminToken"), "ci:ci_failed");
+        github.pulls.set(7, { ...merged, runs: [...green, [11, "unit", null]] });
+        github.workflows = { 10: 1, 11: 2 };
+        expect((await move(id, "adminToken")).status).toBe(200);
+      });
+
+      it("does not take it for one while GitHub cannot be asked at all, or may not be", async () => {
+        const warned = warn();
+        github.workflows = 502;
+        const { id, answer } = await moveWith([11, "unit", null]);
+        refusedFor(answer, "ci:unread");
+        github.answer = "down";
+        refusedFor(await move(id, "adminToken"), "ci:unread");
+        const { changeStatus } = await import("./task-service");
+        expect(await changeStatus(db, projectId, id, "done", adminId, { rules: { reread: "none" } })).toMatchObject({ ok: false, status: 409 });
+        warned.mockRestore();
+      });
+
+      it("does not wait for the answer to doubt what is stored: each request takes 1.6 seconds and this one hangs", async () => {
+        github.takes = 1_600;
+        github.workflows = "hangs";
+        const { id, answer } = await moveWith([11, "unit", "success"], [11, "gate", "failure"], [12, "lint", "success"]);
+        refusedFor(answer, "ci:unread");
+        expect(await stored(id)).toMatchObject({ status: "in_review" });
+      }, 20_000);
+
+      it.each([403, 502])("lets a plain pass in when another workflow ran after it: %s", async (status) => {
+        github.workflows = status;
+        expect((await moveWith([12, "lint", "success"])).answer.status).toBe(200);
+      });
+
+      it("asks again at the next move, so that access given meanwhile counts at once", async () => {
+        github.workflows = 403;
+        const { id, answer } = await moveWith([11, "unit", "success"]);
+        refusedFor(answer, "ci:unread");
+        github.workflows = { 10: 1, 11: 2 };
+        expect((await move(id, "adminToken")).status).toBe(200);
+      });
+    });
+
+    it("asks again which workflow ran when a person syncs, and by itself only an hour after a refusal (BP-1318)", async () => {
+      const { syncGithubPullRequests } = await import("./github-sync");
+      const { encryptSecret } = await import("./encryption");
+      await db.Project.updateOne({ _id: projectId }, { $set: { githubToken: encryptSecret(`ghp_${projectId}`, db.organisation) } });
+      const project = (await db.Project.findById(projectId).lean())!;
+      const title = `feat: it (${project.key}-1)`;
+      const id = await task({ linkedPRs: [open({ title, ciPassed: false, ci: "running" })] });
+      github.required = ["gate"];
+      github.workflows = 403;
+      github.pulls.set(7, { number: 7, title, runs: [[20, "gate", "cancelled"], [21, "gate", "success"]] });
+      const lookups = () => github.calls.filter((path) => path.endsWith("/actions/runs")).length;
+      const link = async () => (await stored(id)).linkedPRs![0];
+
+      await syncGithubPullRequests(db, project as never, null);
+      await syncGithubPullRequests(db, project as never, null);
+      expect(lookups()).toBe(1);
+      expect(await link()).toMatchObject({ ci: "unknown" });
+
+      github.workflows = { 20: 1, 21: 1 };
+      await syncGithubPullRequests(db, project as never, null);
+      expect(lookups()).toBe(1);
+      await syncGithubPullRequests(db, project as never, adminId);
+      expect(lookups()).toBe(2);
+      expect(await link()).toMatchObject({ ci: "success", ciPassed: true });
     });
 
     it("still says why it could not be read when it is red by then, though the rest was read", async () => {
@@ -1405,6 +1563,133 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     });
   });
 
+  describe("a CI result in doubt beside an approval and beside GitLab (BP-1318, BP-1290)", () => {
+    const APPROVED: IColumnRule = { ...MERGED, rule: "approved" };
+    const asks = (path: string) => github.calls.filter((call) => call.endsWith(path)).length;
+    const approve = (commit = "sha7") =>
+      db.PullRequestApproval.create({ project: new Types.ObjectId(projectId), pullRequest: "github.com/acme/app#7", url: `${REPO}/pull/7`, commit, baseBranch: "main", user: new Types.ObjectId(adminId), approvedAt: new Date() } as never);
+    const shown = async ({ body }: Answer) => (await import("./move-refusal")).missingItems(body.ruleConflict!);
+    const open = (over: Partial<ILinkedPR> = {}) => link({ state: "open", ...over });
+
+    beforeEach(async () => {
+      await board([CI, APPROVED]);
+      github.required = ["gate"];
+      github.pulls.set(7, { number: 7, runs: [[10, "unit", "success"], [10, "gate", "success"], [11, "unit", null]] });
+    });
+
+    it.each([
+      [403, "CI on #7 could not be read: the token may not read workflow runs"],
+      [502, "CI on #7 could not be read: GitHub did not answer"],
+    ])("lets in neither a machine nor a person on an approved commit it has just confirmed, until CI is known: %s", async (status, said) => {
+      github.workflows = status;
+      await approve();
+      const id = await task({ linkedPRs: [open()] });
+      for (const who of ["adminToken", "admin"] as Who[]) {
+        const refused = await move(id, who);
+        refusedFor(refused, "ci:unread");
+        expect(await shown(refused)).toEqual({ items: [said], cause: undefined });
+      }
+      github.workflows = { 10: 1, 11: 2 };
+      expect((await move(id, "adminToken")).status).toBe(200);
+    });
+
+    it("ends at the move's own deadline for a machine, whose approved commit nobody has confirmed by then", async () => {
+      github.takes = 1_600;
+      github.workflows = "hangs";
+      await approve();
+      github.pulls.set(8, { ...(github.pulls.get(7) as Pull), number: 8 });
+      const older = { pullRequest: "github.com/acme/app#8", url: `${REPO}/pull/8`, commit: "before" };
+      await db.PullRequestApproval.create({ ...older, project: new Types.ObjectId(projectId), baseBranch: "main", user: new Types.ObjectId(adminId), approvedAt: new Date() } as never);
+      const [moved, edited] = [await task({ linkedPRs: [open()] }), await task({ linkedPRs: [open()] })];
+      const outOfDate = await task({ linkedPRs: [open({ number: 8, url: older.url, headSha: "sha8" })] });
+      const before = Date.now();
+      const answers = await Promise.all([move(moved, "adminToken"), save(edited, "adminToken", { status: "done" }), move(outOfDate, "admin")]);
+      expect(Date.now() - before).toBeLessThan(12_000);
+      refusedFor(answers[0], "ci:unread");
+      refusedFor(answers[1], "ci:unread");
+      refusedFor(answers[2], "ci:unread", "approved:unread");
+      expect((await shown(answers[2])).items).toEqual(["CI on #8 could not be read: GitHub did not answer", "Approval out of date on #8"]);
+      for (const id of [moved, edited, outOfDate]) expect((await stored(id)).status).toBe("in_review");
+    }, 20_000);
+
+    it("takes the reason from the pull request in doubt, where another repository has one of the same number", async () => {
+      const { whyUnread } = await import("./rule-evidence");
+      const why = { why: "a", short: "a", rules: ["ci" as const] };
+      const links = [open({ url: "https://github.com/acme/lib/pull/7" }), open()] as ILinkedPR[];
+      const missing = [{ rule: "ci" as const, reason: "unread" as const, text: "", pullRequest: 7 }];
+      expect(whyUnread(missing, links, { unread: null, doubted: new Map([[links[1].url, why]]) })).toMatchObject(why);
+      expect(whyUnread(missing, [links[0]], { unread: null, doubted: new Map([[links[1].url, why]]) })).toBeNull();
+    });
+
+    it("says both, each once: that CI could not be read and that nobody has approved, or approved an older commit", async () => {
+      github.workflows = 403;
+      const id = await task({ linkedPRs: [open({ ciDoubted: true })] });
+      const never = await move(id, "admin");
+      refusedFor(never, "ci:unread", "approved:not_approved");
+      const unread = "CI on #7 could not be read: the token may not read workflow runs";
+      expect(await shown(never)).toEqual({ items: [unread, "Pull request #7 not approved"], cause: undefined });
+      await approve("before");
+      const older = await move(id, "admin");
+      refusedFor(older, "ci:unread", "approved:approval_out_of_date");
+      expect(await shown(older)).toEqual({ items: [unread, "Approval out of date on #7"], cause: undefined });
+    });
+
+    it("does not hold a machine where only the approval is asked for", async () => {
+      await board([APPROVED]);
+      github.workflows = 403;
+      await approve();
+      const id = await task({ linkedPRs: [open()] });
+      expect((await move(id, "adminToken")).status).toBe(200);
+      expect((await stored(id)).linkedPRs![0]).toMatchObject({ ciDoubted: true });
+    });
+
+    describe("on a board that has both", () => {
+      const both = async (over: Partial<ILinkedPR> = {}, rule = CI) => {
+        const { encryptSecret } = await import("./encryption");
+        await board([rule], { repositories: [{ url: REPO }, { url: "https://gitlab.com/acme/lib" }], gitlabToken: encryptSecret("glpat", db.organisation) });
+        const mr = link({ provider: "gitlab", number: 9, url: "https://gitlab.com/acme/lib/-/merge_requests/9", state: "open", headSha: "older", ci: "none", ciPassed: false, updatedAt: new Date("2027-01-01T09:00:00Z") });
+        return task({ linkedPRs: [open(over), mr] });
+      };
+
+      it.each(["sha9", 502])("reads GitLab too before it refuses, and still names GitHub for the CI it could not read: GitLab says %s", async (says) => {
+        github.mergeRequest = says;
+        github.workflows = 403;
+        const id = await both();
+        const refused = await move(id, "admin");
+        refusedFor(refused, "ci:unread");
+        expect((await shown(refused)).items).toEqual(["CI on #7 could not be read: the token may not read workflow runs"]);
+        expect(asks("/merge_requests/9")).toBe(1);
+      });
+
+      it("names GitHub for it too when both are read in one round, and GitLab for what GitLab alone did not say", async () => {
+        github.mergeRequest = 502;
+        github.workflows = 403;
+        const inDoubt = await move(await both({ ciDoubted: true }), "admin");
+        refusedFor(inDoubt, "ci:unread");
+        expect((await shown(inDoubt)).items).toEqual(["CI on #7 could not be read: the token may not read workflow runs"]);
+
+        const id = await both({ headSha: "before", updatedAt: new Date("2027-01-01T08:00:00Z") }, APPROVED);
+        await db.PullRequestApproval.create({ project: new Types.ObjectId(projectId), pullRequest: "gitlab.com/acme/lib#9", url: "https://gitlab.com/acme/lib/-/merge_requests/9", commit: "approved", baseBranch: "main", user: new Types.ObjectId(adminId), approvedAt: new Date() } as never);
+        github.pulls.set(7, { number: 7, at: "2027-01-01T08:00:00Z", runs: [[10, "unit", "success"], [10, "gate", "success"], [11, "unit", null]] });
+        const unapproved = await move(id, "admin");
+        refusedFor(unapproved, "approved:unread");
+        expect(unapproved.body.error).toContain("could not be read again now: GitLab answered 502");
+      });
+
+      it("has one deadline for the lookup and for GitLab", async () => {
+        github.mergeRequest = "hangs";
+        github.workflows = "hangs";
+        const id = await both();
+        const before = Date.now();
+        const refused = await move(id, "admin");
+        refusedFor(refused, "ci:unread");
+        expect((await shown(refused)).items).toEqual(["CI on #7 could not be read: GitHub did not answer"]);
+        expect(asks("/merge_requests/9")).toBe(1);
+        expect(Date.now() - before).toBeLessThan(11_000);
+      }, 20_000);
+    });
+  });
+
   describe("the preview of a board's rules", () => {
     const ask = async (who: Who, body: object) => {
       const { status, body: answer } = await call(routes.preview.POST, who, body);
@@ -1450,6 +1735,16 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       const stopped = async (body: object) => (await ask("owner", { columnRules: [MERGED], ...body })).answer.columns[0].stopped;
       expect([await stopped({}), await stopped({ baseBranch: "develop" })]).toEqual([1, 0]);
       expect((await ask("owner", { columnRules: [MERGED], baseBranch: "--upload-pack=x" })).status).toBe(400);
+    });
+
+    it("does not count a CI result in doubt as a pass, open or merged, nor asks about it (BP-1318)", async () => {
+      await task({ linkedPRs: [link({ state: "open" })] });
+      const ofState = async (state: "open" | "merged") => task({ linkedPRs: [link({ state, ciDoubted: true })] });
+      await ofState("open");
+      await ofState("merged");
+      const { answer } = await ask("owner", { columnRules: [CI] });
+      expect(answer.columns[0]).toMatchObject({ stopped: 2, reasons: [{ reason: "unread", count: 2 }] });
+      expect(github.calls).toEqual([]);
     });
 
     it("counts an approval somebody gave, though the rule is not saved yet", async () => {
@@ -1523,6 +1818,119 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       await syncGithubPullRequests(db, project as never, adminId);
       expect(await stored(id)).toMatchObject({ status: landsIn, linkedPRs: [{ number: 5 }] });
     }
+  });
+
+  it("does not move it on a sync while a newer run may have replaced the pass that is stored (BP-1318)", async () => {
+    const { syncGithubPullRequests } = await import("./github-sync");
+    const columns = COLUMNS.map((column) => (column.id === "ready_to_test" ? { ...column, role: "done" } : column));
+    github.required = ["gate"];
+    for (const [workflows, landsIn] of [[502, "in_review"], [{ 30: 1, 31: 2 }, "ready_to_test"]] as const) {
+      await board([{ ...CI, column: "ready_to_test" }], { columns });
+      const project = (await db.Project.findById(projectId).lean())!;
+      const title = `feat: it (${project.key}-1)`;
+      const mergedAt = new Date();
+      github.workflows = workflows;
+      github.pulls.set(5, { number: 5, merged: true, mergedAt, title, runs: [[30, "unit", "success"], [30, "gate", "success"], [31, "unit", null]] });
+      const id = await task({ linkedPRs: [link({ number: 5, url: `${REPO}/pull/5`, headSha: "sha5", mergedAt, ciReadAt: null })] });
+      await syncGithubPullRequests(db, project as never, adminId);
+      expect(await stored(id)).toMatchObject({ status: landsIn, linkedPRs: [{ ci: "success", ciPassed: true }] });
+    }
+  });
+
+  it.each([403, 502])("does not move it on a person's sync after the merge, when the pass stored before it was doubted: %s (BP-1318)", async (status) => {
+    const { syncGithubPullRequests } = await import("./github-sync");
+    const { encryptSecret } = await import("./encryption");
+    const columns = COLUMNS.map((column) => (column.id === "ready_to_test" ? { ...column, role: "done" } : column));
+    await board([{ ...CI, column: "ready_to_test" }], { columns });
+    await db.Project.updateOne({ _id: projectId }, { $set: { githubToken: encryptSecret(`ghp_${projectId}`, db.organisation) } });
+    const project = (await db.Project.findById(projectId).lean())!;
+    const pull: Pull = { number: 5, title: `feat: it (${project.key}-1)`, runs: [[40, "unit", "success"], [40, "gate", "success"]] };
+    github.required = ["gate"];
+    github.workflows = status;
+    github.pulls.set(5, pull);
+    const id = await task();
+    const link = async () => (await stored(id)).linkedPRs![0];
+    await syncGithubPullRequests(db, project as never, null);
+    expect(await link()).toMatchObject({ ci: "success", ciPassed: true, ciDoubted: false });
+
+    const later: Pull = { ...pull, runs: [...pull.runs!, [41, "unit", null]] };
+    github.pulls.set(5, later);
+    await syncGithubPullRequests(db, project as never, null);
+    expect(await link()).toMatchObject({ ci: "success", ciPassed: true, ciDoubted: true });
+
+    github.pulls.set(5, { ...later, merged: true, mergedAt: new Date() });
+    for (let sync = 0; sync < 2; sync++) {
+      await syncGithubPullRequests(db, project as never, adminId);
+      expect(await stored(id)).toMatchObject({ status: "in_review", linkedPRs: [{ state: "merged", ciDoubted: true }] });
+    }
+    github.workflows = { 40: 1, 41: 2 };
+    await syncGithubPullRequests(db, project as never, adminId);
+    expect(await stored(id)).toMatchObject({ status: "ready_to_test", linkedPRs: [{ state: "merged", ciPassed: true, ciDoubted: false }] });
+  });
+
+  it.each([403, 502])("does not move it on a person's first sync after the merge, when nobody had read the newer run before: %s (BP-1318)", async (status) => {
+    const { syncGithubPullRequests } = await import("./github-sync");
+    const columns = COLUMNS.map((column) => (column.id === "ready_to_test" ? { ...column, role: "done" } : column));
+    github.required = ["gate"];
+    github.workflows = status;
+    const mergedAt = new Date();
+    for (const [rule, landsIn] of [[CI, "in_review"], [MERGED, "ready_to_test"]] as const) {
+      await board([{ ...rule, column: "ready_to_test" }], { columns });
+      const project = (await db.Project.findById(projectId).lean())!;
+      github.pulls.set(5, { number: 5, merged: true, mergedAt, title: `feat: it (${project.key}-1)`, runs: [[60, "unit", "success"], [60, "gate", "success"], [61, "unit", null]] });
+      const id = await task({ linkedPRs: [link({ number: 5, url: `${REPO}/pull/5`, state: "open", headSha: "sha5", ciReadAt: new Date(mergedAt.getTime() - 60_000) })] });
+      await syncGithubPullRequests(db, project as never, adminId);
+      expect((await stored(id)).status).toBe(landsIn);
+    }
+  });
+
+  it.each([403, 502])("asks again about a merge it first read while GitHub did not say which run counts: %s (BP-1318)", async (status) => {
+    const { syncGithubPullRequests } = await import("./github-sync");
+    const project = (await db.Project.findById(projectId).lean())!;
+    github.required = ["gate"];
+    github.workflows = status;
+    github.pulls.set(5, { number: 5, merged: true, mergedAt: new Date(), title: `feat: it (${project.key}-1)`, runs: [[70, "unit", "success"], [70, "gate", "success"], [71, "unit", null]] });
+    const id = await task();
+    await syncGithubPullRequests(db, project as never, null);
+    expect((await stored(id)).linkedPRs).toMatchObject([{ state: "merged", ci: "unknown", ciPassed: false }]);
+    github.workflows = { 70: 1, 71: 2 };
+    await syncGithubPullRequests(db, project as never, adminId);
+    expect((await stored(id)).linkedPRs).toMatchObject([{ state: "merged", ci: "success", ciPassed: true, ciDoubted: false }]);
+  });
+
+  it("reads a pass from before the merge once more for a person's sync only (BP-1318)", async () => {
+    const { syncGithubPullRequests } = await import("./github-sync");
+    const columns = COLUMNS.map((column) => (column.id === "ready_to_test" ? { ...column, role: "done" } : column));
+    await board([{ ...CI, column: "ready_to_test" }], { columns });
+    const project = (await db.Project.findById(projectId).lean())!;
+    github.required = ["gate"];
+    const mergedAt = new Date();
+    const pull: Pull = { number: 5, merged: true, mergedAt, title: `feat: it (${project.key}-1)`, runs: [[80, "gate", "success"]] };
+    github.pulls.set(5, pull);
+    const before = link({ number: 5, url: `${REPO}/pull/5`, state: "open", headSha: "sha5", ciReadAt: new Date(mergedAt.getTime() - 60_000) });
+    await task({ linkedPRs: [before] });
+    for (const [actor, reads] of [[null, 0], [adminId, 1], [adminId, 0]] as const) {
+      github.calls.length = 0;
+      await syncGithubPullRequests(db, project as never, actor);
+      expect(github.calls.filter((path) => path.includes("/commits/sha5/check-runs"))).toHaveLength(reads);
+    }
+  });
+
+  it("asks by itself about only the latest merge whose pass is doubted, and a person's sync about each (BP-1318)", async () => {
+    const { syncGithubPullRequests } = await import("./github-sync");
+    const project = (await db.Project.findById(projectId).lean())!;
+    github.required = ["gate"];
+    github.workflows = 502;
+    for (const number of [5, 6]) {
+      const mergedAt = new Date(Date.now() - 60_000 * (10 - number));
+      github.pulls.set(number, { number, merged: true, mergedAt, title: `feat: it (${project.key}-${number - 4})`, runs: [[50, "unit", "success"], [50, "gate", "success"], [51, "unit", null]] });
+      await task({ linkedPRs: [link({ number, url: `${REPO}/pull/${number}`, headSha: `sha${number}`, mergedAt, ciReadAt: mergedAt, ciDoubted: true })] });
+    }
+    const read = () => github.calls.splice(0).flatMap((path) => /commits\/(sha\d)\/check-runs/.exec(path)?.[1] ?? []).sort();
+    await syncGithubPullRequests(db, project as never, null);
+    expect(read()).toEqual(["sha6"]);
+    await syncGithubPullRequests(db, project as never, adminId);
+    expect(read()).toEqual(["sha5", "sha6"]);
   });
 
   it("moves it on a sync of a repository renamed on GitHub, and not when a criterion is unticked before the write", async () => {

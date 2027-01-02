@@ -3,6 +3,7 @@ import { safeUrl } from "./email-template";
 import { githubApiBase } from "./github-host";
 import { BlockedDestinationError, MAX_RESPONSE_BYTES, readBoundedJson, readBoundedText, safeFetch } from "@/lib/safe-fetch";
 import { type RequiredChecks, requiredChecksReader } from "./required-checks";
+import { isRunOf, type Run, withoutReplaced } from "./workflow-reruns";
 
 /**
  * Every GitHub call goes through `safeFetch`, which re-checks the destination at each redirect hop
@@ -77,13 +78,11 @@ export interface CommitChecks extends PullRequestChecks {
   missingAccess?: CiAccess[];
   /** GitHub did not say this time what the base branch requires, so what was stored stands. */
   requirementsUnread?: boolean;
+  /** GitHub did not say which workflow ran, and `ci` is `unknown` because its answer could change the result. */
+  workflowsUnread?: "refused" | "failed";
 }
 
-interface CheckRun {
-  app?: { id?: number } | null;
-  name: string;
-  status: "queued" | "in_progress" | "completed" | string;
-  conclusion: string | null;
+interface CheckRun extends Run {
   completed_at?: string | null;
   html_url?: string | null;
 }
@@ -118,6 +117,7 @@ const NEUTRAL = new Set(["neutral", "skipped", "stale"]);
 // What GitHub's own required checks accept. `stale` is a run GitHub gave up waiting for, so it never
 // failed and never passed.
 const ACCEPTED = new Set(["success", "neutral", "skipped"]);
+const isAccepted = (run: Pick<CheckRun, "conclusion">) => ACCEPTED.has(run.conclusion ?? "");
 
 // A key stored before BP-401 constrained the format may still be one like "C(", which must not
 // blow up the matcher
@@ -538,7 +538,7 @@ export function reduceChecks(
   const statusesPassed = !status || status.statuses.length === 0 || status.state === "success";
   const ciPassed =
     statusesPassed &&
-    runs.every((run) => run.conclusion !== null && ACCEPTED.has(run.conclusion)) &&
+    runs.every((run) => isAccepted(run) && !run.afterFailure) &&
     (!!context || runs.some((run) => run.conclusion === "success"));
   return { ci: "success", ...(decided ? byRun(decided) : byStatus(context)), ciPassed };
 }
@@ -548,8 +548,8 @@ export function reduceChecks(
  * counting as running. Where the list is partial it can only take a pass away: every check on the commit
  * has to pass too, as it does where nothing is required.
  *
- * Every run of a required name has to pass, not the newest: two workflows can each have a job of that
- * name, and a check run does not say which workflow it belongs to.
+ * Every run given here of a required name has to pass: two workflows can each have a job of that name.
+ * Those a newer run of the same workflow replaced are left out before this (`withoutReplaced`).
  */
 export function reduceRequired(required: RequiredChecks, runs: CheckRun[], status: CommitStatus | null): PullRequestChecks {
   const every = reduceChecks(runs, status);
@@ -557,7 +557,7 @@ export function reduceRequired(required: RequiredChecks, runs: CheckRun[], statu
 
   const found = required.checks.map((check) => ({
     ...check,
-    runs: runs.filter((run) => run.name === check.name && (check.appId === null || run.app?.id === check.appId)),
+    runs: runs.filter((run) => isRunOf(check, run)),
     statuses: (status?.statuses ?? []).filter((s) => s.context === check.name),
   }));
   const known = reduceFound(found);
@@ -587,7 +587,7 @@ function reduceFound(found: FoundCheck[]): PullRequestChecks {
   if (reduced.ci === "failure" || reduced.ci === "running") return reduced;
 
   const waitingFor =
-    runs.find((run) => !ACCEPTED.has(run.conclusion ?? ""))?.name ??
+    runs.find((run) => !isAccepted(run))?.name ??
     open?.context ??
     found.find((check) => check.runs.length === 0 && check.statuses.length === 0)?.name;
   if (waitingFor === undefined) return reduced;
@@ -601,7 +601,7 @@ function reduceFound(found: FoundCheck[]): PullRequestChecks {
 function whatPassed(skipped: string, runs: CheckRun[], status: CommitStatus | null): string | null {
   const statuses = status?.statuses ?? [];
   const passed = runs.find((run) => run.conclusion === "success")?.name ?? statuses.find((s) => s.state === "success")?.context;
-  const anythingRan = statuses.length > 0 || runs.some((run) => run.conclusion === null || !NEUTRAL.has(run.conclusion));
+  const anythingRan = statuses.length > 0 || runs.some((run) => run.afterFailure || run.conclusion === null || !NEUTRAL.has(run.conclusion));
   return passed ?? (anythingRan ? skipped : null);
 }
 
@@ -617,7 +617,16 @@ export async function fetchChecks(
   repo: string,
   sha: string,
   token: string,
-  required: RequiredChecks | null = NOTHING_REQUIRED
+  required: RequiredChecks | null = NOTHING_REQUIRED,
+  {
+    askedAt,
+    onDoubt,
+  }: {
+    /** When somebody asked, for whom a refusal from before it is no answer */
+    askedAt?: number;
+    /** Called when the result is no pass unless an answer still awaited makes it one */
+    onDoubt?: () => void;
+  } = {}
 ): Promise<CommitChecks> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
@@ -643,13 +652,28 @@ export async function fetchChecks(
   const checks = runs.status === "fulfilled" ? runs.value : { runs: [], complete: false, refusal: runs.reason };
   const wholeStory = checks.complete && status.status === "fulfilled";
   const statuses = status.status === "fulfilled" ? status.value : null;
-  const reduced = reduceRequired(required ?? NOTHING_REQUIRED, checks.runs, statuses);
+  const repository = `${API_BASE()}/repos/${owner}/${repo}`;
+  let deadline: AbortSignal | undefined;
+  const standing = await withoutReplaced(required?.checks ?? [], checks.runs, {
+    repository,
+    sha,
+    reader: () => digest(token),
+    ask: (page) =>
+      fetchJson(`${repository}/actions/runs?head_sha=${sha}&per_page=100&page=${page}`, headers, (deadline ??= AbortSignal.timeout(WORKFLOWS_TIMEOUT_MS))),
+    isLasting: isLastingRefusal,
+    since: askedAt,
+    meanwhile: (given) => {
+      if (!reduceRequired(required ?? NOTHING_REQUIRED, given.runs, statuses).ciPassed) onDoubt?.();
+    },
+  });
+  const reduced = reduceRequired(required ?? NOTHING_REQUIRED, standing.runs, statuses);
 
   // One rule where there were two special cases, and it is the only one that survives thinking
   // about what a partial read can and cannot establish.
   //
   // **A failure seen is a failure**, however much went unread: nothing on an unread page can
-  // un-fail a job we watched fail, so this is trusted even from half the evidence.
+  // un-fail a job we watched fail, so this is trusted even from half the evidence. Only a newer run of
+  // the same workflow can, and `withoutReplaced` has taken out what one replaced or may have.
   //
   // **Anything else needs the whole story.** `none` is the claim "nothing has run" and `success`
   // the claim "nothing failed" — and the failure that would refute either is exactly what an
@@ -659,17 +683,18 @@ export async function fetchChecks(
   // commit-status endpoint happened to be green. That is the mirror of the bug paging was added
   // for, and worse, because the evidence had been collected before being dropped.
   const answer: PullRequestChecks =
-    required && (reduced.ci === "failure" || wholeStory) ? reduced : { ci: "unknown", ciLabel: null, ciUrl: null, ciPassed: false };
+    required && (reduced.ci === "failure" || (wholeStory && !standing.unread)) ? reduced : { ci: "unknown", ciLabel: null, ciUrl: null, ciPassed: false };
   const lacking: CiAccess[] = [
     ...(isForbidden(checks.refusal) ? (["checks"] as const) : []),
     ...(status.status === "rejected" && isForbidden(status.reason) ? (["statuses"] as const) : []),
   ];
   const limited = [checks.refusal, status.status === "rejected" && status.reason].some((err) => err instanceof GitHubRateLimited);
-  const notAnswered = !required || limited || lacking.length > 0;
+  const notAnswered = !required || limited || lacking.length > 0 || standing.unread === "failed";
   return {
     ...answer,
     ciReadAt: answer.ci === "unknown" && notAnswered ? null : new Date(),
     ...(required ? {} : { requirementsUnread: true }),
+    ...(answer.ci === "unknown" && standing.unread ? { workflowsUnread: standing.unread } : {}),
     missingAccess: lacking.length > 0 || wholeStory ? lacking : undefined,
   };
 }
@@ -685,13 +710,23 @@ export function requiredChecksOf(owner: string, repo: string, token: string, rec
   const repository = `${API_BASE()}/repos/${owner}/${repo}`;
   return requiredChecksReader(
     (path) => fetchJson(`${repository}/${path}`, headersFor(token)),
-    (refusal) => refusal instanceof GitHubRefused && (refusal.status === 403 || refusal.status === 404),
+    isLastingRefusal,
     recent && { source: `${repository} ${recent.tokenId}`, accept: recent.accept }
   );
 }
 
+const isLastingRefusal = (refusal: unknown) => refusal instanceof GitHubRefused && (refusal.status === 403 || refusal.status === 404);
+
+async function digest(text: string): Promise<string> {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 // A rate limit is a 403 too, and `refusal` has already told it apart
 const isForbidden = (err: unknown) => err instanceof GitHubRefused && err.status === 403;
+
+/** Short of what a move waits for GitHub in all, so that a move hears that this was not answered */
+const WORKFLOWS_TIMEOUT_MS = 5_000;
 
 /** Pages a commit can have before this stops reading them. */
 export const MAX_CHECK_RUN_PAGES = 3;
@@ -741,10 +776,10 @@ async function fetchCheckRuns(
   return { runs, complete: false };
 }
 
-async function fetchJson<T>(url: string, headers: Record<string, string>): Promise<T> {
+async function fetchJson<T>(url: string, headers: Record<string, string>, signal = AbortSignal.timeout(15000)): Promise<T> {
   const res = await safeFetch(
     url,
-    { headers, signal: AbortSignal.timeout(15000) },
+    { headers, signal },
     GITHUB_DESTINATION
   );
   if (!res.ok) throw await refusal(res, true);
@@ -790,7 +825,8 @@ export async function withChecks(
   alwaysAsk?: number,
   /** Addresses of merged pull requests to ask about; the caller must store the answer, or it is asked again. */
   unsettled: ReadonlySet<string> = new Set(),
-  requiredBy = requiredChecksOf(owner, repo, token)
+  requiredBy = requiredChecksOf(owner, repo, token),
+  askedAt?: number
 ): Promise<CheckedPR[]> {
   const eligible = prs.filter((pr) => (pr.state === "open" || unsettled.has(pr.url)) && pr.headSha);
   // Capped like everything else. The comment here used to say "bounded by construction: a task has
@@ -815,7 +851,7 @@ export async function withChecks(
     const batch = askable.slice(i, i + CHECK_CONCURRENCY);
     const answers = await Promise.all(
       batch.map(async (pr) =>
-        fetchChecks(owner, repo, pr.headSha as string, token, await requiredBy(pr.baseBranch))
+        fetchChecks(owner, repo, pr.headSha as string, token, await requiredBy(pr.baseBranch), { askedAt })
       )
     );
     batch.forEach((pr, index) => checks.set(pr, answers[index]));

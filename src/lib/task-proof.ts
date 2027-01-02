@@ -1,5 +1,6 @@
 import type { Types } from "mongoose";
 import { sentByWorker } from "@/lib/agent-service";
+import { ciVerdict } from "@/lib/ci-verdict";
 import type { ScopedDb } from "@/lib/db-scope";
 import { prUrlNamesProjectRepo, sameRepo } from "@/lib/repo-match";
 import { projectRepositories } from "@/lib/repositories";
@@ -117,7 +118,7 @@ function laterRunRefused(link: Link, { runs, board }: Records): boolean {
 function againstIt(link: Link, reports: ApiCheckReport[], records: Records): ProofObjection[] {
   const current = reports.filter(({ standing }) => standing === "current");
   const fromGitHub = link.provider !== "gitlab" && !!link.headSha;
-  const green = fromGitHub && link.ci === "success" && link.ciPassed !== true;
+  const said = fromGitHub ? ciVerdict(link) : null;
   const found: Record<ProofObjection, boolean> = {
     checkRefused: current.some(checkRefused),
     runRefused: current.some(({ refusedBy }) => refusedBy !== undefined),
@@ -125,9 +126,9 @@ function againstIt(link: Link, reports: ApiCheckReport[], records: Records): Pro
     laterRunRefused: laterRunRefused(link, records),
     fork: fromGitHub && !!link.headRepository && !sameRepo(link.headRepository, repositoryOf(link.url)),
     headRepositoryGone: fromGitHub && !link.headRepository && !!link.ciReadAt,
-    nothingRan: green && !!link.ciReadAt && !link.ciLabel,
-    ciIncomplete: green && !!link.ciReadAt && !!link.ciLabel,
-    passNotRecorded: green && !link.ciReadAt,
+    nothingRan: said === "nothingRan",
+    ciIncomplete: said === "incomplete",
+    passNotRecorded: said === "passNotRecorded",
     tooManyRuns: records.more,
   };
   return (Object.keys(found) as ProofObjection[]).filter((objection) => found[objection]);
@@ -135,6 +136,7 @@ function againstIt(link: Link, reports: ApiCheckReport[], records: Records): Pro
 
 function ciOf(link: Link | null): ApiPullRequestProof["ci"] {
   if (!link?.headSha || link.provider === "gitlab") return null;
+  if (link.ciDoubted) return "unknown";
   const ci = link.ci ?? "none";
   return ci === "none" && !link.ciReadAt ? "unknown" : ci;
 }
@@ -142,12 +144,14 @@ function ciOf(link: Link | null): ApiPullRequestProof["ci"] {
 function verdictOn(link: Link | null, ci: ApiPullRequestProof["ci"], against: ProofObjection[]): ApiPullRequestProof["verdict"] {
   if (link?.state === "closed") return null;
   if (against.length > 0) return "notProven";
-  if (ci === "success") return "proven";
-  return ci === "running" ? "waiting" : "notProven";
+  if (!link || !ci) return "notProven";
+  const said = ciVerdict(link);
+  if (said === "passed") return "proven";
+  return said === "running" || said === "notReported" ? "waiting" : "notProven";
 }
 
 const requiredStillMissing = (link: Link | null, ci: ApiPullRequestProof["ci"]) =>
-  ci === "running" && link?.ciNotReported ? link.ciLabel : null;
+  link && ci && ciVerdict(link) === "notReported" ? (link.ciLabel ?? null) : null;
 
 function ciPage(link: Link | null, ci: ApiPullRequestProof["ci"]): string | null {
   if (!link || (ci !== "failure" && ci !== "success" && ci !== "running") || requiredStillMissing(link, ci)) return null;
