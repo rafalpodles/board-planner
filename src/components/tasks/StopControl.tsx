@@ -30,7 +30,8 @@ export function StopControl({ label, title, message, busyLabel = "Stopping…", 
       await onStop();
       setOpen(false);
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : "That did not go through. Try again.");
+      const answered = err instanceof Error && typeof (err as Error & { status?: unknown }).status === "number";
+      setError((answered && err.message) || "That did not go through. Try again.");
     } finally {
       setBusy(false);
     }

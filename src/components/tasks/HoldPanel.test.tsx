@@ -20,10 +20,22 @@ const hold = (over: Partial<ApiTaskHold> = {}): ApiTaskHold => ({
   renewedAt: ago(5),
   expiresAt: ago(-115),
   quiet: false,
+  over: false,
+  back: { column: "To Do", assignee: { username: "ola", fullName: "Ola Reed" } },
   ...over,
 });
+const refusal = (message: string) => Object.assign(new Error(message), { status: 409 });
+const takeItBack = () => {
+  const button = screen.getByRole("button", { name: "Take It Back" });
+  button.focus();
+  fireEvent.click(button);
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Take It Back" }));
+};
+const panel = (shown?: ApiTaskHold, canTakeBack = true) => (
+  <HoldPanel projectId="TP" taskId="t1" taskKey="TP-1" hold={shown} canTakeBack={canTakeBack} onTakenBack={onTakenBack} onReload={onReload} />
+);
 const show = (over: Partial<ApiTaskHold> = {}, canTakeBack = true) =>
-  render(<HoldPanel projectId="TP" taskId="t1" taskKey="TP-1" hold={hold(over)} canTakeBack={canTakeBack} onTakenBack={onTakenBack} onReload={onReload} />);
+  render(panel(hold(over), canTakeBack));
 const card = (shown: ApiTaskHold, over: Partial<ApiBoardTask> = {}) =>
   render(
     <TaskCard
@@ -51,28 +63,36 @@ describe("the agent session on a task's page", () => {
 
   it("says when it is quiet, and when another session may take the task", () => {
     expect(show({ quiet: true }).container.textContent).toContain("quiet, last heard from");
-    expect(screen.queryByText(/another session may take/)).toBeNull();
     cleanup();
-    show({ quiet: true, expiresAt: ago(1) });
+    show({ quiet: true, over: true });
     expect(screen.getByText(/another session may take the task/)).toBeTruthy();
   });
 
+  it("does not call a session silent because the page was left open", () => {
+    show({ expiresAt: ago(1) });
+    expect(screen.queryByText(/another session may take/)).toBeNull();
+  });
+
   it("takes the task back only after a yes that says when the agent learns of it", async () => {
-    show();
+    const since = ago(50);
+    show({ since });
     fireEvent.click(screen.getByRole("button", { name: "Take It Back" }));
     const dialog = screen.getByRole("dialog");
     expect(dialog.textContent).toContain("Take TP-1 Back?");
     expect(dialog.textContent).toContain("not told until it next tries");
+    expect(dialog.textContent).toContain("Maya Stone's session in Claude Code stops holding this task");
+    expect(dialog.textContent).toContain("goes to To Do and is assigned to Ola Reed");
+    expect(dialog.textContent).toContain("already written stays on its machine");
     expect(api.del).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Take It Back" }));
     await waitFor(() => expect(onTakenBack).toHaveBeenCalled());
-    expect(api.del).toHaveBeenCalledWith("/api/projects/TP/tasks/t1/hold");
+    expect(api.del).toHaveBeenCalledWith("/api/projects/TP/tasks/t1/hold", { since });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("keeps a refusal in the dialog, then reads the task again", async () => {
-    api.del.mockRejectedValue(new Error("No agent session holds TP-1."));
+    api.del.mockRejectedValue(refusal("No agent session holds TP-1."));
     show();
     fireEvent.click(screen.getByRole("button", { name: "Take It Back" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Take It Back" }));
@@ -80,6 +100,52 @@ describe("the agent session on a task's page", () => {
     expect(onTakenBack).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onReload).toHaveBeenCalledTimes(1);
+  });
+
+  it("says when nobody will have the task", () => {
+    show({ back: { column: "Ready", assignee: null } });
+    fireEvent.click(screen.getByRole("button", { name: "Take It Back" }));
+    expect(screen.getByRole("dialog").textContent).toContain("goes to Ready and nobody is assigned to it");
+  });
+
+  it("hands the focus to one line that says it was taken back", async () => {
+    const page = show();
+    expect(screen.getByRole("status").textContent).toBe("");
+    onTakenBack.mockImplementation(async () => page.rerender(panel()));
+    takeItBack();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("status")));
+    expect(document.activeElement!.textContent).toBe("You took this task back from Maya Stone's session.");
+    expect(screen.queryByRole("button")).toBeNull();
+
+    page.rerender(panel(hold({ since: ago(1) })));
+    expect(screen.getByRole("status").textContent).toBe("");
+    page.rerender(panel());
+    expect(screen.queryByRole("status"), "the next hold was not taken back here").toBeNull();
+  });
+
+  it("hands the focus to the same line when what was refused turns out to be over", async () => {
+    api.del.mockRejectedValue(refusal("No agent session holds TP-1 any more."));
+    const page = show();
+    onReload.mockImplementation(async () => page.rerender(panel()));
+    takeItBack();
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("status")));
+    expect(document.activeElement!.textContent).toBe("No agent session holds this task any more.");
+  });
+
+  it("goes back to the button when another session holds the task by then, and says nothing once that ends", async () => {
+    api.del.mockRejectedValue(refusal("TP-1 was not taken back"));
+    const page = show();
+    const next = hold({ since: ago(1), user: { username: "ola", fullName: "Ola Reed" } });
+    onReload.mockImplementation(async () => page.rerender(panel(next)));
+    takeItBack();
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.getByText("Ola Reed")).toBeTruthy());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Take It Back" })));
+    page.rerender(panel());
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("does not offer it to somebody who may not edit and move the task", () => {

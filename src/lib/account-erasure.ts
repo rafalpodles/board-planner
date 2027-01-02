@@ -181,6 +181,7 @@ export async function eraseReferencesTo(db: ScopedDb, userId: Id): Promise<void>
   await db.Task.updateMany({ "hold.from.assignedBy": userId }, { $set: { "hold.from.assignedBy": null } }, quiet);
   await db.Task.updateMany({ "hold.from.pmAssignedFor": userId }, { $set: { "hold.from.pmAssignedFor": null } }, quiet);
   await db.Task.updateMany({ "holdTakenBack.by": userId }, { $unset: { holdTakenBack: "" } }, quiet);
+  await db.Task.updateMany({ "holdTakenBack.user": userId }, { $unset: { holdTakenBack: "" } }, quiet);
   await db.Task.updateMany({ watchers: userId }, { $pull: { watchers: userId } }, quiet);
 
   await removePersonalAgentsOf(db, userId, quiet);
@@ -227,6 +228,7 @@ export const ORPHAN_SOURCES = [
   ["Task", "hold.from.assignedBy"],
   ["Task", "hold.from.pmAssignedFor"],
   ["Task", "holdTakenBack.by"],
+  ["Task", "holdTakenBack.user"],
   ["Task", "watchers"],
   ["Notification", "recipient"],
   ["Notification", "actor"],

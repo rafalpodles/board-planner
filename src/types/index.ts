@@ -987,6 +987,8 @@ export interface ITaskHold {
  */
 export interface ITaskHoldTakenBack {
   by: Types.ObjectId;
+  // Whose session it was
+  user: Types.ObjectId;
   at: Date;
   sessionHash: string | null;
   credentialHash: string;
@@ -1005,6 +1007,10 @@ export interface ApiTaskHold {
   expiresAt: string;
   /** Nothing heard from the session for `SESSION_QUIET_MS` */
   quiet: boolean;
+  /** Silent past its lease when this was answered, so another session may take the task */
+  over: boolean;
+  /** Where the task goes if the hold is given back or taken back now (GET task only) */
+  back?: { column: string; assignee: { username: string; fullName: string } | null };
 }
 
 /** What a card or a row shows of a hold. No `renewedAt`: every call of the session would change the board's answer. */

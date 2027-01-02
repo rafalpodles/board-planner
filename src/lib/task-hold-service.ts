@@ -1,5 +1,5 @@
 import { Types } from "mongoose";
-import type { ApiTaskHold, ITask, ITaskHold, ITaskHoldTakenBack } from "@/types";
+import type { ApiTaskHold, IProject, ITask, ITaskHold, ITaskHoldTakenBack } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
 import { connectDB } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
@@ -13,6 +13,8 @@ import {
   newHold,
   notHeldAgainst,
   refuseHold,
+  refuseOtherHold,
+  refuseReopening,
   refuseTakenBack,
   shownHold,
   takenBackFrom,
@@ -44,6 +46,7 @@ const samePin = (hold: ITaskHold) => ({ "hold.sessionHash": hold.sessionHash ?? 
 
 const takenBackNow = (hold: ITaskHold, by: string): ITaskHoldTakenBack => ({
   by: new Types.ObjectId(by),
+  user: hold.user,
   at: new Date(),
   sessionHash: hold.sessionHash ?? null,
   credentialHash: hold.credentialHash,
@@ -110,6 +113,7 @@ export async function takeTask(
       return refuse(key, by, `${key} names an agent, so it is a worker machine's to run and was not taken. Take another task; a person can take the agent off it in the app.`);
     }
     if (roleOf(project, task.status) === "done") {
+      if (back) return refuse(key, by, await refuseReopening(db, back, key));
       return refuse(key, by, `${key} is in a done column, so it was not taken. Take another task; if this one needs more work, move it to an approved column with change_task_status first.`);
     }
     if (!(await canBeAssigned(db, actor.user, projectId))) {
@@ -154,13 +158,44 @@ export async function takeTask(
   return { ok: false, error: CHANGED_MEANWHILE, status: 409 };
 }
 
+/** Where a task goes when its hold is given back or taken back. Never to work, and never to done, which would repeat it */
+async function whereItGoes(db: ScopedDb, projectId: string, project: Pick<IProject, "columns"> | null, task: ITask) {
+  const columns = getProjectColumns(project);
+  const before = columns.find((c) => c.id === task.hold?.from.status);
+  const column =
+    before && before.role !== "active" && before.role !== "done"
+      ? before.id
+      : (columns.find((c) => c.role === "approved")?.id ?? defaultStatusFor(project));
+  // As an unattended writer whoever asks: a task that came to name an agent does not start the holder's machine
+  return { column, assignment: await stillAssignable(db, projectId, givenBack(task, UNATTENDED)) };
+}
+
+/** What the task's page says of its hold: who has it, and what taking it back would do */
+export async function holdOnPage(db: ScopedDb, projectId: string, task: ITask): Promise<ApiTaskHold | undefined> {
+  const shown = await shownHold(db, task.hold);
+  if (!shown) return undefined;
+  const project = await db.Project.findById(projectId, "columns").lean();
+  const { column, assignment } = await whereItGoes(db, projectId, project, task);
+  const next = assignment ? assignment.assignee : task.assignee;
+  const assignee = next ? await db.User.findById(next, "username fullName").lean() : null;
+  return {
+    ...shown,
+    back: {
+      column: getProjectColumns(project).find((c) => c.id === column)?.label ?? column,
+      assignee: assignee ? { username: assignee.username, fullName: assignee.fullName ?? "" } : null,
+    },
+  };
+}
+
 /** The holder gives its task back, or a person in the app takes it from whichever session has it */
 export async function releaseHold(
   db: ScopedDb,
   projectId: string,
   taskId: string,
   actorId: string,
-  actor: HoldActor
+  actor: HoldActor,
+  /** When the hold the person saw was taken: one somebody took since is not theirs to end unseen */
+  seen?: Date
 ): Promise<HoldResult> {
   await connectDB();
   const project = await db.Project.findById(projectId, "key columns").lean();
@@ -172,20 +207,18 @@ export async function releaseHold(
     const hold = task.hold;
     const back = takenBackFrom(task, actor);
     if (!hold && back) return refuseTakenBack(db, taskId, back, key, "given back");
-    if (!hold) return { ok: false, error: `No agent session holds ${key}, so there is nothing to give back.`, status: 409 };
+    if (!hold) {
+      const error = actor.kind === "person" ? `No agent session holds ${key} any more.` : `No agent session holds ${key}, so there is nothing to give back.`;
+      return { ok: false, error, status: 409 };
+    }
+    if (seen && hold.takenAt.getTime() !== seen.getTime()) return refuseOtherHold(db, hold, key);
     const own = isHolder(hold, actor);
     if (!own && actor.kind !== "person") return refuseHold(db, hold, key, actor, "given back");
 
-    const before = getProjectColumns(project).find((c) => c.id === hold.from.status);
-    const column =
-      before && before.role !== "active"
-        ? before.id
-        : (getProjectColumns(project).find((c) => c.role === "approved")?.id ?? defaultStatusFor(project));
-    // As an unattended writer whoever asks: a task that came to name an agent does not start the holder's machine
-    const assignment = await stillAssignable(db, projectId, givenBack(task, UNATTENDED));
+    const { column, assignment } = await whereItGoes(db, projectId, project, task);
 
     const released = await db.Task.findOneAndUpdate(
-      { _id: taskId, project: projectId, status: task.status, assignee: task.assignee ?? null, agent: task.agent ?? null, ...samePin(hold) },
+      { _id: taskId, project: projectId, status: task.status, assignee: task.assignee ?? null, agent: task.agent ?? null, ...NO_RUN, ...samePin(hold) },
       { $set: { status: column, ...assignment, ...(own ? {} : { holdTakenBack: takenBackNow(hold, actorId) }) }, $unset: { ...UNSET_RUN, hold: "" } },
       { returnDocument: "after" }
     ).populate(taskPopulateFields);

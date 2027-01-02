@@ -5,7 +5,8 @@ import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { withProjectPermission, withTaskPermission } from "@/lib/middleware";
 import { taskVerdict } from "@/lib/task-permission";
-import { heldAgainst, heldBeside, holdActorOf, notHeldAgainst, refusalBody, refuseHold, shownHold, HOLD_PATHS, WITH_HOLD } from "@/lib/task-hold";
+import { holdOnPage } from "@/lib/task-hold-service";
+import { heldAgainst, heldBeside, holdActorOf, notHeldAgainst, refusalBody, refuseHold, HOLD_PATHS, WITH_HOLD } from "@/lib/task-hold";
 import { taskKeyOf } from "@/lib/task-key";
 import { machineMayNotForce, MACHINE_FORCE_REFUSAL } from "@/lib/force-guard";
 import {
@@ -88,7 +89,7 @@ export const GET = withProjectPermission("project.read", async (_request, { para
 
   taskObj.attemptsExhausted = (task.execution?.attempts ?? 0) >= MAX_EXECUTION_ATTEMPTS;
   taskObj.execution = toApiExecution(task.execution, await workerNamesFor(db, [task.execution]));
-  taskObj.hold = await shownHold(db, task.hold);
+  taskObj.hold = await holdOnPage(db, projectId, task);
   // Serialised rather than published raw: the stored record carries `patchSha256` and the
   // settlement attempt count, and the panel renders the liveness of the machine that holds the
   // work — which is a second document.

@@ -11,6 +11,7 @@ import type { ScopedDb } from "@/lib/db-scope";
 import type { IUser } from "@/types";
 
 export const HOLD_NEEDS_AN_AGENT = "Only an agent connected over MCP or with an API token takes a task this way; in the app, move the card and assign it.";
+const SAY_WHICH_HOLD = "since is required: the time the hold you are taking back was taken, as the task shows it";
 
 async function answer(db: ScopedDb, result: HoldResult) {
   if (!result.ok) return NextResponse.json(refusalBody(result), { status: result.status });
@@ -51,5 +52,12 @@ export const DELETE = withProjectPermission("project.read", async (request, { pa
   const actor = holdActorOf(user, request);
   const refused = actor.kind === "person" ? await refusedTo(db, user, projectId, taskId, ["edit", "move"]) : null;
   if (refused) return refused;
-  return answer(db, await releaseHold(db, projectId, taskId, String(user._id), actor));
+  if (actor.kind !== "person") return answer(db, await releaseHold(db, projectId, taskId, String(user._id), actor));
+
+  const read = await readAuthenticatedJsonBody(request);
+  if (!read.ok) return read.response;
+  const since = read.value?.since;
+  const seen = typeof since === "string" ? new Date(since) : null;
+  if (!seen || Number.isNaN(seen.getTime())) return NextResponse.json({ error: SAY_WHICH_HOLD }, { status: 400 });
+  return answer(db, await releaseHold(db, projectId, taskId, String(user._id), actor, seen));
 });

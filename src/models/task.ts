@@ -25,6 +25,7 @@ const holdSchema = new Schema<ITaskHold>(
 const holdTakenBackSchema = new Schema<ITaskHoldTakenBack>(
   {
     by: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    user: { type: Schema.Types.ObjectId, ref: "User", required: true },
     at: { type: Date, required: true },
     sessionHash: { type: String, default: null, select: false },
     credentialHash: { type: String, required: true, select: false },

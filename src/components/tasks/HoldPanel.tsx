@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
 import { SectionLabel } from "@/components/tasks/detail/atoms";
 import { StopControl } from "@/components/tasks/StopControl";
@@ -11,47 +12,76 @@ interface HoldPanelProps {
   projectId: string;
   taskId: string;
   taskKey: string;
+  /** Gone once the hold has ended, which the person who tried to take it back is still told. */
   hold?: ApiTaskHold;
   canTakeBack: boolean;
   onTakenBack: () => void | Promise<void>;
   onReload: () => void | Promise<void>;
 }
 
+const nameOf = (user: { username: string; fullName: string } | null) => user?.fullName || user?.username || "Somebody";
+
+function consequences(hold: ApiTaskHold): string {
+  const goes = hold.back
+    ? ` The task goes to ${hold.back.column} and ${hold.back.assignee ? `is assigned to ${nameOf(hold.back.assignee)}` : "nobody is assigned to it"}.`
+    : "";
+  return `${nameOf(hold.user)}'s session in ${hold.client} stops holding this task.${goes} What the agent has already written stays on its machine. The agent is not told until it next tries to move or take the task, so it may work on for a while. That attempt is refused.`;
+}
+
 export function HoldPanel({ projectId, taskId, taskKey, hold, canTakeBack, onTakenBack, onReload }: HoldPanelProps) {
   const api = useApi();
-  if (!hold) return null;
-  const person = hold.user?.fullName || hold.user?.username || "Somebody";
-  const over = Date.parse(hold.expiresAt) < Date.now();
+  const line = useRef<HTMLParagraphElement>(null);
+  const [outcome, setOutcome] = useState("");
+  const ended = !hold && !!outcome;
+
+  // Told of this hold only: when it ends later on its own, nobody here asked and the focus stays where it is
+  if (hold && outcome) setOutcome("");
+
+  // The button that had the focus is gone by now
+  useEffect(() => {
+    if (ended) line.current?.focus();
+  }, [ended]);
+
+  if (!hold && !outcome) return null;
 
   return (
     <section className="flex flex-col gap-2.5">
       <SectionLabel>Agent Session</SectionLabel>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span
-          aria-hidden
-          data-testid={hold.quiet ? "hold-quiet" : "hold-live"}
-          className={`inline-block h-2 w-2 rounded-full ${runLook(hold.quiet ? "quiet" : "live").dot}`}
-        />
-        <span className="font-medium">{person}</span>
-        <span className="text-text-muted">· {hold.client}</span>
-        {hold.session && <span className="text-text-muted">· session <span className="font-mono">{hold.session}</span></span>}
-        <span className="text-text-muted">· since {formatMoment(new Date(hold.since))}</span>
-        <span className={hold.quiet ? "text-warning" : "text-text-muted"}>
-          · {hold.quiet ? "quiet, last heard from" : "last heard from"} {formatMoment(new Date(hold.renewedAt))}
-        </span>
-      </div>
-      {over && <p className="text-sm text-text-muted">It has been silent for over two hours, so another session may take the task.</p>}
-      {canTakeBack && (
+      <p ref={line} role="status" tabIndex={-1} className={ended ? "focus-ring rounded-sm text-sm text-text-muted" : "sr-only"}>
+        {ended && outcome}
+      </p>
+      {hold && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span
+            aria-hidden
+            data-testid={hold.quiet ? "hold-quiet" : "hold-live"}
+            className={`inline-block h-2 w-2 rounded-full ${runLook(hold.quiet ? "quiet" : "live").dot}`}
+          />
+          <span className="font-medium">{nameOf(hold.user)}</span>
+          <span className="text-text-muted">· {hold.client}</span>
+          {hold.session && <span className="text-text-muted">· session <span className="font-mono">{hold.session}</span></span>}
+          <span className="text-text-muted">· since {formatMoment(new Date(hold.since))}</span>
+          <span className={hold.quiet ? "text-warning" : "text-text-muted"}>
+            · {hold.quiet ? "quiet, last heard from" : "last heard from"} {formatMoment(new Date(hold.renewedAt))}
+          </span>
+        </div>
+      )}
+      {hold?.over && <p className="text-sm text-text-muted">It has been silent for over two hours, so another session may take the task.</p>}
+      {hold && canTakeBack && (
         <StopControl
           label="Take It Back"
           title={`Take ${taskKey} Back?`}
-          message={`${person}'s session in ${hold.client} stops holding this task, which goes back to the column and the person it had before. The agent is not told until it next tries to move or take the task, so it may work on for a while. That attempt is refused.`}
+          message={consequences(hold)}
           busyLabel="Taking it back…"
           onStop={async () => {
-            await api.del(`/api/projects/${projectId}/tasks/${taskId}/hold`);
+            await api.del(`/api/projects/${projectId}/tasks/${taskId}/hold`, { since: hold.since });
             await onTakenBack();
+            setOutcome(`You took this task back from ${nameOf(hold.user)}'s session.`);
           }}
-          onRefusalSeen={() => void onReload()}
+          onRefusalSeen={async () => {
+            await onReload();
+            setOutcome("No agent session holds this task any more.");
+          }}
         />
       )}
     </section>

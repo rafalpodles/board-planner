@@ -246,6 +246,7 @@ export function toApiHold(
     renewedAt: new Date(hold.renewedAt).toISOString(),
     expiresAt: new Date(new Date(hold.renewedAt).getTime() + HOLD_LEASE_MS).toISOString(),
     quiet: Date.now() - new Date(hold.renewedAt).getTime() > SESSION_QUIET_MS,
+    over: !liveHold({ hold }),
   };
 }
 
@@ -299,6 +300,24 @@ export async function refuseTakenBack(db: ScopedDb, taskId: string, back: ITaskH
     error: `${by ? personNamed(by) : "A person"} took ${taskKey} back from this session at ${utc(back.at)}, so it was not ${undone} and it is no longer yours. Stop working on it and say so to the person you work for. Call take_task again only if they ask you to go on.`,
     status: 409,
   };
+}
+
+/** The hold a person saw and took back is no longer the one the task has */
+export async function refuseOtherHold(db: ScopedDb, hold: ITaskHold, taskKey: string): Promise<HoldRefusal> {
+  const shown = (await shownHold(db, hold))!;
+  const person = shown.user ? personNamed(shown.user) : "a deleted user";
+  return {
+    ok: false,
+    error: `${taskKey} was not taken back: the hold on it is no longer the one this page showed. ${person} has held it through ${hold.client} since ${utc(hold.takenAt)}.`,
+    status: 409,
+    holdConflict: shown,
+  };
+}
+
+/** Only a person moves a done task again once a person took it back: the agent would be sent from one tool to the other */
+export async function refuseReopening(db: ScopedDb, back: ITaskHoldTakenBack, taskKey: string): Promise<string> {
+  const by = await db.User.findById(back.by, "username fullName").lean();
+  return `${by ? personNamed(by) : "A person"} took ${taskKey} back from this session and it is in a done column, so it was not taken. Stop working on it. If it needs more work, a person has to move it out of that column in the app first; say so to the person you work for.`;
 }
 
 /** An agent cannot see its session id, so the time it took the task is all it can tell itself by */

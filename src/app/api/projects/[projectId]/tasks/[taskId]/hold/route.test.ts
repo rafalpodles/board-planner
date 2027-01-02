@@ -97,7 +97,13 @@ describe("the hold of a task", () => {
     expect(await (await DELETE(call("DELETE"), ctx())).json()).toEqual({ _id: TASK, hold: null });
     expect(m.releaseHold).toHaveBeenCalledWith({}, "p1", TASK, "u1", expect.objectContaining({ kind: "connection" }));
     m.user = { _id: "u2" };
-    await DELETE(call("DELETE"), ctx());
-    expect(m.releaseHold).toHaveBeenLastCalledWith({}, "p1", TASK, "u2", { kind: "person" });
+    await DELETE(call("DELETE", { since: "2027-01-02T10:00:00.000Z" }), ctx());
+    expect(m.releaseHold).toHaveBeenLastCalledWith({}, "p1", TASK, "u2", { kind: "person" }, new Date("2027-01-02T10:00:00.000Z"));
+  });
+
+  it.each([[undefined], [{}], [{ since: "soon" }], [{ since: 5 }]])("is not taken back by a person who does not say which hold (%j)", async (body) => {
+    m.user = { _id: "u2" };
+    expect((await DELETE(call("DELETE", body), ctx())).status).toBe(400);
+    expect(m.releaseHold).not.toHaveBeenCalled();
   });
 });

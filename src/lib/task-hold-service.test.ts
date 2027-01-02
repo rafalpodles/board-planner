@@ -144,7 +144,7 @@ const { canBeAssigned, permissionsIn } = await import("@/lib/grants");
 const { dispatchWebhooks } = await import("@/lib/webhooks");
 const { createNotifications } = await import("@/lib/in-app-notifications");
 const { logActivities } = await import("@/lib/activity");
-const { releaseHold, takeTask } = await import("./task-hold-service");
+const { holdOnPage, releaseHold, takeTask } = await import("./task-hold-service");
 const { HOLD_LEASE_MS, PERSON, UNATTENDED, renewHolds } = await import("./task-hold");
 const { changeStatus, updateTask } = await import("./task-service");
 const { archiveTask } = await import("./task-archive-service");
@@ -175,7 +175,7 @@ const takenBy = (who: typeof first) => {
 };
 const actions = () => store.logs.map((l) => [l.action, l.oldValue, l.newValue]);
 const take = (who = first, options = {}) => takeTask(db, P, T, who, options);
-const free = (who: Parameters<typeof releaseHold>[4] = first, id = String(MAYA)) => releaseHold(db, P, T, id, who);
+const free = (who: Parameters<typeof releaseHold>[4] = first, id = String(MAYA), seen?: Date) => releaseHold(db, P, T, id, who, seen);
 
 let warned: ReturnType<typeof vi.spyOn>;
 
@@ -472,6 +472,41 @@ describe("giving a task back", () => {
     expect(task().status).toBe("todo");
   });
 
+  it.each([["active", "doing"], ["done", "done"]])("goes to the approved column when the one it came from is %s by now", async (_role, from) => {
+    await take();
+    hold()!.from.status = from;
+    expect(await holdOnPage(db, P, task() as never)).toMatchObject({ back: { column: "To Do", assignee: { username: "ola", fullName: "Ola Reed" } } });
+    await free();
+    expect(task().status).toBe("todo");
+  });
+
+  it("does not touch a worker's run, should a task ever carry both", async () => {
+    await take();
+    Object.assign(task(), { execution: { runId: "r1", phase: "agent" } });
+    expect(await free(PERSON, String(OLA))).toMatchObject({ ok: false, status: 409 });
+    expect(task()).toMatchObject({ status: "doing", execution: { runId: "r1", phase: "agent" } });
+  });
+
+  it("is not done to a hold the person never saw", async () => {
+    await take();
+    const seen = hold()!.takenAt as Date;
+    takenBy(olas);
+    hold()!.takenAt = new Date(seen.getTime() + 1);
+    const refused = await free(PERSON, String(OLA), seen);
+    expect(refused).toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/^BP-7 was not taken back: .* Ola Reed \(@ola\) has held it through Codex since/), holdConflict: { client: "Codex" } });
+    expect(hold()).toMatchObject({ sessionHash: "session-ola" });
+    expect(actions().map(([a]) => a)).not.toContain("hold_taken_back");
+    expect(await free(PERSON, String(OLA), hold()!.takenAt as Date)).toMatchObject({ ok: true });
+  });
+
+  it("is not done to a hold somebody takes between the read and the write", async () => {
+    await take();
+    const seen = hold()!.takenAt as Date;
+    store.beforeWrite = () => { takenBy(olas); hold()!.takenAt = new Date(seen.getTime() + 1); };
+    expect(await free(PERSON, String(OLA), seen)).toMatchObject({ ok: false, status: 409, holdConflict: { client: "Codex" } });
+    expect(hold()).toMatchObject({ sessionHash: "session-ola" });
+  });
+
   it("is refused to another session and to the PM, and done by a person in the app", async () => {
     await take();
     expect(await free(second)).toMatchObject({ ok: false, status: 409 });
@@ -482,6 +517,7 @@ describe("giving a task back", () => {
 
   it("says so when nobody holds the task", async () => {
     expect(await free()).toMatchObject({ ok: false, status: 409, error: expect.stringContaining("nothing to give back") });
+    expect(await free(PERSON, String(OLA))).toMatchObject({ ok: false, status: 409, error: "No agent session holds BP-7 any more." });
   });
 });
 
@@ -801,6 +837,31 @@ describe("a session whose task a person took back", () => {
     }
     Object.assign(task(), { status: "todo", holdTakenBack: { ...back, at: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
     expect(await changeStatus(db, P, T, "review", String(MAYA), { holdActor: first })).toMatchObject({ ok: true });
+  });
+
+  it("is refused a take only by the very session it was taken from, and only for a day", async () => {
+    await takenBack();
+    const back = { ...(task().holdTakenBack as Doc) };
+    expect(back).toMatchObject({ told: false });
+    expect(await take(second)).toMatchObject({ ok: true });
+    Object.assign(task(), { status: "todo", holdTakenBack: { ...back, at: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
+    delete task().hold;
+    expect(await take()).toMatchObject({ ok: true });
+  });
+
+  it("is sent to a person, not from one tool to the other, when the task is done by now", async () => {
+    await takenBack();
+    task().status = "done";
+    told(await take());
+    const refused = await take();
+    expect(refused).toMatchObject({ ok: false, status: 409, error: expect.stringContaining("a person has to move it out of that column in the app") });
+    expect((refused as { error: string }).error).not.toContain("change_task_status");
+    expect(await take(second)).toMatchObject({ ok: false, error: expect.stringContaining("change_task_status") });
+  });
+
+  it("is remembered with whose session it was, so erasing that account forgets it", async () => {
+    await takenBack();
+    expect(String((task().holdTakenBack as Doc).user)).toBe(String(MAYA));
   });
 
   it("is not made of a session that gave its task back itself", async () => {
