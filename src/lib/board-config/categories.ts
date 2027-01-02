@@ -4,6 +4,7 @@ import type { IdentifiedSubject } from "@/lib/grants";
 import { CATEGORY_NAME_MAX_LENGTH, hasControlCharacters, MAX_CATEGORIES } from "@/lib/identifiers";
 import { columnFor } from "@/lib/columns";
 import { logProjectAudit } from "@/lib/projectAudit";
+import type { ColumnEditor } from "./columns";
 import { refused, type ConfigResult } from "./result";
 
 export async function addCategory(
@@ -53,7 +54,7 @@ export async function addCategory(
 export async function updateCategory(
   db: ScopedDb,
   projectId: string,
-  actor: IdentifiedSubject,
+  actor: ColumnEditor,
   input: { name?: unknown; newName?: unknown; color?: unknown }
 ): Promise<ConfigResult<unknown>> {
   const { name, newName, color } = input ?? {};
@@ -79,6 +80,13 @@ export async function updateCategory(
   // failure part-way leaves a spare category to delete by hand, which is recoverable.
   if (renaming && categories.some((c) => c.name !== name && c.name.toLowerCase() === target.toLowerCase())) {
     return refused("Category already exists", 409);
+  }
+
+  // The old name, added again, would be a category the rule no longer names
+  const rule = renaming && actor.viaMachineCredential ? (project.columnRules ?? []).find((one) => one.categories.includes(name)) : undefined;
+  if (rule) {
+    const column = columnFor(project, rule.column)?.label ?? rule.column;
+    return refused(`Category "${name}" is named by a rule of the column "${column}", so a token or connection may not rename it. A person does it in the app.`, 403);
   }
 
   if (!renaming) {

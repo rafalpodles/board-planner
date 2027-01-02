@@ -740,7 +740,7 @@ export function registerSetupTools(registerTool: RegisterTool): void {
     "update_category",
     {
       description:
-        "Rename or recolour a category. Tasks filed under it move with the rename. Any member of the board may.",
+        "Rename or recolour a category. Tasks filed under it move with the rename. Any member of the board may. One that a done column's rule names is renamed by a person in the app.",
       inputSchema: strictInput(
         {
           project: PROJECT_PARAM,

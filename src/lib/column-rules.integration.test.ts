@@ -749,6 +749,22 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect((await call(routes.category.DELETE, "owner", { name: "docs" })).status).toBe(200);
     });
 
+    it("are not narrowed by a machine renaming a category they name and adding the old name again", async () => {
+      const refusal = 'Category "feature" is named by a rule of the column "Done", so a token or connection may not rename it. A person does it in the app.';
+      for (const who of ["adminToken", "memberToken"] as Who[]) {
+        expect(await call(routes.category.PATCH, who, { name: "feature", newName: "story" })).toMatchObject({ status: 403, body: { error: refusal } });
+      }
+      const { PROPOSAL_OPERATIONS } = await import("@/lib/pm/proposals");
+      const machine = { _id: adminId, role: "admin", viaMachineCredential: true } as never;
+      expect(await PROPOSAL_OPERATIONS["category.update"].apply(db, projectId, machine, { name: "feature", newName: "story" }, new Set())).toEqual({ ok: false, status: 403, error: refusal });
+      expect(await rulesNow()).toEqual([MERGED, CI]);
+      expect((await call(routes.category.PATCH, "adminToken", { name: "feature", color: "#333333" })).status).toBe(200);
+      expect((await call(routes.category.PATCH, "adminToken", { name: "docs", newName: "guides" })).status).toBe(200);
+      expect((await call(routes.category.PATCH, "member", { name: "feature", newName: "story" })).status).toBe(200);
+      await board([]);
+      expect((await call(routes.category.PATCH, "adminToken", { name: "feature", newName: "story" })).status).toBe(200);
+    });
+
     it("are not lost when two people save them at once", async () => {
       const { Project } = await import("@/models/project");
       const real = Project.findOneAndUpdate.bind(Project);
