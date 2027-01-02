@@ -14,7 +14,7 @@ extension WorkerState {
         switch effectiveHealth(now: now) {
         case .idle:
             let detail = pollSeconds.map { "Checking the board every \(max(1, $0)) s." } ?? "Checking the board for approved tasks."
-            let caption = agedOutFaultAge(now: now).map { "The last task couldn't run here · \(Self.ago($0))" }
+            let caption = agedOutFaultAge(now: now).map { "The last task did not finish · \(Self.ago($0))" }
             return PanelSummary(headline: "Waiting for work", detail: detail, pill: "Connected", caption: caption)
         case .working:
             let sentence = stageIndex.map { Self.stageSentences[$0] } ?? currentPhase.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "Working"

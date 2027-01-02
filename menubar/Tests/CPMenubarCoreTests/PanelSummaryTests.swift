@@ -70,10 +70,10 @@ private func state(_ events: [TelemetryEvent]) -> WorkerState {
         faulted.panelSummary(now: t0.addingTimeInterval(seconds), pollSeconds: 30).caption
     }
 
-    #expect(caption(after: WorkerState.faultGrace) == "The last task couldn't run here · 15 min ago")
-    #expect(caption(after: 40 * 60 + 59) == "The last task couldn't run here · 40 min ago")
-    #expect(caption(after: 9 * 3600) == "The last task couldn't run here · 9 h ago")
-    #expect(caption(after: 50 * 3600) == "The last task couldn't run here · 2 d ago")
+    #expect(caption(after: WorkerState.faultGrace) == "The last task did not finish · 15 min ago")
+    #expect(caption(after: 40 * 60 + 59) == "The last task did not finish · 40 min ago")
+    #expect(caption(after: 9 * 3600) == "The last task did not finish · 9 h ago")
+    #expect(caption(after: 50 * 3600) == "The last task did not finish · 2 d ago")
 }
 
 @Test func aFaultStillOnScreenNeedsNoCaption() {

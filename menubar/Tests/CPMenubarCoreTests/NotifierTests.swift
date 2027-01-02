@@ -72,6 +72,7 @@ import Testing
     let detail = "the tests were already failing on base 0123456789: 1 test, a.test.ts > adds"
     let event = TelemetryEvent.outcome(Outcome(outcome: "machineFault", taskKey: "BP-1", detail: detail))
 
+    #expect(notification(for: event)?.title == "The last task did not finish")
     #expect(notification(for: event)?.body == "BP-1 did not finish. Reason: \(detail)")
 
     var state = WorkerState()
