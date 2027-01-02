@@ -896,6 +896,7 @@ const ruleAnswer = ({ override = null, reread = "full", repeated = false }: Rule
   asked: [],
   unread: null,
   confirmed: [],
+  doubted: [],
 });
 
 /**
@@ -1041,7 +1042,7 @@ async function writeStatus(
   // force — is still refused (BP-335).
   const byItsHolder = !!conflict && !!callerWorkerId && conflict.workerId === callerWorkerId;
 
-  const hold = judgeHold({ ...oldTask, confirmed: answer.confirmed, asked: answer.asked }, { status }, holdActor, projectColumns);
+  const hold = judgeHold({ ...oldTask, confirmed: answer.confirmed, asked: answer.asked, doubted: answer.doubted }, { status }, holdActor, projectColumns);
   const key = taskKeyOf(projectColumns?.key, oldTask.taskNumber);
 
   if (!force && (leavesColumn || hold.takes) && conflict && !byItsHolder) {
@@ -1692,7 +1693,7 @@ async function writeTask(
     ...(updates.category !== undefined ? { category: String(updates.category) } : {}),
     ...(updates.checklist !== undefined ? { checklist: asStored(updates.checklist as ChecklistInput[]) } : {}),
   };
-  const hold = judgeHold({ ...oldTask, confirmed: answer.confirmed, asked: answer.asked }, write, holdActor, keyAndColumns);
+  const hold = judgeHold({ ...oldTask, confirmed: answer.confirmed, asked: answer.asked, doubted: answer.doubted }, write, holdActor, keyAndColumns);
   const undone = leavesColumn || !(handsOver || renamesAgent) ? "moved" : "reassigned";
   if (hold.conflict) return refuseHold(db, hold.conflict, taskKey, holdActor, undone);
   const back = hold.guarded ? takenBackFrom(oldTask, holdActor) : null;

@@ -636,7 +636,8 @@ async function storeRound(
     // A person looking at one task gets a real look at it, cap or no cap
     transitionOnly,
     unsettled,
-    requiredBy(owner, repo, token, requirements)
+    requiredBy(owner, repo, token, requirements),
+    actor === null ? undefined : Date.now()
   );
   const missingAccess = accessMissing(checkedPRs);
   // Refused here while the same token could read others, so it is about this commit, not the token
@@ -737,6 +738,7 @@ async function storeRound(
         checklist: task.checklist,
         linkedPRs: [...kept, ...prDocs] as RuledTask["linkedPRs"],
         confirmed: prs.map((pr) => pr.url),
+        doubted: prs.filter((pr) => pr.workflowsUnread).map((pr) => pr.url),
       });
       if (rules.missing.length > 0) continue;
       // Guarded on the status just read, the way BP-489 guards every other status write: without
@@ -858,13 +860,14 @@ export async function rereadPullRequest(
     const { at: parsed, pull } = found;
     if (!named && pull.url !== link.url && !(hostOf(pull.url) === hostOf(link.url) && pull.url === (await addressNow()))) continue;
 
-    const { missingAccess, requirementsUnread, ...checks }: CommitChecks = pull.headSha
+    const { missingAccess, requirementsUnread, workflowsUnread, ...checks }: CommitChecks = pull.headSha
       ? await fetchChecks(
           parsed.owner,
           parsed.repo,
           pull.headSha,
           token,
-          await requiredBy(parsed.owner, parsed.repo, token, pull.state === "merged" ? undefined : requirements)(pull.baseBranch)
+          await requiredBy(parsed.owner, parsed.repo, token, pull.state === "merged" ? undefined : requirements)(pull.baseBranch),
+          requirements?.acceptRecent ? undefined : Date.now()
         )
       : { ci: "unknown", ciLabel: null, ciUrl: null, ciPassed: false, ciReadAt: null };
     const fresh = { ...pull, ...checks };
@@ -878,7 +881,7 @@ export async function rereadPullRequest(
       // For the reason `writeProviderLinks` gives: a badge refreshed is not a task edited
       { arrayFilters: [{ "link.url": link.url, "link.provider": { $in: ["github", null] }, "link.updatedAt": { $not: { $gt: pull.updatedAt } } }], timestamps: false }
     );
-    return { ...fresh, missingAccess };
+    return { ...fresh, missingAccess, workflowsUnread };
   }
   return null;
 }
@@ -893,7 +896,7 @@ export async function rereadPullRequest(
  * target, for the checks it requires (BP-1311). So at most 2 + 20 × 4 + 20 × 2 = **122** per project,
  * about 1,500 an hour at the default interval, when every pull request has a base branch of its own;
  * with one base branch at most 84, and the ordinary case, one page of check runs, is 44 and about
- * 530. One more for a commit, not for a tick, when something ran after a required check (BP-1318). The first version of this comment said 42 was the worst case, which was true until check
+ * 530. One more for a commit, not for a tick, when something ran after a required check (BP-1318), up to three where over a hundred runs are listed. The first version of this comment said 42 was the worst case, which was true until check
  * runs were paged and then quietly was not.
  *
  * What that is a tenth of is worth stating precisely, because the first version of this comment got

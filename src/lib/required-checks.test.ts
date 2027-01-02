@@ -565,16 +565,19 @@ describe("a commit one workflow ran on more than once", () => {
   });
 
   type Said = "passed" | "failed" | "cancelled" | "skipped" | "going" | "notReached" | "without";
-  /** What one run of the workflow says about `gate`, beside a job nobody requires */
-  const said = (suite: number, what: Said) => ({
-    passed: () => [job(suite, "gate", "success")],
-    failed: () => [job(suite, "gate", "failure")],
-    cancelled: () => [job(suite, "gate", "cancelled")],
-    skipped: () => [job(suite, "gate", "skipped")],
-    going: () => [job(suite, "gate", null)],
-    notReached: () => [job(suite, "unit", null)],
-    without: () => [job(suite, "unit", "skipped")],
-  })[what]();
+  /** What one run of the workflow says about `gate`, after a job nobody requires */
+  const said = (suite: number, what: Said) => [
+    job(suite, "unit", what === "notReached" ? null : "skipped"),
+    ...({
+      passed: () => [job(suite, "gate", "success")],
+      failed: () => [job(suite, "gate", "failure")],
+      cancelled: () => [job(suite, "gate", "cancelled")],
+      skipped: () => [job(suite, "gate", "skipped")],
+      going: () => [job(suite, "gate", null)],
+      notReached: () => [],
+      without: () => [],
+    })[what](),
+  ];
 
   /**
    * The rule, whole. The newest run of a workflow decides, as on GitHub. One that skipped the check lets
@@ -592,7 +595,35 @@ describe("a commit one workflow ran on more than once", () => {
     notReached: ["running",     "running",     "running",     "running",     "running",     "notReported", "notReported"],
     without:    ["notReported", "notReported", "notReported", "notReported", "notReported", "notReported", "notReported"],
   };
-  const ROWS = (Object.keys(TABLE) as Said[]).flatMap((last) => BEFORE.map((before, i) => [last, before, TABLE[last][i]] as const));
+  /**
+   * The same pairs where GitHub will not tell which workflow ran. What no answer could make a pass, or take
+   * the pass from, is said at once. What an answer could change is "unread", and no rule passes on that.
+   */
+  const NOT_TOLD: Record<Said, readonly CiVerdict[]> = {
+    //            passed         failed         cancelled      skipped        going          notReached     without
+    passed:     ["passed",      "unread",      "unread",      "passed",      "unread",      "passed",      "passed"],
+    failed:     ["failed",      "failed",      "failed",      "failed",      "failed",      "failed",      "failed"],
+    cancelled:  ["failed",      "failed",      "failed",      "failed",      "failed",      "failed",      "failed"],
+    going:      ["running",     "running",     "running",     "running",     "running",     "running",     "running"],
+    skipped:    ["passed",      "unread",      "unread",      "nothingRan",  "running",     "incomplete",  "nothingRan"],
+    notReached: ["unread",      "failed",      "failed",      "unread",      "running",     "notReported", "notReported"],
+    without:    ["unread",      "failed",      "failed",      "unread",      "running",     "notReported", "notReported"],
+  };
+  const ROWS = (Object.keys(TABLE) as Said[]).flatMap((last) => BEFORE.map((before, i) => [last, before, TABLE[last][i], NOT_TOLD[last][i]] as const));
+
+  describe.each([403, 502])("when GitHub will not tell which workflow ran (%s)", (status) => {
+    it.each(ROWS)("newest %s, before it %s: %s, not told: %s", async (last, before, _told, expected) => {
+      refused = { match: "actions/runs", status };
+      commit.runs = [...said(newest, last), ...said(old, before)];
+      expect(await verdict()).toBe(expected);
+    });
+
+    it.each(ROWS)("newest %s, before it %s, and another workflow last: %s, not told: %s", async (last, before, _told, expected) => {
+      refused = { match: "actions/runs", status };
+      commit.runs = [job(++suites, "lint", "success"), ...said(newest, last), ...said(old, before)];
+      expect(await verdict()).toBe(expected === "nothingRan" ? "incomplete" : expected);
+    });
+  });
 
   it.each(ROWS)("newest %s, before it %s: %s", async (last, before, expected) => {
     commit.runs = [...said(newest, last), ...said(old, before)];
@@ -693,6 +724,14 @@ describe("a commit one workflow ran on more than once", () => {
       expect(await verdict()).toBe("unread");
     });
 
+    it("does not say a job nobody requires failed in a run that may have been replaced", async () => {
+      rules.main = [ruleset({ context: "gate" }), { type: "workflows" }];
+      refused = { match: "actions/runs", status: 502 };
+      rerun();
+      commit.runs.push(job(old, "e2e", "cancelled"));
+      expect(await verdict()).toBe("unread");
+    });
+
     it("still says what another required check failed on", async () => {
       rules.main = [ruleset({ context: "gate" }, { context: "build" })];
       refused = { match: "actions/runs", status: 502 };
@@ -708,7 +747,9 @@ describe("a commit one workflow ran on more than once", () => {
       expect((await check()).ciReadAt).toBeNull();
       refused = null;
       const [late] = workflowRuns.splice(0, 1);
+      const before = lookups();
       expect(await verdict()).toBe("unread");
+      expect(lookups()).toBe(before + 1);
       workflowRuns.unshift(late);
       expect(await verdict()).toBe("passed");
     });
@@ -729,6 +770,27 @@ describe("a commit one workflow ran on more than once", () => {
       expect(lookups()).toBe(3);
     });
 
+    it("asks again when somebody asks for it, once for all the pull requests of that round", async () => {
+      rerun();
+      refused = { match: "actions/runs", status: 403 };
+      await check();
+      const refresh = async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        return withChecks([pr()], "o", "r", "t", undefined, undefined, undefined, Date.now());
+      };
+      expect(ciVerdict((await refresh())[0])).toBe("unread");
+      expect(lookups()).toBe(2);
+      refused = null;
+      expect(ciVerdict((await refresh())[0])).toBe("passed");
+      expect(lookups()).toBe(3);
+
+      const later = ++suites;
+      workflowRuns.unshift(workflowRun(later, CI));
+      commit.runs.unshift(...said(later, "passed"));
+      expect(await verdict()).toBe("passed");
+      expect(lookups()).toBe(4);
+    });
+
     it("lets another token ask", async () => {
       rerun();
       refused = { match: "actions/runs", status: 404 };
@@ -738,11 +800,72 @@ describe("a commit one workflow ran on more than once", () => {
     });
   });
 
+  it.each([
+    ["says the same where the newest names a job it splits", "unit (node 26)", "unit", "unread"],
+    ["says the same where it calls another workflow", "unit / node", "unit", "unread"],
+    ["and not of a workflow with other jobs", "unit tests", "unit", "passed"],
+  ] as const)("does not know a newer run of the same workflow from its jobs alone: %s", async (_name, later, earlier, expected) => {
+    refused = { match: "actions/runs", status: 502 };
+    commit.runs = [job(newest, later, "success"), job(old, earlier, "success"), job(old, "gate", "success")];
+    expect(await verdict()).toBe(expected);
+  });
+
+  it("does not know whether a run between two passes is a later one of the first", async () => {
+    refused = { match: "actions/runs", status: 502 };
+    commit.runs = [job(newest, "gate", "success"), job(middle, "unit", null), job(old, "unit", "success"), job(old, "gate", "success")];
+    expect(await verdict()).toBe("unread");
+  });
+
+  it("says which required check is going though another is not known, but never that it passed", async () => {
+    rules.main = [ruleset({ context: "gate" }, { context: "build" })];
+    refused = { match: "actions/runs", status: 502 };
+    commit.runs = [...said(newest, "passed"), job(newest, "build", null), ...said(old, "cancelled")];
+    expect(await check()).toMatchObject({ ci: "unknown", ciPassed: false, workflowsUnread: "failed" });
+  });
+
+  it("needs to know only the suites from the check's first run on", async () => {
+    const before = ++suites - 1000;
+    workflowRuns = [workflowRun(newest, OTHER), workflowRun(old, CI)];
+    commit.runs = [job(newest, "unit", "success"), ...said(old, "passed"), job(before, "unit", "success")];
+    for (let sync = 0; sync < 2; sync++) expect(await verdict()).toBe("passed");
+    expect(lookups()).toBe(1);
+  });
+
+  it("reads the next page for a suite the first did not name, and no further than it must", async () => {
+    const page = (from: number) => Array.from({ length: 100 }, (_, i) => workflowRun(from + i, OTHER));
+    const pages = [page(1), [workflowRun(newest, CI), workflowRun(old, CI), ...page(1000).slice(2)], page(2000)];
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((address, init) => {
+      const { pathname, searchParams } = new URL(String(address));
+      if (pathname.endsWith("/actions/runs")) workflowRuns = pages[Number(searchParams.get("page")) - 1];
+      return answer(address, init);
+    });
+    commit.runs = [...said(newest, "passed"), ...said(old, "cancelled")];
+    expect(await verdict()).toBe("passed");
+    expect(lookups()).toBe(2);
+
+    pages[1] = page(1000);
+    commit.runs = [...said(++suites, "passed"), ...said(newest, "cancelled")];
+    expect(await verdict()).toBe("unread");
+    expect(lookups()).toBe(5);
+  });
+
+  it("lets a newer run that has no job yet speak, as one that waits for an approval, at every later sync", async () => {
+    workflowRuns.unshift(workflowRun(suites + 10, CI), workflowRun(suites + 11, OTHER));
+    commit.runs = [...said(newest, "passed"), ...said(old, "cancelled")];
+    for (let sync = 0; sync < 2; sync++) expect(await verdict()).toBe("notReported");
+    expect(lookups()).toBe(1);
+
+    commit.runs.unshift(...said(suites + 10, "passed"));
+    expect(await verdict()).toBe("passed");
+    suites += 20;
+  });
+
   it("asks which workflow ran once, however many syncs follow, and by commit", async () => {
     commit.runs = [...said(newest, "passed"), ...said(old, "cancelled")];
     for (let sync = 0; sync < 3; sync++) expect(await verdict()).toBe("passed");
     expect(lookups()).toBe(1);
-    expect(queries["actions/runs"]).toBe("?head_sha=sha1&per_page=100");
+    expect(queries["actions/runs"]).toBe("?head_sha=sha1&per_page=100&page=1");
   });
 
   it("does not take one repository's workflows for another's", async () => {

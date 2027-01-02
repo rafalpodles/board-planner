@@ -78,6 +78,8 @@ export interface CommitChecks extends PullRequestChecks {
   missingAccess?: CiAccess[];
   /** GitHub did not say this time what the base branch requires, so what was stored stands. */
   requirementsUnread?: boolean;
+  /** GitHub did not say which workflow ran, and `ci` is `unknown` because its answer could change the result. */
+  workflowsUnread?: "refused" | "failed";
 }
 
 interface CheckRun extends Run {
@@ -606,7 +608,9 @@ export async function fetchChecks(
   repo: string,
   sha: string,
   token: string,
-  required: RequiredChecks | null = NOTHING_REQUIRED
+  required: RequiredChecks | null = NOTHING_REQUIRED,
+  /** When somebody asked, for whom a refusal from before it is no answer */
+  askedAt?: number
 ): Promise<CommitChecks> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
@@ -633,11 +637,15 @@ export async function fetchChecks(
   const wholeStory = checks.complete && status.status === "fulfilled";
   const statuses = status.status === "fulfilled" ? status.value : null;
   const repository = `${API_BASE()}/repos/${owner}/${repo}`;
+  let deadline: AbortSignal | undefined;
   const standing = await withoutReplaced(required?.checks ?? [], checks.runs, {
     repository,
+    sha,
     reader: () => digest(token),
-    ask: () => fetchJson(`${repository}/actions/runs?head_sha=${sha}&per_page=100`, headers),
+    ask: (page) =>
+      fetchJson(`${repository}/actions/runs?head_sha=${sha}&per_page=100&page=${page}`, headers, (deadline ??= AbortSignal.timeout(WORKFLOWS_TIMEOUT_MS))),
     isLasting: isLastingRefusal,
+    since: askedAt,
   });
   const reduced = reduceRequired(required ?? NOTHING_REQUIRED, standing.runs, statuses);
 
@@ -667,6 +675,7 @@ export async function fetchChecks(
     ...answer,
     ciReadAt: answer.ci === "unknown" && notAnswered ? null : new Date(),
     ...(required ? {} : { requirementsUnread: true }),
+    ...(answer.ci === "unknown" && standing.unread ? { workflowsUnread: standing.unread } : {}),
     missingAccess: lacking.length > 0 || wholeStory ? lacking : undefined,
   };
 }
@@ -696,6 +705,9 @@ async function digest(text: string): Promise<string> {
 
 // A rate limit is a 403 too, and `refusal` has already told it apart
 const isForbidden = (err: unknown) => err instanceof GitHubRefused && err.status === 403;
+
+/** Short of what a move waits for GitHub in all, so that a move hears that this was not answered */
+const WORKFLOWS_TIMEOUT_MS = 5_000;
 
 /** Pages a commit can have before this stops reading them. */
 export const MAX_CHECK_RUN_PAGES = 3;
@@ -745,10 +757,10 @@ async function fetchCheckRuns(
   return { runs, complete: false };
 }
 
-async function fetchJson<T>(url: string, headers: Record<string, string>): Promise<T> {
+async function fetchJson<T>(url: string, headers: Record<string, string>, signal = AbortSignal.timeout(15000)): Promise<T> {
   const res = await safeFetch(
     url,
-    { headers, signal: AbortSignal.timeout(15000) },
+    { headers, signal },
     GITHUB_DESTINATION
   );
   if (!res.ok) throw await refusal(res, true);
@@ -794,7 +806,8 @@ export async function withChecks(
   alwaysAsk?: number,
   /** Addresses of merged pull requests to ask about; the caller must store the answer, or it is asked again. */
   unsettled: ReadonlySet<string> = new Set(),
-  requiredBy = requiredChecksOf(owner, repo, token)
+  requiredBy = requiredChecksOf(owner, repo, token),
+  askedAt?: number
 ): Promise<CheckedPR[]> {
   const eligible = prs.filter((pr) => (pr.state === "open" || unsettled.has(pr.url)) && pr.headSha);
   // Capped like everything else. The comment here used to say "bounded by construction: a task has
@@ -819,7 +832,7 @@ export async function withChecks(
     const batch = askable.slice(i, i + CHECK_CONCURRENCY);
     const answers = await Promise.all(
       batch.map(async (pr) =>
-        fetchChecks(owner, repo, pr.headSha as string, token, await requiredBy(pr.baseBranch))
+        fetchChecks(owner, repo, pr.headSha as string, token, await requiredBy(pr.baseBranch), askedAt)
       )
     );
     batch.forEach((pr, index) => checks.set(pr, answers[index]));

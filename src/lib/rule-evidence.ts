@@ -33,6 +33,8 @@ export interface Asking {
   asked: string[];
   /** The links GitHub has answered for from the board's own repository, under whatever name */
   confirmed: string[];
+  /** The links whose stored pass GitHub did not confirm: a newer run may have replaced it */
+  doubted: string[];
   /** Why something could not be read */
   unread: Unread | null;
   until?: number;
@@ -81,7 +83,8 @@ const ACCESS = { checks: "check runs", statuses: "commit statuses" };
 function ciUnread(pulls: (RereadPullRequest | null)[]): Unread | null {
   const unknown = pulls.filter((pull) => pull?.ci === "unknown");
   if (unknown.length === 0) return null;
-  const lacking = [...new Set(unknown.flatMap((pull) => pull?.missingAccess ?? []))].map((access) => ACCESS[access]);
+  const refused = unknown.some((pull) => pull?.workflowsUnread === "refused") ? ["workflow runs"] : [];
+  const lacking = [...new Set(unknown.flatMap((pull) => pull?.missingAccess ?? []))].map((access) => ACCESS[access]).concat(refused);
   return {
     why: lacking.length > 0 ? `the board's GitHub token may not read ${lacking.join(" or ")}` : "GitHub did not say what CI has found",
     short: lacking.length > 0 ? `The token may not read ${lacking.join(" or ")}` : "GitHub did not answer",
@@ -154,6 +157,7 @@ export async function rereadOne(db: ScopedDb, projectId: string, task: Task, url
   const read = async () => {
     const pull = await reader(db, project, link);
     if (pull) confirmed.push(url);
+    if (pull?.workflowsUnread) asking.doubted.push(url);
     return ciUnread([pull]);
   };
   asking.unread = (await withinDeadline(asking, read().catch((err) => couldNotRead(err, task, project)))) ?? asking.unread;
@@ -211,6 +215,7 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, asking: As
           asked.push(link.url);
           const pull = await rereadPullRequest(db, project, link);
           if (pull) confirmed.push(link.url);
+          if (pull?.workflowsUnread) asking.doubted.push(link.url);
           return pull;
         })
       );

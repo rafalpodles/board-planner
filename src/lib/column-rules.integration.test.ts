@@ -16,8 +16,11 @@ interface Pull {
   title?: string;
   state?: "open" | "closed";
   merged?: boolean;
+  mergedAt?: Date;
   base?: string;
   check?: "success" | "failure" | "running" | "none";
+  /** In place of `check`: each run as [suite, check, conclusion], null while it is going */
+  runs?: [number, string, string | null][];
   /** What follows `sha7` in its latest commit, and when GitHub says it last changed */
   push?: string;
   at?: string;
@@ -31,13 +34,15 @@ const github = vi.hoisted(() => ({
   /** What each repository address answers as today */
   repositories: { "acme/app": "acme/app" } as Record<string, string>,
   ci: 200,
+  /** The workflow of each suite, or how GitHub does not say it */
+  workflows: {} as Record<number, number> | number | "hangs",
   /** The checks each base branch requires, or the status GitHub refuses to say it with */
   required: [] as string[] | number,
 }));
 
 vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/safe-fetch")>()),
-  safeFetch: async (url: string) => {
+  safeFetch: async (url: string, init?: RequestInit) => {
     const { pathname } = new URL(url);
     github.calls.push(pathname);
     if (github.answer === "down") throw new Error("connect ECONNREFUSED");
@@ -53,12 +58,18 @@ vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
       return new Response(JSON.stringify(pathname.includes("/rules/") ? rulesets : { protected: false }), { status: 200, headers: { "content-type": "application/json" } });
     }
     if (pathname.includes("/commits/") && github.ci !== 200) return new Response("{}", { status: github.ci });
+    if (pathname.endsWith("/actions/runs")) {
+      if (typeof github.workflows === "number") return new Response("{}", { status: github.workflows });
+      if (github.workflows === "hangs") return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("timed out"))));
+      const workflow_runs = Object.entries(github.workflows).map(([suite, workflow_id]) => ({ check_suite_id: Number(suite), workflow_id, event: "pull_request" }));
+      return new Response(JSON.stringify({ total_count: workflow_runs.length, workflow_runs }), { status: 200, headers: { "content-type": "application/json" } });
+    }
     const shape = (pull: Pull) => ({
       number: pull.number,
       title: pull.title ?? "A change",
       html_url: `https://github.com/${repository}/pull/${pull.number}`,
       state: pull.merged ? "closed" : (pull.state ?? "open"),
-      merged_at: pull.merged ? "2027-01-01T10:00:00Z" : null,
+      merged_at: pull.merged ? (pull.mergedAt?.toISOString() ?? "2027-01-01T10:00:00Z") : null,
       draft: false,
       updated_at: pull.at ?? "2027-01-01T10:00:00Z",
       created_at: "2027-01-01T09:00:00Z",
@@ -74,6 +85,13 @@ vi.mock("@/lib/safe-fetch", async (importOriginal) => ({
     const sha = /\/commits\/sha(\d+)\w*\//.exec(pathname);
     const check = sha ? ((github.pulls.get(Number(sha[1])) as Pull).check ?? "success") : "none";
     if (pathname.endsWith("/check-runs")) {
+      const runs = sha && (github.pulls.get(Number(sha[1])) as Pull).runs;
+      if (runs) {
+        const check_runs = runs.map(([suite, name, conclusion], id) => ({
+          id, name, conclusion, status: conclusion ? "completed" : "in_progress", check_suite: { id: suite }, app: { id: 15368, slug: "github-actions" },
+        }));
+        return json({ total_count: check_runs.length, check_runs });
+      }
       const run = { id: 1, name: "ci", status: check === "running" ? "in_progress" : "completed", conclusion: check === "running" ? null : check, completed_at: "2027-01-01T10:00:00Z" };
       return json(check === "none" ? { total_count: 0, check_runs: [] } : { total_count: 1, check_runs: [run] });
     }
@@ -170,6 +188,7 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     github.repositories = { "acme/app": "acme/app" };
     github.ci = 200;
     github.required = [];
+    github.workflows = {};
     await board([MERGED, CI]);
   });
 
@@ -484,6 +503,89 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect((await move(await task({ linkedPRs: [open()] }), "adminToken")).status).toBe(200);
       expect(warned).toHaveBeenCalledOnce();
       warned.mockRestore();
+    });
+
+    describe("when GitHub will not tell which workflow ran (BP-1318)", () => {
+      const settingsSay = /may not read workflow runs$/;
+      const green: [number, string, string | null][] = [[10, "unit", "success"], [10, "gate", "success"]];
+      const linked = () => open({ ciLabel: "gate", ciReadAt: new Date("2027-01-01T10:00:00Z") });
+      const moveWith = async (...runs: [number, string, string | null][]) => {
+        github.required = ["gate"];
+        github.pulls.set(7, { number: 7, runs: [...green, ...runs] });
+        // Each test its own token, since a refusal is remembered for one
+        const { encryptSecret } = await import("./encryption");
+        await db.Project.updateOne({ _id: projectId }, { $set: { githubToken: encryptSecret(`ghp_${projectId}`, db.organisation) } });
+        const id = await task({ linkedPRs: [linked()] });
+        return { id, answer: await move(id, "adminToken") };
+      };
+
+      it.each([403, 502])("does not let a task in whose required check failed or is going in a newer run: %s", async (status) => {
+        github.workflows = status;
+        for (const [conclusion, reason] of [["failure", "ci:ci_failed"], [null, "ci:ci_running"]] as const) {
+          const { id, answer } = await moveWith([11, "unit", "success"], [11, "gate", conclusion], [12, "lint", "success"]);
+          refusedFor(answer, reason);
+          expect((await stored(id)).linkedPRs![0]).toMatchObject({ ciPassed: false, ciLabel: "gate" });
+        }
+      });
+
+      it.each([[403, settingsSay], [502, /did not say/], ["hangs", /did not say/]] as const)(
+        "nor one whose newer run may not have come to the check yet, and keeps the stored green: %s",
+        async (how, why) => {
+          github.workflows = how;
+          const { id, answer } = await moveWith([11, "unit", null]);
+          refusedFor(answer, "ci:unread");
+          expect(answer.body.ruleConflict?.unread).toMatch(why);
+          expect(await stored(id)).toMatchObject({ status: "in_review", linkedPRs: [{ ci: "success", ciPassed: true }] });
+        },
+        15_000
+      );
+
+      it("says the same of one that merged while it was asked", async () => {
+        await board([MERGED, CI]);
+        github.workflows = 502;
+        github.required = ["gate"];
+        github.pulls.set(7, { number: 7, merged: true, runs: [...green, [11, "unit", null]] });
+        refusedFor(await move(await task({ linkedPRs: [linked()] }), "adminToken"), "ci:unread");
+      });
+
+      it.each([403, 502])("lets a plain pass in when another workflow ran after it: %s", async (status) => {
+        github.workflows = status;
+        expect((await moveWith([12, "lint", "success"])).answer.status).toBe(200);
+      });
+
+      it("asks again at the next move, so that access given meanwhile counts at once", async () => {
+        github.workflows = 403;
+        const { id, answer } = await moveWith([11, "unit", "success"]);
+        refusedFor(answer, "ci:unread");
+        github.workflows = { 10: 1, 11: 2 };
+        expect((await move(id, "adminToken")).status).toBe(200);
+      });
+    });
+
+    it("asks again which workflow ran when a person syncs, and by itself only an hour after a refusal (BP-1318)", async () => {
+      const { syncGithubPullRequests } = await import("./github-sync");
+      const { encryptSecret } = await import("./encryption");
+      await db.Project.updateOne({ _id: projectId }, { $set: { githubToken: encryptSecret(`ghp_${projectId}`, db.organisation) } });
+      const project = (await db.Project.findById(projectId).lean())!;
+      const title = `feat: it (${project.key}-1)`;
+      const id = await task({ linkedPRs: [open({ title, ciPassed: false, ci: "running" })] });
+      github.required = ["gate"];
+      github.workflows = 403;
+      github.pulls.set(7, { number: 7, title, runs: [[20, "gate", "cancelled"], [21, "gate", "success"]] });
+      const lookups = () => github.calls.filter((path) => path.endsWith("/actions/runs")).length;
+      const link = async () => (await stored(id)).linkedPRs![0];
+
+      await syncGithubPullRequests(db, project as never, null);
+      await syncGithubPullRequests(db, project as never, null);
+      expect(lookups()).toBe(1);
+      expect(await link()).toMatchObject({ ci: "unknown" });
+
+      github.workflows = { 20: 1, 21: 1 };
+      await syncGithubPullRequests(db, project as never, null);
+      expect(lookups()).toBe(1);
+      await syncGithubPullRequests(db, project as never, adminId);
+      expect(lookups()).toBe(2);
+      expect(await link()).toMatchObject({ ci: "success", ciPassed: true });
     });
 
     it("still says why it could not be read when it is red by then, though the rest was read", async () => {
@@ -1229,6 +1331,23 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       github.pulls.set(5, { number: 5, merged: true, title: `feat: it (${project.key}-1)`, ...over });
       await syncGithubPullRequests(db, project as never, adminId);
       expect(await stored(id)).toMatchObject({ status: landsIn, linkedPRs: [{ number: 5 }] });
+    }
+  });
+
+  it("does not move it on a sync while a newer run may have replaced the pass that is stored (BP-1318)", async () => {
+    const { syncGithubPullRequests } = await import("./github-sync");
+    const columns = COLUMNS.map((column) => (column.id === "ready_to_test" ? { ...column, role: "done" } : column));
+    github.required = ["gate"];
+    for (const [workflows, landsIn] of [[502, "in_review"], [{ 30: 1, 31: 2 }, "ready_to_test"]] as const) {
+      await board([{ ...CI, column: "ready_to_test" }], { columns });
+      const project = (await db.Project.findById(projectId).lean())!;
+      const title = `feat: it (${project.key}-1)`;
+      const mergedAt = new Date();
+      github.workflows = workflows;
+      github.pulls.set(5, { number: 5, merged: true, mergedAt, title, runs: [[30, "unit", "success"], [30, "gate", "success"], [31, "unit", null]] });
+      const id = await task({ linkedPRs: [link({ number: 5, url: `${REPO}/pull/5`, headSha: "sha5", mergedAt, ciReadAt: null })] });
+      await syncGithubPullRequests(db, project as never, adminId);
+      expect(await stored(id)).toMatchObject({ status: landsIn, linkedPRs: [{ ci: "success", ciPassed: true }] });
     }
   });
 

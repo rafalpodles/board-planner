@@ -112,6 +112,18 @@ describe("judgeRules", () => {
     expect(toAsk([rule("ci"), rule("checklist")], { linkedPRs: [open], checklist: [{ done: false }] })).toBeUndefined();
   });
 
+  it("does not pass on a stored pass GitHub did not confirm, and says of the rest what is stored (BP-1318)", () => {
+    for (const state of ["open", "merged"] as const) {
+      const link = pr({ state });
+      const over = { linkedPRs: [link], asked: [link.url], doubted: [link.url] };
+      expect(reasons([rule("ci")], over)).toEqual(["ci:unread"]);
+      expect(reasons([rule("ci")], { ...over, doubted: [`${REPO}/pull/8`] })).toEqual([]);
+      expect(reasons([rule("ci")], { ...over, linkedPRs: [pr({ state, ci: "failure", ciPassed: false })] })).toEqual(["ci:ci_failed"]);
+    }
+    const merged = pr();
+    expect(reasons([rule("merged")], { linkedPRs: [merged], doubted: [merged.url] })).toEqual([]);
+  });
+
   it("pins the write to the one it was sure of, not to another that looks as good", () => {
     const open = pr({ state: "open" });
     const other = pr({ number: 8, url: `${REPO}/pull/8`, state: "open" });

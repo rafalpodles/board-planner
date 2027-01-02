@@ -33,6 +33,8 @@ export interface RuledTask {
   confirmed?: readonly string[];
   /** Links already asked about in this move, whether or not there was an answer */
   asked?: readonly string[];
+  /** Links whose stored pass GitHub did not confirm in this move, because a newer run may have replaced it */
+  doubted?: readonly string[];
 }
 
 export interface RuleVerdict {
@@ -147,7 +149,7 @@ function otherRepository(board: RuleBoard, link: Link): string {
 /** One pull request has to meet every rule about one: a merged one beside a green one proves neither */
 function judgePullRequests(
   board: RuleBoard,
-  { linkedPRs, confirmed = [], asked = [] }: RuledTask,
+  { linkedPRs, confirmed = [], asked = [], doubted = [] }: RuledTask,
   rules: PullRequestRuleKind[]
 ): RuleVerdict["missing"] | { met: Link[]; toAsk?: string } {
   const base = baseBranchOf(board);
@@ -163,7 +165,8 @@ function judgePullRequests(
     link,
     closed: link.state === "closed",
     missing: rules.flatMap((rule): RuleShortfall[] => {
-      const shortfall = ruleFor(rule).shortfall(link, base);
+      const inDoubt = doubted.includes(link.url) && ciVerdict(link) === "passed";
+      const shortfall = ruleFor(rule).shortfall(inDoubt ? { ...link, ci: "unknown" } : link, base);
       return shortfall ? [{ rule, ...shortfall }] : [];
     }),
   }));
