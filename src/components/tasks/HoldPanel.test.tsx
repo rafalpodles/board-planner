@@ -98,8 +98,10 @@ describe("the agent session on a card and a row", () => {
   it("tells a quiet one by a word and by shape, not by colour alone", () => {
     const shape = (root: HTMLElement) => /ring-2/.test(root.querySelector("span.rounded-full")!.className);
     expect(shape(card(hold()).container)).toBe(true);
+    expect(document.querySelector(".task-running:not(.run-quiet)")).toBeTruthy();
     cleanup();
     expect(shape(card(hold({ quiet: true })).container)).toBe(false);
+    expect(document.querySelector(".task-running.run-quiet")).toBeTruthy();
     expect(screen.getByTestId("card-hold-quiet").textContent).toContain("Quiet ·Maya");
     cleanup();
     render(<HoldLabel where="row" hold={hold({ quiet: true })} />);

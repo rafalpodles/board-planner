@@ -36,7 +36,7 @@ const CREDENTIAL_FIELD = /hash$/i;
 // A receiver's address often carries its own token, and an agent session's key is nobody's data
 const NOT_EXPORTED_PATHS: Record<string, string[][]> = {
   Project: [["webhooks", "*", "url"]],
-  Task: [["hold", "sessionHash"], ["hold", "credentialHash"]],
+  Task: [["hold", "sessionHash"], ["hold", "credentialHash"], ["holdTakenBack", "sessionHash"], ["holdTakenBack", "credentialHash"]],
 };
 
 export function exportableRow(model: string, document: Record<string, unknown>): Record<string, unknown> {

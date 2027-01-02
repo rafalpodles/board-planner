@@ -1918,3 +1918,43 @@ describe("TaskDetail, the agent list the rail offers from", () => {
     expect(rail().queryByTestId("agents-unread")).toBeNull();
   });
 });
+
+describe("taking a task back from an agent session (BP-1281)", () => {
+  const held = {
+    ...task,
+    status: "doing",
+    hold: { user: { username: "maya", fullName: "Maya Stone" }, client: "Claude Code", session: "4f2a", since: "2027-01-02T10:00:00.000Z", renewedAt: "2027-01-02T10:00:00.000Z", expiresAt: "2099-01-01T00:00:00.000Z", quiet: false },
+  };
+  const serveHeld = (permissions: string[]) =>
+    api.get.mockImplementation((url: string) => {
+      if (url === "/api/projects/TP/assignable-users" || url.startsWith("/api/agent") || url.includes("/sprints")) return Promise.resolve([]);
+      if (url.includes("/tasks/")) return Promise.resolve(held);
+      return Promise.resolve({ ...project, canAdmin: false, permissions });
+    });
+
+  it.each([
+    [["project.read", "task.edit", "task.move"], true],
+    [["project.read", "task.edit"], false],
+    [["project.read", "task.move"], false],
+  ])("is offered with %j: %s", async (permissions, offered) => {
+    serveHeld(permissions);
+    renderDetail();
+    await loaded();
+    expect(screen.getByText("Maya Stone")).toBeTruthy();
+    expect(!!screen.queryByRole("button", { name: "Take It Back" })).toBe(offered);
+  });
+
+  it("reads the task and its history again, and tells the board", async () => {
+    serveHeld(["project.read", "task.edit", "task.move"]);
+    renderDetail();
+    await loaded();
+    const history = screen.getByTestId("activity-panel").getAttribute("data-history-key");
+    const reads = api.get.mock.calls.length;
+    api.del.mockResolvedValue({});
+    fireEvent.click(screen.getByRole("button", { name: "Take It Back" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Take It Back" }));
+    await waitFor(() => expect(screen.getByTestId("activity-panel").getAttribute("data-history-key")).not.toBe(history));
+    expect(api.get.mock.calls.length).toBeGreaterThan(reads);
+    expect(emitBoardRefresh).toHaveBeenCalledWith("TP");
+  });
+});

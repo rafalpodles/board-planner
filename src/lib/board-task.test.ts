@@ -65,6 +65,11 @@ describe("who holds a task, in a row", () => {
     expect(row(1)).toEqual({ user: { username: "maya", fullName: "Maya Stone" }, client: "Claude Code", session: "4f2a", since: "2027-01-02T10:00:00.000Z", quiet: false });
   });
 
+  it("asks the database for all it needs to say so, and not for what it must not", () => {
+    const asked = BOARD_TASK_SELECT.split(" ").filter((path) => path.startsWith("hold"));
+    expect(asked).toEqual(["hold.user", "hold.client", "hold.takenAt", "hold.renewedAt", "hold.sessionHash"]);
+  });
+
   it("calls a session quiet after half an hour, not after a run's five minutes", () => {
     expect([row(20).quiet, row(40).quiet]).toEqual([false, true]);
   });

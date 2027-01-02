@@ -73,6 +73,7 @@ describe("importedRow", () => {
         agent: id(),
         execution: { runId: "r1", workerId: "w1" },
         hold: { user: w.member, client: "Claude Code" },
+        holdTakenBack: { by: w.member, told: false },
         decision: { gate: "protected-paths", state: "pending" },
         triage: { state: "queued" },
         blockedBy: [w.otherTask, w.foreignTask],
@@ -102,6 +103,7 @@ describe("importedRow", () => {
     expect(row.decision).toBeNull();
     expect(row).not.toHaveProperty("execution");
     expect(row).not.toHaveProperty("hold");
+    expect(row).not.toHaveProperty("holdTakenBack");
     expect(row).not.toHaveProperty("triage");
     expect(row.blockedBy).toEqual([w.ids.get(w.otherTask.toHexString())]);
     expect(row.relations).toEqual([{ task: w.ids.get(w.otherTask.toHexString()), type: "relates" }]);
