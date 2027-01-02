@@ -365,33 +365,52 @@ describe("ListView inline assignee", () => {
     expect(labels.every((l) => l)).toBe(true);
   });
 
-  it("disables the cell while the save is in flight", async () => {
-    let release!: () => void;
-    const onAssigneeChange = vi.fn(() => new Promise<void>((r) => (release = r)));
-    renderList({ assignableUsers: roster, onAssigneeChange });
+  const claude = () => openAssignee().find((o) => o.textContent?.includes("Claude Code"))!;
 
-    const option = openAssignee().find((o) => o.textContent?.includes("Claude Code"));
-    await act(async () => option?.click());
-    expect(assigneeTrigger().disabled).toBe(true);
-
-    await act(async () => release());
-    expect(assigneeTrigger().disabled).toBe(false);
-  });
-
-  const elsewhere = () => screen.getByRole("link", { name: /elsewhere/ });
-  // jsdom leaves the focus on a button that is disabled, which no browser does
-  it.each([
-    ["gives the focus back once it is saved", () => (elsewhere().focus(), elsewhere().blur()), () => assigneeTrigger()],
-    ["leaves it with whatever the reader went on to", () => elsewhere().focus(), () => elsewhere()],
-  ])("%s", async (_name, meanwhile, expected) => {
+  it("opens no second list while the save is in flight, and keeps the focus it had", async () => {
     let release!: () => void;
     renderList({ assignableUsers: roster, onAssigneeChange: () => new Promise<void>((r) => (release = r)) });
-    render(<a href="#x">elsewhere</a>);
-    const option = openAssignee().find((o) => o.textContent?.includes("Claude Code"));
-    await act(async () => option?.click());
-    act(meanwhile);
+    const option = claude();
+    await act(async () => option.click());
+    expect(document.activeElement).toBe(assigneeTrigger());
+    expect(assigneeTrigger().disabled).toBe(false);
+    expect(assigneeTrigger().getAttribute("aria-disabled")).toBe("true");
+    act(() => assigneeTrigger().click());
+    expect(screen.queryByRole("listbox")).toBeNull();
+
     await act(async () => release());
-    expect(document.activeElement).toBe(expected());
+    expect(assigneeTrigger().getAttribute("aria-disabled")).toBeNull();
+    expect(claude()).toBeTruthy();
+  });
+
+  it("does not call a reader back who has moved on to nothing in particular, by scrolling or a click beside it", async () => {
+    let release!: () => void;
+    renderList({ assignableUsers: roster, onAssigneeChange: () => new Promise<void>((r) => (release = r)) });
+    const option = claude();
+    await act(async () => option.click());
+    act(() => assigneeTrigger().blur());
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => release());
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("ends on the row changed last when two saves overlap", async () => {
+    const releases: (() => void)[] = [];
+    renderList({
+      tasks: [tasks[0], { ...tasks[0], _id: "t2", taskNumber: 192 }] as ApiTask[],
+      assignableUsers: roster,
+      onAssigneeChange: () => new Promise<void>((r) => releases.push(r)),
+    });
+    const second = screen.getByRole("combobox", { name: /^Assignee for CP-192/ }) as HTMLButtonElement;
+    for (const trigger of [assigneeTrigger(), second]) {
+      act(() => trigger.click());
+      const option = screen.getAllByRole("option").find((o) => o.textContent?.includes("Claude Code"))!;
+      await act(async () => option.click());
+      expect(trigger.disabled).toBe(false);
+    }
+    for (const release of releases) await act(async () => release());
+    expect(releases).toHaveLength(2);
+    expect(document.activeElement).toBe(second);
   });
 });
 

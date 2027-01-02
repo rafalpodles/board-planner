@@ -379,7 +379,7 @@ export function useProjectBoard(
       prev.map((t) => (movedIds.has(t._id) ? withoutOldActivity(t, { ...t, status: status as ApiBoardTask["status"] }) : t))
     );
     setSelectedTasks(new Set());
-    if (tasks.some((t) => movedIds.has(t._id) && (t.parent || activityNeedsReading(t, "moved")))) loadDataRef.current();
+    if (tasks.some((t) => movedIds.has(t._id) && (t.parent || activityNeedsReading(project?.columns, t, { ...t, status: status as ApiBoardTask["status"] })))) loadDataRef.current();
 
     if (movedIds.size === ids.length) {
       toast(`Moved ${ids.length} task${ids.length === 1 ? "" : "s"}`, "success");
@@ -493,7 +493,7 @@ export function useProjectBoard(
         prev.map((t) => (t._id === taskId ? { ...t, assignee: updated.assignee } : t))
       );
       const before = tasks.find((t) => t._id === taskId);
-      if (before && activityNeedsReading(before, "reassigned")) loadDataRef.current();
+      if (before && activityNeedsReading(project?.columns, before, { ...before, assignee: updated.assignee })) loadDataRef.current();
     } catch {
       toast("Failed to update assignee", "error");
     }
@@ -527,7 +527,7 @@ export function useProjectBoard(
       const updated = (await writing(patch)) as Partial<ApiTask>;
       setTasks((prev) => prev.map((t) => (t._id === taskId ? withoutOldActivity(t, { ...t, ...updated }) : t)));
       const before = tasks.find((t) => t._id === taskId);
-      if (before && (before.parent || (before.status !== status && activityNeedsReading(before, "moved")))) loadDataRef.current();
+      if (before && (before.parent || (before.status !== status && activityNeedsReading(project?.columns, before, { ...before, ...updated })))) loadDataRef.current();
     } catch (err) {
       if (parkIfHeld(err, taskId, () => patch(true))) return;
       toast("Failed to update status", "error");
@@ -616,9 +616,9 @@ export function useProjectBoard(
       // The parent's progress is counted on the server, and only a read brings it back; what a task waits for likewise
       const stale =
         moved &&
-        (moved.status !== status
-          ? !!moved.parent || activityNeedsReading(moved, "moved")
-          : laneChange?.field === "assignee" && activityNeedsReading(moved, "reassigned"));
+        ((moved.parent && moved.status !== status) ||
+          ((moved.status !== status || laneChange?.field === "assignee") &&
+            activityNeedsReading(project?.columns, moved, { ...moved, ...updated })));
       if (stale) loadDataRef.current();
     } catch (err) {
       // A worker is running this task. Ask rather than silently taking it off the machine —

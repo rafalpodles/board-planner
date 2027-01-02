@@ -31,6 +31,8 @@ interface SharedProps {
   /** Accessible name for the trigger */
   label: string;
   disabled?: boolean;
+  /** Refuses to open while a choice is being saved. Unlike `disabled`, it does not take the focus off the trigger */
+  busy?: boolean;
   /** Fewer options than this and the search box is only in the way */
   searchThreshold?: number;
   panelClassName?: string;
@@ -98,6 +100,7 @@ export function Combobox(props: ComboboxProps) {
     options,
     label,
     disabled,
+    busy,
     searchThreshold = 8,
     panelClassName = "",
     triggerClassName = "",
@@ -362,12 +365,13 @@ export function Combobox(props: ComboboxProps) {
         aria-controls={`${listboxId}-list`}
         aria-label={label}
         disabled={disabled}
+        aria-disabled={busy || undefined}
         onClick={(e) => {
           e.stopPropagation();
-          setOpen((v) => !v);
+          setOpen((v) => !v && !busy);
         }}
         onKeyDown={(e) => {
-          if (!open && (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ")) {
+          if (!open && !busy && (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ")) {
             e.preventDefault();
             setOpen(true);
           }

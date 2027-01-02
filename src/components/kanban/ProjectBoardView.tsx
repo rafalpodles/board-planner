@@ -40,8 +40,7 @@ interface ProjectBoardViewProps {
   onScopeChange?: (scope: string) => void;
 }
 
-const inGroupHeader = (el: EventTarget | null) =>
-  !!(el as HTMLElement | null)?.closest?.('[data-testid="list-group-header"]');
+const inListBody = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("tbody");
 
 export function ProjectBoardView({
   board,
@@ -306,7 +305,7 @@ export function ProjectBoardView({
       }
       // J/K navigation in list view — the board draws no indicator for focusedTaskIndex (BP-544)
       const isListView = viewMode === "list";
-      if ((e.key === "j" || e.key === "k") && noMod && isListView && inGroupHeader(document.activeElement)) {
+      if ((e.key === "j" || e.key === "k") && noMod && isListView && inListBody(document.activeElement)) {
         (document.activeElement as HTMLElement).blur();
       }
       if (e.key === "j" && noMod && isListView) {
@@ -322,7 +321,7 @@ export function ProjectBoardView({
         setFocusedTaskIndex((prev) => Math.max(prev - 1, 0));
         return;
       }
-      if (e.key === "Enter" && noMod && isListView && !inGroupHeader(e.target) && focusedTaskIndex >= 0 && focusedTaskIndex < listTasks.length) {
+      if (e.key === "Enter" && noMod && isListView && !inListBody(e.target) && focusedTaskIndex >= 0 && focusedTaskIndex < listTasks.length) {
         e.preventDefault();
         const task = listTasks[focusedTaskIndex];
         router.push(taskPath(projectId, task.taskNumber));

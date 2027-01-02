@@ -80,10 +80,23 @@ describe("a row changed in the browser", () => {
   });
 
   it("is read again only when another read can tell more", () => {
-    expect(activityNeedsReading(handed, "reassigned")).toBe(true);
-    expect(activityNeedsReading(task({ activeSince: ago(5) }), "reassigned")).toBe(false);
-    expect(activityNeedsReading(task({ activeSince: ago(5) }), "moved")).toBe(true);
-    expect(activityNeedsReading(task({}), "moved")).toBe(false);
+    const reads = (before: ReturnType<typeof task>, over: object) => activityNeedsReading(columns, before, { ...before, ...over });
+    const idle = task({ status: "c2" });
+    const mine = task({ status: "c3", assignee: maya, activeSince: ago(5) });
+
+    expect(reads(handed, { assignee: maya })).toBe(true);
+    expect(reads(handed, { status: "c1" })).toBe(true);
+    expect(reads(mine, { status: "c2" })).toBe(true);
+    expect(reads(mine, { assignee: { ...maya, username: "ann" } })).toBe(false);
+
+    expect(reads(task({ ...idle, assignee: maya }), { status: "c3" })).toBe(true);
+    expect(reads(task({ status: "c3" }), { assignee: maya })).toBe(true);
+    expect(reads(idle, { status: "c6" })).toBe(true);
+
+    expect(reads(idle, { status: "c3" })).toBe(false);
+    expect(reads(task({ ...idle, hold: hold(false) }), { status: "c3" })).toBe(false);
+    expect(reads(task({ ...idle, assignee: maya, execution: run(1) }), { status: "c3" })).toBe(false);
+    expect(reads(task({ ...idle, assignee: maya }), { status: "in_progress" })).toBe(false);
   });
 });
 

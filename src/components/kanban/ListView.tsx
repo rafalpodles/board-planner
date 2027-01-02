@@ -953,13 +953,6 @@ function AssigneeCell({
   onChange: (taskId: string, username: string) => void | Promise<void>;
 }) {
   const [saving, setSaving] = useState(false);
-  const cell = useRef<HTMLSpanElement>(null);
-  const wasSaving = useRef(false);
-  // A browser takes the focus off a button that is disabled, so it goes back unless the reader has moved on
-  useEffect(() => {
-    if (wasSaving.current && !saving && document.activeElement === document.body) cell.current?.querySelector("button")?.focus();
-    wasSaving.current = saving;
-  }, [saving]);
   const current =
     task.assignee && typeof task.assignee === "object" ? task.assignee.username : "";
 
@@ -975,31 +968,29 @@ function AssigneeCell({
     task.assignee && typeof task.assignee === "object" ? task.assignee.fullName : "";
 
   return (
-    <span ref={cell} className="contents">
-      <Combobox
-        value={current}
-        options={[
-          { value: "", label: "Unassigned" },
-          ...options.map((u) => ({ value: u.username, label: u.fullName })),
-        ]}
-        onChange={async (next) => {
-          setSaving(true);
-          try {
-            await onChange(task._id, next);
-          } finally {
-            setSaving(false);
-          }
-        }}
-        label={`Assignee for ${taskKey}: ${task.title}`}
-        disabled={saving}
-        // The avatar is small and otherwise reads as a static badge; the ring is what
-        // says it opens something
-        triggerClassName={`rounded-full transition hover:ring-2 hover:ring-primary/40 ${
-          saving ? "opacity-50" : ""
-        }`}
-      >
-        {() => <AssigneeAvatar fullName={fullName} username={current} />}
-      </Combobox>
-    </span>
+    <Combobox
+      value={current}
+      options={[
+        { value: "", label: "Unassigned" },
+        ...options.map((u) => ({ value: u.username, label: u.fullName })),
+      ]}
+      onChange={async (next) => {
+        setSaving(true);
+        try {
+          await onChange(task._id, next);
+        } finally {
+          setSaving(false);
+        }
+      }}
+      label={`Assignee for ${taskKey}: ${task.title}`}
+      busy={saving}
+      // The avatar is small and otherwise reads as a static badge; the ring is what
+      // says it opens something
+      triggerClassName={`rounded-full transition hover:ring-2 hover:ring-primary/40 ${
+        saving ? "opacity-50" : ""
+      }`}
+    >
+      {() => <AssigneeAvatar fullName={fullName} username={current} />}
+    </Combobox>
   );
 }

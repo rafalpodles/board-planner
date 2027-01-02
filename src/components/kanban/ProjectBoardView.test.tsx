@@ -16,9 +16,10 @@ vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({ user: { username: "owner", collapseEmptyColumns: false }, isAdmin: false }),
 }));
 const search = vi.hoisted(() => ({ value: "" }));
+const push = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
   useParams: () => ({ projectId: "p1" }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push }),
   useSearchParams: () => new URLSearchParams(search.value),
 }));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ toast }) }));
@@ -553,6 +554,56 @@ describe("The Now view (BP-1247)", () => {
     fireEvent.change(screen.getByPlaceholderText(/Search tasks/), { target: { value: "Another" } });
     expect(screen.queryByText("Nothing is being worked on.")).toBeNull();
     expect(screen.getAllByText("Nothing here matches the filters.")).toHaveLength(2);
+  });
+
+  it.each([["Priority", "low"], ["Category", "chore"]])("says so under a %s filter as well", async (label, value) => {
+    const waitingFor = { reason: "verdict" };
+    const kept = { ...tasks[0], priority: "low", category: "chore", waitingFor };
+    const hidden = { ...kept, _id: "t2", taskNumber: 2, title: "Hidden", priority: "high", category: "bug" };
+    await now({ tasks: [kept, hidden] as never, project: { ...twoColumns, categories: [{ name: "bug" }, { name: "chore" }] } as never });
+    expect(screen.getAllByTestId("list-group-empty").map((row) => row.textContent)).toEqual(["Nothing is being worked on.", "Nothing has gone quiet."]);
+
+    fireEvent.click(screen.getByText("Filters"));
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    expect(screen.getAllByTestId("row-title").map((title) => title.textContent)).toEqual(["A bug"]);
+    expect(screen.getAllByTestId("list-group-empty").map((row) => row.textContent)).toEqual(Array(2).fill("Nothing here matches the filters."));
+  });
+
+  it("leaves one heading once one group is chosen in the filter", async () => {
+    await now({ tasks });
+    fireEvent.click(screen.getByText("Filters"));
+    fireEvent.change(screen.getByLabelText("Activity"), { target: { value: "quiet" } });
+    expect(headings()).toEqual(["Gone Quiet0"]);
+  });
+
+  it("opens the task J went to, and nothing else, after an assignee was picked in another row", async () => {
+    let release!: () => void;
+    const list = [1, 2].map((n) => ({ ...tasks[0], _id: `t${n}`, taskNumber: n, title: `Task ${n}` }));
+    const anna = { _id: "u9", username: "anna", fullName: "Anna" };
+    render(
+      <ProjectBoardView
+        board={makeBoard({ project: twoColumns, viewMode: "list", tasks: list as never, assignableUsers: [anna] as never, handleAssigneeChange: () => new Promise<void>((r) => (release = r)) })}
+      />
+    );
+    const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+    const trigger = screen.getByRole("combobox", { name: /Assignee for .*Task 1/ });
+    fireEvent.click(trigger);
+    await act(async () => screen.getAllByRole("option").find((o) => o.textContent?.includes("Anna"))!.click());
+    expect(document.activeElement).toBe(trigger);
+
+    press("j");
+    press("j");
+    await act(async () => release());
+    push.mockClear();
+    press("Enter");
+
+    expect(push.mock.calls).toEqual([[expect.stringMatching(/2$/)]]);
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    act(() => trigger.focus());
+    press("Enter");
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("listbox")).toBeTruthy();
   });
 
   it("filters the plain list by one group, with the line under each title and a chip for the filter", async () => {

@@ -66,6 +66,11 @@ export function withoutOldActivity<T extends Worked>(before: Worked, after: T): 
   return { ...after, activeSince: undefined, waitingFor: after.waitingFor?.reason === "verdict" ? after.waitingFor : undefined };
 }
 
-/** Whether only another read can say what a changed task waits for, and since when */
-export const activityNeedsReading = (before: Worked, change: "moved" | "reassigned"): boolean =>
-  change === "moved" ? !!(before.waitingFor || before.activeSince) : before.waitingFor?.reason === "handover";
+/** Whether only another read can say what a task moved or reassigned here waits for, and since when */
+export function activityNeedsReading(columns: AnyColumn[] | null | undefined, before: ApiBoardTask, after: ApiBoardTask): boolean {
+  if (before.status !== after.status ? before.waitingFor || before.activeSince : before.waitingFor?.reason === "handover") return true;
+  const row = withoutOldActivity(before, after);
+  const now = activityReader(columns)(row);
+  if (!now || (!now.waitingFor && (row.hold || runStateOf(row.execution)))) return false;
+  return !(now.waitingFor ? now.waitingFor.since : row.activeSince);
+}

@@ -705,6 +705,26 @@ describe("what a task waits for, after a change made here (BP-1247)", () => {
     expect(first().activeSince).toBe(since);
   });
 
+  const ann = { _id: "u2", username: "ann", fullName: "Ann" };
+  it.each([
+    ["a new status", { assignee: ann }, () => board.handleStatusChange("t1", "in_progress")],
+    ["a drop", { assignee: ann }, () => board.handleTaskDrop("t1", "in_progress", 0)],
+    ["a bulk move", { assignee: ann }, () => board.handleBulkMove("in_progress")],
+    ["a first assignee", { status: "in_progress" }, () => board.handleAssigneeChange("t1", "ann")],
+  ])("asks at once since when a person has a task after %s", async (_name, over, change) => {
+    await mountedWaiting({ ...task("t1", 0), ...over });
+    act(() => board.setSelectedTasks(new Set(["t1"])));
+    const reads = taskReads();
+    const answer = answering({ ...task("t1", 0, "in_progress"), assignee: ann, activeSince: since });
+    api.patch.mockResolvedValue({ status: "in_progress" });
+    api.put.mockResolvedValue({ status: "in_progress", assignee: ann });
+
+    await act(async () => void (await change()));
+    expect(taskReads()).toBe(reads + 1);
+    await answer();
+    expect(first().activeSince).toBe(since);
+  });
+
   it("keeps it all when a card is put back into its own column", async () => {
     await mountedWaiting();
     const reads = taskReads();

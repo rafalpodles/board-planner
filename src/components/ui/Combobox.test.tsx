@@ -402,3 +402,33 @@ describe("the search box the panel grows", () => {
     expect(classes).not.toContain("outline-none");
   });
 });
+
+describe("a combobox that is busy saving", () => {
+  const trigger = (busy?: boolean) => {
+    cleanup();
+    render(
+      <Combobox label="Owner" value="a" options={OPTIONS} onChange={() => {}} busy={busy}>
+        {(selected) => selected?.label}
+      </Combobox>
+    );
+    return screen.getByRole("combobox", { name: "Owner" }) as HTMLButtonElement;
+  };
+
+  it.each([
+    ["a click", (button: HTMLElement) => fireEvent.click(button)],
+    ["Enter", (button: HTMLElement) => fireEvent.keyDown(button, { key: "Enter" })],
+    ["the down arrow", (button: HTMLElement) => fireEvent.keyDown(button, { key: "ArrowDown" })],
+  ])("does not open on %s, and says it is unavailable without giving up the focus", (_name, press) => {
+    const busy = trigger(true);
+    act(() => busy.focus());
+    press(busy);
+    expect(busy.getAttribute("aria-expanded")).toBe("false");
+    expect(busy.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(busy);
+
+    const idle = trigger();
+    press(idle);
+    expect(idle.getAttribute("aria-expanded")).toBe("true");
+    expect(idle.hasAttribute("aria-disabled")).toBe(false);
+  });
+});
