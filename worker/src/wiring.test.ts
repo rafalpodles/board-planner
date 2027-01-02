@@ -520,7 +520,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
             return answer(committed.has(opts.cwd) ? "" : " M src/a.ts\n");
           }
           if (command === GIT_PATH && args.includes("rev-list")) return answer(`${commit}\n`);
-          if (command === GIT_PATH && args.includes("rev-parse") && args.at(-1) === "HEAD") return answer(`${commit}\n`);
+          if (command === GIT_PATH && args.includes("rev-parse") && (args.at(-1) === "HEAD" || (committed && args.at(-1) === "HEAD^{commit}"))) return answer(`${commit}\n`);
           if (command === GIT_PATH && args.includes("diff") && args.includes("--numstat")) return answer("1\t0\tsrc/a.ts\n");
           if (command === GIT_PATH && args.includes("diff") && !args.includes("--raw")) {
             return answer("diff --git a/src/a.ts b/src/a.ts\n+one\n");
