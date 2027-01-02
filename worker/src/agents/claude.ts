@@ -176,6 +176,7 @@ export function claudeAgent(
     path,
     worktreeWritable: () => true,
     reviewerWritesCheckout: true,
+    reviewCheckoutWithout: [],
     hasShell: false,
     // Measured: without the keychains the CLI answers "Not logged in", and it reads no other part of a home
     sessionReadable: () =>

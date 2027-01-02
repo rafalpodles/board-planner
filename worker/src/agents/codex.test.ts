@@ -91,6 +91,13 @@ describe("the codex adapter's argv", () => {
     expect(agent.reviewArgs(REVIEW)).toEqual(expect.arrayContaining(["-c", "project_doc_max_bytes=0"]));
     expect(agent.editArgs(EDIT)).not.toContain("project_doc_max_bytes=0");
   });
+
+  it("keeps every skill out of the reviewer's prompt, and leaves the implementer's alone", () => {
+    for (const setting of ["skills.include_instructions=false", "skills.bundled.enabled=false"]) {
+      expect(agent.reviewArgs(REVIEW)[agent.reviewArgs(REVIEW).indexOf(setting) - 1]).toBe("-c");
+      expect(agent.editArgs(EDIT)).not.toContain(setting);
+    }
+  });
 });
 
 describe("the codex adapter's confinement", () => {

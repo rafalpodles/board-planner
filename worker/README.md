@@ -338,6 +338,12 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   your usage limit", "out of credits", "spend cap" or "Quota exceeded" message gives the task back with its attempt
   refunded and holds Codex in the same way, so the machine does not run into it again at once. The wording is
   Codex 0.167.0's (**BP-1095**).
+- **A review on Codex takes no skill.** Codex lists the skills in `.agents/skills` and `.codex/skills` in its prompt, and
+  loads the whole of one whose name follows a `$` anywhere in it, a diff included. So the reviewer is started
+  with the list and Codex's own skills switched off, and its clean checkout has no `.agents` or `.codex`
+  folder; the review is told which of the two was taken out. Your own in `~/.agents/skills` are behind the
+  shut home, so with `CP_ALLOW_UNCONFINED_AGENT=1`, which shuts nothing, one whose name follows a `$` in
+  the prompt is still loaded. A Codex that does not know those settings ignores them and goes on (**BP-1297**).
 - **A board that cannot claim says so.** A run needs four roles — `approved` to take work from,
   `active` to move it into, `review` and `done` to deliver it to. A board missing any of them is
   refused at the claim with a 409 naming the role, rather than the 204 an empty queue gets; the
