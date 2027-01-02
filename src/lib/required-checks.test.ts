@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchChecks, type ParsedPR, requiredChecksOf, withChecks } from "./github";
-import { type RequiredChecks, requiredChecksReader } from "./required-checks";
+import { RECENT_LIST_MS, type RequiredChecks, requiredChecksReader } from "./required-checks";
 
 const ACTIONS = 15368;
 
@@ -373,6 +373,7 @@ describe("when GitHub gives no answer this time about what is required", () => {
 });
 
 describe("what a base branch requires", () => {
+  let clock = 0;
   const required = (branch = "main"): Promise<RequiredChecks | null> => requiredChecksOf("o", "r", "t")(branch);
 
   it("is read from its rulesets and its classic protection together", async () => {
@@ -431,10 +432,48 @@ describe("what a base branch requires", () => {
 
   it("asks once about a branch GitHub refuses, too", async () => {
     const ask = vi.fn().mockRejectedValue(new Error("no"));
-    const read = requiredChecksReader(ask, () => false);
+    const read = requiredChecksReader(ask, () => false, { source: "refused", acceptRecent: false });
 
     expect(await Promise.all([read("main"), read("main")])).toEqual([null, null]);
     expect(await read("main")).toBeNull();
     expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  describe("for a caller that takes a recent list", () => {
+    const recently = (repo = "r", token = "recent", branch = "main") => requiredChecksOf("o", repo, token, { acceptRecent: true })(branch);
+    const gate = { checks: [{ name: "gate", appId: null }], partial: false };
+    beforeEach(() => void vi.useFakeTimers({ now: new Date("2027-01-02T10:00:00Z").getTime() + clock++ * 10 * RECENT_LIST_MS }));
+    afterEach(() => void vi.useRealTimers());
+
+    it("is asked about again only when the list is five minutes old", async () => {
+      rules.main = [ruleset({ context: "gate" })];
+      expect(await recently()).toEqual(gate);
+      vi.advanceTimersByTime(RECENT_LIST_MS - 1);
+      expect(await recently()).toEqual(gate);
+      expect(asked).toHaveLength(2);
+
+      rules.main = [];
+      vi.advanceTimersByTime(1);
+      expect(await recently()).toEqual({ checks: [], partial: false });
+      expect(asked).toHaveLength(4);
+    });
+
+    it("is never answered from another branch, repository or token", async () => {
+      await recently();
+      await recently("r", "recent", "next");
+      await recently("r", "another");
+      await recently("other");
+      expect(asked).toHaveLength(8);
+    });
+
+    it("keeps an answer GitHub will go on giving, and not a moment without one", async () => {
+      refused = { match: "rules/", status: 502 };
+      expect(await recently()).toBeNull();
+      refused = { match: "rules/", status: 403 };
+      expect(await recently()).toEqual({ checks: [], partial: true });
+      refused = null;
+      expect(await recently()).toEqual({ checks: [], partial: true });
+      expect(asked).toEqual(["rules/branches/main", "rules/branches/main", "branches/main"]);
+    });
   });
 });

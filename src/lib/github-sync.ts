@@ -546,6 +546,9 @@ async function syncGithubRepository(
   return storeRound(db, project, repositoryUrl, source, pulls, actor, transitionOnly);
 }
 
+/** A build sends an event for each of its jobs, and each one asking what the branch requires would ask the same again. */
+const DELIVERY = { acceptRecent: true };
+
 /**
  * A round about one pull request, for a caller GitHub has just told about it: linked, unlinked and
  * refreshed by the rules of the full round. It names no actor, so it moves no task, and what the
@@ -560,7 +563,7 @@ export async function syncGithubPullRequest(
   const source = githubSource(db, project, repositoryUrl);
   if (!source.ok) return source;
   const pull = await fetchPull(source.owner, source.repo, number, source.token);
-  const round = await storeRound(db, project, repositoryUrl, source, [pull], null);
+  const round = await storeRound(db, project, repositoryUrl, source, [pull], null, undefined, DELIVERY);
   if (!round.ok) return round;
   const { ciUnread = false, prsOvertaken = 0, taskNumbers: _taskNumbers, ...result } = round;
   return { ...result, ciUnread, prsOvertaken };
@@ -602,7 +605,8 @@ async function storeRound(
   { owner, repo, token }: { owner: string; repo: string; token: string },
   fetched: Awaited<ReturnType<typeof fetchPullRequests>>,
   actor: string | null,
-  transitionOnly?: number
+  transitionOnly?: number,
+  requirements?: { acceptRecent: boolean }
 ): Promise<RoundResult> {
   const matched = matchPRsToTasks(fetched, project.key, project.formerKeys || []);
   const { settled, unsettled } = await recentMerges(db, project, repositoryUrl, matched);
@@ -613,7 +617,8 @@ async function storeRound(
     token,
     // A person looking at one task gets a real look at it, cap or no cap
     transitionOnly,
-    unsettled
+    unsettled,
+    requiredChecksOf(owner, repo, token, requirements)
   );
   const missingAccess = accessMissing(checkedPRs);
   // Refused here while the same token could read others, so it is about this commit, not the token
@@ -783,7 +788,8 @@ export type RereadPullRequest = Omit<CheckedPR, "matchedTaskNumbers" | "missingA
 /**
  * Asks GitHub about one linked pull request now, stores the answer on every task of the project that
  * holds it, and returns it. For a decision about to be made on that pull request, so it asks even
- * about one a sync never would again.
+ * about one a sync never would again. What the base branch requires is asked as well, unless the caller
+ * takes a list read in the last five minutes.
  *
  * `ci` is `unknown` when the checks could not be read; what was stored for the same commit is then
  * kept. Null when the pull request is not one of this project's repositories'. A refusal by GitHub
@@ -792,7 +798,8 @@ export type RereadPullRequest = Omit<CheckedPR, "matchedTaskNumbers" | "missingA
 export async function rereadPullRequest(
   db: ScopedDb,
   project: SyncableProject,
-  link: ILinkedPR
+  link: ILinkedPR,
+  requirements?: { acceptRecent: boolean }
 ): Promise<RereadPullRequest | null> {
   const number = Number(/\/pull\/(\d+)\/?$/.exec(link.url)?.[1]);
   if (!project.githubToken || !number || (link.provider ?? "github") !== "github") return null;
@@ -816,7 +823,7 @@ export async function rereadPullRequest(
           parsed.repo,
           pull.headSha,
           token,
-          await requiredChecksOf(parsed.owner, parsed.repo, token)(pull.baseBranch)
+          await requiredChecksOf(parsed.owner, parsed.repo, token, requirements)(pull.baseBranch)
         )
       : { ci: "unknown" as const, ciLabel: null, ciPassed: false, ciReadAt: null };
     const fresh = { ...pull, ...checks };

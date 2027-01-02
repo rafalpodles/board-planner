@@ -180,6 +180,7 @@ describe("what a reread asks GitHub (BP-1256)", () => {
     links = [link(1, { headSha: "b".repeat(40) })];
     expect(await settle({ mentioned: [1] })).toBe("stored");
     expect(rereadPullRequest).toHaveBeenCalledTimes(1);
+    expect(rereadPullRequest).toHaveBeenCalledWith(db, project, links[0], { acceptRecent: true });
   });
 
   it("leaves one closed without merging alone", async () => {

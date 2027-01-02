@@ -15,6 +15,16 @@ type Ask = (path: string) => Promise<unknown>;
 
 const RULES_PAGE = 100;
 
+/** How old a list may be for a caller GitHub sends one event after another to; the sync reads it anew at this pace. */
+export const RECENT_LIST_MS = 5 * 60 * 1000;
+const recentLists = new Map<string, { readAt: number; list: RequiredChecks }>();
+const isRecent = ({ readAt }: { readAt: number }) => Date.now() - readAt < RECENT_LIST_MS;
+
+function remember(key: string, readAt: number, list: RequiredChecks) {
+  for (const [old, kept] of recentLists) if (!isRecent(kept)) recentLists.delete(old);
+  recentLists.set(key, { readAt, list });
+}
+
 // Any other type may be one more check with no name here: `workflows`, `code_scanning`, one GitHub adds later
 const RULES_WITHOUT_CHECKS = new Set([
   "creation",
@@ -44,10 +54,14 @@ const RULES_WITHOUT_CHECKS = new Set([
 /**
  * What each base branch of one repository requires, each branch asked about once. Null when GitHub gave no
  * answer this time; an answer it will keep giving, such as no access, leaves the list partial instead.
+ *
+ * Every list read is kept for whoever names the same `source` with `acceptRecent`. The source must tell
+ * tokens apart, since what one may read another may not.
  */
 export function requiredChecksReader(
   ask: Ask,
-  isLasting: (refusal: unknown) => boolean
+  isLasting: (refusal: unknown) => boolean,
+  { source, acceptRecent }: { source: string; acceptRecent: boolean }
 ): (branch: string | null) => Promise<RequiredChecks | null> {
   const asked = new Map<string, Promise<RequiredChecks | null>>();
   const part = async (path: string, read: (body: unknown) => RequiredChecks) => {
@@ -58,10 +72,17 @@ export function requiredChecksReader(
     }
   };
   const readBranch = async (branch: string) => {
+    const key = `${source} ${branch}`;
+    const recent = acceptRecent && recentLists.get(key);
+    if (recent && isRecent(recent)) return recent.list;
+    const readAt = Date.now();
     const name = encodeURIComponent(branch);
     const byRulesets = await part(`rules/branches/${name}?per_page=${RULES_PAGE}`, fromRulesets);
     const byProtection = byRulesets && (await part(`branches/${name}`, fromProtection));
-    return byProtection && together([byRulesets, byProtection]);
+    if (!byProtection) return null;
+    const list = together([byRulesets, byProtection]);
+    remember(key, readAt, list);
+    return list;
   };
   return async (branch) => {
     if (!branch) return UNREADABLE;

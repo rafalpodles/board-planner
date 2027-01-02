@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { escapeRegex } from "./escape-regex";
 import { githubApiBase } from "./github-host";
 import { MAX_RESPONSE_BYTES, readBoundedJson, readBoundedText, safeFetch } from "@/lib/safe-fetch";
@@ -650,11 +651,16 @@ export async function fetchChecks(
 
 const NOTHING_REQUIRED: RequiredChecks = { checks: [], partial: false };
 
-/** What a base branch of this repository requires, asked about once per branch for as long as the reader is kept. */
-export function requiredChecksOf(owner: string, repo: string, token: string) {
+/**
+ * What a base branch of this repository requires, asked about once per branch for as long as the reader is
+ * kept. `acceptRecent` takes a list this process read in the last five minutes instead of asking.
+ */
+export function requiredChecksOf(owner: string, repo: string, token: string, { acceptRecent = false } = {}) {
+  const repository = `${API_BASE()}/repos/${owner}/${repo}`;
   return requiredChecksReader(
-    (path) => fetchJson(`${API_BASE()}/repos/${owner}/${repo}/${path}`, headersFor(token)),
-    (refusal) => refusal instanceof GitHubRefused && (refusal.status === 403 || refusal.status === 404)
+    (path) => fetchJson(`${repository}/${path}`, headersFor(token)),
+    (refusal) => refusal instanceof GitHubRefused && (refusal.status === 403 || refusal.status === 404),
+    { source: `${repository} ${crypto.createHash("sha256").update(token).digest("hex")}`, acceptRecent }
   );
 }
 
@@ -757,7 +763,8 @@ export async function withChecks(
    */
   alwaysAsk?: number,
   /** Addresses of merged pull requests to ask about; the caller must store the answer, or it is asked again. */
-  unsettled: ReadonlySet<string> = new Set()
+  unsettled: ReadonlySet<string> = new Set(),
+  requiredBy = requiredChecksOf(owner, repo, token)
 ): Promise<CheckedPR[]> {
   const eligible = prs.filter((pr) => (pr.state === "open" || unsettled.has(pr.url)) && pr.headSha);
   // Capped like everything else. The comment here used to say "bounded by construction: a task has
@@ -777,7 +784,6 @@ export async function withChecks(
       .slice(0, MAX_CHECKED_PULL_REQUESTS),
   ];
 
-  const requiredBy = requiredChecksOf(owner, repo, token);
   const checks = new Map<ParsedPR, CommitChecks>();
   for (let i = 0; i < askable.length; i += CHECK_CONCURRENCY) {
     const batch = askable.slice(i, i + CHECK_CONCURRENCY);
