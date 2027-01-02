@@ -7,6 +7,8 @@ import { JiraRefusal } from "./client";
 
 const runRound = vi.hoisted(() => vi.fn());
 vi.mock("../tracker/round", () => ({ runRound }));
+const raiseBoardVersion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion }));
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/encryption", () => ({ decryptSecret: (sealed: string) => sealed.replace("sealed:", "") }));
 
@@ -103,6 +105,19 @@ describe("a round in the background", () => {
   it("runs on a board that was synced with this Jira project before", async () => {
     expect(await tick()).toBe(true);
     expect(runRound).toHaveBeenCalledTimes(1);
+  });
+
+  it("raises the board's version once for a round that wrote, or broke off and may have (BP-1248)", async () => {
+    await tick();
+    expect(raiseBoardVersion.mock.calls).toEqual([[db, String(PROJECT)]]);
+
+    runRound.mockResolvedValueOnce({ ...RESULT, updated: 0 });
+    await tick();
+    expect(raiseBoardVersion).toHaveBeenCalledTimes(1);
+
+    runRound.mockRejectedValueOnce(new Error("half way"));
+    await expect(tick()).rejects.toThrow("half way");
+    expect(raiseBoardVersion).toHaveBeenCalledTimes(2);
   });
 
   it.each([

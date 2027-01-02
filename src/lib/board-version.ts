@@ -9,11 +9,11 @@ type ProjectId = ITask["project"] | string;
  * for is done, and a board that is not told finds out at its next poll.
  */
 export async function raiseBoardVersion(db: ScopedDb, projects: ProjectId | ProjectId[]): Promise<void> {
-  const ids = (Array.isArray(projects) ? projects : [projects]).map((project) => String(typeof project === "string" ? project : project._id));
-  if (ids.length === 0) return;
   try {
+    const ids = [projects].flat().map((project) => String(typeof project === "string" ? project : project._id));
+    if (ids.length === 0) return;
     await db.Project.updateMany({ _id: { $in: ids } }, { $inc: { boardVersion: 1 } }, { timestamps: false });
   } catch (err) {
-    console.error(`Could not tell open boards that project ${ids.join(", ")} changed:`, err);
+    console.error("Could not tell the open boards of a change:", err);
   }
 }

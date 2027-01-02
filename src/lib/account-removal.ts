@@ -14,6 +14,11 @@ export type AccountRemoval =
   | { ok: true }
   | { ok: false; status: 404 | 400 | 409; error: string; boards?: unknown[] };
 
+async function boardsShowing(db: ScopedDb, userId: IUser["_id"]) {
+  const agents = await db.Agent.distinct("_id", { scope: "user", owner: userId });
+  return db.Task.distinct("project", { $or: [{ assignee: userId }, { createdBy: userId }, { agent: { $in: agents } }] });
+}
+
 /**
  * Deletes an account for good, whoever asks: an administrator removing a colleague, or a person
  * removing themselves. The refusals are the ones that keep an organisation standing — it never ends
@@ -78,7 +83,10 @@ export async function removeAccount(
     }
   }
 
-  const boards = await db.Task.distinct("project", { $or: [{ assignee: user._id }, { createdBy: user._id }] });
+  const boards = await boardsShowing(db, user._id).catch((err) => {
+    console.error("Could not list the boards that show a deleted account:", err);
+    return [];
+  });
 
   // Before the delete, and after the mark above. A failure here gives the mark back, so a person who
   // asked for this is not left locked out of an account half emptied; erasing again is harmless

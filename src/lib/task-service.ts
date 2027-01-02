@@ -1,6 +1,7 @@
 import { creationRights } from "@/lib/permissions";
 import { HydratedDocument, Types } from "mongoose";
 import { raiseBoardVersion } from "@/lib/board-version";
+import { QUIET_MS } from "@/lib/run-state";
 import { connectDB } from "@/lib/db";
 import { Task } from "@/models/task";
 import {
@@ -2783,12 +2784,14 @@ export async function recordTaskPhase(db: ScopedDb, event: TaskPhaseUpdate): Pro
         "execution.phaseSeq": event.seq,
       },
     },
-    { returnDocument: "before", projection: { project: 1, "execution.phase": 1 } }
+    { returnDocument: "before", projection: { project: 1, "execution.phase": 1, "execution.phaseAt": 1, "execution.startedAt": 1 } }
   ).lean();
   if (!before) return false;
 
-  // A worker repeats its phase on every tool call, several a second with a few runs on one board
-  if (before.execution?.phase !== event.phase) await raiseBoardVersion(db, before.project);
+  // A worker repeats its phase on every tool call, and a card shows it again only as a run that had gone quiet
+  const heardAt = before.execution?.phaseAt ?? before.execution?.startedAt;
+  const wasQuiet = !!heardAt && Date.now() - heardAt.getTime() > QUIET_MS;
+  if (before.execution?.phase !== event.phase || wasQuiet) await raiseBoardVersion(db, before.project);
   return true;
 }
 

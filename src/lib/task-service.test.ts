@@ -109,6 +109,8 @@ const taskFindById = vi.fn();
 // every closing task that is not being asked about recurrence twice answers.
 const taskExists = vi.fn(async (_filter?: unknown): Promise<unknown> => null);
 
+const raiseBoardVersion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion }));
 vi.mock("./db", () => ({ connectDB: vi.fn() }));
 const drainTriage = vi.fn(async (_db?: unknown, _options?: unknown) => {});
 vi.mock("@/ee/ai/triage", () => ({ drainTriage }));
@@ -1344,15 +1346,19 @@ describe("recordTaskPhase", () => {
     execution: { workerId: "w1", runId: "run-1", attempts: 1 },
   };
 
+  const before = (execution: object | null) =>
+    findByIdAndUpdate.mockReturnValue({ lean: async () => execution && { _id: TASK_ID, project: "p1", execution } });
+
   beforeEach(() => {
-    updateOne.mockReset();
-    updateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
+    raiseBoardVersion.mockClear();
+    findByIdAndUpdate.mockReset();
+    before({ phase: "agent", phaseAt: new Date() });
   });
 
   async function filterFor(seq: number) {
-    updateOne.mockClear();
+    findByIdAndUpdate.mockClear();
     await recordTaskPhase(db, { taskId: TASK_ID, workerId: "w1", runId: "run-1", seq, phase: "agent" });
-    return updateOne.mock.calls[0][0];
+    return findByIdAndUpdate.mock.calls[0][0];
   }
 
   // A bare $lt never matches a missing field, so with one branch this filter would drop the first
@@ -1410,7 +1416,7 @@ describe("recordTaskPhase", () => {
       phase: "gates:build",
     });
 
-    const update = updateOne.mock.calls[0][1];
+    const update = findByIdAndUpdate.mock.calls[0][1];
     expect(update.$set["execution.phase"]).toBe("gates:build");
     expect(update.$set["execution.phaseSeq"]).toBe(4);
     expect(update.$set["execution.phaseAt"]).toBeInstanceOf(Date);
@@ -1421,8 +1427,21 @@ describe("recordTaskPhase", () => {
 
     expect(await recordTaskPhase(db, event)).toBe(true);
 
-    updateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0 });
+    before(null);
     expect(await recordTaskPhase(db, event)).toBe(false);
+    expect(raiseBoardVersion).not.toHaveBeenCalled();
+  });
+
+  // A worker reports on every tool call, and the board shows nothing new for the same phase again (BP-1248)
+  it.each([
+    ["another phase", { phase: "build", phaseAt: new Date() }, 1],
+    ["the first one of a run", { startedAt: new Date() }, 1],
+    ["the same phase again", { phase: "agent", phaseAt: new Date() }, 0],
+    ["the same phase after the card had gone quiet", { phase: "agent", phaseAt: new Date(Date.now() - 6 * 60_000) }, 1],
+  ])("tells open boards about %s: %#", async (_what, execution, times) => {
+    before(execution);
+    await recordTaskPhase(db, { taskId: TASK_ID, workerId: "w1", runId: "run-1", seq: 9, phase: "agent" });
+    expect(raiseBoardVersion.mock.calls).toEqual(times ? [[db, "p1"]] : []);
   });
 });
 
@@ -2588,10 +2607,12 @@ describe("a status change announces the same things whichever path made it", () 
   // The reported bug: a weekly task closed from the detail view simply stopped recurring
   it("creates the next occurrence when the edit form closes a recurring task", async () => {
     setup({ recurrence: { frequency: "weekly", interval: 1 } });
+    raiseBoardVersion.mockClear();
     await updateTask(db, "p1", "t1", { status: "shipped" }, "actor");
     await flush();
 
     expect(taskCreate, "no next occurrence was created").toHaveBeenCalled();
+    expect(raiseBoardVersion.mock.calls).toEqual([[db, "p1"]]);
   });
 
   // userId (here "actor") is whoever/whatever closed this occurrence — often the worker's own

@@ -101,7 +101,7 @@ function uniqueIds(ids: (Types.ObjectId | null)[]): Types.ObjectId[] {
   return ids.filter((id): id is Types.ObjectId => id !== null && !seen.has(id.toHexString()) && !!seen.add(id.toHexString()));
 }
 
-function importedProject(source: Row, row: Row, ctx: RowContext): Row {
+function importedProject(source: Row, { boardVersion: _boardVersion, ...row }: Row, ctx: RowContext): Row {
   const pm = record(row.pm);
   const worker = record(row.worker);
   const policy = record(worker.policy);
@@ -136,7 +136,6 @@ function importedProject(source: Row, row: Row, ctx: RowContext): Row {
       return [{ ...record(view), owner: mapped.id }];
     }),
     groupRoleMap: [],
-    boardVersion: undefined,
   };
 }
 
