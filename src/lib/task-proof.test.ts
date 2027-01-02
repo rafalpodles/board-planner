@@ -32,14 +32,15 @@ const on = (number: number, commit: string, checks?: unknown[]) => ({ url: `${RE
 const link = (number: number, over: Record<string, unknown> = {}) =>
   ({ provider: "github", url: `${REPO}/pull/${number}`, state: "open", ci: "success", headSha: HEAD, ...over }) as never;
 
-function query(model: string, filter: unknown, rows: () => unknown) {
+function query(model: string, filter: unknown, rows: (order: Record<string, number>) => unknown) {
+  let order = {};
   const call = { model, filter, fields: "" };
   asked.push(call);
   const chain = {
     select: (fields: string) => ((call.fields = fields), chain),
-    sort: () => chain,
+    sort: (spec: Record<string, number>) => ((order = spec), chain),
     populate: () => chain,
-    lean: async () => rows(),
+    lean: async () => rows(order),
   };
   return chain;
 }
@@ -47,10 +48,10 @@ function query(model: string, filter: unknown, rows: () => unknown) {
 const db = {
   AgentRun: {
     find: (filter: { project: string; task: { $in: unknown[] } }) =>
-      query("AgentRun", filter, () =>
+      query("AgentRun", filter, ({ finishedAt = 0 }) =>
         runs
           .filter((r) => filter.task.$in.map(String).includes(String(r.task)))
-          .sort((a, b) => (b.finishedAt as Date).getTime() - (a.finishedAt as Date).getTime())
+          .sort((a, b) => finishedAt * ((a.finishedAt as Date).getTime() - (b.finishedAt as Date).getTime()))
       ),
   },
   Worker: {
@@ -221,6 +222,14 @@ describe("the last run", () => {
 });
 
 describe("what is read", () => {
+  it("is newest first, whatever order the records are stored in", async () => {
+    runs = [
+      run(1, { pullRequests: [on(1, HEAD, [passed])] }),
+      run(5, { worker: THEIRS, pullRequests: [on(1, HEAD, [passed])] }),
+    ];
+    expect((await first([link(1)])).reports.map(({ machine }) => machine)).toEqual(["build-mini", "laptop"]);
+  });
+
   it("answers each task from its own runs, and leaves out one with nothing", async () => {
     runs = [run(1, { pullRequests: [on(1, HEAD, [refused])] })];
     const proofs = await taskProofs(db, "p1", [

@@ -29,8 +29,8 @@ const senderOf = (run: RunRecord, machines: Map<string, Machine>) => {
 
 const refused = (report: ApiCheckReport) => (report.checks ?? []).some(({ result }) => result === "refused");
 
-function reportsOn(url: string, head: string | null, runs: RunRecord[], machines: Map<string, Machine>): ApiCheckReport[] {
-  const reports = runs.flatMap((run) =>
+function reportsOn(url: string, head: string | null, newestFirst: RunRecord[], machines: Map<string, Machine>): ApiCheckReport[] {
+  const reports = newestFirst.flatMap((run) =>
     (run.pullRequests ?? [])
       .filter((delivered) => sameText(delivered.url, url))
       .map(({ commit, checks }) => ({
@@ -42,7 +42,7 @@ function reportsOn(url: string, head: string | null, runs: RunRecord[], machines
   );
   const age = (report: ApiCheckReport) => (report.outOfDate === false ? 0 : report.outOfDate === null ? 2 : 4);
   const rank = (report: ApiCheckReport) => age(report) + (refused(report) ? 0 : 1);
-  return reports.sort((a, b) => rank(a) - rank(b) || b.at.localeCompare(a.at));
+  return reports.sort((a, b) => rank(a) - rank(b));
 }
 
 function verdictOn(state: Link["state"] | null, ci: ApiPullRequestProof["ci"], reports: ApiCheckReport[]): ApiPullRequestProof["verdict"] {
