@@ -205,7 +205,7 @@ describe("taking a task", () => {
     expect(results.map((r) => r.ok).sort()).toEqual([false, true]);
     const refused = results.find((r) => !r.ok)!;
     expect(refused).toMatchObject({ status: 409, holdConflict: { client: "Claude Code", user: { username: "maya", fullName: "Maya Stone" } } });
-    expect(!refused.ok && refused.error).toMatch(/^BP-7 is held by Maya Stone \(@maya\) through Claude Code since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \(UTC\), so it was not taken\. .*compare that time with when you took the task yourself.*Later than that, or you never took it: another agent has it now, so stop.*The same time: .*resume: true/);
+    expect(!refused.ok && refused.error).toMatch(/^BP-7 is held by Maya Stone \(@maya\) through Claude Code since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \(UTC\), so it was not taken\. .*compare that time with the latest hold\.since you were given.*Later than that, or you never had one: another agent has it now, so stop.*The same time: .*resume: true/);
     expect(store.logs.filter((l) => l.action === "hold_taken")).toHaveLength(1);
     expect(warned).toHaveBeenCalledWith(expect.stringMatching(/^BP-7 not taken by Claude Code/));
   });
@@ -1141,7 +1141,7 @@ describe("a skill that still starts a task by moving it", () => {
   it("is told it may have the task already when its client sends no session id", async () => {
     await moveBy(agent(null), "changeStatus");
     const again = await moveBy(agent(null), "changeStatus");
-    expect(!again.ok && again.error).toMatch(/Later than that, or you never took it: .*stop.*The same time: you have it already, so carry on/);
+    expect(!again.ok && again.error).toMatch(/Later than that, or you never had one: .*stop.*The same time: you have it already, so carry on/);
   });
 
   it("takes nothing for its own user when the same call gives the task to somebody else", async () => {

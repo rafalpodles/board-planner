@@ -343,8 +343,8 @@ function whatNext(hold: ITaskHold, actor: HoldActor): string {
     return "Leave it and take another task. If you were working on it before, your hold ended and this session has it now, so stop.";
   }
   const compare =
-    "That is your own connection, so compare that time with when you took the task yourself, by take_task or by moving it. " +
-    "Later than that, or you never took it: another agent has it now, so stop and take another task. ";
+    "That is your own connection, so compare that time with the latest hold.since you were given, by take_task, by a resume or by moving the task. " +
+    "Later than that, or you never had one: another agent has it now, so stop and take another task. ";
   return isHolder(hold, actor)
     ? `${compare}The same time: you have it already, so carry on; your client sends no session id, so call take_task with resume: true now and then to keep it.`
     : `${compare}The same time: your connection was opened anew since, so call take_task with resume: true.`;
