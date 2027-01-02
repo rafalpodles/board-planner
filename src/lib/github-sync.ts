@@ -23,6 +23,7 @@ import {
 import { recordSyncSucceeded, recordTokenRejected } from "@/lib/repository-connection";
 import { logActivity } from "@/lib/activity";
 import { getProjectColumns } from "@/lib/columns";
+import { rulesOf } from "@/lib/column-rules";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
 import { notHeldAgainst, UNATTENDED } from "@/lib/task-hold";
 import {
@@ -38,7 +39,7 @@ import {
 import { projectRepositoryUrl, repositoryProvider, storedRepositories } from "@/lib/repository";
 import { repositoriesOfProvider, sameRepo } from "@/lib/repo-match";
 import type { RepositoryFields } from "@/lib/repository";
-import type { CiState, ILinkedPR, IProjectColumn } from "@/types";
+import type { CiState, IColumnRule, ILinkedPR, IProjectColumn } from "@/types";
 import { type ScopedDb } from "@/lib/db-scope";
 import { getOrganisation } from "@/lib/organisation";
 import { can } from "@/lib/entitlements";
@@ -55,6 +56,7 @@ export type SyncableProject = RepositoryFields & {
   githubToken?: string | null;
   githubConnection?: { missingAccess?: CiAccess[] } | null;
   columns?: IProjectColumn[] | null;
+  columnRules?: IColumnRule[] | null;
 };
 
 const DEFAULT_TICK_MS = 5 * 60 * 1000;
@@ -722,7 +724,8 @@ async function storeRound(
       mayTransition &&
       hasMerged &&
       task.status === "in_review" &&
-      columnIds.has("ready_to_test")
+      columnIds.has("ready_to_test") &&
+      rulesOf(project, "ready_to_test").length === 0
     ) {
       // Guarded on the status just read, the way BP-489 guards every other status write: without
       // it two overlapping syncs both saw `in_review`, both wrote `ready_to_test`, and both logged

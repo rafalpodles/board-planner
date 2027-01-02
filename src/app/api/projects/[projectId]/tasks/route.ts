@@ -7,6 +7,8 @@ import { withProjectPermission } from "@/lib/middleware";
 import { DEFAULT_PRIORITY, PRIORITIES } from "@/types";
 import { createTask, taskPopulateFields } from "@/lib/task-service";
 import { recipientsWithAccess } from "@/lib/grants";
+import { overrideAsked } from "@/lib/rule-override";
+import { refusalBody } from "@/lib/task-hold";
 import { noBoardAccess } from "@/lib/assignee-refusal";
 import { withApiExecutions } from "@/lib/task-execution-view";
 import { BOARD_TASK_SELECT, boardTaskPopulateFields, holdersOf, linkedTaskIds, toBoardTask } from "@/lib/board-task";
@@ -394,11 +396,13 @@ export const POST = withProjectPermission("task.create", async (request, { param
 
   const read = await readAuthenticatedJsonBody(request);
   if (!read.ok) return read.response;
-  const body = read.value;
+  const { overrideReason, ...body } = read.value;
+  const asked = await overrideAsked(db, user, projectId, overrideReason);
+  if ("refusal" in asked) return asked.refusal;
 
-  const result = await createTask(db, projectId, String(user._id), body, null, user);
+  const result = await createTask(db, projectId, String(user._id), body, null, user, ...(asked.override ? [asked.override] : []));
   if (!result.ok) {
-    return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json(refusalBody(result), { status: result.status });
   }
 
   return NextResponse.json((await withApiExecutions(db, [result.data]))[0], { status: 201 });

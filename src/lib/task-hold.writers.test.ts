@@ -8,8 +8,11 @@ const ROOT = join(SRC, "..");
 
 const WRITE =
   /\bTask\s*\.\s*(?:findOneAndUpdate|findByIdAndUpdate|findOneAndReplace|replaceOne|updateOne|updateMany|bulkWrite|deleteOne|deleteMany|findOneAndDelete|findByIdAndDelete)\b|\btask\w*\.(?:save|updateOne|deleteOne)\(|collection\(\s*["'`]tasks["'`]/g;
+const CREATE = /\bTask\s*\.\s*(?:create|insertMany|build|insertOne)\(/g;
 const OWNER = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s+|const\s+)(\w+)/gm;
 const SHARED_CHECK = /\bnotHeldAgainst\(|\bjudgeHold\(|\bsamePin\(/;
+// judgeHold asks the rules too, for a task that is already on the board
+const RULE_CHECK = /\bjudgeHold\(|\bjudgeRules\(|\bjudgeMove\(/;
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((entry) => {
@@ -25,10 +28,10 @@ interface Writer {
   text: string;
 }
 
-export function writersIn(file: string, source: string): Writer[] {
+export function writersIn(file: string, source: string, write = WRITE): Writer[] {
   const owners = [...source.matchAll(OWNER)].map((m) => ({ name: m[1], at: m.index }));
   const found = new Map<string, Writer>();
-  for (const match of source.matchAll(WRITE)) {
+  for (const match of source.matchAll(write)) {
     const index = owners.findLastIndex((o) => o.at <= match.index);
     const key = `${file}#${index < 0 ? "module" : owners[index].name}`;
     const text = index < 0 ? source : source.slice(owners[index].at, owners[index + 1]?.at);
@@ -37,7 +40,9 @@ export function writersIn(file: string, source: string): Writer[] {
   return [...found.values()];
 }
 
-const all = sources(SRC).flatMap((path) => writersIn(relative(ROOT, path), readFileSync(path, "utf8")));
+const every = (write: RegExp) => sources(SRC).flatMap((path) => writersIn(relative(ROOT, path), readFileSync(path, "utf8"), write));
+const all = every(WRITE);
+const creators = every(CREATE);
 const counted = (list: Writer[]) => Object.fromEntries(list.map((w) => [w.key, w.writes]).sort());
 const ignores = writers.ignores as Record<string, { writes: number; why: string }>;
 
@@ -66,5 +71,40 @@ describe("every writer of a task has decided what an agent session's hold is to 
     const source = `export async function sneak(db) {\n  await db.Task.updateOne({ _id }, { $set: { status } });\n}\n`;
     expect(counted(writersIn("src/lib/new.ts", source))).toEqual({ "src/lib/new.ts#sneak": 1 });
     expect(SHARED_CHECK.test(source)).toBe(false);
+  });
+});
+
+describe("every writer of a status has decided what a done column's rules are to it (BP-1253)", () => {
+  const { judged, exempt } = writers.rules as { judged: string[]; exempt: Record<string, string> };
+
+  it("knows every place a task is created", () => {
+    expect(
+      counted(creators),
+      "A task is created somewhere new, or no longer is. Count it under `creates` in src/lib/task-hold.writers.json, and say under `rules` whether it follows a done column's rules."
+    ).toEqual(writers.creates);
+  });
+
+  it("knows for every writer and creator whether it is judged or exempt, and why", () => {
+    const deciding = new Set([...Object.keys(writers.checks), ...Object.keys(writers.creates), ...judged, ...Object.keys(exempt)]);
+    expect(
+      [...deciding].filter((key) => judged.includes(key) === key in exempt),
+      "A writer that can put a task in a column is judged by that column's rules (judgeHold or judgeRules), or is exempt with the reason, under `rules` in src/lib/task-hold.writers.json."
+    ).toEqual([]);
+    expect(Object.entries(exempt).filter(([, why]) => !why.trim())).toEqual([]);
+  });
+
+  it("has no writer in either list that is gone", () => {
+    const known = new Set([...all, ...creators].map(({ key }) => key));
+    expect([...judged, ...Object.keys(exempt)].filter((key) => !known.has(key))).toEqual([]);
+  });
+
+  it("finds the rules asked in every writer that says it asks them", () => {
+    const texts = new Map([...all, ...creators].map(({ key, text }) => [key, text]));
+    expect(judged.filter((key) => !RULE_CHECK.test(texts.get(key) ?? ""))).toEqual([]);
+  });
+
+  it("would see a new creator", () => {
+    const source = `export async function sneak(db) {\n  await db.Task.create({ status: "done" });\n}\n`;
+    expect(counted(writersIn("src/lib/new.ts", source, CREATE))).toEqual({ "src/lib/new.ts#sneak": 1 });
   });
 });

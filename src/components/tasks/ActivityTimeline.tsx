@@ -63,6 +63,10 @@ function actionIcon(action: string) {
     case "hold_released":
     case "hold_taken_back":
       return "↺";
+    case "rule_refused":
+      return "⊘";
+    case "rule_overridden":
+      return "!";
     case "criterion_added":
       return "+";
     case "criterion_removed":
@@ -88,6 +92,7 @@ function actionColor(action: string) {
     case "pr_unlinked":
     case "link_removed":
     case "criterion_removed":
+    case "rule_refused":
       return "text-danger";
     case "criterion_checked":
       return "text-success";
@@ -235,6 +240,11 @@ function describeAction(log: ApiActivityLog, people: ReadonlyMap<string, Mention
       return log.oldValue
         ? `${userName} took this task back from the agent session of ${assigneeLabel(log.oldValue, people)}`
         : `${userName} took this task back from an agent session`;
+    // The column's rules in full, since what was missing is the whole of the entry
+    case "rule_refused":
+      return `${userName} could not move this task to ${formatValue("status", log.oldValue)}: ${log.newValue}`;
+    case "rule_overridden":
+      return `${userName} moved this task past the column’s rules, though ${log.newValue}. Reason: ${log.oldValue}`;
     // Whole, not clipped: an edit past the sixtieth character would read as a change to nothing
     case "criterion_added":
       return `${userName} added criterion “${log.newValue}”`;

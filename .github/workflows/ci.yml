@@ -74,7 +74,7 @@ jobs:
 
   db-integration:
     name: App — connection lifecycle against a real mongod
-    # `npm test` skips db.integration.test.ts, since the app job has no database. 4.4 because
+    # `npm test` skips the `*.integration.test.ts` files, since the app job has no database. 4.4 because
     # production is, and because the test holds a query open with `$where`/`sleep()`, which
     # newer servers deprecate
     runs-on: ubuntu-latest
@@ -97,7 +97,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Integration tests
-        run: npx vitest run src/lib/db.integration.test.ts src/lib/github-webhook.integration.test.ts
+        run: npx vitest run src/lib/db.integration.test.ts src/lib/github-webhook.integration.test.ts src/lib/column-rules.integration.test.ts
         env:
           MONGODB_INTEGRATION_URI: mongodb://127.0.0.1:27017/db_integration
 

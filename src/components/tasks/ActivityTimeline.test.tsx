@@ -39,6 +39,17 @@ describe("ActivityTimeline", () => {
     await waitFor(() => expect(screen.getByText(/changed assignee from gone to Bob Builder/)).toBeTruthy());
   });
 
+  it("says what a column's rules found missing, and why a person moved the task past them (BP-1253)", async () => {
+    const missing = "no pull request is linked to it";
+    api.get.mockResolvedValue([
+      { ...log, action: "rule_refused", field: "merged", oldValue: "done", newValue: missing },
+      { ...log, _id: "l2", action: "rule_overridden", field: "merged", oldValue: "Shipped by hand", newValue: missing },
+    ]);
+    render(<ActivityTimeline projectId="TP" taskId="t1" />);
+    await waitFor(() => expect(screen.getByText(/Owner Name could not move this task to Done: no pull request is linked to it/)).toBeTruthy());
+    expect(screen.getByText(/moved this task past the column’s rules, though no pull request is linked to it\. Reason: Shipped by hand/)).toBeTruthy();
+  });
+
   // typeof null === "object", so a deleted user used to take the populated branch and throw
   it("says Deleted user when the user was deleted", async () => {
     api.get.mockResolvedValue([{ ...log, user: null }]);

@@ -9,6 +9,7 @@ import { holdOnPage } from "@/lib/task-hold-service";
 import { heldAgainst, heldBeside, holdActorOf, notHeldAgainst, refusalBody, refuseHold, HOLD_PATHS, WITH_HOLD } from "@/lib/task-hold";
 import { taskKeyOf } from "@/lib/task-key";
 import { machineMayNotForce, MACHINE_FORCE_REFUSAL } from "@/lib/force-guard";
+import { overrideAsked } from "@/lib/rule-override";
 import {
   toApiExecution,
   updateTask,
@@ -150,13 +151,16 @@ export const PUT = withTaskPermission("edit", async (request, { params, user, db
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  // Kept out of the update itself: `force` is a instruction about the write, not a field on the task
-  const { force, ...updates } = body ?? {};
+  // Kept out of the update itself: both are instructions about the write, not fields on the task
+  const { force, overrideReason, ...updates } = body ?? {};
 
   // The status route refuses this; this route reaches the identical code path and did not (BP-320)
   if (machineMayNotForce(user, force)) {
     return NextResponse.json({ error: MACHINE_FORCE_REFUSAL }, { status: 403 });
   }
+
+  const asked = await overrideAsked(db, user, projectId, overrideReason);
+  if ("refusal" in asked) return asked.refusal;
 
   let asAssignee = heldAsAssignee === true;
   if (await movesTheTask(db, projectId, taskId, updates)) {
@@ -168,6 +172,7 @@ export const PUT = withTaskPermission("edit", async (request, { params, user, db
   const result = await updateTask(db, projectId, taskId, updates, String(user._id), force === true, null, {
     whileAssignedTo: asAssignee ? String(user._id) : null,
     holdActor: holdActorOf(user, request),
+    ...(asked.override ? { rules: { override: asked.override } } : {}),
   });
   if (!result.ok) return NextResponse.json(refusalBody(result), { status: result.status });
 

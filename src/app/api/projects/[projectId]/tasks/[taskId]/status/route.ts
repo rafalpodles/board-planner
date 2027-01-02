@@ -6,6 +6,7 @@ import { changeStatus } from "@/lib/task-service";
 import { withApiExecution } from "@/lib/task-execution-view";
 import { heldBeside, holdActorOf, refusalBody } from "@/lib/task-hold";
 import { machineMayNotForce, MACHINE_FORCE_REFUSAL } from "@/lib/force-guard";
+import { overrideAsked } from "@/lib/rule-override";
 
 export const PATCH = withProjectAccessOrWorker("task.move", async (request, { params, user, workerId, db, heldAsAssignee }) => {
   const { projectId, taskId } = await params;
@@ -15,7 +16,7 @@ export const PATCH = withProjectAccessOrWorker("task.move", async (request, { pa
   // Opt-in per request rather than a setting: the refusal is only useful if it is the default.
   const read = await readAuthenticatedJsonBody(request);
   if (!read.ok) return read.response;
-  const { status, force, refundAttempt, endedWithQuestion, from, fromRun } = read.value;
+  const { status, force, refundAttempt, endedWithQuestion, from, fromRun, overrideReason } = read.value;
   if (from !== undefined && typeof from !== "string") {
     return NextResponse.json({ error: "from must be a column id" }, { status: 400 });
   }
@@ -36,10 +37,14 @@ export const PATCH = withProjectAccessOrWorker("task.move", async (request, { pa
     return NextResponse.json({ error: "Only the worker running a task can refund its attempt" }, { status: 403 });
   }
 
+  const asked = await overrideAsked(db, user, projectId, overrideReason);
+  if ("refusal" in asked) return asked.refusal;
+
   const result = await changeStatus(db, projectId, taskId, status, String(user._id), {
     force: force === true,
     workerId,
     holdActor: holdActorOf(user, request),
+    ...(asked.override ? { rules: { override: asked.override } } : {}),
     ...(heldAsAssignee ? { whileAssignedTo: String(user._id) } : {}),
     refundAttempt: refundAttempt === true,
     endedWithQuestion: endedWithQuestion === true,

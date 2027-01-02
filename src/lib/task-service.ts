@@ -11,6 +11,7 @@ import {
   RunConflict,
   DEFAULT_PRIORITY,
   PRIORITIES,
+  RuleConflict,
 } from "@/types";
 import { getColumnIds, defaultStatusFor, roleOf, getProjectColumns, columnIdsWithRole } from "@/lib/columns";
 import { BoardCannotClaim, ROLES_A_RUN_NEEDS } from "@/lib/claim-refusal";
@@ -76,6 +77,9 @@ import {
   type HoldActor,
   type HoldVerdict,
 } from "@/lib/task-hold";
+import { asUnread, judgeRules, needsPullRequest, RULE_PATHS, type RuleBoard, type Unread } from "@/lib/column-rules";
+import { recordRuleOverride, recordRuleRefusal, rereadForRules, ruleRefusal, type RereadDepth, type RuleRefusal } from "@/lib/rule-evidence";
+import { logProjectAudit } from "@/lib/projectAudit";
 import { withAiMark } from "@/lib/pm/username";
 import { nameMentions } from "@/lib/mention-names";
 import { currentGeneratedBy } from "@/lib/ai-generated";
@@ -254,7 +258,7 @@ function populatedAgentName(ref: unknown): string {
 
 export type TaskServiceResult<T = ITask> =
   | { ok: true; data: T; hold?: ApiTaskHold; notice?: string }
-  | { ok: false; error: string; status: number; runConflict?: RunConflict; holdConflict?: ApiTaskHold };
+  | { ok: false; error: string; status: number; runConflict?: RunConflict; holdConflict?: ApiTaskHold; ruleConflict?: RuleConflict };
 
 /**
  * A run still holding this task, or null. Keyed on runId: every exit from the active column
@@ -471,6 +475,9 @@ interface ChecklistInput {
   _id?: unknown;
 }
 
+/** As it will be stored: a rule must not read `"false"` as a tick the cast then takes off */
+const asStored = (items: ChecklistInput[]) => items.map(({ done }) => ({ done: done !== undefined && casterFor("checklist.done").cast(done) === true }));
+
 /**
  * The same agreement for acceptance criteria. `checklist[].text` is `required` too, and the raw
  * array arrives straight off the request body — so clearing a criterion on the task screen was the
@@ -606,7 +613,8 @@ export async function createTask(
   body: Body,
   // See updateTask's parameter of the same name (BP-419): only the PM's tools pass it.
   onWhoseInstruction: string | null = null,
-  creator?: IdentifiedSubject
+  creator?: IdentifiedSubject,
+  override: RuleOverride | null = null
 ): Promise<TaskServiceResult> {
   await connectDB();
 
@@ -636,7 +644,7 @@ export async function createTask(
   // to happen in front of, so the project lookup the category and column lists need is split from
   // the `$inc` that spends a number (BP-438). Every refusal past that point leaves a permanent hole
   // in the board's numbering, for a task that never existed.
-  const board = await db.Project.findById(projectId, "categories columns customFields triageMode").lean();
+  const board = await db.Project.findById(projectId, `key categories customFields triageMode ${RULE_PATHS}`).lean();
 
   if (!board) {
     return { ok: false, error: "Project not found", status: 404 };
@@ -704,6 +712,14 @@ export async function createTask(
     return result.valid ? sanitized : {};
   })();
 
+  // No pull request can name a task that has no number yet, so there is nothing to read again
+  const { missing } = judgeRules(board, status, { category, checklist: asStored(checklist) });
+  if (missing.length > 0 && !override) {
+    const refusal = ruleRefusal(board, status, missing, "The task was not created in");
+    await logProjectAudit(db, projectId, actorId, "task_creation_refused", `"${title.slice(0, 80)}": ${refusal.error}`);
+    return refusal;
+  }
+
   // Nothing above this line spent a number and nothing below it may refuse: the request is known
   // to be answerable before the counter moves.
   const project = await db.Project.findOneAndUpdate(
@@ -759,6 +775,9 @@ export async function createTask(
   const populated = await db.Task.findById(task._id).populate(taskPopulateFields);
 
   await logActivity(db, project._id, String(task._id), actorId, "created");
+  if (override && missing.length > 0) {
+    await recordRuleOverride(db, { projectId, taskId: String(task._id), actorId, missing, reason: override.reason });
+  }
 
   const eventPayload = {
     project: { key: project.key, name: project.name },
@@ -840,7 +859,64 @@ export async function createTask(
   return { ok: true, data: populated as ITask };
 }
 
+/** A person's "move it anyway" past a column's rules, which is not `force`: that one is about a run */
+export interface RuleOverride {
+  reason: string;
+}
+
+/** How a writer meets a column's rules, and what one request has done about them so far */
+interface RuleAnswer {
+  override: RuleOverride | null;
+  reread: RereadDepth;
+  /** A retry by the clock of a move already refused */
+  repeated: boolean;
+  asked: boolean;
+  unread: Unread | null;
+}
+
+export interface RuleOptions {
+  override?: RuleOverride | null;
+  reread?: RereadDepth;
+  repeated?: boolean;
+}
+
+// Only a person's override counts, whoever passed one
+const ruleAnswer = ({ override = null, reread = "full", repeated = false }: RuleOptions, actor: HoldActor): RuleAnswer => ({
+  override: actor.kind === "person" ? override : null,
+  reread,
+  repeated,
+  asked: false,
+  unread: null,
+});
+
+/**
+ * What to do about a move its column's rules do not allow: "again" once GitHub has been asked and the
+ * task has to be judged afresh, null when a person overrides it, or the refusal.
+ */
+async function meetRules(
+  db: ScopedDb,
+  projectId: string,
+  task: Pick<ITask, "_id" | "taskNumber" | "linkedPRs">,
+  board: RuleBoard | null,
+  column: string,
+  verdict: HoldVerdict["rules"],
+  answer: RuleAnswer,
+  actorId: string,
+  key: string
+): Promise<"again" | RuleRefusal | null> {
+  if (verdict.missing.length === 0 || answer.override) return null;
+  if (!answer.asked && needsPullRequest(verdict.missing)) {
+    answer.asked = true;
+    answer.unread = await rereadForRules(db, projectId, task, answer.reread);
+    return "again";
+  }
+  const missing = answer.unread ? asUnread(verdict.missing, answer.unread) : verdict.missing;
+  await recordRuleRefusal(db, { projectId, taskId: String(task._id), actorId, missing, column, repeated: answer.repeated });
+  return ruleRefusal(board, column, missing, `${key} was not moved to`);
+}
+
 export interface StatusChangeOptions {
+  rules?: RuleOptions;
   /** The caller may move this task only as its assignee, so the write lands only while they are (BP-1246) */
   whileAssignedTo?: string | null;
   /** A person's "take it from that worker anyway", after being shown the 409. Never a machine's. */
@@ -890,8 +966,9 @@ export async function changeStatus(
 ): Promise<TaskServiceResult> {
   // The boolean form is the old signature; kept so a caller passing `true` still means force
   const asked: StatusChangeOptions = typeof options === "boolean" ? { force: options } : options;
+  const answer = ruleAnswer(asked.rules ?? {}, asked.holdActor ?? UNATTENDED);
   return settled(asked.holdActor ?? UNATTENDED, async (echoed) =>
-    echoed.includes("status") ? null : writeStatus(db, projectId, taskId, status, actorId, asked)
+    echoed.includes("status") ? null : writeStatus(db, projectId, taskId, status, actorId, asked, answer)
   );
 }
 
@@ -901,11 +978,13 @@ async function writeStatus(
   taskId: string,
   status: string,
   actorId: string,
-  { force = false, workerId: callerWorkerId, refundAttempt = false, endedWithQuestion = false, from, fromRun, holdActor = UNATTENDED, whileAssignedTo = null }: StatusChangeOptions
+  options: StatusChangeOptions,
+  answer: RuleAnswer
 ): Promise<TaskServiceResult | LostRace> {
+  const { force = false, workerId: callerWorkerId, refundAttempt = false, endedWithQuestion = false, from, fromRun, holdActor = UNATTENDED, whileAssignedTo = null } = options;
   await connectDB();
 
-  const projectColumns = await db.Project.findById(projectId, "columns key").lean();
+  const projectColumns = await db.Project.findById(projectId, `key ${RULE_PATHS}`).lean();
   const columnIds = getColumnIds(projectColumns);
   if (!columnIds.includes(status)) {
     return {
@@ -950,6 +1029,16 @@ async function writeStatus(
   }
   if (hold.conflict) return refuseHold(db, hold.conflict, key, holdActor, "moved");
 
+  const ruled = await meetRules(db, projectId, oldTask, projectColumns, status, hold.rules, answer, actorId, key);
+  if (ruled === "again") return writeStatus(db, projectId, taskId, status, actorId, options, answer);
+  if (ruled) {
+    // A worker has nobody to tell: refused, it would hold a run that is over until its lease ends and the
+    // task would be run again. So the task waits for a person, where one looks, and says why
+    const review = callerWorkerId ? escalationColumnId(getProjectColumns(projectColumns)) : undefined;
+    if (!review) return ruled;
+    return writeStatus(db, projectId, taskId, review, actorId, options, answer);
+  }
+
   const assignment = await stillAssignable(db, projectId, hold.assignment);
   const holdSet = { ...(hold.takes ? { hold: { $literal: hold.takes } } : {}), ...assignment };
   const refund = !byItsHolder ? {} : refundAttempt ? ATTEMPT_REFUND : endedWithQuestion ? QUESTION_REFUND : {};
@@ -982,12 +1071,15 @@ async function writeStatus(
   ).populate(populateWithin(taskPopulateFields, db.organisation) as typeof taskPopulateFields);
 
   if (!task) {
-    return lostTo(db, projectId, taskId, hold, { holdActor, whileAssignedTo }, key, { status }, "moved", leavesColumn ? [] : ["status"]);
+    return lostTo(db, projectId, taskId, hold, { holdActor, whileAssignedTo }, key, { status }, "moved", oldTask.status, leavesColumn ? [] : ["status"]);
   }
 
   if (hold.takes) await logTake(db, projectId, taskId, actorId, oldTask.hold, hold.takes);
   if (oldTask.status !== status) {
     await logActivity(db, projectId, taskId, actorId, "status_changed", "status", oldTask.status, status);
+    if (hold.rules.missing.length > 0 && answer.override) {
+      await recordRuleOverride(db, { projectId, taskId, actorId, missing: hold.rules.missing, reason: answer.override.reason });
+    }
     if (assignment) await logAssigneeMove(db, projectId, taskId, actorId, oldTask.assignee, assignment.assignee);
     await announceStatusChange(db, {
       projectId,
@@ -1017,6 +1109,10 @@ interface LostRace {
    * not undo a take or a hand-over. Other fields sent back unchanged are written over a newer value
    */
   echoed: string[];
+  /** The write rested on a column's rules, so "ok" for a task that did not move would pass a refusal off as success */
+  ruled: boolean;
+  /** And the task is still in the column it was read in: what changed is what the rules asked about */
+  sameColumn: boolean;
 }
 
 /**
@@ -1025,6 +1121,9 @@ interface LostRace {
  * if that loses too, everything that does not depend on the column is written and the task is
  * answered as it is. Anybody else is answered with what the winner left; what an agent has to be
  * told was refused in `lostTo`. A writer answers null when nothing is left to write.
+ *
+ * A move into a column with rules is the exception for both: it is judged again when what the rules
+ * asked about has changed, and a second loss is a refusal, never the task as it is.
  */
 async function settled(
   actor: HoldActor,
@@ -1032,10 +1131,12 @@ async function settled(
 ): Promise<TaskServiceResult> {
   const first = (await write([]))!;
   if (first.ok !== null) return first;
-  if (actor.kind !== "person") return { ok: true, data: first.current };
+  if (actor.kind !== "person" && !(first.ruled && first.sameColumn)) return { ok: true, data: first.current };
   const second = await write(first.echoed);
   if (!second) return { ok: true, data: first.current };
   if (second.ok !== null) return second;
+  if (second.ruled) return { ok: false, error: CHANGED_MEANWHILE, status: 409 };
+  if (actor.kind !== "person") return { ok: true, data: second.current };
   const rest = await write([...first.echoed, "status"]);
   if (!rest) return { ok: true, data: second.current };
   return rest.ok === null ? { ok: false, error: CHANGED_MEANWHILE, status: 409 } : rest;
@@ -1051,16 +1152,17 @@ async function lostTo(
   key: string,
   write: { status?: string },
   undone: string,
+  before: string,
   echoed: string[] = []
 ): Promise<TaskServiceResult | LostRace> {
   const current = await db.Task.findOne({ _id: taskId, project: projectId }).populate(taskPopulateFields);
   // Before any second try: what the caller's role allowed on their own task is not allowed on this one
   if (current && whileAssignedTo && refId(current.assignee) !== whileAssignedTo) return { ok: false, error: HANDED_ON, status: 403 };
-  const taken = await takenMeanwhile(db, projectId, taskId, verdict, actor, key, write, undone);
+  const taken = await takenMeanwhile(db, projectId, taskId, verdict, actor, key, write, undone, before);
   if (taken) return taken;
   if (!current) return { ok: false, error: "Task not found", status: 404 };
   if (write.status === undefined && actor.kind !== "person") return { ok: false, error: CHANGED_MEANWHILE, status: 409 };
-  return { ok: null, current: current as ITask, echoed };
+  return { ok: null, current: current as ITask, echoed, ruled: verdict.rules.ruled, sameColumn: current.status === before };
 }
 
 /**
@@ -1075,7 +1177,8 @@ async function takenMeanwhile(
   actor: HoldActor,
   key: string,
   write: { status?: string },
-  undone: string
+  undone: string,
+  before: string
 ): Promise<Extract<TaskServiceResult, { ok: false }> | null> {
   if (actor.kind === "person") return null;
   const now = await db.Task.findOne({ _id: taskId, project: projectId }, WITH_HOLD).lean();
@@ -1090,6 +1193,7 @@ async function takenMeanwhile(
   const back = verdict.guarded ? takenBackFrom(now, actor) : null;
   if (back) return refuseTakenBack(db, taskId, back, actor, key, undone);
   if (actor.kind !== "connection" || !actor.overMcp) return null;
+  if (verdict.rules.ruled && now.status === before) return null;
   const asAsked = write.status === undefined || now.status === write.status;
   if (asAsked && (!verdict.takes || live)) return null;
   const column = getProjectColumns(await db.Project.findById(projectId, "columns").lean()).find((c) => c.id === now.status);
@@ -1238,14 +1342,15 @@ export async function updateTask(
   // a parameter rather than a field on `body`: `body` is what an HTTP caller sends, and a field on
   // it would let anyone who can PUT a task nominate whose machine may run it (BP-419).
   onWhoseInstruction: string | null = null,
-  { whileAssignedTo = null, holdActor = UNATTENDED }: { whileAssignedTo?: string | null; holdActor?: HoldActor } = {}
+  { whileAssignedTo = null, holdActor = UNATTENDED, rules = {} }: { whileAssignedTo?: string | null; holdActor?: HoldActor; rules?: RuleOptions } = {}
 ): Promise<TaskServiceResult> {
+  const answer = ruleAnswer(rules, holdActor);
   return settled(holdActor, async (left) => {
     // A position belongs to a column, so it goes with the move
     const dropped = left.includes("status") ? [...left, "order"] : left;
     const fields = Object.fromEntries(Object.entries(body).filter(([name]) => !dropped.includes(name)));
     if (left.length > 0 && Object.keys(fields).length === 0) return null;
-    return writeTask(db, projectId, taskId, fields, actorId, force, onWhoseInstruction, { whileAssignedTo, holdActor });
+    return writeTask(db, projectId, taskId, fields, actorId, force, onWhoseInstruction, { whileAssignedTo, holdActor }, answer);
   });
 }
 
@@ -1257,7 +1362,8 @@ async function writeTask(
   actorId: string,
   force: boolean,
   onWhoseInstruction: string | null,
-  { whileAssignedTo, holdActor }: { whileAssignedTo: string | null; holdActor: HoldActor }
+  { whileAssignedTo, holdActor }: { whileAssignedTo: string | null; holdActor: HoldActor },
+  answer: RuleAnswer
 ): Promise<TaskServiceResult | LostRace> {
   await connectDB();
 
@@ -1509,17 +1615,24 @@ async function writeTask(
   // An agent naming an assignee means it, unchanged or not
   const named = updates.assignee !== undefined && !handsOver && !!oldTask.hold;
   const touchesHold = handsOver || renamesAgent || leavesColumn || resent || named;
-  const keyAndColumns = touchesHold ? await db.Project.findById(projectId, "key columns").lean() : null;
+  const keyAndColumns = touchesHold ? await db.Project.findById(projectId, `key ${RULE_PATHS}`).lean() : null;
   const taskKey = taskKeyOf(keyAndColumns?.key, oldTask.taskNumber);
   const write = {
     ...(leavesColumn || resent ? { status: String(updates.status) } : {}),
     ...(handsOver ? { assignee: refId(updates.assignee) } : {}),
     ...(renamesAgent ? { agent: refId(updates.agent) } : {}),
     ...(named ? { named: refId(updates.assignee) } : {}),
+    ...(updates.category !== undefined ? { category: String(updates.category) } : {}),
+    ...(updates.checklist !== undefined ? { checklist: asStored(updates.checklist as ChecklistInput[]) } : {}),
   };
   const hold = judgeHold(oldTask, write, holdActor, keyAndColumns);
   const undone = leavesColumn || !(handsOver || renamesAgent) ? "moved" : "reassigned";
   if (hold.conflict) return refuseHold(db, hold.conflict, taskKey, holdActor, undone);
+  const ruled = await meetRules(db, projectId, oldTask, keyAndColumns, String(updates.status), hold.rules, answer, actorId, taskKey);
+  if (ruled === "again") {
+    return writeTask(db, projectId, taskId, body, actorId, force, onWhoseInstruction, { whileAssignedTo, holdActor }, answer);
+  }
+  if (ruled) return ruled;
   const assignment = handsOver ? null : await stillAssignable(db, projectId, hold.assignment);
 
   // A pure reorder is not an edit. Without this every card dragged inside a column
@@ -1612,7 +1725,7 @@ async function writeTask(
   ).populate(taskPopulateFields);
 
   if (!task) {
-    return lostTo(db, projectId, taskId, hold, { holdActor, whileAssignedTo }, taskKey, write, undone, echoed);
+    return lostTo(db, projectId, taskId, hold, { holdActor, whileAssignedTo }, taskKey, write, undone, oldTask.status, echoed);
   }
 
   // Log field changes (parallel)
@@ -1710,6 +1823,9 @@ async function writeTask(
   }
 
   if (assignment) activities.push(logAssigneeMove(db, projectId, taskId, actorId, oldTask.assignee, assignment.assignee));
+  if (hold.rules.missing.length > 0 && answer.override) {
+    activities.push(recordRuleOverride(db, { projectId, taskId, actorId, missing: hold.rules.missing, reason: answer.override.reason }));
+  }
   if (hold.takes) activities.push(logTake(db, projectId, taskId, actorId, oldTask.hold, hold.takes));
 
   await Promise.all(activities);
