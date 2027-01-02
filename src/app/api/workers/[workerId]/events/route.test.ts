@@ -10,6 +10,9 @@ vi.mock("@/lib/worker-service", async (importOriginal) => {
   return { ...actual, verifyWorkerCredential };
 });
 
+const stopsFor = vi.fn(async (): Promise<unknown[]> => []);
+vi.mock("@/lib/run-stop", () => ({ stopsFor }));
+
 const { POST } = await import("./route");
 
 const WORKER_ID = "69a52e3b399b27d3cbb2c5a5";
@@ -47,6 +50,17 @@ beforeEach(() => {
 });
 
 describe("POST /api/workers/:workerId/events", () => {
+  // BP-1278
+  it("answers a phase report with the runs somebody stopped, and with nothing more when there are none", async () => {
+    const stop = { runId: "run-1", projectId: "69a52e3b399b27d3cbb2c5c9", taskId: TASK_ID, by: "Ann" };
+    stopsFor.mockResolvedValueOnce([stop]);
+
+    const first = request(authed, event);
+    expect(await (await POST(first.req, first.ctx)).json()).toEqual({ applied: true, stops: [stop] });
+    const second = request(authed, event);
+    expect(await (await POST(second.req, second.ctx)).json()).toEqual({ applied: true });
+  });
+
   // An abort is asynchronous, so a killed worker keeps running for a while. Without this the board
   // would show that run advancing normally, right when the operator needs the badge to be true
   it("refuses a worker that is disabled, without touching a task", async () => {

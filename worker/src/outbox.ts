@@ -10,7 +10,7 @@ export type OutboxOp =
   | { kind: "comment"; projectId: string; taskId: string; body: string; repeatsQuestion?: boolean }
   | { kind: "status"; projectId: string; taskId: string; status: string; refundAttempt?: boolean; endedWithQuestion?: boolean; from?: string; fromRun?: string }
   | ({ kind: "question" } & QuestionReport)
-  | { kind: "release"; projectId: string; taskId: string; refund: boolean }
+  | { kind: "release"; projectId: string; taskId: string; refund: boolean; stoppedRun?: string }
   // A record posted after a merge hits the same redeploy the comment does, and it is the only
   // trace the run leaves — losing it makes a finished run indistinguishable from one that never ran.
   | { kind: "run"; projectId: string; record: RunRecord };
@@ -28,7 +28,8 @@ export interface Store {
 export interface Outbox {
   add(op: OutboxOp): void;
   flush(api: ApiClient): Promise<{ delivered: number; pending: number; dropped: number }>;
-  pending(): number;
+  /** With a task, only the reports that are or may be about it. */
+  pending(taskId?: string): number;
 }
 
 const MAX_ATTEMPTS = 20;
@@ -67,7 +68,8 @@ const MAX_ENTRIES = 500;
  * the "worker newer than its board" family this exists for. 413 earns its place — a `comment` op
  * carries patch output, and a body a platform limit rejects is rejected identically for ever.
  * 412 is a move that named the column and run it expected the task in, after a person moved it or
- * another run took it (BP-1128): asking again only asks to undo what they did.
+ * another run took it (BP-1128): asking again only asks to undo what they did. A release naming a
+ * stopped run gets it once that run no longer holds the task (BP-1278).
  */
 const PERMANENT_REFUSALS = new Set([400, 405, 410, 412, 413, 414, 415, 422]);
 
@@ -140,6 +142,7 @@ async function deliver(api: ApiClient, op: OutboxOp): Promise<void> {
   }
   if (op.kind === "question") return askOrMove(api, op);
   if (op.kind === "run") return api.postRun(op.projectId, op.record);
+  if (op.stoppedRun) return api.release(op.projectId, op.taskId, { stoppedRun: op.stoppedRun });
   return op.refund
     ? api.release(op.projectId, op.taskId)
     : api.release(op.projectId, op.taskId, { refund: false });
@@ -170,8 +173,9 @@ export function createOutbox(store: Store, log: Log = (m) => console.error(m)): 
       save(entries.slice(-MAX_ENTRIES));
     },
 
-    pending() {
-      return load().length;
+    pending(taskId) {
+      if (taskId === undefined) return load().length;
+      return load().filter(({ op }) => (taskOf(op) ?? taskId) === taskId).length;
     },
 
     async flush(api) {

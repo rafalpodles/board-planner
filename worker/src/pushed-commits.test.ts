@@ -41,6 +41,20 @@ describe("the record of what this machine pushed", () => {
     expect(record.ours("bp-9999/worker")).toEqual([on("new")]);
   });
 
+  it("remembers what was published on a branch and beside it, and not what was only tried", () => {
+    const store = memory();
+    const record = createPushedCommits(store)("acme/api");
+    record.pushed("bp-1/worker", on("a"));
+    record.pushed("bp-1/worker", on("b"));
+    record.pushing("bp-1/worker", on("tried"));
+    record.making("bp-1/worker", on("made"));
+    record.pushed("bp-1/worker-2", on("aside"));
+    record.pushed("bp-12/worker", on("another task"));
+
+    expect(createPushedCommits(store)("acme/api").published("bp-1/worker").sort()).toEqual(["a", "aside", "b"]);
+    expect(createPushedCommits(store)("acme/web").published("bp-1/worker")).toEqual([]);
+  });
+
   it("tells repositories and branches apart, and outlives the process", () => {
     const store = memory();
     createPushedCommits(store)("acme/api").pushed("bp-1/worker", on("a"));

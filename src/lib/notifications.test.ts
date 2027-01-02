@@ -247,6 +247,18 @@ describe("dispatchNotifications — every value and every event", () => {
     expect(comment).not.toContain("<https://phish.example");
   });
 
+  // BP-1278
+  it("says who stopped a run, escaped, on Slack and Discord", async () => {
+    const stopped = { ...PAYLOAD, data: { oldStatus: "doing", newStatus: "checking", runStoppedBy: "Ann <!channel> *Lee*" } };
+    channelsOf("slack", ["status_changed"], "https://hooks.slack.com/services/T/B/x");
+    await dispatchNotifications(scopedToDefaultOrganisation(), "p1", "status_changed", stopped);
+    channelsOf("discord", ["status_changed"], "https://discord.com/api/webhooks/1/x");
+    await dispatchNotifications(scopedToDefaultOrganisation(), "p1", "status_changed", stopped);
+
+    expect(JSON.stringify(sentBody(0))).toContain("Run stopped by Ann &lt;!channel&gt;");
+    expect(sentBody(1).embeds[0].title).toMatch(/^Run stopped by Ann .*\\\*Lee\\\*: /);
+  });
+
   // The sentence is composed server-side and is the whole of what these two events say, so a
   // formatter that drops `data.summary` posts a message with no content at all.
   it("posts the link sentence to Slack for both directions", async () => {

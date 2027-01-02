@@ -28,6 +28,7 @@ const ACTIONS = [
   "question_answered",
   "approval_given",
   "approval_withdrawn",
+  "stop_asked",
   "criterion_added",
   "criterion_removed",
   "criterion_edited",

@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const releaseTask = vi.fn();
+const settleStoppedRun = vi.fn();
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/task-service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/task-service")>()),
   releaseTask,
+  settleStoppedRun,
 }));
 vi.mock("@/models/worker", () => ({
   Worker: { find: () => ({ select: () => ({ lean: async () => [] }) }) },
@@ -71,6 +73,29 @@ describe("POST .../tasks/:taskId/release", () => {
     await POST(request({ refund: false }, "worker"), ctx());
 
     expect(releaseTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", "t1", { refund: false, workerId: "w1", actorId: "u1" });
+  });
+
+  // BP-1278
+  it("ends the stopped run a worker names, scoped to that run and that worker", async () => {
+    settleStoppedRun.mockResolvedValue({ _id: "t1" });
+
+    expect((await POST(request({ stoppedRun: "run-1" }, "worker"), ctx())).status).toBe(200);
+    expect(settleStoppedRun).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", "t1", { workerId: "w1", runId: "run-1" });
+    expect(releaseTask).not.toHaveBeenCalled();
+  });
+
+  it("answers 412 for a stopped run that no longer holds the task, and releases nothing instead", async () => {
+    settleStoppedRun.mockResolvedValue(null);
+
+    expect((await POST(request({ stoppedRun: "run-1" }, "worker"), ctx())).status).toBe(412);
+    expect(releaseTask).not.toHaveBeenCalled();
+  });
+
+  it("lets nobody but a worker name one", async () => {
+    expect((await POST(request({ stoppedRun: "run-1" }), ctx())).status).toBe(400);
+    expect((await POST(request({ stoppedRun: "run-1" }, "machineToken"), ctx())).status).toBe(403);
+    expect((await POST(request({ stoppedRun: { $ne: "" } }, "worker"), ctx())).status).toBe(400);
+    expect(settleStoppedRun).not.toHaveBeenCalled();
   });
 
   it("leaves a person's release broad — that button clears a stuck card", async () => {

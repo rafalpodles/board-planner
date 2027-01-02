@@ -339,6 +339,13 @@ function TaskDetailView({
     },
   });
 
+  // What a run leaves behind is a comment and a history row, and neither is part of the task itself
+  const rereadAfterRun = useCallback(async () => {
+    await onReload();
+    setCommentRefreshKey((k) => k + 1);
+    setHistoryWrites((n) => n + 1);
+  }, [onReload]);
+
   const { draft, set, autoSaveState, autoSaveError, retry, saveNow, savedCount } = useTaskEditor(
     projectId,
     task,
@@ -694,7 +701,13 @@ function TaskDetailView({
               besideProof={!!task.proof}
             />
 
-            <ExecutionPanel execution={task.execution} lastRun={task.proof?.lastRunWithoutPullRequest} />
+            <ExecutionPanel
+              projectId={projectId}
+              taskId={task._id}
+              execution={task.execution}
+              lastRun={task.proof?.lastRunWithoutPullRequest}
+              onReload={rereadAfterRun}
+            />
 
             <HoldPanel
               projectId={projectId}

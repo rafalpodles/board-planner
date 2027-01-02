@@ -106,6 +106,10 @@
       "writes": 1,
       "why": "links only: the move it is asked for is judged and written by the caller"
     },
+    "src/lib/run-stop.ts#askToStop": {
+      "writes": 1,
+      "why": "the mark on a worker's run only"
+    },
     "src/lib/task-archive-service.ts#unarchiveTask": {
       "writes": 1,
       "why": "archiving ended the hold, and an archived task cannot be taken"
@@ -162,6 +166,10 @@
       "writes": 2,
       "why": "a worker's run, which a held task never has: a claim refuses a held task and a take refuses a running one"
     },
+    "src/lib/task-service.ts#settleStop": {
+      "writes": 1,
+      "why": "a worker's run, which a held task never has: a claim refuses a held task and a take refuses a running one"
+    },
     "src/lib/task-service.ts#sweepExpiredTasks": {
       "writes": 1,
       "why": "a worker's run, which a held task never has: a claim refuses a held task and a take refuses a running one"
@@ -199,6 +207,7 @@
       "src/lib/task-questions.ts#answerQuestion": "back to an approved column",
       "src/lib/task-service.ts#claimNextTask": "into an active column",
       "src/lib/task-service.ts#releaseTask": "back to an approved column, or to review once a run has failed too often",
+      "src/lib/task-service.ts#settleStop": "into a review column only, which has no rules",
       "src/lib/task-service.ts#sweepExpiredTasks": "back to an approved column, or to review once a run has failed too often",
       "src/lib/task-service.ts#createNextRecurrence": "the next one starts in an approved or backlog column",
       "src/lib/project-import/import.ts#runProjectImport": "a board moved here whole: what was done there was done before its rules were here"
