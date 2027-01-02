@@ -55,6 +55,10 @@ describe("where the links of a tree lead", () => {
     expect(faults({ Docs: "a/b", x: "docs/y" }, ["docs/z.md"])).toEqual({ Docs: "unresolvable", x: "unresolvable" });
   });
 
+  it("keeps apart two links whose names differ by a dotless i", () => {
+    expect(faults({ "k\u0131sa": "a", kisa: "b" })).toEqual({});
+  });
+
   it("calls a target longer than any path unresolvable, on its own or once it is followed", () => {
     expect(faults({ x: "./".repeat(600) })).toEqual({ x: "unresolvable" });
     expect(faults({ x: `far/${"b/".repeat(300)}`, far: "a/".repeat(300) })).toEqual({ x: "unresolvable" });

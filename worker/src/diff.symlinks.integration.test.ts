@@ -292,6 +292,12 @@ describe("links that lead somewhere together", () => {
     expect(diff.symlinks).toEqual([{ path: "x", target: "a/b/top " }]);
   });
 
+  it("reads an accented target as the name it is", async () => {
+    const { diff } = await judged(() => {}, () => link("x", "a/\u017C\u00F3\u0142\u0107"));
+
+    expect(diff.symlinks).toEqual([{ path: "x", target: "a/\u017C\u00F3\u0142\u0107" }]);
+  });
+
   it("judges three thousand links in seconds", async () => {
     const started = performance.now();
     const { diff } = await judged(() => {}, () => {

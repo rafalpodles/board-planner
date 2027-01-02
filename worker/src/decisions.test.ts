@@ -154,6 +154,16 @@ describe("whether a refused change may be accepted at all", () => {
     expect(acceptability(diff({ changedFiles: [link.path], symlinks: [link] })).acceptable).toBe(true);
   });
 
+  it.each(["leaves", "unresolvable"] as const)("refuses a change with a symlink at fault: %s", (fault) => {
+    const links = Array.from({ length: 9 }, (_, at) => ({ path: `x${at}${"p".repeat(300)}`, target: "t".repeat(900), fault }));
+    const { acceptable, unacceptableReason } = acceptability(diff({ faultyLinks: links }));
+
+    expect(acceptable).toBe(false);
+    expect(unacceptableReason).toContain("`x0pp");
+    expect(unacceptableReason.length).toBeLessThanOrEqual(500);
+    expect(unacceptableReason).toMatch(/a person's own commit to make\.$/);
+  });
+
   // The server cuts this reason at 500 characters
   it("keeps the whole of its reason however long the names are", () => {
     const links = Array.from({ length: 50 }, (_, at) => ({ path: `${"p".repeat(500)}${at}/.github`, target: "t".repeat(900) }));
@@ -223,6 +233,13 @@ describe("opening a decision", () => {
     await openDecision(d, input(diff({ changedFiles: [".agents", "src/a.ts"], symlinks: [{ path: ".agents", target: "docs/x" }] })));
 
     expect(d.createDecision.mock.calls[0][0].protectedFiles).toEqual([".agents"]);
+  });
+
+  it("shows a symlink the change sends out of the checkout, though the change does not hold it", async () => {
+    const d = deps();
+    await openDecision(d, input(diff({ changedFiles: ["a/b"], faultyLinks: [{ path: "x", target: "a/b/..", fault: "leaves" }] })));
+
+    expect(d.createDecision.mock.calls[0][0]).toMatchObject({ protectedFiles: ["x"], acceptable: false });
   });
 
   it("shows a symlink in place of a folder the project's own command runs from", async () => {

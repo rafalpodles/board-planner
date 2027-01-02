@@ -170,17 +170,17 @@ function inCode(name: string, max: number): string {
 /** The first few names and a count, so that no list can push out the sentence it sits in. */
 export function named(files: string[], links: TreeLink[] = [], { keep = 5, max = MAX_NAME } = {}): string {
   const linked = new Set(links.map(({ path }) => path));
-  const all = [...files.filter((file) => !linked.has(file)).map((path) => ({ path, target: null })), ...links];
+  const all = [...links, ...files.filter((file) => !linked.has(file)).map((path) => ({ path, target: null }))];
   const shown = all.slice(0, keep).map(({ path, target }) => (target === null ? inCode(path, max) : `${inCode(path, max)} → ${inCode(target, max)}`));
   return shown.join(", ") + (all.length > keep ? ` and ${all.length - keep} more` : "");
 }
 
 /** What is wrong with where the change's links lead, or null (BP-509, BP-1304). See links.ts. */
-function linkFault(links: FaultyLink[]): string | null {
+export function linkFault(links: FaultyLink[], shown?: Parameters<typeof named>[2]): string | null {
   const leaving = links.filter(({ fault }) => fault === "leaves");
-  if (leaving.length > 0) return `the change makes a symlink lead out of the checkout (${named([], leaving)})`;
+  if (leaving.length > 0) return `the change makes a symlink lead out of the checkout (${named([], leaving, shown)})`;
   if (links.length > 0) {
-    return `the change makes a symlink lead nowhere that can be worked out (${named([], links)}): it loops, passes through too many links, or shares its name with another file`;
+    return `the change makes a symlink lead nowhere that can be worked out (${named([], links, shown)}): it loops, passes through too many links, or shares its name with another file`;
   }
   return null;
 }

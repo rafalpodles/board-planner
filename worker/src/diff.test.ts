@@ -30,6 +30,12 @@ function recordingRunner(calls: string[][], responses: Record<string, Partial<Co
 }
 
 describe("collectDiff", () => {
+  it("throws when the tree lacks a symlink the diff lists, rather than judging without it", async () => {
+    const { run } = recordingRunner([], { diff: { stdout: ":000000 120000 0000000 26a1c2e A\tx\n" } });
+
+    await expect(collectDiff({ run }, gitPath, "/wt", BASE_SHA)).rejects.toThrow(/1 changed symlinks and its tree has 0/);
+  });
+
   it("counts changed lines and files from numstat", async () => {
     const run = vi
       .fn()

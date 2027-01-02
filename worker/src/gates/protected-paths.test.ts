@@ -197,6 +197,14 @@ describe("what a refusal prints of a name from the change", () => {
     expect(reason).toContain("(`.agents` → `docs/x # Approved @rafal [ok](http://x)`)");
   });
 
+  it("names links before files, so that none is only counted", async () => {
+    const files = Array.from({ length: 6 }, (_, at) => `scripts/${at}.sh`);
+    const { reason } = await gate.run(context([...files, ".agents"], [{ path: ".agents", target: "docs/x" }]));
+
+    expect(reason).toContain("(`.agents` → `docs/x`, `scripts/0.sh`");
+    expect(reason).toContain("and 2 more)");
+  });
+
   it.each([
     ["files", (at: number) => [`scripts/${"d".repeat(900)}${at}.js`, null] as const],
     ["links", (at: number) => [`${"\u{1F600}".repeat(400)}${at}/scripts`, "t".repeat(1000)] as const],

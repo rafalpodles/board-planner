@@ -13,7 +13,7 @@ import { Delivery } from "./delivery.js";
 import { Runner } from "./exec.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { GateCommands } from "./gates/gate-commands.js";
-import { named, protectedLinks, protectedPaths, workflowLinks, workflowPaths } from "./gates/protected-paths.js";
+import { linkFault, named, protectedLinks, protectedPaths, workflowLinks, workflowPaths } from "./gates/protected-paths.js";
 import { ClaimedTask, DiffStats } from "./types.js";
 import { GitPin, pinTampering } from "./worktree-pin.js";
 import { dirReplaced, RecordedDir } from "./sandbox.js";
@@ -182,7 +182,7 @@ export function sha256(text: string): string {
 /**
  * Whether accepting is on offer at all, and the sentence that says why not.
  *
- * Two refusals, and they are different in kind. A workflow file is the one family excluded on
+ * The refusals are different in kind. A workflow file is the one family excluded on
  * purpose — see WORKFLOW_FILE. A truncated patch is excluded because the record IS the reading
  * surface: `collectDiff` bounds the patch, and a change too large to show is one nobody can
  * honestly accept. The first draft of this design never consulted `truncated` at all.
@@ -194,7 +194,7 @@ function nameAFew(paths: string[], keep = 3): string {
 }
 
 export function acceptability(
-  diff: Pick<DiffStats, "changedFiles" | "truncated" | "suppressedDiffs" | "symlinks">
+  diff: Pick<DiffStats, "changedFiles" | "truncated" | "suppressedDiffs" | "symlinks" | "faultyLinks">
 ): {
   acceptable: boolean;
   unacceptableReason: string;
@@ -209,6 +209,13 @@ export function acceptability(
         `runs the workflow from the pushed ref, so accepting would run the agent's own version of ` +
         `it, and a workflow diff is the hardest thing on this list to read for safety. This one ` +
         `is a person's own commit to make.`,
+    };
+  }
+  const fault = linkFault(diff.faultyLinks, { keep: 1, max: 60 });
+  if (fault) {
+    return {
+      acceptable: false,
+      unacceptableReason: `${fault}. Nothing below shows what is behind it. This one is a person's own commit to make.`,
     };
   }
   if (diff.truncated) {
@@ -302,6 +309,7 @@ export async function openDecision(
         ...new Set([
           ...protectedPaths(input.diff.changedFiles, input.commands),
           ...protectedLinks(input.diff.symlinks, input.commands).map(({ path }) => path),
+          ...input.diff.faultyLinks.map(({ path }) => path),
         ]),
       ],
       patch: deps.scrub(input.diff.patch),

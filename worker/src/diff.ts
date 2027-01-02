@@ -210,6 +210,9 @@ export async function collectDiff(
 
   const head = touchesLinks ? await readLinkTree(runner, gitPath, headSha, opts) : { paths: [], links: [] };
   const symlinks = head.links.filter(({ path }) => changedLinks.has(path));
+  if (symlinks.length !== changedLinks.size) {
+    throw new Error(`refusing the change: git lists ${changedLinks.size} changed symlinks and its tree has ${symlinks.length} of them`);
+  }
   const faulty = await faultyLinks(head, changedLinks, () => readLinkTree(runner, gitPath, baseSha, opts));
 
   const patchOutput = await git(
