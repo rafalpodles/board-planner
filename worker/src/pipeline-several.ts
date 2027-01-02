@@ -35,7 +35,7 @@ import { unexpectedHistory } from "./provenance.js";
 import { filesAfterAQuestion, questionText, stoppedForAPerson } from "./question.js";
 import { besideRefusal, redOnBaseDetail } from "./red-on-base.js";
 import { createRunCost } from "./run-cost.js";
-import { describedOnPushedCommit, onTheRemote, recordFor } from "./run-record.js";
+import { describedOnPushedCommit, onTheRemote, recordFor, toldOfTheRemote } from "./run-record.js";
 import { scrub } from "./scrub.js";
 import { failedToMerge, RunState } from "./steps.js";
 import { StreamEvent } from "./stream.js";
@@ -232,6 +232,8 @@ export async function runTaskInRepositories(
   }));
 
   reached = () => onTheRemote(legs.map((leg) => ({ ...leg.state, repositoryId: leg.repo.id })));
+
+  const pushedSoFar = () => toldOfTheRemote(reached(), branch, (id) => legs.find((leg) => leg.repo.id === id)?.label ?? "a repository");
 
   let keepWorktrees = false;
   const where = (): string =>
@@ -853,12 +855,12 @@ export async function runTaskInRepositories(
               task,
               onBase,
               leg.repo.config.baseBranch,
-              `This is the ${leg.label} repository. Nothing was pushed, in any repository, since a run that spans several delivers all of them or none. The work is in the worktrees on the worker host, until the next attempt rebuilds them: ${where()}`,
+              `This is the ${leg.label} repository. ${pushedSoFar()} The work is in the worktrees on the worker host, until the next attempt rebuilds them: ${where()}`,
             ),
         });
       }
 
-      // Refused: nothing is pushed in any repository. A branch carrying what a gate refused is not
+      // Refused: nothing more is pushed in any repository. A branch carrying what a gate refused is not
       // offered for a person's decision here yet, since that marker is one worktree; the change is in
       // the worktrees, and the patch is in this comment.
       const repeats = task.previousRejectionReason !== "" && verdict.reason === task.previousRejectionReason;
@@ -874,10 +876,11 @@ export async function runTaskInRepositories(
           reporter.gateRejected(
             task,
             gate.name,
-            `In ${leg.label}: ${reason}\n\n**Nothing was pushed, in any repository**, on purpose: a run that spans several repositories delivers all of them or none. The work is in the worktrees on the worker host: ${where()}`,
+            `In ${leg.label}: ${reason}`,
             "",
             diff.patch,
-            besideRefusal(onBase),
+            // Not in the reason, whose end is cut off where a suite printed much
+            [`${pushedSoFar()} The work is in the worktrees on the worker host: ${where()}`, besideRefusal(onBase)].filter(Boolean).join("\n\n"),
           ),
       });
     }

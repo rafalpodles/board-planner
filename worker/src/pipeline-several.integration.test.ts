@@ -653,10 +653,10 @@ describe("a run across several repositories", () => {
       expect(pushedTo(run, name)).toHaveLength(0);
       expect(vi.mocked(run.deliveries[name].openPr)).not.toHaveBeenCalled();
     }
-    const [, gate, reason, branch] = run.reporter.gateRejected.mock.calls[0];
+    const [, gate, reason, branch, , beside] = run.reporter.gateRejected.mock.calls[0];
     expect(gate).toBe("Size");
-    expect(reason).toContain("In web: too big");
-    expect(reason).toContain("Nothing was pushed, in any repository");
+    expect(reason).toBe("In web: too big");
+    expect(beside).toMatch(/^Nothing was pushed, in any repository, on purpose: .* The work is in the worktrees on the worker host: api: `.*web: `/);
     // no branch was pushed, so none is promised
     expect(branch).toBe("");
   });
@@ -1140,6 +1140,55 @@ describe("a run across several repositories", () => {
     await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, PR));
 
     for (const name of names) expect(linkedWorktrees(name)).toBe(0);
+  });
+
+  describe("when a gate refuses after an earlier push", () => {
+    const suite = { code: 1, tests: ["old"], lines: new Map<string, number>(), fingerprint: "", lastLines: [] };
+    const first = (w: Record<Name, string>) => write(w.api, "api.txt", "a\n");
+    const both = (w: Record<Name, string>) => { first(w); write(w.web, "web.txt", "w\n"); };
+
+    // The web repository is changed by the second step, so the first push reaches only api
+    it.each([
+      ["red on base", true, "only one repository", [PUSH], first],
+      ["red on base", true, "both", [PUSH], both],
+      ["red on base", true, "both, with pull requests open", [PUSH, PR], both],
+      ["an ordinary refusal", false, "only one repository", [PUSH], first],
+      ["an ordinary refusal", false, "both", [PUSH], both],
+      ["an ordinary refusal", false, "both, with pull requests open", [PUSH, PR], both],
+    ])("says in the comment of %s (%s) what the record says was pushed to %s", async (_what, red, _where, delivering, implement) => {
+      const run = build({
+        baseTests: red ? createBaseTests() : undefined,
+        write: (w, call) => (call === 0 ? implement(w) : write(w.web, "late.txt", "l\n")),
+        gates: { "test-run": async () => ({ ok: false, reason: "the test suite failed", suite }) },
+      });
+
+      await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, ...delivering, { ...IMPLEMENT, name: "Polish" }, TESTS));
+
+      const comment = red ? run.reporter.redOnBase.mock.calls[0][3] : run.reporter.gateRejected.mock.calls[0][5];
+      const { pullRequests = [], pushedCommits = [] } = vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1];
+      const names = [...pullRequests.map(({ url, commit }) => [url, commit]), ...pushedCommits.map(({ repositoryId = "", commit }) => [repositoryId.replace("id-", ""), commit])];
+      expect(names).toHaveLength(implement === first ? 1 : 2);
+      expect(comment).toContain(`An earlier step of this run pushed to \`bp-1/worker\`: ${names.map(([name, commit]) => `${name} at \`${commit.slice(0, 10)}\``).join(", ")}. Nothing was pushed after that, in any repository. The work is in the worktrees`);
+      expect(comment).not.toContain("Nothing was pushed, in any repository");
+    });
+
+    it("never gets there when a push had no answer, which ends the run in its own words", async () => {
+      const run = build({
+        baseTests: createBaseTests(),
+        write: both,
+        gates: { "test-run": async () => ({ ok: false, reason: "the test suite failed", suite }) },
+        delivery: { web: { push: vi.fn().mockRejectedValue(new UnansweredPushError("git push timed out after 120000ms")) } },
+      });
+
+      await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, TESTS));
+
+      expect(run.reporter.redOnBase).not.toHaveBeenCalled();
+      expect(run.reporter.gateRejected).not.toHaveBeenCalled();
+      const reason = run.reporter.failed.mock.calls[0][1];
+      expect(reason).toContain("Push failed: api `bp-1/worker` is pushed");
+      expect(reason).toContain("web: Error: git push timed out after 120000ms");
+      expect(reason).not.toMatch(/nothing was pushed/i);
+    });
   });
 
   it("says nothing of pushed commits when one push got no answer and reading that remote did not settle it", async () => {

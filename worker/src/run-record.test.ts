@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { recordFor } from "./run-record.js";
+import { onTheRemote, recordFor, toldOfTheRemote } from "./run-record.js";
 import { ClaimedTask } from "./types.js";
 import { OutcomeKind } from "./telemetry.js";
 
@@ -125,5 +125,33 @@ describe("recordFor", () => {
     expect(record.startedAt).toBe(new Date(1_700_000_000_000).toISOString());
     expect(record.finishedAt).toBe(new Date(1_700_000_060_000).toISOString());
     expect(record.costUsd).toBe(0.25);
+  });
+});
+
+describe("what a comment says is on the remote", () => {
+  const SHA = "0123456789abcdef0123456789abcdef01234567";
+  const told = (...legs: [pushedCommit: string | null, prUrl?: string][]) =>
+    toldOfTheRemote(
+      onTheRemote(legs.map(([pushedCommit, prUrl = ""], n) => ({ pushedCommit, prUrl, checks: [], repositoryId: `id-${n}` }))),
+      "bp-1/worker",
+      (id) => `label of ${id}`,
+    );
+
+  it("is that nothing was pushed, where nothing was", () => {
+    expect(told([""], [""])).toBe("Nothing was pushed, in any repository, on purpose: a run that spans several delivers all of them or none.");
+  });
+
+  it("is each commit and where it went, by its pull request where it has one", () => {
+    expect(told([""], [SHA])).toBe("An earlier step of this run pushed to `bp-1/worker`: label of id-1 at `0123456789`. Nothing was pushed after that, in any repository.");
+    expect(told([SHA, "https://x/pull/1"], [SHA])).toContain(": https://x/pull/1 at `0123456789`, label of id-1 at `0123456789`. Nothing");
+  });
+
+  it("claims neither that a push without an answer landed nor that it did not", () => {
+    const unsure = "The worker could not confirm every push of this run, so `bp-1/worker` may or may not have its work.";
+    expect(told([null], [""])).toBe(unsure);
+    expect(told([null], [SHA])).toBe(unsure);
+    expect(told([null, "https://x/pull/1"], [SHA, "https://x/pull/2"])).toBe(
+      `${unsure} An earlier step of this run pushed to \`bp-1/worker\`: https://x/pull/2 at \`0123456789\`. At a commit the worker does not know: https://x/pull/1.`,
+    );
   });
 });

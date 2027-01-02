@@ -42,7 +42,7 @@ describe("what a task whose tests were red on base says", () => {
   it("says what holds the agent and names a test, however long the list of worktrees is", () => {
     const worktrees = (count: number) => Array.from({ length: count }, (_, n) => `\`/Users/someone/Library/Application Support/${"w".repeat(60)}/BP-1295.repository-${n}\``).join(", ");
     for (const count of [1, 3, 5]) {
-      const where = `This is the api repository. Nothing was pushed, in any repository, since a run that spans several delivers all of them or none. The work is in the worktrees on the worker host, until the next attempt rebuilds them: ${worktrees(count)}`;
+      const where = `This is the api repository. Nothing was pushed, in any repository, on purpose: a run that spans several delivers all of them or none. The work is in the worktrees on the worker host, until the next attempt rebuilds them: ${worktrees(count)}`;
       const body = redOnBaseComment(red({ tests: Array.from({ length: 40 }, (_, n) => `some/long/path/${"x".repeat(100)}${n}.test.ts > adds`), sincePassed: 2 }), "main", where);
       expect(body.length).toBeLessThan(2000);
       expect(body).toMatch(/Another agent, or a person, can take the repair\.\n[^]*- `some\/long\/path/);
