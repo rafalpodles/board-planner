@@ -46,6 +46,10 @@ describe("the server's instructions", () => {
     expect(SERVER_INSTRUCTIONS).toContain("resume: true");
   });
 
+  it("fit in the 2,048 characters an older Claude Code keeps of them", () => {
+    expect(SERVER_INSTRUCTIONS.length).toBeLessThanOrEqual(2048);
+  });
+
   it("list every column role and no other", () => {
     const listed = SERVER_INSTRUCTIONS.match(/role \(([^)]+)\)/)?.[1].split(", ");
     expect(listed).toEqual([...COLUMN_ROLES]);
