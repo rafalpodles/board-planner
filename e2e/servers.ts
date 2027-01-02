@@ -115,6 +115,7 @@ export const PRODUCTION_SPECS: readonly string[] = [
   "another-boards-task.spec.ts",
   "answers-reach-the-next-run.spec.ts",
   "archive-and-delete.spec.ts",
+  "ask-over-mcp.spec.ts",
   "assignee-access.spec.ts",
   "assignee-writers.spec.ts",
   "audit-export.spec.ts",
