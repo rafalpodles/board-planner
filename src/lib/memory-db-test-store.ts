@@ -32,14 +32,27 @@ function valuesAt(value: unknown, [key, ...rest]: string[]): unknown[] {
   return valuesAt((value as Row | null | undefined)?.[key], rest);
 }
 
-function put(row: Row, path: string, value: unknown): void {
+function put(row: Row, path: string, value: unknown, elements: Filter[] = []): void {
   const [head, ...rest] = path.split(".");
+  const name = /^\$\[(\w+)\]$/.exec(rest[0] ?? "")?.[1];
+  if (name) {
+    const wanted = elements.find((filter) => Object.keys(filter).every((key) => key.startsWith(`${name}.`)));
+    if (!wanted) throw new Error(`memoryDb has no array filter for ${name}`);
+    const condition = Object.fromEntries(Object.entries(wanted).map(([key, sought]) => [key.slice(name.length + 1), sought]));
+    row[head] = (row[head] as Row[]).map((item) => {
+      if (!matches(item, condition)) return item;
+      const changed = { ...item };
+      put(changed, rest.slice(1).join("."), value, elements);
+      return changed;
+    });
+    return;
+  }
   if (rest.length === 0) {
     row[head] = value;
     return;
   }
   const inner = { ...((row[head] as Row | undefined) ?? {}) };
-  put(inner, rest.join("."), value);
+  put(inner, rest.join("."), value, elements);
   row[head] = inner;
 }
 
@@ -64,15 +77,16 @@ function project(row: Row, fields: string[] | null): Row {
  * A scoped database held in memory, whose filters really select: a fake that returns its seed
  * whatever it is asked cannot tell a query on the right person from one on everybody. Understands
  * equality, $or, $in, $nin, $ne and $regex, paths into a subdocument, sort and limit on strings, distinct, and
- * $set / $unset / $pull in updates.
+ * $set (with array filters) / $unset / $pull in updates.
  */
 export function memoryDb(seed: Record<string, Row[]> = {}) {
   const store: Record<string, Row[]> = Object.fromEntries(Object.entries(seed).map(([name, rows]) => [name, rows.map((r) => ({ ...r }))]));
   const calls: { model: string; op: string; filter: Filter; options?: unknown }[] = [];
   const rowsOf = (name: string) => (store[name] ??= []);
 
-  const apply = (row: Row, update: Record<string, Record<string, unknown>>) => {
-    for (const [field, value] of Object.entries(update.$set ?? {})) put(row, field, value);
+  const apply = (row: Row, update: Record<string, Record<string, unknown>>, options?: unknown) => {
+    const elements = (options as { arrayFilters?: Filter[] } | undefined)?.arrayFilters;
+    for (const [field, value] of Object.entries(update.$set ?? {})) put(row, field, value, elements);
     for (const field of Object.keys(update.$unset ?? {})) delete row[field];
     for (const [field, value] of Object.entries(update.$pull ?? {})) {
       row[field] = (row[field] as unknown[]).filter((item) => !same(item, value));
@@ -150,11 +164,11 @@ export function memoryDb(seed: Record<string, Row[]> = {}) {
     updateOne: async (filter: Filter, update: Record<string, Record<string, unknown>>, options?: unknown) => {
       calls.push({ model: name, op: "updateOne", filter, options });
       const row = rowsOf(name).find((r) => matches(r, filter));
-      if (row) apply(row, update);
+      if (row) apply(row, update, options);
     },
     updateMany: async (filter: Filter, update: Record<string, Record<string, unknown>>, options?: unknown) => {
       calls.push({ model: name, op: "updateMany", filter, options });
-      for (const row of rowsOf(name).filter((r) => matches(r, filter))) apply(row, update);
+      for (const row of rowsOf(name).filter((r) => matches(r, filter))) apply(row, update, options);
     },
   });
 

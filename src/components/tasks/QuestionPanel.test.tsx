@@ -41,12 +41,12 @@ const BEN = { _id: "u2", username: "ben", fullName: "Ben Two" };
 type Task = ApiTask & { question: ApiTaskQuestion };
 const task = (over: object = {}) => ({ _id: "t1", status: "checking", execution: {}, archivedAt: null, question: question(), ...over }) as unknown as Task;
 
-function open(first: Task = task(), { mayMove = true, columns = COLUMNS, held = false } = {}) {
+function open(first: Task = task(), { mayMove = true, columns = COLUMNS, held = false, onMakeRule }: { mayMove?: boolean; columns?: AnyColumn[]; held?: boolean; onMakeRule?: (draft: string) => void } = {}) {
   const onAnswered = vi.fn(async () => {});
   const onMove = vi.fn(async () => {});
   let reloaded: Task | null = null;
   const view = (now: Task) => (
-    <QuestionPanel projectId="TP" task={now} columns={columns} viewerId="u1" mayMove={mayMove} held={held} onAnswered={onAnswered} onMove={onMove}
+    <QuestionPanel projectId="TP" task={now} columns={columns} viewerId="u1" mayMove={mayMove} held={held} onAnswered={onAnswered} onMove={onMove} onMakeRule={onMakeRule}
       onReload={async () => { if (reloaded) act(() => rerender(view(reloaded!))); }} />
   );
   const { rerender } = render(view(first));
@@ -545,5 +545,25 @@ describe("a question an agent session asked about the task it holds (BP-1270)", 
     cleanup();
     open(gone);
     expect(status()).toBe("");
+  });
+});
+
+describe("making an answer a rule of the board (BP-1277)", () => {
+  const offered = () => screen.queryByRole("button", { name: "Make It a Rule" });
+
+  it("is offered once the question is answered, and never on one that is open or closed without an answer", () => {
+    const onMakeRule = vi.fn();
+    const { becomes } = open(task(), { onMakeRule });
+    expect(offered()).toBeNull();
+    becomes(task({ question: question({ state: "closed", canAnswer: false }) }));
+    expect(offered()).toBeNull();
+    becomes(task({ status: "todo", question: answeredBy(BEN) }));
+    fireEvent.click(offered()!);
+    expect(onMakeRule.mock.calls).toEqual([["the cluster is there"]]);
+  });
+
+  it("is not offered to somebody who may not make one", () => {
+    open(task({ status: "todo", question: answeredBy(BEN) }));
+    expect(offered()).toBeNull();
   });
 });

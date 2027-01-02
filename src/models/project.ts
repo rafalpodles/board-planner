@@ -43,6 +43,14 @@ const taskTemplateSchema = new Schema(
   }
 );
 
+const boardRuleSchema = new Schema({
+  text: { type: String, required: true },
+  author: { type: Schema.Types.ObjectId, ref: "User", default: null },
+  createdAt: { type: Date, required: true },
+  editedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
+  editedAt: { type: Date, default: null },
+});
+
 const savedViewSchema = new Schema(
   {
     name: { type: String, required: true, trim: true },
@@ -162,6 +170,11 @@ const projectSchema = new Schema<IProject>(
     taskTemplates: {
       type: [taskTemplateSchema],
       default: [],
+    },
+    boardRules: {
+      type: [boardRuleSchema],
+      default: undefined,
+      select: false,
     },
     savedViews: {
       type: [savedViewSchema],

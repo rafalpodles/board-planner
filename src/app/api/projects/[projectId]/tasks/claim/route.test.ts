@@ -868,8 +868,45 @@ describe("the skills of the task's agent", () => {
     expect(response.status).toBe(200);
     const task = await response.json();
     expect(task.agent.skillsLeftOut).toEqual(["beta"]);
-    expect(keepWithheld).toHaveBeenLastCalledWith(scopedToDefaultOrganisation(), String(task._id), "run-1", snapshot);
+    expect(keepWithheld).toHaveBeenLastCalledWith(scopedToDefaultOrganisation(), String(task._id), "run-1", expect.objectContaining(snapshot));
     expect(logged).toHaveBeenCalled();
     logged.mockRestore();
+  });
+});
+
+describe("the board's rules", () => {
+  const claim = (capabilities: string) => POST(request({ ...authed, "x-cp-capabilities": capabilities }), { params: Promise.resolve({ projectId: "CP" }) });
+  const withheld = () => keepWithheld.mock.calls.at(-1)?.[3];
+  const board = async (texts: string[]) => {
+    const usual = await projectFindOne();
+    projectFindOne.mockResolvedValue({ ...usual, boardRules: texts.map((text) => ({ text })) });
+  };
+
+  it("come with a task, in their order, for a worker that tells its agents them", async () => {
+    await board(["One.", "Two."]);
+    expect((await (await claim("board-rules")).json()).boardRules).toEqual(["One.", "Two."]);
+    expect(projectSelect.mock.lastCall?.[0]).toContain("boardRules");
+    expect(withheld()).toMatchObject({ rulesLeftOut: 0 });
+    expect(withheld()).not.toHaveProperty("rulesUnsupported");
+  });
+
+  it("are an empty list on a board without any, which no run goes without", async () => {
+    expect((await (await claim("board-rules")).json()).boardRules).toEqual([]);
+    await claim("skills");
+    expect(withheld()).toMatchObject({ rulesUnsupported: false });
+  });
+
+  it("are not sent to an older worker, which gets its task and is marked", async () => {
+    await board(["One."]);
+    const response = await claim("skills");
+    expect(response.status).toBe(200);
+    expect(await response.json()).not.toHaveProperty("boardRules");
+    expect(withheld()).toMatchObject({ rulesUnsupported: true });
+  });
+
+  it("are counted when one breaks a check made after it was saved", async () => {
+    await board(["One.", "Two\u202E."]);
+    expect((await (await claim("board-rules")).json()).boardRules).toEqual(["One."]);
+    expect(withheld()).toMatchObject({ rulesLeftOut: 1 });
   });
 });

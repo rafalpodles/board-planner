@@ -130,6 +130,24 @@ describe("a person's own export", () => {
     expect(JSON.stringify(data)).not.toMatch(/olas (other )?answer|the agent's question|its reason/);
   });
 
+  it("holds the rules they wrote for a board's agents, as they left them, and not one somebody else changed since", async () => {
+    const { db, store } = database();
+    Object.assign(store.Project.find((p) => p._id === OPEN)!, {
+      boardRules: [
+        { text: "jans rule", author: JAN, createdAt: "2026-11-01", editedBy: null, editedAt: null },
+        { text: "jans wording", author: OLA, createdAt: "2026-11-01", editedBy: JAN, editedAt: "2026-11-02" },
+        { text: "olas wording", author: JAN, createdAt: "2026-11-01", editedBy: OLA, editedAt: "2026-11-03" },
+        { text: "wording of somebody whose account is gone", author: JAN, createdAt: "2026-11-01", editedBy: null, editedAt: "2026-11-04" },
+        { text: "olas rule", author: OLA, createdAt: "2026-11-01", editedBy: null, editedAt: null },
+      ],
+    });
+    const data = await accountExport(db, ME);
+    expect(data.boardRules).toEqual([
+      { board: "BP", createdAt: "2026-11-01", text: "jans rule" },
+      { board: "BP", createdAt: "2026-11-02", text: "jans wording" },
+    ]);
+  });
+
   it("never carries a password hash, a token hash, a provider's subject or a webhook address", async () => {
     const text = JSON.stringify(await accountExport(database().db, ME));
     for (const secret of ["bcrypt-hash-never-exported", "never-exported", "g-secret-subject", "hooks.slack.com", "SECRET", "access-hash", "refresh-hash", "second-access", "second-refresh", "third-access", "third-refresh"]) {

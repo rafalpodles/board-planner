@@ -7,7 +7,7 @@ import { storageLimitOf } from "@/lib/organisation-limits";
 import { formatStorage } from "@/lib/storage-size";
 import { organisationUploads } from "@/lib/upload-ownership";
 import { CONNECTORS } from "@/ee/connectors";
-import { importedRow, type MappedPerson, type RowContext } from "./rows";
+import { importedRow, rulesIn, type MappedPerson, type RowContext } from "./rows";
 import { CHUNKS, FILES, ImportFileError, LEFT_OUT, spooledRows, type SpooledExport } from "./spool";
 import type { ImportOptions, ImportPreview } from "./types";
 
@@ -127,6 +127,8 @@ function leftOut(spooled: SpooledExport): string[] {
   if (spooled.crossBoardLinks) notes.push(plural(spooled.crossBoardLinks, "link to a task on another board", "links to tasks on other boards"));
   const autonomy = isRecord(pm.autonomy) ? pm.autonomy : {};
   if (autonomy.dailyReview || autonomy.handleNeedsHumanReview) notes.push("PM agent autonomy, which starts off on the new board");
+  const refusedRules = (Array.isArray(project.boardRules) ? project.boardRules.length : 0) - rulesIn(project).length;
+  if (refusedRules > 0) notes.push(`${plural(refusedRules, "board rule")} that a board here may not have`);
   const groups = Array.isArray(project.groupRoleMap) ? project.groupRoleMap.length : 0;
   if (groups) notes.push(`${plural(groups, "sign-in group mapping")}: set them again in Project settings, against this organisation's groups`);
   const worker = isRecord(project.worker) ? project.worker : {};
@@ -180,6 +182,7 @@ export async function planImport(db: ScopedDb, spooled: SpooledExport, options: 
       comments: counts.Comment ?? 0,
       history: counts.ActivityLog ?? 0,
       sprints: counts.Sprint ?? 0,
+      boardRules: rulesIn(spooled.project).length,
       auditEntries: counts.ProjectAuditLog ?? 0,
       files: counts[FILES] ?? 0,
       fileBytes: spooled.fileBytes,
@@ -350,6 +353,7 @@ export async function runProjectImport(
     const grantees = await db.User.find({ _id: { $in: [...grants.keys()] } }).select("username").lean<{ _id: Types.ObjectId; username: string }[]>();
     const usernameOf = new Map(grantees.map((account) => [String(account._id), account.username]));
     await db.Grant.insertMany(grantRows);
+    const importedRules = plan.preview.counts.boardRules;
     await db.ProjectAuditLog.create({
       project,
       user: importer,
@@ -358,6 +362,7 @@ export async function runProjectImport(
       lines: [
         `Imported from ${plan.preview.project.sourceKey}, exported ${spooled.exportedAt?.toISOString() ?? "at an unknown time"}`,
         `${plural(plan.preview.counts.tasks, "task")}, ${plural(plan.preview.counts.comments, "comment")}, ${plural(plan.preview.counts.files, "file")}`,
+        ...(importedRules > 0 ? [`${plural(importedRules, "board rule")} for its agents`] : []),
         ...(placeholders.length ? [`${plural(placeholders.length, "placeholder account")} for people with no account here`] : []),
         ...[...grants].map(([subject, role]) => `@${usernameOf.get(subject) ?? subject} was given ${role.label}`),
       ],

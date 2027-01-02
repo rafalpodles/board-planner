@@ -28,8 +28,10 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
 import { MoveQuestionDialog } from "@/components/tasks/RefusedMove";
 import { TaskForm } from "@/components/tasks/TaskForm";
+import { projectRunsWorkers } from "@/lib/worker-gate";
 import { TaskActivityPanel } from "@/components/tasks/TaskActivityPanel";
 import { DecisionPanel } from "@/components/tasks/DecisionPanel";
+import { BoardRuleDialog } from "@/components/settings/BoardRuleDialog";
 import { EarlierQuestions } from "@/components/tasks/EarlierQuestions";
 import { QuestionPanel } from "@/components/tasks/QuestionPanel";
 import { DuplicatesCheck } from "@/ee/ai/DuplicatesCheck";
@@ -367,6 +369,9 @@ function TaskDetailView({
   // Once shown it stays for the visit: what somebody is typing must outlive whatever settles the question
   const [questionShown, setQuestionShown] = useState(waitsOnTheQuestion);
   if (waitsOnTheQuestion && !questionShown) setQuestionShown(true);
+  const canMakeRules = projectRunsWorkers(project?.worker) && holds(project, "agent.manage");
+  const [ruleDraft, setRuleDraft] = useState<string | null>(null);
+  const onMakeRule = canMakeRules ? setRuleDraft : undefined;
   const earlierQuestions = [
     ...(question && !questionShown ? [question] : []),
     ...[...(task.earlierQuestions ?? [])].reverse(),
@@ -679,6 +684,7 @@ function TaskDetailView({
                 }}
                 onReload={async () => onReload()}
                 onMove={handleStatusChange}
+                onMakeRule={onMakeRule}
               />
             )}
 
@@ -799,7 +805,7 @@ function TaskDetailView({
 
             <GitlabActivity projectId={projectId} taskId={task._id} />
 
-            <EarlierQuestions questions={earlierQuestions} />
+            <EarlierQuestions questions={earlierQuestions} onMakeRule={onMakeRule} />
 
             <section className="border-t border-border pt-5">
               <TaskActivityPanel
@@ -810,6 +816,7 @@ function TaskDetailView({
                 historyRefreshKey={historyWrites + savedCount}
                 people={users}
                 canComment={may.comment}
+                canMakeRules={canMakeRules}
                 questions={question ? [question, ...(task.earlierQuestions ?? [])] : task.earlierQuestions}
               />
             </section>
@@ -972,6 +979,9 @@ function TaskDetailView({
         loading={archiving}
       />
 
+      {ruleDraft !== null && (
+        <BoardRuleDialog projectId={projectId} title="Make It a Rule" draft={ruleDraft} onClose={() => setRuleDraft(null)} />
+      )}
       <MoveQuestionDialog questions={moveQuestions} mayOverride={mayOverride} />
     </div>
   );

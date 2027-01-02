@@ -21,7 +21,7 @@ export function findSkill(name: string, skills: ApiSkillSummary[]): ApiSkillSumm
   return found;
 }
 
-/** Undefined when the library could not be read, so that nobody takes it for no skills */
+/** Says so when the library could not be read, so that nobody takes it for no skills */
 export type NamedSkills = { skills: string[] } | { skillsNotRead: string };
 
 export function namesOfSkills(ids: string[], library: ApiSkillSummary[] | null): NamedSkills {

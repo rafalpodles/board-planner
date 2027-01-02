@@ -309,6 +309,10 @@ describe("what a person authored for the machines", () => {
         { _id: "sk1", name: "one", editedBy: JAN, previous: { name: "one", editedBy: OLA } },
         { _id: "sk2", name: "two", editedBy: OLA, previous: { name: "two", editedBy: JAN } },
       ],
+      Project: [
+        { _id: "p1", boardRules: [{ text: "One.", author: JAN, editedBy: OLA }, { text: "Two.", author: OLA, editedBy: JAN }, { text: "Three.", author: JAN, editedBy: null }] },
+        { _id: "p2" },
+      ],
     });
 
   it("deletes the person's personal agents and keeps every other agent", async () => {
@@ -362,6 +366,16 @@ describe("what a person authored for the machines", () => {
       { _id: "sk1", name: "one", editedBy: null, previous: { name: "one", editedBy: OLA } },
       { _id: "sk2", name: "two", editedBy: OLA, previous: { name: "two", editedBy: null } },
     ]);
+  });
+
+  it("keeps a board rule the person wrote or changed, by nobody, and leaves the others on it named (BP-1277)", async () => {
+    const { db, rows, calls } = seed();
+    await eraseAccountTraces(db, USER);
+    expect(rows("Project")).toEqual([
+      { _id: "p1", boardRules: [{ text: "One.", author: null, editedBy: OLA }, { text: "Two.", author: OLA, editedBy: null }, { text: "Three.", author: null, editedBy: null }] },
+      { _id: "p2" },
+    ]);
+    expect(calls.filter((c) => c.model === "Project" && c.op === "updateMany").map((c) => (c.options as { timestamps: boolean }).timestamps)).toEqual([false, false]);
   });
 
   it("rewrites the agent's names in task history, a renamed one included, and keeps the names of agents that stay", async () => {
@@ -592,6 +606,8 @@ describe("references an earlier deletion left behind", () => {
         "Notification.recipient",
         "OAuthConsent.user",
         "PmMessage.triggeredBy",
+        "Project.boardRules.author",
+        "Project.boardRules.editedBy",
         "Role.createdBy",
         "Skill.editedBy",
         "Skill.previous.editedBy",

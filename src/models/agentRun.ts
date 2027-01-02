@@ -81,6 +81,8 @@ const agentRunSchema = new Schema<IAgentRun>(
     skills: { type: [skillSchema], default: undefined },
     skillsUnsupported: { type: Boolean },
     skillsLeftOut: { type: [String], default: undefined },
+    rulesUnsupported: { type: Boolean },
+    rulesLeftOut: { type: Number },
   },
   { timestamps: true }
 );

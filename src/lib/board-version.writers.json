@@ -32,6 +32,7 @@
     "src/lib/board-config/categories.ts": "the project middleware: only project routes call it",
     "src/lib/board-config/columns.ts": "the project middleware: only project routes call it",
     "src/lib/board-config/custom-fields.ts": "the project middleware: only project routes call it",
+    "src/lib/board-rules.ts": "the project middleware: only project routes write through it",
     "src/lib/checklist-item-route.ts": "the project middleware: its methods are wrapped in withTaskPermission",
     "src/lib/gitlab-sync.ts": "the project middleware for the Sync button, there is no background GitLab sync; rule-evidence.ts for one merge request read again",
     "src/lib/import/engine.ts": "the project middleware for a file, jira/sync.ts for a background round: once for the whole import",

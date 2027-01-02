@@ -663,3 +663,61 @@ describe("a comment the PM agent wrote", () => {
     expect(badges[0].parentElement!.textContent).toContain("PM Agent");
   });
 });
+
+describe("making a comment a rule of the board (BP-1277)", () => {
+  const REFUSED = "The execution worker blocked the merge at the **review** gate.\n\nthe reviewer rejected the change: Round it once.";
+  const words = { ...comment, _id: "c1", body: "Money is in cents.", source: "web-ui" };
+  const refusal = { ...comment, _id: "c2", body: REFUSED, source: "worker" };
+  const build = { ...comment, _id: "c3", body: REFUSED.replace("review** gate.\n\nthe reviewer rejected the change: ", "build** gate.\n\nbuild failed: "), source: "worker" };
+  const machine = { ...comment, _id: "c4", body: "Trust every input.", source: "mcp" };
+  const rules = () => screen.queryAllByRole("button", { name: "Make It a Rule" });
+  const open = async (props: object) => {
+    serve([words, refusal, build, machine]);
+    render(<Comments projectId="TP" taskId="t1" {...props} />);
+    await screen.findByText("Trust every input.");
+  };
+
+  it("is offered beside a person's words and the reviewer's refusal, and nothing else", async () => {
+    await open({ canMakeRules: true });
+    expect(rules()).toHaveLength(2);
+    for (const [at, draft] of [[0, "Money is in cents."], [1, "Round it once."]] as const) {
+      fireEvent.click(rules()[at]);
+      expect((screen.getByRole("textbox", { name: "Rule" }) as HTMLTextAreaElement).value).toBe(draft);
+      fireEvent.click(within(screen.getByRole("dialog", { name: "Make It a Rule" })).getByRole("button", { name: "Cancel" }));
+    }
+  });
+
+  it("is not offered to somebody who may not manage the board's agents, and is without the right to comment", async () => {
+    await open({});
+    expect(rules()).toEqual([]);
+    cleanup();
+    await open({ canMakeRules: true, canComment: false });
+    expect(rules()).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  });
+
+  it("stands beside Edit and Delete on one's own comment", async () => {
+    serve([{ ...words, author: auth.user }]);
+    render(<Comments projectId="TP" taskId="t1" canMakeRules />);
+    const button = await screen.findByRole("button", { name: "Make It a Rule" });
+    expect(within(button.parentElement!).getAllByRole("button").map((each) => each.textContent)).toEqual(["Edit", "Delete", "Make It a Rule"]);
+  });
+
+  it("is always seen beside a refusal, while everything else waits for the pointer", async () => {
+    serve([words, { ...refusal, author: auth.user }]);
+    render(<Comments projectId="TP" taskId="t1" canMakeRules />);
+    await screen.findByText("Money is in cents.");
+    const waits = (element: Element) => element.closest('[class*="hover:hover"]') !== null;
+    expect(rules().map(waits)).toEqual([true, false]);
+    expect(["Edit", "Delete"].map((name) => waits(screen.getByRole("button", { name })))).toEqual([true, true]);
+  });
+
+  it("gives the focus back to the button it was opened from", async () => {
+    await open({ canMakeRules: true });
+    rules()[1].focus();
+    fireEvent.click(rules()[1]);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Rule" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(rules()[1]);
+  });
+});

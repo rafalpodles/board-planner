@@ -37,4 +37,11 @@ describe("logProjectAudit", () => {
 
     expect(written()).toBe("Bugevil name");
   });
+
+  it("keeps the joiners that an emoji or a language is written with, and drops any other", async () => {
+    const [family, persian] = ["\u{1F468}\u200D\u{1F469}\u200D\u{1F467}", "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645"];
+    await logProjectAudit(scopedToDefaultOrganisation(), "p1", "u1", "board_rule_added", `${family} ${persian} a\u200Db\u200Cc \u06CC\u200C\u200C\u062E`);
+
+    expect(written()).toBe(`${family} ${persian} abc \u06CC\u062E`);
+  });
 });

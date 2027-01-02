@@ -17,7 +17,7 @@ const preview = (over: Partial<ImportPreview> = {}): ImportPreview => ({
   dryRun: true,
   exportedAt: "2026-12-01T00:00:00.000Z",
   project: { name: "Moon", key: "MOON", sourceKey: "MOON", keyTaken: true },
-  counts: { tasks: 12, comments: 3, history: 40, sprints: 1, auditEntries: 2, files: 1, fileBytes: 2048 },
+  counts: { tasks: 12, comments: 3, history: 40, sprints: 1, boardRules: 0, auditEntries: 2, files: 1, fileBytes: 2048 },
   people: [
     { id: "p-alice", username: "alice", fullName: "Alice", rows: 30, match: { id: "a-alice", username: "alice", fullName: "Alice Here", active: true, chosen: false }, role: "Member" },
     { id: "p-bob", username: "bob", fullName: "Bob", rows: 5, match: null, role: "Owner" },
@@ -74,6 +74,17 @@ describe("Import a project (BP-1012)", () => {
     expect(screen.getByText(/4 records · deactivated here, with no access/)).toBeTruthy();
     expect(screen.getByText(/0 records · no access on the new board/)).toBeTruthy();
     expect(screen.queryByText(/(Member|Viewer) on the new board/)).toBeNull();
+  });
+
+  it("says how many board rules it brings, and nothing of them where there are none (BP-1277)", async () => {
+    const { counts } = preview();
+    for (const [boardRules, words] of [[2, "1 sprint, 2 board rules and 1 file"], [0, "1 sprint and 1 file"]] as const) {
+      fetchMock.mockResolvedValueOnce(answer(200, preview({ counts: { ...counts, boardRules } })));
+      render(<ProjectImport />);
+      choose();
+      expect((await screen.findByTestId("project-import-preview")).textContent).toContain(words);
+      cleanup();
+    }
   });
 
   it("checks the file, then imports it under the key and people chosen on the page", async () => {

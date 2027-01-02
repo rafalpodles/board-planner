@@ -70,8 +70,8 @@ describe.skipIf(!uri)("the library of skills, on a real database (BP-1334)", () 
     expect(await kept()).toHaveLength(1);
     for (let run = 1; run <= 6; run++) {
       await db.Task.updateOne({ _id: task._id }, { $set: { "execution.runId": `r${run}` } });
-      await keepWithheld(db, String(task._id), `r${run}`, { skillsLeftOut: [`s${run}`] });
+      await keepWithheld(db, String(task._id), `r${run}`, { skillsLeftOut: [`s${run}`], rulesUnsupported: true, rulesLeftOut: 2 });
     }
-    expect(await kept()).toEqual([2, 3, 4, 5, 6].map((run) => ({ runId: `r${run}`, skillsLeftOut: [`s${run}`] })));
+    expect(await kept()).toEqual([2, 3, 4, 5, 6].map((run) => ({ runId: `r${run}`, skillsLeftOut: [`s${run}`], rulesUnsupported: true, rulesLeftOut: 2 })));
   });
 });

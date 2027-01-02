@@ -53,6 +53,8 @@ type Run = {
   skills?: RunSkill[];
   skillsUnsupported?: boolean;
   skillsLeftOut?: string[];
+  rulesUnsupported?: boolean;
+  rulesLeftOut?: number;
   finishedAt?: string;
 };
 
@@ -75,6 +77,8 @@ export const runLines = (runs: Run[]) =>
     skills: run.skills?.map(({ name, source, revision }) => ({ name, source, version: revision ?? null })) ?? null,
     ...(run.skillsUnsupported ? { skillsUnsupported: true } : {}),
     ...(run.skillsLeftOut?.length ? { skillsLeftOut: run.skillsLeftOut } : {}),
+    ...(run.rulesUnsupported ? { rulesUnsupported: true } : {}),
+    ...(run.rulesLeftOut ? { rulesLeftOut: run.rulesLeftOut } : {}),
     finishedAt: run.finishedAt ?? null,
   }));
 

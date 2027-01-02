@@ -5,7 +5,8 @@ import { protocolOf, resolveProjectId, withWorker } from "@/lib/middleware";
 import { claimNextTask, releaseExpiredTasks } from "@/lib/task-service";
 import { BoardCannotClaim } from "@/lib/claim-refusal";
 import { ownerReachableProjectIds, verdictFor } from "@/lib/worker-service";
-import { capabilitiesOf, SKILLS } from "@/lib/worker-capabilities";
+import { claimedRules } from "@/lib/board-rules";
+import { BOARD_RULES, capabilitiesOf, SKILLS } from "@/lib/worker-capabilities";
 import { snapshotFor } from "@/lib/agent-snapshot";
 import { keepWithheld } from "@/lib/agent-skills";
 import { agentsBeyond, lackedBy } from "@/lib/agent-providers";
@@ -45,7 +46,7 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   if (swept !== 0) await raiseBoardVersion(db, projectId);
 
   const [project, others, reachable] = await Promise.all([
-    db.Project.findById(projectId).select("_id repositoryUrl repositories githubRepo gitlabRepo gitlabHost worker").lean(),
+    db.Project.findById(projectId).select("_id repositoryUrl repositories githubRepo gitlabRepo gitlabHost worker boardRules").lean(),
     // A worker that lost a contested checkout must be refused here too, not merely left unassigned
     db.Worker.find({ _id: { $ne: worker._id } }).select(
       "_id name host repos enabled lastSeenAt createdAt"
@@ -199,7 +200,10 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
     return answer(new NextResponse(null, { status: 204 }));
   }
 
-  await keepWithheld(db, String(task._id), runId, agent).catch((error) => {
+  const { boardRules, rulesLeftOut } = claimedRules(project?.boardRules);
+  const takesRules = capabilities.includes(BOARD_RULES);
+  const rulesWithheld = takesRules ? { rulesLeftOut } : { rulesUnsupported: boardRules.length > 0 };
+  await keepWithheld(db, String(task._id), runId, { ...agent, ...rulesWithheld }).catch((error) => {
     console.error(`Could not keep what ${projectId}/${String(task._id)} was claimed without`, error);
   });
 
@@ -208,5 +212,5 @@ export const POST = withWorker(async (request, { params, worker, db }) => {
   // read taskNumber as undefined, refused the key "BP-undefined", and left the task held for the
   // full lease. This route used to hand the document straight to NextResponse.json, which called
   // toJSON itself; adding a field alongside it is what removed that.
-  return answer(NextResponse.json({ ...task.toJSON(), agent, previousRejectionReason, lastQuestion, taskContext, namedFiles }));
+  return answer(NextResponse.json({ ...task.toJSON(), agent, previousRejectionReason, lastQuestion, taskContext, namedFiles, ...(takesRules ? { boardRules } : {}) }));
 });

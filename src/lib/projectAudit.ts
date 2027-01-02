@@ -1,19 +1,10 @@
 import { Types } from "mongoose";
 import { ProjectAuditAction } from "@/types";
-import { isControlCodePoint } from "@/lib/identifiers";
 import type { ScopedDb } from "@/lib/db-scope";
+import { onOneLine } from "@/lib/unseen-characters";
 
-// A name somebody typed is one line of text, whatever it carries: a newline would print as a
-// settings line of its own, and a bidi override reorders the rest of the row
-function oneLine(text: string): string {
-  return Array.from(text.replace(/\s+/g, " "), (ch) =>
-    isControlCodePoint(ch.codePointAt(0) ?? 0) ? "" : ch
-  )
-    .join("")
-    .trim();
-}
-
-// Only the lines passed as lines are stored as lines; the view renders nothing else on more than one
+// Only the lines passed as lines are stored as lines; the view renders nothing else on more than one. A name somebody
+// typed is one line, whatever it carries: a newline would print as a settings line of its own
 export async function logProjectAudit(
   db: ScopedDb,
   projectId: Types.ObjectId | string,
@@ -22,7 +13,7 @@ export async function logProjectAudit(
   detail?: string | string[]
 ): Promise<void> {
   try {
-    const lines = (Array.isArray(detail) ? detail : [detail ?? ""]).map(oneLine).filter(Boolean);
+    const lines = (Array.isArray(detail) ? detail : [detail ?? ""]).map(onOneLine).filter(Boolean);
     await db.ProjectAuditLog.create({
       project: projectId,
       user: userId,

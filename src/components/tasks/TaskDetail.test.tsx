@@ -31,8 +31,8 @@ vi.mock("@/components/tasks/detail/MobileCommentBar", () => ({
 
 // The self-fetching panels are stubbed; this spec is about the assembly
 vi.mock("./TaskActivityPanel", () => ({
-  TaskActivityPanel: ({ commentRefreshKey, historyRefreshKey, canComment, questions }: { commentRefreshKey?: number; historyRefreshKey?: number; canComment?: boolean; questions?: { id: string }[] }) => (
-    <div data-testid="activity-panel" data-comment-key={commentRefreshKey} data-history-key={historyRefreshKey} data-can-comment={String(canComment)} data-questions={questions?.map((q) => q.id).join()} />
+  TaskActivityPanel: ({ commentRefreshKey, historyRefreshKey, canComment, canMakeRules, questions }: { commentRefreshKey?: number; historyRefreshKey?: number; canComment?: boolean; canMakeRules?: boolean; questions?: { id: string }[] }) => (
+    <div data-testid="activity-panel" data-comment-key={commentRefreshKey} data-history-key={historyRefreshKey} data-can-comment={String(canComment)} data-can-make-rules={String(canMakeRules)} data-questions={questions?.map((q) => q.id).join()} />
   ),
 }));
 vi.mock("./TaskLinks", () => ({
@@ -430,13 +430,13 @@ describe("TaskDetail", () => {
   });
 
   describe("a role that reads the board (BP-1180)", () => {
-    function serveAs(permissions: readonly string[]) {
+    function serveAs(permissions: readonly string[], board: object = {}) {
       api.get.mockImplementation((url: string) => {
         if (url === "/api/projects/TP/assignable-users") return Promise.resolve([]);
         if (url.startsWith("/api/agent")) return Promise.resolve([]);
         if (url.includes("/tasks/")) return Promise.resolve(task);
         if (url.includes("/sprints")) return Promise.resolve([]);
-        return Promise.resolve({ ...project, canAdmin: false, permissions: [...permissions] });
+        return Promise.resolve({ ...project, ...board, canAdmin: false, permissions: [...permissions] });
       });
     }
 
@@ -462,6 +462,18 @@ describe("TaskDetail", () => {
       expect(screen.getByRole("combobox", { name: "Assignee" }).closest("fieldset")?.disabled).toBe(true);
       expect(screen.queryByText("All changes saved")).toBeNull();
       expect(screen.queryByText("Linked Work")).toBeNull();
+    });
+
+    it.each([
+      ["somebody who may manage the agents of a board that workers run", ["project.read", "agent.manage"], { enabled: true }, "true"],
+      ["somebody who may not", ["project.read", "task.comment"], { enabled: true }, "false"],
+      ["a board that no worker runs", ["project.read", "agent.manage"], { enabled: false }, "false"],
+      ["a board whose workers the instance turned off", ["project.read", "agent.manage"], { enabled: true, lockedByInstance: true }, "false"],
+    ])("decides on making a comment a rule for %s", async (_who, permissions, worker, offered) => {
+      serveAs(permissions, { worker });
+      renderDetail();
+      await loaded();
+      expect(screen.getByTestId("activity-panel").dataset.canMakeRules).toBe(offered);
     });
 
     it("lets a commenter comment and watch, and still not edit or move the task", async () => {
@@ -1031,13 +1043,15 @@ describe("TaskDetail, a question an agent asked (BP-1285)", () => {
   });
   const ANSWERED = asked({ state: "answered", canAnswer: false, answer: { option: "", text: "Postgres", by: null, at: "2027-01-01T10:00:00Z" } });
   let now: object;
+  let board: object;
 
   beforeEach(() => {
+    board = {};
     api.post.mockReset();
     const base = api.get.getMockImplementation()!;
     api.get.mockImplementation((url: string) => {
       if (url === "/api/projects/TP/tasks/6") return Promise.resolve({ ...task, ...now });
-      if (url === "/api/projects/TP") return Promise.resolve({ ...project, columns: COLUMNS });
+      if (url === "/api/projects/TP") return Promise.resolve({ ...project, columns: COLUMNS, ...board });
       return base(url);
     });
   });
@@ -1113,6 +1127,25 @@ describe("TaskDetail, a question an agent asked (BP-1285)", () => {
     expect(screen.queryByTestId("question-panel")).toBeNull();
     expect(within(screen.getByTestId("earlier-questions")).getAllByTestId("question-text").map((each) => each.textContent)).toEqual(["Which database?", "Second?", "First?"]);
     expect(screen.getByTestId("activity-panel").dataset.questions).toBe("q2,q0,q1");
+  });
+
+  it.each([
+    ["the card", { status: "todo", question: ANSWERED, handover: { willRun: true } }],
+    ["the earlier questions", { status: "todo", question: ANSWERED }],
+  ])("makes a rule from an answer in %s, which opens with what the person wrote", async (_where, over) => {
+    board = { worker: { enabled: true }, permissions: ["project.read", "agent.manage"] };
+    await opened(over);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Make It a Rule", hidden: true })));
+    const dialog = within(screen.getByRole("dialog", { name: "Make It a Rule" }));
+    expect((dialog.getByRole("textbox", { name: "Rule" }) as HTMLTextAreaElement).value).toBe("Postgres");
+    await act(async () => fireEvent.click(dialog.getByRole("button", { name: "Cancel" })));
+    expect(screen.queryByRole("dialog", { name: "Make It a Rule" })).toBeNull();
+  });
+
+  it("offers no rule from an answer on a board that no worker runs", async () => {
+    board = { permissions: ["project.read", "agent.manage"] };
+    await opened({ status: "todo", question: ANSWERED });
+    expect(screen.queryByRole("button", { name: "Make It a Rule", hidden: true })).toBeNull();
   });
 
   it("asks the server again whether it can be answered once the task is restored", async () => {

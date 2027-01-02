@@ -224,6 +224,8 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
     skills: skillsIn(body.skills),
     skillsUnsupported: withheld?.skillsUnsupported,
     skillsLeftOut: withheld?.skillsLeftOut,
+    rulesUnsupported: withheld?.rulesUnsupported,
+    rulesLeftOut: withheld?.rulesLeftOut,
   };
 
   try {

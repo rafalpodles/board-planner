@@ -590,6 +590,32 @@ export interface ITaskTemplate {
   acceptanceCriteria: string;
 }
 
+/** One sentence every agent of the board is told, and its reviewer too */
+export interface IBoardRule {
+  _id: Types.ObjectId;
+  text: string;
+  author: Types.ObjectId | null;
+  createdAt: Date;
+  editedBy: Types.ObjectId | null;
+  editedAt: Date | null;
+}
+
+export interface ApiBoardRule {
+  _id: string;
+  text: string;
+  author: { username: string; fullName: string } | null;
+  createdAt: string;
+  editedBy: { username: string; fullName: string } | null;
+  editedAt: string | null;
+  /** Why no agent is told it: it breaks a check made after it was saved */
+  unusable?: string;
+}
+
+export interface ApiBoardRules {
+  rules: ApiBoardRule[];
+  outdatedWorkers: OutdatedWorkers;
+}
+
 export type WebhookEvent =
   | "task_created"
   | "status_changed"
@@ -1039,6 +1065,10 @@ export interface Withheld {
   skillsUnsupported?: boolean;
   /** By name: skills saved before a rule they break */
   skillsLeftOut?: string[];
+  /** The board had rules, and the worker was too old to use any */
+  rulesUnsupported?: boolean;
+  /** How many of the board's rules break a check made after they were saved */
+  rulesLeftOut?: number;
 }
 
 /**
@@ -1348,6 +1378,8 @@ export interface IProject {
   columns: IProjectColumn[];
   /** Absent on a board that never had any */
   columnRules?: IColumnRule[];
+  /** Only where it is asked for by name */
+  boardRules?: IBoardRule[];
   taskTemplates: ITaskTemplate[];
   savedViews: ISavedView[];
   customFields: ICustomField[];
@@ -2360,6 +2392,9 @@ export const PROJECT_AUDIT_ACTIONS = [
   "project_imported",
   // A task refused by a column's rules before it existed, so it has no history to say it in
   "task_creation_refused",
+  "board_rule_added",
+  "board_rule_changed",
+  "board_rule_removed",
 ] as const;
 
 export type ProjectAuditAction = (typeof PROJECT_AUDIT_ACTIONS)[number];
@@ -2570,6 +2605,10 @@ export interface ISkill extends ISkillVersion {
  *
  * `agent.skillsLeftOut` names the chosen skills that are not among these because they break a rule made after
  * they were saved. The board puts them on the run's record by itself; the worker may say so in its log.
+ *
+ * Beside `agent`, a claim has `boardRules`: the board's own rules, each a sentence on one line, in the order
+ * they were added and empty for none. They are text for the prompt and no file. Every writing step gets them
+ * and so does the reviewer, below the worker's own rules; they are never read as part of the change under review.
  */
 export interface ClaimedSkill extends SkillText {
   id: string;
@@ -3088,6 +3127,8 @@ export interface IAgentRun {
   skills?: RunSkill[];
   skillsUnsupported?: Withheld["skillsUnsupported"];
   skillsLeftOut?: Withheld["skillsLeftOut"];
+  rulesUnsupported?: Withheld["rulesUnsupported"];
+  rulesLeftOut?: Withheld["rulesLeftOut"];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -3119,6 +3160,8 @@ export interface ApiAgentRun {
   skills?: RunSkill[];
   skillsUnsupported?: boolean;
   skillsLeftOut?: string[];
+  rulesUnsupported?: boolean;
+  rulesLeftOut?: number;
   finishedAt: string;
 }
 

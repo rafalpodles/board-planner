@@ -42,8 +42,8 @@ describe("the checks stored on a run record", () => {
 });
 
 it("keeps what the run went without, and its absence", () => {
-  const made = new AgentRun({ skillsUnsupported: true, skillsLeftOut: ["beta"] }).toObject();
-  expect([made.skillsUnsupported, made.skillsLeftOut]).toEqual([true, ["beta"]]);
+  const without = { skillsUnsupported: true, skillsLeftOut: ["beta"], rulesUnsupported: true, rulesLeftOut: 2 };
+  expect(new AgentRun(without).toObject()).toMatchObject(without);
   const silent = built([]).toObject();
   expect([silent.skillsUnsupported, silent.skillsLeftOut]).toEqual([undefined, undefined]);
 });

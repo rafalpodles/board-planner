@@ -134,6 +134,10 @@ describe("the skills of a run", () => {
   it("name what was left out, also when nothing else is left", () => {
     expect(skillsLabel({ skills: [], skillsLeftOut: ["beta"] })).toBe("Left out: beta");
     const notes = { name: "notes", source: { kind: "manual", address: "", commit: "" }, revision: 2 } as const;
+    expect(skillsLabel({ rulesLeftOut: 1 })).toBe("Left out: 1 board rule");
+    expect(skillsLabel({ skillsLeftOut: ["beta"], rulesLeftOut: 2 })).toBe("Left out: beta, 2 board rules");
+    expect(skillsLabel({ rulesUnsupported: true })).toBe("Without the board's rules: this machine is too old for them.");
+    expect(skillsLabel({ skillsUnsupported: true, rulesUnsupported: true })).toBe("Without the agent's skills and the board's rules: this machine is too old for them.");
     expect(skillsLabel({ skills: [notes], skillsLeftOut: ["beta", "gamma"] })).toBe("Skills: notes v2. Left out: beta, gamma");
   });
 });
