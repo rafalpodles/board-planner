@@ -17,6 +17,9 @@ const HEAD = "a".repeat(40);
 const OLDER = "b".repeat(40);
 const day = (n: number) => new Date(Date.UTC(2027, 0, n, 9));
 
+// An index may still be building in the background, and is not a question of the list's
+const READS = ["find", "findOne", "aggregate"];
+
 const COLUMNS = [
   { id: "todo", label: "To Do", color: "#111111", role: "approved", order: 0 },
   { id: "doing", label: "Doing", color: "#222222", role: "active", order: 1 },
@@ -174,6 +177,14 @@ describe.skipIf(!uri)("reviewQueue against a real mongod", () => {
     expect(await titles()).toEqual(["handed to a person"]);
   });
 
+  it("judges a column by its own board, where the same name may mean work and not review", async () => {
+    const otherwise = COLUMNS.map((column) => (column.id === "checking" ? { ...column, role: "active" } : column));
+    await db.Project.updateOne({ _id: theirs }, { $set: { columns: otherwise } });
+    await task("in work there", { project: theirs });
+    await task("in review here");
+    expect(await titles()).toEqual(["in review here"]);
+  });
+
   it("offers no action on a review to somebody who may only read its board", async () => {
     await db.Grant.updateOne({ subject: ann._id, object: theirs }, { $set: { relation: "viewer" } });
     await task("mine, where I only read", { project: theirs });
@@ -201,6 +212,26 @@ describe.skipIf(!uri)("reviewQueue against a real mongod", () => {
       const viewer = await person("vic");
       await grant(viewer, theirs, "viewer");
       expect(await titles(viewer)).toEqual([]);
+    });
+
+    it("and a refused change never leave a board the reader cannot read, the machine's owner or not", async () => {
+      await task("asks", asking({ project: hidden }));
+      await task("mine, asks", asking({ project: hidden, assignee: ann._id }));
+      await task("refused", { ...refused(), project: hidden });
+      const queue = await reviewQueue(db, ann);
+      expect(queue).toEqual({ rows: [], omitted: 0, boards: {} });
+      await grant(ann, hidden, "member");
+      expect((await titles()).sort()).toEqual(["asks", "mine, asks", "refused"]);
+    });
+
+    it("and a refused change are not for a role that may only move tasks", async () => {
+      const mover = await db.Role.create({ name: `Mover ${new Types.ObjectId()}`, nameKey: `mover-${new Types.ObjectId()}`, permissions: ["project.read", "task.move"], basedOn: "viewer", createdBy: null } as never);
+      await db.Grant.updateOne({ subject: ann._id, object: theirs }, { $set: { relation: String((mover as { _id: unknown })._id) } });
+      await task("asks", asking());
+      await task("refused", refused());
+      await task("mine to review", { project: theirs });
+      expect((await only()).may).toEqual({ edit: false, move: true, approve: true });
+      expect(await titles()).toEqual(["mine to review"]);
     });
 
     it.each([
@@ -273,6 +304,25 @@ describe.skipIf(!uri)("reviewQueue against a real mongod", () => {
       expect(await titles()).toEqual(["half approved", "approved on another board only"]);
     });
 
+    it("carry the few reports a row shows, a refusal before a pass, and count the others", async () => {
+      const id = await task("to review", { linkedPRs: [link(1)] });
+      const report = (minute: number, commit: string, result = "passed") => ({
+        project: mine, task: id, taskKey: "MINE-1", worker: machine, outcome: "delivered", startedAt: day(1), finishedAt: new Date(day(1).getTime() + minute * 60_000),
+        pullRequests: [{ url: `${REPO}/pull/1`, commit, checks: [{ name: `run ${minute}`, result }] }],
+      });
+      await db.AgentRun.insertMany([...Array.from({ length: 6 }, (_, at) => report(at, HEAD, at === 0 ? "refused" : "passed")), ...Array.from({ length: 4 }, (_, at) => report(at - 9, OLDER))] as never);
+      const { proof } = await only();
+      const [{ reports, omitted }] = proof!.pullRequests;
+      expect(reports.map(({ commit, checks }) => [commit, checks![0].name])).toEqual([[HEAD, "run 0"], [HEAD, "run 5"], [HEAD, "run 4"]]);
+      expect(omitted).toBe(7);
+      expect(proof).not.toHaveProperty("lastRunWithoutPullRequest");
+
+      await db.Task.updateOne({ _id: id }, { $set: { "linkedPRs.0.headSha": "c".repeat(40), "linkedPRs.0.updatedAt": day(9) } });
+      const [later] = (await only()).proof!.pullRequests;
+      expect(later.reports.map(({ standing }) => standing)).toEqual(["outOfDate"]);
+      expect(later.omitted).toBe(9);
+    });
+
     it("say nothing of one that only a run has named", async () => {
       const id = await task("to review");
       await db.AgentRun.create({ project: mine, task: id, taskKey: "MINE-1", worker: machine, outcome: "delivered", startedAt: day(1), finishedAt: day(1), pullRequests: [{ url: `${REPO}/pull/77`, commit: HEAD }] } as never);
@@ -302,6 +352,35 @@ describe.skipIf(!uri)("reviewQueue against a real mongod", () => {
     expect(together.get(String(quiet))!.pullRequests[0].reports).toHaveLength(1);
   });
 
+  it("reads by an index the tasks that may wait, and not every task of every board", async () => {
+    await mongoose.models.Task.createIndexes();
+    const elsewhere = ["todo", "doing", "done", "checking"];
+    await db.Task.insertMany(
+      Array.from({ length: 1000 }, (_, at) => ({
+        project: [mine, theirs][at % 2], taskNumber: 5000 + at, title: "of others", category: "feature", status: elsewhere[at % 4], assignee: bob._id, createdBy: bob._id,
+      })) as never
+    );
+    await task("mine");
+    await task("asks", asking());
+    await task("refused", refused());
+    const filters: Record<string, unknown>[] = [];
+    mongoose.set("debug", (collection: string, method: string, filter: Record<string, unknown>) => void (collection === "tasks" && method === "find" && filters.push(filter)));
+    try {
+      expect(await titles()).toHaveLength(3);
+    } finally {
+      mongoose.set("debug", false);
+    }
+    expect(filters).toHaveLength(1);
+    expect(filters[0].organisation).toEqual(db.organisation);
+    const { executionStats, queryPlanner } = (await mongoose.connection.db!.collection("tasks").find(filters[0]).explain("executionStats")) as {
+      executionStats: { totalDocsExamined: number };
+      queryPlanner: { winningPlan: unknown };
+    };
+    expect(JSON.stringify(queryPlanner.winningPlan)).not.toContain("COLLSCAN");
+    // The 250 in a review column may be looked at, the others not
+    expect(executionStats.totalDocsExamined).toBeLessThan(500);
+  });
+
   it("asks the database as often for 200 tasks as for a few, and answers no more than that many", async () => {
     const asked: string[] = [];
     const fill = async (from: number, to: number) => {
@@ -315,7 +394,7 @@ describe.skipIf(!uri)("reviewQueue against a real mongod", () => {
     };
     const counted = async () => {
       asked.length = 0;
-      mongoose.set("debug", (collection: string, method: string) => void asked.push(`${collection}.${method}`));
+      mongoose.set("debug", (collection: string, method: string) => void (READS.includes(method) && asked.push(`${collection}.${method}`)));
       try {
         return await reviewQueue(db, ann);
       } finally {

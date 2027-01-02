@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useApi } from "@/hooks/use-api";
 import { Button } from "@/components/ui/Button";
+import { HELD_LOOK } from "@/hooks/use-seen";
 import type { ApiLinkedPR, ApiPullRequestApproval } from "@/types";
 
 const short = (commit: string) => commit.slice(0, 7);
@@ -51,20 +52,6 @@ function InShort({ pr, approval }: { pr: ApiLinkedPR; approval: ApiPullRequestAp
       <span className="text-text-muted">: {pr.headSha === approval.commit ? `now goes into ${pr.baseBranch}` : "new commits since"}</span>
     </>
   );
-}
-
-/** How long the list has to have been on the screen as it is: a press sooner was aimed at what was there before */
-export const SEEN_AFTER_MS = 500;
-
-/** Whether what is shown has been there long enough. Of the whole list, since a change in one row moves the others. */
-export function useSeen(shown: string): boolean {
-  const [seen, setSeen] = useState(shown);
-  useEffect(() => {
-    if (seen === shown) return;
-    const timer = setTimeout(() => setSeen(shown), SEEN_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, [seen, shown]);
-  return seen === shown;
 }
 
 /** What a press on one pull request acts on */
@@ -159,7 +146,6 @@ export function PullRequestApproval({
     "aria-disabled": waits,
     "aria-busy": doing === what,
   });
-  const dimmed = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 
   return (
     <div data-testid="pr-approval" className="flex flex-col gap-1.5 px-3 pb-2 text-xs">
@@ -178,7 +164,7 @@ export function PullRequestApproval({
               <Button
                 {...button("withdraw")}
                 variant="linkMuted"
-                className={`min-h-11 sm:min-h-0 ${dimmed}`}
+                className={`min-h-11 sm:min-h-0 ${HELD_LOOK}`}
                 aria-label={doing === "withdraw" ? `Withdrawing… the approval of pull request #${pr.number}` : `Withdraw Approval of pull request #${pr.number}`}
                 onClick={withdraw}
               >
@@ -189,7 +175,7 @@ export function PullRequestApproval({
               <Button
                 {...button("approve")}
                 variant="secondary"
-                className={dimmed}
+                className={HELD_LOOK}
                 aria-label={`${doing === "approve" ? "Approving…" : "Approve"} ${short(headSha)} of pull request #${pr.number}${pr.baseBranch ? ` into ${pr.baseBranch}` : ""}`}
                 onClick={approve}
               >
@@ -206,7 +192,7 @@ export function PullRequestApproval({
               <Button
                 {...button("read")}
                 variant="secondary"
-                className={dimmed}
+                className={HELD_LOOK}
                 aria-label={`${doing === "read" ? "Reading…" : "Read Latest Commit of"} pull request #${pr.number}`}
                 onClick={readCommit}
               >

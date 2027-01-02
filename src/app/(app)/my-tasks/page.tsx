@@ -48,8 +48,7 @@ const orderOf = (task: MyTask) =>
 
 export default function MyTasksPage() {
   const [tasks, setTasks] = useState<MyTask[]>([]);
-  // Null when it could not be loaded
-  const [queue, setQueue] = useState<ApiReviewQueue | null>(null);
+  const [queue, setQueue] = useState<ApiReviewQueue | "failed" | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [hideDone, setHideDone] = useState(true);
@@ -57,17 +56,26 @@ export default function MyTasksPage() {
   const { toast } = useToast();
   const { user } = useAuth();
   const loadSeq = useRef(0);
+  const queueSeq = useRef(0);
+
+  const loadQueue = useCallback(() => {
+    const seq = ++queueSeq.current;
+    setQueue(null);
+    api.get("/api/tasks/review").then(
+      (waiting: ApiReviewQueue) => void (seq === queueSeq.current && setQueue(waiting)),
+      () => void (seq === queueSeq.current && setQueue("failed"))
+    );
+  }, [api]);
 
   const load = useCallback(() => {
     // A request overtaken by a later one applies nothing: without this, a retry that succeeds is
     // replaced by the failure of the load it replaced, or the other way round
     const seq = ++loadSeq.current;
     setLoading(true);
-    const review: Promise<ApiReviewQueue | null> = api.get("/api/tasks/review").catch(() => null);
-    Promise.all([api.get("/api/tasks/mine"), review])
-      .then(([mine, waiting]: [IncomingTask[], ApiReviewQueue | null]) => {
+    api
+      .get("/api/tasks/mine")
+      .then((mine: IncomingTask[]) => {
         if (seq !== loadSeq.current) return;
-        setQueue(waiting);
         setTasks(mine.filter((task): task is MyTask => !!task.project));
         setFailed(false);
       })
@@ -82,6 +90,7 @@ export default function MyTasksPage() {
   }, [api, toast]);
 
   useEffect(load, [load]);
+  useEffect(loadQueue, [loadQueue]);
 
   const filtered = hideDone ? tasks.filter((t) => t.statusRole !== "done") : tasks;
   const sorted = [...filtered].sort((a, b) => orderOf(a) - orderOf(b));
@@ -126,10 +135,10 @@ export default function MyTasksPage() {
           />
         ) : (
           <div className="space-y-6">
-            {queue ? (
-              <ReviewQueue queue={queue} viewerId={user?._id} />
+            {queue === "failed" ? (
+              <LoadFailed variant="row" className="mb-0" testId="review-queue-error" message="Failed to load what waits for you." onRetry={loadQueue} />
             ) : (
-              <LoadFailed variant="row" className="mb-0" testId="review-queue-error" message="Failed to load what waits for you." onRetry={load} />
+              queue && <ReviewQueue queue={queue} viewerId={user?._id} />
             )}
             {sorted.length === 0 && (
               <EmptyState page>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
+import { HELD_LOOK, useSeen } from "@/hooks/use-seen";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -18,6 +19,8 @@ interface DecisionPanelProps {
   onSettled?: (refusal: unknown) => void;
   /** Inside a row that already says it is a refused change */
   inRow?: boolean;
+  /** The list it is in has changed a moment ago, so a button may have moved under the hand */
+  held?: boolean;
 }
 
 /** What the panel calls a machine the fleet no longer names. */
@@ -174,13 +177,15 @@ function waitsForTheMachine(state: TaskDecisionState, acceptable: boolean): stri
   return acceptable ? " Trying again waits for it; giving up does not." : "";
 }
 
-type Asking = "accept" | "abandon" | null;
+/** With the commit it asks about: the record can be replaced behind an open dialog */
+type Asking = { what: "accept" | "abandon"; commit: string } | null;
 
-export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnswer = true, onSettled, inRow = false }: DecisionPanelProps) {
+export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnswer = true, onSettled, inRow = false, held = false }: DecisionPanelProps) {
   const api = useApi();
   const { toast } = useToast();
   const [busy, setBusy] = useState<"accept" | "decline" | "abandon" | null>(null);
   const [asking, setAsking] = useState<Asking>(null);
+  const askingSeen = useSeen(asking ? `${asking.what} ${asking.commit}` : "");
   // Held in state rather than read at render time, so the ten-minute mark can arrive while
   // somebody is looking at the panel rather than only when they reload it.
   const [now, setNow] = useState(() => Date.now());
@@ -286,10 +291,14 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
   const presumedGone = LIVE.includes(state) && quiet;
   const canAccept = ANSWERABLE.includes(state) && decision.acceptable;
 
+  const asked = decision;
+  const asks = (what: "accept" | "abandon") => asking?.what === what && asking.commit === asked.commit;
+  const ask = (what: "accept" | "abandon") => () => !held && setAsking({ what, commit: asked.commit });
+
   async function answer(verdict: "accept" | "decline" | "abandon") {
     setBusy(verdict);
     try {
-      await api.post(`/api/projects/${projectId}/tasks/${taskId}/decision`, { verdict });
+      await api.post(`/api/projects/${projectId}/tasks/${taskId}/decision`, { verdict, commit: asked.commit });
       onSettled?.(null);
       onAnswered();
     } catch (error) {
@@ -516,7 +525,9 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
               <Button
                 variant="danger"
                 size="sm"
-                onClick={() => setAsking("accept")}
+                className={HELD_LOOK}
+                onClick={ask("accept")}
+                aria-disabled={held || undefined}
                 disabled={busy !== null}
               >
                 {state === "pending" ? "Accept and Push" : "Try Again"}
@@ -528,7 +539,9 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => answer("decline")}
+                className={HELD_LOOK}
+                onClick={() => !held && answer("decline")}
+                aria-disabled={held || undefined}
                 disabled={busy !== null}
               >
                 {busy === "decline" ? "Declining…" : "Decline"}
@@ -537,7 +550,9 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => setAsking("abandon")}
+              className={HELD_LOOK}
+              onClick={ask("abandon")}
+              aria-disabled={held || undefined}
               disabled={busy !== null}
             >
               Give Up
@@ -554,7 +569,8 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
       </div>
 
       <ConfirmDialog
-        open={asking === "accept"}
+        open={asks("accept")}
+        held={inRow && !askingSeen}
         onClose={() => setAsking(null)}
         onConfirm={() => answer("accept")}
         title="Accept This Change?"
@@ -565,7 +581,8 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
       />
 
       <ConfirmDialog
-        open={asking === "abandon"}
+        open={asks("abandon")}
+        held={inRow && !askingSeen}
         onClose={() => setAsking(null)}
         onConfirm={() => answer("abandon")}
         title="Give Up on This Change?"

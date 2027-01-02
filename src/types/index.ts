@@ -2008,7 +2008,8 @@ export interface ApiReviewRow {
   /** On a review: what the board has read and is not closed */
   linkedPRs?: ApiLinkedPR[];
   approvals?: ApiPullRequestApproval[];
-  proof?: ApiTaskProof;
+  /** With the few reports a row shows; the others are counted in `omitted` */
+  proof?: Omit<ApiTaskProof, "lastRunWithoutPullRequest">;
   question?: ApiTaskQuestion;
 }
 

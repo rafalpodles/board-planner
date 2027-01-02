@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SEEN_AFTER_MS } from "@/hooks/use-seen";
 import { ReviewQueue } from "./ReviewQueue";
 import type { ApiReviewQueue, ApiReviewRow } from "@/types";
 
@@ -47,11 +48,30 @@ const show = (rows: ApiReviewRow[], over: Partial<ApiReviewQueue> = {}) =>
   );
 const rowOf = (n: number) => screen.getByRole("link", { name: `Task ${n}` }).closest("li")!;
 const titles = () => screen.getAllByTestId("review-row").map((each) => within(each).getByRole("link", { name: /^Task/ }).textContent);
-const press = (name: RegExp | string, n: number) => act(async () => fireEvent.click(within(rowOf(n)).getByRole("button", { name })));
+const look = () => act(async () => void (await vi.advanceTimersByTimeAsync(SEEN_AFTER_MS)));
+/** A press at once, as the second one of a double click */
+const pressAgain = (name: RegExp | string, n: number) => act(async () => fireEvent.click(within(rowOf(n)).getByRole("button", { name })));
+const press = async (name: RegExp | string, n: number) => {
+  await look();
+  await pressAgain(name, n);
+};
+const waits = (name: RegExp | string, n: number) => within(rowOf(n)).getByRole("button", { name }).getAttribute("aria-disabled") === "true";
+/** An answer of the server that comes when the test says so */
+const later = () => {
+  let arrive = (_: unknown) => {};
+  const answer = new Promise((resolve) => (arrive = resolve));
+  return { answer, arrive: (body: unknown) => act(async () => arrive(body)) };
+};
 const conflict = (message = "no") => Object.assign(new Error(message), { status: 409, body: {} });
 
-beforeEach(() => vi.resetAllMocks());
-afterEach(cleanup);
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe("what waits for me", () => {
   it("is not on the page when nothing waits", () => {
@@ -107,7 +127,6 @@ describe("approving", () => {
     await press(/^Approve/, 2);
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "Task 1" }));
     approves(1);
-    await waitFor(() => expect(within(rowOf(1)).getByRole("button", { name: /^Approve/ }).getAttribute("aria-disabled")).toBe("false"));
     await press(/^Approve/, 1);
     expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Waiting for Me 0" }));
     expect(screen.getByText("Nothing waits for you.")).toBeTruthy();
@@ -127,15 +146,6 @@ describe("approving", () => {
     await press(/^Approve .* #1 /, 1);
     expect(titles()).toEqual(["Task 1", "Task 2"]);
     expect(within(rowOf(1)).getAllByTestId("pr-approval")[0].textContent).toContain("Approved");
-  });
-
-  it("holds the next row's button for a moment, since it has just moved under the hand", async () => {
-    approves(1);
-    show([row(1), row(2)]);
-    await press(/^Approve/, 1);
-    await press(/^Approve/, 2);
-    expect(api.post).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(within(rowOf(2)).getByRole("button", { name: /^Approve/ }).getAttribute("aria-disabled")).toBe("false"));
   });
 
   it("leaves a refused one on its row with the reason, and what it is now", async () => {
@@ -228,4 +238,158 @@ describe("a refused change", () => {
     expect(toast).not.toHaveBeenCalled();
     expect(api.get).toHaveBeenCalledTimes(2);
   });
+});
+
+describe("a button acts only on what has been on the screen for a moment", () => {
+  const opened = { question: { status: "asked", question, earlierQuestions: [] }, verdict: { status: "asked", decision } };
+  const readsBoth = () =>
+    api.get.mockImplementation((path: string) => {
+      const _id = path.split("/").pop()!;
+      return Promise.resolve({ ...(_id === "t1" || _id === "t2" ? opened.verdict : opened.question), _id });
+    });
+  const sent = () => api.post.mock.calls.map(([path, body]) => [/tasks\/(\w+)\//.exec(path)![1], body.verdict ?? path.split("/").pop()]);
+
+  it("not as the list appears", async () => {
+    show([row(1)]);
+    await pressAgain(/^Approve/, 1);
+    expect(api.post).not.toHaveBeenCalled();
+    expect(waits(/^Approve/, 1)).toBe(true);
+    await look();
+    expect(waits(/^Approve/, 1)).toBe(false);
+  });
+
+  it("approve: the next row, and the eleventh in the place of the tenth", async () => {
+    api.post.mockImplementation((_path: string, { url }: { url: string }) => Promise.resolve({ approvals: [approval(Number(url.split("/").pop()))] }));
+    show(Array.from({ length: 12 }, (_, at) => row(at + 1)));
+    await press(/^Approve/, 3);
+    await pressAgain(/^Approve/, 4);
+    await pressAgain(/^Approve/, 11);
+    expect(sent()).toEqual([["t3", "approval"]]);
+    await press(/^Approve/, 11);
+    expect(sent()).toHaveLength(2);
+  });
+
+  it("decline: the change below", async () => {
+    readsBoth();
+    api.post.mockResolvedValue({});
+    show([refusedChange(1), refusedChange(2)]);
+    await press(/^Review Change/, 1);
+    await press(/^Review Change/, 2);
+    await press("Decline", 1);
+    await pressAgain("Decline", 2);
+    await pressAgain("Give Up", 2);
+    expect(sent()).toEqual([["t1", "decline"]]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await press("Decline", 2);
+    expect(sent()).toHaveLength(2);
+  });
+
+  it("accept: the change below, and the dialog that opens under the hand", async () => {
+    readsBoth();
+    api.post.mockResolvedValue({});
+    show([refusedChange(1), refusedChange(2)]);
+    await press(/^Review Change/, 1);
+    await press(/^Review Change/, 2);
+    await press("Accept and Push", 1);
+    const confirm = () => act(async () => fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Accept and Push" })));
+    await confirm();
+    expect(api.post).not.toHaveBeenCalled();
+    await look();
+    await confirm();
+    expect(sent()).toEqual([["t1", "accept"]]);
+    await pressAgain("Accept and Push", 2);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("answer: the question below, by the button and by the form", async () => {
+    readsBoth();
+    api.post.mockResolvedValue(opened.question);
+    show([asks(3), asks(4)]);
+    for (const n of [3, 4]) {
+      await press(/^Answer O/, n);
+      await act(async () => fireEvent.change(within(rowOf(n)).getByRole("textbox"), { target: { value: "So" } }));
+    }
+    await press("Answer and Continue", 3);
+    await pressAgain("Answer and Continue", 4);
+    await act(async () => fireEvent.submit(within(rowOf(4)).getByRole("textbox").closest("form")!));
+    expect(sent()).toEqual([["t3", "answer"]]);
+    await press("Answer and Continue", 4);
+    expect(sent()).toHaveLength(2);
+  });
+
+  it("nor while another row opens above it", async () => {
+    readsBoth();
+    show([refusedChange(1), row(5)]);
+    await press(/^Review Change/, 1);
+    await pressAgain(/^Approve/, 5);
+    await pressAgain("Close ONE-1", 1);
+    expect(api.post).not.toHaveBeenCalled();
+    expect(screen.getByTestId("decision-panel")).toBeTruthy();
+  });
+});
+
+describe("where the focus goes", () => {
+  it("stays with somebody who has gone on to another row meanwhile", async () => {
+    api.get.mockResolvedValue({ _id: "t2", status: "asked", question, earlierQuestions: [] });
+    const approving = later();
+    api.post.mockReturnValue(approving.answer);
+    show([row(1), asks(2), row(3)]);
+    await press("Answer ONE-2", 2);
+    await press(/^Approve/, 1);
+    const box = screen.getByRole("textbox");
+    box.focus();
+    await approving.arrive({ approvals: [approval(1)] });
+    expect(titles()).toEqual(["Task 2", "Task 3"]);
+    expect(document.activeElement).toBe(box);
+  });
+
+  it("goes to a row that is still there when two approvals were under way", async () => {
+    const [first, second] = [later(), later()];
+    api.post.mockReturnValueOnce(first.answer).mockReturnValueOnce(second.answer);
+    show([row(1), row(2), row(3)]);
+    await press(/^Approve/, 1);
+    await pressAgain(/^Approve/, 2);
+    (document.activeElement as HTMLElement).blur();
+    await second.arrive({ approvals: [approval(2)] });
+    (document.activeElement as HTMLElement).blur();
+    await first.arrive({ approvals: [approval(1)] });
+    expect(titles()).toEqual(["Task 3"]);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Task 3" }));
+  });
+});
+
+describe("a pull request on two tasks", () => {
+  const shared = (n: number, ...links: number[]) => row(n, { linkedPRs: links.map((each) => link(each)) as never });
+
+  it("takes both off the list with one approval", async () => {
+    api.post.mockResolvedValue({ approvals: [approval(7)] });
+    show([shared(1, 7), shared(2, 7), row(3)]);
+    await press(/^Approve/, 1);
+    expect(titles()).toEqual(["Task 3"]);
+    expect(screen.getByRole("status").textContent).toBe("ONE-1, ONE-2 approved");
+  });
+
+  it("is approved on the other as well when that waits for another one", async () => {
+    api.post.mockResolvedValue({ approvals: [approval(7)] });
+    show([shared(1, 7), shared(2, 7, 8)]);
+    await press(/^Approve/, 1);
+    expect(within(rowOf(2)).getAllByTestId("pr-approval").map((each) => /Not approved|Approved/.exec(each.textContent!)![0])).toEqual(["Approved", "Not approved"]);
+  });
+
+  it("is not taken for approved where the board read another commit of it", async () => {
+    api.post.mockResolvedValue({ approvals: [approval(7)] });
+    show([shared(1, 7), row(2, { linkedPRs: [link(7, { headSha: "c".repeat(40) })] as never })]);
+    await press(/^Approve/, 1);
+    expect(titles()).toEqual(["Task 2"]);
+    expect(screen.getByTestId("pr-approval").textContent).toContain("Not approved");
+  });
+});
+
+it("sends with a verdict the commit that was on the screen", async () => {
+  api.get.mockResolvedValue({ _id: "t1", status: "asked", decision });
+  api.post.mockResolvedValue({});
+  show([refusedChange(1)]);
+  await press(/^Review Change/, 1);
+  await press("Decline", 1);
+  expect(api.post).toHaveBeenCalledWith("/api/projects/p1/tasks/t1/decision", { verdict: "decline", commit: HEAD });
 });

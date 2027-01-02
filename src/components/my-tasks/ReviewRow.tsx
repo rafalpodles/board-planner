@@ -1,18 +1,19 @@
 "use client";
 
-import { useId, useRef, useState, type Ref } from "react";
+import { useId, useLayoutEffect, useRef, useState, type Ref } from "react";
 import Link from "next/link";
 import { useApi } from "@/hooks/use-api";
+import { HELD_LOOK } from "@/hooks/use-seen";
 import { DecisionPanel } from "@/components/tasks/DecisionPanel";
 import { QuestionPanel } from "@/components/tasks/QuestionPanel";
 import { LinkedPullRequests } from "@/components/tasks/detail/LinkedPullRequests";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { columnFor } from "@/lib/columns";
-import { isReviewed, underReview } from "@/lib/review-row";
+import { approvalsNow, underReview, type KnownApprovals } from "@/lib/review-row";
 import { forHowLong } from "@/lib/time";
 import { taskPath } from "@/lib/urls";
-import type { ApiPullRequestApproval, ApiReviewBoard, ApiReviewRow, ApiTask } from "@/types";
+import type { ApiLinkedPR, ApiPullRequestApproval, ApiReviewBoard, ApiReviewRow, ApiTask } from "@/types";
 
 const WAITS_FOR = { question: "Question", verdict: "Refused Change" };
 const OPENS = { question: "Answer", verdict: "Review Change" };
@@ -24,21 +25,25 @@ interface ReviewRowProps {
   row: ApiReviewRow;
   board: ApiReviewBoard;
   viewerId?: string;
-  /** What stands above it in the list */
-  above: string;
+  known: KnownApprovals;
+  /** Something in the list has changed a moment ago, and with it what is under the hand */
+  held: boolean;
   titleRef: Ref<HTMLAnchorElement>;
-  /** It no longer waits for the reader, and this is what they did */
-  onDone: (did: string) => void;
+  /** What the row holds now: when that changes, the rows below move */
+  onShown: (id: string, what: string) => void;
+  onApprovals: (link: ApiLinkedPR, approvals: ApiPullRequestApproval[]) => void;
+  onRead: (links: ApiLinkedPR[], approvals: ApiPullRequestApproval[]) => void;
+  /** Answers whether nothing is left to approve, and the row has gone */
+  onApproved: () => boolean;
+  onAnswered: () => void;
 }
 
-export function ReviewRow({ row, board, viewerId, above, titleRef, onDone }: ReviewRowProps) {
+export function ReviewRow({ row, board, viewerId, known, held, titleRef, onShown, onApprovals, onRead, onApproved, onAnswered }: ReviewRowProps) {
   const api = useApi();
   const [task, setTask] = useState<ApiTask | null>(null);
-  const [approvals, setApprovals] = useState(row.approvals ?? []);
   const [open, setOpen] = useState(false);
   const [reading, setReading] = useState(false);
   const [failed, setFailed] = useState("");
-  const latest = useRef(approvals);
   const done = useRef(false);
   const panel = useId();
 
@@ -46,23 +51,25 @@ export function ReviewRow({ row, board, viewerId, above, titleRef, onDone }: Rev
   const key = `${board.key}-${row.taskNumber}`;
   const column = columnFor({ columns: board.columns }, task?.status ?? row.status);
   const links = underReview(task?.linkedPRs ?? row.linkedPRs);
+  const approvals = approvalsNow(known, row.project, links, row.approvals);
   const proof = task?.proof ?? row.proof;
+  const { question, decision } = task ?? {};
+  const what = JSON.stringify([
+    open, failed, links, approvals, proof, task?.status, task?.execution?.phase,
+    question?.id, question?.state, decision?.commit, decision?.createdAt, decision?.state, decision?.error,
+  ]);
+  useLayoutEffect(() => onShown(row._id, what), [onShown, row._id, what]);
 
-  function keep(now: ApiPullRequestApproval[]) {
-    latest.current = now;
-    setApprovals(now);
-  }
-
-  function finish(did: string) {
+  function answered() {
     done.current = true;
-    onDone(`${key} ${did}`);
+    onAnswered();
   }
 
   async function read() {
     if (done.current) return;
     const now = (await api.get(route)) as ApiTask;
     setTask(now);
-    keep(now.approvals ?? []);
+    onRead(underReview(now.linkedPRs), now.approvals ?? []);
   }
 
   // The row says already what was refused: a reading that fails adds nothing to it
@@ -129,9 +136,9 @@ export function ReviewRow({ row, board, viewerId, above, titleRef, onDone }: Rev
           approvals={approvals}
           proof={proof && { ...proof, pullRequests: proof.pullRequests.filter(({ state }) => state !== null), omitted: undefined }}
           mayApprove={row.may.approve}
-          onApprovals={(url, now) => keep([...latest.current.filter((approval) => approval.url !== url), ...now])}
-          onChanged={() => (isReviewed(links, latest.current) ? finish("approved") : readAgain())}
-          above={above}
+          onApprovals={(url, now) => links.filter((link) => link.url === url).forEach((link) => onApprovals(link, now))}
+          onChanged={() => (onApproved() ? undefined : readAgain())}
+          held={held}
         />
       ) : (
         <>
@@ -145,10 +152,11 @@ export function ReviewRow({ row, board, viewerId, above, titleRef, onDone }: Rev
                   columns={board.columns}
                   viewerId={viewerId}
                   mayMove={row.may.edit && row.may.move}
-                  onAnswered={async () => finish("answered")}
+                  onAnswered={async () => answered()}
                   onReload={readAgain}
                   onMove={moveBack}
                   inRow
+                  held={held}
                 />
               )}
               {row.waitsFor === "verdict" && (
@@ -159,7 +167,8 @@ export function ReviewRow({ row, board, viewerId, above, titleRef, onDone }: Rev
                   canAnswer={row.may.edit}
                   onAnswered={readAgain}
                   inRow
-                  onSettled={(refusal) => (refusal ? setFailed(notRecorded(refusal)) : finish("answered"))}
+                  held={held}
+                  onSettled={(refusal) => (refusal ? setFailed(notRecorded(refusal)) : answered())}
                 />
               )}
             </div>
@@ -172,8 +181,9 @@ export function ReviewRow({ row, board, viewerId, above, titleRef, onDone }: Rev
               aria-expanded={open}
               aria-controls={open ? panel : undefined}
               aria-label={`${open ? "Close" : OPENS[row.waitsFor]} ${key}`}
-              aria-disabled={reading}
-              onClick={reading ? undefined : toggle}
+              className={HELD_LOOK}
+              aria-disabled={reading || held}
+              onClick={reading || held ? undefined : toggle}
             >
               {reading ? "Loading…" : open ? "Close" : OPENS[row.waitsFor]}
             </Button>

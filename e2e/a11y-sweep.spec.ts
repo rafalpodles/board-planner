@@ -409,8 +409,9 @@ const SCREENS: Screen[] = [
     open: async (page) => {
       await page.goto("/my-tasks");
       await page.getByRole("button", { name: /^Answer / }).click({ timeout: 90_000 });
-      await page.getByRole("button", { name: /^Review Change / }).click();
+      // A press is not taken while the list moves, and the question moves it when it opens
       await expect(page.getByTestId("question-panel")).toBeVisible();
+      await page.getByRole("button", { name: /^Review Change / }).click();
     },
     ready: (page) => page.getByTestId("decision-panel"),
   },

@@ -1,11 +1,12 @@
 "use client";
 
 import type { CSSProperties } from "react";
+import { useSeen } from "@/hooks/use-seen";
 import { PullRequestState } from "@/components/tasks/PullRequestBadge";
 import { formatDay } from "@/lib/connection-health";
 import { repositoryOfPullRequest } from "@/lib/repo-match";
 import type { ApiLinkedPR, ApiPullRequestApproval, ApiTaskProof } from "@/types";
-import { PullRequestApproval, shownOf, useSeen } from "./PullRequestApproval";
+import { PullRequestApproval, shownOf } from "./PullRequestApproval";
 import { PullRequestProof } from "./PullRequestProof";
 
 // A sync stores them in whatever order the host answered in, which would move a button from under a hand
@@ -20,23 +21,23 @@ interface LinkedPullRequestsProps {
   taskId: string;
   prs: readonly ApiLinkedPR[];
   approvals?: readonly ApiPullRequestApproval[];
-  proof?: ApiTaskProof;
+  proof?: Omit<ApiTaskProof, "lastRunWithoutPullRequest">;
   mayApprove: boolean;
   /** What one pull request's approvals are now */
   onApprovals: (url: string, approvals: ApiPullRequestApproval[]) => void;
   onChanged: () => void | Promise<void>;
-  /** What stands above it on the page: when that changes, a button has moved under the hand */
-  above?: string;
+  /** The list it is in has changed a moment ago, so a button may have moved under the hand */
+  held?: boolean;
 }
 
 /** A task's pull requests, each with what is proven about it and who approved it */
-export function LinkedPullRequests({ projectId, taskId, prs, approvals, proof: taskProof, mayApprove, onApprovals, onChanged, above = "" }: LinkedPullRequestsProps) {
+export function LinkedPullRequests({ projectId, taskId, prs, approvals, proof: taskProof, mayApprove, onApprovals, onChanged, held = false }: LinkedPullRequestsProps) {
   const ordered = [...prs].sort(byAddress);
   const approvalOf = (pr: ApiLinkedPR) => approvals?.find(({ url }) => url === pr.url);
   const { pullRequests: proofs = [], expectsReports = false, omitted = 0, githubRejectedAt } = taskProof ?? {};
   const proofOf = (pr: ApiLinkedPR) => proofs.find(({ url }) => url === pr.url);
   // The proof stands above the button, so a new report moves it as well
-  const seen = useSeen([above, ...ordered.map((pr) => `${shownOf(pr, approvalOf(pr))} ${JSON.stringify(proofOf(pr))}`)].join("\n"));
+  const seen = useSeen(ordered.map((pr) => `${shownOf(pr, approvalOf(pr))} ${JSON.stringify(proofOf(pr))}`).join("\n"));
   const unread = proofs.filter((proof) => proof.state === null);
   if (ordered.length === 0 && unread.length === 0) return null;
   const mayHaveMoved = unread.length > 0 || ordered.some((pr) => pr.state === "open" && pr.provider !== "gitlab");
@@ -70,7 +71,7 @@ export function LinkedPullRequests({ projectId, taskId, prs, approvals, proof: t
               taskId={taskId}
               pr={pr}
               approval={approvalOf(pr)}
-              seen={seen}
+              seen={seen && !held}
               mayApprove={mayApprove}
               onSaved={(approvals) => onApprovals(pr.url, approvals)}
               onChanged={onChanged}

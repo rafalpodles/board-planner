@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useApi } from "@/hooks/use-api";
+import { HELD_LOOK } from "@/hooks/use-seen";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
 import { nameOf } from "@/components/tasks/HoldPanel";
@@ -24,6 +25,8 @@ interface QuestionPanelProps {
   onMove: (status: string) => Promise<void>;
   /** Inside a row that already says it is a question */
   inRow?: boolean;
+  /** The list it is in has changed a moment ago, so a button may have moved under the hand */
+  held?: boolean;
 }
 
 /** What stands between the reader and an answer, judged from the task on screen. */
@@ -68,7 +71,7 @@ function headlineFor(standing: Standing, { hold }: ApiTask): string {
   }
 }
 
-export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onAnswered, onReload, onMove, inRow = false }: QuestionPanelProps) {
+export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onAnswered, onReload, onMove, inRow = false, held = false }: QuestionPanelProps) {
   const api = useApi();
   const { question } = task;
   const [choice, setChoice] = useState({ question: "", option: "" });
@@ -140,7 +143,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
 
   async function send(event: FormEvent) {
     event.preventDefault();
-    if (busy || !written) return;
+    if (busy || held || !written) return;
     setBusy("send");
     setFailedFor("");
     setRefused(null);
@@ -170,7 +173,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
   }
 
   async function moveBack() {
-    if (!waitsIn || busy) return;
+    if (!waitsIn || busy || held) return;
     setBusy("move");
     try {
       await onMove(question.askedIn);
@@ -248,7 +251,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
               onChange={(event) => write(event.target.value)}
             />
             <div>
-              <Button ref={submit} type="submit" disabled={busy !== null || !written}>
+              <Button ref={submit} type="submit" className={HELD_LOOK} aria-disabled={held || undefined} disabled={busy !== null || !written}>
                 {busy === "send" ? "Sending…" : "Answer and Continue"}
               </Button>
             </div>
@@ -275,7 +278,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
 
         {standing === "moved" && mayMove && (
           <div>
-            <Button variant="secondary" size="sm" onClick={moveBack} disabled={busy !== null}>
+            <Button variant="secondary" size="sm" className={HELD_LOOK} onClick={moveBack} aria-disabled={held || undefined} disabled={busy !== null}>
               {busy === "move" ? "Moving…" : `Move Back to ${labelOf(question.askedIn)}`}
             </Button>
           </div>

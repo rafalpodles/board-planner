@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { reportsToShow } from "@/lib/review-row";
 import { timeAgo } from "@/lib/time";
 import type { ApiCheckReport, ApiLinkedPR, ApiPullRequestProof, ProofObjection } from "@/types";
 
@@ -146,8 +147,7 @@ export function PullRequestProof({
   const failed = proof.ci === "failure" || against.includes("checkRefused") || against.includes("runRefused");
   const look = LOOK[verdict === "notProven" && failed ? "refused" : (verdict ?? "notProven")];
 
-  const comparable = reports.filter(({ standing }) => standing !== "outOfDate");
-  const shown = comparable.length > 0 ? comparable : reports.slice(0, 1);
+  const shown = reportsToShow(reports);
   const older = reports.slice(shown.length);
   const olderRefused = older.filter(refusedIn).length;
 

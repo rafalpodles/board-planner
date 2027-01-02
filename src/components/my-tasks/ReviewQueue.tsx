@@ -1,39 +1,75 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ReviewRow } from "@/components/my-tasks/ReviewRow";
 import { EmptyState } from "@/components/settings/SettingsCard";
 import { Button } from "@/components/ui/Button";
-import type { ApiReviewQueue } from "@/types";
+import { useSeen } from "@/hooks/use-seen";
+import { approvalsNow, asItStands, isReviewed, type KnownApprovals } from "@/lib/review-row";
+import type { ApiLinkedPR, ApiPullRequestApproval, ApiReviewQueue, ApiReviewRow } from "@/types";
 
 const SHOWN_AT_FIRST = 10;
 
 /** What waits for the reader on any of their boards, oldest first. Nothing at all when nothing did. */
 export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewerId?: string }) {
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const [known, setKnown] = useState<KnownApprovals>(new Map());
+  const [contents, setContents] = useState<Record<string, string>>({});
   const [showAll, setShowAll] = useState(false);
   const [said, setSaid] = useState("");
   const [focusOn, setFocusOn] = useState<string | null>(null);
+  // Beside the state, for an answer that arrives after another has changed it
+  const latest = useRef({ gone, known, links: new Map<string, ApiLinkedPR[]>() });
   const titles = useRef(new Map<string, HTMLAnchorElement>());
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
 
+  const rows = queue.rows.filter(({ _id }) => !gone.has(_id));
+  const shown = showAll ? rows : rows.slice(0, SHOWN_AT_FIRST);
+  // One for every button in the list, whatever it does: a row that comes, leaves or opens moves the others.
+  // Rows say what they hold once they are there, so the list waits as it appears too.
+  const held = !useSeen(shown.map(({ _id }) => `${_id} ${contents[_id]}`).join("\n"));
+  const onShown = useCallback((id: string, what: string) => setContents((before) => ({ ...before, [id]: what })), []);
+
   useEffect(() => {
     if (focusOn === null) return;
     setFocusOn(null);
+    // What was pressed went with its row and left the focus nowhere. Anywhere else, the reader has put it there.
+    if (document.activeElement && document.activeElement !== document.body) return;
     (titles.current.get(focusOn) ?? heading.current)?.focus();
   }, [focusOn]);
 
   if (queue.rows.length === 0) return null;
 
-  const rows = queue.rows.filter(({ _id }) => !gone.has(_id));
-  const shown = showAll ? rows : rows.slice(0, SHOWN_AT_FIRST);
+  const keyOf = (row: ApiReviewRow) => `${queue.boards[row.project].key}-${row.taskNumber}`;
 
-  function finish(id: string, did: string) {
-    const at = rows.findIndex((row) => row._id === id);
-    setGone((before) => new Set(before).add(id));
-    setSaid(did);
-    setFocusOn((rows[at + 1] ?? rows[at - 1])?._id ?? "");
+  function finish(done: ApiReviewRow[], did: string) {
+    const now = new Set([...latest.current.gone, ...done.map(({ _id }) => _id)]);
+    latest.current.gone = now;
+    setGone(now);
+    setSaid(`${done.map(keyOf).join(", ")} ${did}`);
+    const at = queue.rows.indexOf(done[0]);
+    const next = [...queue.rows.slice(at + 1), ...queue.rows.slice(0, at).reverse()].find(({ _id }) => !now.has(_id));
+    setFocusOn(next?._id ?? "");
+  }
+
+  function learn(project: string, links: ApiLinkedPR[], approvals: ApiPullRequestApproval[]) {
+    const now = new Map(latest.current.known);
+    for (const link of links) now.set(asItStands(project, link), approvals.filter(({ url }) => url === link.url));
+    latest.current.known = now;
+    setKnown(now);
+  }
+
+  /** Whether the row went: with it go the others that had only the same pull request to wait for */
+  function leaveWhenReviewed(row: ApiReviewRow): boolean {
+    const { gone: left, known: approvals, links } = latest.current;
+    const reviewed = [row, ...queue.rows.filter((other) => other !== row)].filter((each) => {
+      if (each.waitsFor !== "review" || left.has(each._id)) return false;
+      const own = links.get(each._id) ?? each.linkedPRs ?? [];
+      return isReviewed(own, approvalsNow(approvals, each.project, own, each.approvals));
+    });
+    if (reviewed.length > 0) finish(reviewed, "approved");
+    return reviewed[0] === row;
   }
 
   return (
@@ -48,18 +84,26 @@ export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewer
         <EmptyState>Nothing waits for you.</EmptyState>
       ) : (
         <ol className="flex flex-col gap-2">
-          {shown.map((row, at) => (
+          {shown.map((row) => (
             <ReviewRow
               key={row._id}
               row={row}
               board={queue.boards[row.project]}
               viewerId={viewerId}
-              above={shown.slice(0, at).map(({ _id }) => _id).join(" ")}
+              known={known}
+              held={held}
               titleRef={(title) => {
                 if (title) titles.current.set(row._id, title);
                 else titles.current.delete(row._id);
               }}
-              onDone={(did) => finish(row._id, did)}
+              onShown={onShown}
+              onApprovals={(link, approvals) => learn(row.project, [link], approvals)}
+              onRead={(links, approvals) => {
+                latest.current.links.set(row._id, links);
+                learn(row.project, links, approvals);
+              }}
+              onApproved={() => leaveWhenReviewed(row)}
+              onAnswered={() => finish([row], "answered")}
             />
           ))}
         </ol>

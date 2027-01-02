@@ -6,7 +6,7 @@ import { columnIdsWithRole, getProjectColumns } from "@/lib/columns";
 import type { ScopedDb } from "@/lib/db-scope";
 import { accessibleProjectIds, permissionsInEach, projectIdsManagedBy } from "@/lib/grants";
 import { mayOnTask } from "@/lib/permissions";
-import { isReviewed, underReview } from "@/lib/review-row";
+import { isReviewed, reportsToShow, underReview } from "@/lib/review-row";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
 import { mayDecide, waitsForAnAnswer, waitsForItsMachine, WAITS_FOR_AN_ANSWER } from "@/lib/task-decisions";
 import { proofsAcrossBoards, PROOF_BOARD_PATHS, type ProofBoard } from "@/lib/task-proof";
@@ -14,6 +14,7 @@ import { answersAsAPerson, asksPerson, toApiQuestion } from "@/lib/task-question
 import { taskStanding } from "@/lib/task-standing";
 
 export const MAX_REVIEW_ROWS = 200;
+const MAX_REPORTS_IN_A_ROW = 3;
 
 const TASK_PATHS =
   "project taskNumber title status assignee createdBy archivedAt linkedPRs execution.runId execution.lastRunId " +
@@ -47,18 +48,19 @@ export async function reviewQueue(db: ScopedDb, user: IUser): Promise<ApiReviewQ
   const [permissions, managed] = await Promise.all([permissionsInEach(db, user, ids), projectIdsManagedBy(db, String(user._id))]);
   const owned = ids.filter((id) => managed.has(id));
 
-  const tasks = await db.Task.find({
-    project: { $in: ids },
+  // Each branch by an index of its own. A list of boards beside $or would win over them, and read every task there.
+  const found = await db.Task.find({
     ...NOT_ARCHIVED,
     $or: [
-      { assignee: user._id, ...inReview },
+      { assignee: user._id, project: { $in: ids }, ...inReview },
       { assignee: null, project: { $in: owned }, ...inReview },
-      { "question.state": "open" },
+      { organisation: db.organisation, "question.state": "open" },
       WAITS_FOR_AN_ANSWER,
     ],
   })
     .select(TASK_PATHS)
     .lean<Waiting[]>();
+  const tasks = found.filter(({ project }) => boards.has(String(project)));
 
   const offered = tasks.flatMap(({ decision }) => (waitsForAnAnswer(decision) && isValidObjectId(decision!.workerId) ? [decision!.workerId] : []));
   const machines = new Map(
@@ -116,7 +118,7 @@ export async function reviewQueue(db: ScopedDb, user: IUser): Promise<ApiReviewQ
         ? {
             linkedPRs: underReview(task.linkedPRs) as unknown as ApiReviewRow["linkedPRs"],
             approvals: approvals.get(String(task._id)) ?? [],
-            proof: whatWasRead(proofs.get(String(task._id))),
+            proof: shownInARow(proofs.get(String(task._id))),
           }
         : {}),
     })),
@@ -135,7 +137,22 @@ function ageOf({ task, reason, since }: { task: Waiting; reason: ApiReviewRow["w
   return time(since ?? (reason === "verdict" ? task.decision?.createdAt : null));
 }
 
-/** Without the pull requests only a run has named, which the board has never read: nothing there waits for a person */
-function whatWasRead(proof: ApiTaskProof | undefined): ApiTaskProof | undefined {
-  return proof && { ...proof, pullRequests: proof.pullRequests.filter(({ state }) => state !== null && state !== "closed"), omitted: undefined };
+/**
+ * What a row shows of it. Without the pull requests only a run has named, which the board has never read:
+ * nothing there waits for a person.
+ */
+function shownInARow(proof: ApiTaskProof | undefined): ApiReviewRow["proof"] {
+  if (!proof) return undefined;
+  const { expectsReports, githubRejectedAt } = proof;
+  return {
+    expectsReports,
+    ...(githubRejectedAt ? { githubRejectedAt } : {}),
+    pullRequests: proof.pullRequests
+      .filter(({ state }) => state !== null && state !== "closed")
+      .map(({ omitted = 0, ...pullRequest }) => {
+        const reports = reportsToShow(pullRequest.reports).slice(0, MAX_REPORTS_IN_A_ROW);
+        const left = omitted + pullRequest.reports.length - reports.length;
+        return { ...pullRequest, reports, ...(left > 0 ? { omitted: left } : {}) };
+      }),
+  };
 }

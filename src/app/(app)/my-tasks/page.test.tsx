@@ -40,6 +40,17 @@ describe("My Tasks", () => {
     expect(screen.getByText(/No tasks assigned to you/)).toBeTruthy();
   });
 
+  it("does not hold the tasks back until it is known what waits", async () => {
+    let arrive = (_: unknown) => {};
+    const waits = new Promise((resolve) => (arrive = resolve));
+    api.get.mockImplementation((path: string) => (path === "/api/tasks/mine" ? Promise.resolve([task]) : waits));
+    await open();
+    expect(screen.getByRole("link", { name: /Mine/ })).toBeTruthy();
+    expect(screen.queryByTestId("review-row")).toBeNull();
+    await act(async () => arrive(waiting));
+    expect(screen.getByTestId("review-row")).toBeTruthy();
+  });
+
   it("keeps the tasks when what waits did not load, and loads it again on Retry", async () => {
     answers({ "/api/tasks/mine": [task], "/api/tasks/review": new Error("boom") });
     await open();
