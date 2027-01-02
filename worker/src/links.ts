@@ -13,6 +13,8 @@ export interface LinkTree {
 
 export type LinkFault = "leaves" | "unresolvable";
 export type FaultyLink = TreeLink & { fault: LinkFault };
+/** A link with the path it leads to, as the disk compares names; the root is "". */
+export type PlacedLink = TreeLink & { at: string };
 
 type Place = { at: string; hops: number } | { fault: LinkFault };
 
@@ -129,9 +131,76 @@ export function faultsIn(tree: LinkTree): FaultyLink[] {
  * change: the ones it adds or rewrites, and the ones already there that it sends somewhere else.
  * A link that was already like that at the base is not this change's.
  */
-export async function faultyLinks(head: LinkTree, changed: ReadonlySet<string>, readBase: () => Promise<LinkTree>): Promise<FaultyLink[]> {
+export function faultyLinks(head: LinkTree, base: LinkTree, changed: ReadonlySet<string>): FaultyLink[] {
   const faults = faultsIn(head);
-  if (faults.every(({ path }) => changed.has(path))) return faults;
-  const before = new Map(faultsIn(await readBase()).map(({ path, fault }) => [path, fault]));
+  const before = new Map(faultsIn(base).map(({ path, fault }) => [path, fault]));
   return faults.filter(({ path, fault }) => changed.has(path) || before.get(path) !== fault);
+}
+
+/** The links of a tree that lead somewhere in it, but for the ones named. */
+export function placedLinks(tree: LinkTree, except: ReadonlySet<string>): PlacedLink[] {
+  const places = placesIn(tree);
+  return tree.links.flatMap((link) => {
+    const place = places.get(asOnDisk(link.path));
+    return place && "at" in place && !except.has(link.path) ? [{ ...link, at: place.at }] : [];
+  });
+}
+
+/** The links the change leaves as they are and sends elsewhere, by changing another one they pass through. */
+export function redirectedLinks(head: LinkTree, base: LinkTree, changed: ReadonlySet<string>): TreeLink[] {
+  const before = new Map(placedLinks(base, changed).map(({ path, at }) => [path, at]));
+  return placedLinks(head, changed)
+    .filter(({ path, at }) => before.get(path) !== at)
+    .map(({ path, target }) => ({ path, target }));
+}
+
+export interface ReadThrough {
+  path: string;
+  through: string;
+}
+
+function within(name: string, folder: string): string | null {
+  if (folder === "") return name;
+  if (name === folder) return "";
+  return name.startsWith(`${folder}/`) ? name.slice(folder.length + 1) : null;
+}
+
+/**
+ * The files that a link gives a second name the rule refuses, each with that link (BP-1305).
+ *
+ * `standing` says what the rule could still refuse under a name, as a key, or "" for nothing. Two
+ * ways to one folder with one key are one way, which is also what ends a walk through links that
+ * lead into each other.
+ */
+export function readThroughLinks(files: string[], links: PlacedLink[], rule: (name: string) => boolean, standing: (name: string) => string): ReadThrough[] {
+  const folders: { at: string; name: string; through: string }[] = [];
+  const seen = new Set<string>();
+  const enter = (link: PlacedLink, name: string, through: string) => {
+    const key = standing(name);
+    if (!key || seen.has(`${link.at}\0${key}`)) return;
+    // A link up to a folder it is inside of adds no names
+    const leadsUp = within(parentOf(asOnDisk(link.path)), link.at) !== null;
+    if (leadsUp && rule(`${parentOf(name)}/x.yml`)) return;
+    seen.add(`${link.at}\0${key}`);
+    folders.push({ at: link.at, name, through });
+  };
+
+  const named = links.map((link) => ({ link, name: asOnDisk(link.path) }));
+  for (const { link, name } of named) enter(link, name, link.path);
+  // Grows while it is walked: a link inside a folder entered here is one more way in
+  for (const folder of folders) {
+    for (const { link, name } of named) {
+      const rest = within(name, folder.at);
+      if (rest) enter(link, `${folder.name}/${rest}`, folder.through);
+    }
+  }
+
+  return files.flatMap((path) => {
+    const name = asOnDisk(path);
+    const folder = folders.find(({ at, name: prefix }) => {
+      const rest = within(name, at);
+      return rest !== null && rule(rest ? `${prefix}/${rest}` : prefix);
+    });
+    return folder ? [{ path, through: folder.through }] : [];
+  });
 }

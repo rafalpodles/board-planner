@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { collectDiff } from "./diff.js";
+import { collectDiff, UnreadableLinksError } from "./diff.js";
 import { createRunner } from "./exec.js";
 import { protectedPathsGate, refusedAtPush } from "./gates/protected-paths.js";
 import { GateContext } from "./types.js";
@@ -265,6 +265,7 @@ describe("links that lead somewhere together", () => {
     const { diff, push } = await judged(() => link("old", "/etc"), () => link("x", "a/b"));
 
     expect(diff.symlinks).toEqual([{ path: "x", target: "a/b" }]);
+    expect(diff.unchangedLinks).toEqual([]);
     expect(push).toBeNull();
   });
 
@@ -296,6 +297,59 @@ describe("links that lead somewhere together", () => {
     const { diff } = await judged(() => {}, () => link("x", "a/\u017C\u00F3\u0142\u0107"));
 
     expect(diff.symlinks).toEqual([{ path: "x", target: "a/\u017C\u00F3\u0142\u0107" }]);
+  });
+
+  it("reads the links from the tree of the head", async () => {
+    const base = () => (mkdirSync(join(dir, ".claude")), link(".claude/skills", "../a/b"));
+    const edit = () => writeFileSync(join(dir, "a", "b", "f.md"), "new\n");
+
+    expect((await judged(base, edit)).gate).toContain("`a/b/f.md`, which the link `.claude/skills` leads to");
+
+    writeFileSync(join(dir, "a", "b", "f.md"), "old\n");
+    commit("again");
+    const { diff } = await judged(() => {}, () => (edit(), rmSync(join(dir, ".claude", "skills"))));
+    expect(diff.unchangedLinks).toEqual([]);
+    expect(diff.changedFiles).toEqual([".claude/skills", "a/b/f.md"]);
+  });
+
+  it("refuses to send a protected link elsewhere by changing the link it passes through", async () => {
+    const { gate } = await judged(
+      () => (link("middle", "a"), link(".agents", "middle")),
+      () => (rmSync(join(dir, "middle")), link("middle", "a/b"))
+    );
+
+    expect(gate).toContain("(`.agents` → `middle`)");
+  });
+
+  it("refuses the same of a link inside the folder a protected link leads to", async () => {
+    const { gate } = await judged(
+      () => (link("middle", "a"), mkdirSync(join(dir, "notes")), link("notes/more", "../middle"), link(".agents", "notes")),
+      () => (rmSync(join(dir, "middle")), link("middle", "a/b"))
+    );
+
+    expect(gate).toContain("(`notes/more`, which the link `.agents` leads to)");
+  });
+
+  it("says that it is the machine when a partial clone cannot fetch what a link says", async () => {
+    link("top", "a/b");
+    const baseSha = commit("base");
+    git(dir, "config", "uploadpack.allowFilter", "true");
+    const remote = mkdtempSync(join(tmpdir(), "bp1305-"));
+    const clone = join(remote, "clone");
+    try {
+      git(remote, "clone", "--quiet", "--no-checkout", "--filter=blob:none", `file://${dir}`, clone);
+      git(clone, "remote", "set-url", "origin", `file://${join(remote, "gone")}`);
+      git(clone, "read-tree", "HEAD");
+      writeFileSync(join(clone, "new.md"), "new\n");
+      git(clone, "add", "--", "new.md");
+      git(clone, "update-ref", "HEAD", git(clone, "commit-tree", "-p", "HEAD", "-m", "the change", git(clone, "write-tree", "--missing-ok").trim()).trim());
+
+      const judging = collectDiff(createRunner(), installedToolPath("git"), clone, baseSha);
+      await expect(judging).rejects.toThrow(UnreadableLinksError);
+      await expect(judging).rejects.toThrow(/partial clone[^]*could not fetch/);
+    } finally {
+      rmSync(remote, { recursive: true, force: true });
+    }
   });
 
   it("judges three thousand links in seconds", async () => {

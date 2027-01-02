@@ -20,7 +20,7 @@ function context(diff: Partial<DiffStats>): GateContext {
       testsAdded: [],
       blockedReason: "",
     },
-    diff: { changedLines: 10, changedFiles: [], patch: "", truncated: false, headSha: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c", symlinks: [], faultyLinks: [], suppressedDiffs: [], gitlinks: [], ...diff },
+    diff: { changedLines: 10, changedFiles: [], patch: "", truncated: false, headSha: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c", symlinks: [], faultyLinks: [], unchangedLinks: [], suppressedDiffs: [], gitlinks: [], ...diff },
   };
 }
 
@@ -145,6 +145,17 @@ describe("testPresenceGate", () => {
       context({ changedFiles: ["README.md", "docs/setup.md"], patch: "" })
     );
     expect(result.ok).toBe(true);
+  });
+
+  it("wants a test for a file that a link gives a protected name, as for the file itself", async () => {
+    const linked = { changedFiles: ["ci/release.yml"], unchangedLinks: [{ path: ".github/workflows", target: "../ci", at: "ci" }] };
+
+    expect(await testPresenceGate().run(context(linked))).toEqual({
+      ok: false,
+      reason: "no test file was added or changed with `ci/release.yml`, which the link `.github/workflows` leads to",
+    });
+    expect((await testPresenceGate().run(context({ ...linked, changedFiles: ["ci/release.yml", "src/a.ts"] }))).reason).toBe("no test file was added or changed");
+    expect(await testPresenceGate().run(context({ ...linked, unchangedLinks: [] }))).toEqual({ ok: true, reason: "" });
   });
 
   it("accepts a lockfile-only dependency bump with no test", async () => {

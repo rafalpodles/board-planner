@@ -1,7 +1,7 @@
 import { Runner, RunOpts } from "./exec.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { blobsFromBatch } from "./hidden-files.js";
-import { faultyLinks, LinkTree } from "./links.js";
+import { faultyLinks, LinkTree, placedLinks, redirectedLinks } from "./links.js";
 import { DiffStats } from "./types.js";
 
 const GIT_TIMEOUT_MS = 60_000;
@@ -84,11 +84,26 @@ function boundPatch(patch: string): Pick<DiffStats, "patch" | "truncated"> {
   };
 }
 
-/** The blob of a symlink is its target, byte for byte: a name may end in a space or a newline. */
-async function readLinkTree(runner: Runner, gitPath: string, sha: string, opts: RunOpts): Promise<LinkTree> {
-  const listing = await git(runner, gitPath, ["ls-tree", "-r", "-z", "--full-tree", sha], opts);
+/** Brings a partial clone everything it left out, and leaves its worktrees and commits as they are. */
+export const FETCH_ALL_OBJECTS = "git fetch --refetch --no-filter origin";
+
+/** This machine cannot read where the links lead, in a partial clone that could not fetch them for one. Says nothing about the change. */
+export class UnreadableLinksError extends Error {
+  constructor(cause: unknown) {
+    const said = cause instanceof Error ? cause.message : String(cause);
+    super(`this machine could not read where the repository's symlinks lead, so the change was not judged. If the checkout is a partial clone, run \`${FETCH_ALL_OBJECTS}\` in it. ${said}`);
+  }
+}
+
+interface LinkEntry {
+  path: string;
+  blob: string;
+}
+
+/** What `ls-tree -r -z` lists, with the links apart. */
+export function entriesOf(listing: string): { paths: string[]; links: LinkEntry[] } {
   const paths: string[] = [];
-  const links: { path: string; blob: string }[] = [];
+  const links: LinkEntry[] = [];
   for (const entry of listing.split("\0")) {
     const tab = entry.indexOf("\t");
     if (tab === -1) continue;
@@ -96,10 +111,20 @@ async function readLinkTree(runner: Runner, gitPath: string, sha: string, opts: 
     paths.push(path);
     if (entry.startsWith("120000 ")) links.push({ path, blob: entry.slice(0, tab).split(" ")[2] });
   }
+  return { paths, links };
+}
+
+/** The blob of a symlink is its target, byte for byte: a name may end in a space or a newline. */
+async function readLinkTree(runner: Runner, gitPath: string, sha: string, opts: RunOpts): Promise<LinkTree> {
+  const { paths, links } = entriesOf(await git(runner, gitPath, ["ls-tree", "-r", "-z", "--full-tree", sha], opts));
   if (links.length === 0) return { paths, links: [] };
   const stdin = links.map(({ blob }) => `${blob}\n`).join("");
-  const targets = blobsFromBatch(await git(runner, gitPath, ["cat-file", "--batch"], { ...opts, stdin, stdoutEncoding: "latin1" }), links.length);
-  return { paths, links: links.map(({ path }, index) => ({ path, target: targets[index].toString("utf8") })) };
+  try {
+    const targets = blobsFromBatch(await git(runner, gitPath, ["cat-file", "--batch"], { ...opts, stdin, stdoutEncoding: "latin1" }), links.length);
+    return { paths, links: links.map(({ path }, index) => ({ path, target: targets[index].toString("utf8") })) };
+  } catch (error) {
+    throw new UnreadableLinksError(error);
+  }
 }
 
 export async function collectDiff(
@@ -169,7 +194,7 @@ export async function collectDiff(
   // an agent this pipeline took Bash away from.
   // A third read, and the cheapest way to learn a thing `--numstat` cannot express: it prints a
   // symlink as `1  0  <path>`, exactly like a one-line text file. The mode is in `--raw`. Runs for
-  // every diff; the trees are read only when the change adds, rewrites or removes a symlink.
+  // every diff. What the links say is in the tree of the head, read last.
   const rawOutput = await git(
     runner,
     gitPath,
@@ -208,13 +233,6 @@ export async function collectDiff(
     if (fields[1] === "120000") changedLinks.add(path);
   }
 
-  const head = touchesLinks ? await readLinkTree(runner, gitPath, headSha, opts) : { paths: [], links: [] };
-  const symlinks = head.links.filter(({ path }) => changedLinks.has(path));
-  if (symlinks.length !== changedLinks.size) {
-    throw new Error(`refusing the change: git lists ${changedLinks.size} changed symlinks and its tree has ${symlinks.length} of them`);
-  }
-  const faulty = await faultyLinks(head, changedLinks, () => readLinkTree(runner, gitPath, baseSha, opts));
-
   const patchOutput = await git(
     runner,
     gitPath,
@@ -223,7 +241,17 @@ export async function collectDiff(
   );
   const { patch, truncated } = boundPatch(patchOutput);
 
-  return { changedLines, changedFiles, patch, truncated, headSha, symlinks, faultyLinks: faulty, suppressedDiffs, gitlinks };
+  const head = await readLinkTree(runner, gitPath, headSha, opts);
+  const symlinks = head.links.filter(({ path }) => changedLinks.has(path));
+  if (symlinks.length !== changedLinks.size) {
+    throw new Error(`refusing the change: git lists ${changedLinks.size} changed symlinks and its tree has ${symlinks.length} of them`);
+  }
+  const base = touchesLinks ? await readLinkTree(runner, gitPath, baseSha, opts) : head;
+  symlinks.push(...redirectedLinks(head, base, changedLinks));
+  const faulty = faultyLinks(head, base, changedLinks);
+  const unchangedLinks = placedLinks(head, changedLinks);
+
+  return { changedLines, changedFiles, patch, truncated, headSha, symlinks, faultyLinks: faulty, unchangedLinks, suppressedDiffs, gitlinks };
 }
 
 

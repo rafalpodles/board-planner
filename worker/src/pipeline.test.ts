@@ -82,7 +82,7 @@ const board = [
   { id: "shipped", role: "done" },
 ];
 
-const diff: DiffStats = { changedLines: 10, changedFiles: ["a.ts"], patch: "d", truncated: false, headSha: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c" , symlinks: [], faultyLinks: [], suppressedDiffs: [], gitlinks: []};
+const diff: DiffStats = { changedLines: 10, changedFiles: ["a.ts"], patch: "d", truncated: false, headSha: "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c" , symlinks: [], faultyLinks: [], unchangedLinks: [], suppressedDiffs: [], gitlinks: []};
 
 const config: WorkerConfig = {
   apiBaseUrl: "http://localhost:3000",
@@ -1616,6 +1616,15 @@ describe("runTask", () => {
 
     expect(h.delivery.push).not.toHaveBeenCalled();
     expect(h.reporter.failed.mock.calls[0][1]).toContain("lead out of the checkout (`x` → `y/..`)");
+  });
+
+  it("refuses the push step for a file that a linked workflows folder leads to", async () => {
+    const h = harness();
+    h.collectDiff.mockResolvedValue({ ...diff, changedFiles: ["ci/x.yml"], unchangedLinks: [{ path: ".github/workflows", target: "../ci", at: "ci" }] });
+    await runTask(h.deps, running("implement", "push"));
+
+    expect(h.delivery.push).not.toHaveBeenCalled();
+    expect(h.reporter.failed.mock.calls[0][1]).toContain("`ci/x.yml`, which the link `.github/workflows` leads to");
   });
 
   it("refuses the push step for a symlink in place of .github", async () => {

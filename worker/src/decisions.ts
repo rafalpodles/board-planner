@@ -10,10 +10,11 @@ import {
 import { join, resolve } from "node:path";
 import { ApiClient, DecisionSettlement } from "./api.js";
 import { BranchTakenError, Delivery } from "./delivery.js";
+import { UnreadableLinksError } from "./diff.js";
 import { Runner } from "./exec.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { GateCommands } from "./gates/gate-commands.js";
-import { linkFault, named, protectedLinks, protectedPaths, workflowLinks, workflowPaths } from "./gates/protected-paths.js";
+import { linkFault, named, protectedHits, workflowHits } from "./gates/protected-paths.js";
 import { ClaimedTask, DiffStats } from "./types.js";
 import { GitPin, pinTampering } from "./worktree-pin.js";
 import { dirReplaced, RecordedDir } from "./sandbox.js";
@@ -194,18 +195,17 @@ function nameAFew(paths: string[], keep = 3): string {
 }
 
 export function acceptability(
-  diff: Pick<DiffStats, "changedFiles" | "truncated" | "suppressedDiffs" | "symlinks" | "faultyLinks">
+  diff: Pick<DiffStats, "changedFiles" | "truncated" | "suppressedDiffs" | "symlinks" | "unchangedLinks" | "faultyLinks">
 ): {
   acceptable: boolean;
   unacceptableReason: string;
 } {
-  const workflows = workflowPaths(diff.changedFiles);
-  const links = workflowLinks(diff.symlinks);
-  if (workflows.length + links.length > 0) {
+  const workflows = workflowHits(diff);
+  if (workflows.length > 0) {
     return {
       acceptable: false,
       unacceptableReason:
-        `the change edits what CI itself does (${named(workflows, links, { keep: 1, max: 60 })}). For a push event GitHub ` +
+        `the change edits what CI itself does (${named(workflows, { keep: 1, max: 60 })}). For a push event GitHub ` +
         `runs the workflow from the pushed ref, so accepting would run the agent's own version of ` +
         `it, and a workflow diff is the hardest thing on this list to read for safety. This one ` +
         `is a person's own commit to make.`,
@@ -306,11 +306,7 @@ export async function openDecision(
       // travel separately so the panel can say which of them is the reason this is here.
       files: input.diff.changedFiles,
       protectedFiles: [
-        ...new Set([
-          ...protectedPaths(input.diff.changedFiles, input.commands),
-          ...protectedLinks(input.diff.symlinks, input.commands).map(({ path }) => path),
-          ...input.diff.faultyLinks.map(({ path }) => path),
-        ]),
+        ...new Set([...protectedHits(input.diff, input.commands), ...input.diff.faultyLinks].map(({ path }) => path)),
       ],
       patch: deps.scrub(input.diff.patch),
       patchTruncated: input.diff.truncated,
@@ -682,13 +678,17 @@ export async function settleDecisions(
     marker = spent(marker, tried, now, answeredAt);
     writeMarker(deps, marker);
 
-    const why = await whyNotPushable(context, marker, decision).catch((error) => String(error));
+    let machineFault = false;
+    const why = await whyNotPushable(context, marker, decision).catch((error) => {
+      machineFault = error instanceof UnreadableLinksError;
+      return String(error);
+    });
     if (why) {
-      // `refused` and not `failed`: nothing went wrong with the machine, the answer is simply no.
+      // `refused` unless it is the machine that could not say: otherwise the answer is simply no.
       // Either can be accepted again, so neither is a dead end.
       await deps.settle({
         taskId: decision.taskId,
-        state: "refused",
+        state: machineFault ? "failed" : "refused",
         error: why,
         attempts: (decision.attempts ?? 0) + 1,
       });

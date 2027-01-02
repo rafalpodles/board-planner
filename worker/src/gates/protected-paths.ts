@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 
 import { asOnDisk } from "../disk-name.js";
-import { FaultyLink, TreeLink } from "../links.js";
+import { FaultyLink, readThroughLinks, TreeLink } from "../links.js";
 import { DiffStats, Gate } from "../types.js";
 import { GateCommands, holdsGateCommandFile, namedByGateCommand, NPM_GATES, usesOwnCommands } from "./gate-commands.js";
 
@@ -24,7 +24,7 @@ export const PROTECTED_PATHS_BRIEF = [
   "the repository's own git metadata (.gitattributes, .gitmodules),",
   "container and CI manifests (Dockerfile, docker-compose.yml, .gitlab-ci.yml, Jenkinsfile),",
   "and the build manifests of other ecosystems (pyproject.toml, Cargo.toml, go.mod, pom.xml, Gemfile and their lockfiles).",
-  "The same goes for a symbolic link named like one of those files or folders, or pointing at one.",
+  "The same goes for a symbolic link named like one of those files or folders, or pointing at one, and for the files such a link already leads to.",
   "If the task cannot be finished without touching one of those, do not touch it: return status 'blocked' naming the file and what you would have changed in it.",
   "A human does that part.",
 ].join(" ");
@@ -112,10 +112,6 @@ export function isWorkflowPath(file: string): boolean {
   return WORKFLOW_FILE.test(asOnDisk(file));
 }
 
-export function workflowPaths(files: string[]): string[] {
-  return files.filter(isWorkflowPath);
-}
-
 export function isAgentInstructionPath(file: string): boolean {
   return AGENT_INSTRUCTION_FILE.test(asOnDisk(file));
 }
@@ -124,11 +120,6 @@ export function isAgentInstructionPath(file: string): boolean {
 export function isProtectedPath(file: string): boolean {
   const name = asOnDisk(file);
   return AGENT_INSTRUCTION_FILE.test(name) || EXECUTABLE_CONFIG_FILE.test(name) || BUILD_MANIFEST_FILE.test(name);
-}
-
-/** What the gate refuses: the lists above, and on a project's own commands whatever they name. */
-export function protectedPaths(files: string[], commands: GateCommands = NPM_GATES): string[] {
-  return files.filter((file) => isListed(file, commands) || namedByGateCommand(file, commands));
 }
 
 function isListed(file: string, commands: GateCommands): boolean {
@@ -142,19 +133,67 @@ function standsFor(name: string, rule: (file: string) => boolean): boolean {
   return PATHS_BEHIND_A_LINK.some((behind) => rule(posix.join(name, behind)));
 }
 
-/** The links that put a file the rule refuses at their own name, or that point at one. */
-export function linksStandingFor(symlinks: TreeLink[], rule: (file: string) => boolean): TreeLink[] {
-  return symlinks.filter(({ path, target }) => standsFor(path, rule) || standsFor(posix.join(posix.dirname(path), target), rule));
+/** One thing in a change that a rule refuses: a file, a link with its target, or a file read through a link. */
+export interface Hit {
+  path: string;
+  target?: string;
+  through?: string;
 }
 
-export function protectedLinks(symlinks: TreeLink[], commands: GateCommands = NPM_GATES): TreeLink[] {
-  const listed = linksStandingFor(symlinks, (file) => isListed(file, commands));
-  return symlinks.filter((link) => listed.includes(link) || namedByGateCommand(link.path, commands) || holdsGateCommandFile(link.path, commands));
+interface Rule {
+  file: (file: string) => boolean;
+  link: (link: TreeLink) => boolean;
+  /** What is left to refuse under a folder of this name, as a key. See readThroughLinks. */
+  standing: (name: string) => string;
 }
 
-/** By their own name only: GitHub runs what is at `.github/workflows`, not what points there. */
-export function workflowLinks(symlinks: TreeLink[]): TreeLink[] {
-  return symlinks.filter(({ path }) => standsFor(path, isWorkflowPath));
+type Judged = Pick<DiffStats, "changedFiles" | "symlinks" | "unchangedLinks">;
+
+/** Every hit once, those that say the most first: a long list is cut from its end. */
+function hitsOf(diff: Judged, rule: Rule): Hit[] {
+  const changed = [...new Set([...diff.changedFiles, ...diff.symlinks.map(({ path }) => path)])];
+  const hits: Hit[] = [
+    ...diff.symlinks.filter(rule.link),
+    ...readThroughLinks(changed, diff.unchangedLinks, rule.file, rule.standing),
+    ...diff.changedFiles.filter(rule.file).map((path) => ({ path })),
+  ];
+  const seen = new Set<string>();
+  return hits.filter(({ path }) => !seen.has(path) && seen.add(path));
+}
+
+const standingFor = (rule: (file: string) => boolean) => (name: string) => {
+  const key = PATHS_BEHIND_A_LINK.map((behind) => (rule(posix.join(name, behind)) ? "1" : "0")).join("");
+  return key.includes("1") ? key : "";
+};
+
+const targetOf = ({ path, target }: TreeLink) => posix.join(posix.dirname(path), target);
+
+/** What the Protected files gate refuses, and what a decision shows as the reason. */
+export function protectedHits(diff: Judged, commands: GateCommands = NPM_GATES): Hit[] {
+  const listed = (file: string) => isListed(file, commands);
+  const standing = standingFor(listed);
+  return hitsOf(diff, {
+    file: (file) => listed(file) || namedByGateCommand(file, commands),
+    link: (link) => standsFor(link.path, listed) || standsFor(targetOf(link), listed) || namedByGateCommand(link.path, commands) || holdsGateCommandFile(link.path, commands),
+    standing: (name) => (namedByGateCommand(name, commands) || holdsGateCommandFile(name, commands) ? name : standing(name)),
+  });
+}
+
+export function instructionHits(diff: Judged): Hit[] {
+  return hitsOf(diff, {
+    file: isAgentInstructionPath,
+    link: (link) => standsFor(link.path, isAgentInstructionPath) || standsFor(targetOf(link), isAgentInstructionPath),
+    standing: standingFor(isAgentInstructionPath),
+  });
+}
+
+/** A link by its own name only: GitHub runs what is at `.github/workflows`, not what points there. */
+export function workflowHits(diff: Judged): Hit[] {
+  return hitsOf(diff, {
+    file: isWorkflowPath,
+    link: ({ path }) => standsFor(path, isWorkflowPath),
+    standing: standingFor(isWorkflowPath),
+  });
 }
 
 const MAX_NAME = 80;
@@ -168,19 +207,20 @@ function inCode(name: string, max: number): string {
 }
 
 /** The first few names and a count, so that no list can push out the sentence it sits in. */
-export function named(files: string[], links: TreeLink[] = [], { keep = 5, max = MAX_NAME } = {}): string {
-  const linked = new Set(links.map(({ path }) => path));
-  const all = [...links, ...files.filter((file) => !linked.has(file)).map((path) => ({ path, target: null }))];
-  const shown = all.slice(0, keep).map(({ path, target }) => (target === null ? inCode(path, max) : `${inCode(path, max)} → ${inCode(target, max)}`));
-  return shown.join(", ") + (all.length > keep ? ` and ${all.length - keep} more` : "");
+export function named(hits: Hit[], { keep = 5, max = MAX_NAME } = {}): string {
+  const shown = hits.slice(0, keep).map(({ path, target, through }) => {
+    if (target !== undefined) return `${inCode(path, max)} → ${inCode(target, max)}`;
+    return through === undefined ? inCode(path, max) : `${inCode(path, max)}, which the link ${inCode(through, max)} leads to`;
+  });
+  return shown.join(", ") + (hits.length > keep ? ` and ${hits.length - keep} more` : "");
 }
 
 /** What is wrong with where the change's links lead, or null (BP-509, BP-1304). See links.ts. */
-export function linkFault(links: FaultyLink[], shown?: Parameters<typeof named>[2]): string | null {
+export function linkFault(links: FaultyLink[], shown?: Parameters<typeof named>[1]): string | null {
   const leaving = links.filter(({ fault }) => fault === "leaves");
-  if (leaving.length > 0) return `the change makes a symlink lead out of the checkout (${named([], leaving, shown)})`;
+  if (leaving.length > 0) return `the change makes a symlink lead out of the checkout (${named(leaving, shown)})`;
   if (links.length > 0) {
-    return `the change makes a symlink lead nowhere that can be worked out (${named([], links, shown)}): it loops, passes through too many links, or shares its name with another file`;
+    return `the change makes a symlink lead nowhere that can be worked out (${named(links, shown)}): it loops, passes through too many links, or shares its name with another file`;
   }
   return null;
 }
@@ -191,14 +231,13 @@ export function linkFault(links: FaultyLink[], shown?: Parameters<typeof named>[
  * the push itself, before anyone reads it; a submodule pointer and an escaping symlink have no
  * reading anybody could do.
  */
-export function refusedAtPush(diff: Pick<DiffStats, "changedFiles" | "gitlinks" | "symlinks" | "faultyLinks">): string | null {
-  const workflows = workflowPaths(diff.changedFiles);
-  const links = workflowLinks(diff.symlinks);
-  if (workflows.length + links.length > 0) {
-    return `the change edits CI workflows or actions (${named(workflows, links)}), which GitHub runs with the repository's secrets as soon as they are pushed. A human has to make that change.`;
+export function refusedAtPush(diff: Pick<DiffStats, "gitlinks" | "faultyLinks"> & Judged): string | null {
+  const workflows = workflowHits(diff);
+  if (workflows.length > 0) {
+    return `the change edits CI workflows or actions (${named(workflows)}), which GitHub runs with the repository's secrets as soon as they are pushed. A human has to make that change.`;
   }
   if (diff.gitlinks.length > 0) {
-    return `the change moves a submodule pointer (${named(diff.gitlinks)}), which nothing here can read. A human has to look at this.`;
+    return `the change moves a submodule pointer (${named(diff.gitlinks.map((path) => ({ path })))}), which nothing here can read. A human has to look at this.`;
   }
   const fault = linkFault(diff.faultyLinks);
   return fault && `${fault}. A human has to look at this.`;
@@ -218,7 +257,7 @@ export function protectedPathsGate(commands: GateCommands = NPM_GATES): Gate {
       if (diff.gitlinks.length > 0) {
         return {
           ok: false,
-          reason: `the change moves a submodule pointer (${named(diff.gitlinks)}). The whole of that change is two object ids, in a repository these gates never fetch, so nothing here, and nothing in the pull request, can say what it now brings in. A human has to look at this.`,
+          reason: `the change moves a submodule pointer (${named(diff.gitlinks.map((path) => ({ path })))}). The whole of that change is two object ids, in a repository these gates never fetch, so nothing here, and nothing in the pull request, can say what it now brings in. A human has to look at this.`,
         };
       }
 
@@ -230,13 +269,12 @@ export function protectedPathsGate(commands: GateCommands = NPM_GATES): Gate {
         };
       }
 
-      const hits = protectedPaths(diff.changedFiles, commands);
-      const links = protectedLinks(diff.symlinks, commands);
-      if (hits.length + links.length === 0) return { ok: true, reason: "" };
+      const hits = protectedHits(diff, commands);
+      if (hits.length === 0) return { ok: true, reason: "" };
 
       return {
         ok: false,
-        reason: `the change touches files that later steps execute or load as their own instructions (${named(hits, links)}). A lifecycle script or an agent instruction added here would run before any reviewer could read it, so a human has to review this, not an agent, and not a gate running inside the same tree.`,
+        reason: `the change touches files that later steps execute or load as their own instructions (${named(hits)}). A lifecycle script or an agent instruction added here would run before any reviewer could read it, so a human has to review this, not an agent, and not a gate running inside the same tree.`,
       };
     },
   };

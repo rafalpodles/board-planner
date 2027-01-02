@@ -2,23 +2,24 @@ import { describe, it, expect } from "vitest";
 import {
   isProtectedPath,
   isWorkflowPath,
-  protectedPaths,
   protectedPathsGate,
-  protectedLinks,
+  instructionHits,
+  protectedHits,
   PROTECTED_PATHS_BRIEF,
   refusedAtPush,
-  workflowPaths,
+  workflowHits,
 } from "./protected-paths.js";
-import { faultsIn } from "../links.js";
+import { faultsIn, placedLinks, TreeLink } from "../links.js";
 import { DiffStats, GateContext } from "../types.js";
 import { gateCommandsOf } from "./gate-commands.js";
 
 function context(
   changedFiles: string[],
   symlinks: DiffStats["symlinks"] = [],
-  gitlinks: string[] = []
+  gitlinks: string[] = [],
+  unchanged: TreeLink[] = []
 ): GateContext {
-  return { diff: { changedFiles, symlinks, gitlinks, faultyLinks: faultsIn({ paths: changedFiles, links: symlinks }) } } as GateContext;
+  return { diff: { changedFiles, symlinks, gitlinks, faultyLinks: faultsIn({ paths: changedFiles, links: symlinks }), unchangedLinks: placedLinks({ paths: changedFiles, links: unchanged }, new Set()) } } as GateContext;
 }
 
 const gate = protectedPathsGate();
@@ -153,7 +154,7 @@ describe("a committed symlink that stands for a protected folder", () => {
 
     expect((await protectedPathsGate().run(change)).ok).toBe(true);
     expect((await protectedPathsGate(own).run(change)).ok).toBe(true);
-    expect(refusedAtPush({ changedFiles: [path], symlinks: [{ path, target }], gitlinks: [], faultyLinks: [] })).toBeNull();
+    expect(refusedAtPush({ changedFiles: [path], symlinks: [{ path, target }], gitlinks: [], faultyLinks: [], unchangedLinks: [] })).toBeNull();
   });
 
   it("names a link its own path already refuses once, with the target", async () => {
@@ -165,8 +166,78 @@ describe("a committed symlink that stands for a protected folder", () => {
   it("judges each link of a chain, so the one with the protected name is refused", () => {
     const named = { path: ".agents", target: "middle" };
 
-    expect(protectedLinks([{ path: "middle", target: "docs/x" }, named])).toEqual([named]);
+    expect(protectedHits(context([], [{ path: "middle", target: "docs/x" }, named]).diff)).toEqual([named]);
   });
+});
+
+// BP-1305: the link was there before, and the change edits what it leads to
+describe("a file that a protected link already leads to", () => {
+  const own = gateCommandsOf({ testCommand: "./bin/test" });
+  const edit = (file: string, links: Record<string, string>) =>
+    context([file, "src/ok.ts"], [], [], Object.entries(links).map(([path, target]) => ({ path, target })));
+
+  it.each([
+    ["docs/skills/x/SKILL.md", ".claude/skills", { ".claude/skills": "../docs/skills" }],
+    ["tools/hooks/pre-commit", ".husky", { ".husky": "tools/hooks" }],
+    ["docs/rules.md", "CLAUDE.md", { "CLAUDE.md": "docs/rules.md" }],
+    ["ci/release.yml", ".github/workflows", { ".github/workflows": "../ci" }],
+    ["docs/gh/workflows/ci.yml", ".github", { ".github": "docs/gh" }],
+    ["release.yml", ".github/workflows", { ".github/workflows": ".." }],
+    ["tools/a.sh", "packages/api/scripts", { "packages/api/scripts": "../../tools" }],
+    ["Docs/Skills/x.md", ".claude/skills", { ".claude/skills": "../docs/skills" }],
+    ["c/x.md", ".agents", { ".agents": "a", a: "b", b: "c" }],
+    ["ci/x.yml", ".github", { ".github": "docs/gh", "docs/gh/workflows": "../../ci" }],
+    ["d/x.md", ".agents", { ".agents": "a", "a/b": "../c", "c/e": "../d" }],
+  ])("is refused: %s, behind the link %s", async (file, link, links) => {
+    const { ok, reason } = await gate.run(edit(file, links));
+
+    expect(ok).toBe(false);
+    expect(reason).toContain(`(\`${file}\`, which the link \`${link}\` leads to`);
+  });
+
+  it.each([
+    ["docs/other.md", { ".claude/skills": "../docs/skills" }],
+    ["docs/skills-old/x.md", { ".claude/skills": "../docs/skills" }],
+    ["docs/gh/ISSUE_TEMPLATE/bug.md", { ".github": "docs/gh" }],
+    ["docs/x.md", { latest: "docs" }],
+    ["src/a.ts", { "scripts/root": ".." }],
+    ["src/a.ts", { ".agents": "docs", "docs/root": ".." }],
+    ["src/a.ts", { a: "b", b: "a", top: "." }],
+    ["tools/test", { bin: "tools" }],
+  ])("leaves %s alone with the links %o", async (file, links) => {
+    expect(await gate.run(edit(file, links))).toEqual({ ok: true, reason: "" });
+  });
+
+  it("is refused when only the second of two links to its folder protects it", async () => {
+    expect((await gate.run(edit("shared/notes.md", { ".github": "shared", ".claude/skills": "../shared" }))).reason).toContain("`shared/notes.md`, which the link `.claude/skills` leads to");
+  });
+
+  it("is refused when a command of the project runs it through a link", async () => {
+    expect((await protectedPathsGate(own).run(edit("tools/test", { bin: "tools" }))).reason).toContain("`tools/test`, which the link `bin` leads to");
+    expect((await protectedPathsGate(own).run(edit("tools/other", { bin: "tools" }))).ok).toBe(true);
+    expect((await protectedPathsGate(own).run(edit("t/x", { bin: "tools", "tools/test": "../t/x" }))).ok).toBe(false);
+  });
+
+  it("is refused at the push when the link is the workflows, and only then", () => {
+    expect(refusedAtPush(edit("ci/release.yml", { ".github/workflows": "../ci" }).diff)).toMatch(/CI workflows or actions \(`ci\/release\.yml`, which the link `\.github\/workflows` leads to\)/);
+    expect(refusedAtPush(edit("act/index.js", { ".github/actions/setup": "../../act" }).diff)).toMatch(/CI workflows/);
+    expect(refusedAtPush(edit("docs/skills/x.md", { ".claude/skills": "../docs/skills" }).diff)).toBeNull();
+  });
+
+  it("is an instruction file for the review when the link is one, and only then", () => {
+    expect(instructionHits(edit("docs/rules.md", { "AGENTS.md": "docs/rules.md" }).diff)).toEqual([{ path: "docs/rules.md", through: "AGENTS.md" }]);
+    expect(instructionHits(edit("tools/x.sh", { scripts: "tools" }).diff)).toEqual([]);
+  });
+
+  it("is judged in seconds among thousands of links and files", async () => {
+    const links = Object.fromEntries(Array.from({ length: 5000 }, (_, at) => [`scripts/l${at}`, `../d${at}`]));
+    const files = Array.from({ length: 1000 }, (_, at) => `src/${at}.ts`);
+    const change = context(files, [], [], Object.entries(links).map(([path, target]) => ({ path, target })));
+    const started = performance.now();
+
+    expect((await gate.run(change)).ok).toBe(true);
+    expect(performance.now() - started).toBeLessThan(10_000);
+  }, 30_000);
 });
 
 describe("a name the disk reads as a protected one", () => {
@@ -478,7 +549,7 @@ describe("what the agent is told matches what the gate refuses", () => {
   });
 
   it("says a symbolic link is judged by the same list", () => {
-    expect(PROTECTED_PATHS_BRIEF).toMatch(/symbolic link named like one of those files or folders, or pointing at one/);
+    expect(PROTECTED_PATHS_BRIEF).toMatch(/symbolic link named like one of those files or folders, or pointing at one, and for the files such a link already leads to/);
   });
 
   it("tells the agent what to do instead, since a rule with no alternative is one it will break", () => {
@@ -533,9 +604,7 @@ describe("the files that decide what CI itself does", () => {
   );
 
   it("lists the offending files, so a refusal can name them", () => {
-    expect(workflowPaths(["src/a.ts", ".github/workflows/ci.yml"])).toEqual([
-      ".github/workflows/ci.yml",
-    ]);
+    expect(workflowHits(context(["src/a.ts", ".github/workflows/ci.yml"]).diff)).toEqual([{ path: ".github/workflows/ci.yml" }]);
   });
 });
 
@@ -572,7 +641,7 @@ describe("what a project's own commands run, wherever it sits", () => {
   const commands = gateCommandsOf({ testCommand: "go test ./..." });
 
   it.each(["tests/conftest.py", "services/api/gradlew", "Justfile", "noxfile.py", "pytest.ini", ".mvn/maven.config"])("refuses %s", (path) => {
-    expect(protectedPaths([path, "docs/x.txt"], commands)).toEqual([path]);
+    expect(protectedHits(context([path, "docs/x.txt"]).diff, commands)).toEqual([{ path }]);
   });
 });
 
@@ -583,6 +652,7 @@ describe("what no agent may push", () => {
     symlinks,
     gitlinks,
     faultyLinks: faultsIn({ paths: changedFiles, links: symlinks }),
+    unchangedLinks: [],
   });
 
   it("lets an ordinary change through, package.json and configs included", () => {

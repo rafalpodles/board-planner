@@ -1,6 +1,6 @@
 import { Gate } from "../types.js";
 import { GateCommands, NPM_GATES, usesOwnCommands } from "./gate-commands.js";
-import { protectedPaths } from "./protected-paths.js";
+import { Hit, named, protectedHits } from "./protected-paths.js";
 
 const NPM_TEST_FILE = /\.(test|spec)\.[jt]sx?$/;
 // Only on a project's own commands: on the npm gates a `foo_test.py` is a file `npm test` never runs
@@ -38,10 +38,10 @@ const LOCKFILE =
 // This gate cannot rely on protected-paths having refused first. Since BP-331 a gate sequence is
 // composed per agent, so an agent may carry test-presence without it — each gate holds its own
 // ground.
-function exemptFromTests(file: string, commands: GateCommands): boolean {
+function exemptFromTests(file: string, guarded: ReadonlyMap<string, Hit>): boolean {
   if (!NO_TEST_EXPECTED.test(file)) return false;
   if (LOCKFILE.test(file)) return true;
-  return protectedPaths([file], commands).length === 0;
+  return !guarded.has(file);
 }
 
 function addsTestLines(patch: string, testFile: RegExp): boolean {
@@ -64,13 +64,17 @@ export function testPresenceGate(commands: GateCommands = NPM_GATES): Gate {
       if (diff.changedFiles.length === 0) {
         return { ok: false, reason: "the branch has no committed changes" };
       }
-      if (diff.changedFiles.every((file) => exemptFromTests(file, commands))) {
+      const guarded = new Map(protectedHits(diff, commands).map((hit) => [hit.path, hit]));
+      const counted = diff.changedFiles.filter((file) => !exemptFromTests(file, guarded));
+      if (counted.length === 0) {
         return { ok: true, reason: "" };
       }
 
       const testFiles = diff.changedFiles.filter((file) => testFile.test(file));
       if (testFiles.length === 0) {
-        return { ok: false, reason: "no test file was added or changed" };
+        const linked = counted.flatMap((file) => (NO_TEST_EXPECTED.test(file) && guarded.get(file)?.through ? [guarded.get(file)!] : []));
+        const why = linked.length === counted.length ? ` with ${named(linked)}` : "";
+        return { ok: false, reason: `no test file was added or changed${why}` };
       }
       if (!diff.truncated && !addsTestLines(diff.patch, testFile)) {
         return {

@@ -39,6 +39,7 @@ describe("collectDiff", () => {
   it("counts changed lines and files from numstat", async () => {
     const run = vi
       .fn()
+      .mockResolvedValue(NO_SYMLINKS)
       .mockResolvedValueOnce(HEAD_RESOLVED)
       .mockResolvedValueOnce({
         code: 0,
@@ -60,6 +61,7 @@ describe("collectDiff", () => {
   it("treats binary markers as zero lines", async () => {
     const run = vi
       .fn()
+      .mockResolvedValue(NO_SYMLINKS)
       .mockResolvedValueOnce(HEAD_RESOLVED)
       .mockResolvedValueOnce({ code: 0, stdout: "-\t-\timage.png\n", stderr: "", timedOut: false })
       .mockResolvedValueOnce(NO_SYMLINKS)
@@ -85,6 +87,7 @@ describe("collectDiff", () => {
   it("reports the files git would not show, beside the ones it would", async () => {
     const run = vi
       .fn()
+      .mockResolvedValue(NO_SYMLINKS)
       .mockResolvedValueOnce(HEAD_RESOLVED)
       .mockResolvedValueOnce({
         code: 0,
@@ -115,13 +118,14 @@ describe("collectDiff", () => {
     const diff = await collectDiff({ run }, gitPath, "/wt", BASE_SHA);
 
     expect(diff.suppressedDiffs).toEqual(["logo.png"]);
-    expect(calls.map((call) => call[0])).toEqual(["rev-parse", "diff", "diff", "diff"]);
+    expect(calls.map((call) => call[0])).toEqual(["rev-parse", "diff", "diff", "diff", "ls-tree"]);
   });
 
   // BP-1127: `old => new` is also a name a file may have, so git is asked for no renames at all
   it("reads every path literally, a name with an arrow in it included", async () => {
     const run = vi
       .fn()
+      .mockResolvedValue(NO_SYMLINKS)
       .mockResolvedValueOnce(HEAD_RESOLVED)
       .mockResolvedValueOnce({
         code: 0,
@@ -159,6 +163,7 @@ describe("collectDiff", () => {
   it("throws when the patch call fails, instead of silently returning a truncated patch", async () => {
     const run = vi
       .fn()
+      .mockResolvedValue(NO_SYMLINKS)
       .mockResolvedValueOnce(HEAD_RESOLVED)
       .mockResolvedValueOnce({ code: 0, stdout: "1\t0\tsrc/a.ts\n", stderr: "", timedOut: false })
       .mockResolvedValueOnce(NO_SYMLINKS)
@@ -171,6 +176,7 @@ describe("collectDiff", () => {
     const patchAtLimit = "x".repeat(200_000);
     const run = vi
       .fn()
+      .mockResolvedValue(NO_SYMLINKS)
       .mockResolvedValueOnce(HEAD_RESOLVED)
       .mockResolvedValueOnce({ code: 0, stdout: "1\t0\tsrc/a.ts\n", stderr: "", timedOut: false })
       .mockResolvedValueOnce(NO_SYMLINKS)
@@ -186,6 +192,7 @@ describe("collectDiff", () => {
     const oversizedPatch = "x".repeat(200_001);
     const run = vi
       .fn()
+      .mockResolvedValue(NO_SYMLINKS)
       .mockResolvedValueOnce(HEAD_RESOLVED)
       .mockResolvedValueOnce({ code: 0, stdout: "1\t0\tsrc/a.ts\n", stderr: "", timedOut: false })
       .mockResolvedValueOnce(NO_SYMLINKS)
