@@ -104,7 +104,8 @@ export class RemoteUnavailableError extends Error {
 const REMOTE_HAS_NO_SUCH_COMMIT = /not our ref|unadvertised object|couldn't find remote ref/i;
 const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const SHORT = 10;
-const CLONE_LACKS_OBJECTS = /from promisor remote|unable to read (tree|sha1)/;
+// Anchored, since the message can hold a file name of the repository
+const CLONE_LACKS_OBJECTS = /(?:^|failed: )(?:fatal|error): (?:could not fetch [0-9a-f]+ from promisor remote|unable to read (?:tree|sha1 file of) )/m;
 
 /** Commits on the task's local branch that this worker has no record of making and did not find on the remote (BP-1300). */
 export interface KeptCommits {

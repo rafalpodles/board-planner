@@ -109,6 +109,19 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
       await expect(workspace(lacking).create("BP-1", "worker")).rejects.toBeInstanceOf(BaseUnavailableError);
     });
 
+    it("does not take a file's name for what git says of the clone", async () => {
+      const name = `unable to read tree from promisor remote ${"x".repeat(250)}`;
+      const blob = git(person, "rev-parse", "HEAD:a.txt");
+      git(person, "update-index", "--add", "--cacheinfo", `100644,${blob},${name}`);
+      git(person, "commit", "--quiet", "-m", "a name no disk here can hold");
+      git(person, "push", "--quiet", "origin", "main");
+
+      const failed = await create().catch((error: unknown) => error);
+
+      expect(String(failed)).toMatch(/git worktree failed: [^]*from promisor remote x+/);
+      expect(failed).not.toBeInstanceOf(BaseUnavailableError);
+    });
+
     it("has the checkout answer in the language its refusals are read in", async () => {
       const locales: (string | undefined)[] = [];
       const listening: Runner = {
