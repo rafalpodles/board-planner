@@ -127,7 +127,11 @@ test.describe("BP-670: what one organisation can reach of another's, route famil
     const checked = async (who: OrganisationFixture) =>
       ((await (await request.post(`${ORGANISATIONS_API}/api/skills/updates`, { headers: headers(who), data: {} })).json()) as { checks: unknown[] }).checks.length;
     expect([await checked(GLOBEX), await checked(ACME)]).toEqual([0, 1]);
-    expect((await request.post(`${ORGANISATIONS_API}/api/skills`, { headers: headers(GLOBEX), data: draft("Globex's way") })).status()).toBe(201);
+    const choosing = (skill: string) => request.post(`${ORGANISATIONS_API}/api/agents`, { headers: headers(GLOBEX), data: { name: "Ours", composition: {}, skills: [skill] } });
+    expect((await choosing(one.split("/").at(-1)!)).status()).toBe(400);
+    const ours = await request.post(`${ORGANISATIONS_API}/api/skills`, { headers: headers(GLOBEX), data: draft("Globex's way") });
+    expect(ours.status()).toBe(201);
+    expect((await choosing(((await ours.json()) as { _id: string })._id)).status()).toBe(201);
 
     const theirs = (await (await call(request, "get", "/api/skills", GLOBEX)).json()) as { name: string }[];
     expect(theirs.map((skill) => skill.name)).toEqual(["release-notes"]);
