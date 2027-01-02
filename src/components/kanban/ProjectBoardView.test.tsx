@@ -73,12 +73,10 @@ function makeBoard(overrides: Partial<ProjectBoard> = {}): ProjectBoard {
     deleting: false,
     confirmContextDelete: null,
     setConfirmContextDelete: vi.fn(),
-    heldMove: null,
+    moveQuestions: { question: null, sending: false, error: "", ask: () => false, answer: async () => {}, close: () => {} },
     heldDelete: null,
     setHeldDelete: () => {},
     forceHeldDelete: async () => {},
-    setHeldMove: vi.fn(),
-    forceHeldMove: vi.fn(),
     forcing: false,
     handleStatusChange: vi.fn(),
     handleTaskDrop: vi.fn(),
@@ -429,12 +427,14 @@ describe("ProjectBoardView's emptyState prop", () => {
       <ProjectBoardView
         board={makeBoard({
           tasks,
-          heldMove: {
-            taskKey: "TP-1",
-            conflict: { workerName: "mac", phase: "agent" } as never,
-            retry: async () => {},
+          moveQuestions: {
+            question: { taskKey: "TP-1", run: { workerName: "mac", phase: "agent" } as never, answers: {}, write: async () => {} },
+            sending: true,
+            error: "",
+            ask: () => false,
+            answer: async () => {},
+            close: () => {},
           },
-          forcing: true,
         })}
       />
     );

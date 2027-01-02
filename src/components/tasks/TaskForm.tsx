@@ -15,6 +15,8 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { IconButton } from "@/components/ui/IconButton";
 import { X } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
+import { RefusedByRules } from "@/components/tasks/RefusedMove";
+import { ruleConflictIn } from "@/lib/move-refusal";
 import {
   ApiUserSummary,
   ApiTaskTemplate,
@@ -25,6 +27,7 @@ import {
   Priority,
   Category,
   ApiProjectColumn,
+  RuleConflict,
   PRIORITIES,
   PRIORITY_LABELS,
   CATEGORIES,
@@ -61,6 +64,8 @@ interface TaskFormProps {
   onBusyChange?: (busy: boolean) => void;
   mayPlace?: boolean;
   mayAssign?: boolean;
+  /** Whether the reader may put the task past a column's rules */
+  mayOverride?: boolean;
 }
 
 export function TaskForm({
@@ -78,6 +83,7 @@ export function TaskForm({
   onBusyChange,
   mayPlace = true,
   mayAssign = true,
+  mayOverride = false,
 }: TaskFormProps) {
   const [title, setTitle] = useState("");
   const intervalId = useId();
@@ -102,6 +108,7 @@ export function TaskForm({
   const [recurrenceEnd, setRecurrenceEnd] = useState("");
   const [users, setUsers] = useState<ApiUserSummary[]>([]);
   const [error, setError] = useState("");
+  const [refused, setRefused] = useState<RuleConflict | null>(null);
   const [loading, setLoading] = useState(false);
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
@@ -224,13 +231,17 @@ export function TaskForm({
     customFieldValues,
   };
 
-  async function handleSubmit(e: FormEvent) {
+  function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    void create();
+  }
+
+  async function create(overrideReason?: string) {
     setError("");
     setLoading(true);
 
     try {
-      const created = await api.post(`/api/projects/${projectId}/tasks`, body);
+      const created = await api.post(`/api/projects/${projectId}/tasks`, overrideReason ? { ...body, overrideReason } : body);
       let unmarked = 0;
       for (const original of duplicateOf) {
         try {
@@ -253,9 +264,12 @@ export function TaskForm({
         }
       }
       toast("Task created", "success");
+      setRefused(null);
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save");
+      const rules = ruleConflictIn(err);
+      setRefused(rules ?? null);
+      if (!rules) setError(err instanceof Error ? err.message : "Failed to save");
     } finally {
       setLoading(false);
     }
@@ -640,6 +654,19 @@ export function TaskForm({
           {loading ? "Saving…" : "Create Task"}
         </Button>
       </DialogActions>
+
+      {refused && (
+        <RefusedByRules
+          conflict={refused}
+          done="Created"
+          anyway="Create Anyway"
+          sendingLabel="Creating…"
+          mayOverride={mayOverride}
+          sending={loading}
+          onOverride={(reason) => void create(reason)}
+          onClose={() => setRefused(null)}
+        />
+      )}
     </form>
   );
 }

@@ -190,7 +190,12 @@ export type RuleShortfallReason =
 export interface RuleShortfall {
   rule: ColumnRuleKind;
   reason: RuleShortfallReason;
+  /** The whole sentence, for an agent and for the history; a screen has its own short one (`missingItems`) */
   text: string;
+  /** The number of the pull request it is about */
+  pullRequest?: number;
+  /** How many acceptance criteria are open */
+  open?: number;
 }
 
 /** Returned with a 409 whose `reason` is `column_rules` */

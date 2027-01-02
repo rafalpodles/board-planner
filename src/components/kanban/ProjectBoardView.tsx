@@ -14,6 +14,7 @@ import { ListColumnId } from "@/lib/list-columns";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Board } from "@/components/kanban/Board";
 import { BoardFilters, FilterMeta } from "@/components/kanban/BoardFilters";
+import { BulkMoveRefused, MoveQuestionDialog } from "@/components/tasks/RefusedMove";
 import { TaskContextMenu } from "@/components/kanban/TaskContextMenu";
 import { ListView } from "@/components/kanban/ListView";
 import { Button } from "@/components/ui/Button";
@@ -76,7 +77,9 @@ export function ProjectBoardView({
     confirmContextDelete,
     setConfirmContextDelete,
     deleting,
-    heldMove,
+    moveQuestions,
+    bulkMoveResult,
+    setBulkMoveResult,
     heldDelete,
     setHeldDelete,
     forceHeldDelete,
@@ -88,8 +91,6 @@ export function ProjectBoardView({
     handleContextArchive,
     handleContextRestore,
     handleBulkArchive,
-    setHeldMove,
-    forceHeldMove,
     forcing,
     reload,
     applySprintChange,
@@ -626,25 +627,9 @@ export function ProjectBoardView({
         loadingLabel="Archiving…"
       />
 
-      {/* The move was refused because a worker is running the task. Taking it costs that run,
-          so it needs a deliberate click rather than a link in a toast that disappears. */}
-      <ConfirmDialog
-        open={!!heldMove}
-        onClose={() => {
-          setHeldMove(null);
-          reload();
-        }}
-        onConfirm={forceHeldMove}
-        loading={forcing}
-        loadingLabel="Moving…"
-        title="This Task Is Being Executed"
-        message={
-          heldMove
-            ? `${heldMove.taskKey} is being executed by ${heldMove.conflict.workerName || heldMove.conflict.workerId || "a worker"} (phase ${heldMove.conflict.phase}). Moving it takes the task off that worker and its work is lost.`
-            : ""
-        }
-        confirmLabel="Move Anyway"
-      />
+      {/* A refused move needs a deliberate click rather than a link in a toast that disappears */}
+      <MoveQuestionDialog questions={moveQuestions} mayOverride={holds(project, "column.override")} onCancel={reload} />
+      {bulkMoveResult && <BulkMoveRefused result={bulkMoveResult} onClose={() => setBulkMoveResult?.(null)} />}
 
       {mayCreate && (
         <NewTaskModal

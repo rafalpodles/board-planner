@@ -167,10 +167,11 @@ function judgePullRequests(
       : met;
     return sure.length > 0 ? { met: sure } : { met, toAsk: met[0].url };
   }
-  return judged.reduce((best, next) => {
+  const nearest = judged.reduce((best, next) => {
     if (best.closed !== next.closed) return best.closed ? next : best;
     return next.missing.length < best.missing.length ? next : best;
-  }).missing;
+  });
+  return nearest.missing.map((shortfall) => ({ ...shortfall, pullRequest: nearest.link.number }));
 }
 
 /**
@@ -206,7 +207,7 @@ export function judgeRules(board: RuleBoard | null | undefined, column: string, 
     const open = criteria.filter(({ done }) => !done).length;
     if (open > 0) {
       const of = criteria.length === 1 ? "its one acceptance criterion is" : `${open} of its ${criteria.length} acceptance criteria ${open === 1 ? "is" : "are"}`;
-      missing.push({ rule: "checklist", reason: "unticked", text: `${of} not ticked` });
+      missing.push({ rule: "checklist", reason: "unticked", text: `${of} not ticked`, open });
     }
     filter.checklist = { $not: { $elemMatch: { done: { $ne: true } } } };
   }

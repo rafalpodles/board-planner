@@ -3,6 +3,7 @@
 import { boardRefusal } from "@/lib/board-load-failure";
 import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
+import { useMoveQuestion, type MoveAnswers, type MoveQuestions } from "@/hooks/use-move-question";
 import { usePollWhileVisible } from "@/hooks/use-poll-while-visible";
 import { ApiBoardTask, ApiProject, ApiSprint, ApiTask, ApiUserSummary, RunConflict } from "@/types";
 import { confirmBoard, forgetBoards, recallBoard, rememberBoard } from "@/lib/board-memory";
@@ -10,9 +11,16 @@ import { BOARD_POLL_MS } from "@/lib/board-poll";
 import { subscribeBoardRefresh } from "@/lib/board-refresh";
 import { withSameOptionChange } from "@/lib/custom-fields";
 import { duplicatePayload } from "@/lib/task-duplicate";
+import { refusedBecause, ruleConflictIn } from "@/lib/move-refusal";
 import { LaneRef, laneChangeFor, laneKeyOf } from "@/lib/task-grouping";
 import { useToast } from "@/components/ui/Toast";
 import { DoneWindowNotice, doneWindowDaysOf } from "@/lib/done-window";
+
+export interface BulkMoveResult {
+  moved: number;
+  of: number;
+  refused: { taskKey: string; why: string }[];
+}
 
 export interface ProjectBoard {
   project: ApiProject | null;
@@ -45,12 +53,14 @@ export interface ProjectBoard {
   confirmContextDelete: string | null;
   setConfirmContextDelete: (taskId: string | null) => void;
   deleting: boolean;
-  heldMove: { retry: () => Promise<unknown>; conflict: RunConflict; taskKey: string } | null;
-  setHeldMove: (held: ProjectBoard["heldMove"]) => void;
-  forceHeldMove: () => Promise<void>;
+  /** What a refused drag or status change asks, and the answers to it */
+  moveQuestions: MoveQuestions;
+  /** A bulk move that a column's rules stopped in part, task by task */
+  bulkMoveResult?: BulkMoveResult | null;
+  setBulkMoveResult?: (result: BulkMoveResult | null) => void;
   /** True while a "do it anyway" is running, so its confirmation can say so */
   forcing: boolean;
-  // Its own state, not heldMove's: that dialog says moving costs the run, and this one costs the
+  // Its own state, not moveQuestions': that dialog says moving costs the run, and this one costs the
   // task. One wording cannot be true of both (BP-337).
   heldDelete: { retry: () => Promise<unknown>; conflict: RunConflict; taskKey: string } | null;
   setHeldDelete: (held: ProjectBoard["heldDelete"]) => void;
@@ -212,10 +222,7 @@ export function useProjectBoard(
   const [selectionMode, setSelectionMode] = useState(false);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
-  // A move the server refused because a worker holds the task, parked until the person decides.
-  // Carries the retry rather than a request body: the board reaches the same refusal through two
-  // different endpoints, and both have to offer the same way out.
-  const [heldMove, setHeldMove] = useState<ProjectBoard["heldMove"]>(null);
+  const [bulkMoveResult, setBulkMoveResult] = useState<BulkMoveResult | null>(null);
   /**
    * Whether a "do it anyway" is on the wire. The confirmations used to close on the click and let
    * the write run behind an empty board, so there was no busy state and a failure toast arrived
@@ -354,6 +361,13 @@ export function useProjectBoard(
   // Bursts are coalesced inside subscribeBoardRefresh.
   useEffect(() => subscribeBoardRefresh(projectId, loadData), [projectId, loadData]);
 
+  const moveQuestions = useMoveQuestion({
+    failed: "Failed to move task",
+    onSettled: () => void loadDataRef.current(),
+    // The dropped card goes back now, not when the dialog is closed: it has not moved
+    onRefusedByRules: () => void loadDataRef.current(),
+  });
+
   async function handleBulkMove(status: string) {
     const ids = Array.from(selectedTasks);
     // Settled, not all: one task held by a worker used to reject the whole batch while the others
@@ -382,6 +396,13 @@ export function useProjectBoard(
 
     if (movedIds.size === ids.length) {
       toast(`Moved ${ids.length} task${ids.length === 1 ? "" : "s"}`, "success");
+    } else if (outcomes.some((outcome) => outcome.status === "rejected" && ruleConflictIn(outcome.reason))) {
+      const refused = outcomes.flatMap((outcome, i) =>
+        outcome.status === "rejected"
+          ? [{ taskKey: `${project?.key}-${tasks.find((t) => t._id === ids[i])?.taskNumber}`, why: refusedBecause(outcome.reason) }]
+          : []
+      );
+      setBulkMoveResult({ moved: movedIds.size, of: ids.length, refused });
     } else if (held.length > 0) {
       // Names them: "some failed" leaves the person hunting for which, on a board where the only
       // other clue is a card that looks much like its neighbours
@@ -496,26 +517,14 @@ export function useProjectBoard(
     }
   }
 
-  // A refusal because a worker holds the task is not a failure to report — it is a question to
-  // ask. Returns true when it parked one, so the caller skips its own error handling.
-  function parkIfHeld(err: unknown, taskId: string, retry: () => Promise<unknown>): boolean {
-    const failure = err as { status?: number; body?: { runConflict?: RunConflict } };
-    if (failure?.status !== 409 || !failure.body?.runConflict) return false;
-    const task = tasks.find((t) => t._id === taskId);
-    setHeldMove({
-      retry,
-      conflict: failure.body.runConflict,
-      taskKey: `${project?.key}-${task?.taskNumber}`,
-    });
-    return true;
-  }
+  // A refusal because a worker holds the task, or because of the column's rules, is not a failure to
+  // report — it is a question to ask. True when it was one, so the caller skips its own error handling.
+  const asksAPerson = (err: unknown, taskId: string, write: (answers: MoveAnswers) => Promise<unknown>) =>
+    moveQuestions.ask(err, { taskKey: `${project?.key}-${tasks.find((t) => t._id === taskId)?.taskNumber}`, write });
 
   async function handleStatusChange(taskId: string, status: string) {
-    const patch = (force?: boolean) =>
-      api.patch(`/api/projects/${projectId}/tasks/${taskId}/status`, {
-        status,
-        ...(force ? { force: true } : {}),
-      });
+    const patch = (answers: MoveAnswers = {}) =>
+      api.patch(`/api/projects/${projectId}/tasks/${taskId}/status`, { status, ...answers });
     try {
       // What the server holds, not what was asked for. Since BP-489 a write guards on the status
       // it read, so the loser of two overlapping moves is answered with the task as it now really
@@ -525,7 +534,7 @@ export function useProjectBoard(
       setTasks((prev) => prev.map((t) => (t._id === taskId ? { ...t, ...updated } : t)));
       if (tasks.find((t) => t._id === taskId)?.parent) loadDataRef.current();
     } catch (err) {
-      if (parkIfHeld(err, taskId, () => patch(true))) return;
+      if (asksAPerson(err, taskId, patch)) return;
       toast("Failed to update status", "error");
     }
   }
@@ -614,31 +623,15 @@ export function useProjectBoard(
     } catch (err) {
       // A worker is running this task. Ask rather than silently taking it off the machine —
       // the optimistic move is rolled back either way, by confirming or by loadData below.
-      const retry = () =>
-        api.put(`/api/projects/${projectId}/tasks/${taskId}`, { ...body, force: true });
-      if (parkIfHeld(err, taskId, retry)) return;
+      const retry = (answers: MoveAnswers) =>
+        api.put(`/api/projects/${projectId}/tasks/${taskId}`, { ...body, ...answers });
+      if (asksAPerson(err, taskId, retry)) return;
       // A row's value can be refused for a reason the person can act on — somebody who has left,
       // a deactivated account — and the server says which
       const reason = laneChange && (err as { body?: { error?: string } })?.body?.error;
       toast(reason ? `Failed to move task: ${reason}` : "Failed to move task", "error");
       loadData();
     }
-  }
-
-  async function forceHeldMove() {
-    if (!heldMove) return;
-    const pending = heldMove;
-    setForcing(true);
-    try {
-      await pending.retry();
-      toast(`${pending.taskKey} taken from the worker`, "success");
-    } catch {
-      toast("Failed to move task", "error");
-    } finally {
-      setForcing(false);
-      setHeldMove(null);
-    }
-    loadData();
   }
 
   // The list hands back only the rows it shows, so a filtered list reindexes just
@@ -939,7 +932,9 @@ export function useProjectBoard(
     confirmContextDelete,
     setConfirmContextDelete,
     deleting,
-    heldMove,
+    moveQuestions,
+    bulkMoveResult,
+    setBulkMoveResult,
     heldDelete,
     setHeldDelete,
     forceHeldDelete,
@@ -951,8 +946,6 @@ export function useProjectBoard(
     handleContextArchive,
     handleContextRestore,
     handleBulkArchive,
-    setHeldMove,
-    forceHeldMove,
     forcing,
     handleStatusChange,
     handleTaskDrop,
