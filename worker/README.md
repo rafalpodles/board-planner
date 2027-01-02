@@ -74,7 +74,7 @@ uploaded files that the description, the acceptance criteria and the comments na
 comments count by the rule above, whenever they were written. Before each coding step the worker asks
 the board for them, one at a time, and the board gives a file only to the machine that holds this run of
 this task, and only one of the same board. They go into `cp-pictures-<pid>-…` in the temp directory, outside every
-checkout. The files are read-only, and they are removed as it ends, however it ends, and what
+checkout. The files are read-only, and they are removed as the step ends, however it ends, and what
 a killed worker left is removed at the next start. PNG, JPEG, GIF and WebP, told by their bytes: at most ten a step,
 5 MB each and 20 MB together: those in the answers to what last stopped the task first, then the
 description, the criteria, and the other comments from the newest. The prompt names each file left out and why, and

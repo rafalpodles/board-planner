@@ -94,6 +94,19 @@ describe.each(["sha1", "sha256"])("what the worker commits after a step that was
     expect(await commit()).toMatch(/^[0-9a-f]{40,64}$/);
   });
 
+  it("may move a picture the repository holds only encoded, or change a file back to it", async () => {
+    put(".gitattributes", "*.png working-tree-encoding=ISO-8859-1\n");
+    put("old.png", SHOT);
+    rebase();
+    renameSync(join(repo, "old.png"), join(repo, "moved.png"));
+    expect(await commit()).toMatch(/^[0-9a-f]{40,64}$/);
+
+    put("moved.png", OTHER);
+    rebase();
+    put("moved.png", SHOT);
+    expect(await commit()).toMatch(/^[0-9a-f]{40,64}$/);
+  });
+
   it("may bring back earlier bytes, though git stores them differently here", async () => {
     put("old.png", SHOT);
     rebase();
