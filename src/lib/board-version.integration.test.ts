@@ -31,8 +31,9 @@ describe.skipIf(!uri)("the board's version, on a real database (BP-1248)", () =>
     const [pattern] = Object.keys(routes).filter((route) => new RegExp(`^${route.replace(/:\w+/g, "[^/]+")}$`).test(path)).sort((a, b) => a.split(":").length - b.split(":").length);
     const at = path.split("/");
     const params = Object.fromEntries(pattern.split("/").flatMap((part, i) => (part.startsWith(":") ? [[part.slice(1), at[i]]] : [])));
-    const headers = { "content-type": "application/json", ...credential };
-    const request = new Request(`${ORIGIN}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const { query = "", ...given } = credential;
+    const headers = { "content-type": "application/json", ...given };
+    const request = new Request(`${ORIGIN}${path}${query}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     return routes[pattern][method](request, { params: Promise.resolve(params as never) });
   }
 
@@ -153,6 +154,28 @@ describe.skipIf(!uri)("the board's version, on a real database (BP-1248)", () =>
     expect(await version()).toBe(2);
     expect((await db.Task.findById(taskId).lean())!.execution).toMatchObject({ phase: "gates:build", phaseSeq: 20 });
     expect((await db.Task.findById(taskId).lean())!.updatedAt, "a report is not an edit, and would make the list another one").toEqual(updatedAt);
+  });
+
+  it("dates a task by the start and the end of its run, which a reader of what changed is told of, and not by what the worker reports", async () => {
+    await db.Task.updateOne({ _id: taskId }, { $set: { agent: new Types.ObjectId(), assignee: admin._id, assignedBy: admin._id } });
+    const { claimNextTask, recordTaskPhase, releaseTask } = await import("./task-service");
+    const changedSince = async (at: Date) =>
+      ((await (await call("GET", `/api/projects/${projectId}/tasks`, undefined, { authorization: `Bearer ${token}`, query: `?updatedSince=${at.toISOString()}` })).json()) as unknown[]).length;
+    const moment = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return new Date();
+    };
+
+    const beforeClaim = await moment();
+    expect(await claimNextTask(db, projectId, WORKER, "r1", String(admin._id))).toMatchObject({ status: "in_progress" });
+    expect(await changedSince(beforeClaim)).toBe(1);
+
+    const beforeReport = await moment();
+    expect(await recordTaskPhase(db, { taskId, workerId: WORKER, runId: "r1", seq: 1, phase: "agent" })).toBe(true);
+    expect(await changedSince(beforeReport)).toBe(0);
+
+    expect(await releaseTask(db, projectId, taskId, { workerId: WORKER })).toMatchObject({ status: "todo" });
+    expect(await changedSince(beforeReport)).toBe(1);
   });
 
   it("moves when an agent session takes a task and gives it back, and when one gone quiet is heard again by a read", async () => {
