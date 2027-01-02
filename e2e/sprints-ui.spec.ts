@@ -26,6 +26,7 @@ import {
   storedSprint,
   storedTaskSprint,
 } from "./seed";
+import { silenceBoardPoll } from "./board-poll";
 import { signIn as arriveSignedIn } from "./session";
 import { expectToast, recordToasts } from "./toasts";
 
@@ -883,10 +884,10 @@ test.describe("a board with no sprints at all", () => {
  */
 test.describe("when the sprints page cannot load its board", () => {
   test("it says so and Retry brings it back", async ({ page }) => {
+    // Otherwise the poll brings the board back with the button doing nothing (BP-1320)
+    await silenceBoardPoll(page);
     await signIn(page);
 
-    // Failing until Retry is pressed, deliberately: the page polls, and a failure that healed on
-    // its own would let the poll do the button's job and leave it unproven
     let failing = true;
     await page.route(`**/api/projects/${PROJECT_KEY}`, (route) =>
       failing ? route.fulfill({ status: 500, body: "{}" }) : route.continue()
@@ -899,9 +900,7 @@ test.describe("when the sprints page cannot load its board", () => {
     failing = false;
     await page.getByRole("button", { name: "Retry" }).click();
 
-    // Two seconds, not the default: the page polls every ten, so a generous window would let the
-    // poll do the button's job — measured, with the handler stubbed out the test still passed
-    await expect(selectedSprintName(page)).toHaveText(LIFECYCLE_CURRENT_NAME, { timeout: 2_000 });
+    await expect(selectedSprintName(page)).toHaveText(LIFECYCLE_CURRENT_NAME);
     await expect(page.getByText("Failed to load this board.")).toHaveCount(0);
   });
 });

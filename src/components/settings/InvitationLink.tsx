@@ -1,8 +1,8 @@
 "use client";
 
 import { useOrganisation } from "@/hooks/use-organisation";
+import { useShownBriefly } from "@/hooks/use-shown-briefly";
 import { invitationNoMail } from "@/lib/cloud-copy";
-import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { InvitationLinkReason } from "@/types";
@@ -24,13 +24,12 @@ export function InvitationLink({
 }) {
   const { toast } = useToast();
   const cloud = useOrganisation().organisation?.cloud === true;
-  const [copied, setCopied] = useState(false);
+  const { shown: copied, show: showCopied } = useShownBriefly();
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(link);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      showCopied();
     } catch {
       toast("Copy failed; select the link and copy it manually", "error");
     }
