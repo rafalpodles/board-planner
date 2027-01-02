@@ -70,6 +70,8 @@ export interface Delivery {
   continuing(commit: string): Delivery;
   /** Whether the remote's branch already holds the commit, so that pushing it would deliver nothing. */
   onRemote(worktreePath: string, branch: string, commit: string): Promise<boolean>;
+  /** Whether the commit, or one under it, is this machine's own and was never on the remote, so that only the clone has it. */
+  holdsUnpublished(worktreePath: string, branch: string, commit: string, baseSha: string): Promise<boolean>;
   openPr(
     worktreePath: string,
     branch: string,
@@ -828,6 +830,22 @@ export function createDelivery(
       if (head === undefined || head === commit) return head === commit;
       await fetchBranch(worktreePath, address, branch);
       return isAncestor(worktreePath, commit, head);
+    },
+
+    async holdsUnpublished(worktreePath, branch, commit, baseSha) {
+      await refuseUnpushable(worktreePath, branch, commit);
+      const made: string[] = [];
+      for (const { commit: each } of pushedCommits.made(branch)) {
+        if (await holds(worktreePath, commit, each)) made.push(each);
+      }
+      if (made.length === 0) return false;
+      const heads = await remoteHeads(worktreePath, await pushAddress(worktreePath), branch);
+      const published = [baseSha, ...pushedCommits.published(branch), ...heads.values()];
+      for (const each of made) {
+        const found = await Promise.all(published.map((by) => holds(worktreePath, by, each)));
+        if (!found.includes(true)) return true;
+      }
+      return false;
     },
 
     async openPr(worktreePath, branch, task, summary, checks = []) {

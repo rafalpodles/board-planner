@@ -162,6 +162,7 @@ function deliverySpy(overrides: Partial<Delivery> = {}) {
     takenBy: vi.fn<Delivery["takenBy"]>().mockResolvedValue(null),
     pushAside: vi.fn<Delivery["pushAside"]>().mockResolvedValue(""),
     onRemote: vi.fn<Delivery["onRemote"]>().mockResolvedValue(false),
+    holdsUnpublished: vi.fn(async () => false),
     continuing: () => {
       throw new Error("this run started from base");
     },
@@ -1794,7 +1795,7 @@ describe("runTask", () => {
 
     it.each([
       [null, "could not confirm that the commits it continued from were pushed, so `cp-158/worker` may or may not have them"],
-      ["`cp-158/worker` holds commits by Jan", "It had committed nothing of its own, and `cp-158/worker` holds commits by Jan."],
+      ["`cp-158/worker` holds commits by Jan", "It had committed nothing of its own: this run added nothing to `start1`, and `cp-158/worker` holds commits by Jan."],
     ])("does not call the commits it continued from untouched when their push got no answer, and the branch is then taken: %s", async (why, said) => {
       const controller = new AbortController();
       const delivery = deliverySpy({

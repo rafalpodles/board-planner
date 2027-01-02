@@ -96,6 +96,7 @@ describe("an ignored file a step wrote, before a gate runs it", () => {
       takenBy: vi.fn<Delivery["takenBy"]>(async () => null),
       pushAside: vi.fn<Delivery["pushAside"]>(async () => ""),
       onRemote: vi.fn<Delivery["onRemote"]>(async () => false),
+      holdsUnpublished: vi.fn(async () => false),
       continuing: () => {
         throw new Error("this run started from base");
       },

@@ -109,6 +109,25 @@ export function changedNothing(continuedFrom: string, where = "the branch on the
   return `the agent changed nothing: ${where} already holds \`${continuedFrom.slice(0, 10)}\`, which this run continued from, and there is no commit to add to it`;
 }
 
+/**
+ * A repository is left out only if everything this run would push there is already published or not
+ * the worker's, and nothing of this run was delivered there yet. Null where the push goes on as
+ * usual, aside if it must. `delivered` is the last condition failing: then the push is refused, since
+ * the others would go on without a change that already has its branch or pull request.
+ */
+export async function leftOut(
+  delivery: Pick<Delivery, "takenBy" | "holdsUnpublished">,
+  worktree: { path: string } & Pick<StepContext, "baseSha" | "continuedFrom">,
+  branch: string,
+  state: Pick<RunState, "commits" | "pushedCommit" | "prUrl">,
+): Promise<{ why: string; delivered: boolean } | null> {
+  const earlier = earlierWork(worktree);
+  if (earlier === null || state.commits.length > 0) return null;
+  const why = await delivery.takenBy(worktree.path, branch, earlier, worktree.baseSha);
+  if (!why || (await delivery.holdsUnpublished(worktree.path, branch, earlier, worktree.baseSha))) return null;
+  return { why: `this run added nothing to \`${earlier.slice(0, 10)}\`, and ${why}`, delivered: state.pushedCommit !== "" || state.prUrl !== "" };
+}
+
 // A push or a merge that throws must not reach the pipeline's outer catch: that requeues and
 // destroys the worktree, and after a failed push the worktree is the only copy of the work.
 async function runWorkerAction(
@@ -152,8 +171,8 @@ async function deliver(
         if (earlierWork(ctx) === null) return { kind: "error", message: changedNothing(continuedFrom, "the base branch") };
         if (await ctx.delivery.onRemote(ctx.worktreePath, ctx.branch, continuedFrom))
           return { kind: "error", message: changedNothing(continuedFrom) };
-        const why = await ctx.delivery.takenBy(ctx.worktreePath, ctx.branch, continuedFrom, ctx.baseSha);
-        if (why) return { kind: "error", message: `the agent changed nothing, and ${why}` };
+        const left = await leftOut(ctx.delivery, { ...ctx, path: ctx.worktreePath }, ctx.branch, ctx.state);
+        if (left) return { kind: "error", message: `the agent changed nothing: ${left.why}` };
       }
       const commit = newestCommit(ctx.state.commits, ctx);
       try {

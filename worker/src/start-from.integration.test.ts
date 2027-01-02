@@ -39,6 +39,7 @@ const POLISH: SnapshotEntry = { ...IMPLEMENT, key: "polish", name: "Polish" };
 const TESTS: SnapshotEntry = { key: "test-run", kind: "gate", name: "Tests", gateKind: "test-run" };
 const SIZE: SnapshotEntry = { key: "diff-size", kind: "gate", name: "Size", gateKind: "diff-size" };
 const PUSH: SnapshotEntry = { key: "push", kind: "step", name: "Push", deterministic: true };
+const MERGE: SnapshotEntry = { key: "merge", kind: "step", name: "Merge", deterministic: true };
 const PR: SnapshotEntry = { key: "pull-request", kind: "step", name: "Pull request", deterministic: true };
 
 const COLUMNS = [
@@ -349,14 +350,14 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     expect(remoteHead()).toBe(rewritten);
     expect(remoteBranches()).toEqual([BRANCH, "main"]);
     if (pipeline === "one repository") {
-      expect(done.failure).toContain(`the agent changed nothing, and \`${BRANCH}\` on the remote is at \`${rewritten.slice(0, 10)}\``);
+      expect(done.failure).toContain(`the agent changed nothing: this run added nothing to \`${start.slice(0, 10)}\`, and \`${BRANCH}\` on the remote is at \`${rewritten.slice(0, 10)}\``);
       expect(done.pushes).toEqual([]);
     } else {
       expect(done.reporter.delivered).toHaveBeenCalledOnce();
       expect(subjects(`main..${BRANCH}`, "web")).toHaveLength(1);
       expect(remoteBranches("web")).toEqual([BRANCH, "main"]);
       expect(done.pr.match(/^create$/gm)).toHaveLength(1);
-      expect(done.notes).toEqual([expect.stringMatching(/^api is left out: this run added no commit there, and .*by Jan, so it was left as it is\.$/)]);
+      expect(done.notes).toEqual([expect.stringMatching(/^api is left out: this run added nothing to `[0-9a-f]{10}`, and .*by Jan, so it was left as it is\.$/)]);
     }
   });
 
@@ -381,6 +382,130 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     expect(done.failure).toContain("by Jan, so it was left as it is");
     expect(done.notes).toEqual([]);
     expect(done.pushes).toEqual([]);
+  });
+
+  function replacedBySomebody(): string {
+    git(person(), "fetch", "--quiet", "origin");
+    git(person(), "checkout", "--quiet", "-B", BRANCH, "origin/main");
+    commit(person(), "other.txt", "something else\n");
+    git(person(), "push", "--quiet", "--force", "origin", BRANCH);
+    return remoteHead();
+  }
+
+  // BP-1278. What the run continued from and added nothing to, once the branch holds something else
+  describe("when the branch is somebody else's by the push", () => {
+    const addsNothing = () => ({ into: 1, ...(pipeline === "one repository" ? { writes: {} } : {}) });
+    const noBranchBeside = () => expect(remoteBranches()).toEqual([BRANCH, "main"]);
+    async function workersOwn(): Promise<string> {
+      await run({ sequence: [IMPLEMENT] });
+      expect(remoteHead()).toBe("");
+      return git(clone(), "rev-parse", BRANCH);
+    }
+    function commitInClone(from: string, file: string): string {
+      git(clone(), "checkout", "--quiet", from);
+      const made = commit(clone(), file, "by Jan\n");
+      git(clone(), "checkout", "--quiet", "main");
+      git(clone(), "branch", "--force", BRANCH, made);
+      return made;
+    }
+
+    it("pushes the worker's own commit aside when it was never pushed, and names where it is", async () => {
+      const made = await workersOwn();
+      const theirs = replacedBySomebody();
+
+      const done = await run({ startFrom: made, ...addsNothing() });
+
+      expect(remoteHead()).toBe(theirs);
+      expect(remoteHead(`${BRANCH}-2`)).toBe(made);
+      expect(done.failure).toContain(`\`${BRANCH}-2\``);
+      await run({ sequence: [IMPLEMENT], writes: { "fresh.txt": "from base\n" } });
+      expect(remoteHead(`${BRANCH}-2`)).toBe(made);
+    });
+
+    it("pushes it aside too when a person's unpushed commit is on top of it", async () => {
+      const top = commitInClone(await workersOwn(), "on-top.txt");
+      replacedBySomebody();
+
+      const done = await run({ startFrom: top, ...addsNothing() });
+
+      expect(remoteHead(`${BRANCH}-2`)).toBe(top);
+      expect(done.failure).toContain(`\`${BRANCH}-2\``);
+    });
+
+    it("leaves out the worker's own commit that somebody took off the branch", async () => {
+      await run();
+      const made = remoteHead();
+      const theirs = replacedBySomebody();
+
+      const done = await run({ startFrom: made, ...addsNothing() });
+
+      expect(remoteHead()).toBe(theirs);
+      noBranchBeside();
+      expect([done.failure, ...done.notes].join()).toContain(`this run added nothing to \`${made.slice(0, 10)}\``);
+    });
+
+    it("leaves out the worker's own commit that an earlier run had pushed aside", async () => {
+      const made = await workersOwn();
+      replacedBySomebody();
+      await run({ startFrom: made, writes: {} });
+      git(origin(), "update-ref", "-d", `refs/heads/${BRANCH}-2`);
+
+      const done = await run({ startFrom: made, ...addsNothing() });
+
+      noBranchBeside();
+      expect([done.failure, ...done.notes].join()).toContain("added nothing to");
+    });
+
+    it("leaves out a person's commit that was never pushed, and the next run from base keeps it", async () => {
+      const theirs = commitInClone("main", "local.txt");
+      replacedBySomebody();
+
+      const done = await run({ startFrom: theirs, ...addsNothing() });
+
+      noBranchBeside();
+      expect([done.failure, ...done.notes].join()).toContain(`\`${theirs.slice(0, 10)}\``);
+      await run({ sequence: [IMPLEMENT] });
+      expect(git(clone(), "rev-parse", `bp-1/kept-${theirs.slice(0, 10)}`)).toBe(theirs);
+    });
+
+    it("refuses the push, and merges nothing, when this run had already opened a pull request there", async () => {
+      const made = await workersOwn();
+      let theirs = "";
+      let steps = 0;
+
+      const done = await run({
+        startFrom: made,
+        ...addsNothing(),
+        sequence: [IMPLEMENT, PUSH, PR, POLISH, PUSH, MERGE],
+        onStep: (path) => {
+          if (++steps < 2) return;
+          if (pipeline === "several repositories") writeFileSync(join(path, "more.txt"), "more\n");
+          theirs = replacedBySomebody();
+        },
+      });
+
+      expect(done.pr).toContain("create");
+      expect(done.pr).not.toMatch(/^merge$/m);
+      expect(remoteHead()).toBe(theirs);
+      noBranchBeside();
+      expect(done.failure).toContain(`this run added nothing to \`${made.slice(0, 10)}\``);
+      expect(done.reporter.delivered).not.toHaveBeenCalled();
+      if (pipeline === "several repositories") expect(remoteBranches("web")).toEqual([BRANCH, `${BRANCH}-2`, "main"]);
+    });
+
+    it.runIf(pipeline === "one repository")("names the commit, wherever it is, when a gate refused the change", async () => {
+      const made = await workersOwn();
+      replacedBySomebody();
+      const refused = { writes: {}, gateSays: "too big" };
+
+      const own = await run({ startFrom: made, ...refused });
+      expect(remoteHead(`${BRANCH}-2`)).toBe(made);
+      expect(own.notes.join()).toContain(`\`${BRANCH}-2\``);
+      expect(own.failure).not.toContain("nothing to push");
+
+      const again = await run({ startFrom: made, ...refused });
+      expect(again.failure).toContain(`there was nothing to push: this run added nothing to \`${made.slice(0, 10)}\`, and`);
+    });
   });
 
   it("does not replace even its own later push", async () => {
@@ -639,8 +764,46 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       expect(remoteHead()).toBe(rewritten);
       expect(remoteBranches()).toEqual([BRANCH, "main"]);
       expect(remoteBranches("web")).toEqual([BRANCH, "main"]);
-      expect(done.said).toMatch(/^What it had committed is on the branch `bp-1\/worker` in web\. api is left out: this run added no commit there, and .*by Jan, so it was left as it is\. Anything/);
+      expect(done.said).toMatch(/^What it had committed is on the branch `bp-1\/worker` in web\. api is left out: this run added nothing to `[0-9a-f]{10}`, and .*by Jan, so it was left as it is\. Anything/);
       expect(done.record?.pushedCommits).toEqual([{ repositoryId: "web", commit: remoteHead(BRANCH, "web"), checks: [] }]);
+      expect(worktrees()).toEqual([0, 0]);
+    });
+
+    it.runIf(pipeline === "several repositories")("pushes the worker's own commit aside at the stop when it was never pushed, and names it", async () => {
+      await run({ sequence: [IMPLEMENT] });
+      const made = git(clone(), "rev-parse", BRANCH);
+      const theirs = personPushes("theirs.txt", "theirs\n");
+
+      const done = await stopped({ startFrom: made, into: 1, sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2 });
+
+      expect(remoteHead()).toBe(theirs);
+      expect(remoteHead(`${BRANCH}-2`)).toBe(made);
+      expect(done.said).toContain(`api \`${BRANCH}-2\`, web \`${BRANCH}-2\``);
+    });
+
+    it.runIf(pipeline === "several repositories")("does not say its pushed commit is still on a branch somebody has replaced since", async () => {
+      await run({ sequence: [IMPLEMENT] });
+      const made = git(clone(), "rev-parse", BRANCH);
+      const LAST: SnapshotEntry = { ...POLISH, key: "last", name: "Last" };
+      let steps = 0;
+
+      const done = await stopped({
+        startFrom: made,
+        into: 1,
+        sequence: [IMPLEMENT, PUSH, PR, POLISH, LAST],
+        atStep: 3,
+        onStep: (path) => {
+          if (++steps !== 2) return;
+          writeFileSync(join(path, "more.txt"), "more\n");
+          replacedBySomebody();
+        },
+      });
+
+      expect(remoteBranches()).toEqual([BRANCH, "main"]);
+      expect(done.said).toContain("web `bp-1/worker-2`");
+      expect(done.said).toContain("api: this run added nothing to");
+      expect(done.said).toContain("https://github.com/acme/api/pull/7");
+      expect(done.said).not.toContain("worktrees are kept");
       expect(worktrees()).toEqual([0, 0]);
     });
 

@@ -269,6 +269,7 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
         takenBy: vi.fn<Delivery["takenBy"]>(async () => null),
         pushAside: vi.fn<Delivery["pushAside"]>(async () => ""),
         onRemote: vi.fn<Delivery["onRemote"]>(async () => false),
+        holdsUnpublished: vi.fn(async () => false),
         continuing: () => {
           throw new Error("this run started from base");
         },

@@ -153,6 +153,7 @@ describe("a run across several repositories", () => {
         takenBy: vi.fn(async () => null),
         pushAside: vi.fn(async () => "bp-1/worker-2"),
         onRemote: vi.fn(async () => false),
+        holdsUnpublished: vi.fn(async () => false),
         continuing: () => {
           throw new Error("this run started from base");
         },

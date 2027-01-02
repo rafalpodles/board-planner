@@ -10,7 +10,7 @@ import { GateFallbacks } from "./gates/from-entry.js";
 import { refusedAtPush } from "./gates/protected-paths.js";
 import { gateCommandsOf, gateConfigFault, usesOwnCommands } from "./gates/gate-commands.js";
 import { unexpectedHistory } from "./provenance.js";
-import { failedToMerge, newestCommit, RunState, runStep, StepOutcome } from "./steps.js";
+import { failedToMerge, leftOut, newestCommit, RunState, runStep, StepOutcome } from "./steps.js";
 import { besideRefusal, redOnBaseDetail } from "./red-on-base.js";
 import { createRunCost } from "./run-cost.js";
 import { onTheRemote, recordFor, RunRecord } from "./run-record.js";
@@ -401,7 +401,7 @@ export async function unfinishedWork(
   );
 }
 
-const NOTHING_TO_PUSH = "The run changed nothing, so there was nothing to push.";
+const nothingToPush = (why = ""): string => `The run changed nothing, so there was nothing to push${why && `: ${why}`}.`;
 
 type InspectionPush = { kind: "pushed" } | { kind: "nothing"; why?: string } | { kind: "failed"; reason: string; unanswered?: boolean } | { kind: "taken"; error: BranchTakenError };
 
@@ -411,11 +411,12 @@ type InspectionPush = { kind: "pushed" } | { kind: "nothing"; why?: string } | {
 async function pushForInspection(
   runner: Runner,
   gitPath: string,
-  expected: string[],
+  state: RunState,
   delivery: Delivery,
   worktree: Worktree,
   branch: string,
 ): Promise<InspectionPush> {
+  const expected = state.commits;
   const tampered = await worktree.tampering();
   if (tampered) return { kind: "failed", reason: `refusing to push: the checkout now has ${tampered}` };
   const wrong = await unexpectedHistory(
@@ -430,9 +431,8 @@ async function pushForInspection(
   const commit = newestCommit(expected, worktree);
   if (!commit) return { kind: "nothing" };
   try {
-    // A branch moved off the commits this run only continued from: pushed aside, they would come back as its work
-    const why = expected.length === 0 && (await delivery.takenBy(worktree.path, branch, commit, worktree.baseSha));
-    if (why) return { kind: "nothing", why };
+    const left = await leftOut(delivery, worktree, branch, state);
+    if (left) return { kind: "nothing", why: left.why };
     await delivery.push(worktree.path, branch, commit, worktree.baseSha);
     return { kind: "pushed" };
   } catch (error) {
@@ -913,7 +913,7 @@ export async function runTask(
     }
     if (pushed.kind === "nothing") {
       keepWorktree = false;
-      await reportStop(by, `It had committed nothing of its own, and ${pushed.why}. ${WRITTEN_IS_GONE}`);
+      await reportStop(by, `It had committed nothing of its own: ${pushed.why}.${standing} ${WRITTEN_IS_GONE}`);
       return;
     }
     keepWorktree = pushed.kind !== "taken" || !pushed.error.savedTo;
@@ -932,7 +932,7 @@ export async function runTask(
     try {
       const refused = refusedAtPush(await deps.collectDiff(runner, worktree.path, await pushJudgedFrom(delivery, worktree, branch)));
       if (refused) return { kind: "failed", reason: refused };
-      const pushed = await pushForInspection(runner, deps.gitPath, state.commits, delivery, worktree, branch);
+      const pushed = await pushForInspection(runner, deps.gitPath, state, delivery, worktree, branch);
       return pushed.kind === "nothing" && !pushed.why ? { kind: "failed", reason: "the worker lost track of what was committed" } : pushed;
     } catch (error) {
       return { kind: "failed", reason: String(error) };
@@ -1321,7 +1321,7 @@ export async function runTask(
             : await pushForInspection(
                 runner,
                 deps.gitPath,
-                state.commits,
+                state,
                 delivery,
                 worktree,
                 branch,
@@ -1352,7 +1352,7 @@ export async function runTask(
                 : notPushed
                   ? `The work was not pushed${again}: ${notPushed} ${earlier}It is in the worktree at \`${worktree.path}\` on the worker host, until the next attempt rebuilds it.`
                   : pushed?.kind === "nothing"
-                    ? NOTHING_TO_PUSH
+                    ? nothingToPush(pushed.why)
                     : `The work is kept: it is pushed to \`${taken?.savedTo ?? branch}\`.`,
             );
             return;
@@ -1376,7 +1376,7 @@ export async function runTask(
               : pushFailed
                 ? `**The branch was not pushed${again}**: ${pushFailed}. ${earlier ? `${earlier}The work is` : "This work is not on the remote; it exists only"} in the worktree at \`${worktree.path}\` on the worker host.`
                 : pushed?.kind === "nothing"
-                  ? NOTHING_TO_PUSH
+                  ? nothingToPush(pushed.why)
                   : "";
 
           settle("gateRejected", gate.name, verdict.reason);

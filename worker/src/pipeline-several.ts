@@ -46,7 +46,7 @@ import { createRunCost } from "./run-cost.js";
 import { describedOnPushedCommit, onTheRemote, recordFor, toldOfTheRemote } from "./run-record.js";
 import { StoppedByPerson } from "./run-stops.js";
 import { scrub } from "./scrub.js";
-import { changedNothing, earlierWork, failedToMerge, newestCommit, RunState, STOPPED_IN_STEP } from "./steps.js";
+import { changedNothing, earlierWork, failedToMerge, leftOut, newestCommit, RunState, STOPPED_IN_STEP } from "./steps.js";
 import { StreamEvent } from "./stream.js";
 import { PictureInChangeError } from "./picture-leak.js";
 import { GivenPicture } from "./pictures.js";
@@ -99,8 +99,10 @@ interface Leg {
   state: RunState;
   /** The branch this run's work is on where the usual one was taken. */
   savedTo: string;
-  /** Why the branch was left alone in a repository this run only continued in, and added nothing to. */
+  /** Why this repository is not delivered with the others: see `leftOut`. */
   leftOut: string;
+  /** What this run delivered here has since been replaced by somebody, and it has nothing newer. */
+  overtaken: boolean;
   ignoredBeforeSteps: Awaited<ReturnType<typeof ignoredFiles>>;
 }
 
@@ -277,6 +279,7 @@ export async function runTaskInRepositories(
     },
     savedTo: "",
     leftOut: "",
+    overtaken: false,
     ignoredBeforeSteps: { kind: "listed", files: new Map<string, string>() },
   }));
 
@@ -348,7 +351,7 @@ export async function runTaskInRepositories(
       );
       return;
     }
-    keepWorktrees = tampered !== null || !active.every((leg) => leg.savedTo);
+    keepWorktrees = tampered !== null || !active.every((leg) => leg.savedTo || leg.overtaken);
     const aside = active.filter((leg) => leg.savedTo);
     const told = aside.length > 0 && aside.every((leg) => refusal.includes(`${leg.label} \`${leg.savedTo}\``));
     const each = told ? "" : `\n\n${(await Promise.all(active.map(async (leg) => `- ${leg.label}: ${await whereAtStop(leg)}`))).join("\n")}`;
@@ -357,9 +360,10 @@ export async function runTaskInRepositories(
       `${own.length ? "What it had committed was" : "The commits it continued from were"} not all pushed to the usual branches: ${refusal.replace(/\.?$/, ".")}${left}${standing}${each}${keepWorktrees ? kept() : ""}`,
     );
   };
-  const leftOutNote = (leg: Leg): string => `${leg.label} is left out: this run added no commit there, and ${shortFault(leg.leftOut, 2)}.`;
+  const leftOutNote = (leg: Leg): string => `${leg.label} is left out: ${shortFault(leg.leftOut, 2)}.`;
   const whereAtStop = async (leg: Leg): Promise<string> => {
     if (leg.savedTo) return `on the branch \`${leg.savedTo}\``;
+    if (leg.overtaken) return `an earlier step pushed it to \`${branch}\`, which somebody has changed since`;
     const { pushedCommit } = leg.state;
     if (pushedCommit === null) return `the worker could not confirm the push, so \`${branch}\` may or may not have it`;
     if (!pushedCommit) {
@@ -690,17 +694,20 @@ export async function runTaskInRepositories(
   async function pushAll(working: Leg[], inPushStep = true): Promise<string | null> {
     const refusals: [leg: Leg, reason: string][] = [];
     const listed = (all: typeof refusals) => all.map(([leg, reason]) => `${leg.label}: ${shortFault(reason, all.length)}`).join("; ");
-    // A branch moved off the commits this run only continued from: pushed aside, they would come back as its work
-    for (const leg of working.filter((each) => !each.state.committed)) {
+    const overtaken: typeof refusals = [];
+    for (const leg of working) {
       try {
-        leg.leftOut = (await leg.delivery.takenBy(leg.worktree.path, branch, lastCommitOf(leg), leg.worktree.baseSha)) ?? "";
+        const left = await leftOut(leg.delivery, leg.worktree, branch, leg.state);
+        leg.leftOut = left && !left.delivered ? left.why : "";
+        leg.overtaken = left?.delivered ?? false;
+        if (left?.delivered) overtaken.push([leg, left.why]);
       } catch (error) {
         return `refusing to push anything: ${listed([[leg, String(error)]])}`;
       }
     }
-    const active = working.filter(hasWork);
-    const left = working.filter((leg) => !active.includes(leg));
-    if (active.length === 0) return `the agent changed nothing: ${listed(left.map((leg) => [leg, leg.leftOut]))}`;
+    const active = working.filter((leg) => hasWork(leg) && !leg.overtaken);
+    const left = working.filter((leg) => leg.leftOut);
+    if (active.length === 0) return `the agent changed nothing: ${listed([...left.map((leg): [Leg, string] => [leg, leg.leftOut]), ...overtaken])}`;
     if (inPushStep && left.length > 0 && !deps.signal?.aborted) await quietly(() => reporter.noted(task, left.map(leftOutNote).join("\n\n")));
     for (const leg of active) {
       const wrong = await unexpectedHistory(runner, deps.gitPath, leg.worktree.path, startOf(leg.worktree), leg.state.commits, leg.worktree.continuedFrom !== null);
@@ -712,7 +719,7 @@ export async function runTaskInRepositories(
     const unchanged = inPushStep ? await nothingToAdd(active) : "";
     if (unchanged) return unchanged;
 
-    const taken: typeof refusals = [];
+    const taken = [...overtaken];
     for (const leg of active) {
       try {
         const why = await leg.delivery.takenBy(leg.worktree.path, branch, lastCommitOf(leg), leg.worktree.baseSha);
