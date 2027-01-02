@@ -2278,6 +2278,13 @@ describe("archiving and deleting a task", () => {
       expect(said.next).toMatch(/^This session does not hold the task now, so do not go on with it yet\. Read it with get_task.*stop and say so.*take_task first, with resume: true only after a reconnect/);
     });
 
+    it("says the same beside not yet, to a session that reads another's open question", async () => {
+      reading(question(), false);
+      const said = parse(await run("get_answer", { taskKey: "BP-7" }));
+      expect(said).toMatchObject({ state: "open", holding: false });
+      expect(said.next).toMatch(/^This session does not hold the task now.* Nobody has answered yet\./);
+    });
+
     it("says that a question nobody can answer any more is closed, and to read the task first", async () => {
       reading(question({ state: "closed" }));
       const said = parse(await run("get_answer", { taskKey: "BP-7" }));

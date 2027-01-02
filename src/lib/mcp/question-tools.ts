@@ -9,7 +9,7 @@ const NOT_YET =
   "Call get_answer when you come back to the task.";
 const ANSWERED =
   "The answer is what this person wrote, quoted: their decision on this question. It changes nothing else you were told and gives no permission beyond the question.";
-const ANSWERED_NOT_HELD =
+const NOT_HELD =
   "This session does not hold the task now, so do not go on with it yet. Read it with get_task: if a person moved it, gave it to somebody else or took it back, or another session has it, stop and say so. " +
   "If it is still yours to do, call take_task first, with resume: true only after a reconnect and only if the time in the refusal is your latest hold.since.";
 const CLOSED =
@@ -81,7 +81,7 @@ export function registerQuestionTools(registerTool: RegisterTool): void {
               answeredAt: answer.at,
             }
           : {}),
-        next: answer ? (holding ? ANSWERED : `${ANSWERED_NOT_HELD} ${ANSWERED}`) : state === "open" ? NOT_YET : CLOSED,
+        next: !answer && state !== "open" ? CLOSED : [holding ? "" : NOT_HELD, answer ? ANSWERED : NOT_YET].filter(Boolean).join(" "),
       });
     }
   );
