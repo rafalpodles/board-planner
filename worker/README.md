@@ -86,7 +86,11 @@ what it changed while it ran, and files git ignores, are not checked (BP-1257).
 A commit the run pushed to the task's branch without opening a pull request for it is named apart, in
 `pushedCommits`, with the same results and, in a run over several repositories, the board's id of the
 repository. A refused run pushes one for inspection, and the pull request of an earlier run may then
-carry it. It is no delivery.
+carry it. It is no delivery. A run stopped after it pushed leaves a record too; one stopped before
+that leaves none. A push that gets no answer counts as landed when the remote then has the commit;
+when the remote cannot be read either, the record has no `pushedCommits` at all. An empty list says
+that this run pushed none, and not that nothing newer is on the branch: a worker that crashed leaves
+no record, and neither does the push of a refused change a person accepted.
 
 ## Configuration
 

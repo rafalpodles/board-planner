@@ -438,6 +438,30 @@ describe("POST .../runs takes what a run pushed without a pull request", () => {
     expect(stored().pullRequests).toEqual([pullRequest]);
   });
 
+  it("stores a list it can read nothing of as not reported, and not as having pushed none", async () => {
+    const pullRequest = { url: "https://github.com/acme/api/pull/3", commit: other };
+
+    const res = await post({ pullRequests: [{ ...pullRequest, checks: [refused] }], pushedCommits: [null, { commit: "main", checks: [] }] });
+
+    expect(res.status).toBe(201);
+    expect(stored().pushedCommits).toBeUndefined();
+    expect(stored().pullRequests).toEqual([pullRequest]);
+    expect(await res.json()).not.toHaveProperty("pushedCommits");
+  });
+
+  it.each([
+    ["an object", { toString: null }],
+    ["a list of one id", [API._id]],
+    ["a number", 7],
+  ])("keeps the commit without a repository when its id is %s", async (_what, repositoryId) => {
+    project.mockResolvedValue({ repositories: [WEB, API] });
+
+    const res = await post({ pushedCommits: [{ commit, repositoryId, checks: [] }] });
+
+    expect(res.status).toBe(201);
+    expect(stored().pushedCommits).toEqual([{ commit, checks: [] }]);
+  });
+
   it("counts both lists towards the checks one record can hold", async () => {
     const many = (length: number) => Array.from({ length }, (_, n) => ({ name: `gate-${n}`, result: "passed" }));
     const pullRequest = { url: "https://github.com/acme/api/pull/3", commit: other };

@@ -44,13 +44,15 @@ function pullRequestsIn(value: unknown): DeliveredPullRequest[] | undefined {
 
 function pushedCommitsIn(value: unknown, addressOf: Map<string, string>): PushedCommit[] | undefined {
   if (!Array.isArray(value)) return undefined;
-  return value.slice(0, MAX_PULL_REQUESTS).flatMap((entry): PushedCommit[] => {
+  const commits = value.slice(0, MAX_PULL_REQUESTS).flatMap((entry): PushedCommit[] => {
     const { commit, repositoryId, checks: sent } = (entry ?? {}) as Record<string, unknown>;
     if (typeof commit !== "string" || !COMMIT.test(commit)) return [];
-    const repository = addressOf.get(String(repositoryId));
+    const repository = typeof repositoryId === "string" ? addressOf.get(repositoryId) : undefined;
     const checks = checksIn(sent);
     return [{ commit, ...(repository ? { repository } : {}), ...(checks ? { checks } : {}) }];
   });
+  // An empty list says the run pushed none, which a list with nothing readable in it does not
+  return commits.length === 0 && value.length > 0 ? undefined : commits;
 }
 
 const withoutChecks = <T extends { checks?: RunCheck[] }>({ checks: _checks, ...rest }: T) => rest;
