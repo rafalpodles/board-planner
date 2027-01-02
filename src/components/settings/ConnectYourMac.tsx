@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { EXECUTION_DOCS_URL, LATEST_RELEASE_URL } from "@/lib/docs-urls";
+import { useShownBriefly } from "@/hooks/use-shown-briefly";
 
 export const BREW_INSTALL = [
   "brew tap rafalpodles/tap",
@@ -13,13 +13,12 @@ export const BREW_INSTALL = [
 
 export function ConnectYourMac() {
   const { toast } = useToast();
-  const [copied, setCopied] = useState(false);
+  const { shown: copied, show: showCopied } = useShownBriefly();
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(BREW_INSTALL);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      showCopied();
     } catch {
       toast("Copy failed; select the commands and copy them manually", "error");
     }

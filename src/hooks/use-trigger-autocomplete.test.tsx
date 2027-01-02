@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import type { KeyboardEvent } from "react";
 import { useTriggerAutocomplete, type Trigger } from "./use-trigger-autocomplete";
@@ -126,5 +126,35 @@ describe("a list somebody is done with", () => {
     await act(async () => rerender({ triggers: [taskTrigger()] }));
 
     expect(result.current.items).toHaveLength(3);
+  });
+});
+
+describe("a field somebody has left", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("keeps the list long enough for a click on it, then shuts it", async () => {
+    const { result } = await openedList();
+    vi.useFakeTimers();
+
+    act(() => result.current.closeAfterBlur());
+    act(() => vi.advanceTimersByTime(100));
+    expect(result.current.items).toHaveLength(3);
+
+    act(() => vi.advanceTimersByTime(50));
+    expect(result.current.items).toHaveLength(0);
+  });
+
+  it("leaves nothing running once it is gone from the page", async () => {
+    const { result, unmount } = await openedList();
+    vi.useFakeTimers();
+    act(() => result.current.closeAfterBlur());
+    act(() => result.current.closeAfterBlur());
+    expect(vi.getTimerCount()).toBe(1);
+
+    unmount();
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
