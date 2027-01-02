@@ -320,7 +320,23 @@ describe("a run across several repositories", () => {
     await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH));
 
     for (const name of names) expect(pushedTo(run, name)).toHaveLength(0);
-    expect(run.reporter.failed.mock.calls[0][1]).toContain(".github → docs");
+    expect(run.reporter.failed.mock.calls[0][1]).toContain("`.github` → `docs`");
+  });
+
+  it("pushes nothing when the links of one repository lead out of it together", async () => {
+    const run = build({
+      write: (w) => {
+        write(w.api, "api.txt", "a\n");
+        mkdirSync(join(w.web, "a", "b"), { recursive: true });
+        symlinkSync("../..", join(w.web, "a", "b", "top"));
+        symlinkSync("a/b/top/..", join(w.web, "x"));
+      },
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH));
+
+    for (const name of names) expect(pushedTo(run, name)).toHaveLength(0);
+    expect(run.reporter.failed.mock.calls[0][1]).toContain("lead out of the checkout (`x` → `a/b/top/..`)");
   });
 
   it("leaves a repository the agent did not change with no gate, no push and no pull request", async () => {

@@ -13,7 +13,7 @@ import { Delivery } from "./delivery.js";
 import { Runner } from "./exec.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { GateCommands } from "./gates/gate-commands.js";
-import { namedWithTargets, protectedLinks, protectedPaths, workflowLinks, workflowPaths } from "./gates/protected-paths.js";
+import { named, protectedLinks, protectedPaths, workflowLinks, workflowPaths } from "./gates/protected-paths.js";
 import { ClaimedTask, DiffStats } from "./types.js";
 import { GitPin, pinTampering } from "./worktree-pin.js";
 import { dirReplaced, RecordedDir } from "./sandbox.js";
@@ -199,12 +199,13 @@ export function acceptability(
   acceptable: boolean;
   unacceptableReason: string;
 } {
-  const workflows = namedWithTargets(workflowPaths(diff.changedFiles), workflowLinks(diff.symlinks));
-  if (workflows.length > 0) {
+  const workflows = workflowPaths(diff.changedFiles);
+  const links = workflowLinks(diff.symlinks);
+  if (workflows.length + links.length > 0) {
     return {
       acceptable: false,
       unacceptableReason:
-        `the change edits what CI itself does (${workflows.join(", ")}). For a push event GitHub ` +
+        `the change edits what CI itself does (${named(workflows, links, { keep: 1, max: 60 })}). For a push event GitHub ` +
         `runs the workflow from the pushed ref, so accepting would run the agent's own version of ` +
         `it, and a workflow diff is the hardest thing on this list to read for safety. This one ` +
         `is a person's own commit to make.`,

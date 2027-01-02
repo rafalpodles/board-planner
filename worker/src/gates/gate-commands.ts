@@ -1,6 +1,7 @@
 import { accessSync, constants, lstatSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import { Runner } from "../exec.js";
+import { asOnDisk } from "../disk-name.js";
 import { agentEnv } from "../env.js";
 import { firstOnPath } from "../node-engines.js";
 import { RecordedDir } from "../sandbox.js";
@@ -43,19 +44,19 @@ function filesNamedBy(commands: GateCommands): string[] {
     ...(/^-[A-Za-z]./.test(word) ? [word.slice(2)] : []),
     ...(words[index - 1] === "-m" ? [`${word.replaceAll(".", "/")}.py`] : []),
   ]);
-  return named.map((word) => posix.join(commands.workingDirectory, word).toLowerCase());
+  return named.map((word) => asOnDisk(posix.join(commands.workingDirectory, word)));
 }
 
 /**
  * Whether a changed file is one a command names: as a word, after `=` or a short option, or as the
- * module of `-m`. Compared in lower case, because macOS will run `bin/test` for `./bin/Test`.
+ * module of `-m`. Compared as the disk does, because macOS will run `bin/test` for `./bin/Test`.
  */
 export function namedByGateCommand(file: string, commands: GateCommands): boolean {
-  return filesNamedBy(commands).includes(file.toLowerCase());
+  return filesNamedBy(commands).includes(asOnDisk(file));
 }
 
 export function holdsGateCommandFile(folder: string, commands: GateCommands): boolean {
-  return filesNamedBy(commands).some((file) => file.startsWith(`${folder.toLowerCase()}/`));
+  return filesNamedBy(commands).some((file) => file.startsWith(`${asOnDisk(folder)}/`));
 }
 
 /** Where the gate's commands run: the checkout, or a directory in it reached through no symlink. */
