@@ -164,6 +164,7 @@ export const GROUPS = {
     "ai-summaries.spec.ts",
     "gitlab-activity.spec.ts",
     "pr-status.spec.ts",
+    "task-proof.spec.ts",
     "pr-link-several-repositories.spec.ts",
     "project-channel-secret.spec.ts",
     "outbound-delivery.spec.ts",

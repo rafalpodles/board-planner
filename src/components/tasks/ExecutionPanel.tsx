@@ -1,11 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ApiTaskExecution } from "@/types";
+import { ApiTaskExecution, ApiTaskProof } from "@/types";
+import { ReportedBy } from "@/components/tasks/detail/PullRequestProof";
+import { endState, endedBadly } from "@/lib/run-outcome";
 import { SectionLabel } from "@/components/tasks/detail/atoms";
 
 interface ExecutionPanelProps {
   execution?: ApiTaskExecution;
+  /** The newest finished run, when no pull request below speaks for it */
+  lastRun?: ApiTaskProof["lastRunWithoutPullRequest"];
 }
 
 const MINUTE = 60_000;
@@ -25,7 +29,7 @@ export function durationLabel(ms: number): string {
 
 
 
-export function ExecutionPanel({ execution }: ExecutionPanelProps) {
+export function ExecutionPanel({ execution, lastRun }: ExecutionPanelProps) {
   const { phase, phaseAt, startedAt, asOf, workerId, workerName } = execution ?? {};
   const receivedAt = useRef(Date.now());
   const [sinceFetch, setSinceFetch] = useState(0);
@@ -44,7 +48,23 @@ export function ExecutionPanel({ execution }: ExecutionPanelProps) {
   // No phase means no run: the field is unset the moment a task leaves the active column, so an
   // absent phase is never a stale one. A worker that has claimed but not yet reported still shows,
   // as "starting", so a held task is never silently invisible.
-  if (!phase && !workerId) return null;
+  if (!phase && !workerId) {
+    if (!lastRun) return null;
+    return (
+      <section className="flex flex-col gap-2.5" data-testid="last-run">
+        <SectionLabel>Execution</SectionLabel>
+        <div className="flex flex-col gap-0.5">
+          <p className="break-words text-sm">
+            <span className="text-text-muted">Last Run</span>{" "}
+            <span className={`font-medium ${endedBadly(lastRun) ? "text-danger" : ""}`}>{endState(lastRun, "project")}</span>
+          </p>
+          <p className="break-words text-xs text-text-muted">
+            <ReportedBy {...lastRun} />
+          </p>
+        </div>
+      </section>
+    );
+  }
 
   const quietFor = ageAt(phaseAt, asOf, sinceFetch);
   const runningFor = ageAt(startedAt, asOf, sinceFetch);

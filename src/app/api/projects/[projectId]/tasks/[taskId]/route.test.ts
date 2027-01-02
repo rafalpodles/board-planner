@@ -18,6 +18,7 @@ const check = vi.fn();
 const taskVerdict = vi.fn();
 const epicProgressFor = vi.fn(async () => new Map());
 const parentsOf = vi.fn(async () => new Map());
+const taskProofs = vi.fn(async () => new Map());
 const handoverVerdict = vi.fn(async () => ({ willRun: false, why: "it waits for @bartek to accept it in the app" }));
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
@@ -36,6 +37,8 @@ vi.mock("@/lib/task-service", () => ({
 vi.mock("@/lib/task-links", () => ({ severLinksToDeletedTask }));
 // What it reads and how it counts is epics.test.ts's job; here the route only has to hand it this task
 vi.mock("@/lib/epics", () => ({ epicProgressFor }));
+// What is proven is task-proof.test.ts's job; here the route only has to hand it this task
+vi.mock("@/lib/task-proof", () => ({ taskProofs }));
 // Which task is whose parent is task-parents.test.ts's job; here the route only has to ask for this one
 vi.mock("@/lib/task-parents", () => ({ parentsOf }));
 // What the sentence says is handover-verdict.test.ts's job; here the route only decides when to ask
@@ -748,6 +751,30 @@ describe("GET: an epic's progress", () => {
     const body = await served(new Map());
 
     expect(body).not.toHaveProperty("progress");
+  });
+});
+
+describe("GET: what is proven about the task", () => {
+  const proof = { pullRequests: [], lastRunWithoutPullRequest: null };
+  const task = { _id: TASK, decision: null, relations: [], linkedPRs: [], toObject: () => ({ taskNumber: 1 }) };
+
+  async function served(proofs: Map<string, unknown>) {
+    taskFindOne.mockReturnValue({
+      select: () => ({ populate: () => ({ populate: () => Promise.resolve(task) }) }),
+    });
+    workerFindOne.mockReturnValue({ select: () => ({ lean: async () => null }) });
+    taskProofs.mockResolvedValueOnce(proofs);
+    const res = await GET(new Request(`https://app.example.com/api/projects/p1/tasks/${TASK}`), ctx());
+    return res.json();
+  }
+
+  it("is served with the task, asked of its own board", async () => {
+    expect((await served(new Map([[TASK, proof]]))).proof).toEqual(proof);
+    expect(taskProofs).toHaveBeenCalledWith(expect.anything(), "p1", [task]);
+  });
+
+  it("is left out of a task with neither a pull request nor a run", async () => {
+    expect(await served(new Map())).not.toHaveProperty("proof");
   });
 });
 

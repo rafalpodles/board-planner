@@ -20,6 +20,7 @@ import {
 } from "@/lib/task-service";
 import { severLinksToDeletedTask } from "@/lib/task-links";
 import { epicProgressFor } from "@/lib/epics";
+import { taskProofs } from "@/lib/task-proof";
 import { releaseUploads, uploadIdsIn } from "@/lib/upload-cleanup";
 import { ITask, ITaskExecution, IUser } from "@/types";
 import { withApiExecution } from "@/lib/task-execution-view";
@@ -89,6 +90,9 @@ export const GET = withProjectPermission("project.read", async (_request, { para
   const progress = (await epicProgressFor(db, projectId, [taskId])).get(String(task._id));
   if (progress) taskObj.progress = progress;
   taskObj.parent = (await parentsOf(db, projectId, [String(task._id)])).get(String(task._id)) ?? null;
+
+  const proof = (await taskProofs(db, projectId, [task])).get(String(task._id));
+  if (proof) taskObj.proof = proof;
 
   taskObj.attemptsExhausted = (task.execution?.attempts ?? 0) >= MAX_EXECUTION_ATTEMPTS;
   taskObj.execution = toApiExecution(task.execution, await workerNamesFor(db, [task.execution]));

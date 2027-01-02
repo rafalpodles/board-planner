@@ -691,9 +691,10 @@ function TaskDetailView({
               scope={scope}
               onChange={(items) => set("checklist", items)}
               readOnly={!may.edit}
+              besideProof={!!task.proof}
             />
 
-            <ExecutionPanel execution={task.execution} />
+            <ExecutionPanel execution={task.execution} lastRun={task.proof?.lastRunWithoutPullRequest} />
 
             <HoldPanel
               projectId={projectId}

@@ -8,6 +8,8 @@ import { ApiProjectCategory, ApiTask, ApiUserSummary } from "@/types";
 import { TaskLinks } from "@/components/tasks/TaskLinks";
 import { PullRequestState } from "@/components/tasks/PullRequestBadge";
 import { SectionLabel } from "./atoms";
+import { PullRequestProof } from "./PullRequestProof";
+import { formatDay } from "@/lib/connection-health";
 
 interface LinkedWorkProps {
   projectId: string;
@@ -25,6 +27,9 @@ interface LinkedWorkProps {
   users?: ApiUserSummary[];
   mayOverride?: boolean;
 }
+
+const ROW = `focus-ring flex items-center gap-3 rounded-lg border border-border bg-bg-input/40
+  px-3 py-2.5 text-sm transition-colors hover:bg-bg-hover`;
 
 export function LinkedWork({
   projectId,
@@ -46,6 +51,10 @@ export function LinkedWork({
   const { toast } = useToast();
   const [refreshing, setRefreshing] = useState(false);
   const prs = task.linkedPRs || [];
+  const { pullRequests: proofs = [], expectsReports = false, omitted = 0, githubRejectedAt } = task.proof ?? {};
+  const unread = proofs.filter((proof) => proof.state === null);
+  const mayHaveMoved = unread.length > 0 || prs.some((pr) => pr.state === "open" && pr.provider !== "gitlab");
+  const stoppedAt = githubRejectedAt && mayHaveMoved ? formatDay(new Date(githubRejectedAt)) : null;
   // GitLab has its own sync, in project settings. Without this the button appears on a GitLab-only
   // task and the GitHub endpoint answers "…is not a GitHub repository" every time — a correct
   // sentence under a wrong label.
@@ -92,7 +101,7 @@ export function LinkedWork({
     (task.blocking?.length ?? 0) +
     (task.relations?.length ?? 0) +
     (task.relatedFrom?.length ?? 0);
-  if (readOnly && prs.length === 0 && linked === 0) return null;
+  if (readOnly && prs.length === 0 && unread.length === 0 && linked === 0) return null;
 
   return (
     <section className="flex flex-col gap-2.5">
@@ -112,33 +121,46 @@ export function LinkedWork({
         )}
       </div>
 
-      {prs.length > 0 && (
+      {(prs.length > 0 || unread.length > 0) && (
         <div className="flex flex-col gap-1.5">
-          {prs.map((pr) => (
-            <a
-              key={`${pr.provider ?? "github"}-${pr.number}`}
-              href={pr.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="focus-ring flex items-center gap-3 rounded-lg border border-border bg-bg-input/40
-                px-3 py-2.5 text-sm transition-colors hover:bg-bg-hover"
-            >
-              <span className="min-w-0 flex-1 truncate">
-                #{pr.number} {pr.title}
-              </span>
-              {pr.provider === "gitlab" && (
-                <span
-                  className="chip chip-custom shrink-0 rounded px-2 py-0.5 text-caption font-medium"
-                  style={{ "--chip": "#fc6d26" } as CSSProperties}
-                >
-                  GitLab
-                </span>
-              )}
-              {/* The badge is a link of its own, which inside this one would be markup no browser
-                  agrees on. It is the same look rendered as plain text, and the row is the link. */}
-              <PullRequestState pr={pr} says="status" className="shrink-0" />
-            </a>
+          {prs.map((pr) => {
+            const proof = proofs.find(({ url }) => url === pr.url);
+            return (
+              <div key={`${pr.provider ?? "github"}-${pr.url}`} className="flex flex-col gap-1.5">
+                <a href={pr.url} target="_blank" rel="noopener noreferrer" className={ROW}>
+                  <span className="min-w-0 flex-1 truncate">
+                    #{pr.number} {pr.title}
+                  </span>
+                  {pr.provider === "gitlab" && (
+                    <span
+                      className="chip chip-custom shrink-0 rounded px-2 py-0.5 text-caption font-medium"
+                      style={{ "--chip": "#fc6d26" } as CSSProperties}
+                    >
+                      GitLab
+                    </span>
+                  )}
+                  {/* The badge is a link of its own, which inside this one would be markup no browser
+                      agrees on. It is the same look rendered as plain text, and the row is the link. */}
+                  <PullRequestState pr={pr} says="status" className="shrink-0" />
+                </a>
+                {proof && <PullRequestProof proof={proof} provider={pr.provider} expectsReports={expectsReports} />}
+              </div>
+            );
+          })}
+          {unread.map((proof) => (
+            <div key={proof.url} className="flex flex-col gap-1.5">
+              <a href={proof.url} target="_blank" rel="noopener noreferrer" className={ROW}>
+                <span className="min-w-0 flex-1 truncate">{proof.url.replace(/^https?:\/\/[^/]+\//, "")}</span>
+              </a>
+              <PullRequestProof proof={proof} expectsReports={expectsReports} />
+            </div>
           ))}
+          {omitted > 0 && <p className="px-3 text-xs text-text-muted">{omitted} more pull requests</p>}
+          {stoppedAt && (
+            <p className="break-words px-3 text-xs text-warning">
+              GitHub not read since {stoppedAt}. Newer commits may be missing.
+            </p>
+          )}
         </div>
       )}
 

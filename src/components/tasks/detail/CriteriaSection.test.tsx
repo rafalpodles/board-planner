@@ -35,6 +35,19 @@ function type(field: HTMLTextAreaElement, value: string) {
 }
 
 describe("CriteriaSection", () => {
+  it("says what a tick is worth beside proof, and nothing where there is none", () => {
+    renderSection({ besideProof: true });
+    expect(screen.getByText("Nothing checks these ticks.")).toBeTruthy();
+    cleanup();
+
+    renderSection({ besideProof: true, items: [] });
+    expect(screen.queryByText("Nothing checks these ticks.")).toBeNull();
+    cleanup();
+
+    renderSection();
+    expect(screen.queryByText("Nothing checks these ticks.")).toBeNull();
+  });
+
   it("reports progress over the whole list", () => {
     renderSection();
     expect(screen.getByText("1/2")).toBeTruthy();

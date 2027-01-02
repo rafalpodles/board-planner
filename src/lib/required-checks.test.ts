@@ -128,6 +128,27 @@ describe("a commit onto a branch that requires checks", () => {
     }
   );
 
+  it("opens the required one that failed, not the first that did, and nothing for one that has not reported", async () => {
+    const fetched = async () => (await withChecks([pr()], "o", "r", "t"))[0];
+    const page = (name: string) => ({ html_url: `https://ci.test/${name}` });
+    rules.main = [ruleset({ context: "gate" })];
+    commit.runs = [run("macOS", "failure", page("macOS")), run("gate", "failure", page("gate"))];
+    expect(await fetched()).toMatchObject({ ci: "failure", ciLabel: "gate", ciUrl: "https://ci.test/gate" });
+
+    commit.runs = [run("macOS", "failure", page("macOS"))];
+    expect(await fetched()).toMatchObject({ ci: "running", ciLabel: "gate", ciNotReported: true, ciUrl: null });
+
+    commit = {
+      runs: [],
+      status: {
+        state: "failure",
+        total_count: 2,
+        statuses: ["lint", "gate"].map((context) => ({ context, state: "failure", target_url: `https://ci.test/${context}` })),
+      },
+    };
+    expect(await fetched()).toMatchObject({ ci: "failure", ciLabel: "gate", ciUrl: "https://ci.test/gate" });
+  });
+
   it("waits for a required one that is running, has not reported, or went stale", async () => {
     commit.runs = [run("unit", "success"), run("CI passed", null)];
     expect(await judged()).toEqual(running("CI passed"));

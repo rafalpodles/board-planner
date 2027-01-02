@@ -181,3 +181,81 @@ describe("refreshing", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /Refresh PR Status/ })).toBeTruthy());
   });
 });
+
+describe("what is proven about a pull request (BP-1291)", () => {
+  const proof = (over: { url: string } & Record<string, unknown>) => ({ state: "open", commit: "a1b2c3d4", verdict: "proven", against: [], ci: "success", reports: [], ...over });
+  const unread = proof({ url: "https://github.com/o/r/pull/40", state: null, commit: null, verdict: "notProven", ci: null });
+
+  it("sits under the pull request it is about", () => {
+    const links = [12, 13].map((number) => ({ ...task().linkedPRs[0], number, url: `https://github.com/o/r/pull/${number}` }));
+    const about13 = proof({ url: links[1].url });
+    renderSection({ task: task({ linkedPRs: links, proof: { pullRequests: [about13], lastRunWithoutPullRequest: null } } as never) });
+
+    const shown = screen.getByTestId("pr-proof");
+    expect(shown.parentElement!.querySelector("a")!.getAttribute("href")).toBe(links[1].url);
+  });
+
+  it("keeps its link to CI out of the row, which is a link itself", () => {
+    const [link] = task().linkedPRs;
+    const failed = proof({ url: link.url, verdict: "notProven", ci: "failure", failedCheck: "e2e", ciUrl: "https://ci.test/7" });
+    renderSection({ task: task({ proof: { pullRequests: [failed], lastRunWithoutPullRequest: null } } as never) });
+
+    expect(screen.getByRole("link", { name: /^e2e/ }).parentElement!.closest("a")).toBeNull();
+    expect(document.querySelectorAll("a a")).toHaveLength(0);
+  });
+
+  it("shows one a run reported and the board has not read, to a reader too", () => {
+    renderSection({ readOnly: true, task: task({ linkedPRs: [], proof: { pullRequests: [unread], lastRunWithoutPullRequest: null } } as never) });
+
+    expect(screen.getByRole("link", { name: "o/r/pull/40" }).getAttribute("href")).toBe(unread.url);
+    expect(screen.getByTestId("pr-proof").textContent).toContain("the board has not read it yet");
+  });
+
+  const withProof = (over: object, linkedPRs = task().linkedPRs) =>
+    renderSection({ task: task({ linkedPRs, proof: { pullRequests: [proof({ url: task().linkedPRs[0].url })], lastRunWithoutPullRequest: null, ...over } } as never) });
+
+  it("reads GitLab's from the link it stands under", () => {
+    const [link] = task().linkedPRs;
+    const proofs = { pullRequests: [proof({ url: link.url, verdict: "notProven", ci: null })] };
+    withProof(proofs, [{ ...link, provider: "gitlab" }]);
+    expect(screen.getByTestId("pr-proof").textContent).toContain("GitLab CI is not read");
+  });
+
+  it("says nobody reported only where somebody would have", () => {
+    withProof({ expectsReports: false });
+    expect(screen.queryByText("Agent Checks")).toBeNull();
+    cleanup();
+    withProof({ expectsReports: true });
+    expect(screen.getByText("Agent Checks")).toBeTruthy();
+  });
+
+  it("says since when the board cannot read GitHub, and only of what may have moved", () => {
+    const stopped = /GitHub not read since 1 Jan( 2027)?\. Newer commits may be missing\./;
+    const githubRejectedAt = "2027-01-01T12:00:00.000Z";
+    const [link] = task().linkedPRs;
+    withProof({});
+    expect(screen.queryByText(stopped)).toBeNull();
+    for (const [over, said] of [
+      [{ state: "open" }, true],
+      [{ state: "merged" }, false],
+      [{ state: "open", provider: "gitlab" }, false],
+    ] as const) {
+      cleanup();
+      withProof({ githubRejectedAt }, [{ ...link, ...over } as never]);
+      expect(screen.queryByText(stopped) !== null, JSON.stringify(over)).toBe(said);
+    }
+    cleanup();
+    withProof({ githubRejectedAt, pullRequests: [unread] }, []);
+    expect(screen.getByText(stopped)).toBeTruthy();
+  });
+
+  it("counts those left out", () => {
+    withProof({ omitted: 3 });
+    expect(screen.getByText("3 more pull requests")).toBeTruthy();
+  });
+
+  it("adds nothing to a task with no proof", () => {
+    renderSection({ task: task({ linkedPRs: [] }) });
+    expect(screen.queryByTestId("pr-proof")).toBeNull();
+  });
+});

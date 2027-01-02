@@ -112,6 +112,7 @@ function carryForward(
   const answer = {
     ci: fresh.ci,
     ciLabel: fresh.ciLabel,
+    ciUrl: fresh.ciUrl,
     ciNotReported: fresh.ciNotReported ?? false,
     ciPassed: fresh.ciPassed,
     ciReadAt: fresh.ciReadAt,
@@ -149,19 +150,20 @@ function carryForward(
   return merged ? answer : { ...answer, ciReadAt: null };
 }
 
-function storedChecks(link: ILinkedPR, fresh: StoredChecks): StoredChecks {
+function storedChecks(link: ILinkedPR, fresh: Pick<Answered, "state" | "ciReadAt">): StoredChecks {
   return {
     ci: link.ci ?? "none",
     ciLabel: link.ciLabel ?? null,
+    ciUrl: link.ciUrl ?? null,
     ciNotReported: link.ciNotReported ?? false,
     ciPassed: link.ciPassed ?? false,
-    ciReadAt: link.ciReadAt ?? fresh.ciReadAt,
+    ciReadAt: link.ciReadAt ?? (fresh.state === "merged" ? fresh.ciReadAt : null),
   };
 }
 
 const readTime = (checks: { ciReadAt?: Date | null }) => (checks.ciReadAt ? new Date(checks.ciReadAt).getTime() : 0);
 
-type StoredChecks = Pick<CheckedPR, "ci" | "ciLabel" | "ciNotReported" | "ciPassed" | "ciReadAt">;
+type StoredChecks = Pick<CheckedPR, "ci" | "ciLabel" | "ciUrl" | "ciNotReported" | "ciPassed" | "ciReadAt">;
 type Answered = StoredChecks & Pick<CheckedPR, "state" | "headSha" | "baseBranch" | "requirementsUnread">;
 
 /** An answer is about a commit and about what the branch it goes into requires. A link stored before BP-1289 names no branch. */
@@ -306,6 +308,7 @@ type Signable = {
   updatedAt?: Date | null;
   ci?: CiState;
   ciLabel?: string | null;
+  ciUrl?: string | null;
   headSha?: string | null;
   ciPassed?: boolean;
   ciNotReported?: boolean;
@@ -342,6 +345,7 @@ function signature(link: Signable): string {
     stamp(link.updatedAt),
     link.ci ?? "none",
     link.ciLabel ?? null,
+    link.ciUrl ?? null,
     link.headSha ?? null,
     link.ciPassed ?? false,
     link.ciNotReported ?? false,
@@ -862,9 +866,12 @@ export async function rereadPullRequest(
           token,
           await requiredBy(parsed.owner, parsed.repo, token, pull.state === "merged" ? undefined : requirements)(pull.baseBranch)
         )
-      : { ci: "unknown", ciLabel: null, ciPassed: false, ciReadAt: null };
+      : { ci: "unknown", ciLabel: null, ciUrl: null, ciPassed: false, ciReadAt: null };
     const fresh = { ...pull, ...checks };
-    const stored = { ...fresh, ...carryForward({ ...fresh, requirementsUnread, url: link.url }, [link]), url: link.url };
+    // Under the address the link has, so that a repository renamed since does not read as a fork
+    const ownBranch = sameRepo(pull.headRepository, pull.url.replace(/\/pull\/\d+\/?$/, ""));
+    const headRepository = ownBranch ? new URL(linkRepository).pathname.slice(1) : pull.headRepository;
+    const stored = { ...fresh, ...carryForward({ ...fresh, requirementsUnread, url: link.url }, [link]), url: link.url, headRepository };
     await db.Task.updateMany(
       { project: project._id, linkedPRs: { $elemMatch: { url: link.url, provider: { $in: ["github", null] } } } },
       { $set: Object.fromEntries(Object.entries(stored).map(([field, value]) => [`linkedPRs.$[link].${field}`, value])) },

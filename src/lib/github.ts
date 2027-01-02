@@ -1,4 +1,5 @@
 import { escapeRegex } from "./escape-regex";
+import { safeUrl } from "./email-template";
 import { githubApiBase } from "./github-host";
 import { MAX_RESPONSE_BYTES, readBoundedJson, readBoundedText, safeFetch } from "@/lib/safe-fetch";
 import { type RequiredChecks, requiredChecksReader } from "./required-checks";
@@ -53,6 +54,8 @@ export interface PullRequestChecks {
   ci: CiState;
   /** The check that decided the state, for the badge's tooltip. */
   ciLabel: string | null;
+  /** That check's own page. Whoever posts a commit status names its address, so only http(s) is kept. */
+  ciUrl: string | null;
   /**
    * Something ran and passed, and nothing else is open. The badge calls a commit whose every check was
    * skipped a `success`, because nothing blocks it; that is not evidence of a pass, and this says so.
@@ -82,13 +85,27 @@ interface CheckRun {
   status: "queued" | "in_progress" | "completed" | string;
   conclusion: string | null;
   completed_at?: string | null;
+  html_url?: string | null;
 }
 
 interface CommitStatus {
   total_count?: number;
   state: "success" | "pending" | "failure" | "error" | string;
-  statuses: { context: string; state: string }[];
+  statuses: { context: string; state: string; target_url?: string | null }[];
 }
+
+export const MAX_CHECK_URL = 2048;
+
+function checkPage(address: string | null | undefined): string | null {
+  const url = safeUrl(address ?? undefined);
+  return url && url.length <= MAX_CHECK_URL ? url : null;
+}
+
+const byRun = (run: CheckRun) => ({ ciLabel: run.name, ciUrl: checkPage(run.html_url) });
+const byStatus = (status?: CommitStatus["statuses"][number]) => ({
+  ciLabel: status?.context ?? null,
+  ciUrl: checkPage(status?.target_url),
+});
 
 // A conclusion that means the commit did not pass. `cancelled` and `timed_out` belong here rather
 // than with the neutral ones: GitHub's own merge box blocks on them, and a build somebody stopped
@@ -477,23 +494,23 @@ export function reduceChecks(
   status: CommitStatus | null
 ): PullRequestChecks {
   const failed = runs.find((run) => run.conclusion !== null && FAILING.has(run.conclusion));
-  if (failed) return { ci: "failure", ciLabel: failed.name, ciPassed: false };
+  if (failed) return { ci: "failure", ...byRun(failed), ciPassed: false };
   if (status && (status.state === "failure" || status.state === "error")) {
     const context = status.statuses.find((s) => s.state === "failure" || s.state === "error");
-    return { ci: "failure", ciLabel: context?.context ?? null, ciPassed: false };
+    return { ci: "failure", ...byStatus(context), ciPassed: false };
   }
 
   const pending = runs.find((run) => run.status !== "completed");
-  if (pending) return { ci: "running", ciLabel: pending.name, ciPassed: false };
+  if (pending) return { ci: "running", ...byRun(pending), ciPassed: false };
   if (status?.state === "pending") {
     const context = status.statuses.find((s) => s.state === "pending");
     // A pending commit status with no contexts is what GitHub answers for a commit nothing has
     // posted about at all, so there is nothing running and nothing to name.
-    if (context) return { ci: "running", ciLabel: context.context, ciPassed: false };
+    if (context) return { ci: "running", ...byStatus(context), ciPassed: false };
   }
 
   if (runs.length === 0 && (!status || status.statuses.length === 0)) {
-    return { ci: "none", ciLabel: null, ciPassed: false };
+    return { ci: "none", ciLabel: null, ciUrl: null, ciPassed: false };
   }
 
   // Everything that ran is finished and none of it failed. The label names the one that finished
@@ -514,7 +531,7 @@ export function reduceChecks(
     statusesPassed &&
     runs.every((run) => run.conclusion !== null && ACCEPTED.has(run.conclusion)) &&
     (!!context || runs.some((run) => run.conclusion === "success"));
-  return { ci: "success", ciLabel: decided?.name ?? context?.context ?? null, ciPassed };
+  return { ci: "success", ...(decided ? byRun(decided) : byStatus(context)), ciPassed };
 }
 
 /**
@@ -633,7 +650,7 @@ export async function fetchChecks(
   // commit-status endpoint happened to be green. That is the mirror of the bug paging was added
   // for, and worse, because the evidence had been collected before being dropped.
   const answer: PullRequestChecks =
-    required && (reduced.ci === "failure" || wholeStory) ? reduced : { ci: "unknown", ciLabel: null, ciPassed: false };
+    required && (reduced.ci === "failure" || wholeStory) ? reduced : { ci: "unknown", ciLabel: null, ciUrl: null, ciPassed: false };
   const lacking: CiAccess[] = [
     ...(isForbidden(checks.refusal) ? (["checks"] as const) : []),
     ...(status.status === "rejected" && isForbidden(status.reason) ? (["statuses"] as const) : []),
@@ -805,6 +822,7 @@ export async function withChecks(
     ...(checks.get(pr) ?? {
       ci: pr.state === "open" ? ("unknown" as const) : ("none" as const),
       ciLabel: null,
+      ciUrl: null,
       ciPassed: false,
       ciReadAt: null,
     }),

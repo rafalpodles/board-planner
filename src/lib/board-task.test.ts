@@ -35,6 +35,13 @@ describe("toBoardTask", () => {
     expect(toBoardTask(row, new Set()).linkedPRs).toMatchObject([{ ci: "running", ciLabel: "gate", ciNotReported: true }]);
   });
 
+  it("leaves the failed check's page to the task itself, since a card links nowhere but to the task", () => {
+    const row = { ...bare, linkedPRs: [{ number: 1, title: "PR", url: "https://example.test/1", ciLabel: "e2e", ciUrl: "https://ci.test/7" }] };
+    const [link] = toBoardTask(row, new Set()).linkedPRs as object[];
+    expect(link).toMatchObject({ ciLabel: "e2e" });
+    expect(link).not.toHaveProperty("ciUrl");
+  });
+
   it("drops a blocker that is gone and empties a relation to one", () => {
     const [here, gone] = [id(), id()];
     const row = { ...bare, blockedBy: [here, gone], relations: [{ type: "relates", task: gone }, { type: "parent_of", task: here }] };

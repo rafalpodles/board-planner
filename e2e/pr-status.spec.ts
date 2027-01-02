@@ -289,6 +289,26 @@ test("a pull request that merged long ago is never asked about", async ({ reques
   expect(asked.filter((path) => path.includes(`/commits/${HEAD}/`))).toEqual([]);
 });
 
+// BP-1291
+test("a sync keeps the page of the check that failed, and only a web address", async ({ page, request }) => {
+  const job = "https://github.com/example/board/actions/runs/1/job/2";
+  const failedCheck = page.getByTestId("pr-proof").getByRole("link", { name: "e2e (opens in a new tab)" });
+  await github(request, {
+    pulls: [pull()],
+    checks: { [HEAD]: { check_runs: [{ name: "e2e", status: "completed", conclusion: "failure", html_url: job }] } },
+  });
+  await syncNow(request);
+  await signIn(page);
+  await page.goto(`/projects/${PROJECT_KEY}/tasks/${SIBLING_TASK_NUMBER}`);
+  await expect(failedCheck).toHaveAttribute("href", job);
+
+  const posted = { state: "failure", statuses: [{ context: "e2e", state: "failure", target_url: "javascript:alert(1)" }] };
+  await github(request, { pulls: [pull()], checks: { [HEAD]: { check_runs: [], status: posted } } });
+  await syncNow(request);
+  await page.reload();
+  await expect(failedCheck).toHaveAttribute("href", `${REPO}/pull/41/checks`);
+});
+
 /**
  * BP-1289. Merging used to erase the result: the sync stopped asking and stored `none` over it.
  */

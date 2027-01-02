@@ -392,6 +392,22 @@ describe("an answer this sync could not get", () => {
     expect(linkWritten()[0]).toMatchObject({ ci: "success", ciLabel: "e2e", headSha: "abc123" });
   });
 
+  it.each([
+    ["the commit it is about", "abc123", { ci: "failure", ciLabel: "e2e", ciUrl: "https://ci.test/7" }],
+    ["no other commit", "older", { ci: "unknown", ciLabel: null, ciUrl: null }],
+  ])("keeps the failed check's page with %s", async (_which, headSha, kept) => {
+    taskFindOne.mockResolvedValue({
+      _id: "t1",
+      taskNumber: 5,
+      status: "todo",
+      linkedPRs: [{ provider: "github", number: 1, url: prUrl(1), ci: "failure", ciLabel: "e2e", ciUrl: "https://ci.test/7", headSha }],
+    });
+
+    await syncGithubPullRequests(db, project(), "u1");
+
+    expect(linkWritten()[0]).toMatchObject(kept);
+  });
+
   // A different commit makes the old answer an answer about something else
   it("does not carry an answer forward onto a new commit", async () => {
     taskFindOne.mockResolvedValue({
@@ -519,12 +535,14 @@ describe("an answer this sync could not get", () => {
       _id: "t1",
       taskNumber: 5,
       status: "todo",
-      linkedPRs: [{ provider: "github", number: 1, url: prUrl(1), ci: "success", ciLabel: "e2e", headSha: "abc123" }],
+      linkedPRs: [
+        { provider: "github", number: 1, url: prUrl(1), ci: "failure", ciLabel: "e2e", ciUrl: "https://ci.test/7", headSha: "abc123" },
+      ],
     });
 
     await syncGithubPullRequests(db, project(), "u1");
 
-    expect(linkWritten()[0]).toMatchObject({ ci: "failure", ciLabel: "unit" });
+    expect(linkWritten()[0]).toMatchObject({ ci: "failure", ciLabel: "unit", ciUrl: null });
   });
 });
 
@@ -817,6 +835,7 @@ describe("a sync that learned nothing", () => {
       { state: "open", mergedAt: null },
       { ci: "failure" },
       { ciLabel: "e2e" },
+      { ciUrl: "https://ci.test/7" },
       { headSha: "abc123" },
       { ciPassed: true },
       { ciReadAt: new Date("2026-08-02T00:05:00Z") },
@@ -1814,6 +1833,26 @@ describe("what CI said, after the merge (BP-1289)", () => {
     expect(stored()).toMatchObject({ ci: "failure", ciLabel: "e2e", ciReadAt: expect.any(Date) });
   });
 
+  it("does not say a pass stored before the upgrade was read now when GitHub does not answer", async () => {
+    rows = [row(5, [{ provider: "github", number: 1, title: "t", state: "open", url: prUrl(1), ci: "success", ciLabel: "e2e", headSha: HEAD }])];
+    github[HEAD] = 500;
+
+    await round(open);
+    expect(stored()).toMatchObject({ state: "open", ci: "success", ciPassed: false, ciReadAt: null });
+    expect(await round(open)).toMatchObject({ tasksWritten: 0 });
+
+    await round(merged);
+    expect(asked).toEqual([HEAD]);
+    await round(merged);
+    expect(asked).toEqual([]);
+
+    rows = [row(5, [{ provider: "github", number: 1, title: "t", state: "open", url: prUrl(1), ci: "success", ciLabel: "e2e", headSha: HEAD }])];
+    await round(open);
+    github[HEAD] = runs("success");
+    await round(open);
+    expect(stored()).toMatchObject({ ci: "success", ciPassed: true, ciReadAt: expect.any(Date) });
+  });
+
   it("does not ask about one no task holds, which would be asked about on every tick", async () => {
     rows = [];
 
@@ -2192,6 +2231,33 @@ describe("reading one pull request again (BP-1289)", () => {
 
     expect(await rereadPullRequest(db, project(), link())).toMatchObject({ ci: "unknown", ciPassed: false });
     expect(written()).toMatchObject({ "linkedPRs.$[link].ci": "success", "linkedPRs.$[link].ciPassed": true });
+  });
+
+  it("does not turn a renamed repository into a fork, nor a fork into the repository", async () => {
+    const renamed = { ...pull, html_url: "https://github.com/o/renamed/pull/1" };
+    const headOf = (full_name: string) => ({ ref: "bp-5/x", sha: "abc123", repo: { full_name } });
+
+    pull = { ...renamed, head: headOf("o/renamed") };
+    expect(await rereadPullRequest(db, project(), link())).toMatchObject({ url: "https://github.com/o/renamed/pull/1", headRepository: "o/renamed" });
+    expect(written()).toMatchObject({ "linkedPRs.$[link].url": prUrl(1), "linkedPRs.$[link].headRepository": "o/r" });
+
+    for (const head of ["fork/renamed", "fork/r"]) {
+      taskUpdateMany.mockClear();
+      pull = { ...renamed, head: headOf(head) };
+      await rereadPullRequest(db, project(), link());
+      expect(written()).toMatchObject({ "linkedPRs.$[link].headRepository": head });
+    }
+  });
+
+  it("keeps the failed check's page with a stored outcome, and replaces it with a read one's", async () => {
+    const failed = { ci: "failure", ciLabel: "e2e", ciPassed: false, ciUrl: "https://ci.test/7" };
+    await rereadPullRequest(db, project(), link(failed));
+    expect(written()).toMatchObject({ "linkedPRs.$[link].ciLabel": "late", "linkedPRs.$[link].ciUrl": null });
+
+    taskUpdateMany.mockClear();
+    answers = () => json({}, 500);
+    await rereadPullRequest(db, project(), link(failed));
+    expect(written()).toMatchObject({ "linkedPRs.$[link].ciLabel": "e2e", "linkedPRs.$[link].ciUrl": "https://ci.test/7" });
   });
 
   it("does not leave it when the branch has moved to another commit", async () => {
