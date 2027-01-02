@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { agentCount } from "@/lib/agent-skills";
 import { connectDB } from "@/lib/db";
 import { logInstanceAudit } from "@/lib/instanceAudit";
 import { machineRefusal } from "@/lib/machine-refusal";
@@ -28,7 +29,7 @@ export const GET = withAdmin(async (_request, { params, user, db }) => {
   const skill = await installed(db, (await params).skillId);
   if (skill instanceof NextResponse) return skill;
   try {
-    return NextResponse.json(await readUpdate(db.organisation, skill));
+    return NextResponse.json({ ...(await readUpdate(db.organisation, skill)), agents: await agentCount(db, String(skill._id)) });
   } catch (error) {
     const failure = sourceFailure(error);
     if (!failure) throw error;

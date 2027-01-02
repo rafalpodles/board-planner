@@ -39,6 +39,23 @@ export function sameComposition(a: AgentComposition, b: AgentComposition | undef
   return JSON.stringify(normaliseComposition(a)) === JSON.stringify(normaliseComposition(b));
 }
 
+export const sameSkills = (a: readonly string[], b: readonly string[] = []) => a.length === b.length && a.every((id) => b.includes(id));
+
+/** The ids of the skills the agent is to have, taken over from a newer agent only while nothing was changed here */
+export function useChosenSkills(source: string[] | undefined) {
+  const [chosen, setChosen] = useState<string[]>(source ?? []);
+  const [seededFrom, setSeededFrom] = useState(source);
+  if (source && source !== seededFrom) {
+    if (sameSkills(chosen, seededFrom)) setChosen(source);
+    setSeededFrom(source);
+  }
+  return {
+    chosen,
+    add: (id: string) => setChosen((before) => (before.includes(id) ? before : [...before, id])),
+    remove: (id: string) => setChosen((before) => before.filter((one) => one !== id)),
+  };
+}
+
 export function useComposition(source: AgentComposition | undefined, lookup: Lookup) {
   const [entries, setEntries] = useState<Entries>(() => toEntries(source ?? emptyComposition()));
   const [dragging, setDragging] = useState<ApiAgentBlock | null>(null);

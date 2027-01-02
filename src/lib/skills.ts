@@ -1,5 +1,6 @@
 import { isValidObjectId, type Types } from "mongoose";
 import type { ScopedDb } from "./db-scope";
+import { outgrownAgent } from "./agent-skills";
 import { libraryProblem, filesBytes, parseSkillDraft, textBytes, WRITTEN_HERE, type SkillDraft } from "./skill-rules";
 import { formatFileSize } from "./storage-size";
 import type { ApiSkill, ApiSkillSummary, ISkill, ISkillVersion, SkillSource } from "@/types";
@@ -53,9 +54,27 @@ async function editorNames(db: ScopedDb, rows: readonly { editedBy: unknown }[])
   return new Map(users.map((user) => [String(user._id), { username: user.username, fullName: user.fullName }]));
 }
 
+// The whole text is read for it once per saved version, which never changes, and one skill at a time
+const judged = new Map<string, string | null>();
+const JUDGED_MAX = 5000;
+const savedAs = ({ _id, revision, editedAt }: Pick<ISkill, "_id" | "revision" | "editedAt">) => `${_id}:${revision}:${editedAt.getTime()}`;
+
+async function problemWith(db: ScopedDb, row: SummaryRow): Promise<string | undefined> {
+  const known = judged.get(savedAs(row));
+  if (known !== undefined) return known ?? undefined;
+  const skill = await db.Skill.findOne({ _id: row._id }, "name description files revision editedAt").lean<ISkill>();
+  if (!skill) return undefined;
+  const parsed = parseSkillDraft(skill);
+  if (judged.size >= JUDGED_MAX) judged.clear();
+  judged.set(savedAs(skill), parsed.ok ? null : parsed.error);
+  return parsed.ok ? undefined : parsed.error;
+}
+
 export async function listSkills(db: ScopedDb): Promise<ApiSkillSummary[]> {
   const rows = await summaryRows(db);
   const names = await editorNames(db, rows);
+  const problems = new Map<string, string | undefined>();
+  for (const row of rows) problems.set(String(row._id), await problemWith(db, row));
   return rows.map((row) => ({
     _id: String(row._id),
     name: row.name,
@@ -66,6 +85,7 @@ export async function listSkills(db: ScopedDb): Promise<ApiSkillSummary[]> {
     editedAt: row.editedAt.toISOString(),
     files: row.files,
     bytes: sum(row.files),
+    unusable: problems.get(String(row._id)),
   }));
 }
 
@@ -188,7 +208,11 @@ export async function updateSkill(
   const others = (await takenSizes(db)).filter((skill) => skill.id !== String(current._id));
   if (others.some((skill) => skill.name === draft.name)) return nameTaken(draft.name);
   const grows = filesBytes(draft.files) > filesBytes(current.files);
-  const refusal = grows ? libraryProblem(others.length + 1, sum(others) + filesBytes(draft.files)) : null;
+  const sizes = [...others, { id: String(current._id), bytes: filesBytes(draft.files) }];
+  const refusal = grows
+    ? libraryProblem(sizes.length, sum(sizes)) ??
+      (await outgrownAgent(db, String(current._id), new Map(sizes.map(({ id, bytes }) => [id, bytes])), String(editor)))
+    : null;
   if (refusal) return broken(refusal);
 
   const previous = versionOf(current);

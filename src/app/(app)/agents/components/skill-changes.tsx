@@ -198,6 +198,11 @@ export function UpdateSkillDialog({
           />
         )}
         {isNewer && <LeftOut {...update} />}
+        {isNewer && update.agents > 0 && (
+          <p className="text-dense text-text-muted">
+            Used by {update.agents} {update.agents === 1 ? "agent" : "agents"}.
+          </p>
+        )}
         {update?.problem && (
           <p role="alert" className="text-body text-danger wrap-anywhere">
             Cannot be updated. {update.problem}.

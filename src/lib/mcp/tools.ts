@@ -7,6 +7,7 @@ import { clientFrom, json, type ToolExtra } from "./tool-kit";
 import { registerSetupTools } from "./setup-tools";
 import { registerAssistTools } from "./assist-tools";
 import { registerQuestionTools } from "./question-tools";
+import { namesOfSkills, registerSkillTools } from "./skill-tools";
 import { resolveFieldsByName } from "@/lib/custom-fields";
 import { COLUMN_ROLES, CUSTOM_FIELD_TYPES, DEPENDENCY_TYPES, OPTION_FIELD_TYPES, ROLE_LABELS } from "@/types";
 import { MAX_OPTIONS } from "@/lib/custom-fields";
@@ -199,13 +200,14 @@ export function registerPlannerTools(server: McpServer): void {
       description:
         "The agents update_task can hand a task to on this board, by name: the board's own, the caller's personal " +
         "ones and the global ones. `steps` is how many steps each runs; an agent with none is refused, and a " +
-        "personal agent only runs a task assigned to its owner.",
+        "personal agent only runs a task assigned to its owner. `composition` and `skills` are what update_agent would replace.",
       inputSchema: strictInput({ project: z.string().describe("Project key (e.g. 'CP')") }),
     },
     async ({ project }, extra) => {
       const client = clientFrom(extra);
       const proj = await client.getProjectByKey(project);
-      return json(agentLines((await client.listAgents()) as Parameters<typeof agentLines>[0], proj._id));
+      const [agents, library] = await Promise.all([client.listAgents(), client.listSkills().catch(() => null)]);
+      return json(agentLines(agents as Parameters<typeof agentLines>[0], proj._id, (ids) => namesOfSkills(ids, library)));
     }
   );
 
@@ -249,7 +251,8 @@ export function registerPlannerTools(server: McpServer): void {
         "minutes and cost (costUsd is null when the run named no price, and the least it can have been unless costComplete). " +
         "mergeRefused marks a failed run that opened its pull request and stopped only at the merge. " +
         "pullRequests gives each one's commit and the checks that judged exactly that commit, passed or refused; a check that is not listed has no result for this commit, " +
-        "and null means not reported, never passed. A check that passed started on the commit's files; what it changed while it ran, and files git ignores, are not checked. pushedCommits gives, with the same checks, a commit the run pushed to the task's branch without opening a pull request, as a refused run does: it is no delivery, though a pull request of an earlier run may carry it. fromWorker is true when the record came with an enrolled machine's credential, which the machine's owner could use too; when false, its checks are only the claim of whoever posted it. For a board's admins, as in the app: the detail of a run can carry gate output.",
+        "and null means not reported, never passed. A check that passed started on the commit's files; what it changed while it ran, and files git ignores, are not checked. pushedCommits gives, with the same checks, a commit the run pushed to the task's branch without opening a pull request, as a refused run does: it is no delivery, though a pull request of an earlier run may carry it. fromWorker is true when the record came with an enrolled machine's credential, which the machine's owner could use too; when false, its checks are only the claim of whoever posted it. For a board's admins, as in the app: the detail of a run can carry gate output. " +
+        "skills gives what the run was given and is null when the worker did not say; skillsUnsupported marks a run whose agent had skills and whose worker was too old to use them; skillsLeftOut names skills that may not be used.",
       inputSchema: strictInput({
         project: z.string().describe("Project key (e.g. 'CP')"),
         limit: z.number().int().min(1).max(100).optional().describe("Runs to return (default 20)"),
@@ -504,17 +507,21 @@ export function registerPlannerTools(server: McpServer): void {
       const client = clientFrom(extra);
       const { projectId, taskId } = await client.resolveTaskKey(taskKey);
       const task = (await client.takeTask(projectId, taskId, resume === true)) as { taskNumber?: number; hold?: unknown; alreadyHeld?: boolean };
+      // The task is held by now, so a library that cannot be read must not look like a refusal
+      const skills = (await client.listSkills().catch(() => [])).filter((skill) => !skill.unusable).map((skill) => skill.name);
       return json({
         taken: true,
         ...summarised(client, task, taskKey),
         hold: task.hold,
         ...(task.alreadyHeld ? { alreadyHeld: true } : {}),
+        ...(skills.length > 0 ? { skills } : {}),
         next:
           (task.alreadyHeld
             ? "This session held the task already. If you did not take it yourself, another agent of this session is on it: leave it. If you were asked for this one, say so and stop; if you were picking, take another. Otherwise carry on. "
             : "The task is yours. ") +
           "If your client sends a session id, any call you make here keeps it for another 2 hours. When the work is ready, move it to a " +
-          "review column with change_task_status; if you stop without finishing, call release_task.",
+          "review column with change_task_status; if you stop without finishing, call release_task." +
+          (skills.length > 0 ? " skills names your organisation's instructions for some kinds of work: list_skills says what each is for, get_skill reads one." : ""),
       });
     }
   );
@@ -1735,6 +1742,7 @@ export function registerPlannerTools(server: McpServer): void {
   );
 
   registerSetupTools(registerTool);
+  registerSkillTools(registerTool);
   registerAssistTools(registerTool);
   registerQuestionTools(registerTool);
 

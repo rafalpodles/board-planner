@@ -27,6 +27,7 @@
     "src/lib/setup-machine.ts"
   ],
   "sees": {
+    "src/lib/agent-skills.ts": "noting on a claimed task what its run goes without: an archived task is never claimed",
     "src/lib/approval-service.ts": "an approval is about a pull request, and the history of every task that links it says so, archived or not",
     "src/lib/rule-evidence.ts": "by id: linking the pull request of the task being moved",
     "src/lib/task-hold.ts": "renewing what a session holds: archiving ends a hold, so an archived task has none",

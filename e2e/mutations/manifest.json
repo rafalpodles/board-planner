@@ -316,8 +316,8 @@
       "file": "src/app/(app)/agents/[agentId]/page.tsx",
       "edits": [
         {
-          "find": "                    await store.saveComposition(agent._id, composition);\n                    setSavedAs(composition);\n",
-          "replace": "                    await store.saveComposition(agent._id, composition);\n"
+          "find": "                    await store.saveAgent(agent._id, content);\n                    setSavedAs(content);\n",
+          "replace": "                    await store.saveAgent(agent._id, content);\n"
         }
       ],
       "spec": "e2e/first-use-gaps.spec.ts",
@@ -343,8 +343,8 @@
       "file": "src/app/(app)/agents/[agentId]/page.tsx",
       "edits": [
         {
-          "find": "                    await store.saveComposition(agent._id, composition);\n                    setSavedAs(composition);\n",
-          "replace": "                    await store.saveComposition(agent._id, composition);\n"
+          "find": "                    await store.saveAgent(agent._id, content);\n                    setSavedAs(content);\n",
+          "replace": "                    await store.saveAgent(agent._id, content);\n"
         }
       ],
       "probe": "/agents/aaaaaaaaaaaaaaaaaaaaaaaa",

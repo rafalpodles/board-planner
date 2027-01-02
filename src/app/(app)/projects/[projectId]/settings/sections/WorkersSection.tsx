@@ -23,7 +23,7 @@ import {
 import { projectRemotes, sameRepo } from "@/lib/repo-match";
 import { ApiAgentRun, ApiProject, ApiWorker } from "@/types";
 import { SectionProps } from "./types";
-import { COST_PLUS_NOTE, costLabel, endedBadly, endState } from "@/lib/run-outcome";
+import { COST_PLUS_NOTE, costLabel, endedBadly, endState, skillsLabel } from "@/lib/run-outcome";
 import Link from "next/link";
 import { agentSetupHref } from "@/lib/agent-setup";
 import { useStore } from "@/app/(app)/agents/store";
@@ -533,6 +533,9 @@ export function WorkersSection({ projectId, project, replaceProject, isAdmin }: 
                           >
                             {run.detail}
                           </span>
+                        )}
+                        {skillsLabel(run) && (
+                          <span className="mt-0.5 block text-xs font-normal text-text-muted wrap-anywhere">{skillsLabel(run)}</span>
                         )}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-right text-text-muted">{run.minutes} min</td>

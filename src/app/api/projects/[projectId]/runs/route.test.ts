@@ -3,7 +3,8 @@ import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 
 const create = vi.fn();
 const findOne = vi.fn();
-const taskExists = vi.fn();
+const taskRead = vi.fn();
+const taskFilter = vi.fn();
 const find = vi.fn();
 const check = vi.fn();
 const project = vi.fn();
@@ -12,8 +13,9 @@ const declaredReach: unknown[] = [];
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/models/agentRun", () => ({ AgentRun: { create, findOne, find } }));
 vi.mock("@/models/project", () => ({ Project: { findOne: () => ({ lean: project }) } }));
-vi.mock("@/models/task", () => ({ Task: { exists: taskExists } }));
-vi.mock("@/models/agent", () => ({ Agent: { findOne: () => ({ lean: async () => null }) } }));
+vi.mock("@/models/task", () => ({ Task: { findOne: (filter: unknown) => (taskFilter(filter), { lean: taskRead }) } }));
+const agent = vi.fn();
+vi.mock("@/models/agent", () => ({ Agent: { findOne: () => ({ lean: agent }) } }));
 vi.mock("@/lib/grants", () => ({ check }));
 // `workerId` is what the real middleware sets ONLY after verifying the credential against exactly
 // that id, and leaves unset on the person branch. Both are driven below; `beforeEach` puts it back
@@ -43,11 +45,11 @@ const TASK_ID = "6aa5093477594ac4be8677e6";
 const WORKER_ID = "6aa5093477594ac4be8677e7";
 const OTHER_WORKER_ID = "6aa5093477594ac4be8677e8";
 
-function post(body: Record<string, unknown>) {
+function post(body: Record<string, unknown>, headers: Record<string, string> = {}) {
   return POST(
     new Request("https://app.example.com/api/projects/p1/runs", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...headers },
       body: JSON.stringify({ outcome: "failed", taskId: TASK_ID, taskKey: "BP-1", ...body }),
     }),
     { params: Promise.resolve({ projectId: "p1" }) }
@@ -72,8 +74,9 @@ const stored = () => create.mock.calls[0][0];
 beforeEach(() => {
   vi.clearAllMocks();
   callingWorker = WORKER_ID;
-  taskExists.mockResolvedValue(true);
+  taskRead.mockResolvedValue({});
   project.mockResolvedValue(null);
+  agent.mockResolvedValue(null);
   create.mockImplementation(async (doc: object) => ({ toObject: () => ({ _id: "r1", ...doc }) }));
   findOne.mockReturnValue({ lean: async () => null });
 });
@@ -547,5 +550,73 @@ describe("GET .../runs shows a run's detail only to who manages the board's work
     check.mockResolvedValue(true);
 
     expect(await list()).not.toHaveProperty("detail");
+  });
+});
+
+describe("the skills a run was given", () => {
+  const AGENT_ID = "6aa5093477594ac4be8677e9";
+  const COMMIT = "c".repeat(40);
+  const GITHUB = { kind: "github", address: "https://github.com/acme/skills", ref: "main", path: "skills/review", commit: COMMIT };
+  const CLAIMED = [
+    { id: "s1", name: "release-notes", description: "d", source: { kind: "manual", address: "", commit: "" }, revision: 2, files: [{ path: "SKILL.md", text: "the text" }] },
+    { id: "s2", name: "review", description: "d", source: GITHUB, revision: 7, files: [] },
+  ];
+  const KEPT = [
+    { name: "release-notes", source: { kind: "manual", address: "", commit: "" }, revision: 2 },
+    { name: "review", source: GITHUB, revision: 7 },
+  ];
+  const REPOSITORY = { name: "review", source: { kind: "repository", address: "acme/app", path: ".claude/skills/review", commit: COMMIT } };
+
+  it("are kept by name, source and version, never their text, a repository's beside a library's of the same name", async () => {
+    const response = await post({ agentId: AGENT_ID, skills: [...CLAIMED, REPOSITORY] }, { "x-cp-capabilities": "skills" });
+    expect(stored().skills).toEqual([...KEPT, REPOSITORY]);
+    expect(JSON.stringify(stored())).not.toContain("the text");
+    expect((await response.json()).skills).toEqual([...KEPT, REPOSITORY]);
+  });
+
+  it("are left out where they make no sense, and bounded", async () => {
+    const recorded = async (skills: unknown) => {
+      create.mockClear();
+      await post({ skills });
+      return stored().skills;
+    };
+    const odd = [null, "x", { name: "", source: GITHUB }, { name: "a" }, { name: "b", source: { kind: "elsewhere" } }];
+    expect(await recorded([...odd, ...CLAIMED])).toEqual(KEPT);
+    expect(await recorded([{ name: "n".repeat(900), source: { kind: "github", address: "a".repeat(900), commit: "not one" }, revision: -1 }])).toEqual([
+      { name: "n".repeat(200), source: { kind: "github", address: "a".repeat(500), commit: "" } },
+    ]);
+    expect(await recorded(Array.from({ length: 90 }, () => CLAIMED[0]))).toHaveLength(50);
+  });
+
+  it("may be none, which is not the same as not said", async () => {
+    await post({ skills: [] });
+    await post({});
+    expect(create.mock.calls.map(([doc]) => doc.skills)).toEqual([[], undefined]);
+  });
+
+  const RUN_ID = "3f1f6a52-8f0e-4b1c-9a59-0d3f3f4c8a11";
+  const claimedWithout = (...withheld: object[]) => taskRead.mockResolvedValue({ execution: { withheld } });
+
+  it("are said to have been missed by what was kept at the claim, whatever the agent has and the worker says by now", async () => {
+    agent.mockResolvedValue({ scope: "global" });
+    claimedWithout({ runId: "another", skillsLeftOut: ["alpha"] }, { runId: RUN_ID, skillsUnsupported: true });
+    const old = await post({ agentId: AGENT_ID, runId: RUN_ID }, { "x-cp-capabilities": "skills" });
+    expect(await old.json()).toMatchObject({ skillsUnsupported: true });
+    expect(stored()).toMatchObject({ skillsUnsupported: true, skillsLeftOut: undefined });
+    create.mockClear();
+    claimedWithout({ runId: RUN_ID, skillsLeftOut: ["beta"] });
+    expect(await (await post({ agentId: AGENT_ID, runId: RUN_ID, skills: [] })).json()).toMatchObject({ skills: [], skillsLeftOut: ["beta"] });
+    expect(stored()).toMatchObject({ skillsLeftOut: ["beta"], skillsUnsupported: undefined });
+  });
+
+  it.each([
+    ["the agent got its first skill during the run", () => agent.mockResolvedValue({ scope: "global", skills: ["s1"] })],
+    ["only another run of the task missed them", () => claimedWithout({ runId: "another", skillsUnsupported: true, skillsLeftOut: ["beta"] })],
+    ["a person posted the record", () => (claimedWithout({ runId: RUN_ID, skillsUnsupported: true, skillsLeftOut: ["beta"] }), (callingWorker = undefined))],
+    ["the sender says so", () => undefined],
+  ] as [string, () => unknown][])("are not said to be missed when %s", async (_why, arrange) => {
+    arrange();
+    await post({ agentId: AGENT_ID, runId: RUN_ID, skillsUnsupported: true, skillsLeftOut: ["beta"] });
+    expect([stored().skillsUnsupported, stored().skillsLeftOut]).toEqual([undefined, undefined]);
   });
 });

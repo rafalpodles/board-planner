@@ -68,11 +68,23 @@ describe("the skills tab", () => {
     expect(api.get.mock.calls).toEqual([[URL]]);
   });
 
+  it("says which skill cannot be used and why, until it is repaired", async () => {
+    stored = [{ ...summary, unusable: "SKILL.md sets up hooks on line 2" }];
+    await openTab();
+    expect(screen.getByText("Cannot be used: SKILL.md sets up hooks on line 2")).toBeTruthy();
+    fireEvent.click(button("release-notes"));
+    await screen.findByLabelText("Instructions (SKILL.md)");
+    stored = [summary];
+    type("Description", "Repaired.");
+    await act(async () => void fireEvent.click(inDialog("Save")));
+    expect(screen.queryByText(/Cannot be used/)).toBeNull();
+  });
+
   it("lists each skill with its size, what the library uses of its limits, and who does not read it yet", async () => {
     await openTab();
     expect(screen.getByText("2 files · 2 KB")).toBeTruthy();
     expect(screen.getByTestId("skills-usage").textContent).toBe("1 of 30 skills, 2 KB of 10 MB");
-    expect(screen.getByText("Instructions for agents. Not in use yet.")).toBeTruthy();
+    expect(screen.getByText("Instructions for agents.")).toBeTruthy();
   });
 
   it("shows a skill's words as text", async () => {

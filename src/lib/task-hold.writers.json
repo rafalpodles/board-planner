@@ -62,6 +62,7 @@
       "writes": 1,
       "why": "takes an erased person's own agent off tasks, and take_task refuses a task that names one"
     },
+    "src/lib/agent-skills.ts#keepWithheld": { "writes": 1, "why": "what the run went without only, and only while that run holds the task" },
     "src/lib/board-config/categories.ts#updateCategory": {
       "writes": 1,
       "why": "the category only"

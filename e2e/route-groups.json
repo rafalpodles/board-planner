@@ -54,10 +54,12 @@
     "automation"
   ],
   "src/app/api/agents/[agentId]/route.ts": [
-    "project"
+    "project",
+    "automation"
   ],
   "src/app/api/agents/route.ts": [
     "project",
+    "people",
     "automation"
   ],
   "src/app/api/auth/confirm-email/route.ts": [
@@ -576,7 +578,8 @@
   ],
   "src/app/api/skills/[skillId]/route.ts": [
     "project",
-    "people"
+    "people",
+    "automation"
   ],
   "src/app/api/skills/[skillId]/update/route.ts": [
     "project",
@@ -593,11 +596,17 @@
   ],
   "src/app/api/skills/route.ts": [
     "project",
-    "people"
+    "people",
+    "automation"
   ],
   "src/app/api/skills/updates/route.ts": [
     "project",
     "people"
+  ],
+  "src/app/api/skills/workers/route.ts": [
+    "project",
+    "people",
+    "automation"
   ],
   "src/app/api/task-leaf/checklist-item/[...ids]/route.ts": [
     "project"

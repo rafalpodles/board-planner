@@ -9,6 +9,8 @@ const { getAuthUser, logInstanceAudit, library } = vi.hoisted(() => ({
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUser, RateLimitError: class extends Error {} }));
 vi.mock("@/lib/instanceAudit", () => ({ logInstanceAudit }));
+const agentsWithSkill = vi.fn();
+vi.mock("@/lib/agent-skills", () => ({ agentsWithSkill: (...args: unknown[]) => agentsWithSkill(...args) }));
 vi.mock("@/lib/skills", () => ({ ...library, skillSize: () => "1 file, 1 B" }));
 
 const { SKILL_BODY_MAX_BYTES } = await import("@/lib/skill-rules");
@@ -40,6 +42,7 @@ const call = (handler: Handler, body?: unknown) =>
 beforeEach(() => {
   vi.clearAllMocks();
   getAuthUser.mockResolvedValue(ADMIN);
+  agentsWithSkill.mockResolvedValue([]);
   library.listSkills.mockResolvedValue([]);
   library.toApiSkill.mockImplementation(async (_db, skill) => skill);
   library.findSkill.mockResolvedValue({ name: "one" });
@@ -159,4 +162,20 @@ describe("what is refused before the library", () => {
     library.findSkill.mockResolvedValue(null);
     expect((await call(one.GET)).status).toBe(404);
   });
+});
+
+it("keeps a skill that agents use, naming them as for a gate or step, and somebody else's only by its owner", async () => {
+  agentsWithSkill.mockResolvedValue([
+    { name: "Default", scope: "global", owner: null },
+    { name: "Mine", scope: "user", owner: { _id: "u1", username: "anna" } },
+    { name: "Secret plan", scope: "user", owner: { _id: "u2", username: "ben" } },
+  ]);
+  const response = await call(one.DELETE, { revision: 1 });
+  expect([response.status, await response.json()]).toEqual([
+    409,
+    { error: "Still used by Default, Mine, a personal agent of ben. Take it out of those agents first." },
+  ]);
+  expect(library.deleteSkill).not.toHaveBeenCalled();
+  expect(logInstanceAudit).not.toHaveBeenCalled();
+  expect(agentsWithSkill).toHaveBeenCalledWith(expect.anything(), SKILL);
 });

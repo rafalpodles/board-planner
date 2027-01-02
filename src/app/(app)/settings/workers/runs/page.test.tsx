@@ -180,4 +180,10 @@ describe("the fleet's run history", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/projects"));
     expect(api.get).not.toHaveBeenCalled();
   });
+
+  it("names the skills a run was given, each with its version and source", async () => {
+    api.get.mockResolvedValue([run({ skills: [{ name: "review", source: { kind: "github", address: "https://github.com/acme/skills", commit: "c" }, revision: 7 }] })]);
+    render(<FleetRunsPage />);
+    expect(await screen.findByText("Skills: review v7 from GitHub")).toBeTruthy();
+  });
 });

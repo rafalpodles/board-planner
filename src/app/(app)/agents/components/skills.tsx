@@ -116,7 +116,7 @@ export function SkillCatalog({
       )}
       <Section
         title="Skills"
-        hint="Instructions for agents. Not in use yet."
+        hint="Instructions for agents."
       >
         {skills ? (
           <>

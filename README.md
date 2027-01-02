@@ -19,7 +19,7 @@ and agents work the same tasks under the same rules.
 <img src="https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs&logoColor=white" alt="Next.js 16">
 <img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
 <img src="https://img.shields.io/badge/MongoDB-4.4%2B-47A248?logo=mongodb&logoColor=white" alt="MongoDB 4.4+">
-<img src="https://img.shields.io/badge/MCP-85%20tools-5b8cff" alt="MCP: 85 tools">
+<img src="https://img.shields.io/badge/MCP-87%20tools-5b8cff" alt="MCP: 87 tools">
 <img src="https://img.shields.io/badge/self--hosted-docker%20compose-2496ED?logo=docker&logoColor=white" alt="Self-hosted">
 
 <br><br>
@@ -173,7 +173,7 @@ fields you define per project, every comment and every change since it was creat
 
 ### Your agents work the same board
 
-85 MCP tools over HTTP put the board in your terminal, so Claude Code reads the backlog, claims
+87 MCP tools over HTTP put the board in your terminal, so Claude Code reads the backlog, claims
 a task and moves it — through the same permissions a teammate gets. API tokens can be scoped to
 specific projects, and the scope is enforced centrally, so it holds for REST and MCP alike.
 
@@ -264,7 +264,7 @@ the client at one URL:
 }
 ```
 
-85 tools, in the groups an agent works in — the full list and what each answers is on the
+87 tools, in the groups an agent works in — the full list and what each answers is on the
 [MCP page](https://board-planner.com/docs/ai/claude-code-and-mcp/):
 
 - **Projects and tasks:** `list_projects`, `get_project`, `create_project` (an instance admin), `update_project`
@@ -282,6 +282,7 @@ the client at one URL:
   outlives the connection that gave it)
 - **Agents:** `list_agents`, `create_agent`, `update_agent`, `list_agent_blocks`, `create_agent_block`,
   `update_agent_block`, `delete_agent_block` (steps and gates: an instance admin)
+- **Skills:** `list_skills`, `get_skill` (the library is written in the app)
 - **Reporting:** `get_project_stats`, `get_insights`, `list_runs`, `list_notifications`, `mark_notifications_read`,
   `list_my_machines`
 - **Board setup:** `add_custom_field`, `update_custom_field`, `add_field_option`, `update_field_option`,
@@ -542,7 +543,7 @@ on merge, so a page there is never behind the product.
 | [What is Board Planner](https://board-planner.com/docs/getting-started/what-is-board-planner/) | The idea, who it is for, what it is not |
 | [Quick start](https://board-planner.com/docs/getting-started/quick-start/) | First project, first task, first agent |
 | [PM agent](https://board-planner.com/docs/ai/pm-agent/) | Turning it on, what it may change, the allowance it spends against |
-| [Claude Code and MCP](https://board-planner.com/docs/ai/claude-code-and-mcp/) | The 85 tools, scoped tokens, the OAuth connector |
+| [Claude Code and MCP](https://board-planner.com/docs/ai/claude-code-and-mcp/) | The 87 tools, scoped tokens, the OAuth connector |
 | [Agents](https://board-planner.com/docs/ai/agents/) | Steps, gates, and what a run actually does |
 | [Execution workers](https://board-planner.com/docs/ai/execution-workers/) | Enrolling a machine, which tasks get picked up, how to stop one |
 | [Installing and running](https://board-planner.com/docs/administration/installing-and-running/) | Every environment variable, build and deploy |

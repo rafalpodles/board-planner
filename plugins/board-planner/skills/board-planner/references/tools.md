@@ -14,6 +14,7 @@ The full list is at https://board-planner.com/docs/ai/claude-code-and-mcp/.
 
 - `take_task` starts a task you will work yourself: the active column, the assignee and the hold in one step. It also takes a task from the person it is assigned to. `resume: true` is only for your own hold after a reconnect, which is the one whose time is your latest `hold.since`.
 - `release_task` gives back a task you will not finish: to the column it came from, or the approved one if that was active or is done. After a move to review or done there is nothing to release.
+- `take_task` also answers `skills`, the names in the organisation's library. When one fits the work, read it with `get_skill` before you start; `list_skills` says what each is for.
 
 ## Asking
 

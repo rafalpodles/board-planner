@@ -1027,6 +1027,18 @@ export interface ITaskExecution {
   phaseSeq?: number;
   // Who asked for the run named here to end, until it does (BP-1278)
   stop?: { runId: string; by: Types.ObjectId | string; at: Date };
+  withheld?: (Withheld & { runId: string })[];
+}
+
+/** Which of the workers in use are too old for something; null where none is */
+export type OutdatedWorkers = "all" | "some" | null;
+
+/** What a claim did not give its run, by the run's own record once it ends */
+export interface Withheld {
+  /** The agent had skills, and the worker was too old to use any */
+  skillsUnsupported?: boolean;
+  /** By name: skills saved before a rule they break */
+  skillsLeftOut?: string[];
 }
 
 /**
@@ -2526,6 +2538,8 @@ export interface SkillUpdate {
   /** The files of its folder that are not kept, when they are others than at the stored version */
   leftOut: FoundSkill["leftOut"];
   leftOutMore: number;
+  /** How many agents use the skill, and so get the new text with their next run */
+  agents: number;
 }
 
 export interface ISkillVersion {
@@ -2546,6 +2560,37 @@ export interface ISkill extends ISkillVersion {
   updatedAt: Date;
 }
 
+/**
+ * A skill as a claim hands it over (`agent.skills`), with its text as it is at that moment. Every
+ * writing step of the run gets it; the worker's own rules stand above it, and the reviewer gets none.
+ * The worker treats it as it does a skill of the repository: it writes the files as they are, none of them
+ * executable, writes no header into `SKILL.md`, which comes without one, and tells the agent in the prompt the
+ * name, the description and where the file is. So no tool's own skill loader reads any of it. The name is
+ * lower-case letters, digits and hyphens, and the description one line with no hidden character.
+ *
+ * `agent.skillsLeftOut` names the chosen skills that are not among these because they break a rule made after
+ * they were saved. The board puts them on the run's record by itself; the worker may say so in its log.
+ */
+export interface ClaimedSkill extends SkillText {
+  id: string;
+  source: SkillSource;
+  revision: number;
+}
+
+/** A skill of the library, or one from a folder of the repository the run worked in */
+export const RUN_SKILL_SOURCES = [...SKILL_SOURCES, "repository"] as const;
+
+/**
+ * A skill a run was given, as the worker sends it with the run's record and as it is kept: without the
+ * text, and true after the skill is changed or deleted. A claimed skill goes back with its own `name`,
+ * `source` and `revision`; one from a repository has its address, folder and commit, and no revision.
+ */
+export interface RunSkill {
+  name: string;
+  source: Omit<SkillSource, "kind"> & { kind: (typeof RUN_SKILL_SOURCES)[number] };
+  revision?: number;
+}
+
 export interface ApiSkillSummary {
   _id: string;
   name: string;
@@ -2556,6 +2601,8 @@ export interface ApiSkillSummary {
   editedAt: string;
   files: { path: string; bytes: number }[];
   bytes: number;
+  /** Why no agent is given it: saved before a rule it breaks */
+  unusable?: string;
 }
 
 export interface ApiSkill extends Omit<ApiSkillSummary, "files"> {
@@ -2744,6 +2791,8 @@ export interface IAgent {
   owner: Types.ObjectId | IUser | null;
   project: Types.ObjectId | IProject | null;
   composition: AgentComposition;
+  /** Of the library. Absent on an agent nobody has chosen any for */
+  skills?: Types.ObjectId[];
   builtIn: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -2856,6 +2905,8 @@ export interface ApiAgent {
   projectId: string | null;
   projectName: string | null;
   composition: AgentComposition;
+  /** Ids of skills in the library */
+  skills: string[];
   builtIn: boolean;
 }
 
@@ -3033,6 +3084,10 @@ export interface IAgentRun {
   taskContext?: SentTaskContext;
   /** How many pictures of the task its coding steps could open; absent for none */
   pictures?: number;
+  /** What the run was given. Absent when the worker did not say */
+  skills?: RunSkill[];
+  skillsUnsupported?: Withheld["skillsUnsupported"];
+  skillsLeftOut?: Withheld["skillsLeftOut"];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -3061,6 +3116,9 @@ export interface ApiAgentRun {
   costUsd: number | null;
   /** False when the run cost more than `costUsd`, or may have */
   costComplete?: boolean;
+  skills?: RunSkill[];
+  skillsUnsupported?: boolean;
+  skillsLeftOut?: string[];
   finishedAt: string;
 }
 

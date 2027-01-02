@@ -328,6 +328,12 @@ describe("what a finished run said on the way out", () => {
     expect(await screen.findByText("Refused: diff-size")).not.toBeNull();
     expect(screen.queryByTestId("run-detail")).toBeNull();
   });
+
+  it("says that a machine was too old for the agent's skills", async () => {
+    answerWithRuns(run({ skillsUnsupported: true }));
+    renderSection(true);
+    expect(await screen.findByText("Without the agent's skills: this machine is too old for them.")).toBeTruthy();
+  });
 });
 
 
