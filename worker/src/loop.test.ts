@@ -718,6 +718,16 @@ describe("a machine that must not take work", () => {
     expect(log).not.toHaveBeenCalledWith(expect.stringContaining("machine fault"));
   });
 
+  it("goes on claiming after a run whose start could not be used, which is about that task alone", async () => {
+    const api = apiStub(queue(task, task));
+    const { loop, log, execute } = loopOver(api, { execute: async () => "start-unavailable" as const });
+
+    await loop.start();
+
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(log).not.toHaveBeenCalledWith(expect.stringContaining("fault"));
+  });
+
   it("hands each project's claim what is held on that project", async () => {
     const api = apiStub(queue());
     const asked: string[] = [];

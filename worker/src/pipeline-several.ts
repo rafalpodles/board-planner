@@ -38,7 +38,7 @@ import { besideRefusal, redOnBaseDetail } from "./red-on-base.js";
 import { createRunCost } from "./run-cost.js";
 import { describedOnPushedCommit, onTheRemote, recordFor, toldOfTheRemote } from "./run-record.js";
 import { scrub } from "./scrub.js";
-import { changedNothing, failedToMerge, newestCommit, RunState } from "./steps.js";
+import { changedNothing, earlierWork, failedToMerge, newestCommit, RunState } from "./steps.js";
 import { StreamEvent } from "./stream.js";
 import { PictureInChangeError } from "./picture-leak.js";
 import { GivenPicture } from "./pictures.js";
@@ -108,12 +108,12 @@ function deliveryOf(repo: RepositoryRunDeps, worktree: Worktree, runner: Runner)
 }
 
 function lastCommitOf(leg: Leg): string {
-  return newestCommit(leg.state.commits, leg.worktree.continuedFrom);
+  return newestCommit(leg.state.commits, leg.worktree);
 }
 
 /** A repository with something to judge and deliver: this run's commits, or those it continued. */
 function hasWork(leg: Leg): boolean {
-  return leg.state.committed || (leg.worktree.continuedFrom !== null && leg.worktree.continuedFrom !== leg.worktree.baseSha);
+  return leg.state.committed || earlierWork(leg.worktree) !== null;
 }
 
 type Ending = {
@@ -463,7 +463,7 @@ export async function runTaskInRepositories(
             [...pictures.values()],
           );
           if (sha) {
-            leg.worktree.recordCommit(sha);
+            await leg.worktree.recordCommit(sha);
             leg.state.commits.push(sha);
             changed.push(leg);
           }

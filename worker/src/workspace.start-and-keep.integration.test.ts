@@ -3,9 +3,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createRunner } from "./exec.js";
+import { createRunner, Runner } from "./exec.js";
 import { createPushedCommits } from "./pushed-commits.js";
-import { createWorkspace, CreateOptions, KeptCommits, StartUnavailableError, startOf, Worktree } from "./workspace.js";
+import { createWorkspace, CreateOptions, KeptCommits, RemoteUnavailableError, StartUnavailableError, startOf, Worktree } from "./workspace.js";
 import { reparentInGraph } from "./__fixtures__/commit-graph.js";
 import { workerConfig } from "./__fixtures__/config.js";
 import { installedToolPath } from "./__fixtures__/tool-paths.js";
@@ -53,10 +53,10 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  const workspace = (repoPath = clone) =>
+  const workspace = (runner: Runner = createRunner()) =>
     createWorkspace(
-      workerConfig({ repoPath, worktreeRoot: join(dir, "worktrees"), baseBranch: "main" }),
-      createRunner(),
+      workerConfig({ repoPath: clone, worktreeRoot: join(dir, "worktrees"), baseBranch: "main" }),
+      runner,
       gitPath,
       () => ({}),
       origin,
@@ -65,12 +65,19 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
       undefined,
       createPushedCommits(store, () => {})("acme/api"),
     );
+  /** Real git, except that the calls `matches` picks end as they do when the remote is out of reach. */
+  const failing = (matches: (args: string[], stdin?: string) => boolean): Runner => ({
+    run: async (command, args, options) =>
+      matches(args, options?.stdin)
+        ? { code: 128, stdout: "", stderr: "ssh: Could not resolve hostname example.com", timedOut: false }
+        : createRunner().run(command, args, options),
+  });
   const create = (options?: CreateOptions): Promise<Worktree> => workspace().create("BP-1", "worker", options);
 
   /** What a run does in its worktree: a commit, and the worker remembering it as its own. */
-  function works(worktree: Worktree, file: string, text: string): string {
+  async function works(worktree: Worktree, file: string, text: string): Promise<string> {
     const made = commit(worktree.path, file, text);
-    worktree.recordCommit(made);
+    await worktree.recordCommit(made);
     return made;
   }
   function personMovesMain(text: string): string {
@@ -105,8 +112,8 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
   describe("a run that continues from a commit", () => {
     it("has the earlier commits, and is judged from where they left the base branch", async () => {
       const first = await create();
-      works(first, "one.txt", "one\n");
-      const second = works(first, "two.txt", "two\n");
+      await works(first, "one.txt", "one\n");
+      const second = await works(first, "two.txt", "two\n");
       const base = first.baseSha;
       await workspace().destroy("BP-1");
       personMovesMain("moved on\n");
@@ -123,7 +130,7 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
 
     it("has nothing an earlier run left outside its commits", async () => {
       const first = await create();
-      const made = works(first, "one.txt", "one\n");
+      const made = await works(first, "one.txt", "one\n");
       mkdirSync(join(first.path, "dist"));
       writeFileSync(join(first.path, "dist", "planted.test.js"), "ignored\n");
       writeFileSync(join(first.path, "untracked.txt"), "untracked\n");
@@ -141,7 +148,7 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
 
     it("refuses a clone whose shared config an earlier run planted a program in", async () => {
       const first = await create();
-      const made = works(first, "one.txt", "one\n");
+      const made = await works(first, "one.txt", "one\n");
       git(clone, "config", "filter.z.smudge", "touch /tmp/never");
 
       await expect(create({ startFrom: made })).rejects.toThrow(/filter\.z\.smudge/);
@@ -162,11 +169,11 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
     describe("what no agent may push is judged", () => {
       it("over an earlier run's commits too, as long as they were never pushed", async () => {
         const first = await create();
-        const made = works(first, "one.txt", "one\n");
+        const made = await works(first, "one.txt", "one\n");
         const worktree = await create({ startFrom: made });
         expect(worktree.pushJudgedFrom).toBe(first.baseSha);
 
-        const more = works(worktree, "two.txt", "two\n");
+        const more = await works(worktree, "two.txt", "two\n");
         expect((await create({ startFrom: more })).pushJudgedFrom).toBe(first.baseSha);
       });
 
@@ -179,7 +186,7 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
         expect(worktree.pushJudgedFrom).toBe(theirs);
         expect(worktree.baseSha).not.toBe(theirs);
 
-        const more = works(worktree, "two.txt", "two\n");
+        const more = await works(worktree, "two.txt", "two\n");
         expect((await create({ startFrom: more })).pushJudgedFrom).toBe(theirs);
       });
 
@@ -190,6 +197,10 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
         const worktree = await create({ startFrom: unknown });
 
         expect(worktree.pushJudgedFrom).toBe(worktree.baseSha);
+
+        const more = await works(worktree, "two.txt", "two\n");
+        const next = await create({ startFrom: more });
+        expect(next.pushJudgedFrom).toBe(next.baseSha);
       });
     });
 
@@ -213,11 +224,40 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
       });
 
       it("says so when neither the clone nor the remote has it", async () => {
-        expect(await refused("d".repeat(40))).toMatch(/`dddddddddd`, but this machine does not have that commit and the remote did not give it \(.+\)/s);
+        expect(await refused("d".repeat(40))).toContain("`dddddddddd`, but this machine does not have that commit and neither does the remote");
       });
 
-      it("says so of a tree, which is an object and no commit", async () => {
-        expect(await refused(git(clone, "rev-parse", "HEAD^{tree}"))).toContain("does not have that commit");
+      it("says what it was given when that is an annotated tag or a tree", async () => {
+        git(clone, "tag", "-a", "v1", "-m", "v1");
+        expect(await refused(git(clone, "rev-parse", "v1"))).toContain("the id of an annotated tag. Name the commit the tag points to");
+        expect(await refused(git(clone, "rev-parse", "HEAD^{tree}"))).toContain("the id of a tree, not of a commit");
+      });
+
+      it("blames the remote and not the commit when the remote could not be asked for it", async () => {
+        const unreachable = workspace(failing((args, stdin) => args[0] === "fetch" && stdin !== undefined));
+
+        await expect(unreachable.create("BP-1", "worker", { startFrom: "d".repeat(40) })).rejects.toThrow(RemoteUnavailableError);
+      });
+
+      it("does not guess whether the remote has the start when it could not be asked", async () => {
+        git(person, "checkout", "--quiet", "-b", BRANCH);
+        const theirs = commit(person, "theirs.txt", "theirs\n");
+        git(person, "push", "--quiet", "origin", BRANCH);
+        const unreachable = workspace(failing((args) => args[0] === "ls-remote" && args.includes(`refs/heads/${BRANCH}`)));
+
+        await expect(unreachable.create("BP-1", "worker", { startFrom: theirs })).rejects.toThrow(RemoteUnavailableError);
+      });
+
+      it("does not guess it either when the branch's own commit could not be fetched", async () => {
+        git(person, "checkout", "--quiet", "-b", BRANCH);
+        const theirs = commit(person, "theirs.txt", "theirs\n");
+        git(person, "push", "--quiet", "origin", BRANCH);
+        git(clone, "fetch", "--quiet", "origin");
+        commit(person, "more.txt", "more\n");
+        git(person, "push", "--quiet", "origin", BRANCH);
+        const unreachable = workspace(failing((_, stdin) => stdin === `refs/heads/${BRANCH}\n`));
+
+        await expect(unreachable.create("BP-1", "worker", { startFrom: theirs })).rejects.toThrow(RemoteUnavailableError);
       });
 
       it("says so of a merge commit, and continues from a commit on top of one", async () => {
@@ -291,7 +331,7 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
     const told = () => vi.fn<NonNullable<CreateOptions["onKept"]>>(async () => {});
 
     it("keeps them on a branch of their own before the run takes the branch over, and names it", async () => {
-      works(await create(), "one.txt", "one\n");
+      await works(await create(), "one.txt", "one\n");
       await workspace().destroy("BP-1");
       const theirs = personCommitsInClone("a correction\n");
       const onKept = vi.fn<(kept: KeptCommits) => Promise<void>>(async () => {
@@ -301,13 +341,71 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
       const worktree = await create({ onKept });
 
       const kept = `bp-1/kept-${theirs.slice(0, 10)}`;
-      expect(onKept.mock.calls).toEqual([[{ from: BRANCH, branch: kept, commits: 1 }]]);
+      expect(onKept.mock.calls).toEqual([[{ from: BRANCH, branch: kept, commits: 1, remoteAnswered: true }]]);
       expect(tip(kept)).toBe(theirs);
       expect(tip(BRANCH)).toBe(worktree.baseSha);
     });
 
+    it("keeps a commit a person made in the worktree while the run was going, with what the run put on top", async () => {
+      const worktree = await create();
+      await works(worktree, "one.txt", "one\n");
+      const theirs = commit(worktree.path, "theirs.txt", "a correction\n");
+      const last = await works(worktree, "two.txt", "two\n");
+      const onKept = told();
+
+      await create({ onKept });
+
+      expect(onKept).toHaveBeenCalledOnce();
+      expect(holds(`bp-1/kept-${last.slice(0, 10)}`, theirs)).toBe(true);
+    });
+
+    it("keeps a commit made after the branch was looked at and before it is moved", async () => {
+      await works(await create(), "one.txt", "one\n");
+      await workspace().destroy("BP-1");
+      let theirs = "";
+      const late: Runner = {
+        run: async (command, args, options) => {
+          const result = await createRunner().run(command, args, options);
+          if (!theirs && args.includes("for-each-ref") && args.includes(`refs/heads/${BRANCH}`)) theirs = personCommitsInClone("late\n");
+          return result;
+        },
+      };
+
+      await workspace(late).create("BP-1", "worker");
+
+      expect(holds(`bp-1/kept-${theirs.slice(0, 10)}`, theirs)).toBe(true);
+    });
+
+    it("tells of the kept branch once, though the run cannot be started and is tried again", async () => {
+      await works(await create(), "one.txt", "one\n");
+      await workspace().destroy("BP-1");
+      personCommitsInClone("a correction\n");
+      const onKept = told();
+      const stuck = workspace(failing((args) => args.includes("worktree") && args.includes("add")));
+
+      for (let n = 0; n < 3; n++) await expect(stuck.create("BP-1", "worker", { onKept })).rejects.toThrow();
+      await create({ onKept });
+
+      expect(onKept).toHaveBeenCalledOnce();
+      expect(keptBranches()).toHaveLength(1);
+    });
+
+    it.each([
+      ["list its branches", (args: string[]) => args[0] === "ls-remote" && args.includes("refs/heads/*")],
+      ["give what is on them", (args: string[], stdin?: string) => args[0] === "fetch" && stdin !== undefined],
+    ])("keeps the commits, and says the remote did not answer, when it did not %s", async (_, matches) => {
+      await works(await create(), "one.txt", "one\n");
+      await workspace().destroy("BP-1");
+      personCommitsInClone("a correction\n");
+      const onKept = told();
+
+      await workspace(failing(matches)).create("BP-1", "worker", { onKept });
+
+      expect(onKept).toHaveBeenCalledWith(expect.objectContaining({ commits: 1, remoteAnswered: false }));
+    });
+
     it("keeps an amended commit of the worker's, which is a person's by then", async () => {
-      works(await create(), "one.txt", "one\n");
+      await works(await create(), "one.txt", "one\n");
       await workspace().destroy("BP-1");
       git(clone, "checkout", "--quiet", BRANCH);
       git(clone, "commit", "--quiet", "--amend", "-m", "reworded");
@@ -325,8 +423,8 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
       const onKept = told();
       for (let n = 1; n <= 12; n++) {
         const worktree = await create({ onKept });
-        works(worktree, "one.txt", `first of ${n}\n`);
-        works(worktree, "two.txt", `second of ${n}\n`);
+        await works(worktree, "one.txt", `first of ${n}\n`);
+        await works(worktree, "two.txt", `second of ${n}\n`);
         if (n % 4 === 0) personMovesMain(`moved ${n}\n`);
       }
       await create({ onKept });
@@ -351,7 +449,7 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
         undefined,
         createPushedCommits(store, () => {})("acme/api"),
       );
-      works(await onDevelop.create("BP-1", "worker"), "one.txt", "one\n");
+      await works(await onDevelop.create("BP-1", "worker"), "one.txt", "one\n");
       const onKept = told();
 
       await create({ onKept });
@@ -363,7 +461,7 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
       ["from the clone, so that it is here already", false],
       ["and somebody has built on it since, which this clone never fetched", true],
     ])("keeps nothing when the person pushed it %s", async (_, builtOnSince) => {
-      works(await create(), "one.txt", "one\n");
+      await works(await create(), "one.txt", "one\n");
       await workspace().destroy("BP-1");
       const theirs = personCommitsInClone("a correction\n");
       git(clone, "push", "--quiet", "origin", `${BRANCH}:some-name`);
@@ -384,7 +482,7 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
 
     // The tracking ref still shows the commit: the remote has since lost it
     it("does not take the clone's tracking refs for what the remote has", async () => {
-      works(await create(), "one.txt", "one\n");
+      await works(await create(), "one.txt", "one\n");
       await workspace().destroy("BP-1");
       const theirs = personCommitsInClone("a correction\n");
       git(clone, "push", "--quiet", "origin", BRANCH);
@@ -400,7 +498,7 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
       git(clone, "checkout", "--quiet", "-b", BRANCH);
       const theirs = commit(clone, "theirs.txt", "theirs\n");
       git(clone, "checkout", "--quiet", "main");
-      works(await create({ startFrom: theirs }), "one.txt", "one\n");
+      await works(await create({ startFrom: theirs }), "one.txt", "one\n");
       const onKept = told();
 
       await create({ onKept });
@@ -421,7 +519,7 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
     });
 
     it("makes one branch for one commit, and drops it once the base branch holds it", async () => {
-      works(await create(), "one.txt", "one\n");
+      await works(await create(), "one.txt", "one\n");
       await workspace().destroy("BP-1");
       const theirs = personCommitsInClone("a correction\n");
       await create();
@@ -431,7 +529,7 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
       const onKept = told();
       await create({ onKept });
       expect(keptBranches()).toEqual([kept]);
-      expect(onKept).toHaveBeenCalledOnce();
+      expect(onKept).not.toHaveBeenCalled();
 
       git(clone, "push", "--quiet", "origin", `${kept}:main`);
       git(clone, "branch", "bp-1/kept-by-hand", "main");
@@ -441,7 +539,7 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
     });
 
     it("does not make a branch each time git refuses to move the one somebody has checked out", async () => {
-      works(await create(), "one.txt", "one\n");
+      await works(await create(), "one.txt", "one\n");
       await workspace().destroy("BP-1");
       git(clone, "checkout", "--quiet", BRANCH);
       const theirs = commit(clone, "theirs.txt", "still working\n");
@@ -453,14 +551,14 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
     });
 
     it("does not move the branch when the commits could not be kept", async () => {
-      works(await create(), "one.txt", "one\n");
+      await works(await create(), "one.txt", "one\n");
       await workspace().destroy("BP-1");
       const theirs = personCommitsInClone("a correction\n");
       git(clone, "checkout", "--quiet", "-b", `bp-1/kept-${theirs.slice(0, 10)}`);
       commit(clone, "other.txt", "something else\n");
       git(clone, "checkout", "--quiet", "main");
 
-      await expect(create()).rejects.toThrow(/could not be put on another branch, so it was not moved/);
+      await expect(create()).rejects.toThrow(/git could not put them on `bp-1\/kept-[0-9a-f]{10}`, so it was not moved$/);
 
       expect(tip(BRANCH)).toBe(theirs);
     });

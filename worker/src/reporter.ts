@@ -35,6 +35,8 @@ export interface Reporter {
   settingsFault(task: ClaimedTask, reason: string): Promise<void>;
   /** The repository's tests were red before the run changed anything: to a person, and no attempt is spent. */
   redOnBase(task: ClaimedTask, red: RedOnBase, baseBranch: string, where: string): Promise<void>;
+  /** The commit to continue from cannot be used. Nothing ran, so no attempt is spent. */
+  startUnavailable(task: ClaimedTask, reason: string): Promise<void>;
   noted(task: ClaimedTask, note: string): Promise<void>;
 }
 
@@ -250,6 +252,15 @@ export function createReporter(
 
     async redOnBase(task, red, baseBranch, where) {
       await report(task, statusIds.review, safeText(redOnBaseComment(red, baseBranch, where)), { refundAttempt: true });
+    },
+
+    async startUnavailable(task, reason) {
+      await report(
+        task,
+        statusIds.review,
+        `The execution worker stopped before any step, and this run did not spend an attempt.\n\n${safeText(reason)}`,
+        { refundAttempt: true }
+      );
     },
 
     async noted(task, note) {

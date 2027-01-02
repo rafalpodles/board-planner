@@ -463,6 +463,14 @@ describe("runStep — a worker action", () => {
     expect(c.state.merged).toBe(true);
   });
 
+  it("merges the work a continued run went on from when it added no commit to it", async () => {
+    const c = ctx({ continuedFrom: "start1" });
+    c.state.prUrl = "https://x/pull/7";
+    await runStep(entry({ key: "merge", deterministic: true }), c);
+
+    expect(c.delivery.merge).toHaveBeenCalledWith("/wt", "https://x/pull/7", "start1");
+  });
+
   // BP-1127: a pull request waiting on required checks is not merged, and must not be reported so
   it("remembers a merge left to GitHub's auto-merge as queued, not merged", async () => {
     const c = ctx();

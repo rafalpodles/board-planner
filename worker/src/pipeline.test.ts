@@ -14,12 +14,12 @@ import { createReporter, Reporter } from "./reporter.js";
 import { RunCheck } from "./run-record.js";
 import { createTelemetry, isOutcome, isQuota, Progress, TelemetryUpdate } from "./telemetry.js";
 import { MissingIdentityError } from "./commit.js";
-import { BaseUnavailableError, PoisonedCheckoutError, StartUnavailableError, Workspace } from "./workspace.js";
+import { BaseUnavailableError, PoisonedCheckoutError, RemoteUnavailableError, StartUnavailableError, Workspace } from "./workspace.js";
 import { UNREADABLE_CONFIG } from "./repos.js";
 import { scopedConfigListZ } from "./config-list.fixtures.js";
 import { ClaimedTask, DiffStats, ExecutionResult, Gate, GateResult, SnapshotEntry } from "./types.js";
 import { ANSWER_AS_ASKED, ANSWERED, askedReviewer } from "./__fixtures__/asked-reviewer.js";
-import { GATE_CAP_MS, gateCapFor, PipelineDeps, resolveStatusIds, runTask } from "./pipeline.js";
+import { GATE_CAP_MS, gateCapFor, keptNote, PipelineDeps, resolveStatusIds, runTask } from "./pipeline.js";
 
 // Exactly today's pipeline, expressed as an agent — the composition every existing project is
 // backfilled with, so a task claimed here means what it has always meant.
@@ -201,6 +201,7 @@ function harness(overrides: Partial<PipelineDeps> = {}) {
     failed: vi.fn<Reporter["failed"]>().mockResolvedValue(undefined),
     settingsFault: vi.fn<Reporter["settingsFault"]>().mockResolvedValue(undefined),
     redOnBase: vi.fn<Reporter["redOnBase"]>().mockResolvedValue(undefined),
+    startUnavailable: vi.fn<Reporter["startUnavailable"]>().mockResolvedValue(undefined),
     noted: vi.fn<Reporter["noted"]>().mockResolvedValue(undefined),
   };
   const createReporter = vi.fn<PipelineDeps["createReporter"]>(() => reporter);
@@ -602,11 +603,30 @@ describe("runTask", () => {
 
     const disposition = await runTask({ ...h.deps, startFrom: "d".repeat(40) }, task);
 
-    expect(disposition).toBeUndefined();
+    expect(disposition).toBe("start-unavailable");
     expect(h.workspace.create).toHaveBeenCalledWith("CP-158", "worker", expect.objectContaining({ startFrom: "d".repeat(40) }));
-    expect(h.reporter.failed).toHaveBeenCalledWith(task, expect.stringContaining("continue from `dddddddddd`, but it is a merge commit"));
+    expect(h.reporter.failed).not.toHaveBeenCalled();
+    expect(h.reporter.startUnavailable).toHaveBeenCalledWith(task, expect.stringContaining("continue from `dddddddddd`, but it is a merge commit"));
     expect(h.reporter.requeued).not.toHaveBeenCalled();
     expect(h.reporter.released).not.toHaveBeenCalled();
+  });
+
+  it("gives the task back with its attempt when the remote could not be asked about the commit", async () => {
+    const h = harness();
+    h.workspace.create.mockRejectedValue(new RemoteUnavailableError("could not fetch dddddddddd (no route to host)"));
+
+    expect(await runTask({ ...h.deps, startFrom: "d".repeat(40) }, task)).toBe("machine-fault");
+
+    expect(h.reporter.released).toHaveBeenCalledWith(task, expect.stringContaining("no route to host"));
+    expect(h.reporter.startUnavailable).not.toHaveBeenCalled();
+    expect(h.reporter.requeued).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [1, true, "held a commit that the worker has no record of making and found on no branch of the remote."],
+    [3, false, "held 3 commits that the worker has no record of making and could not look for on the remote, which did not answer."],
+  ])("says what it knows of %i kept commits when the remote answered is %s", (commits, remoteAnswered, said) => {
+    expect(keptNote({ from: "cp-1/worker", branch: "cp-1/kept-0123456789", commits, remoteAnswered })).toContain(said);
   });
 
   it("writes the machine fault to the worker's own log, not only to the board", async () => {
@@ -2211,6 +2231,17 @@ describe("runTask", () => {
       await runTask(h.deps, running("implement", "protected-paths"));
 
       expect(order).toEqual(["decision", "report"]);
+    });
+
+    it("hands the decision the commit a continued run goes on from, beside the base", async () => {
+      const openDecision = vi.fn<NonNullable<PipelineDeps["openDecision"]>>().mockResolvedValue(undefined);
+      const h = harness({ openDecision, gateFor: () => rejectingGate("protected-paths", "it edits package.json") });
+      h.workspace.create.mockResolvedValue({ ...worktreeAt("base1"), continuedFrom: "start1" });
+      const delivery = h.deps.createDelivery(h.deps.runner);
+
+      await runTask({ ...h.deps, createDelivery: () => ({ ...delivery, continuing: () => delivery }) }, running("implement", "protected-paths"));
+
+      expect(openDecision.mock.calls[0][0]).toMatchObject({ baseSha: "base1", continuedFrom: "start1" });
     });
 
     // The single condition that keeps this out of every other gate's rejection

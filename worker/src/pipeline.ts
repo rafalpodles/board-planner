@@ -35,6 +35,7 @@ import {
   BaseUnavailableError,
   KeptCommits,
   PoisonedCheckoutError,
+  RemoteUnavailableError,
   StartUnavailableError,
   startOf,
   Workspace,
@@ -62,8 +63,8 @@ export interface PipelineDeps {
   baseTests?: BaseTests;
   /**
    * The one way to have a run continue instead of starting from base: the full id of the commit to go
-   * on from. Whoever assembles the run sets it, and answers for what it does when `runTask` reports
-   * that the commit cannot be used (BP-1293).
+   * on from. Whoever assembles the run sets it, and answers for what comes after "start-unavailable",
+   * which is what `runTask` returns when the commit cannot be used (BP-1293).
    */
   startFrom?: string;
   executor: Executor;
@@ -424,7 +425,7 @@ async function pushForInspection(
   );
   if (wrong) return { kind: "failed", reason: `refusing to push: ${wrong}` };
   try {
-    await delivery.push(worktree.path, branch, newestCommit(expected, worktree.continuedFrom), worktree.baseSha);
+    await delivery.push(worktree.path, branch, newestCommit(expected, worktree), worktree.baseSha);
     return { kind: "pushed" };
   } catch (error) {
     return error instanceof BranchTakenError ? { kind: "taken", error } : { kind: "failed", reason: String(error), unanswered: error instanceof UnansweredPushError };
@@ -476,8 +477,11 @@ export async function releaseIfAborted(
  * task goes to review rather than back to the queue: nothing on this machine changes until a person
  * edits them, so a task handed back would be claimed again on every poll. Its attempt is refunded, and
  * the agent is held from later claims (settings-hold.ts).
+ *
+ * "start-unavailable" is about the one task: the commit it was to continue from cannot be used. Nothing
+ * ran and its attempt is refunded, and the loop goes on claiming.
  */
-export type RunDisposition = void | "machine-fault" | "settings-fault" | "session-fault";
+export type RunDisposition = void | "machine-fault" | "settings-fault" | "session-fault" | "start-unavailable";
 
 /**
  * "session-fault" is a machine fault that says which one: a run found claude with no login. The loop
@@ -491,7 +495,8 @@ export function faultOf(message: string): "machine-fault" | "session-fault" {
 /** What the board is told when a run moves a branch that held commits nobody had pushed (BP-1300). */
 export function keptNote(kept: KeptCommits): string {
   const some = kept.commits === 1 ? "a commit" : `${kept.commits} commits`;
-  return `\`${kept.from}\` in the clone on this worker's machine held ${some} that the worker did not make and the remote does not have. This run uses that branch name, so the work is kept there on \`${kept.branch}\`. Push that branch, or delete it once nobody needs it.`;
+  const remote = kept.remoteAnswered ? "found on no branch of the remote" : "could not look for on the remote, which did not answer";
+  return `\`${kept.from}\` in the clone on this worker's machine held ${some} that the worker has no record of making and ${remote}. This run uses that branch name, so the work is kept there on \`${kept.branch}\`. Push that branch, or delete it once nobody needs it.`;
 }
 
 /**
@@ -577,8 +582,14 @@ export async function refuseWorktree(
   // Not returned to the queue: the next claim would name the same commit and get the same answer
   if (error instanceof StartUnavailableError) {
     ctx.settle("failed", error.message);
-    await ctx.reporter.failed(task, error.message);
-    return;
+    await ctx.reporter.startUnavailable(task, error.message);
+    return "start-unavailable";
+  }
+  if (error instanceof RemoteUnavailableError) {
+    ctx.logError?.(`${task.taskKey}: ${error.message}`);
+    ctx.settle("machineFault", error.message);
+    await ctx.reporter.released(task, error.message);
+    return "machine-fault";
   }
   if (error instanceof BaseUnavailableError) {
     ctx.logError?.(`${task.taskKey}: ${String(error)}`);
@@ -864,7 +875,7 @@ export async function runTask(
             const tampered = await worktree.tampering();
             if (tampered) throw new TamperedCheckoutError(tampered);
             const sha = await commitAll(runner, deps.gitPath, worktree.path, message, worktree.commitIdentity, worktree.baseSha, onOwnCommands ? ignoredBeforeSteps : undefined, [...pictures.values()]);
-            if (sha) worktree.recordCommit(sha);
+            if (sha) await worktree.recordCommit(sha);
             return sha;
           },
           // What a gate left must not reach the gate after this step: that one judges a new tree
@@ -1180,7 +1191,7 @@ export async function runTask(
             }
           }
 
-          const refusedCommit = newestCommit(state.commits, worktree.continuedFrom);
+          const refusedCommit = newestCommit(state.commits, worktree);
           // Otherwise the worktree goes next, so the pushed branch is the only copy a human reaches
           const pushed: InspectionPush | null = withholdsPush
             ? null

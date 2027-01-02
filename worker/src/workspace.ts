@@ -92,20 +92,32 @@ export class StartUnavailableError extends Error {
   }
 }
 
+/** The remote could not be asked something a continued run turns on. This machine's fault, as an unreachable base is. */
+export class RemoteUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RemoteUnavailableError";
+  }
+}
+
+// What a remote that answered says of a commit it will not give, beside every way of not answering
+const REMOTE_HAS_NO_SUCH_COMMIT = /not our ref|unadvertised object|couldn't find remote ref/i;
 const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const SHORT = 10;
 
-/** Commits on the task's local branch that were neither this worker's nor on the remote (BP-1300). */
+/** Commits on the task's local branch that this worker has no record of making and did not find on the remote (BP-1300). */
 export interface KeptCommits {
   from: string;
   branch: string;
   commits: number;
+  /** False when the remote did not say, so that it may have them after all. */
+  remoteAnswered: boolean;
 }
 
 export interface CreateOptions {
   /** The full id of the commit to continue from. Left out, the run starts from base. */
   startFrom?: string;
-  /** Told before the branch is moved, so that whatever goes wrong afterwards the commits are not lost track of. */
+  /** Told once, when the kept branch is made and before the other is moved, so that the commits are not lost track of. */
   onKept?: (kept: KeptCommits) => Promise<void>;
 }
 
@@ -159,8 +171,11 @@ export interface Worktree {
   emptyGateHome(): void;
   /** What a step or gate has done to the directory, `.git` or the index flags since creation, or null. */
   tampering(): Promise<string | null>;
-  /** Remembers a commit of this run's as the worker's own, which is what lets a later run move the branch off it. */
-  recordCommit(commit: string): void;
+  /**
+   * Remembers a commit of this run's as the worker's own, which is what lets a later run move the
+   * branch off it. Not one with a commit under it that somebody else made during the run.
+   */
+  recordCommit(commit: string): Promise<void>;
 }
 
 /** Where the commits this run makes begin. */
@@ -432,7 +447,7 @@ export function createWorkspace(
       remoteEnv,
       config.repoPath,
       ["fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", "--stdin", "--", remoteUrl],
-      {},
+      { LC_ALL: "C" },
       { stdin: wanted.map((each) => `${each}\n`).join("") }
     );
   }
@@ -457,23 +472,30 @@ export function createWorkspace(
       throw refuse("this machine's clone is shallow, so what the commit was built on cannot be read. Run `git fetch --unshallow` in it");
     }
 
-    if (!(await isCommit(commit))) {
+    const typeOf = async () => (await ask(["cat-file", "-t", commit])).stdout.trim();
+    let type = await typeOf();
+    if (!type) {
       const fetched = await fetchObjects(commit);
-      if (!(await isCommit(commit))) {
-        const said = fetched && fetched.code !== 0 ? ` (${(fetched.stderr || fetched.stdout).trim()})` : "";
-        throw refuse(`this machine does not have that commit and the remote did not give it${said}`);
+      type = await typeOf();
+      if (!type && fetched && fetched.code !== 0 && !REMOTE_HAS_NO_SUCH_COMMIT.test(fetched.stderr)) {
+        throw new RemoteUnavailableError(
+          `could not fetch ${commit.slice(0, SHORT)}, the commit to continue from, from ${remoteUrl} (${fetched.stderr || fetched.stdout || "fetch failed"})`
+        );
       }
+      if (!type) throw refuse("this machine does not have that commit and neither does the remote");
     }
+    if (type === "tag") throw refuse("that is the id of an annotated tag. Name the commit the tag points to");
+    if (type !== "commit") throw refuse(`that is the id of a ${type}, not of a commit`);
 
     const parents = await ask(["rev-list", "--parents", "--max-count=1", commit]);
-    if (parents.code !== 0) throw refuse(`its parents could not be read (${parents.stderr.trim()})`);
+    if (parents.code !== 0) throw refuse("git could not read its parents");
     if (parents.stdout.trim().split(/\s+/).length > 2) {
       throw refuse("it is a merge commit, and a run continues one line of work. Add a commit on top of it, or start over from the base branch");
     }
 
     const common = await ask(["merge-base", "--all", baseHead, commit]);
     if (common.code !== 0 && common.code !== 1) {
-      throw refuse(`the history under it could not be read (${common.stderr.trim()})`);
+      throw refuse("git could not read the history under it");
     }
     const bases = common.stdout.split("\n").map((line) => line.trim()).filter(Boolean);
     if (bases.length === 0) throw refuse(`it shares no history with ${config.baseBranch}`);
@@ -481,18 +503,25 @@ export function createWorkspace(
       throw refuse(`it and ${config.baseBranch} have merged each other, so there is no one commit to judge the change from`);
     }
 
+    const [mergeBase] = bases;
     const under = builtOn(record, branch, commit);
-    if (under !== commit) return { mergeBase: bases[0], pushJudgedFrom: under };
-    return { mergeBase: bases[0], pushJudgedFrom: (await isOnRemoteBranch(commit, branch)) ? commit : bases[0] };
+    const judgedAlready = !(await isAncestor(under, mergeBase)) && (await isOnRemoteBranch(under, branch));
+    return { mergeBase, pushJudgedFrom: judgedAlready ? under : mergeBase };
   }
 
   async function isOnRemoteBranch(commit: string, branch: string): Promise<boolean> {
     if (!remoteEnv || !remoteUrl) return false;
     const ref = `refs/heads/${branch}`;
+    const unread = (said: CommandResult | null) =>
+      new RemoteUnavailableError(`could not read ${ref} from ${remoteUrl} (${said?.stderr || said?.stdout || "no answer"})`);
     const listed = await lsRemoteRefs(remoteEnv, remoteUrl, ref);
-    const head = listed.code === 0 ? shaForExactRef(listed.stdout, ref) : "";
+    if (listed.code !== 0) throw unread(listed);
+    const head = shaForExactRef(listed.stdout, ref);
     if (!head) return false;
-    if (!(await isCommit(head))) await fetchObjects(ref);
+    if (!(await isCommit(head))) {
+      const fetched = await fetchObjects(ref);
+      if (!(await isCommit(head))) throw unread(fetched);
+    }
     return isAncestor(commit, head);
   }
 
@@ -506,10 +535,10 @@ export function createWorkspace(
     return listed.stdout.split("\n").map((line) => line.trim()).filter(Boolean);
   }
 
-  async function remoteHeads(): Promise<{ sha: string; ref: string }[]> {
-    if (!remoteEnv || !remoteUrl) return [];
+  async function remoteHeads(): Promise<{ sha: string; ref: string }[] | null> {
+    if (!remoteEnv || !remoteUrl) return null;
     const listed = await lsRemoteRefs(remoteEnv, remoteUrl, "refs/heads/*");
-    if (listed.code !== 0) return [];
+    if (listed.code !== 0) return null;
     return listed.stdout
       .split("\n")
       .map((line) => line.trim().split(/\s+/))
@@ -517,18 +546,22 @@ export function createWorkspace(
       .filter(({ sha, ref }) => OBJECT_ID.test(sha) && ref?.startsWith("refs/heads/"));
   }
 
-  /** What is under `tip` that this worker did not make and the remote does not have. */
-  async function unpushedByOthers(tip: string, branch: string, known: string[]): Promise<Set<string>> {
+  /** What is under `tip` that this worker has no record of making and did not find on the remote. */
+  async function unpushedByOthers(
+    tip: string,
+    branch: string,
+    known: string[]
+  ): Promise<{ left: Set<string>; remoteAnswered: boolean }> {
     const left = new Set((await beyond(tip, known)) ?? [tip]);
     for (const { commit, base } of record.made(branch)) {
       if (left.size === 0) break;
       if (!OBJECT_ID.test(commit) || !OBJECT_ID.test(base)) continue;
       for (const own of (await beyond(commit, [base])) ?? []) left.delete(own);
     }
-    if (left.size === 0) return left;
+    if (left.size === 0) return { left, remoteAnswered: true };
 
     const heads = await remoteHeads();
-    if (heads.length === 0) return left;
+    if (!heads) return { left, remoteAnswered: false };
     const dropPushed = async () => {
       const unpushed = await beyond(tip, [...known, ...heads.map((head) => head.sha)], true);
       if (!unpushed) return;
@@ -536,35 +569,36 @@ export function createWorkspace(
       for (const sha of left) if (!still.has(sha)) left.delete(sha);
     };
     await dropPushed();
-    if (left.size > 0) {
-      await fetchObjects(...heads.map((head) => head.ref));
-      await dropPushed();
-    }
-    return left;
+    if (left.size === 0 || heads.length === 0) return { left, remoteAnswered: true };
+    const fetched = await fetchObjects(...heads.map((head) => head.ref));
+    await dropPushed();
+    return { left, remoteAnswered: fetched?.code === 0 };
   }
+
+  const tipOf = async (branch: string): Promise<string> =>
+    (await git(["for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`])).trim();
 
   async function keepUnpushed(
     taskKey: string,
     branch: string,
+    tip: string,
     known: string[],
     onKept: CreateOptions["onKept"]
   ): Promise<void> {
-    const ref = `refs/heads/${branch}`;
-    const tip = (await git(["for-each-ref", "--format=%(objectname)", ref])).trim();
     if (!tip) return;
-    const unpushed = await unpushedByOthers(tip, branch, known);
-    if (unpushed.size === 0) return;
+    const { left, remoteAnswered } = await unpushedByOthers(tip, branch, known);
+    if (left.size === 0) return;
     // Git will not move a branch somebody has checked out, so there is nothing to save it from
-    if ((await git(["worktree", "list", "--porcelain"])).split("\n").includes(`branch ${ref}`)) return;
+    if ((await git(["worktree", "list", "--porcelain"])).split("\n").includes(`branch refs/heads/${branch}`)) return;
 
     const kept = `${taskKey.toLowerCase()}/kept-${tip.slice(0, SHORT)}`;
     const made = await ask(["branch", "--no-track", "--", kept, tip]);
     if (made.code !== 0 && !(await isAncestor(tip, `refs/heads/${kept}`))) {
       throw new Error(
-        `\`${branch}\` in this machine's clone holds commits nobody has pushed, and they could not be put on another branch, so it was not moved (${made.stderr.trim()})`
+        `\`${branch}\` in this machine's clone holds commits that may be nowhere else, and git could not put them on \`${kept}\`, so it was not moved`
       );
     }
-    await onKept?.({ from: branch, branch: kept, commits: unpushed.size });
+    if (made.code === 0) await onKept?.({ from: branch, branch: kept, commits: left.size, remoteAnswered });
   }
 
   async function dropKeptInBase(baseHead: string): Promise<void> {
@@ -759,13 +793,17 @@ export function createWorkspace(
 
       await clear(taskKey);
       await dropKeptInBase(baseSha);
-      await keepUnpushed(taskKey, branch, [baseSha, startSha], onKept);
+      const keep = (tip: string) => keepUnpushed(taskKey, branch, tip, [baseSha, startSha], onKept);
+      const tip = await tipOf(branch);
+      await keep(tip);
       // Again, immediately before the checkout. The scan above and this command are separate
       // processes with a fetch between them — two network round-trips, which is a window an
       // attacker with a watcher can win: measured, replanting 50ms after the first scan got the
       // payload run five times out of five. This does not close the race, and nothing short of not
       // sharing `.git` would; it shortens it from two round-trips to one spawn.
       await refuseIfPoisoned();
+      const moved = await tipOf(branch);
+      if (moved !== tip) await keep(moved);
       // -B resets the branch instead of failing if a crashed previous attempt already created it
       await git(["worktree", "add", "-B", branch, "--", path, startSha]);
       const judgedFrom = { baseSha: start?.mergeBase ?? baseSha, pushJudgedFrom: start?.pushJudgedFrom ?? baseSha };
@@ -777,6 +815,7 @@ export function createWorkspace(
       const gateHome = recordDir(gateHomePath, files.realpath, files.lstat);
       const pin = await recordPin(runner, gitPath, config.repoPath, path, files);
       const under = startFrom === undefined ? baseSha : builtOn(record, branch, startFrom);
+      const own = new Set<string>();
       return {
         path,
         ...judgedFrom,
@@ -794,7 +833,11 @@ export function createWorkspace(
           const replaced = dirReplaced(dir, files.lstat);
           return replaced ? `its directory ${replaced}` : pinTampering(runner, gitPath, pin, files);
         },
-        recordCommit: (commit) => record.making(branch, { commit, base: under }),
+        recordCommit: async (commit) => {
+          own.add(commit);
+          const made = await beyond(commit, [startSha]);
+          if (made?.every((each) => own.has(each))) record.making(branch, { commit, base: under });
+        },
       };
     },
 

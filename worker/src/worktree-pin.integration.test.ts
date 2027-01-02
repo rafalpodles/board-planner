@@ -260,6 +260,7 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
         failed: vi.fn<Reporter["failed"]>(async () => {}),
         settingsFault: vi.fn<Reporter["settingsFault"]>(async () => {}),
         redOnBase: vi.fn<Reporter["redOnBase"]>(async () => {}),
+        startUnavailable: vi.fn<Reporter["startUnavailable"]>(async () => {}),
         noted: vi.fn<Reporter["noted"]>(async () => {}),
       };
       const delivery = {

@@ -8,7 +8,7 @@ import { createDelivery } from "./delivery.js";
 import { collectDiff } from "./diff.js";
 import { createRunner, Runner } from "./exec.js";
 import { Executor } from "./executor.js";
-import { PipelineDeps, runTask } from "./pipeline.js";
+import { PipelineDeps, RunDisposition, runTask } from "./pipeline.js";
 import { runTaskInRepositories } from "./pipeline-several.js";
 import { createPushedCommits } from "./pushed-commits.js";
 import { Reporter } from "./reporter.js";
@@ -117,7 +117,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     )(`acme/${name}`);
 
   async function run(
-    over: { startFrom?: string; writes?: Record<string, string>; sequence?: SnapshotEntry[]; gateSays?: string; onStep?: (path: string) => void } = {},
+    over: { startFrom?: string; writes?: Record<string, string>; sequence?: SnapshotEntry[]; gateSays?: string; onStep?: (path: string) => void; into?: number } = {},
   ) {
     const reporter = {
       blocked: vi.fn<Reporter["blocked"]>(async () => {}),
@@ -128,6 +128,8 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       delivered: vi.fn<Reporter["delivered"]>(async () => {}),
       failed: vi.fn<Reporter["failed"]>(async () => {}),
       settingsFault: vi.fn<Reporter["settingsFault"]>(async () => {}),
+      startUnavailable: vi.fn<Reporter["startUnavailable"]>(async () => {}),
+      redOnBase: vi.fn<Reporter["redOnBase"]>(async () => {}),
       noted: vi.fn<Reporter["noted"]>(async () => {}),
     };
     const pushes: string[][] = [];
@@ -141,7 +143,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     const judged: DiffStats[] = [];
     const executor: Executor = {
       execute: async ({ worktreePath, repositories }) => {
-        const path = repositories?.[0].path ?? worktreePath;
+        const path = repositories?.[over.into ?? 0].path ?? worktreePath;
         for (const [file, text] of Object.entries(over.writes ?? { "agent.txt": "by the agent\n" })) {
           mkdirSync(dirname(join(path, file)), { recursive: true });
           writeFileSync(join(path, file), text);
@@ -177,17 +179,19 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     const task: ClaimedTask = { ...base, agent: { ...base.agent, sequence: over.sequence ?? [IMPLEMENT, SIZE, PUSH, PR] } };
     const delivery = (name: string) => (used: Runner) => createDelivery(used, gitPath, gh, "main", undefined, record(name));
 
+    let disposition: RunDisposition;
     if (pipeline === "one repository") {
-      await runTask(
+      disposition = await runTask(
         { ...shared, workspace: workspaceOf("api"), startFrom: over.startFrom, createDelivery: delivery("api"), quarantineProject: () => {} },
         task,
       );
     } else {
-      await runTaskInRepositories(
+      disposition = await runTaskInRepositories(
         {
           ...shared,
           quarantineCheckout: () => {},
           repositories: names.map((name) => ({
+            id: name,
             name,
             remote: served.url(`${name}.git`),
             config: workerConfig({ repoPath: clone(name), worktreeRoot: join(dir, "worktrees"), baseBranch: "main" }),
@@ -199,8 +203,8 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
         task,
       );
     }
-    const failure = reporter.failed.mock.calls[0]?.[1] ?? reporter.gateRejected.mock.calls[0]?.[2] ?? "";
-    return { reporter, pushes, judged, failure, notes: reporter.noted.mock.calls.map((call) => call[1]), pr: existsSync(join(dir, "gh.log")) ? readFileSync(join(dir, "gh.log"), "utf8") : "" };
+    const failure = reporter.failed.mock.calls[0]?.[1] ?? reporter.startUnavailable.mock.calls[0]?.[1] ?? reporter.gateRejected.mock.calls[0]?.[2] ?? "";
+    return { disposition, reporter, pushes, judged, failure, notes: reporter.noted.mock.calls.map((call) => call[1]), pr: existsSync(join(dir, "gh.log")) ? readFileSync(join(dir, "gh.log"), "utf8") : "" };
   }
   const forces = (pushes: string[][]) => pushes.flat().filter((arg) => arg.startsWith("--force") || arg === "-f" || arg.startsWith("+"));
 
@@ -313,6 +317,50 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     expect(done.reporter.delivered).not.toHaveBeenCalled();
   });
 
+  it("says it too when somebody has added to the branch since the start", async () => {
+    const start = personPushes("theirs.txt", "theirs\n");
+    const ahead = personPushes("more.txt", "more\n");
+
+    const done = await run({ startFrom: start, writes: {} });
+
+    expect(done.failure).toContain("the agent changed nothing: the branch on the remote already holds");
+    expect(done.pushes).toEqual([]);
+    expect(remoteHead()).toBe(ahead);
+  });
+
+  it("pushes no empty branch when the start is in the base already and the agent wrote nothing", async () => {
+    for (const sequence of [[IMPLEMENT, PUSH, PR], [IMPLEMENT, SIZE, PUSH, PR]]) {
+      const done = await run({ startFrom: mainOf(), writes: {}, sequence });
+
+      expect(done.failure).toMatch(/changed nothing: the base branch already holds|changed no repository/);
+      expect(done.pushes).toEqual([]);
+      expect(done.pr).toBe("");
+    }
+    const refused = await run({ startFrom: mainOf(), writes: {}, gateSays: "no tests" });
+    expect(refused.pushes).toEqual([]);
+    expect(remoteBranches()).toEqual(["main"]);
+  });
+
+  it("delivers a change on top of a start that is in the base already", async () => {
+    const start = mainOf();
+    personPushes("main.txt", "main moved on\n", "main");
+
+    const done = await run({ startFrom: start });
+
+    expect(done.failure).toBe("");
+    expect(git(origin(), "rev-parse", `${BRANCH}~1`)).toBe(start);
+  });
+
+  it.runIf(pipeline === "several repositories")("delivers a change to one repository beside another that continued and did not change", async () => {
+    const start = personPushes("theirs.txt", "theirs\n");
+
+    const done = await run({ startFrom: start, into: 1 });
+
+    expect(done.failure).toBe("");
+    expect(remoteHead()).toBe(start);
+    expect(subjects(`main..${BRANCH}`, "web")).toHaveLength(1);
+  });
+
   it("delivers earlier commits that were never pushed, though the agent had nothing to add", async () => {
     await run({ sequence: [IMPLEMENT, SIZE, PUSH, PR], gateSays: "too big" });
     const made = git(clone(), "rev-parse", BRANCH);
@@ -333,6 +381,20 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     const done = await run({ startFrom: made });
 
     expect(done.failure).toContain(".github/workflows/ci.yml");
+    expect(remoteBranches()).toEqual(["main"]);
+  });
+
+  it("goes on judging it when an earlier run continued from it and was refused", async () => {
+    git(clone(), "checkout", "--quiet", "-b", "somewhere");
+    const unpushed = commit(clone(), ".github/workflows/ci.yml", "on: push\n");
+    git(clone(), "checkout", "--quiet", "main");
+
+    const first = await run({ startFrom: unpushed });
+    const made = git(clone(), "rev-parse", BRANCH);
+    const second = await run({ startFrom: made, writes: { "more.txt": "more\n" } });
+
+    expect(git(clone(), "rev-parse", `${BRANCH}~1`)).toBe(made);
+    for (const done of [first, second]) expect(done.failure).toMatch(/refusing to push.*\.github\/workflows\/ci\.yml/);
     expect(remoteBranches()).toEqual(["main"]);
   });
 
@@ -370,9 +432,31 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     else expect(remoteHead()).toBe(start);
   });
 
+  describe.runIf(pipeline === "one repository")("when a gate refused the change", () => {
+    it("still pushes it for a person to see when the workflow edit in it is a person's own", async () => {
+      const start = personPushes(".github/workflows/ci.yml", "on: push\n");
+
+      await run({ startFrom: start, gateSays: "too big" });
+
+      expect(git(origin(), "rev-parse", `${BRANCH}~1`)).toBe(start);
+    });
+
+    it("does not push history its agent wrote over the commits it continued from", async () => {
+      const start = personPushes("theirs.txt", "theirs\n");
+
+      const done = await run({ startFrom: start, gateSays: "too big", onStep: (path) => void git(path, "reset", "--quiet", "--soft", "HEAD~1") });
+
+      expect(done.failure).toContain(`no longer holds ${start}`);
+      expect(remoteBranches()).toEqual([BRANCH, "main"]);
+      expect(remoteHead()).toBe(start);
+    });
+  });
+
   it("ends with the reason, and starts nothing from base, when the commit cannot be found", async () => {
     const done = await run({ startFrom: "d".repeat(40) });
 
+    expect(done.disposition).toBe("start-unavailable");
+    expect(done.reporter.startUnavailable).toHaveBeenCalledOnce();
     expect(done.failure).toContain("does not have that commit");
     expect(done.reporter.requeued).not.toHaveBeenCalled();
     expect(done.judged).toEqual([]);
@@ -404,7 +488,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     expect(git(clone(), "rev-parse", kept)).toBe(theirs);
     expect(done.notes).toHaveLength(1);
     expect(done.notes[0]).toContain(`\`${kept}\``);
-    expect(done.notes[0]).toContain("held a commit that the worker did not make");
+    expect(done.notes[0]).toContain("held a commit that the worker has no record of making and found on no branch of the remote");
     expect(done.notes[0]).not.toContain(dir);
     expect(done.notes[0].startsWith("api: ")).toBe(pipeline === "several repositories");
     expect(done.failure).toBe("");

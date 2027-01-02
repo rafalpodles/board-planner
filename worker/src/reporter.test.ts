@@ -351,6 +351,16 @@ describe("createReporter", () => {
     expect(api.comment).toHaveBeenCalledTimes(3);
   });
 
+  // BP-1293
+  it("gives the attempt back for a commit that could not be continued from, and holds no other task", async () => {
+    const api = apiSpy();
+    await createReporter(api, statuses).startUnavailable(task, "it is a merge commit");
+
+    expect(api.setStatus).toHaveBeenCalledWith("CP", "t1", "checking", { refundAttempt: true });
+    const body = api.comment.mock.calls[0][2];
+    expect(body).toMatch(/did not spend an attempt\.\n\nit is a merge commit$/);
+  });
+
   it("says what is beside a refusal after the output that refused it, and not at its cost", async () => {
     const api = apiSpy();
     const output = `${"x".repeat(1900)} the failure itself`;
