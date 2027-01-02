@@ -34,6 +34,7 @@ import { DeliveredPullRequest, pullRequestsOf, recordFor } from "./run-record.js
 import { scrub } from "./scrub.js";
 import { failedToMerge, RunState } from "./steps.js";
 import { StreamEvent } from "./stream.js";
+import { SentTaskContext } from "./task-context.js";
 import { OutcomeKind } from "./telemetry.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { pinGit } from "./worktree-pin.js";
@@ -138,6 +139,10 @@ export async function runTaskInRepositories(
   const cost = createRunCost();
   let opened: () => DeliveredPullRequest[] = () => [];
   let stoppedAtMerge = false;
+  let taskContext: SentTaskContext | undefined;
+  const onContext = (sent: SentTaskContext): void => {
+    taskContext = sent;
+  };
   const settle = (outcome: OutcomeKind, detail?: string, reason?: string): void => {
     telemetry?.emit(
       detail === undefined
@@ -150,6 +155,7 @@ export async function runTaskInRepositories(
         costReported: cost.reported,
         pullRequests: opened(),
         stoppedAtMerge,
+        taskContext,
       }),
     );
   };
@@ -374,6 +380,7 @@ export async function runTaskInRepositories(
       signal: deps.signal,
       onEvent,
       onCost: cost.add,
+      onContext,
       brief: {
         provider: entry.provider,
         prompt: entry.prompt ?? "",

@@ -31,6 +31,9 @@ vi.mock("@/lib/task-service", () => ({ claimNextTask, releaseExpiredTasks, relea
 // What the last question is, and whose comments answer it, is editor-comments.test.ts's subject
 const lastQuestionOf = vi.fn();
 vi.mock("@/lib/last-question", () => ({ lastQuestionOf }));
+// Who may read what of it is task-context.test.ts's subject
+const taskContextOf = vi.fn();
+vi.mock("@/lib/task-context", () => ({ taskContextOf }));
 // Which agent a project resolves to is agent-snapshot.test.ts's subject. What matters here is the
 // branch where it resolves to none, which no test reached while this always succeeded.
 const snapshotFor = vi.fn(async () => ({ agentId: "a1", name: "Default", sequence: [] as unknown[] }));
@@ -118,6 +121,7 @@ beforeEach(() => {
   releaseExpiredTasks.mockResolvedValue(0);
   releaseTask.mockResolvedValue(undefined);
   lastQuestionOf.mockResolvedValue(null);
+  taskContextOf.mockResolvedValue(null);
   claimingMachineIds.mockResolvedValue(null);
   agentsBeyond.mockResolvedValue([]);
   agentsWithGates.mockResolvedValue([]);
@@ -297,6 +301,34 @@ describe("POST /tasks/claim", () => {
       await claimed();
 
       expect(lastQuestionOf).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, "t-specific");
+    });
+  });
+
+  // BP-1275
+  describe("what the board holds around the task", () => {
+    const CONTEXT = { fields: [{ name: "Size", value: "M" }], epic: null, links: [{ kind: "relates", key: "OPS-7" }] };
+    const claimed = () => POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
+
+    it("travels with the claim, as the machine's owner may read it", async () => {
+      verifyWorkerCredential.mockResolvedValue({ _id: OID, owner: { _id: OWNER, username: "kasia" } });
+      claimNextTask.mockResolvedValue(hydrated({ _id: "t-specific", taskNumber: 1 }));
+      taskContextOf.mockResolvedValue(CONTEXT);
+
+      expect((await (await claimed()).json()).taskContext).toEqual(CONTEXT);
+      expect(taskContextOf).toHaveBeenCalledWith(scopedToDefaultOrganisation(), { projectId: OID, taskId: "t-specific", readerId: OWNER });
+    });
+
+    it("does not hold the task back when it cannot be read", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      taskContextOf.mockRejectedValue(new Error("mongo went away"));
+
+      const response = await claimed();
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ taskContext: null, agent: { agentId: "a1" } });
+      expect(releaseTask).not.toHaveBeenCalled();
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining("Could not read what surrounds"), expect.any(Error));
+      logged.mockRestore();
     });
   });
 

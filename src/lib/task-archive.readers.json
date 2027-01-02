@@ -19,6 +19,7 @@
     "src/lib/epics.ts",
     "src/lib/pm/board-review.ts",
     "src/lib/pm/tools.ts",
+    "src/lib/task-context.ts",
     "src/lib/task-service.ts",
     "src/lib/setup-machine.ts"
   ],

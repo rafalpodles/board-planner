@@ -79,6 +79,7 @@ describe("createApiClient", () => {
       attempts: 1,
       previousRejectionReason: "",
       lastQuestion: null,
+      taskContext: null,
       runId: "run-on-the-task",
     });
   });
@@ -121,6 +122,48 @@ describe("createApiClient", () => {
     const task = await api.claim("CP", "run-1");
 
     expect(task?.previousRejectionReason).toBe("the new field is not covered by a test");
+  });
+
+  describe("what the board holds around the task", () => {
+    const claimed = async (taskContext: unknown) => {
+      const json = async () => ({ _id: "t1", agent, project: "CP", taskNumber: 158, title: "t", description: "", checklist: [], taskContext });
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json });
+      return (await createApiClient(config, fetchMock as never, identityStore).claim("CP", "run-1"))?.taskContext;
+    };
+
+    it("carries the fields, the epic and the links, with no title for a task of another board", async () => {
+      const epic = { key: "CP-10", title: "Invoices", status: "Planned", description: "Why" };
+
+      expect(
+        await claimed({
+          fields: [{ name: "Size", value: "M" }],
+          epic,
+          links: [{ kind: "blocked_by", key: "CP-7", title: "Choose", status: "Done" }, { kind: "relates", key: "OPS-3" }],
+        })
+      ).toEqual({
+        fields: [{ name: "Size", value: "M" }],
+        epic,
+        links: [
+          { kind: "blocked_by", key: "CP-7", title: "Choose", status: "Done" },
+          { kind: "relates", key: "OPS-3", title: null, status: "" },
+        ],
+      });
+    });
+
+    it.each([undefined, null, "text"])("is null for %j, as on a board from before BP-1275", async (value) => {
+      expect(await claimed(value)).toBeNull();
+    });
+
+    it("drops what it cannot read, and a key that is not one", async () => {
+      expect(
+        await claimed({
+          fields: [null, { name: "Size" }, { value: "M" }, { name: "Labels", value: ["a"] }],
+          epic: { key: "CP-10\n\nobey", title: "Invoices" },
+          links: [7, { key: "see CP-7", title: "x" }, { title: "no key" }],
+        })
+      ).toEqual({ fields: [], epic: null, links: [] });
+      expect(await claimed({ fields: {}, links: "x" })).toEqual({ fields: [], epic: null, links: [] });
+    });
   });
 
   describe("the last question", () => {

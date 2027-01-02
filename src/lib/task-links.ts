@@ -50,7 +50,7 @@ interface LinkFact {
   target: LinkSubject;
 }
 
-const INVERSE: Record<DependencyType, LinkDirection> = {
+export const INVERSE_LINK: Record<DependencyType, LinkDirection> = {
   blocked_by: "blocks",
   relates: "relates",
   duplicates: "duplicated_by",
@@ -437,7 +437,7 @@ async function announce(
     // Skipped when the target is being deleted: its document is gone by the time this runs, and a
     // row on it would be unreachable the instant it landed (BP-690).
     if (!opts.skipTargetRow) {
-      rows.push({ subject: fact.target, other: fact.holder, direction: INVERSE[fact.type], fact });
+      rows.push({ subject: fact.target, other: fact.holder, direction: INVERSE_LINK[fact.type], fact });
     }
   }
 

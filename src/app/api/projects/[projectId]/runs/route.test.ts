@@ -137,6 +137,33 @@ describe("POST .../runs bounds what a caller can store", () => {
   });
 });
 
+// BP-1275
+describe("POST .../runs keeps what a run was told around its task", () => {
+  const SENT = { epic: true, links: 3, fields: 2, cut: false, characters: 1834 };
+
+  it("stores the counts and nothing else", async () => {
+    await post({ taskContext: { ...SENT, title: "Invoices" } });
+
+    expect(stored().taskContext).toEqual(SENT);
+  });
+
+  it.each([
+    undefined,
+    null,
+    "text",
+    { ...SENT, epic: "CP-10" },
+    { ...SENT, cut: undefined },
+    { ...SENT, links: -1 },
+    { ...SENT, fields: 1.5 },
+    { ...SENT, characters: "1834" },
+  ])("keeps the record and says nothing of it for %j", async (taskContext) => {
+    const res = await post({ taskContext });
+
+    expect(res.status).toBe(201);
+    expect(stored().taskContext).toBeUndefined();
+  });
+});
+
 // BP-758: the record goes out from the outbox, which resends anything it never saw acknowledged
 describe("POST .../runs keeps one record per run", () => {
   const RUN_ID = "0f8c1e5a-7d7b-4c43-9a55-3f1f5f0f2a11";

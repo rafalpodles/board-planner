@@ -5,7 +5,7 @@ import { withProjectAccessOrWorker } from "@/lib/middleware";
 import { check } from "@/lib/grants";
 import { toApiRun } from "@/lib/agent-service";
 import { Types } from "mongoose";
-import { AGENT_RUN_OUTCOMES, AgentRunOutcome, DeliveredPullRequest, IAgentRun } from "@/types";
+import { AGENT_RUN_OUTCOMES, AgentRunOutcome, DeliveredPullRequest, IAgentRun, SentTaskContext } from "@/types";
 
 const MAX_DETAIL = 2000;
 // A key and an agent's name, both of which a member can post directly. Far past anything the
@@ -28,6 +28,14 @@ function pullRequestsIn(value: unknown): DeliveredPullRequest[] | undefined {
 
 const amountIn = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+
+function taskContextIn(value: unknown): SentTaskContext | undefined {
+  const { epic, links, fields, cut, characters } = (value ?? {}) as Record<string, unknown>;
+  const counts = [links, fields, characters];
+  if (typeof epic !== "boolean" || typeof cut !== "boolean") return undefined;
+  if (!counts.every((count) => Number.isSafeInteger(count) && (count as number) >= 0)) return undefined;
+  return { epic, cut, links: links as number, fields: fields as number, characters: characters as number };
+}
 
 export const GET = withProjectAccessOrWorker("project.read", async (request, { params, user, workerId, db }) => {
   const { projectId } = await params;
@@ -126,6 +134,7 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
     stoppedAtMerge: typeof body.stoppedAtMerge === "boolean" ? body.stoppedAtMerge : undefined,
     repairs: Number.isInteger(body.repairs) ? amountIn(body.repairs) : undefined,
     repairCostUsd: amountIn(body.repairCostUsd),
+    taskContext: taskContextIn(body.taskContext),
   };
 
   try {

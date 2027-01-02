@@ -35,10 +35,20 @@ export function quoteUntrusted(text: string, { limit, keep }: QuoteLimits): stri
   const clean = cleanUntrusted(text);
   const cut = clean.length > limit;
   const kept = cut ? withoutUnprinted(keep === "start" ? clean.slice(0, limit) : clean.slice(-limit)) : clean;
-  const longestRun = Math.max(0, ...(kept.match(/`+/g) ?? []).map((run) => run.length));
-  const fence = "`".repeat(Math.max(3, longestRun + 1));
   const note = cut ? `\n(Cut: only the ${keep === "start" ? "first" : "last"} ${limit} characters are quoted.)` : "";
-  return `${fence}\n${kept}\n${fence}${note}`;
+  return `${fenced(kept)}${note}`;
+}
+
+/** Text already cleaned, between more backticks than it holds. */
+export function fenced(text: string): string {
+  const longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(Math.max(3, longestRun + 1));
+  return `${fence}\n${text}\n${fence}`;
+}
+
+/** Untrusted text on one line, whole, in quotes it cannot close. */
+export function quoteLine(text: string): string {
+  return JSON.stringify(cleanUntrusted(text).replace(/\s+/g, " "));
 }
 
 /** An untrusted name on one line, in quotes it cannot close. */

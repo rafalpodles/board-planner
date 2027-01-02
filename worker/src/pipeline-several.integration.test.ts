@@ -200,6 +200,21 @@ describe("a run across several repositories", () => {
   const linkedWorktrees = (name: Name) => git(clones[name], "worktree", "list", "--porcelain").split("\n").filter((line) => line.startsWith("worktree ")).length - 1;
   const pushedTo = (run: ReturnType<typeof build>, name: Name) => vi.mocked(run.deliveries[name].push).mock.calls;
 
+  it("hands the agent the whole task, and records what it was told around it (BP-1275)", async () => {
+    const run = build();
+    const sent = { epic: true, links: 2, fields: 1, cut: false, characters: 900 };
+    const execute = vi.fn<Executor["execute"]>(async ({ onContext }) => {
+      onContext?.(sent);
+      return { kind: "result", result: COMPLETED };
+    });
+    const task = { ...taskWith(IMPLEMENT), taskContext: { fields: [{ name: "Size", value: "M" }], epic: null, links: [] } };
+
+    await runTaskInRepositories({ ...run.deps, executor: { execute } }, task);
+
+    expect(execute.mock.calls[0][0].task.taskContext).toEqual(task.taskContext);
+    expect(vi.mocked(run.deps.recordRun).mock.calls[0][1].taskContext).toEqual(sent);
+  });
+
   it("commits and pushes each repository the agent changed, opens a pull request in each and lists them in one another", async () => {
     const run = build({ write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); } });
 

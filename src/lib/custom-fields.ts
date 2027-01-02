@@ -584,7 +584,7 @@ export function customFieldActivityChanges(
  * rewrites the array without changing anything a reader can see — and comparing the stored order
  * would log that as a change.
  */
-function displayedValue(
+export function displayedValue(
   values: Record<string, unknown>,
   field: DiffableField & { _id: string }
 ): string {

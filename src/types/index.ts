@@ -2403,6 +2403,16 @@ export interface DeliveredPullRequest {
   commit: string;
 }
 
+/** What a run's coding steps were told around the task, beside its own text. */
+export interface SentTaskContext {
+  epic: boolean;
+  links: number;
+  fields: number;
+  /** Something did not fit */
+  cut: boolean;
+  characters: number;
+}
+
 export interface IAgentRun {
   _id: Types.ObjectId;
   project: Types.ObjectId | IProject;
@@ -2426,6 +2436,8 @@ export interface IAgentRun {
   stoppedAtMerge?: boolean;
   repairs?: number;
   repairCostUsd?: number;
+  /** Absent from an older worker or board, and from a run that never reached a coding step */
+  taskContext?: SentTaskContext;
   createdAt: Date;
   updatedAt: Date;
 }

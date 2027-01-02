@@ -9,6 +9,7 @@ import { CommandResult, Runner } from "./exec.js";
 import { recordDir, SANDBOX_COMMAND } from "./sandbox.js";
 import { claimedTask } from "./__fixtures__/task.js";
 import { workerConfig } from "./__fixtures__/config.js";
+import { TaskContext } from "./types.js";
 
 /**
  * BP-987. A Codex step makes a home holding a copy of the operator's login before it spawns and must
@@ -50,11 +51,16 @@ const ok = (): CommandResult => ({
 
 function executeWith(
   run: Runner["run"],
-  over: { worktreeDir?: ReturnType<typeof recordDir>; sourceHome?: string; onCost?: (usd: number | undefined) => void } = {}
+  over: {
+    worktreeDir?: ReturnType<typeof recordDir>;
+    sourceHome?: string;
+    onCost?: (usd: number | undefined) => void;
+    taskContext?: TaskContext;
+  } = {}
 ) {
   const executor = createExecutor(workerConfig(), { run }, codexAgent(CODEX, { sourceHome: over.sourceHome ?? sourceHome, tmp }));
   return executor.execute({
-    task: claimedTask({}),
+    task: claimedTask({ taskContext: over.taskContext ?? null }),
     worktreePath: worktree,
     worktreeDir: over.worktreeDir ?? recordDir(worktree),
     brief: { prompt: "do it", capability: "edit", model: "gpt-x", fallbackModel: "", timeoutMs: 1000 },
@@ -68,6 +74,14 @@ it("says a finished codex step named no price, rather than nothing at all", asyn
   expect(await executeWith(async () => ok(), { onCost })).toMatchObject({ kind: "result" });
 
   expect(onCost.mock.calls).toEqual([[undefined]]);
+});
+
+it("gives a codex step what the board holds around the task, as it does Claude Code (BP-1275)", async () => {
+  const run = vi.fn<Runner["run"]>(async () => ok());
+
+  await executeWith(run, { taskContext: { fields: [{ name: "Size", value: "M" }], epic: null, links: [] } });
+
+  expect(run.mock.calls[0][1].join("\n")).toContain('- "Size": "M"');
 });
 
 describe("a codex step's run home", () => {

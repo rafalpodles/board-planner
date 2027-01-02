@@ -1,6 +1,11 @@
 import mongoose, { Schema, Model } from "mongoose";
-import { AGENT_RUN_OUTCOMES, IAgentRun } from "@/types";
+import { AGENT_RUN_OUTCOMES, IAgentRun, SentTaskContext } from "@/types";
 import { withOrganisation } from "@/lib/organisation-field";
+
+const taskContextSchema = new Schema<SentTaskContext>(
+  { epic: Boolean, links: Number, fields: Number, cut: Boolean, characters: Number },
+  { _id: false }
+);
 
 // A finished run used to leave nothing behind: execution.runId lives on the task and every exit
 // clears it, so the only trace was prose in a comment. This is the durable half.
@@ -36,6 +41,7 @@ const agentRunSchema = new Schema<IAgentRun>(
     stoppedAtMerge: { type: Boolean },
     repairs: { type: Number },
     repairCostUsd: { type: Number },
+    taskContext: { type: taskContextSchema, default: undefined },
   },
   { timestamps: true }
 );
