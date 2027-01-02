@@ -90,6 +90,18 @@ describe("SaveBar once it has closed", () => {
     expect(screen.queryByRole("button", { name: "Save Changes", hidden: true })).toBeNull();
   });
 
+  // BP-1338: hidden from a screen reader, the way to the changed section could still take the focus
+  it("lets nothing in it take the focus from the moment it closes, while the slide still shows it", () => {
+    const { container, rerender } = render(<SaveBar pending={[group]} total={1} onGoToSection={vi.fn()} />);
+    expect(container.firstElementChild!.hasAttribute("inert")).toBe(false);
+
+    rerender(<SaveBar pending={[]} total={0} onGoToSection={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "General", hidden: true }).closest("[inert]")).toBe(container.firstElementChild);
+    rerender(<SaveBar pending={[group]} total={1} onGoToSection={vi.fn()} />);
+    expect(container.firstElementChild!.hasAttribute("inert")).toBe(false);
+  });
+
   it("is not emptied by a transition that ends on something inside it", () => {
     const { rerender } = render(<SaveBar pending={[group]} total={1} onGoToSection={vi.fn()} />);
     rerender(<SaveBar pending={[]} total={0} onGoToSection={vi.fn()} />);

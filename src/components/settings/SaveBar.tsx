@@ -67,6 +67,7 @@ export function SaveBar({ pending, total, onGoToSection }: SaveBarProps) {
       className={`sticky bottom-0 z-40 overflow-hidden transition-[max-height] duration-200
         ${open ? "max-h-56" : "max-h-0 pointer-events-none"}`}
       aria-hidden={!open}
+      inert={!open}
       onTransitionEnd={(e) => {
         if (!open && e.target === e.currentTarget) setSlidAway(true);
       }}
