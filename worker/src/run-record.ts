@@ -125,7 +125,7 @@ export function toldOfTheRemote(
     pushedCommits ? "" : `The worker could not confirm every push of this run, so \`${branch}\` may or may not have its work.`,
     pushed ? `An earlier step of this run pushed to \`${branch}\`: ${pushed}.` : "",
     pushedCommits && pushed ? "Nothing was pushed after that, in any repository." : "",
-    pushedCommits && !pushed ? "Nothing was pushed, in any repository, on purpose: a run that spans several delivers all of them or none." : "",
+    pushedCommits && !pushed ? "Nothing was pushed, in any repository: a run that spans several delivers all of them or none." : "",
     unknown ? `At a commit the worker does not know: ${unknown}.` : "",
   ]
     .filter(Boolean)

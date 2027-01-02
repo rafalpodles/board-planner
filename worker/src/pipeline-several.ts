@@ -331,7 +331,7 @@ export async function runTaskInRepositories(
               report: () =>
                 reporter.failed(
                   task,
-                  `${entry.name} left the ${leg.label} worktree unclean, so anything after it would judge a tree that is not what was committed:\n\n${leftover}\n\nNothing was pushed${kept()}`,
+                  `${entry.name} left the ${leg.label} worktree unclean, so anything after it would judge a tree that is not what was committed:\n\n${leftover}\n\n${pushedSoFar()}${kept()}`,
                 ),
             })
           );
@@ -716,7 +716,7 @@ export async function runTaskInRepositories(
         report: () =>
           reporter.failed(
             task,
-            `this worker implements no gate of kind ${JSON.stringify(entry.gateKind ?? "")} (${entry.key}), so the agent could not be run as it was composed. Nothing was pushed${kept()}`,
+            `this worker implements no gate of kind ${JSON.stringify(entry.gateKind ?? "")} (${entry.key}), so the agent could not be run as it was composed. ${pushedSoFar()}${kept()}`,
           ),
       });
     }
@@ -741,7 +741,7 @@ export async function runTaskInRepositories(
           report: () =>
             reporter.failed(
               task,
-              `refusing to run the ${gate.name} gate over the ${leg.label} worktree: ${refused.detail}\n\nNothing was pushed${kept()}`,
+              `refusing to run the ${gate.name} gate over the ${leg.label} worktree: ${refused.detail}\n\n${pushedSoFar()}${kept()}`,
             ),
         });
       }
@@ -775,7 +775,7 @@ export async function runTaskInRepositories(
           report: () =>
             reporter.requeued(
               task,
-              `the run hit its ceiling of ${config.runCeilingMs}ms before the ${gate.name} gate reached ${leg.label}. Nothing was pushed, in any repository${kept()}`,
+              `the run hit its ceiling of ${config.runCeilingMs}ms before the ${gate.name} gate reached ${leg.label}. ${pushedSoFar()}${kept()}`,
             ),
         });
       }
@@ -813,7 +813,7 @@ export async function runTaskInRepositories(
 
       if (verdict.tampered) {
         const message = `refusing to run the ${gate.name} gate: the ${leg.label} checkout now has ${verdict.tampered}`;
-        return done({ outcome: "failed", detail: message, keep: true, report: () => reporter.failed(task, `${message}\n\nNothing was pushed${kept()}`) });
+        return done({ outcome: "failed", detail: message, keep: true, report: () => reporter.failed(task, `${message}\n\n${pushedSoFar()}${kept()}`) });
       }
       if (verdict.machineFault) {
         return done({

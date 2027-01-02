@@ -656,7 +656,7 @@ describe("a run across several repositories", () => {
     const [, gate, reason, branch, , beside] = run.reporter.gateRejected.mock.calls[0];
     expect(gate).toBe("Size");
     expect(reason).toBe("In web: too big");
-    expect(beside).toMatch(/^Nothing was pushed, in any repository, on purpose: .* The work is in the worktrees on the worker host: api: `.*web: `/);
+    expect(beside).toMatch(/^Nothing was pushed, in any repository: .* The work is in the worktrees on the worker host: api: `.*web: `/);
     // no branch was pushed, so none is promised
     expect(branch).toBe("");
   });
@@ -1170,6 +1170,40 @@ describe("a run across several repositories", () => {
       expect(names).toHaveLength(implement === first ? 1 : 2);
       expect(comment).toContain(`An earlier step of this run pushed to \`bp-1/worker\`: ${names.map(([name, commit]) => `${name} at \`${commit.slice(0, 10)}\``).join(", ")}. Nothing was pushed after that, in any repository. The work is in the worktrees`);
       expect(comment).not.toContain("Nothing was pushed, in any repository");
+    });
+
+    it.each<[string, SnapshotEntry[], (stop: { clock: number }) => Parameters<typeof build>[0], string]>([
+      ["a step leaves a worktree unclean", [{ ...IMPLEMENT, name: "Polish" }], () => {
+        let commits = 0;
+        return { onGit: (args, cwd) => { if (args.includes("commit") && ++commits === 3) write(cwd, "left.txt", "x\n"); } };
+      }, "Polish left the"],
+      ["a gate is one this worker does not have", [{ ...GATE, gateKind: "unheard-of" }], () => ({}), "this worker implements no gate of kind"],
+      ["a worktree is refused before the gate", [GATE], () => ({
+        delivery: { web: { push: vi.fn(async (path: string) => { git(path, "init", "--quiet", join(path, "sub")); }) } },
+      }), "refusing to run the Size gate over the web worktree"],
+      ["the ceiling is hit between two repositories", [GATE], (at) => ({
+        now: () => at.clock,
+        ceilingMs: 1_200_000,
+        gates: { "diff-size": async () => { at.clock += 1_190_000; return { ok: true, reason: "" }; } },
+      }), "before the Size gate reached web"],
+      ["the gate finds a checkout tampered with", [GATE], () => ({
+        gates: { "diff-size": async () => ({ ok: false, reason: "no", tampered: "core.fsmonitor" }) },
+      }), "the api checkout now has core.fsmonitor"],
+    ])("says what the record says was pushed when %s", async (_when, then, over, ending) => {
+      for (const pushes of [true, false]) {
+        const run = build({ write: (w, call) => (call === 0 ? both(w) : write(w.web, "late.txt", "l\n")), ...over({ clock: 0 }) });
+        if (then[0].gateKind === "unheard-of") run.deps.gateFor = () => null;
+        if (!pushes && ending.includes("over the web")) return;
+
+        await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, ...(pushes ? [PUSH] : []), ...then));
+
+        const comment = [...run.reporter.failed.mock.calls, ...run.reporter.requeued.mock.calls][0][1];
+        const { pushedCommits = [] } = vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1];
+        expect(comment).toContain(ending);
+        expect(pushedCommits).toHaveLength(pushes ? 2 : 0);
+        if (pushes) expect(comment).toContain(`pushed to \`bp-1/worker\`: ${pushedCommits.map(({ repositoryId = "", commit }) => `${repositoryId.replace("id-", "")} at \`${commit.slice(0, 10)}\``).join(", ")}. Nothing was pushed after that, in any repository.\n\nThe worktrees are kept`);
+        else expect(comment).toContain("Nothing was pushed, in any repository: a run that spans several delivers all of them or none.\n\nThe worktrees are kept");
+      }
     });
 
     it("never gets there when a push had no answer, which ends the run in its own words", async () => {

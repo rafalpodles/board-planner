@@ -138,7 +138,7 @@ describe("what a comment says is on the remote", () => {
     );
 
   it("is that nothing was pushed, where nothing was", () => {
-    expect(told([""], [""])).toBe("Nothing was pushed, in any repository, on purpose: a run that spans several delivers all of them or none.");
+    expect(told([""], [""])).toBe("Nothing was pushed, in any repository: a run that spans several delivers all of them or none.");
   });
 
   it("is each commit and where it went, by its pull request where it has one", () => {

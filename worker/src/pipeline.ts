@@ -317,13 +317,18 @@ export function whatLanded(state: RunState, branch: string): string {
   return "";
 }
 
+function pushedBefore({ pushedCommit, prUrl }: RunState, branch: string): string {
+  if (!pushedCommit) return "";
+  const opened = prUrl ? `, and ${prUrl} was opened from it` : "";
+  return `\`${branch}\` was pushed by an earlier step, and nothing since. The commit pushed is \`${pushedCommit.slice(0, 10)}\`${opened}.`;
+}
+
+const pushedSoFar = (state: RunState, branch: string): string => pushedBefore(state, branch) || "Nothing was pushed.";
+
 // What this run wrote is in the tree and nowhere else, so the comment that ends the run says where
 // it is. Kept until the next attempt rebuilds the worktree — a window for a person, not durability.
 function tamperedEvidence(state: RunState, branch: string, path: string): string {
-  const landed = state.pushed
-    ? `\`${branch}\` was pushed by an earlier step${state.prUrl ? ` and ${state.prUrl} is open` : ""}, and nothing since.`
-    : "Nothing was pushed.";
-  return `\n\n${landed} The worktree is kept at \`${path}\` on the worker host as the check found it, until the next attempt on this task, or a restart of the worker, discards it.`;
+  return `\n\n${pushedSoFar(state, branch)} The worktree is kept at \`${path}\` on the worker host as the check found it, until the next attempt on this task, or a restart of the worker, discards it.`;
 }
 
 export function keptWorktree(path: string): string {
@@ -978,7 +983,7 @@ export async function runTask(
           settle("failed", `no gate named ${entry.key}`);
           await reporter.failed(
             task,
-            `this worker implements no gate of kind ${JSON.stringify(entry.gateKind ?? "")} (${entry.key}), so the agent could not be run as it was composed. Nothing was pushed; the worktree is kept at \`${worktree.path}\` on the worker host.`,
+            `this worker implements no gate of kind ${JSON.stringify(entry.gateKind ?? "")} (${entry.key}), so the agent could not be run as it was composed. ${pushedSoFar(state, branch)} The worktree is kept at \`${worktree.path}\` on the worker host.`,
           );
           return;
         }
@@ -1155,6 +1160,10 @@ export async function runTask(
           // A comment of its own, because a long verdict is cut and would take this with it
           if (taken) await reporter.noted(task, `${taken.message}.`);
 
+          const before = pushedBefore(state, branch);
+          const earlier = before && `${before} This gate judged ${state.pushedCommit === refusedCommit ? "that commit" : "a later one"}. `;
+          const again = before ? " again" : "";
+
           if (onBase?.kind === "red-on-base") {
             const notPushed = withholdsPush ? withheldAtPush : pushFailed && `${pushFailed}.`;
             settle("machineFault", redOnBaseDetail(onBase));
@@ -1165,7 +1174,7 @@ export async function runTask(
               state.pushedCommit === null
                 ? `The worker could not confirm that the work was pushed: ${pushFailed}. \`${branch}\` may or may not have it; it is also in the worktree at \`${worktree.path}\` on the worker host, until the next attempt rebuilds it.`
                 : notPushed
-                  ? `The work was not pushed: ${notPushed} It is in the worktree at \`${worktree.path}\` on the worker host, until the next attempt rebuilds it.`
+                  ? `The work was not pushed${again}: ${notPushed} ${earlier}It is in the worktree at \`${worktree.path}\` on the worker host, until the next attempt rebuilds it.`
                   : `The work is kept: it is pushed to \`${taken?.savedTo ?? branch}\`.`,
             );
             return;
@@ -1185,13 +1194,13 @@ export async function runTask(
             task,
             gate.name,
             withholdsPush
-              ? `${reasonForPerson}\n\n**The branch was not pushed**, on purpose: ${
+              ? `${reasonForPerson}\n\n**The branch was not pushed${again}**, on purpose: ${
                   opensDecision ? "what it carries is exactly what this gate refused." : withheldAtPush
-                } The work is in the worktree at \`${worktree.path}\` on the worker host.`
+                } ${earlier}The work is in the worktree at \`${worktree.path}\` on the worker host.`
               : state.pushedCommit === null
                 ? `${reasonForPerson}\n\n**The worker could not confirm that the branch was pushed**: ${pushFailed}. \`${branch}\` may or may not have this work; it is also in the worktree at \`${worktree.path}\` on the worker host.`
                 : pushFailed
-                  ? `${reasonForPerson}\n\n**The branch was not pushed**: ${pushFailed}. This work is not on the remote; it exists only in the worktree at \`${worktree.path}\` on the worker host.`
+                  ? `${reasonForPerson}\n\n**The branch was not pushed${again}**: ${pushFailed}. ${earlier ? `${earlier}The work is` : "This work is not on the remote; it exists only"} in the worktree at \`${worktree.path}\` on the worker host.`
                   : reasonForPerson,
             // Neither refusal is known to have reached the remote, so neither may promise a branch there — the
             // pushFailed message already says as much, and repeating it as "pushed for inspection"
@@ -1219,7 +1228,7 @@ export async function runTask(
         settle("failed", `${entry.name} left the worktree unclean`);
         await reporter.failed(
           task,
-          `${entry.name} left the worktree unclean, so anything after it would judge a tree that is not what was committed:\n\n${leftover}\n\nNothing was pushed; the worktree is kept at \`${worktree.path}\` on the worker host.`,
+          `${entry.name} left the worktree unclean, so anything after it would judge a tree that is not what was committed:\n\n${leftover}\n\n${pushedSoFar(state, branch)} The worktree is kept at \`${worktree.path}\` on the worker host.`,
         );
         return;
       }

@@ -1153,7 +1153,7 @@ describe("runTask", () => {
 
       expect(h.delivery.push).toHaveBeenCalledTimes(1);
       const comment = h.reporter.failed.mock.calls[0][1];
-      expect(comment).toContain("was pushed by an earlier step, and nothing since.");
+      expect(comment).toContain(`was pushed by an earlier step, and nothing since. The commit pushed is \`${IMPLEMENT_COMMIT_SHA.slice(0, 10)}\`. The worktree`);
       expect(comment).not.toContain("Nothing was pushed");
     });
 
@@ -3587,6 +3587,62 @@ describe("the checks a pull request lists", () => {
         expect(h.recordRun).toHaveBeenCalledTimes(1);
         expect(recorded(h)).toMatchObject({ outcome: "released", detail: "the run was stopped" });
         expect(recorded(h).pushedCommits).toEqual([{ commit: "sha-edit-1", checks: [passed("build"), refusedTests] }]);
+      });
+    });
+
+    describe("and the run ends after that", () => {
+      const pushedFirst = "`cp-158/worker` was pushed by an earlier step, and nothing since. The commit pushed is `sha-edit-1`";
+      const suite: SuiteFailure = { code: 1, tests: ["a > b"], lines: new Map(), fingerprint: "", lastLines: [] };
+      const red: BaseTestsAnswer = { kind: "red-on-base", remote: "r", baseSha: "base1", tests: ["a > b"], lastLines: [], sincePassed: 1, entries: [] };
+      const base = { remote: "r", branch: "main", checkoutBase: vi.fn(), changedOnBase: vi.fn(async () => ({ head: "base1", files: [] })), baseHead: vi.fn(), fetchBase: vi.fn() };
+      const offlineAfterTheFirst = () => deliverySpy({ push: vi.fn<Delivery["push"]>().mockResolvedValueOnce(undefined).mockRejectedValue(new Error("offline")) });
+
+      it.each([
+        ["", ["implement", "push"]],
+        [", and https://x/pull/7 was opened from it", ["implement", "push", "pull-request"]],
+      ])("is said when a gate is one this worker does not have%s", async (opened, keys) => {
+        const run = committing(...keys, "review");
+        const h = harness({ ...run.over, gateFor: () => null });
+        await runTask(h.deps, run.task);
+        expect(h.reporter.failed.mock.calls[0][1]).toContain(`as it was composed. ${pushedFirst}${opened}. The worktree is kept`);
+      });
+
+      it("is said when a later step leaves the worktree unclean", async () => {
+        const run = committing("implement", "push", "polish");
+        const git = run.over.runner.run;
+        const runner = { run: vi.fn<Runner["run"]>(async (...args) => {
+          const answer = await git(...args);
+          return run.shas.length === 2 && args[1].includes("status") ? shell(" M left.ts\n") : answer;
+        }) };
+        const h = harness({ ...run.over, runner });
+        await runTask(h.deps, run.task);
+        expect(h.reporter.failed.mock.calls[0][1]).toMatch(/Polish left the worktree unclean/);
+        expect(h.reporter.failed.mock.calls[0][1]).toContain(`${pushedFirst}. The worktree is kept`);
+      });
+
+      it.each([["that commit", ["implement", "push", "test-run"]], ["a later one", ["implement", "push", "polish", "test-run"]]])("is said when the tests were red on base and %s could not be pushed", async (judged, keys) => {
+        const run = committing(...keys);
+        const failing = { name: "test-run", run: vi.fn<Gate["run"]>(async () => ({ ok: false, reason: "failed", suite })) };
+        const h = harness({ ...run.over, createDelivery: offlineAfterTheFirst, base, baseTests: { ask: async () => red, runOnBase: vi.fn(), passed: vi.fn() }, gateFor: gateForOnly("test-run", failing) });
+        await runTask(h.deps, run.task);
+        expect(h.reporter.redOnBase.mock.calls[0][3]).toMatch(/^The work was not pushed again: .*offline/);
+        expect(h.reporter.redOnBase.mock.calls[0][3]).toContain(`${pushedFirst}. This gate judged ${judged}. It is in the worktree`);
+      });
+
+      it.each([["that commit", ["implement", "push", "review"]], ["a later one", ["implement", "push", "polish", "review"]]])("is said when a gate refuses and %s could not be pushed", async (judged, keys) => {
+        const run = committing(...keys);
+        const h = harness({ ...run.over, createDelivery: offlineAfterTheFirst, gateFor: refusing("review") });
+        await runTask(h.deps, run.task);
+        const reason = h.reporter.gateRejected.mock.calls[0][2];
+        expect(reason).toContain(`**The branch was not pushed again**: Error: offline. ${pushedFirst}. This gate judged ${judged}. The work is in the worktree`);
+        expect(reason).not.toMatch(/not on the remote|exists only/);
+      });
+
+      it("is said when the gate is one whose refusal withholds the branch", async () => {
+        const run = committing("implement", "push", "protected-paths");
+        const h = harness({ ...run.over, gateFor: refusing("protected-paths") });
+        await runTask(h.deps, run.task);
+        expect(h.reporter.gateRejected.mock.calls[0][2]).toContain(`**The branch was not pushed again**, on purpose: what it carries is exactly what this gate refused. ${pushedFirst}. This gate judged that commit. The work is in the worktree`);
       });
     });
 
