@@ -2708,7 +2708,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     // already carries — "could not resolve base branch main: could not read refs/heads/main …" —
     // against a two-hundred-character notification budget.
     const comment = api.comment.mock.calls[0][2] as string;
-    expect(comment).toMatch(/Returned to the queue: .*could not read refs\/heads\/main from/s);
+    expect(comment).toMatch(/The worker gave the task back: .*could not read refs\/heads\/main from/s);
     expect(comment).not.toContain("could not resolve base branch");
   });
 

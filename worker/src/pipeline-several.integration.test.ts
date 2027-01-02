@@ -345,6 +345,7 @@ describe("a run across several repositories", () => {
       await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, GATE, PUSH, PR));
 
       expect(run.reporter.stopped.mock.calls[0][2]).toMatch(/api `bp-1\/worker-2`.*could not be pushed under another name in web/);
+      expect(run.reporter.stopped.mock.calls[0][2]).not.toContain("This step");
       expect(run.reporter.stopped.mock.calls[0][2]).toContain("worktrees are kept");
       expect(names.map(linkedWorktrees)).toEqual([1, 1]);
     });
@@ -535,7 +536,7 @@ describe("a run across several repositories", () => {
 
       expect(run.deliveries.web.merge).not.toHaveBeenCalled();
       expect(run.reporter.merged).not.toHaveBeenCalled();
-      expect(run.reporter.stopped.mock.calls[0][2]).toContain("Open and not merged: https://github.com/acme/api/pull/3, https://github.com/acme/web/pull/9");
+      expect(run.reporter.stopped.mock.calls[0][2]).toContain("Its pull requests: https://github.com/acme/api/pull/3, https://github.com/acme/web/pull/9.");
     });
 
     it("does not say the pull requests are unmerged when a merge under way failed unconfirmed", async () => {
@@ -545,7 +546,33 @@ describe("a run across several repositories", () => {
 
       const work = run.reporter.stopped.mock.calls[0][2];
       expect(work).toContain("A merge was already under way and failed: api: Error: gh pr merge timed out");
-      expect(work).not.toContain("Open and not merged");
+      expect(work).not.toContain("not merged");
+    });
+
+    it("names every repository and every worktree when each has a long reason", async () => {
+      const takenBy = vi.fn<Delivery["takenBy"]>(async () => `\`bp-1/worker\` holds commits by ${"Jan and others ".repeat(150)}`);
+      const pushAside = vi.fn<Delivery["pushAside"]>(async () => { throw new Error("remote hung up"); });
+      const run = stoppedInAGate({ delivery: { api: { takenBy, pushAside }, web: { takenBy, pushAside } } });
+
+      await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, GATE, PUSH));
+
+      const work = run.reporter.stopped.mock.calls[0][2];
+      expect(work.length).toBeLessThan(2000);
+      for (const name of names) expect(work).toContain(`${name}: \`bp-1/worker\` holds commits by Jan`);
+      for (const { path } of run.seen[0].repositories ?? []) expect(work).toContain(`\`${path}\``);
+    });
+
+    it("posts no second comment when the stop cuts short the look at the base branches", async () => {
+      const controller = new AbortController();
+      const run = build({ write: (w) => writesBoth(w, "a\n"), signal: controller.signal });
+      for (const repository of run.deps.repositories) {
+        repository.base = { ...repository.base!, changedOnBase: async () => { controller.abort(new StoppedByPerson("Ann")); throw new Error("git fetch was killed"); } };
+      }
+
+      await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, PR, MERGE));
+
+      expect(run.reporter.stopped).toHaveBeenCalledOnce();
+      expect(run.reporter.noted).not.toHaveBeenCalled();
     });
 
     it("says nothing was committed when the stop lands in the first step", async () => {

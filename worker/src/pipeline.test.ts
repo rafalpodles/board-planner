@@ -823,7 +823,7 @@ describe("runTask", () => {
     const body = h.api.comment.mock.calls[0][2];
     expect(body).not.toContain(credential);
     expect(body).not.toContain("cpw_");
-    expect(body).toContain("Returned to the queue");
+    expect(body).toContain("The worker gave the task back");
     expect(body).toContain("401 for worker w1 with credential [redacted]");
   });
 
@@ -1748,7 +1748,7 @@ describe("runTask", () => {
       await runTask(h.deps, merging);
 
       const work = h.reporter.stopped.mock.calls[0][2];
-      expect(work).toContain("An earlier step pushed `cp-158/worker`. Its pull request is open and not merged: https://x/pull/7.");
+      expect(work).toContain("An earlier step pushed `cp-158/worker`. Its pull request: https://x/pull/7.");
       expect(work).toContain("could not be pushed: Error: remote hung up");
     });
 
@@ -1777,7 +1777,39 @@ describe("runTask", () => {
       await runTask(h.deps, merging);
 
       expect(delivery.merge).not.toHaveBeenCalled();
-      expect(h.reporter.stopped.mock.calls[0][2]).toContain("open and not merged: https://x/pull/7");
+      expect(h.reporter.stopped.mock.calls[0][2]).toContain("Its pull request: https://x/pull/7.");
+    });
+
+    it("posts no second comment when the stop cuts short the look at the base branch", async () => {
+      const controller = new AbortController();
+      const base = { remote: "r", branch: "main", checkoutBase: vi.fn(), changedOnBase: vi.fn(async () => { controller.abort(BY_ANN); throw new Error("git fetch was killed"); }), baseHead: vi.fn(), fetchBase: vi.fn() };
+      const h = harness({ base, signal: controller.signal });
+
+      await runTask(h.deps, merging);
+
+      expect(base.changedOnBase).toHaveBeenCalled();
+      expect(h.reporter.stopped).toHaveBeenCalledOnce();
+      expect(h.reporter.noted).not.toHaveBeenCalled();
+    });
+
+    it("does not call the commits it continued from untouched when their push got no answer", async () => {
+      const controller = new AbortController();
+      const delivery = deliverySpy({
+        onRemote: vi.fn(async () => false),
+        push: vi.fn<Delivery["push"]>(async () => {
+          controller.abort(BY_ANN);
+          throw new UnansweredPushError("git push timed out after 120000ms");
+        }),
+      });
+      delivery.continuing = () => delivery;
+      const runner = { run: vi.fn<Runner["run"]>(async (_command, args) => shell(args.includes("rev-parse") ? "start1" : "")) };
+      const h = harness({ createDelivery: () => delivery, runner, signal: controller.signal });
+      h.workspace.create.mockResolvedValue({ ...worktreeAt("base1"), continuedFrom: "start1" });
+
+      await runTask(h.deps, running("push"));
+
+      expect(h.reporter.stopped.mock.calls[0][2]).toContain("could not confirm that the commits it continued from were pushed, so `cp-158/worker` may or may not have them");
+      expect(h.workspace.destroy).not.toHaveBeenCalled();
     });
 
     it("keeps the merged ending when the stop lands during the merge itself", async () => {

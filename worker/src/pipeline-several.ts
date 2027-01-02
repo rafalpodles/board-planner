@@ -25,6 +25,7 @@ import {
   noCommitAtStop,
   passOver,
   phaseFor,
+  onlyEarlierAtStop,
   pushJudgedFrom,
   PipelineDeps,
   pullRequestAtStop,
@@ -33,6 +34,7 @@ import {
   releaseIfAborted,
   resolveStatusIds,
   RunDisposition,
+  shortFault,
   unfinishedWork,
   vetBeforeGate,
   whatLanded,
@@ -204,7 +206,7 @@ export async function runTaskInRepositories(
     statusIds = await resolveStatusIds(deps.api, deps.boardColumns, task.projectId);
   } catch (error) {
     await quietly(() =>
-      deps.api.comment(task.projectId, task.taskId, scrub(`Returned to the queue: ${String(error)}`)),
+      deps.api.comment(task.projectId, task.taskId, scrub(`The worker gave the task back: ${String(error)}`)),
     );
     await quietly(() => deps.api.release(task.projectId, task.taskId, { refund: false }));
     settle("released", "the board could not route the outcome");
@@ -306,44 +308,53 @@ export async function runTaskInRepositories(
   // All of them or none, as the Push step: half of one change on the usual branches helps nobody
   let mergeFault = "";
   const onStop = async (by: string): Promise<void> => {
-    const active = legs.filter((leg) => leg.state.committed);
-    if (active.length === 0) {
+    const active = legs.filter(hasWork);
+    const own = active.filter((leg) => leg.state.committed);
+    const earlier = active.filter((leg) => !leg.state.committed);
+    const named = (some: Leg[]) => some.map((leg) => leg.label).join(", ");
+    const onBranch = (what: string, some: Leg[]) => (some.length > 0 ? `${what} on the branch \`${branch}\` in ${named(some)}.` : "");
+    const standing = pullRequestAtStop(active.map((leg) => leg.state.prUrl).filter(Boolean), mergeFault);
+    const pushedNone = active.every((leg) => leg.state.pushedCommit === "");
+    if (own.length === 0 && (pushedNone || active.every((leg) => leg.state.pushed))) {
       keepWorktrees = legs.some((leg) => leg.state.uncommittedWork);
-      await reportStop(by, keepWorktrees ? `Nothing had been committed.${kept()}` : noCommitAtStop(legs.some((leg) => leg.worktree.continuedFrom !== null)));
+      const keeping = keepWorktrees ? kept() : "";
+      if (!pushedNone) await reportStop(by, onlyEarlierAtStop(`\`${branch}\` in ${named(active)}`, standing, keeping));
+      else await reportStop(by, keeping ? `Nothing had been committed.${keeping}` : noCommitAtStop(legs.some((leg) => leg.worktree.continuedFrom !== null)));
       return;
     }
-    const open = active.filter((leg) => leg.state.prUrl).map((leg) => leg.state.prUrl);
-    const standing = pullRequestAtStop(open, mergeFault);
     let refusal: string | null;
     let tampered: string | null = null;
     try {
       tampered = await tamperingAnywhere();
-      refusal = tampered ? `refusing to push: the checkout now has ${tampered}` : await pushAll(active);
+      refusal = tampered ? `refusing to push: the checkout now has ${tampered}` : await pushAll(active, false);
     } catch (error) {
-      refusal = String(error);
+      refusal = shortFault(String(error));
     }
     if (refusal === null) {
       keepWorktrees = false;
       await reportStop(
         by,
-        `What it had committed is on the branch \`${branch}\` in ${active.map((leg) => leg.label).join(", ")}.${standing} Anything the step under way had not committed is gone.`,
+        `${[onBranch("What it had committed is", own), onBranch("The commits it continued from are", earlier)].filter(Boolean).join(" ")}${standing} Anything the step under way had not committed is gone.`,
       );
       return;
     }
     keepWorktrees = tampered !== null || !active.every((leg) => leg.savedTo);
     const aside = active.filter((leg) => leg.savedTo);
-    const named = aside.length > 0 && aside.every((leg) => refusal.includes(`${leg.label} \`${leg.savedTo}\``));
-    const each = named ? "" : `\n\n${active.map((leg) => `- ${leg.label}: ${whereAtStop(leg)}`).join("\n")}`;
+    const told = aside.length > 0 && aside.every((leg) => refusal.includes(`${leg.label} \`${leg.savedTo}\``));
+    const each = told ? "" : `\n\n${(await Promise.all(active.map(async (leg) => `- ${leg.label}: ${await whereAtStop(leg)}`))).join("\n")}`;
     await reportStop(
       by,
-      `What it had committed was not all pushed to the usual branches: ${refusal.replace(/\.?$/, ".")}${standing}${each}${keepWorktrees ? kept() : ""}`,
+      `${own.length ? "What it had committed was" : "The commits it continued from were"} not all pushed to the usual branches: ${refusal.replace(/\.?$/, ".")}${standing}${each}${keepWorktrees ? kept() : ""}`,
     );
   };
-  const whereAtStop = (leg: Leg): string => {
+  const whereAtStop = async (leg: Leg): Promise<string> => {
     if (leg.savedTo) return `on the branch \`${leg.savedTo}\``;
     const { pushedCommit } = leg.state;
     if (pushedCommit === null) return `the worker could not confirm the push, so \`${branch}\` may or may not have it`;
-    if (!pushedCommit) return "not pushed";
+    if (!pushedCommit) {
+      const there = !leg.state.committed && (await leg.delivery.onRemote(leg.worktree.path, branch, lastCommitOf(leg)).catch(() => false));
+      return there ? `the commits it continued from are on the branch \`${branch}\`` : "not pushed";
+    }
     return pushedCommit === lastCommitOf(leg)
       ? `on the branch \`${branch}\``
       : `an earlier commit is on the branch \`${branch}\`, the last one is not pushed`;
@@ -608,7 +619,9 @@ export async function runTaskInRepositories(
               delivery: leg.delivery,
               worktreePath: leg.worktree.path,
               prUrl: leg.state.prUrl,
-              failed: (message) => quietly(() => reporter.noted(task, message)),
+              failed: async (message) => {
+                if (!deps.signal?.aborted) await quietly(() => reporter.noted(task, message));
+              },
             });
           }
           return { kind: "ok" };
@@ -663,28 +676,29 @@ export async function runTaskInRepositories(
   }
 
   /** Why the changes were not all pushed to the usual branches, or null once they are. */
-  async function pushAll(active: Leg[]): Promise<string | null> {
-    const refusals: string[] = [];
+  async function pushAll(active: Leg[], inPushStep = true): Promise<string | null> {
+    const refusals: [leg: Leg, reason: string][] = [];
+    const listed = (all: typeof refusals) => all.map(([leg, reason]) => `${leg.label}: ${shortFault(reason, all.length)}`).join("; ");
     for (const leg of active) {
       const wrong = await unexpectedHistory(runner, deps.gitPath, leg.worktree.path, startOf(leg.worktree), leg.state.commits, leg.worktree.continuedFrom !== null);
-      if (wrong) refusals.push(`${leg.label}: ${wrong}`);
+      if (wrong) refusals.push([leg, wrong]);
       const refused = wrong ? null : refusedAtPush(await deps.collectDiff(runner, leg.worktree.path, await pushJudgedFrom(leg.delivery, leg.worktree, branch)));
-      if (refused) refusals.push(`${leg.label}: ${refused}`);
+      if (refused) refusals.push([leg, refused]);
     }
-    if (refusals.length > 0) return `refusing to push anything: ${refusals.join("; ")}`;
-    const unchanged = await nothingToAdd(active);
+    if (refusals.length > 0) return `refusing to push anything: ${listed(refusals)}`;
+    const unchanged = inPushStep ? await nothingToAdd(active) : "";
     if (unchanged) return unchanged;
 
-    const taken: string[] = [];
+    const taken: typeof refusals = [];
     for (const leg of active) {
       try {
         const why = await leg.delivery.takenBy(leg.worktree.path, branch, lastCommitOf(leg), leg.worktree.baseSha);
-        if (why) taken.push(`${leg.label}: ${why}`);
+        if (why) taken.push([leg, why]);
       } catch (error) {
-        return `refusing to push anything: ${leg.label}: ${String(error)}`;
+        return `refusing to push anything: ${listed([[leg, String(error)]])}`;
       }
     }
-    if (taken.length > 0) return `${await saveAside(active)} ${taken.join("; ")}.`;
+    if (taken.length > 0) return `${await saveAside(active, inPushStep)} ${listed(taken)}.`;
 
     for (const leg of active) {
       const commit = lastCommitOf(leg);
@@ -692,7 +706,7 @@ export async function runTaskInRepositories(
         await leg.delivery.push(leg.worktree.path, branch, commit, leg.worktree.baseSha);
       } catch (error) {
         if (error instanceof UnansweredPushError) leg.state.pushedCommit = null;
-        return `${leg.label}: ${pushFault(error)}`;
+        return listed([[leg, pushFault(error)]]);
       }
       leg.state.pushed = true;
       leg.state.pushedCommit = commit;
@@ -701,7 +715,7 @@ export async function runTaskInRepositories(
   }
 
   // All of them aside, or the run would leave half of one change on the usual branches
-  async function saveAside(active: Leg[]): Promise<string> {
+  async function saveAside(active: Leg[], inPushStep: boolean): Promise<string> {
     const saved: string[] = [];
     const lost: string[] = [];
     for (const leg of active) {
@@ -715,7 +729,7 @@ export async function runTaskInRepositories(
     return [
       saved.length > 0 ? `This run's work is on other branches, with no pull request opened from them: ${saved.join(", ")}. Delete a branch once nobody needs it; without \`${branch}\` a later run uses that name again.` : "",
       lost.length > 0 ? `It could not be pushed under another name in ${lost.join(", ")}.` : "",
-      `This step pushed nothing to \`${branch}\` in any repository.`,
+      inPushStep ? `This step pushed nothing to \`${branch}\` in any repository.` : "",
     ]
       .filter(Boolean)
       .join(" ");

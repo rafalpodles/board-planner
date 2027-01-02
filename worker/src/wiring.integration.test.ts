@@ -597,7 +597,7 @@ describe("a task taken from a live run, over a real HTTP surface", () => {
       `POST /api/projects/${PROJECT_ID}/tasks/${TASK_ID}/release`
     );
     expect(report.board.statuses).toEqual([]);
-    expect(report.board.comments).toEqual(["Returned to the queue: the run was stopped"]);
+    expect(report.board.comments).toEqual(["The worker gave the task back: the run was stopped"]);
   });
 
   it("says once which run the board no longer has", () => {

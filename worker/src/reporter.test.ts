@@ -115,6 +115,15 @@ describe("createReporter", () => {
     expect(api.comment.mock.calls[0][2]).toMatch(/the run timed out/);
   });
 
+  // BP-1278: a task whose run was stopped meanwhile, or whose attempts ran out, goes to review instead
+  it.each(["released", "requeued"] as const)("promises no queue when it gives a task back as %s, because the board decides where it goes", async (ending) => {
+    const api = apiSpy();
+    await createReporter(api, statuses)[ending](task, "the run timed out");
+
+    expect(api.comment.mock.calls[0][2]).toContain("worker gave the task back");
+    expect(api.comment.mock.calls[0][2]).not.toMatch(/queue/i);
+  });
+
   it("says which attempt failed when it requeues, so a board reader can see them climb", async () => {
     const api = apiSpy();
     await createReporter(api, statuses).requeued({ ...task, attempts: 2 }, "the run timed out");

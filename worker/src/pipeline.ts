@@ -452,11 +452,16 @@ export async function pushJudgedFrom(
   return held ? from : baseSha;
 }
 
+/** Short enough that what a comment says after it, such as where the work is, is not cut off. */
+export function shortFault(fault: string, sharedBy = 1): string {
+  return fitDetail(scrub(fault), Math.floor(MAX_PUSH_FAULT_CHARS / sharedBy));
+}
+
 /** What a stopped run says of its pull request, which a merge that was under way may have touched. */
 export function pullRequestAtStop(urls: string[], mergeFault: string): string {
   if (urls.length === 0) return "";
-  const open = `${urls.length > 1 ? "Open and not merged" : "Its pull request is open and not merged"}: ${urls.join(", ")}.`;
-  return mergeFault ? ` A merge was already under way and failed: ${mergeFault}. Pull request: ${urls.join(", ")}.` : ` ${open}`;
+  const merge = mergeFault ? ` A merge was already under way and failed: ${shortFault(mergeFault)}.` : "";
+  return `${merge} ${urls.length > 1 ? "Its pull requests" : "Its pull request"}: ${urls.join(", ")}.`;
 }
 
 export function mergeFaultOf(entry: SnapshotEntry, outcome: StepOutcome): string {
@@ -464,8 +469,14 @@ export function mergeFaultOf(entry: SnapshotEntry, outcome: StepOutcome): string
 }
 
 export function noCommitAtStop(continued: boolean): string {
-  return `Nothing had been committed. Anything the step under way had written is gone.${continued ? " The commits it continued from are untouched." : ""}`;
+  return `Nothing had been committed. ${WRITTEN_IS_GONE}${continued ? " The commits it continued from are untouched." : ""}`;
 }
+
+/** A run that continued from commits nobody had pushed, pushed them, and had added none of its own. */
+export function onlyEarlierAtStop(where: string, standing: string, kept: string): string {
+  return `It had committed nothing of its own. An earlier step pushed the commits it continued from to ${where}.${standing}${kept || ` ${WRITTEN_IS_GONE}`}`;
+}
+const WRITTEN_IS_GONE = "Anything the step under way had written is gone.";
 
 export async function quietly(work: () => Promise<unknown>): Promise<void> {
   try {
@@ -766,8 +777,8 @@ export async function runTask(
     for (const picture of given) pictures.set(picture.fileId, picture);
   };
 
-  // Every exit goes through here but a stop before anything was pushed, which leaves no record. That
-  // makes it the one place a run can be recorded from.
+  // Every exit goes through here but the machine's own stop before anything was pushed, which leaves
+  // no record. That makes it the one place a run can be recorded from.
   // `reason` only ever accompanies "gateRejected" — the gate's own verdict, read back at the next
   // claim so that attempt does not start cold (BP-289).
   const settle = (outcome: OutcomeKind, detail?: string, reason?: string): void => {
@@ -810,7 +821,7 @@ export async function runTask(
       deps.api.comment(
         task.projectId,
         task.taskId,
-        scrub(`Returned to the queue: ${String(error)}`),
+        scrub(`The worker gave the task back: ${String(error)}`),
       ),
     );
     // Charged, not refunded. Refunded, the task went back to the head of the queue, and the loop —
@@ -882,9 +893,11 @@ export async function runTask(
   let mergeFault = "";
   const onStop = async (by: string): Promise<void> => {
     const standing = pullRequestAtStop(state.prUrl ? [state.prUrl] : [], mergeFault);
-    if (!state.committed) {
+    if (!state.committed && state.pushedCommit !== null) {
       keepWorktree = state.uncommittedWork;
-      await reportStop(by, keepWorktree ? `Nothing had been committed.${keptWorktree(worktree.path)}` : noCommitAtStop(worktree.continuedFrom !== null));
+      const kept = keepWorktree ? keptWorktree(worktree.path) : "";
+      if (state.pushed) await reportStop(by, onlyEarlierAtStop(`\`${branch}\``, standing, kept));
+      else await reportStop(by, kept ? `Nothing had been committed.${kept}` : noCommitAtStop(worktree.continuedFrom !== null));
       return;
     }
     const pushed = await pushAtStop();
@@ -892,7 +905,7 @@ export async function runTask(
     if (pushed.kind === "failed" && pushed.unanswered) state.pushedCommit = null;
     if (pushed.kind === "pushed") {
       keepWorktree = false;
-      await reportStop(by, `What it had committed is on the branch \`${branch}\`.${standing} Anything the step under way had not committed is gone.`);
+      await reportStop(by, `${state.committed ? "What it had committed is" : "The commits it continued from are"} on the branch \`${branch}\`.${standing} Anything the step under way had not committed is gone.`);
       return;
     }
     keepWorktree = pushed.kind !== "taken" || !pushed.error.savedTo;
@@ -900,10 +913,10 @@ export async function runTask(
     await reportStop(
       by,
       pushed.kind === "taken"
-        ? `${earlier}${pushed.error.message}.${keepWorktree ? keptWorktree(worktree.path) : ""}`
+        ? `${earlier}${shortFault(pushed.error.message)}.${keepWorktree ? keptWorktree(worktree.path) : ""}`
         : state.pushedCommit === null
-          ? `${earlier}The worker could not confirm that what it had committed was pushed, so \`${branch}\` may or may not have it: ${pushed.reason}${keptWorktree(worktree.path)}`
-          : `${earlier}What it had committed could not be pushed: ${pushed.reason}${keptWorktree(worktree.path)}`,
+          ? `${earlier}The worker could not confirm that ${state.committed ? "what it had committed was" : "the commits it continued from were"} pushed, so \`${branch}\` may or may not have ${state.committed ? "it" : "them"}: ${shortFault(pushed.reason)}${keptWorktree(worktree.path)}`
+          : `${earlier}What it had committed could not be pushed: ${shortFault(pushed.reason)}${keptWorktree(worktree.path)}`,
     );
   };
 
@@ -1029,7 +1042,9 @@ export async function runTask(
             delivery,
             worktreePath: worktree.path,
             prUrl: state.prUrl,
-            failed: (message) => quietly(() => reporter.noted(task, message)),
+            failed: async (message) => {
+              if (!deps.signal?.aborted) await quietly(() => reporter.noted(task, message));
+            },
           });
         }
 
@@ -1307,7 +1322,7 @@ export async function runTask(
           if (pushed?.kind === "failed" && pushed.unanswered) state.pushedCommit = null;
           const taken = pushed?.kind === "taken" ? pushed.error : null;
           const fault = pushed?.kind === "failed" ? pushed.reason : taken && !taken.savedTo ? taken.message : null;
-          const pushFailed = fault && fitDetail(scrub(fault), MAX_PUSH_FAULT_CHARS);
+          const pushFailed = fault && shortFault(fault);
           const noBranch = withholdsPush || Boolean(pushFailed) || pushed?.kind === "nothing";
           if (noBranch) keepWorktree = true;
           // A comment of its own, because a long verdict is cut and would take this with it

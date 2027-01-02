@@ -13,7 +13,7 @@ import { PipelineDeps, RunDisposition, runTask } from "./pipeline.js";
 import { runTaskInRepositories } from "./pipeline-several.js";
 import { markOf } from "./picture-leak.js";
 import { createPushedCommits } from "./pushed-commits.js";
-import { Reporter } from "./reporter.js";
+import { createReporter, Reporter } from "./reporter.js";
 import { StoppedByPerson } from "./run-stops.js";
 import { ClaimedTask, DiffStats, SnapshotEntry } from "./types.js";
 import { BaseAccess, createWorkspace, Workspace } from "./workspace.js";
@@ -501,6 +501,18 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       return { ...done, said: told.mock.calls[0][2] };
     }
     const worktrees = () => names.map((name) => git(clone(name), "worktree", "list").split("\n").length - 1);
+    async function neverPushed(): Promise<string> {
+      await run();
+      const made = git(clone(), "rev-parse", BRANCH);
+      git(origin(), "update-ref", "-d", `refs/heads/${BRANCH}`);
+      return made;
+    }
+    async function commentSaying(work: string): Promise<string> {
+      const comment = vi.fn<ApiClient["comment"]>(async () => {});
+      const api = { comment, release: vi.fn(async () => {}) } as unknown as ApiClient;
+      await createReporter(api, { approved: "todo", review: "in_review", done: "done" }).stopped(claimedTask(), "Ann", work);
+      return comment.mock.calls[0][2];
+    }
     const repository = pipeline === "one repository" ? {} : { repositoryId: "api" };
 
     it("adds what it had committed on top of a person's commit, without force, and records the push", async () => {
@@ -534,6 +546,55 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       await stopped({ startFrom: made, atStep: 1 });
 
       expect(git(clone(), "rev-parse", BRANCH)).toBe(made);
+    });
+
+    it("names the branch and the pull request when it had pushed an earlier commit and added none", async () => {
+      const made = await neverPushed();
+
+      const done = await stopped({ startFrom: made, writes: {}, sequence: [IMPLEMENT, PUSH, PR, POLISH], atStep: 2 });
+
+      expect(remoteHead()).toBe(made);
+      const where = pipeline === "one repository" ? `\`${BRANCH}\`` : `\`${BRANCH}\` in api`;
+      expect(done.said).toBe(
+        `It had committed nothing of its own. An earlier step pushed the commits it continued from to ${where}. Its pull request: https://github.com/acme/api/pull/7. Anything the step under way had written is gone.`,
+      );
+      expect(done.pushes).toHaveLength(1);
+      expect(done.record?.pullRequests).toMatchObject([{ url: "https://github.com/acme/api/pull/7", commit: made }]);
+    });
+
+    it.runIf(pipeline === "several repositories")("pushes an earlier commit that was never pushed beside what it committed in another repository", async () => {
+      const made = await neverPushed();
+
+      const done = await stopped({ startFrom: made, into: 1, sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2 });
+
+      expect(remoteHead()).toBe(made);
+      expect(subjects(`main..${BRANCH}`, "web")).toHaveLength(1);
+      expect(done.said).toContain(`What it had committed is on the branch \`${BRANCH}\` in web. The commits it continued from are on the branch \`${BRANCH}\` in api.`);
+      expect(done.record?.pushedCommits).toEqual(expect.arrayContaining([{ repositoryId: "api", commit: made, checks: [] }]));
+    });
+
+    it.runIf(pipeline === "several repositories")("does not call a person's pushed commit unpushed when another repository refuses the push", async () => {
+      const start = personPushes("theirs.txt", "theirs\n");
+
+      const done = await stopped({ startFrom: start, into: 1, writes: { ".github/workflows/ci.yml": "on: push\n" }, sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2 });
+
+      expect(done.said).toContain(`- api: the commits it continued from are on the branch \`${BRANCH}\`\n- web: not pushed`);
+    });
+
+    it("says where the work is kept after a refusal as long as a comment", async () => {
+      for (const name of names) {
+        const hook = join(origin(name), "hooks", "pre-receive");
+        writeFileSync(hook, `#!/bin/sh\nfor i in $(seq 60); do echo "policy line $i: this branch may not be pushed"; done\nexit 1\n`);
+        chmodSync(hook, 0o755);
+      }
+      let worktree = "";
+
+      const done = await stopped({ sequence: [IMPLEMENT, POLISH, PUSH], atStep: 2, onStep: (path) => { worktree = path; } });
+
+      const comment = await commentSaying(done.said);
+      expect(comment).toContain("pre-receive hook declined");
+      expect(comment).toContain(`\`${worktree}\``);
+      expect(comment).not.toContain("[truncated");
     });
 
     it("goes to another branch when a person rewrote the branch meanwhile", async () => {
