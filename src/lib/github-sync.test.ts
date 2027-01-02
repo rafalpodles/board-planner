@@ -1526,6 +1526,11 @@ describe("what CI said, after the merge (BP-1289)", () => {
       target.linkedPRs = [...target.linkedPRs.filter((l) => !seen.includes(l.url)), ...(add.$literal as Link[])];
       return { modifiedCount: 1 };
     });
+    taskUpdateMany.mockImplementation(async (filter: { "linkedPRs.url"?: { $in: string[] } }, { $set }: { $set: Record<string, unknown> }) => {
+      const links = rows.flatMap((r) => r.linkedPRs).filter((l) => filter["linkedPRs.url"]?.$in.includes(l.url) && l.ciNotReported);
+      for (const link of links) link.ciReadAt = $set["linkedPRs.$[link].ciReadAt"];
+      return { modifiedCount: links.length };
+    });
   });
 
   describe("a pass read before the merge (BP-1340)", () => {
@@ -1601,7 +1606,7 @@ describe("what CI said, after the merge (BP-1289)", () => {
       }
     });
 
-    it("gives way to open ones when many are read again, and each costs one read although it is still green", async () => {
+    it("gives way to open ones when many are read again, and each costs one read although it is still green, with those left out in doubt", async () => {
       const many = Array.from({ length: 25 }, (_, i) => i + 10);
       const pulls = many.map((number) => ({ ...merged, number, html_url: prUrl(number), updated_at: "2026-09-01T00:00:00Z", head: { ref: `bp-${number}/x`, sha: `sha${number}` } }));
       for (const number of many) {
@@ -1617,8 +1622,11 @@ describe("what CI said, after the merge (BP-1289)", () => {
         expect(asked).toContain(HEAD);
         counts.push(asked.length);
       }
-      expect(counts).toEqual([20, 7, 1, 1]);
-      expect(vi.mocked(fetch).mock.calls).toHaveLength(4);
+      expect(counts).toEqual([20, 2, 2, 2]);
+      const left = rows.slice(1).map(({ linkedPRs: [link] }) => link).filter(({ ciDoubted }) => ciDoubted);
+      expect(left).toHaveLength(3);
+      for (let i = 0; i < 4; i++) await round(open, ...pulls);
+      expect(asked).toEqual([HEAD]);
     });
 
     it("is in doubt when the merge is stored over a week late, which no round asks about", async () => {
@@ -1899,7 +1907,6 @@ describe("what CI said, after the merge (BP-1289)", () => {
 
   it.each([
     ["with nothing reported", runs(), { ci: "none" }],
-    ["while GitHub does not answer", 500, { ci: "unknown" }],
     ["as a pass", runs("success"), { ci: "success", ciPassed: true }],
   ])("asks once after a merge CI had not finished for, found %s, and then stops", async (_name, answer, expected) => {
     github[HEAD] = runs(null);
@@ -1939,6 +1946,55 @@ describe("what CI said, after the merge (BP-1289)", () => {
     expect(asked).toEqual([]);
   });
 
+  it("asks again about a build that was going at the merge when GitHub did not answer then (BP-1340)", async () => {
+    github[HEAD] = runs(null);
+    await round(open);
+    github[HEAD] = 502;
+    await round(merged);
+    expect(stored()).toMatchObject({ state: "merged", ci: "unknown", ciReadAt: null });
+    expect(await round(merged)).toMatchObject({ tasksWritten: 0 });
+    expect(asked).toEqual([HEAD]);
+
+    github[HEAD] = runs("success");
+    await round(merged);
+    expect(stored()).toMatchObject({ ci: "success", ciPassed: true, ciReadAt: expect.any(Date) });
+    await round(merged);
+    expect(asked).toEqual([]);
+  });
+
+  it("reads a burst of new merges before open ones not touched since, and the open ones in the next round (BP-1340)", async () => {
+    const pulls = Array.from({ length: 25 }, (_, i) => i + 10).map((number) => {
+      rows.push(row(number));
+      github[`sha${number}`] = runs("success");
+      return { ...merged, number, html_url: prUrl(number), updated_at: "2026-09-01T00:00:00Z", head: { ref: `bp-${number}/x`, sha: `sha${number}` } };
+    });
+    await round(open, ...pulls);
+    expect(asked).toHaveLength(20);
+    expect(asked).not.toContain(HEAD);
+    await round(open, ...pulls);
+    expect(asked).toHaveLength(6);
+    expect(asked).toContain(HEAD);
+  });
+
+  it("lets open ones go before merges GitHub did not answer about, and keeps the turn of one the cap left out (BP-1340)", async () => {
+    const busy = Array.from({ length: 20 }, (_, i) => ({ ...open, number: 100 + i, html_url: prUrl(100 + i), head: { ref: "bp-5/y", sha: `busy${i}` } }));
+    const touched = { ...merged, updated_at: "2026-09-01T00:00:00Z" };
+    github[HEAD] = 502;
+    await round(touched);
+    expect(stored()).toMatchObject({ ci: "unknown" });
+    await round(touched, ...busy);
+    expect(asked).not.toContain(HEAD);
+
+    rules.main = [requires("gate")];
+    github[HEAD] = runs();
+    await round(touched);
+    expect(rows[0].linkedPRs.find((l) => l.url === prUrl(1))).toMatchObject({ ciNotReported: true });
+    taskUpdateMany.mockClear();
+    await round(touched, ...busy);
+    expect(asked).not.toContain(HEAD);
+    expect(taskUpdateMany).not.toHaveBeenCalled();
+  });
+
   it("asks about each build that is going, not only the latest (BP-1340)", async () => {
     rows.push(row(6));
     const older = { ...mergedAgo(3_600_000), number: 2, html_url: prUrl(2), head: { ref: "bp-6/x", sha: "older" } };
@@ -1955,18 +2011,34 @@ describe("what CI said, after the merge (BP-1289)", () => {
     expect(asked).toEqual([]);
   });
 
-  it("asks by itself about only the latest merge that a required check never reported on, and a person's sync about each (BP-1340)", async () => {
-    rules.main = [requires("gate")];
-    rows.push(row(6));
-    const older = { ...mergedAgo(3_600_000), number: 2, html_url: prUrl(2), head: { ref: "bp-6/x", sha: "older" } };
-    await round(older, merged);
-    expect(stored()).toMatchObject({ ci: "running", ciNotReported: true });
-    await round(older, merged);
-    expect(asked).toEqual([HEAD]);
+  it("takes one merge in a round where a required check has not reported, in turns, and a person's sync takes each (BP-1340)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      rules.main = [requires("gate")];
+      rows.push(row(6));
+      const older = { ...mergedAgo(3_600_000), number: 2, html_url: prUrl(2), head: { ref: "bp-6/x", sha: "older" } };
+      const next = async () => {
+        vi.setSystemTime(Date.now() + 300_000);
+        const { tasksWritten } = (await round(older, merged)) as { tasksWritten: number };
+        return { asked: [...asked], tasksWritten };
+      };
+      expect((await next()).asked.sort()).toEqual([HEAD, "older"]);
+      expect(stored()).toMatchObject({ ci: "running", ciNotReported: true });
+      for (const sha of [HEAD, "older", HEAD, "older"]) expect(await next()).toEqual({ asked: [sha], tasksWritten: 0 });
 
-    asked = [];
-    await syncGithubPullRequests(db, project(), "u1");
-    expect(asked.sort()).toEqual([HEAD, "older"]);
+      github[HEAD] = 502;
+      for (const sha of [HEAD, "older"]) expect((await next()).asked).toEqual([sha]);
+
+      asked = [];
+      await syncGithubPullRequests(db, project(), "u1");
+      expect(asked.sort()).toEqual([HEAD, "older"]);
+
+      github.older = { check_runs: [{ name: "gate", status: "completed", conclusion: "success" }] };
+      for (let i = 0; i < 2; i++) await next();
+      expect(stored(6)).toMatchObject({ ci: "success", ciPassed: true, ciNotReported: false });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("asks once about one that was opened and merged between two rounds", async () => {
@@ -2001,15 +2073,20 @@ describe("what CI said, after the merge (BP-1289)", () => {
     expect(stored(6)).toMatchObject({ ci: "none", ciPassed: false, ciReadAt: null });
   });
 
-  it("keeps an outcome stored before the upgrade even when the one look fails", async () => {
+  it("keeps a failure stored before the upgrade while GitHub does not answer, and asks until it does", async () => {
     rows = [row(5, [{ provider: "github", number: 1, title: "t", state: "open", url: prUrl(1), ci: "failure", ciLabel: "e2e", headSha: HEAD }])];
     github[HEAD] = 500;
 
     await round(merged);
     await round(merged);
+    expect(asked).toEqual([HEAD]);
+    expect(stored()).toMatchObject({ ci: "failure", ciLabel: "e2e", ciReadAt: null });
 
+    github[HEAD] = runs("failure");
+    await round(merged);
+    await round(merged);
     expect(asked).toEqual([]);
-    expect(stored()).toMatchObject({ ci: "failure", ciLabel: "e2e", ciReadAt: expect.any(Date) });
+    expect(stored()).toMatchObject({ ci: "failure", ciReadAt: expect.any(Date) });
   });
 
   it("does not say a pass stored before the upgrade was read now when GitHub does not answer", async () => {
@@ -2020,10 +2097,11 @@ describe("what CI said, after the merge (BP-1289)", () => {
     expect(stored()).toMatchObject({ state: "open", ci: "success", ciPassed: false, ciReadAt: null });
     expect(await round(open)).toMatchObject({ tasksWritten: 0 });
 
-    await round(merged);
-    expect(asked).toEqual([HEAD]);
-    await round(merged);
-    expect(asked).toEqual([]);
+    for (let i = 0; i < 2; i++) {
+      await round(merged);
+      expect(asked).toEqual([HEAD]);
+    }
+    expect(stored()).toMatchObject({ state: "merged", ciPassed: false, ciReadAt: null });
 
     rows = [row(5, [{ provider: "github", number: 1, title: "t", state: "open", url: prUrl(1), ci: "success", ciLabel: "e2e", headSha: HEAD }])];
     await round(open);

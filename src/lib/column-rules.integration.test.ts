@@ -1997,6 +1997,40 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect((await stored(id)).status).toBe("ready_to_test");
     });
 
+    it("does not let a task in on a green an older version stored, when the cap left no room to read it", async () => {
+      const { id, sync } = await merge({ check: "failure" });
+      const { key } = (await db.Project.findById(projectId).lean())!;
+      await db.Task.updateOne({ _id: id }, { $set: { linkedPRs: [link({ mergedAt: (github.pulls.get(7) as Pull).mergedAt, ciReadAt: new Date(Date.now() - 600_000) })] } });
+      for (let number = 20; number < 40; number++) {
+        await task();
+        github.pulls.set(number, { number, title: `feat: it (${key}-${number - 18})`, at: "2027-01-01T12:00:00Z" });
+      }
+      await sync();
+      expect((await stored(id)).linkedPRs).toMatchObject([{ state: "merged", ci: "success", ciDoubted: true }]);
+      refusedFor(await move(id, "adminToken"), "ci:ci_failed");
+    });
+
+    it("takes turns where a required check has not reported, without the task reading as edited", async () => {
+      github.required = ["gate"];
+      const { id, sync } = await merge();
+      const { key } = (await db.Project.findById(projectId).lean())!;
+      const other = await task();
+      github.pulls.set(8, { number: 8, merged: true, mergedAt: new Date(), title: `feat: it (${key}-2)` });
+      await sync();
+      const before = await Promise.all([id, other].map(stored));
+      const asked: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        github.calls.length = 0;
+        await sync();
+        asked.push(...github.calls.filter((path) => path.endsWith("/check-runs")).map((path) => /sha\d/.exec(path)![0]));
+      }
+      expect(asked).toHaveLength(4);
+      expect(new Set(asked.slice(0, 2))).toEqual(new Set(["sha7", "sha8"]));
+      expect(asked.slice(2)).toEqual(asked.slice(0, 2));
+      const after = await Promise.all([id, other].map(stored));
+      expect(after.map(({ updatedAt }) => updatedAt)).toEqual(before.map(({ updatedAt }) => updatedAt));
+    });
+
     it("makes the same requests as before for what did not change", async () => {
       const { sync } = await merge();
       github.calls.length = 0;

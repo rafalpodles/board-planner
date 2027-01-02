@@ -82,6 +82,10 @@
       "writes": 1,
       "why": "the checklist only"
     },
+    "src/lib/github-sync.ts#endTurn": {
+      "writes": 1,
+      "why": "when CI of a pull request was last read only"
+    },
     "src/lib/github-sync.ts#rereadPullRequest": {
       "writes": 1,
       "why": "what is known of a pull request only"

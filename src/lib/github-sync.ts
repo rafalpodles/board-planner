@@ -146,12 +146,12 @@ function carryForward(
   const stands = fresh.requirementsUnread === true;
   if (previous?.ci && (stands || CARRYABLE.has(previous.ci) || settled || (nobodyAsked && previous.state === "merged"))) {
     const kept = keptChecks(previous, fresh);
-    if (isPassBeforeMerge(previous, fresh) && !(nobodyAsked && previous.state === "merged")) kept.ciDoubted = true;
-    // A build that was still going at the merge is owed its one look until GitHub answers
+    if (isPassBeforeMerge(previous, fresh) && !(nobodyAsked && previous.state === "merged" && !isRecentMerge(fresh))) kept.ciDoubted = true;
+    // A build that was still going at the merge is owed its look until GitHub answers
     return stands && merged && !settled ? { ...kept, ciReadAt: null } : kept;
   }
-  // An open one GitHub did not answer about has not been read. A merged one keeps the attempt, which
-  // is what stops it being asked about again.
+  // An open one GitHub did not answer about has not been read. A merged one keeps what the read says of
+  // itself: whether there is more to learn by asking again.
   return merged ? answer : { ...answer, ciReadAt: null };
 }
 
@@ -198,6 +198,9 @@ function isSettled(link: ILinkedPR, pr: Pick<ParsedPR, "state" | "mergedAt" | "h
 /** Past this a merged pull request is history, and a deploy must not go and ask about all of it. */
 const RECENTLY_MERGED_MS = 7 * 24 * 60 * 60 * 1000;
 
+const isRecentMerge = ({ state, mergedAt }: Pick<ParsedPR, "state" | "mergedAt">, now = Date.now()): boolean =>
+  state === "merged" && !!mergedAt && now - mergedAt.getTime() < RECENTLY_MERGED_MS;
+
 /**
  * What the board already holds about the pull requests that merged recently: the links whose answer
  * is settled, on whichever task they sit, and the addresses still owed their one look.
@@ -207,9 +210,9 @@ const RECENTLY_MERGED_MS = 7 * 24 * 60 * 60 * 1000;
  *
  * While the token is known to be refused CI results, only the latest merge is asked about: enough to
  * notice that access was given, after which the next round asks about the rest. The same goes for the
- * merges whose result is doubted, unless a person asked: GitHub may never say which workflow ran. And
- * for those where a required check has not reported, which may never come. A build that is going is
- * asked about in every round until it ends.
+ * merges whose result is doubted, unless a person asked: GitHub may never say which workflow ran. Those
+ * where a required check has not reported, which may never come, take turns, one in a round (`inTurn`).
+ * A build that is going is asked about in every round until it ends.
  *
  * A person's round moves a merged task on, so where that takes a green CI, a failure read before the
  * merge is read once more too: a run that started in between may have replaced it.
@@ -226,11 +229,9 @@ async function recentMerges(
   const unsettled = new Set<string>();
   const again = new Set<string>();
   const doubted = new Set<string>();
-  const notReported = new Set<string>();
+  const notReported = new Map<string, number>();
   const movesOnCi = byPerson && rulesOf(project, "ready_to_test").some(({ rule }) => rule === "ci");
-  const recent = prs.filter(
-    (pr) => pr.state === "merged" && pr.headSha && pr.mergedAt && now - pr.mergedAt.getTime() < RECENTLY_MERGED_MS
-  );
+  const recent = prs.filter((pr) => pr.headSha && isRecentMerge(pr, now));
   if (recent.length === 0) return { settled, unsettled, again };
 
   const byUrl = new Map(
@@ -254,19 +255,23 @@ async function recentMerges(
       settled.set(pr.url, link);
       continue;
     }
-    if (link.state === "merged" && link.ciReadAt) again.add(pr.url);
+    if (link.state === "merged" && (link.ciReadAt || link.ci === "unknown")) again.add(pr.url);
     if (link.ciDoubted) doubted.add(pr.url);
-    else if (link.state === "merged" && link.ci === "running" && link.ciNotReported) notReported.add(pr.url);
+    else if (link.state === "merged" && link.ci === "running" && link.ciNotReported) notReported.set(pr.url, readTime(link));
   }
   const existing = new Set(tasks.map((task) => task.taskNumber));
   const owed = recent
     .filter((pr) => !settled.has(pr.url) && pr.matchedTaskNumbers.some((number) => existing.has(number)))
     .sort((one, other) => other.mergedAt!.getTime() - one.mergedAt!.getTime());
   const refused = (project.githubConnection?.missingAccess ?? []).length > 0;
-  const latestOnly = [doubted, notReported].map((urls) => ({ urls, latest: owed.find((pr) => urls.has(pr.url)) }));
-  const asked = byPerson ? owed : owed.filter((pr) => latestOnly.every(({ urls, latest }) => !urls.has(pr.url) || pr === latest));
+  const latestDoubted = owed.find((pr) => doubted.has(pr.url));
+  const inTurn = owed
+    .filter((pr) => notReported.has(pr.url) && !doubted.has(pr.url))
+    .sort((one, other) => notReported.get(one.url)! - notReported.get(other.url)!)
+    .at(0);
+  const asked = byPerson ? owed : owed.filter((pr) => (!doubted.has(pr.url) && !notReported.has(pr.url)) || pr === latestDoubted || pr === inTurn);
   for (const pr of refused ? asked.slice(0, 1) : asked) unsettled.add(pr.url);
-  return { settled, unsettled, again };
+  return { settled, unsettled, again, inTurn: inTurn?.url };
 }
 
 /**
@@ -656,6 +661,14 @@ function githubSource(db: ScopedDb, project: SyncableProject, repositoryUrl: str
   return { ok: true, owner: parsed.owner, repo: parsed.repo, token: decryptSecret(project.githubToken, db.organisation) };
 }
 
+/** The round writes nothing when the answer is the same, and the next turn goes by when each was read */
+const endTurn = (db: ScopedDb, project: SyncableProject, urls: string[], ciReadAt: Date | null) =>
+  db.Task.updateMany(
+    { project: project._id, "linkedPRs.url": { $in: urls } },
+    { $set: { "linkedPRs.$[link].ciReadAt": ciReadAt } },
+    { arrayFilters: [{ "link.url": { $in: urls }, "link.ciNotReported": true }], timestamps: false }
+  );
+
 async function storeRound(
   db: ScopedDb,
   project: SyncableProject,
@@ -667,7 +680,7 @@ async function storeRound(
   requirements?: { acceptRecent: boolean }
 ): Promise<RoundResult> {
   const matched = matchPRsToTasks(fetched, project.key, project.formerKeys || []);
-  const { settled, unsettled, again } = await recentMerges(db, project, repositoryUrl, matched, actor !== null);
+  const { settled, unsettled, again, inTurn } = await recentMerges(db, project, repositoryUrl, matched, actor !== null);
   const checkedPRs = await withChecks(
     matched,
     owner,
@@ -680,6 +693,7 @@ async function storeRound(
     actor === null ? undefined : Date.now(),
     again
   );
+  const took = checkedPRs.find((pr) => pr.url === inTurn && (pr.ciReadAt || pr.ci !== "none"));
   const missingAccess = accessMissing(checkedPRs);
   // Refused here while the same token could read others, so it is about this commit, not the token
   for (const pr of missingAccess?.length === 0 ? checkedPRs : []) {
@@ -835,6 +849,8 @@ async function storeRound(
       written++;
     }
   }
+
+  if (took) await endTurn(db, project, [took.url, configuredUrl("github", repositoryUrl, took.number)], readAtOf({ ...took, ciReadAt: new Date() }));
 
   return {
     ok: true,
