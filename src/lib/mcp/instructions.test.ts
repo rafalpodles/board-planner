@@ -40,10 +40,27 @@ describe("the server's instructions", () => {
     expect([...named].filter((name) => !tools.has(name))).toEqual([]);
   });
 
-  it("start work by taking the task, and stop by releasing it", () => {
-    expect(SERVER_INSTRUCTIONS).toContain("Before working a task yourself: take_task");
-    expect(SERVER_INSTRUCTIONS).toContain("release_task");
-    expect(SERVER_INSTRUCTIONS).toContain("resume: true");
+  it("open with what stands alone: taking, a refusal, releasing and dispatching, in the part Codex may keep", () => {
+    expect(SERVER_INSTRUCTIONS.slice(0, 512).split("\n").slice(2, 4)).toEqual([
+      "- Before working a task yourself: take_task, then add_comment with your approach. That moves it to the active column, assigns it to you and keeps other sessions and machines off. Refused: do what the refusal says. Stopping before review: release_task, unless a person must decide.",
+      "- Dispatching: assign it with update_task and leave the card in its column; whoever does the work takes it. Subagents share your hold: give each a different task.",
+    ]);
+  });
+
+  it("say that the old two writes may hold nothing", () => {
+    expect(SERVER_INSTRUCTIONS).toContain("Moving and assigning by hand may hold nothing.");
+  });
+
+  it("resume only the agent's own latest hold", () => {
+    expect(SERVER_INSTRUCTIONS).toContain("\n- After a reconnect, take_task with resume: true only if the time in the refusal is your latest hold.since. Later means another agent has it: stop.\n");
+  });
+
+  it("keep a question for a person held where there is no review column", () => {
+    expect(SERVER_INSTRUCTIONS).toContain("(else the first review column; with none, leave it there and keep the hold), and stop.");
+  });
+
+  it("ask for a person only for new group mappings, since removing one is allowed", () => {
+    expect(SERVER_INSTRUCTIONS).toContain(" new group mappings,");
   });
 
   it("fit in the 2,048 characters an older Claude Code keeps of them", () => {
@@ -59,9 +76,52 @@ describe("the server's instructions", () => {
 describe("every text an agent here starts a task by", () => {
   const read = (file: string) => readFileSync(path.join(process.cwd(), file), "utf8");
 
-  it.each(["plugins/board-planner/skills/board-planner/SKILL.md", ".claude/skills/bp-task/SKILL.md"])("%s takes it and releases it", (file) => {
-    expect(read(file)).toContain("`take_task`");
-    expect(read(file)).toContain("`release_task`");
+  const SKILL = "plugins/board-planner/skills/board-planner/SKILL.md";
+  const BP_TASK = ".claude/skills/bp-task/SKILL.md";
+  const between = (file: string, from: string, to: string) => read(file).split(from)[1].split(to)[0];
+
+  it("starts with take_task, never with a move and an assignee", () => {
+    const first = between(SKILL, "Two writes, before the first line of code:", "- **").trim().split("\n");
+    expect(first).toEqual([
+      "1. `take_task`. In one step the task moves to the board's `active` column, is assigned to you and is held for this session, so no other session or worker machine can start it. Keep the time in `hold.since`.",
+      "2. `add_comment` with the approach in a few sentences.",
+    ]);
+    const start = between(BP_TASK, "## 0. Pick", "## 1. Build").split("\n").filter((line) => line.startsWith("- `"));
+    expect(start).toHaveLength(1);
+    expect(start[0]).toMatch(/^- `take_task`, then `add_comment` with the approach\. /);
+    expect(between(BP_TASK, "## 0. Pick", "## 1. Build")).not.toContain("change_task_status");
+  });
+
+  it.each([
+    [SKILL, "When you only hand out work, assign it with `update_task` and leave the card in its column; whoever does the work takes it."],
+    [BP_TASK, "A lead assigns with `update_task` and leaves the card in its column; whoever does the work takes it."],
+  ])("dispatches by assigning alone (%s)", (file, sentence) => {
+    expect(read(file)).toContain(sentence);
+  });
+
+  it.each([
+    [SKILL, "Call `take_task` with `resume: true` only if the time in the refusal is your latest `hold.since`. If it is later, another agent has the task: stop. Each resume gives a new `hold.since`; keep that one."],
+    [BP_TASK, "After a reconnect, `take_task` with `resume: true` only if the time in the refusal is your latest `hold.since`; each resume gives a new one."],
+  ])("resumes only its own latest hold (%s)", (file, sentence) => {
+    expect(read(file)).toContain(sentence);
+  });
+
+  it.each([
+    [SKILL, "- **Stopping without finishing:** comment what is done and what is left, then `release_task`."],
+    [BP_TASK, "- Stopping before review: comment what is done and what is left, then `release_task`. Not when a question waits for a person: that is `needs_human_review`"],
+  ])("releases what it will not finish, and not a question for a person (%s)", (file, sentence) => {
+    expect(read(file)).toContain(sentence);
+  });
+
+  it.each([
+    [SKILL, "When the request named this task, say who has it, or that it is done, and stop."],
+    [BP_TASK, "Refused: when the request named this task, say who has it and stop; otherwise pick another."],
+  ])("does not swap a task it was asked for (%s)", (file, sentence) => {
+    expect(read(file)).toContain(sentence);
+  });
+
+  it("does not release an open question on a board with no review column", () => {
+    expect(read(SKILL)).toContain("- On a board with no `review` column, leave the task where it is and do not release it:");
   });
 
   it("is where AGENTS.md sends Codex", () => {
@@ -72,7 +132,10 @@ describe("every text an agent here starts a task by", () => {
     }
     expect(agents).toContain("`take_task`");
     expect(agents).toContain("`release_task`");
-    expect(agents).toContain("Started by a Board Planner worker?");
+    expect(agents).toContain("skip the parts of bp-task about the board, the worktree and shipping and the first two points below.");
+    const points = agents.split("What people get wrong first:")[1].trim().split("\n");
+    expect(points[0]).toMatch(/^- Start a task with the board's `take_task` tool/);
+    expect(points[1]).toMatch(/^- Work in a worktree of your own/);
   });
 });
 

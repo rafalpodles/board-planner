@@ -7,15 +7,15 @@ description: Use when picking up, implementing, reviewing, shipping or cleaning 
 
 A task is done when it is merged, documented, cleaned up after, and nobody was asked. Every stage below moves the task on the board. Skipping a stage is not finishing early; it is not finishing. Board comments, commits, PR text and docs are in English.
 
-This is the board-planner skill (`plugins/board-planner/skills/board-planner/SKILL.md`, the one users install) with this repository's process on top. Read it once: its pick, claim, escalate and close rules hold here, and the stages below add what this repository asks for.
+This is the board-planner skill (`plugins/board-planner/skills/board-planner/SKILL.md`, the one users install) with this repository's process on top. Read it once: its pick, take, escalate and close rules hold here, and the stages below add what this repository asks for.
 
 ## 0. Pick
 
 - A task named in the request wins. Otherwise pick from `todo`, never from `planned`: assigned to the board's own account first, then highest priority, then oldest.
 - Before anything else: `git ls-remote --heads origin | grep -i <n>`, `gh pr list --state all --search BP-<n>`, and grep `list_tasks` titles for the same subject. Somebody may be on it, or it may already be fixed. Details in `references/git-github.md`.
-- `take_task`, then `add_comment` with the approach. Taking moves the task to `in_progress`, assigns it to the account this connection acts as and holds it, so no other session and no worker starts it. Refused: do what the refusal says, usually pick another; when it says a person took the task back, stop and say so. After a reconnect, `take_task` with `resume: true`, and only when the time in the refusal is your own. Every size starts at once; no plan waits for approval.
-- Stopping before review, for whatever reason: comment what is done and what is left, then `release_task`.
-- One task per agent. A lead that hands tasks to others does not take them: the agent that does the work does, and two subagents of one session never get the same task, since the hold cannot tell them apart.
+- `take_task`, then `add_comment` with the approach. Taking moves the task to `in_progress`, assigns it to the account this connection acts as and holds it, so no other session and no worker starts it. Refused: when the request named this task, say who has it and stop; otherwise pick another. When the refusal says a person took the task back, stop and say so. After a reconnect, `take_task` with `resume: true` only if the time in the refusal is your latest `hold.since`; each resume gives a new one. A task assigned to another person is not refused but taken from them: leave it unless it was named. Every size starts at once; no plan waits for approval.
+- Stopping before review: comment what is done and what is left, then `release_task`. Not when a question waits for a person: that is `needs_human_review`, since `release_task` would put the task back in `todo` with the question open.
+- One task per agent. A lead assigns with `update_task` and leaves the card in its column; whoever does the work takes it. Two subagents of one session never get the same task, since the hold cannot tell them apart.
 - Own worktree outside the repo, branch `bp-<n>/<slug>`, own Mongo container. Recipe in `references/git-github.md`.
 
 ## 1. Build

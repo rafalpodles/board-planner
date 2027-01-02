@@ -5,7 +5,7 @@ Instructions for a coding agent that reads `AGENTS.md`, Codex among them. They a
 1. `CLAUDE.md`: the stack, the structure, the patterns to keep and the environment variables.
 2. `.claude/skills/bp-task/SKILL.md`: how a task is worked, from picking it to cleaning up after the merge. Follow it for every task with a `BP-<n>` key. Open the files it names under `.claude/skills/bp-task/references/` when a stage points to them.
 
-**Started by a Board Planner worker?** Then the worker already holds the task, made the worktree and opens the pull request. Follow its prompt and skip the parts of bp-task about the board, the worktree and shipping.
+**Started by a Board Planner worker?** Then the worker already holds the task, made the worktree and opens the pull request. Follow its prompt, and skip the parts of bp-task about the board, the worktree and shipping and the first two points below.
 
 What people get wrong first:
 

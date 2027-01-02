@@ -12,8 +12,8 @@ The full list is at https://board-planner.com/docs/ai/claude-code-and-mcp/.
 
 ## Taking and giving back
 
-- `take_task` starts a task you will work yourself: the active column, the assignee and the hold in one step. `resume: true` is only for your own hold after a reconnect.
-- `release_task` gives back a task you will not finish. After a move to review or done there is nothing to release.
+- `take_task` starts a task you will work yourself: the active column, the assignee and the hold in one step. It also takes a task from the person it is assigned to. `resume: true` is only for your own hold after a reconnect, which is the one whose time is your latest `hold.since`.
+- `release_task` gives back a task you will not finish: to the column it came from, or the approved one if that was active or is done. After a move to review or done there is nothing to release.
 
 ## Writing
 

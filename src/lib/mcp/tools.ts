@@ -463,14 +463,17 @@ export function registerPlannerTools(server: McpServer): void {
       description:
         "Take a task to work on it yourself: in one step it moves to the active column, is assigned to you and is held " +
         "for this session, so no other session, worker machine or sync can start, move, reassign, archive or delete it. " +
-        "Of two sessions taking it at once exactly one gets it; the other is told who has it and since when. The hold " +
-        "lasts 2 hours and every call of this session renews it, reads included; after that somebody else may take the " +
-        "task. Moving it out of the active column or naming another assignee ends the hold, and release_task gives " +
-        "the task back. A backlog task is taken too, so choose one from an approved column unless you were told otherwise. " +
-        "Refused for a done task and for one that names an agent, which a worker machine runs. Remember the time in " +
-        "hold.since: after a reconnect it is how you tell your own hold from another agent's. Calling it again on a task this session holds is safe and " +
-        "answers alreadyHeld. Subagents of one session share its hold and cannot be told apart, so hand each of them a " +
-        "different task.",
+        "Of two sessions taking it at once exactly one gets it; the other is told who has it and since when. " +
+        "A task assigned to somebody else is not refused but taken from them, and a person working without an agent " +
+        "holds nothing: leave those unless you were asked for that task. A backlog task is taken too, so choose one from " +
+        "an approved column unless you were told otherwise. Refused for a done task and for one that names an agent, " +
+        "which a worker machine runs. The hold lasts 2 hours from this session's last call, reads included; then " +
+        "somebody else may take the task. A client that sends no session id, or has reconnected, does not renew it by " +
+        "other calls, so in long work call this again now and then: on a task this session holds it is safe and answers " +
+        "alreadyHeld. Moving it out of the active column or naming another assignee ends the hold, and release_task gives " +
+        "the task back. Keep the latest hold.since, which each resume renews: after a reconnect it is how you tell your " +
+        "own hold from another agent's. Subagents of one session share its hold and cannot be told apart, so hand each " +
+        "of them a different task.",
       inputSchema: strictInput(
         {
           taskKey: z.string().describe("Task key (e.g. 'CP-1')"),
@@ -478,8 +481,8 @@ export function registerPlannerTools(server: McpServer): void {
             .boolean()
             .optional()
             .describe(
-              "Only after a refusal naming your own connection, and only when the time it gives is when you took the " +
-                "task yourself: takes your own hold over into this session after a reconnect. A later time is another " +
+              "Only after a refusal naming your own connection, and only if the time in it is your latest hold.since: " +
+                "takes your own hold over into this session after a reconnect. A later time is another " +
                 "agent's hold, which the server cannot tell from yours, so never resume that one."
             ),
         },
@@ -509,8 +512,9 @@ export function registerPlannerTools(server: McpServer): void {
     "release_task",
     {
       description:
-        "Give back a task this session took with take_task and will not finish: it returns to the column it came from " +
-        "and to whoever it was assigned to before, free for anybody to take. Do not call it after moving the task to " +
+        "Give back a task this session took and will not finish: it returns to the column it came from, or to the " +
+        "approved column when that one is active or done, and to whoever it was assigned to before, free for anybody to " +
+        "take. Not for a question only a person can answer: move that one to a review column. Do not call it after moving the task to " +
         "review or done, which already ended the hold. Refused for a task another session holds.",
       inputSchema: strictInput({ taskKey: z.string().describe("Task key (e.g. 'CP-1')") }, { writes: true }),
     },

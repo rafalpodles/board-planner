@@ -27,7 +27,7 @@ When a role has several columns, take the first in `order` unless the stage belo
 
 ## The escalation column
 
-The column for "a person has to look at this" is the `review` column with `triggersPmReview: true` — Needs Human Review on a board with the default columns. With none flagged it is the first `review` column, as it is for the board's own workers; with no `review` column at all, leave the task where it is. The comment carries the question: the column is the signal, the comment is the content.
+The column for "a person has to look at this" is the `review` column with `triggersPmReview: true` — Needs Human Review on a board with the default columns. With none flagged it is the first `review` column, as it is for the board's own workers; with no `review` column at all, leave the task where it is and do not release it. The comment carries the question: the column is the signal, the comment is the content.
 
 A `blocked` column is for waiting on something outside the task, such as another team or a vendor, not for a question to a person.
 

@@ -18,7 +18,7 @@ Statuses are project-defined board columns mapped to semantic roles (`backlog`, 
 
 A task held by a running worker (`execution.runId` set) refuses to leave its column with a 409 naming the worker; do not force it from a machine session.
 
-A task an agent session took (`hold` in `get_task`) refuses every other session and machine, and a person in the app is never refused. The hold ends with a move out of `in_progress`, with `release_task`, when the task is given to somebody else, or after 2 hours without a call.
+While an agent session holds a task (`hold` in `get_task`), no other session or machine can start, move, reassign, archive or delete it; comments and edits of its text pass, and a person in the app is never refused. The hold ends with a move out of `in_progress`, with `release_task`, when the task is given to somebody else, or after 2 hours without a call.
 
 ## Fields
 

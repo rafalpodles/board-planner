@@ -2161,6 +2161,14 @@ describe("archiving and deleting a task", () => {
   const run = (name: string, args: Record<string, unknown>) => registered().get(name)!.handler(args, extra);
 
   describe("take_task and release_task", () => {
+    it("say what an agent cannot see from an answer", () => {
+      const take = descriptions().get("take_task");
+      expect(take).toContain("A task assigned to somebody else is not refused but taken from them, and a person working without an agent holds nothing: leave those unless you were asked for that task.");
+      expect(take).toContain("A client that sends no session id, or has reconnected, does not renew it by other calls");
+      expect(take).toContain("Keep the latest hold.since, which each resume renews");
+      expect(descriptions().get("release_task")).toContain("or to the approved column when that one is active or done");
+    });
+
     const HOLD = { client: "Claude Code", since: "2027-01-02T10:00:00.000Z" };
 
     it("take by key and say how long the task is held and what ends it", async () => {

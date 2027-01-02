@@ -30,16 +30,17 @@ Two writes, before the first line of code:
 2. `add_comment` with the approach in a few sentences.
 
 - **Do not move and assign it by hand instead.** On a task assigned to somebody else that moves the card and holds nothing.
-- **Refused?** Do what the refusal says. Held by somebody else, run by a worker machine or already done means: take another task.
-- **The hold lasts** 2 hours from your last call, reads included, and ends when you move the task to review. During long work away from the board, read the task now and then.
-- **After a reconnect** the session is new and the refusal names your own connection. If its time is your own `hold.since`, call `take_task` with `resume: true`. If it is later, another agent has the task: stop.
-- **Stopping without finishing:** `release_task` puts the task back in its column and with the person it had. Comment what is done and what is left first.
-- **A refusal says a person took the task back?** Stop, say so to the person you work for, and take it again only if they ask.
+- **Assigned to somebody else?** `take_task` is not refused: it takes the task from them, and a person working without an agent holds nothing that would stop you. Leave such a task unless you were asked for that very one.
+- **Refused?** Do what the refusal says. When the request named this task, say who has it, or that it is done, and stop. Only when you were picking for yourself, take another one.
+- **A refusal says a person took the task back?** Stop, say so to the person you work for, and take it again only if they ask. It may name another session of your connection: if you worked on the task before a reconnect, that was you.
+- **The hold lasts** 2 hours from your last call and ends when you move the task to review. Your calls renew it, unless your client sends no session id or has reconnected without your noticing. So during long work call `take_task` again now and then: it answers that you have the task, or says what to do.
+- **After a reconnect** the session is new and the refusal names your own connection. Call `take_task` with `resume: true` only if the time in the refusal is your latest `hold.since`. If it is later, another agent has the task: stop. Each resume gives a new `hold.since`; keep that one.
+- **Stopping without finishing:** comment what is done and what is left, then `release_task`. The task goes back to the column and the person it had, or to the approved column if it was already being worked when you took it. A question for a person is not this case: see stage 5.
 - **Server with no `take_task`** (an older one): move the task to the `active` column, then `update_task` with yourself as `assignee`.
 
 ### Dispatching is not taking
 
-When you only hand out work or move a card for somebody else, use `update_task` and `change_task_status` and leave it there. `take_task` would take the task from the person it was given to. Give every subagent a different task: subagents of one session share its hold, so it does not keep them apart.
+When you only hand out work, assign it with `update_task` and leave the card in its column; whoever does the work takes it. Moving it to an `active` column can take it for your own session and lock out the agent you gave it to. Give every subagent a different task: subagents of one session share its hold, so it does not keep them apart.
 
 ## 3. Work
 
@@ -58,6 +59,7 @@ A product question, a missing credential, two valid designs with a real trade-of
 
 - `add_comment` with the question, the options and your recommendation.
 - Move the task to the escalation column (`references/columns.md`) and stop working on it. The move ends your hold, so there is nothing to release.
+- On a board with no `review` column, leave the task where it is and do not release it: another agent would take it with the question still open. Your hold then ends 2 hours after your last call, or when a person moves the task, gives it to somebody else or takes it back.
 
 ## 6. Close
 
@@ -77,8 +79,9 @@ More on columns, fields and batches: `references/columns.md`, `references/tools.
 |---------|---------|
 | "I'll move it to In Progress once it works" | `take_task` first. It is what keeps others off it. |
 | "I'll set the status and assign myself" | That is the old way, and on somebody else's task it holds nothing. `take_task`. |
-| "I'll take it, then give it to a subagent or a colleague" | Assign it and stop there. Taking it is for whoever does the work. |
+| "I'll take it, or move it to In Progress, then give it to a subagent or a colleague" | Assign it and leave it in its column. Whoever does the work takes it. |
 | "I'm out of time, I'll leave it in progress" | `release_task`, with a comment on what is left. |
+| "It is assigned to a colleague, but `take_task` let me" | It took the task from them. Take another, unless you were asked for this one. |
 | "The column is probably called `todo`" | Read `get_project`. Columns are the board's own. |
 | "This backlog item looks easy, I'll take it" | Backlog is unapproved. Take from `approved`. |
 | "I found it, so I'll file it as approved" | Filed work goes to the backlog. A person approves it. |
