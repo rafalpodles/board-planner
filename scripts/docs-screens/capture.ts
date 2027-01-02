@@ -52,18 +52,39 @@ async function taskId(page: Page, key: string, taskNumber: number): Promise<stri
   return tasks.find((task) => task.taskNumber === taskNumber)!._id;
 }
 
+// Never "networkidle": a board keeps its live stream open, so its network does not go idle
 async function settle(page: Page): Promise<void> {
-  await page.waitForLoadState("networkidle");
+  await page.waitForFunction(
+    () =>
+      // The settings keep every section in the page, so one that is not on the screen may be loading still
+      ![...document.querySelectorAll('[data-testid="spinner"], p, span')].some(
+        (element) => (element.matches('[data-testid="spinner"]') || element.textContent === "Loading…") && element.checkVisibility()
+      ) &&
+      [...document.images].every((image) => image.complete || image.loading === "lazy")
+  );
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(500);
 }
 
-async function open(page: Page, path: string): Promise<void> {
+// Each part of the sidebar is a request of its own, and every wide picture shows them all
+async function sidebar(page: Page): Promise<void> {
+  if (page.viewportSize()!.width < DESKTOP.width) return;
+  await page.getByRole("link", { name: /^Notifications/ }).filter({ hasText: /\d/ }).waitFor();
+  await page.getByTestId("fleet-panel").getByText("Alex's MacBook Pro").waitFor();
+  await page.getByText("Free plan").waitFor();
+  if (/^\/projects\/[0-9a-f]{24}/.test(new URL(page.url()).pathname)) {
+    await page.getByRole("button", { name: /^Setup Guide/ }).waitFor();
+  }
+}
+
+// `shows` is what the picture is of: text of the page that is there only once its data is
+async function open(page: Page, path: string, ...shows: string[]): Promise<void> {
   await page.goto(`${BASE}${path}`);
+  for (const text of shows) await page.locator("main").getByText(text).first().waitFor();
+  await sidebar(page);
   await settle(page);
 }
 
-// The page never reads the body of one of its requests, so its network does not go idle in Chrome
 async function login(page: Page): Promise<void> {
   await page.goto(`${BASE}/login`);
   await page.getByRole("button", { name: "Sign In", exact: true }).waitFor();
@@ -73,7 +94,7 @@ async function login(page: Page): Promise<void> {
 
 // The wizard on its first step with something typed, so the key suggestion is on the screen
 async function newProject(page: Page): Promise<void> {
-  await open(page, "/projects/new?by=hand");
+  await open(page, "/projects/new?by=hand", "Project Name");
   await page.getByLabel("Project Name").fill("Mobile Companion");
   await page.getByLabel("Description").fill("The companion app for engineers in the field.");
   await page.getByLabel("Project Key").waitFor();
@@ -93,8 +114,7 @@ async function newProjectAccess(page: Page): Promise<void> {
 }
 
 async function board(page: Page): Promise<void> {
-  await open(page, `/projects/${await projectId(page, "ORB")}`);
-  await page.getByText("Usage-based invoice preview").first().waitFor();
+  await open(page, `/projects/${await projectId(page, "ORB")}`, "Usage-based invoice preview");
 }
 
 async function taskOverBoard(page: Page): Promise<void> {
@@ -126,7 +146,7 @@ async function mcp(page: Page, token: string, method: string, params: object): P
 // What an MCP client does with a tool that has a view: it reads the view, puts it in a sandboxed
 // frame and hands it the tool's result. The token lives as long as the shot.
 const widget = (tool: string, args: object) => async (page: Page) => {
-  await open(page, "/my-tasks");
+  await open(page, "/my-tasks", "Invoice PDF renders blank on Safari");
   const minted = await page.evaluate(async () => {
     const response = await fetch("/api/tokens", {
       method: "POST",
@@ -199,9 +219,11 @@ const widget = (tool: string, args: object) => async (page: Page) => {
 };
 const widgetRoot = (page: Page) => page.frameLocator("iframe").locator("#root");
 
-const projectSettings = (section: string) => async (page: Page) =>
-  open(page, `/projects/${await projectId(page, "ORB")}/settings?section=${section}`);
-const accountSettings = (section: string) => async (page: Page) => open(page, `/settings/${section}`);
+const ofProject = (path: string, ...shows: string[]) => async (page: Page) =>
+  open(page, `/projects/${await projectId(page, "ORB")}/${path}`, ...shows);
+const projectSettings = (section: string, ...shows: string[]) => ofProject(`settings?section=${section}`, ...shows);
+const accountSettings = (section: string, ...shows: string[]) => async (page: Page) =>
+  open(page, `/settings/${section}`, ...shows);
 
 // The demo machine goes stale five minutes after `demo.ts ready`, so the two screens that show it
 // come first, and refuse to capture it stale rather than documenting a fault
@@ -216,7 +238,7 @@ const SCENARIOS: Record<string, Scenario> = {
   "settings-workers": {
     viewport: DESKTOP,
     run: async (page) => {
-      await projectSettings("workers")(page);
+      await projectSettings("workers", "Autonomous Workers", "Alex's MacBook Pro")(page);
       await machineIsLive(page);
     },
   },
@@ -228,7 +250,7 @@ const SCENARIOS: Record<string, Scenario> = {
   "admin-workers": {
     viewport: WIDE,
     run: async (page) => {
-      await accountSettings("workers")(page);
+      await accountSettings("workers", "Worker Fleet", "Alex's MacBook Pro")(page);
       await machineIsLive(page);
     },
   },
@@ -279,16 +301,14 @@ const SCENARIOS: Record<string, Scenario> = {
   search: {
     viewport: DESKTOP,
     run: async (page) => {
-      await open(page, "/search?q=invoice");
-      await page.getByText("Invoice PDF renders blank on Safari").waitFor();
-      await settle(page);
+      await open(page, "/search?q=invoice", "Invoice PDF renders blank on Safari");
     },
   },
   "task-detail": { viewport: DESKTOP, run: taskOverBoard },
   "task-detail-dark": { viewport: DESKTOP, dark: true, run: taskOverBoard },
   "task-detail-mobile": {
     viewport: PHONE,
-    run: async (page) => open(page, `/projects/${await projectId(page, "ORB")}/tasks/${await taskId(page, "ORB", 1)}`),
+    run: async (page) => ofProject(`tasks/${await taskId(page, "ORB", 1)}`, "Acceptance criteria")(page),
   },
   "task-comments": {
     viewport: DESKTOP,
@@ -320,7 +340,7 @@ const SCENARIOS: Record<string, Scenario> = {
         if (route.request().method() === "GET") return route.continue();
         saved = true;
       });
-      await open(page, `/projects/${await projectId(page, "ORB")}/tasks/${await taskId(page, "ORB", 11)}`);
+      await ofProject(`tasks/${await taskId(page, "ORB", 11)}`, "Show remaining trial days in the top bar")(page);
       await page.getByRole("button", { name: "Edit", exact: true }).first().click();
       // The title is a textarea too, and it comes first
       await page.getByPlaceholder(/Markdown supported/).click();
@@ -334,22 +354,22 @@ const SCENARIOS: Record<string, Scenario> = {
       return unsaved;
     },
   },
-  dashboard: { viewport: DESKTOP, run: async (page) => open(page, `/projects/${await projectId(page, "ORB")}/dashboard`) },
-  sprints: { viewport: DESKTOP, run: async (page) => open(page, `/projects/${await projectId(page, "ORB")}/sprints`) },
-  "my-tasks": { viewport: DESKTOP, run: (page) => open(page, "/my-tasks") },
-  "pm-chat": { viewport: DESKTOP, run: async (page) => open(page, `/projects/${await projectId(page, "ORB")}/pm`) },
-  "settings-general": { viewport: DESKTOP, run: projectSettings("general") },
-  "settings-board": { viewport: DESKTOP, run: projectSettings("board") },
-  "settings-fields": { viewport: DESKTOP, run: projectSettings("fields") },
-  "settings-integrations": { viewport: DESKTOP, run: projectSettings("integrations") },
-  "settings-pm": { viewport: DESKTOP, run: projectSettings("pm") },
-  "settings-audit": { viewport: DESKTOP, run: projectSettings("audit") },
-  "admin-instance": { viewport: DESKTOP, run: accountSettings("profile") },
-  "account-preferences": { viewport: DESKTOP, run: accountSettings("preferences") },
-  "admin-tokens": { viewport: DESKTOP, run: accountSettings("tokens") },
-  "admin-users": { viewport: DESKTOP, run: accountSettings("users") },
-  "admin-agents": { viewport: DESKTOP, run: accountSettings("agents") },
-  notifications: { viewport: DESKTOP, run: (page) => open(page, "/notifications") },
+  dashboard: { viewport: DESKTOP, run: ofProject("dashboard", "Created vs Completed") },
+  sprints: { viewport: DESKTOP, run: ofProject("sprints", "Sprint 15 — Reporting", "Usage-based invoice preview") },
+  "my-tasks": { viewport: DESKTOP, run: (page) => open(page, "/my-tasks", "Switch tax calculation", "Invoice PDF renders blank") },
+  "pm-chat": { viewport: DESKTOP, run: ofProject("pm", "Added four criteria to") },
+  "settings-general": { viewport: DESKTOP, run: projectSettings("general", "Who Can Use This Board", "Maya Chen") },
+  "settings-board": { viewport: DESKTOP, run: projectSettings("board", "Drag to reorder") },
+  "settings-fields": { viewport: DESKTOP, run: projectSettings("fields", "Difficulty") },
+  "settings-integrations": { viewport: DESKTOP, run: projectSettings("integrations", "Where the Code Lives") },
+  "settings-pm": { viewport: DESKTOP, run: projectSettings("pm", "What the Agent Knows") },
+  "settings-audit": { viewport: DESKTOP, run: projectSettings("audit", "Bug report") },
+  "admin-instance": { viewport: DESKTOP, run: accountSettings("profile", "Your Data") },
+  "account-preferences": { viewport: DESKTOP, run: accountSettings("preferences", "Collapse Empty Columns") },
+  "admin-tokens": { viewport: DESKTOP, run: accountSettings("tokens", "Connected Apps (OAuth)") },
+  "admin-users": { viewport: DESKTOP, run: accountSettings("users", "Maya Chen") },
+  "admin-agents": { viewport: DESKTOP, run: accountSettings("agents", "Agent per Project") },
+  notifications: { viewport: DESKTOP, run: (page) => open(page, "/notifications", "sam mentioned you in ORB-1") },
   "mcp-app-task-card": { viewport: PANE, run: widget("get_task", { taskKey: "ORB-1" }), part: widgetRoot },
   "mcp-app-task-card-phone-dark": {
     viewport: NARROW_PANE,
