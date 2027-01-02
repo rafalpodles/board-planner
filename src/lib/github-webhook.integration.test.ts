@@ -27,6 +27,7 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
   let slow: number;
   let ciStatus: number;
   let pullStatus: number;
+  let required: string[];
 
   const pull = () => ({
     number: 1, title: "fix: it", state: "open", html_url: `${REPOSITORY}/pull/1`, merged_at: null, draft: false,
@@ -92,10 +93,11 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
     slow = 0;
     ciStatus = 200;
     pullStatus = 200;
+    required = [];
     const createdBy = new Types.ObjectId();
     const project = await db.Project.create({
       name: "Webhooks", key: `W${Date.now().toString(36).slice(-6).toUpperCase()}`, formerKeys: ["WH"], createdBy, repositoryUrl: REPOSITORY,
-      githubToken: encryptSecret("stand-in", db.organisation),
+      githubToken: encryptSecret(`stand-in-${secret}`, db.organisation),
       githubWebhook: { secret: encryptSecret(secret, db.organisation), createdAt: new Date() },
     } as never);
     projectId = project._id as Types.ObjectId;
@@ -108,7 +110,9 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
         await new Promise((resolve) => setTimeout(resolve, slow));
         const answer = pathname.endsWith("/check-runs")
           ? { total_count: 1, check_runs: [{ name: "e2e", status: conclusion ? "completed" : "in_progress", conclusion }] }
-          : pathname.endsWith("/status") ? { state: "pending", statuses: [] } : pull();
+          : pathname.endsWith("/status") ? { state: "pending", statuses: [] }
+          : pathname.includes("/rules/branches/") ? required.map((context) => ({ type: "required_status_checks", parameters: { required_status_checks: [{ context }] } }))
+          : pathname.includes("/branches/") ? { protected: false } : pull();
         return new Response(JSON.stringify(answer), { status: /\/(check-runs|status)$/.test(pathname) ? ciStatus : pullStatus });
       })
     );
@@ -165,6 +169,34 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
     await deliver("check_run", checkRun());
     await followedUp();
     expect((await task()).linkedPRs).toMatchObject([{ state: "merged", ci: "failure" }]);
+  }, 40_000);
+
+  it("stores no green from one check while a required one has not reported, and asks what is required once for a build", async () => {
+    required = ["gate"];
+    await deliver("pull_request", { action: "opened", repository: { html_url: REPOSITORY }, pull_request: pull() });
+    await followedUp();
+    for (let i = 0; i < 2; i++) {
+      await deliver("check_run", checkRun({ name: "e2e", conclusion: "success" }));
+      await followedUp();
+      expect((await task()).linkedPRs).toMatchObject([{ ci: "running", ciLabel: "gate", ciNotReported: true, ciPassed: false }]);
+    }
+    expect(pullReads()).toBe(3);
+    expect(asked.filter((path) => path.includes("/branches/"))).toHaveLength(2);
+  }, 40_000);
+
+  it("judges a merge by what the branch requires at that moment, not by the list a build's events share", async () => {
+    required = ["e2e", "stuck"];
+    await deliver("pull_request", { action: "opened", repository: { html_url: REPOSITORY }, pull_request: pull() });
+    await followedUp();
+    expect((await task()).linkedPRs).toMatchObject([{ ci: "running", ciLabel: "stuck", ciNotReported: true }]);
+
+    required = ["e2e"];
+    asked = [];
+    pullState = { state: "closed", merged_at: "2027-01-02T11:00:00Z", updated_at: "2027-01-02T11:00:00Z" };
+    await deliver("pull_request", { action: "closed", repository: { html_url: REPOSITORY }, pull_request: pull() });
+    await followedUp();
+    expect((await task()).linkedPRs).toMatchObject([{ state: "merged", ci: "success", ciLabel: "e2e", ciPassed: true, ciNotReported: false }]);
+    expect({ reads: pullReads(), aboutRules: asked.filter((path) => path.includes("/branches/")).length }).toEqual({ reads: 2, aboutRules: 4 });
   }, 40_000);
 
   it("says that CI was not read when GitHub did not answer about it", async () => {

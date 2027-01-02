@@ -39,15 +39,15 @@ export function pullRequestLook(pr: Pick<ApiLinkedPR, "state" | "ci">): PullRequ
 
 /** Where the pull request has got to, in words: "open", "merged", "e2e failed". */
 export function pullRequestStatusText(
-  pr: Pick<ApiLinkedPR, "state" | "ci" | "ciLabel">
+  pr: Pick<ApiLinkedPR, "state" | "ci" | "ciLabel" | "ciNotReported">
 ): string {
   const what = pr.ciLabel ?? "checks";
   const said: Record<PullRequestLook, string> = {
     merged: "merged",
     closed: "closed without merging",
     open: "open",
-    running: `${what} running`,
-    success: `${what} passed`,
+    running: pr.ciNotReported ? `not reported: ${what}` : `${what} running`,
+    success: /\bpassed$/i.test(what) ? what : `${what} passed`,
     failure: `${what} failed`,
     // The one state GitHub never reports. "Not read" rather than "could not be read", because it
     // covers two causes: a request that failed, and a pull request past the sync's cap that nobody
@@ -59,7 +59,7 @@ export function pullRequestStatusText(
 
 /** The sentence the badge carries as its tooltip and as its accessible name. */
 export function pullRequestSummary(
-  pr: Pick<ApiLinkedPR, "number" | "title" | "state" | "ci" | "ciLabel">
+  pr: Pick<ApiLinkedPR, "number" | "title" | "state" | "ci" | "ciLabel" | "ciNotReported">
 ): string {
   return `#${pr.number} ${pr.title} · ${pullRequestStatusText(pr)}`;
 }

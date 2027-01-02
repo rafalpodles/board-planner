@@ -16,7 +16,11 @@ import type { IGithubReread } from "@/models/githubReread";
 export const JOIN_WINDOW_MS = 3_000;
 /** Longer than a reread takes, so only a process that died loses its commit to another one. */
 export const REREAD_LEASE_MS = 2 * 60 * 1000;
-/** Pull requests read, each up to five requests, out of 5,000 an hour that the account's other boards share. */
+/**
+ * Pull requests read, each up to five requests, out of 5,000 an hour that the account's other boards share.
+ * What their base branch requires is two more: at most once in five minutes for each branch, and at every
+ * read of a merged one (BP-1311).
+ */
 export const REREADS_PER_HOUR = 300;
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -201,7 +205,7 @@ async function askGitHub(db: ScopedDb, project: RereadProject, row: IGithubRerea
   );
   for (const link of unread.slice(0, MAX_PULLS)) {
     const stop = await ask(async () => {
-      const fresh = await rereadPullRequest(db, project, link);
+      const fresh = await rereadPullRequest(db, project, link, { acceptRecent: true });
       if (fresh?.ci === "unknown") ciUnread.add(link.number);
       else if (fresh) ciUnread.delete(link.number);
       return fresh !== null;

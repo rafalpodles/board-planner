@@ -5,6 +5,7 @@ import {
   MAX_CHECKED_PULL_REQUESTS,
   fetchChecks,
   fetchPullRequests,
+  GitHubRateLimited,
   withChecks,
   type ParsedPR,
 } from "./github";
@@ -556,6 +557,17 @@ describe("what a refusal says", () => {
     refusing(429, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1789000000" }, "{}");
 
     await expect(fetchPullRequests("o", "r", "t")).rejects.toThrow(/rate limit/i);
+  });
+
+  it("knows a secondary limit that only its message names, and waits a minute, not until the hourly reset", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const hourly = { "x-ratelimit-remaining": "4321", "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 3000) };
+    refusing(403, hourly, JSON.stringify({ message: "You have exceeded a secondary rate limit. Please wait a few minutes." }));
+
+    const error = await fetchPullRequests("o", "r", "t").catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(GitHubRateLimited);
+    expect((error as GitHubRateLimited).until.getTime() - Date.now()).toBeLessThanOrEqual(60_000);
   });
 
   it("reports an ordinary refusal by its status", async () => {

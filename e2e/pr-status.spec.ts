@@ -58,10 +58,15 @@ const running = { check_runs: [{ name: "e2e", status: "in_progress", conclusion:
 /** What the stub will answer with from here on, and a reset of what it has been asked. */
 async function github(
   request: APIRequestContext,
-  scenario: { pulls: unknown[]; checks?: Record<string, unknown> }
+  scenario: {
+    pulls: unknown[];
+    checks?: Record<string, unknown>;
+    rules?: Record<string, unknown[]>;
+    rulesRefusedWith?: number;
+  }
 ) {
   const response = await request.post(`${GITHUB_STUB_URL}/control`, {
-    data: { pulls: scenario.pulls, checks: scenario.checks ?? {} },
+    data: { ...scenario, checks: scenario.checks ?? {} },
   });
   expect(response.status()).toBe(200);
 }
@@ -364,6 +369,80 @@ test.describe("what CI said stays known after the merge", () => {
 
     await syncNow(request);
     expect(await storedLink(request)).toMatchObject({ ci: "failure" });
+  });
+});
+
+/** BP-1311. A job nobody requires was cancelled, every required check passed, and the badge was red. */
+test.describe("a base branch that requires checks", () => {
+  const onMain = pull({ base: { ref: "main" } });
+  const requires = (...contexts: string[]) => ({
+    main: [
+      {
+        type: "required_status_checks",
+        parameters: { strict_required_status_checks_policy: false, required_status_checks: contexts.map((context) => ({ context })) },
+      },
+    ],
+  });
+  const cancelled = { name: "macOS", status: "completed", conclusion: "cancelled" };
+  const gate = { name: "CI passed", status: "completed", conclusion: "success" };
+
+  test("is green when the required check passed and a job nobody requires was cancelled", async ({ page, request }) => {
+    await signIn(page);
+    const checks = { [HEAD]: { check_runs: [cancelled, gate] } };
+
+    await github(request, { pulls: [onMain], checks });
+    await syncNow(request);
+    await page.goto(`/projects/${PROJECT_KEY}`);
+    await expect(state(page)).toHaveAttribute("data-look", "failure");
+    await expect(state(page).getByText(/macOS failed/)).toBeAttached();
+
+    await github(request, { pulls: [onMain], checks, rules: requires("CI passed") });
+    await syncNow(request);
+    await page.goto(`/projects/${PROJECT_KEY}`);
+    await expect(state(page)).toHaveAttribute("data-look", "success");
+    await expect(state(page).getByText(/· CI passed$/)).toBeAttached();
+    expect(await storedLink(request)).toMatchObject({ ci: "success", ciPassed: true });
+
+    const asked = await askedFor(request);
+    expect(asked.filter((path) => path.includes("branches/"))).toEqual([
+      "/repos/example/board/rules/branches/main",
+      "/repos/example/board/branches/main",
+    ]);
+  });
+
+  test("waits for the required check by name while it has not reported", async ({ page, request }) => {
+    await github(request, { pulls: [onMain], checks: { [HEAD]: passing }, rules: requires("CI passed") });
+    await syncNow(request);
+
+    await signIn(page);
+    await page.goto(`/projects/${PROJECT_KEY}`);
+    await expect(state(page)).toHaveAttribute("data-look", "running");
+    await expect(state(page).getByText(/not reported: CI passed/)).toBeAttached();
+    expect(await storedLink(request)).toMatchObject({ ci: "running", ciPassed: false });
+  });
+
+  test("is judged by every check when the token may not read what is required", async ({ request }) => {
+    await github(request, {
+      pulls: [onMain],
+      checks: { [HEAD]: { check_runs: [cancelled, gate] } },
+      rules: requires("CI passed"),
+      rulesRefusedWith: 403,
+    });
+    await syncNow(request);
+
+    expect(await storedLink(request)).toMatchObject({ ci: "failure", ciLabel: "macOS", ciPassed: false });
+  });
+
+  test("keeps the last answer while GitHub does not say what is required", async ({ request }) => {
+    const checks = { [HEAD]: { check_runs: [cancelled, gate] } };
+    await github(request, { pulls: [onMain], checks, rules: requires("CI passed") });
+    await syncNow(request);
+    const before = await storedLink(request);
+    expect(before).toMatchObject({ ci: "success", ciPassed: true });
+
+    await github(request, { pulls: [onMain], checks, rulesRefusedWith: 502 });
+    expect(await syncNow(request)).toMatchObject({ tasksWritten: 0 });
+    expect(await storedLink(request)).toEqual(before);
   });
 });
 

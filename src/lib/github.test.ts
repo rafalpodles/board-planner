@@ -428,7 +428,7 @@ describe("checking a token before it is stored (BP-1108)", () => {
     safeFetch.mockReset();
     safeFetch
       .mockImplementationOnce(() => answer(200, { login: "rafalpodles" }, { "github-authentication-token-expiration": "2027-01-24 10:00:00 +0100" }))
-      .mockImplementation((url) => answer(200, url.endsWith("/status") ? noStatuses : {}));
+      .mockImplementation((url) => answer(200, url.includes("/status?") ? noStatuses : {}));
 
     const checked = await checkGithubToken("tok", [{ owner: "o", repo: "r" }]);
 
@@ -438,14 +438,14 @@ describe("checking a token before it is stored (BP-1108)", () => {
       "/repos/o/r",
       "/repos/o/r/pulls?state=open&per_page=1",
       "/repos/o/r/commits/HEAD/check-runs?per_page=100&page=1",
-      "/repos/o/r/commits/HEAD/status",
+      "/repos/o/r/commits/HEAD/status?per_page=100",
     ]);
   });
 
   const withCommitAnswers = (checkRuns: () => Promise<Response>, status: () => Promise<Response>) => {
     safeFetch.mockReset();
     safeFetch.mockImplementation((url) =>
-      url.includes("/check-runs") ? checkRuns() : url.endsWith("/status") ? status() : answer(200, { login: "x" })
+      url.includes("/check-runs") ? checkRuns() : url.includes("/status?") ? status() : answer(200, { login: "x" })
     );
     return checkGithubToken("tok", [{ owner: "o", repo: "r" }]);
   };

@@ -997,7 +997,7 @@ describe("GET /api/projects/:projectId/tasks — the board view (BP-1230)", () =
     ]);
     expect(card.blockedBy).toEqual([{ _id: "t3" }]);
     expect(card.linkedPRs).toEqual([
-      { provider: "github", number: 4, title: "PR", state: "open", url: "https://example.test/4", mergedAt: null, ci: "none", ciLabel: null },
+      { provider: "github", number: 4, title: "PR", state: "open", url: "https://example.test/4", mergedAt: null, ci: "none", ciLabel: null, ciNotReported: false },
     ]);
     expect(card.customFieldValues).toEqual({ f1: "x" });
   });
