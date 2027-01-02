@@ -2052,7 +2052,6 @@ export async function acceptHandover(
   return { ok: true, data: accepted as ITask };
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function questionAnnouncesItself(
   { execution, question }: Pick<ITask, "execution" | "question">,
   project: Parameters<typeof getProjectColumns>[0],
@@ -2064,6 +2063,7 @@ function questionAnnouncesItself(
   return aboutToAsk || hasAsked;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function addComment(
   db: ScopedDb,
   projectId: string,

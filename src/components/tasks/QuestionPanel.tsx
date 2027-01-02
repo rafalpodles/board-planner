@@ -67,6 +67,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
   const [busy, setBusy] = useState<"send" | "move" | null>(null);
   const [failure, setFailure] = useState<{ question: string; message: string } | null>(null);
   const [refused, setRefused] = useState<Refusal | null>(null);
+  const [savedFor, setSavedFor] = useState("");
   const card = useRef<HTMLElement>(null);
   const headline = useRef<HTMLHeadingElement>(null);
   const submit = useRef<HTMLButtonElement>(null);
@@ -89,13 +90,26 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
   const text = draft.text.trim();
   const written = !!(option || text);
   const mine = !!viewerId && question.answer?.by?._id === viewerId;
-  const isTheSavedAnswer = mine && question.answer?.option === option && question.answer.text === text;
-  const unsent = !busy && written && !isTheSavedAnswer;
+  const unsent = !busy && written;
+
+  const savedAfterAll = [question, ...(task.earlierQuestions ?? [])].find(({ id, answer }) => {
+    const sent = { option: choice.question === id ? choice.option : "", text: draft.question === id ? text : "" };
+    return !!viewerId && answer?.by?._id === viewerId && answer.option === sent.option && answer.text === sent.text;
+  });
+  if (savedAfterAll) {
+    setSavedFor(savedAfterAll.id);
+    clearForm();
+  }
+
+  function clearForm() {
+    setChoice({ question: "", option: "" });
+    setDraft({ question: "", text: "" });
+  }
 
   function notice(): { text: string; refusal: boolean } | null {
     if (busy) return null;
     const stillFits = text && standing === "answerable" ? " Check that what you wrote still fits." : "";
-    if (refused && refused.question !== question.id) {
+    if (refused && refused.question !== question.id && refused.question !== savedFor) {
       return { text: `Your answer was not sent, because the agent has asked something else since.${stillFits}`, refusal: true };
     }
     if (stillFits && draft.question !== question.id) return { text: `The agent has asked something else since.${stillFits}`, refusal: false };
@@ -127,8 +141,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
         ...(text ? { text } : {}),
       })) as ApiTask;
       await onAnswered(reply);
-      setChoice({ question: "", option: "" });
-      setDraft({ question: "", text: "" });
+      clearForm();
       setFocus("headline");
     } catch (error) {
       const status = (error as { status?: number } | null)?.status;

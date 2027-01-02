@@ -87,6 +87,8 @@ describe("an open question", () => {
     await waitFor(() => expect(onAnswered).toHaveBeenCalledWith(reply));
     expect(post).toHaveBeenCalledWith("/api/projects/TP/tasks/t1/answer", { question: "q1", ...sent });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("question-headline")));
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+    expect(button().disabled).toBe(true);
   });
 
   it("lets a choice be taken back", () => {
@@ -290,6 +292,60 @@ describe("a card that changes under somebody who writes", () => {
     expect((screen.getByRole("radio", { name: /Mongo/ }) as HTMLInputElement).checked).toBe(false);
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("keep them");
     expect(status()).toBe("The agent has asked something else since. Check that what you wrote still fits.");
+  });
+
+  describe("when the answer was saved and only its reply was lost", () => {
+    const SAVED = answeredBy(ME, { option: "Mongo", text: "keep them" });
+    const next = (earlier = SAVED) => task({ question: question({ id: "q2" }), earlierQuestions: [earlier] });
+    async function lost() {
+      post.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      const view = open();
+      fireEvent.click(screen.getByRole("radio", { name: /Mongo/ }));
+      write("keep them ");
+      fireEvent.click(button());
+      await waitFor(() => expect(status()).toMatch(/could not be reached/));
+      return view;
+    }
+    function expectAnEmptyForm() {
+      expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+      expect(screen.getAllByRole("radio").some((each) => (each as HTMLInputElement).checked)).toBe(false);
+      expect(button().disabled).toBe(true);
+      expect(status()).toBe("");
+    }
+
+    it("starts the next question with an empty form", async () => {
+      (await lost()).becomes(next());
+      expectAnEmptyForm();
+    });
+
+    it("does so after a second try was told that it is answered", async () => {
+      const view = await lost();
+      post.mockRejectedValueOnce(refusal(409, ALREADY_ANSWERED));
+      view.afterReload(task({ status: "todo", question: SAVED }));
+      fireEvent.click(button());
+      await waitFor(() => expect(status()).toBe("You already answered this question, and that answer is saved."));
+      view.becomes(next());
+      expectAnEmptyForm();
+    });
+
+    it("does so when the second try already finds the next question", async () => {
+      const view = await lost();
+      post.mockRejectedValueOnce(refusal(409, "There is no such question"));
+      view.afterReload(next());
+      fireEvent.click(button());
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("question-headline")));
+      expectAnEmptyForm();
+    });
+
+    it.each([
+      ["somebody else's", answeredBy(BEN, { option: "Mongo", text: "keep them" })],
+      ["another choice", answeredBy(ME, { option: "Postgres", text: "keep them" })],
+      ["in other words", answeredBy(ME, { option: "Mongo", text: "drop them" })],
+    ])("keeps the words when the saved answer is %s", async (_name, saved) => {
+      (await lost()).becomes(next(saved));
+      expect((screen.getByRole("textbox") as HTMLTextAreaElement).value.trim()).toBe("keep them");
+      expect(status()).toMatch(/asked something else since/);
+    });
   });
 
   it("sends no option the question no longer has", async () => {
