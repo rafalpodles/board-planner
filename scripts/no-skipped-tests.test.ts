@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -8,8 +8,8 @@ import { NoSkippedTests } from "./no-skipped-tests";
 
 const DATABASE = { MONGODB_INTEGRATION_URI: "mongodb://127.0.0.1:1/x" };
 
-function run(file: string, test: string, { env = {}, args = [] }: { env?: Record<string, string>; args?: string[] } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "no-skipped-"));
+function run(file: string, test: string, { env = {}, args = [], line = "" }: { env?: Record<string, string>; args?: string[]; line?: string } = {}) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "no-skipped-")));
   const reporter = JSON.stringify(join(import.meta.dirname, "no-skipped-tests.ts"));
   writeFileSync(
     join(root, "vitest.config.mjs"),
@@ -17,9 +17,9 @@ function run(file: string, test: string, { env = {}, args = [] }: { env?: Record
   );
   writeFileSync(join(root, file), `it("runs", () => {});\n${test}\n`);
   const inherited = { ...process.env };
-  delete inherited.MONGODB_INTEGRATION_URI;
+  for (const name of ["MONGODB_INTEGRATION_URI", "CI", "GITHUB_ACTIONS"]) delete inherited[name];
   try {
-    execFileSync("npx", ["vitest", "run", "--root", root, "--config", join(root, "vitest.config.mjs"), ...args], {
+    execFileSync("npx", ["vitest", "run", "--root", root, "--config", join(root, "vitest.config.mjs"), ...args, ...(line ? [`${join(root, file)}:${line}`] : [])], {
       cwd: join(import.meta.dirname, ".."),
       env: { ...inherited, ...env },
       stdio: "pipe",
@@ -53,6 +53,18 @@ describe("a test that skips itself", { timeout: 60_000 }, () => {
 
   it("is not meant when somebody runs one test by its name", () => {
     expect(run("things.test.js", SKIPS_ITSELF, { args: ["-t", "runs"] }).code).toBe(0);
+  });
+
+  it("is not meant when somebody runs the test on one line", () => {
+    expect(run("things.test.js", SKIPS_ITSELF, { line: "1" })).toEqual({ code: 0, said: "" });
+  });
+
+  it("is not meant when somebody focuses a test on their own computer, and is in CI", () => {
+    const focused = `it.only("is being written", () => {});`;
+    expect(run("things.test.js", focused)).toEqual({ code: 0, said: "" });
+    const inCI = run("things.test.js", focused, { env: { CI: "true" }, args: ["--allowOnly"] });
+    expect(inCI.code).toBe(1);
+    expect(inCI.said).toContain("things.test.js > runs");
   });
 
   it("is looked for in every run of this suite", () => {

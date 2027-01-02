@@ -1,9 +1,11 @@
 /**
  * Keeps one GitHub issue open while CI on main is red: opened by the first red run, commented on by each
- * one after it, closed by the first green one. $RESULT is how "CI passed" ended. A run that is not the
- * newest finished one says nothing, or re-running an old one could close the issue about a newer.
+ * one after it, closed by the first green one. $RESULT is how "CI passed" ended. A run says nothing once
+ * "CI passed" has ended in a newer one, or re-running an old one could close the issue about a newer. It
+ * asks for that job because the newer run itself is not over while its own copy of this script waits.
  */
 export const TITLE = "CI on main is red";
+const GATE = "CI passed";
 const BOT = "github-actions[bot]";
 
 const { RESULT, GITHUB_API_URL, GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_REPOSITORY_OWNER, GITHUB_TOKEN } = process.env;
@@ -16,7 +18,7 @@ interface Issue {
   pull_request?: unknown;
 }
 
-type Ended = { conclusion: string | null };
+type Job = { name: string; conclusion: string | null };
 
 async function github<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const url = `${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}${path}`;
@@ -31,18 +33,18 @@ async function github<T>(path: string, method = "GET", body?: unknown): Promise<
 }
 
 async function newerRunHasSpoken(): Promise<boolean> {
-  const { workflow_runs } = await github<{ workflow_runs: (Ended & { run_number: number })[] }>(
-    "/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=50"
-  );
-  return workflow_runs.some((run) => run.run_number > Number(GITHUB_RUN_NUMBER) && ["success", "failure"].includes(run.conclusion ?? ""));
+  const { workflow_runs } = await github<{ workflow_runs: { id: number; run_number: number }[] }>("/actions/workflows/ci.yml/runs?branch=main&per_page=50");
+  for (const { id } of workflow_runs.filter(({ run_number }) => run_number > Number(GITHUB_RUN_NUMBER))) {
+    const { jobs } = await github<{ jobs: Job[] }>(`/actions/runs/${id}/jobs?per_page=100`);
+    if (jobs.some(({ name, conclusion }) => name === GATE && (conclusion === "success" || conclusion === "failure"))) return true;
+  }
+  return false;
 }
 
 async function failedJobs(): Promise<string[]> {
-  const { jobs } = await github<{ jobs: (Ended & { name: string })[] }>(
-    `/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100`
-  );
+  const { jobs } = await github<{ jobs: Job[] }>(`/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100`);
   return jobs
-    .filter(({ name, conclusion }) => name !== "CI passed" && conclusion && !["success", "skipped"].includes(conclusion))
+    .filter(({ name, conclusion }) => name !== GATE && conclusion && !["success", "skipped"].includes(conclusion))
     .map(({ name, conclusion }) => `- ${name}: ${conclusion}`);
 }
 

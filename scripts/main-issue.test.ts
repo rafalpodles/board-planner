@@ -20,8 +20,11 @@ const JOBS = [
   { name: "This one", conclusion: null },
 ];
 
+/** A newer run on main, of which one job has just ended or not */
+const newer = (run_number: number, name: string, conclusion: string | null) => ({ id: 100 + run_number, run_number, conclusion: null, jobs: [{ name, conclusion }] });
+
 /** What run 10 of main wrote to GitHub, when its gate ended as `result` */
-async function wrote(result: string, { issues = [], runs = [], fails }: { issues?: object[]; runs?: object[]; fails?: (asked: Asked) => boolean } = {}) {
+async function wrote(result: string, { issues = [], runs = [], fails }: { issues?: object[]; runs?: ReturnType<typeof newer>[]; fails?: (asked: Asked) => boolean } = {}) {
   const writes: Asked[] = [];
   const api = createServer(async (request, response) => {
     let text = "";
@@ -29,7 +32,8 @@ async function wrote(result: string, { issues = [], runs = [], fails }: { issues
     const asked = { method: request.method ?? "", path: (request.url ?? "").replace("/repos/acme/board", ""), body: text ? JSON.parse(text) : undefined };
     if (asked.method !== "GET") writes.push(asked);
     if (fails?.(asked)) response.statusCode = 403;
-    const answer = asked.path.includes("/jobs") ? { jobs: JOBS } : asked.path.includes("/workflows/") ? { workflow_runs: runs } : asked.method === "GET" ? issues : {};
+    const of = runs.find(({ id }) => asked.path.startsWith(`/actions/runs/${id}/jobs`));
+    const answer = asked.path.includes("/jobs") ? { jobs: of?.jobs ?? JOBS } : asked.path.includes("/workflows/") ? { workflow_runs: asked.path.includes("status=completed") ? [] : runs } : asked.method === "GET" ? issues : {};
     response.end(JSON.stringify(answer));
   });
   await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
@@ -83,11 +87,19 @@ describe("the issue about a red main", () => {
     expect(await wrote(result)).toEqual([]);
   });
 
-  it("is left alone by an old run that ends after a newer one", async () => {
-    for (const result of ["success", "failure"]) {
-      expect(await wrote(result, { issues: [mine], runs: [{ run_number: 11, conclusion: "failure" }] })).toEqual([]);
-      expect(await wrote(result, { issues: [mine], runs: [{ run_number: 11, conclusion: "cancelled" }, { run_number: 9, conclusion: "success" }] })).not.toEqual([]);
+  it.each(["success", "failure"])("is left alone by an old run that ends in %s once a newer one has passed or failed, though that run goes on", async (result) => {
+    for (const ended of ["success", "failure"]) {
+      expect(await wrote(result, { issues: [mine], runs: [newer(12, "CI passed", null), newer(11, "CI passed", ended)] })).toEqual([]);
     }
+  });
+
+  it.each([
+    ["has not got that far", newer(11, "CI passed", null)],
+    ["was cancelled", newer(11, "CI passed", "cancelled")],
+    ["has a job that failed, its gate not", newer(11, "App", "failure")],
+    ["is older", newer(9, "CI passed", "success")],
+  ])("is written to when the other run %s", async (_what, other) => {
+    expect(await wrote("failure", { issues: [mine], runs: [other] })).toEqual([expect.objectContaining({ path: "/issues/7/comments" })]);
   });
 
   it("is told from a person's issue or a pull request of the same name", async () => {

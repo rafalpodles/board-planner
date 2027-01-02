@@ -93,5 +93,6 @@ describe("the issue about a red main", () => {
     expect(job).toMatch(/^ {4}needs: ci-passed$/m);
     expect(job).toContain("RESULT: ${{ needs.ci-passed.result }}\n");
     expect(job).toMatch(/^ {6}issues: write$/m);
+    expect(job).toMatch(/^ {4}concurrency:\n {6}group: main-issue\n {6}cancel-in-progress: false$/m);
   });
 });

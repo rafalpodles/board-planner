@@ -696,6 +696,10 @@ jobs:
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Two runs that end together would each find no issue and open one
+    concurrency:
+      group: main-issue
+      cancel-in-progress: false
     permissions:
       contents: read
       actions: read
