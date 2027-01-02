@@ -422,7 +422,8 @@
   "src/app/api/projects/[projectId]/tasks/[taskId]/links/route.ts": [
     "tasks",
     "board",
-    "project"
+    "project",
+    "automation"
   ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/release/route.ts": [
     "automation"
