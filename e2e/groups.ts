@@ -174,7 +174,6 @@ export const GROUPS = {
     "mcp-session.spec.ts",
     "task-hold.spec.ts",
     "column-rules.spec.ts",
-    "refused-move.spec.ts",
     "mcp-apps.spec.ts",
     "db-reconnect-leaks.spec.ts",
     "settings-fields-and-templates.spec.ts",
@@ -183,6 +182,7 @@ export const GROUPS = {
     "project-settings-controls.spec.ts",
     "dark-theme.spec.ts",
     "mcp-config.spec.ts",
+    "refused-move.spec.ts",
     "mcp-admin-tools.spec.ts",
   ],
   people: [
