@@ -72,6 +72,17 @@ describe("the organisation's name in Settings (BP-1338)", () => {
     expect(latest().count).toBe(0);
   });
 
+  it("follows a name changed elsewhere once the edit was taken back by hand", () => {
+    const view = loaded();
+    fireEvent.change(field(), { target: { value: "Acmes" } });
+    fireEvent.change(field(), { target: { value: "Acme" } });
+    state.organisation = { name: "Acme Two", plan: "free" };
+    view.rerender(page());
+
+    expect(field().value).toBe("Acme Two");
+    expect(latest().count).toBe(0);
+  });
+
   it("keeps the edit when it could not be saved", async () => {
     loaded();
     fireEvent.change(field(), { target: { value: "Acme Two" } });

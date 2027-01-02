@@ -26,7 +26,7 @@ import {
   seedDottedUser,
 } from "./seed";
 import { signIn as arriveSignedIn } from "./session";
-import { slowFrames, typeFast } from "./slow-frames";
+import { typeAheadOfFrames } from "./held-frames";
 import { TASK_TITLE_MAX_LENGTH } from "@/lib/identifiers";
 
 /**
@@ -807,7 +807,6 @@ test("uploads: an image attaches into the description, an oversized one is refus
 
 // BP-1337
 test("uploads: what is typed straight after a file is attached follows it", async ({ page }) => {
-  await slowFrames(page);
   await openTask(page, FINISHED_TASK_NUMBER);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const field = page
@@ -817,9 +816,11 @@ test("uploads: what is typed straight after a file is attached follows it", asyn
   await field.fill("before after");
   await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(7, 7));
 
-  await page.locator('input[type="file"]').setInputFiles({ name: "proof.png", mimeType: "image/png", buffer: TINY_PNG });
-  await expect(field).toHaveValue(/!\[.*\]\(.+\)/);
-  await typeFast(page, "soon", "er");
+  const attach = async () => {
+    await page.locator('input[type="file"]').setInputFiles({ name: "proof.png", mimeType: "image/png", buffer: TINY_PNG });
+    await expect(field).toHaveValue(/!\[.*\]\(.+\)/);
+  };
+  await typeAheadOfFrames(page, attach, "soon", "er");
 
   await expect(field).toHaveValue(/^before !\[.*\]\(.+\)\nsoonerafter$/);
 });

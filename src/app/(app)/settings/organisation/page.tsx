@@ -93,7 +93,7 @@ export default function OrganisationSettingsPage() {
               dirty={renamed}
               error={renamed && !name.trim() ? "A name is required." : undefined}
               maxLength={ORGANISATION_NAME_MAX}
-              onChange={(e) => setEdited(e.target.value)}
+              onChange={(e) => setEdited(e.target.value === organisation.name ? null : e.target.value)}
               data-testid="organisation-name-input"
             />
           </SettingRow>
