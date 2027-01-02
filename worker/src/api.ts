@@ -104,8 +104,23 @@ export interface ApiClient {
    * so a project route would let any member post a record marked acceptable and then accept it.
    */
   createDecision(record: DecisionRequest): Promise<void>;
+  /** The question a run ended with, which also moves the task to review and ends the run. */
+  askQuestion(request: QuestionRequest): Promise<void>;
   /** What came of the verdict. Only the machine holding the record may say. */
   settleDecision(settlement: DecisionSettlement): Promise<void>;
+}
+
+export interface QuestionRequest {
+  kind: "question";
+  taskId: string;
+  runId: string;
+  question: string;
+  reason: string;
+  options: string[];
+  recommended: string;
+  step: string;
+  stepName: string;
+  stepIndex: number | null;
 }
 
 export interface DecisionRequest {
@@ -593,6 +608,11 @@ export function createApiClient(
     async createDecision(record) {
       const { workerId } = identityOrThrow();
       await request(`/api/workers/${workerId}/decisions`, "POST", record);
+    },
+
+    async askQuestion(question) {
+      const { workerId } = identityOrThrow();
+      await request(`/api/workers/${workerId}/questions`, "POST", question);
     },
 
     async settleDecision(settlement) {

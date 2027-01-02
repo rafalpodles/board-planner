@@ -3,6 +3,7 @@ import { Delivery, pushFault, UnansweredPushError } from "./delivery.js";
 import { Executor } from "./executor.js";
 import { Runner } from "./exec.js";
 import { unexpectedHistory } from "./provenance.js";
+import { AskedByStep, stoppedForAPerson } from "./question.js";
 import { RecordedDir } from "./sandbox.js";
 import { StreamEvent } from "./stream.js";
 import { describedOnPushedCommit } from "./run-record.js";
@@ -12,6 +13,7 @@ import { ClaimedTask, ExecutionResult, JudgedCheck, SnapshotEntry } from "./type
 export type StepOutcome =
   | { kind: "ok" }
   | { kind: "blocked"; reason: string }
+  | { kind: "asked"; question: AskedByStep }
   | { kind: "usage_limit" }
   | { kind: "timeout" }
   | { kind: "machine_fault"; message: string }
@@ -229,9 +231,8 @@ export async function runStep(
     return refusedOver(entry, outcome.finding);
   if (outcome.kind === "error")
     return { kind: "error", message: outcome.message };
-  if (outcome.result.status === "blocked") {
-    return { kind: "blocked", reason: outcome.result.blockedReason };
-  }
+  const stopped = stoppedForAPerson(outcome.result, entry, ctx.position);
+  if (stopped) return stopped;
 
   ctx.state.summary = outcome.result.summary || ctx.state.summary;
   ctx.state.lastResult = outcome.result;

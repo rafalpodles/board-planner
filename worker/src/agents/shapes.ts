@@ -12,7 +12,7 @@ function isStringArray(value: unknown): value is string[] {
 export function isExecutionResult(value: unknown): value is ExecutionResult {
   return (
     isRecord(value) &&
-    (value.status === "completed" || value.status === "blocked") &&
+    (value.status === "completed" || value.status === "blocked" || value.status === "needs_answer") &&
     typeof value.summary === "string" &&
     isStringArray(value.filesChanged) &&
     isStringArray(value.testsAdded) &&

@@ -222,6 +222,9 @@ describe("the codex adapter's run home", () => {
     expect(written.additionalProperties).toBe(false);
     expect(written.required).toEqual(Object.keys(RESULT_SCHEMA.properties));
     expect(written.properties.filesChanged.items).toEqual({ type: "string" });
+    expect(written.properties.status.enum).toContain("needs_answer");
+    expect(written.properties.question.additionalProperties).toBe(false);
+    expect(written.properties.question.required).toEqual(Object.keys(RESULT_SCHEMA.properties.question.properties));
   });
 
   it("keeps the copy to its owner", async () => {

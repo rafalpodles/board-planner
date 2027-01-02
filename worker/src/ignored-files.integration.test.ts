@@ -78,6 +78,7 @@ describe("an ignored file a step wrote, before a gate runs it", () => {
   ) {
     const reporter = {
       blocked: vi.fn<Reporter["blocked"]>(async () => {}),
+      asked: vi.fn<Reporter["asked"]>(async () => {}),
       gateRejected: vi.fn<Reporter["gateRejected"]>(async () => {}),
       released: vi.fn<Reporter["released"]>(async () => {}),
       requeued: vi.fn<Reporter["requeued"]>(async () => {}),

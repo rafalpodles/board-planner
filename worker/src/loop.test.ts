@@ -21,6 +21,7 @@ function apiStub(claim: ApiClient["claim"]) {
     postEvent: vi.fn<ApiClient["postEvent"]>(),
     postRun: vi.fn<ApiClient["postRun"]>(),
     createDecision: vi.fn<ApiClient["createDecision"]>(),
+    askQuestion: vi.fn<ApiClient["askQuestion"]>(),
     settleDecision: vi.fn<ApiClient["settleDecision"]>(),
   };
 }

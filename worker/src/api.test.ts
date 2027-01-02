@@ -963,6 +963,20 @@ describe("createApiClient", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("posts a run's question to the worker's own endpoint, with its credential", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201 });
+    const api = createApiClient(config, fetchMock as never, identityStore);
+    const question = { kind: "question" as const, taskId: "t1", runId: "run-1", question: "Which?", reason: "", options: [], recommended: "", step: "s", stepName: "S", stepIndex: 0 };
+
+    await api.askQuestion(question);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://app.example.com/api/workers/6a7c686f70ed274cf658b1b3/questions");
+    expect(init.method).toBe("POST");
+    expect(init.headers.Authorization).toBe("Bearer cpw_secret");
+    expect(JSON.parse(init.body)).toEqual(question);
+  });
+
   it("posts a phase event to the worker's own events endpoint, not a project one", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
     const api = createApiClient(config, fetchMock as never, identityStore);

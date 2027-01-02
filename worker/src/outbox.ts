@@ -1,4 +1,5 @@
 import { ApiClient, ApiError, reasonIn } from "./api.js";
+import { askOrMove, QuestionReport } from "./question.js";
 import { RunRecord } from "./run-record.js";
 
 // A report that cannot be delivered is worse than a failed run: the merge already happened, so
@@ -8,6 +9,7 @@ import { RunRecord } from "./run-record.js";
 export type OutboxOp =
   | { kind: "comment"; projectId: string; taskId: string; body: string }
   | { kind: "status"; projectId: string; taskId: string; status: string; refundAttempt?: boolean; endedWithQuestion?: boolean; from?: string; fromRun?: string }
+  | ({ kind: "question" } & QuestionReport)
   | { kind: "release"; projectId: string; taskId: string; refund: boolean }
   // A record posted after a merge hits the same redeploy the comment does, and it is the only
   // trace the run leaves — losing it makes a finished run indistinguishable from one that never ran.
@@ -132,6 +134,7 @@ async function deliver(api: ApiClient, op: OutboxOp): Promise<void> {
       ? api.setStatus(op.projectId, op.taskId, op.status, { refundAttempt: true })
       : api.setStatus(op.projectId, op.taskId, op.status);
   }
+  if (op.kind === "question") return askOrMove(api, op);
   if (op.kind === "run") return api.postRun(op.projectId, op.record);
   return op.refund
     ? api.release(op.projectId, op.taskId)

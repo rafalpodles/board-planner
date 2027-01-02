@@ -30,6 +30,7 @@ import {
   whatLanded,
 } from "./pipeline.js";
 import { unexpectedHistory } from "./provenance.js";
+import { questionText, stoppedForAPerson } from "./question.js";
 import { createRunCost } from "./run-cost.js";
 import { describedOnPushedCommit, onTheRemote, recordFor } from "./run-record.js";
 import { scrub } from "./scrub.js";
@@ -403,7 +404,8 @@ export async function runTaskInRepositories(
       return { kind: "tampered", finding: outcome.finding, message: `refusing to run ${entry.name}: the checkout now has ${outcome.finding}` };
     }
     if (outcome.kind === "error") return { kind: "error", message: outcome.message };
-    if (outcome.result.status === "blocked") return { kind: "blocked", reason: outcome.result.blockedReason };
+    const stopped = stoppedForAPerson(outcome.result, entry, position);
+    if (stopped) return stopped;
 
     for (const leg of legs) {
       leg.state.summary = outcome.result.summary || leg.state.summary;
@@ -645,6 +647,9 @@ export async function runTaskInRepositories(
     }
     if (outcome.kind === "blocked") {
       return done({ outcome: "blocked", detail: outcome.reason, report: () => reporter.blocked(task, `${outcome.reason}${unpushed()}`) });
+    }
+    if (outcome.kind === "asked") {
+      return done({ outcome: "blocked", detail: questionText(outcome.question), report: () => reporter.asked(task, outcome.question, unpushed()) });
     }
     if (outcome.kind === "tampered") {
       return done({

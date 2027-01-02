@@ -248,6 +248,7 @@ describe.skipIf(process.platform !== "darwin")("a worktree whose .git file a con
     function run(step: (path: string) => Promise<void>) {
       const reporter = {
         blocked: vi.fn<Reporter["blocked"]>(async () => {}),
+        asked: vi.fn<Reporter["asked"]>(async () => {}),
         gateRejected: vi.fn<Reporter["gateRejected"]>(async () => {}),
         released: vi.fn<Reporter["released"]>(async () => {}),
         requeued: vi.fn<Reporter["requeued"]>(async () => {}),

@@ -20,6 +20,7 @@ import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { HiddenFiles, hiddenFromGit, IgnoredFiles, ignoredFiles, PORCELAIN_STATUS } from "./hidden-files.js";
 import { removeFromWorktree } from "./ignored-removal.js";
 import { pinGit } from "./worktree-pin.js";
+import { questionText } from "./question.js";
 import { Reporter } from "./reporter.js";
 import { SHUTDOWN_SIGNAL } from "./commands.js";
 import { scrub } from "./scrub.js";
@@ -864,6 +865,11 @@ export async function runTask(
             task,
             `${outcome.reason}${unpushedWork(state, worktree.path)}`,
           );
+          return;
+        }
+        if (outcome.kind === "asked") {
+          settle("blocked", questionText(outcome.question));
+          await reporter.asked(task, outcome.question, unpushedWork(state, worktree.path));
           return;
         }
         // The tree is evidence, not just work: the config the agent planted is inside it, and the

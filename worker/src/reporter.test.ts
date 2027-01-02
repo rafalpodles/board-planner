@@ -24,6 +24,7 @@ function apiSpy() {
     postEvent: vi.fn().mockResolvedValue({ applied: true }),
     postRun: vi.fn().mockResolvedValue(undefined),
     createDecision: vi.fn().mockResolvedValue(undefined),
+    askQuestion: vi.fn().mockResolvedValue(undefined),
     settleDecision: vi.fn().mockResolvedValue(undefined),
   };
 }

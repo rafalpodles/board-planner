@@ -176,11 +176,13 @@ function harness(overrides: Partial<PipelineDeps> = {}) {
     postRun: vi.fn<ApiClient["postRun"]>().mockResolvedValue(undefined),
     boardColumns: vi.fn<ApiClient["boardColumns"]>().mockResolvedValue(board),
     createDecision: vi.fn<ApiClient["createDecision"]>().mockResolvedValue(undefined),
+    askQuestion: vi.fn<ApiClient["askQuestion"]>().mockResolvedValue(undefined),
     settleDecision: vi.fn<ApiClient["settleDecision"]>().mockResolvedValue(undefined),
   };
   const boardColumns = vi.fn<PipelineDeps["boardColumns"]>().mockResolvedValue(board);
   const reporter = {
     blocked: vi.fn<Reporter["blocked"]>().mockResolvedValue(undefined),
+    asked: vi.fn<Reporter["asked"]>().mockResolvedValue(undefined),
     gateRejected: vi.fn<Reporter["gateRejected"]>().mockResolvedValue(undefined),
     released: vi.fn<Reporter["released"]>().mockResolvedValue(undefined),
     requeued: vi.fn<Reporter["requeued"]>().mockResolvedValue(undefined),
@@ -813,6 +815,20 @@ describe("runTask", () => {
     expect(h.reporter.blocked).toHaveBeenCalledWith(task, "ambiguous");
     expect(h.delivery.openPr).not.toHaveBeenCalled();
     expect(h.workspace.destroy).toHaveBeenCalledWith("CP-158");
+  });
+
+  it("ends with the agent's question, recorded as blocked because an older board knows no other word", async () => {
+    const question = { text: "Which database?", reason: "", options: ["Postgres"], recommended: "Postgres" };
+    const asked: ExecutionResult = { ...completed, status: "needs_answer", question };
+    const execute = vi.fn<Executor["execute"]>().mockResolvedValue({ kind: "result", result: asked });
+    const h = harness({ executor: { execute } });
+    await runTask(h.deps, task);
+
+    expect(h.reporter.asked).toHaveBeenCalledExactlyOnceWith(task, expect.objectContaining({ ...question, stepIndex: expect.any(Number) }), "");
+    expect(h.reporter.blocked).not.toHaveBeenCalled();
+    expect(h.delivery.openPr).not.toHaveBeenCalled();
+    expect(h.workspace.destroy).toHaveBeenCalledWith("CP-158");
+    expect(h.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "blocked", detail: "Which database?\n\nOptions:\n1. Postgres (recommended)" });
   });
 
   describe("a file hidden from git by a rule the repository does not own (BP-640)", () => {
