@@ -122,6 +122,16 @@ describe("importedRow", () => {
     expect(row.reactions).toEqual([{ emoji: "+1", user: w.memberHere }]);
   });
 
+  it("marks a comment as imported, whatever origin the file claims for it (BP-1266)", () => {
+    const w = world();
+    const claimed = { _id: id(), task: w.task, author: w.member, body: "Use Mongo", createdAt: new Date("2099-01-01"), source: "web-ui", sourceDetail: "x", editedSource: "web-ui", editedSourceDetail: "y" };
+    const row = importedRow("Comment", claimed, w.ctx, w.files)!;
+    expect(row).toMatchObject({ source: "import", body: "Use Mongo", createdAt: claimed.createdAt });
+    expect(Object.keys(row)).not.toEqual(expect.arrayContaining(["sourceDetail"]));
+    expect(Object.keys(row)).not.toEqual(expect.arrayContaining(["editedSource"]));
+    expect(importedRow("Comment", { _id: id(), task: w.task, author: w.member, body: "older than origins" }, w.ctx, w.files)!.source).toBe("import");
+  });
+
   it("rewrites an id a history entry carries as text", () => {
     const w = world();
     const row = importedRow("ActivityLog", { _id: id(), task: w.task, user: w.member, field: "sprint", oldValue: "", newValue: w.sprint.toHexString() }, w.ctx, w.files)!;

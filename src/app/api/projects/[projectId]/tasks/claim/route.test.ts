@@ -28,22 +28,9 @@ vi.mock("@/lib/worker-service", () => ({
 }));
 const releaseTask = vi.fn();
 vi.mock("@/lib/task-service", () => ({ claimNextTask, releaseExpiredTasks, releaseTask }));
-const agentRunFindOne = vi.fn();
-const agentRunFindOneArgs = vi.fn();
-const agentRunSort = vi.fn();
-vi.mock("@/models/agentRun", () => ({
-  AgentRun: {
-    findOne: (...args: unknown[]) => {
-      agentRunFindOneArgs(...args);
-      return {
-        sort: (...sortArgs: unknown[]) => {
-          agentRunSort(...sortArgs);
-          return { lean: agentRunFindOne };
-        },
-      };
-    },
-  },
-}));
+// What the last question is, and whose comments answer it, is editor-comments.test.ts's subject
+const lastQuestionOf = vi.fn();
+vi.mock("@/lib/last-question", () => ({ lastQuestionOf }));
 // Which agent a project resolves to is agent-snapshot.test.ts's subject. What matters here is the
 // branch where it resolves to none, which no test reached while this always succeeded.
 const snapshotFor = vi.fn(async () => ({ agentId: "a1", name: "Default", sequence: [] as unknown[] }));
@@ -130,7 +117,7 @@ beforeEach(() => {
   snapshotFor.mockResolvedValue({ agentId: "a1", name: "Default", sequence: [] });
   releaseExpiredTasks.mockResolvedValue(0);
   releaseTask.mockResolvedValue(undefined);
-  agentRunFindOne.mockResolvedValue(null);
+  lastQuestionOf.mockResolvedValue(null);
   claimingMachineIds.mockResolvedValue(null);
   agentsBeyond.mockResolvedValue([]);
   agentsWithGates.mockResolvedValue([]);
@@ -248,50 +235,68 @@ describe("POST /tasks/claim", () => {
     expect(body._doc).toBeUndefined();
   });
 
-  // BP-289: a retry used to start cold. The claim is where the server hands back what the last run
-  // on this task actually was, so the worker can carry it into the coding step's own prompt.
-  describe("previousRejectionReason", () => {
-    it("is empty when this task has no prior run at all", async () => {
-      agentRunFindOne.mockResolvedValue(null);
-
-      const response = await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
-
-      expect((await response.json()).previousRejectionReason).toBe("");
+  // BP-289, BP-1266: what stopped the task last, and what people answered, travel with the claim
+  describe("what stopped the task last", () => {
+    const claimed = async () => (await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) })).json();
+    const question = (outcome: "blocked" | "refused", text: string) => ({
+      outcome,
+      text,
+      askedAt: new Date("2027-01-01T10:00:00Z"),
+      comments: [{ author: "Anna", username: "anna", body: "Postgres", createdAt: new Date("2027-01-01T11:00:00Z") }],
+      olderLeftOut: false,
     });
 
-    it("is empty when the last run was not a rejection", async () => {
-      agentRunFindOne.mockResolvedValue({ outcome: "delivered", detail: "" });
-
-      const response = await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
-
-      expect((await response.json()).previousRejectionReason).toBe("");
+    it("is absent, and the reason empty, when nothing stopped it", async () => {
+      expect(await claimed()).toMatchObject({ previousRejectionReason: "", lastQuestion: null });
     });
 
-    it("carries the reason forward when the last run was a rejection", async () => {
-      agentRunFindOne.mockResolvedValue({
-        outcome: "refused",
-        detail: "the diff touched auth.ts with no accompanying test",
+    it("carries a question and its answers in a field of its own, never as a rejection", async () => {
+      lastQuestionOf.mockResolvedValue(question("blocked", "Which database?"));
+
+      const body = await claimed();
+
+      expect(body.previousRejectionReason).toBe("");
+      expect(body.lastQuestion).toEqual(JSON.parse(JSON.stringify(question("blocked", "Which database?"))));
+    });
+
+    it("carries a refusal both ways, since the worker compares the bare reason with its next one", async () => {
+      lastQuestionOf.mockResolvedValue(question("refused", "the diff touched auth.ts with no accompanying test"));
+
+      expect(await claimed()).toMatchObject({
+        previousRejectionReason: "the diff touched auth.ts with no accompanying test",
+        lastQuestion: { outcome: "refused", comments: [{ body: "Postgres" }] },
+      });
+    });
+
+    it("is empty both ways when the last run was not a rejection but a delivery", async () => {
+      lastQuestionOf.mockImplementation(async (db, ...ids: [string, string]) => {
+        const sort = () => ({ lean: async () => ({ outcome: "delivered", detail: "https://example.test/pr/1", finishedAt: new Date() }) });
+        const actual = await vi.importActual<typeof import("@/lib/last-question")>("@/lib/last-question");
+        return actual.lastQuestionOf({ ...db, AgentRun: { findOne: () => ({ sort }) } } as never, ...ids);
       });
 
-      const response = await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
-
-      expect((await response.json()).previousRejectionReason).toBe(
-        "the diff touched auth.ts with no accompanying test"
-      );
+      expect(await claimed()).toMatchObject({ previousRejectionReason: "", lastQuestion: null });
     });
 
-    // Whichever machine ran last, and however long ago: it is the most recent thing that happened
-    // to this task, not this worker's own history, that a cold retry is missing.
-    it("looks up the task's own most recent run by id, newest first", async () => {
+    it("hands the task over without it when it cannot be read, rather than strand a task it already holds", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      lastQuestionOf.mockRejectedValue(new Error("mongo went away"));
+
+      const response = await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
+
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ previousRejectionReason: "", lastQuestion: null, agent: { agentId: "a1" } });
+      expect(releaseTask).not.toHaveBeenCalled();
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining("Could not read the last question"), expect.any(Error));
+      logged.mockRestore();
+    });
+
+    it("asks about the claimed task on its own board", async () => {
       claimNextTask.mockResolvedValue(hydrated({ _id: "t-specific", taskNumber: 1 }));
 
-      await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
+      await claimed();
 
-      expect(agentRunFindOneArgs).toHaveBeenCalledWith(
-        { task: "t-specific", organisation: DEFAULT_ORGANISATION_ID },
-        "outcome detail"
-      );
-      expect(agentRunSort).toHaveBeenCalledWith({ finishedAt: -1 });
+      expect(lastQuestionOf).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, "t-specific");
     });
   });
 

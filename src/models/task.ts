@@ -169,6 +169,8 @@ const taskSchema = new Schema<ITask>(
       lastRunId: { type: String },
       workerId: { type: String, default: "" },
       attempts: { type: Number, default: 0 },
+      // Runs that ended with a question for a person; the first FREE_QUESTIONS spend no attempt
+      questions: { type: Number },
       // No default: absent means the claim set the assignee, which is what every task claimed
       // before this field existed did — see CLEAR_WORKER_ASSIGNEE in task-service.ts
       assignedByRun: { type: Boolean },

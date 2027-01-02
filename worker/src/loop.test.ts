@@ -500,6 +500,81 @@ describe("draining undelivered reports", () => {
     expect(order).toEqual(["drain", "claim:P1"]);
   });
 
+  describe("as each run ends", () => {
+    async function pass(over: { execute?: () => Promise<undefined>; report?: () => Promise<void> } = {}) {
+      const order: string[] = [];
+      const left = new Map([["P1", [{ ...task, projectId: "P1" }]], ["P2", [{ ...task, projectId: "P2" }]]]);
+      const loop = createLoop({
+        pollIntervalMs: () => 30_000,
+        assignments: () => ["P1", "P2"],
+        api: apiStub(async (projectId: string) => left.get(projectId)?.shift() ?? null),
+        execute: async (taken) => {
+          order.push(`run:${taken.projectId}`);
+          if (taken.projectId === "P1") await over.execute?.();
+          return undefined;
+        },
+        report: async () => {
+          order.push("report");
+          await over.report?.();
+        },
+        sleep: async () => loop.stop(),
+        log: vi.fn(),
+      });
+      await loop.start();
+      return order;
+    }
+    const all = ["run:P1", "report", "run:P2", "report"];
+
+    it("reports it before another board's run begins (BP-1266)", async () => {
+      expect(await pass()).toEqual(all);
+    });
+
+    it("reports a run that broke too, and a failing report costs no other board its turn", async () => {
+      const broken = async () => {
+        throw new Error("broke");
+      };
+
+      expect(await pass({ execute: broken })).toEqual(all);
+      expect(await pass({ report: broken })).toEqual(all);
+    });
+
+    it("still ends the pass on a fault whose report could not be sent", async () => {
+      const execute = vi.fn(async () => "machine-fault" as const);
+      const loop = createLoop({
+        pollIntervalMs: () => 30_000,
+        assignments: () => ["P1", "P2"],
+        api: apiStub(queue(task, task)),
+        execute,
+        report: async () => {
+          throw new Error("board away");
+        },
+        sleep: async () => loop.stop(),
+        log: vi.fn(),
+      });
+
+      await loop.start();
+
+      expect(execute).toHaveBeenCalledOnce();
+    });
+
+    it("leaves the reports for the next start when the worker is stopping", async () => {
+      const report = vi.fn(async () => {});
+      const loop = createLoop({
+        pollIntervalMs: () => 30_000,
+        assignments: () => ["P1"],
+        api: apiStub(queue(task)),
+        execute: async () => loop.stop() as undefined,
+        report,
+        sleep: async () => loop.stop(),
+        log: vi.fn(),
+      });
+
+      await loop.start();
+
+      expect(report).not.toHaveBeenCalled();
+    });
+  });
+
   it("keeps working when the drain itself fails", async () => {
     const api = apiStub(queue(task));
     const execute = vi.fn().mockResolvedValue(undefined);

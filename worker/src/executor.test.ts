@@ -664,6 +664,7 @@ describe("createExecutor", () => {
     const flagIndex = args.indexOf("--append-system-prompt");
     expect(flagIndex).toBeGreaterThanOrEqual(0);
     expect(args[flagIndex + 1]).toMatch(/untrusted/i);
+    expect(args[flagIndex + 1]).toMatch(/quoted between fences[^.]*a person commented/);
   });
 
   // BP-289: a retry used to start cold, with no memory of why the last attempt's change was
@@ -693,6 +694,23 @@ describe("createExecutor", () => {
     expect(prompt).toContain("the diff touched auth.ts with no accompanying test");
   });
 
+  it("gives the coding step the last question and its answer as quoted words (BP-1266)", async () => {
+    const { runner, run } = runnerReturning({ code: 0, stdout: completed(FIXTURE_RESULT), stderr: "", timedOut: false });
+    const lastQuestion = {
+      refused: false,
+      text: "Which database?",
+      answers: [{ author: "Anna Nowak", username: "anna", body: "Postgres", writtenAt: "2027-01-01T11:00:00.000Z" }],
+      olderLeftOut: false,
+    };
+
+    await createExecutor(config, runner, CLAUDE_PATH).execute({ ...options, task: claimedTask({ lastQuestion }) });
+
+    const args = run.mock.calls[0][1] as string[];
+    const prompt = args[args.lastIndexOf("-p") + 1];
+    expect(prompt).toContain("```\nWhich database?\n```");
+    expect(prompt).toMatch(/"Anna Nowak" \(username "anna"\) wrote at \S+:\n\n```\nPostgres\n```/);
+  });
+
   it("says nothing about a previous rejection when the claim did not carry one", async () => {
     const { runner, run } = runnerReturning({
       code: 0,
@@ -705,7 +723,7 @@ describe("createExecutor", () => {
 
     const args = run.mock.calls[0][1] as string[];
     const prompt = args[args.lastIndexOf("-p") + 1];
-    expect(prompt).not.toMatch(/rejected|previous attempt/i);
+    expect(prompt).not.toMatch(/rejected|previous attempt|earlier run|commented/i);
   });
 });
 

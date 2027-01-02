@@ -159,7 +159,8 @@
     "task-fields",
     "board",
     "project",
-    "people"
+    "people",
+    "automation"
   ],
   "src/app/api/notifications/read/route.ts": [
     "project",
@@ -479,6 +480,7 @@
     "board",
     "project",
     "people",
+    "automation",
     "a11y"
   ],
   "src/app/api/projects/setup/route.ts": [
@@ -530,7 +532,8 @@
   ],
   "src/app/api/task-leaf/comment/[...ids]/route.ts": [
     "tasks",
-    "project"
+    "project",
+    "automation"
   ],
   "src/app/api/tasks/mine/route.ts": [
     "board",

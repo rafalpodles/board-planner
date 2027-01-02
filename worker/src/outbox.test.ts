@@ -50,6 +50,16 @@ describe("createOutbox", () => {
     expect(api.setStatus).toHaveBeenCalledWith("CP", "t1", "review", { refundAttempt: true });
   });
 
+  it("keeps the question on a status it could not deliver the first time", async () => {
+    const store = memoryStore();
+    createOutbox(store, vi.fn()).add({ kind: "status", projectId: "CP", taskId: "t1", status: "review", endedWithQuestion: true });
+    const api = apiSpy();
+
+    await createOutbox(store, vi.fn()).flush(api);
+
+    expect(api.setStatus).toHaveBeenCalledWith("CP", "t1", "review", { endedWithQuestion: true });
+  });
+
   // BP-1128: a merge reported after a person moved the task carries the column it expects it in
   it("sends the column a status move expects the task in, and drops it once the board answers 412", async () => {
     const store = memoryStore();

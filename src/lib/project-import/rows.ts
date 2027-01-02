@@ -174,12 +174,16 @@ export function importedRow(collection: string, source: Row, ctx: RowContext, fi
       return importedProject(source, rest, ctx);
     case "Task":
       return importedTask(source, rest, ctx);
-    case "Comment":
+    case "Comment": {
+      const { sourceDetail: _detail, editedSource: _editedSource, editedSourceDetail: _editedDetail, ...withoutOrigin } = rest;
       return {
-        ...rest,
+        ...withoutOrigin,
+        // What the file says of a comment's origin is its author's word, and a claim trusts "web-ui" (BP-1266)
+        source: "import",
         author: personId(ctx, source.author),
         reactions: list(source.reactions).map((reaction) => ({ ...record(reaction), user: personId(ctx, record(reaction).user) })),
       };
+    }
     case "ActivityLog":
       return { ...rest, project: ctx.project, user: personId(ctx, source.user) };
     case "ProjectAuditLog":

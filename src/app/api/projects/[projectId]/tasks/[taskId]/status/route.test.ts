@@ -79,6 +79,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
       force: false,
       workerId: "w1",
       refundAttempt: false,
+      endedWithQuestion: false,
     });
   });
 
@@ -90,6 +91,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
       force: false,
       workerId: "w1",
       refundAttempt: true,
+      endedWithQuestion: false,
     });
   });
 
@@ -101,6 +103,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
       force: false,
       workerId: "w1",
       refundAttempt: false,
+      endedWithQuestion: false,
       from: "in_review",
       fromRun: "run-1",
     });
@@ -120,6 +123,19 @@ describe("PATCH .../tasks/:taskId/status", () => {
     expect(changeStatus).not.toHaveBeenCalled();
   });
 
+  it("hands down that a worker's run ended with a question", async () => {
+    await PATCH(request({ status: "in_review", endedWithQuestion: true }, "worker"), ctx());
+
+    expect(changeStatus.mock.calls[0][5]).toMatchObject({ endedWithQuestion: true, refundAttempt: false });
+  });
+
+  it.each(["person", "machineToken"] as const)("refuses a question from a %s, and moves nothing", async (principal) => {
+    const res = await PATCH(request({ status: "in_review", endedWithQuestion: true }, principal), ctx());
+
+    expect(res.status).toBe(403);
+    expect(changeStatus).not.toHaveBeenCalled();
+  });
+
   it("takes only a real true as the refund", async () => {
     await PATCH(request({ status: "in_review", refundAttempt: "true" }, "worker"), ctx());
 
@@ -134,6 +150,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
       force: true,
       workerId: undefined,
       refundAttempt: false,
+      endedWithQuestion: false,
     });
   });
 
@@ -155,6 +172,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
       force: false,
       workerId: undefined,
       refundAttempt: false,
+      endedWithQuestion: false,
     });
   });
 
@@ -166,6 +184,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
       force: false,
       workerId: undefined,
       refundAttempt: false,
+      endedWithQuestion: false,
     });
   });
 });

@@ -42,11 +42,20 @@ of a rejected change the way there is for a crash or a timeout below. Whoever re
 (a person, or the PM) does start with more than the last attempt had, though: the gate's reason
 travels with the claim as `previousRejectionReason` and reaches the coding step's own prompt, though
 never the review gate's — a retry knows what it was rejected for, and the gate stays as blind to
-there having been one as it always was. A second attempt rejected for the exact same reason gets a
+there having been one as it always was. The claim also carries `lastQuestion`: the newest refusal or
+question of an earlier run, whatever was released or crashed since but not once a later run delivered, and the comments people
+wrote after it. Only comments typed in the app by somebody who may edit the task now count; ones written or
+later edited over MCP or the API do not, since nobody can tell those from an agent's, and neither do
+ones that came with an imported board. Everything in it
+is stripped of secrets and control characters and quoted in a fence under its author's name. A second attempt rejected for the exact same reason gets a
 comment saying so, rather than one that reads like a fresh finding.
 A `protected-paths` rejection also records the change on the task, so that a person can read it
 there and **accept** it: the machine then pushes that exact commit and opens a pull request. See
-[Accepting a refused change](#accepting-a-refused-change). A usage limit returns the task to the queue with its attempt refunded — it is not the
+[Accepting a refused change](#accepting-a-refused-change).
+
+An agent that cannot finish stops with a question, which goes on the task as a comment, and the task
+goes to the review column. The first five questions of a task spend no attempt; from the sixth each
+spends one, as every question does on a board older than this worker. A usage limit returns the task to the queue with its attempt refunded — it is not the
 task's failure. A crash or timeout also returns it to the queue, but spends the attempt, so a
 repeating failure runs out of retries and lands in front of a human instead of cycling forever.
 

@@ -45,6 +45,7 @@ const task: ClaimedTask = {
   acceptanceCriteria: [],
   attempts: 1,
   previousRejectionReason: "",
+  lastQuestion: null,
   runId: "run-1",
   agent: agentOf(DEFAULT_SEQUENCE),
 };

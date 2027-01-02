@@ -91,12 +91,13 @@ async function readBody(request: IncomingMessage): Promise<Record<string, unknow
   }
 }
 
-function startBoard() {
+function startBoard(lastQuestion?: unknown) {
   const calls: string[] = [];
   const events: RecordedEvent[] = [];
   const heartbeats: Array<Record<string, unknown>> = [];
   const comments: string[] = [];
   const statuses: string[] = [];
+  const moves: Record<string, unknown>[] = [];
   const unauthorized: string[] = [];
   const malformed: string[] = [];
   const streams = new Set<ServerResponse>();
@@ -233,6 +234,7 @@ function startBoard() {
           checklist: [{ text: "it works" }],
           execution: { attempts: execution.attempts, runId: execution.runId },
           agent: CLAIMED_AGENT,
+          ...(lastQuestion ? { lastQuestion } : {}),
         });
         return;
       }
@@ -243,7 +245,10 @@ function startBoard() {
           execution.runId = "";
         }
         if (path.endsWith("/comments")) comments.push(String(body.body ?? ""));
-        if (path.endsWith("/status")) statuses.push(String(body.status ?? ""));
+        if (path.endsWith("/status")) {
+          statuses.push(String(body.status ?? ""));
+          moves.push(body);
+        }
         json(response, 200, {});
         return;
       }
@@ -277,6 +282,7 @@ function startBoard() {
     heartbeats,
     comments,
     statuses,
+    moves,
     unauthorized,
     malformed,
     isRegistered: () => registered,
@@ -325,14 +331,15 @@ const TOOL_USE_LINE = `${JSON.stringify({
 
 const OPENING = `${JSON.stringify({ type: "system", subtype: "init" })}\n${TOOL_USE_LINE}`;
 
-const RESULT_LINE = `${JSON.stringify({
-  type: "result",
-  subtype: "success",
-  is_error: false,
-  num_turns: 3,
-  total_cost_usd: 0.42,
-  result: JSON.stringify(RESULT_PAYLOAD),
-})}\n`;
+const resultLine = (payload: unknown) =>
+  `${JSON.stringify({
+    type: "result",
+    subtype: "success",
+    is_error: false,
+    num_turns: 3,
+    total_cost_usd: 0.42,
+    result: JSON.stringify(payload),
+  })}\n`;
 
 // 17 bytes, a tick apart, the way a real pipe flushes
 function pipeFlushes(text: string): string[] {
@@ -357,22 +364,24 @@ interface RunReport {
   errors: string[];
   sawAbort: boolean;
   agentTalked: number;
+  prompts: string[];
   cockpit: CockpitStatus | null;
   cockpitError: string;
   pathRepairs: string[];
 }
 
-async function runWorkerAgainstTheBoard(opts: { takeTheTask: boolean }): Promise<RunReport> {
+async function runWorkerAgainstTheBoard(opts: { takeTheTask: boolean; lastQuestion?: unknown; result?: unknown }): Promise<RunReport> {
   const stateDir = mkdtempSync(join(tmpdir(), "cp-int-"));
   writeFileSync(join(stateDir, "repos.json"), JSON.stringify({ repos: [REPO] }), { mode: 0o600 });
 
-  const board = startBoard();
+  const board = startBoard(opts.lastQuestion);
   const apiBaseUrl = await board.listen();
 
   const errors: string[] = [];
   const pathRepairs: string[] = [];
   let sawAbort = false;
   let agentTalked = 0;
+  const prompts: string[] = [];
   let cockpit: CockpitStatus | null = null;
   let cockpitError = "";
 
@@ -411,7 +420,7 @@ async function runWorkerAgainstTheBoard(opts: { takeTheTask: boolean }): Promise
       return { code: 143, stdout: written.join(""), stderr: "terminated", timedOut: false };
     }
 
-    say(RESULT_LINE);
+    say(resultLine(opts.result ?? RESULT_PAYLOAD));
     return ok(written.join(""));
   }
 
@@ -454,7 +463,11 @@ async function runWorkerAgainstTheBoard(opts: { takeTheTask: boolean }): Promise
         answerSandboxProbe(args);
         return ok();
       }
-      if (isAgentSpawn(command, args)) return agent(runOpts);
+      if (isAgentSpawn(command, args)) {
+        const asked = agentArgs(command, args);
+        prompts.push(asked[asked.lastIndexOf("-p") + 1]);
+        return agent(runOpts);
+      }
       if (args[0] === "ls-remote") return ok(`${BASE_SHA}\t${args[args.length - 1]}\n`);
       // workspace.ts verifies the fetched sha with `rev-parse --verify <sha>^{commit}` before
       // trusting it as the base; collectDiff then refuses anything that is not an object id, so
@@ -505,7 +518,7 @@ async function runWorkerAgainstTheBoard(opts: { takeTheTask: boolean }): Promise
     rmSync(REPO_ROOT, { recursive: true, force: true });
   }
 
-  return { board, errors, sawAbort, agentTalked, cockpit, cockpitError, pathRepairs };
+  return { board, errors, sawAbort, agentTalked, prompts, cockpit, cockpitError, pathRepairs };
 }
 
 describe("a task taken from a live run, over a real HTTP surface", () => {
@@ -599,5 +612,35 @@ describe("the same run when the board leaves the task on it", () => {
     expect(report.board.events.every((event) => event.applied)).toBe(true);
     expect(report.board.statuses).toEqual(["needs_human_review"]);
     expect(report.board.comments.join("")).toContain("blocked the merge at the **test-presence**");
+  });
+});
+
+describe("a task an earlier run stopped on, answered by a person (BP-1266)", () => {
+  let report: RunReport;
+
+  beforeAll(async () => {
+    report = await runWorkerAgainstTheBoard({
+      takeTheTask: false,
+      lastQuestion: {
+        outcome: "blocked",
+        text: "Which database?",
+        askedAt: "2027-01-01T10:00:00.000Z",
+        comments: [{ author: "Anna Nowak", username: "anna", body: "Postgres, please", createdAt: "2027-01-01T11:00:00.000Z" }],
+        olderLeftOut: false,
+      },
+      result: { ...RESULT_PAYLOAD, status: "blocked", filesChanged: [], blockedReason: "Which version of Postgres?" },
+    });
+  }, 30_000);
+
+  it("gives the agent the question, the answer and who wrote it", () => {
+    expect(report.prompts).toHaveLength(1);
+    expect(report.prompts[0]).toContain("Which database?");
+    expect(report.prompts[0]).toContain('"Anna Nowak" (username "anna")');
+    expect(report.prompts[0]).toContain("Postgres, please");
+  });
+
+  it("tells the board that the run ended with a question of its own", () => {
+    expect(report.board.comments.join("")).toContain("Which version of Postgres?");
+    expect(report.board.moves).toEqual([{ status: "needs_human_review", endedWithQuestion: true }]);
   });
 });

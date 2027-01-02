@@ -28,6 +28,24 @@ export interface AgentSnapshot {
   sequence: SnapshotEntry[];
 }
 
+/** A comment written in the app by somebody who may edit the task. */
+export interface Answer {
+  author: string;
+  username: string;
+  body: string;
+  /** ISO time, or empty where the server sent none this worker can read */
+  writtenAt: string;
+}
+
+/** What last stopped this task for a person, and the comments people wrote since, oldest first. */
+export interface LastQuestion {
+  /** A gate refused the change; otherwise the agent itself stopped and asked. */
+  refused: boolean;
+  text: string;
+  answers: Answer[];
+  olderLeftOut: boolean;
+}
+
 export interface ClaimedTask {
   taskId: string;
   projectId: string;
@@ -43,6 +61,8 @@ export interface ClaimedTask {
   // has no path to this field, which is what keeps it blind to there having been a retry at all
   // (BP-289).
   previousRejectionReason: string;
+  /** Null on a server from before BP-1266, and where nothing stopped the task. The coding step's prompt only, as above. */
+  lastQuestion: LastQuestion | null;
   // Resolved by the server at claim time and sent whole, not by reference: the agent can be edited
   // or deleted while this run holds the task, and a run has to mean what it meant when it started.
   agent: AgentSnapshot;
