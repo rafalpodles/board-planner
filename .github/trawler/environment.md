@@ -11,6 +11,8 @@ Trawler reads this file when it plans what to test for a pull request. It descri
 ## What is switched off
 - No mail server: an invitation is not mailed, the app shows its link to the person who sent it.
 - No AI key on the server (`OPENROUTER_API_KEY` is empty): the PM agent, AI Assist and task generation cannot produce a result. Screens that say the key is missing are expected.
+- No machine with Board Planner Worker is connected, and none can be: no run ever starts, and nothing a worker would do or report appears. A notice that a worker does not use something yet, or needs a newer version, shows only while such a machine is connected: nobody here can see one, even when the pull request says the screens say so.
+- Every new board has its workers switched off, and what the app offers only on a board that workers run, such as Make It a Rule beside a comment, is missing until they are on. To try it, first put any repository address in the board's settings under Integrations, then turn on Let Workers Run Tasks for This Project under Workers.
 - GitHub sync is off, and the PM scheduler and the digest tick once a day, so they never fire inside a job.
 
 ## Limits of the people Trawler sends in
