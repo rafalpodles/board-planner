@@ -715,7 +715,7 @@ export function registerPlannerTools(server: McpServer): void {
   register(
     "update_task",
     {
-      description: "Update an existing task's fields by task key. Naming an assignee other than the one whose session holds the task ends that hold, even when the task was assigned to them already; it is refused while another session holds the task",
+      description: "Update an existing task's fields by task key. Naming an assignee other than the one whose session holds the task ends that hold, even when the task was assigned to them already. Changing the assignee is refused while another session holds the task",
       inputSchema: strictInput({
         taskKey: z.string().describe("Task key (e.g. 'CP-1')"),
         ...UPDATE_SHAPE,
