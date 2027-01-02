@@ -126,7 +126,8 @@ async function runOwnSteps(runner: Runner, steps: OwnStep[], directory: string, 
       cwd: place.path,
       worktree: context.worktreeDir,
       home: context.gateHome,
-      readable: [context.checkoutGitDir, programDirectory(path)],
+      // A `./` program lives in the worktree, which is already open
+      readable: [context.checkoutGitDir, ...(program.startsWith("./") ? [] : [programDirectory(path)])],
       timeoutMs: remainingMs,
       signal: context.signal,
     });

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer as createNetServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -302,6 +302,47 @@ net.createServer((s) => s.end()).listen(socket, () => net.connect(socket)
 
       vi.stubEnv("PATH", `${join(root, "bin")}:/usr/bin:/bin`);
       expect(await testRunGate(runner, NOT_NPM, TIMEOUT_MS, own({ testCommand: "linked" })).run(context)).toMatchObject({ ok: true });
+    });
+
+    it("runs a program in a PATH folder that is a link, and one behind a second link", async () => {
+      mkdirSync(join(canary, "java", "21", "bin"), { recursive: true });
+      mkdirSync(join(canary, "java", "21", "lib"));
+      writeFileSync(join(canary, "java", "21", "lib", "module"), "code\n");
+      writeFileSync(join(canary, "java", "21", "bin", "java"), '#!/bin/sh\ncat "$(dirname "$0")/../lib/module"\n');
+      chmodSync(join(canary, "java", "21", "bin", "java"), 0o755);
+      symlinkSync("21", join(canary, "java", "current"));
+      mkdirSync(join(canary, "shims"));
+      writeFileSync(join(canary, "real-tool"), "#!/bin/sh\nexit 0\n");
+      chmodSync(join(canary, "real-tool"), 0o755);
+      symlinkSync(join(canary, "real-tool"), join(canary, "shims", "tool"));
+      mkdirSync(join(root, "bin"));
+      symlinkSync(join(canary, "shims", "tool"), join(root, "bin", "tool"));
+
+      vi.stubEnv("PATH", `${join(canary, "java", "current", "bin")}:${join(root, "bin")}:/usr/bin:/bin`);
+
+      expect(await testRunGate(runner, NOT_NPM, TIMEOUT_MS, own({ testCommand: "java" })).run(context)).toMatchObject({ ok: true });
+      expect(await testRunGate(runner, NOT_NPM, TIMEOUT_MS, own({ testCommand: "tool" })).run(context)).toMatchObject({ ok: true });
+    });
+
+    it("opens only the worktree for a `./` program", async () => {
+      copyFileSync(process.execPath, join(canary, "node"));
+      symlinkSync(join(canary, "node"), join(worktree, "check"));
+      const read = `try { got += fs.readFileSync(${JSON.stringify(join(canary, "id_ed25519"))}, "utf8"); } catch (error) { got += error.code; }`;
+      writeFileSync(join(worktree, "read.js"), `const fs = require("fs"); let got = "ran "; ${read} fs.writeFileSync("got.txt", got);`);
+
+      await testRunGate(runner, NOT_NPM, TIMEOUT_MS, own({ testCommand: "./check read.js" })).run(context);
+
+      expect(readFileSync(join(worktree, "got.txt"), "utf8")).toBe("ran ENOENT");
+    });
+
+    it("does not run a `./` command that is a link to a script elsewhere in the home", async () => {
+      writeFileSync(join(canary, "script.sh"), "#!/bin/sh\nexit 0\n");
+      chmodSync(join(canary, "script.sh"), 0o755);
+      symlinkSync(join(canary, "script.sh"), join(worktree, "check.sh"));
+
+      const verdict = await testRunGate(runner, NOT_NPM, TIMEOUT_MS, own({ testCommand: "./check.sh" })).run(context);
+
+      expect(verdict).toMatchObject({ ok: false, reason: expect.stringContaining("exit 127") });
     });
 
     it("keeps git working in a linked worktree, whose clone is under the home it cannot read", async () => {

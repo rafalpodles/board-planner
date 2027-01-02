@@ -1,4 +1,4 @@
-import { lstatSync, readdirSync, realpathSync } from "fs";
+import { lstatSync, readdirSync, readlinkSync, realpathSync } from "fs";
 import { basename, dirname, isAbsolute, join, resolve } from "path";
 import { UNCONFINED_ESCAPE_HATCH, unconfinedAgentAllowed } from "./env.js";
 import { ResolvedTool, unresolvedToolReason } from "./tool-path.js";
@@ -135,9 +135,10 @@ export interface ConfineOptions {
   network?: Network;
   /**
    * Refuses reads under these homes, but for the writable directories and `readable`. `keychain` keeps
-   * the login keychain's daemon: a CLI's session is in there, so only a coding CLI gets it.
+   * the login keychain's daemon: a CLI's session is in there, so only a coding CLI gets it. `walked`
+   * are paths the child reaches by name: the links on the way to them can be followed, and nothing else.
    */
-  sealedHomes?: { homes: string[]; readable: string[]; keychain?: boolean };
+  sealedHomes?: { homes: string[]; readable: string[]; walked?: string[]; keychain?: boolean };
 }
 
 /**
@@ -291,9 +292,11 @@ export const PROFILE_TAIL = [...NAMED_SERVICE_DENIES, ...OWN_SANDBOX_SIGNALS_ONL
 // a parent that exists and node's recursive mkdir goes round for ever, which held the agent on an
 // operator's hook until the run timed out, so everywhere else `access` can confirm a guessed name. Each
 // parent of what stays readable answers its metadata, or node and java could not resolve a path through
-// it. The keychain goes through a daemon, and an ssh-agent or a password manager's agent signs for
-// whoever connects, so reading nothing would not stop either; both agents' sockets are refused by where
-// they live, which leaves a project's own socket in its worktree alone.
+// it. So does each link between the program, or a PATH entry, and where it really is (BP-1308): metadata
+// is what following a link takes, measured, so not even a file put in the link's place could be read. The
+// keychain goes through a daemon, and an ssh-agent or a password manager's agent signs for whoever
+// connects, so reading nothing would not stop either; both agents' sockets are refused by where they
+// live, which leaves a project's own socket in its worktree alone.
 function sealedHomeRules(homeNames: string[], readableNames: string[], ancestorNames: string[], besideNames: string[], writableNames: string[], keychain: boolean): string[] {
   const under = (names: string[]) => names.map((name) => `(subpath (param "${name}"))`).join(" ");
   const exactly = (names: string[]) => names.map((name) => `(literal (param "${name}"))`).join(" ");
@@ -322,6 +325,37 @@ function ancestorsUnder(homes: string[], paths: string[]): string[] {
     for (let parent = dirname(path); parent.length >= home.length; parent = dirname(parent)) found.add(parent);
   }
   return [...found];
+}
+
+// The kernel's own limit for one lookup (MAXSYMLINKS), measured on macOS 26.7.5: 32 links start, 33 answer ELOOP
+const MAX_LINKS = 32;
+
+function linkTarget(path: string): string | null {
+  try {
+    return readlinkSync(path);
+  } catch {
+    return null;
+  }
+}
+
+/** Every link the kernel follows from a path to the real file, each by its own real path, or null past MAX_LINKS. */
+export function linksOnTheWay(path: string): string[] | null {
+  const links: string[] = [];
+  const ahead = path.split("/");
+  let reached = "/";
+  while (ahead.length) {
+    const next = join(reached, ahead.shift()!);
+    const target = linkTarget(next);
+    if (target === null) {
+      reached = next;
+      continue;
+    }
+    links.push(next);
+    if (links.length > MAX_LINKS) return null;
+    if (isAbsolute(target)) reached = "/";
+    ahead.unshift(...target.split("/"));
+  }
+  return links;
 }
 
 // Each name costs the profile, and not linearly: 2,000 took seven seconds to compile, on every spawn. The
@@ -391,7 +425,11 @@ export function confine(command: string, args: string[], options: ConfineOptions
   const homeNames = homes.map((_, index) => `H${index}`);
   const readable = options.sealedHomes ? [...resolved, ...options.sealedHomes.readable] : [];
   const readableNames = readable.map((_, index) => `R${index}`);
-  const ancestors = ancestorsUnder(homes, readable);
+  const toTheProgram = options.sealedHomes ? linksOnTheWay(command) : [];
+  if (!toTheProgram) return { refusal: `cannot start ${command}: its links loop, or there are more than ${MAX_LINKS} of them before the real file` };
+  const links = [...toTheProgram, ...(options.sealedHomes?.walked ?? []).flatMap((path) => linksOnTheWay(path) ?? [])]
+    .filter((link) => homes.some((home) => directoryHolds(home, link)));
+  const ancestors = [...new Set([...ancestorsUnder(homes, [...readable, ...links]), ...links])];
   const ancestorNames = ancestors.map((_, index) => `A${index}`);
   const beside = filesBeside(ancestorsUnder(homes, resolved));
   const besideNames = beside.map((_, index) => `F${index}`);

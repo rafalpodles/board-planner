@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, it, expect } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   confine,
   confineTool,
   DirStat,
+  linksOnTheWay,
   OWN_SANDBOX_SIGNALS_ONLY,
   PROFILE_TAIL,
   profileWith,
@@ -478,5 +479,41 @@ describe("a shut home", () => {
       expect(spawn).not.toHaveProperty("refusal");
       expect(profile(spawn)).not.toContain("(deny file-test-existence");
     });
+  });
+});
+
+describe("the links on the way to a program", () => {
+  let root = "";
+
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), "bp1308-links-")));
+    mkdirSync(join(root, "a"));
+    mkdirSync(join(root, "b"));
+    writeFileSync(join(root, "b", "real"), "");
+  });
+
+  afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it("are named by their own real paths, a folder's before those of the file in it", () => {
+    symlinkSync("a", join(root, "current"));
+    symlinkSync(join(root, "a", "second"), join(root, "a", "first"));
+    symlinkSync("../b/real", join(root, "a", "second"));
+
+    expect(linksOnTheWay(join(root, "current", "first"))).toEqual([join(root, "current"), join(root, "a", "first"), join(root, "a", "second")]);
+  });
+
+  it("are none for a plain file, and stop where a chain is broken", () => {
+    symlinkSync("gone", join(root, "a", "broken"));
+
+    expect(linksOnTheWay(join(root, "b", "real"))).toEqual([]);
+    expect(linksOnTheWay(join(root, "a", "broken"))).toEqual([join(root, "a", "broken")]);
+  });
+
+  it("are null for a loop", () => {
+    symlinkSync("loop", join(root, "a", "loop"));
+
+    expect(linksOnTheWay(join(root, "a", "loop"))).toBeNull();
   });
 });
