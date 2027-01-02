@@ -74,14 +74,12 @@ export interface ClaimedTask {
   acceptanceCriteria: string[];
   attempts: number;
   // The prior gate rejection's own reason, empty when the last thing that happened to this task
-  // was not a rejection. Read by the coding step's own prompt only (executor.ts) — the review
-  // gate's prompt (gates/review.ts) reads title/description/acceptanceCriteria one at a time and
-  // has no path to this field, which is what keeps it blind to there having been a retry at all
-  // (BP-289).
+  // was not a rejection. The coding step's prompt always carries it; the reviewer sees it only under
+  // a person's answer to it, and is otherwise blind to there having been a retry at all (BP-289).
   previousRejectionReason: string;
-  /** Null on a server from before BP-1266, and where nothing stopped the task. The coding step's prompt only, as above. */
+  /** Null on a server from before BP-1266, and where nothing stopped the task. Reaches the reviewer only once answered, as above. */
   lastQuestion: LastQuestion | null;
-  /** Null on a server from before BP-1275, where the owner may not read the board, and where reading it failed. The coding step's prompt only, as above. */
+  /** Null on a server from before BP-1275, where the owner may not read the board, and where reading it failed. The coding step's prompt only: the reviewer never gets it. */
   taskContext: TaskContext | null;
   // Resolved by the server at claim time and sent whole, not by reference: the agent can be edited
   // or deleted while this run holds the task, and a run has to mean what it meant when it started.

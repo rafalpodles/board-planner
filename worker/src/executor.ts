@@ -118,8 +118,6 @@ function buildPrompt(task: ClaimedTask, context: string): string {
   const criteria = task.acceptanceCriteria.length
     ? `\n\nAcceptance criteria:\n${task.acceptanceCriteria.map((c) => `- ${c}`).join("\n")}`
     : "";
-  // Only the coding step's own prompt, never the gate's (BP-289): review.ts's buildPrompt reads
-  // task.title/description/acceptanceCriteria one field at a time and has no path to this one.
   return `Task ${task.taskKey}: ${task.title}\n\n${task.description}${criteria}${context}${lastQuestionNote(task)}`;
 }
 

@@ -15,6 +15,7 @@ import { RepositoryRunDeps, runTaskInRepositories, SeveralRepositoriesDeps } fro
 import { Reporter } from "./reporter.js";
 import { ClaimedTask, ExecutionResult, Gate, SnapshotEntry } from "./types.js";
 import { createWorkspace, PoisonedCheckoutError, Workspace } from "./workspace.js";
+import { ANSWER_AS_ASKED, ANSWERED, askedReviewer } from "./__fixtures__/asked-reviewer.js";
 import { claimedTask } from "./__fixtures__/task.js";
 import { workerConfig } from "./__fixtures__/config.js";
 import { installedToolPath } from "./__fixtures__/tool-paths.js";
@@ -33,6 +34,7 @@ const COMPLETED = { status: "completed" as const, summary: "Changed it.", filesC
 const READ: SnapshotEntry = { key: "read", kind: "step", name: "Read", prompt: "look", capability: "read-only" };
 const IMPLEMENT: SnapshotEntry = { key: "implement", kind: "step", name: "Implement", prompt: "make the change", capability: "edit" };
 const GATE: SnapshotEntry = { key: "diff-size", kind: "gate", name: "Size", gateKind: "diff-size" };
+const REVIEW: SnapshotEntry = { key: "review", kind: "gate", name: "Reviewed", gateKind: "review" };
 const TESTS: SnapshotEntry = { key: "test-run", kind: "gate", name: "Tests", gateKind: "test-run" };
 const PUSH: SnapshotEntry = { key: "push", kind: "step", name: "Push", deterministic: true };
 const PR: SnapshotEntry = { key: "pull-request", kind: "step", name: "Pull request", deterministic: true };
@@ -663,6 +665,27 @@ describe("a run across several repositories", () => {
 
   // The gates run entry by entry across the repositories, so the second repository's refusal is known
   // before anything of the first has been pushed
+  it.each(["claude", "codex"] as const)("gives the reviewer on %s what a person answered, in each repository (BP-1303)", async (provider) => {
+    const reviewer = askedReviewer(provider);
+    try {
+      const run = build({
+        write: ({ api, web }) => {
+          write(api, "a.ts", "export const a = 1;\n");
+          write(web, "b.ts", "export const b = 1;\n");
+        },
+        gates: { review: reviewer.gate.run },
+      });
+
+      await runTaskInRepositories(run.deps, { ...taskWith(IMPLEMENT, REVIEW, PUSH), lastQuestion: ANSWERED });
+
+      expect(reviewer.asked).toHaveLength(2);
+      for (const asked of reviewer.asked) expect(asked).toMatch(ANSWER_AS_ASKED);
+      expect(pushedTo(run, "web")).toHaveLength(1);
+    } finally {
+      reviewer.remove();
+    }
+  });
+
   it("runs a gate in every changed repository before the next entry", async () => {
     const run = build({ write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); } });
 

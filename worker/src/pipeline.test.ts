@@ -18,6 +18,7 @@ import { BaseUnavailableError, PoisonedCheckoutError, Workspace } from "./worksp
 import { UNREADABLE_CONFIG } from "./repos.js";
 import { scopedConfigListZ } from "./config-list.fixtures.js";
 import { ClaimedTask, DiffStats, ExecutionResult, Gate, GateResult, SnapshotEntry } from "./types.js";
+import { ANSWER_AS_ASKED, ANSWERED, askedReviewer } from "./__fixtures__/asked-reviewer.js";
 import { GATE_CAP_MS, gateCapFor, PipelineDeps, resolveStatusIds, runTask } from "./pipeline.js";
 
 // Exactly today's pipeline, expressed as an agent — the composition every existing project is
@@ -1528,6 +1529,21 @@ describe("runTask", () => {
       })
     );
     expect(h2.reporter.gateRejected).not.toHaveBeenCalled();
+  });
+
+  it.each(["claude", "codex"] as const)("gives the reviewer on %s what a person answered (BP-1303)", async (provider) => {
+    const reviewer = askedReviewer(provider, { approved: false, reason: "drops the error branch" });
+    try {
+      const h = harness({ gateFor: () => reviewer.gate });
+
+      await runTask(h.deps, { ...running("implement", "review"), lastQuestion: ANSWERED });
+
+      expect(reviewer.asked).toHaveLength(1);
+      expect(reviewer.asked[0]).toMatch(ANSWER_AS_ASKED);
+      expect(h.reporter.gateRejected.mock.calls[0][2]).toContain("drops the error branch");
+    } finally {
+      reviewer.remove();
+    }
   });
 
   it("tells the person when a retry hit the same rejection its brief already carried", async () => {

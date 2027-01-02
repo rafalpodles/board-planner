@@ -33,6 +33,16 @@ describe("what stopped the task last, in the next run's prompt", () => {
     expect(text).not.toMatch(/left out|Cut:/);
   });
 
+  it.each<[string, Partial<LastQuestion>, boolean]>([
+    ["a question", {}, true],
+    ["a question nobody answered", { answers: [] }, false],
+    ["a refusal, which asks nothing", { refused: true }, false],
+  ])("says how far a short answer reaches, for %s", (_what, over, said) => {
+    const sentence = "A short answer such as 'yes' agrees only to what the question directly asks: a condition or consequence the question adds is not agreed to unless the answer repeats it.";
+
+    expect(note(question(over), "no test").includes(sentence)).toBe(said);
+  });
+
   it("says that nobody answered, so the run does not take silence for a yes", () => {
     expect(note(question({ answers: [] }))).toContain("Nobody has answered it in a comment");
     expect(note(question({ answers: [answer("\u200b")] }))).toContain("Nobody has answered it in a comment");

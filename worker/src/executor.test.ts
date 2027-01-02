@@ -698,9 +698,8 @@ describe("createExecutor", () => {
   });
 
   // BP-289: a retry used to start cold, with no memory of why the last attempt's change was
-  // rejected — this is the coding step's half of the fix. The review gate's own prompt is built by
-  // a different function in a different file (gates/review.ts) that never reads this field, which
-  // is what review.test.ts's sibling assertion pins.
+  // rejected — this is the coding step's half of the fix. The review gate is told
+  // only where a person answered it, which is what review.test.ts's sibling assertions pin.
   it("tells the coding step why a previous attempt was rejected, when the claim carried one", async () => {
     const { runner, run } = runnerReturning({
       code: 0,

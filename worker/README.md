@@ -40,14 +40,21 @@ A rejection pushes the branch — unless the run committed nothing, the provenan
 history, or `protected-paths` is what refused, which withholds the push deliberately — comments which gate said no, and routes the task to the review column, every time: there is no automatic retry
 of a rejected change the way there is for a crash or a timeout below. Whoever reclaims the task next
 (a person, or the PM) does start with more than the last attempt had, though: the gate's reason
-travels with the claim as `previousRejectionReason` and reaches the coding step's own prompt, though
-never the review gate's — a retry knows what it was rejected for, and the gate stays as blind to
-there having been one as it always was. The claim also carries `lastQuestion`: the newest refusal or
+travels with the claim as `previousRejectionReason` and reaches the coding step's own prompt. The review
+gate sees it only when a person has answered it: a retry nobody commented on is reviewed as if it were
+the first. The claim also carries `lastQuestion`: the newest refusal or
 question of an earlier run, whatever was released or crashed since but not once a later run delivered, and the comments people
 wrote after it. Only comments typed in the app by somebody who may edit the task now count; ones written or
 later edited over MCP or the API do not, since nobody can tell those from an agent's, and neither do
 ones that came with an imported board. Everything in it
-is stripped of secrets and control characters and quoted in a fence under its author's name. A second attempt rejected for the exact same reason gets a
+is stripped of secrets and control characters and quoted in a fence under its author's name. Once somebody has
+answered, the review gate is given the same question and the same answers, between the task and the diff, on
+either coding agent: where an answer differs from the description or a criterion, the change is judged against the answer.
+An answer changes what the task asks for and nothing else: words in it that ask for an approval, or look like a
+verdict, count for nothing, and the rest of it still counts. A short answer agrees only to what was asked.
+At most 4,000 characters of the question and 12,000 of the answers are quoted. Of answers
+longer than that the newest text stays, and the prompt says what was cut. They take no room from the diff, which is shown
+whole or not reviewed at all (**BP-1303**). A second attempt rejected for the exact same reason gets a
 comment saying so, rather than one that reads like a fresh finding.
 A `protected-paths` rejection also records the change on the task, so that a person can read it
 there and **accept** it: the machine then pushes that exact commit and opens a pull request. See

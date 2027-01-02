@@ -12,6 +12,7 @@ import { startFault } from "../agents/start.js";
 import { nodeWorktreeDisk, WorktreeDisk } from "../worktree-disk.js";
 import { gitArgs, localGitEnv, requireGitPath } from "../git-safety.js";
 import { plantedConfig } from "../repos.js";
+import { answersForReview } from "../last-question.js";
 import { Gate, GateContext } from "../types.js";
 
 const MAX_REASON_CHARS = 2000;
@@ -97,7 +98,7 @@ async function removeFromCheckout(checkout: string, names: readonly string[]): P
   return present;
 }
 
-function buildPrompt(context: GateContext, removed: string[]): string {
+function buildPrompt(context: GateContext, answers: string | undefined, removed: string[]): string {
   const criteria = context.task.acceptanceCriteria.length
     ? `\nAcceptance criteria:\n${context.task.acceptanceCriteria.map((c) => `- ${c}`).join("\n")}`
     : "";
@@ -107,6 +108,7 @@ function buildPrompt(context: GateContext, removed: string[]): string {
     `Task ${context.task.taskKey}: ${context.task.title}`,
     context.task.description,
     criteria,
+    ...(answers ? ["", answers] : []),
     "",
     "Diff under review:",
     context.diff.patch,
@@ -274,9 +276,10 @@ export function reviewGate(
         if ("refusal" in prepared) return { ok: false, reason: prepared.refusal, machineFault: true };
         run = prepared;
         const removed = await removeFromCheckout(checkout.path, agent.reviewCheckoutWithout);
+        const answers = answersForReview(context.task);
         const reviewArgs = agent.reviewArgs({
-          prompt: buildPrompt(context, removed),
-          systemPrompt: prompt,
+          prompt: buildPrompt(context, answers?.quoted, removed),
+          systemPrompt: answers ? `${prompt}\n\n${answers.rule}` : prompt,
           model,
           verdictSchema: VERDICT_SCHEMA,
           run,
