@@ -1,12 +1,14 @@
 import { Runner } from "./exec.js";
 import { blobsFromBatch, Git, gitIn, nulFields, Unreadable } from "./hidden-files.js";
-import { admitFiles, admitSkills, isSkillName, LeftOut, leftOutNote, OVER_FILE_LIMIT, Skill, SKILL_ENTRY, SKILL_LIMITS, SkillFile } from "./skills.js";
+import { admitFiles, admitSkills, isSkillName, keptForPeople, LeftOut, leftOutNote, OVER_FILE_LIMIT, Skill, SKILL_ENTRY, SKILL_LIMITS, SkillFile } from "./skills.js";
 
 const SKILL_FOLDERS = [".claude/skills", ".agents/skills"];
 
 const ENTRY = /^(\d{6}) \w+ ([0-9a-f]+)\t(.*)$/s;
 const MAX_LINK_BYTES = 1024;
 const MAX_LINKS_FOLLOWED = 40;
+// git reads a blob whole; past this a SKILL.md is not opened even to see whom it is for
+const MAX_ENTRY_BYTES = 1024 * 1024;
 // Counted before anything is read: a few links to each other's folders name files without end
 const MAX_ENTRIES = 200;
 const MAX_ENTRIES_A_FOLDER = 2000;
@@ -45,12 +47,11 @@ export async function skillsAtCommit(
   try {
     const { found, leftOut } = findSkills(await treeOf(git, sha), repository, repository && worktreePath);
     const sizes = await sizesOf(git, found.flatMap(({ files }) => files.map((file) => file.sha)));
-    const skills: Skill[] = [];
-    for (const each of found) {
-      const skill = await readSkill(git, each, sizes);
-      skills.push(skill);
-      leftOut.push(...each.leftOut);
-    }
+    const read: { skill?: Skill; leftOut: LeftOut[] }[] = [];
+    for (const each of found) read.push(await readSkill(git, each, sizes));
+    const skills = read.flatMap(({ skill }) => skill ?? []);
+    const { withheld } = keptForPeople(skills);
+    for (const each of read) if (!each.skill || !withheld.has(each.skill)) leftOut.push(...each.leftOut);
     return { skills, leftOut };
   } catch (error) {
     if (!(error instanceof Unreadable)) throw error;
@@ -224,7 +225,7 @@ async function contentsOf(git: Git, blobs: string[]): Promise<Buffer[]> {
   return blobsFromBatch(await git("cat-file", ["cat-file", "--batch"], { stdin: blobs.map((blob) => `${blob}\n`).join(""), bytes: true }), blobs.length);
 }
 
-async function readSkill(git: Git, found: Found, sizes: ReadonlyMap<string, number>): Promise<Skill> {
+async function readSkill(git: Git, found: Found, sizes: ReadonlyMap<string, number>): Promise<{ skill?: Skill; leftOut: LeftOut[] }> {
   const label = found.skill.repository ? `${found.skill.repository}: ${found.skill.from}` : found.skill.from;
   const small = found.files.filter(({ path, sha }) => {
     const size = sizes.get(sha);
@@ -234,18 +235,28 @@ async function readSkill(git: Git, found: Found, sizes: ReadonlyMap<string, numb
   });
   const contents = await contentsOf(git, small.map(({ sha }) => sha));
   const read: SkillFile[] = small.map(({ path }, index) => ({ path, content: contents[index] }));
-  const said = header(read.find(({ path }) => path === SKILL_ENTRY)?.content.toString("utf8") ?? "");
+  const entry = read.find(({ path }) => path === SKILL_ENTRY)?.content;
+  const said = entry ? header(entry.toString("utf8")) : header(await startOfLongEntry(git, found, sizes), true);
+  if (!said && entry) return { leftOut: [{ what: label, why: "its header cannot be read, so it may be one its author keeps for people" }] };
   const skill: Skill = {
     ...found.skill,
-    name: said.name !== undefined && isSkillName(said.name) ? said.name : found.folder,
-    description: said.description ?? "",
-    forPeople: said["disable-model-invocation"]?.toLowerCase() === "true",
+    name: said?.name !== undefined && isSkillName(said.name) ? said.name : found.folder,
+    aliases: [found.folder, ...(said?.name === undefined ? [] : [said.name])],
+    description: said?.description ?? "",
+    forPeople: KEPT_FOR_PEOPLE.test(said?.["disable-model-invocation"] ?? ""),
     files: read,
   };
   // Held to the limits before the next one is read, so that a hundred skills are not all in memory whole
   const { files, leftOut } = admitFiles(skill);
-  found.leftOut.push(...leftOut);
-  return { ...skill, files };
+  return { skill: { ...skill, files }, leftOut: [...found.leftOut, ...leftOut] };
+}
+
+// Left out for its size, and still the place where its author says whom it is for
+async function startOfLongEntry(git: Git, found: Found, sizes: ReadonlyMap<string, number>): Promise<string> {
+  const sha = found.files.find(({ path }) => path === SKILL_ENTRY)?.sha;
+  if (sha === undefined || (sizes.get(sha) ?? Infinity) > MAX_ENTRY_BYTES) return "";
+  const [content] = await contentsOf(git, [sha]);
+  return content.subarray(0, SKILL_LIMITS.fileBytes).toString("utf8");
 }
 
 function scalar(written: string): string {
@@ -268,22 +279,32 @@ type Header = Partial<Record<(typeof KEYS)[number], string>>;
 
 // Neither reads past the start of a line: a header may be 64 KB of one
 const KEY = /^(["']?)(name|description|disable-model-invocation)\1[ \t]*:(?=\s|$)/;
+const KEPT_FOR_PEOPLE = /^(?:true|yes|on)$/i;
+const STARTS_A_KEY = /^["'\p{L}\p{N}_]/u;
 const BLOCK = /^[|>][+\-\d]*(?:\s|$)/;
 
-/** What the worker needs from the top of a SKILL.md. They are lines of text, not a reason for a YAML parser. */
-export function header(text: string): Header {
+/**
+ * What the worker needs from the top of a SKILL.md. They are lines of text, not a reason for a YAML
+ * parser; a header written any other way is null, which is not the same as having none. `cut` is for
+ * the start of a longer text, whose header may not end in it.
+ */
+export function header(text: string, cut = false): Header | null {
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
-  const end = lines.findIndex((line, index) => index > 0 && line.trimEnd() === "---");
-  if (lines[0].trimEnd() !== "---" || end === -1) return {};
+  if (lines[0].trimEnd() !== "---") return /^---(?:\s|$)/.test(text.trimStart()) ? null : {};
+  const closed = lines.findIndex((line, index) => index > 0 && line.trimEnd() === "---");
+  if (closed === -1 && !cut) return null;
+  const end = closed === -1 ? lines.length : closed;
+  const first = lines.slice(1, end).find((line) => line.trim() !== "" && !line.trimStart().startsWith("#"));
+  if (first !== undefined && !(STARTS_A_KEY.test(first) && first.includes(":"))) return null;
   const said: Header = {};
   for (let at = 1; at < end; at += 1) {
     const key = KEY.exec(lines[at]);
     if (!key) continue;
-    const first = lines[at].slice(key[0].length).trim();
+    const value = lines[at].slice(key[0].length).trim();
     const further: string[] = [];
     while (at + 1 < end && /^(?:\s|$)/.test(lines[at + 1])) further.push(lines[(at += 1)].trim());
-    const block = BLOCK.test(first);
-    const joined = [...(block ? [] : [first]), ...further].filter(Boolean).join(" ");
+    const block = BLOCK.test(value);
+    const joined = [...(block ? [] : [value]), ...further].filter(Boolean).join(" ");
     said[key[2] as keyof Header] = block ? joined : scalar(joined);
   }
   return said;

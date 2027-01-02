@@ -189,6 +189,51 @@ describe("the skills of a base commit", () => {
     expect(notes[0].match(/keeps it for people/g)).toHaveLength(1);
   });
 
+  it("do not include the copy of one kept for people that goes by another name or is too long to take", async () => {
+    write(".claude/skills/one/SKILL.md", "---\nname: ship\ndisable-model-invocation: yes\n---\n");
+    write(".agents/skills/one/SKILL.md", text("release"));
+    write(".claude/skills/two/SKILL.md", `---\nname: two\ndisable-model-invocation: on\n---\n${"x".repeat(70_000)}`);
+    write(".agents/skills/two/SKILL.md", text("two"));
+    write(".claude/skills/three/SKILL.md", `---\ndisable-model-invocation: true\ndescription: ${"x".repeat(70_000)}\n---\n`);
+    write(".agents/skills/three/SKILL.md", text("three"));
+    write(".claude/skills/four/SKILL.md", `${text("four")}${"x".repeat(70_000)}`);
+    write(".agents/skills/four/SKILL.md", text("four"));
+    const notes: string[] = [];
+
+    const skills = await skillsForRun(createRunner(), gitPath, [{ path: repo, baseSha: commit() }], async (note) => void notes.push(note));
+
+    expect(skills.map(({ from }) => from)).toEqual([".agents/skills/four"]);
+    expect(notes[0].split("\n").slice(1).sort()).toEqual([
+      "- `.agents/skills/one`: it shares a name with .claude/skills/one, which its author keeps for people to start",
+      "- `.claude/skills/four/SKILL.md`: over the limit of 64 KB a file",
+      "- `.claude/skills/four`: its SKILL.md cannot be handed over",
+      ...["one", "three", "two"].map((name) => `- \`.claude/skills/${name}\`: its author keeps it for people to start (disable-model-invocation)`),
+    ]);
+  });
+
+  it("say nothing of the files of one kept for people, or of its copy's", async () => {
+    for (const folder of [".claude", ".agents"]) {
+      write(`${folder}/skills/one/SKILL.md`, "---\nname: one\ndisable-model-invocation: true\n---\n");
+      write(`${folder}/skills/one/logo.png`, Buffer.from([0]));
+      link(`${folder}/skills/one/gone.md`, "nothing.md");
+    }
+    const notes: string[] = [];
+
+    await skillsForRun(createRunner(), gitPath, [{ path: repo, baseSha: commit() }], async (note) => void notes.push(note));
+
+    expect(notes[0].split("\n").slice(1)).toEqual(["- `.claude/skills/one`: its author keeps it for people to start (disable-model-invocation)"]);
+  });
+
+  it("do not include one whose header cannot be read, which may say it is for people", async () => {
+    write(".claude/skills/one/SKILL.md", "---\n  name: one\n  disable-model-invocation: true\n---\n");
+    write(".claude/skills/two/SKILL.md", "---\n{name: two, disable-model-invocation: true}\n---\n");
+
+    expect(await read()).toEqual({
+      skills: [],
+      leftOut: ["one", "two"].map((name) => `.claude/skills/${name}: its header cannot be read, so it may be one its author keeps for people`),
+    });
+  });
+
   it("leave out a binary, a file over the limit, which is never read, and a submodule", async () => {
     write(".claude/skills/one/SKILL.md", text("one"));
     write(".claude/skills/one/logo.png", Buffer.from([0x89, 0x50, 0, 1]));
@@ -281,7 +326,24 @@ describe("the header of a SKILL.md", () => {
     expect(performance.now() - started).toBeLessThan(300);
   });
 
-  it.each(["", "name: a\n", "---\nname: a\n", "text\n---\nname: a\n---\n"])("is nothing in %j", (source) => {
+  it.each(["", "name: a\n", "text\n---\nname: a\n---\n", "---\n---\n", "---\n# a comment\n\n---\n"])("is nothing in %j", (source) => {
     expect(header(source)).toEqual({});
+  });
+
+  it.each([
+    "---\n  name: a\n---\n",
+    "---\n# a comment\n\tname: a\n---\n",
+    "---\n{name: a}\n---\n",
+    "---\n? name\n: a\n---\n",
+    "---\nname\n---\n",
+    "--- {name: a}\n---\n",
+    "\n---\nname: a\n---\n",
+    "---\nname: a\n",
+  ])("cannot be read in %j", (source) => {
+    expect(header(source)).toBeNull();
+  });
+
+  it("is read from the start of a longer text, closed or not", () => {
+    expect(header("---\nname: a\n", true)).toEqual({ name: "a" });
   });
 });

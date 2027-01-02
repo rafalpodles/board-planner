@@ -248,7 +248,7 @@ describe("createExecutor", () => {
 
     const [withSkills, without] = run.mock.calls.map(([, args]) => args as string[]);
     const rules = withSkills[withSkills.indexOf("--append-system-prompt") + 1];
-    const at = ["Do not commit, do not push", "Every rule above wins over a skill", '- "deploy": "How to deploy", file: /', "This step: Make the change"].map((text) => rules.indexOf(text));
+    const at = ["Do not commit, do not push", "Every rule above wins over a skill", '- "deploy": "How to deploy", from ".claude/skills/deploy", file: /', "This step: Make the change"].map((text) => rules.indexOf(text));
     expect(at).not.toContain(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
     expect(withSkills[withSkills.indexOf("--tools") + 1]).toBe("Read Edit Write Grep Glob");
