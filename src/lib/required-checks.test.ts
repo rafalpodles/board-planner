@@ -432,7 +432,7 @@ describe("what a base branch requires", () => {
 
   it("asks once about a branch GitHub refuses, too", async () => {
     const ask = vi.fn().mockRejectedValue(new Error("no"));
-    const read = requiredChecksReader(ask, () => false, { source: "refused", acceptRecent: false });
+    const read = requiredChecksReader(ask, () => false);
 
     expect(await Promise.all([read("main"), read("main")])).toEqual([null, null]);
     expect(await read("main")).toBeNull();
@@ -440,7 +440,7 @@ describe("what a base branch requires", () => {
   });
 
   describe("for a caller that takes a recent list", () => {
-    const recently = (repo = "r", token = "recent", branch = "main") => requiredChecksOf("o", repo, token, { acceptRecent: true })(branch);
+    const recently = (repo = "r", token = "recent", branch = "main") => requiredChecksOf("o", repo, token, { tokenId: `id of ${token}`, accept: true })(branch);
     const gate = { checks: [{ name: "gate", appId: null }], partial: false };
     beforeEach(() => void vi.useFakeTimers({ now: new Date("2027-01-02T10:00:00Z").getTime() + clock++ * 10 * RECENT_LIST_MS }));
     afterEach(() => void vi.useRealTimers());

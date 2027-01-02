@@ -55,13 +55,13 @@ const RULES_WITHOUT_CHECKS = new Set([
  * What each base branch of one repository requires, each branch asked about once. Null when GitHub gave no
  * answer this time; an answer it will keep giving, such as no access, leaves the list partial instead.
  *
- * Every list read is kept for whoever names the same `source` with `acceptRecent`. The source must tell
- * tokens apart, since what one may read another may not.
+ * With `recent` every list read is kept for whoever names the same `source` and would `accept` it. The source
+ * must tell tokens apart, since what one may read another may not.
  */
 export function requiredChecksReader(
   ask: Ask,
   isLasting: (refusal: unknown) => boolean,
-  { source, acceptRecent }: { source: string; acceptRecent: boolean }
+  recent?: { source: string; accept: boolean }
 ): (branch: string | null) => Promise<RequiredChecks | null> {
   const asked = new Map<string, Promise<RequiredChecks | null>>();
   const part = async (path: string, read: (body: unknown) => RequiredChecks) => {
@@ -72,16 +72,16 @@ export function requiredChecksReader(
     }
   };
   const readBranch = async (branch: string) => {
-    const key = `${source} ${branch}`;
-    const recent = acceptRecent && recentLists.get(key);
-    if (recent && isRecent(recent)) return recent.list;
+    const key = recent && `${recent.source} ${branch}`;
+    const kept = key && recent.accept && recentLists.get(key);
+    if (kept && isRecent(kept)) return kept.list;
     const readAt = Date.now();
     const name = encodeURIComponent(branch);
     const byRulesets = await part(`rules/branches/${name}?per_page=${RULES_PAGE}`, fromRulesets);
     const byProtection = byRulesets && (await part(`branches/${name}`, fromProtection));
     if (!byProtection) return null;
     const list = together([byRulesets, byProtection]);
-    remember(key, readAt, list);
+    if (key) remember(key, readAt, list);
     return list;
   };
   return async (branch) => {

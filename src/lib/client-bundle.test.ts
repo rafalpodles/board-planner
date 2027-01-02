@@ -1,0 +1,90 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { builtinModules } from "node:module";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+const SRC = fileURLToPath(new URL("..", import.meta.url));
+
+const sourceFiles = (dir: string): string[] =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    return /\.tsx?$/.test(entry.name) && !/\.(test|d)\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+
+/** What a file asks the bundler for as it loads: a type-only import is erased. */
+function staticImports(file: ts.SourceFile): string[] {
+  return file.statements.flatMap((statement) => {
+    if (ts.isImportDeclaration(statement)) {
+      const clause = statement.importClause;
+      const named = clause?.namedBindings && ts.isNamedImports(clause.namedBindings) ? clause.namedBindings.elements : [];
+      const onlyTypes = clause?.isTypeOnly || (!clause?.name && named.length > 0 && named.every((name) => name.isTypeOnly));
+      return onlyTypes ? [] : [(statement.moduleSpecifier as ts.StringLiteral).text];
+    }
+    if (ts.isExportDeclaration(statement) && statement.moduleSpecifier && !statement.isTypeOnly) {
+      return [(statement.moduleSpecifier as ts.StringLiteral).text];
+    }
+    return [];
+  });
+}
+
+/** Also what it loads later: that module lands in a client chunk of its own. */
+function dynamicImports(file: ts.SourceFile): string[] {
+  const found: string[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && ts.isStringLiteral(node.arguments[0])) {
+      found.push(node.arguments[0].text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
+function resolved(from: string, specifier: string): string | undefined {
+  if (!/^(@\/|\.)/.test(specifier)) return undefined;
+  const base = specifier.startsWith("@/") ? join(SRC, specifier.slice(2)) : join(dirname(from), specifier);
+  return [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(
+    (path) => existsSync(path) && statSync(path).isFile()
+  );
+}
+
+const isClient = (file: ts.SourceFile) => {
+  const first = file.statements[0];
+  return !!first && ts.isExpressionStatement(first) && ts.isStringLiteral(first.expression) && first.expression.text === "use client";
+};
+
+const isBuiltin = (specifier: string) => specifier.startsWith("node:") || builtinModules.includes(specifier.split("/")[0]);
+
+describe("what the browser is sent", () => {
+  const parsed = new Map(
+    sourceFiles(SRC).map((path) => [path, ts.createSourceFile(path, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true)])
+  );
+  const reachedFrom = new Map<string, string | null>([...parsed].filter(([, file]) => isClient(file)).map(([path]) => [path, null]));
+  for (const path of reachedFrom.keys()) {
+    const file = parsed.get(path);
+    if (!file) continue;
+    for (const specifier of [...staticImports(file), ...dynamicImports(file)]) {
+      const next = resolved(path, specifier);
+      if (next && !reachedFrom.has(next)) reachedFrom.set(next, path);
+    }
+  }
+  const route = (path: string | null | undefined): string => (path ? `${route(reachedFrom.get(path))} > ${relative(SRC, path)}` : "");
+
+  it("is followed through the modules client components import", () => {
+    expect(reachedFrom.has(join(SRC, "lib/repository.ts"))).toBe(true);
+  });
+
+  // The bundler swaps `crypto` and its like for a browser copy that evaluates strings, which the
+  // content security policy refuses: no type error, no build error, a broken page
+  it("loads no Node built-in from any of them", () => {
+    const offending = [...reachedFrom.keys()].flatMap((path) =>
+      staticImports(parsed.get(path) ?? ts.createSourceFile("", "", ts.ScriptTarget.Latest))
+        .filter(isBuiltin)
+        .map((specifier) => `${specifier}:${route(path)}`)
+    );
+    expect(offending).toEqual([]);
+  });
+});

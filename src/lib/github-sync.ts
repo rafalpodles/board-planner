@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { forEachServedOrganisation, stillServed } from "@/lib/organisation-jobs";
 import type { Types } from "mongoose";
 import { connectDB } from "@/lib/db";
@@ -552,6 +553,12 @@ async function syncGithubRepository(
  */
 const DELIVERY = { acceptRecent: true };
 
+const requiredBy = (owner: string, repo: string, token: string, { acceptRecent } = { acceptRecent: false }) =>
+  requiredChecksOf(owner, repo, token, {
+    tokenId: crypto.createHash("sha256").update(token).digest("hex"),
+    accept: acceptRecent,
+  });
+
 /**
  * A round about one pull request, for a caller GitHub has just told about it: linked, unlinked and
  * refreshed by the rules of the full round. It names no actor, so it moves no task, and what the
@@ -621,7 +628,7 @@ async function storeRound(
     // A person looking at one task gets a real look at it, cap or no cap
     transitionOnly,
     unsettled,
-    requiredChecksOf(owner, repo, token, requirements)
+    requiredBy(owner, repo, token, requirements)
   );
   const missingAccess = accessMissing(checkedPRs);
   // Refused here while the same token could read others, so it is about this commit, not the token
@@ -826,7 +833,7 @@ export async function rereadPullRequest(
           parsed.repo,
           pull.headSha,
           token,
-          await requiredChecksOf(parsed.owner, parsed.repo, token, pull.state === "merged" ? undefined : requirements)(pull.baseBranch)
+          await requiredBy(parsed.owner, parsed.repo, token, pull.state === "merged" ? undefined : requirements)(pull.baseBranch)
         )
       : { ci: "unknown" as const, ciLabel: null, ciPassed: false, ciReadAt: null };
     const fresh = { ...pull, ...checks };

@@ -1,4 +1,3 @@
-import crypto from "crypto";
 import { escapeRegex } from "./escape-regex";
 import { githubApiBase } from "./github-host";
 import { MAX_RESPONSE_BYTES, readBoundedJson, readBoundedText, safeFetch } from "@/lib/safe-fetch";
@@ -653,14 +652,15 @@ const NOTHING_REQUIRED: RequiredChecks = { checks: [], partial: false };
 
 /**
  * What a base branch of this repository requires, asked about once per branch for as long as the reader is
- * kept. `acceptRecent` takes a list this process read in the last five minutes instead of asking.
+ * kept. With `recent` every list read is kept under its `tokenId`, and `accept` takes one this process read in
+ * the last five minutes instead of asking. The caller names the token because a browser bundle reaches this file.
  */
-export function requiredChecksOf(owner: string, repo: string, token: string, { acceptRecent = false } = {}) {
+export function requiredChecksOf(owner: string, repo: string, token: string, recent?: { tokenId: string; accept: boolean }) {
   const repository = `${API_BASE()}/repos/${owner}/${repo}`;
   return requiredChecksReader(
     (path) => fetchJson(`${repository}/${path}`, headersFor(token)),
     (refusal) => refusal instanceof GitHubRefused && (refusal.status === 403 || refusal.status === 404),
-    { source: `${repository} ${crypto.createHash("sha256").update(token).digest("hex")}`, acceptRecent }
+    recent && { source: `${repository} ${recent.tokenId}`, accept: recent.accept }
   );
 }
 
