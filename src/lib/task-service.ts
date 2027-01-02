@@ -2053,19 +2053,30 @@ export async function acceptHandover(
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+function questionAnnouncesItself(
+  { execution, question }: Pick<ITask, "execution" | "question">,
+  project: Parameters<typeof getProjectColumns>[0],
+  workerId: string
+): boolean {
+  if (!escalationColumnId(getProjectColumns(project))) return false;
+  const aboutToAsk = !!execution?.runId && String(execution.workerId) === workerId;
+  const hasAsked = !!question && String(question.askedBy.workerId) === workerId;
+  return aboutToAsk || hasAsked;
+}
+
 export async function addComment(
   db: ScopedDb,
   projectId: string,
   taskId: string,
   bodyText: string,
   actor: { id: string; username: string },
-  // A run's comment that repeats the question it is about to leave, which is announced by itself
-  { repeatsQuestion = false }: { repeatsQuestion?: boolean } = {}
+  // The machine that says this comment repeats a question of its own, which is announced by itself
+  { repeatsQuestionOf }: { repeatsQuestionOf?: string } = {}
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): Promise<TaskServiceResult<any>> {
   await connectDB();
 
-  const task = await db.Task.findOne({ _id: taskId, project: projectId });
+  const task = await db.Task.findOne({ _id: taskId, project: projectId }, "+question");
   if (!task) {
     return { ok: false, error: "Task not found", status: 404 };
   }
@@ -2134,7 +2145,7 @@ export async function addComment(
   // mention is the one that says why they were wanted, so it wins and the other skips them.
   const mentioned = new Set(mentionedIds);
   const commentRecipients = collectRecipients(task).filter((id) => !mentioned.has(id));
-  const announcedByTheQuestion = repeatsQuestion && !!task.execution?.runId;
+  const announcedByTheQuestion = !!repeatsQuestionOf && questionAnnouncesItself(task, project, repeatsQuestionOf);
   if (commentRecipients.length > 0 && !announcedByTheQuestion) {
     createNotifications(db, {
       type: "comment_added",

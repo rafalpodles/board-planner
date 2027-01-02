@@ -5219,26 +5219,48 @@ describe("a comment mentioning a watcher", () => {
     expect(byType.mentioned.recipientIds).toEqual([MENTIONED_WATCHER]);
   });
 
-  describe("that repeats the question its run is about to leave (BP-1285)", () => {
-    const comment = (repeatsQuestion: boolean) =>
-      addComment(db, "p1", "t1", "the agent needs an answer", { id: "actor", username: "worker" }, { repeatsQuestion });
-    const held = (runId?: string) => findOne.mockReturnValue({ _id: "t1", taskNumber: 7, title: "x", status: "doing", execution: { runId } });
-
-    it("leaves the personal notification to the question, and still tells the project's channels", async () => {
+  describe("that repeats a question its machine asks (BP-1285)", () => {
+    const repeated = (by?: string) => addComment(db, "p1", "t1", "the agent needs an answer", { id: "actor", username: "worker" }, { repeatsQuestionOf: by });
+    const asked = (workerId: string, state = "open") => ({ state, askedBy: { workerId } });
+    function on(task: object, columns: object[] = [...board.columns, { id: "checking", label: "Checking", role: "review", order: 2, triggersPmReview: true }]) {
       setup([], [WATCHER]);
-      held("r1");
-      await comment(true);
+      findOne.mockReturnValue({ _id: "t1", taskNumber: 7, title: "x", status: "doing", ...task });
+      projectFindOne.mockReturnValue({ lean: () => Promise.resolve({ ...board, columns }) });
+    }
+
+    it("reads the question, which a plain read leaves out", async () => {
+      on({});
+      await repeated("w1");
+      expect(findOne.mock.calls[0][1]).toBe("+question");
+    });
+
+    it.each([
+      ["its run holds the task", { execution: { runId: "r1", workerId: "w1" } }],
+      ["its question is kept and the run is over", { execution: { workerId: "w1" }, question: asked("w1") }],
+      ["its question is answered already", { question: asked("w1", "answered") }],
+      ["another machine holds the task by now", { execution: { runId: "r2", workerId: "w2" }, question: asked("w1", "answered") }],
+    ])("leaves the personal notification to the question when %s, and still tells the project's channels", async (_name, task) => {
+      on(task);
+      await repeated("w1");
       expect(notificationsByType().comment_added).toBeUndefined();
       expect((dispatchWebhooks as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[2])).toContain("comment_added");
     });
 
     it.each([
-      ["no run holds the task", true, undefined],
-      ["the comment does not say so", false, "r1"],
-    ])("tells the watchers when %s", async (_name, repeats, runId) => {
-      setup([], [WATCHER]);
-      held(runId);
-      await comment(repeats);
+      ["nobody holds the task and nothing was asked", "w1", { execution: {} }],
+      ["the run is over and left no question", "w1", { execution: { workerId: "w1" } }],
+      ["another machine holds the task", "w1", { execution: { runId: "r1", workerId: "w2" } }],
+      ["another machine asked", "w1", { question: asked("w2") }],
+      ["the comment does not say so", undefined, { execution: { runId: "r1", workerId: "w1" }, question: asked("w1") }],
+    ])("tells the watchers when %s", async (_name, by, task) => {
+      on(task);
+      await repeated(by);
+      expect(notificationsByType().comment_added.recipientIds).toEqual([WATCHER]);
+    });
+
+    it("tells the watchers where the board has no column for the question to go to", async () => {
+      on({ execution: { runId: "r1", workerId: "w1" } }, board.columns);
+      await repeated("w1");
       expect(notificationsByType().comment_added.recipientIds).toEqual([WATCHER]);
     });
   });
