@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RuleConflict, RuleShortfall } from "@/types";
-import { missingItems, overrideFailed, refusedBecause, ruleConflictIn, runConflictIn } from "./move-refusal";
+import { missingItems, notMoved, overrideFailed, refusedBecause, ruleConflictIn, runConflictIn } from "./move-refusal";
 
 const conflict = (...missing: Partial<RuleShortfall>[]) =>
   ({ column: { id: "done", label: "Done" }, missing: missing.map((one) => ({ rule: "ci", text: "the long sentence", ...one })) }) as RuleConflict;
@@ -62,8 +62,8 @@ describe("what a refused move is missing", () => {
     });
 
     it("is on the one line of a bulk move too", () => {
-      expect(refusedBecause(refusal({ ruleConflict: unread("Too many checks, try in 4 min", { rule: "merged", reason: "unread", known: "not_merged", pullRequest: 7 }) }))).toBe(
-        "Pull request #7 not merged. Too many checks, try in 4 min"
+      expect(refusedBecause(refusal({ ruleConflict: unread("GitHub asked too often, try in 4 min", { rule: "merged", reason: "unread", known: "not_merged", pullRequest: 7 }) }))).toBe(
+        "Pull request #7 not merged. GitHub asked too often, try in 4 min"
       );
     });
   });
@@ -88,10 +88,17 @@ describe("a refusal", () => {
     expect(refusedBecause(new Error("boom"))).toBe("Could not be moved");
   });
 
+  it("is one sentence for a toast", () => {
+    expect(notMoved({ taskKey: "TP-1", run })).toBe("TP-1 not moved: it is running on mac-mini");
+    const unread = { ...conflict({ rule: "merged", reason: "unread", known: "not_merged", pullRequest: 7 }, { reason: "unread", known: "ci_failed", pullRequest: 7 }), unreadShort: "No GitHub token" };
+    expect(notMoved({ taskKey: "TP-1", rules: unread })).toBe("TP-1 not moved: pull request #7 not merged, CI failed on #7, no GitHub token");
+  });
+
   it("of an override says whether trying again can help", () => {
     expect(overrideFailed(refusal({}, 403), "moved")).toBe("Your role does not allow this.");
     expect(overrideFailed(refusal({}, 404), "moved")).toBe("Not moved: the task is gone.");
-    expect(overrideFailed(refusal({}, 409), "moved")).toBe("Not moved: the task has just changed.");
+    expect(overrideFailed(refusal({}, 409), "moved")).toBe("The task just changed. Try again.");
+    expect(overrideFailed(refusal({}, 409), "created")).toBe("The board just changed. Try again.");
     expect(overrideFailed(refusal({}, 404), "created")).toBe("Not created: the board is gone.");
     expect(overrideFailed(new Error("boom"), "created")).toBe("Not created. Try again.");
   });

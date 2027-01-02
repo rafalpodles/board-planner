@@ -121,6 +121,7 @@ export function MoveQuestionDialog({ questions, mayOverride, onCancel }: { quest
   }
   return (
     <ConfirmDialog
+      key={question?.id}
       open={!!question}
       onClose={cancel}
       onConfirm={() => answer({ force: true })}

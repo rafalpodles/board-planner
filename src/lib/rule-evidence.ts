@@ -67,7 +67,7 @@ async function spent(projectId: string, asking: Asking): Promise<Unread | null> 
 async function overLimit(projectId: string, asker: string): Promise<Unread | null> {
   const over = async (key: string, limit: number, why: string) => {
     const { count, resetAt } = await countInWindow(`rule-reread:${projectId}${key}`, READ_WINDOW_MS);
-    return count > limit ? nothingRead({ why, short: `Too many checks, ${tryIn(resetAt)}`, again: "fixed" }) : null;
+    return count > limit ? nothingRead({ why, short: `GitHub asked too often, ${tryIn(resetAt)}`, again: "fixed" }) : null;
   };
   // One's own first: what that refuses is not counted against the board
   return (

@@ -544,6 +544,34 @@ describe("a write that waits for the edits to be saved (BP-1255)", () => {
     expect(editor).toMatchObject({ autoSaveState: "error", autoSaveError: "Title is required" });
   });
 
+  it("sends an edit taken back while its save is out", async () => {
+    const answers = held();
+    render(<Waiting />);
+    await edit("Sent");
+    await act(async () => void vi.advanceTimersByTime(700));
+    await edit(baseTask.title);
+    const done = vi.fn();
+    await act(async () => void editor.saveNow().then(done));
+    await act(async () => answers[0].resolve());
+    expect(done).not.toHaveBeenCalled();
+    await act(async () => answers[1].resolve());
+    expect(done).toHaveBeenCalledWith(true);
+    expect(sent()).toEqual([{ title: "Sent" }, { title: baseTask.title }]);
+  });
+
+  it("goes by the closing save when its own fails as the view closes", async () => {
+    const answers = held();
+    const { unmount } = render(<Waiting />);
+    await edit("Once more");
+    const done = vi.fn();
+    await act(async () => void editor.saveNow().then(done));
+    await act(async () => unmount());
+    await act(async () => answers[0].reject(new Error("offline")));
+    await act(async () => answers[1].resolve());
+    expect(done).toHaveBeenCalledWith(true);
+    expect(sent()).toEqual([{ title: "Once more" }, { title: "Once more" }]);
+  });
+
   it.each([true, false])("follows the edit when the view closes while it waits: %s", async (arrives) => {
     const answers = held();
     const { unmount } = render(<Waiting />);

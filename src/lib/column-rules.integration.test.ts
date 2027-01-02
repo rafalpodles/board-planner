@@ -380,14 +380,14 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       const refused = await move(id, "adminToken");
       refusedFor(refused, "merged:unread");
       expect(refused.body.ruleConflict?.unread).toBe("this account or token has had GitHub asked too often in the last ten minutes");
-      expect(refused.body.ruleConflict?.unreadShort).toMatch(/^Too many checks, try in ([1-9]|10) min$/);
+      expect(refused.body.ruleConflict?.unreadShort).toMatch(/^GitHub asked too often, try in ([1-9]|10) min$/);
       expect(github.calls).toEqual([]);
       for (const who of ["admin", "memberToken"] as Who[]) refusedFor(await move(id, who), "merged:not_merged");
 
       await RateLimit.updateOne({ _id: `rule-reread:${projectId}` }, { $set: { count: BOARD_READS } });
       expect((await move(id, "member")).body.ruleConflict).toMatchObject({
         unread: "this board has asked GitHub too often in the last ten minutes",
-        unreadShort: expect.stringMatching(/^Too many checks, try in ([1-9]|10) min$/),
+        unreadShort: expect.stringMatching(/^GitHub asked too often, try in ([1-9]|10) min$/),
       });
       github.pulls.set(7, { number: 7, merged: true });
       expect(await move(id, "worker")).toMatchObject({ status: 200, body: { status: "done" } });

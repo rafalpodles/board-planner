@@ -27,7 +27,7 @@ const READS: Record<ColumnRuleKind, (shortfall: RuleShortfall) => string> = {
 };
 
 const reasonOf = ({ reason, known }: RuleShortfall) => known ?? reason;
-const midSentence = (text: string) => (/^Git(Hub|Lab)/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1));
+const midSentence = (text: string) => (/^(CI|Git(Hub|Lab))/.test(text) ? text : text.charAt(0).toLowerCase() + text.slice(1));
 
 function couldNotBeRead(unread: RuleShortfall[], cause?: string): string {
   const named = unread.map((one, at) => READS[one.rule]?.(at > 0 ? { ...one, pullRequest: undefined } : one) ?? one.text);
@@ -59,19 +59,26 @@ export const ruleConflictIn = (err: unknown): RuleConflict | undefined => confli
 
 export const workerIn = ({ workerName, workerId }: RunConflict): string => workerName || workerId || "a worker";
 
-/** Only what may pass by itself is worth trying again */
 export function overrideFailed(err: unknown, done: "moved" | "created"): string {
-  const what = done === "moved" ? "the task" : "the board";
+  const what = done === "moved" ? "task" : "board";
   switch ((err as Refused)?.status) {
     case 403:
       return "Your role does not allow this.";
     case 404:
-      return `Not ${done}: ${what} is gone.`;
+      return `Not ${done}: the ${what} is gone.`;
     case 409:
-      return `Not ${done}: ${what} has just changed.`;
+      return `The ${what} just changed. Try again.`;
     default:
       return `Not ${done}. Try again.`;
   }
+}
+
+/** For a toast, when the screen that would have listed it is gone */
+export function notMoved({ taskKey, run, rules }: { taskKey: string; run?: RunConflict; rules?: RuleConflict }): string {
+  if (run) return `${taskKey} not moved: it is running on ${workerIn(run)}`;
+  if (!rules) return `${taskKey} not moved`;
+  const { items, cause } = missingItems(rules);
+  return `${taskKey} not moved: ${[...items, ...(cause ? [cause] : [])].map(midSentence).join(", ")}`;
 }
 
 /** One task of a bulk move, on one line */

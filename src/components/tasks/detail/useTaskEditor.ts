@@ -266,7 +266,8 @@ export function useTaskEditor(
       const queuedIn = generation.current;
       const run = afterAtMost(lastSave.current).then(() => (queuedIn === generation.current ? save(edited) : undefined));
       lastSave.current = run.then(() => {});
-      return run.then((saved) => saved ?? closingFlush.current);
+      // The closing flush carries again what a save did not get through
+      return run.then((saved) => (saved || queuedIn === generation.current ? !!saved : closingFlush.current));
     },
     [save]
   );
@@ -280,8 +281,11 @@ export function useTaskEditor(
   }, [signature, persist]);
 
   /** For a write that is judged by what the server holds: false when an edit made here did not get there */
-  const saveNow = useCallback((): Promise<boolean> => {
+  const saveNow = useCallback(async (): Promise<boolean> => {
     clearTimeout(debounce.current);
+    const askedIn = generation.current;
+    await afterAtMost(lastSave.current);
+    if (askedIn !== generation.current) return closingFlush.current;
     return persist(editsBetween(serverValues.current, localValues.current, unanswered.current));
   }, [persist]);
 

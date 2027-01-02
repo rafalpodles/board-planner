@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
-import { overrideFailed, ruleConflictIn, runConflictIn } from "@/lib/move-refusal";
+import { notMoved, overrideFailed, ruleConflictIn, runConflictIn } from "@/lib/move-refusal";
 import type { RuleConflict, RunConflict } from "@/types";
 
 /** What a person has agreed to so far. Each comes from its own question: one click never agrees to both */
@@ -48,12 +48,18 @@ export function useMoveQuestion({ failed, onMoved, onSettled, onRefusedByRules }
   const [waiting, setWaiting] = useState<MoveQuestion[]>([]);
   const question = waiting[0] ?? null;
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<{ id: number; said: string } | null>(null);
+  const error = failure && failure.id === question?.id ? failure.said : "";
+  // Nobody sees a question once its task or board is closed
+  const onScreen = useRef(true);
+  useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
 
-  const next = () => {
-    setError("");
-    setWaiting(([, ...rest]) => rest);
-  };
+  const next = () => setWaiting(([, ...rest]) => rest);
 
   function questionIn(err: unknown, { taskKey, write }: Pick<MoveQuestion, "taskKey" | "write">, answers: MoveAnswers = {}): MoveQuestion | null {
     const run = runConflictIn(err);
@@ -64,8 +70,10 @@ export function useMoveQuestion({ failed, onMoved, onSettled, onRefusedByRules }
 
   function ask(err: unknown, move: Pick<MoveQuestion, "taskKey" | "write">): boolean {
     const asked = questionIn(err, move);
-    // Of two refusals of one task only the later is true
-    if (asked) {
+    if (asked && !onScreen.current) {
+      toast(notMoved(asked), "error");
+    } else if (asked) {
+      // Of two refusals of one task only the later is true
       setWaiting((before) =>
         before.some(({ taskKey }) => taskKey === asked.taskKey) ? before.map((one) => (one.taskKey === asked.taskKey ? asked : one)) : [...before, asked]
       );
@@ -77,7 +85,7 @@ export function useMoveQuestion({ failed, onMoved, onSettled, onRefusedByRules }
     if (!question || sending) return;
     const answers = { ...question.answers, ...more };
     setSending(true);
-    setError("");
+    setFailure(null);
     try {
       await question.write(answers);
       toast(answers.force ? `${question.taskKey} taken from the worker` : `${question.taskKey} moved to ${question.rules?.column.label}`, "success");
@@ -86,17 +94,19 @@ export function useMoveQuestion({ failed, onMoved, onSettled, onRefusedByRules }
     } catch (err) {
       const further = questionIn(err, question, answers);
       if (further) {
+        if (!onScreen.current) toast(notMoved(further), "error");
         setWaiting(([, ...rest]) => [further, ...rest]);
         return;
       }
-      if (question.rules) {
-        setError(overrideFailed(err, "moved"));
+      if (question.rules && onScreen.current) {
+        setFailure({ id: question.id, said: overrideFailed(err, "moved") });
         onSettled();
         return;
       }
       toast(failed, "error");
-      // A reason already given is worth another try
-      if (!answers.overrideReason) next();
+      // A reason already given is worth another try, asked as a new question so the focus returns to it
+      if (answers.overrideReason) setWaiting(([, ...rest]) => [{ ...question, id: ++refusals.current }, ...rest]);
+      else next();
     } finally {
       setSending(false);
     }

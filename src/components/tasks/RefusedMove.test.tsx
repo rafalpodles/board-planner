@@ -164,8 +164,15 @@ describe("a held task that also fails a rule", () => {
     write.mockRejectedValueOnce(HELD).mockRejectedValueOnce(new Error("offline"));
     giveReason("Shipped by hand");
     await press("Move Anyway");
-    await press("Move Anyway");
+    await act(async () => {
+      const anyway = screen.getByRole("button", { name: "Move Anyway" });
+      anyway.focus();
+      anyway.click();
+      // A browser takes the focus from a button that is disabled
+      anyway.blur();
+    });
     expect(toast.mock.calls).toEqual([["Failed to move task", "error"]]);
+    expect(document.activeElement).toBe(heldDialog());
 
     await press("Move Anyway");
     expect(write).toHaveBeenCalledTimes(3);
@@ -200,6 +207,37 @@ describe("the questions", () => {
   });
 });
 
+describe("a refusal that comes once its screen is closed", () => {
+  const closed = () => {
+    const { unmount } = render(<Board mayOverride />);
+    return unmount;
+  };
+
+  it.each([
+    [RULES, "TP-1 not moved: no pull request, 2 acceptance criteria open"],
+    [HELD, "TP-1 not moved: it is running on mac-mini"],
+  ])("is told in a toast: %s", (err, said) => {
+    closed()();
+    expect(questions.ask(err, { taskKey: "TP-1", write })).toBe(true);
+    expect(toast.mock.calls).toEqual([[said, "error"]]);
+  });
+
+  it.each([
+    [RULES, "TP-1 not moved: no pull request, 2 acceptance criteria open"],
+    [new Error("offline"), "Failed to move task"],
+  ])("is told the same way after an answer: %s", async (err, said) => {
+    const close = closed();
+    act(() => void questions.ask(RULES, { taskKey: "TP-1", write }));
+    let refuseAnswer = (_: unknown) => {};
+    write.mockReturnValueOnce(new Promise((_, reject) => (refuseAnswer = reject)));
+    giveReason("Shipped by hand");
+    await press("Move Anyway");
+    close();
+    await act(async () => refuseAnswer(err));
+    expect(toast.mock.calls).toEqual([[said, "error"]]);
+  });
+});
+
 describe("one task refused twice", () => {
   const again = vi.fn(async () => ({}));
 
@@ -215,6 +253,16 @@ describe("one task refused twice", () => {
     expect(questions.question?.taskKey).toBe("TP-2");
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(questions.question).toBeNull();
+  });
+
+  it("does not carry over what went wrong with the first", async () => {
+    refuse(RULES);
+    write.mockRejectedValueOnce(new Error("offline"));
+    giveReason("Shipped by hand");
+    await press("Move Anyway");
+    expect(screen.getByRole("alert")).toBeTruthy();
+    act(() => void questions.ask(RULES, { taskKey: "TP-1", write: again }));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("is taken from its worker once", async () => {

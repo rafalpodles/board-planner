@@ -988,7 +988,7 @@ describe("TaskDetail, a move the column's rules refuse (BP-1255)", () => {
       expect(api.patch.mock.calls).toEqual([["/api/projects/TP/tasks/t1/status", { status: "in_progress" }]]);
     });
 
-    it("does not move the task when it cannot be saved, and says the save's own error", async () => {
+    it("does not move the task when it cannot be saved, and says both", async () => {
       api.put.mockRejectedValueOnce(Object.assign(new Error("Title is required"), { status: 400 }));
       toast.mockClear();
       renderDetail();
@@ -998,7 +998,22 @@ describe("TaskDetail, a move the column's rules refuse (BP-1255)", () => {
 
       expect(api.patch).not.toHaveBeenCalled();
       expect(screen.getByRole("button", { name: /Title is required\. Retry/ })).toBeTruthy();
-      expect(toast).not.toHaveBeenCalled();
+      expect(toast.mock.calls).toEqual([["Not moved: your changes are not saved", "error"]]);
+    });
+
+    it("says so after the task is closed too", async () => {
+      api.put.mockRejectedValue(new Error("offline"));
+      toast.mockClear();
+      const { unmount } = renderDetail();
+      await loaded();
+      retitle();
+      await act(async () => screen.getByRole("combobox", { name: "Status" }).click());
+      await act(async () => {
+        screen.getByRole("option", { name: /In Progress/i }).click();
+        unmount();
+      });
+      await waitFor(() => expect(toast.mock.calls).toEqual([["Not moved: your changes are not saved", "error"]]));
+      expect(api.patch).not.toHaveBeenCalled();
     });
   });
 
