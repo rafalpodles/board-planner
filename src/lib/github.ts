@@ -3,6 +3,7 @@ import { safeUrl } from "./email-template";
 import { githubApiBase } from "./github-host";
 import { MAX_RESPONSE_BYTES, readBoundedJson, readBoundedText, safeFetch } from "@/lib/safe-fetch";
 import { type RequiredChecks, requiredChecksReader } from "./required-checks";
+import { isRunOf, withoutReplaced } from "./workflow-reruns";
 
 /**
  * Every GitHub call goes through `safeFetch`, which re-checks the destination at each redirect hop
@@ -86,6 +87,7 @@ interface CheckRun {
   conclusion: string | null;
   completed_at?: string | null;
   html_url?: string | null;
+  check_suite?: { id?: number } | null;
 }
 
 interface CommitStatus {
@@ -118,6 +120,7 @@ const NEUTRAL = new Set(["neutral", "skipped", "stale"]);
 // What GitHub's own required checks accept. `stale` is a run GitHub gave up waiting for, so it never
 // failed and never passed.
 const ACCEPTED = new Set(["success", "neutral", "skipped"]);
+const isAccepted = (run: Pick<CheckRun, "conclusion">) => ACCEPTED.has(run.conclusion ?? "");
 
 // A key stored before BP-401 constrained the format may still be one like "C(", which must not
 // blow up the matcher
@@ -529,7 +532,7 @@ export function reduceChecks(
   const statusesPassed = !status || status.statuses.length === 0 || status.state === "success";
   const ciPassed =
     statusesPassed &&
-    runs.every((run) => run.conclusion !== null && ACCEPTED.has(run.conclusion)) &&
+    runs.every(isAccepted) &&
     (!!context || runs.some((run) => run.conclusion === "success"));
   return { ci: "success", ...(decided ? byRun(decided) : byStatus(context)), ciPassed };
 }
@@ -539,8 +542,8 @@ export function reduceChecks(
  * counting as running. Where the list is partial it can only take a pass away: every check on the commit
  * has to pass too, as it does where nothing is required.
  *
- * Every run of a required name has to pass, not the newest: two workflows can each have a job of that
- * name, and a check run does not say which workflow it belongs to.
+ * Every run given here of a required name has to pass: two workflows can each have a job of that name.
+ * Those a newer run of the same workflow replaced are left out before this (`withoutReplaced`).
  */
 export function reduceRequired(required: RequiredChecks, runs: CheckRun[], status: CommitStatus | null): PullRequestChecks {
   const every = reduceChecks(runs, status);
@@ -548,7 +551,7 @@ export function reduceRequired(required: RequiredChecks, runs: CheckRun[], statu
 
   const found = required.checks.map((check) => ({
     ...check,
-    runs: runs.filter((run) => run.name === check.name && (check.appId === null || run.app?.id === check.appId)),
+    runs: runs.filter((run) => isRunOf(check, run)),
     statuses: (status?.statuses ?? []).filter((s) => s.context === check.name),
   }));
   const known = reduceFound(found);
@@ -578,7 +581,7 @@ function reduceFound(found: FoundCheck[]): PullRequestChecks {
   if (reduced.ci === "failure" || reduced.ci === "running") return reduced;
 
   const waitingFor =
-    runs.find((run) => !ACCEPTED.has(run.conclusion ?? ""))?.name ??
+    runs.find((run) => !isAccepted(run))?.name ??
     open?.context ??
     found.find((check) => check.runs.length === 0 && check.statuses.length === 0)?.name;
   if (waitingFor === undefined) return reduced;
@@ -634,7 +637,13 @@ export async function fetchChecks(
   const checks = runs.status === "fulfilled" ? runs.value : { runs: [], complete: false, refusal: runs.reason };
   const wholeStory = checks.complete && status.status === "fulfilled";
   const statuses = status.status === "fulfilled" ? status.value : null;
-  const reduced = reduceRequired(required ?? NOTHING_REQUIRED, checks.runs, statuses);
+  const repository = `${API_BASE()}/repos/${owner}/${repo}`;
+  const standing = wholeStory
+    ? await withoutReplaced(required?.checks ?? [], checks.runs, isAccepted, repository, () =>
+        fetchJson(`${repository}/actions/runs?head_sha=${sha}&per_page=100`, headers)
+      )
+    : checks.runs;
+  const reduced = reduceRequired(required ?? NOTHING_REQUIRED, standing, statuses);
 
   // One rule where there were two special cases, and it is the only one that survives thinking
   // about what a partial read can and cannot establish.

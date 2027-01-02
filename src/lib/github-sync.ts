@@ -893,7 +893,7 @@ export async function rereadPullRequest(
  * target, for the checks it requires (BP-1311). So at most 2 + 20 × 4 + 20 × 2 = **122** per project,
  * about 1,500 an hour at the default interval, when every pull request has a base branch of its own;
  * with one base branch at most 84, and the ordinary case, one page of check runs, is 44 and about
- * 530. The first version of this comment said 42 was the worst case, which was true until check
+ * 530. One more, once for a commit, when two runs of one workflow disagree about a required check (BP-1318). The first version of this comment said 42 was the worst case, which was true until check
  * runs were paged and then quietly was not.
  *
  * What that is a tenth of is worth stating precisely, because the first version of this comment got

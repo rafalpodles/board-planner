@@ -35,6 +35,7 @@ const classic = (contexts: string[], checks: { context: string; app_id: number |
 });
 
 let commit: { runs: unknown[]; status: unknown };
+let workflowRuns: unknown[];
 let rules: Record<string, unknown>;
 let branches: Record<string, unknown>;
 let refused: { match: string; status: number; headers?: Record<string, string>; body?: string } | null;
@@ -43,6 +44,7 @@ let queries: Record<string, string>;
 
 beforeEach(() => {
   commit = { runs: [], status: posted() };
+  workflowRuns = [];
   rules = {};
   branches = {};
   refused = null;
@@ -64,6 +66,8 @@ beforeEach(() => {
         ? (rules[branch] ?? [])
         : path.startsWith("branches/")
           ? (branches[branch] ?? unprotected)
+          : path === "actions/runs"
+            ? { total_count: workflowRuns.length, workflow_runs: workflowRuns }
           : path.endsWith("/status")
             ? commit.status
             : { total_count: commit.runs.length, check_runs: commit.runs };
@@ -507,5 +511,139 @@ describe("what a base branch requires", () => {
       expect(await recently()).toEqual({ checks: [], partial: true });
       expect(asked).toEqual(["rules/branches/main", "rules/branches/main", "branches/main"]);
     });
+  });
+});
+
+// The shapes are GitHub's own answers for a commit one workflow ran on three times, cut to what differs
+describe("a commit one workflow ran on more than once", () => {
+  const CI = 7958226;
+  const OTHER = 3911051;
+  let suites = 143245861786;
+  let old: number;
+  let middle: number;
+  let newest: number;
+
+  const at = (suite: number, seconds: number) => new Date(Date.UTC(2026, 11, 31, 11, 57 + (suite - old), seconds)).toISOString();
+  const job = (suite: number, name: string, conclusion: string | null) => ({
+    id: suite + 28278479916,
+    name,
+    status: conclusion === null ? "in_progress" : "completed",
+    conclusion,
+    started_at: at(suite, 1),
+    completed_at: conclusion === null ? null : at(suite, 30),
+    html_url: `https://github.com/o/r/actions/runs/${suite}/job/${name.length}`,
+    check_suite: { id: suite },
+    app: { id: ACTIONS, slug: "github-actions" },
+  });
+  const workflowRun = (suite: number, workflow: number, event = "pull_request") => ({
+    id: suite - 90285481507,
+    check_suite_id: suite,
+    workflow_id: workflow,
+    event,
+    head_sha: "sha1",
+    run_attempt: 1,
+  });
+  const lookups = () => asked.filter((path) => path === "actions/runs").length;
+
+  beforeEach(() => {
+    [old, middle, newest] = [++suites, ++suites, ++suites];
+    rules.main = [ruleset({ context: "gate" })];
+    workflowRuns = [newest, middle, old].map((suite) => workflowRun(suite, CI));
+  });
+
+  it.each(["cancelled", "failure", "timed_out"])("passes when it ended %s first and passed in the newest", async (first) => {
+    commit.runs = [job(newest, "gate", "success"), job(middle, "gate", first), job(old, "gate", first)];
+    const [fetched] = await withChecks([pr()], "o", "r", "t");
+    expect(fetched).toMatchObject({ ...passed("gate"), ciReadAt: expect.any(Date) });
+    expect(queries["actions/runs"]).toBe("?head_sha=sha1&per_page=100");
+  });
+
+  it.each(["cancelled", "failure"])("does not pass when it passed first and ended %s in the newest", async (last) => {
+    commit.runs = [job(newest, "gate", last), job(old, "gate", "success")];
+    expect(await judged()).toEqual(failed("gate"));
+    expect(lookups()).toBe(0);
+  });
+
+  it.each(["success", "failure", "cancelled"])("is running while the newest is, although the one before ended %s", async (before) => {
+    commit.runs = [job(newest, "gate", null), job(old, "gate", before)];
+    expect(await judged()).toEqual(running("gate"));
+  });
+
+  it.each(["success", "failure", "cancelled"])(
+    "is running while the newest has not come to it yet, although the one before ended %s",
+    async (before) => {
+      commit.runs = [job(newest, "unit", null), job(old, "unit", "success"), job(old, "gate", before)];
+      const [fetched] = await withChecks([pr()], "o", "r", "t");
+      expect(fetched).toMatchObject({ ...running("gate"), ciUrl: null });
+      expect(fetched.ciNotReported).toBeUndefined();
+    }
+  );
+
+  it("needs both of two workflows that each have a job of the name, whichever ran last", async () => {
+    workflowRuns = [workflowRun(newest, OTHER), workflowRun(old, CI)];
+    commit.runs = [job(newest, "gate", "success"), job(old, "gate", "cancelled")];
+    expect(await judged()).toEqual(failed("gate"));
+
+    commit.runs = [job(newest, "gate", "success"), job(old, "gate", null)];
+    expect(await judged()).toEqual(running("gate"));
+  });
+
+  it("takes the newest of each of two workflows", async () => {
+    workflowRuns = [workflowRun(newest, CI), workflowRun(middle, OTHER), workflowRun(old, CI)];
+    commit.runs = [job(newest, "gate", "success"), job(middle, "gate", "success"), job(old, "gate", "failure")];
+    expect(await judged()).toEqual(passed("gate"));
+
+    commit.runs = [job(newest, "gate", "success"), job(middle, "gate", "failure"), job(old, "gate", "failure")];
+    expect(await judged()).toEqual(failed("gate"));
+  });
+
+  it("does not let a run started by another event speak for the one before", async () => {
+    workflowRuns = [workflowRun(newest, CI, "push"), workflowRun(old, CI)];
+    commit.runs = [job(newest, "gate", "success"), job(old, "gate", "failure")];
+    expect(await judged()).toEqual(failed("gate"));
+  });
+
+  it("lets the whole older run go where every check has to pass", async () => {
+    rules.main = [ruleset({ context: "gate" }), { type: "workflows" }];
+    commit.runs = [job(newest, "unit", "success"), job(newest, "gate", "success"), job(old, "unit", "cancelled"), job(old, "gate", "cancelled")];
+    expect(await judged()).toMatchObject({ ci: "success", ciPassed: true });
+  });
+
+  it.each([
+    ["was refused", () => void (refused = { match: "actions/runs", status: 403 })],
+    ["was out of requests", () => void (refused = { match: "actions/runs", status: 403, headers: { "x-ratelimit-remaining": "0" } })],
+    ["did not name the older run", () => void workflowRuns.pop()],
+    ["made no sense", () => void (workflowRuns = [null, { check_suite_id: "x" }])],
+  ])("keeps what it said before when the question which workflow ran %s", async (_name, arrange) => {
+    arrange();
+    commit.runs = [job(newest, "gate", "success"), job(old, "gate", "cancelled")];
+    expect(await judged()).toEqual(failed("gate"));
+    expect(lookups()).toBe(1);
+
+    refused = null;
+  });
+
+  it("asks which workflow ran once, however many syncs follow", async () => {
+    commit.runs = [job(newest, "gate", "success"), job(old, "gate", "cancelled")];
+    for (let sync = 0; sync < 3; sync++) expect(await judged()).toEqual(passed("gate"));
+    expect(lookups()).toBe(1);
+  });
+
+  it.each([
+    ["the runs agree", () => [job(newest, "gate", "success"), job(old, "gate", "skipped")]],
+    ["there is one run", () => [job(old, "gate", "failure"), job(old, "unit", "success")]],
+    ["another workflow is still going", () => [job(newest, "nightly", null), job(old, "gate", "success"), job(old, "unit", "success")]],
+    ["only a job nobody requires disagrees", () => [job(newest, "gate", "success"), job(newest, "unit", "success"), job(old, "unit", "cancelled")]],
+  ])("asks nothing more when %s", async (_name, runs) => {
+    commit.runs = runs();
+    await judged();
+    expect(lookups()).toBe(0);
+  });
+
+  it("asks nothing more, and says what it did, where nothing is required", async () => {
+    rules = {};
+    commit.runs = [job(newest, "gate", "success"), job(old, "gate", "cancelled")];
+    expect(await judged()).toEqual(failed("gate"));
+    expect(lookups()).toBe(0);
   });
 });
