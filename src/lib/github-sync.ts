@@ -23,6 +23,7 @@ import {
 import { recordSyncSucceeded, recordTokenRejected } from "@/lib/repository-connection";
 import { logActivity } from "@/lib/activity";
 import { getProjectColumns } from "@/lib/columns";
+import { judgeRules, type RuleBoard, type RuledTask } from "@/lib/column-rules";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
 import { notHeldAgainst, UNATTENDED } from "@/lib/task-hold";
 import {
@@ -35,10 +36,10 @@ import {
   unseenLinks,
   writeProviderLinks,
 } from "@/lib/pr-links";
-import { projectRepositoryUrl, repositoryProvider, storedRepositories } from "@/lib/repository";
+import { hostOf, projectRepositoryUrl, repositoryProvider, storedRepositories } from "@/lib/repository";
 import { repositoriesOfProvider, sameRepo } from "@/lib/repo-match";
 import type { RepositoryFields } from "@/lib/repository";
-import type { CiState, ILinkedPR, IProjectColumn } from "@/types";
+import type { CiState, IColumnRule, ILinkedPR, IProjectColumn } from "@/types";
 import { type ScopedDb } from "@/lib/db-scope";
 import { getOrganisation } from "@/lib/organisation";
 import { can } from "@/lib/entitlements";
@@ -55,6 +56,8 @@ export type SyncableProject = RepositoryFields & {
   githubToken?: string | null;
   githubConnection?: { missingAccess?: CiAccess[] } | null;
   columns?: IProjectColumn[] | null;
+  columnRules?: IColumnRule[] | null;
+  worker?: RuleBoard["worker"];
 };
 
 const DEFAULT_TICK_MS = 5 * 60 * 1000;
@@ -703,12 +706,13 @@ async function storeRound(
         seen,
         new Set(prDocs.map((doc) => doc.url))
       );
-      await writeProviderLinks(db, task._id, "github", prDocs, seenList);
-      // After the write, so a row never claims a change the write then failed to make
-      await recordLinkChanges(db, project._id, task._id, actor, added, removed);
-      unlinked += removed.length;
-      if (removed.length > 0) unlinkedTasks++;
-      written++;
+      if (await writeProviderLinks(db, task._id, "github", prDocs, seenList)) {
+        // After the write, so a row never claims a change the write then failed to make
+        await recordLinkChanges(db, project._id, task._id, actor, added, removed);
+        unlinked += removed.length;
+        if (removed.length > 0) unlinkedTasks++;
+        written++;
+      }
     }
     for (const pr of prs) linked.add(pr.url);
     tasksLinked.add(taskNumber);
@@ -724,11 +728,18 @@ async function storeRound(
       task.status === "in_review" &&
       columnIds.has("ready_to_test")
     ) {
+      const rules = judgeRules(project, "ready_to_test", {
+        category: task.category,
+        checklist: task.checklist,
+        linkedPRs: [...kept, ...prDocs] as RuledTask["linkedPRs"],
+        confirmed: prs.map((pr) => pr.url),
+      });
+      if (rules.missing.length > 0) continue;
       // Guarded on the status just read, the way BP-489 guards every other status write: without
       // it two overlapping syncs both saw `in_review`, both wrote `ready_to_test`, and both logged
       // the transition — one move, two rows in the task's history.
       const moved = await db.Task.updateOne(
-        { _id: task._id, status: "in_review", "execution.runId": { $in: ["", null] }, ...NOT_ARCHIVED, ...notHeldAgainst(UNATTENDED) },
+        { _id: task._id, status: "in_review", "execution.runId": { $in: ["", null] }, ...NOT_ARCHIVED, ...notHeldAgainst(UNATTENDED), ...rules.filter },
         { $set: { status: "ready_to_test" }, $unset: { hold: "" } }
       );
       if (moved.modifiedCount === 1) {
@@ -794,7 +805,7 @@ async function storeRound(
   };
 }
 
-export type RereadPullRequest = Omit<CheckedPR, "matchedTaskNumbers" | "missingAccess" | "requirementsUnread">;
+export type RereadPullRequest = Omit<CheckedPR, "matchedTaskNumbers" | "requirementsUnread">;
 
 /**
  * Asks GitHub about one linked pull request now, stores the answer on every task of the project that
@@ -804,7 +815,11 @@ export type RereadPullRequest = Omit<CheckedPR, "matchedTaskNumbers" | "missingA
  *
  * `ci` is `unknown` when the checks could not be read; what was stored for the same commit is then
  * kept. Null when the pull request is not one of this project's repositories'. A refusal by GitHub
- * throws, as it does in a sync.
+ * throws, as it does in a sync. A newer answer stored meanwhile, by a reread that overtook this one, stays.
+ *
+ * A repository renamed on GitHub answers under its old address too, so the link and the project may
+ * spell it differently, either way round: they are the same one when GitHub answers both with the
+ * same pull request.
  */
 export async function rereadPullRequest(
   db: ScopedDb,
@@ -820,15 +835,26 @@ export async function rereadPullRequest(
   const listed = repositoriesOfProvider(project, "github");
   const repositories = listed.length > 0 ? listed : [projectRepositoryUrl(project)];
   const named = repositories.find((url) => sameRepo(url, linkRepository));
-  for (const url of named ? [named] : repositories) {
-    const parsed = repositoryProvider({ ...project, repositoryUrl: url }) === "github" && parseRepoString(url);
-    if (!parsed) continue;
-    const pull = await fetchPullRequest(parsed.owner, parsed.repo, number, token);
-    // A project still spelled by a repository's old name: GitHub answers it under the new one, which
-    // is the address the sync stored
-    if (!named && pull.url !== link.url) continue;
+  const read = async (repository: string) => {
+    const at = parseRepoString(repository);
+    return at && { at, pull: await fetchPullRequest(at.owner, at.repo, number, token) };
+  };
+  const readIfThere = (repository: string) =>
+    read(repository).catch((err) => {
+      if (err instanceof GitHubRefused && err.status === 404) return null;
+      throw err;
+    });
+  let linkNow: Promise<string | undefined> | undefined;
+  const addressNow = () => (linkNow ??= readIfThere(linkRepository).then((found) => found?.pull.url));
 
-    const { missingAccess: _missingAccess, requirementsUnread, ...checks }: CommitChecks = pull.headSha
+  for (const url of named ? [named] : repositories) {
+    if (repositoryProvider({ ...project, repositoryUrl: url }) !== "github") continue;
+    const found = await (named ? read(url) : readIfThere(url));
+    if (!found) continue;
+    const { at: parsed, pull } = found;
+    if (!named && pull.url !== link.url && !(hostOf(pull.url) === hostOf(link.url) && pull.url === (await addressNow()))) continue;
+
+    const { missingAccess, requirementsUnread, ...checks }: CommitChecks = pull.headSha
       ? await fetchChecks(
           parsed.owner,
           parsed.repo,
@@ -836,16 +862,16 @@ export async function rereadPullRequest(
           token,
           await requiredBy(parsed.owner, parsed.repo, token, pull.state === "merged" ? undefined : requirements)(pull.baseBranch)
         )
-      : { ci: "unknown" as const, ciLabel: null, ciPassed: false, ciReadAt: null };
+      : { ci: "unknown", ciLabel: null, ciPassed: false, ciReadAt: null };
     const fresh = { ...pull, ...checks };
     const stored = { ...fresh, ...carryForward({ ...fresh, requirementsUnread, url: link.url }, [link]), url: link.url };
     await db.Task.updateMany(
       { project: project._id, linkedPRs: { $elemMatch: { url: link.url, provider: { $in: ["github", null] } } } },
       { $set: Object.fromEntries(Object.entries(stored).map(([field, value]) => [`linkedPRs.$[link].${field}`, value])) },
       // For the reason `writeProviderLinks` gives: a badge refreshed is not a task edited
-      { arrayFilters: [{ "link.url": link.url, "link.provider": { $in: ["github", null] } }], timestamps: false }
+      { arrayFilters: [{ "link.url": link.url, "link.provider": { $in: ["github", null] }, "link.updatedAt": { $not: { $gt: pull.updatedAt } } }], timestamps: false }
     );
-    return fresh;
+    return { ...fresh, missingAccess };
   }
   return null;
 }

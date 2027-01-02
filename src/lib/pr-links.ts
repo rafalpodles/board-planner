@@ -231,6 +231,9 @@ export function replaceProviderLinks(
  *
  * `seen` is every pull request this round's fetch returned, matched or not — the round's whole
  * field of view, not this task's share of it. That is what makes a removal a fact.
+ *
+ * Nothing is written, and the answer is false, when the task has come to hold something newer about one
+ * of `docs`: a pull request read again while this round was listing keeps its later commit.
  */
 export async function writeProviderLinks(
   db: ScopedDb,
@@ -238,9 +241,11 @@ export async function writeProviderLinks(
   provider: "github" | "gitlab",
   docs: (Record<string, unknown> & { _id?: never })[],
   seen: string[]
-): Promise<void> {
+): Promise<boolean> {
   const withIds = docs.map((doc) => ({ _id: new mongoose.Types.ObjectId(), ...doc }));
-  await Task.updateOne({ _id: taskId, organisation: db.organisation }, replaceProviderLinks(provider, withIds, seen), {
+  const newer = docs.map(({ number, updatedAt }) => ({ number, url: { $in: seen }, updatedAt: { $gt: updatedAt } }));
+  const unlessNewer = newer.length > 0 ? { linkedPRs: { $not: { $elemMatch: { $or: newer } } } } : {};
+  const { matchedCount } = await Task.updateOne({ _id: taskId, organisation: db.organisation, ...unlessNewer }, replaceProviderLinks(provider, withIds, seen), {
     updatePipeline: true,
     // `updatedAt` means "when somebody changed this task", and a sync is not somebody. Mongoose
     // stamps a pipeline update like any other unless told not to, and `stats/route.ts:70,147`
@@ -263,4 +268,5 @@ export async function writeProviderLinks(
     // that no reader of `updatedAt` can mistake for somebody editing it (BP-628).
     timestamps: false,
   });
+  return matchedCount !== 0;
 }

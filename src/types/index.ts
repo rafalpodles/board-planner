@@ -163,6 +163,44 @@ export interface IProjectColumn {
   triggersPmReview: boolean;
 }
 
+export const COLUMN_RULE_KINDS = ["merged", "ci", "checklist"] as const;
+export type ColumnRuleKind = (typeof COLUMN_RULE_KINDS)[number];
+
+/** What a task of one of these categories needs before it may enter the column, one with the role done */
+export interface IColumnRule {
+  column: string;
+  rule: ColumnRuleKind;
+  categories: string[];
+}
+
+export type RuleShortfallReason =
+  | "no_pull_request"
+  | "other_repository"
+  | "other_branch"
+  | "not_merged"
+  | "closed"
+  | "ci_failed"
+  | "ci_running"
+  | "ci_not_reported"
+  | "ci_none"
+  | "ci_not_passed"
+  | "unread"
+  | "unticked";
+
+export interface RuleShortfall {
+  rule: ColumnRuleKind;
+  reason: RuleShortfallReason;
+  text: string;
+}
+
+/** Returned with a 409 whose `reason` is `column_rules` */
+export interface RuleConflict {
+  column: { id: string; label: string };
+  missing: RuleShortfall[];
+  /** Why what is missing could not be read again before the refusal; absent when it was */
+  unread?: string;
+}
+
 export interface ApiProjectColumn {
   _id: string;
   id: string;
@@ -1206,6 +1244,8 @@ export interface IProject {
   icon: string;
   categories: IProjectCategory[];
   columns: IProjectColumn[];
+  /** Absent on a board that never had any */
+  columnRules?: IColumnRule[];
   taskTemplates: ITaskTemplate[];
   savedViews: ISavedView[];
   customFields: ICustomField[];
@@ -1973,6 +2013,7 @@ export type ActivityAction =
   | "handover_accepted"
   // An agent session and its hold (BP-1246); `oldValue` is the username of whoever held it before, when somebody did
   | HoldAction
+  | RuleAction
   // `field` holds the criterion's id, so an edit is folded per criterion rather than per list
   | CriterionAction;
 
@@ -1985,6 +2026,13 @@ export type HoldAction =
   | "hold_released"
   // Ended by a person in the app
   | "hold_taken_back";
+
+// A done column's rules (BP-1253). `field` is the rules that were not met, `merged,ci`, and `newValue` says what was missing
+export type RuleAction =
+  // `oldValue` is the column the task was not let into
+  | "rule_refused"
+  // `oldValue` is the reason the person gave
+  | "rule_overridden";
 
 export type CriterionAction =
   | "criterion_added"
@@ -2074,6 +2122,8 @@ export const PROJECT_AUDIT_ACTIONS = [
   "project_exported",
   "tasks_imported",
   "project_imported",
+  // A task refused by a column's rules before it existed, so it has no history to say it in
+  "task_creation_refused",
 ] as const;
 
 export type ProjectAuditAction = (typeof PROJECT_AUDIT_ACTIONS)[number];

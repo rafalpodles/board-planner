@@ -1,6 +1,8 @@
 import { Types } from "mongoose";
 import type { ScopedDb } from "@/lib/db-scope";
-import type { IChecklistItem, ICustomField, IProjectColumn, ITaskHold, Priority } from "@/types";
+import type { IChecklistItem, ICustomField, ILinkedPR, IProjectColumn, ITaskHold, Priority, RuleShortfall } from "@/types";
+import { judgeRules, missingText, NO_RULES, RULE_PATHS, ruleConflictOf, type RuleBoard, type RuleVerdict } from "@/lib/column-rules";
+import { recordRuleRefusal } from "@/lib/rule-evidence";
 import { defaultStatusFor, getProjectColumns } from "@/lib/columns";
 import { activeFields, matchOptionValue, normalizeFields, validateCustomFieldValues } from "@/lib/custom-fields";
 import { recipientsPermitted } from "@/lib/grants";
@@ -59,6 +61,7 @@ export interface ImportReport {
 
 interface Board {
   columns: IProjectColumn[];
+  rules: RuleBoard;
   categories: string[];
   fields: ICustomField[];
   defaultStatus: string;
@@ -336,11 +339,12 @@ function resolveComment(
 }
 
 async function readBoard(db: ScopedDb, projectId: string): Promise<Board | null> {
-  const project = await db.Project.findById(projectId, "columns categories customFields").lean();
+  const project = await db.Project.findById(projectId, `categories customFields ${RULE_PATHS}`).lean();
   if (!project) return null;
   const categories = (project.categories ?? []).map((c: { name: string }) => c.name);
   return {
     columns: getProjectColumns(project) as IProjectColumn[],
+    rules: project,
     categories,
     fields: activeFields(normalizeFields(project.customFields as unknown[])),
     defaultStatus: defaultStatusFor(project),
@@ -371,13 +375,15 @@ interface Stored {
   held: boolean;
   session: boolean;
   checklist: IChecklistItem[];
+  category: string;
+  linkedPRs: ILinkedPR[];
 }
 
 async function storedTasks(db: ScopedDb, projectId: string, source: string, refs: string[]): Promise<Map<string, Stored>> {
   const rows = await db.Task.find({ project: projectId, "externalRef.source": source, "externalRef.id": { $in: refs } })
-    .select("_id status externalRef execution.runId checklist hold.renewedAt")
-    .lean<{ _id: Types.ObjectId; status: string; externalRef: { id: string }; execution?: { runId?: string }; hold?: ITaskHold; checklist?: IChecklistItem[] }[]>();
-  return new Map(rows.map((t) => [t.externalRef.id, { _id: t._id, status: t.status, held: !!t.execution?.runId, session: !!liveHold(t), checklist: t.checklist ?? [] }]));
+    .select("_id status externalRef execution.runId checklist hold.renewedAt category linkedPRs")
+    .lean<{ _id: Types.ObjectId; status: string; externalRef: { id: string }; execution?: { runId?: string }; hold?: ITaskHold; checklist?: IChecklistItem[]; category: string; linkedPRs?: ILinkedPR[] }[]>();
+  return new Map(rows.map((t) => [t.externalRef.id, { _id: t._id, status: t.status, held: !!t.execution?.runId, session: !!liveHold(t), checklist: t.checklist ?? [], category: t.category, linkedPRs: t.linkedPRs ?? [] }]));
 }
 
 // A criterion the file also has keeps its id and takes the file's tick; one only the board has stays
@@ -398,6 +404,25 @@ function noteHeld(report: ImportReport, t: Resolved, stored: Stored) {
   if (!t.given.status || !(stored.held || stored.session) || stored.status === t.status) return;
   report.notImported = report.notImported.filter((n) => n !== t.finishNote);
   report.notImported.push({ id: t.ref, what: stored.held ? "its column: a machine is running it" : "its column: an agent session is working on it" });
+}
+
+/**
+ * A column's rules for a task the board already has, by what the file leaves of it. On what is stored:
+ * an import of hundreds cannot ask GitHub about each, and refusing more than it must is the safe side.
+ */
+function judgeMove(board: Board, t: Resolved, before: Stored, checklist: IChecklistItem[] | null): RuleVerdict {
+  if (!t.given.status || before.held || before.session || before.status === t.status) return NO_RULES;
+  return judgeRules(board.rules, t.status, {
+    category: t.given.category ? t.category : before.category,
+    checklist: checklist ?? before.checklist,
+    linkedPRs: before.linkedPRs,
+  });
+}
+
+function noteRefused(report: ImportReport, t: Resolved, board: Board, missing: RuleShortfall[]) {
+  const { column } = ruleConflictOf(board.rules, t.status, missing);
+  report.notImported = report.notImported.filter((n) => n !== t.finishNote);
+  report.notImported.push({ id: t.ref, what: `its column, ${column.label}: ${missingText(missing)}` });
 }
 
 async function storedComments(db: ScopedDb, source: string, taskIds: Types.ObjectId[]): Promise<Set<string>> {
@@ -424,7 +449,7 @@ async function writeChunk(
   importer: Types.ObjectId,
   chunk: Resolved[],
   report: ImportReport,
-  createdIn: string
+  board: Board
 ): Promise<void> {
   const stored = await storedTasks(db, projectId, source, chunk.map((t) => t.ref));
   const known = new Map([...stored].map(([ref, t]) => [ref, t._id]));
@@ -476,7 +501,7 @@ async function writeChunk(
         { projectId, taskId: known.get(t.ref)!, userId: importer, action: "created" as const, at: t.createdAt ?? now },
         // Insights reads a finish from the move into a done column, so a finished task gets one
         ...(t.completedAt
-          ? [{ projectId, taskId: known.get(t.ref)!, userId: importer, action: "status_changed" as const, field: "status", oldValue: createdIn, newValue: t.status, at: t.completedAt }]
+          ? [{ projectId, taskId: known.get(t.ref)!, userId: importer, action: "status_changed" as const, field: "status", oldValue: board.defaultStatus, newValue: t.status, at: t.completedAt }]
           : []),
       ])
     );
@@ -496,27 +521,44 @@ async function writeChunk(
       again.map((t) => {
         const before = stored.get(t.ref)!;
         noteHeld(report, t, before);
+        const checklist = t.checklist.length > 0 ? mergedChecklist(report, t, before.checklist) : null;
+        const rules = judgeMove(board, t, before, checklist);
+        if (rules.missing.length > 0) {
+          noteRefused(report, t, board, rules.missing);
+          guarded.push(async () => {
+            await recordRuleRefusal(db, { projectId, taskId: String(before._id), actorId: String(importer), missing: rules.missing, column: t.status });
+            return [];
+          });
+        }
         // Dated now, not at the source's finish: the board may have moved it since the last import
-        const moved = t.given.status && !before.held && !before.session && before.status !== t.status;
+        const moved = t.given.status && !before.held && !before.session && before.status !== t.status && rules.missing.length === 0;
         const assigned = t.assignee && !before.session;
         if (moved || assigned) {
           guarded.push(async () => {
-            const { matchedCount } = await db.Task.updateOne(
-              { _id: before._id, ...notHeldAgainst(UNATTENDED) },
-              {
-                $set: {
-                  // An import never unassigns: somebody it cannot name is left as the board has it
-                  ...(assigned && { assignee: t.assignee, assignedBy: importer }),
-                  ...(moved && { status: t.status }),
-                },
-                $unset: { hold: "" },
+            const write = async (move: boolean) =>
+              (
+                await db.Task.updateOne(
+                  { _id: before._id, ...notHeldAgainst(UNATTENDED), ...(move && rules.filter) },
+                  {
+                    $set: {
+                      // An import never unassigns: somebody it cannot name is left as the board has it
+                      ...(assigned && { assignee: t.assignee, assignedBy: importer }),
+                      ...(move && { status: t.status }),
+                    },
+                    $unset: { hold: "" },
+                  }
+                )
+              ).matchedCount > 0;
+            const landed = await write(!!moved);
+            if (!landed) {
+              if (!(await db.Task.exists({ _id: before._id }))) report.notImported.push({ id: t.ref, what: "the task: it was deleted during the import" });
+              else if (!rules.ruled || !(await db.Task.exists({ _id: before._id, ...notHeldAgainst(UNATTENDED) }))) noteHeld(report, t, { ...before, session: true });
+              else {
+                report.notImported.push({ id: t.ref, what: "its column: what the column's rules ask for changed during the import" });
+                if (assigned) await write(false);
               }
-            );
-            if (matchedCount === 0) {
-              if (await db.Task.exists({ _id: before._id })) noteHeld(report, t, { ...before, session: true });
-              else report.notImported.push({ id: t.ref, what: "the task: it was deleted during the import" });
             }
-            return matchedCount > 0 && moved
+            return landed && moved
               ? [{ projectId, taskId: before._id, userId: importer, action: "status_changed", field: "status", oldValue: before.status, newValue: t.status, at: now }]
               : [];
           });
@@ -532,7 +574,7 @@ async function writeChunk(
                 ...(t.given.category && { category: t.category }),
                 ...(t.given.priority && { priority: t.priority }),
                 ...(t.dueDate && { dueDate: t.dueDate }),
-                ...(t.checklist.length > 0 && { checklist: mergedChecklist(report, t, before.checklist) }),
+                ...(checklist && { checklist }),
                 ...Object.fromEntries(Object.entries(t.customFieldValues).map(([k, v]) => [`customFieldValues.${k}`, v])),
               },
             },
@@ -626,8 +668,12 @@ export async function runImport(
     const comments = await storedComments(db, bundle.source, [...stored.values()].map((t) => t._id));
     for (const t of resolved) {
       const before = stored.get(t.ref);
-      if (before) noteHeld(report, t, before);
-      if (before && t.checklist.length > 0) mergedChecklist(report, t, before.checklist);
+      if (before) {
+        noteHeld(report, t, before);
+        const checklist = t.checklist.length > 0 ? mergedChecklist(report, t, before.checklist) : null;
+        const { missing } = judgeMove(board, t, before, checklist);
+        if (missing.length > 0) noteRefused(report, t, board, missing);
+      }
       for (const c of t.comments) {
         if (before && comments.has(`${before._id}:${c.ref}`)) report.comments.updated += 1;
         else report.comments.created += 1;
@@ -645,7 +691,7 @@ export async function runImport(
   await actingThrough(through, async () => {
     try {
       for (let i = 0; i < resolved.length; i += IMPORT_CHUNK) {
-        await writeChunk(db, projectId, bundle.source, importer, resolved.slice(i, i + IMPORT_CHUNK), report, board.defaultStatus);
+        await writeChunk(db, projectId, bundle.source, importer, resolved.slice(i, i + IMPORT_CHUNK), report, board);
       }
       report.complete = true;
     } catch (err) {

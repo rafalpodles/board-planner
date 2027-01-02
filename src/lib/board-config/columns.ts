@@ -1,7 +1,8 @@
 import type { ScopedDb } from "@/lib/db-scope";
 import type { IdentifiedSubject } from "@/lib/grants";
 import { logProjectAudit } from "@/lib/projectAudit";
-import { COLUMN_ROLES, ColumnRole, DEFAULT_PROJECT_COLUMNS, ROLE_LABELS } from "@/types";
+import { rulesOf } from "@/lib/column-rules";
+import { COLUMN_ROLES, ColumnRole, DEFAULT_PROJECT_COLUMNS, IColumnRule, IUser, ROLE_LABELS } from "@/types";
 import {
   columnIdsWithRole,
   columnLabelOrRefusal,
@@ -27,6 +28,13 @@ export interface StoredColumn {
 
 const APPEND_ATTEMPTS = 3;
 
+export type ColumnEditor = IdentifiedSubject & Pick<IUser, "viaMachineCredential">;
+
+const ONE_MORE_WAY_IN =
+  "A done column on this board has rules, so a token or connection may not add another done column or make one of a column: tasks would be closed around the rules. A person does it in the app.";
+
+const addsAWayIn = (actor: ColumnEditor, rules: IColumnRule[] | null | undefined) => !!actor.viaMachineCredential && (rules ?? []).length > 0;
+
 // Adds one column to the end of the board in one update. replaceColumns rewrites the whole list from a
 // read, so a column added or renamed between that read and the write is put back the way it was; this
 // does not send the list. The ceiling and the id are in the write's own filter, for the reason the
@@ -34,7 +42,7 @@ const APPEND_ATTEMPTS = 3;
 export async function addColumn(
   db: ScopedDb,
   projectId: string,
-  actor: IdentifiedSubject,
+  actor: ColumnEditor,
   input: { label?: unknown; role?: unknown; color?: unknown } | null
 ): Promise<ConfigResult<Columns>> {
   const label = columnLabelOrRefusal(input?.label);
@@ -46,8 +54,9 @@ export async function addColumn(
   const color = typeof input?.color === "string" && input.color ? input.color : "#6b7280";
 
   for (let attempt = 0; attempt < APPEND_ATTEMPTS; attempt++) {
-    const project = await db.Project.findById(projectId).select("columns").lean();
+    const project = await db.Project.findById(projectId).select("columns columnRules").lean();
     if (!project) return refused("Project not found", 404);
+    if (role === "done" && addsAWayIn(actor, project.columnRules)) return refused(ONE_MORE_WAY_IN, 403);
 
     const stored = project.columns ?? [];
     const existing = effectiveColumns(stored);
@@ -152,7 +161,7 @@ export async function renameColumn(
 export async function replaceColumns(
   db: ScopedDb,
   projectId: string,
-  actor: IdentifiedSubject,
+  actor: ColumnEditor,
   columns: unknown
 ): Promise<ConfigResult<unknown>> {
   if (!Array.isArray(columns) || columns.length === 0 || columns.length > MAX_COLUMNS) {
@@ -207,6 +216,17 @@ export async function replaceColumns(
       order: index,
       triggersPmReview: raw.triggersPmReview === true,
     });
+  }
+
+  for (const col of existing) {
+    const stays = clean.some((c) => c.id === col.id && claimed.has(c.id) && c.role === "done");
+    if (!stays && rulesOf(project, col.id).length > 0) {
+      return refused(`"${col.label}" has rules about what may enter it. Take its rules off first, then change or remove it.`, 409);
+    }
+  }
+  const wasDone = new Set(existing.filter((c) => c.role === "done").map((c) => c.id));
+  if (clean.some((c) => c.role === "done" && !wasDone.has(c.id)) && addsAWayIn(actor, project.columnRules)) {
+    return refused(ONE_MORE_WAY_IN, 403);
   }
 
   // Before the role rule below: a column that still holds tasks is the more local refusal, and

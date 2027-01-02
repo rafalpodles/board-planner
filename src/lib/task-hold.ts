@@ -1,7 +1,8 @@
 import { Types } from "mongoose";
-import type { ApiTaskHold, ITaskHold, ITaskHoldTakenBack, IUser, RunConflict } from "@/types";
+import type { ApiTaskHold, ITaskHold, ITaskHoldTakenBack, IUser, RuleConflict, RunConflict } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
 import { provenanceOfRequest } from "@/lib/activity-source";
+import { judgeRules, NO_RULES, type RuleBoard, type RuledTask, type RuleVerdict } from "@/lib/column-rules";
 import { roleOf } from "@/lib/columns";
 import { echo } from "@/lib/echo";
 import { stripControlCharacters } from "@/lib/identifiers";
@@ -102,7 +103,7 @@ const takenBackClause = (actor: Connection, now: Date) => ({
   $or: [{ "holdTakenBack.sessionHash": actor.session }, { "holdTakenBack.toldAnother": { $ne: true } }],
 });
 
-interface HoldableTask extends Held {
+interface HoldableTask extends Held, RuledTask {
   status: string;
   assignee?: unknown;
   assignedBy?: unknown;
@@ -152,7 +153,7 @@ export function givenBack(task: HoldableTask, actor: HoldActor): Assignment | nu
   return task.agent && actor.kind !== "person" ? { ...before, assignedBy: null, pmAssignedFor: null } : before;
 }
 
-type Board = Parameters<typeof roleOf>[0];
+type Board = RuleBoard | null | undefined;
 
 export interface HoldVerdict {
   /** Whether this write is one a hold guards at all: then the filter below goes into it */
@@ -171,11 +172,14 @@ export interface HoldVerdict {
   ends: boolean;
   filter: Record<string, unknown>;
   assignment: Assignment | null;
+  /** What the column entered asks for; what it rested on is in `filter` already */
+  rules: RuleVerdict;
 }
 
 /**
- * The one check every status, assignee or agent write on a single task goes through. Column rules
- * (BP-1253) guard the same writes and belong here too.
+ * The one check every status, assignee or agent write on a single task goes through: what an agent
+ * session's hold says of it, and the rules of the column it moves the task into (BP-1253). The two are
+ * separate questions, and the caller refuses each in its own words.
  *
  * A hold is true only while the task is its user's, in an active column. So a permitted write that
  * takes the task out of there or gives it to anybody else ends it, and any other one drops a hold
@@ -183,10 +187,11 @@ export interface HoldVerdict {
  *
  * `assignee` and `agent` are the values that change, "" for nobody; one that does not is left out.
  * `named` is an assignee sent back unchanged: an agent naming one over MCP means it, a form does not.
+ * `category` and `checklist` are what the same write sets, since a rule is judged by what it leaves.
  */
 export function judgeHold(
   task: HoldableTask,
-  write: { status?: string; assignee?: string; agent?: string; named?: string },
+  write: { status?: string; assignee?: string; agent?: string; named?: string } & Pick<RuledTask, "category" | "checklist">,
   actor: HoldActor,
   board: Board,
   now = new Date()
@@ -213,6 +218,7 @@ export function judgeHold(
   const requeues = leaves && (role === "approved" || role === "backlog");
   // Somebody dragging a card days after the session went quiet is not giving its work back
   const restores = requeues && (!!live || actor.kind !== "person");
+  const rules = leaves ? rulesEntering(task, write, board) : NO_RULES;
 
   return {
     guarded,
@@ -228,9 +234,27 @@ export function judgeHold(
       // Whose the task is decided the take, and that nobody held it any more decided the drop
       ...(takes ? { assignee: objectId(task.assignee) } : {}),
       ...(actor.kind === "person" && guarded && !live ? { "hold.renewedAt": task.hold?.renewedAt ?? null } : {}),
+      ...rules.filter,
     },
     assignment: restores ? givenBack(task, actor) : null,
+    rules,
   };
+}
+
+function rulesEntering(task: HoldableTask, write: { status?: string } & Pick<RuledTask, "category" | "checklist">, board: Board): RuleVerdict {
+  const verdict = judgeRules(board, write.status!, {
+    category: write.category ?? task.category,
+    checklist: write.checklist ?? task.checklist,
+    linkedPRs: task.linkedPRs,
+    confirmed: task.confirmed,
+    asked: task.asked,
+  });
+  // What the write itself sets is not there yet to be matched. A rule that was not met leaves nothing to pin:
+  // the write goes ahead only past the rules
+  const filter = Object.fromEntries(
+    Object.entries(verdict.filter).filter(([field]) => verdict.missing.length === 0 && !(field in write && write[field as keyof typeof write] !== undefined))
+  );
+  return { ...verdict, filter };
 }
 
 // To the millisecond, as `since` in an answer: an agent compares the two
@@ -284,9 +308,14 @@ export const heldBeside = ({ hold, notice }: { hold?: ApiTaskHold; notice?: stri
 });
 
 /** A refusal as a route answers it: who holds the task travels beside the sentence, for a screen to use */
-export function refusalBody(refusal: { error: string; runConflict?: RunConflict; holdConflict?: ApiTaskHold }) {
-  const { error, runConflict, holdConflict } = refusal;
-  return { error, ...(runConflict ? { runConflict } : {}), ...(holdConflict ? { holdConflict } : {}) };
+export function refusalBody(refusal: { error: string; runConflict?: RunConflict; holdConflict?: ApiTaskHold; ruleConflict?: RuleConflict }) {
+  const { error, runConflict, holdConflict, ruleConflict } = refusal;
+  return {
+    error,
+    ...(runConflict ? { runConflict } : {}),
+    ...(holdConflict ? { holdConflict } : {}),
+    ...(ruleConflict ? { reason: "column_rules" as const, ruleConflict } : {}),
+  };
 }
 
 export interface HoldRefusal {

@@ -178,9 +178,20 @@ describe("who asked, and what that earns", () => {
     ]);
     // The status write is the one that must not happen; the link write still must
     expect(taskUpdateOne).toHaveBeenCalledTimes(1);
-    expect(taskUpdateOne.mock.calls[0][0]).toEqual({ _id: "t1", organisation: DEFAULT_ORGANISATION_ID });
+    expect(taskUpdateOne.mock.calls[0][0]).toMatchObject({ _id: "t1", organisation: DEFAULT_ORGANISATION_ID });
     // The control: the sync ran, so the silence above is the rule rather than an empty fetch
     expect(result).toMatchObject({ prsLinked: 1 });
+  });
+});
+
+describe("a task that came to hold something newer about the pull request (BP-1253)", () => {
+  it("records no link the write was refused, and still moves the merged task", async () => {
+    taskUpdateOne.mockImplementation(async (_filter: unknown, update: unknown) => ({ matchedCount: Array.isArray(update) ? 0 : 1, modifiedCount: Array.isArray(update) ? 0 : 1 }));
+    const result = await syncGithubPullRequests(db, project(), "u1");
+
+    expect(rowsOf("pr_linked")).toEqual([]);
+    expect(actionsLogged()).toEqual(["status_changed"]);
+    expect(result).toMatchObject({ tasksWritten: 0, prsLinked: 1, autoTransitioned: 1 });
   });
 });
 
@@ -2171,7 +2182,7 @@ describe("reading one pull request again (BP-1289)", () => {
     expect(taskUpdateMany).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ project: "p1", linkedPRs: { $elemMatch: { url: prUrl(1), provider: { $in: ["github", null] } } } }),
       expect.anything(),
-      { arrayFilters: [{ "link.url": prUrl(1), "link.provider": { $in: ["github", null] } }], timestamps: false }
+      { arrayFilters: [{ "link.url": prUrl(1), "link.provider": { $in: ["github", null] }, "link.updatedAt": { $not: { $gt: new Date(mergedPR.updated_at) } } }], timestamps: false }
     );
     expect(written()).toMatchObject({ "linkedPRs.$[link].ci": "failure", "linkedPRs.$[link].ciPassed": false });
   });
@@ -2191,13 +2202,52 @@ describe("reading one pull request again (BP-1289)", () => {
     expect(written()).toMatchObject({ "linkedPRs.$[link].ci": "unknown", "linkedPRs.$[link].headSha": "abc123" });
   });
 
-  it("does not read a pull request of a repository the board no longer names", async () => {
-    expect(await rereadPullRequest(db, project({ repositoryUrl: "https://github.com/o/moved" }), link())).toMatchObject({ number: 1 });
+  const byRepository = (names: Record<string, string>) =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (String(url).includes("/commits/")) return answers(String(url));
+        const asked = Object.keys(names).find((name) => String(url).includes(`/repos/${name}/`));
+        return asked ? json({ ...pull, html_url: `${names[asked]}/pull/1` }) : json({}, 404);
+      })
+    );
 
-    pull = { ...pull, html_url: "https://github.com/o/moved/pull/1" };
-    taskUpdateMany.mockClear();
-    expect(await rereadPullRequest(db, project({ repositoryUrl: "https://github.com/o/moved" }), link())).toBeNull();
+  it("does not read a pull request of a repository the board no longer names", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const moved = project({ repositoryUrl: "https://github.com/o/moved" });
+    const answering: Record<string, string>[] = [
+      { "o/r": "https://github.com/o/r", "o/moved": "https://github.com/o/moved" },
+      { "o/r": "https://github.com/o/r" },
+      { "o/moved": "https://github.com/o/moved" },
+    ];
+    for (const names of answering) {
+      byRepository(names);
+      expect(await rereadPullRequest(db, moved, link())).toBeNull();
+    }
     expect(taskUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the board still has the old name", "https://github.com/o/old", "https://github.com/o/r"],
+    ["the link still has it", "https://github.com/o/newer", "https://github.com/o/newer"],
+    ["both have names it had before", "https://github.com/o/old", "https://github.com/o/newest"],
+  ])("reads one of a repository renamed on GitHub when %s, and keeps the link's address", async (_which, repositoryUrl, now) => {
+    byRepository({ "o/r": now, [repositoryUrl.slice("https://github.com/".length)]: now });
+    expect(await rereadPullRequest(db, project({ repositoryUrl }), link())).toMatchObject({ number: 1, state: "merged" });
+    expect(written()).toMatchObject({ "linkedPRs.$[link].url": prUrl(1) });
+  });
+
+  it("is not taken in by another host with the same owner and name", async () => {
+    byRepository({ "o/r": "https://github.com/o/r" });
+    const spoofed = link({ url: "https://github.example.com/o/r/pull/1" });
+    expect(await rereadPullRequest(db, project(), spoofed)).toBeNull();
+  });
+
+  it("says what the token may not read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    answers = () => json({}, 403);
+    expect(await rereadPullRequest(db, project(), link())).toMatchObject({ ci: "unknown", missingAccess: ["checks", "statuses"] });
+    expect(written()).not.toHaveProperty("linkedPRs.$[link].missingAccess");
   });
 
   it("asks only the repository the link names when the board lists several", async () => {

@@ -96,6 +96,10 @@
       "writes": 1,
       "why": "a failed project import takes back the tasks it has just written, which nobody could have taken"
     },
+    "src/lib/rule-evidence.ts#linkWhatIsMissing": {
+      "writes": 1,
+      "why": "links only: the move it is asked for is judged and written by the caller"
+    },
     "src/lib/task-archive-service.ts#unarchiveTask": {
       "writes": 1,
       "why": "archiving ended the hold, and an archived task cannot be taken"
@@ -159,6 +163,37 @@
     "src/migrations/0002-legacy-fields.ts#legacyFields": {
       "writes": 1,
       "why": "removes fields no code reads"
+    }
+  },
+  "creates": {
+    "src/lib/task-service.ts#createTask": 1,
+    "src/lib/task-service.ts#createNextRecurrence": 1,
+    "src/lib/import/engine.ts#writeChunk": 1,
+    "src/lib/project-import/import.ts#runProjectImport": 1
+  },
+  "rules": {
+    "judged": [
+      "src/lib/task-service.ts#createTask",
+      "src/lib/task-service.ts#writeStatus",
+      "src/lib/task-service.ts#writeTask",
+      "src/lib/import/engine.ts#writeChunk",
+      "src/lib/github-sync.ts#storeRound"
+    ],
+    "judgedInPart": {
+      "src/lib/import/engine.ts#writeChunk": "judges a move of a task the board already has. A task it does not have yet, from a file or from Jira, comes in where its source says, a done column included: it was finished there, and landing old finished work in review would flood the board and could be written back to Jira"
+    },
+    "exempt": {
+      "src/app/api/projects/[projectId]/tasks/[taskId]/route.ts#DELETE": "a deleted task enters no column",
+      "src/lib/gitlab-sync.ts#syncGitlabRepository": "into a review column only, which has no rules",
+      "src/lib/task-archive-service.ts#archiveTask": "an archived task keeps its column",
+      "src/lib/task-archive-service.ts#unarchiveTask": "back in the column it was archived in, which it had entered before",
+      "src/lib/task-hold-service.ts#takeTask": "into an active column",
+      "src/lib/task-hold-service.ts#releaseHold": "back to the column the task was taken from, and to an approved one when that was a done column",
+      "src/lib/task-service.ts#claimNextTask": "into an active column",
+      "src/lib/task-service.ts#releaseTask": "back to an approved column, or to review once a run has failed too often",
+      "src/lib/task-service.ts#sweepExpiredTasks": "back to an approved column, or to review once a run has failed too often",
+      "src/lib/task-service.ts#createNextRecurrence": "the next one starts in an approved or backlog column",
+      "src/lib/project-import/import.ts#runProjectImport": "a board moved here whole: what was done there was done before its rules were here"
     }
   }
 }

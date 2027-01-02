@@ -225,7 +225,8 @@ async function retryHeld(round: Round): Promise<void> {
     if (task?.archivedAt) continue;
     let problem = "";
     if (task && column && task.status === link.baseline?.status?.local) {
-      const answer = await updateTask(db, projectId, String(task._id), { status: column }, String(actor));
+      // Every round asks again, so on what the repository sync stored: asking GitHub here would be a request per held task per round
+      const answer = await updateTask(db, projectId, String(task._id), { status: column }, String(actor), false, null, { rules: { reread: "none", repeated: true } });
       if (!answer.ok && answer.status === 409) continue;
       if (answer.ok) result.updated += 1;
       else {

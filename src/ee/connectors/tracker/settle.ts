@@ -230,7 +230,7 @@ export async function settle(round: Round, link: Link, task: LinkedTask, item: R
 async function write({ db, projectId, actor }: Round, task: LinkedTask, wanted: Record<string, unknown>): Promise<Written> {
   const id = String(task._id);
   let held = false;
-  let answer = await updateTask(db, projectId, id, wanted, String(actor));
+  let answer = await updateTask(db, projectId, id, wanted, String(actor), false, null, { rules: { reread: "linked" } });
   if (!answer.ok && answer.status === 409 && "status" in wanted) {
     held = true;
     const rest = Object.fromEntries(Object.entries(wanted).filter(([field]) => field !== "status"));
