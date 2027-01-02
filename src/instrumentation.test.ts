@@ -248,6 +248,26 @@ describe("register", () => {
     expect(exited).not.toHaveBeenCalled();
   });
 
+  it("listens for the signal that ends open streams before it does anything that can take time (BP-1322)", async () => {
+    process.env.NEXT_RUNTIME = "nodejs";
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(process, "exit").mockImplementation((() => {}) as never);
+    delete (globalThis as Record<symbol, unknown>)[Symbol.for("board-planner.event-streams")];
+    const listened = vi.spyOn(process, "once").mockImplementation(() => process);
+    let listenedBeforeTheDatabase: unknown[] = [];
+    connectDB.mockImplementationOnce(async () => {
+      listenedBeforeTheDatabase = listened.mock.calls.map(([signal]) => signal);
+      throw new Error("unit test: no database");
+    });
+    const { register } = await import("./instrumentation");
+
+    await register();
+
+    expect(listenedBeforeTheDatabase).toEqual(["SIGTERM", "SIGINT"]);
+  });
+
   it("says OPENAI_API_KEY is no longer read when it is set and the OpenRouter key is not", async () => {
     process.env.NEXT_RUNTIME = "nodejs";
     delete process.env.ENCRYPTION_KEY;
