@@ -3,6 +3,7 @@ import { ORGANISATION_DOMAIN, ORGANISATIONS_PORT, RUN_ORGANISATIONS_SERVER } fro
 import { signPlatformRequest } from "../src/lib/platform-request";
 import { E2E_PLATFORM_REQUEST_KEY } from "./licence-key";
 import { ACME, GLOBEX, ORGANISATIONS_API, PLATFORM_HOST, asOrganisation, originOf, seedTwoOrganisations } from "./organisations";
+import { e2eRoute } from "./dev-only";
 
 test.skip(!RUN_ORGANISATIONS_SERVER, "needs the ORGANISATION_DOMAIN server — set E2E_ORGANISATIONS_SERVER=1");
 
@@ -15,7 +16,7 @@ function suspend(request: APIRequestContext) {
   return request.post(`${ORGANISATIONS_API}${path}`, { headers: { host: PLATFORM_HOST, "content-type": "application/json", ...headers }, data: body });
 }
 
-const forgetHosts = (request: APIRequestContext) => request.post(`${ORGANISATIONS_API}/api/e2e/organisation-cache`, { headers: asOrganisation(ACME) });
+const forgetHosts = (request: APIRequestContext) => request.post(e2eRoute("/api/e2e/organisation-cache", ORGANISATIONS_API), { headers: asOrganisation(ACME) });
 
 test.beforeEach(async ({ request }) => {
   await seedTwoOrganisations();
