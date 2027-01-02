@@ -134,7 +134,7 @@ A commit the run pushed to the task's branch without opening a pull request for 
 `pushedCommits`, with the same results and, in a run over several repositories, the board's id of the
 repository. A refused run pushes one for inspection, and the pull request of an earlier run may then
 carry it. It is no delivery. A run stopped after it pushed leaves a record too; one stopped before
-that leaves none. A push that gets no answer counts as landed when the remote then has the commit;
+that leaves none, unless a person stopped it from its task, which is always recorded. A push that gets no answer counts as landed when the remote then has the commit;
 when that stays open, the record has no `pushedCommits` at all: the remote cannot be read, the branch
 has moved to another commit, or the push timed out, which a slow remote may still finish. An empty list says
 that this run pushed none, and not that nothing newer is on the branch: a worker that crashed leaves
