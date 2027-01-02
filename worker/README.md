@@ -72,7 +72,8 @@ characters. A board older than this worker sends none, and the prompt is then wh
 
 A picture somebody put in the task reaches the coding step as a file it can open. The claim lists the
 uploaded files that the description, the acceptance criteria and the comments name, as `namedFiles`;
-comments count by the rule above, whenever they were written. Before each coding step the worker asks
+comments count by the rule above, whenever they were written. A file named only in the answer given on the
+question card is not listed (BP-1329). Before each coding step the worker asks
 the board for them, one at a time, and the board gives a file only to the machine that holds this run of
 this task, and only one of the same board. They go into `cp-pictures-<pid>-…` in the temp directory, outside every
 checkout. The files are read-only, and they are removed as the step ends, however it ends, and what
@@ -198,8 +199,8 @@ still red there.
   tests run at a time, the one that waited longest first, and after each the worker leaves at least as long
   for other work as they took, or as a repository that does not answer did. The hold lifts when they pass on
   base, and not when they pass with a change that is not merged; also when the project's commands or the
-  agent's gates change, after a day, or when the worker restarts. Nothing starts on base while the worker is
-  paused, and a stop ends what runs there.
+  agent's gates change, after a day, or when the worker restarts. Another agent, or a person, can take the repair
+  meanwhile. Nothing starts on base while the worker is paused, and a stop ends what runs there.
 
 ## Configuration
 

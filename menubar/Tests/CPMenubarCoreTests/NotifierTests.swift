@@ -67,6 +67,18 @@ import Testing
     #expect(request?.body.contains("no sandbox here") == true)
 }
 
+// BP-1295. A run red on base ends as the same outcome, with its task in review and the worker still claiming
+@Test func aFaultClaimsNeitherWhereTheTaskWentNorThatTheWorkerStopped() {
+    let detail = "the tests were already failing on base 0123456789: 1 test, a.test.ts > adds"
+    let event = TelemetryEvent.outcome(Outcome(outcome: "machineFault", taskKey: "BP-1", detail: detail))
+
+    #expect(notification(for: event)?.body == "BP-1 did not finish. Reason: \(detail)")
+
+    var state = WorkerState()
+    state.apply(event, at: Date())
+    #expect(state.panelSummary(now: Date(), pollSeconds: nil).detail == "See the task for the reason.")
+}
+
 // It is not the task's fault, so the notification must not read like one when the reason is missing
 @Test func stillNotifiesWhenTheFaultCameWithNoReason() {
     let request = notification(for: .outcome(Outcome(outcome: "machineFault", taskKey: "CP-1")))
@@ -309,7 +321,7 @@ private func gateFault(_ taskKey: String) -> TelemetryEvent {
     // The invariant stated directly rather than by looking for a phrase: a reworded consequence
     // would fail a phrase lookup and report "not found" instead of "wrong order" (found in review).
     #expect(body.hasSuffix(detail))
-    #expect(body.hasPrefix("CP-1 went back to the queue"))
+    #expect(body.hasPrefix("CP-1 did not finish."))
 }
 
 @Test func progressBetweenTwoFaultsDoesNotMakeTheSecondNews() {

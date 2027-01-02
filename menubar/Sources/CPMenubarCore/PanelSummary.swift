@@ -30,7 +30,7 @@ extension WorkerState {
             let detail = currentTaskKey.map { "\($0) is waiting for you." } ?? "A task is waiting for you."
             return PanelSummary(headline: "Needs a human", detail: detail, pill: "Needs you")
         case .faulted:
-            return PanelSummary(headline: machineFaultHeadline, detail: "The task went back to the queue.", pill: "Fault")
+            return PanelSummary(headline: machineFaultHeadline, detail: "See the task for the reason.", pill: "Fault")
         case .disconnected:
             if let reason = disconnectReason {
                 return PanelSummary(headline: "Won't connect", detail: reason, pill: "Offline")

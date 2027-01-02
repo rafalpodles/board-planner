@@ -30,7 +30,8 @@ const EVER = new Date(0);
  * The uploaded files this task names: in the answers to what last stopped it, its description, its
  * criteria, then its other comments, newest first. A comment counts when it was written in the app by
  * somebody who may edit the task now. What a picture shows reaches an agent as surely as
- * text does, so a comment gives one under the rule that lets its text in (editor-comments.ts).
+ * text does, so a comment gives one under the rule that lets its text in (editor-comments.ts). A file
+ * named only in the answer on the question card is not among them (BP-1329).
  */
 export async function filesNamedBy(
   db: ScopedDb,

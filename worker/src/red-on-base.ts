@@ -53,7 +53,7 @@ export function redOnBaseComment(red: RedOnBase, baseBranch: string, where: stri
   const branch = `\`${printed(baseBranch)}\``;
   const base = `${branch} at \`${red.baseSha.slice(0, 10)}\``;
   const held = holdsAgent(red)
-    ? `\n\nThis worker already saw them fail on ${branch} in the last day or so, and has not seen them pass there since, so it now leaves the project's other tasks on this agent in their column. Between tasks it runs the tests on ${branch} again, when that moves and otherwise at growing intervals of up to an hour, and takes them once the tests pass there, once the project's commands or the agent's gates change, after a day at most, or when the worker is restarted. Another agent, or a person, can take the repair.`
+    ? ` This worker takes no more tasks for this agent until the tests pass on ${branch}.`
     : "";
   const before =
     `The execution worker stopped: the tests were already failing before it changed anything, so this run did not spend an attempt. ` +

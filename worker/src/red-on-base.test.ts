@@ -15,14 +15,11 @@ describe("what a task whose tests were red on base says", () => {
     expect(body).toContain("- `a.test.ts > adds`\n- `b.test.ts > takes`");
     expect(body).toContain("With it the suite names no other, ends with the same exit code and prints nothing else but what passed");
     expect(body).toContain(WHERE);
-    expect(body).not.toContain("in the last day or so");
+    expect(body).not.toContain("takes no more tasks");
   });
 
-  it("says, once it holds the agent, what lets it go and how to do so by hand", () => {
-    const body = redOnBaseComment(red({ sincePassed: 2 }), "main", WHERE);
-    expect(body).toContain("This worker already saw them fail on `main` in the last day or so, and has not seen them pass there since");
-    expect(body).toMatch(/runs the tests on `main` again, when that moves and otherwise at growing intervals of up to an hour/);
-    expect(body).toMatch(/once the tests pass there, once the project's commands or the agent's gates change, after a day at most, or when the worker is restarted/);
+  it("says, once it holds the agent, what it waits for", () => {
+    expect(redOnBaseComment(red({ sincePassed: 2 }), "release/2", WHERE)).toContain("This worker takes no more tasks for this agent until the tests pass on `release/2`.\n\n");
   });
 
   it("shows the last lines of a suite that names no test", () => {
@@ -34,7 +31,7 @@ describe("what a task whose tests were red on base says", () => {
     for (const most of [red({ tests, sincePassed: 9 }), red({ tests: [], lastLines: tests.slice(0, 8), sincePassed: 9 })]) {
       const body = redOnBaseComment(most, "main", `In the worktree at \`/Users/someone/${"w".repeat(200)}\`.`);
       expect(body.length).toBeLessThan(2000);
-      expect(body).toContain("in the last day or so");
+      expect(body).toContain("takes no more tasks for this agent");
     }
     expect(redOnBaseComment(red({ tests }), "main", WHERE)).toMatch(/- and 49\d\d more/);
   });
@@ -45,11 +42,11 @@ describe("what a task whose tests were red on base says", () => {
       const where = `This is the api repository. Nothing was pushed, in any repository: a run that spans several delivers all of them or none. The work is in the worktrees on the worker host, until the next attempt rebuilds them: ${worktrees(count)}`;
       const body = redOnBaseComment(red({ tests: Array.from({ length: 40 }, (_, n) => `some/long/path/${"x".repeat(100)}${n}.test.ts > adds`), sincePassed: 2 }), "main", where);
       expect(body.length).toBeLessThan(2000);
-      expect(body).toMatch(/Another agent, or a person, can take the repair\.\n[^]*- `some\/long\/path/);
+      expect(body).toMatch(/until the tests pass on `main`\.\n[^]*- `some\/long\/path/);
       expect(body.endsWith(where)).toBe(true);
     }
     const endless = redOnBaseComment(red({ sincePassed: 2 }), "main", worktrees(40));
-    expect(endless.slice(0, 2000)).toMatch(/Another agent, or a person, can take the repair\.[^]*- `a\.test\.ts > adds`/);
+    expect(endless.slice(0, 2000)).toMatch(/until the tests pass on `main`\.[^]*- `a\.test\.ts > adds`/);
   });
 
   it("prints no secret, no path of this machine and nothing that closes the code span", () => {
