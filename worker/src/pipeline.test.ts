@@ -52,7 +52,7 @@ const task: ClaimedTask = {
   attempts: 1,
   previousRejectionReason: "",
   lastQuestion: null,
-  answeredBefore: [],
+  answeredBefore: [], sentBack: null,
   taskContext: null,
   namedFiles: null,
   plan: null,
@@ -176,6 +176,8 @@ function deliverySpy(overrides: Partial<Delivery> = {}) {
     linkRelated: vi.fn<Delivery["linkRelated"]>().mockResolvedValue(undefined),
     noteBaseMoved: vi.fn<Delivery["noteBaseMoved"]>().mockResolvedValue(undefined),
     pullRequestState: vi.fn<Delivery["pullRequestState"]>().mockResolvedValue("open"),
+    pullRequest: vi.fn<Delivery["pullRequest"]>(async () => null),
+    turnOffAutoMerge: vi.fn<Delivery["turnOffAutoMerge"]>(async () => {}),
     ...overrides,
   };
 }
@@ -188,11 +190,13 @@ function harness(overrides: Partial<PipelineDeps> = {}) {
     release: vi.fn<ApiClient["release"]>().mockResolvedValue(undefined),
     statusIds: vi.fn<ApiClient["statusIds"]>().mockResolvedValue(statuses),
     postEvent: vi.fn<ApiClient["postEvent"]>().mockResolvedValue({ applied: true }),
+    postJournal: vi.fn<ApiClient["postJournal"]>().mockResolvedValue({ full: false }),
     postRun: vi.fn<ApiClient["postRun"]>().mockResolvedValue(undefined),
     boardColumns: vi.fn<ApiClient["boardColumns"]>().mockResolvedValue(board),
     createDecision: vi.fn<ApiClient["createDecision"]>().mockResolvedValue(undefined),
     askQuestion: vi.fn<ApiClient["askQuestion"]>().mockResolvedValue(undefined),
     settleDecision: vi.fn<ApiClient["settleDecision"]>().mockResolvedValue(undefined),
+    ci: vi.fn<ApiClient["ci"]>(),
     picture: vi.fn<ApiClient["picture"]>(),
   };
   const boardColumns = vi.fn<PipelineDeps["boardColumns"]>().mockResolvedValue(board);
@@ -208,6 +212,7 @@ function harness(overrides: Partial<PipelineDeps> = {}) {
     settingsFault: vi.fn<Reporter["settingsFault"]>().mockResolvedValue(undefined),
     redOnBase: vi.fn<Reporter["redOnBase"]>().mockResolvedValue(undefined),
     startUnavailable: vi.fn<Reporter["startUnavailable"]>().mockResolvedValue(undefined),
+    unchanged: vi.fn<Reporter["unchanged"]>().mockResolvedValue(undefined),
     stopped: vi.fn<Reporter["stopped"]>().mockResolvedValue(undefined),
     noted: vi.fn<Reporter["noted"]>().mockResolvedValue(undefined),
   };
@@ -217,6 +222,7 @@ function harness(overrides: Partial<PipelineDeps> = {}) {
   const workspace = {
     create: vi.fn<Workspace["create"]>().mockResolvedValue(worktreeAt("base1")),
     destroy: vi.fn<Workspace["destroy"]>().mockResolvedValue(undefined),
+    keepStart: vi.fn(async () => null),
     listWorktrees: vi.fn<Workspace["listWorktrees"]>().mockResolvedValue([]),
   };
   const executor = {
@@ -377,6 +383,17 @@ describe("a test gate whose tests were red before the run", () => {
     expect(offline.workspace.destroy).not.toHaveBeenCalled();
   });
 
+  it("says why the work was not pushed without a token that stands in it", async () => {
+    const token = `ghp_${"a1B2".repeat(9)}`;
+    const failed = asking(red, undefined, { createDelivery: () => deliverySpy({ push: async () => { throw new Error(`no access with ${token}`); } }) });
+    const withheld = asking(red, undefined, { collectDiff: async () => ({ ...diff, changedFiles: [`.github/workflows/${token}.yml`] }) });
+    for (const h of [failed, withheld]) {
+      await runTask(h.deps, running("implement", "test-run"));
+      expect(h.reporter.redOnBase.mock.calls[0][3]).toMatch(/^The work was not pushed: .*\[redacted\]/);
+      expect(h.reporter.redOnBase.mock.calls[0][3]).not.toContain("ghp_");
+    }
+  });
+
   it("names the branch the work was really saved to when the usual one holds somebody else's commits", async () => {
     const taken = (savedTo: string, notSaved = "") =>
       asking(red, undefined, {
@@ -401,7 +418,7 @@ describe("a test gate whose tests were red before the run", () => {
     const h = asking(answer);
     await runTask(h.deps, task);
     expect(h.reporter.redOnBase).not.toHaveBeenCalled();
-    expect(h.reporter.gateRejected).toHaveBeenCalledWith(expect.anything(), "test-run", "the test suite failed", "cp-158/worker", "d", said);
+    expect(h.reporter.gateRejected).toHaveBeenCalledWith(expect.anything(), "test-run", "the test suite failed", "cp-158/worker", "d", said, "");
     expect(h.recordRun).toHaveBeenCalledWith("CP", expect.objectContaining({ outcome: "refused", detail: "the test suite failed" }));
   });
 
@@ -707,6 +724,12 @@ describe("runTask", () => {
     [3, false, "held 3 commits that the worker has no record of making and could not look for on the remote, which did not answer."],
   ])("says what it knows of %i kept commits when the remote answered is %s", (commits, remoteAnswered, said) => {
     expect(keptNote({ from: "cp-1/worker", branch: "cp-1/kept-0123456789", commits, remoteAnswered })).toContain(said);
+  });
+
+  it("names the task's branch as the one to push kept commits to, and the kept one as the one to delete", () => {
+    expect(keptNote({ from: "cp-1/worker", branch: "cp-1/kept-0123456789", commits: 4, remoteAnswered: true })).toMatch(
+      / kept there on `cp-1\/kept-0123456789`\. To go on from it, push what you want of it to `cp-1\/worker`\. Delete the kept branch once nobody needs it\.$/
+    );
   });
 
   it("writes the machine fault to the worker's own log, not only to the board", async () => {
@@ -1048,7 +1071,7 @@ describe("runTask", () => {
     const h = harness({ executor: { execute } });
     await runTask(h.deps, task);
 
-    expect(h.reporter.blocked).toHaveBeenCalledWith(task, "ambiguous");
+    expect(h.reporter.blocked).toHaveBeenCalledWith(task, "ambiguous", "");
     expect(h.delivery.openPr).not.toHaveBeenCalled();
     expect(h.workspace.destroy).toHaveBeenCalledWith("CP-158");
   });
@@ -1603,6 +1626,7 @@ describe("runTask", () => {
       // The refused change travels with the refusal now; the reporter only renders it where no
       // branch carries it, which for this gate is not the case.
       expect.anything(),
+      "",
       ""
     );
     expect(later.run).not.toHaveBeenCalled();
@@ -1673,9 +1697,9 @@ describe("runTask", () => {
 
     await runTask(h.deps, retriedTask);
 
-    const [, , reportedReason] = h.reporter.gateRejected.mock.calls[0];
-    expect(reportedReason).toContain(reason);
-    expect(reportedReason).toMatch(/same reason|already.*rejected/i);
+    const [, , reportedReason, , , , lead] = h.reporter.gateRejected.mock.calls[0];
+    expect(reportedReason).toBe(reason);
+    expect(lead).toMatch(/already rejected for this same reason/);
     // The comparison is against the raw reason, so a third attempt could still be compared against
     // this one rather than against its own decorated wrapper.
     expect(h.recordRun).toHaveBeenCalledWith(
@@ -1693,8 +1717,9 @@ describe("runTask", () => {
 
     await runTask(h.deps, retriedTask);
 
-    const [, , reportedReason] = h.reporter.gateRejected.mock.calls[0];
+    const [, , reportedReason, , , , lead] = h.reporter.gateRejected.mock.calls[0];
     expect(reportedReason).toBe("a new problem entirely");
+    expect(lead).toBe("");
   });
 
   describe("a run a person stopped from its task (BP-1278)", () => {
@@ -1927,7 +1952,7 @@ describe("runTask", () => {
         throw new BaseUnavailableError("could not fetch main");
       });
       const h = harness({
-        workspace: { create, destroy: vi.fn().mockResolvedValue(undefined), listWorktrees: vi.fn().mockResolvedValue([]) },
+        workspace: { create, destroy: vi.fn().mockResolvedValue(undefined), keepStart: vi.fn(async () => null), listWorktrees: vi.fn().mockResolvedValue([]) },
         signal: controller.signal,
       });
 
@@ -2135,6 +2160,18 @@ describe("runTask", () => {
     expect(h.delivery.push).not.toHaveBeenCalled();
     expect(h.reporter.gateRejected.mock.calls[0][5]).toMatch(/not pushed.*CI workflows/s);
     expect(h.reporter.gateRejected.mock.calls[0][3]).toBe("");
+  });
+
+  it("says why a rejected branch was not pushed without a token that stands in it", async () => {
+    const token = `ghp_${"a1B2".repeat(9)}`;
+    const failed = harness({ gateFor: () => rejectingGate("diff-size", "too big"), createDelivery: () => deliverySpy({ push: async () => { throw new Error(`no access with ${token}`); } }) });
+    const withheld = harness({ gateFor: () => rejectingGate("diff-size", "too big") });
+    withheld.collectDiff.mockResolvedValue({ ...diff, changedFiles: [`.github/workflows/${token}.yml`] });
+    for (const h of [failed, withheld]) {
+      await runTask(h.deps, running("implement", "diff-size"));
+      expect(h.reporter.gateRejected.mock.calls[0][5]).toMatch(/not pushed.*\[redacted\]/s);
+      expect(h.reporter.gateRejected.mock.calls[0][5]).not.toContain("ghp_");
+    }
   });
 
   it("refuses the push step for a symlink that leads out of the checkout", async () => {
@@ -2406,6 +2443,7 @@ describe("runTask", () => {
       destroy: vi.fn<Workspace["destroy"]>(() => {
         throw new Error("worktree is locked");
       }),
+      keepStart: vi.fn(async () => null),
       listWorktrees: vi.fn<Workspace["listWorktrees"]>().mockResolvedValue([]),
     };
     const h = harness({ workspace });
@@ -2951,7 +2989,7 @@ describe("runTask", () => {
 
     expect(h.reporter.blocked).toHaveBeenCalled();
     expect(h.workspace.destroy).not.toHaveBeenCalled();
-    expect(h.reporter.blocked.mock.calls[0][1]).toMatch(/not pushed/);
+    expect(h.reporter.blocked.mock.calls[0].slice(1)).toEqual(["unclear", expect.stringMatching(/not pushed/)]);
   });
 
   describe("with a Plan step first (BP-1276)", () => {
@@ -3085,6 +3123,7 @@ describe("runTask", () => {
     const workspace = {
       create: vi.fn<Workspace["create"]>().mockRejectedValue(new Error("disk full")),
       destroy: vi.fn<Workspace["destroy"]>().mockResolvedValue(undefined),
+      keepStart: vi.fn(async () => null),
       listWorktrees: vi.fn<Workspace["listWorktrees"]>().mockResolvedValue([]),
     };
     const h = harness({ workspace });
@@ -3252,6 +3291,7 @@ describe("what the run says it is doing", () => {
     const workspace = {
       create: vi.fn<Workspace["create"]>().mockRejectedValue(new Error("disk full")),
       destroy: vi.fn<Workspace["destroy"]>().mockResolvedValue(undefined),
+      keepStart: vi.fn(async () => null),
       listWorktrees: vi.fn<Workspace["listWorktrees"]>().mockResolvedValue([]),
     };
     const { h, phases } = watched({ workspace });
@@ -4193,7 +4233,6 @@ describe("the checks a pull request lists", () => {
       const reviewer = (verdict: () => Promise<GateResult>) => () => ({ gateFor: gateForOnly("review", { name: "review", run: verdict }) });
 
       it.each<[string, (run: ReturnType<typeof committing>) => Partial<PipelineDeps>, string]>([
-        ["a step gives a long reason for stopping", secondStep({ kind: "result", result: { ...completed, status: "blocked", blockedReason: AT_LENGTH } }), "could not finish.\n\nIt starts here."],
         ["a step fails at length", secondStep({ kind: "error", message: AT_LENGTH }), "failed: It starts here."],
         ["this machine cannot run a step, at length", secondStep({ kind: "machine_fault", message: AT_LENGTH }), "The worker stopped working on the task: It starts here."],
         ["this machine cannot run a gate, at length", reviewer(async () => ({ ok: false, reason: AT_LENGTH, machineFault: true })), "the review gate could not run: It starts here."],
@@ -4206,6 +4245,15 @@ describe("the checks a pull request lists", () => {
 
         for (const sentence of [said, "It ends here.", "he worktree is kept at `/wt` on the worker host"]) expect(told(h)).toContain(sentence);
         expect(told(h)).not.toContain("[truncated");
+      });
+
+      it("the comment shows a long reason for stopping from its start, and then where the worktree is", async () => {
+        const run = committing("implement", "polish", "review");
+        const h = harness({ ...run.over, ...onTheBoard, ...secondStep({ kind: "result", result: { ...completed, status: "blocked", blockedReason: AT_LENGTH } })(run) });
+
+        await runTask(h.deps, run.task);
+
+        expect(told(h)).toMatch(/could not finish\.\n\n```question\nIt starts here\.[^`]*\n```\n\n\[truncated to 2000 characters\]\n\nAn earlier step .* the worktree is kept at `\/wt` on the worker host\.$/);
       });
 
       it("a long reason with no worktree to name is cut where it always was", async () => {

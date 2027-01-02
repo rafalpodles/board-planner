@@ -27,6 +27,8 @@ export interface RunOpts {
   // nothing downstream reads a different output because an observer was attached. Without it the
   // whole run is invisible until it ends, which for a 30-minute task is the entire point missed.
   onStdout?: (chunk: string) => void;
+  /** Keeps only about this many of the last characters of stdout, for a command that can print without end */
+  lastStdoutChars?: number;
 }
 
 export interface Runner {
@@ -181,6 +183,8 @@ export function createRunner(options: RunnerOptions = {}): Runner {
           child.stdout.on("data", (chunk: Buffer | string) => {
             const text = chunk.toString();
             stdout += text;
+            const { lastStdoutChars: last } = opts;
+            if (last && stdout.length > 2 * last) stdout = stdout.slice(-last);
             if (!opts.onStdout) return;
             try {
               opts.onStdout(text);

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { UNCONFINED_REASON } from "../sandbox.js";
 import { reviewGate } from "./review.js";
 import { CODEX_LOGIN_NOT_RENEWED, codexAgent } from "../agents/codex.js";
-import { hitUsageLimit } from "../pipeline.js";
+import { hitUsageLimit } from "../usage-limit.js";
 import { Runner } from "../exec.js";
 import { SANDBOX_COMMAND } from "../sandbox.js";
 import { claimedTask } from "../__fixtures__/task.js";

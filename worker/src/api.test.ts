@@ -80,6 +80,7 @@ describe("createApiClient", () => {
       previousRejectionReason: "",
       lastQuestion: null,
       answeredBefore: [],
+      sentBack: null,
       taskContext: null,
       namedFiles: null,
       plan: null,
@@ -103,6 +104,64 @@ describe("createApiClient", () => {
       }
       for (const why of ["rejected", "outdated", "finished", "unanswered"]) {
         expect((await claimed({ basis, approved: null, previous: { ...approved, why } }))?.plan).toEqual({ basis, approved: null, previous: { ...approved, why } });
+      }
+    });
+
+    it("keeps that the work was sent back where the address cannot be read, so that the run does not start from base", async () => {
+      const url = "https://github.com/acme/api/pull/7";
+      for (const [sent, kept] of [
+        [{ pullRequest: url }, { pullRequest: url }],
+        [{ pullRequest: `${url} --admin` }, { pullRequest: "" }],
+        [{ pullRequest: 7 }, { pullRequest: "" }],
+        [{ pullRequest: url, accepted: ["a".repeat(40), "main", 7] }, { pullRequest: url, accepted: ["a".repeat(40)] }],
+        [{ pullRequest: url, accepted: "a".repeat(40) }, { pullRequest: url }],
+        ["yes", { pullRequest: "" }],
+        [null, null],
+        [undefined, null],
+      ]) {
+        const json = async () => ({ _id: "t1", agent, project: "CP", taskNumber: 158, title: "t", description: "", checklist: [], sentBack: sent, lastQuestion: { outcome: "blocked", text: "x", comments: [], sentBack: sent !== undefined } });
+        const claimed = await createApiClient(config, vi.fn().mockResolvedValue({ ok: true, status: 200, json }) as never, identityStore).claim("CP", "run-1");
+        expect(claimed?.sentBack).toEqual(kept);
+        expect(claimed?.lastQuestion?.sentBack).toBe(sent !== undefined || undefined);
+      }
+    });
+
+    it("keeps that failed CI sent it back, and at which commit, or at none where that cannot be read", async () => {
+      const url = "https://github.com/acme/api/pull/7";
+      const head = "c".repeat(40);
+      for (const [round, kept] of [
+        [{ number: 1, head, failed: [{ name: "test", url: "https://ci", job: 7 }, { name: "lint", url: 1, job: "7" }, { url }, null] }, { head, failed: [{ name: "test", url: "https://ci", job: 7 }, { name: "lint", url: null, job: null }] }],
+        [{ number: 1, head: "main", failed: "all" }, { head: "", failed: [] }],
+        ["yes", { head: "", failed: [] }],
+        [undefined, undefined],
+      ]) {
+        const json = async () => ({ _id: "t1", agent: { ...agent, followUp: round !== undefined }, project: "CP", taskNumber: 158, title: "t", description: "", checklist: [], sentBack: { pullRequest: url, round } });
+        const claimed = await createApiClient(config, vi.fn().mockResolvedValue({ ok: true, status: 200, json }) as never, identityStore).claim("CP", "run-1");
+        expect(claimed?.sentBack).toEqual({ pullRequest: url, ...(kept ? { round: kept } : {}) });
+        expect(claimed?.agent.followUp).toBe(round !== undefined || undefined);
+      }
+    });
+
+    it("asks what the board says of CI, names what to start, and takes an answer it cannot read for none", async () => {
+      const delivered = { taskId: "t1", runId: "r1", pullRequest: "https://github.com/acme/api/pull/7", head: "c".repeat(40) };
+      const check = { name: "test", url: null, job: 7, blocks: true, cancelled: false, onBase: false };
+      const answers: [unknown, unknown][] = [
+        [{ state: "red", base: "main", failed: [check, { job: 1 }], round: 1, of: 2 }, { state: "red", base: "main", failed: [check], round: 1, of: 2 }],
+        [{ state: "red", base: "main", failed: [], round: 1, of: 2 }, { state: "wait" }],
+        [{ state: "red", base: "main", failed: [check] }, { state: "wait" }],
+        [{ state: "started", round: 2, of: 2 }, { state: "started", round: 2, of: 2 }],
+        [{ state: "over", why: "told" }, { state: "over", why: "told" }],
+        [{ state: "green" }, { state: "green" }],
+        [{ state: "purple", round: 1, of: 2 }, { state: "wait" }],
+        [null, { state: "wait" }],
+      ];
+      for (const [sent, kept] of answers) {
+        const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => sent });
+        const api = createApiClient(config, fetchMock as never, identityStore);
+        expect(await api.ci(delivered)).toEqual(kept);
+        expect(await api.ci(delivered, ["job:7"])).toEqual(kept);
+        expect(fetchMock.mock.calls[0][0]).toMatch(/\/api\/workers\/[^/]+\/ci$/);
+        expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body))).toEqual([delivered, { ...delivered, start: ["job:7"] }]);
       }
     });
 
@@ -338,6 +397,18 @@ describe("createApiClient", () => {
       expect(await claimed({ outcome: "refused", text: "no test", comments: [] })).toMatchObject({ refused: true, answers: [] });
     });
 
+    it("carries the comments picked from the pull request, and drops one with no text", async () => {
+      const comment = { author: "stranger", bot: true, place: "a.ts:1", resolved: true, outdated: true, text: "Round it", at: "2027-01-01T09:00:00Z", url: "x" };
+      const of = async (picked: unknown) => (await claimed({ outcome: "blocked", text: "", comments: [{ username: "anna", body: "", picked }] }))?.answers[0];
+
+      expect((await of([comment, { text: "b" }, { author: "x" }, "x", null]))?.picked).toEqual([
+        { author: "stranger", bot: true, place: "a.ts:1", resolved: true, outdated: true, text: "Round it", writtenAt: "2027-01-01T09:00:00.000Z" },
+        { author: "", bot: false, place: "", resolved: false, outdated: false, text: "b", writtenAt: "" },
+      ]);
+      expect(await of(undefined)).not.toHaveProperty("picked");
+      expect(await of("x")).not.toHaveProperty("picked");
+    });
+
     it.each([undefined, null, "text", { outcome: "delivered", text: "x" }])("is null for %j", async (value) => {
       expect(await claimed(value)).toBeNull();
     });
@@ -542,7 +613,7 @@ describe("createApiClient", () => {
     expect(init.headers.Authorization).toBe("Bearer cpw_secret");
     expect(init.headers["X-Worker-Id"]).toBe("6a7c686f70ed274cf658b1b3");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,plan-step,board-rules,skills,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,plan-step,continue-pull-request,correct-ci,board-rules,skills,multi-repository");
   });
 
   it("sends the worker credential, X-Worker-Id and X-CP-Protocol on claim, not the api token", async () => {
@@ -553,7 +624,7 @@ describe("createApiClient", () => {
     expect(init.headers.Authorization).toBe("Bearer cpw_secret");
     expect(init.headers["X-Worker-Id"]).toBe("6a7c686f70ed274cf658b1b3");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,plan-step,board-rules,skills,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,plan-step,continue-pull-request,correct-ci,board-rules,skills,multi-repository");
   });
 
   it("sends only runId in the claim body — the credential identifies the worker", async () => {
@@ -1045,7 +1116,7 @@ describe("createApiClient", () => {
     expect(init.headers.Authorization).toBe("Bearer cpw_secret");
     expect(init.headers["X-Worker-Id"]).toBe("6a7c686f70ed274cf658b1b3");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,plan-step,board-rules,skills,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,plan-step,continue-pull-request,correct-ci,board-rules,skills,multi-repository");
   });
 
   it("reads columns for boardColumns on the worker credential too", async () => {
@@ -1159,6 +1230,21 @@ describe("createApiClient", () => {
     expect(JSON.parse(init.body)).toEqual(question);
   });
 
+  it("posts journal entries to the worker's own journal, and says whether the board takes more (BP-1288)", async () => {
+    const batch = { taskId: "t1", runId: "run-1", entries: [{ kind: "command" as const, command: "npm", seq: 1, age: 5 }] };
+    const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ full: true }) }).mockResolvedValue({ ok: true, status: 200, json: async () => null });
+    const api = createApiClient(config, fetchMock as never, identityStore);
+    const { signal } = new AbortController();
+
+    expect(await api.postJournal(batch, signal)).toEqual({ full: true });
+    expect(await api.postJournal(batch, signal)).toEqual({ full: false });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://app.example.com/api/workers/6a7c686f70ed274cf658b1b3/journal");
+    expect(init).toMatchObject({ method: "POST", signal });
+    expect(JSON.parse(init.body)).toEqual(batch);
+  });
+
   it("posts a phase event to the worker's own events endpoint, not a project one", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200 });
     const api = createApiClient(config, fetchMock as never, identityStore);
@@ -1186,7 +1272,7 @@ describe("createApiClient", () => {
     expect(init.headers.Authorization).toBe("Bearer cpw_secret");
     expect(init.headers["X-Worker-Id"]).toBe("6a7c686f70ed274cf658b1b3");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,plan-step,board-rules,skills,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,plan-step,continue-pull-request,correct-ci,board-rules,skills,multi-repository");
   });
 
   // The one thing the run can learn from a phase post: the server wrote nothing, because the task

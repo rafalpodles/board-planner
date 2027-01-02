@@ -11,6 +11,8 @@ const taskDeleteOne = vi.fn();
 const projectFindOne = vi.fn();
 const commentDeleteMany = vi.fn();
 const activityDeleteMany = vi.fn();
+const runJournalDeleteMany = vi.fn();
+const lastRunJournal = vi.fn(async (..._args: unknown[]): Promise<{ startedAt: Date; reported: boolean } | null> => null);
 const notificationDeleteMany = vi.fn();
 const taskUpdateMany = vi.fn();
 const severLinksToDeletedTask = vi.fn();
@@ -28,6 +30,7 @@ const runStopView = vi.fn(async (..._args: unknown[]) => ({ allowed: false, mach
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 // Who may stop a run is run-stop's job; here the route only has to say who is asking
 vi.mock("@/lib/run-stop", () => ({ runStopView }));
+vi.mock("@/lib/run-journal", () => ({ lastRunJournal }));
 vi.mock("@/lib/grants", () => ({ check }));
 vi.mock("@/lib/task-service", () => ({
   updateTask,
@@ -61,6 +64,7 @@ vi.mock("@/models/comment", () => ({
   Comment: { deleteMany: commentDeleteMany, find: () => ({ select: () => ({ lean: () => Promise.resolve([]) }) }) },
 }));
 vi.mock("@/models/activityLog", () => ({ ActivityLog: { deleteMany: activityDeleteMany } }));
+vi.mock("@/models/runJournal", () => ({ RunJournal: { deleteMany: runJournalDeleteMany } }));
 vi.mock("@/models/notification", () => ({ Notification: { deleteMany: notificationDeleteMany } }));
 vi.mock("@/models/user", () => ({ User: { findOne: () => ({ lean: async () => ({ username: "maya", fullName: "Maya Stone" }) }) } }));
 vi.mock("@/models/worker", () => ({ Worker: { find: vi.fn(), findOne: workerFindOne } }));
@@ -474,11 +478,12 @@ describe("DELETE .../tasks/:taskId and the run hold", () => {
 
   // The ticket's own premise is that the task goes "with the comments the run was writing into
   // it", and nothing asserted that half — before this change or after it
-  it("takes the comments, activity, notifications and inbound links with it", async () => {
+  it("takes the comments, activity, run journals, notifications and inbound links with it", async () => {
     await DELETE(deleteRequest(), ctx());
 
     expect(commentDeleteMany).toHaveBeenCalledWith({ task: TASK, organisation: DEFAULT_ORGANISATION_ID });
     expect(activityDeleteMany).toHaveBeenCalledWith({ task: TASK, organisation: DEFAULT_ORGANISATION_ID });
+    expect(runJournalDeleteMany).toHaveBeenCalledWith({ task: TASK, organisation: DEFAULT_ORGANISATION_ID });
     expect(notificationDeleteMany).toHaveBeenCalledWith({ task: TASK, organisation: DEFAULT_ORGANISATION_ID });
     // BP-690: severing what the rest of the board held onto this task used to be two bare
     // `updateMany` pulls here, with nothing to say why a blocker or a child had vanished.
@@ -645,6 +650,41 @@ describe("GET: who holds the task (BP-1246)", () => {
     expect(select).toHaveBeenCalledWith(expect.stringMatching(/\+hold \+hold\.sessionHash$/));
     expect(body.hold).toMatchObject({ client: "Codex", session: "s-ke", since: "2027-01-01T10:00:00.000Z", expiresAt: "2027-01-01T12:00:00.000Z", back: { column: "Ready", assignee: { username: "maya", fullName: "Maya Stone" } } });
     expect(JSON.stringify(body)).not.toMatch(/-key|Hash/);
+  });
+});
+
+describe("GET: whether the last run left a journal (BP-1288)", () => {
+  const startedAt = new Date("2027-01-01T10:00:00.000Z");
+  const served = async (execution: Record<string, unknown>) => {
+    const task = { _id: TASK, execution, decision: null, relations: [], toObject: () => ({ taskNumber: 1 }) };
+    taskFindOne.mockReturnValue({ select: () => ({ populate: () => ({ populate: () => Promise.resolve(task) }) }) });
+    workerFindOne.mockReturnValue({ select: () => ({ lean: async () => null }) });
+    return (await GET(new Request(`https://app.example.com/api/projects/p1/tasks/${TASK}`), ctx())).json();
+  };
+
+  it("says when that run began, and looks only where a run has been and is over", async () => {
+    lastRunJournal.mockClear().mockResolvedValue({ startedAt, reported: true });
+
+    expect((await served({ attempts: 0 })).lastRunJournal).toBeUndefined();
+    expect((await served({ runId: "r1", startedAt })).lastRunJournal).toBeUndefined();
+    expect(lastRunJournal).not.toHaveBeenCalled();
+    expect((await served({ startedAt })).lastRunJournal).toBe(startedAt.toISOString());
+    lastRunJournal.mockResolvedValue(null);
+    expect((await served({ startedAt })).lastRunJournal).toBeUndefined();
+  });
+
+  it("says how a run ended only beside the journal of the same run, or where there is none", async () => {
+    const result = { outcome: "refused" };
+    taskProofs.mockResolvedValue(new Map([[TASK, { pullRequests: [], lastRunWithoutPullRequest: result }]]));
+    const ended = async (journal: { startedAt: Date; reported: boolean } | null) => {
+      lastRunJournal.mockResolvedValue(journal);
+      return (await served({ startedAt })).proof.lastRunWithoutPullRequest;
+    };
+    expect(await ended({ startedAt, reported: true })).toEqual(result);
+    expect(await ended({ startedAt, reported: false })).toBeNull();
+    expect(await ended(null)).toEqual(result);
+    taskProofs.mockResolvedValue(new Map());
+    lastRunJournal.mockResolvedValue(null);
   });
 });
 

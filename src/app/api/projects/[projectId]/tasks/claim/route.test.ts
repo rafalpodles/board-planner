@@ -61,6 +61,10 @@ vi.mock("@/lib/command-gates", async (importOriginal) => ({ ...(await importOrig
 const agentsThatPlan = vi.fn(async (..._args: unknown[]): Promise<string[]> => []);
 const claimedPlanOf = vi.fn();
 vi.mock("@/lib/task-plan", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/task-plan")>()), agentsThatPlan, claimedPlanOf }));
+// What is sent back, and to which pull request, is task-send-back.integration.test.ts's subject
+const tasksToContinue = vi.fn(async (..._args: unknown[]): Promise<string[]> => []);
+const everSentBack = vi.fn(async (..._args: unknown[]) => false);
+vi.mock("@/lib/task-send-back", () => ({ tasksToContinue, everSentBack }));
 vi.mock("@/lib/middleware", async () => {
   const { scopedToDefaultOrganisation } = await vi.importActual<typeof import("@/lib/db-scope")>("@/lib/db-scope");
   return {
@@ -148,6 +152,8 @@ beforeEach(() => {
   agentsBeyond.mockResolvedValue([]);
   agentsWithGates.mockResolvedValue([]);
   agentsThatPlan.mockResolvedValue([]);
+  tasksToContinue.mockResolvedValue([]);
+  everSentBack.mockResolvedValue(false);
   claimedPlanOf.mockResolvedValue({ basis: "b", approved: null, previous: null });
 });
 
@@ -216,7 +222,7 @@ describe("POST /tasks/claim", () => {
       params: Promise.resolve({ projectId: "CP" }),
     });
 
-    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", null, null, [], []);
+    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", null, null, [], [], []);
   });
 
   /**
@@ -230,7 +236,7 @@ describe("POST /tasks/claim", () => {
 
     await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
 
-    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", OWNER, null, [], []);
+    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", OWNER, null, [], [], []);
     expect(snapshotFor).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, undefined, OWNER, { withSkills: false });
   });
 
@@ -245,7 +251,7 @@ describe("POST /tasks/claim", () => {
 
     await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
 
-    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", OWNER, null, [], []);
+    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", OWNER, null, [], [], []);
     expect(snapshotFor).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, undefined, OWNER, { withSkills: false });
   });
 
@@ -385,6 +391,16 @@ describe("POST /tasks/claim", () => {
       stopsSinceDelivery.mockRejectedValue(new Error("mongo went away"));
 
       expect(await claimed()).toMatchObject({ lastQuestion: null, answeredBefore: [], agent: { agentId: "a1" } });
+      logged.mockRestore();
+    });
+
+    it("hands back, spent, a task that was sent back once when to which pull request cannot be read", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      stopsSinceDelivery.mockRejectedValue(new Error("mongo went away"));
+      everSentBack.mockResolvedValue(true);
+
+      expect((await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) })).status).toBe(204);
+      expect(releaseTask).toHaveBeenCalledWith(expect.anything(), OID, "t1", expect.objectContaining({ refund: false }));
       logged.mockRestore();
     });
 
@@ -664,7 +680,7 @@ describe("the worker's identity does not decide what is claimed", () => {
 
     // The owner is what is claimed on. The identity is the sixth argument, who the History row is
     // written as, and nothing in the claim's filter reads it (BP-1045)
-    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", "u-owner", "u-worker", [], []);
+    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", "u-owner", "u-worker", [], [], []);
   });
 });
 
@@ -699,7 +715,7 @@ describe("the worker's owner travels with the claim", () => {
 
     await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
 
-    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", "u-owner", null, [], []);
+    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", "u-owner", null, [], [], []);
   });
 
   it("passes the owner set at enrolment", async () => {
@@ -708,7 +724,7 @@ describe("the worker's owner travels with the claim", () => {
 
     await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
 
-    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", "u-owner", null, [], []);
+    expect(claimNextTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, OID, "run-1", "u-owner", null, [], [], []);
   });
 });
 

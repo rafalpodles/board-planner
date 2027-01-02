@@ -36,6 +36,7 @@ const GLOBAL_UNIQUE: Record<string, string> = {
   "PmOauthState.state": "random state",
   "PmTrigger.project+task": "project is an organisation-owned id",
   "AgentRun.task+runId+worker": "task is an organisation-owned id",
+  "RunJournal.task+startedAt+first": "task is an organisation-owned id",
   "Session.tokenHash": "random token",
   "PlatformSignIn.binderHash": "random cookie value; a platform row with no organisation",
   "Organisation.slug": "the subdomain naming the organisation: unique across the platform by definition (BP-666)",

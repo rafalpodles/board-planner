@@ -48,12 +48,12 @@ export function HoldPanel({ projectId, taskId, taskKey, hold, canTakeBack, onTak
   return (
     <section className="flex flex-col gap-2.5">
       <SectionLabel>Agent Session</SectionLabel>
-      <p ref={line} role="status" tabIndex={-1} className={ended ? "focus-ring rounded-sm text-sm text-text-muted" : "sr-only"}>
+      <p ref={line} role="status" tabIndex={-1} className={ended ? "focus-ring rounded-tag text-body text-text-muted" : "sr-only"}>
         {ended && outcome.text}
         {notRefreshed && " Reload the page."}
       </p>
       {hold && !notRefreshed && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
+        <div className="flex flex-wrap items-center gap-2 text-body">
           <span
             aria-hidden
             data-testid={hold.quiet ? "hold-quiet" : "hold-live"}
@@ -68,7 +68,7 @@ export function HoldPanel({ projectId, taskId, taskKey, hold, canTakeBack, onTak
           </span>
         </div>
       )}
-      {hold?.over && !notRefreshed && <p className="text-sm text-text-muted">Another session may take this task.</p>}
+      {hold?.over && !notRefreshed && <p className="text-body text-text-muted">Another session may take this task.</p>}
       {hold && canTakeBack && !notRefreshed && (
         <StopControl
           label="Take It Back"

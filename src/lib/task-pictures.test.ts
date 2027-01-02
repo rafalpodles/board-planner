@@ -124,6 +124,13 @@ describe("the files a task names", () => {
       });
     });
 
+    it("are also those of the remarks that sent delivered work back, from somebody who may edit the task now", async () => {
+      task = { description: link(1) };
+      const back = (n: number, by: string) => ({ isPlan: false, sentBack: true, ...answer(link(n), n, by) });
+      stopsSinceDelivery.mockResolvedValue({ stops: [back(2, "p1"), back(3, "p2")], doneAt: null });
+      expect((await named()).files.map(({ fileId }) => fileId)).toEqual([id(1), id(2)]);
+    });
+
     it("are not those of an answer to an agent's session, whose words a run is not told either", async () => {
       task = { question: { askedBy: { kind: "session" }, ...answer(link(1), 1) }, earlierQuestions: [{ askedBy: { kind: "worker" }, ...answer(link(2), 2) }] };
       expect((await named()).files.map(({ fileId }) => fileId)).toEqual([id(2)]);

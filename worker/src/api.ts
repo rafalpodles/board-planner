@@ -3,11 +3,13 @@ import { capabilityHeaders } from "./capabilities.js";
 import { existsSync, readFileSync, statSync } from "fs";
 import { join } from "path";
 import { Bootstrap } from "./config.js";
+import { OBJECT_ID, PR_URL_EXACT } from "./delivery.js";
+import type { JournalBatch } from "./journal.js";
 import { Identity, loadIdentity, PROTOCOL_VERSION, Store } from "./registration.js";
 import { parseLibrarySkills } from "./library-skills.js";
 import { RunRecord } from "./run-record.js";
 import { parseStops, RunStop } from "./run-stops.js";
-import { AgentSnapshot, ClaimedTask, LastQuestion, NamedFile, SnapshotEntry, TaskContext, TaskPlan } from "./types.js";
+import { AgentSnapshot, ClaimedTask, FailedCheck, LastQuestion, NamedFile, PickedComment, SnapshotEntry, TaskContext, TaskPlan } from "./types.js";
 
 type Fetch = typeof globalThis.fetch;
 
@@ -99,6 +101,8 @@ export interface ApiClient {
   // `applied` is the server's answer to "did this land": false when it wrote nothing, because the
   // run no longer holds the task or a newer event got there first
   postEvent(event: PhaseEvent): Promise<{ applied: boolean; stops?: RunStop[] }>;
+  /** Entries of a run's journal. `full` is the board taking no more for that run. */
+  postJournal(batch: JournalBatch, signal: AbortSignal): Promise<{ full: boolean }>;
   /** What a run leaves behind once execution.runId is cleared and nothing else remembers it. */
   postRun(projectId: string, record: RunRecord): Promise<void>;
   /**
@@ -111,6 +115,8 @@ export interface ApiClient {
   askQuestion(request: QuestionRequest | PlanRequest): Promise<void>;
   /** What came of the verdict. Only the machine holding the record may say. */
   settleDecision(settlement: DecisionSettlement): Promise<void>;
+  /** What the board says of CI on a pull request this machine delivered, and with `start` the round that corrects it. */
+  ci(delivered: { taskId: string; runId: string; pullRequest: string; head: string }, start?: string[]): Promise<CiAnswer>;
   /** A file the claimed task names, while this run holds it. The body is unread and of any size. */
   picture(task: Pick<ClaimedTask, "projectId" | "taskId" | "runId">, fileId: string, signal: AbortSignal): Promise<Response>;
 }
@@ -194,6 +200,7 @@ interface RawTask {
   previousRejectionReason?: unknown;
   lastQuestion?: unknown;
   answeredBefore?: unknown;
+  sentBack?: unknown;
   taskContext?: unknown;
   namedFiles?: unknown;
   plan?: unknown;
@@ -203,6 +210,29 @@ interface RawTask {
 function momentOf(value: unknown): string {
   const moment = new Date(typeof value === "string" ? value : NaN);
   return Number.isNaN(moment.valueOf()) ? "" : moment.toISOString();
+}
+
+// Kept where it cannot be read: a run that took it for absent would start over from base
+function parseSentBack(value: unknown): ClaimedTask["sentBack"] {
+  if (value === undefined || value === null) return null;
+  const { pullRequest: named, accepted, round } = (typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const commits = Array.isArray(accepted) ? accepted.filter((each): each is string => typeof each === "string" && OBJECT_ID.test(each)) : [];
+  return { pullRequest: typeof named === "string" && PR_URL_EXACT.test(named) ? named : "", ...(commits.length > 0 ? { accepted: commits } : {}), ...(round ? { round: parseRound(round) } : {}) };
+}
+
+function parseFailedCheck(value: unknown): FailedCheck | null {
+  const { name, url, job } = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  if (typeof name !== "string" || !name) return null;
+  return { name, url: typeof url === "string" ? url : null, job: Number.isSafeInteger(job) && (job as number) > 0 ? (job as number) : null };
+}
+
+// An unreadable head is kept empty, which no pull request is at, so that run does not start
+function parseRound(value: unknown): { head: string; failed: FailedCheck[] } {
+  const { head, failed } = (typeof value === "object" ? value : {}) as Record<string, unknown>;
+  return {
+    head: typeof head === "string" && OBJECT_ID.test(head) ? head : "",
+    failed: (Array.isArray(failed) ? failed : []).map(parseFailedCheck).filter((check) => check !== null),
+  };
 }
 
 const WHY_NOT_CARRIED_OUT = ["rejected", "outdated", "finished", "unanswered"] as const;
@@ -226,6 +256,14 @@ function parsePlan(value: unknown): TaskPlan | null {
   };
 }
 
+function parsePicked(value: unknown): PickedComment[] {
+  return entriesOf(value).flatMap(({ author, bot, place, resolved, outdated, text, at }) =>
+    typeof text === "string"
+      ? [{ author: textOr(author), bot: bot === true, place: textOr(place), resolved: resolved === true, outdated: outdated === true, text, writtenAt: momentOf(at) }]
+      : []
+  );
+}
+
 function parseLastQuestion(value: unknown): LastQuestion | null {
   if (typeof value !== "object" || value === null) return null;
   const raw = value as Record<string, unknown>;
@@ -243,6 +281,7 @@ function parseLastQuestion(value: unknown): LastQuestion | null {
           username: comment.username,
           body: comment.body,
           writtenAt: momentOf(comment.createdAt),
+          ...(Array.isArray(comment.picked) ? { picked: parsePicked(comment.picked) } : {}),
         },
       ];
     }),
@@ -251,6 +290,7 @@ function parseLastQuestion(value: unknown): LastQuestion | null {
     ...(raw.answerNoLongerCounts === true ? { answerNoLongerCounts: true } : {}),
     ...(typeof raw.runId === "string" && raw.runId ? { runId: raw.runId } : {}),
     ...(raw.workKept === true ? { workKept: true } : {}),
+    ...(raw.sentBack === true ? { sentBack: true } : {}),
   };
 }
 
@@ -349,6 +389,7 @@ function parseAgent(value: unknown): AgentSnapshot | null {
     name: typeof raw.name === "string" ? raw.name : "",
     sequence: sequence as SnapshotEntry[],
     skills: parseLibrarySkills(raw.skills),
+    ...(raw.followUp === true ? { followUp: true } : {}),
   };
 }
 
@@ -395,6 +436,31 @@ export class ApiError extends Error {
     super(message);
     this.name = "ApiError";
   }
+}
+
+export type FailedOnCommit = FailedCheck & { blocks: boolean; cancelled: boolean; onBase: boolean };
+
+export type CiAnswer =
+  | { state: "over"; why: string }
+  | { state: "wait" }
+  | { state: "green" }
+  | { state: "red"; base: string; failed: FailedOnCommit[]; round: number; of: number }
+  | { state: "started"; round: number; of: number };
+
+/** One that cannot be read says nothing yet. */
+function parseCiAnswer(value: unknown): CiAnswer {
+  const raw = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  const [round, of] = [raw.round, raw.of].map((each) => (Number.isSafeInteger(each) ? (each as number) : 0));
+  if (raw.state === "over") return { state: "over", why: textOr(raw.why) };
+  if (raw.state === "green") return { state: "green" };
+  if (round < 1 || of < 1) return { state: "wait" };
+  if (raw.state === "started") return { state: "started", round, of };
+  if (raw.state !== "red") return { state: "wait" };
+  const failed = entriesOf(raw.failed).flatMap((each) => {
+    const check = parseFailedCheck(each);
+    return check ? [{ ...check, blocks: each.blocks === true, cancelled: each.cancelled === true, onBase: each.onBase === true }] : [];
+  });
+  return failed.length > 0 ? { state: "red", base: textOr(raw.base), failed, round, of } : { state: "wait" };
 }
 
 // The board refused the claim as a whole — nothing wrong with the queue or with this machine — in
@@ -645,6 +711,7 @@ export function createApiClient(
           typeof raw.previousRejectionReason === "string" ? raw.previousRejectionReason : "",
         lastQuestion: parseLastQuestion(raw.lastQuestion),
         answeredBefore: entriesOf(raw.answeredBefore).flatMap((entry) => parseLastQuestion(entry) ?? []),
+        sentBack: parseSentBack(raw.sentBack),
         taskContext: parseTaskContext(raw.taskContext),
         namedFiles: parseNamedFiles(raw.namedFiles),
         plan: parsePlan(raw.plan),
@@ -727,6 +794,11 @@ export function createApiClient(
       await request(`/api/workers/${workerId}/decisions`, "PATCH", settlement);
     },
 
+    async ci(delivered, start) {
+      const { workerId } = identityOrThrow();
+      return parseCiAnswer(await (await request(`/api/workers/${workerId}/ci`, "POST", { ...delivered, ...(start ? { start } : {}) })).json());
+    },
+
     // The worker id in the path comes from the same identity that signs the request, so the two
     // cannot disagree — the server 403s a path that names anyone else
     async postEvent(event) {
@@ -738,6 +810,13 @@ export function createApiClient(
         { ...event, seq: eventSeq }
       );
       return eventAnswer(response);
+    },
+
+    async postJournal(batch, signal) {
+      const { workerId } = identityOrThrow();
+      const response = await request(`/api/workers/${workerId}/journal`, "POST", batch, signal);
+      const answer = (await response.json().catch(() => null)) as { full?: unknown } | null;
+      return { full: answer?.full === true };
     },
   };
 }

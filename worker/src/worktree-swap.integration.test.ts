@@ -128,6 +128,7 @@ describe.skipIf(process.platform !== "darwin")("a worktree a confined process re
       runner: recording,
       gitPath,
       refusedAtPush: async () => null,
+      refusedAtMerge: async () => null,
     };
   }
 

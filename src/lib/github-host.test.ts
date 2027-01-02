@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { githubApiBase, githubWebBase } from "./github-host";
+import { githubApiBase, githubGraphqlUrl, githubWebBase } from "./github-host";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -67,5 +67,17 @@ describe("githubWebBase", () => {
   // Read on the render path of every project page: a typo must not throw there
   it("falls back to github.com for a value that is not a url", () => {
     expect(githubWebBase("ghe.corp.example")).toBe("https://github.com");
+  });
+});
+
+describe("where GraphQL is", () => {
+  it.each([
+    [undefined, "https://api.github.com/graphql"],
+    ["https://api.acme.ghe.com", "https://api.acme.ghe.com/graphql"],
+    ["https://ghe.corp.example/api/v3", "https://ghe.corp.example/api/graphql"],
+    ["https://ghe.corp.example/api/v3/", "https://ghe.corp.example/api/graphql"],
+    ["https://proxy.corp.example/github", "https://proxy.corp.example/github/graphql"],
+  ])("for %s is %s", (base, url) => {
+    expect(githubGraphqlUrl(base)).toBe(url);
   });
 });

@@ -17,15 +17,16 @@ export function uploadIdsIn(...texts: (string | null | undefined)[]): string[] {
 }
 
 /** Where people name a file on a task itself, its comments apart. What an agent asked, and the options it gave, are not read. */
-export const TASK_TEXTS = "description checklist.text question.answer.text earlierQuestions.answer.text customFieldValues";
+export const TASK_TEXTS = "description checklist.text question.answer.text earlierQuestions.answer.text sentBack.remarks customFieldValues";
 
-type WithTexts = Partial<Pick<ITask, "description" | "checklist" | "question" | "earlierQuestions" | "customFieldValues">>;
+type WithTexts = Partial<Pick<ITask, "description" | "checklist" | "question" | "earlierQuestions" | "sentBack" | "customFieldValues">>;
 
-export function textsOfTask({ description, checklist, question, earlierQuestions, customFieldValues }: WithTexts): (string | undefined)[] {
+export function textsOfTask({ description, checklist, question, earlierQuestions, sentBack, customFieldValues }: WithTexts): (string | undefined)[] {
   return [
     description,
     ...(checklist ?? []).map(({ text }) => text),
     ...[question, ...(earlierQuestions ?? [])].map((asked) => asked?.answer?.text),
+    ...(sentBack ?? []).map(({ remarks }) => remarks),
     ...Object.values(asValueRecord(customFieldValues)).filter((value) => typeof value === "string"),
   ];
 }

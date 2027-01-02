@@ -99,14 +99,14 @@ export function ConnectorPanel({
   const { connector, plan } = settings;
   if (plan.loading) {
     return (
-      <p role="status" className="text-sm text-text-muted">
+      <p role="status" className="text-body text-text-muted">
         Checking this instance&apos;s plan…
       </p>
     );
   }
   if (plan.error) {
     return (
-      <p role="alert" className="text-sm text-danger">
+      <p role="alert" className="text-body text-danger">
         Couldn&apos;t check this instance&apos;s plan. Reload the page to try again.
       </p>
     );
@@ -118,7 +118,7 @@ export function ConnectorPanel({
       <ProUpsell title={`${connector.shortName} Sync`}>{connector.upsell}</ProUpsell>
       {disconnect && (
         <>
-          <p className="text-sm text-text-muted">These settings are kept for when this instance has Pro.</p>
+          <p className="text-body text-text-muted">These settings are kept for when this instance has Pro.</p>
           <KeptSettings connector={connector} project={host.project} />
           <div className="flex flex-wrap gap-2">{disconnect}</div>
         </>
@@ -136,7 +136,7 @@ function keptValue(field: ConnectorField, project: ApiProject): string {
 
 function KeptSettings({ connector, project }: { connector: Connector; project: ApiProject }) {
   return (
-    <dl className="divide-y divide-border rounded-lg border border-border text-sm" data-testid={`${connector.id}-kept`}>
+    <dl className="divide-y divide-border rounded-control border border-border text-body" data-testid={`${connector.id}-kept`}>
       {connector.fields.map((field) => (
         <div key={field.name} className="flex gap-4 px-4 py-2">
           <dt className="w-24 shrink-0 text-text-muted sm:w-48">{field.label}</dt>

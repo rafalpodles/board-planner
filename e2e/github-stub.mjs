@@ -15,12 +15,15 @@ import { readBody, serve } from "./stub-guard.mjs";
  *   pulls  — the array `GET /repos/:owner/:repo/pulls` answers, in GitHub's own shape
  *   repositories — `{ "owner/repo": pulls[] }` for a project that lists several: each answers its own
  *                  listing and any other repository is a 404 (BP-1068)
- *   checks — `{ [sha]: { check_runs: [...], status: {...} } }`, what each commit's checks say
+ *   checks — `{ [sha]: { check_runs: [...], status: {...}, workflow_runs: [...] } }`, what each commit's checks say,
+ *                  and the workflow runs behind them (BP-1274)
  *   rules — `{ [branch]: [...] }`, the active ruleset rules of a base branch, `[]` for one not named (BP-1311)
  *   protection — `{ [branch]: { contexts, checks } }`, the status checks its classic protection requires
  *   rulesRefusedWith — the status both of those answer: 403 for a token that may not read them, 502 for a bad moment
  *   workflowRuns — keyed by head sha, which workflow each of its suites belongs to
  *   checksForbidden — answer every commit's checks 403, as a token without that permission gets (BP-1289)
+ *   comments — what `POST /graphql` answers for a pull request, `{ reviewThreads, reviews, comments }` in GitHub's
+ *              own shape, or `"forbidden"` for a token that may not read them, which GitHub says with status 200 (BP-1286)
  *   deployments — `[{ id, sha, ref, environment, created_at, statuses: [...] }]`, what the
  *                  deployments listing and each deployment's statuses answer (BP-878)
  *   deploymentsLimited — answer the deployments listing with GitHub's primary rate limit
@@ -56,6 +59,8 @@ const LOOPBACK = "127.0.0.1";
 
 const PORT = Number(process.env.GITHUB_STUB_PORT ?? 3995);
 
+const BRANCH_COMMIT = "f".repeat(40);
+
 let pulls = [];
 let checks = {};
 let checksForbidden = false;
@@ -63,6 +68,7 @@ let rules = {};
 let protection = {};
 let rulesRefusedWith = null;
 let workflowRuns = {};
+let comments = {};
 let deployments = [];
 let deploymentsLimited = false;
 let deploymentsRefused = false;
@@ -188,6 +194,7 @@ serve({
       protection = body.protection ?? {};
       rulesRefusedWith = body.rulesRefusedWith ?? null;
       workflowRuns = body.workflowRuns ?? {};
+      comments = body.comments ?? {};
       deployments = body.deployments ?? [];
       deploymentsLimited = body.deploymentsLimited === true;
       deploymentsRefused = body.deploymentsRefused === true;
@@ -266,6 +273,7 @@ serve({
       rules = {};
       protection = {};
       rulesRefusedWith = null;
+      comments = {};
       deployments = [];
       deploymentsLimited = false;
       deploymentsRefused = false;
@@ -315,6 +323,21 @@ serve({
 
     asked.push(pathname);
     bearers.push(req.headers.authorization ?? null);
+
+    if (req.method === "POST" && pathname === "/graphql") {
+      const { variables = {} } = JSON.parse((await readBody(req)) || "{}");
+      if (`${variables.owner}/${variables.name}` !== repository) {
+        json(res, { data: { repository: null }, errors: [{ type: "NOT_FOUND", message: "Could not resolve to a Repository" }] });
+        return;
+      }
+      if (comments === "forbidden") {
+        json(res, { data: { repository: { pullRequest: null } }, errors: [{ type: "FORBIDDEN", message: "Resource not accessible by personal access token" }] });
+        return;
+      }
+      const none = { pageInfo: { hasPreviousPage: false, hasNextPage: false }, nodes: [] };
+      json(res, { data: { repository: { pullRequest: { reviewThreads: none, reviews: none, comments: none, ...comments } } } });
+      return;
+    }
 
     // Anything not addressed to the repository the spec named is a mis-parsed owner or repo, and
     // answering it would let a spec matching on a commit sha pass against `/repos/undefined/...`
@@ -405,6 +428,7 @@ serve({
         baseBranch[1] === "branches"
           ? {
               name,
+              commit: { sha: BRANCH_COMMIT },
               protected: !!classic,
               protection: {
                 enabled: !!classic,
@@ -421,7 +445,8 @@ serve({
     }
 
     if (/^\/repos\/[^/]+\/[^/]+\/actions\/runs$/.test(pathname)) {
-      const runs = workflowRuns[searchParams.get("head_sha")] ?? [];
+      const sha = searchParams.get("head_sha");
+      const runs = workflowRuns[sha] ?? checks[sha]?.workflow_runs ?? [];
       json(res, { total_count: runs.length, workflow_runs: runs });
       return;
     }

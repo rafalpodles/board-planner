@@ -1,6 +1,7 @@
 import { Runner, RunOpts } from "./exec.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { blobsFromBatch } from "./hidden-files.js";
+import { changedImports } from "./imports.js";
 import { faultyLinks, LinkTree, placedLinks, redirectedLinks } from "./links.js";
 import { DiffStats } from "./types.js";
 
@@ -101,27 +102,35 @@ interface LinkEntry {
 }
 
 /** What `ls-tree -r -z` lists, with the links apart. */
-export function entriesOf(listing: string): { paths: string[]; links: LinkEntry[] } {
+export function entriesOf(listing: string): { paths: string[]; links: LinkEntry[]; blobs: Map<string, string> } {
   const paths: string[] = [];
+  const blobs = new Map<string, string>();
   const links: LinkEntry[] = [];
   for (const entry of listing.split("\0")) {
     const tab = entry.indexOf("\t");
     if (tab === -1) continue;
     const path = entry.slice(tab + 1);
+    const blob = entry.slice(0, tab).split(" ")[2];
     paths.push(path);
-    if (entry.startsWith("120000 ")) links.push({ path, blob: entry.slice(0, tab).split(" ")[2] });
+    if (!entry.startsWith("160000 ")) blobs.set(path, blob);
+    if (entry.startsWith("120000 ")) links.push({ path, blob });
   }
-  return { paths, links };
+  return { paths, links, blobs };
+}
+
+async function readBlobs(runner: Runner, gitPath: string, blobs: string[], opts: RunOpts): Promise<string[]> {
+  const stdin = blobs.map((blob) => `${blob}\n`).join("");
+  const read = blobsFromBatch(await git(runner, gitPath, ["cat-file", "--batch"], { ...opts, stdin, stdoutEncoding: "latin1" }), blobs.length);
+  return read.map((blob) => blob.toString("utf8"));
 }
 
 /** The blob of a symlink is its target, byte for byte: a name may end in a space or a newline. */
-async function readLinkTree(runner: Runner, gitPath: string, sha: string, opts: RunOpts): Promise<LinkTree> {
-  const { paths, links } = entriesOf(await git(runner, gitPath, ["ls-tree", "-r", "-z", "--full-tree", sha], opts));
-  if (links.length === 0) return { paths, links: [] };
-  const stdin = links.map(({ blob }) => `${blob}\n`).join("");
+async function readLinkTree(runner: Runner, gitPath: string, sha: string, opts: RunOpts): Promise<LinkTree & { blobs: Map<string, string> }> {
+  const { paths, links, blobs } = entriesOf(await git(runner, gitPath, ["ls-tree", "-r", "-z", "--full-tree", sha], opts));
+  if (links.length === 0) return { paths, links: [], blobs };
   try {
-    const targets = blobsFromBatch(await git(runner, gitPath, ["cat-file", "--batch"], { ...opts, stdin, stdoutEncoding: "latin1" }), links.length);
-    return { paths, links: links.map(({ path }, index) => ({ path, target: targets[index].toString("utf8") })) };
+    const targets = await readBlobs(runner, gitPath, links.map(({ blob }) => blob), opts);
+    return { paths, links: links.map(({ path }, index) => ({ path, target: targets[index] })), blobs };
   } catch (error) {
     throw new UnreadableLinksError(error);
   }
@@ -132,6 +141,8 @@ export async function collectDiff(
   gitPath: string,
   worktreePath: string,
   baseSha: string,
+  /** Only a run that was told remarks is judged by them, and they cost a walk through the repository's files. */
+  readImports = false,
 ): Promise<DiffStats> {
   // BP-327 put a guard here because the base arrived as free policy text: `--output=<path>` in
   // git's option slot writes that file under the operator's uid, and a positional that no `--` can
@@ -251,7 +262,11 @@ export async function collectDiff(
   const faulty = faultyLinks(head, base, changedLinks);
   const unchangedLinks = placedLinks(head, changedLinks);
 
-  return { changedLines, changedFiles, patch, truncated, headSha, symlinks, faultyLinks: faulty, unchangedLinks, suppressedDiffs, gitlinks };
+  const instructionImports = readImports
+    ? await changedImports({ ...head, paths: head.paths.filter((path) => head.blobs.has(path)) }, [...changedFiles, ...symlinks.map(({ path }) => path)], (paths) => readBlobs(runner, gitPath, paths.map((path) => head.blobs.get(path)!), opts))
+    : undefined;
+
+  return { instructionImports, changedLines, changedFiles, patch, truncated, headSha, symlinks, faultyLinks: faulty, unchangedLinks, suppressedDiffs, gitlinks };
 }
 
 

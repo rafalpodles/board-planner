@@ -661,3 +661,32 @@ describe("WorkersSection for a project owner who is not an admin", () => {
     expect(api.put).toHaveBeenCalledWith("/api/projects/TP", { worker: { lockedByInstance: true } });
   });
 });
+
+describe("an agent that fixes failed CI, on a board where it cannot (BP-1274)", () => {
+  const follows = { _id: "a1", name: "Ship", scope: "global", projectId: null, followUp: true };
+  const line = () => screen.queryByTestId("workers-no-follow-up")?.textContent ?? "";
+
+  it.each<[string, Partial<ApiProject>, string]>([
+    ["with no GitHub token", {}, "Failed CI is not sent back: this board has no GitHub token."],
+    ["on GitLab", { repositoryUrl: "https://gitlab.com/acme/api", githubTokenSet: true }, "Failed CI is not sent back: it works on GitHub only."],
+    [
+      "with several repositories",
+      { githubTokenSet: true, repositories: [{ name: "api", url: "https://github.com/acme/api" }, { name: "web", url: "https://github.com/acme/web" }] as ApiProject["repositories"] },
+      "Failed CI is not sent back: this board has several repositories.",
+    ],
+    ["that can", { githubTokenSet: true }, ""],
+  ])("says why on a board %s", (_, over, said) => {
+    store.allAgents = [follows];
+    renderSection(false, over);
+    expect(line()).toBe(said);
+  });
+
+  it.each([
+    ["no agent does it", { ...follows, followUp: false }],
+    ["only another board's agent does", { ...follows, scope: "project", projectId: "elsewhere" }],
+  ])("says nothing where %s", (_, agent) => {
+    store.allAgents = [agent];
+    renderSection(false);
+    expect(line()).toBe("");
+  });
+});

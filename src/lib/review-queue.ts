@@ -12,6 +12,7 @@ import { NOT_ARCHIVED } from "@/lib/task-archive";
 import { mayDecide, waitsForAnAnswer, waitsForItsMachine, WAITS_FOR_AN_ANSWER } from "@/lib/task-decisions";
 import { proofsAcrossBoards, PROOF_BOARD_PATHS, type ProofBoard } from "@/lib/task-proof";
 import { answersAsAPerson, asksPerson, planExcerpt, toApiQuestion } from "@/lib/task-question-record";
+import { offeredToSendBack } from "@/lib/task-send-back";
 import { taskStanding } from "@/lib/task-standing";
 
 export const MAX_REVIEW_ROWS = 200;
@@ -19,12 +20,12 @@ const MAX_REPORTS_IN_A_ROW = 3;
 
 const TASK_PATHS =
   "project taskNumber title category status assignee createdBy archivedAt linkedPRs execution.runId execution.lastRunId " +
-  "question hold.question decision.state decision.workerId decision.createdAt";
+  "agent question hold.question decision.state decision.workerId decision.createdAt";
 
 type Board = Pick<IProject, "name" | "key" | "columns" | "columnRules" | "worker"> & ProofBoard & { _id: Types.ObjectId };
 type Waiting = Pick<
   ITask,
-  "_id" | "taskNumber" | "title" | "category" | "status" | "assignee" | "createdBy" | "archivedAt" | "execution" | "hold" | "question" | "decision"
+  "_id" | "taskNumber" | "title" | "category" | "status" | "assignee" | "createdBy" | "archivedAt" | "agent" | "execution" | "hold" | "question" | "decision"
 > & { project: Types.ObjectId; linkedPRs?: ILinkedPR[] };
 
 const time = (at: Date | string | null | undefined) => (at ? new Date(at).getTime() : 0);
@@ -104,7 +105,11 @@ export async function reviewQueue(db: ScopedDb, user: IUser): Promise<ApiReviewQ
     .map((each) => ({ ...each, since: sinceWhen(each) }))
     .sort((a, b) => ageOf(a) - ageOf(b) || String(a.task._id).localeCompare(String(b.task._id)));
   const shown = dated.slice(0, MAX_REVIEW_ROWS);
-  const proofs = await proofsAcrossBoards(db, boards, shown.filter(({ reason }) => reason === "review").map(({ task }) => task));
+  const reviews = shown.filter(({ reason }) => reason === "review");
+  const [proofs, sendable] = await Promise.all([
+    proofsAcrossBoards(db, boards, reviews.map(({ task }) => task)),
+    offeredToSendBack(db, boards, reviews.filter(({ may }) => aPerson && may.edit && may.move).map(({ task }) => task)),
+  ]);
 
   const askedOf = (task: Waiting) => {
     const asked = approvalAsked(boards.get(String(task.project)), task);
@@ -128,6 +133,7 @@ export async function reviewQueue(db: ScopedDb, user: IUser): Promise<ApiReviewQ
             approvals: approvals.get(String(task._id)) ?? [],
             ...askedOf(task),
             proof: shownInARow(proofs.get(String(task._id))),
+            ...(sendable.has(String(task._id)) ? { sendBack: true as const } : {}),
           }
         : {}),
     })),

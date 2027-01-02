@@ -909,6 +909,7 @@ describe("reapOrphans", () => {
     return {
       create: vi.fn<Workspace["create"]>(),
       destroy: vi.fn<Workspace["destroy"]>().mockResolvedValue(undefined),
+      keepStart: vi.fn(async () => null),
       listWorktrees: vi.fn<Workspace["listWorktrees"]>().mockResolvedValue(paths),
     };
   }

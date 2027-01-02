@@ -21,6 +21,14 @@ import Testing
     #expect(request != nil)
 }
 
+@Test func saysThatTheAgentChangedNothingAndWhere() {
+    let request = notification(
+        for: .outcome(Outcome(outcome: "unchanged", taskKey: "CP-1", detail: "https://github.com/a/b/pull/7")))
+
+    #expect(request?.title == "CP-1: the agent changed nothing")
+    #expect(request?.body == "https://github.com/a/b/pull/7")
+}
+
 @Test func notifiesWhenATaskNeedsAHuman() {
     let request = notification(
         for: .outcome(Outcome(outcome: "blocked", taskKey: "CP-1", detail: "ambiguous scope")))

@@ -1,6 +1,7 @@
 import type { ScopedDb } from "@/lib/db-scope";
 import { taskVerdict } from "@/lib/task-permission";
 import { UPLOAD_ADDRESS } from "@/lib/upload-cleanup";
+import type { PickedComment } from "@/types";
 
 export const EDITOR_COMMENTS_LIMIT = 20;
 
@@ -9,6 +10,8 @@ export interface EditorComment {
   username: string;
   body: string;
   createdAt: Date;
+  /** Comments on the pull request that this person picked as changes to make, which others may have written (BP-1286) */
+  picked?: PickedComment[];
 }
 
 export interface EditorComments {

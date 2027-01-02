@@ -54,7 +54,7 @@ describe.each([["a step that writes", forWriting], ["a step that plans", forPlan
   it("can be broken only once a person has answered what an earlier run asked", () => {
     expect(says(note(withRules(["One."], asked())))).toContain(MAY);
     expect(says(note(withRules(["One."], asked())))).toContain(MAY_NOT_ELSE);
-    for (const question of [null, asked({ answers: [] }), asked({ answers: [{ author: "Anna", username: "anna", body: " \u200b", writtenAt: "" }] }), asked({ refused: true }), asked({ isPlan: true })]) {
+    for (const question of [null, asked({ answers: [] }), asked({ answers: [{ author: "Anna", username: "anna", body: " \u200b", writtenAt: "" }] }), asked({ refused: true }), asked({ isPlan: true }), asked({ sentBack: true })]) {
       for (const task of [withRules(["One."], question), withRules(["One."], null, question ? [question] : [])]) {
         expect(says(note(task))).toContain(MAY_NOT);
         expect(says(note(task))).not.toContain(MAY);

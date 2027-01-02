@@ -5,6 +5,7 @@ import { ApiTaskExecution, ApiTaskProof } from "@/types";
 import { ReportedBy } from "@/components/tasks/detail/PullRequestProof";
 import { endState, endedBadly } from "@/lib/run-outcome";
 import { SectionLabel } from "@/components/tasks/detail/atoms";
+import { RunJournal } from "@/components/tasks/RunJournal";
 import { RunStop } from "@/components/tasks/RunStop";
 
 interface ExecutionPanelProps {
@@ -13,11 +14,15 @@ interface ExecutionPanelProps {
   execution?: ApiTaskExecution;
   /** The newest finished run, when no pull request below speaks for it */
   lastRun?: ApiTaskProof["lastRunWithoutPullRequest"];
+  awaitsRun?: boolean;
+  lastRunJournal?: string;
   onReload: () => void | Promise<void>;
 }
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+// What a run did last may still be on its way when the page learns that it has ended
+const AFTER_END_MS = 30_000;
 
 // One definition for every view that judges a run: the card, the list row and this panel.
 // Re-exported because callers already import them from here.
@@ -33,7 +38,22 @@ export function durationLabel(ms: number): string {
 
 
 
-export function ExecutionPanel({ projectId, taskId, execution, lastRun, onReload }: ExecutionPanelProps) {
+function useJustEnded(running: boolean): boolean {
+  const [was, setWas] = useState(running);
+  const [ended, setEnded] = useState(false);
+  if (was !== running) {
+    setWas(running);
+    setEnded(was);
+  }
+  useEffect(() => {
+    if (!ended) return;
+    const timer = setTimeout(() => setEnded(false), AFTER_END_MS);
+    return () => clearTimeout(timer);
+  }, [ended]);
+  return ended;
+}
+
+export function ExecutionPanel({ projectId, taskId, execution, lastRun, awaitsRun = false, lastRunJournal, onReload }: ExecutionPanelProps) {
   const { phase, phaseAt, startedAt, asOf, workerId, workerName } = execution ?? {};
   const receivedAt = useRef(Date.now());
   const [sinceFetch, setSinceFetch] = useState(0);
@@ -45,6 +65,7 @@ export function ExecutionPanel({ projectId, taskId, execution, lastRun, onReload
   }, [asOf, phase, phaseAt]);
 
   const held = !!phase || !!workerId;
+  const justEnded = useJustEnded(held);
   useEffect(() => {
     if (held) setAnswered((last) => (last && last.startedAt !== startedAt ? null : last));
   }, [held, startedAt]);
@@ -60,23 +81,19 @@ export function ExecutionPanel({ projectId, taskId, execution, lastRun, onReload
   // as "starting", so a held task is never silently invisible.
   // Kept after the run for whoever asked to stop it here, whose focus is on the line that says so
   const askedHere = answered?.taskId === taskId;
-  if (!held && !askedHere) {
-    if (!lastRun) return null;
-    return (
-      <section className="flex flex-col gap-2.5" data-testid="last-run">
-        <SectionLabel>Execution</SectionLabel>
-        <div className="flex flex-col gap-0.5">
-          <p className="break-words text-sm">
-            <span className="text-text-muted">Last Run</span>{" "}
-            <span className={`font-medium ${endedBadly(lastRun) ? "text-danger" : ""}`}>{endState(lastRun, "project")}</span>
-          </p>
-          <p className="break-words text-xs text-text-muted">
-            <ReportedBy {...lastRun} />
-          </p>
-        </div>
-      </section>
-    );
-  }
+  const result = !held && !askedHere ? lastRun : null;
+  const journal = (
+    <RunJournal
+      key={taskId}
+      projectId={projectId}
+      taskId={taskId}
+      runningSince={held ? (startedAt ?? null) : null}
+      awaitsRun={awaitsRun || justEnded}
+      lastRunJournal={lastRunJournal}
+      onReload={onReload}
+    />
+  );
+  if (!held && !askedHere && !result && !lastRunJournal) return journal;
 
   const quietFor = ageAt(phaseAt, asOf, sinceFetch);
   const runningFor = ageAt(startedAt, asOf, sinceFetch);
@@ -87,7 +104,20 @@ export function ExecutionPanel({ projectId, taskId, execution, lastRun, onReload
 
   return (
     <section className="flex flex-col gap-2.5">
-      <SectionLabel>Execution</SectionLabel>
+      <SectionLabel>
+        {held || result || !lastRunJournal ? "Execution" : <>Last Run · <time dateTime={lastRunJournal}>{new Date(lastRunJournal).toLocaleString()}</time></>}
+      </SectionLabel>
+      {result && (
+        <div className="flex flex-col gap-0.5" data-testid="last-run">
+          <p className="break-words text-sm">
+            <span className="text-text-muted">Last Run</span>{" "}
+            <span className={`font-medium ${endedBadly(result) ? "text-danger" : ""}`}>{endState(result, "project")}</span>
+          </p>
+          <p className="break-words text-xs text-text-muted">
+            <ReportedBy {...result} />
+          </p>
+        </div>
+      )}
       {held && <div className="flex flex-wrap items-center gap-2 text-sm">
         <span
           className={`inline-block w-2 h-2 rounded-full ${look.dot}`}
@@ -117,6 +147,7 @@ export function ExecutionPanel({ projectId, taskId, execution, lastRun, onReload
           onAnswered={() => setAnswered({ taskId, startedAt })}
         />
       )}
+      {journal}
     </section>
   );
 }

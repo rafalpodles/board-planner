@@ -77,6 +77,7 @@ export function toApiAgent(agent: AgentDoc): ApiAgent {
     projectName: project?.name ?? null,
     composition: normaliseComposition(agent.composition),
     skills: (agent.skills ?? []).map(String),
+    followUp: agent.followUp === true,
     builtIn: agent.builtIn,
   };
 }

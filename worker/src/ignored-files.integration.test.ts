@@ -88,6 +88,7 @@ describe("an ignored file a step wrote, before a gate runs it", () => {
       settingsFault: vi.fn<Reporter["settingsFault"]>(async () => {}),
       redOnBase: vi.fn<Reporter["redOnBase"]>(async () => {}),
       startUnavailable: vi.fn<Reporter["startUnavailable"]>(async () => {}),
+      unchanged: vi.fn<Reporter["unchanged"]>(async () => {}),
       stopped: vi.fn<Reporter["stopped"]>(async () => {}),
       noted: vi.fn<Reporter["noted"]>(async () => {}),
     };
@@ -106,6 +107,8 @@ describe("an ignored file a step wrote, before a gate runs it", () => {
       linkRelated: vi.fn<Delivery["linkRelated"]>(async () => {}),
       noteBaseMoved: vi.fn<Delivery["noteBaseMoved"]>(async () => {}),
       pullRequestState: vi.fn<Delivery["pullRequestState"]>(async () => "open"),
+      pullRequest: vi.fn<Delivery["pullRequest"]>(async () => null),
+      turnOffAutoMerge: vi.fn<Delivery["turnOffAutoMerge"]>(async () => {}),
     };
     const ran: string[] = [];
     const gateFor = (entry: SnapshotEntry): Gate => ({
@@ -156,7 +159,7 @@ describe("an ignored file a step wrote, before a gate runs it", () => {
       attempts: 1,
       previousRejectionReason: "",
       lastQuestion: null,
-      answeredBefore: [],
+      answeredBefore: [], sentBack: null,
       taskContext: null,
       namedFiles: null,
       plan: null,

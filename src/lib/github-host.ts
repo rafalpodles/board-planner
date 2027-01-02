@@ -17,6 +17,11 @@ export function githubApiBase(raw = process.env.GITHUB_API_BASE_URL): string {
   return raw || DEFAULT_API;
 }
 
+/** An Enterprise Server's GraphQL is beside `/api/v3`, not under it. */
+export function githubGraphqlUrl(raw = process.env.GITHUB_API_BASE_URL): string {
+  return `${githubApiBase(raw).replace(/\/+$/, "").replace(/\/api\/v3$/, "/api")}/graphql`;
+}
+
 /**
  * The origin the pull requests of this instance are read by a person at.
  *

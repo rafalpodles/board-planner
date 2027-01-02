@@ -177,6 +177,10 @@ describe("what the patch shows when something decides how git renders it", () =>
     expect(diff.suppressedDiffs).toEqual(["sub"]);
     expect(diff.gitlinks).toEqual(["sub"]);
     expect(acceptability(diff).acceptable).toBe(false);
+    writeFileSync(join(work, "CLAUDE.md"), "@sub\n");
+    git(work, "add", "CLAUDE.md");
+    git(work, "commit", "--quiet", "-m", "import the submodule");
+    expect((await collectDiff(createRunner(), gitPath, work, withSubmodule, true)).gitlinks).toEqual(["sub"]);
 
     // BP-603: and a gate refuses it, so an ordinary run — one that trips nothing else and opens no
     // decision — does not push the branch and open a pull request nobody can read the change in.

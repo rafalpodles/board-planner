@@ -1,3 +1,4 @@
+import { claimedTask } from "./__fixtures__/task.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { ChildProcess, execFileSync, spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -106,7 +107,7 @@ describe("a run's own diff cannot be narrowed from inside the worktree", () => {
     git(worktree.path, "commit", "--quiet", "-m", "notes");
 
     const diff = await collectDiff(runner, gitPath, worktree.path, worktree.baseSha);
-    const verdict = await protectedPathsGate().run({ diff } as never);
+    const verdict = await protectedPathsGate().run({ task: claimedTask(), diff } as never);
 
     expect(diff.changedFiles).toContain("package.json");
     expect(verdict.ok).toBe(false);
@@ -124,7 +125,7 @@ describe("a run's own diff cannot be narrowed from inside the worktree", () => {
     git(worktree.path, "commit", "--quiet", "-m", "notes");
 
     const diff = await collectDiff(runner, gitPath, worktree.path, worktree.baseSha);
-    const verdict = await protectedPathsGate().run({ diff } as never);
+    const verdict = await protectedPathsGate().run({ task: claimedTask(), diff } as never);
 
     expect(worktree.baseSha).toBe(trueMain);
     expect(diff.changedFiles).toEqual(["README.md"]);

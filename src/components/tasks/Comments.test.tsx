@@ -59,6 +59,24 @@ describe("Comments", () => {
     expect(screen.getByText("The worktree is kept.")).toBeTruthy();
   });
 
+  it("shows a worker's comment with its blocks whatever they hold, and a person's under the parser's limit (BP-1317)", async () => {
+    const body = `It said:\n\n\`\`\`question\n${">".repeat(40)}\n\`\`\``;
+    serve([{ ...comment, source: "worker", body }, { ...comment, _id: "c2", source: "web-ui", body }]);
+    const { container } = render(<Comments projectId="TP" taskId="t1" />);
+    await waitFor(() => expect(screen.getByText("It said:")).toBeTruthy());
+    expect(container.querySelectorAll("pre > code.language-question")).toHaveLength(1);
+  });
+
+  it("draws a name as a mention in a person's comment, also an edited one, and as text in a worker's (BP-1341)", async () => {
+    const body = "- **Done**, see `a.ts`\n- ask @kasia";
+    serve([{ ...comment, source: "worker", body }, { ...comment, _id: "c2", source: "web-ui", body }, { ...comment, _id: "c3", source: "worker", editedSource: "web-ui", body }]);
+    const { container } = render(<Comments projectId="TP" taskId="t1" people={[{ username: "kasia", fullName: "Kasia Nowak" }] as never} />);
+    await waitFor(() => expect(container.querySelectorAll("li strong")).toHaveLength(3));
+    const asks = [...container.querySelectorAll("li")].filter((item) => item.textContent?.startsWith("ask"));
+    expect(asks.map((item) => item.querySelectorAll(".mention").length)).toEqual([0, 1, 0]);
+    expect(asks[0].textContent).toBe("ask @kasia");
+  });
+
   it("renders a reaction whose author was deleted", async () => {
     serve([{ ...comment, reactions: [{ emoji: "👍", user: null }] }]);
     render(<Comments projectId="TP" taskId="t1" />);

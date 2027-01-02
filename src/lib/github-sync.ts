@@ -358,6 +358,7 @@ type Signable = {
   baseBranch?: string | null;
   draft?: boolean;
   headRepository?: string | null;
+  headBranch?: string | null;
 };
 
 /**
@@ -400,6 +401,8 @@ function signature(link: Signable): string {
     link.baseBranch ?? null,
     link.draft ?? false,
     link.headRepository ?? null,
+    // Read of an open one only, so that learning it rewrites no task that is done
+    link.state === "open" ? (link.headBranch ?? null) : null,
   ]);
 }
 
@@ -747,6 +750,7 @@ async function storeRound(
       baseBranch: pr.baseBranch,
       draft: pr.draft,
       headRepository: pr.headRepository,
+      headBranch: pr.headBranch,
     }));
 
     // Replaced in the database rather than in JS, because two syncs of the same task overlap
@@ -918,7 +922,7 @@ export async function rereadPullRequest(
     const { at: parsed, pull } = found;
     if (!named && pull.url !== link.url && !(hostOf(pull.url) === hostOf(link.url) && pull.url === (await addressNow()))) continue;
 
-    const { missingAccess, requirementsUnread, workflowsUnread, ...checks }: CommitChecks = pull.headSha
+    const { missingAccess, requirementsUnread, workflowsUnread, reports, ...checks }: CommitChecks = pull.headSha
       ? await fetchChecks(
           parsed.owner,
           parsed.repo,
@@ -939,7 +943,7 @@ export async function rereadPullRequest(
       // For the reason `writeProviderLinks` gives: a badge refreshed is not a task edited
       { arrayFilters: [{ "link.url": link.url, "link.provider": { $in: ["github", null] }, "link.updatedAt": { $not: { $gt: pull.updatedAt } } }], timestamps: false }
     );
-    return { ...fresh, missingAccess, workflowsUnread };
+    return { ...fresh, missingAccess, workflowsUnread, ...(reports ? { reports } : {}) };
   }
   return null;
 }

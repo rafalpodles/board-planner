@@ -84,6 +84,11 @@ const agentRunSchema = new Schema<IAgentRun>(
     skillsLeftOut: { type: [String], default: undefined },
     rulesUnsupported: { type: Boolean },
     rulesLeftOut: { type: Number },
+    held: { type: Boolean },
+    pullRequestGone: {
+      type: new Schema({ url: { type: String, required: true }, state: { type: String, enum: ["merged", "closed"], required: true } }, { _id: false }),
+      default: undefined,
+    },
   },
   { timestamps: true }
 );

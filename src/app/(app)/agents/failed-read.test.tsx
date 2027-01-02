@@ -262,6 +262,53 @@ describe("two reads in flight at once", () => {
   });
 });
 
+describe("sending failed CI back, in the agent editor (BP-1274)", () => {
+  const followUp = () => screen.getByRole("switch", { name: "Fix Failed CI" }) as HTMLInputElement;
+  const save = () => act(async () => void fireEvent.click(screen.getByRole("button", { name: "Save" })));
+
+  it("is off until somebody switches it on, and is saved with the rest", async () => {
+    serve([AGENT]);
+    api.put.mockResolvedValue({});
+    render(<AgentEditorPage />);
+    await waitFor(() => expect(followUp().checked).toBe(false));
+    expect(screen.queryByText("Unsaved changes")).toBeNull();
+
+    fireEvent.click(followUp());
+    expect(screen.getByText("Unsaved changes")).toBeTruthy();
+    expect(api.put).not.toHaveBeenCalled();
+    serve([{ ...AGENT, followUp: true }]);
+    await save();
+    expect(api.put).toHaveBeenCalledWith("/api/agents/a1", expect.objectContaining({ followUp: true, composition: expect.anything() }));
+    await waitFor(() => expect(screen.queryByText("Unsaved changes")).toBeNull());
+    expect(followUp().checked).toBe(true);
+  });
+
+  it("stays as it was saved where the read after the save fails, and as chosen where the save does", async () => {
+    serve([{ ...AGENT, followUp: true }]);
+    render(<AgentEditorPage />);
+    await waitFor(() => expect(followUp().checked).toBe(true));
+    fireEvent.click(followUp());
+    api.put.mockRejectedValueOnce(new Error("no"));
+    await save();
+    expect(followUp().checked).toBe(false);
+    expect(screen.getByText("Unsaved changes")).toBeTruthy();
+
+    fail();
+    api.put.mockResolvedValue({});
+    await save();
+    await waitFor(() => expect(screen.getByTestId("agent-editor-stale")).toBeTruthy());
+    expect(followUp().checked).toBe(false);
+    expect(screen.queryByText("Unsaved changes")).toBeNull();
+  });
+
+  it("is shown and cannot be changed by somebody who may only read the agent", async () => {
+    serve([{ ...AGENT, scope: "project", projectId: "elsewhere", followUp: true }]);
+    render(<AgentEditorPage />);
+    await waitFor(() => expect(followUp().checked).toBe(true));
+    expect(followUp().disabled).toBe(true);
+  });
+});
+
 describe("the agent editor when the read fails", () => {
   it("does not say the agent does not exist", async () => {
     fail();

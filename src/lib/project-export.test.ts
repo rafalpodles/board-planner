@@ -74,6 +74,10 @@ function world() {
       { _id: id(), project: mine },
       { _id: id(), project: other },
     ],
+    RunJournal: [
+      { _id: id(), task: myTask, project: mine, runId: "mine", entries: [{ seq: 1, kind: "file", state: "read", path: "src/a.ts" }] },
+      { _id: id(), task: otherTask, project: other, runId: "theirs", entries: [] },
+    ],
     PmMessage: [
       { _id: id(), project: mine, role: "user", content: "mine" },
       { _id: id(), project: other, role: "user", content: "theirs" },
@@ -142,7 +146,7 @@ describe("exporting one project (BP-1011)", () => {
     const by = (collection: string) => rows.filter((row) => row.collection === collection).map((row) => row.document);
     expect(by("Project")).toHaveLength(1);
     expect(by("Grant")).toHaveLength(2);
-    for (const collection of ["Task", "Comment", "ActivityLog", "Sprint", "ProjectAuditLog", "Agent", "AgentRun", "PmMessage"]) {
+    for (const collection of ["Task", "Comment", "ActivityLog", "Sprint", "ProjectAuditLog", "Agent", "AgentRun", "RunJournal", "PmMessage"]) {
       expect(by(collection), collection).toHaveLength(1);
     }
     expect(by("Agent")[0].name).toBe("Mine agent");
@@ -159,7 +163,7 @@ describe("exporting one project (BP-1011)", () => {
     for (const model of ["Sprint", "Task", "ProjectAuditLog", "AgentRun", "PmMessage"]) expect(filterOf(model), model).toEqual([{ project: mine }]);
     expect(filterOf("Agent")).toEqual([{ scope: "project", project: mine }]);
     expect(filterOf("Grant")).toEqual([{ objectType: "project", object: mine }]);
-    for (const model of ["Comment", "ActivityLog"]) expect(filterOf(model), model).toEqual([{ task: { $in: [myTask] } }]);
+    for (const model of ["Comment", "ActivityLog", "RunJournal"]) expect(filterOf(model), model).toEqual([{ task: { $in: [myTask] } }]);
     expect(uploadRows).toHaveBeenCalledWith(mine);
   });
 

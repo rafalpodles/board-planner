@@ -13,12 +13,13 @@ const OUTCOME_LABELS: Record<AgentRunOutcome, string> = {
   released: "Released",
   machineFault: "Machine fault",
   stopped: "Stopped by a person",
+  unchanged: "Changed nothing",
 };
 
 // `machineFault` is here and `released` is not, and that difference is the point of recording the
 // two apart: a release is the account waiting for a clock and repairs itself, a fault is a machine
 // somebody has to go and look at (BP-609).
-const FAILED_OUTCOMES = new Set<AgentRunOutcome>(["refused", "blocked", "failed", "machineFault"]);
+const FAILED_OUTCOMES = new Set<AgentRunOutcome>(["refused", "blocked", "failed", "machineFault", "unchanged"]);
 
 interface Ended {
   outcome: AgentRunOutcome;

@@ -33,6 +33,7 @@ import "./pullRequestApproval";
 import "./projectAuditLog";
 import "./rateLimit";
 import "./role";
+import "./runJournal";
 import "./session";
 import "./settings";
 import "./skill";

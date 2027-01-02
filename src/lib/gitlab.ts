@@ -131,6 +131,7 @@ export function mergeRequestOf(mr: GitLabMR): Omit<ParsedPR, "matchedTaskNumbers
     draft: mr.draft === true,
     // GitLab names the source project by a number only
     headRepository: null,
+    headBranch: mr.source_branch ?? null,
   };
 }
 

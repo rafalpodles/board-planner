@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, cleanup } from "@testing-library/react";
 import { TaskCard } from "@/components/kanban/TaskCard";
 import { RunDot } from "@/components/kanban/RunDot";
 import { ExecutionPanel } from "@/components/tasks/ExecutionPanel";
 import { QUIET_MS } from "@/lib/run-state";
 import { ApiTask, ApiTaskExecution } from "@/types";
+
+vi.mock("@/components/tasks/RunJournal", () => ({ RunJournal: () => null }));
 
 /**
  * The three views each drew the run indicator themselves and drifted apart: the card and the list

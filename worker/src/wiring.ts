@@ -62,12 +62,17 @@ import { childEnv, codexSourceHome } from "./env.js";
 import { firstOnPath, GateNode } from "./node-engines.js";
 import { createExecutor } from "./executor.js";
 import { LocalServer, LocalServerDeps, startLocalServer } from "./local-server.js";
+import { createJournals, NO_JOURNAL } from "./journal.js";
 import { createLoop } from "./loop.js";
 import { createRunStops, RunStop } from "./run-stops.js";
 import { WaitingTask } from "./waiting.js";
 import { createOutbox, Store } from "./outbox.js";
-import { createKeptWorks } from "./kept-work.js";
+import { createKeptWorks, withKeptWork } from "./kept-work.js";
 import { createPushedCommits } from "./pushed-commits.js";
+import { wasSentBack } from "./sent-back.js";
+import { failedCiNote } from "./ci-output.js";
+import { anyToFollow, createFollowedPullRequests, followPullRequests } from "./follow-up.js";
+import { createGithubCi } from "./github-ci.js";
 import { anyMergeDue, createQueuedMerges, watchQueuedMerges } from "./queued-merges.js";
 import { pictureSource, sweepPictures } from "./pictures.js";
 import { gateCapFor, PipelineDeps, RunDisposition, runTask } from "./pipeline.js";
@@ -239,7 +244,8 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   // In the state directory because nothing a run may write reaches it: what is listed here is what a
   // later run may replace on a remote (BP-1292).
   const pushedTo = createPushedCommits(deps.createStore(join(bootstrap.stateDir, "pushed-commits.json")), deps.logError);
-  const pushedCommitsOf = (remote: string | undefined) => (remote ? pushedTo(repositoryOf(remote) ?? remote) : undefined);
+  const pushedCommitsOf = (remote: string | undefined, by?: ClaimedTask) => (remote ? pushedTo(repositoryOf(remote) ?? remote, by && wasSentBack(by)) : undefined);
+  const followed = createFollowedPullRequests(deps.createStore(join(bootstrap.stateDir, "followed-pull-requests.json")), deps.logError);
   const keptWorks = createKeptWorks(deps.createStore(join(bootstrap.stateDir, "kept-work.json")), deps.logError);
   // Beside the outbox and for the same reason: what a refused change is waiting on has to outlive
   // the process. This one is on disk rather than in memory because the reaper reads it on a pass
@@ -980,6 +986,8 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     runs.abort();
   });
 
+  const journals = createJournals((batch, signal) => api.postJournal(batch, signal));
+
   telemetry.subscribe((update) => {
     // Filtered before dropWhenBusy, not inside it: an update with nowhere to go must not spend the
     // single in-flight slot that the next real phase needs.
@@ -1030,7 +1038,8 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   // Refunded once per task and agent: a 401 that comes back on every run would run the task for ever
   const loginRanOutOn = new Set<string>();
 
-  async function execute(task: ClaimedTask): Promise<RunDisposition> {
+  async function execute(claimed: ClaimedTask): Promise<RunDisposition> {
+    const task = withKeptWork(claimed, keptWorks.of(claimed.taskId), Date.now());
     const taskConfig = configFor(task.projectId);
     if (!taskConfig) {
       // The assignment was reassigned or lost its binding between claim and here — release
@@ -1073,9 +1082,11 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     const several = bound.get(task.projectId)?.repositories ?? [];
 
     currentRun = { taskId: task.taskId, runId: task.runId };
+    let journal = NO_JOURNAL;
     // A task claimed again is this run's to report; a merge an earlier run queued must not move it
     queuedMerges.remove(task.taskId);
     waiting = waiting.filter(({ key }) => key !== task.taskKey);
+    followed.remove(task.taskId);
     try {
       if (several.length > 1) {
         // One run, one worktree in each repository of the project (BP-1072). Each keeps its own
@@ -1092,7 +1103,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
             commitIdentity,
             undefined,
             undefined,
-            pushedCommitsOf(repository.remote)
+            pushedCommitsOf(repository.remote, task)
           );
           return {
             id: repository.id,
@@ -1102,11 +1113,12 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
             workspace,
             base: workspace,
             createDelivery: (runner: Runner, baseBranch?: string) =>
-              createDelivery(runner, gitPath, ghPath, baseBranch, githubToken, pushedCommitsOf(repository.remote)),
+              createDelivery(runner, gitPath, ghPath, baseBranch, githubToken, pushedCommitsOf(repository.remote, task)),
           };
         });
         return await runs.under((signal) => {
           stops.started(task.runId);
+          journal = journals.begin(task, signal);
           const pipeline: SeveralRepositoriesDeps = {
             config: taskConfig,
             api,
@@ -1115,7 +1127,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
             repositories: repositoriesUnder(signal),
             baseTests,
             executor,
-            collectDiff: (runner, worktreePath, baseSha) => collectDiff(runner, gitPath, worktreePath, baseSha),
+            collectDiff: (runner, worktreePath, baseSha) => collectDiff(runner, gitPath, worktreePath, baseSha, wasSentBack(task)),
             gateFor,
             gitPath,
             recordRun: (project, record) => outbox.add({ kind: "run", projectId: project, record }),
@@ -1125,12 +1137,14 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
             runner: deps.runner,
             signal,
             telemetry,
+            journal,
           };
           return runTaskInRepositories(pipeline, task);
         });
       }
       return await runs.under((signal) => {
         stops.started(task.runId);
+        journal = journals.begin(task, signal);
         const workspace = createWorkspace(
           taskConfig,
           stoppableFetch(deps.runner, signal),
@@ -1140,7 +1154,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
           commitIdentity,
           undefined,
           undefined,
-          pushedCommitsOf(remoteUrl)
+          pushedCommitsOf(remoteUrl, task)
         );
         const pipeline: PipelineDeps = {
           config: taskConfig,
@@ -1148,13 +1162,17 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
           boardColumns: (projectId) => api.boardColumns(projectId),
           createReporter: reporterFor,
           createDelivery: (runner, baseBranch) =>
-            createDelivery(runner, gitPath, ghPath, baseBranch, githubToken, pushedCommitsOf(remoteUrl)),
+            createDelivery(runner, gitPath, ghPath, baseBranch, githubToken, pushedCommitsOf(remoteUrl, task)),
           workspace,
           base: workspace,
           baseTests,
           keptWorks,
+          madeHere: (branch) => pushedCommitsOf(remoteUrl)?.made(branch) ?? [],
+          failedCi: (prUrl, round) => failedCiNote(createGithubCi(deps.runner, ghPath, githubToken), bootstrap.stateDir, prUrl, round),
+          follow: ({ prUrl, head }) =>
+            followed.add({ projectId: task.projectId, taskId: task.taskId, taskKey: task.taskKey, runId: task.runId, prUrl, head, queuedAt: new Date().toISOString() }),
           executor,
-          collectDiff: (runner, worktreePath, baseSha) => collectDiff(runner, gitPath, worktreePath, baseSha),
+          collectDiff: (runner, worktreePath, baseSha) => collectDiff(runner, gitPath, worktreePath, baseSha, wasSentBack(task)),
           gateFor,
           gitPath,
           recordRun: (project, record) => outbox.add({ kind: "run", projectId: project, record }),
@@ -1164,11 +1182,13 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
           runner: deps.runner,
           signal,
           telemetry,
+          journal,
         };
         return runTask(pipeline, task);
       });
     } finally {
       currentRun = null;
+      journal.end();
     }
   }
 
@@ -1325,6 +1345,21 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     });
   }
 
+  async function followCi(): Promise<void> {
+    const ghPath = resolvedToolPath("gh");
+    if (!ghPath || !anyToFollow(followed, Date.now())) return;
+    await followPullRequests({
+      followed,
+      api,
+      ci: createGithubCi(deps.runner, ghPath, await githubIdentityToken()),
+      cwd: bootstrap.stateDir,
+      outbox,
+      now: () => Date.now(),
+      log: deps.logError,
+    });
+    if (outbox.pending() > 0) await sendReports();
+  }
+
   async function drain(): Promise<void> {
     await retryLeftovers().catch((error) => deps.logError(`reaping what an earlier run left failed: ${String(error)}`));
     await retryPreflight();
@@ -1352,6 +1387,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
             return false;
           }
         },
+        note: ({ projectId, taskId }, body) => outbox.add({ kind: "comment", projectId, taskId, body }),
         log: deps.logError,
       },
       decisions,
@@ -1359,6 +1395,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     ).catch((error) => deps.logError(`settling decisions failed: ${String(error)}`));
     await watchMerges().catch((error) => deps.logError(`watching queued merges failed: ${String(error)}`));
     await sendReports();
+    await followCi().catch((error) => deps.logError(`following CI of pull requests failed: ${String(error)}`));
     // Last, since it can take as long as the tests do
     await lookWhetherBasesPass();
   }

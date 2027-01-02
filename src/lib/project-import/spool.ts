@@ -33,7 +33,7 @@ export const importMemory = { budget: 12_000_000, used: 0 };
 export const FILES = `${UPLOAD_BUCKET}.files`;
 export const CHUNKS = `${UPLOAD_BUCKET}.chunks`;
 export const WRITTEN = ["Project", "Sprint", "Task", "Comment", "ActivityLog", "ProjectAuditLog", "Grant", FILES, CHUNKS] as const;
-export const LEFT_OUT = { Agent: "the board's own agents", AgentRun: "worker runs", PmMessage: "the PM agent's chat" } as const;
+export const LEFT_OUT = { Agent: "the board's own agents", AgentRun: "worker runs", RunJournal: "worker runs' journals", PmMessage: "the PM agent's chat" } as const;
 const READ_ONLY = ["Role", "User"] as const;
 const KNOWN = new Set<string>([...WRITTEN, ...Object.keys(LEFT_OUT), ...READ_ONLY]);
 

@@ -15,8 +15,45 @@ const DEEPLY_NESTED = new RegExp(
 const BLANK_LINE = /^[ \t]*$/;
 const CONTAINER_LINE = /^[ \t]*(?:>|[-*+][ \t]|\d{1,9}[.)][ \t])/;
 
-export function tooCostlyToParse(markdown: string): boolean {
-  if (markdown.length > MOST_PARSED_CHARS || DEEPLY_NESTED.test(markdown)) return true;
+const LINE_BREAK = /\r\n|\r|\n/;
+const OPENING_FENCE = /^(?:(`{3,})[^`]*|(~{3,}).*)$/;
+// An indented fence may be a list item's, and what follows a tag may not be Markdown at all
+const UNSURE_FROM_HERE = /^ {0,3}<|^ {1,3}(?:`{3}|~{3})/;
+
+/**
+ * The closed code blocks that stand in no list or quote, as the indexes of their two fences, read line by line
+ * as the parser reads them. Ends at a line after which the parser may see the blocks elsewhere.
+ */
+export function closedCodeBlocks(lines: string[]): [number, number][] {
+  const blocks: [number, number][] = [];
+  for (let at = 0; at < lines.length; at++) {
+    const opening = OPENING_FENCE.exec(lines[at]);
+    const fence = opening?.[1] ?? opening?.[2];
+    if (!fence) {
+      if (UNSURE_FROM_HERE.test(lines[at])) break;
+      continue;
+    }
+    const closing = new RegExp(`^ {0,3}${fence[0]}{${fence.length},}[ \\t]*$`);
+    let end = at + 1;
+    while (end < lines.length && !closing.test(lines[end])) end++;
+    if (end === lines.length) break;
+    blocks.push([at, end]);
+    at = end;
+  }
+  return blocks;
+}
+
+function outsideCodeBlocks(markdown: string): string {
+  const lines = markdown.replace(/^\uFEFF/, "").split(LINE_BREAK);
+  for (const [opening, closing] of closedCodeBlocks(lines)) lines.fill("", opening, closing + 1);
+  return lines.join("\n");
+}
+
+/** `quotesInBlocks`: written by a worker, which puts what it quotes into code blocks, so those are not counted. */
+export function tooCostlyToParse(body: string, { quotesInBlocks = false } = {}): boolean {
+  if (body.length > MOST_PARSED_CHARS) return true;
+  const markdown = quotesInBlocks ? outsideCodeBlocks(body) : body;
+  if (DEEPLY_NESTED.test(markdown)) return true;
 
   let markers = 0;
   let atLineStart = true;
@@ -38,7 +75,7 @@ export function tooCostlyToParse(markdown: string): boolean {
   // Lines that continue a quote or list item without repeating its marker
   let inContainer = false;
   let lazy = 0;
-  for (const line of markdown.split(/\r\n|\r|\n/)) {
+  for (const line of markdown.split(LINE_BREAK)) {
     if (BLANK_LINE.test(line)) {
       inContainer = false;
       lazy = 0;

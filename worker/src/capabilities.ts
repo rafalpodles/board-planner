@@ -15,6 +15,12 @@ export const STOP_RUN = "stop-run";
 /** Stops at a Plan step and leaves the plan for a person to approve (BP-1276). A worker without it would read the step as read-only and go on. */
 export const PLAN_STEP = "plan-step";
 
+/** Goes on from an open pull request that was sent back, and adds commits to it (BP-1269). A worker without it would start from base and replace them. */
+export const CONTINUE_PULL_REQUEST = "continue-pull-request";
+
+/** Follows CI of what it delivered, and corrects what failed there (BP-1274). A worker without it would not know what to correct. */
+export const CORRECT_CI = "correct-ci";
+
 /** Gives the board's rules to every step that writes and to the reviewer (BP-1277). */
 export const BOARD_RULES = "board-rules";
 
@@ -54,7 +60,7 @@ export function capabilities(
   says: boolean = SAYS_IT_RUNS_SEVERAL_REPOSITORIES,
   agents: readonly string[] = reportedAgents
 ): string[] {
-  return [GATE_COMMANDS, STOP_RUN, PLAN_STEP, BOARD_RULES, SKILLS, ...(says ? [MULTI_REPOSITORY] : []), ...agents.filter((agent) => stillUsable(agent)).map((agent) => `agent-${agent}`)];
+  return [GATE_COMMANDS, STOP_RUN, PLAN_STEP, CONTINUE_PULL_REQUEST, CORRECT_CI, BOARD_RULES, SKILLS, ...(says ? [MULTI_REPOSITORY] : []), ...agents.filter((agent) => stillUsable(agent)).map((agent) => `agent-${agent}`)];
 }
 
 /** Spread into the headers of every request to the server, next to `X-CP-Protocol` */

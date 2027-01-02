@@ -448,6 +448,9 @@
     "board",
     "project"
   ],
+  "src/app/api/projects/[projectId]/tasks/[taskId]/journal/route.ts": [
+    "automation"
+  ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/links/route.ts": [
     "tasks",
     "board",
@@ -468,6 +471,13 @@
     "people",
     "automation",
     "a11y"
+  ],
+  "src/app/api/projects/[projectId]/tasks/[taskId]/send-back/comments/route.ts": [
+    "automation"
+  ],
+  "src/app/api/projects/[projectId]/tasks/[taskId]/send-back/route.ts": [
+    "project",
+    "automation"
   ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/status/route.ts": [
     "tasks",
@@ -672,6 +682,9 @@
   "src/app/api/version/route.ts": [
     "people"
   ],
+  "src/app/api/workers/[workerId]/ci/route.ts": [
+    "automation"
+  ],
   "src/app/api/workers/[workerId]/command/route.ts": [
     "automation"
   ],
@@ -686,6 +699,9 @@
     "tasks",
     "project",
     "people",
+    "automation"
+  ],
+  "src/app/api/workers/[workerId]/journal/route.ts": [
     "automation"
   ],
   "src/app/api/workers/[workerId]/projects/route.ts": [

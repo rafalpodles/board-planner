@@ -19,7 +19,7 @@ export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewer
   const [said, setSaid] = useState("");
   const [focusOn, setFocusOn] = useState<string | null>(null);
   // Beside the state, for an answer that arrives after another has changed it
-  const latest = useRef({ gone, known, links: new Map<string, ApiLinkedPR[]>() });
+  const latest = useRef({ gone, known, links: new Map<string, ApiLinkedPR[]>(), writing: new Set<string>() });
   const titles = useRef(new Map<string, HTMLAnchorElement>());
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
@@ -81,12 +81,19 @@ export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewer
   /** Whether the row went: with it go the others that had only the same pull request to wait for */
   function leaveWhenReviewed(row: ApiReviewRow, say = approvedAll): boolean {
     const reviewed = [row, ...queue.rows.filter((other) => other !== row)].filter((each) => {
-      if (each.waitsFor !== "review" || latest.current.gone.has(each._id)) return false;
+      if (each.waitsFor !== "review" || latest.current.gone.has(each._id) || latest.current.writing.has(each._id)) return false;
       const { links, approvals } = approvalsOf(each);
       return isReviewed(links, approvals, each.approvalAsked);
     });
     if (reviewed.length > 0) finish(row, reviewed, say(reviewed));
     return reviewed[0] === row;
+  }
+
+  const leaveWhenNothingIsLeft = (row: ApiReviewRow) => leaveWhenReviewed(row, (done) => `Nothing left to approve: ${done.map(keyOf).join(", ")}.`);
+
+  function write(row: ApiReviewRow, writing: boolean) {
+    if (writing) return void latest.current.writing.add(row._id);
+    if (latest.current.writing.delete(row._id)) leaveWhenNothingIsLeft(row);
   }
 
   return (
@@ -118,10 +125,12 @@ export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewer
               onRead={(links, approvals) => {
                 latest.current.links.set(row._id, links);
                 learn(row.project, links, approvals);
-                leaveWhenReviewed(row, (done) => `Nothing left to approve: ${done.map(keyOf).join(", ")}.`);
+                leaveWhenNothingIsLeft(row);
               }}
               onApproved={() => leaveWhenReviewed(row)}
               onAnswered={(verdict) => finish(row, [row], `${keyOf(row)} ${verdict ? `plan ${verdict}` : "answered"}`)}
+              onSentBack={() => finish(row, [row], `${keyOf(row)} sent back`)}
+              onWriting={(writing) => write(row, writing)}
             />
           ))}
         </ol>

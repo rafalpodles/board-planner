@@ -43,7 +43,7 @@ describe("every preflight-resolved tool is spawned by its path", () => {
   // The controls: the assertion above is "nothing matches", which a scan that stopped reading the
   // right files would satisfy for ever.
   it("finds each spawn where it goes through the composition point", () => {
-    expect(filesMatching(/\brun\(\s*requireToolPath\("gh"/)).toEqual(["delivery.ts"]);
+    expect(filesMatching(/\brun\(\s*requireToolPath\("gh"/)).toEqual(["delivery.ts", "github-ci.ts"]);
     expect(filesMatching(/confineTool\(\s*agent\.tool/)).toEqual(["sealed-home.ts"]);
     expect(filesMatching(/confineTool\(\s*"npm"/)).toEqual(["gates/confined-npm.ts"]);
   });

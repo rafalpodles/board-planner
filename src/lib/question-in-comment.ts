@@ -3,7 +3,12 @@ import type { ApiComment, ApiTaskQuestion } from "@/types";
 
 const QUESTION_BLOCK = /^(`{3,})question\n([\s\S]*?)\n\1[ \t]*$/m;
 
+const EVERY_BLOCK = new RegExp(QUESTION_BLOCK, "gm");
+
 const squashed = (text: string) => text.replace(/\s+/g, "");
+
+/** A comment for a line of a mail or a chat message, where a block's marks are only noise around its words. */
+export const withoutBlockMarks = (body: string): string => body.replace(EVERY_BLOCK, (_block, _fence, text: string) => text);
 
 /**
  * A worker's comment as the task's page shows it: the question it repeats is pointed at, not printed a

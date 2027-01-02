@@ -312,6 +312,16 @@ describe("opening a decision", () => {
     });
   });
 
+  it("names an imported file as what tripped the gate where the work was sent back", async () => {
+    const d = deps();
+    const changed = { ...diff(), changedFiles: ["docs/rules.md"], instructionImports: ["docs/rules.md"] };
+    const sentBack = { pullRequest: "https://github.com/o/r/pull/7" };
+    await openDecision(d, { ...input(), diff: changed });
+    await openDecision(d, { ...input(), task: claimedTask({ sentBack }), diff: changed });
+
+    expect(d.createDecision.mock.calls.map(([record]) => record.protectedFiles)).toEqual([[], ["docs/rules.md"]]);
+  });
+
   // Redaction is not reproducible from the board's side, and the machine re-derives git's own
   // output at settle time — so the digest has to be over the patch before it was scrubbed.
   it("digests the patch git printed, while storing the redacted copy", async () => {
@@ -434,6 +444,7 @@ describe("acting on a verdict", () => {
           settled.push(settlement);
           return settleLands;
         },
+        note: vi.fn(),
         log: vi.fn(),
       },
     };
@@ -473,11 +484,11 @@ describe("acting on a verdict", () => {
     const continued = { push: vi.fn().mockResolvedValue(undefined), openPr: vi.fn().mockResolvedValue("https://github.com/o/r/pull/7") };
     const { delivery } = await h.deps.contextFor();
     vi.mocked(delivery.continuing).mockReturnValue(continued as unknown as ReturnType<typeof delivery.continuing>);
-    h.markers.write(marker({ commit: "a".repeat(40), continuedFrom: "c".repeat(40) }));
+    h.markers.write(marker({ commit: "a".repeat(40), continuedFrom: "c".repeat(40), startBranch: "jan/fix" }));
 
     await settleDecisions(h.deps, [decision()], LATER);
 
-    expect(delivery.continuing).toHaveBeenCalledWith("c".repeat(40));
+    expect(delivery.continuing).toHaveBeenCalledWith("c".repeat(40), { startBranch: "jan/fix" });
     expect(continued.push).toHaveBeenCalledWith("/wt/CP-158", "cp-158/worker", "a".repeat(40), "base1");
     expect(continued.openPr).toHaveBeenCalledOnce();
     expect(h.push).not.toHaveBeenCalled();
@@ -1178,6 +1189,7 @@ describe("how the retries are spaced", () => {
           settled.push(settlement);
           return false;
         },
+        note: vi.fn(),
         log: vi.fn(),
       },
     };
@@ -1293,6 +1305,7 @@ describe("telling one verdict from a retry of it", () => {
         collectDiff: vi.fn().mockResolvedValue(diff()),
       }),
       settle: async () => false,
+      note: vi.fn(),
       log: vi.fn(),
     };
   }

@@ -36,6 +36,7 @@ export const agentSchema = new Schema<IAgent>(
     project: { type: Schema.Types.ObjectId, ref: "Project", default: null },
     composition: { type: compositionSchema, default: () => ({}) },
     skills: { type: [{ type: Schema.Types.ObjectId, ref: "Skill" }], default: undefined },
+    followUp: { type: Boolean, default: false },
     builtIn: { type: Boolean, default: false },
   },
   { timestamps: true }

@@ -10,12 +10,12 @@ import {
 import { join, resolve } from "node:path";
 import { ApiClient, DecisionSettlement } from "./api.js";
 import { noteMovedBase } from "./base-moved.js";
-import { BranchTakenError, Delivery } from "./delivery.js";
+import { BranchTakenError, type Continued, Delivery } from "./delivery.js";
 import { UnreadableLinksError } from "./diff.js";
 import { Runner } from "./exec.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { GateCommands } from "./gates/gate-commands.js";
-import { linkFault, named, protectedHits, workflowHits } from "./gates/protected-paths.js";
+import { hitsIn, linkFault, named, workflowHits } from "./gates/protected-paths.js";
 import { ClaimedTask, DiffStats } from "./types.js";
 import { GitPin, pinTampering } from "./worktree-pin.js";
 import { dirReplaced, RecordedDir } from "./sandbox.js";
@@ -47,6 +47,10 @@ export interface DecisionMarker {
   baseBranch?: string;
   /** Absent for a run from base: the accepted commit is pushed the way its run would have pushed it (BP-1293). */
   continuedFrom?: string;
+  /** The branch the task took that commit from (BP-1335). */
+  startBranch?: string;
+  /** The pull request the run was correcting, its branch, and the newest commit there that this machine knows of (BP-1269). */
+  corrects?: { prUrl: string; branch: string; head: string };
   createdAt: string;
   /** The git dir the run pinned; absent on a marker written before BP-794. */
   pin?: GitPin;
@@ -265,6 +269,8 @@ export interface OpenDecisionInput {
   baseSha: string;
   baseBranch: string;
   continuedFrom: string | null;
+  startBranch?: string;
+  corrects?: DecisionMarker["corrects"];
   pin: GitPin;
   dir: RecordedDir;
   /** What the project's own gates run, so that a file one names is shown as what tripped the gate. */
@@ -301,6 +307,8 @@ export async function openDecision(
     baseSha: input.baseSha,
     baseBranch: input.baseBranch,
     ...(input.continuedFrom ? { continuedFrom: input.continuedFrom } : {}),
+    ...(input.startBranch ? { startBranch: input.startBranch } : {}),
+    ...(input.corrects ? { corrects: input.corrects } : {}),
     createdAt: new Date().toISOString(),
     pin: input.pin,
     dir: input.dir,
@@ -315,7 +323,7 @@ export async function openDecision(
       // travel separately so the panel can say which of them is the reason this is here.
       files: input.diff.changedFiles,
       protectedFiles: [
-        ...new Set([...protectedHits(input.diff, input.commands), ...input.diff.faultyLinks].map(({ path }) => path)),
+        ...new Set([...hitsIn(input.task, input.diff, input.commands), ...input.diff.faultyLinks].map(({ path }) => path)),
       ],
       patch: deps.scrub(input.diff.patch),
       patchTruncated: input.diff.truncated,
@@ -403,6 +411,8 @@ export interface SettleDecisionsDeps {
    * And the retry stops on its own, because a settled decision leaves the list the server sends.
    */
   settle: (settlement: DecisionSettlement) => Promise<boolean>;
+  /** A comment on the task, beside the outcome. */
+  note: (marker: Pick<DecisionMarker, "projectId" | "taskId">, body: string) => void;
   log: (message: string) => void;
 }
 
@@ -707,18 +717,22 @@ export async function settleDecisions(
 
     try {
       const branch = branchFor(decision.taskKey);
-      const delivery = marker.continuedFrom ? context.delivery.continuing(marker.continuedFrom) : context.delivery;
+      const delivery = marker.continuedFrom ? context.delivery.continuing(marker.continuedFrom, startOf(deps, marker)) : context.delivery;
       await delivery.push(marker.worktreePath, branch, decision.commit, marker.baseSha);
-      const prUrl = await delivery.openPr(
-        marker.worktreePath,
-        branch,
-        { taskKey: decision.taskKey, title: decision.title },
-        PR_BODY
-      );
+      // The retry must not put back what somebody took off the pull request since
+      const after: DecisionMarker = marker.corrects ? { ...marker, corrects: { ...marker.corrects, head: decision.commit } } : marker;
+      const prUrl =
+        after.corrects?.prUrl ??
+        (await delivery.openPr(
+          after.worktreePath,
+          branch,
+          { taskKey: decision.taskKey, title: decision.title },
+          PR_BODY
+        ));
       // The marker in hand rather than a re-read: `parse()` answers null for the truncated file a
       // half-written `spent()` leaves behind, and spreading null yields a marker with no `taskKey` —
       // which `writeMarker` refuses and swallows, losing the url in the one case this line exists for.
-      writeMarker(deps, { ...marker, openedPr: prUrl });
+      writeMarker(deps, after.corrects ? after : { ...after, openedPr: prUrl });
       // Only once the board holds the url. Until then this worktree and this marker are the only
       // things that say where the work is, and a settlement that did not land is retried whole.
       if (!(await deps.settle({ taskId: decision.taskId, state: "delivered", prUrl }))) continue;
@@ -749,6 +763,14 @@ export async function settleDecisions(
   }
 
   await sweepMarkers(deps, decisions, decisionsAsOf);
+}
+
+function startOf(deps: Pick<SettleDecisionsDeps, "note">, marker: DecisionMarker): Continued {
+  const { corrects, taskKey } = marker;
+  if (!corrects) return { startBranch: marker.startBranch };
+  const autoMergeTurnedOff = async () =>
+    deps.note(marker, `Auto-merge was on for ${corrects.prUrl}. The worker turned it off before pushing the accepted change to it, and leaves it off.`);
+  return { startBranch: corrects.branch, prUrl: corrects.prUrl, head: corrects.head, taskKey, autoMergeTurnedOff };
 }
 
 /**

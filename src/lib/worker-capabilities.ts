@@ -24,6 +24,12 @@ export const SKILLS = "skills";
 /** Tells a run and its reviewer the board's rules its claim came with. One without it is treated as one without `skills` */
 export const BOARD_RULES = "board-rules";
 
+/** Corrects a pull request that was sent back. One without it would start from base and replace its commits */
+export const CONTINUE_PULL_REQUEST = "continue-pull-request";
+
+/** Corrects what failed CI sent back, which names jobs and no remarks (BP-1274) */
+export const CORRECT_CI = "correct-ci";
+
 const MAX_CAPABILITIES = 16;
 const CAPABILITY = /^[a-z][a-z0-9-]{0,63}$/;
 

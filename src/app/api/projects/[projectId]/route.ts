@@ -671,6 +671,8 @@ export const DELETE = withProjectPermission("project.delete", async (_request, {
 
   // Delete all tasks, sprints, notifications in this project
   await db.Task.deleteMany({ project: projectId });
+  // After the tasks, or a run still going could write another
+  await db.RunJournal.deleteMany({ task: { $in: taskIds } });
   await db.Sprint.deleteMany({ project: projectId });
   await db.Notification.deleteMany({ project: projectId });
   await db.PmMessage.deleteMany({ project: projectId });

@@ -14,8 +14,8 @@ import { PullRequestProof } from "./PullRequestProof";
 const byAddress = (one: ApiLinkedPR, other: ApiLinkedPR) =>
   repositoryOfPullRequest(one.url).localeCompare(repositoryOfPullRequest(other.url)) || one.number - other.number;
 
-const ROW = `focus-ring flex items-center gap-3 rounded-lg border border-border bg-bg-input/40
-  px-3 py-2.5 text-sm transition-colors hover:bg-bg-hover`;
+const ROW = `focus-ring flex items-center gap-3 rounded-control border border-border bg-bg-input/40
+  px-3 py-2.5 text-body transition-colors hover:bg-bg-hover`;
 
 interface LinkedPullRequestsProps {
   projectId: string;
@@ -59,7 +59,7 @@ export function LinkedPullRequests({ projectId, taskId, prs, approvals, proof: t
               </span>
               {pr.provider === "gitlab" && (
                 <span
-                  className="chip chip-custom shrink-0 rounded px-2 py-0.5 text-caption font-medium"
+                  className="chip chip-custom shrink-0 rounded-tag px-2 py-0.5 text-caption font-medium"
                   style={{ "--chip": "#fc6d26" } as CSSProperties}
                 >
                   GitLab
@@ -92,9 +92,9 @@ export function LinkedPullRequests({ projectId, taskId, prs, approvals, proof: t
           <PullRequestProof proof={proof} expectsReports={expectsReports} />
         </div>
       ))}
-      {omitted > 0 && <p className="px-3 text-xs text-text-muted">{omitted} more pull requests</p>}
+      {omitted > 0 && <p className="px-3 text-meta text-text-muted">{omitted} more pull requests</p>}
       {stoppedAt && (
-        <p className="break-words px-3 text-xs text-warning">
+        <p className="break-words px-3 text-meta text-warning">
           GitHub not read since {stoppedAt}. Newer commits may be missing.
         </p>
       )}

@@ -8,7 +8,8 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
 import { CODEX_LIMIT_REACHED, CODEX_LOGIN_NOT_RENEWED } from "./agents/codex.js";
 import { capabilities } from "./capabilities.js";
-import { ApiClient, ClaimRefused, PhaseEvent } from "./api.js";
+import { ApiClient, type CiAnswer, ClaimRefused, PhaseEvent } from "./api.js";
+import type { Followed } from "./follow-up.js";
 import { ControlDeps } from "./control.js";
 import { CommandResult, Runner, RunOpts } from "./exec.js";
 import { LocalConfigView, LocalServer, LocalServerDeps } from "./local-server.js";
@@ -17,6 +18,7 @@ import { CLAUDE_LIMIT_REACHED, CLAUDE_LOGIN_REFUSED, CLAUDE_MISSING, PreflightRe
 import { GatesRefused, Heartbeat, HeartbeatDeps } from "./registration.js";
 import { createTelemetry } from "./telemetry.js";
 import { ClaimedTask } from "./types.js";
+import { agentHash } from "./kept-work.js";
 import { createWorker, WorkerDeps } from "./wiring.js";
 import { scopedConfigListZ } from "./config-list.fixtures.js";
 import { stubWorktree } from "./__fixtures__/stub-worktree.js";
@@ -326,7 +328,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     attempts: 1,
     previousRejectionReason: "",
     lastQuestion: null,
-    answeredBefore: [],
+    answeredBefore: [], sentBack: null,
     taskContext: null,
     namedFiles: null,
     plan: null,
@@ -661,10 +663,14 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       onComment?: (nth: number) => void;
       // What queued-merges.json holds when the worker starts, and what `gh pr view` answers (BP-1128)
       queuedMerges?: string;
+      // What followed-pull-requests.json holds, and what the board answers about CI there (BP-1274)
+      followed?: string;
+      ciAnswers?: CiAnswer[];
       // What outbox.jsonl holds when the worker starts
       outbox?: string;
       // How many comments fail before the board takes one
       commentsRefused?: number;
+      postJournal?: ApiClient["postJournal"];
       prView?: string;
       mergeSettings?: string;
       // What pushed-commits.json holds, and what the remote answers for the task's branch (BP-1292)
@@ -676,6 +682,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
   ) {
     const queuedMergesStore = memoryStore(opts.queuedMerges ?? "");
     const pushedCommitsStore = memoryStore(opts.pushedCommits ?? "");
+    const followedStore = memoryStore(opts.followed ?? "");
     const prViews: RunOpts[] = [];
     let seenHeartbeat: HeartbeatDeps | undefined;
     const reportsBeforePreflight: ReturnType<NonNullable<HeartbeatDeps["preflight"]>>[] = [];
@@ -745,10 +752,12 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
         { id: "done", role: "done" },
       ]),
       postRun: vi.fn<ApiClient["postRun"]>().mockResolvedValue(undefined),
+      ci: vi.fn<ApiClient["ci"]>(async () => opts.ciAnswers?.shift() ?? { state: "wait" }),
       postEvent: (event: PhaseEvent) => {
         posted.push(event);
         return postEvent(event);
       },
+      postJournal: vi.fn<ApiClient["postJournal"]>(opts.postJournal ?? (async () => ({ full: false }))),
     };
 
     const inner = streamingRunner(
@@ -885,7 +894,9 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
           }))
       )) as unknown as typeof fetch,
       createStore: (path) =>
-        path.endsWith("queued-merges.json")
+        path === join(stateDir, "followed-pull-requests.json")
+          ? followedStore
+          : path.endsWith("queued-merges.json")
           ? queuedMergesStore
           : path === join(stateDir, "pushed-commits.json")
             ? pushedCommitsStore
@@ -958,6 +969,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       stagingEnvs,
       queuedMerges: () => JSON.parse(queuedMergesStore.read() || "[]") as { taskId: string }[],
       prViews,
+      followed: () => JSON.parse(followedStore.read() || "[]") as Followed[],
       pushedCommits: () => JSON.parse(pushedCommitsStore.read() || "[]") as { repository: string; branch: string; commits: string[]; made: string[] }[],
     };
   }
@@ -1020,6 +1032,67 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     expect(api.setStatus).toHaveBeenCalledWith("p1", "t9", "done", { from: "in_review", fromRun: "run-9" });
     expect(prViews[0]?.env?.GH_TOKEN).toBe("gho_pinned");
     expect(queuedMerges()).toEqual([]);
+  });
+
+  describe("a pull request whose failed CI its agent corrects (BP-1274)", () => {
+    const head = "a".repeat(40);
+    const watch = (taskId: string, over: Partial<Followed> = {}): Followed => ({ projectId: "p1", taskId, taskKey: "CP-9", runId: "run-9", prUrl: "https://github.com/x/y/pull/7", head, queuedAt: "2027-01-02T10:00:00.000Z", ...over });
+    const delivering: ClaimedTask = {
+      ...CLAIMED,
+      agent: {
+        ...CLAIMED.agent,
+        followUp: true,
+        sequence: [
+          { key: "implement", kind: "step", name: "Implement", prompt: "make the change", capability: "edit" },
+          { key: "push", kind: "step", name: "Push", deterministic: true },
+          { key: "pull-request", kind: "step", name: "Pull request", deterministic: true },
+        ],
+      },
+    };
+
+    it("is noted with the run and the commit it was delivered at, and not asked about at once", async () => {
+      const { api, followed } = await runOneTask(undefined, undefined, { tasks: [delivering], deliverable: true });
+      expect(followed()).toEqual([expect.objectContaining({ projectId: "p1", taskId: "t1", runId: CLAIMED.runId, prUrl: "https://github.com/o/r/pull/1", head: "1234567812345678123456781234567812345678" })]);
+      expect(api.ci).not.toHaveBeenCalled();
+    });
+
+    it("has a round started, and says so, before the next task is claimed", async () => {
+      const order: string[] = [];
+      const check = { name: "test", url: null, job: 7, blocks: true, cancelled: false, onBase: false };
+      const { api, followed } = await runOneTask(undefined, undefined, {
+        tasks: [],
+        followed: JSON.stringify([watch("t9")]),
+        ciAnswers: [{ state: "red", base: "main", failed: [check], round: 1, of: 2 }, { state: "started", round: 1, of: 2 }],
+        onClaim: () => void order.push("claim"),
+        onComment: () => void order.push("comment"),
+        stateFiles: { "github.json": JSON.stringify({ account: "owner" }) },
+        gh: { token: "gho_pinned" },
+        answerRun: (command, args, cwd) => {
+          if (!command.endsWith("/gh") || (args[0] !== "pr" && args[0] !== "api") || args[1] === "user") return undefined;
+          const line = args.join(" ");
+          const answer = line.includes("pulls/7")
+            ? { state: "open", merged: false, head: { sha: head, ref: "cp-9/worker", repo: { full_name: "x/y" } } }
+            : line.includes("actions/jobs/7")
+              ? { id: 7, run_id: 3, run_attempt: 1, head_sha: head, conclusion: "failure", runner_id: 1, steps: [{}] }
+              : line.includes("runs/3/jobs")
+                ? { jobs: [{ id: 7, run_id: 3, head_sha: head, conclusion: "failure", runner_id: 1, steps: [{}] }] }
+                : { workflow_runs: [{ id: 3, status: "completed", head_branch: "cp-9/worker", head_repository: { full_name: "x/y" } }] };
+          expect(cwd).toContain("cp-wiring-run-");
+          return { code: 0, stdout: JSON.stringify(answer), stderr: "", timedOut: false };
+        },
+      });
+      expect(api.ci.mock.calls.map(([, start]) => start)).toEqual([undefined, ["job:7"]]);
+      expect(api.comment).toHaveBeenCalledWith("p1", "t9", "Correction 1 of 2: CI failed on `test`.");
+      expect(order[0]).toBe("comment");
+      expect(followed()).toEqual([]);
+    });
+
+    it("is forgotten once its task is claimed again, and the others are not", async () => {
+      const later = { checkedAt: "2999-01-01T00:00:00.000Z" };
+      const { claimed, followed } = await runOneTask(undefined, undefined, { followed: JSON.stringify([watch(CLAIMED.taskId, later), watch("t9", later)]) });
+      expect(claimed).toBe(true);
+      expect(followed().map(({ taskId }) => taskId)).toEqual(["t9"]);
+    });
   });
 
   // BP-1128. A merge an earlier run queued must not move the task over what this run reports
@@ -2468,6 +2541,31 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(pushedCommits()).toEqual([entry]);
     });
 
+    it.each([
+      ["was told remarks on delivered work", { sentBack: true }, undefined, true],
+      ["goes on from the work of one that was", { runId: "run-0" }, true, true],
+      ["goes on from the work of one that was not", { runId: "run-0" }, false, undefined],
+      ["was told none", {}, undefined, undefined],
+    ])("marks the commits of a run that %s, and reads what the instruction files import: %s", async (_, over, afterSendBack, expected) => {
+      const task = { ...THROUGH_EVERY_TOOL, lastQuestion: { refused: false, text: "Sent back", askedAt: "", answers: [], olderLeftOut: false, ...over } };
+      const kept = { taskId: "t1", runId: "run-0", agent: agentHash(task.agent), position: 0, commit: "", pushedCommit: "", prUrl: "", summary: "", checks: [], repaired: [], keptAt: Date.now(), afterSendBack };
+      const read: string[] = [];
+      const { pushedCommits } = await runOneTask(undefined, undefined, {
+        tasks: [task],
+        deliverable: true,
+        keptWork: JSON.stringify([kept]),
+        answerRun: (_command, args) => {
+          if (args.includes("cat-file")) read.push("imports");
+          const stdout = args.includes("ls-tree") ? `100644 blob ${BASE_SHA}\tCLAUDE.md\0` : args.includes("cat-file") ? `${BASE_SHA} blob 0\n\n` : "";
+          return stdout ? { code: 0, stdout, stderr: "", timedOut: false } : undefined;
+        },
+      });
+
+      const [{ commits, made }] = pushedCommits() as unknown as { commits: { afterSendBack?: true }[]; made: { afterSendBack?: true }[] }[];
+      expect([...commits, ...made].map((each) => each.afterSendBack)).toEqual([expected, expected]);
+      expect(read.length > 0).toBe(Boolean(expected));
+    });
+
     it("leaves the branch alone when what it holds is in no record", async () => {
       const { everyCall, api } = await runOneTask(undefined, undefined, {
         tasks: [THROUGH_EVERY_TOOL],
@@ -3133,6 +3231,24 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
     expect(telemetry.recent().at(-1)).toBeDefined();
   });
 
+  it("sends the run's journal by its own way, for that run and with nothing else of the task (BP-1288)", async () => {
+    const { api } = await runOneTask();
+    await vi.waitFor(() => expect(api.postJournal.mock.calls.flatMap(([batch]) => batch.entries).at(-1)).toMatchObject({ kind: "check", key: "test-presence", state: "failed" }));
+
+    const batches = api.postJournal.mock.calls.map(([batch]) => batch);
+    for (const batch of batches) expect(batch).toEqual({ taskId: "t1", runId: SERVER_RUN_ID, entries: expect.any(Array) });
+    const entries = batches.flatMap((batch) => batch.entries);
+    expect(entries.map(({ seq }) => seq)).toEqual(entries.map((_, index) => index + 1));
+    expect(entries[0]).toMatchObject({ kind: "step", key: "implement", state: "started" });
+  });
+
+  it("finishes the run as ever when the board never answers for the journal, or refuses it", async () => {
+    for (const postJournal of [() => new Promise<never>(() => {}), () => Promise.reject(new Error("offline"))]) {
+      const { api } = await runOneTask(undefined, undefined, { postJournal });
+      expect(api.setStatus).toHaveBeenCalledWith("p1", "t1", "in_review");
+    }
+  });
+
   it("posts nothing once the run is over, when the worker no longer holds the task", async () => {
     const { posted, telemetry } = await runOneTask();
 
@@ -3578,6 +3694,28 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       expect(run.api.postRun.mock.calls[0]?.[1]).toMatchObject({ pushedCommits: [{ repositoryId: "r-demo" }, { repositoryId: "r-other" }] });
     });
 
+    it.each([[true], [undefined]])("reads what the instruction files import only in a run that was told remarks: %s", async (sentBack) => {
+      const sequence = [
+        { key: "implement", kind: "step", name: "Implement", prompt: "p", capability: "edit" },
+        { key: "protected-paths", kind: "gate", name: "Protected files", gateKind: "protected-paths" },
+      ] as ClaimedTask["agent"]["sequence"];
+      const lastQuestion = { refused: false, text: "Sent back", askedAt: "", answers: [], olderLeftOut: false, sentBack };
+      const read: string[] = [];
+      await runOneTask(undefined, undefined, {
+        repos: [REPO, OTHER_REPO],
+        assignments: several(),
+        deliverable: true,
+        tasks: [{ ...CLAIMED, lastQuestion, agent: { agentId: "a1", name: "Guards", sequence } }],
+        answerRun: (_command, args) => {
+          if (args.includes("cat-file")) read.push("imports");
+          const stdout = args.includes("ls-tree") ? `100644 blob ${BASE_SHA}\tCLAUDE.md\0` : args.includes("cat-file") ? `${BASE_SHA} blob 0\n\n` : "";
+          return stdout ? { code: 0, stdout, stderr: "", timedOut: false } : undefined;
+        },
+      });
+
+      expect(read.length > 0).toBe(Boolean(sentBack));
+    });
+
     it("reaps what an earlier run left in every checkout, not only the primary's", async () => {
       const several = await runOneTask(undefined, undefined, { tasks: [], repos: [REPO, OTHER_REPO], assignments: [{ project: "p1", remote: REMOTE, repositories: BOTH }] });
       const one = await runOneTask(undefined, undefined, { tasks: [] });
@@ -3778,7 +3916,7 @@ describe("telemetry, from the agent's stdout to the two sinks", () => {
       });
 
       expect(seen.length).toBeGreaterThan(0);
-      expect(seen.every((headers) => headers["X-CP-Capabilities"] === "gate-commands,stop-run,plan-step,board-rules,skills,multi-repository,agent-claude")).toBe(true);
+      expect(seen.every((headers) => headers["X-CP-Capabilities"] === "gate-commands,stop-run,plan-step,continue-pull-request,correct-ci,board-rules,skills,multi-repository,agent-claude")).toBe(true);
     });
 
     // BP-688. The third site of the same class: a server this worker cannot reach at all (as

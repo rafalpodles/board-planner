@@ -61,6 +61,7 @@ function ctx(over: Partial<StepContext> = {}) {
     commit: vi.fn(async () => "sha1"),
     tampering: vi.fn(async () => null),
     refusedAtPush: vi.fn(async (): Promise<string | null> => null),
+    refusedAtMerge: vi.fn(async (): Promise<string | null> => null),
     state,
     timeoutMs: 1000,
     onEvent: vi.fn(),
@@ -471,6 +472,19 @@ describe("runStep — a worker action", () => {
     await runStep(entry({ key: "push", deterministic: true }), c);
 
     expect(c.delivery.push).toHaveBeenCalledWith("/wt", "cp-1/x", "sha2", "base");
+  });
+
+  it("opens no pull request for a run that corrects one, and names that one as soon as it has pushed (BP-1269)", async () => {
+    const corrects = "https://github.com/acme/app/pull/7";
+    const c = ctx({ commit: vi.fn(async () => "sha1"), corrects });
+    await runStep(entry({ capability: "edit" }), c);
+    expect(await runStep(entry({ key: "pull-request", deterministic: true }), c)).toEqual({ kind: "error", message: `no step before this one pushed to ${corrects}` });
+
+    await runStep(entry({ key: "push", deterministic: true }), c);
+
+    expect(c.state.prUrl).toBe(corrects);
+    expect(await runStep(entry({ key: "pull-request", deterministic: true }), c)).toEqual({ kind: "ok" });
+    expect(c.delivery.openPr).not.toHaveBeenCalled();
   });
 
   // Review of BP-780: Implement → test-run → Implement listed test-run as passed on code it never saw

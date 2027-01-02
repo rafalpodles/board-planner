@@ -42,7 +42,7 @@ export function PlanText({ text, scope }: { text: string; scope?: ReferenceScope
       {wide && <p className="text-meta text-text-muted">Scroll for the whole table</p>}
       <div
         ref={box}
-        className={`focus-ring prose prose-sm max-w-none min-w-0 overflow-x-auto text-sm break-words ${LOOKS}`}
+        className={`focus-ring prose prose-sm max-w-none min-w-0 overflow-x-auto text-body break-words ${LOOKS}`}
         data-testid="plan-text"
         {...(wide ? { tabIndex: 0, role: "region", "aria-label": "Plan" } : {})}
       >

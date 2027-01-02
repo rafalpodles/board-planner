@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import mongoose from "mongoose";
-import { E2E_MONGODB_URI, PROJECT_KEY, REVIEW_QUEUE, SECOND_PROJECT_KEY, seed, seedReviewQueue, seedSecondProject } from "./seed";
+import { E2E_MONGODB_URI, PROJECT_AGENT_ID, PROJECT_KEY, REVIEW_QUEUE, SECOND_PROJECT_KEY, seed, seedAgents, seedRepository, seedReviewQueue, seedSecondProject } from "./seed";
 import { expectNoHorizontalPageScroll, expectReachable } from "./reachable";
 import { signIn } from "./session";
 
@@ -40,7 +40,7 @@ test("one list across boards, oldest first, and each decision leads to the next 
   await expect(title(page, header)).toBeVisible();
   expect(await keys(page)).toEqual([keyOf(header), keyOf(question), keyOf(refused), keyOf(red), keyOf(exported, SECOND_PROJECT_KEY)]);
   await expect(row(page, red).getByTestId("pr-proof")).toContainText("CI failed in unit");
-  await expect(row(page, red).getByTestId("pr-approval")).toContainText("Approval out of date");
+  await expect(row(page, red).getByTestId("pr-approval")).toContainText("Approval Out of Date");
   await expect(queue(page).getByRole("button", { name: /send back/i })).toHaveCount(0);
 
   await row(page, header).getByRole("button", { name: "Approve #41 into main", exact: true }).click();
@@ -65,6 +65,39 @@ test("one list across boards, oldest first, and each decision leads to the next 
   const stored = await withDb((db) => db.collection("tasks").find({ taskNumber: { $in: [question.number, refused.number] } }).sort({ taskNumber: 1 }).toArray());
   expect(stored[0].question).toMatchObject({ state: "answered", answer: { option: "Only the owners" } });
   expect(stored[1].decision.state).toBe("accepted");
+});
+
+test("work is sent back from its row, and what was typed outlives a refusal", async ({ page }) => {
+  const { header, question, red } = REVIEW_QUEUE;
+  await seedAgents();
+  await seedRepository({ repositoryUrl: "https://github.com/e2e-owner/queue" });
+  const put = (number: number, fields: object) => withDb((db) => db.collection("tasks").updateOne({ taskNumber: number }, { $set: fields }));
+  await put(header.number, { agent: PROJECT_AGENT_ID });
+  await signIn(page);
+  await page.goto("/my-tasks");
+  const open = row(page, header).getByRole("button", { name: `Send Back ${keyOf(header)}`, exact: true });
+  await expect(open).toBeVisible();
+  await expect(row(page, red).getByRole("button", { name: /send back/i })).toHaveCount(0);
+
+  await open.click();
+  const box = row(page, header).getByRole("textbox", { name: "What to Change" });
+  const send = row(page, header).getByRole("button", { name: "Send Back", exact: true });
+  await expect(box).toBeFocused();
+  await box.fill("Use the existing helper");
+  await page.route("**/send-back", (route) => route.abort(), { times: 1 });
+  await send.click();
+  await expect(row(page, header).getByTestId("send-back-status")).toHaveText("Not sent. Try again.");
+  await expect(box).toHaveValue("Use the existing helper");
+  await expect(send).toBeFocused();
+
+  await send.click();
+  await expect(row(page, header)).toHaveCount(0);
+  await expect(title(page, question)).toBeFocused();
+  const stored = await withDb((db) => db.collection("tasks").findOne({ taskNumber: header.number }));
+  expect(stored).toMatchObject({ status: "todo", sentBack: [{ remarks: "Use the existing helper", pullRequest: "https://github.com/e2e-owner/queue/pull/41" }] });
+  await page.reload();
+  await expect(title(page, question)).toBeVisible();
+  await expect(row(page, header)).toHaveCount(0);
 });
 
 test("an approval the server refuses stays on its row with the reason", async ({ page }) => {

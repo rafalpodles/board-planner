@@ -31,6 +31,7 @@ const ACTIONS = [
   "stop_asked",
   "plan_approved",
   "plan_rejected",
+  "sent_back",
   "criterion_added",
   "criterion_removed",
   "criterion_edited",

@@ -2,6 +2,7 @@ import { posix } from "node:path";
 
 import { asOnDisk } from "../disk-name.js";
 import { FaultyLink, readThroughLinks, TreeLink } from "../links.js";
+import { wasSentBack } from "../sent-back.js";
 import { DiffStats, Gate } from "../types.js";
 import { GateCommands, holdsGateCommandFile, namedByGateCommand, NPM_GATES, usesOwnCommands } from "./gate-commands.js";
 
@@ -28,6 +29,10 @@ export const PROTECTED_PATHS_BRIEF = [
   "If the task cannot be finished without touching one of those, do not touch it: return status 'blocked' naming the file and what you would have changed in it.",
   "A human does that part.",
 ].join(" ");
+
+export const IMPORTS_UNREAD = "the agent instruction files import more with @ than the worker follows, so it cannot tell whether the change edits such a file";
+
+export const IMPORTS_BRIEF = "The same goes for any file that CLAUDE.md or AGENTS.md imports with @.";
 
 export const AGENT_INSTRUCTION_FILE =
   /(^|\/)(CLAUDE(\.local)?\.md|AGENTS(\.local|\.override)?\.md|\.mcp\.json)$|(^|\/)\.(claude|codex|agents)\//i;
@@ -147,7 +152,7 @@ interface Rule {
   standing: (name: string) => string;
 }
 
-type Judged = Pick<DiffStats, "changedFiles" | "symlinks" | "unchangedLinks">;
+type Judged = Pick<DiffStats, "changedFiles" | "symlinks" | "unchangedLinks" | "instructionImports">;
 
 /** Every hit once, those that say the most first: a long list is cut from its end. */
 function hitsOf(diff: Judged, rule: Rule): Hit[] {
@@ -168,7 +173,7 @@ const standingFor = (rule: (file: string) => boolean) => (name: string) => {
 
 const targetOf = ({ path, target }: TreeLink) => posix.join(posix.dirname(path), target);
 
-/** What the Protected files gate refuses, and what a decision shows as the reason. */
+/** What the Protected files gate refuses in every run. */
 export function protectedHits(diff: Judged, commands: GateCommands = NPM_GATES): Hit[] {
   const listed = (file: string) => isListed(file, commands);
   const standing = standingFor(listed);
@@ -177,6 +182,18 @@ export function protectedHits(diff: Judged, commands: GateCommands = NPM_GATES):
     link: (link) => standsFor(link.path, listed) || standsFor(targetOf(link), listed) || namedByGateCommand(link.path, commands) || holdsGateCommandFile(link.path, commands),
     standing: (name) => (namedByGateCommand(name, commands) || holdsGateCommandFile(name, commands) ? name : standing(name)),
   });
+}
+
+/** What the gate refuses in a run: where the work was sent back, what an instruction file imports too, since remarks can carry somebody else's words. */
+export function hitsIn(task: Parameters<typeof wasSentBack>[0], diff: Judged, commands: GateCommands = NPM_GATES): Hit[] {
+  const hits = protectedHits(diff, commands);
+  return wasSentBack(task) ? withImports(diff, hits) : hits;
+}
+
+/** The hits, with the files an instruction file imports. */
+export function withImports({ instructionImports }: Judged, hits: Hit[]): Hit[] {
+  const known = new Set(hits.map(({ path }) => path));
+  return [...hits, ...(instructionImports ?? []).filter((path) => !known.has(path)).map((path) => ({ path }))];
 }
 
 export function instructionHits(diff: Judged): Hit[] {
@@ -246,7 +263,7 @@ export function refusedAtPush(diff: Pick<DiffStats, "gitlinks" | "faultyLinks"> 
 export function protectedPathsGate(commands: GateCommands = NPM_GATES): Gate {
   return {
     name: "protected-paths",
-    async run({ diff }) {
+    async run({ task, diff }) {
       // Refused outright, for the reason the symlink below is: every rule this gate applies is
       // about paths, and a submodule pointer is a path standing for a whole repository nothing
       // here fetches. It measures `1  1`, so `diff-size` sees a two-line change; it needs no
@@ -269,7 +286,9 @@ export function protectedPathsGate(commands: GateCommands = NPM_GATES): Gate {
         };
       }
 
-      const hits = protectedHits(diff, commands);
+      if (wasSentBack(task) && diff.instructionImports === null) return { ok: false, reason: `${IMPORTS_UNREAD}. A human has to look at this.` };
+
+      const hits = hitsIn(task, diff, commands);
       if (hits.length === 0) return { ok: true, reason: "" };
 
       return {

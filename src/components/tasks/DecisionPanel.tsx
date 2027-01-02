@@ -63,7 +63,7 @@ function acceptWarning(machine: string): string {
    * record of who owns the machine does not decide it.
    */
   return [
-    "Accepting pushes this commit and opens a pull request.",
+    "Accepting pushes this commit to the task's pull request, or opens one.",
     `The push goes out as whichever GitHub account ${machine} pushes as, not necessarily yours.`,
     "It runs this repository's CI on the change, and does not merge it.",
   ].join(" ");
@@ -321,16 +321,16 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
 
       {/* bg-bg-card, not bg-bg-input: the two chips below use bg-bg-hover, which is the SAME colour
           as bg-bg-input in both themes, and text-danger falls to 3.74:1 on it. */}
-      <div className={`flex flex-col gap-3 ${inRow ? "" : "rounded-lg border border-border bg-bg-card p-4"}`}>
+      <div className={`flex flex-col gap-3 ${inRow ? "" : "rounded-container border border-border bg-bg-card p-4"}`}>
         {/* One live region across every state, so a verdict's outcome is announced rather than
             silently replacing the headline — the shape the autosave status already uses. */}
         <div role="status" aria-live="polite" className="flex flex-col gap-1">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span className="font-medium" data-testid="decision-headline">
+            <span className={inRow && state === "pending" ? "sr-only" : "text-title-xs"} data-testid="decision-headline">
               {HEADLINE[state]}
             </span>
             <span className="text-sm text-text-muted">
-              · the <strong>{decision.gate}</strong> gate, at{" "}
+              Refused by <strong>{decision.gate}</strong> at{" "}
               <code data-testid="decision-commit">{decision.commit.slice(0, 12)}</code>
             </span>
           </div>
@@ -348,12 +348,10 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
         </div>
 
         {/* Only while it is true. Once the record is settled the headline says what happened, and
-            this paragraph would contradict it — "the branch was not pushed" under "Pushed". */}
+            this line would contradict it — "Not pushed" under "Pushed". */}
         {state === "pending" && (
           <p className="text-sm text-text-muted" data-testid="decision-where-the-work-is">
-            The branch was not pushed, on purpose: what it carries is exactly what the gate refused.
-            The work is in a worktree on{" "}
-            <strong>{decision.workerName || FALLBACK_MACHINE}</strong>.
+            Not pushed. The work is on <strong>{decision.workerName || FALLBACK_MACHINE}</strong>.
           </p>
         )}
 
@@ -520,10 +518,10 @@ export function DecisionPanel({ projectId, taskId, decision, onAnswered, canAnsw
         {decision.canDecide && LIVE.includes(state) && (
           <div className="flex flex-wrap gap-2">
             {canAccept && (
-              // danger, not primary: primary reads as recommended, and this is the one action on
-              // the panel that executes the agent's change somewhere.
+              // Not primary, which reads as recommended: this is the one action on the panel that
+              // executes the agent's change somewhere.
               <Button
-                variant="danger"
+                variant="dangerSecondary"
                 size="sm"
                 className={HELD_LOOK}
                 onClick={ask("accept")}

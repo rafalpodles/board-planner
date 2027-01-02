@@ -108,7 +108,7 @@ describe("an agent's skills in the editor", () => {
     expect(button("Add notes")).toBeTruthy();
 
     await act(async () => fireEvent.click(button("Save")));
-    expect(api.put.mock.calls).toEqual([["/api/agents/a1", { composition: COMPOSITION, skills: ["s2"] }]]);
+    expect(api.put.mock.calls).toEqual([["/api/agents/a1", { composition: COMPOSITION, skills: ["s2"], followUp: false }]]);
   });
 
   it("keep the focus on the button that added one", async () => {

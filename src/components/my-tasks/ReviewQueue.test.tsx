@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SEEN_AFTER_MS } from "@/hooks/use-seen";
 import { ReviewQueue } from "./ReviewQueue";
+import { COMMENTS_CHANGED, wasSettled } from "@/lib/send-back-words";
 import type { ApiReviewQueue, ApiReviewRow } from "@/types";
 
 const { api, toast } = vi.hoisted(() => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }, toast: vi.fn() }));
@@ -94,7 +95,7 @@ describe("what waits for me", () => {
     show([row(1, { linkedPRs: [link(1, { ci: "failure", ciLabel: "unit" })] as never, proof: proof as never, approvals: [approval(1, { outOfDate: true, commit: "b".repeat(40) })] as never })]);
     expect(screen.getByTestId("pr-proof").textContent).toContain("Not Proven: CI failed in unit");
     expect(within(screen.getByTestId("check-report")).getByText("Out of Date")).toBeTruthy();
-    expect(screen.getByTestId("pr-approval").textContent).toContain("Approval out of date");
+    expect(screen.getByTestId("pr-approval").textContent).toContain("Approval Out of Date");
   });
 
   it("shows ten at first, then all of them, and says how many were left out", async () => {
@@ -252,10 +253,271 @@ describe("approving", () => {
     expect(within(rowOf(1)).getByRole("button", { name: /^Approve #1 / })).toBeTruthy();
   });
 
-  it("is not offered to somebody who may not, and nothing offers to send it back yet", () => {
+  it("is not offered to somebody who may not", () => {
     show([row(1, { may: { ...ALL, move: false, approve: false } })]);
     expect(within(rowOf(1)).queryAllByRole("button")).toEqual([]);
-    expect(screen.getByTestId("pr-approval").textContent).toContain("Not approved");
+    expect(screen.getByTestId("pr-approval").textContent).toContain("Not Approved");
+  });
+});
+
+describe("sending back", () => {
+  const sendable = (n: number, over: Partial<ApiReviewRow> = {}) => row(n, { sendBack: true, ...over });
+  const pullRequest = (n: number) => ({ url: link(n).url, number: n, title: `Change ${n}`, branch: `feature/${n}` });
+  const taskOf = (n: number, over = {}) => ({ _id: `t${n}`, status: "checking", linkedPRs: [link(n)], approvals: [], sendBack: { pullRequest: pullRequest(n), canSend: true }, ...over });
+  const PICKABLE = { pullRequest: pullRequest(1), canSend: true, canPick: true };
+  const box = (n: number) => within(rowOf(n)).getByRole("textbox", { name: "What to Change" }) as HTMLTextAreaElement;
+  const write = (n: number, value: string) => act(async () => void fireEvent.change(box(n), { target: { value } }));
+  const unsent = (n: number) => within(rowOf(n)).getByTestId("send-back-unsent").textContent;
+  const sentBy = (over = {}) => ({ pullRequest: pullRequest(1), canSend: false, sent: { remarks: "Theirs", by: BOB.by, at: "2027-01-02T00:00:00Z", ...over } });
+  async function start(rows = [sendable(1), sendable(2)], now: object = taskOf(1)) {
+    api.get.mockResolvedValue(now);
+    show(rows);
+    await press("Send Back ONE-1", 1);
+  }
+
+  it("is offered only where the server says so", () => {
+    show([sendable(1), row(2)]);
+    expect(within(rowOf(1)).getByRole("button", { name: "Send Back ONE-1" }).textContent).toBe("Send Back");
+    expect(within(rowOf(2)).queryByRole("button", { name: /Send Back/ })).toBeNull();
+  });
+
+  it("opens the form under the pull request the row names, and adds no words to it", async () => {
+    await start();
+    expect(api.get).toHaveBeenCalledWith("/api/projects/p1/tasks/t1");
+    expect(document.activeElement).toBe(box(1));
+    expect(within(rowOf(1)).getByTestId("send-back-headline").parentElement!.className).toBe("sr-only");
+    expect(within(rowOf(1)).getAllByText(/Change 1/)).toHaveLength(1);
+    expect(within(rowOf(1)).queryByText("Delivered Work")).toBeNull();
+    expect(within(rowOf(1)).getByRole("button", { name: /^Approve/ })).toBeTruthy();
+  });
+
+  it("names the pull request where the row has two", async () => {
+    const two = [link(1), link(9)] as never;
+    await start([sendable(1, { linkedPRs: two })], taskOf(1, { linkedPRs: two }));
+    expect(within(screen.getByTestId("send-back-panel")).getByRole("link", { name: "#1 Change 1" })).toBeTruthy();
+  });
+
+  it("names one the row does not show, though it shows another", async () => {
+    await start([sendable(1)], taskOf(1, { sendBack: { pullRequest: pullRequest(7), canSend: true } }));
+    expect(within(screen.getByTestId("send-back-panel")).getByRole("link", { name: "#7 Change 7" })).toBeTruthy();
+  });
+
+  it("takes the task off the list once it is sent, says so, and moves the focus to the next one", async () => {
+    api.post.mockResolvedValue(taskOf(1, { status: "todo" }));
+    await start();
+    await write(1, "Use the helper");
+    await press("Send Back", 1);
+    expect(api.post).toHaveBeenCalledWith("/api/projects/p1/tasks/t1/send-back", { pullRequest: link(1).url, remarks: "Use the helper" });
+    expect(titles()).toEqual(["Task 2"]);
+    expect(screen.getAllByRole("status")[0].textContent).toBe("ONE-1 sent back");
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Task 2" }));
+  });
+
+  it("sends the comments that were picked", async () => {
+    const comment = { id: "c1", version: "v1", author: "bob", bot: false, place: "a.ts:3", resolved: false, outdated: false, text: "Rename it", at: "2027-01-01T00:00:00Z", url: "" };
+    await start([sendable(1)], taskOf(1, { sendBack: PICKABLE }));
+    api.get.mockResolvedValue({ comments: [comment], incomplete: false });
+    await press("Pick Comments", 1);
+    await act(async () => fireEvent.click(within(rowOf(1)).getByRole("checkbox")));
+    api.post.mockRejectedValueOnce(Object.assign(conflict(COMMENTS_CHANGED), { body: { comments: [{ ...comment, version: "v2" }], incomplete: false } }));
+    await press("Send Back", 1);
+    expect(titles()).toEqual(["Task 1"]);
+    await act(async () => fireEvent.click(within(rowOf(1)).getByRole("checkbox")));
+    api.post.mockResolvedValue(taskOf(1));
+    await press("Send Back", 1);
+    expect(api.post.mock.calls.at(-1)![1].comments).toEqual([{ id: "c1", version: "v2" }]);
+    expect(screen.getByText("Nothing waits for you.")).toBeTruthy();
+  });
+
+  it("keeps what was typed and the focus when it is refused", async () => {
+    await start();
+    await write(1, "Use the helper");
+    api.post.mockRejectedValue(conflict("no"));
+    const button = within(rowOf(1)).getByRole("button", { name: "Send Back" });
+    await look();
+    button.focus();
+    await act(async () => fireEvent.click(button));
+    expect(box(1).value).toBe("Use the helper");
+    expect(document.activeElement).toBe(button);
+    expect(within(rowOf(1)).getByTestId("send-back-status").textContent).toBe("Not sent: the task has changed.");
+  });
+
+  it("does not take a row away with what is being written in it", async () => {
+    await start();
+    await write(1, "Use the helper");
+    api.post.mockRejectedValue(conflict(wasSettled("merged")));
+    api.get.mockResolvedValue(taskOf(1, { linkedPRs: [link(1, { state: "merged" })], sendBack: undefined }));
+    await press("Send Back", 1);
+    expect(titles()).toEqual(["Task 1", "Task 2"]);
+    expect(unsent(1)).toContain("Use the helper");
+    expect(within(rowOf(1)).getByTestId("send-back-headline").textContent).toBe("Not sent: the pull request was merged");
+    await press("Close", 1);
+    expect(titles()).toEqual(["Task 2"]);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Task 2" }));
+  });
+
+  it("nor when the same pull request is approved in another row", async () => {
+    const shared = [link(1)] as never;
+    await start([sendable(1), row(2, { linkedPRs: shared })]);
+    await write(1, "Use the helper");
+    api.post.mockResolvedValue({ approvals: [approval(1)] });
+    await press(/^Approve/, 2);
+    expect(titles()).toEqual(["Task 1"]);
+    expect(box(1).value).toBe("Use the helper");
+    await press("Cancel", 1);
+    expect(screen.getByText("Nothing waits for you.")).toBeTruthy();
+  });
+
+  it("leaves the list as well when it had arrived and only the answer was lost", async () => {
+    await start();
+    await write(1, "Use the helper");
+    api.post.mockRejectedValue(conflict("no"));
+    api.get.mockResolvedValue(taskOf(1, { status: "todo", sendBack: sentBy({ remarks: "Use the helper" }) }));
+    await press("Send Back", 1);
+    expect(titles()).toEqual(["Task 2"]);
+    expect(screen.getAllByRole("status")[0].textContent).toBe("ONE-1 sent back");
+  });
+
+  it("says that somebody else sent it back first, beside what was not sent", async () => {
+    await start();
+    await write(1, "Use the helper");
+    api.post.mockRejectedValue(conflict("no"));
+    api.get.mockResolvedValue(taskOf(1, { status: "todo", sendBack: sentBy() }));
+    await press("Send Back", 1);
+    expect(within(rowOf(1)).getByTestId("sent-back-remarks").textContent).toBe("Theirs");
+    expect(unsent(1)).toContain("Use the helper");
+    await press("Close", 1);
+    expect(screen.queryByTestId("send-back-panel")).toBeNull();
+    expect(within(rowOf(1)).queryByRole("button", { name: /Send Back/ })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Task 1" }));
+  });
+
+  it("keeps the draft behind Cancel, which gives the focus back to the button", async () => {
+    await start();
+    await write(1, "Use the helper");
+    await press("Cancel", 1);
+    expect(document.activeElement).toBe(within(rowOf(1)).getByRole("button", { name: "Send Back ONE-1" }));
+    await press("Send Back ONE-1", 1);
+    expect(box(1).value).toBe("Use the helper");
+  });
+
+  it.each([
+    ["is not offered any more", () => Promise.resolve(taskOf(1, { sendBack: undefined })), "The task has changed."],
+    ["did not load", () => Promise.reject(new Error("boom")), "Not loaded. Try again."],
+  ])("says when it %s", async (_, answer, said) => {
+    show([sendable(1)]);
+    api.get.mockImplementation(answer);
+    await press("Send Back ONE-1", 1);
+    expect(within(rowOf(1)).getByRole("alert").textContent).toBe(said);
+    expect(within(rowOf(1)).queryByRole("textbox")).toBeNull();
+  });
+
+  it("gives the focus to the task when the button goes", async () => {
+    show([sendable(1)]);
+    api.get.mockResolvedValue(taskOf(1, { sendBack: undefined }));
+    within(rowOf(1)).getByRole("button", { name: "Send Back ONE-1" }).focus();
+    await press("Send Back ONE-1", 1);
+    expect(within(rowOf(1)).queryByRole("button", { name: /Send Back/ })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Task 1" }));
+  });
+
+  it("moves no button under the hand when the comments arrive", async () => {
+    await start(undefined, taskOf(1, { sendBack: PICKABLE }));
+    await look();
+    expect(waits(/^Approve/, 2)).toBe(false);
+    api.get.mockResolvedValue({ comments: [], incomplete: false });
+    await pressAgain("Pick Comments", 1);
+    expect(waits(/^Approve/, 2)).toBe(true);
+  });
+
+  it("says why an empty form is gone when its comments could not be read for it", async () => {
+    await start(undefined, taskOf(1, { sendBack: PICKABLE }));
+    await look();
+    api.get.mockImplementation((path: string) => (path.endsWith("/comments") ? Promise.reject(conflict("no")) : Promise.resolve(taskOf(1, { sendBack: undefined }))));
+    await pressAgain("Pick Comments", 1);
+    expect(within(rowOf(1)).getByTestId("send-back-headline").textContent).toBe("The task has changed");
+    await press("Close", 1);
+    expect(screen.queryByTestId("send-back-panel")).toBeNull();
+  });
+
+  it("holds an empty form in the list only as long as there is something to send back", async () => {
+    await start([sendable(1)], taskOf(1, { sendBack: PICKABLE }));
+    api.get.mockResolvedValue(taskOf(1, { linkedPRs: [link(1, { state: "merged" })], sendBack: undefined }));
+    api.post.mockRejectedValue(conflict("no"));
+    await press(/^Approve/, 1);
+    expect(screen.getByText("Nothing waits for you.")).toBeTruthy();
+  });
+
+  it("acts only on what has been on the screen for a moment", async () => {
+    await start();
+    await act(async () => fireEvent.change(box(1), { target: { value: "x" } }));
+    await pressAgain("Send Back", 1);
+    await act(async () => fireEvent.submit(box(1).closest("form")!));
+    expect(api.post).not.toHaveBeenCalled();
+    expect(waits(/^Approve/, 2)).toBe(true);
+    await press("Cancel", 1);
+    await pressAgain("Send Back ONE-1", 1);
+    expect(within(rowOf(1)).queryByRole("textbox")).toBeNull();
+  });
+
+  it("does not open on a press as the list appears, and reads the task once for two", async () => {
+    const { answer, arrive } = later();
+    api.get.mockReturnValue(answer);
+    show([sendable(1)]);
+    await pressAgain("Send Back ONE-1", 1);
+    expect(api.get).not.toHaveBeenCalled();
+    await press("Send Back ONE-1", 1);
+    await look();
+    await pressAgain("Loading… ONE-1", 1);
+    expect(api.get).toHaveBeenCalledTimes(1);
+    await arrive(taskOf(1));
+    expect(box(1)).toBeTruthy();
+  });
+
+  it("does not forget what was typed by the second click on Send Back", async () => {
+    await start();
+    await write(1, "Use the helper");
+    api.post.mockRejectedValue(conflict("no"));
+    api.get.mockResolvedValue(taskOf(1, { linkedPRs: [link(1, { state: "merged" })], sendBack: undefined }));
+    await press("Send Back", 1);
+    await pressAgain("Close", 1);
+    expect(unsent(1)).toContain("Use the helper");
+    await press("Close", 1);
+    expect(titles()).toEqual(["Task 2"]);
+  });
+
+  it("leaves the focus in the form of another row that the reader went on to", async () => {
+    await start();
+    const { answer, arrive } = later();
+    api.get.mockReturnValue(answer);
+    await press("Send Back ONE-2", 2);
+    box(1).focus();
+    await arrive(taskOf(2));
+    expect(box(2)).toBeTruthy();
+    expect(document.activeElement).toBe(box(1));
+  });
+
+  it("takes the focus from elsewhere in its own row", async () => {
+    show([sendable(1)]);
+    const { answer, arrive } = later();
+    api.get.mockReturnValue(answer);
+    await press("Send Back ONE-1", 1);
+    within(rowOf(1)).getByRole("button", { name: /^Approve/ }).focus();
+    await arrive(taskOf(1));
+    expect(document.activeElement).toBe(box(1));
+  });
+
+  it("does not read a task again that was sent back while its approval was under way", async () => {
+    await start();
+    const { answer, arrive } = later();
+    api.post.mockImplementation((path: string) => (path.endsWith("/approval") ? answer.then(() => Promise.reject(conflict("no"))) : Promise.resolve(taskOf(1))));
+    await press(/^Approve/, 1);
+    await write(1, "Use the helper");
+    await press("Send Back", 1);
+    expect(titles()).toEqual(["Task 2"]);
+    const asked = api.get.mock.calls.length;
+    await arrive(null);
+    expect(api.get).toHaveBeenCalledTimes(asked);
   });
 });
 
@@ -509,7 +771,7 @@ describe("where the focus goes in a row that still waits", () => {
     await approve(7);
     expect(titles()).toEqual(["Task 1", "Task 3"]);
     expect(rowOf(1).contains(document.activeElement)).toBe(true);
-    expect(document.activeElement!.textContent).toContain("Not approved");
+    expect(document.activeElement!.textContent).toContain("Not Approved");
     expect(line()).toBe(within(rowOf(1)).getAllByTestId("pr-approval")[1]);
   });
 
@@ -565,7 +827,7 @@ describe("a pull request on two tasks", () => {
     api.post.mockResolvedValue({ approvals: [approval(7)] });
     show([shared(1, 7), shared(2, 7, 8)]);
     await press(/^Approve/, 1);
-    expect(within(rowOf(2)).getAllByTestId("pr-approval").map((each) => /Not approved|Approved/.exec(each.textContent!)![0])).toEqual(["Approved", "Not approved"]);
+    expect(within(rowOf(2)).getAllByTestId("pr-approval").map((each) => /Not Approved|Approved/.exec(each.textContent!)![0])).toEqual(["Approved", "Not Approved"]);
   });
 
   it("is not taken for approved where the board read another commit of it", async () => {
@@ -573,7 +835,7 @@ describe("a pull request on two tasks", () => {
     show([shared(1, 7), row(2, { linkedPRs: [link(7, { headSha: "c".repeat(40) })] as never })]);
     await press(/^Approve/, 1);
     expect(titles()).toEqual(["Task 2"]);
-    expect(screen.getByTestId("pr-approval").textContent).toContain("Not approved");
+    expect(screen.getByTestId("pr-approval").textContent).toContain("Not Approved");
   });
 });
 

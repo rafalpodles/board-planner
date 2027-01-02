@@ -9,7 +9,7 @@ const TASKS_PER_QUERY = 1000;
 const PEOPLE_PER_QUERY = 1000;
 
 // Named by what they hold; people are written from what the other rows point at, not from this list
-const PROJECT_COLLECTIONS = ["Project", "Sprint", "Task", "Comment", "ActivityLog", "ProjectAuditLog", "Agent", "AgentRun", "PmMessage", "Grant"] as const;
+const PROJECT_COLLECTIONS = ["Project", "Sprint", "Task", "Comment", "ActivityLog", "ProjectAuditLog", "Agent", "AgentRun", "RunJournal", "PmMessage", "Grant"] as const;
 const PEOPLE_FIELDS = ["username", "fullName"];
 
 export class ProjectExportCutShortError extends Error {
@@ -57,6 +57,7 @@ export async function* projectExport(db: ScopedDb, project: Types.ObjectId): Asy
     ProjectAuditLog: { project },
     Agent: { scope: "project", project },
     AgentRun: { project },
+    RunJournal: null,
     PmMessage: { project },
     Grant: { objectType: "project", object: project },
   };

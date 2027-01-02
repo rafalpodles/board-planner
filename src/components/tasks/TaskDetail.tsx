@@ -28,15 +28,16 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
 import { MoveQuestionDialog } from "@/components/tasks/RefusedMove";
 import { TaskForm } from "@/components/tasks/TaskForm";
-import { projectRunsWorkers } from "@/lib/worker-gate";
 import { TaskActivityPanel } from "@/components/tasks/TaskActivityPanel";
 import { DecisionPanel } from "@/components/tasks/DecisionPanel";
 import { BoardRuleDialog } from "@/components/settings/BoardRuleDialog";
 import { EarlierQuestions } from "@/components/tasks/EarlierQuestions";
 import { carriesOutAPlan, QuestionPanel, waitsAfterARejection } from "@/components/tasks/QuestionPanel";
+import { SendBackPanel } from "@/components/tasks/SendBackPanel";
 import { DuplicatesCheck } from "@/ee/ai/DuplicatesCheck";
 import { TriagePanel } from "@/ee/ai/TriagePanel";
 import { ExecutionPanel } from "@/components/tasks/ExecutionPanel";
+import { projectRunsWorkers } from "@/lib/worker-gate";
 import { HoldPanel } from "@/components/tasks/HoldPanel";
 import { useToast } from "@/components/ui/Toast";
 import { GitlabActivity } from "@/components/tasks/GitlabActivity";
@@ -692,6 +693,19 @@ function TaskDetailView({
               />
             )}
 
+            <SendBackPanel
+              key={task._id}
+              projectId={projectId}
+              task={task}
+              onSent={async (reply) => {
+                onTaskChange((prev) => (prev ? { ...prev, status: reply.status } : prev));
+                wroteHistory();
+                emitBoardRefresh(projectId);
+                await onReload();
+              }}
+              onReload={async () => onReload()}
+            />
+
             <MobileSummary
               draft={draft}
               assignee={assignee}
@@ -723,6 +737,8 @@ function TaskDetailView({
               taskId={task._id}
               execution={task.execution}
               lastRun={askedByLastRun ? null : lastRun}
+              awaitsRun={!!task.agent && !archivedAt && projectRunsWorkers(project.worker) && columnFor({ columns }, task.status)?.role === "approved"}
+              lastRunJournal={task.lastRunJournal}
               onReload={rereadAfterRun}
             />
 

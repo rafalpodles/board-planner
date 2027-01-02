@@ -150,6 +150,17 @@ async function seedExportWork(upload: (projectId: mongoose.Types.ObjectId, name:
         finishedAt: now,
         costUsd: 0,
       });
+      await db.collection("runjournals").insertOne({
+        organisation: ACME.organisation,
+        project,
+        task,
+        worker: new mongoose.Types.ObjectId(),
+        runId: `${label}-run`,
+        startedAt: now,
+        first: 1,
+        last: 1,
+        entries: [{ seq: 1, at: now, kind: "file", state: "read", path: `${label}.ts` }],
+      });
       await db.collection("pmmessages").insertOne({ ...base, project, role: "user", content: `${label} chat`, actions: [], attachments: [] });
     }
   });
@@ -214,6 +225,7 @@ test.describe("exporting one project (BP-1011)", () => {
         ProjectAuditLog: await rows("projectauditlogs", { project }),
         Agent: await rows("agents", { scope: "project", project }),
         AgentRun: await rows("agentruns", { project }),
+        RunJournal: await rows("runjournals", { task: { $in: taskIds } }),
         PmMessage: await rows("pmmessages", { project }),
         Grant: await rows("grants", { objectType: "project", object: project }),
         "uploads.files": files,

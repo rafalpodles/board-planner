@@ -251,6 +251,14 @@ describe("watching stdout while it is still being written", () => {
     expect(result.stdout).toBe("first\nsecond\n");
   });
 
+  it("keeps only the end of an output without end where that is all that is asked for", async () => {
+    const script = "for (let i = 0; i < 400; i++) process.stdout.write('x'.repeat(1000) + '\\n'); process.stdout.write('the end')";
+    const { stdout } = await createRunner().run(process.execPath, ["-e", script], { cwd: process.cwd(), timeoutMs: 10_000, lastStdoutChars: 5_000 });
+    expect(stdout.endsWith("the end")).toBe(true);
+    expect(stdout.length).toBeLessThanOrEqual(10_000);
+    expect(stdout.length).toBeGreaterThanOrEqual(5_000);
+  });
+
   // A "data" handler runs on the stream's own stack, so a throw there is an uncaught exception and
   // ends the worker process. Asserted on the process, not on the result: the result comes back
   // intact either way, so only the absence of the exception distinguishes the two.

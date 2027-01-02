@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { beforeEach, describe, it, expect, afterEach, vi } from "vitest";
+import { act, fireEvent, render, screen, cleanup } from "@testing-library/react";
 import { ExecutionPanel, ageAt, durationLabel } from "./ExecutionPanel";
 
-vi.mock("@/hooks/use-api", () => ({ useApi: () => ({}) }));
+const get = vi.fn();
+const api = { get };
+vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
 const place = { projectId: "TP", taskId: "t1", onReload: () => {} };
 
 const SERVER_NOW = "2026-08-03T12:00:00.000Z";
@@ -27,6 +29,7 @@ function payload(overrides: Record<string, unknown> = {}) {
   };
 }
 
+beforeEach(() => void get.mockReset().mockResolvedValue({ runningSince: null, startedAt: null, entries: [] }));
 afterEach(cleanup);
 
 describe("durationLabel", () => {
@@ -144,17 +147,17 @@ describe("naming the machine", () => {
   });
 });
 
-describe("the last run, when no pull request speaks for it", () => {
-  const lastRun = {
-    outcome: "refused" as const,
-    refusedBy: "review",
-    mergeRefused: false,
-    fromWorker: true,
-    machine: "build-mini",
-    owner: "ann",
-    at: new Date(Date.now() - 20 * 60_000).toISOString(),
-  };
+const lastRun = {
+  outcome: "refused" as const,
+  refusedBy: "review",
+  mergeRefused: false,
+  fromWorker: true,
+  machine: "build-mini",
+  owner: "ann",
+  at: new Date(Date.now() - 20 * 60_000).toISOString(),
+};
 
+describe("the last run, when no pull request speaks for it", () => {
   it("says how it ended and whose machine said so", () => {
     render(<ExecutionPanel {...place} lastRun={lastRun} />);
     expect(screen.getByText("Refused: review").className).toContain("text-danger");
@@ -176,5 +179,81 @@ describe("the last run, when no pull request speaks for it", () => {
   it("shows nothing for a task no run was made for", () => {
     const { container } = render(<ExecutionPanel {...place} lastRun={null} />);
     expect(container.innerHTML).toBe("");
+  });
+});
+
+describe("the run's journal in the panel (BP-1288)", () => {
+  const startedAt = before(55 * 60_000);
+  const entries = [{ seq: 1, at: SERVER_NOW, kind: "file", state: "read", path: "src/a.ts" }];
+  const serve = (runningSince: string | null) => get.mockResolvedValue({ runningSince, startedAt, entries });
+
+  it("stands under the run, and stays open as the last run's once it ends", async () => {
+    serve(startedAt);
+    const { rerender } = render(<ExecutionPanel {...place} execution={payload()} />);
+    await act(async () => {});
+    expect(screen.getByText("Execution")).toBeTruthy();
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Show Journal" })));
+    expect(screen.getByRole("list").textContent).toContain("Read src/a.ts");
+
+    serve(null);
+    await act(async () => rerender(<ExecutionPanel {...place} lastRunJournal={startedAt} />));
+    expect(screen.getByText(/^Last Run/)).toBeTruthy();
+    expect(screen.queryByText("Execution")).toBeNull();
+    expect(screen.getByRole("list").textContent).toContain("Read src/a.ts");
+  });
+
+  it("offers the journal of a run whose first entries land after its end, and looks no longer than half a minute", async () => {
+    vi.useFakeTimers();
+    try {
+      const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+      const onReload = vi.fn();
+      get.mockResolvedValue({ runningSince: startedAt, startedAt, entries: [] });
+      const { container, rerender } = render(<ExecutionPanel {...place} onReload={onReload} execution={payload()} />);
+      await pass(0);
+      get.mockResolvedValue({ runningSince: null, startedAt: null, entries: [] });
+      rerender(<ExecutionPanel {...place} onReload={onReload} />);
+      await pass(5_000);
+      expect(container.innerHTML).toBe("");
+      expect(onReload).not.toHaveBeenCalled();
+
+      serve(null);
+      await pass(5_000);
+      expect(onReload).toHaveBeenCalledOnce();
+      rerender(<ExecutionPanel {...place} onReload={onReload} lastRunJournal={startedAt} />);
+      await pass(0);
+      expect(screen.getByRole("button", { name: "Show Journal" })).toBeTruthy();
+
+      await pass(20_000);
+      get.mockClear();
+      await pass(60_000);
+      expect(get).not.toHaveBeenCalled();
+      expect(onReload).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["how it ended and its journal, where it left both", lastRun, startedAt, "ExecutionLast Run Refused: review", 1],
+    ["its journal alone, where nothing says how it ended", null, startedAt, "Last Run · ", 1],
+    ["how it ended alone, where it left no journal", lastRun, undefined, "ExecutionLast Run Refused: review", 0],
+  ])("shows of the last run %s, and names it once", (_what, lastRun, lastRunJournal, starts, buttons) => {
+    const { container } = render(<ExecutionPanel {...place} lastRun={lastRun} lastRunJournal={lastRunJournal} />);
+    expect(container.textContent!.startsWith(starts)).toBe(true);
+    expect(container.textContent!.match(/Last Run/g)).toHaveLength(1);
+    expect(screen.queryAllByRole("button", { name: "Show Journal" })).toHaveLength(buttons);
+    expect(screen.queryAllByText(/build-mini \(ann\)/)).toHaveLength(lastRun ? 1 : 0);
+  });
+
+  it("looks for a run a machine may begin, and shows nothing until one has", async () => {
+    const onReload = vi.fn();
+    const { container, rerender } = render(<ExecutionPanel {...place} onReload={onReload} />);
+    await act(async () => {});
+    expect(get).not.toHaveBeenCalled();
+
+    serve(startedAt);
+    await act(async () => rerender(<ExecutionPanel {...place} onReload={onReload} awaitsRun />));
+    expect(container.innerHTML).toBe("");
+    expect(onReload).toHaveBeenCalledOnce();
   });
 });

@@ -38,8 +38,10 @@ const OWNED: readonly { prefix: string; groups: readonly GroupName[] }[] = [
   { prefix: "src/components/tasks/", groups: ["tasks", "task-fields", "board"] },
   // Its record is driven in refused-change-decision.spec.ts, and the line about who answered after a deletion in account-deletion-residue.spec.ts
   { prefix: "src/components/tasks/DecisionPanel", groups: ["tasks", "task-fields", "board", "automation", "people", "project"] },
-  // The rows of My Tasks hold these two as well, in review-queue.spec.ts
+  // The rows of My Tasks hold these as well, in review-queue.spec.ts
   { prefix: "src/components/tasks/QuestionPanel", groups: ["tasks", "task-fields", "board", "automation", "project"] },
+  { prefix: "src/components/tasks/SendBackPanel", groups: ["tasks", "task-fields", "board", "automation", "project"] },
+  { prefix: "src/components/tasks/PullRequestComments", groups: ["tasks", "task-fields", "board", "automation", "project"] },
   { prefix: "src/components/tasks/detail/LinkedPullRequests", groups: ["tasks", "task-fields", "board", "project"] },
   { prefix: "src/components/tasks/GitlabActivity", groups: ["tasks", "task-fields", "board", "project"] },
   // Their failed reads and the tab counts are pinned in failed-read-states.spec.ts, which is in the project group

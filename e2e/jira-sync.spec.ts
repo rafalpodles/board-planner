@@ -212,7 +212,7 @@ test("a move the workflow in Jira does not allow is listed with its task until i
   expect((await move("done")).status()).toBe(200);
   expect(await syncNow(page)).toBe(200);
   const state = page.getByTestId("jira-sync-state");
-  await expect(state).toContainText("Not in Step With Jira (1)");
+  await expect(state).toContainText("Not in Step with Jira (1)");
   await expect(state).toContainText("no way from In Progress");
   await expect(state.getByRole("link", { name: `${PROJECT_KEY}-${login.taskNumber} Fix the login` })).toHaveAttribute("href", `/projects/${PROJECT_KEY}/tasks/${login.taskNumber}`);
 

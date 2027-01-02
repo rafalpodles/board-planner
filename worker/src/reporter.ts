@@ -2,7 +2,8 @@ import { ApiClient, CommentOptions, StatusIds, StatusOptions } from "./api.js";
 import { Outbox, OutboxOp } from "./outbox.js";
 import { QueuedMerges } from "./queued-merges.js";
 import { isPlan, leaveOnTheTask } from "./plan.js";
-import { AskedByStep, besideTheQuestion, literally, questionText } from "./question.js";
+import { AskedByStep, besideTheQuestion, LITERAL, literally, questionText } from "./question.js";
+import { cleanUntrusted, fenced } from "./quote.js";
 import { RedOnBase, redOnBaseComment } from "./red-on-base.js";
 import { scrub } from "./scrub.js";
 import { ClaimedTask } from "./types.js";
@@ -12,9 +13,14 @@ export const MAX_REASON_CHARS = 2000;
 // reading it on the board is the whole point of putting it there — cutting it to a reason's length
 // would leave the first file and none of the rest.
 const MAX_PATCH_COMMENT_CHARS = 12_000;
+/** For what the worker says of the work, which stands beside blocks that each have a limit of their own. */
+export const MAX_BESIDE_CHARS = 6_000;
+/** The board takes no longer comment (`COMMENT_BODY_MAX_LENGTH`). */
+const MAX_COMMENT_CHARS = 20_000;
 
 export interface Reporter {
-  blocked(task: ClaimedTask, reason: string): Promise<void>;
+  /** `whereWorkIs` is the worker's own, said after the agent's reason and never at its cost. */
+  blocked(task: ClaimedTask, reason: string, whereWorkIs?: string): Promise<void>;
   /** `files` is the worker's own sentence on what becomes of what the run wrote. */
   asked(task: ClaimedTask, question: AskedByStep, files: string): Promise<void>;
   gateRejected(
@@ -24,14 +30,22 @@ export interface Reporter {
     branch: string,
     /** The refused change itself, for a rejection whose branch is deliberately not pushed. */
     patch?: string,
-    /** Said after the reason, and never at the cost of it: the reason is cut to fit on its own. */
-    beside?: string
+    /**
+     * Said after the reason, and never at the cost of it. It may hold an agent's words in a block, so each of its
+     * parts is redacted and cut before they are put together: done to the whole, either could take the closing mark.
+     */
+    beside?: string,
+    /** The worker's own words before the reason, which is shown apart from them. */
+    lead?: string
   ): Promise<void>;
   released(task: ClaimedTask, reason: string): Promise<void>;
   requeued(task: ClaimedTask, reason: string): Promise<void>;
   /** `repaired` is a line for each refusal the run repaired on the way. */
   merged(task: ClaimedTask, prUrl: string, summary: string, repaired?: string[]): Promise<void>;
-  delivered(task: ClaimedTask, prUrl: string, summary: string, mergeQueued?: boolean, repaired?: string[]): Promise<void>;
+  /** `corrected`: the commits went to a pull request that was open before. */
+  delivered(task: ClaimedTask, prUrl: string, summary: string, mergeQueued?: boolean, repaired?: string[], corrected?: boolean): Promise<void>;
+  /** The run was to correct a pull request and its agent added no commit. */
+  unchanged(task: ClaimedTask, prUrl: string, summary: string): Promise<void>;
   failed(task: ClaimedTask, reason: string, repaired?: string[]): Promise<void>;
   /** A project's own commands stopped the run before any step: not the task's doing, so no attempt is spent. */
   settingsFault(task: ClaimedTask, reason: string): Promise<void>;
@@ -60,19 +74,39 @@ export type ReleaseMemory = Map<string, string>;
 // short for its pattern to match. The dangerous shape is the length-exact one — a ghp_ PAT that
 // loses a single trailing character stops matching entirely and publishes 35 of its 36 characters,
 // which is 62 guesses. (The {32,} shapes degrade gracefully; at worst half a cpw_ credential.)
-function safeText(text: string): string {
+export function safeText(text: string, limit = MAX_REASON_CHARS): string {
   const safe = scrub(text);
-  if (safe.length <= MAX_REASON_CHARS) return safe;
-  return `${safe.slice(0, MAX_REASON_CHARS)}\n[truncated to ${MAX_REASON_CHARS} characters]`;
+  if (safe.length <= limit) return safe;
+  return `${safe.slice(0, limit)}\n[truncated to ${limit} characters]`;
 }
+
+/**
+ * What stopped a run, as the next run reads it: cleaned the same way, from its start, and in a block
+ * that nothing in it can end. A person answers what they see.
+ */
+function asTheNextRunReads(text: string): string {
+  const whole = scrub(text);
+  const clean = cleanUntrusted(whole.slice(0, MAX_REASON_CHARS));
+  return paragraphs(clean && fenced(clean, LITERAL), whole.length > MAX_REASON_CHARS ? `[truncated to ${MAX_REASON_CHARS} characters]` : "");
+}
+
+const paragraphs = (...parts: string[]): string => parts.map((part) => part.trim()).filter(Boolean).join("\n\n");
 
 // Same redaction as every other agent-authored string, a different bound. Scrubbed before the cut
 // for the reason safeText gives: a secret straddling the cut would survive as an unmatched prefix.
-function safePatch(patch: string): string {
+function safePatch(patch: string, limit: number): string {
   const safe = scrub(patch);
-  if (safe.length <= MAX_PATCH_COMMENT_CHARS) return safe;
-  const cut = safe.lastIndexOf("\n", MAX_PATCH_COMMENT_CHARS);
-  return `${safe.slice(0, cut > 0 ? cut : MAX_PATCH_COMMENT_CHARS)}\n[patch truncated]`;
+  if (safe.length <= limit) return safe;
+  const cut = safe.lastIndexOf("\n", limit);
+  return `${safe.slice(0, cut > 0 ? cut : limit)}\n[patch truncated]`;
+}
+
+/** The patch in its block. The marks are as long as the patch makes them, so they count too. */
+function patchBlock(patch: string, room: number): string {
+  let limit = MAX_PATCH_COMMENT_CHARS;
+  let block = fenced(safePatch(patch, limit), "diff");
+  while (block.length > room) block = fenced(safePatch(patch, (limit = Math.floor(limit / 2))), "diff");
+  return block;
 }
 
 const repairedNote = (repaired: string[]): string =>
@@ -154,11 +188,11 @@ export function createReporter(
   }
 
   return {
-    async blocked(task, reason) {
+    async blocked(task, reason, whereWorkIs = "") {
       await report(
         task,
         statusIds.review,
-        `The execution worker stopped: the agent reported it could not finish.\n\n${safeText(reason)}`,
+        paragraphs("The execution worker stopped: the agent reported it could not finish.", asTheNextRunReads(reason), safeText(whereWorkIs)),
         { endedWithQuestion: true }
       );
     },
@@ -181,19 +215,17 @@ export function createReporter(
       }
     },
 
-    async gateRejected(task, gate, reason, branch, patch, beside) {
+    async gateRejected(task, gate, reason, branch, patch, beside = "", lead = "") {
       // Conditional: a protected-paths refusal deliberately does not push, and the reason already
       // says where the work is. Promising a branch that is not on the remote sends a human looking.
-      const where = branch ? `\n\nThe work is pushed to \`${branch}\` for inspection.` : "";
+      const where = branch ? `The work is pushed to \`${branch}\` for inspection.` : "";
       // Without a branch, the refused change existed only in a worktree on one machine — and this
       // gate's entire demand is that a human read it. A patch in a comment executes nothing, so
       // the review can happen where the task is rather than requiring a shell on that laptop.
-      const proposed = !branch && patch?.trim() ? `\n\nThe change it refused:\n\n\`\`\`diff\n${safePatch(patch)}\n\`\`\`` : "";
-      await report(
-        task,
-        statusIds.review,
-        `The execution worker blocked the merge at the **${gate}** gate.\n\n${safeText(reason)}${beside ? `\n\n${safeText(beside)}` : ""}${where}${proposed}`
-      );
+      const said = paragraphs(`The execution worker blocked the merge at the **${gate}** gate.`, safeText(lead), asTheNextRunReads(reason), beside, where);
+      const above = "The change it refused:";
+      const proposed = !branch && patch?.trim() ? paragraphs(above, patchBlock(patch, MAX_COMMENT_CHARS - said.length - above.length - 4)) : "";
+      await report(task, statusIds.review, paragraphs(said, proposed));
     },
 
     async released(task, reason) {
@@ -221,10 +253,11 @@ export function createReporter(
 
     // No Merge step, or one that left GitHub's auto-merge armed: either way nothing has landed on
     // the base branch yet, so review, not done. A queued one is watched until GitHub settles it.
-    async delivered(task, prUrl, summary, mergeQueued = false, repaired = []) {
+    async delivered(task, prUrl, summary, mergeQueued = false, repaired = [], corrected = false) {
+      const did = corrected ? `Added commits to ${scrub(prUrl)}` : `Opened ${scrub(prUrl)}`;
       const what = mergeQueued
-        ? `Opened ${scrub(prUrl)} with auto-merge armed: GitHub merges what is still open once the base branch's required checks and reviews pass. This worker moves the task to done when it does.`
-        : `Opened ${scrub(prUrl)} for review. The worker did not merge it.`;
+        ? `${did} with auto-merge armed: GitHub merges what is still open once the base branch's required checks and reviews pass. This worker moves the task to done when it does.`
+        : `${did} for review. The worker did not merge it.`;
       // Before the report, so a stop while the board is slow cannot lose the watch the comment promises
       if (mergeQueued) {
         queuedMerges?.add({
@@ -240,6 +273,11 @@ export function createReporter(
         });
       }
       await report(task, statusIds.review, `${what}\n\n${safeText(summary)}${repairedNote(repaired)}`);
+    },
+
+    async unchanged(task, prUrl, summary) {
+      const said = summary.trim() ? ` What it said:\n\n${safeText(summary)}` : "";
+      await report(task, statusIds.review, `The agent changed nothing, so no commit was added to ${scrub(prUrl)} and no check was run.${said}`);
     },
 
     async failed(task, reason, repaired = []) {
@@ -260,7 +298,7 @@ export function createReporter(
     },
 
     async redOnBase(task, red, baseBranch, where) {
-      await report(task, statusIds.review, safeText(redOnBaseComment(red, baseBranch, where)), { refundAttempt: true });
+      await report(task, statusIds.review, redOnBaseComment(red, baseBranch, where), { refundAttempt: true });
     },
 
     async startUnavailable(task, reason) {

@@ -30,6 +30,7 @@ import { Project } from "@/models/project";
 import { ProjectAuditLog } from "@/models/projectAuditLog";
 import { PullRequestApproval } from "@/models/pullRequestApproval";
 import { Role } from "@/models/role";
+import { RunJournal } from "@/models/runJournal";
 import { Session } from "@/models/session";
 import { Settings } from "@/models/settings";
 import { Skill } from "@/models/skill";
@@ -76,6 +77,7 @@ export const SCOPED_MODELS = {
   ProjectAuditLog: () => ProjectAuditLog,
   PullRequestApproval: () => PullRequestApproval,
   Role: () => Role,
+  RunJournal: () => RunJournal,
   Session: () => Session,
   Settings: () => Settings,
   Skill: () => Skill,

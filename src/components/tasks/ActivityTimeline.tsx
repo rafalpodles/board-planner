@@ -67,6 +67,7 @@ function actionIcon(action: string) {
       return "▶";
     case "hold_released":
     case "hold_taken_back":
+    case "sent_back":
       return "↺";
     case "rule_refused":
       return "⊘";
@@ -278,6 +279,9 @@ function describeAction(log: ApiActivityLog, people: ReadonlyMap<string, Mention
       return `${userName} answered the agent's question`;
     case "stop_asked":
       return `${userName} asked the machine to stop this run`;
+    case "sent_back":
+      if (log.field === "ci") return `${userName} sent the work back, correction ${log.oldValue}: CI failed on ${log.newValue}`;
+      return `${userName} sent the work back with remarks: “${log.newValue}”`;
     case "plan_approved":
       return `${userName} approved the agent's plan`;
     case "plan_rejected":

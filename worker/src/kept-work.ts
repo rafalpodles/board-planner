@@ -15,6 +15,12 @@ export interface KeptWork {
   /** The run's newest commit, or empty where no step had committed. */
   commit: string;
   pushedCommit: string;
+  /** What the pull request held when a run that corrects it began. */
+  startedFrom?: string;
+  /** The commits a person had accepted on the task by then. */
+  accepted?: string[];
+  /** Whether the run was told remarks on delivered work. What is not known to be no counts as yes. */
+  afterSendBack?: boolean;
   prUrl: string;
   summary: string;
   /** Each with the commit it judged. */
@@ -53,6 +59,8 @@ function isKeptWork(value: unknown): value is KeptWork {
     typeof raw.keptAt === "number" &&
     Array.isArray(raw.checks) &&
     Array.isArray(raw.repaired) &&
+    (raw.startedFrom === undefined || typeof raw.startedFrom === "string") &&
+    (raw.accepted === undefined || (Array.isArray(raw.accepted) && raw.accepted.every((each) => typeof each === "string"))) &&
     (raw.givenUp === undefined || typeof raw.givenUp === "string")
   );
 }
@@ -109,4 +117,10 @@ export function workFor(task: ClaimedTask, kept: KeptWork | null, now: number, w
   return { work: kept, why: "" };
 }
 
-export const startedOver = (why: string): string => `This run started over from the base branch instead of going on from the question: ${why}.`;
+/** The task as its run is judged: work of a run that was told remarks stays that, though the board tells of them no more. */
+export function withKeptWork(task: ClaimedTask, kept: KeptWork | null, now: number): ClaimedTask {
+  const { work } = workFor(task, kept, now);
+  return work && work.afterSendBack !== false ? { ...task, goesOnFromSentBack: true } : task;
+}
+
+export const startedOver = (why: string, from = "the base branch"): string => `This run started over from ${from} instead of going on from the question: ${why}.`;

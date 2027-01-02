@@ -28,9 +28,9 @@ export function QuestionText({ question }: { question: ApiTaskQuestion }) {
 
 export function OptionText({ question, option }: { question: ApiTaskQuestion; option: string }) {
   return (
-    <span className="min-w-0 text-body text-text [overflow-wrap:anywhere]">
-      {option}
-      {option === question.recommended && <Tag className="ml-2 align-middle">Recommended</Tag>}
+    <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-body text-text">
+      <span className="min-w-0 [overflow-wrap:anywhere]">{option}</span>
+      {option === question.recommended && <Tag>Recommended</Tag>}
     </span>
   );
 }

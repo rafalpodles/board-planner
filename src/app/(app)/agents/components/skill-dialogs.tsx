@@ -54,7 +54,7 @@ function FileFields({
   const [open, setOpen] = useState(!folded);
   const script = isScript(file.path, file.text);
   return (
-    <fieldset className={open ? "space-y-2 rounded-lg border border-border p-3" : ""}>
+    <fieldset className={open ? "space-y-2 rounded-container border border-border p-3" : ""}>
       <legend className="sr-only">{label}</legend>
       {(folded || script) && (
         <p className="flex flex-wrap items-center gap-2">
@@ -91,7 +91,7 @@ function FileFields({
             label="Text"
             value={file.text}
             rows={6}
-            className="font-mono sm:text-sm"
+            className="font-mono sm:text-body"
             spellCheck={false}
             readOnly={readOnly}
             onChange={(e) => onEdit({ text: e.target.value })}
@@ -169,7 +169,7 @@ function SkillFields({
           {skill.source.kind === "github" && (
             <>
               {" · "}
-              <a href={sourceAddress(skill.source)} target="_blank" rel="noreferrer" className="focus-ring rounded text-primary hover:underline wrap-anywhere">
+              <a href={sourceAddress(skill.source)} target="_blank" rel="noreferrer" className="focus-ring rounded-tag text-primary hover:underline wrap-anywhere">
                 From GitHub, {skill.source.commit.slice(0, 7)}
               </a>
             </>
@@ -205,7 +205,7 @@ function SkillFields({
         value={instructions}
         placeholder={readOnly ? undefined : `Paste a whole ${SKILL_ENTRY_FILE}, or write here`}
         rows={10}
-        className="font-mono sm:text-sm"
+        className="font-mono sm:text-body"
         spellCheck={false}
         readOnly={readOnly}
         onChange={(e) => changeInstructions(e.target.value)}

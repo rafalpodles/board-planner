@@ -11,12 +11,12 @@ export function EarlierQuestions({ questions, scope, onMakeRule }: { questions: 
   if (questions.length === 0) return null;
   return (
     <details data-testid="earlier-questions" className="text-body">
-      <summary className="focus-ring cursor-pointer select-none rounded-tag text-text-muted hover:text-text">
+      <summary className="focus-ring cursor-pointer select-none rounded-tag py-3 text-text-muted hover:text-text sm:py-0">
         {questions.some(isPlan) ? "Earlier Questions and Plans" : "Earlier Questions from Agents"} ({questions.length})
       </summary>
-      <ul className="mt-3 flex flex-col gap-3">
+      <ul className="flex flex-col gap-3 sm:mt-3">
         {questions.map((question) => (
-          <li key={question.id} className="flex flex-col gap-3 rounded-lg border border-border bg-bg-card p-4">
+          <li key={question.id} className="flex flex-col gap-3 rounded-container border border-border bg-bg-card p-4">
             {isPlan(question) ? <EarlierPlan plan={question} scope={scope} onMakeRule={onMakeRule} /> : <EarlierQuestion question={question} onMakeRule={onMakeRule} />}
           </li>
         ))}

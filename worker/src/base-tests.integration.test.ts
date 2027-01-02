@@ -189,7 +189,7 @@ exit $red
 
     await r.run((worktree) => writeFileSync(join(worktree, "cases/old.txt"), "broken\n"));
 
-    expect(r.api.comment.mock.calls[0][2]).toContain("blocked the merge at the **test-run** gate.\n\nthe test command failed");
+    expect(r.api.comment.mock.calls[0][2]).toContain("blocked the merge at the **test-run** gate.\n\n```question\nthe test command failed");
     expect(r.api.setStatus.mock.calls).toEqual([["CP", "t1", "in_review"]]);
   });
 

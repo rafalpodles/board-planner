@@ -6,6 +6,7 @@ import type { ApiRunStop, ApiTaskExecution } from "@/types";
 
 const api = { get: vi.fn(), post: vi.fn() };
 vi.mock("@/hooks/use-api", () => ({ useApi: () => api }));
+vi.mock("@/components/tasks/RunJournal", () => ({ RunJournal: () => null }));
 
 const STARTED = "2027-01-02T10:00:00.000Z";
 const onReload = vi.fn();

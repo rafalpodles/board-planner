@@ -50,7 +50,7 @@ export function AgentPerformanceCard({ projectId }: { projectId: string }) {
         options={PERFORMANCE_PERIODS.map((period) => ({ value: String(period), label: `Last ${period} Days` }))}
       />
       {!shown ? (
-        <p className="text-sm text-text-muted">Loading…</p>
+        <p className="text-body text-text-muted">Loading…</p>
       ) : shown.agents === null ? (
         <LoadFailed
           variant="row"
@@ -66,12 +66,12 @@ export function AgentPerformanceCard({ projectId }: { projectId: string }) {
         <EmptyState>No run finished in this period.</EmptyState>
       ) : (
         <>
-          <ul className="divide-y divide-border rounded-lg border border-border">
+          <ul className="divide-y divide-border rounded-control border border-border">
             {shown.agents.map((agent) => (
               <AgentRow key={agent.id} agent={agent} />
             ))}
           </ul>
-          <a href={AGENT_PERFORMANCE_DOCS_URL} target="_blank" rel="noreferrer" className="text-sm text-primary underline">
+          <a href={AGENT_PERFORMANCE_DOCS_URL} target="_blank" rel="noreferrer" className="text-body text-primary underline">
             What the Numbers Mean
           </a>
         </>
@@ -92,7 +92,7 @@ function AgentRow({ agent }: { agent: AgentPerformance }) {
   return (
     <li data-testid="agent-performance" className="space-y-3 px-3 py-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{agent.name || "Unnamed Agent"}</span>
+        <span className="min-w-0 text-body-strong [overflow-wrap:anywhere]">{agent.name || "Unnamed Agent"}</span>
         {agent.deleted && <Pill>Deleted</Pill>}
       </div>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
@@ -107,7 +107,7 @@ function AgentRow({ agent }: { agent: AgentPerformance }) {
         <Figure label="Cost" value={costLabel(agent)} />
       </dl>
       {agent.undelivered.length > 0 && (
-        <div className="text-xs">
+        <div className="text-meta">
           <p className="text-text-muted">Why Runs Did Not Deliver</p>
           <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
             {agent.undelivered.map((ending) => (
@@ -125,11 +125,11 @@ function AgentRow({ agent }: { agent: AgentPerformance }) {
 function Figure({ label, value, notes = [] }: { label: string; value: string; notes?: React.ReactNode[] }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-text-muted">{label}</dt>
-      <dd className="text-sm">
+      <dt className="text-meta text-text-muted">{label}</dt>
+      <dd className="text-body">
         {value}
         {notes.map((note) => (
-          <span key={String(note)} className="block text-xs text-text-muted">
+          <span key={String(note)} className="block text-meta text-text-muted">
             {note}
           </span>
         ))}

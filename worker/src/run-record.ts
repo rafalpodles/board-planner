@@ -1,3 +1,4 @@
+import type { PullRequestGone } from "./correction.js";
 import { OutcomeKind } from "./telemetry.js";
 import { scrub } from "./scrub.js";
 import { GivenSkill } from "./skills.js";
@@ -10,6 +11,7 @@ import { ClaimedTask, JudgedCheck } from "./types.js";
 const OUTCOMES: Record<OutcomeKind, string> = {
   delivered: "delivered",
   merged: "merged",
+  unchanged: "unchanged",
   gateRejected: "refused",
   blocked: "blocked",
   failed: "failed",
@@ -59,6 +61,8 @@ export interface RunRecord {
   pictures?: number;
   /** The skills its steps were given, by name, source and version; absent when none ran, empty for none. */
   skills?: GivenSkill[];
+  /** The pull request this run was to correct took no commits any more, so the next run starts from base (BP-1269). */
+  pullRequestGone?: PullRequestGone;
 }
 
 export interface DeliveredPullRequest {
@@ -153,7 +157,7 @@ export function recordFor(
    * attempt does not start cold; `detail` used to be left blank here for exactly the field it now
    * fills. */
   reason?: string,
-  facts: Pick<RunRecord, "costReported" | "pullRequests" | "pushedCommits" | "stoppedAtMerge" | "repairs" | "repairCostUsd" | "taskContext" | "pictures" | "skills"> = {}
+  facts: Pick<RunRecord, "costReported" | "pullRequests" | "pushedCommits" | "stoppedAtMerge" | "repairs" | "repairCostUsd" | "taskContext" | "pictures" | "skills" | "pullRequestGone"> = {}
 ): RunRecord {
   const refused = kind === "gateRejected";
   return {

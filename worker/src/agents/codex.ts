@@ -103,6 +103,9 @@ interface CodexItem {
   type?: unknown;
   text?: unknown;
   command?: unknown;
+  id?: unknown;
+  status?: unknown;
+  changes?: unknown;
 }
 
 function itemOf(event: StreamEvent): CodexItem | undefined {
@@ -116,8 +119,23 @@ function innerCommand(command: string): string {
   return wrapped ? wrapped[2] : command;
 }
 
+/** The files of an applied patch, as the calls and answers Claude Code would have written them with. */
+function writtenFiles({ id, status, changes }: CodexItem): StreamEvent[] {
+  if (status !== "completed" || !Array.isArray(changes)) return [];
+  const paths = changes.flatMap((change) => (isRecord(change) && typeof change.path === "string" ? [change.path] : []));
+  const ids = paths.map((_path, index) => `${String(id)}-${index}`);
+  return [
+    { type: "assistant", message: { role: "assistant", content: paths.map((path, index) => ({ type: "tool_use", id: ids[index], name: "Write", input: { file_path: path } })) } },
+    { type: "user", message: { role: "user", content: ids.map((tool_use_id) => ({ type: "tool_result", tool_use_id })) } },
+  ];
+}
+
 function toTelemetry(event: StreamEvent): StreamEvent[] {
   if (event.type === "turn.completed") return [{ type: "result" }];
+  if (event.type === "item.completed") {
+    const done = itemOf(event);
+    return done?.type === "file_change" ? writtenFiles(done) : [];
+  }
   if (event.type !== "item.started") return [];
   const item = itemOf(event);
   if (!item || typeof item.type !== "string" || item.type === "agent_message" || item.type === "error") return [];

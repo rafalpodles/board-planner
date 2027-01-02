@@ -13,8 +13,10 @@ export interface PushedCommits {
   /** Every commit of this machine's own that was the branch's newest, in the clone or on the remote. */
   made(branch: string): Pushed[];
   making(branch: string, made: Pushed): void;
-  /** What this machine is known to have put on the branch or on one beside it, whoever has moved either since. */
+  /** What is known to have been on the branch or on one beside it, whoever has moved either since. */
   published(branch: string): string[];
+  /** Where the remote's branch was when this machine looked: a push may have landed without an answer. */
+  seen(branch: string, head: string): void;
 }
 
 /**
@@ -24,6 +26,8 @@ export interface PushedCommits {
 export interface Pushed {
   commit: string;
   base: string;
+  /** Made by a run that was told remarks on delivered work, so its content may come from outside the task. */
+  afterSendBack?: true;
 }
 
 interface Entry {
@@ -36,6 +40,10 @@ interface Entry {
 
 const MAX_ENTRIES = 2000;
 const MAX_COMMITS = 10;
+/** More than a pull request holds after many corrections. A run asks git about each, so not without end. */
+const MAX_MADE = 100;
+// Well above what is known as made here, as each run can add two: a commit still known as made but no longer as pushed would count as never pushed
+const MAX_PUBLISHED = 300;
 
 type Log = (message: string) => void;
 
@@ -47,7 +55,7 @@ function commitsIn(value: unknown): Pushed[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((each): Pushed[] =>
     isRecord(each) && typeof each.commit === "string"
-      ? [{ commit: each.commit, base: typeof each.base === "string" ? each.base : "" }]
+      ? [{ commit: each.commit, base: typeof each.base === "string" ? each.base : "", ...(each.afterSendBack === true ? { afterSendBack: true as const } : {}) }]
       : [],
   );
 }
@@ -69,7 +77,13 @@ export const NOTHING_PUSHED: PushedCommits = {
   made: () => [],
   making: () => {},
   published: () => [],
+  seen: () => {},
 };
+
+/** Where a commit of a task is kept in the clone alone, out of the way of the runs that reuse the task's branch. */
+export function keptBranch(taskKey: string, commit: string): string {
+  return `${taskKey.toLowerCase()}/kept-${commit.slice(0, 10)}`;
+}
 
 /**
  * The newest commit under `start` that this machine did not make. A run that continues from `start`
@@ -87,7 +101,7 @@ export function builtOn(record: PushedCommits, branch: string, start: string): s
 export function createPushedCommits(
   store: Store,
   log: Log = (m) => console.error(m),
-): (repository: string) => PushedCommits {
+): (repository: string, afterSendBack?: boolean) => PushedCommits {
   function list(): Entry[] {
     try {
       const parsed: unknown = JSON.parse(store.read() || "[]");
@@ -97,7 +111,7 @@ export function createPushedCommits(
     }
   }
 
-  return (repository) => {
+  return (repository, afterSendBack = false) => {
     const entryOf = (branch: string): Entry =>
       list().find((entry) => entry.repository === repository && entry.branch === branch) ?? {
         repository,
@@ -117,28 +131,37 @@ export function createPushedCommits(
       }
     }
 
+    const publishedWith = (branch: string, head: string): string[] =>
+      [...entryOf(branch).published.filter((each) => each !== head), head].slice(-MAX_PUBLISHED);
+
+    const made = (branch: string): Pushed[] => {
+      const entry = entryOf(branch);
+      return [...entry.made, ...entry.commits];
+    };
+    const marked = (branch: string, next: Pushed): Pushed =>
+      afterSendBack || made(branch).some((each) => each.commit === next.commit && each.afterSendBack) ? { ...next, afterSendBack: true } : next;
+
     return {
       ours,
       pushing: (branch, next) => {
         // The first is the one that landed, so a run of failed pushes must not crowd it out
         const [landed, ...tried] = ours(branch).filter((each) => each.commit !== next.commit);
-        record(branch, { commits: [...(landed ? [landed] : []), ...[...tried, next].slice(1 - MAX_COMMITS)] });
+        record(branch, { commits: [...(landed ? [landed] : []), ...[...tried, marked(branch, next)].slice(1 - MAX_COMMITS)] });
       },
       pushed: (branch, landed) => {
-        const earlier = entryOf(branch).published.filter((each) => each !== landed.commit);
-        record(branch, { commits: [landed], published: [...earlier, landed.commit].slice(-MAX_COMMITS) });
+        record(branch, { commits: [marked(branch, landed)], published: publishedWith(branch, landed.commit) });
+      },
+      seen: (branch, head) => {
+        if (entryOf(branch).published.at(-1) !== head) record(branch, { published: publishedWith(branch, head) });
       },
       published: (branch) =>
         list()
           .filter((entry) => entry.repository === repository && (entry.branch === branch || entry.branch.startsWith(`${branch}-`)))
           .flatMap((entry) => entry.published),
-      made: (branch) => {
-        const entry = entryOf(branch);
-        return [...entry.made, ...entry.commits];
-      },
+      made,
       making: (branch, next) => {
         const earlier = entryOf(branch).made.filter((each) => each.commit !== next.commit);
-        record(branch, { made: [...earlier, next].slice(-MAX_COMMITS) });
+        record(branch, { made: [...earlier, marked(branch, next)].slice(-MAX_MADE) });
       },
     };
   };

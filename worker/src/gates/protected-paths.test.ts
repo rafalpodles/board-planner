@@ -10,8 +10,9 @@ import {
   workflowHits,
 } from "./protected-paths.js";
 import { faultsIn, placedLinks, TreeLink } from "../links.js";
-import { DiffStats, GateContext } from "../types.js";
+import { ClaimedTask, DiffStats, GateContext } from "../types.js";
 import { gateCommandsOf } from "./gate-commands.js";
+import { claimedTask } from "../__fixtures__/task.js";
 
 function context(
   changedFiles: string[],
@@ -19,7 +20,7 @@ function context(
   gitlinks: string[] = [],
   unchanged: TreeLink[] = []
 ): GateContext {
-  return { diff: { changedFiles, symlinks, gitlinks, faultyLinks: faultsIn({ paths: changedFiles, links: symlinks }), unchangedLinks: placedLinks({ paths: changedFiles, links: unchanged }, new Set()) } } as GateContext;
+  return { task: claimedTask(), diff: { changedFiles, symlinks, gitlinks, faultyLinks: faultsIn({ paths: changedFiles, links: symlinks }), unchangedLinks: placedLinks({ paths: changedFiles, links: unchanged }, new Set()) } } as GateContext;
 }
 
 const gate = protectedPathsGate();
@@ -638,6 +639,21 @@ describe("what the agent is told matches what the gate refuses", () => {
         (!!directory && brief.includes(directory));
       expect(named, `the brief never mentions ${path}`).toBe(true);
     }
+  });
+
+  const stop = { refused: false, text: "", askedAt: "", answers: [], olderLeftOut: false };
+  it.each<[string, boolean, Partial<ClaimedTask>]>([
+    ["an ordinary run", true, {}],
+    ["a run that goes on from a question", true, { lastQuestion: stop }],
+    ["a correction", false, { sentBack: { pullRequest: "https://github.com/acme/api/pull/7" } }],
+    ["a run told the remarks from base", false, { lastQuestion: { ...stop, sentBack: true } }],
+    ["a run that asked after it was told them", false, { lastQuestion: stop, answeredBefore: [{ ...stop, sentBack: true }] }],
+  ])("lets %s edit a file an instruction file imports: %s", async (_, ok, over) => {
+    const { diff } = context(["docs/rules.md"]);
+    const verdict = await gate.run({ task: claimedTask(over), diff: { ...diff, instructionImports: ["docs/rules.md"] } } as GateContext);
+    expect(verdict.ok).toBe(ok);
+    const unread = await gate.run({ task: claimedTask(over), diff: { ...diff, instructionImports: null } } as GateContext);
+    expect(unread).toMatchObject({ ok, reason: ok ? "" : expect.stringContaining("import more with @ than the worker follows") });
   });
 
   it("says a symbolic link is judged by the same list", () => {

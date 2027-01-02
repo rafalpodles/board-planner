@@ -42,7 +42,7 @@ function CiLink({ href, children }: { href: string | null; children: string }) {
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`${children} (opens in a new tab)`}
-      className="focus-ring rounded text-primary underline"
+      className="focus-ring rounded-tag text-primary underline"
     >
       {children}
     </a>
@@ -149,7 +149,7 @@ export function PullRequestProof({
   const olderRefused = older.filter(isRefusal).length;
 
   return (
-    <div data-testid="pr-proof" data-verdict={verdict ?? "closed"} className="flex flex-col gap-1.5 px-3 pb-2 text-xs">
+    <div data-testid="pr-proof" data-verdict={verdict ?? "closed"} className="flex flex-col gap-1.5 px-3 pb-2 text-meta">
       {verdict && (
         <p className="break-words">
           {look.glyph && (

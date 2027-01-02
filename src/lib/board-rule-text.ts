@@ -38,22 +38,28 @@ function shortened(raw: string): string {
   return text.slice(0, end).replace(/[\u200C\u200D]+$/, "");
 }
 
-// No other check begins its reason like this
-const REVIEWER_REFUSED =
-  /^The execution worker blocked the merge at the \*\*.+?\*\* gate\.\n\n(?:In [^\n]+?: )?(?:A previous attempt [^\n]+\n\n)?the reviewer rejected the change: /;
+// No other check begins its reason like this. An older worker wrote the reason as it was, and not in a block
+const REFUSED_AT = String.raw`^The execution worker blocked the merge at the \*\*.+?\*\* gate\.\n\n`;
+const REVIEWER_REFUSED = new RegExp(String.raw`${REFUSED_AT}(?:In (?:(?!: )[^\n])+: )?(?:A previous attempt [^\n]+\n\n)?the reviewer rejected the change: `);
+// A place with ": " in it is taken for an older worker's line, which may go on with any check's words
+const REFUSED_IN_BLOCK = new RegExp(
+  String.raw`${REFUSED_AT}(?:In (?:(?!: )[^\n])+\n\n|A previous attempt [^\n]+\n\n)?(\x60{3,})question\nthe reviewer rejected the change: ?([^]*?)\n\1(?:\n|$)`
+);
 const LIST = /^[ \t]*(?:[-*•]|\d+[.)])\s/;
 const HEADING = /^#{1,6} .+$/;
 const WORKER_ADDS = /^(?:The work is |The change it refused:|\*\*The )/;
 
 /** The reviewer's first paragraph, with what it announces: a list, or the paragraph under a heading */
 function reviewersWords(body: string): string {
+  const inBlock = REFUSED_IN_BLOCK.exec(body)?.[2];
   const begins = REVIEWER_REFUSED.exec(body);
-  if (!begins) return "";
-  const blocks = body.slice(begins[0].length).split(/\n[ \t]*\n/).filter((block) => block.trim());
+  if (inBlock === undefined && !begins) return "";
+  const said = inBlock ?? body.slice(begins![0].length);
+  const blocks = said.split(/\n[ \t]*\n/).filter((block) => block.trim());
   const end = blocks.findIndex((block, at) => {
     const before = blocks[at - 1] ?? "";
     const listGoesOn = LIST.test(block) && (/:\s*$/.test(before) || before.split("\n").some((line) => LIST.test(line)));
-    return WORKER_ADDS.test(block) || !(at === 0 || HEADING.test(before.trim()) || listGoesOn);
+    return (inBlock === undefined && WORKER_ADDS.test(block)) || !(at === 0 || HEADING.test(before.trim()) || listGoesOn);
   });
   return (end === -1 ? blocks : blocks.slice(0, end)).map((block) => block.trim().replace(/^#{1,6} /, "")).join("\n");
 }

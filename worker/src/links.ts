@@ -28,7 +28,7 @@ interface Walk {
 
 // What macOS follows before ELOOP, and the longest path it opens
 const MAX_HOPS = 32;
-const MAX_PATH = 1024;
+export const MAX_PATH = 1024;
 
 const LEAVES: Place = { fault: "leaves" };
 const UNRESOLVABLE: Place = { fault: "unresolvable" };
@@ -144,6 +144,38 @@ export function placedLinks(tree: LinkTree, except: ReadonlySet<string>): Placed
     const place = places.get(asOnDisk(link.path));
     return place && "at" in place && !except.has(link.path) ? [{ ...link, at: place.at }] : [];
   });
+}
+
+interface Steps {
+  next: Map<string, Steps>;
+  leadsTo?: string;
+}
+
+/** What a name opens in a tree, and the links on the way there, all as the disk compares names. */
+export function opener(tree: LinkTree): (name: string) => { at: string; through: string[] } {
+  const root: Steps = { next: new Map() };
+  for (const { path, at } of placedLinks(tree, new Set())) {
+    let here = root;
+    for (const part of asOnDisk(path).split("/")) {
+      if (!here.next.has(part)) here.next.set(part, { next: new Map() });
+      here = here.next.get(part)!;
+    }
+    here.leadsTo = asOnDisk(at);
+  }
+  return (name) => {
+    const through: string[] = [];
+    let at = name;
+    for (let hop = 0; hop < MAX_HOPS; hop += 1) {
+      const parts = at.split("/");
+      let here: Steps | undefined = root;
+      let length = 0;
+      while (here && here.leadsTo === undefined && length < parts.length) here = here.next.get(parts[length++]);
+      if (here?.leadsTo === undefined) break;
+      through.push(parts.slice(0, length).join("/"));
+      at = [here.leadsTo, ...parts.slice(length)].filter(Boolean).join("/");
+    }
+    return { at, through };
+  };
 }
 
 /** The links the change leaves as they are and sends elsewhere, by changing another one they pass through. */

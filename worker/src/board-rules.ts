@@ -16,9 +16,9 @@ export function parseBoardRules(value: unknown): string[] | null {
 
 type Ruled = Pick<ClaimedTask, "boardRules" | "lastQuestion" | "answeredBefore">;
 
-// Not to a refusal or a plan: what people wrote then answers no question about a rule
+// Not to a refusal, a plan or delivered work: what people wrote then answers no question about a rule
 const answered = ({ lastQuestion, answeredBefore }: Ruled): boolean =>
-  [...answeredBefore, ...(lastQuestion ? [lastQuestion] : [])].some((stop) => !stop.refused && !stop.isPlan && hasAnswer(stop));
+  [...answeredBefore, ...(lastQuestion ? [lastQuestion] : [])].some((stop) => !stop.refused && !stop.isPlan && !stop.sentBack && hasAnswer(stop));
 
 const WHOSE = "people set them for everything an agent writes here, each quoted on a line of its own below";
 

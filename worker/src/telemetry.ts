@@ -37,6 +37,7 @@ export interface Quota {
 export type OutcomeKind =
   | "merged"
   | "delivered"
+  | "unchanged"
   | "gateRejected"
   | "blocked"
   | "released"

@@ -55,7 +55,7 @@ export function StopControl({ label, title, message, busyLabel = "Stopping…", 
         {label}
       </Button>
       {unavailable && (
-        <p id={reasonId} className="min-w-0 flex-1 basis-60 text-xs text-text-muted">
+        <p id={reasonId} className="min-w-0 flex-1 basis-60 text-meta text-text-muted">
           {unavailable}
         </p>
       )}
