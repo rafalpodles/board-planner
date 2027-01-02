@@ -543,7 +543,7 @@ const INLINE_RECIPES: Record<string, InlineRecipe> = {
   "POST /api/projects/[projectId]/tasks/[taskId]/stop": {
     setup: runOnSomebodyElsesMachine,
     send: withBody("post", { startedAt: RUN_STARTED.toISOString() }),
-    member: { status: 403, body: /Only the task's assignee, the owner of the machine/ },
+    member: { status: 403, body: /Only the assignee, the machine's owner/ },
     owner: { status: 200, body: /"stopping":true/ },
   },
   "DELETE /api/projects/[projectId]/tasks/[taskId]": {
