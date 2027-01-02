@@ -4,6 +4,7 @@ import {
   isWorkflowPath,
   protectedPaths,
   protectedPathsGate,
+  protectedLinks,
   PROTECTED_PATHS_BRIEF,
   refusedAtPush,
   workflowPaths,
@@ -84,6 +85,84 @@ describe("a committed symlink that leaves the checkout", () => {
     );
 
     expect(verdict.ok).toBe(true);
+  });
+});
+
+// BP-1302: the lists name folders with a slash after them, and a link has none
+describe("a committed symlink that stands for a protected folder", () => {
+  const own = gateCommandsOf({ installCommand: "python3 -m venv .venv", testCommand: "./.venv/bin/pytest src" });
+
+  it.each([
+    ".claude",
+    ".codex",
+    ".agents",
+    ".husky",
+    "scripts",
+    ".github",
+    ".github/workflows",
+    ".github/actions",
+    "packages/api/.agents",
+    "packages/api/scripts",
+    ".AGENTS",
+    ".GitHub/Workflows",
+    "\u017Fcripts",
+    ".hus\u212Ay",
+  ])("is refused when it is named %s, with its target", async (path) => {
+    const verdict = await gate.run(context([path, "docs/x/a.md"], [{ path, target: "elsewhere/x" }]));
+
+    expect(verdict.ok).toBe(false);
+    expect(verdict.reason).toContain(`(${path} → elsewhere/x)`);
+  });
+
+  it.each([
+    ["docs/hooks", "../.husky"],
+    ["docs/hooks", "../.husky/"],
+    ["docs/gh", "../.github"],
+    ["a/b/c", "../../.Claude/skills"],
+    ["notes.md", "CLAUDE.md"],
+  ])("is refused when %s points at %s", async (path, target) => {
+    const verdict = await gate.run(context([path], [{ path, target }]));
+
+    expect(verdict.ok).toBe(false);
+    expect(verdict.reason).toContain(`${path} → ${target}`);
+  });
+
+  it.each(["gradle", "gradle/wrapper", ".mvn", ".cargo", "buildSrc", "svc/buildSrc", ".venv", ".venv/bin"])(
+    "is refused when it is named %s on a project's own commands, and is ordinary on the npm gates",
+    async (path) => {
+      const change = context([path], [{ path, target: "elsewhere/x" }]);
+
+      expect((await protectedPathsGate(own).run(change)).ok).toBe(false);
+      expect((await protectedPathsGate().run(change)).ok).toBe(true);
+    }
+  );
+
+  it.each([
+    ["docs/latest", "x"],
+    ["docs/src", "../src"],
+    ["docs/root", ".."],
+    ["docs/templates", "../.github/ISSUE_TEMPLATE"],
+    ["packages/web/shared", "../shared"],
+    ["ci/workflows", "../docs"],
+    ["my-scripts", "docs"],
+  ])("leaves the ordinary link %s to %s alone", async (path, target) => {
+    const change = context([path], [{ path, target }]);
+
+    expect((await protectedPathsGate().run(change)).ok).toBe(true);
+    expect((await protectedPathsGate(own).run(change)).ok).toBe(true);
+    expect(refusedAtPush({ changedFiles: [path], symlinks: [{ path, target }], gitlinks: [] })).toBeNull();
+  });
+
+  it("names a link its own path already refuses once, with the target", async () => {
+    const verdict = await gate.run(context(["CLAUDE.md"], [{ path: "CLAUDE.md", target: "docs/x.md" }]));
+
+    expect(verdict.reason).toContain("(CLAUDE.md → docs/x.md)");
+  });
+
+  it("judges each link of a chain, so the one with the protected name is refused", () => {
+    const named = { path: ".agents", target: "middle" };
+
+    expect(protectedLinks([{ path: "middle", target: "docs/x" }, named])).toEqual([named]);
   });
 });
 
@@ -341,6 +420,10 @@ describe("what the agent is told matches what the gate refuses", () => {
     }
   });
 
+  it("says a symbolic link is judged by the same list", () => {
+    expect(PROTECTED_PATHS_BRIEF).toMatch(/symbolic link named like one of those files or folders, or pointing at one/);
+  });
+
   it("tells the agent what to do instead, since a rule with no alternative is one it will break", () => {
     expect(PROTECTED_PATHS_BRIEF).toMatch(/blocked/);
   });
@@ -454,6 +537,14 @@ describe("what no agent may push", () => {
 
   it("refuses a composite action a workflow already uses", () => {
     expect(refusedAtPush(diff([".github/actions/setup/action.yml"]))).toMatch(/workflows or actions/);
+  });
+
+  it.each([".github", ".github/workflows", ".github/actions", ".GitHub/Workflows"])("refuses a symlink in place of %s", (path) => {
+    expect(refusedAtPush(diff([path], [{ path, target: "docs/x" }]))).toMatch(new RegExp(`CI workflows or actions \\(${path} → docs/x\\)`));
+  });
+
+  it("leaves a symlink in place of another protected folder to the gate", () => {
+    expect(refusedAtPush(diff([".agents"], [{ path: ".agents", target: "docs/x" }]))).toBeNull();
   });
 
   it("refuses a submodule pointer", () => {

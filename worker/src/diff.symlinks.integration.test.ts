@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectDiff } from "./diff.js";
 import { createRunner } from "./exec.js";
+import { protectedPathsGate, refusedAtPush } from "./gates/protected-paths.js";
+import { GateContext } from "./types.js";
 import { installedToolPath } from "./__fixtures__/tool-paths.js";
 
 /**
@@ -129,5 +131,71 @@ describe("collectDiff and the symlinks a change adds", () => {
 
     expect((await collectDiff(createRunner(), installedToolPath("git"), plain, base)).symlinks).toEqual([]);
     rmSync(dir2, { recursive: true, force: true });
+  });
+});
+
+describe("a link committed under the name of a protected folder", () => {
+  let dir: string;
+  let baseSha: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "bp1302-"));
+    git(dir, "init", "--quiet", "-b", "main");
+    for (const folder of ["docs/x", ".agents", ".github"]) mkdirSync(join(dir, folder), { recursive: true });
+    writeFileSync(join(dir, "docs", "x", "a.md"), "a\n");
+    writeFileSync(join(dir, ".agents", "notes.txt"), "n\n");
+    writeFileSync(join(dir, ".github", "dependabot.yml"), "version: 2\n");
+    symlinkSync("docs/x", join(dir, ".husky"));
+    symlinkSync("docs/x", join(dir, "middle"));
+    commit("base");
+    baseSha = git(dir, "rev-parse", "HEAD").trim();
+  });
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  function commit(message: string) {
+    git(dir, "add", "-A");
+    git(dir, "commit", "--quiet", "-m", message);
+  }
+
+  async function judged() {
+    commit("the change");
+    const diff = await collectDiff(createRunner(), installedToolPath("git"), dir, baseSha);
+    return { gate: await protectedPathsGate().run({ diff } as GateContext), push: refusedAtPush(diff) };
+  }
+
+  it("is refused, through a chain of links as well", async () => {
+    symlinkSync("middle", join(dir, ".claude"));
+
+    expect((await judged()).gate.reason).toContain(".claude → middle");
+  });
+
+  it("is refused when it replaces an existing folder, at the push too for .github", async () => {
+    rmSync(join(dir, ".github"), { recursive: true });
+    symlinkSync("docs/x", join(dir, ".github"));
+
+    const { gate, push } = await judged();
+
+    expect(gate.reason).toContain(".github → docs/x");
+    expect(push).toContain(".github → docs/x");
+  });
+
+  it("is refused when an existing link is pointed elsewhere", async () => {
+    rmSync(join(dir, ".husky"));
+    symlinkSync("docs", join(dir, ".husky"));
+
+    expect((await judged()).gate.reason).toContain(".husky → docs");
+  });
+
+  it("is not refused when it is deleted", async () => {
+    rmSync(join(dir, ".husky"));
+
+    expect(await judged()).toEqual({ gate: { ok: true, reason: "" }, push: null });
+  });
+
+  it("is not refused under an ordinary name", async () => {
+    symlinkSync("x", join(dir, "docs", "latest"));
+
+    expect(await judged()).toEqual({ gate: { ok: true, reason: "" }, push: null });
   });
 });

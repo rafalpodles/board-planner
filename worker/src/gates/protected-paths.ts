@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 
 import { DiffStats, Gate } from "../types.js";
-import { GateCommands, namedByGateCommand, NPM_GATES, usesOwnCommands } from "./gate-commands.js";
+import { GateCommands, holdsGateCommandFile, namedByGateCommand, NPM_GATES, usesOwnCommands } from "./gate-commands.js";
 
 // The CLI loads these from its cwd as instructions and configuration, above any "untrusted data"
 // boundary a prompt can draw
@@ -22,12 +22,13 @@ export const PROTECTED_PATHS_BRIEF = [
   "the repository's own git metadata (.gitattributes, .gitmodules),",
   "container and CI manifests (Dockerfile, docker-compose.yml, .gitlab-ci.yml, Jenkinsfile),",
   "and the build manifests of other ecosystems (pyproject.toml, Cargo.toml, go.mod, pom.xml, Gemfile and their lockfiles).",
+  "The same goes for a symbolic link named like one of those files or folders, or pointing at one.",
   "If the task cannot be finished without touching one of those, do not touch it: return status 'blocked' naming the file and what you would have changed in it.",
   "A human does that part.",
 ].join(" ");
 
 export const AGENT_INSTRUCTION_FILE =
-  /(^|\/)(CLAUDE(\.local)?\.md|AGENTS(\.local|\.override)?\.md|\.mcp\.json)$|(^|\/)\.(claude|codex|agents)\//i;
+  /(^|\/)(CLAUDE(\.local)?\.md|AGENTS(\.local|\.override)?\.md|\.mcp\.json)$|(^|\/)\.(claude|codex|agents)\//iu;
 
 // Files whose contents a later gate executes. package.json is the sharp one: the build gate runs
 // npm on the worktree, so a lifecycle script added here would run before any reviewer sees it.
@@ -61,7 +62,7 @@ export const AGENT_INSTRUCTION_FILE =
 // real hook install path `git add` does track, which is what made the dead clause easy to miss
 // (BP-310).
 export const EXECUTABLE_CONFIG_FILE =
-  /(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.ya?ml|\.npmrc|\.yarnrc(\.yml)?|binding\.gyp)$|(^|\/)(next|vite|vitest|webpack|rollup|jest|babel|astro|svelte|nuxt|tailwind|postcss|playwright|esbuild|metro|remix|gatsby)\.config\.[cm]?[jt]sx?$|(^|\/)(\.babelrc(\.[cm]?js(on)?)?|Makefile|CMakeLists\.txt|\.gitattributes|\.gitmodules)$|(^|\/)(\.husky|\.github\/workflows|\.github\/actions|scripts)\//i;
+  /(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.ya?ml|\.npmrc|\.yarnrc(\.yml)?|binding\.gyp)$|(^|\/)(next|vite|vitest|webpack|rollup|jest|babel|astro|svelte|nuxt|tailwind|postcss|playwright|esbuild|metro|remix|gatsby)\.config\.[cm]?[jt]sx?$|(^|\/)(\.babelrc(\.[cm]?js(on)?)?|Makefile|CMakeLists\.txt|\.gitattributes|\.gitmodules)$|(^|\/)(\.husky|\.github\/workflows|\.github\/actions|scripts)\//iu;
 
 // Manifests that decide what runs *after* this change lands, in a repository whose gates are npm's.
 // On a project's own commands they decide what runs here too, with OWN_COMMANDS_FILE beside them.
@@ -81,7 +82,7 @@ export const BUILD_MANIFEST_FILE =
 // Only there: an npm project can hold an `android/gradlew` that no gate of its runs. A list, so it
 // closes these names and not the category; a suite can always be gutted through test code.
 export const OWN_COMMANDS_FILE =
-  /(^|\/)(gradlew(\.bat)?|mvnw(\.cmd)?|\.?justfile|Taskfile(\.dist)?\.ya?ml|noxfile\.py|\.?pytest\.ini|conftest\.py|build\.rs|GNUmakefile|go\.work(\.sum)?|libs\.versions\.toml|Package\.swift|Directory\.Build\.(props|targets)|deno\.jsonc?|bunfig\.toml|phpunit\.xml(\.dist)?|uv\.lock|BUILD(\.bazel)?|WORKSPACE|build\.sbt)$|\.(mk|csproj|gradle)$|(^|\/)(gradle\/wrapper|\.mvn|\.cargo|buildSrc)\//i;
+  /(^|\/)(gradlew(\.bat)?|mvnw(\.cmd)?|\.?justfile|Taskfile(\.dist)?\.ya?ml|noxfile\.py|\.?pytest\.ini|conftest\.py|build\.rs|GNUmakefile|go\.work(\.sum)?|libs\.versions\.toml|Package\.swift|Directory\.Build\.(props|targets)|deno\.jsonc?|bunfig\.toml|phpunit\.xml(\.dist)?|uv\.lock|BUILD(\.bazel)?|WORKSPACE|build\.sbt)$|\.(mk|csproj|gradle)$|(^|\/)(gradle\/wrapper|\.mvn|\.cargo|buildSrc)\//iu;
 
 /**
  * A file that decides what CI itself does.
@@ -103,7 +104,7 @@ export const OWN_COMMANDS_FILE =
  * or a change touching only a composite action would sail past the gate with nothing to accept.
  */
 export const WORKFLOW_FILE =
-  /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$|(^|\/)\.github\/actions\//i;
+  /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$|(^|\/)\.github\/actions\//iu;
 
 export function isWorkflowPath(file: string): boolean {
   return WORKFLOW_FILE.test(file);
@@ -124,8 +125,37 @@ export function isProtectedPath(file: string): boolean {
 
 /** What the gate refuses: the lists above, and on a project's own commands whatever they name. */
 export function protectedPaths(files: string[], commands: GateCommands = NPM_GATES): string[] {
-  const own = usesOwnCommands(commands);
-  return files.filter((file) => isProtectedPath(file) || (own && (OWN_COMMANDS_FILE.test(file) || namedByGateCommand(file, commands))));
+  return files.filter((file) => isListed(file, commands) || namedByGateCommand(file, commands));
+}
+
+function isListed(file: string, commands: GateCommands): boolean {
+  return isProtectedPath(file) || (usesOwnCommands(commands) && OWN_COMMANDS_FILE.test(file));
+}
+
+type Symlink = DiffStats["symlinks"][number];
+
+const PATHS_BEHIND_A_LINK = ["", "x.yml", "workflows/x.yml", "wrapper/x.yml"];
+
+/** The links that put a file the rule refuses at their own name, or that point at one (BP-1302). */
+export function linksStandingFor(symlinks: Symlink[], rule: (file: string) => boolean): Symlink[] {
+  return symlinks.filter(({ path, target }) =>
+    [path, posix.join(posix.dirname(path), target)].some((name) => PATHS_BEHIND_A_LINK.some((behind) => rule(posix.join(name, behind)))),
+  );
+}
+
+export function protectedLinks(symlinks: Symlink[], commands: GateCommands = NPM_GATES): Symlink[] {
+  const listed = linksStandingFor(symlinks, (file) => isListed(file, commands));
+  return symlinks.filter((link) => listed.includes(link) || namedByGateCommand(link.path, commands) || holdsGateCommandFile(link.path, commands));
+}
+
+export function workflowLinks(symlinks: Symlink[]): Symlink[] {
+  return linksStandingFor(symlinks, isWorkflowPath);
+}
+
+/** The paths a refusal names, each link with its target and once. */
+export function namedWithTargets(files: string[], links: Symlink[]): string[] {
+  const linked = new Set(links.map(({ path }) => path));
+  return [...files.filter((file) => !linked.has(file)), ...links.map(({ path, target }) => `${path} → ${target}`)];
 }
 
 /**
@@ -164,7 +194,7 @@ export function escapingSymlinks(
  * reading anybody could do.
  */
 export function refusedAtPush(diff: Pick<DiffStats, "changedFiles" | "gitlinks" | "symlinks">): string | null {
-  const workflows = workflowPaths(diff.changedFiles);
+  const workflows = namedWithTargets(workflowPaths(diff.changedFiles), workflowLinks(diff.symlinks));
   if (workflows.length > 0) {
     return `the change edits CI workflows or actions (${workflows.join(", ")}), which GitHub runs with the repository's secrets as soon as they are pushed. A human has to make that change.`;
   }
@@ -210,7 +240,7 @@ export function protectedPathsGate(commands: GateCommands = NPM_GATES): Gate {
         };
       }
 
-      const hits = protectedPaths(diff.changedFiles, commands);
+      const hits = namedWithTargets(protectedPaths(diff.changedFiles, commands), protectedLinks(diff.symlinks, commands));
       if (hits.length === 0) return { ok: true, reason: "" };
 
       return {

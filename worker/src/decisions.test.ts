@@ -141,6 +141,13 @@ describe("whether a refused change may be accepted at all", () => {
     );
   });
 
+  it("refuses a symlink in place of the workflows, and leaves one in place of .agents to a person", () => {
+    const link = (path: string) => diff({ changedFiles: [path], symlinks: [{ path, target: "docs/x" }] });
+
+    expect(acceptability(link(".github")).unacceptableReason).toContain(".github → docs/x");
+    expect(acceptability(link(".agents")).acceptable).toBe(true);
+  });
+
   /**
    * `DiffStats.truncated` exists and the first draft of this design never consulted it. The record
    * IS the reading surface, so a change too large to show is one nobody can honestly accept.
@@ -194,6 +201,13 @@ describe("opening a decision", () => {
     const [record] = d.createDecision.mock.calls[0];
     expect(record.files).toEqual(["package.json", "src/a.ts"]);
     expect(record.protectedFiles).toEqual(["package.json"]);
+  });
+
+  it("shows a symlink named like a protected folder as what tripped the gate", async () => {
+    const d = deps();
+    await openDecision(d, input(diff({ changedFiles: [".agents", "src/a.ts"], symlinks: [{ path: ".agents", target: "docs/x" }] })));
+
+    expect(d.createDecision.mock.calls[0][0].protectedFiles).toEqual([".agents"]);
   });
 
   it("shows a file the project's own command names as what tripped the gate", async () => {

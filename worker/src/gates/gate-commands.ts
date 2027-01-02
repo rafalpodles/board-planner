@@ -35,11 +35,7 @@ export function gateProgramOf(command: string): string {
   return command.split(/ +/)[0];
 }
 
-/**
- * Whether a changed file is one a command names: as a word, after `=` or a short option, or as the
- * module of `-m`. Compared in lower case, because macOS will run `bin/test` for `./bin/Test`.
- */
-export function namedByGateCommand(file: string, commands: GateCommands): boolean {
+function filesNamedBy(commands: GateCommands): string[] {
   const words = [commands.installCommand, commands.buildCommand, commands.testCommand].flatMap((command) => (command ? command.split(/ +/) : []));
   const named = words.flatMap((word, index) => [
     word,
@@ -47,7 +43,19 @@ export function namedByGateCommand(file: string, commands: GateCommands): boolea
     ...(/^-[A-Za-z]./.test(word) ? [word.slice(2)] : []),
     ...(words[index - 1] === "-m" ? [`${word.replaceAll(".", "/")}.py`] : []),
   ]);
-  return named.some((word) => posix.join(commands.workingDirectory, word).toLowerCase() === file.toLowerCase());
+  return named.map((word) => posix.join(commands.workingDirectory, word).toLowerCase());
+}
+
+/**
+ * Whether a changed file is one a command names: as a word, after `=` or a short option, or as the
+ * module of `-m`. Compared in lower case, because macOS will run `bin/test` for `./bin/Test`.
+ */
+export function namedByGateCommand(file: string, commands: GateCommands): boolean {
+  return filesNamedBy(commands).includes(file.toLowerCase());
+}
+
+export function holdsGateCommandFile(folder: string, commands: GateCommands): boolean {
+  return filesNamedBy(commands).some((file) => file.startsWith(`${folder.toLowerCase()}/`));
 }
 
 /** Where the gate's commands run: the checkout, or a directory in it reached through no symlink. */

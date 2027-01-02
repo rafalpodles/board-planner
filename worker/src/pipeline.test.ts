@@ -1605,6 +1605,15 @@ describe("runTask", () => {
     expect(h.reporter.gateRejected.mock.calls[0][3]).toBe("");
   });
 
+  it("refuses the push step for a symlink in place of .github", async () => {
+    const h = harness();
+    h.collectDiff.mockResolvedValue({ ...diff, changedFiles: ["a.ts", ".github"], symlinks: [{ path: ".github", target: "docs/gh" }] });
+    await runTask(h.deps, running("implement", "push"));
+
+    expect(h.delivery.push).not.toHaveBeenCalled();
+    expect(h.reporter.failed.mock.calls[0][1]).toContain(".github → docs/gh");
+  });
+
   // Every other test in this file runs a single writing step, where commits[0] and the last commit
   // are the same value — so none of them can tell a correct index from a stale one. Two writing
   // steps is the smallest arrangement where the difference exists at all.

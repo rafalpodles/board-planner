@@ -17,7 +17,7 @@ import { Gate, GateContext } from "../types.js";
 
 const MAX_REASON_CHARS = 2000;
 
-import { AGENT_INSTRUCTION_FILE } from "./protected-paths.js";
+import { AGENT_INSTRUCTION_FILE, linksStandingFor, namedWithTargets } from "./protected-paths.js";
 
 const VERDICT_SCHEMA = {
   type: "object",
@@ -245,8 +245,10 @@ export function reviewGate(
       // The CLI loads CLAUDE.md, .claude/ and .mcp.json from its cwd as instructions and
       // configuration, above any "untrusted data" boundary the prompt can draw — so a diff
       // that writes them would be handing the reviewer its own instructions
-      const instructionFiles = context.diff.changedFiles.filter((file) =>
-        AGENT_INSTRUCTION_FILE.test(file),
+      const isInstructions = (file: string) => AGENT_INSTRUCTION_FILE.test(file);
+      const instructionFiles = namedWithTargets(
+        context.diff.changedFiles.filter(isInstructions),
+        linksStandingFor(context.diff.symlinks, isInstructions),
       );
       if (instructionFiles.length > 0) {
         return {

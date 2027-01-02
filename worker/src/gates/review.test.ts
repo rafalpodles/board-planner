@@ -227,6 +227,32 @@ describe("reviewGate", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [".agents", "docs/x"],
+    ["packages/api/.Claude", "../../docs/x"],
+    ["docs/rules", "../.codex"],
+  ])("rejects a diff with the symlink %s to %s without spawning a reviewer", async (path, target) => {
+    const { runner, run } = claudeReturning({ approved: true, reason: "" });
+
+    const result = await reviewGate(runner, gitPath, CLAUDE_PATH, TIMEOUT_MS).run(
+      context({ changedFiles: [path], symlinks: [{ path, target }] })
+    );
+
+    expect(result.ok).toBe(false);
+    expect(result.reason).toContain(`${path} → ${target}`);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("still reviews a diff with a symlink that is not about instructions", async () => {
+    const { runner } = claudeReturning({ approved: true, reason: "fine" });
+
+    const result = await reviewGate(runner, gitPath, CLAUDE_PATH, TIMEOUT_MS).run(
+      context({ changedFiles: ["scripts"], symlinks: [{ path: "scripts", target: "docs/x" }] })
+    );
+
+    expect(result.ok).toBe(true);
+  });
+
   it("still reviews a diff whose paths merely resemble the instruction files", async () => {
     const { runner, run } = claudeReturning({ approved: true, reason: "fine" });
 

@@ -13,7 +13,7 @@ import { Delivery } from "./delivery.js";
 import { Runner } from "./exec.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
 import { GateCommands } from "./gates/gate-commands.js";
-import { protectedPaths, workflowPaths } from "./gates/protected-paths.js";
+import { namedWithTargets, protectedLinks, protectedPaths, workflowLinks, workflowPaths } from "./gates/protected-paths.js";
 import { ClaimedTask, DiffStats } from "./types.js";
 import { GitPin, pinTampering } from "./worktree-pin.js";
 import { dirReplaced, RecordedDir } from "./sandbox.js";
@@ -194,12 +194,12 @@ function nameAFew(paths: string[], keep = 3): string {
 }
 
 export function acceptability(
-  diff: Pick<DiffStats, "changedFiles" | "truncated" | "suppressedDiffs">
+  diff: Pick<DiffStats, "changedFiles" | "truncated" | "suppressedDiffs" | "symlinks">
 ): {
   acceptable: boolean;
   unacceptableReason: string;
 } {
-  const workflows = workflowPaths(diff.changedFiles);
+  const workflows = namedWithTargets(workflowPaths(diff.changedFiles), workflowLinks(diff.symlinks));
   if (workflows.length > 0) {
     return {
       acceptable: false,
@@ -297,7 +297,12 @@ export async function openDecision(
       // The whole change, not the gate's hits: accepting pushes the commit, all of it. The hits
       // travel separately so the panel can say which of them is the reason this is here.
       files: input.diff.changedFiles,
-      protectedFiles: protectedPaths(input.diff.changedFiles, input.commands),
+      protectedFiles: [
+        ...new Set([
+          ...protectedPaths(input.diff.changedFiles, input.commands),
+          ...protectedLinks(input.diff.symlinks, input.commands).map(({ path }) => path),
+        ]),
+      ],
       patch: deps.scrub(input.diff.patch),
       patchTruncated: input.diff.truncated,
       patchSha256: sha256(input.diff.patch),
