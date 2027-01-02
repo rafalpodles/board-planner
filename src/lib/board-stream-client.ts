@@ -2,7 +2,6 @@ const FIRST_WAIT_MS = 5_000;
 const LONGEST_WAIT_MS = 60_000;
 // Two pings and some room: a connection silent for longer is dead, and nobody has said so
 export const SILENCE_MS = 45_000;
-const REFUSALS = [401, 403, 404];
 
 // Spread over most of its length, so the boards a deploy cut off do not come back together
 export const reconnectWait = (attempt: number, random = Math.random()): number =>
@@ -48,8 +47,8 @@ export function listenToBoard(
         });
       } else {
         void res.body?.cancel();
-        // Access went while the board was open: reading it again says so the way the app always does
-        if (connection === own && wasLive && REFUSALS.includes(res.status)) {
+        // Refused what it was given before: reading the board says why, the way the app always does
+        if (connection === own && wasLive) {
           wasLive = false;
           onChanged();
         }

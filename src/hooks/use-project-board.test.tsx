@@ -40,7 +40,18 @@ vi.mock("@/hooks/use-poll-while-visible", async () => {
     },
   };
 });
-vi.mock("@/lib/board-refresh", () => ({ subscribeBoardRefresh: () => () => {} }));
+const signal = vi.hoisted(() => ({
+  changed: () => {},
+  onLive: undefined as ((live: boolean) => void) | undefined,
+  subscriptions: 0,
+}));
+vi.mock("@/lib/board-refresh", () => ({
+  subscribeBoardRefresh: (_projectId: string, callback: () => void, { onLive }: { onLive?: (live: boolean) => void } = {}) => {
+    Object.assign(signal, { changed: callback, onLive });
+    ++signal.subscriptions;
+    return () => void --signal.subscriptions;
+  },
+}));
 
 const PROJECT = { _id: "p1", key: "BP", name: "Board", columns: [], categories: [] };
 const task = (id: string, order: number, status = "todo") => ({
@@ -1218,6 +1229,114 @@ describe("a poll while a load is still on its way (BP-1229)", () => {
       await act(async () => (first.release([task("t9", 0)]), second.release([task("t9", 0)])));
       expect(orderOnScreen()).not.toContain("t9");
     });
+  });
+});
+
+describe("the server says the board changed (BP-1284)", () => {
+  const changed = () => act(async () => signal.changed());
+  const isLive = (live: boolean) => act(async () => signal.onLive!(live));
+  const holdTasks = () => {
+    const read = held<unknown>();
+    api.get.mockImplementation((path: string) => (path.includes("/tasks") ? read.promise : defaultGet(path)));
+    return read;
+  };
+
+  it("reads the board at once", async () => {
+    await mounted();
+    api.get.mockImplementation((path: string) => (path.includes("/tasks") ? Promise.resolve([task("t9", 0)]) : defaultGet(path)));
+    const before = taskReads();
+    await changed();
+    expect(taskReads()).toBe(before + 1);
+    expect(orderOnScreen()).toBe("t9:0");
+  });
+
+  it("lets a load under way finish, then reads once more however often it was told", async () => {
+    const first = holdTasks();
+    render(<Probe />);
+    await settled();
+    await changed();
+    await changed();
+    expect(taskReads()).toBe(1);
+
+    api.get.mockImplementation((path: string) => (path.includes("/tasks") ? Promise.resolve([task("t9", 0)]) : defaultGet(path)));
+    await act(async () => first.release([task("t1", 0)]));
+    expect(taskReads()).toBe(2);
+    expect(orderOnScreen()).toBe("t9:0");
+  });
+
+  it("reads once more after a load that failed, and then leaves it to the poll", async () => {
+    const read = Promise.withResolvers<unknown>();
+    api.get.mockImplementation((path: string) => (path.includes("/tasks") ? read.promise : defaultGet(path)));
+    render(<Probe />);
+    await settled();
+    await changed();
+    await act(async () => read.reject(new Error("offline")));
+    expect(taskReads()).toBe(2);
+  });
+
+  it("waits for a write under way, so the board is not drawn from before it", async () => {
+    await mounted();
+    const write = held<unknown>();
+    api.put.mockReturnValue(write.promise);
+    let moving!: Promise<void>;
+    act(() => void (moving = board.handleReorder(["t2", "t1"])));
+    const before = taskReads();
+    await changed();
+    expect(taskReads()).toBe(before);
+    expect(orderOnScreen()).toBe("t1:1,t2:0");
+
+    await act(async () => (write.release({}), await moving));
+    expect(taskReads()).toBe(before + 1);
+  });
+
+  it("asks again for a change whose read a write here overtook", async () => {
+    await mounted();
+    const read = holdTasks();
+    await changed();
+    const before = taskReads();
+    api.get.mockImplementation(defaultGet);
+    await act(async () => board.handleReorder(["t2", "t1"]));
+    expect(taskReads()).toBe(before + 1);
+    await act(async () => read.release([task("t9", 0)]));
+    expect(orderOnScreen()).not.toContain("t9");
+  });
+
+  describe("and the poll", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("slows to once a minute while the signal comes through, and not before or after", async () => {
+      let now = 1_000_000;
+      vi.spyOn(Date, "now").mockImplementation(() => now);
+      await mounted();
+      const readsIn = async (seconds: number) => {
+        const before = taskReads();
+        for (let s = 0; s < seconds; s += 10) {
+          now += 10_000;
+          await act(async () => poll.tick());
+        }
+        return taskReads() - before;
+      };
+
+      expect(await readsIn(60)).toBe(6);
+      await isLive(true);
+      expect(await readsIn(120)).toBe(2);
+      await isLive(false);
+      expect(await readsIn(60)).toBe(6);
+    });
+  });
+
+  it("is not followed for a board that refuses the reader, until it stops refusing", async () => {
+    await mounted();
+    expect(signal.onLive).toBeDefined();
+    api.get.mockRejectedValue(Object.assign(new Error("Forbidden"), { status: 403 }));
+    await changed();
+    expect(board.project).toBeNull();
+    expect(signal.onLive).toBeUndefined();
+
+    api.get.mockImplementation(defaultGet);
+    await act(async () => board.reload());
+    expect(signal.onLive).toBeDefined();
+    expect(signal.subscriptions).toBe(1);
   });
 });
 
