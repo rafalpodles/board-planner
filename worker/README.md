@@ -458,7 +458,9 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   alone, so it is offered only tasks whose every model step and review runs on Codex. Push, Pull
   request and Merge, and every gate but the review, run no coding CLI. The `claude` row is a warning
   there, and turns red again if Codex is signed out. A machine held for want of both notices `codex
-  login` on the next poll, as it does `claude auth login` (**BP-1125**).
+  login` on the next poll, as it does `claude auth login` (**BP-1125**). A Codex that was there and then
+  failed one of those checks, as during an update, is asked again every 15 minutes once Claude Code works,
+  until it is back (**BP-1316**).
 - **A CLI that does not start inside the sandbox takes no work.** Running it from a shell proves nothing:
   the sandbox shuts the home, and an install laid out in a way the profile does not open fails there alone.
   So preflight also runs each CLI's `--version` in the environment and the profile a step gets, both built
@@ -738,7 +740,21 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   cannot kill, or one that keeps reappearing, makes that run a **machine fault** and refuses every
   later confined spawn until a retry finds nothing left. The preflight sandbox row reports only what
   is known when the worker starts — the helper, and the startup reap. Under
-  `CP_ALLOW_UNCONFINED_AGENT=1` there is no sandbox to mark, so none of this applies.
+  `CP_ALLOW_UNCONFINED_AGENT=1` there is no sandbox to mark, so none of this applies, and what the
+  worker can find is less (**BP-1312**).
+
+  **A command outside the sandbox**, which is every one under `CP_ALLOW_UNCONFINED_AGENT=1` and on any
+  worker its own `git`, `gh` and CLI checks, takes its child processes with it when it is stopped or runs
+  into its time limit (**BP-1312**). The worker kills its process group, once more after the command has
+  exited, and every process that descends from it, in a session of its own too. It knows descendants by
+  their parents, from `/bin/ps`, and by their start time, so a later process given the same pid is left
+  alone. The group is signalled by its number, with no such check: a number is not given out again while
+  the group has a member, and the last signal follows the exit within a fraction of a second. Left running,
+  because nothing ties it to the command and the worker does not guess: a process outside the group whose
+  parent had already exited (`nohup … &` from a shell that ended, a double fork), and any process outside
+  the group where `/bin/ps` is missing, does not answer or cannot print start times, as in Alpine. What a
+  command that ended by itself leaves in the background is not looked for. A command under `sandbox-exec`
+  has its group killed in the same way, and then the reaper above looks for the rest.
 
   **A program launched on the process's behalf** was the same shape with a worse outcome
   (**BP-807**): `open -g -j <bundle>` returned 0 under the profile and LaunchServices started the
