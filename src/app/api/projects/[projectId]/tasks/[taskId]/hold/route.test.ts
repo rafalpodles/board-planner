@@ -10,10 +10,11 @@ const m = vi.hoisted(() => ({
 vi.mock("@/lib/task-hold-service", () => ({ takeTask: m.takeTask, releaseHold: m.releaseHold }));
 vi.mock("@/lib/task-permission", () => ({ taskVerdict: m.taskVerdict }));
 vi.mock("@/lib/task-execution-view", () => ({ withApiExecution: async (_db: unknown, task: object) => task }));
-vi.mock("@/lib/middleware", () => ({
-  withTaskPermission: (_action: string, handler: (req: Request, ctx: unknown) => Promise<Response>) => (req: Request, ctx: object) =>
-    handler(req, { ...ctx, user: m.user, db: {} }),
-}));
+vi.mock("@/lib/middleware", () => {
+  const guard = (_needs: string, handler: (req: Request, ctx: unknown) => Promise<Response>) => (req: Request, ctx: object) =>
+    handler(req, { ...ctx, user: m.user, db: {} });
+  return { withTaskPermission: guard, withProjectPermission: guard };
+});
 
 const { DELETE, POST } = await import("./route");
 const TASK = "507f1f77bcf86cd799439011";
@@ -64,6 +65,18 @@ describe("the hold of a task", () => {
     m.taskVerdict.mockResolvedValue({ kind: "refused", message: "no" });
     expect((await POST(call("POST", {}), ctx())).status).toBe(403);
     expect(m.takeTask).not.toHaveBeenCalled();
+  });
+
+  it.each([["edit"], ["move"]])("is not taken back by a person whose role does not let them %s the task, since it moves the card", async (missing) => {
+    m.user = { _id: "u2" };
+    m.taskVerdict.mockImplementation(async (_db, _user, _project, _task, action) => (action === missing ? { kind: "refused", message: "no" } : { kind: "allowed" }));
+    expect((await DELETE(call("DELETE"), ctx())).status).toBe(403);
+    expect(m.releaseHold).not.toHaveBeenCalled();
+  });
+
+  it("is given back by its holder whatever the role, which let it take the task by a move", async () => {
+    m.taskVerdict.mockResolvedValue({ kind: "refused", message: "no" });
+    expect((await DELETE(call("DELETE"), ctx())).status).toBe(200);
   });
 
   it("refuses a malformed resume or id", async () => {

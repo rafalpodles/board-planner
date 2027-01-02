@@ -4807,7 +4807,7 @@ describe("what a change of hands does to the agent already on the task", () => {
     );
 
     expect(result.ok).toBe(true);
-    expect(written.agent).toBe(AGENT_ID);
+    expect(written).not.toHaveProperty("agent");
   });
 
   /**

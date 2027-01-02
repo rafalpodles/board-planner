@@ -465,8 +465,10 @@ export function registerPlannerTools(server: McpServer): void {
         "for this session, so no other session, worker machine or sync can start, move, reassign, archive or delete it. " +
         "Of two sessions taking it at once exactly one gets it; the other is told who has it and since when. The hold " +
         "lasts 2 hours and every call of this session renews it, reads included; after that somebody else may take the " +
-        "task. Moving it out of the active column ends the hold, and release_task gives the task back. Refused for a " +
-        "task that names an agent, which a worker machine runs. Calling it again on a task this session holds is safe and " +
+        "task. Moving it out of the active column or assigning it to somebody else ends the hold, and release_task gives " +
+        "the task back. A backlog task is taken too, so choose one from an approved column unless you were told otherwise. " +
+        "Refused for a done task and for one that names an agent, which a worker machine runs. Remember the time in " +
+        "hold.since: after a reconnect it is how you tell your own hold from another agent's. Calling it again on a task this session holds is safe and " +
         "answers alreadyHeld. Subagents of one session share its hold and cannot be told apart, so hand each of them a " +
         "different task.",
       inputSchema: strictInput(
@@ -476,8 +478,9 @@ export function registerPlannerTools(server: McpServer): void {
             .boolean()
             .optional()
             .describe(
-              "Only after a refusal naming your own connection, and only when you took the task yourself and were " +
-                "reconnected since: takes your own hold over into this session. Never to get past another session."
+              "Only after a refusal naming your own connection, and only when the time it gives is when you took the " +
+                "task yourself: takes your own hold over into this session after a reconnect. A later time is another " +
+                "agent's hold, which the server cannot tell from yours, so never resume that one."
             ),
         },
         { writes: true }

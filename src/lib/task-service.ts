@@ -147,6 +147,7 @@ export const CLEAR_WORKER_ASSIGNEE = {
 // while the run is already gone — the release would then pull it back to the approved column and
 // spend an attempt for a move somebody made deliberately.
 const STILL_HELD = { "execution.runId": { $nin: ["", null] } };
+export const CHANGED_MEANWHILE = "The task changed while this was being written. Read it again and retry.";
 export const NO_RUN = { "execution.runId": { $in: ["", null] } };
 
 const ATTEMPT_REFUND = { "execution.attempts": { $add: ["$execution.attempts", -1] } };
@@ -938,16 +939,16 @@ export async function changeStatus(
   const refund = !byItsHolder ? {} : refundAttempt ? ATTEMPT_REFUND : endedWithQuestion ? QUESTION_REFUND : {};
 
   const task = await Task.findOneAndUpdate(
-    // Guarded on the status just read, whenever the write means to leave it: two overlapping
-    // requests reading the same oldTask (a double-click, the board and the detail view, two
-    // workers) can then not both land. The loser's precondition stops matching the instant the
-    // winner's write commits, so only one of them ever reaches announceStatusChange below and
-    // mints a recurring task's next occurrence (BP-489).
+    // Guarded on the status just read: two overlapping requests reading the same oldTask (a
+    // double-click, the board and the detail view, two workers) can then not both land. The loser's
+    // precondition stops matching the instant the winner's write commits, so only one of them ever
+    // reaches announceStatusChange below and mints a recurring task's next occurrence (BP-489). A
+    // status resent is pinned too, or it would put back a task somebody has moved since.
     {
       _id: taskId,
       organisation: db.organisation,
       project: projectId,
-      ...(leavesColumn ? { status: oldTask.status } : {}),
+      status: oldTask.status,
       ...hold.filter,
       ...(hold.takes ? NO_RUN : {}),
     },
@@ -956,7 +957,7 @@ export async function changeStatus(
           { $set: { status, ...CLEAR_WORKER_ASSIGNEE, ...refund, ...holdSet } },
           { $unset: hold.ends ? [...RUN_FIELDS, "hold"] : RUN_FIELDS },
         ]
-      : [{ $set: { status, ...holdSet } }],
+      : [{ $set: { status, ...holdSet } }, ...(hold.ends ? [{ $unset: ["hold"] }] : [])],
     { returnDocument: "after", updatePipeline: true }
   // The board reconciles the row it moved from this answer (BP-558), so anything this leaves as a
   // bare id overwrites the populated value the list had put there — `agent` and `relations[].task`
@@ -964,16 +965,14 @@ export async function changeStatus(
   ).populate(populateWithin(taskPopulateFields, db.organisation) as typeof taskPopulateFields);
 
   if (!task) {
-    const taken = await takenMeanwhile(db, projectId, taskId, hold, holdActor, key, "moved");
+    const taken = await takenMeanwhile(db, projectId, taskId, hold, holdActor, key, { status }, "moved");
     if (taken) return taken;
-    if (leavesColumn || hold.takes) {
-      // Lost the race rather than deleted: report the state another request already put this
-      // task into, instead of a 404 for a task that plainly still exists.
-      const current = await db.Task.findOne({ _id: taskId, project: projectId }).populate(
-        taskPopulateFields
-      );
-      if (current) return { ok: true, data: current as ITask };
-    }
+    // Lost the race rather than deleted: report the state another request already put this
+    // task into, instead of a 404 for a task that plainly still exists.
+    const current = await db.Task.findOne({ _id: taskId, project: projectId }).populate(
+      taskPopulateFields
+    );
+    if (current) return { ok: true, data: current as ITask };
     return { ok: false, error: "Task not found", status: 404 };
   }
 
@@ -1000,7 +999,10 @@ export async function stillAssignable<A extends HoldVerdict["assignment"]>(db: S
   return { assignee: null, assignedBy: null, pmAssignedFor: null } as A;
 }
 
-/** A guarded write that matched nothing: refused when a session took the task since it was read */
+/**
+ * A write that matched nothing: refused when a session took the task since it was read, and for an
+ * agent also when anybody else changed it. An agent told "ok" would work on a task it does not have.
+ */
 async function takenMeanwhile(
   db: ScopedDb,
   projectId: string,
@@ -1008,16 +1010,28 @@ async function takenMeanwhile(
   verdict: HoldVerdict,
   actor: HoldActor,
   key: string,
+  write: { status?: string },
   undone: string
 ): Promise<Extract<TaskServiceResult, { ok: false }> | null> {
-  if (!verdict.guarded || actor.kind === "person") return null;
+  if (actor.kind === "person") return null;
   const now = await db.Task.findOne({ _id: taskId, project: projectId }, WITH_HOLD).lean();
-  const run = now && verdict.takes ? runHolding(now) : null;
+  if (!now) return null;
+  const run = verdict.takes ? runHolding(now) : null;
   if (run) return refuseHeldRun(db, run, key);
   // Another agent on the same connection, where no session id tells the two apart
-  const indistinct = now && verdict.takes && !verdict.takes.sessionHash ? liveHold(now) : null;
-  const hold = now ? (heldAgainst(now, actor) ?? indistinct) : null;
-  return hold ? refuseHold(db, hold, key, actor, undone) : null;
+  const live = liveHold(now);
+  const indistinct = verdict.takes && !verdict.takes.sessionHash ? live : null;
+  const hold = heldAgainst(now, actor) ?? indistinct;
+  if (hold) return refuseHold(db, hold, key, actor, undone);
+  if (actor.kind !== "connection" || !actor.overMcp) return null;
+  const asAsked = write.status === undefined || now.status === write.status;
+  if (asAsked && (!verdict.takes || live)) return null;
+  const column = getProjectColumns(await db.Project.findById(projectId, "columns").lean()).find((c) => c.id === now.status);
+  return {
+    ok: false,
+    error: `${key} was changed by somebody else at the same moment and is in ${column?.label ?? now.status} now, so it was not ${undone} and you do not have it. Read it again before you go on.`,
+    status: 409,
+  };
 }
 
 export async function logTake(
@@ -1026,9 +1040,10 @@ export async function logTake(
   taskId: string,
   actorId: string,
   before: ITask["hold"],
-  taken: NonNullable<ITask["hold"]>
+  taken: NonNullable<ITask["hold"]>,
+  resumes = false
 ): Promise<void> {
-  const resumed = before?.credentialHash === taken.credentialHash;
+  const resumed = resumes || (!!taken.sessionHash && before?.sessionHash === taken.sessionHash);
   const holder = before && !resumed ? await usernameOf(db, before.user) : "";
   const action = !before ? "hold_taken" : resumed ? "hold_resumed" : "hold_taken_over";
   await logActivity(db, projectId, taskId, actorId, action, "hold", holder, "");
@@ -1401,18 +1416,25 @@ export async function updateTask(
 
   // Only a change is guarded, never an echo: a client that PUTs the whole task back changes nothing
   const reassigns = updates.assignee !== undefined && refId(updates.assignee) !== storedAssignee;
-  const handsOver = reassigns || (updates.agent !== undefined && refId(updates.agent) !== refId(oldTask.agent));
+  // The assigner is stamped on an echo too when nobody was recorded, and it belongs to an assignee
+  const handsOver = reassigns || updates.assignedBy !== undefined;
+  const renamesAgent = updates.agent !== undefined && refId(updates.agent) !== refId(oldTask.agent);
   // Over MCP a column resent is an agent starting the task, as it is in changeStatus
   const resent = updates.status !== undefined && holdActor.kind === "connection" && holdActor.overMcp;
-  const touchesHold = handsOver || leavesColumn || resent;
+  const touchesHold = handsOver || renamesAgent || leavesColumn || resent;
   const keyAndColumns = touchesHold ? await db.Project.findById(projectId, "key columns").lean() : null;
   const taskKey = taskKeyOf(keyAndColumns?.key, oldTask.taskNumber);
-  const hold = judgeHold(oldTask, { status: leavesColumn || resent ? String(updates.status) : undefined, handsOver }, holdActor, keyAndColumns);
-  const undone = leavesColumn || !handsOver ? "moved" : "reassigned";
+  const write = {
+    ...(leavesColumn || resent ? { status: String(updates.status) } : {}),
+    ...(handsOver ? { assignee: refId(updates.assignee) } : {}),
+    ...(renamesAgent ? { agent: refId(updates.agent) } : {}),
+  };
+  const hold = judgeHold(oldTask, write, holdActor, keyAndColumns);
+  const undone = leavesColumn || !(handsOver || renamesAgent) ? "moved" : "reassigned";
   if (hold.conflict) return refuseHold(db, hold.conflict, taskKey, holdActor, undone);
   const startedOnARun = hold.takes ? runHolding(oldTask) : null;
   if (startedOnARun) return refuseHeldRun(db, startedOnARun, taskKey);
-  const assignment = reassigns ? null : await stillAssignable(db, projectId, hold.assignment);
+  const assignment = handsOver ? null : await stillAssignable(db, projectId, hold.assignment);
 
   // A pure reorder is not an edit. Without this every card dragged inside a column
   // reads as "updated just now", which is the same lie the list's reorder endpoint
@@ -1435,11 +1457,17 @@ export async function updateTask(
     ...(hold.takes ? { hold: hold.takes } : {}),
     ...assignment,
   };
+  // What is sent back unchanged is not written, or it would undo what somebody changed since the
+  // read: a take, above all. A run's release clears the assignee, so there the echo is what keeps it.
+  if (!leavesColumn) delete setFields.status;
+  if (updates.assignee !== undefined && !handsOver && !releasesWorker && !assignment) delete setFields.assignee;
+  if (updates.agent !== undefined && !renamesAgent) delete setFields.agent;
 
   // Same rule as `onlyOrder`, for the other way a write can not be an edit: an empty body leaves
   // `updatedAt` as the only field that moved, which is the one a caller reads as proof something
   // was written (BP-497). `leavesColumn` is checked because that arm writes through $unset alone.
   const writesNothing = Object.keys(setFields).length === 0 && !leavesColumn;
+  const unset = { ...(leavesColumn ? UNSET_RUN : {}), ...(hold.ends ? { hold: "" } : {}) };
 
   // Who the task belongs to once this update lands. Read off `setFields` rather than off
   // `updates`, because a status change that leaves the active column while a run holds the task
@@ -1485,13 +1513,13 @@ export async function updateTask(
     {
       _id: taskId,
       project: projectId,
-      ...(leavesColumn ? { status: oldTask.status } : {}),
+      ...(leavesColumn || hold.takes ? { status: oldTask.status } : {}),
       ...(whileAssignedTo ? { assignee: whileAssignedTo } : {}),
       ...hold.filter,
       ...(hold.takes ? NO_RUN : {}),
     },
     // One `$set`, so nothing decided after `setFields` was built can reach one arm and not the other
-    { $set: setFields, ...(leavesColumn ? { $unset: { ...UNSET_RUN, ...(hold.ends ? { hold: "" } : {}) } } : {}) },
+    { $set: setFields, ...(Object.keys(unset).length > 0 ? { $unset: unset } : {}) },
     { returnDocument: "after", runValidators: true, timestamps: !onlyOrder && !writesNothing }
   ).populate(taskPopulateFields);
 
@@ -1500,10 +1528,11 @@ export async function updateTask(
     if (current && whileAssignedTo && refId(current.assignee) !== whileAssignedTo) {
       return { ok: false, error: HANDED_ON, status: 403 };
     }
-    const taken = await takenMeanwhile(db, projectId, taskId, hold, holdActor, taskKey, undone);
+    const taken = await takenMeanwhile(db, projectId, taskId, hold, holdActor, taskKey, write, undone);
     if (taken) return taken;
     // Lost the race rather than deleted: see the identical branch in changeStatus.
     if (current && leavesColumn) return { ok: true, data: current as ITask };
+    if (current) return { ok: false, error: CHANGED_MEANWHILE, status: 409 };
     return { ok: false, error: "Task not found", status: 404 };
   }
 

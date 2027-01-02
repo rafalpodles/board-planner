@@ -16,7 +16,9 @@ vi.mock("./db", () => ({ connectDB: vi.fn() }));
 vi.mock("./organisation", () => ({ getOrganisation }));
 vi.mock("@/models/user", () => ({ User: { exists: userExists } }));
 const taskUpdateMany = vi.hoisted(() => vi.fn());
-vi.mock("@/models/task", () => ({ Task: { updateMany: taskUpdateMany } }));
+const BOARD = "64b7f0000000000000000009";
+vi.mock("@/models/task", () => ({ Task: { updateMany: taskUpdateMany, find: () => ({ select: () => ({ lean: async () => [{ project: BOARD }, { project: BOARD }] }) }) } }));
+vi.mock("./grants", async (original) => ({ ...(await original<typeof import("./grants")>()), permissionsIn: async () => ["task.edit.assigned"] }));
 
 const { withWorker, withAuth, protocolOf, withEntitlement, refusedOnThisHost } = await import("./middleware");
 const { scoped } = await import("./db-scope");
@@ -194,7 +196,7 @@ describe("the db a handler is handed (BP-663)", () => {
     await withAuth(handler)(request(), { params: paramsOf() });
     expect(order).toEqual(["renewed", "handled"]);
     expect(taskUpdateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ "hold.sessionHash": "session", organisation: Types.ObjectId.createFromHexString(OTHER) }),
+      expect.objectContaining({ "hold.sessionHash": "session", project: BOARD, organisation: Types.ObjectId.createFromHexString(OTHER) }),
       { $set: { "hold.renewedAt": expect.any(Date) } },
       { timestamps: false }
     );

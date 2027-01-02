@@ -31,6 +31,7 @@ const project = {
 };
 
 let linkFailure: Error | null = null;
+let takenMeanwhile: { status?: string; hold?: { renewedAt: Date } } = {};
 
 const ACCOUNTS = [{ _id: MEMBER, username: "maya", email: "maya.k@example.com" }];
 
@@ -67,6 +68,7 @@ function fakeDb({ existing = [] as Existing[], failOn = 0, landBeforeFailing = 0
     Task: {
       find: (filter: Record<string, unknown>) => {
         writes.taskQueries.push(filter);
+        if (filter._id) return chain(() => rows.filter((r) => (filter._id as { $in: unknown[] }).$in.includes(r._id)).map((r) => ({ ...r, ...takenMeanwhile })));
         if (!filter["externalRef.id"]) return chain(() => (linkFailure ? (() => { throw linkFailure; })() : []));
         const ids = (filter["externalRef.id"] as { $in: string[] }).$in;
         return chain(() => [
@@ -110,6 +112,7 @@ const run = (db: never, tasks: Record<string, unknown>[], mapping = {}, dryRun =
 
 beforeEach(() => {
   vi.clearAllMocks();
+  takenMeanwhile = {};
   recipientsWithAccess.mockImplementation(async (_db: unknown, ids: string[]) => ids);
 });
 
@@ -573,6 +576,22 @@ describe("runImport", () => {
       { id: "1", what: "its assignee: an agent session is working on it" },
       { id: "1", what: "its column: an agent session is working on it" },
     ]);
+  });
+
+  it("writes no history row for a task a session took meanwhile, and says what it left", async () => {
+    const moved = () => logActivities.mock.calls.flatMap((c) => c[1] as { action: string }[]).filter((r) => r.action === "status_changed");
+    const { db } = fakeDb({ existing: [{ id: "1", status: "backlog" }] });
+    takenMeanwhile = { status: "doing", hold: { renewedAt: new Date() } };
+    const report = await run(db, [{ id: "1", title: "a", status: "done", assignee: "maya" }]);
+    expect(moved()).toEqual([]);
+    expect(report.notImported).toEqual([
+      { id: "1", what: "its assignee: an agent session is working on it" },
+      { id: "1", what: "its column: an agent session is working on it" },
+    ]);
+
+    takenMeanwhile = {};
+    await run(fakeDb({ existing: [{ id: "1", status: "backlog" }] }).db, [{ id: "1", title: "a", status: "done", assignee: "maya" }]);
+    expect(moved()).toHaveLength(1);
   });
 
   it("guards the column and the assignee again in the write, for a session that takes the task meanwhile", async () => {

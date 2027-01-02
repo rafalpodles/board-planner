@@ -1,4 +1,3 @@
-import { PERSON, UNATTENDED } from "@/lib/task-hold";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 
@@ -89,6 +88,7 @@ vi.mock("@/lib/middleware", async () => {
 });
 
 const { scopedToDefaultOrganisation } = await import("@/lib/db-scope");
+const { PERSON, UNATTENDED } = await import("@/lib/task-hold");
 const { GET, PUT, DELETE } = await import("./route");
 
 const TASK = "507f1f77bcf86cd799439011";
@@ -588,6 +588,21 @@ describe("GET: whether machines have given up on the task", () => {
     [{ attempts: 4 }, true],
   ])("with execution %o answers %s", async (execution, expected) => {
     expect(await served(execution)).toBe(expected);
+  });
+});
+
+describe("GET: who holds the task (BP-1246)", () => {
+  it("answers who, through what and until when, and none of the keys", async () => {
+    const at = new Date("2027-01-01T10:00:00.000Z");
+    const hold = { user: TASK, client: "Codex", sessionHash: "s-key", credentialHash: "c-key", takenAt: at, renewedAt: at, from: { status: "todo" } };
+    const task = { hold, decision: null, relations: [], toObject: () => ({ taskNumber: 1, hold }) };
+    const select = vi.fn(() => ({ populate: () => ({ populate: () => Promise.resolve(task) }) }));
+    taskFindOne.mockReturnValue({ select });
+    const res = await GET(new Request(`https://app.example.com/api/projects/p1/tasks/${TASK}`), ctx());
+    const body = await res.json();
+    expect(select).toHaveBeenCalledWith(expect.stringMatching(/\+hold$/));
+    expect(body.hold).toMatchObject({ client: "Codex", since: "2027-01-01T10:00:00.000Z", expiresAt: "2027-01-01T12:00:00.000Z" });
+    expect(JSON.stringify(body)).not.toMatch(/-key|Hash/);
   });
 });
 

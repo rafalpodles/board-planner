@@ -19,7 +19,7 @@ and agents work the same tasks under the same rules.
 <img src="https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs&logoColor=white" alt="Next.js 16">
 <img src="https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white" alt="TypeScript">
 <img src="https://img.shields.io/badge/MongoDB-4.4%2B-47A248?logo=mongodb&logoColor=white" alt="MongoDB 4.4+">
-<img src="https://img.shields.io/badge/MCP-80%20tools-5b8cff" alt="MCP: 80 tools">
+<img src="https://img.shields.io/badge/MCP-82%20tools-5b8cff" alt="MCP: 82 tools">
 <img src="https://img.shields.io/badge/self--hosted-docker%20compose-2496ED?logo=docker&logoColor=white" alt="Self-hosted">
 
 <br><br>

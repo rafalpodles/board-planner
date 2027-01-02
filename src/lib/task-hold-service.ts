@@ -21,6 +21,7 @@ import {
 import { taskKeyOf } from "@/lib/task-key";
 import {
   announceStatusChange,
+  CHANGED_MEANWHILE,
   logAssigneeMove,
   logTake,
   NO_RUN,
@@ -32,7 +33,6 @@ import {
 } from "@/lib/task-service";
 
 const ATTEMPTS = 3;
-const CHANGED = "The task changed while this was being written. Read it again and retry.";
 
 type Refusal = Extract<TaskServiceResult, { ok: false }>;
 export type HoldResult = { ok: true; data: ITask; hold: ApiTaskHold | null; alreadyHeld?: true } | Refusal;
@@ -70,10 +70,6 @@ export async function takeTask(
     if (task.execution?.runId) {
       return refuse(key, by, `${key} is being worked on by a worker machine, so it was not taken. Leave it and take another task.`);
     }
-    if (task.agent) {
-      return refuse(key, by, `${key} names an agent, so it is a worker machine's to run and was not taken. Take another task; a person can take the agent off it in the app.`);
-    }
-
     const live = liveHold(task, now);
     if (firstSeen === undefined) firstSeen = live;
     const mine = !!live && isHolder(live, actor);
@@ -96,6 +92,13 @@ export async function takeTask(
       firstSeen?.takenAt.getTime() === live.takenAt.getTime();
     if (live && !resumes) return refuseHold(db, live, key, actor, "taken");
 
+    // After the hold: a task that came to name an agent while this connection had it is still its to carry on or give back
+    if (task.agent && !resumes) {
+      return refuse(key, by, `${key} names an agent, so it is a worker machine's to run and was not taken. Take another task; a person can take the agent off it in the app.`);
+    }
+    if (roleOf(project, task.status) === "done") {
+      return refuse(key, by, `${key} is in a done column, so it was not taken. Take another task; if this one needs more work, move it to an approved column with change_task_status first.`);
+    }
     if (!(await canBeAssigned(db, actor.user, projectId))) {
       return refuse(key, by, `Your role on this board does not take assignments, so ${key} was not taken.`, 403);
     }
@@ -113,7 +116,7 @@ export async function takeTask(
         project: projectId,
         status: task.status,
         assignee: task.assignee ?? null,
-        agent: null,
+        agent: task.agent ?? null,
         ...NOT_ARCHIVED,
         ...NO_RUN,
         ...(live ? samePin(live) : notHeldAgainst(UNATTENDED, now)),
@@ -127,7 +130,7 @@ export async function takeTask(
     ).populate(taskPopulateFields);
     if (!taken) continue;
 
-    await logTake(db, projectId, taskId, actor.user, task.hold, hold);
+    await logTake(db, projectId, taskId, actor.user, task.hold, hold, resumes);
     await logAssigneeMove(db, projectId, taskId, actor.user, task.assignee, actor.user);
     if (moves) {
       await logActivity(db, projectId, taskId, actor.user, "status_changed", "status", task.status, column);
@@ -135,7 +138,7 @@ export async function takeTask(
     }
     return { ok: true, data: taken as ITask, hold: (await shownHold(db, hold)) ?? null };
   }
-  return { ok: false, error: CHANGED, status: 409 };
+  return { ok: false, error: CHANGED_MEANWHILE, status: 409 };
 }
 
 /** The holder gives its task back, or a person in the app takes it from whichever session has it */
@@ -163,7 +166,7 @@ export async function releaseHold(
       before && before.role !== "active"
         ? before.id
         : (getProjectColumns(project).find((c) => c.role === "approved")?.id ?? defaultStatusFor(project));
-    // As an unattended writer whoever asks: a task that came to name an agent starts nobody's machine
+    // As an unattended writer whoever asks: a task that came to name an agent does not start the holder's machine
     const assignment = await stillAssignable(db, projectId, givenBack(task, UNATTENDED));
 
     const released = await db.Task.findOneAndUpdate(
@@ -181,5 +184,5 @@ export async function releaseHold(
     }
     return { ok: true, data: released as ITask, hold: null };
   }
-  return { ok: false, error: CHANGED, status: 409 };
+  return { ok: false, error: CHANGED_MEANWHILE, status: 409 };
 }
