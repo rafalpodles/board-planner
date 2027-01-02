@@ -475,6 +475,7 @@ test.describe("editing a block an agent is built from", () => {
 
     const deleted = blockWrite(page, "DELETE");
     await page.getByRole("button", { name: "Delete House rules" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
     expect((await deleted).status()).toBe(409);
     await expect(
       page.getByText(`Still used by ${AGENT_NAME}. Take it out of those agents first.`)
@@ -483,6 +484,56 @@ test.describe("editing a block an agent is built from", () => {
     expect((await storedAgent(AGENT_NAME))?.composition).toEqual(composition);
   });
 });
+
+for (const width of [1280, 375]) {
+  test(`BP-1323: the audit log says who added, changed and deleted a step and a gate at ${width} px, without the prompt`, async ({
+    page,
+  }) => {
+    const PROMPT = "Sing the release notes aloud";
+    await page.setViewportSize({ width, height: 800 });
+    await signIn(page);
+    await openCatalog(page, "Steps");
+    const dialog = page.getByRole("dialog");
+    const button = (within: Page | Locator, name: string) => within.getByRole("button", { name, exact: true });
+
+    await button(page, "New Step").click();
+    await dialog.getByLabel("Name").fill("Sing");
+    await dialog.getByLabel("What It Should Do").fill(PROMPT);
+    await button(dialog, "Create").click();
+    await expect(dialog).toBeHidden();
+
+    for (const edit of [`${PROMPT} twice`, null]) {
+      await button(page, "Sing").click();
+      if (edit) await dialog.getByLabel("What It Should Do").fill(edit);
+      const saved = blockWrite(page, "PUT");
+      await button(dialog, "Save").click();
+      expect((await saved).status()).toBe(200);
+      await expect(dialog).toBeHidden();
+    }
+
+    await button(page, "Delete Sing").click();
+    await expect(dialog).toContainText("Its text cannot be brought back.");
+    await button(dialog, "Delete").click();
+    await expect(dialog).toBeHidden();
+    await expect(button(page, "Sing")).toHaveCount(0);
+    await expect(button(page, "New Step")).toBeFocused();
+
+    await page.getByRole("tab", { name: "Gates" }).click();
+    await button(page, "New Gate").click();
+    await dialog.getByLabel("Name").fill("Sing small");
+    await button(dialog, "Create").click();
+    await expect(dialog).toBeHidden();
+
+    await page.goto("/settings/audit");
+    const rows = page.getByRole("row").filter({ hasText: "Sing" });
+    await expect(rows).toHaveCount(4);
+    await expect(rows.nth(0)).toContainText(/admin.*Gate created.*Sing small/);
+    await expect(rows.nth(1)).toContainText(/admin.*Step deleted/);
+    await expect(rows.nth(2)).toContainText(/Step changed.*Prompt changed/);
+    await expect(rows.nth(3)).toContainText(/Step created/);
+    await expect(page.getByText(PROMPT)).toHaveCount(0);
+  });
+}
 
 // BP-755. A kind no worker implements used to be stored as sent; the run found out at that gate,
 // after every step before it had spent model time.

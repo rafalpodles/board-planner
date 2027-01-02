@@ -1319,13 +1319,21 @@ test.describe("what else points at what", () => {
     await page.getByRole("button", { name: "Create" }).click();
     await expect(page.getByRole("button", { name: "Nobody uses me", exact: true })).toBeVisible();
 
+    await page.getByRole("button", { name: "Delete Nobody uses me" }).click();
+    const question = page.getByRole("dialog", { name: "Delete Nobody uses me?" });
+    await expect(question).toContainText("It cannot be brought back.");
+    await question.getByRole("button", { name: "Cancel" }).click();
+    await expect(question).toBeHidden();
+    await expect(page.getByRole("button", { name: "Nobody uses me", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Delete Nobody uses me" }).click();
+
     // The status is what separates this from the bug: a 500 also removes nothing, so asserting
     // only that the row is gone would read the same against a server that had thrown.
     const [response] = await Promise.all([
       page.waitForResponse(
         (r) => r.request().method() === "DELETE" && /\/api\/agent-blocks\//.test(r.url())
       ),
-      page.getByRole("button", { name: "Delete Nobody uses me" }).click(),
+      question.getByRole("button", { name: "Delete", exact: true }).click(),
     ]);
     expect(response.status(), "the delete answered something other than 200").toBe(200);
 
@@ -1379,6 +1387,7 @@ test.describe("what else points at what", () => {
     await page.reload();
     await page.getByRole("tab", { name: "Gates" }).click();
     await page.getByRole("button", { name: "Delete House style" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
 
     await expect(
       page.getByText(`Still used by ${DEFAULT_AGENT}. Take it out of those agents first.`)
@@ -1432,6 +1441,7 @@ test.describe("what else points at what", () => {
     await page.reload();
     await page.getByRole("tab", { name: "Gates" }).click();
     await page.getByRole("button", { name: "Delete Old school" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
 
     await expect(
       page.getByText(`Still used by ${DEFAULT_AGENT}. Take it out of those agents first.`)

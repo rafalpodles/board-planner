@@ -147,6 +147,7 @@ export default function AgentsPage() {
               rows={store.allGates}
               onDelete={isAdmin ? store.removeBlock : undefined}
               onEdit={setEditing}
+              returnFocusTo={actionButton}
             />
           </Section>
         </TabPanel>
@@ -160,6 +161,7 @@ export default function AgentsPage() {
               rows={store.allSteps}
               onDelete={isAdmin ? store.removeBlock : undefined}
               onEdit={setEditing}
+              returnFocusTo={actionButton}
             />
           </Section>
         </TabPanel>

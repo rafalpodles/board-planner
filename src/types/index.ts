@@ -2340,6 +2340,12 @@ export const INSTANCE_AUDIT_ACTIONS = [
   "skill_created",
   "skill_updated",
   "skill_deleted",
+  "gate_created",
+  "gate_updated",
+  "gate_deleted",
+  "step_created",
+  "step_updated",
+  "step_deleted",
 ] as const;
 
 export type InstanceAuditAction = (typeof INSTANCE_AUDIT_ACTIONS)[number];

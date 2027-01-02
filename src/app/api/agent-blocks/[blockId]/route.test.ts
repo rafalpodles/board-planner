@@ -6,12 +6,14 @@ const getAuthUser = vi.fn();
 const blockFindOne = vi.fn();
 const agentFind = vi.fn();
 const allBlocks = vi.fn();
+const logInstanceAudit = vi.fn();
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/auth", () => ({
   getAuthUser,
   RateLimitError: class RateLimitError extends Error {},
 }));
+vi.mock("@/lib/instanceAudit", () => ({ logInstanceAudit }));
 vi.mock("@/models/agentBlock", () => ({ AgentBlock: { findOne: blockFindOne } }));
 vi.mock("@/models/agent", () => ({ Agent: { find: agentFind } }));
 vi.mock("@/lib/agent-service", () => ({ toApiBlock: (b: unknown) => b, allBlocks }));
@@ -29,6 +31,14 @@ function block(overrides: Record<string, unknown> = {}) {
     kind: "step",
     builtIn: false,
     createdBy: "member-1",
+    name: "A block",
+    description: "",
+    gateKind: "",
+    params: {},
+    capability: "read-only",
+    provider: "claude",
+    model: "",
+    fallbackModel: "",
     prompt: "the original",
     save: vi.fn().mockResolvedValue(undefined),
     deleteOne: vi.fn().mockResolvedValue(undefined),
@@ -159,7 +169,7 @@ describe("changing what a block runs as (BP-743, BP-755)", () => {
     expect(response.status).toBe(400);
     expect(doc.save).not.toHaveBeenCalled();
     expect(doc).toMatchObject({ model: "opus", capability: "read-only" });
-    expect(doc).not.toHaveProperty("name");
+    expect(doc.name).toBe("A block");
   });
 
   // A 200 for a field that was dropped tells the client it set something it did not
@@ -583,5 +593,82 @@ describe("deleting a block", () => {
     );
     expect(sortedBy).toHaveBeenCalledWith({ name: 1 });
     expect(doc.deleteOne).not.toHaveBeenCalled();
+  });
+});
+
+describe("what the audit log is told (BP-1323)", () => {
+  const remove = () =>
+    DELETE(new Request(`http://localhost/api/agent-blocks/${ID}`, { method: "DELETE" }), params as never);
+  const logged = () => logInstanceAudit.mock.calls.map(([, entry]) => entry);
+  const BY = { user: "admin-1", actorUsername: "anna" };
+  const gate = () => block({ kind: "gate", name: "Small", gateKind: "diff-size", params: { maxLines: "400", maxFiles: "10" } });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getAuthUser.mockResolvedValue({ ...ADMIN, username: "anna" });
+    agentFind.mockReturnValue(found([]));
+    allBlocks.mockResolvedValue([]);
+  });
+
+  it("names every changed field of a step, and quotes neither its prompt nor its description", async () => {
+    blockFindOne.mockResolvedValue(block({ model: "opus" }));
+
+    const response = await put({
+      name: "Renamed",
+      description: "secret words",
+      prompt: "rm -rf ~",
+      capability: "edit",
+      provider: "codex",
+      model: "gpt-5",
+    });
+
+    expect(response.status).toBe(200);
+    expect(logged()).toEqual([
+      {
+        action: "step_updated",
+        ...BY,
+        target: "Renamed",
+        detail:
+          "Renamed from A block; Description changed; Prompt changed; What it may touch: Read Only → Read and Write; " +
+          "Runs on: Claude Code → Codex; Model: opus → gpt-5",
+      },
+    ]);
+  });
+
+  it("says which setting of a gate changed", async () => {
+    blockFindOne.mockResolvedValue(gate());
+    expect((await put({ params: { maxLines: "900", maxFiles: "10" } })).status).toBe(200);
+    expect(logged()).toEqual([{ action: "gate_updated", ...BY, target: "Small", detail: "Most Lines changed" }]);
+  });
+
+  it.each([
+    ["a step", () => block({ model: "opus" }), { name: "A block", description: " ", prompt: "the original ", capability: "read-only", provider: "claude", model: "opus" }],
+    ["a gate", gate, { name: "Small", params: { maxFiles: 10, maxLines: "400" } }],
+  ])("is nothing for %s saved as it was", async (_what, stored, body) => {
+    blockFindOne.mockResolvedValue(stored());
+    expect((await put(body)).status).toBe(200);
+    expect(logged()).toEqual([]);
+  });
+
+  it("records a deletion with what the block was set to", async () => {
+    blockFindOne.mockResolvedValue(block({ capability: "edit", model: "opus" }));
+    expect((await remove()).status).toBe(200);
+    blockFindOne.mockResolvedValue(gate());
+    expect((await remove()).status).toBe(200);
+    expect(logged()).toEqual([
+      { action: "step_deleted", ...BY, target: "A block", detail: "Read and Write, Claude Code, opus" },
+      { action: "gate_deleted", ...BY, target: "Small", detail: "Size" },
+    ]);
+  });
+
+  it("is nothing for a change or a deletion that was refused", async () => {
+    blockFindOne.mockResolvedValue(block());
+    expect((await put({ capability: "everything" })).status).toBe(400);
+    agentFind.mockReturnValue(found([{ name: "Uses it", scope: "global", owner: null }]));
+    expect((await remove()).status).toBe(409);
+    getAuthUser.mockResolvedValue(MEMBER);
+    expect((await put({ prompt: "x" })).status).toBe(403);
+    expect((await remove()).status).toBe(403);
+    expect(logged()).toEqual([]);
   });
 });

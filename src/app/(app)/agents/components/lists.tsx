@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ApiAgent, ApiAgentBlock, ApiSkillSummary, SkillCheck } from "@/types";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { IconButton } from "@/components/ui/IconButton";
 import { BUCKETS, CAPABILITIES, gateKindByKey } from "../catalog";
 import { formatFileSize } from "@/lib/storage-size";
@@ -121,25 +122,73 @@ export function BlockList({
   rows,
   onDelete,
   onEdit,
+  returnFocusTo,
 }: {
   rows: ApiAgentBlock[];
   onDelete?: (blockId: string) => Promise<void>;
   onEdit: (block: ApiAgentBlock) => void;
+  returnFocusTo: React.RefObject<HTMLElement | null>;
 }) {
+  const [deleting, setDeleting] = useState<ApiAgentBlock | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function confirmDelete() {
+    if (!deleting || !onDelete) return;
+    setBusy(true);
+    setError("");
+    try {
+      await onDelete(deleting._id);
+      setDeleting(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <Rows>
-      {rows.map((row) => (
-        <Row
-          key={row.key}
-          name={row.name}
-          builtIn={row.builtIn}
-          summary={blockSummary(row)}
-          description={row.description}
-          onOpen={() => onEdit(row)}
-          action={onDelete && !row.builtIn && <DeleteButton label={row.name} onDelete={() => onDelete(row._id)} />}
-        />
-      ))}
-    </Rows>
+    <>
+      <Rows>
+        {rows.map((row) => (
+          <Row
+            key={row.key}
+            name={row.name}
+            builtIn={row.builtIn}
+            summary={blockSummary(row)}
+            description={row.description}
+            onOpen={() => onEdit(row)}
+            action={
+              onDelete &&
+              !row.builtIn && (
+                <IconButton
+                  variant="dangerGhost"
+                  size="xs"
+                  touchTarget="overlay"
+                  aria-label={`Delete ${row.name}`}
+                  onClick={() => {
+                    setError("");
+                    setDeleting(row);
+                  }}
+                >
+                  <X aria-hidden className="h-4 w-4" />
+                </IconButton>
+              )
+            }
+          />
+        ))}
+      </Rows>
+      <ConfirmDialog
+        open={deleting !== null}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => void confirmDelete()}
+        title={`Delete ${deleting?.name ?? ""}?`}
+        message={deleting?.kind === "step" ? "Its text cannot be brought back." : "It cannot be brought back."}
+        loading={busy}
+        error={error}
+        returnFocusTo={returnFocusTo}
+      />
+    </>
   );
 }
 

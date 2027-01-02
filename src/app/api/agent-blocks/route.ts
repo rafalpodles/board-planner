@@ -1,6 +1,8 @@
 import { readAuthenticatedJsonBody } from "@/lib/request-body";
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
+import { logInstanceAudit } from "@/lib/instanceAudit";
+import { blockAction, blockSetup } from "@/lib/agent-block-audit";
 import { withAdmin, withAuth } from "@/lib/middleware";
 import { allBlocks, freeBlockKey, toApiBlock } from "@/lib/agent-service";
 import {
@@ -71,6 +73,14 @@ export const POST = withAdmin(async (request, { user, db }) => {
     deterministic: false,
     createdBy: user._id,
   });
+  const created = toApiBlock(block.toObject());
+  await logInstanceAudit(db, {
+    action: blockAction(kind, "created"),
+    user: user._id,
+    actorUsername: user.username,
+    target: created.name,
+    detail: blockSetup(created),
+  });
 
-  return NextResponse.json(toApiBlock(block.toObject()), { status: 201 });
+  return NextResponse.json(created, { status: 201 });
 });

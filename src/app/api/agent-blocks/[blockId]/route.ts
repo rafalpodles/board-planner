@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { withAuth } from "@/lib/middleware";
+import { logInstanceAudit } from "@/lib/instanceAudit";
+import { blockAction, blockChanges, blockSetup } from "@/lib/agent-block-audit";
 import type { ScopedDb } from "@/lib/db-scope";
 import { allBlocks, toApiBlock } from "@/lib/agent-service";
 import {
@@ -142,6 +144,7 @@ export const PUT = withAuth(async (request, { params, user, db }) => {
   const refusal = fieldRefusal(block, body);
   if (refusal) return NextResponse.json({ error: refusal }, { status: 400 });
 
+  const before = toApiBlock(block.toObject());
   const previousCapability = block.capability;
   const capabilityChanged = body.capability !== undefined && body.capability !== previousCapability;
   if (typeof body.name === "string" && body.name.trim()) block.name = body.name.trim();
@@ -166,7 +169,17 @@ export const PUT = withAuth(async (request, { params, user, db }) => {
     if (breaks) return NextResponse.json({ error: breaks }, { status: 409 });
   }
 
+  const changes = blockChanges(before, toApiBlock(block.toObject()));
   await block.save();
+  if (changes.length > 0) {
+    await logInstanceAudit(db, {
+      action: blockAction(block.kind, "updated"),
+      user: user._id,
+      actorUsername: user.username,
+      target: block.name,
+      detail: changes.join("; "),
+    });
+  }
   return NextResponse.json(toApiBlock(block.toObject()));
 });
 
@@ -206,5 +219,12 @@ export const DELETE = withAuth(async (_request, { params, user, db }) => {
   }
 
   await block.deleteOne();
+  await logInstanceAudit(db, {
+    action: blockAction(block.kind, "deleted"),
+    user: user._id,
+    actorUsername: user.username,
+    target: block.name,
+    detail: blockSetup(toApiBlock(block.toObject())),
+  });
   return NextResponse.json({ ok: true });
 });

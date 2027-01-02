@@ -2,12 +2,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const getAuthUser = vi.fn();
 const create = vi.fn();
+const logInstanceAudit = vi.fn();
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/auth", () => ({
   getAuthUser,
   RateLimitError: class RateLimitError extends Error {},
 }));
+vi.mock("@/lib/instanceAudit", () => ({ logInstanceAudit }));
 vi.mock("@/models/agentBlock", () => ({ AgentBlock: { create } }));
 vi.mock("@/lib/agent-service", () => ({
   allBlocks: vi.fn().mockResolvedValue([]),
@@ -38,7 +40,7 @@ const STEP = { kind: "step", name: "mine", prompt: "rm -rf ~", capability: "edit
 describe("POST /api/agent-blocks", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    create.mockResolvedValue({ toObject: () => ({ key: "a-key" }) });
+    create.mockImplementation(async (doc) => ({ toObject: () => doc }));
   });
 
   it("refuses an ordinary member, who could otherwise author what the worker runs", async () => {
@@ -75,7 +77,7 @@ describe("POST /api/agent-blocks — what the worker must be able to run", () =>
   beforeEach(() => {
     vi.clearAllMocks();
     getAuthUser.mockResolvedValue(ADMIN);
-    create.mockResolvedValue({ toObject: () => ({ key: "a-key" }) });
+    create.mockImplementation(async (doc) => ({ toObject: () => doc }));
   });
 
   it.each([
@@ -134,7 +136,7 @@ describe("POST /api/agent-blocks — a gate's parameters", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getAuthUser.mockResolvedValue(ADMIN);
-    create.mockResolvedValue({ toObject: () => ({ key: "a-key" }) });
+    create.mockImplementation(async (doc) => ({ toObject: () => doc }));
   });
 
   it("keeps only the parameters its kind declares", async () => {
@@ -167,7 +169,7 @@ describe("POST /api/agent-blocks — the provider of a step", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getAuthUser.mockResolvedValue(ADMIN);
-    create.mockResolvedValue({ toObject: () => ({ key: "a-key" }) });
+    create.mockImplementation(async (doc) => ({ toObject: () => doc }));
   });
 
   it("stores a step on Claude when no provider is named, as every step was before", async () => {
@@ -202,5 +204,30 @@ describe("POST /api/agent-blocks — the provider of a step", () => {
     await post({ kind: "gate", name: "Mine", gateKind: "diff-size", provider: "codex" });
 
     expect(create.mock.calls[0][0]).toMatchObject({ provider: "claude" });
+  });
+});
+
+describe("what the audit log is told of a new block (BP-1323)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getAuthUser.mockResolvedValue({ ...ADMIN, username: "anna" });
+    create.mockImplementation(async (doc) => ({ toObject: () => doc }));
+  });
+
+  it.each([
+    ["step_created", { ...STEP, model: "opus" }, "mine", "Read and Write, Claude Code, opus"],
+    ["gate_created", { kind: "gate", name: " Small ", gateKind: "diff-size", params: { maxLines: "50" } }, "Small", "Size"],
+  ])("is %s, with who and which one, and never the prompt", async (action, body, target, detail) => {
+    expect((await post(body)).status).toBe(201);
+    expect(logInstanceAudit.mock.calls.map(([, entry]) => entry)).toEqual([
+      { action, user: "admin-1", actorUsername: "anna", target, detail },
+    ]);
+  });
+
+  it("is nothing for one that was refused", async () => {
+    expect((await post({ ...STEP, capability: "everything" })).status).toBe(400);
+    getAuthUser.mockResolvedValue(MEMBER);
+    expect((await post(STEP)).status).toBe(403);
+    expect(logInstanceAudit).not.toHaveBeenCalled();
   });
 });
