@@ -643,6 +643,12 @@ describe("a person whose write loses to somebody else's", () => {
     if (how === "updateTask") expect(task().title).toBe("b");
   });
 
+  it("is the only one it is decided again for: an agent does not move a task on from where a person put it", async () => {
+    store.beforeWrite = () => { task().status = "done"; };
+    expect(await changeStatus(db, P, T, "review", "pm", { holdActor: UNATTENDED })).toMatchObject({ ok: true, data: { status: "done" } });
+    expect(task().status).toBe("done");
+  });
+
   it("does not write over the change what the form only sent back", async () => {
     store.beforeWrite = () => takenBy(first);
     await edit({ title: "b", status: "review", assignee: "ola" });
