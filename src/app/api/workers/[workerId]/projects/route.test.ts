@@ -10,6 +10,8 @@ const workerUpdateOne = vi.fn();
 const projectFind = vi.fn();
 const projectUpdateOne = vi.fn();
 const logInstanceAudit = vi.fn();
+const raiseBoardVersion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion }));
 let ownedByCaller: string[] = [];
 const projectIdsPermitting = vi.fn(async (_db: unknown, user: { role: string }, ids: string[]) =>
   new Set(user.role === "admin" ? ids : ids.filter((id) => ownedByCaller.includes(id)))
@@ -173,6 +175,13 @@ describe("PUT the selection", () => {
       expect.objectContaining({ action: "project_workers_enabled", target: "SB" })
     );
     expect(json.leftDisabled).toEqual([]);
+  });
+
+  // A card says it waits for its assignee to accept it only while workers run for the board
+  it("tells the open board whose workers it switched on, and no other (BP-1284)", async () => {
+    ownedByCaller = [OFF];
+    await PUT(putRequest({ projects: [SERVED, OFF] }), ctx());
+    expect(raiseBoardVersion.mock.calls.map(([, project]) => project)).toEqual([OFF]);
   });
 
   it("leaves a locked project switched off and says so, even for an admin", async () => {

@@ -1,6 +1,8 @@
 {
   "raises": [
     "src/app/api/projects/[projectId]/tasks/claim/route.ts",
+    "src/app/api/workers/[workerId]/projects/route.ts",
+    "src/app/api/workers/enrolment/device/[userCode]/approve/route.ts",
     "src/ee/ai/triage.ts",
     "src/ee/connectors/jira/sync.ts",
     "src/lib/account-removal.ts",
@@ -8,8 +10,10 @@
     "src/lib/github-sync.ts",
     "src/lib/pm/agent.ts",
     "src/lib/pm/proposals.ts",
+    "src/lib/rule-evidence.ts",
     "src/lib/task-decisions.ts",
     "src/lib/task-hold.ts",
+    "src/lib/task-questions.ts",
     "src/lib/task-service.ts"
   ],
   "raisedElsewhere": {
@@ -19,6 +23,7 @@
     "src/app/api/task-leaf/comment/[...ids]/route.ts": "the project middleware: it hands the request to task-comment-route.ts",
     "src/app/api/workers/[workerId]/decisions/route.ts": "createDecision and settleDecision in task-decisions.ts",
     "src/app/api/workers/[workerId]/events/route.ts": "recordTaskPhase in task-service.ts, when the phase is another one",
+    "src/app/api/workers/[workerId]/questions/route.ts": "askQuestion in task-questions.ts",
     "src/ee/connectors/tracker/round.ts": "jira/sync.ts: a background round that wrote, any round that broke off; the project middleware for a button's success",
     "src/ee/connectors/tracker/send.ts": "as tracker/round.ts, which calls it",
     "src/ee/connectors/tracker/settle.ts": "as tracker/round.ts, which calls it",
@@ -47,10 +52,9 @@
     "src/app/api/projects/route.ts": "makes a new project, which nobody has open",
     "src/app/api/roles/[roleId]/route.ts": "which role a sign-in group gets",
     "src/app/api/roles/route.ts": "calls only readers of role-admin.ts",
-    "src/app/api/workers/[workerId]/projects/route.ts": "whether workers may run the project, nothing on a board",
     "src/app/api/workers/[workerId]/route.ts": "calls only a reader of task-decisions.ts",
-    "src/app/api/workers/enrolment/device/[userCode]/approve/route.ts": "whether workers may run the project, nothing on a board",
     "src/instrumentation-node.ts": "seeds default columns on a project without any, at boot",
+    "src/lib/board-activity.ts": "imports only a reader or a constant",
     "src/lib/board-task.ts": "imports only a reader or a constant",
     "src/lib/fleet.ts": "imports only a reader or a constant",
     "src/lib/github-deployments.ts": "how far deployments were read, shown in Insights only",

@@ -2,6 +2,7 @@ import type { ScopedDb } from "@/lib/db-scope";
 import type { ILinkedPR, RuleShortfall } from "@/types";
 import { asUnread, isOwnPullRequest, missingText, PULL_REQUEST_RULES, ruleConflictOf, type RuleBoard, type Unread } from "@/lib/column-rules";
 import { logActivity } from "@/lib/activity";
+import { raiseBoardVersion } from "@/lib/board-version";
 import { decryptSecret } from "@/lib/encryption";
 import { fetchPullRequests, GitHubRateLimited, GitHubRefused, matchPRsToTasks, parseRepoString } from "@/lib/github";
 import { GitLabRefused } from "@/lib/gitlab";
@@ -174,14 +175,18 @@ async function linkWhatIsMissing(db: ScopedDb, project: SyncableProject, task: T
     .sort((one, other) => other.updatedAt.getTime() - one.updatedAt.getTime())
     .slice(0, MOST_READ)
     .map(({ matchedTaskNumbers: _numbers, ...pr }) => ({ ...pr, provider: "github" as const, ci: "unknown" as const }) as unknown as ILinkedPR);
+  let added = false;
   for (const link of links) {
     const { modifiedCount } = await db.Task.updateOne(
       { _id: String(task._id), project: project._id, "linkedPRs.url": { $ne: link.url } },
       { $push: { linkedPRs: link } },
       { timestamps: false }
     );
-    if (modifiedCount > 0) await recordLinkChanges(db, project._id, String(task._id), null, [link], []);
+    if (modifiedCount === 0) continue;
+    added = true;
+    await recordLinkChanges(db, project._id, String(task._id), null, [link], []);
   }
+  if (added) await raiseBoardVersion(db, project._id);
   return links;
 }
 
@@ -202,8 +207,11 @@ export async function rereadOne(db: ScopedDb, projectId: string, task: Task, url
   const confirmed: string[] = [];
   const read = async () => {
     const pull = await READERS[host](db, project, link);
-    if (pull) confirmed.push(url);
-    else if (!project[TOKENS[host]]) return noTokenFor(host);
+    if (pull) {
+      confirmed.push(url);
+      // Stored even when the move is then refused, which the project middleware does not raise for
+      await raiseBoardVersion(db, projectId);
+    } else if (!project[TOKENS[host]]) return noTokenFor(host);
     return ciUnread([pull]);
   };
   asking.unread = (await withinDeadline(asking, read().catch((err) => couldNotRead(err, task, project, host)), host)) ?? asking.unread;
@@ -264,6 +272,7 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, asking: As
     // Beside what is linked too: a second pull request may have merged seconds ago, after the first was closed
     const missing = looksForMore ? linkWhatIsMissing(db, project, task, repositories).then(reread) : Promise.resolve([]);
     const answers = await Promise.allSettled([...linked.map(async (link) => reread([link])), missing]);
+    if (confirmed.length > 0) await raiseBoardVersion(db, projectId);
     const at = answers.findIndex(({ status }) => status === "rejected");
     if (at >= 0) return notRead((answers[at] as PromiseRejectedResult).reason, hostOf(linked[at]));
     return withoutToken ?? ciUnread(answers.flatMap((answer) => (answer.status === "fulfilled" ? answer.value : [])));

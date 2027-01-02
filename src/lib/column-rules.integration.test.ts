@@ -107,7 +107,7 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
   let workerId: string;
   let adminId: string;
   let number = 0;
-  const routes = {} as Record<"status" | "task" | "tasks" | "project" | "columns" | "category" | "import" | "preview", Record<string, Handler>>;
+  const routes = {} as Record<"status" | "task" | "tasks" | "project" | "columns" | "category" | "import" | "preview" | "question" | "answer" | "runs", Record<string, Handler>>;
 
   beforeAll(async () => {
     const { connectDB } = await import("./db");
@@ -123,6 +123,9 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       category: await import("@/app/api/projects/[projectId]/categories/route"),
       import: await import("@/app/api/projects/[projectId]/import/route"),
       preview: await import("@/app/api/projects/[projectId]/column-rules/preview/route"),
+      question: await import("@/app/api/workers/[workerId]/questions/route"),
+      answer: await import("@/app/api/projects/[projectId]/tasks/[taskId]/answer/route"),
+      runs: await import("@/app/api/projects/[projectId]/runs/route"),
     });
 
     const { createSession } = await import("./session");
@@ -203,6 +206,91 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       status: 409, reason: "column_rules", missing: reasons,
     });
   };
+
+  describe("what an open board is told, and then reads (BP-1284)", () => {
+    const version = async () => (await db.Project.findById(projectId, "+boardVersion").lean())?.boardVersion ?? 0;
+    const card = async (id: string) => {
+      const answer = await routes.tasks.GET(new Request("https://board.example/api?view=board", { headers: headers.member }), { params: Promise.resolve({ projectId }) });
+      const body = await answer.json();
+      return ((body.tasks ?? body) as ApiTask[]).find((each) => each._id === id)!;
+    };
+
+    it("is a question an agent asks, and somebody's answer to it", async () => {
+      const execution = { workerId, runId: "run-1", lastRunId: "run-1", statusBefore: "todo", phase: "Implement", startedAt: new Date(), attempts: 1 };
+      const id = await task({ status: "doing", assignee: new Types.ObjectId(adminId), execution });
+      const asked = await call(routes.question.POST, "worker", { taskId: id, runId: "run-1", kind: "question", question: "Which database?" }, { workerId });
+      expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+      expect(await version()).toBe(1);
+      const { status } = await card(id);
+      expect(["in_review", "ready_to_test"]).toContain(status);
+
+      const question = String((await db.Task.findById(id, "+question").lean())!.question!._id);
+      expect((await call(routes.answer.POST, "admin", { question, text: "Postgres" }, { taskId: id })).status).toBe(200);
+      expect(await version()).toBe(2);
+      expect(await card(id)).toMatchObject({ status: "todo" });
+    });
+
+    it("is a run's record of what it proved", async () => {
+      const id = await task({ linkedPRs: [link()] });
+      const { key } = (await db.Project.findById(projectId).lean())!;
+      const sent = await call(routes.runs.POST, "worker", {
+        taskId: id, taskKey: `${key}-1`, runId: "run-1", outcome: "delivered", pullRequests: [{ url: link().url, commit: "a".repeat(40), checks: [{ name: "build", result: "passed" }] }],
+      });
+      expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+      expect(await version()).toBe(1);
+    });
+
+    it("is a move past the rules", async () => {
+      const id = await task();
+      expect((await move(id, "owner", { overrideReason: "Shipped by hand" })).status).toBe(200);
+      expect(await version()).toBe(1);
+      expect(await card(id)).toMatchObject({ status: "done" });
+    });
+
+    it("is what GitHub said of a pull request, though the move was refused for it", async () => {
+      const id = await task({ linkedPRs: [link({ state: "open", ci: "running", ciPassed: false })] });
+      github.pulls.set(7, { number: 7, check: "failure" });
+      refusedFor(await move(id, "adminToken"), "merged:not_merged", "ci:ci_failed");
+      expect(await version()).toBe(1);
+      expect((await card(id)).linkedPRs).toMatchObject([{ number: 7, ci: "failure" }]);
+    });
+
+    it("is a green pull request that turned red, which the move asked about before it was refused", async () => {
+      await board([CI]);
+      const id = await task({ linkedPRs: [link({ state: "open" })] });
+      github.pulls.set(7, { number: 7, check: "failure" });
+      refusedFor(await move(id, "adminToken"), "ci:ci_failed");
+      expect(await version()).toBe(1);
+      expect((await card(id)).linkedPRs).toMatchObject([{ number: 7, ci: "failure" }]);
+    });
+
+    it("is a pull request the refused move found and linked", async () => {
+      const id = await task();
+      const { key } = (await db.Project.findById(projectId).lean())!;
+      github.pulls.set(5, { number: 5, title: `feat: it (${key}-1)` });
+      refusedFor(await move(id, "adminToken"), "merged:not_merged");
+      expect(await version()).toBeGreaterThan(0);
+      expect((await card(id)).linkedPRs).toMatchObject([{ number: 5 }]);
+    });
+
+    it("is that link also when the pull request could not be read after it", async () => {
+      const id = await task();
+      const { key } = (await db.Project.findById(projectId).lean())!;
+      github.pulls.set(5, { number: 5, title: `feat: it (${key}-1)` });
+      github.reading = async () => void (github.calls.at(-1)!.endsWith("/pulls/5") && github.pulls.delete(5));
+      expect((await move(id, "adminToken")).status).toBe(409);
+      expect((await card(id)).linkedPRs).toMatchObject([{ number: 5 }]);
+      expect(await version()).toBe(1);
+    });
+
+    it("is not a refusal that stored nothing on the card", async () => {
+      refusedFor(await move(await task(), "adminToken"), "merged:no_pull_request", "ci:no_pull_request");
+      github.answer = "down";
+      const id = await task({ linkedPRs: [link({ state: "open", ci: "running", ciPassed: false })] });
+      expect((await move(id, "adminToken")).status).toBe(409);
+      expect(await version()).toBe(0);
+    });
+  });
 
   describe("moving a task (changeStatus)", () => {
     it.each(["admin", "member", "adminToken", "memberToken"] as Who[])("refuses %s, says what is missing and stores it", async (who) => {
@@ -1418,7 +1506,7 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     const ruled = await measure({ linkedPRs: [link()] });
     await board(undefined);
     const plain = await measure({});
-    expect(plain.map((calls) => calls.split(" ").length)).toEqual([9, 15, 6]);
+    expect(plain.map((calls) => calls.split(" ").length)).toEqual([10, 16, 7]);
     expect(ruled).toEqual(plain);
     expect(github.calls).toEqual([]);
   });
