@@ -391,17 +391,17 @@ export async function releaseIfAborted(
   reporter: Reporter,
   task: ClaimedTask,
   detail = "",
+  /** Of a run that has pushed: its record is the only thing that names the commit. */
+  settle?: (outcome: OutcomeKind, detail?: string) => void,
 ): Promise<boolean> {
   if (!deps.signal?.aborted) return false;
   // A signal-driven shutdown charges the attempt; an operator's explicit stop does not. See
   // SHUTDOWN_SIGNAL for why the distinction matters.
   const stoppedByProcessSignal = deps.signal.reason === SHUTDOWN_SIGNAL;
   const report = stoppedByProcessSignal ? reporter.requeued : reporter.released;
-  deps.telemetry?.emit({
-    outcome: stoppedByProcessSignal ? "requeued" : "released",
-    taskKey: task.taskKey,
-    detail: "the run was stopped",
-  });
+  const outcome = stoppedByProcessSignal ? "requeued" : "released";
+  if (settle) settle(outcome, "the run was stopped");
+  else deps.telemetry?.emit({ outcome, taskKey: task.taskKey, detail: "the run was stopped" });
   await report(task, `the run was stopped${detail}`);
   return true;
 }
@@ -636,7 +636,8 @@ export async function runTask(
     taskContext = sent;
   };
 
-  // Every exit goes through here, which is what makes it the one place a run can be recorded from.
+  // Every exit goes through here but a stop before anything was pushed, which leaves no record. That
+  // makes it the one place a run can be recorded from.
   // `reason` only ever accompanies "gateRejected" — the gate's own verdict, read back at the next
   // claim so that attempt does not start cold (BP-289).
   const settle = (outcome: OutcomeKind, detail?: string, reason?: string): void => {
@@ -732,6 +733,7 @@ export async function runTask(
     lastResult: EMPTY_RESULT,
   };
   reached = () => onTheRemote([state]);
+  const settleStop = () => (state.pushedCommit ? settle : undefined);
 
   try {
     const budget = createBudget(config.runCeilingMs, now);
@@ -750,7 +752,7 @@ export async function runTask(
 
     for (const [position, entry] of task.agent.sequence.entries()) {
       if (
-        await releaseIfAborted(deps, reporter, task, whatLanded(state, branch))
+        await releaseIfAborted(deps, reporter, task, whatLanded(state, branch), settleStop())
       )
         return;
 
@@ -824,6 +826,7 @@ export async function runTask(
             reporter,
             task,
             whatLanded(state, branch),
+            settleStop(),
           ))
         ) {
           return;
@@ -967,7 +970,7 @@ export async function runTask(
           commands: verdict.commands ?? [],
           durationMs: Math.max(0, now() - gateStartedAt),
         });
-        if (await releaseIfAborted(deps, reporter, task)) return;
+        if (await releaseIfAborted(deps, reporter, task, "", settleStop())) return;
         if (verdict.ok) {
           ignoredBeforeSteps = await ignoredFiles(runner, deps.gitPath, worktree.path);
           state.checks.push(judged(pass));
@@ -1134,7 +1137,7 @@ export async function runTask(
     if (
       !state.merged &&
       !state.mergeQueued &&
-      (await releaseIfAborted(deps, reporter, task, whatLanded(state, branch)))
+      (await releaseIfAborted(deps, reporter, task, whatLanded(state, branch), settleStop()))
     ) {
       return;
     }

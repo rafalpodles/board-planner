@@ -245,6 +245,7 @@ export async function runTaskInRepositories(
       ? `\n\nWhat the run committed in ${stuck.map((leg) => leg.label).join(", ")} is not pushed${kept()}`
       : "";
   };
+  const settleStop = () => (legs.some((leg) => leg.state.pushedCommit) ? settle : undefined);
   const end = async (ending: Ending): Promise<RunDisposition> => {
     if (ending.keep) keepWorktrees = true;
     settle(ending.outcome, ending.detail, ending.reason);
@@ -279,7 +280,7 @@ export async function runTaskInRepositories(
     }
 
     for (const [position, entry] of task.agent.sequence.entries()) {
-      if (await releaseIfAborted(deps, reporter, task, landed())) return;
+      if (await releaseIfAborted(deps, reporter, task, landed(), settleStop())) return;
 
       if (budget.exhausted() || budget.remaining() < MIN_ENTRY_MS) {
         settle("requeued", "the run hit its ceiling");
@@ -301,7 +302,7 @@ export async function runTaskInRepositories(
         if (outcome.kind !== "ok" && legs.some((leg) => leg.state.committed || leg.state.uncommittedWork)) {
           keepWorktrees = true;
         }
-        if (!anyMerged() && (await releaseIfAborted(deps, reporter, task, landed()))) return;
+        if (!anyMerged() && (await releaseIfAborted(deps, reporter, task, landed(), settleStop()))) return;
 
         const ended = await settleStep(outcome, entry);
         if (ended !== undefined) return ended.disposition;
@@ -332,7 +333,7 @@ export async function runTaskInRepositories(
       }
     }
 
-    if (!anyMerged() && (await releaseIfAborted(deps, reporter, task, landed()))) return;
+    if (!anyMerged() && (await releaseIfAborted(deps, reporter, task, landed(), settleStop()))) return;
 
     const delivered = legs.filter((leg) => leg.state.prUrl);
     const urls = delivered.map((leg) => leg.state.prUrl).join(", ");
@@ -778,7 +779,7 @@ export async function runTaskInRepositories(
         commands: verdict.commands ?? [],
         durationMs: Math.max(0, now() - startedGate),
       });
-      if (await releaseIfAborted(deps, reporter, task)) return { outcome: "released", report: async () => {}, disposition: undefined };
+      if (await releaseIfAborted(deps, reporter, task, "", settleStop())) return { outcome: "released", report: async () => {}, disposition: undefined };
       if (verdict.ok) {
         leg.ignoredBeforeSteps = await ignoredFiles(runner, deps.gitPath, leg.worktree.path);
         leg.state.checks.push(judged(pass));

@@ -3356,6 +3356,72 @@ describe("the checks a pull request lists", () => {
       expect(recorded(h).pushedCommits).toEqual(pushedCommits);
     });
 
+    describe("when the run is stopped", () => {
+      async function stopped(at: string, reason: unknown, ...keys: string[]) {
+        const controller = new AbortController();
+        const stop = (here: string) => { if (here === at) controller.abort(reason); };
+        const run = committing(...keys);
+        const edit = run.over.executor.execute;
+        const git = run.over.runner.run;
+        const telemetry = createTelemetry();
+        const endings: TelemetryUpdate[] = [];
+        telemetry.subscribe((update) => { if (isOutcome(update)) endings.push(update); });
+        const h = harness({
+          ...run.over,
+          runner: { run: vi.fn<Runner["run"]>(async (...args) => {
+            const answer = await git(...args);
+            if (args[1].includes("status") && run.shas.length === 2 && answer.stdout === "") stop("tree");
+            return answer;
+          }) },
+          executor: { execute: vi.fn<Executor["execute"]>(async (...args) => { if (edit.mock.calls.length > 0) stop("polish"); return edit(...args); }) },
+          createDelivery: () => deliverySpy({
+            push: vi.fn<Delivery["push"]>(async () => stop("push")),
+            openPr: vi.fn<Delivery["openPr"]>(async () => { stop("pull-request"); return "https://x/pull/7"; }),
+          }),
+          gateFor: (entry) => ({ name: entry.key, run: vi.fn<Gate["run"]>(async () => { stop(entry.key); return { ok: entry.key !== at, reason: "killed" }; }) }),
+          signal: controller.signal,
+          telemetry,
+        });
+        await runTask(h.deps, run.task);
+        return { h, endings };
+      }
+
+      const first = { commit: "sha-edit-1", checks: [passed("build")] };
+
+      it.each([
+        ["in the push step", "push", ["implement", "build", "push", "pull-request"]],
+        ["in the next step", "polish", ["implement", "build", "push", "polish", "pull-request"]],
+        ["in a later gate, which then has no verdict", "review", ["implement", "build", "push", "review", "pull-request"]],
+        ["before the next step", "tree", ["implement", "build", "push", "polish", "pull-request"]],
+        ["after the last step", "tree", ["implement", "build", "push", "polish"]],
+      ])("is named in one record when that is %s", async (_when, at, keys) => {
+        for (const [reason, outcome] of [[undefined, "released"], [SHUTDOWN_SIGNAL, "requeued"]] as const) {
+          const { h, endings } = await stopped(at, reason, ...keys);
+
+          expect(h.recordRun).toHaveBeenCalledTimes(1);
+          expect(recorded(h)).toMatchObject({ outcome, detail: "the run was stopped", pullRequests: [], stoppedAtMerge: false });
+          expect(recorded(h).pushedCommits).toEqual([first]);
+          expect(endings).toEqual([{ outcome, taskKey: task.taskKey, detail: "the run was stopped" }]);
+          expect(h.reporter[outcome]).toHaveBeenCalledTimes(1);
+        }
+      });
+
+      it("is named under the pull request that carries it", async () => {
+        const { h } = await stopped("pull-request", undefined, "implement", "build", "push", "pull-request", "merge");
+
+        expect(recorded(h)).toMatchObject({ outcome: "released", pushedCommits: [] });
+        expect(recorded(h).pullRequests).toEqual([{ url: "https://x/pull/7", ...first }]);
+      });
+
+      it("leaves no record of a run that had pushed nothing", async () => {
+        const { h, endings } = await stopped("build", undefined, "implement", "build", "push");
+
+        expect(h.recordRun).not.toHaveBeenCalled();
+        expect(h.reporter.released).toHaveBeenCalledTimes(1);
+        expect(endings).toEqual([{ outcome: "released", taskKey: task.taskKey, detail: "the run was stopped" }]);
+      });
+    });
+
     it.each([
       ["the refused commit was withheld", ["implement", "protected-paths"], "protected-paths", undefined],
       ["the push failed", ["implement", "review"], "review", new Error("git push failed (exit 1)")],

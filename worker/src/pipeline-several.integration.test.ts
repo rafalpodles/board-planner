@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { ApiClient } from "./api.js";
 import { BranchTakenError, Delivery } from "./delivery.js";
 import { collectDiff } from "./diff.js";
-import { createRunner } from "./exec.js";
+import { createRunner, Runner } from "./exec.js";
 import { Executor } from "./executor.js";
 import { PipelineDeps } from "./pipeline.js";
 import { RepositoryRunDeps, runTaskInRepositories, SeveralRepositoriesDeps } from "./pipeline-several.js";
@@ -79,12 +79,18 @@ describe("a run across several repositories", () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+  function watchedRunner(onGit: (args: string[], cwd: string) => void): Runner {
+    const real = createRunner();
+    return { ...real, run: async (command, args, opts) => { const answer = await real.run(command, args, opts); onGit(args, opts.cwd); return answer; } };
+  }
+
   function build(over: {
     write?: (worktrees: Record<Name, string>, call: number) => void;
     gates?: Partial<Record<string, Gate["run"]>>;
     delivery?: Partial<Record<Name, Partial<Delivery>>>;
     createFails?: Name;
     signal?: AbortSignal;
+    onGit?: (args: string[], cwd: string) => void;
     now?: () => number;
     ceilingMs?: number;
     commands?: { buildCommand?: string; testCommand?: string };
@@ -186,7 +192,7 @@ describe("a run across several repositories", () => {
       collectDiff: (runner, path, baseSha) => collectDiff(runner, gitPath, path, baseSha),
       gateFor,
       gitPath,
-      runner: createRunner(),
+      runner: over.onGit ? watchedRunner(over.onGit) : createRunner(),
       recordRun: vi.fn(),
       signal: over.signal,
       logError: vi.fn(),
@@ -981,6 +987,42 @@ describe("a run across several repositories", () => {
     for (const name of names) expect(linkedWorktrees(name)).toBe(0);
   });
 
+  it.each([
+    ["in its first push", "push"],
+    ["in a step after it", "step"],
+    ["in a gate after it", "gate"],
+    ["between two steps after it", "tree"],
+    ["once its last step is done", "end"],
+    ["at the last pull request", "pr"],
+  ])("records what it had pushed when the run is stopped %s", async (_when, at) => {
+    const controller = new AbortController();
+    const stop = (here: string) => { if (here === at) controller.abort(); };
+    let polished = 0;
+    const run = build({
+      // commitAll asks for the status of each worktree first; the third one is the check of the tree after the step
+      onGit: (args) => { if (polished > 0 && args.includes("status") && ++polished > 3) { stop("tree"); stop("end"); } },
+      write: (w, call) => { if (call > 0) { polished = 1; return stop("step"); } write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
+      gates: { "diff-size": async () => { stop("gate"); return { ok: true, reason: "" }; } },
+      delivery: {
+        api: { push: vi.fn(async () => stop("push")) },
+        web: { openPr: vi.fn(async () => { stop("pr"); return "https://github.com/acme/web/pull/9"; }) },
+      },
+      signal: controller.signal,
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, TESTS, PUSH, { ...IMPLEMENT, name: "Polish" }, ...(at === "end" ? [] : [GATE, PR])));
+
+    const checks = [{ name: "Tests", result: "passed" }, ...(at === "pr" ? [{ name: "Size", result: "passed" }] : [])];
+    const [api, web] = names.map((name) => pushedTo(run, name)[0][2]);
+    expect(run.deps.recordRun).toHaveBeenCalledTimes(1);
+    const record = vi.mocked(run.deps.recordRun).mock.calls[0][1];
+    expect(record).toMatchObject({ outcome: "released", detail: "the run was stopped" });
+    expect([record.pullRequests, record.pushedCommits]).toEqual(at === "pr"
+      ? [[{ url: "https://github.com/acme/api/pull/3", commit: api, checks }, { url: "https://github.com/acme/web/pull/9", commit: web, checks }], []]
+      : [[], [{ repositoryId: "id-api", commit: api, checks }, { repositoryId: "id-web", commit: web, checks }]]);
+    expect(run.reporter.released).toHaveBeenCalledTimes(1);
+  });
+
   it("stops between steps and hands the task back when the run is aborted", async () => {
     const controller = new AbortController();
     const run = build({ write: (w) => { write(w.api, "api.txt", "a\n"); controller.abort(); }, signal: controller.signal });
@@ -988,6 +1030,7 @@ describe("a run across several repositories", () => {
     await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, PR));
 
     expect(run.reporter.released).toHaveBeenCalled();
+    expect(run.deps.recordRun).not.toHaveBeenCalled();
     for (const name of names) expect(pushedTo(run, name)).toHaveLength(0);
   });
 });
