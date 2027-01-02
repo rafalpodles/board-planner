@@ -196,11 +196,8 @@ describe("update_task and the agent that runs it", () => {
     expect(minimal.key).toBe("BP-1");
   });
 
-  it.each([[true], [false]])("answers with the hold an assignment took (minimal: %s, BP-1246)", async (minimal) => {
-    const hold = { client: "Codex", since: "2027-01-02T10:00:00.000Z" };
-    vi.spyOn(PlannerClient.prototype, "updateTask").mockResolvedValue({ taskNumber: 1, title: "T", hold });
-    const answer = (await callUpdate({ title: "T", minimal })) as { content: { text: string }[] };
-    expect(JSON.parse(answer.content[0].text).hold).toEqual(hold);
+  it("says that assigning a task does not hold it, and which tool does (BP-1246)", () => {
+    expect(descriptions().get("update_task")).toContain("Assigning a task holds it for nobody, the connected person included: take_task is what takes a task");
   });
 
   it("says in the agent's description that a hand-over to somebody else waits for them to accept it", () => {

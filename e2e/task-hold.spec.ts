@@ -3,7 +3,6 @@ import mongoose from "mongoose";
 import { ADMIN_AUTH, MEMBER_AUTH, SAME_ORIGIN } from "./api";
 import { McpSession, type ToolCall } from "./mcp";
 import {
-  ADMIN_USERNAME,
   API_TOKEN,
   E2E_MONGODB_URI,
   MEMBER_API_TOKEN,
@@ -191,15 +190,6 @@ test("another person's agent only moves a task that is not its own, so the agent
   const now = (await stored())!;
   expect([now.status, String(now.assignee), now.hold]).toEqual([SOURCE_COLUMN.id, String(MEMBER_ID), undefined]);
   accepted(await (await agent(request, MEMBER_API_TOKEN)).callTool("take_task", { taskKey: KEY }));
-});
-
-test("an agent that moves somebody else's task and then assigns it to its own person holds it", async ({ request }) => {
-  const older = await agent(request);
-  accepted(await older.callTool("change_task_status", { taskKey: KEY, status: SOURCE_COLUMN.id }));
-  const claimed = await older.callTool("update_task", { taskKey: KEY, assignee: ADMIN_USERNAME });
-  accepted(claimed);
-  expect(claimed.parsed).toMatchObject({ hold: { since: ((await stored())!.hold.takenAt as Date).toISOString() } });
-  refused(await (await agent(request, MEMBER_API_TOKEN)).callTool("take_task", { taskKey: KEY }));
 });
 
 test("the REST route takes and gives back with a token, and a delete is refused meanwhile", async ({ request }) => {

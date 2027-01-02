@@ -1221,7 +1221,7 @@ export async function announceStatusChange(db: ScopedDb, a: StatusChangeAnnounce
   }).catch((err) => console.error("PM status trigger failed:", err));
 }
 
-const HANDED_ON = "This task is no longer assigned to you, and your role on this board lets you edit only the tasks assigned to you.";
+const HANDED_ON = "This task is no longer assigned to you, so it was not changed.";
 
 export async function updateTask(
   db: ScopedDb,

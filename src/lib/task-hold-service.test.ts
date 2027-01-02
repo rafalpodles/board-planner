@@ -690,7 +690,7 @@ describe("a person whose role moves only some tasks, when an agent takes the one
 
   it("is refused once the task is no longer theirs, and the agent keeps it", async () => {
     const response = await moveThroughTheRoute(["task.edit.assigned"]);
-    expect([response.status, (await response.json()).error]).toEqual([403, expect.stringContaining("no longer assigned to you")]);
+    expect([response.status, (await response.json()).error]).toEqual([403, "This task is no longer assigned to you, so it was not changed."]);
     expect(task().status).toBe("doing");
     expect(hold()).toMatchObject({ sessionHash: "session-1" });
   });
@@ -745,45 +745,12 @@ describe("a task that is somebody else's", () => {
 
   it.each([["changeStatus"], ["updateTask"]])("is moved by another person's agent and not taken, and its own agent takes it (%s)", async (how) => {
     const moved = await move(how);
-    expect(moved).toMatchObject({ ok: true, notice: expect.stringMatching(/^BP-7 is assigned to Ola Reed \(@ola\), so nothing holds it for this session\. If you moved it for them, nothing more is needed; .* call take_task\.$/) });
+    expect(moved).toMatchObject({ ok: true, notice: expect.stringMatching(/^BP-7 is assigned to Ola Reed \(@ola\), so nothing holds it for this session\. If you moved it for them, nothing more is needed\. To work on it yourself, call take_task: assigning it to yourself does not hold it\.$/) });
     expect(moved).not.toHaveProperty("hold");
     expect(task().status).toBe("doing");
     expect(String(task().assignee)).toBe(String(OLA));
     expect(hold()).toBeUndefined();
     expect(await move(how, olas)).toMatchObject({ ok: true, hold: { client: "Codex" } });
-  });
-
-  const assignToSelf = (over: Doc = {}, who: Parameters<typeof updateTask>[7] = { holdActor: LEAD }) =>
-    updateTask(db, P, T, { assignee: "maya", ...over }, LEAD.user, false, null, who);
-
-  it("is taken by an agent that assigns it to its own person after moving it", async () => {
-    await move("changeStatus");
-    expect(await assignToSelf()).toMatchObject({ ok: true, hold: { since: (hold()!.takenAt as Date).toISOString() } });
-    expect(hold()).toMatchObject({ sessionHash: "session-1" });
-    expect(await move("changeStatus", olas)).toMatchObject({ ok: false, status: 409 });
-  });
-
-  it.each([
-    ["outside an active column", {}, {}, undefined],
-    ["when it names an agent", { status: "doing", agent: new Types.ObjectId() }, {}, undefined],
-    ["when the same edit names one", { status: "doing" }, { agent: String(new Types.ObjectId()) }, undefined],
-    ["when a machine runs it", { status: "doing", execution: { runId: "r1" } }, {}, undefined],
-    ["outside MCP", { status: "doing" }, {}, { holdActor: agent("session-1", { overMcp: false }) }],
-  ])("is assigned but not taken %s", async (_when, state, over, who) => {
-    Object.assign(task(), state);
-    expect(await assignToSelf(over, who)).toMatchObject({ ok: true });
-    expect(String(task().assignee)).toBe(String(MAYA));
-    expect(hold()).toBeUndefined();
-  });
-
-  it.each([
-    ["another session takes it", () => takenBy(olas)],
-    ["a person moves it on", () => { task().status = "review"; }],
-  ])("is neither assigned nor taken when %s meanwhile", async (_what, happens) => {
-    task().status = "doing";
-    store.beforeWrite = happens;
-    expect(await assignToSelf()).toMatchObject({ ok: false, status: 409 });
-    expect(hold()?.sessionHash).not.toBe("session-1");
   });
 
   it("is still taken on purpose with take_task", async () => {
@@ -802,6 +769,34 @@ describe("a task that is somebody else's", () => {
     task().assignee = OLA;
     expect(await updateTask(db, P, T, { assignee: "ola" }, LEAD.user, false, null, { holdActor: agent("session-1", { overMcp }) })).toMatchObject({ ok: true });
     expect(!hold()).toBe(overMcp);
+  });
+});
+
+describe("a skill from before take_task, which moves the task and then assigns it to its own person", () => {
+  const nameless = agent(null);
+
+  it.each([
+    ["nobody's", "a session id", null, first, { client: "Claude Code", sessionHash: "session-1" }],
+    ["nobody's", "no session id", null, nameless, { client: "Claude Code", sessionHash: null }],
+    ["its person's own", "a session id", MAYA, first, { client: "Claude Code", sessionHash: "session-1" }],
+    ["its person's own", "no session id", MAYA, nameless, { client: "Claude Code", sessionHash: null }],
+    ["somebody else's", "a session id", OLA, first, undefined],
+    ["somebody else's", "no session id", OLA, nameless, undefined],
+  ])("on a task that is %s, by a client with %s, is refused nothing, and the hold is the move's or none", async (_whose, _client, assignee, who, held) => {
+    task().assignee = assignee;
+    const moved = await changeStatus(db, P, T, "doing", who.user, { holdActor: who });
+    expect(moved).toMatchObject({ ok: true });
+    const since = hold()?.takenAt;
+
+    const assigned = await updateTask(db, P, T, { assignee: "maya" }, who.user, false, null, { holdActor: who });
+    expect(assigned).toMatchObject({ ok: true });
+    expect(assigned).not.toHaveProperty("hold");
+    expect(String(task().assignee)).toBe(String(MAYA));
+    if (held) expect(hold()).toMatchObject({ ...held, takenAt: since });
+    else expect(hold()).toBeUndefined();
+
+    expect(await takeTask(db, P, T, olas)).toMatchObject({ ok: !held });
+    if (held) expect(await changeStatus(db, P, T, "review", who.user, { holdActor: who })).toMatchObject({ ok: true });
   });
 });
 
