@@ -150,14 +150,14 @@ function carryForward(
   return merged ? answer : { ...answer, ciReadAt: null };
 }
 
-function storedChecks(link: ILinkedPR, fresh: StoredChecks): StoredChecks {
+function storedChecks(link: ILinkedPR, fresh: Pick<Answered, "state" | "ciReadAt">): StoredChecks {
   return {
     ci: link.ci ?? "none",
     ciLabel: link.ciLabel ?? null,
     ciUrl: link.ciUrl ?? null,
     ciNotReported: link.ciNotReported ?? false,
     ciPassed: link.ciPassed ?? false,
-    ciReadAt: link.ciReadAt ?? fresh.ciReadAt,
+    ciReadAt: link.ciReadAt ?? (fresh.state === "merged" ? fresh.ciReadAt : null),
   };
 }
 

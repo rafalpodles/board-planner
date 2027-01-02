@@ -1833,6 +1833,26 @@ describe("what CI said, after the merge (BP-1289)", () => {
     expect(stored()).toMatchObject({ ci: "failure", ciLabel: "e2e", ciReadAt: expect.any(Date) });
   });
 
+  it("does not say a pass stored before the upgrade was read now when GitHub does not answer", async () => {
+    rows = [row(5, [{ provider: "github", number: 1, title: "t", state: "open", url: prUrl(1), ci: "success", ciLabel: "e2e", headSha: HEAD }])];
+    github[HEAD] = 500;
+
+    await round(open);
+    expect(stored()).toMatchObject({ state: "open", ci: "success", ciPassed: false, ciReadAt: null });
+    expect(await round(open)).toMatchObject({ tasksWritten: 0 });
+
+    await round(merged);
+    expect(asked).toEqual([HEAD]);
+    await round(merged);
+    expect(asked).toEqual([]);
+
+    rows = [row(5, [{ provider: "github", number: 1, title: "t", state: "open", url: prUrl(1), ci: "success", ciLabel: "e2e", headSha: HEAD }])];
+    await round(open);
+    github[HEAD] = runs("success");
+    await round(open);
+    expect(stored()).toMatchObject({ ci: "success", ciPassed: true, ciReadAt: expect.any(Date) });
+  });
+
   it("does not ask about one no task holds, which would be asked about on every tick", async () => {
     rows = [];
 
