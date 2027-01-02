@@ -137,6 +137,15 @@ export function toApiRun(run: IAgentRun, { withDetail = true }: { withDetail?: b
     ...(run.pullRequests
       ? { pullRequests: run.pullRequests.map(({ url, commit, checks }) => ({ url, commit, ...(checks ? { checks } : {}) })) }
       : {}),
+    ...(run.pushedCommits
+      ? {
+          pushedCommits: run.pushedCommits.map(({ commit, repository, checks }) => ({
+            commit,
+            ...(repository ? { repository } : {}),
+            ...(checks ? { checks } : {}),
+          })),
+        }
+      : {}),
     // Whole minutes: a run is measured in tens of them, and a decimal reads as precision it has not
     minutes: Math.max(0, Math.round(ms / 60000)),
     ...costOfRun(run),

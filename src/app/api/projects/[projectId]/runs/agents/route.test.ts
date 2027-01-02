@@ -52,6 +52,15 @@ describe("GET .../runs/agents", () => {
     expect((match.finishedAt as { $gte: Date }).$gte.toISOString()).toBe(body.period.from);
   });
 
+  // BP-1257
+  it("never reads what a run pushed without a pull request, which is no delivery", async () => {
+    await get();
+
+    const { $project } = (aggregate.mock.calls[0][0] as PipelineStage[])[1] as PipelineStage.Project;
+    expect(Object.keys($project)).toContain("pullRequests.commit");
+    expect(JSON.stringify($project)).not.toContain("pushedCommits");
+  });
+
   it("refuses a period it cannot count", async () => {
     const res = await get("?days=9000");
 

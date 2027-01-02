@@ -4,8 +4,9 @@ import { connectDB } from "@/lib/db";
 import { withProjectAccessOrWorker } from "@/lib/middleware";
 import { check } from "@/lib/grants";
 import { toApiRun } from "@/lib/agent-service";
+import { projectRepositories } from "@/lib/repositories";
 import { Types } from "mongoose";
-import { AGENT_RUN_OUTCOMES, AgentRunOutcome, DeliveredPullRequest, IAgentRun, RUN_CHECK_RESULTS, RunCheck, SentTaskContext } from "@/types";
+import { AGENT_RUN_OUTCOMES, AgentRunOutcome, DeliveredPullRequest, IAgentRun, PushedCommit, RUN_CHECK_RESULTS, RunCheck, SentTaskContext } from "@/types";
 
 const MAX_DETAIL = 2000;
 // A key and an agent's name, both of which a member can post directly. Far past anything the
@@ -15,7 +16,7 @@ const MAX_NAME = 200;
 const MAX_URL = 500;
 const MAX_PULL_REQUESTS = 50;
 const COMMIT = /^[0-9a-f]{40,64}$/i;
-// Over every pull request of one record
+// Over everything one record names
 const MAX_CHECKS = 200;
 const CHECK_NAME = /^[\w.-]{1,100}$/;
 
@@ -30,19 +31,41 @@ function checksIn(value: unknown): RunCheck[] | undefined {
   return checks.length === value.length ? checks : undefined;
 }
 
-// An entry that makes no sense is dropped and the record kept: the worker has nothing else to tell.
-// The checks of the others go with it, since it may be the one a check refused
 function pullRequestsIn(value: unknown): DeliveredPullRequest[] | undefined {
   if (!Array.isArray(value)) return undefined;
-  const pullRequests = value.slice(0, MAX_PULL_REQUESTS).flatMap((entry): DeliveredPullRequest[] => {
+  return value.slice(0, MAX_PULL_REQUESTS).flatMap((entry): DeliveredPullRequest[] => {
     const { url, commit, checks: sent } = (entry ?? {}) as Record<string, unknown>;
     if (typeof url !== "string" || url.length > MAX_URL || !/^https?:\/\//.test(url)) return [];
     if (typeof commit !== "string" || !COMMIT.test(commit)) return [{ url, commit: "" }];
     const checks = checksIn(sent);
     return [{ url, commit, ...(checks ? { checks } : {}) }];
   });
-  const total = pullRequests.reduce((sum, { checks }) => sum + (checks?.length ?? 0), 0);
-  return pullRequests.length < value.length || total > MAX_CHECKS ? pullRequests.map(({ url, commit }) => ({ url, commit })) : pullRequests;
+}
+
+function pushedCommitsIn(value: unknown, addressOf: Map<string, string>): PushedCommit[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.slice(0, MAX_PULL_REQUESTS).flatMap((entry): PushedCommit[] => {
+    const { commit, repositoryId, checks: sent } = (entry ?? {}) as Record<string, unknown>;
+    if (typeof commit !== "string" || !COMMIT.test(commit)) return [];
+    const repository = addressOf.get(String(repositoryId));
+    const checks = checksIn(sent);
+    return [{ commit, ...(repository ? { repository } : {}), ...(checks ? { checks } : {}) }];
+  });
+}
+
+const withoutChecks = <T extends { checks?: RunCheck[] }>({ checks: _checks, ...rest }: T) => rest;
+
+// An entry that makes no sense is dropped and the record kept: the worker has nothing else to tell.
+// The checks of the others go with it, since it may be the one a check refused
+function reachedRemoteIn(body: Record<string, unknown>, addressOf: Map<string, string>) {
+  const pullRequests = pullRequestsIn(body.pullRequests);
+  const pushedCommits = pushedCommitsIn(body.pushedCommits, addressOf);
+  const kept = [...(pullRequests ?? []), ...(pushedCommits ?? [])];
+  const sent = [body.pullRequests, body.pushedCommits].reduce<number>((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
+  const checks = kept.reduce((sum, entry) => sum + (entry.checks?.length ?? 0), 0);
+  return kept.length < sent || checks > MAX_CHECKS
+    ? { pullRequests: pullRequests?.map(withoutChecks), pushedCommits: pushedCommits?.map(withoutChecks) }
+    : { pullRequests, pushedCommits };
 }
 
 const amountIn = (value: unknown) =>
@@ -134,6 +157,12 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
     if (existing) return NextResponse.json(toApiRun(existing), { status: 200 });
   }
 
+  const addressOf = new Map<string, string>();
+  if (Array.isArray(body.pushedCommits) && body.pushedCommits.length > 0) {
+    const project = await db.Project.findById(projectId, "repositories").lean();
+    for (const { id, url } of projectRepositories(project ?? {})) addressOf.set(id, url);
+  }
+
   const record = {
     project: projectId,
     task: body.taskId,
@@ -149,7 +178,7 @@ export const POST = withProjectAccessOrWorker("run.manage", async (request, { pa
     finishedAt: notAfterNow(body.finishedAt),
     costUsd: typeof body.costUsd === "number" && body.costUsd >= 0 ? body.costUsd : 0,
     costReported: typeof body.costReported === "boolean" ? body.costReported : undefined,
-    pullRequests: pullRequestsIn(body.pullRequests),
+    ...reachedRemoteIn(body, addressOf),
     stoppedAtMerge: typeof body.stoppedAtMerge === "boolean" ? body.stoppedAtMerge : undefined,
     repairs: Number.isInteger(body.repairs) ? amountIn(body.repairs) : undefined,
     repairCostUsd: amountIn(body.repairCostUsd),

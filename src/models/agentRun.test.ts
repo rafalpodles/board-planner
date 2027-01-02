@@ -5,7 +5,7 @@ import { AgentRun } from "./agentRun";
 const url = "https://github.com/acme/web/pull/7";
 const commit = "a".repeat(40);
 
-const built = (pullRequests: unknown) =>
+const built = (pullRequests: unknown, pushedCommits?: unknown) =>
   new AgentRun({
     organisation: new Types.ObjectId(),
     project: new Types.ObjectId(),
@@ -15,6 +15,7 @@ const built = (pullRequests: unknown) =>
     startedAt: new Date(),
     finishedAt: new Date(),
     pullRequests,
+    pushedCommits,
   });
 
 describe("the checks stored on a run record", () => {
@@ -23,6 +24,13 @@ describe("the checks stored on a run record", () => {
 
     expect(stored).toEqual([{ url, commit, checks: [] }, { url, commit }]);
     expect(stored?.[1].checks).toBeUndefined();
+  });
+
+  it("keeps a pushed commit beside the pull requests, and its absence", () => {
+    const pushed = [{ commit, repository: "https://github.com/acme/web", checks: [{ name: "review", result: "refused" }] }, { commit }];
+
+    expect(built([], pushed).toObject()).toMatchObject({ pullRequests: [], pushedCommits: pushed });
+    expect(built([]).toObject().pushedCommits).toBeUndefined();
   });
 
   it("refuses a result outside the set", async () => {

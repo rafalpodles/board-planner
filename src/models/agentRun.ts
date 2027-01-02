@@ -15,6 +15,15 @@ const pullRequestSchema = new Schema(
   { _id: false }
 );
 
+const pushedCommitSchema = new Schema(
+  {
+    commit: { type: String, required: true },
+    repository: { type: String },
+    checks: { type: [checkSchema], default: undefined },
+  },
+  { _id: false }
+);
+
 const taskContextSchema = new Schema<SentTaskContext>(
   { epic: Boolean, links: Number, fields: Number, cut: Boolean, characters: Number },
   { _id: false }
@@ -48,6 +57,7 @@ const agentRunSchema = new Schema<IAgentRun>(
     costUsd: { type: Number, default: 0 },
     costReported: { type: Boolean },
     pullRequests: { type: [pullRequestSchema], default: undefined },
+    pushedCommits: { type: [pushedCommitSchema], default: undefined },
     stoppedAtMerge: { type: Boolean },
     repairs: { type: Number },
     repairCostUsd: { type: Number },

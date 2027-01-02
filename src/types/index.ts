@@ -2417,6 +2417,15 @@ export interface DeliveredPullRequest {
   checks?: RunCheck[];
 }
 
+/** What a run pushed to the task's branch without a pull request of its own. Never a delivery. */
+export interface PushedCommit {
+  commit: string;
+  /** The repository's address, when the run was in several and the board knows the one it named */
+  repository?: string;
+  /** As in `DeliveredPullRequest` */
+  checks?: RunCheck[];
+}
+
 /** What a run's coding steps were told around the task, beside its own text. */
 export interface SentTaskContext {
   epic: boolean;
@@ -2446,6 +2455,8 @@ export interface IAgentRun {
   costReported?: boolean;
   /** Absent from an older worker. The commit is the one the run pushed, and may be blank. */
   pullRequests?: DeliveredPullRequest[];
+  /** Absent from an older worker */
+  pushedCommits?: PushedCommit[];
   /** The merge step is what failed, every pull request being open. Absent from an older worker. */
   stoppedAtMerge?: boolean;
   repairs?: number;
@@ -2474,6 +2485,8 @@ export interface ApiAgentRun {
   fromWorker: boolean;
   /** Absent when the record does not say */
   pullRequests?: DeliveredPullRequest[];
+  /** Absent when the record does not say */
+  pushedCommits?: PushedCommit[];
   /** Null when the run named no price, which includes one that called no model */
   costUsd: number | null;
   /** False when the run cost more than `costUsd`, or may have */

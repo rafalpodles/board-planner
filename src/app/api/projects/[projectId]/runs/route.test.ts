@@ -6,10 +6,12 @@ const findOne = vi.fn();
 const taskExists = vi.fn();
 const find = vi.fn();
 const check = vi.fn();
+const project = vi.fn();
 const declaredReach: unknown[] = [];
 
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/models/agentRun", () => ({ AgentRun: { create, findOne, find } }));
+vi.mock("@/models/project", () => ({ Project: { findOne: () => ({ lean: project }) } }));
 vi.mock("@/models/task", () => ({ Task: { exists: taskExists } }));
 vi.mock("@/models/agent", () => ({ Agent: { findOne: () => ({ lean: async () => null }) } }));
 vi.mock("@/lib/grants", () => ({ check }));
@@ -71,6 +73,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   callingWorker = WORKER_ID;
   taskExists.mockResolvedValue(true);
+  project.mockResolvedValue(null);
   create.mockImplementation(async (doc: object) => ({ toObject: () => ({ _id: "r1", ...doc }) }));
   findOne.mockReturnValue({ lean: async () => null });
 });
@@ -376,6 +379,74 @@ describe("POST .../runs takes what each check said of the delivered commit", () 
     expect(res.status).toBe(200);
     expect((await res.json()).pullRequests).toEqual([{ ...api, checks: [review] }]);
     expect(create).not.toHaveBeenCalled();
+  });
+});
+
+// BP-1257: a refused run moves the branch of a pull request an earlier run opened
+describe("POST .../runs takes what a run pushed without a pull request", () => {
+  const commit = "c".repeat(40);
+  const other = "d".repeat(40);
+  const refused = { name: "review", result: "refused" };
+  const WEB = { _id: "6aa5093477594ac4be867701", url: "https://github.com/acme/web", name: "web" };
+  const API = { _id: "6aa5093477594ac4be867702", url: "https://github.com/acme/api", name: "api" };
+
+  it("keeps the commit and its checks apart from the pull requests, and answers with them", async () => {
+    const res = await post({ outcome: "refused", pullRequests: [], pushedCommits: [{ commit, checks: [refused], url: "https://github.com/acme/web/pull/1" }] });
+
+    expect(stored()).toMatchObject({ pullRequests: [], pushedCommits: [{ commit, checks: [refused] }] });
+    expect(stored().pushedCommits[0]).not.toHaveProperty("url");
+    expect(await res.json()).toMatchObject({ outcome: "refused", pullRequests: [], pushedCommits: [{ commit, checks: [refused] }] });
+  });
+
+  it("names a repository by the address the board has for it, never by what was sent", async () => {
+    project.mockResolvedValue({ repositories: [WEB, API] });
+
+    const res = await post({
+      pushedCommits: [
+        { commit, repositoryId: API._id, checks: [] },
+        { commit: other, repositoryId: "https://evil.example.com/x", repository: "https://evil.example.com/x", checks: [] },
+      ],
+    });
+
+    expect(stored().pushedCommits).toEqual([{ commit, repository: API.url, checks: [] }, { commit: other, checks: [] }]);
+    expect((await res.json()).pushedCommits).toEqual(stored().pushedCommits);
+  });
+
+  it("says nothing for an older worker, which is not the same as having pushed none", async () => {
+    const older = await post({ outcome: "refused" });
+    expect(stored().pushedCommits).toBeUndefined();
+    expect(await older.json()).not.toHaveProperty("pushedCommits");
+
+    create.mockClear();
+    const none = await post({ outcome: "refused", pushedCommits: [] });
+    expect(stored().pushedCommits).toEqual([]);
+    expect(await none.json()).toMatchObject({ pushedCommits: [] });
+  });
+
+  it.each([
+    ["a commit that is no object id", [{ commit: "main", checks: [refused] }]],
+    ["nothing readable", [null]],
+    ["more than are kept", Array.from({ length: 50 }, () => ({ commit: other, checks: [] }))],
+  ])("drops %s and keeps the rest, which then reports no checks", async (_what, others) => {
+    const pullRequest = { url: "https://github.com/acme/api/pull/3", commit: other };
+
+    const res = await post({ pullRequests: [{ ...pullRequest, checks: [refused] }], pushedCommits: [{ commit, checks: [] }, ...others] });
+
+    expect(res.status).toBe(201);
+    expect(stored().pushedCommits[0]).toEqual({ commit });
+    expect(stored().pushedCommits.length).toBeLessThanOrEqual(50);
+    expect(stored().pullRequests).toEqual([pullRequest]);
+  });
+
+  it("counts both lists towards the checks one record can hold", async () => {
+    const many = (length: number) => Array.from({ length }, (_, n) => ({ name: `gate-${n}`, result: "passed" }));
+    const pullRequest = { url: "https://github.com/acme/api/pull/3", commit: other };
+
+    await post({ pullRequests: [{ ...pullRequest, checks: many(150) }], pushedCommits: [{ commit, checks: many(51) }] });
+
+    expect(stored()).toMatchObject({ pullRequests: [pullRequest], pushedCommits: [{ commit }] });
+    expect(stored().pullRequests[0]).not.toHaveProperty("checks");
+    expect(stored().pushedCommits[0]).not.toHaveProperty("checks");
   });
 });
 
