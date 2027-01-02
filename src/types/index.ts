@@ -2030,6 +2030,8 @@ export interface ApiBoardTask
   waitingFor?: ApiWaitingFor;
   /** When a task a person works on entered its active column; absent when the history does not show it */
   activeSince?: string;
+  /** The server's clock when the list was read, put here by the page; absent from a server that does not tell it */
+  asOf?: string;
   /** Derived in the browser from the other tasks on the board */
   relatedFrom?: ApiBoardRelation[];
 }

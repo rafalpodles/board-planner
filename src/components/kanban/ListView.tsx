@@ -48,7 +48,7 @@ import { timeAgo } from "@/lib/time";
 import { daysUntil, dueDateClass, formatDateOnly } from "@/lib/date-only";
 import { RunDot } from "@/components/kanban/RunDot";
 import { ActivityLine } from "@/components/kanban/ActivityLine";
-import { activityReader } from "@/lib/task-activity";
+import { activityReader, readTimeOf } from "@/lib/task-activity";
 import { HoldLabel } from "@/components/tasks/HoldLabel";
 import { PullRequestBadge } from "@/components/tasks/PullRequestBadge";
 import { TaskGroup } from "@/lib/task-grouping";
@@ -849,7 +849,7 @@ export function ListView({
                   )}
                   {show("updatedAt") && (
                     <td className="px-2 py-2 text-text-muted text-xs whitespace-nowrap">
-                      {timeAgo(task.updatedAt)}
+                      {timeAgo(task.updatedAt, readTimeOf(task))}
                     </td>
                   )}
                   {fieldColumns.map((column) => {

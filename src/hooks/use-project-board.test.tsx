@@ -1432,19 +1432,18 @@ describe("a board nothing has happened to (BP-1230)", () => {
         return Promise.resolve([{ ...task("t1", 0), execution }, task("t2", 1)]);
       });
 
-    it("counts the run's age from the server's time, which moves on while the list stays the same", async () => {
+    it("counts ages from the server's time, which moves on while the list stays the same", async () => {
       const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
       try {
         let readAt = "2027-01-02T10:05:00.000Z";
         serve(() => readAt, run);
         await mounted();
-        expect(board.tasks[0].execution).toEqual({ ...run, asOf: readAt });
-        expect(board.tasks[1].execution).toBeUndefined();
+        expect(board.tasks.map((t) => t.asOf)).toEqual([readAt, readAt]);
 
         readAt = "2027-01-02T10:06:00.000Z";
         now.mockReturnValue(1_000_000 + 60_000);
         await act(async () => poll.tick());
-        expect(board.tasks[0].execution).toEqual({ ...run, asOf: readAt });
+        expect(board.tasks.map((t) => t.asOf)).toEqual([readAt, readAt]);
       } finally {
         now.mockRestore();
       }
@@ -1455,6 +1454,7 @@ describe("a board nothing has happened to (BP-1230)", () => {
       serve(() => null, older);
       await mounted();
       expect(board.tasks[0].execution).toEqual(older);
+      expect(board.tasks[1]).not.toHaveProperty("asOf");
     });
   });
 });

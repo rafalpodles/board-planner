@@ -103,11 +103,27 @@ test("runs, sessions and people stand in one group, each with the time it began"
 });
 
 for (const hours of [-3, 3]) {
-  test(`a run's times are the server's, in a browser whose clock is ${hours} hours off`, async ({ page }) => {
+  test(`every time is the server's, in a browser whose clock is ${hours} hours off`, async ({ page, request }) => {
+    await put(request, SIBLING_TASK_ID, { status: SPARE_COLUMN.id });
+    await put(request, SIBLING_TASK_ID, { status: SOURCE_COLUMN.id, assignee: MEMBER_USERNAME });
+    const agent = new McpSession(request, MEMBER_API_TOKEN);
+    await agent.open();
+    const taken = await agent.callTool("take_task", { taskKey: `${PROJECT_KEY}-4` });
+    expect(taken.raw.result?.isError ?? false, taken.text).toBe(false);
+    await setTaskRow(FINISHED_TASK_ID, { "hold.takenAt": new Date(Date.now() - 40.5 * MINUTE) });
+    await mongoose.connect(E2E_MONGODB_URI);
+    try {
+      await mongoose.connection.db!.collection("activitylogs").updateMany({ task: SIBLING_TASK_ID }, { $set: { createdAt: new Date(Date.now() - 50.5 * MINUTE) } });
+    } finally {
+      await mongoose.disconnect();
+    }
+
     await page.clock.install({ time: Date.now() + hours * 60 * MINUTE });
     await setTaskRow(HELD_TASK_ID, { "execution.startedAt": new Date(Date.now() - 20.5 * MINUTE) });
     await openNow(page);
     await expect(line(page, HELD_TASK_TITLE)).toContainText(/started 2[01]m ago/);
+    await expect(line(page, FINISHED_TASK_TITLE)).toContainText(/took it 4[01]m ago/);
+    await expect(line(page, SIBLING_TASK_TITLE)).toContainText(/in this column for 5[01]m/);
 
     await setTaskRow(HELD_TASK_ID, { "execution.phaseAt": new Date(Date.now() - 12.5 * MINUTE) });
     await page.reload();

@@ -95,8 +95,8 @@ export function timeAgo(dateStr: string, now = Date.now()): string {
   return new Date(dateStr).toLocaleDateString();
 }
 
-export function forHowLong(since: string): string {
-  const mins = Math.floor((Date.now() - new Date(since).getTime()) / 60_000);
+export function forHowLong(since: string, now = Date.now()): string {
+  const mins = Math.floor((now - new Date(since).getTime()) / 60_000);
   if (mins < 1) return "under a minute";
   if (mins < 60) return `${mins}m`;
   const hours = Math.floor(mins / 60);

@@ -110,9 +110,9 @@ function withIncomingRelations(tasks: ApiBoardTask[]): ApiBoardTask[] {
   return tasks.map((task) => ({ ...task, relatedFrom: incoming.get(task._id) || [] }));
 }
 
-/** The list leaves the time of the read out, or it would differ at every one; a run's age counts from it */
+/** The list leaves the time of the read out, or it would differ at every one; the ages it shows count from it */
 const readAsOf = (tasks: ApiBoardTask[], readAt: string | null): ApiBoardTask[] =>
-  tasks.map((task) => (readAt && task.execution ? { ...task, execution: { ...task.execution, asOf: readAt } } : task));
+  tasks.map((task) => (readAt ? { ...task, asOf: readAt } : task));
 
 // Ages, overdue marks and date filters are worked out while drawing, so an unchanged board is still
 // drawn again now and then

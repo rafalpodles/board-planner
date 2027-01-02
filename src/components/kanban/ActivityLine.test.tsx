@@ -32,11 +32,26 @@ describe("the line under a title in Now", () => {
     expect(line({ execution: run })).toBe("Worker: Maya's MacBook · agent | started 20m ago");
   });
 
-  it("counts a run's times by the server's clock, whatever the browser's says", () => {
-    const byServer = { ...run, startedAt: "2020-01-01T10:00:00.000Z", phaseAt: "2020-01-01T10:20:00.000Z", asOf: "2020-01-01T10:30:00.000Z" };
-    expect(line({ execution: { ...byServer, quiet: false } })).toContain("started 30m ago");
-    cleanup();
-    expect(line({ execution: { ...byServer, quiet: true } })).toContain("last heard 10m ago");
+  describe.each([-3, 3])("in a browser whose clock is %s hours off", (hours) => {
+    const asOf = new Date(now + hours * 60 * 60_000).toISOString();
+    const before = (minutes: number) => new Date(Date.parse(asOf) - minutes * 60_000).toISOString();
+
+    it.each([
+      ["a run", { execution: { ...run, asOf: undefined, quiet: false, startedAt: before(30), phaseAt: undefined } }, "started 30m ago"],
+      ["a quiet run", { execution: { ...run, asOf: undefined, quiet: true, phaseAt: before(10) } }, "last heard 10m ago"],
+      ["a session", { hold: { ...hold, since: before(40) } }, "took it 40m ago"],
+      ["a quiet session", { hold: { ...hold, quiet: true, lastHeardAt: before(45) } }, "last heard 45m ago"],
+      ["a person", { activeSince: before(50) }, "in this column for 50m"],
+      ["a refused change", { waitingFor: { reason: "verdict", since: before(5) } }, "asked 5m ago"],
+      ["a hand-over", { status: "c2", waitingFor: { reason: "handover", since: before(20) } }, "in this column for 20m"],
+      ["a blocked task", { status: "c6", waitingFor: { reason: "blocked", since: before(25) } }, "for 25m"],
+    ])("counts the time of %s by the server's", (_what, over, said) => {
+      expect(line({ ...over, asOf })).toContain(`| ${said}`);
+    });
+
+    it("counts a run's by an older server's, which tells it in the run", () => {
+      expect(line({ execution: { ...run, startedAt: before(30), phaseAt: before(1), asOf } })).toContain("| started 30m ago");
+    });
   });
 
   it("says when a quiet run was last heard from, not when it started", () => {
