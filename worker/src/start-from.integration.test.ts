@@ -381,6 +381,17 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
   });
 
   // BP-1300
+  it("leaves no branch and says nothing over a commit of its own that was never pushed", async () => {
+    await run({ writes: { ".github/workflows/ci.yml": "on: push\n" } });
+    expect(git(clone(), "rev-list", "--count", `origin/main..${BRANCH}`)).toBe("1");
+    expect(remoteBranches()).toEqual(["main"]);
+
+    const done = await run();
+
+    expect(done.notes).toEqual([]);
+    expect(git(clone(), "for-each-ref", "--format=%(refname:short)", "refs/heads").split("\n")).toEqual([BRANCH, "main"]);
+  });
+
   it("tells the task where an unpushed commit of a person's went, without a path of this machine", async () => {
     await run();
     git(clone(), "checkout", "--quiet", "--ignore-other-worktrees", BRANCH);
