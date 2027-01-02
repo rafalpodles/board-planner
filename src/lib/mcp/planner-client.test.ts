@@ -372,6 +372,17 @@ describe("PlannerClient says it is the MCP server", () => {
     expect(headers["x-bp-client"]).toBe("mcp");
     expect(headers.Authorization).toBe("Bearer cp_token");
   });
+
+  it("names the agent session it acts for, and none when there is none", async () => {
+    fetchMock.mockImplementation(async () => Response.json({}));
+    const sentBy = async (client: PlannerClient) => {
+      await client.addComment(PROJECT, TASK, "hi");
+      return fetchMock.mock.calls.at(-1)![1].headers as Record<string, string>;
+    };
+
+    expect((await sentBy(new PlannerClient("https://board.example.com", "cp_token", "f00d")))["x-bp-agent-session"]).toBe("f00d");
+    expect(await sentBy(new PlannerClient("https://board.example.com", "cp_token"))).not.toHaveProperty("x-bp-agent-session");
+  });
 });
 
 describe("PlannerClient group roles (BP-1181)", () => {

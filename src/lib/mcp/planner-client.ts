@@ -10,6 +10,7 @@ import type {
 import { echo } from "@/lib/echo";
 import type { AnyColumn } from "@/lib/columns";
 import { isValidProjectKey } from "@/lib/identifiers";
+import { AGENT_SESSION_HEADER } from "@/lib/agent-session";
 import { MCP_CLIENT_HEADER, MCP_CLIENT_VALUE } from "@/lib/activity-source";
 /** Only what the tools read: the id, and the field definitions the `fields` parameter resolves against */
 export interface McpProject {
@@ -162,7 +163,7 @@ export class PlannerClient {
     return found;
   }
 
-  constructor(baseUrl: string, token: string) {
+  constructor(baseUrl: string, token: string, private agentSession?: string) {
     this.baseUrl = baseUrl.replace(/\/$/, "");
     this.token = token;
   }
@@ -172,6 +173,7 @@ export class PlannerClient {
       "Content-Type": "application/json",
       Authorization: `Bearer ${this.token}`,
       [MCP_CLIENT_HEADER]: MCP_CLIENT_VALUE,
+      ...(this.agentSession ? { [AGENT_SESSION_HEADER]: this.agentSession } : {}),
     };
   }
 

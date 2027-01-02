@@ -19,7 +19,8 @@ export function clientFrom(extra: ToolExtra): PlannerClient {
   }
   let client = clients.get(extra);
   if (!client) {
-    client = new PlannerClient(baseUrl, auth.token);
+    const agentSession = auth.extra?.agentSession;
+    client = new PlannerClient(baseUrl, auth.token, typeof agentSession === "string" ? agentSession : undefined);
     clients.set(extra, client);
   }
   return client;
