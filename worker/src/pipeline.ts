@@ -1100,9 +1100,9 @@ export async function runTask(
                 } The work is in the worktree at \`${worktree.path}\` on the worker host.`
               : state.pushedCommit === null
                 ? `${reasonForPerson}\n\n**The worker could not confirm that the branch was pushed**: ${pushFailed}. \`${branch}\` may or may not have this work; it is also in the worktree at \`${worktree.path}\` on the worker host.`
-              : pushFailed
-                ? `${reasonForPerson}\n\n**The branch was not pushed**: ${pushFailed}. This work is not on the remote; it exists only in the worktree at \`${worktree.path}\` on the worker host.`
-                : reasonForPerson,
+                : pushFailed
+                  ? `${reasonForPerson}\n\n**The branch was not pushed**: ${pushFailed}. This work is not on the remote; it exists only in the worktree at \`${worktree.path}\` on the worker host.`
+                  : reasonForPerson,
             // Neither refusal is known to have reached the remote, so neither may promise a branch there — the
             // pushFailed message already says as much, and repeating it as "pushed for inspection"
             // is the exact contradiction a human reading the comment would have to untangle.
