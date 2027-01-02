@@ -591,12 +591,14 @@ jobs:
       # nobody can open; also when the second pass then saved the job
       - uses: actions/upload-artifact@v7
         if: ${{ failure() || hashFiles('e2e/.artifacts-first-pass/**') != '' }}
+        continue-on-error: true
         with:
           name: playwright-artifacts-${{ matrix.server }}-${{ matrix.shard }}
           path: |
             e2e/.artifacts
             e2e/.artifacts-first-pass
           include-hidden-files: true
+          overwrite: true
           retention-days: 7
 
   route_groups:

@@ -93,7 +93,11 @@ describe("the e2e jobs", () => {
   it("only run the second pass after a failed first one, and keep the first pass's traces", () => {
     expect(workflow).toContain("cp -R e2e/.artifacts e2e/.artifacts-first-pass");
     expect(workflow).toMatch(/path: \|\n\s+e2e\/\.artifacts\n\s+e2e\/\.artifacts-first-pass/);
-    expect(workflow).toMatch(/if: \$\{\{ failure\(\) \|\| hashFiles\('e2e\/\.artifacts-first-pass\/\*\*'\) != '' \}\}\n {8}with:\n {10}name: playwright-artifacts-/);
+    const [upload] = e2eJob.match(/^ {6}- uses: actions\/upload-artifact@v7\n(?: {7,}.*\n)*? {10}name: playwright-artifacts-(?:.*\n(?! {6}- ))*/m) ?? [""];
+    expect(upload).toContain("if: ${{ failure() || hashFiles('e2e/.artifacts-first-pass/**') != '' }}\n");
+    // It also runs in a job the second pass saved, which a refused upload must not turn red
+    expect(upload).toMatch(/^ {8}continue-on-error: true$/m);
+    expect(upload).toMatch(/^ {10}overwrite: true$/m);
   });
 });
 
