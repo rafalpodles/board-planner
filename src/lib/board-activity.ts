@@ -66,6 +66,11 @@ export async function enteredColumnAt(db: ScopedDb, tasks: Pick<Row, "_id" | "st
   );
 }
 
+/** When a refused change was offered, while it still waits for its first answer */
+export function verdictSince(decision: Row["decision"]): string | undefined {
+  return decision?.state === "pending" && decision.createdAt ? new Date(decision.createdAt).toISOString() : undefined;
+}
+
 /**
  * What the board's rows say beside the run and the hold they already carry: what a task waits for a
  * person for, and since when a person has had it in an active column. Instants only, never an age,
@@ -88,8 +93,7 @@ export async function boardActivity(db: ScopedDb, projectId: string, tasks: Row[
   for (const task of open) {
     // TODO(BP-1267): an agent's open question is asked about here, before the verdict
     if (waitsForAnAnswer(task.decision)) {
-      const offered = task.decision!.state === "pending" && task.decision!.createdAt;
-      const since = offered ? new Date(offered).toISOString() : undefined;
+      const since = verdictSince(task.decision);
       activity.set(String(task._id), { waitingFor: { reason: "verdict", ...(since && { since }) } });
       continue;
     }

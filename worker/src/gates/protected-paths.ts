@@ -18,7 +18,7 @@ import { GateCommands, holdsGateCommandFile, namedByGateCommand, NPM_GATES, uses
 export const PROTECTED_PATHS_BRIEF = [
   "You may not create, edit or delete files that a later step executes or loads as instructions:",
   "package manifests and lockfiles (package.json, package-lock.json, pnpm-lock.yaml, yarn.lock, .npmrc),",
-  "build and test tool configs (vite, vitest, next, webpack, jest, babel, playwright, tailwind and the like),",
+  "build and test tool configs (vite, vitest, next, webpack, jest, mocha, karma, cypress, babel, playwright, tailwind and the like),",
   "anything under scripts/, .husky/, .github/workflows/, .github/actions/, .claude/, .codex/ or .agents/,",
   "agent instruction files (CLAUDE.md, AGENTS.md, AGENTS.override.md, .mcp.json),",
   "the repository's own git metadata (.gitattributes, .gitmodules),",
@@ -64,7 +64,7 @@ export const AGENT_INSTRUCTION_FILE =
 // real hook install path `git add` does track, which is what made the dead clause easy to miss
 // (BP-310).
 export const EXECUTABLE_CONFIG_FILE =
-  /(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.ya?ml|\.npmrc|\.yarnrc(\.yml)?|binding\.gyp)$|(^|\/)(next|vite|vitest|webpack|rollup|jest|babel|astro|svelte|nuxt|tailwind|postcss|playwright|esbuild|metro|remix|gatsby)\.config\.[cm]?[jt]sx?$|(^|\/)(\.babelrc(\.[cm]?js(on)?)?|Makefile|CMakeLists\.txt|\.gitattributes|\.gitmodules)$|(^|\/)(\.husky|\.github\/workflows|\.github\/actions|scripts)\//i;
+  /(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.ya?ml|\.npmrc|\.yarnrc(\.yml)?|binding\.gyp)$|(^|\/)(next|vite|webpack|rollup|babel|astro|svelte|nuxt|tailwind|postcss|esbuild|metro|remix|gatsby)\.config\.[cm]?[jt]sx?$|(^|[/._-])((vitest|jest|playwright|cypress)([._-][^/]*)?\.config([._-][^/]*)?\.([cm]?[jt]sx?|json)|vitest\.(workspace|projects)([._-][^/]*)?\.([cm]?[jt]s|json)|karma([._-][^/]*)?\.conf([._-][^/]*)?\.([cm]?[jt]s|coffee|ls))$|(^|\/)(\.mocharc([._-][^/]*)?\.([cm]?js|ya?ml|jsonc?)|cypress\.json|jest([._-][^/]*)?\.json)$|(^|\/)(\.babelrc(\.[cm]?js(on)?)?|Makefile|CMakeLists\.txt|\.gitattributes|\.gitmodules)$|(^|\/)(\.husky|\.github\/workflows|\.github\/actions|scripts)\//i;
 
 // Manifests that decide what runs *after* this change lands, in a repository whose gates are npm's.
 // On a project's own commands they decide what runs here too, with OWN_COMMANDS_FILE beside them.

@@ -41,12 +41,12 @@ const BEN = { _id: "u2", username: "ben", fullName: "Ben Two" };
 type Task = ApiTask & { question: ApiTaskQuestion };
 const task = (over: object = {}) => ({ _id: "t1", status: "checking", execution: {}, archivedAt: null, question: question(), ...over }) as unknown as Task;
 
-function open(first: Task = task(), { mayMove = true, columns = COLUMNS } = {}) {
+function open(first: Task = task(), { mayMove = true, columns = COLUMNS, held = false } = {}) {
   const onAnswered = vi.fn(async () => {});
   const onMove = vi.fn(async () => {});
   let reloaded: Task | null = null;
   const view = (now: Task) => (
-    <QuestionPanel projectId="TP" task={now} columns={columns} viewerId="u1" mayMove={mayMove} onAnswered={onAnswered} onMove={onMove}
+    <QuestionPanel projectId="TP" task={now} columns={columns} viewerId="u1" mayMove={mayMove} held={held} onAnswered={onAnswered} onMove={onMove}
       onReload={async () => { if (reloaded) act(() => rerender(view(reloaded!))); }} />
   );
   const { rerender } = render(view(first));
@@ -197,6 +197,12 @@ describe("an answer that is not taken", () => {
     expect(status()).toBe("Not sent. Try again.");
     write("");
     expect(status()).toBe("");
+  });
+
+  it("does not move it back while the list it is in has only just moved", () => {
+    const { onMove } = open(task({ status: "todo", question: question({ canAnswer: false }) }), { held: true });
+    fireEvent.click(screen.getByRole("button", { name: "Move Back to Checking" }));
+    expect(onMove).not.toHaveBeenCalled();
   });
 
   it("says who took the task, keeps the words, and does not call it moved", async () => {

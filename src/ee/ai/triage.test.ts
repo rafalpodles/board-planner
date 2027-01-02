@@ -24,6 +24,9 @@ vi.mock("@/lib/task-service", () => ({
   },
 }));
 
+const raiseBoardVersion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion }));
+
 const { suggestionsFrom, runTriage, applyOne, drainTriage, triageMaterial, TRIAGE_MAX_ATTEMPTS } = await import("./triage");
 const { writtenBy, pmAgentMark } = await import("@/lib/ai-generated");
 
@@ -310,10 +313,11 @@ describe("drainTriage", () => {
   it("records triage's own writes as triage on a task the PM agent created", async () => {
     const task = newTask({ mode: "auto", state: "pending", attempts: 0 });
     const db = fakeDb(task) as unknown as { Task: { findOneAndUpdate: ReturnType<typeof vi.fn> } };
-    db.Task.findOneAndUpdate.mockResolvedValueOnce({ _id: task._id }).mockResolvedValue(null);
+    db.Task.findOneAndUpdate.mockResolvedValueOnce({ _id: task._id, project: "p1" }).mockResolvedValue(null);
     m.gatewayWrite.mockResolvedValue({ ok: true, text: ANSWER });
     await writtenBy(pmAgentMark("model"), () => drainTriage(db as never, { taskId: String(task._id), limit: 1 }));
     expect(m.provenance).toEqual(["ai-triage", "ai-triage", "ai-triage"]);
+    expect(raiseBoardVersion.mock.calls).toEqual([[db, "p1"]]);
   });
 
 

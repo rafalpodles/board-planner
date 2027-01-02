@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Rafał Podleś. Licensed under the Board Planner Enterprise Edition Licence, see src/ee/LICENSE.
 import crypto from "crypto";
 import type { NextResponse } from "next/server";
+import { raiseBoardVersion } from "@/lib/board-version";
 import { connectDB } from "@/lib/db";
 import { getProjectColumns } from "@/lib/columns";
 import type { ScopedDb } from "@/lib/db-scope";
@@ -65,6 +66,8 @@ async function round(db: ScopedDb, board: Board): Promise<RoundResult> {
     await note({ syncedAt: new Date(), error: "", pausedUntil: null, refusedSecret: "" });
     return result;
   } catch (err) {
+    // It may have written before it broke off, a round that lost the board half-way (409) included
+    await raiseBoardVersion(db, board.projectId);
     if (err instanceof ConnectorRefusal && err.status === 409) throw err;
     const refusal = err instanceof JiraRefusal ? err : null;
     const wait = refusal?.retryAfterMs;
@@ -87,7 +90,8 @@ export async function syncInBackground(db: ScopedDb, projectId: string, now = ne
   const project = await db.Project.findById(projectId, SIGN_IN).lean();
   const state = project && (await stateOf(db, projectId, project));
   if (!project || !runsByItself(state, project) || (state.pausedUntil && state.pausedUntil > now)) return false;
-  await round(db, await open(db, projectId));
+  const { created, updated, sent } = await round(db, await open(db, projectId));
+  if (created + updated + sent > 0) await raiseBoardVersion(db, projectId);
   return true;
 }
 

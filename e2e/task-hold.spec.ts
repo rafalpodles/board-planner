@@ -215,9 +215,9 @@ test("a person takes the task back on its page, and the session's next move is r
   await signIn(page);
   await page.goto(`/projects/${PROJECT_KEY}/tasks/${NUMBER}`);
   await page.getByRole("button", { name: "Take It Back" }).click();
-  await expect(page.getByRole("dialog")).toContainText(`goes to ${SPARE_COLUMN.label} and is assigned to ${MEMBER_FULL_NAME}`);
+  await expect(page.getByRole("dialog")).toContainText("The agent loses this task.");
   await page.getByRole("dialog").getByRole("button", { name: "Take It Back" }).click();
-  const line = page.getByText(`You took this task back from ${MEMBER_FULL_NAME}'s session.`);
+  const line = page.getByText("Task taken back.");
   await expect(line).toBeFocused();
   await expect(page.getByRole("button", { name: "Take It Back" })).toBeHidden();
   expect((await stored())!.status).toBe(SPARE_COLUMN.id);

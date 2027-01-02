@@ -1,5 +1,6 @@
 import { TamperedCheckoutError } from "./commit.js";
-import { Delivery, pushFault, UnansweredPushError } from "./delivery.js";
+import { StoppedByPerson } from "./run-stops.js";
+import { Delivery, pushFault, STOPPED_BEFORE_MERGE, UnansweredPushError } from "./delivery.js";
 import { Executor } from "./executor.js";
 import { Runner } from "./exec.js";
 import { unexpectedHistory } from "./provenance.js";
@@ -108,6 +109,40 @@ export function changedNothing(continuedFrom: string, where = "the branch on the
   return `the agent changed nothing: ${where} already holds \`${continuedFrom.slice(0, 10)}\`, which this run continued from, and there is no commit to add to it`;
 }
 
+/**
+ * A repository is left out only if everything this run would push there is already published or not
+ * the worker's, and nothing of this run was delivered there yet. Null where the push goes on as
+ * usual, aside if it must. `delivered` is the last condition failing: then the push is refused, since
+ * the others would go on without a change that already has its branch or pull request.
+ */
+export async function leftOut(
+  delivery: Pick<Delivery, "takenBy" | "holdsUnpublished">,
+  worktree: { path: string } & Pick<StepContext, "baseSha" | "continuedFrom">,
+  branch: string,
+  state: Pick<RunState, "commits" | "pushedCommit" | "prUrl">,
+): Promise<{ why: string; delivered: boolean } | null> {
+  const earlier = earlierWork(worktree);
+  if (earlier === null || state.commits.length > 0) return null;
+  const why = await delivery.takenBy(worktree.path, branch, earlier, worktree.baseSha);
+  if (!why || (await delivery.holdsUnpublished(worktree.path, branch, earlier, worktree.baseSha))) return null;
+  return { why: `this run added nothing to \`${earlier.slice(0, 10)}\`, and ${why}`, delivered: state.pushedCommit !== "" || state.prUrl !== "" };
+}
+
+/** Whether only this clone has the worker's own commits the run continued from, so that a later run from base would drop them. */
+export async function onlyHere(
+  delivery: Pick<Delivery, "holdsUnpublished">,
+  worktree: { path: string; tampering: () => Promise<string | null> } & Pick<StepContext, "baseSha" | "continuedFrom">,
+  branch: string,
+): Promise<boolean> {
+  const earlier = earlierWork(worktree);
+  if (earlier === null) return false;
+  try {
+    return (await worktree.tampering()) !== null || (await delivery.holdsUnpublished(worktree.path, branch, earlier, worktree.baseSha));
+  } catch {
+    return true;
+  }
+}
+
 // A push or a merge that throws must not reach the pipeline's outer catch: that requeues and
 // destroys the worktree, and after a failed push the worktree is the only copy of the work.
 async function runWorkerAction(
@@ -151,6 +186,8 @@ async function deliver(
         if (earlierWork(ctx) === null) return { kind: "error", message: changedNothing(continuedFrom, "the base branch") };
         if (await ctx.delivery.onRemote(ctx.worktreePath, ctx.branch, continuedFrom))
           return { kind: "error", message: changedNothing(continuedFrom) };
+        const left = await leftOut(ctx.delivery, { ...ctx, path: ctx.worktreePath }, ctx.branch, ctx.state);
+        if (left) return { kind: "error", message: `the agent changed nothing: ${left.why}` };
       }
       const commit = newestCommit(ctx.state.commits, ctx);
       try {
@@ -184,7 +221,7 @@ async function deliver(
         };
       }
       const pushed = newestCommit(ctx.state.commits, ctx);
-      if ((await ctx.delivery.merge(ctx.worktreePath, ctx.state.prUrl, pushed)) === "queued") {
+      if ((await ctx.delivery.merge(ctx.worktreePath, ctx.state.prUrl, pushed, ctx.signal)) === "queued") {
         ctx.state.mergeQueued = true;
       } else {
         ctx.state.merged = true;
@@ -200,7 +237,7 @@ async function deliver(
 }
 
 export function failedToMerge(entry: SnapshotEntry, outcome: StepOutcome): boolean {
-  return Boolean(entry.deterministic) && entry.key === "merge" && outcome.kind === "error";
+  return Boolean(entry.deterministic) && entry.key === "merge" && outcome.kind === "error" && !outcome.message.includes(STOPPED_BEFORE_MERGE);
 }
 
 function laterGateKinds(ctx: StepContext, entry: SnapshotEntry): string[] {
@@ -218,6 +255,8 @@ function laterGateKinds(ctx: StepContext, entry: SnapshotEntry): string[] {
 function refusedOver(entry: SnapshotEntry, finding: string): StepOutcome {
   return { kind: "tampered", finding, message: `refusing to run ${entry.name}: the checkout now has ${finding}` };
 }
+
+export const STOPPED_IN_STEP: StepOutcome = { kind: "error", message: "the run was stopped during this step" };
 
 /** One position in the sequence: a call to the model, or something the worker does itself. */
 export async function runStep(
@@ -262,6 +301,9 @@ export async function runStep(
     return { kind: "error", message: outcome.message };
   const stopped = stoppedForAPerson(outcome.result, entry, ctx.position);
   if (stopped) return stopped;
+
+  // An agent told to end can still exit 0 with a result, and what it wrote is half of a step
+  if (ctx.signal?.reason instanceof StoppedByPerson) return STOPPED_IN_STEP;
 
   ctx.state.summary = outcome.result.summary || ctx.state.summary;
   ctx.state.lastResult = outcome.result;

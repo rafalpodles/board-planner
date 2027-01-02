@@ -13,6 +13,7 @@ const { DecisionPanel } = await import("./DecisionPanel");
 
 const NOW = Date.parse("2026-09-01T12:00:00.000Z");
 const PRESUMED_GONE_MS = 10 * 60_000;
+const COMMIT = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678";
 
 /**
  * The whole record as the API serialises it. Built from the wire shape rather than from what the
@@ -26,7 +27,7 @@ function decision(over: Partial<ApiTaskDecision> = {}): ApiTaskDecision {
     protectedFileCount: 1,
     patch: "diff --git a/package.json b/package.json\n+  \"build\": \"x\"\n",
     patchTruncated: false,
-    commit: "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+    commit: COMMIT,
     workerId: "w1",
     workerName: "e2e-macbook-pro",
     workerLastSeenAt: new Date(NOW - 5_000).toISOString(),
@@ -64,6 +65,16 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   cleanup();
+});
+
+it("closes a dialog that asks about a change which has been replaced since", () => {
+  const props = { projectId: "p1", taskId: "t1", onAnswered: vi.fn() };
+  const { rerender } = render(<DecisionPanel {...props} decision={decision()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Accept and Push" }));
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  rerender(<DecisionPanel {...props} decision={decision({ commit: "b".repeat(40) })} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(post).not.toHaveBeenCalled();
 });
 
 describe("what the panel shows", () => {
@@ -171,7 +182,7 @@ describe("what accepting consents to", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Accept and Push" }));
 
     await waitFor(() =>
-      expect(post).toHaveBeenCalledWith("/api/projects/p1/tasks/t1/decision", { verdict: "accept" })
+      expect(post).toHaveBeenCalledWith("/api/projects/p1/tasks/t1/decision", { verdict: "accept", commit: COMMIT })
     );
     await waitFor(() => expect(onAnswered).toHaveBeenCalled());
   });
@@ -195,7 +206,7 @@ describe("what accepting consents to", () => {
     fireEvent.click(screen.getByRole("button", { name: "Decline" }));
 
     await waitFor(() =>
-      expect(post).toHaveBeenCalledWith("/api/projects/p1/tasks/t1/decision", { verdict: "decline" })
+      expect(post).toHaveBeenCalledWith("/api/projects/p1/tasks/t1/decision", { verdict: "decline", commit: COMMIT })
     );
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -422,6 +433,7 @@ describe("giving up", () => {
     await waitFor(() =>
       expect(post).toHaveBeenCalledWith("/api/projects/p1/tasks/t1/decision", {
         verdict: "abandon",
+        commit: COMMIT,
       })
     );
   });

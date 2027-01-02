@@ -4,6 +4,7 @@ import { join } from "path";
 import { Bootstrap } from "./config.js";
 import { Identity, loadIdentity, PROTOCOL_VERSION, Store } from "./registration.js";
 import { RunRecord } from "./run-record.js";
+import { parseStops, RunStop } from "./run-stops.js";
 import { AgentSnapshot, ClaimedTask, LastQuestion, NamedFile, SnapshotEntry, TaskContext } from "./types.js";
 
 type Fetch = typeof globalThis.fetch;
@@ -85,7 +86,7 @@ export interface ApiClient {
   ): Promise<ClaimedTask | null>;
   setStatus(projectId: string, taskId: string, status: string, options?: StatusOptions): Promise<void>;
   comment(projectId: string, taskId: string, body: string, options?: CommentOptions): Promise<void>;
-  release(projectId: string, taskId: string, options?: { refund?: boolean }): Promise<void>;
+  release(projectId: string, taskId: string, options?: { refund?: boolean; stoppedRun?: string }): Promise<void>;
   statusIds(projectId: string): Promise<StatusIds>;
   /**
    * The board's columns, each with the role automation keys on. The ids alone were enough while
@@ -95,7 +96,7 @@ export interface ApiClient {
   boardColumns(projectId: string): Promise<BoardColumnRole[]>;
   // `applied` is the server's answer to "did this land": false when it wrote nothing, because the
   // run no longer holds the task or a newer event got there first
-  postEvent(event: PhaseEvent): Promise<{ applied: boolean }>;
+  postEvent(event: PhaseEvent): Promise<{ applied: boolean; stops?: RunStop[] }>;
   /** What a run leaves behind once execution.runId is cleared and nothing else remembers it. */
   postRun(projectId: string, record: RunRecord): Promise<void>;
   /**
@@ -375,12 +376,13 @@ export function reasonIn(detail: string): string {
 
 // Only an explicit `false` is a refusal. The caller ends the run on one, so a body that will not
 // parse — a proxy's error page, a server that predates the field — must not read as one.
-async function appliedFrom(response: Response): Promise<boolean> {
+async function eventAnswer(response: Response): Promise<{ applied: boolean; stops?: RunStop[] }> {
   try {
-    const body = (await response.json()) as { applied?: unknown };
-    return body.applied !== false;
+    const body = (await response.json()) as { applied?: unknown; stops?: unknown };
+    const stops = parseStops(body.stops);
+    return { applied: body.applied !== false, ...(stops.length > 0 ? { stops } : {}) };
   } catch {
-    return true;
+    return { applied: true };
   }
 }
 
@@ -623,7 +625,11 @@ export function createApiClient(
         projectId,
         `/tasks/${taskId}/release`,
         "POST",
-        options?.refund === false ? { refund: false } : undefined
+        options?.stoppedRun
+          ? { stoppedRun: options.stoppedRun }
+          : options?.refund === false
+            ? { refund: false }
+            : undefined
       );
     },
 
@@ -669,7 +675,7 @@ export function createApiClient(
         "POST",
         { ...event, seq: eventSeq }
       );
-      return { applied: await appliedFrom(response) };
+      return eventAnswer(response);
     },
   };
 }

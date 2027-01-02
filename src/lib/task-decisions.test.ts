@@ -7,6 +7,8 @@ const find = vi.fn();
 const workerFindOne = vi.fn();
 const projectFind = vi.fn();
 
+const raiseBoardVersion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion }));
 vi.mock("./db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/models/task", () => ({ Task: { findOneAndUpdate, find } }));
 vi.mock("@/models/worker", () => ({ Worker: { findOne: workerFindOne } }));
@@ -118,7 +120,8 @@ beforeEach(() => {
   findOneAndUpdate.mockReset();
   find.mockReset();
   workerFindOne.mockReset();
-  findOneAndUpdate.mockReturnValue(chained({ decision: decision() }));
+  raiseBoardVersion.mockReset();
+  findOneAndUpdate.mockReturnValue(chained({ project: "p1", decision: decision() }));
 });
 
 describe("the machine writing a refusal", () => {
@@ -170,6 +173,18 @@ describe("the machine writing a refusal", () => {
     expect(matches(filter, live({ decision: decision({ state: "delivered" }) }))).toBe(true);
     expect(matches(filter, live({ decision: null }))).toBe(true);
     expect(matches(filter, live({}))).toBe(true);
+  });
+
+  it("tells open boards of a refusal and of what came of it, and of nothing that was not written (BP-1248)", async () => {
+    await createDecision(db, "t1", WORKER, "run-1", record());
+    expect(raiseBoardVersion.mock.calls).toEqual([[db, "p1"]]);
+    await settleDecision(db, "t1", WORKER, "delivered");
+    expect(raiseBoardVersion).toHaveBeenCalledTimes(2);
+
+    findOneAndUpdate.mockResolvedValue(null);
+    await createDecision(db, "t1", WORKER, "run-1", record());
+    await settleDecision(db, "t1", WORKER, "delivered");
+    expect(raiseBoardVersion).toHaveBeenCalledTimes(2);
   });
 
   it("says so when no live run of this worker holds the task", async () => {

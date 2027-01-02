@@ -71,7 +71,7 @@ describe("the run indicator, across every view that draws one", () => {
       const rowColour = colourOf(dotClasses(row.container));
       cleanup();
 
-      const panel = render(<ExecutionPanel execution={run} />);
+      const panel = render(<ExecutionPanel projectId="TP" taskId="t1" execution={run} onReload={() => {}} />);
       const panelColour = colourOf(dotClasses(panel.container));
 
       expect(cardColour, "the card drew no colour").toBeTruthy();

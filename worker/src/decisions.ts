@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { ApiClient, DecisionSettlement } from "./api.js";
+import { noteMovedBase } from "./base-moved.js";
 import { BranchTakenError, Delivery } from "./delivery.js";
 import { UnreadableLinksError } from "./diff.js";
 import { Runner } from "./exec.js";
@@ -18,6 +19,7 @@ import { linkFault, named, protectedHits, workflowHits } from "./gates/protected
 import { ClaimedTask, DiffStats } from "./types.js";
 import { GitPin, pinTampering } from "./worktree-pin.js";
 import { dirReplaced, RecordedDir } from "./sandbox.js";
+import { BaseAccess } from "./workspace.js";
 import { scrub } from "./scrub.js";
 
 /**
@@ -41,6 +43,8 @@ export interface DecisionMarker {
   taskId: string;
   commit: string;
   baseSha: string;
+  /** The branch `baseSha` was read from, since the project's setting can change while a person decides. Absent on an older marker. */
+  baseBranch?: string;
   /** Absent for a run from base: the accepted commit is pushed the way its run would have pushed it (BP-1293). */
   continuedFrom?: string;
   createdAt: string;
@@ -73,12 +77,11 @@ export interface DecisionMarker {
    */
   decidedFor?: string;
   /**
-   * A pull request this machine opened but could not report.
+   * A pull request this machine opened, written before it is reported.
    *
-   * `openPr` succeeds, the settlement does not land, and before the next poll the decision leaves
-   * the live list — abandoned by a person, or superseded by a second claim. The retry never
-   * happens and the pull request is open on the remote with nothing on the board naming it. One
-   * poll wide, and the evidence is on the remote either way; this is so the sweep can say where.
+   * The decision can leave the live list before this machine is done with it: the settlement does not
+   * land and a person abandons it, the board keeps it and the answer is lost, or the worker stops in
+   * between. The sweep then says where the pull request is, and that it may lack the note on the base.
    */
   openedPr?: string;
 }
@@ -260,6 +263,7 @@ export interface OpenDecisionInput {
   worktreePath: string;
   worktreeRoot: string;
   baseSha: string;
+  baseBranch: string;
   continuedFrom: string | null;
   pin: GitPin;
   dir: RecordedDir;
@@ -295,6 +299,7 @@ export async function openDecision(
     // value for which "the commit named in the record is the change that was judged" is true.
     commit: input.diff.headSha,
     baseSha: input.baseSha,
+    baseBranch: input.baseBranch,
     ...(input.continuedFrom ? { continuedFrom: input.continuedFrom } : {}),
     createdAt: new Date().toISOString(),
     pin: input.pin,
@@ -358,7 +363,8 @@ export interface ServerDecision {
 export interface DecisionContext {
   worktreeRoot: string;
   destroyWorktree: (taskKey: string) => Promise<void>;
-  delivery: Pick<Delivery, "push" | "openPr" | "continuing">;
+  delivery: Pick<Delivery, "push" | "openPr" | "continuing" | "noteBaseMoved">;
+  base?: BaseAccess;
   runner: Runner;
   gitPath: string;
   collectDiff: (runner: Runner, worktreePath: string, baseSha: string) => Promise<DiffStats>;
@@ -709,17 +715,23 @@ export async function settleDecisions(
         { taskKey: decision.taskKey, title: decision.title },
         PR_BODY
       );
+      // The marker in hand rather than a re-read: `parse()` answers null for the truncated file a
+      // half-written `spent()` leaves behind, and spreading null yields a marker with no `taskKey` —
+      // which `writeMarker` refuses and swallows, losing the url in the one case this line exists for.
+      writeMarker(deps, { ...marker, openedPr: prUrl });
       // Only once the board holds the url. Until then this worktree and this marker are the only
       // things that say where the work is, and a settlement that did not land is retried whole.
-      if (!(await deps.settle({ taskId: decision.taskId, state: "delivered", prUrl }))) {
-        // Recorded before the retry, so that if this decision is abandoned or superseded before
-        // the next poll the sweep can still name what was opened. The marker in hand rather than a
-        // re-read: `parse()` answers null for the truncated file a half-written `spent()` leaves
-        // behind, and spreading null yields a marker with no `taskKey` — which `writeMarker`
-        // refuses and swallows, losing the url in the one case this line exists for.
-        writeMarker(deps, { ...marker, openedPr: prUrl });
-        continue;
-      }
+      if (!(await deps.settle({ taskId: decision.taskId, state: "delivered", prUrl }))) continue;
+      await noteMovedBase({
+        base: marker.baseBranch === context.base?.branch ? context.base : undefined,
+        baseBranch: context.base?.branch ?? "",
+        baseSha: marker.baseSha,
+        changedFiles: async () => (await context.collectDiff(context.runner, marker.worktreePath, marker.baseSha)).changedFiles,
+        delivery: context.delivery,
+        worktreePath: marker.worktreePath,
+        prUrl,
+        failed: async (message) => deps.log(`${decision.taskKey}: ${scrub(message)}`),
+      });
       await context.destroyWorktree(decision.taskKey).catch((error) => {
         // Left for the sweep: the decision has left the live list, so the next pass takes it.
         deps.log(`${decision.taskKey}: could not remove the delivered worktree: ${String(error)}`);
@@ -780,19 +792,17 @@ async function sweepMarkers(
             // The other end of this marker's life, and the only other place the url can be said.
             // A worktree on an unbound project never reaches the sweep below, so without this the
             // orphan goes with the marker and is written down nowhere.
-            (marker.openedPr ? `. ${scrub(marker.openedPr)} was opened for it and never reported` : "")
+            (marker.openedPr ? `. ${scrub(marker.openedPr)} was opened for it, and the board may not name it` : "")
         );
         deps.markers.remove(marker.taskKey);
       }
       continue;
     }
 
-    // A pull request this machine opened and never managed to report, on a decision that has since
-    // been answered some other way. The board will never name it, so the log is the only place it
-    // is written down at all.
+    // The board may not name it, so the log may be the only place it is written down at all
     if (marker.openedPr) {
       deps.log(
-        `${marker.taskKey}: ${scrub(marker.openedPr)} was opened for a decision that ended before the machine could report it`
+        `${marker.taskKey}: ${scrub(marker.openedPr)} was opened for a decision that ended before this machine was done with it: the board may not name it, and it may lack the note on what the base branch changed meanwhile`
       );
     }
 

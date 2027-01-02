@@ -25,15 +25,17 @@ import { taskProofs } from "@/lib/task-proof";
 import { releaseUploads, uploadIdsIn } from "@/lib/upload-cleanup";
 import { ITask, ITaskExecution, IUser } from "@/types";
 import { withApiExecution } from "@/lib/task-execution-view";
+import { check } from "@/lib/grants";
 import { handoverVerdict } from "@/lib/handover-verdict";
 import { columnIdsWithRole } from "@/lib/columns";
+import { runStopView } from "@/lib/run-stop";
 import {
   mayDecide,
   toApiDecision,
   prUrlNamesProjectRepo,
   DECISION_FIELDS_A_READER_NEEDS,
 } from "@/lib/task-decisions";
-import { answersAsAPerson, QUESTION_FIELDS_A_READER_NEEDS, toApiQuestion, whyUnanswerable } from "@/lib/task-question-record";
+import { asksPerson, QUESTION_FIELDS_A_READER_NEEDS, toApiQuestion } from "@/lib/task-question-record";
 
 
 export const GET = withProjectPermission("project.read", async (_request, { params, user, db }) => {
@@ -99,6 +101,13 @@ export const GET = withProjectPermission("project.read", async (_request, { para
   taskObj.execution = toApiExecution(task.execution, await workerNamesFor(db, [task.execution]));
   taskObj.hold = await holdOnPage(db, projectId, task);
   taskObj.approvals = await approvalsOn(db, projectId, task.linkedPRs);
+  if (taskObj.execution) {
+    taskObj.execution.stop = await runStopView(db, task, {
+      userId: String(user._id),
+      managesWorkers: await check(db, user, projectId, "worker.manage"),
+      viaMachineCredential: user.viaMachineCredential,
+    });
+  }
   // Serialised rather than published raw: the stored record carries `patchSha256` and the
   // settlement attempt count, and the panel renders the liveness of the machine that holds the
   // work — which is a second document.
@@ -139,7 +148,7 @@ async function waitsForTheRunThatReadsTheAnswer(db: ScopedDb, projectId: string,
 }
 
 async function mayAnswer(db: ScopedDb, user: IUser, projectId: string, task: ITask): Promise<boolean> {
-  if (!answersAsAPerson(user) || whyUnanswerable(task, String(task.question?._id))) return false;
+  if (!asksPerson(user, task)) return false;
   const verdicts = await Promise.all(
     (["edit", "move"] as const).map((action) => taskVerdict(db, user, projectId, String(task._id), action))
   );

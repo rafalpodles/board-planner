@@ -71,6 +71,7 @@ export function useApi() {
         throw Object.assign(new Error(error.error || res.statusText), {
           status: res.status,
           body: error,
+          retryAfter: Number(res.headers.get("retry-after")) || undefined,
         });
       }
 

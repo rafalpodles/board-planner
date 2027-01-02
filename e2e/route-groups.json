@@ -389,6 +389,9 @@
     "project",
     "people"
   ],
+  "src/app/api/projects/[projectId]/stream/route.ts": [
+    "board"
+  ],
   "src/app/api/projects/[projectId]/summaries/post/route.ts": [
     "project"
   ],
@@ -405,6 +408,7 @@
     "automation"
   ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/answer/route.ts": [
+    "project",
     "automation"
   ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/approval/route.ts": [
@@ -427,6 +431,7 @@
     "a11y"
   ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/decision/route.ts": [
+    "project",
     "automation"
   ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/hold/route.ts": [
@@ -448,15 +453,21 @@
     "board",
     "project",
     "people",
-    "automation"
+    "automation",
+    "a11y"
   ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/status/route.ts": [
     "tasks",
     "task-fields",
+    "board",
     "project",
     "people",
     "automation",
     "a11y"
+  ],
+  "src/app/api/projects/[projectId]/tasks/[taskId]/stop/route.ts": [
+    "project",
+    "automation"
   ],
   "src/app/api/projects/[projectId]/tasks/[taskId]/triage/route.ts": [
     "project"
@@ -596,9 +607,18 @@
     "automation"
   ],
   "src/app/api/tasks/mine/route.ts": [
+    "tasks",
     "board",
     "project",
-    "people"
+    "people",
+    "a11y"
+  ],
+  "src/app/api/tasks/review/route.ts": [
+    "tasks",
+    "board",
+    "project",
+    "people",
+    "a11y"
   ],
   "src/app/api/tokens/route.ts": [
     "project",

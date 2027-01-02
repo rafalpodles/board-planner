@@ -91,6 +91,11 @@ const nextConfig: NextConfig = {
         headers: [{ key: "Content-Type", value: "application/json" }],
       },
       {
+        // What is set here replaces a route handler's own header. Compressed on the way, an event waits for more
+        source: "/api/:path*/stream",
+        headers: [{ key: "Cache-Control", value: "private, no-store, no-transform" }],
+      },
+      {
         // After the two above, so it wins: the relay's URL carries a provider's code
         source: "/api/auth/oidc/:provider/relay",
         headers: [{ key: "Referrer-Policy", value: "no-referrer" }],

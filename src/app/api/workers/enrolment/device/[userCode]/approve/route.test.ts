@@ -5,6 +5,8 @@ import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 const getAuthUser = vi.fn();
 const check = vi.fn();
 const logInstanceAudit = vi.fn();
+const raiseBoardVersion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion }));
 const denyDeviceEnrolment = vi.fn();
 const findPendingByUserCode = vi.fn();
 const registerWorker = vi.fn();
@@ -246,6 +248,16 @@ describe("POST /api/workers/enrolment/device/:userCode/approve", () => {
         scopedToDefaultOrganisation(),
         expect.objectContaining({ action: "project_workers_enabled", target: "BP" })
       );
+    });
+
+    it("tells the open board when it turns it on, and not when it was on already (BP-1284)", async () => {
+      getAuthUser.mockResolvedValue(ADMIN);
+      await POST(request({ projectId: PROJECT_ID }), ctx());
+      expect(raiseBoardVersion.mock.calls.map(([, project]) => project)).toEqual([PROJECT_ID]);
+
+      projectSelect.mockResolvedValue(project({ worker: { enabled: true } }));
+      await POST(request({ projectId: PROJECT_ID }), ctx());
+      expect(raiseBoardVersion).toHaveBeenCalledTimes(1);
     });
 
     it("records nothing when the switch was already on", async () => {

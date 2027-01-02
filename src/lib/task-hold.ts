@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import type { ApiTaskHold, ITaskHold, ITaskHoldTakenBack, IUser, RuleConflict, RunConflict } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
 import { provenanceOfRequest } from "@/lib/activity-source";
+import { raiseBoardVersion } from "@/lib/board-version";
 import { judgeRules, NO_RULES, type RuleBoard, type RuledTask, type RuleVerdict } from "@/lib/column-rules";
 import { roleOf } from "@/lib/columns";
 import { echo } from "@/lib/echo";
@@ -413,10 +414,12 @@ export async function renewHolds(db: ScopedDb, user: IUser): Promise<void> {
   const now = new Date();
   const due = { "hold.sessionHash": user.agentSession, "hold.renewedAt": { $lt: new Date(now.getTime() - RENEW_AFTER_MS) } };
   try {
-    for (const { _id, project } of await db.Task.find(due).select("project").lean()) {
+    for (const { _id, project, hold } of await db.Task.find(due).select("project hold.renewedAt").lean()) {
       // Somebody taken off one board and still at work on another keeps nothing on the first
       if ((await taskVerdict(db, user, String(project), String(_id), "move")).kind !== "allowed") continue;
-      await db.Task.updateOne({ ...due, _id }, { $set: { "hold.renewedAt": now } }, { timestamps: false });
+      const { matchedCount } = await db.Task.updateOne({ ...due, _id }, { $set: { "hold.renewedAt": now } }, { timestamps: false });
+      const wasQuiet = !!hold && now.getTime() - hold.renewedAt.getTime() > SESSION_QUIET_MS;
+      if (matchedCount > 0 && wasQuiet) await raiseBoardVersion(db, project);
     }
   } catch (err) {
     console.warn("Failed to renew an agent session's hold:", err);

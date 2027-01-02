@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useApi } from "@/hooks/use-api";
+import { HELD_LOOK } from "@/hooks/use-seen";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
 import { nameOf } from "@/components/tasks/HoldPanel";
@@ -22,6 +23,10 @@ interface QuestionPanelProps {
   onAnswered: (reply: ApiTask) => Promise<void>;
   onReload: () => Promise<void>;
   onMove: (status: string) => Promise<void>;
+  /** Inside a row that already says it is a question */
+  inRow?: boolean;
+  /** The list it is in has changed a moment ago, so a button may have moved under the hand */
+  held?: boolean;
 }
 
 /** What stands between the reader and an answer, judged from the task on screen. */
@@ -66,7 +71,7 @@ function headlineFor(standing: Standing, { hold }: ApiTask): string {
   }
 }
 
-export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onAnswered, onReload, onMove }: QuestionPanelProps) {
+export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onAnswered, onReload, onMove, inRow = false, held = false }: QuestionPanelProps) {
   const api = useApi();
   const { question } = task;
   const [choice, setChoice] = useState({ question: "", option: "" });
@@ -138,7 +143,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
 
   async function send(event: FormEvent) {
     event.preventDefault();
-    if (busy || !written) return;
+    if (busy || held || !written) return;
     setBusy("send");
     setFailedFor("");
     setRefused(null);
@@ -168,7 +173,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
   }
 
   async function moveBack() {
-    if (!waitsIn || busy) return;
+    if (!waitsIn || busy || held) return;
     setBusy("move");
     try {
       await onMove(question.askedIn);
@@ -180,12 +185,12 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
 
   return (
     <section ref={card} className="flex flex-col gap-3" data-testid="question-panel" data-standing={standing} aria-labelledby={`${group}-headline`}>
-      <SectionLabel>Question from an Agent</SectionLabel>
+      {!inRow && <SectionLabel>Question from an Agent</SectionLabel>}
 
       <div
-        className={`flex flex-col gap-4 rounded-lg border bg-bg-card p-4 ${standing === "answerable" ? "border-primary" : "border-border"}`}
+        className={`flex flex-col gap-4 ${inRow ? "" : `rounded-lg border bg-bg-card p-4 ${standing === "answerable" ? "border-primary" : "border-border"}`}`}
       >
-        <div className="flex flex-col gap-1">
+        <div className={inRow && standing === "answerable" ? "sr-only" : "flex flex-col gap-1"}>
           <h2
             ref={headline}
             id={`${group}-headline`}
@@ -195,10 +200,12 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
           >
             {headlineFor(standing, task)}
           </h2>
-          <p className="text-meta text-text-muted">
-            {question.askedBy.stepName ? `Asked during ${question.askedBy.stepName} · ` : "Asked "}
-            {timeAgo(question.askedAt)}
-          </p>
+          {!inRow && (
+            <p className="text-meta text-text-muted">
+              {question.askedBy.stepName ? `Asked during ${question.askedBy.stepName} · ` : "Asked "}
+              {timeAgo(question.askedAt)}
+            </p>
+          )}
         </div>
 
         <QuestionText question={question} />
@@ -244,7 +251,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
               onChange={(event) => write(event.target.value)}
             />
             <div>
-              <Button ref={submit} type="submit" disabled={busy !== null || !written}>
+              <Button ref={submit} type="submit" className={HELD_LOOK} aria-disabled={held || undefined} disabled={busy !== null || !written}>
                 {busy === "send" ? "Sending…" : "Answer and Continue"}
               </Button>
             </div>
@@ -271,7 +278,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
 
         {standing === "moved" && mayMove && (
           <div>
-            <Button variant="secondary" size="sm" onClick={moveBack} disabled={busy !== null}>
+            <Button variant="secondary" size="sm" className={HELD_LOOK} onClick={moveBack} aria-disabled={held || undefined} disabled={busy !== null}>
               {busy === "move" ? "Moving…" : `Move Back to ${labelOf(question.askedIn)}`}
             </Button>
           </div>

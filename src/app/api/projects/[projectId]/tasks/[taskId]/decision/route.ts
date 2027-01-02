@@ -79,7 +79,7 @@ export const POST = withTaskPermission("edit", async (request, { params, user, d
     );
   }
 
-  const body = await readJsonBody<{ verdict?: unknown }>(request);
+  const body = await readJsonBody<{ verdict?: unknown; commit?: unknown }>(request);
   if (!body.ok) return body.response;
 
   const verdict = body.value.verdict;
@@ -88,6 +88,11 @@ export const POST = withTaskPermission("edit", async (request, { params, user, d
       { error: `verdict must be one of ${VERDICTS.join(", ")}` },
       { status: 400 }
     );
+  }
+
+  const { commit } = body.value;
+  if (commit !== undefined && typeof commit !== "string") {
+    return NextResponse.json({ error: "commit must be the commit of the change that was read" }, { status: 400 });
   }
 
   await connectDB();
@@ -115,6 +120,11 @@ export const POST = withTaskPermission("edit", async (request, { params, user, d
       },
       { status: 403 }
     );
+  }
+
+  // What was on the reader's screen. A page from before this was sent leaves it out.
+  if (commit !== undefined && commit !== decision.commit) {
+    return NextResponse.json({ error: "another change is waiting here now: read it, then answer" }, { status: 409 });
   }
 
   // Read off the record rather than the request: a record the gate marked unacceptable carries a

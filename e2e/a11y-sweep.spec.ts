@@ -22,6 +22,8 @@ import {
   seed,
   seedMyTasks,
   seedRepository,
+  seedReviewQueue,
+  seedSecondProject,
   seedSprintPlanning,
 } from "./seed";
 import { signIn } from "./session";
@@ -397,6 +399,21 @@ const SCREENS: Screen[] = [
     prepare: seedMyTasks,
     open: at("/my-tasks"),
     ready: (page) => page.getByText(MINE_ACTIVE_TITLE),
+  },
+  {
+    name: "my tasks: waiting for me",
+    prepare: async () => {
+      await seedSecondProject();
+      await seedReviewQueue();
+    },
+    open: async (page) => {
+      await page.goto("/my-tasks");
+      await page.getByRole("button", { name: /^Answer / }).click({ timeout: 90_000 });
+      // A press is not taken while the list moves, and the question moves it when it opens
+      await expect(page.getByTestId("question-panel")).toBeVisible();
+      await page.getByRole("button", { name: /^Review Change / }).click();
+    },
+    ready: (page) => page.getByTestId("decision-panel"),
   },
   {
     name: "notifications",

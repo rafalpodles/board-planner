@@ -178,6 +178,7 @@ describe("importedRow", () => {
         ],
         groupRoleMap: [{ group: "qa", role: "owner" }],
         taskCounter: 57,
+        boardVersion: 9e15,
       },
       w.ctx,
       w.files
@@ -187,6 +188,7 @@ describe("importedRow", () => {
     expect((row.pm as { contextNotes: string }).contextNotes).toContain(w.ids.get(w.file.toHexString())!.toHexString());
     expect(row.worker).toEqual({ enabled: false, lockedByInstance: true, agent: null, policy: { baseBranch: "trunk" }, policyOverrides: ["baseBranch"] });
     expect(row.githubConnection).toEqual({});
+    expect(row).not.toHaveProperty("boardVersion");
     expect(row.githubWebhook).toBeNull();
     expect((row.savedViews as { name: string }[]).map((view) => view.name)).toEqual(["team", "theirs"]);
     expect(row.groupRoleMap).toEqual([]);
