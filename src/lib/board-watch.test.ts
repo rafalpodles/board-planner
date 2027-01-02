@@ -131,6 +131,21 @@ describe("watchBoard (BP-1248)", () => {
     expect(ended).not.toHaveBeenCalled();
   });
 
+  it("says nothing of a board opened while the others were being read until it has read that one too", async () => {
+    const { db, read } = organisation();
+    let answer = (_rows: object[]) => {};
+    read.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    const late = vi.fn();
+    watch(db, BOARD, vi.fn());
+    await second();
+    watch(db, OTHER, late);
+    answer([]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(late).not.toHaveBeenCalled();
+    await second();
+    expect(late).toHaveBeenCalledTimes(1);
+  });
+
   it("waits for a slow answer before it asks again", async () => {
     const { db, asked, read } = organisation();
     let answer = (_rows: object[]) => {};

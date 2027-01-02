@@ -73,11 +73,12 @@ async function tick(): Promise<void> {
 }
 
 async function readBoards(db: ScopedDb, boards: Boards): Promise<void> {
-  const rows = await db.Project.find({ _id: { $in: [...boards.keys()] } }).select("boardVersion").lean();
+  const asked = [...boards.keys()];
+  const rows = await db.Project.find({ _id: { $in: asked } }).select("boardVersion").lean();
   const versions = new Map(rows.map((row) => [String(row._id), row.boardVersion ?? 0]));
-  for (const [projectId, watchers] of boards) {
+  for (const projectId of asked) {
     const version = versions.get(projectId) ?? null;
-    for (const watcher of watchers) {
+    for (const watcher of boards.get(projectId) ?? []) {
       if (watcher.told === version) continue;
       watcher.told = version;
       try {
