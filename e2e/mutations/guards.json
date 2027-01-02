@@ -6,8 +6,8 @@
       "file": "src/hooks/use-project-board.ts",
       "edits": [
         {
-          "find": "      toast(reason ? `Failed to move task: ${reason}` : \"Failed to move task\", \"error\");\n      loadData();\n    }\n  }\n\n  async function forceHeldMove",
-          "replace": "      loadData();\n    }\n  }\n\n  async function forceHeldMove"
+          "find": "      toast(reason ? `Failed to move task: ${reason}` : \"Failed to move task\", \"error\");\n      loadData();\n    }\n  }\n\n  // The list hands back only the rows it shows",
+          "replace": "      loadData();\n    }\n  }\n\n  // The list hands back only the rows it shows"
         }
       ],
       "spec": "e2e/kanban-board-core.spec.ts",
