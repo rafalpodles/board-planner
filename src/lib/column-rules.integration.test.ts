@@ -279,6 +279,30 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       refusedFor(await move(await task({ linkedPRs: [link({ url: "https://github.com/me/own/pull/7" })] }), "adminToken"), "merged:other_repository", "ci:other_repository");
     });
 
+    it("names the setting for a renamed repository where asking again cannot tell, and no sync that would not help", async () => {
+      const { encryptSecret } = await import("./encryption");
+      const gitlab = { repositoryUrl: "https://gitlab.com/acme/app", gitlabToken: encryptSecret("glpat", db.organisation), githubToken: "" };
+      const said = "its pull request is in acme/renamed, and this board's repository is acme/app (Settings, Integrations): if it was renamed, update it there";
+      await board([MERGED], gitlab);
+      const url = "https://gitlab.com/acme/renamed/-/merge_requests/7";
+      const answer = await move(await task({ linkedPRs: [link({ provider: "gitlab", url })] }), "admin");
+      refusedFor(answer, "merged:other_repository");
+      expect(answer.body.error).toMatch(new RegExp(`was not moved to Done: ${said.replace(/[()]/g, "\\$&")}\\.$`));
+      const own = await move(await task({ linkedPRs: [link({ provider: "gitlab", state: "open", url: "https://gitlab.com/acme/app/-/merge_requests/7" })] }), "admin");
+      expect(own.body.ruleConflict?.unread).toBe("GitLab is read only when the board is synced, in its settings");
+
+      await board([MERGED]);
+      github.answer = "down";
+      const down = await move(await task({ linkedPRs: [link({ url: "https://github.com/acme/renamed/pull/7" })] }), "admin");
+      expect(down.body.error).toContain(`${said}. This is what the board knew before, and it could not be read again now: GitHub did not answer`);
+    });
+
+    it("says what to check when GitHub does not find the repository", async () => {
+      github.repositories = {};
+      const answer = await move(await task({ linkedPRs: [link({ state: "open" })] }), "admin");
+      expect(answer.body.ruleConflict?.unread).toBe("GitHub answered 404: check the repository's address in Settings, Integrations, and that the board's token may read it");
+    });
+
     it("says that a board has no token to read GitHub with", async () => {
       await board([MERGED], { githubToken: "" });
       const answer = await move(await task({ linkedPRs: [link({ state: "open" })] }), "admin");
@@ -451,6 +475,20 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       await db.Task.updateOne({ _id: id }, { $set: { status: "doing", execution: run() } });
       expect((await move(id, "worker")).status).toBe(200);
       expect(await rows(id)).toHaveLength(2);
+    });
+
+    it("says in the history to move the task again when GitHub did not answer, and only then", async () => {
+      const id = await task({ status: "doing", execution: run(), linkedPRs: [link({ state: "open" })] });
+      github.answer = "down";
+      expect(await move(id, "worker")).toMatchObject({ status: 200, body: { status: "in_review" } });
+      const [row] = await rows(id);
+      expect(row.newValue).toMatch(/: GitHub did not answer\. The task waits in review: move it again to have it checked$/);
+
+      await move(id, "admin");
+      expect((await rows(id))[1].newValue).not.toContain("move it again");
+      github.answer = "ok";
+      github.pulls.set(7, { number: 7, merged: true });
+      expect((await move(id, "admin")).status).toBe(200);
     });
 
     it("keeps a queued merge in review where it waited, and still answers 200", async () => {

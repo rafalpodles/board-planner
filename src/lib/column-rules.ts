@@ -2,7 +2,7 @@ import { COLUMN_RULE_KINDS } from "@/types";
 import type { ColumnRuleKind, IColumnRule, ILinkedPR, IProjectColumn, RuleConflict, RuleShortfall } from "@/types";
 import { columnFor, getProjectColumns, roleOf } from "@/lib/columns";
 import { echo } from "@/lib/echo";
-import { prUrlNamesProjectRepo } from "@/lib/repo-match";
+import { parseRemote, prUrlNamesProjectRepo, repositoryOfPullRequest } from "@/lib/repo-match";
 import { projectRepositoryUrl, repositoryProvider, repositoryUrlCandidates, type RepositoryFields } from "@/lib/repository";
 import { PROJECT_POLICY_DEFAULTS } from "@/lib/worker-policy";
 
@@ -96,6 +96,18 @@ const SHORTFALL_OF = { merged: mergedShortfall, ci: ciShortfall };
 
 const newestFirst = (one: Link, other: Link) => new Date(other.updatedAt ?? 0).getTime() - new Date(one.updatedAt ?? 0).getTime();
 
+/** Read through `parseRemote`, which leaves out a user name or token an address may carry */
+function otherRepository(board: RuleBoard, link: Link): string {
+  const theirs = parseRemote(repositoryOfPullRequest(link.url));
+  const ours = repositoryUrlCandidates(board).map(parseRemote);
+  const sameHost = ours.every(({ host }) => host === theirs.host);
+  const named = ({ host, repo }: ReturnType<typeof parseRemote>) => echo(sameHost || !host ? repo : `${host}/${repo}`);
+  const shown = ours.slice(0, 3).map(named).join(", ") + (ours.length > 3 ? ` and ${ours.length - 3} more` : "");
+  const where = "(Settings, Integrations)";
+  if (ours.length === 0) return `its pull request is in ${named(theirs)}, and this board names no repository ${where}`;
+  return `its pull request is in ${named(theirs)}, and this board's ${ours.length === 1 ? "repository is" : "repositories are"} ${shown} ${where}: if it was renamed, update it there`;
+}
+
 /** One pull request has to meet every rule about one: a merged one beside a green one proves neither */
 function judgePullRequests(
   board: RuleBoard,
@@ -107,7 +119,7 @@ function judgePullRequests(
   const own = links.filter((link) => confirmed.includes(link.url) || isOwnPullRequest(board, link.url));
   if (own.length === 0) {
     const shortfall = links.length > 0
-      ? { reason: "other_repository" as const, text: "its pull request is not in this board's repository" }
+      ? { reason: "other_repository" as const, text: otherRepository(board, [...links].sort(newestFirst)[0]) }
       : { reason: "no_pull_request" as const, text: "no pull request is linked to it" };
     return rules.map((rule) => ({ rule, ...shortfall }));
   }

@@ -154,6 +154,18 @@ describe("what a refusal says", () => {
     expect(asUnread(missing.slice(0, 1), { why: "GitHub did not say", rules: ["ci"] })).toEqual({ missing: missing.slice(0, 1) });
   });
 
+  it.each([
+    ["one repository", {}, "https://github.com/acme/renamed/pull/7", "its pull request is in acme/renamed, and this board's repository is acme/app (Settings, Integrations): if it was renamed, update it there"],
+    ["GitLab", { repositoryUrl: "https://gitlab.com/acme/tools/app" }, "https://gitlab.com/acme/tools/renamed/-/merge_requests/7", "its pull request is in acme/tools/renamed, and this board's repository is acme/tools/app (Settings, Integrations): if it was renamed, update it there"],
+    ["another host", {}, "https://git.example.com/acme/app/pull/7", "its pull request is in git.example.com/acme/app, and this board's repository is github.com/acme/app (Settings, Integrations): if it was renamed, update it there"],
+    ["an address with a token in it", { repositoryUrl: "https://maya:secret@github.com/acme/app" }, "https://github.com/acme/renamed/pull/7", "its pull request is in acme/renamed, and this board's repository is acme/app (Settings, Integrations): if it was renamed, update it there"],
+    ["several", { repositories: ["app", "docs", "site", "api"].map((name) => ({ _id: name, url: `https://github.com/acme/${name}` })) }, "https://github.com/acme/renamed/pull/7", "its pull request is in acme/renamed, and this board's repositories are acme/app, acme/docs, acme/site and 1 more (Settings, Integrations): if it was renamed, update it there"],
+    ["none", { repositoryUrl: "" }, "https://github.com/acme/renamed/pull/7", "its pull request is in acme/renamed, and this board names no repository (Settings, Integrations)"],
+  ])("names both repositories and the setting for a pull request of another one: %s", (_which, more, url, said) => {
+    const { missing } = judgeRules(board([rule("merged")], more as Partial<RuleBoard>), "shipped", task({ linkedPRs: [pr({ url })] }));
+    expect(missingText(missing)).toBe(said);
+  });
+
   it("names the setting that says which branch a pull request must go into, and where it is", () => {
     const { missing } = judgeRules(board([rule("merged")]), "shipped", task({ linkedPRs: [pr({ baseBranch: "develop" })] }));
     expect(missingText(missing)).toBe("its pull request #7 goes into develop, not main (the base branch in Settings, Workers)");

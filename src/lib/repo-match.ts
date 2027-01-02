@@ -189,15 +189,15 @@ export function prUrlNamesProjectRepo(prUrl: string, project: Partial<MatchableP
   const wanted = named.filter((url) => parseRemote(url).host.length > 0);
   if (wanted.length === 0) return false;
 
-  // `/pull/123` and GitLab's `/-/merge_requests/123`, which is the shape the delivery step would
-  // produce were GitLab delivery added — the repository is what precedes it.
-  const repo = prUrl
-    .replace(/\/(?:-\/)?(?:pull|merge_requests)\/\d+\/?$/, "")
-    .replace(/\/+$/, "");
+  const repo = repositoryOfPullRequest(prUrl);
   if (repo === prUrl) return false;
 
   return wanted.some((candidate) => sameRepo(candidate, repo));
 }
+
+/** `/pull/123` and GitLab's `/-/merge_requests/123`: the repository is what precedes it */
+export const repositoryOfPullRequest = (prUrl: string): string =>
+  prUrl.replace(/\/(?:-\/)?(?:pull|merge_requests)\/\d+\/?$/, "").replace(/\/+$/, "");
 
 /**
  * The repositories of one provider that a project lists several of, in order: what a sync reads. A

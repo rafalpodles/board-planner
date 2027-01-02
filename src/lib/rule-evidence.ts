@@ -30,7 +30,11 @@ const PROJECT_PATHS = "key formerKeys githubRepo repositoryUrl repositories gitl
 
 function why(err: unknown): string {
   if (err instanceof GitHubRateLimited) return "GitHub's rate limit for this board's token is spent";
-  if (err instanceof GitHubRefused) return err.status === 401 ? "GitHub refused this board's token" : `GitHub answered ${err.status}`;
+  if (err instanceof GitHubRefused) {
+    if (err.status === 401) return "GitHub refused this board's token";
+    const check = err.status === 404 ? ": check the repository's address in Settings, Integrations, and that the board's token may read it" : "";
+    return `GitHub answered ${err.status}${check}`;
+  }
   return "GitHub did not answer";
 }
 
@@ -120,6 +124,9 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, depth: Rer
   const repositories = project ? githubRepositories(project) : [];
   if (!project) return null;
   if (repositories.length === 0) {
+    const links = task.linkedPRs ?? [];
+    // A sync reads the board's own repository, so it would change nothing about these
+    if (links.length > 0 && !links.some((link) => isOwnPullRequest(project, link.url))) return null;
     return repositoriesOfProvider(project, "gitlab").length > 0 || repositoryProvider(project) === "gitlab"
       ? nothingRead("GitLab is read only when the board is synced, in its settings")
       : null;
@@ -189,13 +196,15 @@ interface OnTask {
  * Kept in the task's history: it is where somebody asks why the task did not move, and `project, action,
  * createdAt` is indexed, so a board's refusals are counted from the same rows. `repeated` is a move
  * that may have been refused before, tried again by the clock or reported twice: it is stored again only
- * when what is missing has changed.
+ * when what is missing has changed. `waits` is a worker's task left in review, which nothing tries again
+ * by itself.
  */
 export async function recordRuleRefusal(
   db: ScopedDb,
-  { projectId, taskId, actorId, missing, column, unread = null, repeated = false }: OnTask & { column: string; unread?: Unread | null; repeated?: boolean }
+  { projectId, taskId, actorId, missing, column, unread = null, repeated = false, waits = false }: OnTask & { column: string; unread?: Unread | null; repeated?: boolean; waits?: boolean }
 ): Promise<void> {
-  const text = missingText(missing, asUnread(missing, unread).why);
+  const { why } = asUnread(missing, unread);
+  const text = missingText(missing, why) + (why && waits ? ". The task waits in review: move it again to have it checked" : "");
   if (repeated) {
     const last = await db.ActivityLog.findOne({ task: taskId, action: "rule_refused" }, "oldValue newValue").sort({ createdAt: -1 }).lean();
     if (last?.oldValue === column && last.newValue === text) return;

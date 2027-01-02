@@ -870,6 +870,8 @@ interface RuleAnswer {
   reread: RereadDepth;
   /** Tried again by the clock, or reported twice: refused before, maybe in the same words */
   repeated: boolean;
+  /** Left in review for a person when it is refused, which is how a worker's task is */
+  waits: boolean;
   /** Whose share of the rereads this takes, null for a worker's report */
   asker: string | null;
   asked: boolean;
@@ -888,6 +890,7 @@ const ruleAnswer = ({ override = null, reread = "full", repeated = false }: Rule
   override: actor.kind === "person" ? override : null,
   reread,
   repeated,
+  waits: false,
   asker: workerId ? null : actor.kind === "connection" ? actor.credential : `${actor.kind}:${actorId}`,
   asked: false,
   unread: null,
@@ -915,8 +918,8 @@ async function meetRules(
     Object.assign(answer, await rereadForRules(db, projectId, task, answer.reread, answer.asker));
     return "again";
   }
-  const { unread, repeated } = answer;
-  await recordRuleRefusal(db, { projectId, taskId: String(task._id), actorId, missing: verdict.missing, column, unread, repeated });
+  const { unread, repeated, waits } = answer;
+  await recordRuleRefusal(db, { projectId, taskId: String(task._id), actorId, missing: verdict.missing, column, unread, repeated, waits });
   return ruleRefusal(board, column, verdict.missing, `${key} was not moved to`, unread);
 }
 
@@ -1036,12 +1039,13 @@ async function writeStatus(
 
   // The run ends with the first delivery of a report, so one from a worker with no run may be the second
   if (callerWorkerId && !byItsHolder) answer.repeated = true;
+  // A worker has nobody to tell: refused, it would hold a run that is over until its lease ends and the
+  // task would be run again. So the task waits for a person, where one looks, and says why
+  const review = callerWorkerId ? escalationColumnId(getProjectColumns(projectColumns)) : undefined;
+  answer.waits = !!review;
   const ruled = await meetRules(db, projectId, oldTask, projectColumns, status, hold.rules, answer, actorId, key);
   if (ruled === "again") return writeStatus(db, projectId, taskId, status, actorId, options, answer);
   if (ruled) {
-    // A worker has nobody to tell: refused, it would hold a run that is over until its lease ends and the
-    // task would be run again. So the task waits for a person, where one looks, and says why
-    const review = callerWorkerId ? escalationColumnId(getProjectColumns(projectColumns)) : undefined;
     if (!review) return ruled;
     return writeStatus(db, projectId, taskId, review, actorId, options, answer);
   }
