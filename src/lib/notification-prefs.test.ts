@@ -147,7 +147,7 @@ describe("a row nobody has been asked about", () => {
 
     stored.comment_added = { inApp: false, email: true, chat: false };
     stored.status_changed = { inApp: false, email: false, chat: true };
-    expect(resolveChannels({ notifications: { defaults: stored } }, P1, "agent_asks")).toEqual({ inApp: true, email: true, chat: true });
+    expect(defaultMatrix({ notifications: { defaults: stored } }).agent_asks).toEqual({ inApp: true, email: true, chat: true });
   });
 
   it("stays quiet for agent_asks once somebody has unticked it", () => {

@@ -156,8 +156,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
                 {question.options.map((each) => (
                   <label
                     key={each}
-                    className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-control border px-3 py-2.5 hover:border-primary
-                      has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary ${
+                    className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-control border px-3 py-2.5 hover:border-primary ${
                         chosen === each ? "border-primary bg-primary/10" : "border-border"
                       }`}
                   >
@@ -167,7 +166,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
                       value={each}
                       checked={chosen === each}
                       onChange={() => setOption(each)}
-                      className="mt-1 shrink-0 accent-primary outline-none"
+                      className="focus-ring mt-1 shrink-0 rounded-full accent-primary"
                     />
                     <OptionText question={question} option={each} />
                   </label>
