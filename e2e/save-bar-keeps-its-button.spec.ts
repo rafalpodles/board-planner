@@ -225,3 +225,27 @@ test("the PM panel clears the launcher while the save bar is open", async ({ pag
   });
   expect(keeps).toEqual({ centre: true, bottomEdge: true, bottomRight: true });
 });
+
+// BP-1338: the bar is hidden from a screen reader as soon as it closes, and its link to the section still took the focus
+test("nothing in a closing bar takes the focus while it slides away", async ({ page }) => {
+  await signIn(page);
+  await makeDirty(page);
+
+  const closing = await saveButton(page).evaluate(async (save) => {
+    const bar = save.closest<HTMLElement>("[data-pinned-bottom-bar]")!;
+    const buttons = () => [...bar.querySelectorAll("button")];
+    buttons().find((button) => button.textContent === "Discard")!.click();
+    while (bar.getAttribute("aria-hidden") !== "true") await new Promise((resolve) => setTimeout(resolve));
+    const held = buttons();
+    const took = held.filter((button) => {
+      button.focus();
+      return document.activeElement === button;
+    });
+    return { held: held.length, height: bar.getBoundingClientRect().height, took: took.map((button) => button.textContent) };
+  });
+
+  expect(closing.held).toBe(3);
+  expect(closing.height).toBeGreaterThan(0);
+  expect(closing.took).toEqual([]);
+  await expect(page.getByRole("button", { name: "Discard", includeHidden: true })).toHaveCount(0);
+});
