@@ -41,6 +41,9 @@ export class BranchTakenError extends Error {
   }
 }
 
+/** The push got no answer and the remote could not be read after it, so the commit may be there. */
+export class UnansweredPushError extends Error {}
+
 export function pushFault(error: unknown): string {
   return error instanceof BranchTakenError ? error.message : String(error);
 }
@@ -673,7 +676,17 @@ export function createDelivery(
       const heads = await remoteHeads(worktreePath, address, branch);
       const standing = await standingOf(worktreePath, address, branch, next, heads);
       if (standing.kind === "already-there") return;
-      if (standing.kind === "free") return pushOver(worktreePath, branch, next, heads.get(branch));
+      if (standing.kind === "free") {
+        try {
+          return await pushOver(worktreePath, branch, next, heads.get(branch));
+        } catch (error) {
+          if (error instanceof RefusedRefError) throw error;
+          const after = await remoteHeads(worktreePath, address, branch).catch(() => null);
+          if (!after) throw new UnansweredPushError((error as Error).message);
+          if (after.get(branch) !== commit) throw error;
+          return pushedCommits.pushed(branch, next);
+        }
+      }
 
       let savedTo = "";
       let notSaved = "";

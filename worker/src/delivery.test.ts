@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { createDelivery, prBody, repositoryOf } from "./delivery.js";
+import { createDelivery, prBody, repositoryOf, UnansweredPushError } from "./delivery.js";
 import { CommandResult, RunOpts } from "./exec.js";
 import { ClaimedTask } from "./types.js";
 import { claimedTask } from "./__fixtures__/task.js";
@@ -175,6 +175,59 @@ describe("push", () => {
     await expect(createDelivery(runner, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "")).rejects.toThrow(
       /timed out/
     );
+  });
+
+  describe("when the push gets no answer", () => {
+    const unanswered = (after: Partial<CommandResult>) => {
+      const answers: Partial<CommandResult>[] = [{ stdout: "" }, after];
+      const { runner, run } = fakeCli({ "git push": { code: -1, timedOut: true } });
+      const asked = vi.fn();
+      const pushed = { ours: () => [], pushing: vi.fn(), pushed: vi.fn() };
+      const answering = {
+        run: async (...args: Parameters<typeof run>): Promise<CommandResult> => {
+          if (!withoutConfigFlags(args[1]).includes("ls-remote")) return run(...args);
+          asked();
+          return { ...ok, ...answers.shift() };
+        },
+      };
+      const push = createDelivery(answering as typeof runner, gitPath, ghPath, "main", undefined, pushed).push("/wt", "cp-158/worker", COMMIT, "");
+      return { push, asked, pushed };
+    };
+    const COMMIT = "c".repeat(40);
+
+    it("counts it as landed when the remote then has the commit", async () => {
+      const { push, asked, pushed } = unanswered({ stdout: `${COMMIT}\trefs/heads/cp-158/worker\n` });
+      await push;
+      expect(asked).toHaveBeenCalledTimes(2);
+      expect(pushed.pushed).toHaveBeenCalledWith("cp-158/worker", { commit: COMMIT, base: "" });
+    });
+
+    it.each([
+      ["has no such branch", ""],
+      ["has another commit there", `${"d".repeat(40)}\trefs/heads/cp-158/worker\n`],
+      ["has it on another branch only", `${COMMIT}\trefs/heads/cp-158/worker-2\n`],
+    ])("fails as a push that did not land when the remote %s", async (_what, stdout) => {
+      const { push, pushed } = unanswered({ stdout });
+      const error = await push.catch((thrown: unknown) => thrown);
+      expect(String(error)).toMatch(/git push timed out/);
+      expect(error).not.toBeInstanceOf(UnansweredPushError);
+      expect(pushed.pushed).not.toHaveBeenCalled();
+    });
+
+    it("says that it is not known when the remote cannot be read either", async () => {
+      const { push, asked, pushed } = unanswered({ code: 128, stderr: "could not resolve host" });
+      const error = await push.catch((thrown: unknown) => thrown);
+      expect(error).toBeInstanceOf(UnansweredPushError);
+      expect(String(error)).toMatch(/git push timed out/);
+      expect(asked).toHaveBeenCalledTimes(2);
+      expect(pushed.pushed).not.toHaveBeenCalled();
+    });
+  });
+
+  it("does not ask the remote again after a push it refused", async () => {
+    const { runner, run } = fakeCli({ "git push": { code: 1, stderr: "! [rejected] (stale info)" } });
+    await expect(createDelivery(runner, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "")).rejects.toThrow(/stale info/);
+    expect(run.mock.calls.filter(([, args]) => withoutConfigFlags(args).includes("ls-remote"))).toHaveLength(1);
   });
 
   // bindRepository scanned this config before the agent ever saw the checkout, and the agent holds

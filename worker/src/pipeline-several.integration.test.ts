@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ApiClient } from "./api.js";
-import { BranchTakenError, Delivery } from "./delivery.js";
+import { BranchTakenError, Delivery, UnansweredPushError } from "./delivery.js";
 import { collectDiff } from "./diff.js";
 import { createRunner, Runner } from "./exec.js";
 import { Executor } from "./executor.js";
@@ -985,6 +985,20 @@ describe("a run across several repositories", () => {
     await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, PR));
 
     for (const name of names) expect(linkedWorktrees(name)).toBe(0);
+  });
+
+  it("says nothing of pushed commits when one push got no answer and that remote could not be read", async () => {
+    const run = build({
+      write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
+      delivery: { web: { push: vi.fn().mockRejectedValue(new UnansweredPushError("git push timed out after 120000ms")) } },
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, PR));
+
+    const record = vi.mocked(run.deps.recordRun).mock.calls[0][1];
+    expect(pushedTo(run, "api")).toHaveLength(1);
+    expect(record).toMatchObject({ outcome: "failed", pullRequests: [] });
+    expect(record).not.toHaveProperty("pushedCommits");
   });
 
   it.each([

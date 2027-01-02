@@ -1,5 +1,5 @@
 import { TamperedCheckoutError } from "./commit.js";
-import { Delivery, pushFault } from "./delivery.js";
+import { Delivery, pushFault, UnansweredPushError } from "./delivery.js";
 import { Executor } from "./executor.js";
 import { Runner } from "./exec.js";
 import { unexpectedHistory } from "./provenance.js";
@@ -42,8 +42,11 @@ export interface RunState {
   commits: string[];
   /** What has already reached the remote, so an interrupted run can say where the work is. */
   pushed: boolean;
-  /** The commit the last push sent, which is what a pull request of this run carries. */
-  pushedCommit: string;
+  /**
+   * The commit the last push sent, which is what a pull request of this run carries. Null when that
+   * push got no answer and the remote could not say either.
+   */
+  pushedCommit: string | null;
   prUrl: string;
   merged: boolean;
   /** The Merge step armed GitHub's auto-merge: the pull request merges once its required checks pass. */
@@ -120,7 +123,12 @@ async function deliver(
       if (refused)
         return { kind: "error", message: `refusing to push: ${refused}` };
       const commit = ctx.state.commits[ctx.state.commits.length - 1] ?? "";
-      await ctx.delivery.push(ctx.worktreePath, ctx.branch, commit, ctx.baseSha);
+      try {
+        await ctx.delivery.push(ctx.worktreePath, ctx.branch, commit, ctx.baseSha);
+      } catch (error) {
+        if (error instanceof UnansweredPushError) ctx.state.pushedCommit = null;
+        throw error;
+      }
       ctx.state.pushed = true;
       ctx.state.pushedCommit = commit;
       return { kind: "ok" };

@@ -42,9 +42,9 @@ export interface RunRecord {
   costUsd: number;
   /** False when a model call of this run named no price, so `costUsd` is not all of it. */
   costReported?: boolean;
-  /** Every pull request this run opened or moved, with the commit it pushed there. */
+  /** Every pull request this run opened or moved, with the commit it pushed there, blank when that is not known. */
   pullRequests?: DeliveredPullRequest[];
-  /** What this run pushed to the task's branch without opening a pull request for it: no delivery. */
+  /** What this run pushed to the task's branch without opening a pull request for it: no delivery. Absent when not known. */
   pushedCommits?: PushedCommit[];
   /** The run had opened every pull request it meant to, and its merge step is what failed. */
   stoppedAtMerge?: boolean;
@@ -91,19 +91,22 @@ function resultsOnPushedCommit(state: Pushed): RunCheck[] {
 
 type Reached = Pushed & Pick<RunState, "prUrl"> & { repositoryId?: string };
 
-export function onTheRemote(states: Reached[]): Required<Pick<RunRecord, "pullRequests" | "pushedCommits">> {
-  return {
-    pullRequests: states
-      .filter((state) => state.prUrl)
-      .map((state) => ({ url: scrub(state.prUrl), commit: state.pushedCommit, checks: resultsOnPushedCommit(state) })),
-    pushedCommits: states
-      .filter((state) => state.pushedCommit && !state.prUrl)
-      .map((state) => ({
-        ...(state.repositoryId ? { repositoryId: state.repositoryId } : {}),
-        commit: state.pushedCommit,
-        checks: resultsOnPushedCommit(state),
-      })),
-  };
+/** With a push whose result is not known, the commits are left out: a list would claim to be all of them. */
+export function onTheRemote(states: Reached[]): Pick<RunRecord, "pullRequests" | "pushedCommits"> {
+  const pullRequests = states
+    .filter((state) => state.prUrl)
+    .map((state) => ({ url: scrub(state.prUrl), commit: state.pushedCommit ?? "", checks: resultsOnPushedCommit(state) }));
+  if (states.some((state) => state.pushedCommit === null)) return { pullRequests };
+  const pushedCommits = states.flatMap((state) =>
+    state.pushedCommit && !state.prUrl
+      ? [{
+          ...(state.repositoryId ? { repositoryId: state.repositoryId } : {}),
+          commit: state.pushedCommit,
+          checks: resultsOnPushedCommit(state),
+        }]
+      : [],
+  );
+  return { pullRequests, pushedCommits };
 }
 
 /**

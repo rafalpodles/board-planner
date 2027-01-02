@@ -4,7 +4,7 @@ import { describe, it, expect, vi, type Mock } from "vitest";
 import { ApiClient, StatusIds } from "./api.js";
 import { SHUTDOWN_SIGNAL } from "./commands.js";
 import { WorkerConfig } from "./config.js";
-import { BranchTakenError, Delivery } from "./delivery.js";
+import { BranchTakenError, Delivery, UnansweredPushError } from "./delivery.js";
 import { CommandResult, Runner } from "./exec.js";
 import { Executor } from "./executor.js";
 import { gitArgs } from "./git-safety.js";
@@ -3354,6 +3354,36 @@ describe("the checks a pull request lists", () => {
       expect(push.mock.calls.at(-1)![2]).toBe(run.shas.at(-1));
       expect(recorded(h)).toMatchObject({ outcome: "refused", pullRequests: [] });
       expect(recorded(h).pushedCommits).toEqual(pushedCommits);
+    });
+
+    describe("when a push got no answer and the remote could not be read", () => {
+      const silent = () => vi.fn<Delivery["push"]>().mockRejectedValue(new UnansweredPushError("git push timed out after 120000ms"));
+
+      it.each([
+        ["the push step", ["implement", "push", "pull-request"], "failed"],
+        ["the push of a refused commit", ["implement", "review"], "refused"],
+      ])("says nothing of pushed commits after %s", async (_what, keys, outcome) => {
+        const run = committing(...keys);
+        const h = harness({ ...run.over, createDelivery: () => deliverySpy({ push: silent() }), gateFor: refusing("review") });
+
+        await runTask(h.deps, run.task);
+
+        expect(recorded(h)).toMatchObject({ outcome, pullRequests: [] });
+        expect(recorded(h)).not.toHaveProperty("pushedCommits");
+      });
+
+      it.each([
+        ["the push step", ["implement", "build", "push", "pull-request", "polish", "push"]],
+        ["the push of a refused commit", ["implement", "build", "push", "pull-request", "polish", "review"]],
+      ])("does not say which commit the pull request has after %s", async (_what, keys) => {
+        const run = committing(...keys);
+        const h = harness({ ...run.over, createDelivery: () => deliverySpy({ push: silent().mockResolvedValueOnce(undefined) }), gateFor: refusing("review") });
+
+        await runTask(h.deps, run.task);
+
+        expect(recorded(h).pullRequests).toEqual([{ url: "https://x/pull/7", commit: "", checks: [] }]);
+        expect(recorded(h)).not.toHaveProperty("pushedCommits");
+      });
     });
 
     describe("when the run is stopped", () => {

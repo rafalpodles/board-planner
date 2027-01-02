@@ -13,7 +13,7 @@ import { createRunCost } from "./run-cost.js";
 import { onTheRemote, recordFor, RunRecord } from "./run-record.js";
 import { StreamEvent } from "./stream.js";
 import { branchFor, OpenDecisionInput, WORKER_BRANCH_SLUG } from "./decisions.js";
-import { BranchTakenError, Delivery } from "./delivery.js";
+import { BranchTakenError, Delivery, UnansweredPushError } from "./delivery.js";
 import { Runner } from "./exec.js";
 import { Executor } from "./executor.js";
 import { gitArgs, localGitEnv, requireGitPath } from "./git-safety.js";
@@ -341,7 +341,7 @@ export async function unfinishedWork(
   );
 }
 
-type InspectionPush = { kind: "pushed" } | { kind: "failed"; reason: string } | { kind: "taken"; error: BranchTakenError };
+type InspectionPush = { kind: "pushed" } | { kind: "failed"; reason: string; unanswered?: boolean } | { kind: "taken"; error: BranchTakenError };
 
 // The gate-rejected branch is still delivered for a human to see, so it gets the same provenance
 // check the push step does — a gate can reject on a diff that is not what actually reaches the
@@ -370,7 +370,7 @@ async function pushForInspection(
     await delivery.push(worktree.path, branch, commit, baseSha);
     return { kind: "pushed" };
   } catch (error) {
-    return error instanceof BranchTakenError ? { kind: "taken", error } : { kind: "failed", reason: String(error) };
+    return error instanceof BranchTakenError ? { kind: "taken", error } : { kind: "failed", reason: String(error), unanswered: error instanceof UnansweredPushError };
   }
 }
 
@@ -1074,6 +1074,7 @@ export async function runTask(
                 refusedCommit,
               );
           if (pushed?.kind === "pushed") state.pushedCommit = refusedCommit;
+          if (pushed?.kind === "failed" && pushed.unanswered) state.pushedCommit = null;
           const taken = pushed?.kind === "taken" ? pushed.error : null;
           const pushFailed = pushed?.kind === "failed" ? pushed.reason : taken && !taken.savedTo ? taken.message : null;
           if (withholdsPush || pushFailed) keepWorktree = true;

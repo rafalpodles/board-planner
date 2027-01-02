@@ -4,7 +4,7 @@ import { refusedAtPush } from "./gates/protected-paths.js";
 import { createBudget } from "./budget.js";
 import { commitAll, TamperedCheckoutError } from "./commit.js";
 import { branchFor, WORKER_BRANCH_SLUG } from "./decisions.js";
-import { Delivery, pushFault } from "./delivery.js";
+import { Delivery, pushFault, UnansweredPushError } from "./delivery.js";
 import { Runner } from "./exec.js";
 import { WorktreeRef } from "./executor.js";
 import { WorkerConfig } from "./config.js";
@@ -493,6 +493,7 @@ export async function runTaskInRepositories(
             try {
               await leg.delivery.push(leg.worktree.path, branch, commit, leg.worktree.baseSha);
             } catch (error) {
+              if (error instanceof UnansweredPushError) leg.state.pushedCommit = null;
               return { kind: "error", message: `${leg.label}: ${pushFault(error)}` };
             }
             leg.state.pushed = true;

@@ -2455,7 +2455,7 @@ export interface IAgentRun {
   costReported?: boolean;
   /** Absent from an older worker. The commit is the one the run pushed, and may be blank. */
   pullRequests?: DeliveredPullRequest[];
-  /** Absent from an older worker */
+  /** Absent from an older worker, and when the worker could not tell whether its push landed. */
   pushedCommits?: PushedCommit[];
   /** The merge step is what failed, every pull request being open. Absent from an older worker. */
   stoppedAtMerge?: boolean;
