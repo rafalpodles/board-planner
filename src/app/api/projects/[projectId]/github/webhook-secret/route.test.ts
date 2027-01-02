@@ -103,6 +103,7 @@ describe("the project's GitHub webhook secret (BP-1256)", () => {
     const second = await call(POST);
     expect(first.body.secret).not.toBe(second.body.secret);
     expect(stored().lastDelivery).toBeNull();
+    expect(Object.keys(findOneAndUpdate.mock.calls.at(-1)![1].$set), "the pause GitHub asked for stays").toEqual(["githubWebhook"]);
     expect(logProjectAudit.mock.calls.map((c) => c[3])).toEqual(["github_webhook_secret_replaced", "github_webhook_secret_replaced"]);
   });
 

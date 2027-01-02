@@ -150,13 +150,16 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
     expect(await webhook()).toMatchObject({ lastDelivery: { event: "check_run", result: "stored" } });
   }, 40_000);
 
-  it("stores it too when the merge and the check are answered by one reread", async () => {
+  it("stores it too when the pull request was edited in the same moment, so that one reread answers both", async () => {
     conclusion = null;
     await deliver("pull_request", { action: "opened", repository: { html_url: REPOSITORY }, pull_request: pull() });
     await followedUp();
     pullState = { state: "closed", merged_at: "2027-01-02T11:00:00Z", updated_at: "2027-01-02T11:00:00Z" };
-    conclusion = "failure";
     await deliver("pull_request", { action: "closed", repository: { html_url: REPOSITORY }, pull_request: pull() });
+    await followedUp();
+
+    conclusion = "failure";
+    await deliver("pull_request", { action: "edited", repository: { html_url: REPOSITORY }, pull_request: pull() });
     await deliver("check_run", checkRun());
     await followedUp();
     expect((await task()).linkedPRs).toMatchObject([{ state: "merged", ci: "failure" }]);
