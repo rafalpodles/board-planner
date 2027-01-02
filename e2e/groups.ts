@@ -75,6 +75,7 @@ export const GROUPS = {
     "board-reorder-vs-poll.spec.ts",
     "board-poll-brings-changes.spec.ts",
     "board-load.spec.ts",
+    "board-live.spec.ts",
     "board-swimlanes.spec.ts",
     "shortcut-help-escape.spec.ts",
     "shortcut-help-a11y.spec.ts",

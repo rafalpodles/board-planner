@@ -178,8 +178,8 @@ test.describe("BP-893: an organisation's life cycle", () => {
     await expect(page.getByText(GLOBEX.projectName).first()).toBeVisible();
 
     expect((await suspend(request, GLOBEX)).status()).toBe(200);
-    // The board's own refresh, every 10 s, is the next request
-    await expect(page.getByRole("heading", { name: "This organisation is suspended" })).toBeVisible({ timeout: 20_000 });
+    // The server ends the board's stream at its next ping, and the board then asks again
+    await expect(page.getByRole("heading", { name: "This organisation is suspended" })).toBeVisible({ timeout: 40_000 });
     await expect(page.getByText(/having trouble reaching its database/)).toHaveCount(0);
 
     expect((await resume(request, GLOBEX)).status()).toBe(200);

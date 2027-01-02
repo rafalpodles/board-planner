@@ -28,6 +28,7 @@ import {
 } from "./seed";
 import { signIn as arriveSignedIn } from "./session";
 import { expectToast, recordToasts } from "./toasts";
+import { cutBoardSignal } from "./board-poll";
 
 /**
  * BP-389. Sprints away from the planning drag, which is e2e/sprint-planning.spec.ts: creating,
@@ -110,6 +111,7 @@ test.beforeEach(async () => {
   await seed();
   await seedSprintLifecycle();
 });
+test.beforeEach(({ page }) => cutBoardSignal(page));
 
 test.describe("creating and editing a sprint from the form", () => {
   test("creates the sprint that was typed, and the board it lands on is the server's", async ({

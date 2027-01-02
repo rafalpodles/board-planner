@@ -1,12 +1,25 @@
 import type { Page } from "@playwright/test";
 import { BOARD_POLL_MS } from "@/lib/board-poll";
 
+export const BOARD_STREAM = /\/api\/projects\/[^/]+\/stream$/;
+
 /**
- * Drops the board's ten-second poll before the page loads, so a card that moves or vanishes was
- * moved by the code under test and not by the next refetch. Only intervals of exactly that period
- * are dropped; the board's own reload after a write still runs. Call before the first navigation.
+ * Keeps the board from reading itself again on its own — neither its ten-second poll nor the
+ * server's signal that it changed (BP-1284) — so a card that moves or vanishes was moved by the
+ * code under test. The board's own reload after a write still runs. Call before the first navigation.
  */
 export async function silenceBoardPoll(page: Page) {
+  await dropBoardPoll(page);
+  await cutBoardSignal(page);
+}
+
+/** Leaves the board its ten-second poll alone, for a spec about that poll or about counting reads. */
+export async function cutBoardSignal(page: Page) {
+  await page.route(BOARD_STREAM, (route) => route.abort());
+}
+
+/** Leaves the board the server's signal alone. Only intervals of exactly the poll's period are dropped. */
+export async function dropBoardPoll(page: Page) {
   await page.addInitScript((period) => {
     const original = window.setInterval.bind(window);
     window.setInterval = ((handler: TimerHandler, timeout?: number, ...args: unknown[]) =>

@@ -389,6 +389,9 @@
     "project",
     "people"
   ],
+  "src/app/api/projects/[projectId]/stream/route.ts": [
+    "board"
+  ],
   "src/app/api/projects/[projectId]/summaries/post/route.ts": [
     "project"
   ],
@@ -453,6 +456,7 @@
   "src/app/api/projects/[projectId]/tasks/[taskId]/status/route.ts": [
     "tasks",
     "task-fields",
+    "board",
     "project",
     "people",
     "automation",
