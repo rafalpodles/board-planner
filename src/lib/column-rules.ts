@@ -22,7 +22,7 @@ export type RuleBoard = RepositoryFields & {
 };
 
 type Link = Pick<ILinkedPR, "number" | "state" | "url"> &
-  Partial<Pick<ILinkedPR, "ci" | "ciLabel" | "ciPassed" | "baseBranch" | "updatedAt">>;
+  Partial<Pick<ILinkedPR, "provider" | "ci" | "ciLabel" | "ciPassed" | "baseBranch" | "updatedAt">>;
 
 export interface RuledTask {
   category?: string;
@@ -96,16 +96,26 @@ const SHORTFALL_OF = { merged: mergedShortfall, ci: ciShortfall };
 
 const newestFirst = (one: Link, other: Link) => new Date(other.updatedAt ?? 0).getTime() - new Date(one.updatedAt ?? 0).getTime();
 
-/** Read through `parseRemote`, which leaves out a user name or token an address may carry */
+/**
+ * An address as it may be stored in a history nobody can edit: somebody may have typed a user name, a
+ * password or a token into it. Empty when it cannot be told where such a part ends.
+ */
+function withoutSecrets(url: string): string {
+  if (/[?#][\s\S]*@/.test(url)) return "";
+  const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.exec(url)?.[0] ?? "";
+  const address = url.slice(Math.max(scheme.length, url.lastIndexOf("@") + 1)).replace(/[?#][\s\S]*$/, "");
+  return scheme || !/^[^/:]+:/.test(address) ? scheme + address : `git@${address}`;
+}
+
 function otherRepository(board: RuleBoard, link: Link): string {
-  const theirs = parseRemote(repositoryOfPullRequest(link.url));
-  const ours = repositoryUrlCandidates(board).map(parseRemote);
+  const theirs = parseRemote(repositoryOfPullRequest(withoutSecrets(link.url)));
+  const ours = repositoryUrlCandidates(board).map((url) => parseRemote(withoutSecrets(url)));
   const sameHost = ours.every(({ host }) => host === theirs.host);
-  const named = ({ host, repo }: ReturnType<typeof parseRemote>) => echo(sameHost || !host ? repo : `${host}/${repo}`);
+  const named = ({ host, repo }: ReturnType<typeof parseRemote>) => echo((sameHost || !host ? repo : `${host}/${repo}`) || "an address that cannot be shown");
   const shown = ours.slice(0, 3).map(named).join(", ") + (ours.length > 3 ? ` and ${ours.length - 3} more` : "");
   const where = "(Settings, Integrations)";
   if (ours.length === 0) return `its pull request is in ${named(theirs)}, and this board names no repository ${where}`;
-  return `its pull request is in ${named(theirs)}, and this board's ${ours.length === 1 ? "repository is" : "repositories are"} ${shown} ${where}: if it was renamed, update it there`;
+  return `its pull request is in ${named(theirs)}, and this board's ${ours.length === 1 ? "repository is" : "repositories are"} ${shown} ${where}: if it was renamed, update it there${link.provider === "gitlab" ? ", then sync the board" : ""}`;
 }
 
 /** One pull request has to meet every rule about one: a merged one beside a green one proves neither */
@@ -181,15 +191,18 @@ export function judgeRules(board: RuleBoard | null | undefined, column: string, 
 /** What could not be read again just now, and why */
 export interface Unread {
   why: string;
+  /** When moving the task again would read it: now, or once `why` is fixed. Absent when a move reads nothing */
+  again?: "now" | "fixed";
   rules: readonly ColumnRuleKind[];
 }
 
 /** `why` only when something missing is among what could not be read */
-export function asUnread(missing: RuleShortfall[], unread: Unread | null): { missing: RuleShortfall[]; why?: string } {
+export function asUnread(missing: RuleShortfall[], unread: Unread | null): { missing: RuleShortfall[]; why?: string; again?: Unread["again"] } {
   if (!unread || !missing.some(({ rule }) => unread.rules.includes(rule))) return { missing };
   return {
     missing: missing.map((shortfall) => (unread.rules.includes(shortfall.rule) ? { ...shortfall, reason: "unread" } : shortfall)),
     why: unread.why,
+    again: unread.again,
   };
 }
 

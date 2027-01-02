@@ -279,15 +279,23 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       refusedFor(await move(await task({ linkedPRs: [link({ url: "https://github.com/me/own/pull/7" })] }), "adminToken"), "merged:other_repository", "ci:other_repository");
     });
 
-    it("names the setting for a renamed repository where asking again cannot tell, and no sync that would not help", async () => {
+    it("names the setting for a renamed repository where asking again cannot tell, and the sync that has to follow on GitLab", async () => {
       const { encryptSecret } = await import("./encryption");
       const gitlab = { repositoryUrl: "https://gitlab.com/acme/app", gitlabToken: encryptSecret("glpat", db.organisation), githubToken: "" };
-      const said = "its pull request is in acme/renamed, and this board's repository is acme/app (Settings, Integrations): if it was renamed, update it there";
+      const saidOf = (theirs: string, ours: string) =>
+        `its pull request is in acme/${theirs}, and this board's repository is acme/${ours} (Settings, Integrations): if it was renamed, update it there`;
+      const said = saidOf("renamed", "app");
       await board([MERGED], gitlab);
       const url = "https://gitlab.com/acme/renamed/-/merge_requests/7";
       const answer = await move(await task({ linkedPRs: [link({ provider: "gitlab", url })] }), "admin");
       refusedFor(answer, "merged:other_repository");
-      expect(answer.body.error).toMatch(new RegExp(`was not moved to Done: ${said.replace(/[()]/g, "\\$&")}\\.$`));
+      const { key } = (await db.Project.findById(projectId).lean())!;
+      expect(answer.body.error).toBe(`${key}-1 was not moved to Done: ${said}, then sync the board.`);
+      await db.Project.updateOne({ _id: projectId }, { $set: { repositoryUrl: "https://gitlab.com/acme/renamed" } });
+      const before = await move(await task({ linkedPRs: [link({ provider: "gitlab", url: "https://gitlab.com/acme/app/-/merge_requests/7" })] }), "admin");
+      refusedFor(before, "merged:other_repository");
+      expect(before.body.error).toBe(`${key}-2 was not moved to Done: ${saidOf("app", "renamed")}, then sync the board.`);
+      await db.Project.updateOne({ _id: projectId }, { $set: { repositoryUrl: gitlab.repositoryUrl } });
       const own = await move(await task({ linkedPRs: [link({ provider: "gitlab", state: "open", url: "https://gitlab.com/acme/app/-/merge_requests/7" })] }), "admin");
       expect(own.body.ruleConflict?.unread).toBe("GitLab is read only when the board is synced, in its settings");
 
@@ -489,6 +497,21 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       github.answer = "ok";
       github.pulls.set(7, { number: 7, merged: true });
       expect((await move(id, "admin")).status).toBe(200);
+    });
+
+    it("says to move it again once the cause is fixed, and nothing of the kind where a move reads nothing", async () => {
+      const parked = async (over: object, provider: "github" | "gitlab" = "github", url = `${REPO}/pull/7`) => {
+        await board([MERGED, CI], over);
+        const held = await task({ status: "doing", execution: run(), linkedPRs: [link({ state: "open", provider, url })] });
+        expect(await move(held, "worker")).toMatchObject({ status: 200, body: { status: "in_review" } });
+        return (await rows(held))[0].newValue;
+      };
+      const fixed = ". The task waits in review: once that is fixed, move it again to have it checked";
+      expect(await parked({ githubToken: "" })).toMatch(new RegExp(`the board has no GitHub token${fixed}$`));
+      github.answer = 401;
+      expect(await parked({})).toMatch(new RegExp(`GitHub refused this board's token${fixed}$`));
+      const gitlab = await parked({ repositoryUrl: "https://gitlab.com/acme/app", githubToken: "" }, "gitlab", "https://gitlab.com/acme/app/-/merge_requests/7");
+      expect(gitlab).toMatch(/GitLab is read only when the board is synced, in its settings$/);
     });
 
     it("keeps a queued merge in review where it waited, and still answers 200", async () => {

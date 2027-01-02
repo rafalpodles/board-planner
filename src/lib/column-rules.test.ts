@@ -156,14 +156,30 @@ describe("what a refusal says", () => {
 
   it.each([
     ["one repository", {}, "https://github.com/acme/renamed/pull/7", "its pull request is in acme/renamed, and this board's repository is acme/app (Settings, Integrations): if it was renamed, update it there"],
-    ["GitLab", { repositoryUrl: "https://gitlab.com/acme/tools/app" }, "https://gitlab.com/acme/tools/renamed/-/merge_requests/7", "its pull request is in acme/tools/renamed, and this board's repository is acme/tools/app (Settings, Integrations): if it was renamed, update it there"],
+    ["GitLab", { repositoryUrl: "https://gitlab.com/acme/tools/app" }, "https://gitlab.com/acme/tools/renamed/-/merge_requests/7", "its pull request is in acme/tools/renamed, and this board's repository is acme/tools/app (Settings, Integrations): if it was renamed, update it there, then sync the board"],
     ["another host", {}, "https://git.example.com/acme/app/pull/7", "its pull request is in git.example.com/acme/app, and this board's repository is github.com/acme/app (Settings, Integrations): if it was renamed, update it there"],
     ["an address with a token in it", { repositoryUrl: "https://maya:secret@github.com/acme/app" }, "https://github.com/acme/renamed/pull/7", "its pull request is in acme/renamed, and this board's repository is acme/app (Settings, Integrations): if it was renamed, update it there"],
     ["several", { repositories: ["app", "docs", "site", "api"].map((name) => ({ _id: name, url: `https://github.com/acme/${name}` })) }, "https://github.com/acme/renamed/pull/7", "its pull request is in acme/renamed, and this board's repositories are acme/app, acme/docs, acme/site and 1 more (Settings, Integrations): if it was renamed, update it there"],
     ["none", { repositoryUrl: "" }, "https://github.com/acme/renamed/pull/7", "its pull request is in acme/renamed, and this board names no repository (Settings, Integrations)"],
   ])("names both repositories and the setting for a pull request of another one: %s", (_which, more, url, said) => {
-    const { missing } = judgeRules(board([rule("merged")], more as Partial<RuleBoard>), "shipped", task({ linkedPRs: [pr({ url })] }));
+    const { missing } = judgeRules(board([rule("merged")], more as Partial<RuleBoard>), "shipped", task({ linkedPRs: [pr({ url, provider: url.includes("gitlab") ? "gitlab" : "github" })] }));
     expect(missingText(missing)).toBe(said);
+  });
+
+  it.each([
+    ["no scheme", "maya:hunter2@github.com/acme/app", "github.com/acme/app"],
+    ["a slash in the password", "https://maya:hun/ter2@github.com/acme/app", "acme/app"],
+    ["a token in the query", "https://github.com/acme/app.git?private_token=hunter2", "acme/app"],
+    ["a part after #", "https://github.com/acme/app#hunter2", "acme/app"],
+    ["an @ in the query", "https://github.com/acme/app?private_token=hun@ter2", "an address that cannot be shown"],
+    ["a # in the password", "https://maya:hun#ter2@github.com/acme/app", "an address that cannot be shown"],
+    ["an ssh address", "git@github.com:acme/app.git", "acme/app"],
+  ])("keeps what is secret in an address out of the sentence, the board's or the link's: %s", (_which, address, shown) => {
+    const text = (url: string, repositoryUrl: string) => missingText(judgeRules(board([rule("merged")], { repositoryUrl }), "shipped", task({ linkedPRs: [pr({ url })] })).missing);
+    const ofBoard = text("https://github.com/acme/renamed/pull/7", address);
+    expect(ofBoard).toContain(`this board's repository is ${shown} (`);
+    const ofLink = text(`${address}/pull/7`, "https://github.com/acme/other");
+    for (const said of [ofBoard, ofLink]) expect(said).not.toMatch(/maya|hun|ter2|token/);
   });
 
   it("names the setting that says which branch a pull request must go into, and where it is", () => {

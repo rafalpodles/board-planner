@@ -28,17 +28,19 @@ type Task = { _id: unknown; taskNumber: number; linkedPRs?: ILinkedPR[] | null }
 
 const PROJECT_PATHS = "key formerKeys githubRepo repositoryUrl repositories gitlabRepo gitlabHost githubToken";
 
-function why(err: unknown): string {
-  if (err instanceof GitHubRateLimited) return "GitHub's rate limit for this board's token is spent";
-  if (err instanceof GitHubRefused) {
-    if (err.status === 401) return "GitHub refused this board's token";
-    const check = err.status === 404 ? ": check the repository's address in Settings, Integrations, and that the board's token may read it" : "";
-    return `GitHub answered ${err.status}${check}`;
-  }
-  return "GitHub did not answer";
+const nothingRead = (why: string, again?: Unread["again"]): Unread => ({ why, rules: PULL_REQUEST_RULES, again });
+
+function notRead(err: unknown): Unread {
+  if (!(err instanceof GitHubRateLimited || err instanceof GitHubRefused)) return nothingRead("GitHub did not answer", "now");
+  return nothingRead(refusedBecause(err), "fixed");
 }
 
-const nothingRead = (reason: string): Unread => ({ why: reason, rules: PULL_REQUEST_RULES });
+function refusedBecause(err: GitHubRateLimited | GitHubRefused): string {
+  if (err instanceof GitHubRateLimited) return "GitHub's rate limit for this board's token is spent";
+  if (err.status === 401) return "GitHub refused this board's token";
+  const check = err.status === 404 ? ": check the repository's address in Settings, Integrations, and that the board's token may read it" : "";
+  return `GitHub answered ${err.status}${check}`;
+}
 
 async function spent(projectId: string, asker: string): Promise<string | null> {
   const over = async (key: string, limit: number) => (await countInWindow(`rule-reread:${projectId}${key}`, READ_WINDOW_MS)).count > limit;
@@ -56,13 +58,14 @@ function ciUnread(pulls: (RereadPullRequest | null)[]): Unread | null {
   return {
     why: lacking.length > 0 ? `the board's GitHub token may not read ${lacking.join(" or ")}` : "GitHub did not say what CI has found",
     rules: ["ci"],
+    again: lacking.length > 0 ? "fixed" : "now",
   };
 }
 
 const withinDeadline = (work: Promise<Unread | null>): Promise<Unread | null> => {
   let timer: ReturnType<typeof setTimeout>;
   const late = new Promise<Unread>((resolve) => {
-    timer = setTimeout(() => resolve(nothingRead(`GitHub did not answer within ${REREAD_DEADLINE_MS / 1000} seconds`)), REREAD_DEADLINE_MS);
+    timer = setTimeout(() => resolve(nothingRead(`GitHub did not answer within ${REREAD_DEADLINE_MS / 1000} seconds`, "now")), REREAD_DEADLINE_MS);
   });
   return Promise.race([work, late]).finally(() => clearTimeout(timer));
 };
@@ -125,13 +128,13 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, depth: Rer
   if (!project) return null;
   if (repositories.length === 0) {
     const links = task.linkedPRs ?? [];
-    // A sync reads the board's own repository, so it would change nothing about these
+    // What the refusal says of these already ends with the sync: a sync links them under the address the board has now
     if (links.length > 0 && !links.some((link) => isOwnPullRequest(project, link.url))) return null;
     return repositoriesOfProvider(project, "gitlab").length > 0 || repositoryProvider(project) === "gitlab"
       ? nothingRead("GitLab is read only when the board is synced, in its settings")
       : null;
   }
-  if (!project.githubToken) return nothingRead("the board has no GitHub token");
+  if (!project.githubToken) return nothingRead("the board has no GitHub token", "fixed");
 
   const linked = (task.linkedPRs ?? [])
     .filter((link) => (link.provider ?? "github") === "github")
@@ -144,7 +147,7 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, depth: Rer
     .slice(0, MOST_READ);
   if (linked.length === 0 && depth !== "full") return null;
   const tooOften = asker === null ? null : await spent(projectId, asker);
-  if (tooOften) return nothingRead(tooOften);
+  if (tooOften) return nothingRead(tooOften, "fixed");
 
   const read = async (): Promise<Unread | null> => {
     const reread = (links: ILinkedPR[]) =>
@@ -159,13 +162,13 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, depth: Rer
     const missing = depth === "full" ? linkWhatIsMissing(db, project, task, repositories).then(reread) : Promise.resolve([]);
     const answers = await Promise.allSettled([...linked.map(async (link) => reread([link])), missing]);
     const refused = answers.find((answer) => answer.status === "rejected");
-    if (refused) return nothingRead(why(refused.reason));
+    if (refused) return notRead(refused.reason);
     return ciUnread(answers.flatMap((answer) => (answer.status === "fulfilled" ? answer.value : [])));
   };
   return withinDeadline(
     read().catch((err) => {
       console.warn(`Could not read the pull requests of task ${task.taskNumber} on ${project.key} again:`, err instanceof Error ? err.message : err);
-      return nothingRead(why(err));
+      return notRead(err);
     })
   );
 }
@@ -203,8 +206,9 @@ export async function recordRuleRefusal(
   db: ScopedDb,
   { projectId, taskId, actorId, missing, column, unread = null, repeated = false, waits = false }: OnTask & { column: string; unread?: Unread | null; repeated?: boolean; waits?: boolean }
 ): Promise<void> {
-  const { why } = asUnread(missing, unread);
-  const text = missingText(missing, why) + (why && waits ? ". The task waits in review: move it again to have it checked" : "");
+  const { why, again } = asUnread(missing, unread);
+  const advice = again && `. The task waits in review: ${again === "fixed" ? "once that is fixed, " : ""}move it again to have it checked`;
+  const text = missingText(missing, why) + (waits && advice ? advice : "");
   if (repeated) {
     const last = await db.ActivityLog.findOne({ task: taskId, action: "rule_refused" }, "oldValue newValue").sort({ createdAt: -1 }).lean();
     if (last?.oldValue === column && last.newValue === text) return;
