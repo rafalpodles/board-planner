@@ -23,7 +23,7 @@ import {
 import { recordSyncSucceeded, recordTokenRejected } from "@/lib/repository-connection";
 import { logActivity } from "@/lib/activity";
 import { getProjectColumns } from "@/lib/columns";
-import { rulesOf } from "@/lib/column-rules";
+import { judgeRules, type RuleBoard, type RuledTask } from "@/lib/column-rules";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
 import { notHeldAgainst, UNATTENDED } from "@/lib/task-hold";
 import {
@@ -57,6 +57,7 @@ export type SyncableProject = RepositoryFields & {
   githubConnection?: { missingAccess?: CiAccess[] } | null;
   columns?: IProjectColumn[] | null;
   columnRules?: IColumnRule[] | null;
+  worker?: RuleBoard["worker"];
 };
 
 const DEFAULT_TICK_MS = 5 * 60 * 1000;
@@ -724,14 +725,20 @@ async function storeRound(
       mayTransition &&
       hasMerged &&
       task.status === "in_review" &&
-      columnIds.has("ready_to_test") &&
-      rulesOf(project, "ready_to_test").length === 0
+      columnIds.has("ready_to_test")
     ) {
+      const rules = judgeRules(project, "ready_to_test", {
+        category: task.category,
+        checklist: task.checklist,
+        linkedPRs: [...kept, ...prDocs] as RuledTask["linkedPRs"],
+        confirmed: prs.map((pr) => pr.url),
+      });
+      if (rules.missing.length > 0) continue;
       // Guarded on the status just read, the way BP-489 guards every other status write: without
       // it two overlapping syncs both saw `in_review`, both wrote `ready_to_test`, and both logged
       // the transition — one move, two rows in the task's history.
       const moved = await db.Task.updateOne(
-        { _id: task._id, status: "in_review", "execution.runId": { $in: ["", null] }, ...NOT_ARCHIVED, ...notHeldAgainst(UNATTENDED) },
+        { _id: task._id, status: "in_review", "execution.runId": { $in: ["", null] }, ...NOT_ARCHIVED, ...notHeldAgainst(UNATTENDED), ...rules.filter },
         { $set: { status: "ready_to_test" }, $unset: { hold: "" } }
       );
       if (moved.modifiedCount === 1) {

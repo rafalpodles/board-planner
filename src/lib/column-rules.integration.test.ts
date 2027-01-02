@@ -765,14 +765,23 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
     });
   });
 
-  it("does not move a merged task into a done column with rules on a repository sync", async () => {
+  it("moves a merged task into a done column on a repository sync only when that column's rules are met", async () => {
     const { syncGithubPullRequests } = await import("./github-sync");
     const columns = COLUMNS.map((column) => (column.id === "ready_to_test" ? { ...column, role: "done" } : column));
-    for (const [rules, landsIn] of [[[{ ...MERGED, column: "ready_to_test" }], "in_review"], [[], "ready_to_test"]] as const) {
-      await board([...rules], { columns });
-      const id = await task();
+    const [merged, ci, checklist] = [MERGED, CI, CHECKLIST].map((rule) => ({ ...rule, column: "ready_to_test" }));
+    const cases: [IColumnRule[], Partial<Pull>, string][] = [
+      [[], {}, "ready_to_test"],
+      [[merged], {}, "ready_to_test"],
+      [[merged, ci], {}, "ready_to_test"],
+      [[merged], { base: "playground" }, "in_review"],
+      [[merged, ci], { check: "failure" }, "in_review"],
+      [[merged, checklist], {}, "in_review"],
+    ];
+    for (const [rules, over, landsIn] of cases) {
+      await board(rules, { columns });
+      const id = await task({ checklist: [{ text: "One", done: false }] });
       const project = (await db.Project.findById(projectId).lean())!;
-      github.pulls.set(5, { number: 5, merged: true, title: `feat: it (${project.key}-1)` });
+      github.pulls.set(5, { number: 5, merged: true, title: `feat: it (${project.key}-1)`, ...over });
       await syncGithubPullRequests(db, project as never, adminId);
       expect(await stored(id)).toMatchObject({ status: landsIn, linkedPRs: [{ number: 5 }] });
     }
