@@ -10,7 +10,7 @@ import { GateFallbacks } from "./gates/from-entry.js";
 import { refusedAtPush } from "./gates/protected-paths.js";
 import { gateCommandsOf, gateConfigFault, usesOwnCommands } from "./gates/gate-commands.js";
 import { unexpectedHistory } from "./provenance.js";
-import { failedToMerge, leftOut, newestCommit, RunState, runStep, StepOutcome } from "./steps.js";
+import { failedToMerge, leftOut, newestCommit, onlyHere, RunState, runStep, StepOutcome } from "./steps.js";
 import { besideRefusal, redOnBaseDetail } from "./red-on-base.js";
 import { createRunCost } from "./run-cost.js";
 import { onTheRemote, recordFor, RunRecord } from "./run-record.js";
@@ -896,19 +896,20 @@ export async function runTask(
   let mergeFault = "";
   const onStop = async (by: string): Promise<void> => {
     const standing = pullRequestAtStop(state.prUrl ? [state.prUrl] : [], mergeFault);
-    if (!state.committed && state.pushedCommit !== null) {
+    if (!state.committed && state.pushedCommit !== null && (state.pushed || !(await onlyHere(delivery, worktree, branch)))) {
       keepWorktree = state.uncommittedWork;
       const kept = keepWorktree ? keptWorktree(worktree.path) : "";
       if (state.pushed) await reportStop(by, onlyEarlierAtStop(`\`${branch}\``, standing, kept));
       else await reportStop(by, kept ? `Nothing had been committed.${kept}` : noCommitAtStop(worktree.continuedFrom !== null));
       return;
     }
+    const uncommitted = !state.committed && state.uncommittedWork;
     const pushed = await pushAtStop();
     if (pushed.kind === "pushed") state.pushedCommit = newestCommit(state.commits, worktree);
     if (pushed.kind === "failed" && pushed.unanswered) state.pushedCommit = null;
     if (pushed.kind === "pushed") {
-      keepWorktree = false;
-      await reportStop(by, `${state.committed ? "What it had committed is" : "The commits it continued from are"} on the branch \`${branch}\`.${standing} Anything the step under way had not committed is gone.`);
+      keepWorktree = uncommitted;
+      await reportStop(by, `${state.committed ? "What it had committed is" : "The commits it continued from are"} on the branch \`${branch}\`.${standing}${uncommitted ? keptWorktree(worktree.path) : " Anything the step under way had not committed is gone."}`);
       return;
     }
     if (pushed.kind === "nothing") {
@@ -916,7 +917,7 @@ export async function runTask(
       await reportStop(by, `It had committed nothing of its own: ${pushed.why}.${standing} ${WRITTEN_IS_GONE}`);
       return;
     }
-    keepWorktree = pushed.kind !== "taken" || !pushed.error.savedTo;
+    keepWorktree = uncommitted || pushed.kind !== "taken" || !pushed.error.savedTo;
     const earlier = state.pushed ? `An earlier step pushed \`${branch}\`.${standing} ` : "";
     await reportStop(
       by,
@@ -924,7 +925,7 @@ export async function runTask(
         ? `${earlier}${shortFault(pushed.error.message)}.${keepWorktree ? keptWorktree(worktree.path) : ""}`
         : state.pushedCommit === null
           ? `${earlier}The worker could not confirm that ${state.committed ? "what it had committed was" : "the commits it continued from were"} pushed, so \`${branch}\` may or may not have ${state.committed ? "it" : "them"}: ${shortFault(pushed.reason)}${keptWorktree(worktree.path)}`
-          : `${earlier}What it had committed could not be pushed: ${shortFault(pushed.reason)}${keptWorktree(worktree.path)}`,
+          : `${earlier}${state.committed ? "What it had committed" : "The commits it continued from"} could not be pushed: ${shortFault(pushed.reason)}${keptWorktree(worktree.path)}`,
     );
   };
 

@@ -712,6 +712,32 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       expect(done.record?.pushedCommits).toEqual([]);
     });
 
+    it("pushes the worker's own commit that was only on this machine, and names the branch, though it had committed nothing", async () => {
+      await run({ sequence: [IMPLEMENT] });
+      const made = git(clone(), "rev-parse", BRANCH);
+
+      const done = await stopped({ startFrom: made, atStep: 1 });
+
+      expect(remoteHead()).toBe(made);
+      expect(done.said).toContain(`The commits it continued from are on the branch \`${BRANCH}\``);
+      expect(done.record?.pushedCommits).toEqual([{ ...repository, commit: made, checks: [] }]);
+      expect(worktrees()).toEqual(names.map(() => 0));
+    });
+
+    it("pushes it to another branch, and names that one, when somebody else holds the usual one", async () => {
+      await run({ sequence: [IMPLEMENT] });
+      const made = git(clone(), "rev-parse", BRANCH);
+      const theirs = replacedBySomebody();
+
+      const done = await stopped({ startFrom: made, atStep: 1 });
+      await run({ sequence: [IMPLEMENT], writes: { "fresh.txt": "from base\n" } });
+
+      expect(remoteHead()).toBe(theirs);
+      expect(remoteHead(`${BRANCH}-2`)).toBe(made);
+      expect(done.said).toContain(`\`${BRANCH}-2\``);
+      expect(done.said).not.toContain("untouched");
+    });
+
     it("keeps an earlier commit that was never pushed, though it adds none", async () => {
       await run({ gateSays: "too big" });
       const made = git(clone(), "rev-parse", BRANCH);

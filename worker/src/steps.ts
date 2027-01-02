@@ -128,6 +128,21 @@ export async function leftOut(
   return { why: `this run added nothing to \`${earlier.slice(0, 10)}\`, and ${why}`, delivered: state.pushedCommit !== "" || state.prUrl !== "" };
 }
 
+/** Whether only this clone has the worker's own commits the run continued from, so that a later run from base would drop them. */
+export async function onlyHere(
+  delivery: Pick<Delivery, "holdsUnpublished">,
+  worktree: { path: string; tampering: () => Promise<string | null> } & Pick<StepContext, "baseSha" | "continuedFrom">,
+  branch: string,
+): Promise<boolean> {
+  const earlier = earlierWork(worktree);
+  if (earlier === null) return false;
+  try {
+    return (await worktree.tampering()) !== null || (await delivery.holdsUnpublished(worktree.path, branch, earlier, worktree.baseSha));
+  } catch {
+    return true;
+  }
+}
+
 // A push or a merge that throws must not reach the pipeline's outer catch: that requeues and
 // destroys the worktree, and after a failed push the worktree is the only copy of the work.
 async function runWorkerAction(

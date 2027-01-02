@@ -46,7 +46,7 @@ import { createRunCost } from "./run-cost.js";
 import { describedOnPushedCommit, onTheRemote, recordFor, toldOfTheRemote } from "./run-record.js";
 import { StoppedByPerson } from "./run-stops.js";
 import { scrub } from "./scrub.js";
-import { changedNothing, earlierWork, failedToMerge, leftOut, newestCommit, RunState, STOPPED_IN_STEP } from "./steps.js";
+import { changedNothing, earlierWork, failedToMerge, leftOut, newestCommit, onlyHere, RunState, STOPPED_IN_STEP } from "./steps.js";
 import { StreamEvent } from "./stream.js";
 import { PictureInChangeError } from "./picture-leak.js";
 import { GivenPicture } from "./pictures.js";
@@ -320,8 +320,10 @@ export async function runTaskInRepositories(
     const onBranch = (what: string, some: Leg[]) => (some.length > 0 ? `${what} on the branch \`${branch}\` in ${named(some)}.` : "");
     const standing = pullRequestAtStop(legs.map((leg) => leg.state.prUrl).filter(Boolean), mergeFault);
     const pushedNone = active.every((leg) => leg.state.pushedCommit === "");
-    if (own.length === 0 && (pushedNone || active.every((leg) => leg.state.pushed))) {
-      keepWorktrees = legs.some((leg) => leg.state.uncommittedWork);
+    const unsaved = own.length === 0 && pushedNone && (await Promise.all(active.map((leg) => onlyHere(leg.delivery, leg.worktree, branch)))).includes(true);
+    const uncommitted = own.length === 0 && legs.some((leg) => leg.state.uncommittedWork);
+    if (own.length === 0 && !unsaved && (pushedNone || active.every((leg) => leg.state.pushed))) {
+      keepWorktrees = uncommitted;
       const keeping = keepWorktrees ? kept() : "";
       if (!pushedNone) await reportStop(by, onlyEarlierAtStop(`\`${branch}\` in ${named(active)}`, standing, keeping));
       else await reportStop(by, keeping ? `Nothing had been committed.${keeping}` : noCommitAtStop(legs.some((leg) => leg.worktree.continuedFrom !== null)));
@@ -344,14 +346,14 @@ export async function runTaskInRepositories(
       return;
     }
     if (refusal === null) {
-      keepWorktrees = false;
+      keepWorktrees = uncommitted;
       await reportStop(
         by,
-        `${[onBranch("What it had committed is", own), onBranch("The commits it continued from are", earlier)].filter(Boolean).join(" ")}${left}${standing} Anything the step under way had not committed is gone.`,
+        `${[onBranch("What it had committed is", own), onBranch("The commits it continued from are", earlier)].filter(Boolean).join(" ")}${left}${standing}${uncommitted ? kept() : " Anything the step under way had not committed is gone."}`,
       );
       return;
     }
-    keepWorktrees = tampered !== null || !active.every((leg) => leg.savedTo || leg.overtaken);
+    keepWorktrees = uncommitted || tampered !== null || !active.every((leg) => leg.savedTo || leg.overtaken);
     const aside = active.filter((leg) => leg.savedTo);
     const told = aside.length > 0 && aside.every((leg) => refusal.includes(`${leg.label} \`${leg.savedTo}\``));
     const each = told ? "" : `\n\n${(await Promise.all(active.map(async (leg) => `- ${leg.label}: ${await whereAtStop(leg)}`))).join("\n")}`;
