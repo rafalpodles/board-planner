@@ -119,7 +119,7 @@ describe("checking for updates", () => {
     fireEvent.click(button("Check for Updates"));
     fireEvent.click(button("Checking…"));
     expect(api.post).toHaveBeenCalledTimes(1);
-    expect(document.activeElement).toBe(button("Checking…"));
+    expect([document.activeElement, button("Checking…").disabled]).toEqual([button("Checking…"), false]);
     await act(async () => refuse(new Error("Too many look-ups. Try again in 5 minutes.")));
     expect(screen.getByRole("alert").textContent).toBe("Too many look-ups. Try again in 5 minutes.");
   });
@@ -147,12 +147,17 @@ describe("the changes of an update", () => {
   });
 
   it("are taken by the commit, the hashes and the version that were shown", async () => {
-    await openUpdate();
+    await run();
+    button("Update Available for review").focus();
+    fireEvent.click(button("Update Available for review"));
+    await dialog().findByText(/ to bbbbbbb on main$/);
+    expect(dialog().queryByRole("button", { name: "Done" })).toBeNull();
     rows = [skill("notes"), skill("review", { revision: 4 })];
     fireEvent.click(button("Update", dialog()));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(api.post.mock.calls[1]).toEqual(["/api/skills/review/update", { revision: 3, commit: NEW, files: update.files }, { relayed: true }]);
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("All up to date."));
+    expect(document.activeElement).toBe(button("Check for Updates"));
   });
 
   it("stay open with the reason when they are refused", async () => {
@@ -211,7 +216,8 @@ describe("a skill from GitHub that is open", () => {
     fireEvent.click(button("Restore Previous Version", dialog()));
     expect(lines("SKILL.md")).toEqual(["-now", "+then"]);
     expect(lines("Description")).toEqual(["-About review", "+Before"]);
-    fireEvent.click(dialog().getAllByRole("button", { name: "Cancel" }).at(-1) as HTMLElement);
+    expect(dialog().queryByRole("button", { name: "Save" })).toBeNull();
+    fireEvent.click(button("Cancel", dialog()));
     expect((dialog().getByLabelText("Name") as HTMLInputElement).value).toBe("typed");
     expect(api.post).not.toHaveBeenCalled();
     fireEvent.click(button("Restore Previous Version", dialog()));

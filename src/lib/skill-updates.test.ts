@@ -153,6 +153,13 @@ describe("checking installed skills", () => {
     expect(asked).toHaveLength(8);
   });
 
+  it("goes on after a failure that is not the limit", async () => {
+    branch({ "skills/a/SKILL.md": md("a", "New.") });
+    const broken = Array.from({ length: 8 }, (_, at) => installed(`s${at}`, { address: `https://github.com/acme/r${at}` }));
+    for (let at = 0; at < 8; at++) answers[`https://api.github.com/repos/acme/r${at}/git/trees/refs%2Fheads%2Fmain?recursive=1`] = { status: 500 };
+    expect((await check(...broken, installed("a"))).at(-1)).toBe(NEW);
+  });
+
   it("counts against the organisation like looking, and is refused whole once that is spent", async () => {
     vi.stubEnv("ORGANISATION_DOMAIN", "board-planner.example");
     branch({ "skills/a/SKILL.md": md("a") });

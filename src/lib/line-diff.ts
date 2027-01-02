@@ -42,7 +42,7 @@ export function lineDiff(before: string, after: string): DiffLine[] {
   const old = linesOf(before);
   const now = linesOf(after);
   let start = 0;
-  while (start < old.length && start < now.length && old[start] === now[start]) start++;
+  while (start < old.length && old[start] === now[start]) start++;
   let end = 0;
   while (end < old.length - start && end < now.length - start && old[old.length - 1 - end] === now[now.length - 1 - end]) end++;
   return [
