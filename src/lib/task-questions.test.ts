@@ -189,12 +189,15 @@ describe("a run that ends with a question", () => {
 
   it("answers a late repeat the same once a newer question took its place", async () => {
     const earlier = { ...(waiting().question as Doc), state: "answered" };
-    const newer = { ...earlier, askedBy: { kind: "worker", workerId: "w2", runId: "r2" } };
-    const { db, task } = board({ ...running({ workerId: "w3", runId: "r3", lastRunId: "r3" }), question: newer, earlierQuestions: [earlier] });
+    const other = { ...earlier, askedBy: { kind: "worker", workerId: "w2", runId: "r2" } };
+    const newer = { ...earlier, askedBy: { kind: "worker", workerId: "w4", runId: "r4" } };
+    const { db, task } = board({ ...running({ workerId: "w3", runId: "r3", lastRunId: "r3" }), question: newer, earlierQuestions: [earlier, other] });
     const before = structuredCloneWithIds(task());
 
     expect(await ask(db)).toEqual({ ok: true });
+    expect(await ask(db, "r2", "w2")).toEqual({ ok: true });
     expect(await ask(db, "r1", "w2")).toMatchObject({ ok: false, status: 412 });
+    expect(await ask(db, "r2", "w1")).toMatchObject({ ok: false, status: 412 });
     expect(task()).toEqual(before);
   });
 
