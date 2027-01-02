@@ -49,8 +49,8 @@ vi.mock("./GitlabActivity", () => ({ GitlabActivity: () => <div data-testid="git
 // The form is stubbed, but it keeps the one part the dialog around it depends on: the write it
 // reports upwards, which is what tells that dialog to stay put (BP-565).
 vi.mock("./TaskForm", () => ({
-  TaskForm: ({ onBusyChange, onSaved }: { onBusyChange?: (busy: boolean) => void; onSaved?: () => void }) => (
-    <div data-testid="task-form">
+  TaskForm: ({ onBusyChange, onSaved, mayOverride }: { onBusyChange?: (busy: boolean) => void; onSaved?: () => void; mayOverride?: boolean }) => (
+    <div data-testid="task-form" data-may-override={String(mayOverride)}>
       <button onClick={() => onSaved?.()}>stub: saved</button>
       <button onClick={() => onBusyChange?.(true)}>stub: start the write</button>
       <button onClick={() => onBusyChange?.(false)}>stub: finish the write</button>
@@ -965,7 +965,7 @@ describe("TaskDetail, a move the column's rules refuse (BP-1255)", () => {
   it.each([
     ["owner", "true", 1],
     ["member", "false", 0],
-  ] as const)("lets the %s past the rules here and on a linked task: %s", async (role, linked, fields) => {
+  ] as const)("lets the %s past the rules here, on a linked task and on a new child: %s", async (role, linked, fields) => {
     as(PRESET_ROLES[role]);
     renderDetail();
     await moveIt();
@@ -973,6 +973,11 @@ describe("TaskDetail, a move the column's rules refuse (BP-1255)", () => {
     expect(screen.getByRole("dialog", { name: "Not Moved: 1 Thing Missing" })).toBeTruthy();
     expect(screen.queryAllByLabelText("Reason")).toHaveLength(fields);
     expect(screen.getByTestId("task-links").dataset.mayOverride).toBe(linked);
+
+    await act(async () => screen.getByRole("button", { name: fields ? "Cancel" : "Close" }).click());
+    await act(async () => screen.getByRole("button", { name: "More actions" }).click());
+    await act(async () => screen.getByRole("option", { name: "Add Subtask" }).click());
+    expect(screen.getByTestId("task-form").dataset.mayOverride).toBe(linked);
   });
 });
 

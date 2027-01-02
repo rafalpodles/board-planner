@@ -16,7 +16,7 @@ const MISSING: Record<RuleShortfallReason, (shortfall: RuleShortfall) => string>
   ci_not_reported: (one) => `Required check not reported${onPullRequest(one)}`,
   ci_none: (one) => `No CI${onPullRequest(one)}`,
   ci_not_passed: (one) => `No check passed${onPullRequest(one)}`,
-  unread: (one) => (one.rule === "ci" ? `CI${onPullRequest(one)} could not be read` : `${pullRequest(one)} could not be read`),
+  unread: (one) => `${one.rule === "ci" ? `CI${onPullRequest(one)}` : one.pullRequest === undefined ? "Pull requests" : pullRequest(one)} could not be read`,
   unticked: ({ open }) => criteria(open),
 };
 

@@ -121,11 +121,11 @@ export function BulkMoveRefused({ result, onClose }: { result: BulkMoveResult; o
   const listId = useId();
   return (
     <Modal open onClose={onClose} title={`Moved ${result.moved} of ${result.of} Tasks`} describedBy={listId}>
-      <ul id={listId} className="mb-6 space-y-2 text-body">
+      <ul id={listId} className="mb-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-body">
         {result.refused.map(({ taskKey, why }) => (
-          <li key={taskKey} className="flex gap-3">
-            <span className="shrink-0 font-mono text-key text-text-muted">{taskKey}</span>
-            <span className="min-w-0">{why}</span>
+          <li key={taskKey} className="col-span-2 grid grid-cols-subgrid items-baseline">
+            <span className="font-mono text-key text-text-muted">{taskKey}</span>
+            <span className="break-words">{why}</span>
           </li>
         ))}
       </ul>

@@ -20,6 +20,8 @@ describe("what a refused move is missing", () => {
     ["ci_not_passed", { pullRequest: 7 }, "No check passed on #7"],
     ["unread", { pullRequest: 7 }, "CI on #7 could not be read"],
     ["unread", { rule: "merged", pullRequest: 7 }, "Pull request #7 could not be read"],
+    ["unread", { rule: "merged" }, "Pull requests could not be read"],
+    ["unread", {}, "CI could not be read"],
     ["unticked", { rule: "checklist", open: 2 }, "2 acceptance criteria open"],
     ["unticked", { rule: "checklist", open: 1 }, "1 acceptance criterion open"],
   ])("%s %o is said as %s", (reason, more, said) => {
