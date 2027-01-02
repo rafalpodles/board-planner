@@ -58,7 +58,8 @@ whole or not reviewed at all (**BP-1303**). A second attempt rejected for the ex
 comment saying so, rather than one that reads like a fresh finding.
 A `protected-paths` rejection also records the change on the task, so that a person can read it
 there and **accept** it: the machine then pushes that exact commit and opens a pull request. See
-[Accepting a refused change](#accepting-a-refused-change).
+[Accepting a refused change](#accepting-a-refused-change). A change with a commit under it that the run
+did not make is not offered that way, and the comment names the commit (BP-1315).
 
 The coding step is also told what the board holds around the task, which the claim carries as
 `taskContext`: the task's own fields by name, the tasks linked to it with their column and the kind of
@@ -1120,8 +1121,8 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   what the history check counts this run's own commits from. The worktree is a new one, so nothing an
   earlier run left uncommitted, ignored or in its git config is in it.
   What no agent may push, such as a workflow edit, is judged from the newest commit under the start that
-  this machine did not make, and only when that commit is on the task's remote branch already. Otherwise
-  the whole change is judged, because what was never pushed has not met that rule yet.
+  this machine did not make, and only while the branch the push goes to holds that commit. That is asked
+  again right before the push; otherwise, or without an answer, the whole change is judged.
   A continued run never pushes with force. If the branch no longer leads to the start, the work goes to
   `<branch>-2`, this machine's own earlier pushes included. What it pushes is recorded as built on the
   newest commit under it that this machine did not make, so a later run from base does not replace

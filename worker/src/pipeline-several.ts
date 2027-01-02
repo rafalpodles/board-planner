@@ -22,6 +22,7 @@ import {
   MIN_ENTRY_MS,
   passOver,
   phaseFor,
+  pushJudgedFrom,
   PipelineDeps,
   quietly,
   refuseWorktree,
@@ -508,7 +509,7 @@ export async function runTaskInRepositories(
           for (const leg of active) {
             const wrong = await unexpectedHistory(runner, deps.gitPath, leg.worktree.path, startOf(leg.worktree), leg.state.commits, leg.worktree.continuedFrom !== null);
             if (wrong) refusals.push(`${leg.label}: ${wrong}`);
-            const refused = wrong ? null : refusedAtPush(await deps.collectDiff(runner, leg.worktree.path, leg.worktree.pushJudgedFrom));
+            const refused = wrong ? null : refusedAtPush(await deps.collectDiff(runner, leg.worktree.path, await pushJudgedFrom(leg.delivery, leg.worktree, branch)));
             if (refused) refusals.push(`${leg.label}: ${refused}`);
           }
           if (refusals.length > 0) {

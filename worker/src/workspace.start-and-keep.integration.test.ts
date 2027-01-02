@@ -190,6 +190,17 @@ describe("where a run's branch starts, and what it must not be moved off", () =>
         expect((await create({ startFrom: more })).pushJudgedFrom).toBe(theirs);
       });
 
+      it("only over what the base does not hold yet, when it took in an earlier commit of the worker's", async () => {
+        const first = await create();
+        const merged = await works(first, "one.txt", "one\n");
+        const second = await works(first, "two.txt", "two\n");
+        git(clone, "push", "--quiet", "origin", `${merged}:refs/heads/main`, `${merged}:refs/heads/${BRANCH}`);
+
+        const worktree = await create({ startFrom: second });
+
+        expect(worktree).toMatchObject({ baseSha: merged, pushJudgedFrom: merged });
+      });
+
       it("over the whole change when nobody can say who made the start and it was never pushed", async () => {
         git(clone, "checkout", "--quiet", "-b", "somewhere");
         const unknown = commit(clone, "unknown.txt", "unknown\n");

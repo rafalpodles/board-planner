@@ -117,7 +117,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     )(`acme/${name}`);
 
   async function run(
-    over: { startFrom?: string; writes?: Record<string, string>; sequence?: SnapshotEntry[]; gateSays?: string; onStep?: (path: string) => void; into?: number } = {},
+    over: { startFrom?: string; writes?: Record<string, string>; sequence?: SnapshotEntry[]; gateSays?: string; onStep?: (path: string) => void; into?: number; openDecision?: PipelineDeps["openDecision"] } = {},
   ) {
     const reporter = {
       blocked: vi.fn<Reporter["blocked"]>(async () => {}),
@@ -182,7 +182,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     let disposition: RunDisposition;
     if (pipeline === "one repository") {
       disposition = await runTask(
-        { ...shared, workspace: workspaceOf("api"), startFrom: over.startFrom, createDelivery: delivery("api"), quarantineProject: () => {} },
+        { ...shared, workspace: workspaceOf("api"), startFrom: over.startFrom, openDecision: over.openDecision, createDelivery: delivery("api"), quarantineProject: () => {} },
         task,
       );
     } else {
@@ -203,7 +203,8 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
         task,
       );
     }
-    const failure = reporter.failed.mock.calls[0]?.[1] ?? reporter.startUnavailable.mock.calls[0]?.[1] ?? reporter.gateRejected.mock.calls[0]?.[2] ?? "";
+    const refused = reporter.gateRejected.mock.calls[0];
+    const failure = reporter.failed.mock.calls[0]?.[1] ?? reporter.startUnavailable.mock.calls[0]?.[1] ?? [refused?.[2], refused?.[5]].filter(Boolean).join("\n\n");
     return { disposition, reporter, pushes, judged, failure, notes: reporter.noted.mock.calls.map((call) => call[1]), pr: existsSync(join(dir, "gh.log")) ? readFileSync(join(dir, "gh.log"), "utf8") : "" };
   }
   const forces = (pushes: string[][]) => pushes.flat().filter((arg) => arg.startsWith("--force") || arg === "-f" || arg.startsWith("+"));
@@ -411,6 +412,40 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     expect(edits.failure).toContain(".github/workflows/ci.yml");
   });
 
+  describe("when the branch the push goes to does not hold the person's workflow edit under the start", () => {
+    let start: string;
+    beforeEach(() => {
+      start = personPushes(".github/workflows/ci.yml", "on: push\n");
+    });
+    const branchTakenBack = () => void git(origin(), "update-ref", `refs/heads/${BRANCH}`, mainOf());
+
+    it("judges the edit too when the branch was set back during the run", async () => {
+      const done = await run({ startFrom: start, onStep: branchTakenBack });
+
+      expect(done.failure).toMatch(/refusing to push.*\.github\/workflows\/ci\.yml/);
+      expect(remoteHead()).toBe(mainOf());
+      expect(remoteBranches()).toEqual([BRANCH, "main"]);
+    });
+
+    it("judges the edit too when the checkout pushes to another repository than it fetches from", async () => {
+      execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", origin("other")]);
+      git(person(), "push", "--quiet", origin("other"), "main");
+      git(clone(), "config", "remote.origin.pushurl", served.url("other.git"));
+
+      const done = await run({ startFrom: start });
+
+      expect(done.failure).toMatch(/refusing to push.*\.github\/workflows\/ci\.yml/);
+      expect(remoteBranches("other")).toEqual(["main"]);
+    });
+
+    it.runIf(pipeline === "one repository")("does not push it for a person to see after a gate refused the change either", async () => {
+      const done = await run({ startFrom: start, onStep: branchTakenBack, gateSays: "too big" });
+
+      expect(done.failure).toContain("**The branch was not pushed**, on purpose: the change edits CI workflows");
+      expect(remoteHead()).toBe(mainOf());
+    });
+  });
+
   it("refuses history its agent wrote over the commits it continued from", async () => {
     const start = personPushes("theirs.txt", "theirs\n");
 
@@ -439,6 +474,31 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       await run({ startFrom: start, gateSays: "too big" });
 
       expect(git(origin(), "rev-parse", `${BRANCH}~1`)).toBe(start);
+    });
+
+    // BP-1315
+    it("offers a change for a decision only without a commit somebody else made under it", async () => {
+      const PROTECTED: SnapshotEntry = { key: "protected-paths", kind: "gate", name: "Protected files", gateKind: "protected-paths" };
+      const openDecision = vi.fn<NonNullable<PipelineDeps["openDecision"]>>(async () => {});
+      const over = { sequence: [IMPLEMENT, PROTECTED, PUSH, PR], gateSays: "it edits package.json", openDecision };
+      let theirs = "";
+
+      const mixed = await run({ ...over, onStep: (path) => void (theirs = commit(path, "theirs.txt", "a correction\n")) });
+      expect(openDecision).not.toHaveBeenCalled();
+      expect(mixed.failure).toContain(`It is not offered for a decision: the branch carries 1 commit(s) this run did not make (${theirs}).`);
+
+      const own = await run(over);
+      expect(openDecision).toHaveBeenCalledOnce();
+      expect(own.failure).not.toContain("not offered");
+    });
+
+    it("says that the run changed nothing, and speaks of no work that is somewhere", async () => {
+      for (const startFrom of [undefined, mainOf()]) {
+        const done = await run({ startFrom, writes: {}, gateSays: "no tests" });
+
+        expect(done.failure).toBe("no tests\n\nThe run changed nothing, so there was nothing to push.");
+        expect(done.reporter.gateRejected.mock.calls[0][3]).toBe("");
+      }
     });
 
     it("does not push history its agent wrote over the commits it continued from", async () => {

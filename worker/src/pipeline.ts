@@ -400,7 +400,9 @@ export async function unfinishedWork(
   );
 }
 
-type InspectionPush = { kind: "pushed" } | { kind: "failed"; reason: string; unanswered?: boolean } | { kind: "taken"; error: BranchTakenError };
+const NOTHING_TO_PUSH = "The run changed nothing, so there was nothing to push.";
+
+type InspectionPush = { kind: "pushed" } | { kind: "nothing" } | { kind: "failed"; reason: string; unanswered?: boolean } | { kind: "taken"; error: BranchTakenError };
 
 // The gate-rejected branch is still delivered for a human to see, so it gets the same provenance
 // check the push step does — a gate can reject on a diff that is not what actually reaches the
@@ -424,12 +426,29 @@ async function pushForInspection(
     worktree.continuedFrom !== null,
   );
   if (wrong) return { kind: "failed", reason: `refusing to push: ${wrong}` };
+  const commit = newestCommit(expected, worktree);
+  if (!commit) return { kind: "nothing" };
   try {
-    await delivery.push(worktree.path, branch, newestCommit(expected, worktree), worktree.baseSha);
+    await delivery.push(worktree.path, branch, commit, worktree.baseSha);
     return { kind: "pushed" };
   } catch (error) {
     return error instanceof BranchTakenError ? { kind: "taken", error } : { kind: "failed", reason: String(error), unanswered: error instanceof UnansweredPushError };
   }
+}
+
+/**
+ * From where what no agent may push is judged, settled at the push and not when the run began: the
+ * earlier commits are left out only while the branch the push goes to holds them (BP-1293).
+ */
+export async function pushJudgedFrom(
+  delivery: Pick<Delivery, "onRemote">,
+  worktree: Pick<Worktree, "path" | "baseSha" | "pushJudgedFrom">,
+  branch: string,
+): Promise<string> {
+  const { path, baseSha, pushJudgedFrom: from } = worktree;
+  if (from === baseSha) return baseSha;
+  const held = await delivery.onRemote(path, branch, from).catch(() => false);
+  return held ? from : baseSha;
 }
 
 export async function quietly(work: () => Promise<unknown>): Promise<void> {
@@ -893,7 +912,7 @@ export async function runTask(
           runner,
           gitPath: deps.gitPath,
           position,
-          refusedAtPush: async () => refusedAtPush(await deps.collectDiff(runner, worktree.path, worktree.pushJudgedFrom)),
+          refusedAtPush: async () => refusedAtPush(await deps.collectDiff(runner, worktree.path, await pushJudgedFrom(delivery, worktree, branch))),
         });
         stoppedAtMerge = failedToMerge(entry, outcome) && state.prUrl !== "";
         // Before the abort check, not after it. An earlier step may already have committed, and
@@ -1156,10 +1175,9 @@ export async function runTask(
           // runs in Actions with the repository's secrets, whatever this verdict said — and since
           // BP-1127 an agent without a Protected files gate can reach here carrying one.
           const opensDecision = entry.gateKind === "protected-paths";
+          const judgedFrom = await pushJudgedFrom(delivery, worktree, branch);
           const withheldAtPush = refusedAtPush(
-            worktree.pushJudgedFrom === worktree.baseSha
-              ? diff
-              : await deps.collectDiff(runner, worktree.path, worktree.pushJudgedFrom),
+            judgedFrom === worktree.baseSha ? diff : await deps.collectDiff(runner, worktree.path, judgedFrom),
           );
           const withholdsPush = opensDecision || withheldAtPush !== null;
 
@@ -1170,7 +1188,14 @@ export async function runTask(
           //
           // A failure here is logged and nothing else: the comment still carries the patch, which
           // is what the board had before any of this existed.
-          if (opensDecision && deps.openDecision) {
+          //
+          // Accepting pushes the commit as this worker's own, so one with somebody else's under it is
+          // not offered: a later run would replace both (BP-1315).
+          const notOffered =
+            opensDecision && deps.openDecision
+              ? await unexpectedHistory(runner, deps.gitPath, worktree.path, startOf(worktree), state.commits, worktree.continuedFrom !== null)
+              : "";
+          if (opensDecision && deps.openDecision && !notOffered) {
             try {
               await deps.openDecision({
                 task,
@@ -1208,7 +1233,8 @@ export async function runTask(
           const taken = pushed?.kind === "taken" ? pushed.error : null;
           const fault = pushed?.kind === "failed" ? pushed.reason : taken && !taken.savedTo ? taken.message : null;
           const pushFailed = fault && fitDetail(scrub(fault), MAX_PUSH_FAULT_CHARS);
-          if (withholdsPush || pushFailed) keepWorktree = true;
+          const noBranch = withholdsPush || Boolean(pushFailed) || pushed?.kind === "nothing";
+          if (noBranch) keepWorktree = true;
           // A comment of its own, because a long verdict is cut and would take this with it
           if (taken) await reporter.noted(task, `${taken.message}.`);
 
@@ -1227,7 +1253,9 @@ export async function runTask(
                 ? `The worker could not confirm that the work was pushed: ${pushFailed}. \`${branch}\` may or may not have it; it is also in the worktree at \`${worktree.path}\` on the worker host, until the next attempt rebuilds it.`
                 : notPushed
                   ? `The work was not pushed${again}: ${notPushed} ${earlier}It is in the worktree at \`${worktree.path}\` on the worker host, until the next attempt rebuilds it.`
-                  : `The work is kept: it is pushed to \`${taken?.savedTo ?? branch}\`.`,
+                  : pushed?.kind === "nothing"
+                    ? NOTHING_TO_PUSH
+                    : `The work is kept: it is pushed to \`${taken?.savedTo ?? branch}\`.`,
             );
             return;
           }
@@ -1244,12 +1272,14 @@ export async function runTask(
           const push = withholdsPush
             ? `**The branch was not pushed${again}**, on purpose: ${
                 opensDecision ? "what it carries is exactly what this gate refused." : withheldAtPush
-              } ${earlier}The work is in the worktree at \`${worktree.path}\` on the worker host.`
+              }${notOffered ? ` It is not offered for a decision: ${notOffered}.` : ""} ${earlier}The work is in the worktree at \`${worktree.path}\` on the worker host.`
             : state.pushedCommit === null
               ? `**The worker could not confirm that the branch was pushed**: ${pushFailed}. \`${branch}\` may or may not have this work; it is also in the worktree at \`${worktree.path}\` on the worker host.`
               : pushFailed
                 ? `**The branch was not pushed${again}**: ${pushFailed}. ${earlier ? `${earlier}The work is` : "This work is not on the remote; it exists only"} in the worktree at \`${worktree.path}\` on the worker host.`
-                : "";
+                : pushed?.kind === "nothing"
+                  ? NOTHING_TO_PUSH
+                  : "";
 
           settle("gateRejected", gate.name, verdict.reason);
           await reporter.gateRejected(
@@ -1259,7 +1289,7 @@ export async function runTask(
             // Neither refusal is known to have reached the remote, so neither may promise a branch there — the
             // pushFailed message already says as much, and repeating it as "pushed for inspection"
             // is the exact contradiction a human reading the comment would have to untangle.
-            withholdsPush || pushFailed ? "" : (taken?.savedTo ?? branch),
+            noBranch ? "" : (taken?.savedTo ?? branch),
             // Only where no branch carries it. A patch in a comment executes nothing, and this
             // gate's demand is that a human read the change — which otherwise means a shell on
             // whichever machine happened to claim the task.

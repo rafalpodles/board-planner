@@ -270,6 +270,7 @@ interface GitCall {
 }
 
 function makeRunner(seen: GitCall[], registeredWorktree = ""): Runner {
+  let committed = false;
   return {
     async run(command, args, runOpts: RunOpts) {
       seen.push({ command, args, env: runOpts.env, cwdExisted: existsSync(runOpts.cwd) });
@@ -348,7 +349,13 @@ function makeRunner(seen: GitCall[], registeredWorktree = ""): Runner {
       if (args.includes("worktree") && args.includes("list")) {
         return ok(registeredWorktree ? `worktree ${registeredWorktree}\n` : "");
       }
-      if (args.includes("status")) return ok("");
+      if (args.includes("status")) return ok(committed ? "" : " M package.json\n");
+      if (args.includes("commit")) {
+        committed = true;
+        return ok();
+      }
+      if (args.includes("rev-list")) return ok(committed ? `${HEAD_SHA}\n` : "");
+      if (args.includes("rev-parse") && args.at(-1) === "HEAD") return ok(`${HEAD_SHA}\n`);
       if (args.includes("get-url")) return ok(REMOTE);
       if (args.includes("rev-parse")) return ok(REPO);
       return ok();

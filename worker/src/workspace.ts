@@ -132,9 +132,10 @@ export interface Worktree {
   /** The commit a continued run goes on from; null for a run from base. What the run itself added is measured from `startOf`. */
   continuedFrom: string | null;
   /**
-   * What no agent may push is judged from here. Not from the start when the start is the worker's own
-   * or was never on the remote: what an earlier run wrote there has not met that rule yet. Not from
-   * the base when a person's commits are in between, since those are theirs to push (BP-1293).
+   * What no agent may push is judged from here, as long as the branch holds it when the push comes
+   * (`pushJudgedFrom` in pipeline.ts). Not from the start when the start is the worker's own or was
+   * never on the remote: what an earlier run wrote there has not met that rule yet. Not from the base
+   * when a person's commits are in between, since those are theirs to push (BP-1293).
    */
   pushJudgedFrom: string;
   /**

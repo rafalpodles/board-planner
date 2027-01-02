@@ -19,7 +19,7 @@ import { UNREADABLE_CONFIG } from "./repos.js";
 import { scopedConfigListZ } from "./config-list.fixtures.js";
 import { ClaimedTask, DiffStats, ExecutionResult, Gate, GateResult, SnapshotEntry } from "./types.js";
 import { ANSWER_AS_ASKED, ANSWERED, askedReviewer } from "./__fixtures__/asked-reviewer.js";
-import { GATE_CAP_MS, gateCapFor, keptNote, PipelineDeps, resolveStatusIds, runTask } from "./pipeline.js";
+import { GATE_CAP_MS, gateCapFor, keptNote, PipelineDeps, pushJudgedFrom, resolveStatusIds, runTask } from "./pipeline.js";
 
 // Exactly today's pipeline, expressed as an agent — the composition every existing project is
 // backfilled with, so a task claimed here means what it has always meant.
@@ -620,6 +620,14 @@ describe("runTask", () => {
     expect(h.reporter.released).toHaveBeenCalledWith(task, expect.stringContaining("no route to host"));
     expect(h.reporter.startUnavailable).not.toHaveBeenCalled();
     expect(h.reporter.requeued).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["holds it", async () => true, "start1"],
+    ["does not hold it", async () => false, "base1"],
+    ["cannot be asked", async () => Promise.reject(new Error("no route to host")), "base1"],
+  ])("judges the push from the earlier commits only while the branch holds them: it %s", async (_, onRemote, from) => {
+    expect(await pushJudgedFrom({ onRemote }, { path: "/wt", baseSha: "base1", pushJudgedFrom: "start1" }, "cp-1/worker")).toBe(from);
   });
 
   it.each([
