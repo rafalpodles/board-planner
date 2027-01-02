@@ -9,6 +9,7 @@ type Connection = { url: string; signal: AbortSignal; say: (text: string) => voi
 const connections: Connection[] = [];
 const open = () => connections.filter(({ signal }) => !signal.aborted);
 let refusedWith: number | null = null;
+let retryAfter: string | null = null;
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
 const stops: (() => void)[] = [];
@@ -31,11 +32,12 @@ beforeEach(() => {
   vi.spyOn(Math, "random").mockReturnValue(1);
   connections.length = 0;
   refusedWith = null;
+  retryAfter = null;
   setVisibility("visible");
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, { signal }: { signal: AbortSignal }) => {
-      if (refusedWith) return new Response("{}", { status: refusedWith });
+      if (refusedWith) return new Response("{}", { status: refusedWith, headers: retryAfter ? { "retry-after": retryAfter } : {} });
       const encoder = new TextEncoder();
       const body = new ReadableStream<Uint8Array>({
         start(controller) {
@@ -190,6 +192,50 @@ describe("listenToBoard (BP-1284)", () => {
     expect(onLive).not.toHaveBeenCalled();
   });
 
+  it("waits as long as the answer asks, and its own wait on top", async () => {
+    refusedWith = 429;
+    retryAfter = "40";
+    listen();
+    await vi.advanceTimersByTimeAsync(44_999);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts from a short wait again in a tab that was hidden and shown", async () => {
+    refusedWith = 503;
+    listen();
+    await vi.advanceTimersByTimeAsync(60_000);
+    setVisibility("hidden");
+    setVisibility("visible");
+    await settle();
+    const asked = vi.mocked(fetch).mock.calls.length;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(fetch).toHaveBeenCalledTimes(asked + 1);
+  });
+
+  it("keeps one connection when it is shown while the last one is still closing", async () => {
+    listen();
+    await settle();
+    setVisibility("hidden");
+    setVisibility("visible");
+    for (let pings = 0; pings < 6; pings++) {
+      connections.at(-1)!.say(": ping\n\n");
+      await vi.advanceTimersByTimeAsync(20_000);
+    }
+    expect(connections).toHaveLength(2);
+    expect(open()).toHaveLength(1);
+  });
+
+  it("passes on nothing that was already on its way when the board closed", async () => {
+    const stop = listen();
+    onChanged.mockImplementationOnce(stop);
+    await settle();
+    connections[0].say(CHANGED + CHANGED);
+    await settle();
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
   it("ends with its board, whatever it was doing", async () => {
     const stop = listen();
     await settle();
@@ -205,22 +251,57 @@ describe("listenToBoard (BP-1284)", () => {
 });
 
 describe("subscribeBoardRefresh with the server's signal (BP-1284)", () => {
-  it("joins it with what the PM chat says: at once, then the rest of the burst in one", async () => {
+  async function followedAfterAQuietTime() {
     const reload = vi.fn();
     stops.push(subscribeBoardRefresh("BP", reload, { onLive }));
     await settle();
-    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     connections[0].say(CHANGED);
     await settle();
     expect(reload).toHaveBeenCalledTimes(1);
+    return reload;
+  }
+
+  it.each([
+    [0, 3_000],
+    [0.5, 4_000],
+    [1, 5_000],
+  ])("reads at once after a quiet time, then at most every 3 to 5 s while changes keep coming (%s)", async (random, gap) => {
+    vi.mocked(Math.random).mockReturnValue(random);
+    const reload = await followedAfterAQuietTime();
+    for (let said = 0; said < 5; said++) {
+      connections[0].say(CHANGED);
+      await vi.advanceTimersByTimeAsync(500);
+    }
+    await vi.advanceTimersByTimeAsync(gap - 2_501);
+    expect(reload).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reload).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it("draws that gap once, not again with each change, or the shortest would always win", async () => {
+    const reload = await followedAfterAQuietTime();
+    connections[0].say(CHANGED);
+    await settle();
+    vi.mocked(Math.random).mockReturnValue(0);
+    connections[0].say(CHANGED);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(reload).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not make the PM chat's own write wait for that gap", async () => {
+    const reload = await followedAfterAQuietTime();
+    connections[0].say(CHANGED);
+    await settle();
     emitBoardRefresh("BP");
-    connections[0].say(CHANGED);
-    connections[0].say(CHANGED);
-    await settle();
-    expect(reload).toHaveBeenCalledTimes(1);
+    emitBoardRefresh("BP");
     await vi.advanceTimersByTimeAsync(1_200);
     expect(reload).toHaveBeenCalledTimes(2);
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(reload).toHaveBeenCalledTimes(2);
   });
 

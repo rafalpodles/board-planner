@@ -34,6 +34,9 @@ const card = (page: Page, column: string) => page.getByTestId(`column-${column}`
 
 const answeredStream = (page: Page) => page.waitForResponse((res) => isStream(res.url()) && res.ok());
 
+// A change that follows another read by less than that waits up to five seconds for its own
+const SIGNALLED = { timeout: 10_000 };
+
 /** Open, and past the read its first signal brings, so the next one can only be for a change made after it. */
 async function openFollowedBoard(page: Page) {
   let reads = 0;
@@ -70,7 +73,7 @@ test("a change made over the API, then one made over MCP, shows on an open board
   await openFollowedBoard(page);
 
   await moveOverTheApi(request, TARGET_COLUMN.id);
-  await expect(card(page, TARGET_COLUMN.id)).toBeVisible();
+  await expect(card(page, TARGET_COLUMN.id)).toBeVisible(SIGNALLED);
   await expect(card(page, SOURCE_COLUMN.id)).toHaveCount(0);
 
   const mcp = new McpSession(request, API_TOKEN);
@@ -81,8 +84,16 @@ test("a change made over the API, then one made over MCP, shows on an open board
   });
   expect(moved.status).toBe(200);
   expect(moved.raw.result?.isError, moved.text).toBeFalsy();
-  await expect(card(page, SPARE_COLUMN.id)).toBeVisible();
+  await expect(card(page, SPARE_COLUMN.id)).toBeVisible(SIGNALLED);
   await expect(card(page, TARGET_COLUMN.id)).toHaveCount(0);
+});
+
+test("a followed board switched to the list reads it at once, not at its slow poll", async ({ page }) => {
+  await signIn(page);
+  await openFollowedBoard(page);
+  const read = page.waitForResponse((res) => isBoardRead(res.url()) && !res.url().includes("doneWindow"), { timeout: 5_000 });
+  await page.keyboard.press("v");
+  await read;
 });
 
 test("the stream says only that the board changed, and no proxy may hold or keep it", async ({ request, baseURL }) => {

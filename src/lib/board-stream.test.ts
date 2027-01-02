@@ -21,8 +21,14 @@ let stream: typeof import("./board-stream");
 let inOrganisationWhenAsked: string | undefined;
 const stillAllowed = vi.fn(async () => true);
 
-const nothingLeft = () => ({ streams: stream.openBoardStreams(), watchers: watching.size, timers: vi.getTimerCount() });
-const NOTHING = { streams: 0, watchers: 0, timers: 0 };
+const places = () => (globalThis as unknown as Record<symbol, { held: Map<string, number> }>)[Symbol.for("board-planner.board-stream")].held.size;
+const nothingLeft = () => ({
+  streams: stream.openBoardStreams(),
+  watchers: watching.size,
+  timers: vi.getTimerCount(),
+  places: places(),
+});
+const NOTHING = { streams: 0, watchers: 0, timers: 0, places: 0 };
 
 async function open(viewer: { _id: Types.ObjectId; sessionId?: Types.ObjectId } = browser()) {
   const response = stream.boardStream(db, BOARD, viewer, stillAllowed);
@@ -72,9 +78,9 @@ describe("boardStream (BP-1284)", () => {
   it("leaves no stream, watcher or timer behind when the reader goes away", async () => {
     const one = await open();
     const two = await open();
-    expect(nothingLeft()).toEqual({ streams: 2, watchers: 2, timers: 2 });
+    expect(nothingLeft()).toEqual({ streams: 2, watchers: 2, timers: 2, places: 4 });
     await one.leave();
-    expect(nothingLeft()).toEqual({ streams: 1, watchers: 1, timers: 1 });
+    expect(nothingLeft()).toEqual({ streams: 1, watchers: 1, timers: 1, places: 2 });
     await two.leave();
     expect(nothingLeft()).toEqual(NOTHING);
     changed();
@@ -128,6 +134,14 @@ describe("boardStream (BP-1284)", () => {
     expect(await read()).toBeNull();
     answer(true);
     await vi.advanceTimersByTimeAsync(0);
+    expect(nothingLeft()).toEqual(NOTHING);
+  });
+
+  it("ends for a client that stopped reading, rather than keep what it will not take", async () => {
+    await open();
+    for (let said = 0; said < 90; said++) changed();
+    expect(stream.openBoardStreams()).toBe(1);
+    for (let said = 0; said < 20; said++) changed();
     expect(nothingLeft()).toEqual(NOTHING);
   });
 

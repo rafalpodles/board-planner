@@ -8,6 +8,7 @@ export const BOARD_PING_MS = 20_000;
 // Over HTTP/1.1 a browser opens six connections to a host, and the app needs some of them
 export const STREAMS_PER_BROWSER = 4;
 export const STREAMS_PER_PERSON = 20;
+const UNREAD_LIMIT = 100;
 
 type Place = [key: string, limit: number];
 type State = { held: Map<string, number>; open: Set<() => void>; stopping: boolean; listening: boolean };
@@ -76,7 +77,10 @@ export function boardStream(
 
   function begin(controller: ReadableStreamDefaultController<Uint8Array>): void {
     if (state.stopping || isFull(places)) return controller.close();
-    const send = (text: string) => controller.enqueue(encoder.encode(text));
+    const send = (text: string) => {
+      if ((controller.desiredSize ?? 0) < -UNREAD_LIMIT) return end();
+      controller.enqueue(encoder.encode(text));
+    };
     const end = () => {
       if (!release) return;
       release();

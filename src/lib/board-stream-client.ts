@@ -28,6 +28,7 @@ export function listenToBoard(
     const own = new AbortController();
     connection = own;
     let silence: ReturnType<typeof setTimeout> | undefined;
+    let askedToWait = 0;
     const heard = () => {
       clearTimeout(silence);
       silence = setTimeout(() => own.abort(), SILENCE_MS);
@@ -47,6 +48,7 @@ export function listenToBoard(
         });
       } else {
         void res.body?.cancel();
+        askedToWait = (Number(res.headers.get("retry-after")) || 0) * 1000;
         // Refused what it was given before: reading the board says why, the way the app always does
         if (connection === own && wasLive) {
           wasLive = false;
@@ -59,7 +61,7 @@ export function listenToBoard(
     clearTimeout(silence);
     if (connection !== own) return;
     setLive(false);
-    retry = setTimeout(connect, reconnectWait(attempt++));
+    retry = setTimeout(connect, askedToWait + reconnectWait(attempt++));
   }
 
   function disconnect() {

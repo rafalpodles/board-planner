@@ -1264,7 +1264,7 @@ describe("the server says the board changed (BP-1284)", () => {
     expect(orderOnScreen()).toBe("t9:0");
   });
 
-  it("reads once more after a load that failed, and then leaves it to the poll", async () => {
+  it("reads once more after a load that failed, if it was told of a change meanwhile", async () => {
     const read = Promise.withResolvers<unknown>();
     api.get.mockImplementation((path: string) => (path.includes("/tasks") ? read.promise : defaultGet(path)));
     render(<Probe />);
