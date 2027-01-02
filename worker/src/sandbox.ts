@@ -344,10 +344,19 @@ export function directoryHolds(directory: string, path: string): boolean {
   }
 }
 
+// The leaf keeps its name: it may be a link, or not be there
+function parentInKernelSpelling(path: string): string {
+  try {
+    return join(kernelPath(dirname(path)), basename(path));
+  } catch {
+    return path;
+  }
+}
+
 // Every directory from a path up to the outermost home it sits under, that home included
 function ancestorsUnder(homes: string[], paths: string[]): string[] {
   const found = new Set<string>();
-  for (const path of paths) {
+  for (const path of paths.map(parentInKernelSpelling)) {
     const [home] = homes.filter((candidate) => path.startsWith(`${candidate}/`)).sort((a, b) => a.length - b.length);
     if (!home) continue;
     for (let parent = dirname(path); parent.length >= home.length; parent = dirname(parent)) found.add(parent);

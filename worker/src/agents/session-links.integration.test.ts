@@ -157,6 +157,19 @@ describe.skipIf(process.platform !== "darwin")("a session kept behind a link", (
     });
   });
 
+  it("lets a script find its way through a home that HOME and the worktree spell in another case", () => {
+    const spelt = join(root, "HOME");
+    vi.stubEnv("HOME", spelt);
+    file(at("work/wt/lib.cjs"), 'module.exports = "found";\n');
+    file(at("work/wt/main.cjs"), 'console.log(require("./lib.cjs"));\n');
+    const dir = recordDir(join(spelt, "work", "wt"));
+
+    const spawn = confineAgent(claudeAgent(process.execPath), NO_RUN, [join(dir.path, "main.cjs")], { writable: [dir], readable: [dir.path] });
+    if ("refusal" in spawn) throw new Error(spawn.refusal);
+
+    expect(spawnSync(spawn.command, spawn.args, { cwd: dir.path, encoding: "utf8" })).toMatchObject({ stdout: "found\n", status: 0 });
+  });
+
   // The worker reads it, outside the sandbox, and the run gets a copy
   it("needs nothing opened for a linked Codex folder: the run reads its own copy of the login", async () => {
     file(at("dotfiles/codex/auth.json"), JSON.stringify({ tokens: { access_token: "fake", refresh_token: "fake" } }));
