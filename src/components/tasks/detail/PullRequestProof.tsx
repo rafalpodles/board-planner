@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { timeAgo } from "@/lib/time";
 import type { ApiCheckReport, ApiLinkedPR, ApiPullRequestProof } from "@/types";
@@ -16,12 +16,17 @@ const LOOK = {
 
 const refusedIn = (report: ApiCheckReport) => (report.checks ?? []).some(({ result }) => result === "refused");
 
-function CiLink({ href, children }: { href: string | null; children: ReactNode }) {
+function CiLink({ href, children }: { href: string | null; children: string }) {
   if (!href) return children;
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="focus-ring rounded text-primary underline">
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${children} (opens in a new tab)`}
+      className="focus-ring rounded text-primary underline"
+    >
       {children}
-      <span className="sr-only"> (opens in a new tab)</span>
     </a>
   );
 }
