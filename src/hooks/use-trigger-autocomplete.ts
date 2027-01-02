@@ -31,7 +31,6 @@ interface Open {
 }
 
 const MAX_SUGGESTIONS = 10;
-// Long enough for a click on a suggestion to land after the field has lost focus
 const CLOSE_AFTER_BLUR_MS = 150;
 
 /**

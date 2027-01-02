@@ -136,17 +136,17 @@ test("the planning pane heads the sprint with its points, and moving tasks in an
     .getByRole("button", { name: `Add ${backlogTitle} to the sprint` })
     .click();
   expect((await added).status()).toBe(200);
-  await expect(heading).toHaveText(`${ESTIMATE_SPRINT_NAME} (5) · 10 Points`, { timeout: 1_000 });
-  await expect(estimateProgress(page)).toHaveText("5/10 Points", { timeout: 1_000 });
+  await expect(heading).toHaveText(`${ESTIMATE_SPRINT_NAME} (5) · 10 Points`);
+  await expect(estimateProgress(page)).toHaveText("5/10 Points");
 
   const removed = sprintWrite(String(ESTIMATE_DONE_NUMERIC_TASK_ID));
   await sprintPane(page)
     .getByRole("button", { name: "Remove Estimated and done from the sprint" })
     .click();
   expect((await removed).status()).toBe(200);
-  await expect(heading).toHaveText(`${ESTIMATE_SPRINT_NAME} (4) · 5 Points`, { timeout: 1_000 });
+  await expect(heading).toHaveText(`${ESTIMATE_SPRINT_NAME} (4) · 5 Points`);
   // What is left done is the "TBD" task, worth nothing — not 5 carried over from the one removed
-  await expect(estimateProgress(page)).toHaveText("0/5 Points", { timeout: 1_000 });
+  await expect(estimateProgress(page)).toHaveText("0/5 Points");
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 

@@ -134,7 +134,7 @@ describe("a field somebody has left", () => {
     vi.useRealTimers();
   });
 
-  it("keeps the list long enough for a click on it, then shuts it", async () => {
+  it("keeps the list for a moment, then shuts it", async () => {
     const { result } = await openedList();
     vi.useFakeTimers();
 

@@ -170,6 +170,7 @@ test.describe("duplicate", () => {
     request,
   }) => {
     await dressTheOriginal(request);
+    await silenceBoardPoll(page);
     await openBoard(page);
 
     const posted = page.waitForRequest(
@@ -200,11 +201,9 @@ test.describe("duplicate", () => {
     expect((await created).status()).toBe(201);
     await expectToast(page, "Task duplicated");
 
-    // Minted with the next number and landing in the backlog column, not the original's.
-    // Tight: the board's ten-second poll would show the copy anyway, and the reload the
-    // duplicate makes is what this waits for
+    // Minted with the next number and landing in the backlog column, not the original's
     const copy = card(page, NEXT_TASK_NUMBER);
-    await expect(copy).toHaveCount(1, { timeout: 2_000 });
+    await expect(copy).toHaveCount(1);
     await expect(boardColumn(page, "planned").locator(`a[href="${taskUrl(NEXT_TASK_NUMBER)}"]`)).toContainText(
       `Copy of ${SIBLING_TASK_TITLE}`
     );
