@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { MAX_DRAINED_BYTES } from "@/lib/request-body";
 
 // The real route, library, tools, REST client and credential check; only the database rows and the network hop are stand-ins
 const rows = vi.hoisted(() => ({ tokens: [] as Record<string, unknown>[] }));
@@ -180,22 +181,26 @@ describe("the body of a POST to /api/mcp (BP-1299)", () => {
     ["absent", null],
     ["empty", ""],
     ["not UTF-8", new Uint8Array([...bytes('{"jsonrpc":"2.0","id":1,"method":"'), 0xff, 0xfe, ...bytes('"}')])],
-  ])("answers a parse error at once when it is %s", async (_, body) => {
+  ])("answers a parse error at once, and logs none of it, when it is %s", async (_, body) => {
+    const logged = (["error", "warn", "log"] as const).map((level) => vi.spyOn(console, level));
+
     const response = await post(body);
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual(PARSE_ERROR);
+    for (const spy of logged) {
+      expect(spy).not.toHaveBeenCalled();
+      spy.mockRestore();
+    }
   });
 
-  it("answers a parse error when the client goes away halfway through", async () => {
-    const response = await post(
-      new ReadableStream<Uint8Array>({
-        start: (controller) => controller.enqueue(bytes('{"jsonrpc":')),
-        pull: (controller) => controller.error(Object.assign(new Error("aborted"), { code: "ECONNRESET" })),
-      }, { highWaterMark: 0 })
-    );
+  it("does not call a failed read the client's bad JSON: the error reaches the server's own handler", async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start: (controller) => controller.enqueue(bytes('{"jsonrpc":')),
+      pull: (controller) => controller.error(Object.assign(new Error("aborted"), { code: "ECONNRESET" })),
+    }, { highWaterMark: 0 });
 
-    expect(response.status).toBe(400);
+    await expect(post(body)).rejects.toThrow("aborted");
   });
 
   it.each<[string, Record<string, string>]>([
@@ -208,12 +213,21 @@ describe("the body of a POST to /api/mcp (BP-1299)", () => {
     const response = await post(stream, headers);
 
     expect(response.status).toBe(413);
+    expect(response.headers.get("connection")).toBe("close");
     expect(await response.json()).toEqual({
       jsonrpc: "2.0",
       error: { code: -32000, message: `Payload Too Large: Request body must not exceed ${LIMIT} bytes` },
       id: null,
     });
     expect(state.pulled).toBe(total);
+  });
+
+  it("stops reading a chunked one that goes on past the limit and the drain bound", async () => {
+    const { stream, state } = streamOf(40 * 1024 * 1024);
+
+    expect((await post(stream)).status).toBe(413);
+    expect(state.pulled).toBeGreaterThan(LIMIT);
+    expect(state.pulled).toBeLessThanOrEqual(LIMIT + MAX_DRAINED_BYTES + 128 * 1024);
   });
 
   it("serves one of exactly the limit", async () => {

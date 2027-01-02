@@ -72,8 +72,6 @@ export async function readBodyBytes(
     if (done) break;
     size += value.byteLength;
     if (size > maxBytes) {
-      // Releases the connection rather than draining the rest of what was sent, which would be
-      // paying for the request this refusal exists to avoid paying for
       await (drainRefused ? discard(reader) : reader.cancel());
       return tooLarge(maxBytes);
     }
