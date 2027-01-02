@@ -143,6 +143,8 @@ export async function askOfBase(
 // Named for what it bounds. run-record.ts has a cap of its own, ten times this, for the wire
 // rather than for a banner, and a contract test matches that one by name.
 const MAX_NOTIFICATION_CHARS = 200;
+// A failed push can print a page, and where the work is stands after it in the comment
+const MAX_PUSH_FAULT_CHARS = 600;
 
 /**
  * The cut that keeps both ends of a detail too long for a notification.
@@ -193,14 +195,14 @@ const MAX_NOTIFICATION_CHARS = 200;
  * where head-only dropped them, so scrub's coverage is now load-bearing over text that never
  * reached Notification Center before.
  */
-export function fitDetail(text: string): string {
-  if (text.length <= MAX_NOTIFICATION_CHARS) return text;
-  const room = Math.ceil((MAX_NOTIFICATION_CHARS - 1) / 2);
+export function fitDetail(text: string, limit = MAX_NOTIFICATION_CHARS): string {
+  if (text.length <= limit) return text;
+  const room = Math.ceil((limit - 1) / 2);
   const head = text.slice(0, room);
   const space = head.lastIndexOf(" ");
   const cuttingAnAddress = head.slice(space + 1).includes("://");
   const kept = space > 0 && (space > room * 0.6 || cuttingAnAddress) ? head.slice(0, space) : head;
-  const tail = text.slice(text.length - (MAX_NOTIFICATION_CHARS - 1 - room));
+  const tail = text.slice(text.length - (limit - 1 - room));
   return `${withoutHalfAPair(kept)}…${withoutLeadingHalfAPair(tail)}`;
 }
 
@@ -319,8 +321,8 @@ export function whatLanded(state: RunState, branch: string): string {
 
 function pushedBefore({ pushedCommit, prUrl }: RunState, branch: string): string {
   if (!pushedCommit) return "";
-  const opened = prUrl ? `, and ${prUrl} was opened from it` : "";
-  return `\`${branch}\` was pushed by an earlier step, and nothing since. The commit pushed is \`${pushedCommit.slice(0, 10)}\`${opened}.`;
+  const carried = prUrl ? `, which ${prUrl} now carries` : "";
+  return `\`${branch}\` was pushed by an earlier step, and nothing since. The commit pushed is \`${pushedCommit.slice(0, 10)}\`${carried}.`;
 }
 
 const pushedSoFar = (state: RunState, branch: string): string => pushedBefore(state, branch) || "Nothing was pushed.";
@@ -1155,13 +1157,14 @@ export async function runTask(
           if (pushed?.kind === "pushed") state.pushedCommit = refusedCommit;
           if (pushed?.kind === "failed" && pushed.unanswered) state.pushedCommit = null;
           const taken = pushed?.kind === "taken" ? pushed.error : null;
-          const pushFailed = pushed?.kind === "failed" ? pushed.reason : taken && !taken.savedTo ? taken.message : null;
+          const fault = pushed?.kind === "failed" ? pushed.reason : taken && !taken.savedTo ? taken.message : null;
+          const pushFailed = fault && fitDetail(scrub(fault), MAX_PUSH_FAULT_CHARS);
           if (withholdsPush || pushFailed) keepWorktree = true;
           // A comment of its own, because a long verdict is cut and would take this with it
           if (taken) await reporter.noted(task, `${taken.message}.`);
 
           const before = pushedBefore(state, branch);
-          const earlier = before && `${before} This gate judged ${state.pushedCommit === refusedCommit ? "that commit" : "a later one"}. `;
+          const earlier = before && `${before} This gate judged ${state.pushedCommit === diff.headSha ? "that commit" : "a later one"}. `;
           const again = before ? " again" : "";
 
           if (onBase?.kind === "red-on-base") {
@@ -1189,19 +1192,21 @@ export async function runTask(
             ? `A previous attempt at this task was already rejected for this same reason, which was in this attempt's brief; it made no difference:\n\n${verdict.reason}`
             : verdict.reason;
 
+          const push = withholdsPush
+            ? `**The branch was not pushed${again}**, on purpose: ${
+                opensDecision ? "what it carries is exactly what this gate refused." : withheldAtPush
+              } ${earlier}The work is in the worktree at \`${worktree.path}\` on the worker host.`
+            : state.pushedCommit === null
+              ? `**The worker could not confirm that the branch was pushed**: ${pushFailed}. \`${branch}\` may or may not have this work; it is also in the worktree at \`${worktree.path}\` on the worker host.`
+              : pushFailed
+                ? `**The branch was not pushed${again}**: ${pushFailed}. ${earlier ? `${earlier}The work is` : "This work is not on the remote; it exists only"} in the worktree at \`${worktree.path}\` on the worker host.`
+                : "";
+
           settle("gateRejected", gate.name, verdict.reason);
           await reporter.gateRejected(
             task,
             gate.name,
-            withholdsPush
-              ? `${reasonForPerson}\n\n**The branch was not pushed${again}**, on purpose: ${
-                  opensDecision ? "what it carries is exactly what this gate refused." : withheldAtPush
-                } ${earlier}The work is in the worktree at \`${worktree.path}\` on the worker host.`
-              : state.pushedCommit === null
-                ? `${reasonForPerson}\n\n**The worker could not confirm that the branch was pushed**: ${pushFailed}. \`${branch}\` may or may not have this work; it is also in the worktree at \`${worktree.path}\` on the worker host.`
-                : pushFailed
-                  ? `${reasonForPerson}\n\n**The branch was not pushed${again}**: ${pushFailed}. ${earlier ? `${earlier}The work is` : "This work is not on the remote; it exists only"} in the worktree at \`${worktree.path}\` on the worker host.`
-                  : reasonForPerson,
+            reasonForPerson,
             // Neither refusal is known to have reached the remote, so neither may promise a branch there — the
             // pushFailed message already says as much, and repeating it as "pushed for inspection"
             // is the exact contradiction a human reading the comment would have to untangle.
@@ -1210,7 +1215,8 @@ export async function runTask(
             // gate's demand is that a human read the change — which otherwise means a shell on
             // whichever machine happened to claim the task.
             diff.patch,
-            besideRefusal(onBase),
+            // Not in the reason, whose end is cut off where a suite printed much
+            [push, besideRefusal(onBase)].filter(Boolean).join("\n\n"),
           );
           return;
         }

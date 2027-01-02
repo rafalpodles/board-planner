@@ -10,7 +10,7 @@ import { BranchTakenError, Delivery, UnansweredPushError } from "./delivery.js";
 import { CommandResult, Runner } from "./exec.js";
 import { Executor } from "./executor.js";
 import { gitArgs } from "./git-safety.js";
-import { Reporter } from "./reporter.js";
+import { createReporter, Reporter } from "./reporter.js";
 import { RunCheck } from "./run-record.js";
 import { createTelemetry, isOutcome, isQuota, Progress, TelemetryUpdate } from "./telemetry.js";
 import { MissingIdentityError } from "./commit.js";
@@ -1202,7 +1202,7 @@ describe("runTask", () => {
 
       expect(refusing.run).toHaveBeenCalled();
       expect(h.delivery.push).not.toHaveBeenCalled();
-      expect(h.reporter.gateRejected.mock.calls[0][2]).toContain(`refusing to push: the checkout now has ${FINDING}`);
+      expect(h.reporter.gateRejected.mock.calls[0][5]).toContain(`refusing to push: the checkout now has ${FINDING}`);
     });
   });
 
@@ -1739,7 +1739,7 @@ describe("runTask", () => {
     await runTask(h.deps, running("implement", "diff-size"));
 
     expect(h.delivery.push).not.toHaveBeenCalled();
-    expect(h.reporter.gateRejected.mock.calls[0][2]).toMatch(/not pushed.*CI workflows/s);
+    expect(h.reporter.gateRejected.mock.calls[0][5]).toMatch(/not pushed.*CI workflows/s);
     expect(h.reporter.gateRejected.mock.calls[0][3]).toBe("");
   });
 
@@ -1831,8 +1831,8 @@ describe("runTask", () => {
     await runTask(h.deps, running("implement", "diff-size"));
 
     const call = h.reporter.gateRejected.mock.calls[0];
-    const [, , reason, branch] = call;
-    expect(reason).toMatch(/too big/);
+    const [, , verdict, branch, , reason] = call;
+    expect(verdict).toMatch(/too big/);
     expect(reason).toMatch(/stale info/);
     expect(reason).toMatch(/not on the remote/);
     // The bug this guards: a failed push must not also promise the branch is there to inspect.
@@ -1871,7 +1871,7 @@ describe("runTask", () => {
 
     const call = h.reporter.gateRejected.mock.calls[0];
     expect(call[3]).toBe("");
-    expect(call[2]).toMatch(/by Jan.*remote hung up.*not on the remote.*`\/wt`/s);
+    expect(call[5]).toMatch(/by Jan.*remote hung up.*not on the remote.*`\/wt`/s);
     expect(h.workspace.destroy).not.toHaveBeenCalled();
   });
 
@@ -1896,8 +1896,8 @@ describe("runTask", () => {
 
     expect(h.delivery.push).not.toHaveBeenCalled();
     const call = h.reporter.gateRejected.mock.calls[0];
-    const [, , reason, branch] = call;
-    expect(reason).toMatch(/too big/);
+    const [, , verdict, branch, , reason] = call;
+    expect(verdict).toMatch(/too big/);
     expect(reason).toMatch(/refusing to push/);
     expect(reason).toMatch(/shaX/);
     expect(reason).toMatch(/not on the remote/);
@@ -2122,7 +2122,7 @@ describe("runTask", () => {
     await runTask(h.deps, running("implement", "protected-paths"));
 
     expect(h.delivery.push).not.toHaveBeenCalled();
-    expect(h.reporter.gateRejected.mock.calls[0][2]).toMatch(/on purpose/);
+    expect(h.reporter.gateRejected.mock.calls[0][5]).toMatch(/on purpose/);
     // No branch, so the comment cannot promise one that is not on the remote
     expect(h.reporter.gateRejected.mock.calls[0][3]).toBe("");
     expect(h.workspace.destroy).not.toHaveBeenCalled();
@@ -3599,7 +3599,7 @@ describe("the checks a pull request lists", () => {
 
       it.each([
         ["", ["implement", "push"]],
-        [", and https://x/pull/7 was opened from it", ["implement", "push", "pull-request"]],
+        [", which https://x/pull/7 now carries", ["implement", "push", "pull-request"]],
       ])("is said when a gate is one this worker does not have%s", async (opened, keys) => {
         const run = committing(...keys, "review");
         const h = harness({ ...run.over, gateFor: () => null });
@@ -3633,7 +3633,7 @@ describe("the checks a pull request lists", () => {
         const run = committing(...keys);
         const h = harness({ ...run.over, createDelivery: offlineAfterTheFirst, gateFor: refusing("review") });
         await runTask(h.deps, run.task);
-        const reason = h.reporter.gateRejected.mock.calls[0][2];
+        const reason = h.reporter.gateRejected.mock.calls[0][5];
         expect(reason).toContain(`**The branch was not pushed again**: Error: offline. ${pushedFirst}. This gate judged ${judged}. The work is in the worktree`);
         expect(reason).not.toMatch(/not on the remote|exists only/);
       });
@@ -3642,7 +3642,61 @@ describe("the checks a pull request lists", () => {
         const run = committing("implement", "push", "protected-paths");
         const h = harness({ ...run.over, gateFor: refusing("protected-paths") });
         await runTask(h.deps, run.task);
-        expect(h.reporter.gateRejected.mock.calls[0][2]).toContain(`**The branch was not pushed again**, on purpose: what it carries is exactly what this gate refused. ${pushedFirst}. This gate judged that commit. The work is in the worktree`);
+        expect(h.reporter.gateRejected.mock.calls[0][5]).toContain(`**The branch was not pushed again**, on purpose: what it carries is exactly what this gate refused. ${pushedFirst}. This gate judged that commit. The work is in the worktree`);
+      });
+    });
+
+    describe("when what refused the change printed more than a comment holds", () => {
+      const printed = `the test suite failed (exit 1):\n${"x".repeat(2000)}`;
+      const atLength = `git push failed (exit 1):\n${"remote: no ".repeat(200)}\nfatal: offline`;
+      const suite: SuiteFailure = { code: 1, tests: ["a > b"], lines: new Map(), fingerprint: "", lastLines: [] };
+      const base = { remote: "r", branch: "main", checkoutBase: vi.fn(), changedOnBase: vi.fn(async () => ({ head: "base1", files: [] })), baseHead: vi.fn(), fetchBase: vi.fn() };
+      const earlier = "`cp-158/worker` was pushed by an earlier step, and nothing since. The commit pushed is `sha-edit-1`, which https://x/pull/7 now carries.";
+
+      it.each<[string, string, Error, string[]]>([
+        ["a second push failed", "test-run", new Error("offline"), ["**The branch was not pushed again**: Error: offline.", earlier, "This gate judged a later one."]],
+        ["a second push failed at length", "test-run", new Error(atLength), ["**The branch was not pushed again**: Error: git push failed (exit 1):", "fatal: offline.", earlier, "This gate judged a later one."]],
+        ["the push was withheld", "protected-paths", new Error("never asked"), ["**The branch was not pushed again**, on purpose", earlier, "This gate judged a later one."]],
+        ["a second push got no answer", "test-run", new UnansweredPushError("git push timed out"), ["**The worker could not confirm that the branch was pushed**: Error: git push timed out. `cp-158/worker` may or may not have this work;"]],
+      ])("the comment still says where the work is when %s", async (_when, gate, error, said) => {
+        const run = committing("implement", "push", "pull-request", "polish", gate);
+        const push = vi.fn<Delivery["push"]>().mockResolvedValueOnce(undefined).mockRejectedValue(error);
+        const failing = { name: gate, run: vi.fn<Gate["run"]>(async () => ({ ok: false, reason: printed, suite })) };
+        const ask = async (): Promise<BaseTestsAnswer> => ({ kind: "only-with-change", newlyRed: ["a > b"], alreadyRed: ["c > d"] });
+        const h = harness({
+          ...run.over,
+          createReporter: (api, ids) => createReporter(api as ApiClient, ids),
+          createDelivery: () => deliverySpy({ push }),
+          base,
+          baseTests: { ask, runOnBase: vi.fn(), passed: vi.fn() },
+          gateFor: gateForOnly(gate, failing),
+        });
+
+        await runTask(h.deps, run.task);
+
+        const comment = h.api.comment.mock.calls.at(-1)![2];
+        for (const sentence of [...said, "the worktree at `/wt`"]) expect(comment).toContain(sentence);
+        expect(comment).toContain("1 of these tests fails on the base branch too. Only with this change:\n\n- `a > b`");
+      });
+
+      it("the comment on a red base still says it after a push that failed at length", async () => {
+        const run = committing("implement", "push", "pull-request", "polish", "test-run");
+        const push = vi.fn<Delivery["push"]>().mockResolvedValueOnce(undefined).mockRejectedValue(new Error(atLength));
+        const red: BaseTestsAnswer = { kind: "red-on-base", remote: "r", baseSha: "base1", tests: ["a > b"], lastLines: [], sincePassed: 1, entries: [] };
+        const failing = { name: "test-run", run: vi.fn<Gate["run"]>(async () => ({ ok: false, reason: printed, suite })) };
+        const h = harness({
+          ...run.over,
+          createReporter: (api, ids) => createReporter(api as ApiClient, ids),
+          createDelivery: () => deliverySpy({ push }),
+          base,
+          baseTests: { ask: async () => red, runOnBase: vi.fn(), passed: vi.fn() },
+          gateFor: gateForOnly("test-run", failing),
+        });
+
+        await runTask(h.deps, run.task);
+
+        const comment = h.api.comment.mock.calls.at(-1)![2];
+        for (const sentence of ["fatal: offline.", earlier, "It is in the worktree at `/wt`"]) expect(comment).toContain(sentence);
       });
     });
 
@@ -3703,7 +3757,7 @@ describe("the checks a pull request lists", () => {
           await runTask(h.deps, run.task);
           expect(h.workspace.destroy).not.toHaveBeenCalled();
           expect(h.reporter.gateRejected.mock.calls[0][3]).toBe("");
-          return h.reporter.gateRejected.mock.calls[0][2];
+          return h.reporter.gateRejected.mock.calls[0][5];
         };
 
         const unknown = await reasonWhen(new UnansweredPushError("git push timed out after 120000ms"));

@@ -144,7 +144,7 @@ before it blames the change (BP-1295, `base-tests.ts`). Nothing runs on base whi
   not recognised where its lines are wrapped at under 32 characters.
 - **Base is the reason.** The run is recorded as a machine fault, the task goes to the review column with its
   attempt given back and a comment naming the tests and the commit, and the branch is pushed for inspection (a
-  run in several repositories pushes nothing, and keeps its worktrees). The run's record lists the tests gate
+  run in several repositories pushes nothing more, and keeps its worktrees). The run's record lists the tests gate
   as refused on that commit, never as passed, and its detail says that base was red.
 - **It cannot be told** (`undecided`, with a typed reason). The build fails on base, the suite does not finish
   there, the two failures cannot be shown to be the same, a program or a package is missing on both sides and
@@ -1371,7 +1371,7 @@ task of such a project inherits all of them; there is no per-task choice.
   each repository the agent changed, one gate at a time across the repositories, each with the time
   that is left of the run's ceiling.
 - **All or none.** Nothing is pushed until every changed repository has passed every gate before the
-  push, and a refusal in any of them pushes nothing anywhere. A repository the agent left unchanged
+  push, and a refusal in any of them pushes nothing more anywhere. A repository the agent left unchanged
   gets no gate, no push and no pull request. A run that changed none is refused. When the branch holds
   somebody else's commits in one of them, the work of every changed repository goes to a branch with
   another name and no pull request is opened in any.
