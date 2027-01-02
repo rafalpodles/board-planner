@@ -21,6 +21,8 @@ export const MAX_FOUND_SKILLS = 100;
 const LISTED_LEFT_OUT = 50;
 const AT_ONCE = 8;
 const TIMEOUT_MS = 15_000;
+// Some 60,000 files
+const TREE_MAX_BYTES = 16 * 1024 * 1024;
 const HOSTED_API = "https://api.github.com";
 
 const TEXT_TYPES = /\.(?:md|markdown|txt|json|jsonl|ya?ml|toml|csv|tsv|xml)$|(?:^|\/)(?:LICEN[CS]E|NOTICE|COPYING)$/i;
@@ -59,8 +61,8 @@ async function ask(url: string, accept: string): Promise<Response> {
   return response;
 }
 
-async function askApi<T>({ owner, repo }: Repository, path: string, accept = "application/vnd.github+json"): Promise<T> {
-  return readBoundedJson<T>(await ask(`${githubApiBase()}/repos/${owner}/${repo}${path}`, accept), MAX_RESPONSE_BYTES);
+async function askApi<T>({ owner, repo }: Repository, path: string, accept = "application/vnd.github+json", maxBytes = MAX_RESPONSE_BYTES): Promise<T> {
+  return readBoundedJson<T>(await ask(`${githubApiBase()}/repos/${owner}/${repo}${path}`, accept), maxBytes);
 }
 
 const answered = (error: unknown, ...statuses: number[]) => error instanceof GitHubRefused && statuses.includes(error.status);
@@ -153,8 +155,17 @@ async function filesAt(repository: Repository, commit: string, folder: string): 
     if (at?.type !== "dir" || !isCommit(at.sha)) throw refuse("There is no such folder there.");
     tree = at.sha;
   }
-  const listed = await askApi<{ truncated?: boolean; tree?: unknown[] }>(repository, `/git/trees/${tree}?recursive=1`);
-  if (listed.truncated || !Array.isArray(listed.tree)) throw refuse("That is too large to read whole. Paste the address of one folder.");
+  const listed = await askApi<{ truncated?: boolean; tree?: unknown[] }>(
+    repository,
+    `/git/trees/${tree}?recursive=1`,
+    undefined,
+    TREE_MAX_BYTES
+  ).catch((error: unknown) => {
+    // Cut at the bound above, it is no longer JSON
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  });
+  if (!listed || listed.truncated || !Array.isArray(listed.tree)) throw refuse("That is too large to read whole. Paste the address of one folder.");
   return (listed.tree as Partial<TreeEntry>[])
     .filter((entry) => entry?.type !== "tree")
     .filter(isTreeEntry)

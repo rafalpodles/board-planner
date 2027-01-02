@@ -161,6 +161,14 @@ describe("looking for skills", () => {
     expect(asked.filter((url) => url.startsWith(RAW))).toEqual([]);
   });
 
+  it("reads a tree of several megabytes, and asks for a folder past the bound", async () => {
+    const padding = (megabytes: number) => [{ path: "x".repeat(megabytes * 1024 * 1024), mode: "100644", type: "blob", sha: C, size: 1 }];
+    repository({ "a/SKILL.md": md("a") }, padding(5));
+    expect(shown(await lookForSkills(SITE))).toEqual([["a", "a", null]]);
+    repository({ "a/SKILL.md": md("a") }, padding(16));
+    expect((await refusal(SITE))?.error).toBe("That is too large to read whole. Paste the address of one folder.");
+  });
+
   it("says why one cannot be added, and still shows the others", async () => {
     repository({
       "big/SKILL.md": "x".repeat(64 * 1024 + 1),
