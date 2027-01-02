@@ -1025,6 +1025,7 @@ export async function runTask(
                 branch,
                 state.commits[state.commits.length - 1] ?? "",
               );
+          if (pushed?.kind === "pushed") state.pushedCommit = state.commits[state.commits.length - 1] ?? "";
           const taken = pushed?.kind === "taken" ? pushed.error : null;
           const pushFailed = pushed?.kind === "failed" ? pushed.reason : taken && !taken.savedTo ? taken.message : null;
           if (withholdsPush || pushFailed) keepWorktree = true;

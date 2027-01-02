@@ -1838,6 +1838,7 @@ describe("runTask", () => {
     expect(reason).toMatch(/by Jan/);
     expect(reason).toContain("This run's work is on `cp-158/worker-2`, with no pull request opened from it");
     expect(reason).not.toContain("BranchTakenError");
+    expect(h.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "failed", stoppedAtMerge: false, pullRequests: [] });
     expect(delivery.openPr).not.toHaveBeenCalled();
     expect(delivery.merge).not.toHaveBeenCalled();
     expect(h.workspace.destroy).not.toHaveBeenCalled();
@@ -2238,6 +2239,62 @@ describe("runTask", () => {
     await runTask(h.deps, merging);
 
     expect(h.recordRun.mock.calls[0][1]).toMatchObject({ outcome: "failed", stoppedAtMerge: false, pullRequests: [] });
+  });
+
+  describe("when the run pushes again after its pull request is open", () => {
+    const polish: SnapshotEntry = { key: "polish", kind: "step", name: "Polish", capability: "edit" };
+    const byJan = (savedTo: string) => new BranchTakenError("`cp-158/worker` holds commits by Jan", savedTo, "remote hung up");
+
+    function committing() {
+      const made: string[] = [];
+      let dirty = false;
+      const run = vi.fn<Runner["run"]>(async (_command, args) => {
+        if (args.includes("status")) return shell(dirty ? " M a.ts\n" : "");
+        if (args.includes("commit")) {
+          made.push(`sha-${made.length + 1}`);
+          dirty = false;
+        }
+        if (args.includes("rev-list")) return shell(made.map((sha) => `${sha}\n`).join(""));
+        if (args.includes("rev-parse")) return shell(made.at(-1) ?? "base1");
+        return shell();
+      });
+      return { run, writes: () => { dirty = true; } };
+    }
+
+    async function recordOf(last: string, secondPush: Error | null) {
+      const runner = committing();
+      const push = vi.fn<Delivery["push"]>().mockResolvedValueOnce(undefined);
+      if (secondPush) push.mockRejectedValue(secondPush);
+      const h = harness({
+        runner,
+        createDelivery: () => deliverySpy({ push }),
+        executor: { execute: vi.fn<Executor["execute"]>(async () => { runner.writes(); return { kind: "result", result: completed }; }) },
+        gateFor: () => rejectingGate("diff-size", "too big"),
+      });
+      const sequence = [...running("implement", "push", "pull-request").agent!.sequence, polish, ...running(last).agent!.sequence];
+      await runTask(h.deps, { ...task, agent: agentOf(sequence) });
+      expect(push.mock.calls.map(([, , commit]) => commit)).toEqual(["sha-1", "sha-2"]);
+      return h.recordRun.mock.calls[0][1];
+    }
+
+    const at = (commit: string) => [{ url: "https://x/pull/7", commit }];
+
+    it("records the commit a push step moved it to", async () => {
+      expect((await recordOf("push", null)).pullRequests).toEqual(at("sha-2"));
+    });
+
+    it("records the commit a rejected change was pushed there for inspection", async () => {
+      expect(await recordOf("diff-size", null)).toMatchObject({ outcome: "refused", pullRequests: at("sha-2") });
+    });
+
+    it.each([["push", "failed"], ["diff-size", "refused"]])(
+      "keeps the commit the pull request still has when %s finds somebody's commits there",
+      async (last, outcome) => {
+        for (const savedTo of ["cp-158/worker-2", ""]) {
+          expect(await recordOf(last, byJan(savedTo))).toMatchObject({ outcome, stoppedAtMerge: false, pullRequests: at("sha-1") });
+        }
+      },
+    );
   });
 
   it("names no pull request for a run that opened none", async () => {
