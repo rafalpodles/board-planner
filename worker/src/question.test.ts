@@ -83,7 +83,7 @@ describe("the question in a comment", () => {
     const token = "x".repeat(300);
     const body = literally(`${words}\n\n${token}`).split("\n").slice(1, -1);
 
-    expect(Math.max(...body.map((line) => line.length))).toBeLessThanOrEqual(88);
+    expect(Math.max(...body.map((line) => line.length))).toBeLessThanOrEqual(70);
     expect(body.join(" ").replace(/\s+/g, " ")).toContain(words);
     expect(body.join("")).toContain(token);
   });

@@ -9,7 +9,8 @@ export const MAX_REASON_CHARS = 400;
 export const MAX_OPTIONS = 4;
 export const MAX_OPTION_CHARS = 100;
 
-const COMMENT_WIDTH = 88;
+// What a comment shows without scrolling beside an open sidebar, on a board from before such blocks wrapped
+const COMMENT_WIDTH = 70;
 
 export interface AskedByStep extends AgentQuestion {
   step: string;
@@ -70,7 +71,7 @@ export function questionText({ text, reason, options, recommended }: AgentQuesti
   return [text, reason && `Why it matters: ${reason}`, listed.length > 0 && `Options:\n${listed.join("\n")}`].filter(Boolean).join("\n\n");
 }
 
-/** Shown in a comment as it was written, never as Markdown, and broken so that no line needs scrolling. */
+/** Shown in a comment as it was written, never as Markdown. */
 export function literally(text: string): string {
   const lines = text.split("\n").flatMap((line) => line.match(new RegExp(`.{1,${COMMENT_WIDTH}}(?:\\s+|$)|.{${COMMENT_WIDTH}}`, "gu")) ?? [""]);
   const longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
