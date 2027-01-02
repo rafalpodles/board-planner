@@ -20,10 +20,12 @@
     "src/lib/pm/board-review.ts",
     "src/lib/pm/tools.ts",
     "src/lib/task-context.ts",
+    "src/lib/task-hold-service.ts",
     "src/lib/task-service.ts",
     "src/lib/setup-machine.ts"
   ],
   "sees": {
+    "src/lib/task-hold.ts": "renewing what a session holds: archiving ends a hold, so an archived task has none",
     "src/lib/project-import/import.ts": "an import that fails takes away every task it wrote, archived ones included",
     "src/lib/task-permission.ts": "who may act on a task, and restoring an archived task is one of the actions",
     "src/app/api/admin/workers/route.ts": "the tasks a run holds: an archived task is never held, and a held one cannot be archived without force",

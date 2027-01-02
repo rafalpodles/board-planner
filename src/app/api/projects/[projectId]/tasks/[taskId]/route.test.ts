@@ -1,3 +1,4 @@
+import { PERSON, UNATTENDED } from "@/lib/task-hold";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { DEFAULT_ORGANISATION_ID } from "@/lib/organisation-field";
 
@@ -187,21 +188,21 @@ describe("PUT .../tasks/:taskId and force", () => {
     const res = await PUT(request({ status: "done", force: true }), ctx());
 
     expect(res.status).toBe(200);
-    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { status: "done" }, "u1", true, null, { whileAssignedTo: null });
+    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { status: "done" }, "u1", true, null, { whileAssignedTo: null, holdActor: PERSON });
   });
 
   it("still lets a machine credential make an ordinary edit", async () => {
     const res = await PUT(request({ title: "renamed" }, true), ctx());
 
     expect(res.status).toBe(200);
-    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { title: "renamed" }, "u1", false, null, { whileAssignedTo: null });
+    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { title: "renamed" }, "u1", false, null, { whileAssignedTo: null, holdActor: UNATTENDED });
   });
 
   it("does not treat a non-true force as a force", async () => {
     const res = await PUT(request({ status: "done", force: "yes" }, true), ctx());
 
     expect(res.status).toBe(200);
-    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { status: "done" }, "u1", false, null, { whileAssignedTo: null });
+    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { status: "done" }, "u1", false, null, { whileAssignedTo: null, holdActor: UNATTENDED });
   });
 });
 
@@ -221,6 +222,7 @@ describe("PUT .../tasks/:taskId by the task's assignee (BP-1185)", () => {
     expect(res.status).toBe(200);
     expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { assignee: "bartek" }, "u1", false, null, {
       whileAssignedTo: "u1",
+      holdActor: PERSON,
     });
   });
 
@@ -231,6 +233,7 @@ describe("PUT .../tasks/:taskId by the task's assignee (BP-1185)", () => {
 
     expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { status: "done" }, "u1", false, null, {
       whileAssignedTo: "u1",
+      holdActor: PERSON,
     });
   });
 
@@ -241,6 +244,7 @@ describe("PUT .../tasks/:taskId by the task's assignee (BP-1185)", () => {
 
     expect(updateTask).toHaveBeenCalledWith(expect.anything(), "p1", TASK, expect.anything(), "u1", false, null, {
       whileAssignedTo: null,
+      holdActor: PERSON,
     });
   });
 
@@ -338,7 +342,7 @@ describe("PUT .../tasks/:taskId and the agent", () => {
     const res = await PUT(roleOf(role), ctx());
 
     expect(res.status).toBe(200);
-    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { agent: AGENT }, "u1", false, null, { whileAssignedTo: null });
+    expect(updateTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, { agent: AGENT }, "u1", false, null, { whileAssignedTo: null, holdActor: PERSON });
   });
 
   // A scoped token's role is degraded to member in memory by getAuthUser, and the route no longer

@@ -720,7 +720,7 @@ describe("claimNextTask", () => {
 
     await claimNextTask(db, "p1", "worker-a", "run-1", OWNER);
 
-    expect(claimStages(findOneAndUpdate.mock.calls[0])[1].$unset).toEqual(PHASE_KEYS);
+    expect(claimStages(findOneAndUpdate.mock.calls[0])[1].$unset).toEqual([...PHASE_KEYS, "hold"]);
   });
 
   it("returns null when nothing is claimable", async () => {
@@ -1455,7 +1455,7 @@ describe("clearing the phase on every exit from the active column", () => {
   it("clears it when a gate rejection moves the task to a review column", async () => {
     await changeStatus(db, "p1", "t1", "checking", "actor");
 
-    expect(unsetKeys(findOneAndUpdate.mock.calls[0][1])).toEqual(RUN_KEYS);
+    expect(unsetKeys(findOneAndUpdate.mock.calls[0][1])).toEqual([...RUN_KEYS, "hold"]);
   });
 
   // BP-1117. Which writes give an attempt back; that the pipeline really does is e2e/settings-fault-hold
@@ -1577,7 +1577,7 @@ describe("clearing the phase on every exit from the active column", () => {
   it("clears it when the edit form PUTs a new status", async () => {
     await updateTask(db, "p1", "t1", { status: "checking" }, "actor");
 
-    expect(unsetKeys(findOneAndUpdate.mock.calls[0][1])).toEqual(RUN_KEYS);
+    expect(unsetKeys(findOneAndUpdate.mock.calls[0][1])).toEqual([...RUN_KEYS, "hold"]);
   });
 
   // BP-876: how long a task took is read per project, so the row has to say which one it belongs to
@@ -2048,7 +2048,7 @@ describe("refusing to detach a live run", () => {
     const result = await changeStatus(db, "p1", "t1", "checking", "actor", true);
 
     expect(result.ok).toBe(true);
-    expect(unsetKeys(findOneAndUpdate.mock.calls[0][1])).toEqual(RUN_KEYS);
+    expect(unsetKeys(findOneAndUpdate.mock.calls[0][1])).toEqual([...RUN_KEYS, "hold"]);
   });
 
   // BP-335: the hold exists to stop a task being taken away from the machine running it, which is
@@ -2059,7 +2059,7 @@ describe("refusing to detach a live run", () => {
     const result = await changeStatus(db, "p1", "t1", "checking", "actor", { workerId: "w1" });
 
     expect(result.ok).toBe(true);
-    expect(unsetKeys(findOneAndUpdate.mock.calls[0][1])).toEqual(RUN_KEYS);
+    expect(unsetKeys(findOneAndUpdate.mock.calls[0][1])).toEqual([...RUN_KEYS, "hold"]);
   });
 
   it("still refuses a different worker", async () => {

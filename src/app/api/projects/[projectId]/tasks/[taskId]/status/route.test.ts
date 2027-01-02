@@ -1,3 +1,4 @@
+import { PERSON, UNATTENDED } from "@/lib/task-hold";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const changeStatus = vi.fn();
@@ -77,6 +78,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
     expect(res.status).toBe(200);
     expect(changeStatus).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", "t1", "in_review", "u1", {
       force: false,
+      holdActor: UNATTENDED,
       workerId: "w1",
       refundAttempt: false,
       endedWithQuestion: false,
@@ -89,6 +91,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
     expect(res.status).toBe(200);
     expect(changeStatus).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", "t1", "in_review", "u1", {
       force: false,
+      holdActor: UNATTENDED,
       workerId: "w1",
       refundAttempt: true,
       endedWithQuestion: false,
@@ -101,6 +104,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
     expect(res.status).toBe(200);
     expect(changeStatus).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", "t1", "done", "u1", {
       force: false,
+      holdActor: UNATTENDED,
       workerId: "w1",
       refundAttempt: false,
       endedWithQuestion: false,
@@ -148,6 +152,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
     expect(res.status).toBe(200);
     expect(changeStatus).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", "t1", "todo", "u1", {
       force: true,
+      holdActor: PERSON,
       workerId: undefined,
       refundAttempt: false,
       endedWithQuestion: false,
@@ -170,6 +175,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
     expect(res.status).toBe(200);
     expect(changeStatus).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", "t1", "in_review", "u1", {
       force: false,
+      holdActor: PERSON,
       workerId: undefined,
       refundAttempt: false,
       endedWithQuestion: false,
@@ -182,6 +188,7 @@ describe("PATCH .../tasks/:taskId/status", () => {
 
     expect(changeStatus).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", "t1", "in_review", "u1", {
       force: false,
+      holdActor: UNATTENDED,
       workerId: undefined,
       refundAttempt: false,
       endedWithQuestion: false,

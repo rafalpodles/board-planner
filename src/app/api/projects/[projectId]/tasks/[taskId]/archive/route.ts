@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/db";
 import { withTaskPermission } from "@/lib/middleware";
+import { holdActorOf, refusalBody } from "@/lib/task-hold";
 import { machineMayNotForce, MACHINE_FORCE_REFUSAL } from "@/lib/force-guard";
 import { archiveTask, unarchiveTask } from "@/lib/task-archive-service";
 import { withApiExecution } from "@/lib/task-execution-view";
@@ -15,12 +16,9 @@ export const POST = withTaskPermission("archive", async (request, { params, user
     return NextResponse.json({ error: MACHINE_FORCE_REFUSAL }, { status: 403 });
   }
 
-  const result = await archiveTask(db, projectId, taskId, String(user._id), force === true);
+  const result = await archiveTask(db, projectId, taskId, String(user._id), force === true, holdActorOf(user, request));
   if (!result.ok) {
-    return NextResponse.json(
-      { error: result.error, ...(result.runConflict ? { runConflict: result.runConflict } : {}) },
-      { status: result.status }
-    );
+    return NextResponse.json(refusalBody(result), { status: result.status });
   }
   return NextResponse.json(await withApiExecution(db, result.data));
 });

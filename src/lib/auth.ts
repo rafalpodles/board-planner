@@ -7,7 +7,7 @@ import { ApiToken } from "@/models/apiToken";
 import { OAuthToken } from "@/models/oauthToken";
 import { OAuthClient } from "@/models/oauthClient";
 import { sha256 } from "./oauth";
-import { agentSessionOf } from "./agent-session";
+import { agentCredentialOf, agentSessionOf } from "./agent-session";
 import { acrossOrganisations } from "./organisation-wall";
 import {
   ProvenanceError,
@@ -97,7 +97,9 @@ async function verifyBearerToken(token: string, request: Request): Promise<IUser
       // question — whether project access was narrowed — and an unscoped admin token leaves it
       // false, which is exactly the credential that must not reach the kill switch.
       user.viaMachineCredential = true;
-      user.agentSession = agentSessionOf(request, { user: user._id, credential: `token:${candidate._id}` });
+      const holder = { user: user._id, credential: `token:${candidate._id}` };
+      user.agentCredential = agentCredentialOf(holder);
+      user.agentSession = agentSessionOf(request, holder);
       const scope = candidate.allowedProjects || [];
       return scope.length > 0 ? applyTokenScope(user, scope) : user;
     }
@@ -141,7 +143,9 @@ async function verifyOAuthAccessToken(token: string, request: Request): Promise<
   // An OAuth access token is held by an application, not typed by a person at a keyboard
   user.viaMachineCredential = true;
   user.oauthClientName = client.clientName || undefined;
-  user.agentSession = agentSessionOf(request, { user: user._id, credential: `oauth:${record.clientId}` });
+  const holder = { user: user._id, credential: `oauth:${record.clientId}` };
+  user.agentCredential = agentCredentialOf(holder);
+  user.agentSession = agentSessionOf(request, holder);
   const scope = record.allowedProjects || [];
   return scope.length > 0 ? applyTokenScope(user, scope) : user;
 }

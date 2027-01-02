@@ -21,6 +21,7 @@ import { recordSyncSucceeded, recordTokenRejected } from "@/lib/repository-conne
 import { logActivity } from "@/lib/activity";
 import { getProjectColumns } from "@/lib/columns";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
+import { notHeldAgainst, UNATTENDED } from "@/lib/task-hold";
 import {
   addedLinks,
   configuredUrl,
@@ -691,8 +692,8 @@ async function storeRound(
       // it two overlapping syncs both saw `in_review`, both wrote `ready_to_test`, and both logged
       // the transition — one move, two rows in the task's history.
       const moved = await db.Task.updateOne(
-        { _id: task._id, status: "in_review", "execution.runId": { $in: ["", null] }, ...NOT_ARCHIVED },
-        { $set: { status: "ready_to_test" } }
+        { _id: task._id, status: "in_review", "execution.runId": { $in: ["", null] }, ...NOT_ARCHIVED, ...notHeldAgainst(UNATTENDED) },
+        { $set: { status: "ready_to_test" }, $unset: { hold: "" } }
       );
       if (moved.modifiedCount === 1) {
         autoTransitioned++;

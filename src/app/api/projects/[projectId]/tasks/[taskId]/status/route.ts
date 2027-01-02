@@ -4,6 +4,7 @@ import { connectDB } from "@/lib/db";
 import { withProjectAccessOrWorker } from "@/lib/middleware";
 import { changeStatus } from "@/lib/task-service";
 import { withApiExecution } from "@/lib/task-execution-view";
+import { holdActorOf, refusalBody } from "@/lib/task-hold";
 import { machineMayNotForce, MACHINE_FORCE_REFUSAL } from "@/lib/force-guard";
 
 export const PATCH = withProjectAccessOrWorker("task.move", async (request, { params, user, workerId, db }) => {
@@ -38,16 +39,14 @@ export const PATCH = withProjectAccessOrWorker("task.move", async (request, { pa
   const result = await changeStatus(db, projectId, taskId, status, String(user._id), {
     force: force === true,
     workerId,
+    holdActor: holdActorOf(user, request),
     refundAttempt: refundAttempt === true,
     endedWithQuestion: endedWithQuestion === true,
     ...(from !== undefined ? { from } : {}),
     ...(fromRun !== undefined ? { fromRun } : {}),
   });
   if (!result.ok) {
-    return NextResponse.json(
-      { error: result.error, ...(result.runConflict ? { runConflict: result.runConflict } : {}) },
-      { status: result.status }
-    );
+    return NextResponse.json(refusalBody(result), { status: result.status });
   }
 
   // The stored execution has defaults on every field, so answering with the raw document tells the

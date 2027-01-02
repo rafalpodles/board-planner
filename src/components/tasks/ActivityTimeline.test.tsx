@@ -90,6 +90,20 @@ describe("ActivityTimeline", () => {
     await waitFor(() => expect(screen.getByText(`Owner Name ${sentence}`)).toBeTruthy());
   });
 
+  it.each([
+    ["hold_taken", "", "took this task in an agent session"],
+    ["hold_taken_over", "someone-gone", "took this task over in an agent session, after the one of someone-gone went quiet"],
+    ["hold_taken_over", "", "took this task over in an agent session, after the last one went quiet"],
+    ["hold_resumed", "", "carried on with this task in a new agent session"],
+    ["hold_released", "", "gave this task back from an agent session"],
+    ["hold_taken_back", "someone-gone", "took this task back from the agent session of someone-gone"],
+    ["hold_taken_back", "", "took this task back from an agent session"],
+  ])("says what an agent session's hold did (%s, %s)", async (action, from, sentence) => {
+    api.get.mockResolvedValue([{ ...log, action, field: "hold", oldValue: from, newValue: "" }]);
+    render(<ActivityTimeline projectId="TP" taskId="t1" />);
+    await waitFor(() => expect(screen.getByText(`Owner Name ${sentence}`)).toBeTruthy());
+  });
+
   it("counts a rewrite of many criteria in one row", async () => {
     api.get.mockResolvedValue([{ ...log, action: "updated", field: "checklist", newValue: "37" }]);
     render(<ActivityTimeline projectId="TP" taskId="t1" />);

@@ -25,12 +25,25 @@ function matchesValue(actual: unknown, wanted: unknown): boolean {
   return same(actual, wanted);
 }
 
+const at = (row: Row, path: string): unknown =>
+  path.split(".").reduce<unknown>((value, key) => (value as Row | null | undefined)?.[key], row);
+
+function put(row: Row, path: string, value: unknown): void {
+  const [head, ...rest] = path.split(".");
+  if (rest.length === 0) {
+    row[head] = value;
+    return;
+  }
+  const inner = { ...((row[head] as Row | undefined) ?? {}) };
+  put(inner, rest.join("."), value);
+  row[head] = inner;
+}
+
 export function matches(row: Row, filter: Filter): boolean {
   return Object.entries(filter).every(([key, wanted]) => {
     if (key.startsWith("$") && key !== "$or") throw new Error(`memoryDb does not understand ${key}`);
-    if (key.includes(".")) throw new Error(`memoryDb does not understand the path ${key}`);
     if (key === "$or") return (wanted as Filter[]).some((branch) => matches(row, branch));
-    return matchesValue(row[key], wanted);
+    return matchesValue(at(row, key), wanted);
   });
 }
 
@@ -45,7 +58,8 @@ function project(row: Row, fields: string[] | null): Row {
 /**
  * A scoped database held in memory, whose filters really select: a fake that returns its seed
  * whatever it is asked cannot tell a query on the right person from one on everybody. Understands
- * equality, $or, $in, $nin, $ne and $regex, sort and limit on strings, distinct, and $set / $pull in updates.
+ * equality, $or, $in, $nin, $ne and $regex, paths into a subdocument, sort and limit on strings, distinct, and
+ * $set / $unset / $pull in updates.
  */
 export function memoryDb(seed: Record<string, Row[]> = {}) {
   const store: Record<string, Row[]> = Object.fromEntries(Object.entries(seed).map(([name, rows]) => [name, rows.map((r) => ({ ...r }))]));
@@ -53,7 +67,8 @@ export function memoryDb(seed: Record<string, Row[]> = {}) {
   const rowsOf = (name: string) => (store[name] ??= []);
 
   const apply = (row: Row, update: Record<string, Record<string, unknown>>) => {
-    for (const [field, value] of Object.entries(update.$set ?? {})) row[field] = value;
+    for (const [field, value] of Object.entries(update.$set ?? {})) put(row, field, value);
+    for (const field of Object.keys(update.$unset ?? {})) delete row[field];
     for (const [field, value] of Object.entries(update.$pull ?? {})) {
       row[field] = (row[field] as unknown[]).filter((item) => !same(item, value));
     }
@@ -117,7 +132,7 @@ export function memoryDb(seed: Record<string, Row[]> = {}) {
       calls.push({ model: name, op: "distinct", filter });
       const seen = new Map<string, unknown>();
       for (const row of rowsOf(name).filter((r) => matches(r, filter))) {
-        const value = row[field];
+        const value = at(row, field);
         for (const item of Array.isArray(value) ? value : [value]) {
           if (item !== null && item !== undefined) seen.set(String(item), item);
         }

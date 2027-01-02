@@ -4,6 +4,7 @@ import { connectDB } from "@/lib/db";
 import { Task } from "@/models/task";
 import {
   ApiTaskExecution,
+  ApiTaskHold,
   ICustomField,
   ITask,
   ITaskExecution,
@@ -61,6 +62,17 @@ import { pmUserId } from "@/lib/pm/pm-user";
 import { supersedableStates } from "@/lib/task-decisions";
 import { populateWithin, type ScopedDb } from "@/lib/db-scope";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
+import {
+  UNATTENDED,
+  WITH_HOLD,
+  heldAgainst,
+  judgeHold,
+  liveHold,
+  notHeldAgainst,
+  refuseHold,
+  type HoldActor,
+  type HoldVerdict,
+} from "@/lib/task-hold";
 import { withAiMark } from "@/lib/pm/username";
 import { nameMentions } from "@/lib/mention-names";
 import { currentGeneratedBy } from "@/lib/ai-generated";
@@ -135,6 +147,7 @@ export const CLEAR_WORKER_ASSIGNEE = {
 // while the run is already gone — the release would then pull it back to the approved column and
 // spend an attempt for a move somebody made deliberately.
 const STILL_HELD = { "execution.runId": { $nin: ["", null] } };
+export const NO_RUN = { "execution.runId": { $in: ["", null] } };
 
 const ATTEMPT_REFUND = { "execution.attempts": { $add: ["$execution.attempts", -1] } };
 
@@ -237,7 +250,7 @@ function populatedAgentName(ref: unknown): string {
 
 export type TaskServiceResult<T = ITask> =
   | { ok: true; data: T }
-  | { ok: false; error: string; status: number; runConflict?: RunConflict };
+  | { ok: false; error: string; status: number; runConflict?: RunConflict; holdConflict?: ApiTaskHold };
 
 /**
  * A run still holding this task, or null. Keyed on runId: every exit from the active column
@@ -857,6 +870,8 @@ export interface StatusChangeOptions {
    * refused with 412: a merge queued by an earlier run says nothing about what the later one did.
    */
   fromRun?: string;
+  /** Who is moving it, as an agent session's hold sees them. Left out, every hold refuses the move. */
+  holdActor?: HoldActor;
 }
 
 export async function changeStatus(
@@ -868,8 +883,8 @@ export async function changeStatus(
   options: StatusChangeOptions | boolean = {}
 ): Promise<TaskServiceResult> {
   // The boolean form is the old signature; kept so a caller passing `true` still means force
-  const { force = false, workerId: callerWorkerId, refundAttempt = false, endedWithQuestion = false, from, fromRun } =
-    typeof options === "boolean" ? { force: options, workerId: undefined, from: undefined, fromRun: undefined } : options;
+  const { force = false, workerId: callerWorkerId, refundAttempt = false, endedWithQuestion = false, from, fromRun, holdActor = UNATTENDED }: StatusChangeOptions =
+    typeof options === "boolean" ? { force: options } : options;
 
   await connectDB();
 
@@ -883,7 +898,7 @@ export async function changeStatus(
     };
   }
 
-  const oldTask = await db.Task.findOne({ _id: taskId, project: projectId }).lean();
+  const oldTask = await db.Task.findOne({ _id: taskId, project: projectId }, WITH_HOLD).lean();
   if (!oldTask) {
     return { ok: false, error: "Task not found", status: 404 };
   }
@@ -910,11 +925,16 @@ export async function changeStatus(
   // force — is still refused (BP-335).
   const byItsHolder = !!conflict && !!callerWorkerId && conflict.workerId === callerWorkerId;
 
-  if (!force && leavesColumn && conflict && !byItsHolder) {
-    const key = taskKeyOf(projectColumns?.key, oldTask.taskNumber);
+  const hold = judgeHold(oldTask, { status }, holdActor, projectColumns);
+  const key = taskKeyOf(projectColumns?.key, oldTask.taskNumber);
+
+  if (!force && (leavesColumn || hold.takes) && conflict && !byItsHolder) {
     return refuseHeldRun(db, conflict, key);
   }
+  if (hold.conflict) return refuseHold(db, hold.conflict, key, holdActor, "moved");
 
+  const assignment = await stillAssignable(db, projectId, hold.assignment);
+  const holdSet = { ...(hold.takes ? { hold: { $literal: hold.takes } } : {}), ...assignment };
   const refund = !byItsHolder ? {} : refundAttempt ? ATTEMPT_REFUND : endedWithQuestion ? QUESTION_REFUND : {};
 
   const task = await Task.findOneAndUpdate(
@@ -923,10 +943,20 @@ export async function changeStatus(
     // workers) can then not both land. The loser's precondition stops matching the instant the
     // winner's write commits, so only one of them ever reaches announceStatusChange below and
     // mints a recurring task's next occurrence (BP-489).
-    { _id: taskId, organisation: db.organisation, project: projectId, ...(leavesColumn ? { status: oldTask.status } : {}) },
+    {
+      _id: taskId,
+      organisation: db.organisation,
+      project: projectId,
+      ...(leavesColumn ? { status: oldTask.status } : {}),
+      ...hold.filter,
+      ...(hold.takes ? NO_RUN : {}),
+    },
     leavesColumn
-      ? [{ $set: { status, ...CLEAR_WORKER_ASSIGNEE, ...refund } }, { $unset: RUN_FIELDS }]
-      : [{ $set: { status } }],
+      ? [
+          { $set: { status, ...CLEAR_WORKER_ASSIGNEE, ...refund, ...holdSet } },
+          { $unset: hold.ends ? [...RUN_FIELDS, "hold"] : RUN_FIELDS },
+        ]
+      : [{ $set: { status, ...holdSet } }],
     { returnDocument: "after", updatePipeline: true }
   // The board reconciles the row it moved from this answer (BP-558), so anything this leaves as a
   // bare id overwrites the populated value the list had put there — `agent` and `relations[].task`
@@ -934,7 +964,9 @@ export async function changeStatus(
   ).populate(populateWithin(taskPopulateFields, db.organisation) as typeof taskPopulateFields);
 
   if (!task) {
-    if (leavesColumn) {
+    const taken = await takenMeanwhile(db, projectId, taskId, hold, holdActor, key, "moved");
+    if (taken) return taken;
+    if (leavesColumn || hold.takes) {
       // Lost the race rather than deleted: report the state another request already put this
       // task into, instead of a 404 for a task that plainly still exists.
       const current = await db.Task.findOne({ _id: taskId, project: projectId }).populate(
@@ -947,6 +979,7 @@ export async function changeStatus(
 
   if (oldTask.status !== status) {
     await logActivity(db, projectId, taskId, actorId, "status_changed", "status", oldTask.status, status);
+    if (assignment) await logAssigneeMove(db, projectId, taskId, actorId, oldTask.assignee, assignment.assignee);
     await announceStatusChange(db, {
       projectId,
       taskId,
@@ -957,7 +990,68 @@ export async function changeStatus(
     });
   }
 
+  if (hold.takes) await logTake(db, projectId, taskId, actorId, oldTask.hold, hold.takes);
+
   return { ok: true, data: task as ITask };
+}
+
+/** A person the board no longer lets hold work gets none back */
+export async function stillAssignable<A extends HoldVerdict["assignment"]>(db: ScopedDb, projectId: string, assignment: A): Promise<A> {
+  if (!assignment?.assignee || (await canBeAssigned(db, String(assignment.assignee), projectId))) return assignment;
+  return { assignee: null, assignedBy: null, pmAssignedFor: null } as A;
+}
+
+/** A guarded write that matched nothing: refused when a session took the task since it was read */
+async function takenMeanwhile(
+  db: ScopedDb,
+  projectId: string,
+  taskId: string,
+  verdict: HoldVerdict,
+  actor: HoldActor,
+  key: string,
+  undone: string
+): Promise<Extract<TaskServiceResult, { ok: false }> | null> {
+  if (!verdict.guarded || actor.kind === "person") return null;
+  const now = await db.Task.findOne({ _id: taskId, project: projectId }, WITH_HOLD).lean();
+  const run = now && verdict.takes ? runHolding(now) : null;
+  if (run) return refuseHeldRun(db, run, key);
+  // Another agent on the same connection, where no session id tells the two apart
+  const indistinct = now && verdict.takes && !verdict.takes.sessionHash ? liveHold(now) : null;
+  const hold = now ? (heldAgainst(now, actor) ?? indistinct) : null;
+  return hold ? refuseHold(db, hold, key, actor, undone) : null;
+}
+
+export async function logTake(
+  db: ScopedDb,
+  projectId: string,
+  taskId: string,
+  actorId: string,
+  before: ITask["hold"],
+  taken: NonNullable<ITask["hold"]>
+): Promise<void> {
+  const resumed = before?.credentialHash === taken.credentialHash;
+  const holder = before && !resumed ? await usernameOf(db, before.user) : "";
+  const action = !before ? "hold_taken" : resumed ? "hold_resumed" : "hold_taken_over";
+  await logActivity(db, projectId, taskId, actorId, action, "hold", holder, "");
+}
+
+export async function usernameOf(db: ScopedDb, ref: unknown): Promise<string> {
+  const id = refId(ref);
+  if (!id) return "";
+  return (await db.User.findById(id, "username").lean<{ username?: string } | null>())?.username ?? "";
+}
+
+export async function logAssigneeMove(
+  db: ScopedDb,
+  projectId: string,
+  taskId: string,
+  actorId: string,
+  before: unknown,
+  after: unknown
+): Promise<void> {
+  if (refId(before) === refId(after)) return;
+  const [from, to] = await Promise.all([usernameOf(db, before), usernameOf(db, after)]);
+  await logActivity(db, projectId, taskId, actorId, "updated", "assignee", from, to);
 }
 
 interface StatusChangeAnnouncement {
@@ -987,7 +1081,7 @@ function capitalise(value: string): string {
  * Activity logging stays with each caller. changeStatus writes one entry deliberately, and
  * updateTask already writes one through its own field tracking, so logging here would double it.
  */
-async function announceStatusChange(db: ScopedDb, a: StatusChangeAnnouncement): Promise<void> {
+export async function announceStatusChange(db: ScopedDb, a: StatusChangeAnnouncement): Promise<void> {
   const status = String(a.task.status);
   const [project, actor] = await Promise.all([
     db.Project.findById(a.projectId, "key name").lean(),
@@ -1064,7 +1158,7 @@ export async function updateTask(
   // a parameter rather than a field on `body`: `body` is what an HTTP caller sends, and a field on
   // it would let anyone who can PUT a task nominate whose machine may run it (BP-419).
   onWhoseInstruction: string | null = null,
-  { whileAssignedTo = null }: { whileAssignedTo?: string | null } = {}
+  { whileAssignedTo = null, holdActor = UNATTENDED }: { whileAssignedTo?: string | null; holdActor?: HoldActor } = {}
 ): Promise<TaskServiceResult> {
   await connectDB();
 
@@ -1189,7 +1283,7 @@ export async function updateTask(
     }
   }
 
-  const oldTask = await db.Task.findOne({ _id: taskId, project: projectId })
+  const oldTask = await db.Task.findOne({ _id: taskId, project: projectId }, WITH_HOLD)
     .populate("assignee", "username fullName")
     .lean();
   if (!oldTask) {
@@ -1306,6 +1400,21 @@ export async function updateTask(
     }
   }
 
+  // Only a change is guarded, never an echo: a client that PUTs the whole task back changes nothing
+  const reassigns = updates.assignee !== undefined && refId(updates.assignee) !== storedAssignee;
+  const handsOver = reassigns || (updates.agent !== undefined && refId(updates.agent) !== refId(oldTask.agent));
+  // Over MCP a column resent is an agent starting the task, as it is in changeStatus
+  const resent = updates.status !== undefined && holdActor.kind === "connection" && holdActor.overMcp;
+  const touchesHold = handsOver || leavesColumn || resent;
+  const keyAndColumns = touchesHold ? await db.Project.findById(projectId, "key columns").lean() : null;
+  const taskKey = taskKeyOf(keyAndColumns?.key, oldTask.taskNumber);
+  const hold = judgeHold(oldTask, { status: leavesColumn || resent ? String(updates.status) : undefined, handsOver }, holdActor, keyAndColumns);
+  const undone = leavesColumn || !handsOver ? "moved" : "reassigned";
+  if (hold.conflict) return refuseHold(db, hold.conflict, taskKey, holdActor, undone);
+  const startedOnARun = hold.takes ? runHolding(oldTask) : null;
+  if (startedOnARun) return refuseHeldRun(db, startedOnARun, taskKey);
+  const assignment = reassigns ? null : await stillAssignable(db, projectId, hold.assignment);
+
   // A pure reorder is not an edit. Without this every card dragged inside a column
   // reads as "updated just now", which is the same lie the list's reorder endpoint
   // already refuses to tell.
@@ -1321,9 +1430,12 @@ export async function updateTask(
   const heldByRun = !!oldTask.execution?.runId;
   const claimAssigned = oldTask.execution?.assignedByRun !== false;
   const releasesWorker = leavesColumn && heldByRun && claimAssigned;
-  const setFields: Record<string, unknown> = releasesWorker
-    ? { assignee: null, assignedBy: null, ...updates }
-    : updates;
+  const setFields: Record<string, unknown> = {
+    ...(releasesWorker ? { assignee: null, assignedBy: null } : {}),
+    ...updates,
+    ...(hold.takes ? { hold: hold.takes } : {}),
+    ...assignment,
+  };
 
   // Same rule as `onlyOrder`, for the other way a write can not be an edit: an empty body leaves
   // `updatedAt` as the only field that moved, which is the one a caller reads as proof something
@@ -1376,9 +1488,11 @@ export async function updateTask(
       project: projectId,
       ...(leavesColumn ? { status: oldTask.status } : {}),
       ...(whileAssignedTo ? { assignee: whileAssignedTo } : {}),
+      ...hold.filter,
+      ...(hold.takes ? NO_RUN : {}),
     },
     // One `$set`, so nothing decided after `setFields` was built can reach one arm and not the other
-    { $set: setFields, ...(leavesColumn ? { $unset: UNSET_RUN } : {}) },
+    { $set: setFields, ...(leavesColumn ? { $unset: { ...UNSET_RUN, ...(hold.ends ? { hold: "" } : {}) } } : {}) },
     { returnDocument: "after", runValidators: true, timestamps: !onlyOrder && !writesNothing }
   ).populate(taskPopulateFields);
 
@@ -1387,6 +1501,8 @@ export async function updateTask(
     if (current && whileAssignedTo && refId(current.assignee) !== whileAssignedTo) {
       return { ok: false, error: HANDED_ON, status: 403 };
     }
+    const taken = await takenMeanwhile(db, projectId, taskId, hold, holdActor, taskKey, undone);
+    if (taken) return taken;
     // Lost the race rather than deleted: see the identical branch in changeStatus.
     if (current && leavesColumn) return { ok: true, data: current as ITask };
     return { ok: false, error: "Task not found", status: 404 };
@@ -1482,6 +1598,9 @@ export async function updateTask(
       );
     }
   }
+
+  if (assignment && updates.assignee === undefined) activities.push(logAssigneeMove(db, projectId, taskId, actorId, oldTask.assignee, assignment.assignee));
+  if (hold.takes) activities.push(logTake(db, projectId, taskId, actorId, oldTask.hold, hold.takes));
 
   await Promise.all(activities);
 
@@ -2110,6 +2229,7 @@ export async function claimNextTask(
       project: projectId,
       status: { $in: approved },
       ...NOT_ARCHIVED,
+      ...notHeldAgainst(UNATTENDED),
       // Assigned to the owner, by the owner or by the PM. A *person* assigning you work is a
       // proposal until its assignee accepts it on the task (acceptHandover, BP-420), which stamps
       // them as the assigner — so it is refused rather than run unattended until then. The PM is not somebody else: it is a first-party actor on this
@@ -2204,7 +2324,7 @@ export async function claimNextTask(
       },
       // A run counts its own phases from one, so a phaseSeq left by an earlier run would swallow
       // the first events of this one
-      { $unset: PHASE_FIELDS },
+      { $unset: [...PHASE_FIELDS, "hold"] },
     ],
     { returnDocument: "after", sort: { order: 1, createdAt: 1 }, updatePipeline: true }
   );

@@ -1,3 +1,4 @@
+import { PERSON } from "@/lib/task-hold";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const m = vi.hoisted(() => ({ applyOne: vi.fn(), exists: vi.fn(), entitled: { value: true }, asAssignee: { value: false } }));
@@ -40,13 +41,13 @@ describe("the triage route", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ triage: { state: "ready", suggestions: [] } });
     expect(m.exists).toHaveBeenCalledWith({ _id: "t1", project: "p1" });
-    expect(m.applyOne).toHaveBeenCalledWith(expect.anything(), "t1", SUGGESTION, "u1", "undo", { whileAssignedTo: null });
+    expect(m.applyOne).toHaveBeenCalledWith(expect.anything(), "t1", SUGGESTION, "u1", "undo", { whileAssignedTo: null, holdActor: PERSON });
   });
 
   it("applies only while the task is still in the caller's hands when that is all that lets them edit it (BP-1185)", async () => {
     m.asAssignee.value = true;
     expect((await post({ suggestionId: SUGGESTION, action: "apply" })).status).toBe(200);
-    expect(m.applyOne).toHaveBeenCalledWith(expect.anything(), "t1", SUGGESTION, "u1", "apply", { whileAssignedTo: "u1" });
+    expect(m.applyOne).toHaveBeenCalledWith(expect.anything(), "t1", SUGGESTION, "u1", "apply", { whileAssignedTo: "u1", holdActor: PERSON });
   });
 
   it.each([[{ suggestionId: SUGGESTION, action: "rewrite" }], [{ suggestionId: "x", action: "apply" }], [{ action: "apply" }]])("refuses %j", async (body) => {

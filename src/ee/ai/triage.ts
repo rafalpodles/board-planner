@@ -11,6 +11,7 @@ import { stillServed } from "@/lib/organisation-jobs";
 import { actingThrough } from "@/lib/activity-source";
 import { updateTask, type TaskServiceResult } from "@/lib/task-service";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
+import type { HoldActor } from "@/lib/task-hold";
 import { orderedOptions } from "@/lib/custom-fields";
 import { outsideGeneratedBy } from "@/lib/ai-generated";
 
@@ -224,7 +225,7 @@ export async function applyOne(
   suggestionId: string,
   actorId: string,
   action: TriageAction,
-  { byTriage = false, whileAssignedTo = null }: { byTriage?: boolean; whileAssignedTo?: string | null } = {}
+  { byTriage = false, whileAssignedTo = null, holdActor }: { byTriage?: boolean; whileAssignedTo?: string | null; holdActor?: HoldActor } = {}
 ): Promise<TaskServiceResult | { ok: false; error: string; status: number } | { ok: true }> {
   const task = await readTask(db, taskId);
   const suggestion = task?.triage?.suggestions.find((s) => String(s._id) === suggestionId);
@@ -264,7 +265,7 @@ export async function applyOne(
   if (claimed.modifiedCount === 0) return { ok: false, error: "That suggestion changed while this was saved", status: 409 };
 
   const write = () =>
-    updateTask(db, String(task.project), taskId, bodyFor(task, suggestion, target), actorId, false, null, { whileAssignedTo });
+    updateTask(db, String(task.project), taskId, bodyFor(task, suggestion, target), actorId, false, null, { whileAssignedTo, holdActor });
   const result = byTriage ? await actingThrough({ source: "ai-triage" }, write) : await write();
   if (!result.ok) {
     await db.Task.updateOne(

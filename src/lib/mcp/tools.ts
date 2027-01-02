@@ -458,6 +458,62 @@ export function registerPlannerTools(server: McpServer): void {
   );
 
   registerTool(
+    "take_task",
+    {
+      description:
+        "Take a task to work on it yourself: in one step it moves to the active column, is assigned to you and is held " +
+        "for this session, so no other session, worker machine or sync can start, move, reassign, archive or delete it. " +
+        "Of two sessions taking it at once exactly one gets it; the other is told who has it and since when. The hold " +
+        "lasts 2 hours and every call of this session renews it, reads included; after that somebody else may take the " +
+        "task. Moving it out of the active column ends the hold, and release_task gives the task back. Refused for a " +
+        "task that names an agent, which a worker machine runs. Calling it again on a task you hold is safe.",
+      inputSchema: strictInput(
+        {
+          taskKey: z.string().describe("Task key (e.g. 'CP-1')"),
+          resume: z
+            .boolean()
+            .optional()
+            .describe(
+              "Only after a refusal naming your own connection, and only when you took the task yourself and were " +
+                "reconnected since: takes your own hold over into this session. Never to get past another session."
+            ),
+        },
+        { writes: true }
+      ),
+    },
+    async ({ taskKey, resume }, extra) => {
+      const client = clientFrom(extra);
+      const { projectId, taskId } = await client.resolveTaskKey(taskKey);
+      const task = (await client.takeTask(projectId, taskId, resume === true)) as { taskNumber?: number; hold?: unknown };
+      return json({
+        taken: true,
+        ...summarised(client, task, taskKey),
+        hold: task.hold,
+        next:
+          "The task is yours. Any call you make here keeps it for another 2 hours. When the work is ready, move it to a " +
+          "review column with change_task_status; if you stop without finishing, call release_task.",
+      });
+    }
+  );
+
+  registerTool(
+    "release_task",
+    {
+      description:
+        "Give back a task this session took with take_task and will not finish: it returns to the column it came from " +
+        "and to whoever it was assigned to before, free for anybody to take. Do not call it after moving the task to " +
+        "review or done, which already ended the hold. Refused for a task another session holds.",
+      inputSchema: strictInput({ taskKey: z.string().describe("Task key (e.g. 'CP-1')") }, { writes: true }),
+    },
+    async ({ taskKey }, extra) => {
+      const client = clientFrom(extra);
+      const { projectId, taskId } = await client.resolveTaskKey(taskKey);
+      const task = (await client.releaseTask(projectId, taskId)) as { taskNumber?: number };
+      return json({ released: true, ...summarised(client, task, taskKey) });
+    }
+  );
+
+  registerTool(
     "archive_task",
     {
       description:

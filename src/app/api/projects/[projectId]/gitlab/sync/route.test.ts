@@ -163,8 +163,8 @@ describe("POST .../gitlab/sync — linking", () => {
     const body = await (await POST(request(), ctx())).json();
 
     expect(taskUpdateOne).toHaveBeenCalledWith(
-      { _id: doc._id, status: doc.status, "execution.runId": { $in: ["", null] }, archivedAt: null, organisation: DEFAULT_ORGANISATION_ID },
-      { $set: { status: "ready_to_test" } }
+      { _id: doc._id, status: doc.status, "execution.runId": { $in: ["", null] }, archivedAt: null, $nor: [{ "hold.renewedAt": { $gte: expect.any(Date) } }], organisation: DEFAULT_ORGANISATION_ID },
+      { $set: { status: "ready_to_test" }, $unset: { hold: "" } }
     );
     expect(body.autoTransitioned).toBe(1);
   });
@@ -300,8 +300,8 @@ describe("POST .../gitlab/sync — linking", () => {
     await POST(request(), ctx());
 
     expect(taskUpdateOne).toHaveBeenCalledWith(
-      { _id: doc._id, status: doc.status, "execution.runId": { $in: ["", null] }, archivedAt: null, organisation: DEFAULT_ORGANISATION_ID },
-      { $set: { status: "verifying" } }
+      { _id: doc._id, status: doc.status, "execution.runId": { $in: ["", null] }, archivedAt: null, $nor: [{ "hold.renewedAt": { $gte: expect.any(Date) } }], organisation: DEFAULT_ORGANISATION_ID },
+      { $set: { status: "verifying" }, $unset: { hold: "" } }
     );
     // On the default board the destination happens to BE "ready_to_test", so the hardcoded string
     // this route used to log was indistinguishable from the real one. Here it is not.

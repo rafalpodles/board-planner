@@ -5,6 +5,8 @@ import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { withProjectPermission, withTaskPermission } from "@/lib/middleware";
 import { taskVerdict } from "@/lib/task-permission";
+import { heldAgainst, holdActorOf, notHeldAgainst, refusalBody, refuseHold, shownHold, HOLD_PATHS, WITH_HOLD } from "@/lib/task-hold";
+import { taskKeyOf } from "@/lib/task-key";
 import { machineMayNotForce, MACHINE_FORCE_REFUSAL } from "@/lib/force-guard";
 import {
   toApiExecution,
@@ -38,7 +40,7 @@ export const GET = withProjectPermission("project.read", async (_request, { para
   const task = await db.Task.findOne({ _id: taskId, project: projectId })
     // What the panel reads and the schema withholds. Named once, in `task-decisions.ts`, because
     // this route and `recordVerdict` were the two that had to be kept in step and were not.
-    .select(DECISION_FIELDS_A_READER_NEEDS)
+    .select(`${DECISION_FIELDS_A_READER_NEEDS} +hold`)
     .populate(taskPopulateFields)
     // Without this `decidedBy` is an ObjectId, `toApiDecision` answers null for it, and the panel
     // never says who accepted the change — the one fact the audit row exists to preserve.
@@ -86,6 +88,7 @@ export const GET = withProjectPermission("project.read", async (_request, { para
 
   taskObj.attemptsExhausted = (task.execution?.attempts ?? 0) >= MAX_EXECUTION_ATTEMPTS;
   taskObj.execution = toApiExecution(task.execution, await workerNamesFor(db, [task.execution]));
+  taskObj.hold = await shownHold(db, task.hold);
   // Serialised rather than published raw: the stored record carries `patchSha256` and the
   // settlement attempt count, and the panel renders the liveness of the machine that holds the
   // work — which is a second document.
@@ -163,13 +166,9 @@ export const PUT = withTaskPermission("edit", async (request, { params, user, db
 
   const result = await updateTask(db, projectId, taskId, updates, String(user._id), force === true, null, {
     whileAssignedTo: asAssignee ? String(user._id) : null,
+    holdActor: holdActorOf(user, request),
   });
-  if (!result.ok) {
-    return NextResponse.json(
-      { error: result.error, ...(result.runConflict ? { runConflict: result.runConflict } : {}) },
-      { status: result.status }
-    );
-  }
+  if (!result.ok) return NextResponse.json(refusalBody(result), { status: result.status });
 
   const answer = await withApiExecution(db, result.data);
   // Only where this write could have made or unmade a hand-over: it costs a read of the board
@@ -203,23 +202,28 @@ export const DELETE = withTaskPermission("delete", async (request, { params, use
   // and it reaches a strictly stronger outcome than the three that do, since the task is not moved
   // but gone, with the comments the run was writing into it (BP-337).
   const task = await db.Task.findOne({ _id: taskId, project: projectId })
-    .select("execution taskNumber title status description checklist")
+    .select(`execution taskNumber title status description checklist ${HOLD_PATHS}`)
     .lean();
 
   if (!task) {
     return NextResponse.json({ error: "Task not found" }, { status: 404 });
   }
 
+  const project = await db.Project.findById(projectId, "key").lean();
   if (force !== true) {
-    const project = await db.Project.findById(projectId, "key").lean();
     const refusal = await heldRunRefusal(db, task, project?.key as string | undefined, "delete");
-    if (refusal) {
-      return NextResponse.json(
-        { error: refusal.error, ...(refusal.runConflict ? { runConflict: refusal.runConflict } : {}) },
-        { status: refusal.status }
-      );
-    }
+    if (refusal) return NextResponse.json(refusalBody(refusal), { status: refusal.status });
   }
+
+  const holdActor = holdActorOf(user, request);
+  const refuseFor = async (held: typeof task) => {
+    const hold = heldAgainst(held, holdActor);
+    if (!hold) return null;
+    const refusal = await refuseHold(db, hold, taskKeyOf(project?.key, task.taskNumber), holdActor, "deleted");
+    return NextResponse.json(refusalBody(refusal), { status: refusal.status });
+  };
+  const heldByASession = await refuseFor(task);
+  if (heldByASession) return heldByASession;
 
   const quoted = uploadIdsIn(
     task.description,
@@ -227,7 +231,12 @@ export const DELETE = withTaskPermission("delete", async (request, { params, use
     ...(await db.Comment.find({ task: taskId }).select("body").lean()).map((comment: { body: string }) => comment.body)
   );
 
-  await db.Task.deleteOne({ _id: taskId, project: projectId });
+  const gone = await db.Task.deleteOne({ _id: taskId, project: projectId, ...notHeldAgainst(holdActor) });
+  if (gone?.deletedCount === 0) {
+    const now = await db.Task.findOne({ _id: taskId, project: projectId }, WITH_HOLD).lean();
+    const taken = now && (await refuseFor(now));
+    return taken || NextResponse.json({ error: "Task not found" }, { status: 404 });
+  }
 
   await Promise.all([
     db.Comment.deleteMany({ task: taskId }),

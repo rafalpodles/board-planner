@@ -1,3 +1,4 @@
+import { PERSON } from "@/lib/task-hold";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const archiveTask = vi.fn();
@@ -54,7 +55,7 @@ describe("POST .../tasks/:taskId/archive", () => {
 
     expect(res.status).toBe(200);
     expect((await res.json()).archivedAt).toBeTruthy();
-    expect(archiveTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, "u1", false);
+    expect(archiveTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", TASK, "u1", false, PERSON);
   });
 
   it("answers a held task with the 409 and its runConflict, as the other writers do", async () => {
@@ -69,13 +70,13 @@ describe("POST .../tasks/:taskId/archive", () => {
   it("passes a person's force on", async () => {
     await POST(call("POST", { force: true }), ctx());
 
-    expect(archiveTask).toHaveBeenCalledWith(expect.anything(), "p1", TASK, "u1", true);
+    expect(archiveTask).toHaveBeenCalledWith(expect.anything(), "p1", TASK, "u1", true, PERSON);
   });
 
   it("treats a force that is not literally true as none", async () => {
     await POST(call("POST", { force: "yes" }), ctx());
 
-    expect(archiveTask).toHaveBeenCalledWith(expect.anything(), "p1", TASK, "u1", false);
+    expect(archiveTask).toHaveBeenCalledWith(expect.anything(), "p1", TASK, "u1", false, PERSON);
   });
 
   it("refuses force from a machine credential without reading the task", async () => {

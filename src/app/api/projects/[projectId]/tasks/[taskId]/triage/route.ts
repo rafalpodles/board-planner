@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { connectDB } from "@/lib/db";
 import { entitlementRefusal, withProjectPermission, withTaskPermission } from "@/lib/middleware";
+import { holdActorOf } from "@/lib/task-hold";
 import { readJsonBody } from "@/lib/request-body";
 import { applyOne, type TriageAction } from "@/ee/ai/triage";
 
@@ -34,6 +35,7 @@ export const POST = withTaskPermission("edit", async (request, { params, user, d
   }
   const result = await applyOne(db, taskId, suggestionId, String(user._id), action as TriageAction, {
     whileAssignedTo: heldAsAssignee ? String(user._id) : null,
+    holdActor: holdActorOf(user, request),
   });
   if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status });
   const task = await db.Task.findById(taskId, "triage").lean();

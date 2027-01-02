@@ -1,0 +1,184 @@
+import type { ApiTaskHold, ITask, ITaskHold } from "@/types";
+import type { ScopedDb } from "@/lib/db-scope";
+import { connectDB } from "@/lib/db";
+import { logActivity } from "@/lib/activity";
+import { defaultStatusFor, getProjectColumns, roleOf } from "@/lib/columns";
+import { canBeAssigned } from "@/lib/grants";
+import { NOT_ARCHIVED } from "@/lib/task-archive";
+import {
+  givenBack,
+  isHolder,
+  liveHold,
+  newHold,
+  notHeldAgainst,
+  refuseHold,
+  shownHold,
+  UNATTENDED,
+  WITH_HOLD,
+  type Connection,
+  type HoldActor,
+} from "@/lib/task-hold";
+import { taskKeyOf } from "@/lib/task-key";
+import {
+  announceStatusChange,
+  logAssigneeMove,
+  logTake,
+  NO_RUN,
+  stillAssignable,
+  taskPopulateFields,
+  UNSET_RUN,
+  usernameOf,
+  type TaskServiceResult,
+} from "@/lib/task-service";
+
+const ATTEMPTS = 3;
+const CHANGED = "The task changed while this was being written. Read it again and retry.";
+
+type Refusal = Extract<TaskServiceResult, { ok: false }>;
+export type HoldResult = { ok: true; data: ITask; hold: ApiTaskHold | null } | Refusal;
+
+const samePin = (hold: ITaskHold) => ({ "hold.sessionHash": hold.sessionHash ?? null, "hold.credentialHash": hold.credentialHash, "hold.takenAt": hold.takenAt });
+
+function refuse(taskKey: string, by: string, error: string, status = 409): Refusal {
+  console.warn(`${taskKey} not taken by ${by}: ${error}`);
+  return { ok: false, error, status };
+}
+
+/**
+ * One conditional write sets the hold, the column and the assignee, so of any number of sessions, a
+ * worker's claim among them, exactly one matches.
+ */
+export async function takeTask(
+  db: ScopedDb,
+  projectId: string,
+  taskId: string,
+  actor: Connection,
+  { resume = false }: { resume?: boolean } = {}
+): Promise<HoldResult> {
+  await connectDB();
+  const project = await db.Project.findById(projectId, "key columns").lean();
+  const by = `${actor.client} of user ${actor.user}`;
+  let firstSeen: ITaskHold | null | undefined;
+
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    const now = new Date();
+    const task = await db.Task.findOne({ _id: taskId, project: projectId }, WITH_HOLD).lean();
+    if (!task) return { ok: false, error: "Task not found", status: 404 };
+    const key = taskKeyOf(project?.key, task.taskNumber);
+
+    if (task.archivedAt) return refuse(key, by, `${key} is archived. Take another task, or restore it with unarchive_task first.`);
+    if (task.execution?.runId) {
+      return refuse(key, by, `${key} is being worked on by a worker machine, so it was not taken. Leave it and take another task.`);
+    }
+    if (task.agent) {
+      return refuse(key, by, `${key} names an agent, so it is a worker machine's to run and was not taken. Take another task; a person can take the agent off it in the app.`);
+    }
+
+    const live = liveHold(task, now);
+    if (firstSeen === undefined) firstSeen = live;
+    const mine = !!live && isHolder(live, actor);
+    if (live && mine && (actor.session || resume)) {
+      const renewed = await db.Task.findOneAndUpdate(
+        { _id: taskId, project: projectId, ...samePin(live) },
+        { $set: { "hold.renewedAt": now } },
+        { returnDocument: "after", timestamps: false }
+      ).populate(taskPopulateFields);
+      if (!renewed) continue;
+      return { ok: true, data: renewed as ITask, hold: (await shownHold(db, { ...live, renewedAt: now })) ?? null };
+    }
+    // Only the session seen first may be resumed: of two that ask at once, the second must not take it from the first
+    const resumes =
+      !!live &&
+      resume &&
+      live.credentialHash === actor.credential &&
+      firstSeen?.sessionHash === live.sessionHash &&
+      firstSeen?.takenAt.getTime() === live.takenAt.getTime();
+    if (live && !resumes) return refuseHold(db, live, key, actor, "taken");
+
+    if (!(await canBeAssigned(db, actor.user, projectId))) {
+      return refuse(key, by, `Your role on this board does not take assignments, so ${key} was not taken.`, 403);
+    }
+    const column =
+      roleOf(project, task.status) === "active"
+        ? task.status
+        : getProjectColumns(project).find((c) => c.role === "active")?.id;
+    if (!column) return refuse(key, by, `This board has no active column to move ${key} to, so it was not taken.`);
+
+    const hold = newHold(task, actor, now);
+    const moves = column !== task.status;
+    const taken = await db.Task.findOneAndUpdate(
+      {
+        _id: taskId,
+        project: projectId,
+        status: task.status,
+        assignee: task.assignee ?? null,
+        agent: null,
+        ...NOT_ARCHIVED,
+        ...NO_RUN,
+        ...(live ? samePin(live) : notHeldAgainst(UNATTENDED, now)),
+      },
+      {
+        $set: { hold, status: column, assignee: actor.user, assignedBy: actor.user, pmAssignedFor: null },
+        $addToSet: { watchers: actor.user },
+        ...(moves ? { $unset: UNSET_RUN } : {}),
+      },
+      { returnDocument: "after" }
+    ).populate(taskPopulateFields);
+    if (!taken) continue;
+
+    await logTake(db, projectId, taskId, actor.user, task.hold, hold);
+    await logAssigneeMove(db, projectId, taskId, actor.user, task.assignee, actor.user);
+    if (moves) {
+      await logActivity(db, projectId, taskId, actor.user, "status_changed", "status", task.status, column);
+      await announceStatusChange(db, { projectId, taskId, oldTask: task, task: taken, actorId: actor.user, project });
+    }
+    return { ok: true, data: taken as ITask, hold: (await shownHold(db, hold)) ?? null };
+  }
+  return { ok: false, error: CHANGED, status: 409 };
+}
+
+/** The holder gives its task back, or a person in the app takes it from whichever session has it */
+export async function releaseHold(
+  db: ScopedDb,
+  projectId: string,
+  taskId: string,
+  actorId: string,
+  actor: HoldActor
+): Promise<HoldResult> {
+  await connectDB();
+  const project = await db.Project.findById(projectId, "key columns").lean();
+
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    const task = await db.Task.findOne({ _id: taskId, project: projectId }, WITH_HOLD).lean();
+    if (!task) return { ok: false, error: "Task not found", status: 404 };
+    const key = taskKeyOf(project?.key, task.taskNumber);
+    const hold = task.hold;
+    if (!hold) return { ok: false, error: `No agent session holds ${key}, so there is nothing to give back.`, status: 409 };
+    const own = isHolder(hold, actor);
+    if (!own && actor.kind !== "person") return refuseHold(db, hold, key, actor, "given back");
+
+    const before = getProjectColumns(project).find((c) => c.id === hold.from.status);
+    const column =
+      before && before.role !== "active"
+        ? before.id
+        : (getProjectColumns(project).find((c) => c.role === "approved")?.id ?? defaultStatusFor(project));
+    // As an unattended writer whoever asks: a task that came to name an agent starts nobody's machine
+    const assignment = await stillAssignable(db, projectId, givenBack(task, UNATTENDED));
+
+    const released = await db.Task.findOneAndUpdate(
+      { _id: taskId, project: projectId, status: task.status, assignee: task.assignee ?? null, agent: task.agent ?? null, ...samePin(hold) },
+      { $set: { status: column, ...assignment }, $unset: { ...UNSET_RUN, hold: "" } },
+      { returnDocument: "after" }
+    ).populate(taskPopulateFields);
+    if (!released) continue;
+
+    await logActivity(db, projectId, taskId, actorId, own ? "hold_released" : "hold_taken_back", "hold", own ? "" : await usernameOf(db, hold.user), "");
+    if (assignment) await logAssigneeMove(db, projectId, taskId, actorId, task.assignee, assignment.assignee);
+    if (column !== task.status) {
+      await logActivity(db, projectId, taskId, actorId, "status_changed", "status", task.status, column);
+      await announceStatusChange(db, { projectId, taskId, oldTask: task, task: released, actorId, project });
+    }
+    return { ok: true, data: released as ITask, hold: null };
+  }
+  return { ok: false, error: CHANGED, status: 409 };
+}
