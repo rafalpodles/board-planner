@@ -9,6 +9,7 @@ export const NO_SUCH_QUESTION = "The task no longer waits on that question.";
 export const ALREADY_ANSWERED = "Somebody has already answered that question.";
 export const RUN_SINCE = "A run has taken the task up again since the question was asked.";
 export const MOVED_SINCE = "The task has been moved since the question was asked. Move it back to answer it, or answer in a comment.";
+export const NO_WAY_BACK = "The board has no approved column to send the task back to.";
 export const ARCHIVED_SINCE = "The task is archived. Restore it to answer its question.";
 
 export const QUESTION_FIELDS_A_READER_NEEDS = "+question +earlierQuestions";

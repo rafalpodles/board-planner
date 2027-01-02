@@ -19,7 +19,7 @@ import {
   taskPopulateFields,
   UNSET_RUN,
 } from "@/lib/task-service";
-import { MOVED_SINCE, whyUnanswerable } from "@/lib/task-question-record";
+import { MOVED_SINCE, NO_WAY_BACK, whyUnanswerable } from "@/lib/task-question-record";
 import type { ApiTaskHold, IProject, ITask, ITaskQuestion, TaskQuestionKind } from "@/types";
 
 /** Answered questions kept on a task once newer ones take their place. */
@@ -170,7 +170,7 @@ export async function answerQuestion(
 
   const approved = columnIdsWithRole(project, "approved");
   const returnTo = approved.includes(question.returnTo) ? question.returnTo : approved[0];
-  if (!returnTo) return { ok: false, error: "The board has no approved column to send the task back to.", status: 409 };
+  if (!returnTo) return { ok: false, error: NO_WAY_BACK, status: 409 };
 
   const hold = judgeHold(task, { status: returnTo }, holdActor, project);
   if (hold.conflict) return refuseHold(db, hold.conflict, key, holdActor, "answered");

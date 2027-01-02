@@ -167,7 +167,7 @@ test("an answer that will start nothing says so", async ({ page, request }) => {
   await card(page).getByRole("textbox").fill("The owners.");
   await send(page).click();
 
-  await expect(card(page).getByTestId("question-will-not-run")).toHaveText("Nothing will run it yet. See the Agent field.");
+  await expect(card(page).getByTestId("question-will-not-run")).toHaveText("Nothing will run it yet. See the Agent field in All Details.");
 });
 
 test("somebody whose role only reads sees the question and no way to answer", async ({ request, browser }) => {

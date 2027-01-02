@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { ALREADY_ANSWERED, MOVED_SINCE } from "@/lib/task-question-record";
+import { ALREADY_ANSWERED, MOVED_SINCE, NO_WAY_BACK, RUN_SINCE } from "@/lib/task-question-record";
 import type { ApiTask, ApiTaskQuestion } from "@/types";
 import type { AnyColumn } from "@/lib/columns";
 
@@ -128,7 +128,7 @@ describe("an answered question", () => {
 
   it("sends the reader to the Agent field when nothing will run", () => {
     open(task({ status: "todo", question: answeredBy(BEN), handover: { willRun: false, why: "it waits on unfinished blockers (TP-9)" } }));
-    expect(screen.getByTestId("question-will-not-run").textContent).toBe("Nothing will run it yet. See the Agent field.");
+    expect(screen.getByTestId("question-will-not-run").textContent).toBe("Nothing will run it yet. See the Agent field in All Details.");
   });
 
   it("keeps the options beside an answer in words, and names an answerer who is gone", () => {
@@ -152,7 +152,7 @@ describe("an answer that is not taken", () => {
   it("keeps what was written when somebody else answered first, and says how to add it", async () => {
     await sendInto(task({ status: "todo", question: answeredBy(BEN), handover: { willRun: true } }), ALREADY_ANSWERED);
     expect(screen.getByTestId("question-unsent").textContent).toContain("keep them");
-    expect(status()).toBe("Not sent: somebody answered first. Post it as a comment for the next run.");
+    expect(status()).toBe("Not sent: somebody answered first. Post your answer as a comment for the next run.");
   });
 
   it("says only that somebody else was first when no run will read a comment", async () => {
@@ -163,7 +163,7 @@ describe("an answer that is not taken", () => {
 
   it("tells somebody who answered in another window so, beside the answer that is saved", async () => {
     await sendInto(task({ status: "todo", question: answeredBy(ME), handover: { willRun: true } }), ALREADY_ANSWERED);
-    expect(status()).toBe("Not sent: you already answered. Post it as a comment for the next run.");
+    expect(status()).toBe("Not sent: you already answered. Post your answer as a comment for the next run.");
     expect(screen.getByTestId("question-answer").textContent).toContain("the cluster is there");
     expect(screen.getByTestId("question-unsent").textContent).toContain("keep them");
   });
@@ -218,6 +218,26 @@ describe("an answer that is not taken", () => {
     expect(status()).toBe("Not sent: the task was taken by Ben Two.");
     view.becomes(task({ status: "doing", question: question({ canAnswer: false }), hold: { ...hold, over: true } }));
     expect(standing()).toBe("moved");
+  });
+
+  it("names the column that is missing, since sending again would not help", async () => {
+    await sendInto(task(), NO_WAY_BACK);
+    expect(status()).toBe("Not sent: the board has no approved column.");
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("keep them");
+  });
+
+  it("sends the words to a comment when a new run started", async () => {
+    await sendInto(task({ status: "doing", execution: { phase: "Edit" } as never, question: question({ canAnswer: false, state: "closed" }) }), RUN_SINCE);
+    expect(headline()).toBe("Not answered: a new run started");
+    expect(status()).toBe("Post your answer as a comment for the next run.");
+    expect(screen.getByTestId("question-unsent").textContent).toContain("keep them");
+  });
+
+  it("does so for somebody still typing when that run starts", () => {
+    const { becomes } = open();
+    write("keep th");
+    becomes(task({ status: "doing", execution: { phase: "Edit" } as never, question: question({ canAnswer: false }) }));
+    expect(status()).toBe("Post your answer as a comment for the next run.");
   });
 
   it("says so when the agent has asked something else since, keeping the words and not the choice", async () => {
@@ -440,7 +460,7 @@ describe("the column a question was asked in", () => {
     cleanup();
     const { onMove } = open(task({ status: "triage", question: question({ canAnswer: false }) }), { columns: SINCE });
     expect(standing()).toBe("moved");
-    expect(status()).toBe("Move it back to answer.");
+    expect(status()).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "Move Back to Checking" }));
     expect(onMove).toHaveBeenCalledWith("checking");
   });
@@ -453,14 +473,14 @@ describe("the column a question was asked in", () => {
     open(task(over), { columns: SINCE.filter((column) => column.id !== "checking") });
     expect(standing()).toBe("closed");
     expect(headline()).toBe("Not answered: its column was removed");
-    expect(status()).toBe("Post it as a comment for the next run.");
+    expect(status()).toBe("Post your answer as a comment for the next run.");
     expect(screen.queryByRole("button")).toBeNull();
   });
 });
 
 describe("a question an answer would be refused for", () => {
   it.each([
-    ["moved", "Not answered: the task was moved", "Move it back to answer.", { status: "todo" }],
+    ["moved", "Not answered: the task was moved", "", { status: "todo" }],
     ["archived", "Not answered: the task is archived", "Restore it to answer.", { archivedAt: "2027-01-01T00:00:00Z" }],
     ["new-run", "Not answered: a new run started", "", { status: "doing", execution: { phase: "Edit" } as never }],
     ["new-run", "Not answered: a new run started", "", { question: question({ canAnswer: false, state: "closed" }) }],

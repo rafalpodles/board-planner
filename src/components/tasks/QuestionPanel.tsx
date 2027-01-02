@@ -8,7 +8,7 @@ import { nameOf } from "@/components/tasks/HoldPanel";
 import { SectionLabel } from "@/components/tasks/detail/atoms";
 import { AnsweredQuestion, OptionList, OptionText, QuestionText } from "@/components/tasks/question-view";
 import { columnFor, type AnyColumn } from "@/lib/columns";
-import { MAX_ANSWER_CHARS } from "@/lib/task-question-record";
+import { MAX_ANSWER_CHARS, NO_WAY_BACK } from "@/lib/task-question-record";
 import { timeAgo } from "@/lib/time";
 import { ApiTask, ApiTaskHold, ApiTaskQuestion } from "@/types";
 
@@ -29,6 +29,7 @@ type Standing = "answerable" | "answered" | "new-run" | "archived" | "taken" | "
 
 interface Refusal {
   question: string;
+  message: string;
   holder?: ApiTaskHold;
 }
 
@@ -154,7 +155,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
       const status = (error as { status?: number } | null)?.status;
       if (status === 409 || status === 403 || status === 404) {
         const holder = (error as { body?: { holdConflict?: ApiTaskHold } }).body?.holdConflict;
-        setRefused({ question: question.id, holder });
+        setRefused({ question: question.id, message: error instanceof Error ? error.message : "", holder });
         await onReload();
         setFocus("headline");
       } else {
@@ -257,7 +258,7 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
         <div role="status" className="flex flex-col gap-2 empty:-mt-4" data-testid="question-status">
           {busy === "send" && <span className="sr-only">Sending your answer…</span>}
           {noted && <p className={`text-body ${noted.refusal ? "text-danger" : "text-text-muted"}`}>{noted.text}</p>}
-          <WhatNow standing={standing} mayMove={mayMove} willRun={task.handover?.willRun} />
+          <WhatNow standing={standing} mayMove={mayMove} unsent={unsent} willRun={task.handover?.willRun} />
         </div>
 
         {unsent && standing !== "answerable" && (
@@ -283,28 +284,31 @@ export function QuestionPanel({ projectId, task, columns, viewerId, mayMove, onA
 const NOT_SENT = "Not sent. Try again.";
 
 /** Empty where the headline says it. */
-function whyUnsent(standing: Standing, { holder }: Refusal, mine: boolean, aCommentIsRead: boolean): string {
-  if (standing === "answerable") return holder ? `Not sent: the task was taken by ${nameOf(holder.user)}.` : NOT_SENT;
+function whyUnsent(standing: Standing, { message, holder }: Refusal, mine: boolean, aCommentIsRead: boolean): string {
+  if (standing === "answerable") {
+    if (holder) return `Not sent: the task was taken by ${nameOf(holder.user)}.`;
+    return message === NO_WAY_BACK ? "Not sent: the board has no approved column." : NOT_SENT;
+  }
   if (standing !== "answered") return "";
   const first = mine ? "Not sent: you already answered." : "Not sent: somebody answered first.";
   return aCommentIsRead ? `${first} ${COMMENT_INSTEAD}` : first;
 }
 
-const COMMENT_INSTEAD = "Post it as a comment for the next run.";
+const COMMENT_INSTEAD = "Post your answer as a comment for the next run.";
 
-function WhatNow({ standing, mayMove, willRun }: { standing: Standing; mayMove: boolean; willRun?: boolean }) {
+function WhatNow({ standing, mayMove, unsent, willRun }: { standing: Standing; mayMove: boolean; unsent: boolean; willRun?: boolean }) {
   if (standing === "answered") {
     return willRun === false ? (
       <p className="text-body text-warning" data-testid="question-will-not-run">
-        Nothing will run it yet. See the Agent field.
+        Nothing will run it yet. See the Agent field<span className="lg:hidden"> in All Details</span>.
       </p>
     ) : null;
   }
-  const line = whatToDo(standing, mayMove);
+  const line = whatToDo(standing, mayMove, unsent);
   return line ? <p className="text-body text-text-muted">{line}</p> : null;
 }
 
-function whatToDo(standing: Standing, mayMove: boolean): string {
+function whatToDo(standing: Standing, mayMove: boolean, unsent: boolean): string {
   switch (standing) {
     case "taken":
     case "moved":
@@ -312,7 +316,9 @@ function whatToDo(standing: Standing, mayMove: boolean): string {
     case "no-right":
       if (!mayMove) return "To answer, you need the right to edit and move tasks.";
       if (standing === "taken") return "To answer, take the task back.";
-      return standing === "moved" ? "Move it back to answer." : "Restore it to answer.";
+      return standing === "archived" ? "Restore it to answer." : "";
+    case "new-run":
+      return unsent ? COMMENT_INSTEAD : "";
     case "closed":
       return COMMENT_INSTEAD;
     default:
