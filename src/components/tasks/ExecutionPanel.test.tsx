@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { ExecutionPanel, ageAt, durationLabel } from "./ExecutionPanel";
+
+vi.mock("@/hooks/use-api", () => ({ useApi: () => ({}) }));
+const place = { projectId: "TP", taskId: "t1", onReload: () => {} };
 
 const SERVER_NOW = "2026-08-03T12:00:00.000Z";
 const before = (ms: number) => new Date(Date.parse(SERVER_NOW) - ms).toISOString();
@@ -63,7 +66,7 @@ describe("ageAt", () => {
 
 describe("ExecutionPanel", () => {
   it("shows the phase, and keeps time-spent apart from time-since-last-sign-of-life", () => {
-    render(<ExecutionPanel execution={payload()} />);
+    render(<ExecutionPanel {...place} execution={payload()} />);
 
     expect(screen.getByText("gates:build")).toBeTruthy();
     expect(screen.getByText(/running 55m/)).toBeTruthy();
@@ -74,20 +77,20 @@ describe("ExecutionPanel", () => {
   // attempts spent rather than an attempt number, so neither can be rendered as if it meant
   // something. The fixture carries both, exactly as the API does.
   it("renders no attempt count and no last error, though the wire carries both", () => {
-    const { container } = render(<ExecutionPanel execution={payload()} />);
+    const { container } = render(<ExecutionPanel {...place} execution={payload()} />);
 
     expect(screen.queryByText(/attempt/i)).toBeNull();
     expect(screen.queryByText(/error/i)).toBeNull();
   });
 
   it("keeps the run identity out of the page", () => {
-    const { container } = render(<ExecutionPanel execution={payload()} />);
+    const { container } = render(<ExecutionPanel {...place} execution={payload()} />);
 
     expect(container.textContent).not.toContain("run-1");
   });
 
   it("shows a live run as live", () => {
-    const { container } = render(<ExecutionPanel execution={payload({ phaseAt: before(3_000) })} />);
+    const { container } = render(<ExecutionPanel {...place} execution={payload({ phaseAt: before(3_000) })} />);
 
     expect(container.querySelector('[data-testid="run-live"]')).toBeTruthy();
     expect(container.querySelector(".animate-pulse")).toBeTruthy();
@@ -96,7 +99,7 @@ describe("ExecutionPanel", () => {
   // A worker killed mid-run keeps its phase until the lease expires, and the lease is only swept
   // when some worker next polls that project — so a pulsing "live" dot would lie for up to 2h
   it("stops claiming a run is alive once it has gone quiet", () => {
-    const { container } = render(<ExecutionPanel execution={payload({ phaseAt: before(20 * 60_000) })} />);
+    const { container } = render(<ExecutionPanel {...place} execution={payload({ phaseAt: before(20 * 60_000) })} />);
 
     expect(container.querySelector('[data-testid="run-quiet"]')).toBeTruthy();
     expect(container.querySelector(".animate-pulse")).toBeNull();
@@ -107,19 +110,19 @@ describe("ExecutionPanel", () => {
   // nothing in that window would hide a task a worker is actively holding — and the fleet console
   // calls the same state "starting".
   it("shows a claimed run that has not reported a phase yet", () => {
-    render(<ExecutionPanel execution={payload({ phase: undefined, phaseAt: null })} />);
+    render(<ExecutionPanel {...place} execution={payload({ phase: undefined, phaseAt: null })} />);
 
     expect(screen.getByText("starting")).toBeTruthy();
   });
 
   it("renders nothing at all when no run holds the task", () => {
-    const { container } = render(<ExecutionPanel execution={{ phaseAt: null, startedAt: null }} />);
+    const { container } = render(<ExecutionPanel {...place} execution={{ phaseAt: null, startedAt: null }} />);
 
     expect(container.innerHTML).toBe("");
   });
 
   it("renders nothing when the task predates the execution subdocument", () => {
-    const { container } = render(<ExecutionPanel />);
+    const { container } = render(<ExecutionPanel {...place} />);
 
     expect(container.innerHTML).toBe("");
   });
@@ -127,7 +130,7 @@ describe("ExecutionPanel", () => {
 
 describe("naming the machine", () => {
   it("shows the worker's name when the API resolved one", () => {
-    const { container } = render(<ExecutionPanel execution={payload({ workerName: "rig-laptop" })} />);
+    const { container } = render(<ExecutionPanel {...place} execution={payload({ workerName: "rig-laptop" })} />);
 
     expect(screen.getByText(/rig-laptop/)).toBeTruthy();
     expect(container.textContent).not.toContain("w-laptop");
@@ -135,7 +138,7 @@ describe("naming the machine", () => {
 
   // Better a raw id than nothing: the operator can still match it against the fleet console.
   it("falls back to the id when no name came back", () => {
-    render(<ExecutionPanel execution={payload()} />);
+    render(<ExecutionPanel {...place} execution={payload()} />);
 
     expect(screen.getByText(/w-laptop/)).toBeTruthy();
   });
@@ -153,25 +156,25 @@ describe("the last run, when no pull request speaks for it", () => {
   };
 
   it("says how it ended and whose machine said so", () => {
-    render(<ExecutionPanel lastRun={lastRun} />);
+    render(<ExecutionPanel {...place} lastRun={lastRun} />);
     expect(screen.getByText("Refused: review").className).toContain("text-danger");
     expect(screen.getByTestId("last-run").textContent).toContain("build-mini (ann) · 20m ago");
   });
 
   it("says it in the words a board uses, not those of the fleet", () => {
-    render(<ExecutionPanel lastRun={{ ...lastRun, outcome: "machineFault", refusedBy: "" }} />);
+    render(<ExecutionPanel {...place} lastRun={{ ...lastRun, outcome: "machineFault", refusedBy: "" }} />);
     expect(screen.getByText("Didn't finish")).toBeTruthy();
     expect(screen.queryByText("Machine fault")).toBeNull();
   });
 
   it("gives way to a run that is going on", () => {
-    render(<ExecutionPanel execution={payload()} lastRun={lastRun} />);
+    render(<ExecutionPanel {...place} execution={payload()} lastRun={lastRun} />);
     expect(screen.queryByTestId("last-run")).toBeNull();
     expect(screen.getByText("gates:build")).toBeTruthy();
   });
 
   it("shows nothing for a task no run was made for", () => {
-    const { container } = render(<ExecutionPanel lastRun={null} />);
+    const { container } = render(<ExecutionPanel {...place} lastRun={null} />);
     expect(container.innerHTML).toBe("");
   });
 });

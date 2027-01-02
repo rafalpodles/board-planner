@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isValidObjectId } from "mongoose";
 import { withWorker } from "@/lib/middleware";
+import { stopsFor } from "@/lib/run-stop";
 import { phaseFrom, recordTaskPhase } from "@/lib/task-service";
 
 // withWorker owns the credential and 403s a path segment that names someone else's worker; the
@@ -43,5 +44,6 @@ export const POST = withWorker(async (request, { worker, db }) => {
 
   // A worker that no longer holds the task, or an event overtaken by a newer one, wrote nothing —
   // which is the expected outcome of a race, not an error the run should react to
-  return NextResponse.json({ applied });
+  const stops = applied ? await stopsFor(db, String(worker._id)) : [];
+  return NextResponse.json({ applied, ...(stops.length ? { stops } : {}) });
 });

@@ -13,6 +13,8 @@ const messageFind = vi.fn();
 vi.mock("@/models/pmMessage", () => ({
   PmMessage: { findOne: messageFindOne, findOneAndUpdate: messageFindOneAndUpdate, updateOne: messageUpdateOne, find: messageFind },
 }));
+const raiseBoardVersion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion }));
 vi.mock("@/lib/grants", () => ({ permissionsIn }));
 const renameColumn = vi.fn();
 const replaceColumns = vi.fn();
@@ -161,6 +163,7 @@ describe("deciding a proposal", () => {
     expect(stored.proposal!.error).toBe(
       'Add column "Design": A board may have at most 20 columns. Applied before it: Add column "QA".'
     );
+    expect(raiseBoardVersion.mock.calls, "QA is on the board, and the answer is a refusal (BP-1248)").toEqual([[db, PROJECT_ID]]);
   });
 
   it("says nothing was changed when the first operation fails", async () => {
@@ -169,6 +172,7 @@ describe("deciding a proposal", () => {
     await decideProposal(db, PROJECT_ID, MESSAGE_ID, person, "apply");
 
     expect(stored.proposal!.error).toBe('Add column "QA": Column labels must be 1-40 chars. Nothing was changed.');
+    expect(raiseBoardVersion).not.toHaveBeenCalled();
   });
 
   it("dismisses without applying", async () => {
@@ -236,6 +240,7 @@ describe("an apply the server could not finish", () => {
 
     expect(stored.proposal!.status).toBe("failed");
     expect(stored.proposal!.error).toBe('Add column "Design": the server could not finish it. Applied before it: Add column "QA".');
+    expect(raiseBoardVersion.mock.calls).toEqual([[db, PROJECT_ID]]);
   });
 
   it("is put down as failed when the process stopped mid-apply, naming what it applied", async () => {

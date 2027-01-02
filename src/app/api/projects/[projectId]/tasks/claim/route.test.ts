@@ -12,6 +12,8 @@ const projectFindOne = vi.fn();
 const projectSelect = vi.fn();
 const workerFindOthers = vi.fn();
 
+const raiseBoardVersion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion }));
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/models/project", () => ({
   Project: { findOne: () => ({ select: (fields: string) => (projectSelect(fields), { lean: projectFindOne }) }) },
@@ -224,6 +226,28 @@ describe("POST /tasks/claim", () => {
   });
 
   // Otherwise locking the only worker of a project also stops the queue healing itself
+  it("tells open boards of a claim, of a task given back and of expired leases, and of no empty poll (BP-1248)", async () => {
+    const claim = async () => {
+      raiseBoardVersion.mockClear();
+      await POST(request(authed), { params: Promise.resolve({ projectId: "CP" }) });
+      return raiseBoardVersion.mock.calls;
+    };
+    const raise = [scopedToDefaultOrganisation(), OID];
+    expect(await claim()).toEqual([raise]);
+
+    snapshotFor.mockResolvedValue(null as never);
+    expect(await claim()).toEqual([raise, raise]);
+
+    claimNextTask.mockResolvedValue(null);
+    expect(await claim()).toEqual([]);
+
+    releaseExpiredTasks.mockResolvedValue(2);
+    expect(await claim()).toEqual([raise]);
+
+    releaseExpiredTasks.mockRejectedValue(new Error("after the first of two"));
+    expect(await claim()).toEqual([raise]);
+  });
+
   it("frees expired leases before the verdict can refuse the caller", async () => {
     verdictFor.mockReturnValue({ ok: false, reason: "locked" });
 
@@ -726,6 +750,7 @@ describe("claiming a task whose agent runs on a coding CLI", () => {
     const response = await claim();
 
     expect(response.status).toBe(204);
+    expect(raiseBoardVersion, "once for the claim, once for the give-back").toHaveBeenCalledTimes(2);
     expect(releaseTask).toHaveBeenCalledWith(scopedToDefaultOrganisation(), OID, "t1", expect.objectContaining({ refund: true }));
   });
 

@@ -15,6 +15,9 @@ const notifyPasswordChanged = vi.fn();
 const notifyAddressChanged = vi.fn();
 const hash = vi.fn();
 
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion: vi.fn() }));
+vi.mock("@/models/task", () => ({ Task: { distinct: async () => [] } }));
+vi.mock("@/models/agent", () => ({ Agent: { distinct: async () => [] } }));
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 const revokePendingInvitationsFor = vi.fn();
 vi.mock("@/lib/invitations", () => ({ revokePendingInvitationsFor }));

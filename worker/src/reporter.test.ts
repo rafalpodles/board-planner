@@ -78,6 +78,34 @@ describe("createReporter", () => {
     expect(api.comment.mock.calls[0][2]).toMatch(/usage limit reached/);
   });
 
+  // BP-1278
+  it("explains a stopped run first, then ends that run by its id", async () => {
+    const api = apiSpy();
+    await createReporter(api, statuses).stopped(task, "Ann", "What it had committed is on the branch `x`.");
+
+    expect(api.comment).toHaveBeenCalledWith("CP", "t1", "The run was stopped by Ann.\n\nWhat it had committed is on the branch `x`.");
+    expect(api.release).toHaveBeenCalledWith("CP", "t1", { stoppedRun: task.runId });
+    expect(api.comment.mock.invocationCallOrder[0]).toBeLessThan(api.release.mock.invocationCallOrder[0]);
+    expect(api.setStatus).not.toHaveBeenCalled();
+  });
+
+  it("posts no secret that the reason for a failed push carried", async () => {
+    const api = apiSpy();
+    await createReporter(api, statuses).stopped(task, "Ann", "could not be pushed: https://x:ghp_abcdefghijklmnopqrstuvwxyz0123456789@github.com");
+
+    expect(api.comment.mock.calls[0][2]).toContain("could not be pushed");
+    expect(api.comment.mock.calls[0][2]).not.toContain("ghp_abcdefghijklmnopqrstuvwxyz0123456789");
+  });
+
+  it("queues the ending of a stopped run, with its id, when the board does not answer", async () => {
+    const api = apiSpy();
+    api.release.mockRejectedValue(new Error("offline"));
+    const outbox = { add: vi.fn(), flush: vi.fn(), pending: () => 0 };
+    await createReporter(api, statuses, vi.fn(), outbox).stopped(task, "Ann", "Nothing had been committed.");
+
+    expect(outbox.add).toHaveBeenCalledWith({ kind: "release", projectId: "CP", taskId: "t1", refund: true, stoppedRun: task.runId });
+  });
+
   it("requeues a crashed run through the release endpoint, charging the attempt", async () => {
     const api = apiSpy();
     await createReporter(api, statuses).requeued(task, "the run timed out");
@@ -85,6 +113,17 @@ describe("createReporter", () => {
     expect(api.release).toHaveBeenCalledWith("CP", "t1", { refund: false });
     expect(api.setStatus).not.toHaveBeenCalled();
     expect(api.comment.mock.calls[0][2]).toMatch(/the run timed out/);
+  });
+
+  // BP-1278: a task whose run was stopped meanwhile, or whose attempts ran out, goes to review instead
+  it.each([
+    ["released", "The worker stopped working on the task: the run timed out"],
+    ["requeued", "The run failed.\n\nthe run timed out"],
+  ] as const)("says only what the worker did when a run is %s, because the board or a person decides where the task goes", async (ending, said) => {
+    const api = apiSpy();
+    await createReporter(api, statuses)[ending]({ ...task, attempts: 0 }, "the run timed out");
+
+    expect(api.comment.mock.calls[0][2]).toBe(said);
   });
 
   it("says which attempt failed when it requeues, so a board reader can see them climb", async () => {

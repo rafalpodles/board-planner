@@ -5,6 +5,7 @@ const check = vi.fn();
 const syncProjectToCoda = vi.fn();
 const plan = vi.hoisted(() => ({ value: "pro" as "free" | "pro" }));
 
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion: vi.fn() }));
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUser }));
 vi.mock("@/lib/grants", () => ({ check }));

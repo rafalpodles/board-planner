@@ -250,6 +250,16 @@ const taskSchema = new Schema<ITask>(
       phase: { type: String },
       phaseAt: { type: Date },
       phaseSeq: { type: Number },
+      // No default: a run nobody asked to stop carries no such field
+      stop: {
+        type: {
+          runId: { type: String, required: true },
+          by: { type: Schema.Types.ObjectId, ref: "User", required: true },
+          at: { type: Date, required: true },
+        },
+        _id: false,
+        default: undefined,
+      },
     },
     // Hidden whole, because raw tasks are spread into many answers
     hold: {
@@ -375,6 +385,10 @@ taskSchema.index({ sprint: 1 });
 taskSchema.index({ agent: 1 });
 // The fleet console polls the worker join every 5s; unindexed, each poll scans the collection
 taskSchema.index({ "execution.workerId": 1 });
+taskSchema.index(
+  { organisation: 1, "execution.stop.runId": 1 },
+  { partialFilterExpression: { "execution.stop.runId": { $exists: true } } }
+);
 // The worker asks "what is waiting on me" on every refresh, and the answer is nearly always
 // nothing — unindexed, that question is a scan of every task in every project on each poll
 taskSchema.index({ "decision.workerId": 1 });

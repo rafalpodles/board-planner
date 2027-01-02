@@ -6,6 +6,8 @@ const logActivity = vi.fn();
 const logActivities = vi.fn();
 const announceStatusChange = vi.fn();
 const createNotifications = vi.fn();
+const raiseBoardVersion = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion }));
 
 vi.mock("./db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/activity", () => ({ logActivity, logActivities }));
@@ -138,6 +140,19 @@ const silent = () => heldByBen(new Date(Date.now() - HOLD_LEASE_MS - 1_000));
 const HELD = { ok: false, status: 409, error: expect.stringMatching(/^AA-7 is held by Ben \(@ben\) through Claude Code/), holdConflict: { client: "Claude Code" } };
 
 beforeEach(() => vi.clearAllMocks());
+
+describe("telling open boards of a question (BP-1284)", () => {
+  it("does so once the history says when the task came to review, and not for a report delivered twice or refused", async () => {
+    const { db } = board(running());
+    await ask(db);
+    expect(raiseBoardVersion.mock.calls).toEqual([[db, PROJECT]]);
+    expect(logActivity.mock.invocationCallOrder[0]).toBeLessThan(raiseBoardVersion.mock.invocationCallOrder[0]);
+
+    await ask(db);
+    await ask(db, "r9");
+    expect(raiseBoardVersion).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("telling people an agent asks (BP-1285)", () => {
   it("sends the assignee and the watchers one notification, and no other for the move", async () => {

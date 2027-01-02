@@ -277,11 +277,12 @@ export function ListView({
     [listColumns],
   );
 
+  // Followed by task, not by place: another person's change that shifts the rows must not scroll them
+  const focusedId = tasks[focusedIndex]?._id;
   useEffect(() => {
-    if (focusedIndex >= 0 && rowRefs.current[focusedIndex]) {
-      rowRefs.current[focusedIndex]?.scrollIntoView({ block: "nearest" });
-    }
-  }, [focusedIndex]);
+    if (focusedId) rowRefs.current[focusedIndex]?.scrollIntoView({ block: "nearest" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusedId]);
 
   function handleSort(field: SortKey) {
     if (!onSortChange) return;

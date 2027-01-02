@@ -18,6 +18,7 @@ import {
   seedHardColours,
 } from "./seed";
 import { signIn } from "./session";
+import { cutBoardSignal } from "./board-poll";
 
 /**
  * BP-702 decision: computed colours, not screenshots. The repo keeps no screenshot baseline, and a
@@ -33,6 +34,7 @@ test.beforeEach(async () => {
   await seed();
   await seedHardColours();
 });
+test.beforeEach(({ page }) => cutBoardSignal(page));
 
 const board = `/projects/${PROJECT_KEY}`;
 const taskUrl = (n: number) => `${board}/tasks/${n}`;

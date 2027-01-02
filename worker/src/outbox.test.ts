@@ -456,6 +456,16 @@ describe("createOutbox", () => {
     expect(api.release).toHaveBeenCalledWith("CP", "t1", { refund: false });
   });
 
+  it("names the stopped run when that is what was queued, and drops it once that run no longer holds the task", async () => {
+    const release = vi.fn<ApiClient["release"]>().mockRejectedValueOnce(new ApiError("POST failed: 412", 412, ""));
+    const api = apiSpy({ release });
+    const outbox = createOutbox(memoryStore(), vi.fn());
+    outbox.add({ kind: "release", projectId: "CP", taskId: "t1", refund: true, stoppedRun: "run-1" });
+
+    expect(await outbox.flush(api)).toEqual({ delivered: 0, pending: 0, dropped: 1 });
+    expect(api.release).toHaveBeenCalledWith("CP", "t1", { stoppedRun: "run-1" });
+  });
+
   it("releases with a refund when that is what was queued", async () => {
     const store = memoryStore();
     const outbox = createOutbox(store, vi.fn());

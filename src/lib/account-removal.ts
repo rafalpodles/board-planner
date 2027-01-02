@@ -1,4 +1,5 @@
 import type { HydratedDocument } from "mongoose";
+import { raiseBoardVersion } from "@/lib/board-version";
 import type { ScopedDb } from "@/lib/db-scope";
 import { eraseAccountTraces } from "@/lib/account-erasure";
 import { boardsLeftWithoutManager, boardsOnlyManagedBy } from "@/lib/grants";
@@ -12,6 +13,11 @@ const ACTIVE_ADMINS = { role: "admin", deactivatedAt: null } as const;
 export type AccountRemoval =
   | { ok: true }
   | { ok: false; status: 404 | 400 | 409; error: string; boards?: unknown[] };
+
+async function boardsShowing(db: ScopedDb, userId: IUser["_id"]) {
+  const agents = await db.Agent.distinct("_id", { scope: "user", owner: userId });
+  return db.Task.distinct("project", { $or: [{ assignee: userId }, { createdBy: userId }, { agent: { $in: agents } }] });
+}
 
 /**
  * Deletes an account for good, whoever asks: an administrator removing a colleague, or a person
@@ -77,19 +83,26 @@ export async function removeAccount(
     }
   }
 
+  const boards = await boardsShowing(db, user._id).catch((err) => {
+    console.error("Could not list the boards that show a deleted account:", err);
+    return [];
+  });
+
   // Before the delete, and after the mark above. A failure here gives the mark back, so a person who
   // asked for this is not left locked out of an account half emptied; erasing again is harmless
   let label: string;
   try {
     label = await eraseAccountTraces(db, user);
   } catch (error) {
+    await raiseBoardVersion(db, boards);
     if (markedAt) await unmark(db, user, markedAt).catch(() => {});
     throw error;
   }
 
   // The delete's own answer, not a discarded one: two requests deleting the same account otherwise
   // both hear that they did it, and the checks above are read-then-write.
-  const deleted = await db.User.findByIdAndDelete(user._id);
+  // The boards hear of it even if this fails: they are erased already, and a retry would not find them.
+  const deleted = await db.User.findByIdAndDelete(user._id).finally(() => raiseBoardVersion(db, boards));
   if (!deleted) return { ok: false, status: 404, error: "User not found" };
 
   // After the delete: the account is already gone, and a step that throws would take the only record

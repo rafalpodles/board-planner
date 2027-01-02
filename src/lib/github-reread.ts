@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import type { Types } from "mongoose";
+import { raiseBoardVersion } from "./board-version";
 import type { ScopedDb } from "./db-scope";
 import { GitHubRateLimited, GitHubRefused } from "./github";
 import { rereadPullRequest, syncGithubPullRequest, type SyncableProject } from "./github-sync";
@@ -140,6 +141,7 @@ export async function rereadWhenQuiet(db: ScopedDb, projectId: string, { reposit
 }
 
 async function reread(db: ScopedDb, row: IGithubReread): Promise<Outcome> {
+  const wrote = { any: false };
   try {
     if (!(await stillServed(db.organisation))) return { result: "failed", detail: "This organisation is suspended." };
     const project = await db.Project.findById(row.project, PROJECT_FIELDS).lean<RereadProject>();
@@ -147,14 +149,16 @@ async function reread(db: ScopedDb, row: IGithubReread): Promise<Outcome> {
     if (!project.githubToken) return { result: "no_token" };
     if (project.githubConnection?.rejectedAt) return { result: "token_rejected" };
     if ((project.githubConnection?.pausedUntil?.getTime() ?? 0) > Date.now()) return { result: "paused" };
-    return await askGitHub(db, project, row);
+    return await askGitHub(db, project, row, wrote);
   } catch (err) {
     console.error(`GitHub reread of ${row.sha} failed for project ${row.project}:`, err);
     return { result: "failed" };
+  } finally {
+    if (wrote.any) await raiseBoardVersion(db, row.project);
   }
 }
 
-async function askGitHub(db: ScopedDb, project: RereadProject, row: IGithubReread): Promise<Outcome> {
+async function askGitHub(db: ScopedDb, project: RereadProject, row: IGithubReread, wrote: { any: boolean }): Promise<Outcome> {
   const listed = listedRepository(project, row.repository);
   const pulls = newest(row.pulls);
   let held = 0;
@@ -192,6 +196,7 @@ async function askGitHub(db: ScopedDb, project: RereadProject, row: IGithubRerea
         failures.push(round.error);
         return false;
       }
+      if (round.tasksWritten > 0) wrote.any = true;
       if (round.ciUnread) ciUnread.add(number);
       return round.prsLinked + round.prsUnlinked + round.prsOvertaken > 0;
     });
@@ -206,6 +211,7 @@ async function askGitHub(db: ScopedDb, project: RereadProject, row: IGithubRerea
   for (const link of unread.slice(0, MAX_PULLS)) {
     const stop = await ask(async () => {
       const fresh = await rereadPullRequest(db, project, link, { acceptRecent: true });
+      if (fresh) wrote.any = true;
       if (fresh?.ci === "unknown") ciUnread.add(link.number);
       else if (fresh) ciUnread.delete(link.number);
       return fresh !== null;

@@ -96,6 +96,30 @@ describe("loadIdentity", () => {
   });
 });
 
+// BP-1278
+describe("runs somebody stopped, on the heartbeat's answer", () => {
+  const stop = { runId: "run-1", projectId: "69a52e3b399b27d3cbb2c5b7", taskId: "6a7c686f70ed274cf658b1b3", by: "Ann" };
+
+  it("hands on what the board names, beside the standing command", async () => {
+    const onStops = vi.fn();
+    const handlers = handlerStub();
+    const deps = { ...depsWith({ body: { command: "pause", stops: [stop, { runId: "../x" }] }, handlers }), onStops };
+
+    await startHeartbeat(deps).tick();
+
+    expect(onStops.mock.calls).toEqual([[[stop]]]);
+    expect(handlers.pause).toHaveBeenCalledTimes(1);
+  });
+
+  it("says nothing for a board that names none, or is too old to", async () => {
+    const onStops = vi.fn();
+    await startHeartbeat({ ...depsWith({ body: { command: "", stops: [] } }), onStops }).tick();
+    await startHeartbeat({ ...depsWith({ body: { command: "" } }), onStops }).tick();
+
+    expect(onStops).not.toHaveBeenCalled();
+  });
+});
+
 // BP-327: the register response's workerId becomes a filesystem path — repos.ts derives the
 // worktree root from it — so "a non-empty string" was never a strong enough shape for it.
 describe("the workerId a registration hands back", () => {
@@ -171,7 +195,7 @@ describe("startHeartbeat", () => {
     const [, init] = calls(deps).find(([url]) => String(url).endsWith("/api/workers/register"))!;
     expect(init.headers.Authorization).toBe("Bearer cpe_one_time");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,multi-repository");
   });
 
   it("removes the spent enrolment token once the credential is safely on disk", async () => {
@@ -329,7 +353,7 @@ describe("startHeartbeat", () => {
     expect(init.headers.Authorization).toBe("Bearer cpw_existing");
     expect(init.headers["X-Worker-Id"]).toBe("6a7c686f70ed274cf658b1b3");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,multi-repository");
   });
 
   it("aborts the run in flight when the heartbeat is refused", async () => {

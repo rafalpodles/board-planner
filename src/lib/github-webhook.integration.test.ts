@@ -55,6 +55,7 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
     while (followUps.length > 0) await Promise.all(followUps.splice(0));
   };
   const task = async () => (await db.Task.findOne({ project: projectId, taskNumber: 5 }).lean())!;
+  const boardVersion = async () => (await db.Project.findById(projectId).select("boardVersion").lean())!.boardVersion;
   const webhook = async () => (await db.Project.findById(projectId).lean())!.githubWebhook!;
   const pullReads = () => asked.filter((path) => path.endsWith("/pulls/1")).length;
 
@@ -125,6 +126,8 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
     await followedUp();
     expect(await task()).toMatchObject({ status: "todo", linkedPRs: [{ number: 1, ci: "running" }] });
     const { updatedAt } = await task();
+    const linked = await boardVersion();
+    expect(linked).toBeGreaterThan(0);
 
     conclusion = "success";
     const sent = Date.now();
@@ -133,6 +136,7 @@ describe.skipIf(!uri)("a delivery from GitHub, on a real database (BP-1256)", ()
     expect(Date.now() - sent).toBeLessThan(10_000);
     expect(await task()).toMatchObject({ status: "todo", linkedPRs: [{ ci: "success", ciPassed: true }], updatedAt });
     expect(await webhook()).toMatchObject({ lastDelivery: { event: "check_run", result: "stored" } });
+    expect(await boardVersion()).toBeGreaterThan(linked!);
 
     pullState = { state: "closed", merged_at: "2027-01-02T11:00:00Z", updated_at: "2027-01-02T11:00:00Z" };
     await deliver("pull_request", { action: "closed", repository: { html_url: REPOSITORY }, pull_request: pull() });

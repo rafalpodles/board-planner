@@ -50,12 +50,15 @@ export function modelOf(db: ScopedDb, name: string) {
   return model;
 }
 
+// A counter for this server's own processes, which means nothing in a copy
+const NOT_DATA: Record<string, string[]> = { Project: ["boardVersion"] };
+
 // A field the schema hides from every read is still the organisation's data, nested ones included
 export function hiddenPaths(name: string): string[] {
   const hidden: string[] = [];
   const walk = (schema: mongoose.Schema, prefix: string) =>
     schema.eachPath((path, type) => {
-      if (type.options?.select === false) hidden.push(`+${prefix}${path}`);
+      if (type.options?.select === false && !NOT_DATA[name]?.includes(`${prefix}${path}`)) hidden.push(`+${prefix}${path}`);
       const nested = (type as { schema?: mongoose.Schema }).schema;
       if (nested) walk(nested, `${prefix}${path}.`);
     });

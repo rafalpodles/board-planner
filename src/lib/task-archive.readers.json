@@ -55,6 +55,7 @@
     "src/app/api/projects/[projectId]/tasks/reorder/route.ts": "the order is one sequence over the whole board",
     "src/lib/account-erasure.ts": "a deleted account's references are cleared from every task, archived or not",
     "src/lib/account-export.ts": "the tasks the person created, archived or not: an export that left some out would not be their data",
+    "src/lib/account-removal.ts": "which boards showed a deleted account, its archived tasks included: they only hear that something changed",
     "src/lib/board-task.ts": "by id: whether a task that another links to still exists, archived or not",
     "src/lib/checklist-item-route.ts": "by id",
     "src/lib/fleet.ts": "the tasks a run holds: an archived task is never held, and a held one cannot be archived without force",
@@ -80,6 +81,7 @@
     "src/lib/task-parents.ts": "a card names its parent whatever the parent's state",
     "src/app/api/workers/[workerId]/route.ts": "the tasks a run holds, before the worker is deleted: an archived task is never held, and a held one cannot be archived without force",
     "src/migrations/0002-legacy-fields.ts": "a data migration carries every task over, archived ones included, so restoring one loses nothing",
-    "src/migrations/0004-upload-projects.ts": "an archived task still owns the files it embeds, and restoring it must find them readable"
+    "src/migrations/0004-upload-projects.ts": "an archived task still owns the files it embeds, and restoring it must find them readable",
+    "src/lib/run-stop.ts": "by id, and the tasks a run holds: an archived task is never held, and a held one cannot be archived without force"
   }
 }

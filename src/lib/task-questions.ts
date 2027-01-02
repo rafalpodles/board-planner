@@ -2,6 +2,7 @@ import { Types } from "mongoose";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { logActivities, logActivity } from "@/lib/activity";
+import { raiseBoardVersion } from "@/lib/board-version";
 import { columnIdsWithRole, getProjectColumns } from "@/lib/columns";
 import { escalationColumnId } from "@/lib/escalation";
 import { assigneeIdOf, collectRecipients, createNotifications } from "@/lib/in-app-notifications";
@@ -101,6 +102,7 @@ export async function askQuestion(
   if (!moved) return { ok: false, error: "The task changed while its run was asking.", status: 409 };
 
   await logActivity(db, projectId, taskId, actorId, "status_changed", "status", task.status, askedIn);
+  await raiseBoardVersion(db, projectId);
   await announceStatusChange(db, { projectId, taskId, oldTask: task, task: moved, actorId, project, tellFollowers: false });
   announceQuestion(db, { task: moved as ITask, question, actorId, project });
   return { ok: true };

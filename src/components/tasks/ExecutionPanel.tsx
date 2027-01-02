@@ -5,11 +5,15 @@ import { ApiTaskExecution, ApiTaskProof } from "@/types";
 import { ReportedBy } from "@/components/tasks/detail/PullRequestProof";
 import { endState, endedBadly } from "@/lib/run-outcome";
 import { SectionLabel } from "@/components/tasks/detail/atoms";
+import { RunStop } from "@/components/tasks/RunStop";
 
 interface ExecutionPanelProps {
+  projectId: string;
+  taskId: string;
   execution?: ApiTaskExecution;
   /** The newest finished run, when no pull request below speaks for it */
   lastRun?: ApiTaskProof["lastRunWithoutPullRequest"];
+  onReload: () => void | Promise<void>;
 }
 
 const MINUTE = 60_000;
@@ -29,15 +33,21 @@ export function durationLabel(ms: number): string {
 
 
 
-export function ExecutionPanel({ execution, lastRun }: ExecutionPanelProps) {
+export function ExecutionPanel({ projectId, taskId, execution, lastRun, onReload }: ExecutionPanelProps) {
   const { phase, phaseAt, startedAt, asOf, workerId, workerName } = execution ?? {};
   const receivedAt = useRef(Date.now());
   const [sinceFetch, setSinceFetch] = useState(0);
+  const [answered, setAnswered] = useState<{ taskId: string; startedAt?: string | null } | null>(null);
 
   useEffect(() => {
     receivedAt.current = Date.now();
     setSinceFetch(0);
   }, [asOf, phase, phaseAt]);
+
+  const held = !!phase || !!workerId;
+  useEffect(() => {
+    if (held) setAnswered((last) => (last && last.startedAt !== startedAt ? null : last));
+  }, [held, startedAt]);
 
   useEffect(() => {
     if (!phase) return;
@@ -48,7 +58,9 @@ export function ExecutionPanel({ execution, lastRun }: ExecutionPanelProps) {
   // No phase means no run: the field is unset the moment a task leaves the active column, so an
   // absent phase is never a stale one. A worker that has claimed but not yet reported still shows,
   // as "starting", so a held task is never silently invisible.
-  if (!phase && !workerId) {
+  // Kept after the run for whoever asked to stop it here, whose focus is on the line that says so
+  const askedHere = answered?.taskId === taskId;
+  if (!held && !askedHere) {
     if (!lastRun) return null;
     return (
       <section className="flex flex-col gap-2.5" data-testid="last-run">
@@ -76,7 +88,7 @@ export function ExecutionPanel({ execution, lastRun }: ExecutionPanelProps) {
   return (
     <section className="flex flex-col gap-2.5">
       <SectionLabel>Execution</SectionLabel>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
+      {held && <div className="flex flex-wrap items-center gap-2 text-sm">
         <span
           className={`inline-block w-2 h-2 rounded-full ${look.dot}`}
           data-testid={quiet ? "run-quiet" : "run-live"}
@@ -95,7 +107,16 @@ export function ExecutionPanel({ execution, lastRun }: ExecutionPanelProps) {
         {(workerName || workerId) && (
           <span className="text-text-muted">· {workerName || workerId}</span>
         )}
-      </div>
+      </div>}
+      {(execution?.stop || askedHere) && (
+        <RunStop
+          projectId={projectId}
+          taskId={taskId}
+          execution={held ? execution : undefined}
+          onReload={onReload}
+          onAnswered={() => setAnswered({ taskId, startedAt })}
+        />
+      )}
     </section>
   );
 }

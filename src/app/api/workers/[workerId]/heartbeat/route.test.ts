@@ -39,6 +39,9 @@ vi.mock("@/lib/worker-service", async (importOriginal) => {
   return { ...actual, verifyWorkerCredential, touchWorker };
 });
 
+const stopsFor = vi.fn(async (): Promise<unknown[]> => []);
+vi.mock("@/lib/run-stop", () => ({ stopsFor }));
+
 const { POST } = await import("./route");
 
 const WORKER_ID = "69a52e3b399b27d3cbb2c5a5";
@@ -661,6 +664,21 @@ describe("POST heartbeat — what one worker may store about itself", () => {
 
 // BP-1070. What the worker says it can do decides whether a project that lists several repositories
 // is offered to it at all.
+// BP-1278
+describe("POST heartbeat — runs somebody stopped", () => {
+  const stop = { runId: "run-1", projectId: PROJECT_ID, taskId: "69a52e3b399b27d3cbb2c5c9", by: "Ann" };
+
+  it("names this machine's stopped runs beside the standing command", async () => {
+    stopsFor.mockResolvedValueOnce([stop]);
+    const { req, ctx } = request();
+
+    const body = await (await POST(req, ctx)).json();
+
+    expect(body.stops).toEqual([stop]);
+    expect(stopsFor).toHaveBeenCalledWith(expect.anything(), WORKER_ID);
+  });
+});
+
 describe("POST heartbeat — the multi-repository capability", () => {
   const API = "https://github.com/owner/api";
   const WEB = "https://github.com/owner/web";

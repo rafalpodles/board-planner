@@ -18,7 +18,7 @@ export async function noteMovedBase(run: {
   baseBranch: string;
   baseSha: string;
   changedFiles: () => Promise<string[]>;
-  delivery: Delivery;
+  delivery: Pick<Delivery, "noteBaseMoved">;
   worktreePath: string;
   prUrl: string;
   failed: (message: string) => Promise<void>;

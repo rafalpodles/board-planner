@@ -45,7 +45,7 @@ import {
   storedExecution,
 } from "./seed";
 import { signIn } from "./session";
-import { silenceBoardPoll } from "./board-poll";
+import { cutBoardSignal, silenceBoardPoll } from "./board-poll";
 import { expectToast, recordedToasts, recordToasts } from "./toasts";
 
 /**
@@ -143,6 +143,7 @@ function taskCreated(page: Page) {
 test.beforeEach(async () => {
   await seed();
 });
+test.beforeEach(({ page }) => cutBoardSignal(page));
 
 test.describe("duplicate", () => {
   // What the copy has to carry, planted on the original first: every field the payload names is

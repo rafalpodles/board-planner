@@ -6,6 +6,7 @@ const check = vi.fn();
 const taskFind = vi.fn();
 const taskBulkWrite = vi.fn();
 
+vi.mock("@/lib/board-version", () => ({ raiseBoardVersion: vi.fn() }));
 vi.mock("@/lib/db", () => ({ connectDB: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUser, RateLimitError: class extends Error {} }));
 vi.mock("@/lib/grants", () => ({ check }));
