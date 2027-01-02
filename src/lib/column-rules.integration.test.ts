@@ -1302,6 +1302,22 @@ describe.skipIf(!uri)("a done column's rules, through the real routes on a real 
       expect(answer.columns[0].reasons.map(({ reason }) => reason).sort()).toEqual([...moved].sort());
     });
 
+    it("gives the reason a move gives where the host of a pull request has no token", async () => {
+      const { encryptSecret } = await import("./encryption");
+      const onGitlab = link({ provider: "gitlab", state: "open", url: "https://gitlab.com/acme/app/-/merge_requests/7" });
+      const both = { repositories: [{ url: REPO }, { url: "https://gitlab.com/acme/app" }] };
+      const reasons = async (over: object, linkedPRs: object[]) => {
+        await board([MERGED], over);
+        const id = await task({ linkedPRs });
+        const { answer } = await ask("owner", { columnRules: [MERGED] });
+        return [answer.columns[0].reasons[0].reason, (await move(id, "admin")).body.ruleConflict!.missing[0].reason];
+      };
+      expect(await reasons({ githubToken: "" }, [])).toEqual(["unread", "unread"]);
+      expect(await reasons({ githubToken: "" }, [link({ state: "open" })])).toEqual(["unread", "unread"]);
+      expect(await reasons({ ...both, gitlabToken: "" }, [onGitlab])).toEqual(["unread", "unread"]);
+      expect((await reasons({ ...both, githubToken: "", gitlabToken: encryptSecret("glpat", db.organisation) }, [onGitlab]))[0]).toBe("not_merged");
+    });
+
     it("is for whoever may set the rules, a connection of theirs included, and refuses a rule the board cannot have", async () => {
       expect((await ask("member", { columnRules: [MERGED] })).status).toBe(403);
       expect((await ask("adminToken", { columnRules: [MERGED] })).status).toBe(200);

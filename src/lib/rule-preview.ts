@@ -17,7 +17,7 @@ type Reviewed = RuledTask & { taskNumber: number; linkedPRs?: ILinkedPR[] | null
  * board last read, since asking about each would be hundreds of requests. Nothing is written. A task
  * already done is not judged, here or later.
  */
-export async function previewRules(db: ScopedDb, projectId: string, board: RuleBoard & { key?: string }): Promise<ColumnRulesPreview> {
+export async function previewRules(db: ScopedDb, projectId: string, board: Parameters<typeof unreadWithoutAsking>[0] & { key?: string }): Promise<ColumnRulesPreview> {
   const columns = getProjectColumns(board);
   const review = columns.filter(({ role }) => role === "review").map(({ id }) => id);
   const tasks = await db.Task.find({ project: projectId, status: { $in: review }, ...NOT_ARCHIVED }, "taskNumber category checklist.done linkedPRs")

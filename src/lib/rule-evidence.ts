@@ -142,9 +142,21 @@ const unlinkedOnGitlab = (project: RuleBoard, links: readonly unknown[]): Unread
     ? null
     : nothingRead({ why: "a merge request on GitLab is linked only when the board is synced, in Settings, Integrations", short: "Sync the board" });
 
+type Tokens = Pick<ReadableProject, "githubToken" | "gitlabToken">;
+const hasToken = (project: Tokens, link: ILinkedPR): boolean => !!project[TOKENS[hostOf(link)]];
+const canBeAsked = (project: RuleBoard, links: ILinkedPR[]): ILinkedPR[] =>
+  links.filter((link) => (hostOf(link) === "github" ? githubRepositories(project).length > 0 : isOwnPullRequest(project, link.url)));
+
+function withoutTokenFor(project: RuleBoard & Tokens, toRead: ILinkedPR[]): Unread | null {
+  const noToken = toRead.find((link) => !hasToken(project, link));
+  if (noToken) return noTokenFor(hostOf(noToken));
+  return !project.githubToken && githubRepositories(project).length > 0 && !toRead.some((link) => hasToken(project, link)) ? noTokenFor("github") : null;
+}
+
 /** What a move would answer without asking anybody: on a board with nothing on GitHub it looks for no other merge request */
-export const unreadWithoutAsking = (project: RuleBoard, links: readonly unknown[]): Unread | null =>
-  githubRepositories(project).length > 0 ? null : unlinkedOnGitlab(project, links);
+export function unreadWithoutAsking(project: RuleBoard & Tokens, links: ILinkedPR[]): Unread | null {
+  return withoutTokenFor(project, canBeAsked(project, links)) ?? (githubRepositories(project).length > 0 ? null : unlinkedOnGitlab(project, links));
+}
 
 async function linkWhatIsMissing(db: ScopedDb, project: SyncableProject, task: Task, repositories: string[]): Promise<ILinkedPR[]> {
   const token = decryptSecret(project.githubToken!, db.organisation);
@@ -220,9 +232,9 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, asking: As
   if (!project) return null;
   const repositories = githubRepositories(project);
   const links = task.linkedPRs ?? [];
-  const toRead = links.filter((link) => !asked.includes(link.url) && (hostOf(link) === "github" ? repositories.length > 0 : isOwnPullRequest(project, link.url)));
+  const toRead = canBeAsked(project, links).filter((link) => !asked.includes(link.url));
   const linked = toRead
-    .filter((link) => project[TOKENS[hostOf(link)]])
+    .filter((link) => hasToken(project, link))
     .sort(
       (one, other) =>
         Number(isOwnPullRequest(project, other.url)) - Number(isOwnPullRequest(project, one.url)) ||
@@ -230,8 +242,7 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, asking: As
         new Date(other.updatedAt).getTime() - new Date(one.updatedAt).getTime()
     )
     .slice(0, MOST_READ);
-  const noToken = toRead.find((link) => !project[TOKENS[hostOf(link)]]);
-  const withoutToken = noToken || (repositories.length > 0 && !project.githubToken) ? noTokenFor(hostOf(noToken)) : null;
+  const withoutToken = withoutTokenFor(project, toRead);
   const looksForMore = depth === "full" && repositories.length > 0 && !!project.githubToken;
   if (linked.length === 0 && !looksForMore) {
     return withoutToken ?? unlinkedOnGitlab(project, links);
@@ -255,7 +266,7 @@ async function readAgain(db: ScopedDb, projectId: string, task: Task, asking: As
     const answers = await Promise.allSettled([...linked.map(async (link) => reread([link])), missing]);
     const at = answers.findIndex(({ status }) => status === "rejected");
     if (at >= 0) return notRead((answers[at] as PromiseRejectedResult).reason, hostOf(linked[at]));
-    return (noToken && withoutToken) || ciUnread(answers.flatMap((answer) => (answer.status === "fulfilled" ? answer.value : [])));
+    return withoutToken ?? ciUnread(answers.flatMap((answer) => (answer.status === "fulfilled" ? answer.value : [])));
   };
   return withinDeadline(asking, read().catch((err) => couldNotRead(err, task, project, host)), host);
 }

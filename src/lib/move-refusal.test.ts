@@ -64,6 +64,13 @@ describe("what a refused move is missing", () => {
       expect(missingItems(unread(short, ...nothing, { rule: "checklist", reason: "unticked", open: 1 }))).toEqual({ items: [said, "1 acceptance criterion open"], cause: undefined });
     });
 
+    it("is the latest commit for an approval, which the board itself knows", () => {
+      const both = [{ rule: "merged", reason: "unread", known: "unread", pullRequest: 7 }, { rule: "approved", reason: "unread", known: "unread", pullRequest: 7 }] as const;
+      expect(missingItems(unread("GitHub did not answer", ...both)).items).toEqual(["Pull request #7 and latest commit could not be read: GitHub did not answer"]);
+      expect(missingItems(unread("GitHub did not answer", both[1])).items).toEqual(["Latest commit of #7 could not be read: GitHub did not answer"]);
+      expect(missingItems(unread("GitHub did not answer", { ...both[1], known: "approval_out_of_date" }))).toEqual({ items: ["Approval out of date on #7"], cause: "GitHub did not answer" });
+    });
+
     it("is on the one line of a bulk move too", () => {
       expect(refusedBecause(refusal({ ruleConflict: unread("GitHub asked too often, try in 4 min", { rule: "merged", reason: "unread", known: "not_merged", pullRequest: 7 }) }))).toBe(
         "Pull request #7 not merged. GitHub asked too often, try in 4 min"

@@ -60,6 +60,7 @@ export function DoneColumnRules({ projectId, project, replaceProject }: Pick<Sec
   // `before` is what the edit started from: a save over anything else is refused by the server
   const [edit, setEdit] = useState<{ before: IColumnRule[]; rules: IColumnRule[] } | null>(null);
   const [typedBranch, setTypedBranch] = useState<string | null>(null);
+  const [inBranch, setInBranch] = useState(false);
   const [answer, setAnswer] = useState<{ asked: string; preview: ColumnRulesPreview | null } | null>(null);
 
   // Kept once it is no edit any more, it would stand against the next change made elsewhere
@@ -202,10 +203,20 @@ export function DoneColumnRules({ projectId, project, replaceProject }: Pick<Sec
         );
       })}
 
-      {(rules.some(asksForPullRequest) || branchDirty) && (
+      {(rules.some(asksForPullRequest) || branchDirty || inBranch) && (
         <SettingRow label="Base Branch" htmlFor={holds(project, "worker.manage") ? branchId : undefined}>
           {holds(project, "worker.manage") ? (
-            <Input id={branchId} value={branch} error={branchValid ? undefined : "Not a branch name."} autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setTypedBranch(e.target.value)} />
+            <Input
+              id={branchId}
+              value={branch}
+              error={branchValid ? undefined : "Not a branch name."}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              onChange={(e) => setTypedBranch(e.target.value)}
+              onFocus={() => setInBranch(true)}
+              onBlur={() => setInBranch(false)}
+            />
           ) : (
             <p className="break-words text-body">{storedBranch}</p>
           )}

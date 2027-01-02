@@ -203,12 +203,17 @@ describe("the base branch", () => {
     await waitFor(() => expect(sent()).toEqual({ worker: { policy: { baseBranch: "develop" } } }));
   });
 
-  it("stays in sight while it is changed, though no rule asks for it any more", async () => {
+  it("stays in sight while it is changed or typed in, though no rule asks for it any more", async () => {
     show({ columnRules: [MERGED] });
-    fireEvent.change(screen.getByLabelText("Base Branch"), { target: { value: "--x" } });
+    const field = screen.getByLabelText<HTMLInputElement>("Base Branch");
+    const type = (value: string) => fireEvent.change(field, { target: { value } });
+    type("--x");
     fireEvent.click(rule("Pull Request Merged"));
     expect(screen.getByText("Not a branch name.")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Base Branch"), { target: { value: "main" } });
+    fireEvent.focus(field);
+    for (const value of ["main", "main-2", "main"]) type(value);
+    expect(screen.getByLabelText("Base Branch")).toBe(field);
+    fireEvent.blur(field);
     expect(screen.queryByLabelText("Base Branch")).toBeNull();
     press("Save all");
     await waitFor(() => expect(sent()).toEqual({ columnRules: [], columnRulesBefore: [MERGED] }));
