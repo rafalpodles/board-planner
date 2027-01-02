@@ -64,7 +64,7 @@ export const AGENT_INSTRUCTION_FILE =
 // real hook install path `git add` does track, which is what made the dead clause easy to miss
 // (BP-310).
 export const EXECUTABLE_CONFIG_FILE =
-  /(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.ya?ml|\.npmrc|\.yarnrc(\.yml)?|binding\.gyp)$|(^|\/)(next|vite|vitest|webpack|rollup|jest|babel|astro|svelte|nuxt|tailwind|postcss|playwright|cypress|esbuild|metro|remix|gatsby)\.config\.[cm]?[jt]sx?$|(^|\/)(jest\.config\.json|vitest\.(workspace|projects)\.([cm]?[jt]s|json)|\.mocharc\.([cm]?js|ya?ml|jsonc?)|karma\.conf\.(js|ts|coffee)|cypress\.json)$|(^|\/)(\.babelrc(\.[cm]?js(on)?)?|Makefile|CMakeLists\.txt|\.gitattributes|\.gitmodules)$|(^|\/)(\.husky|\.github\/workflows|\.github\/actions|scripts)\//i;
+  /(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.ya?ml|\.npmrc|\.yarnrc(\.yml)?|binding\.gyp)$|(^|\/)(next|vite|webpack|rollup|babel|astro|svelte|nuxt|tailwind|postcss|esbuild|metro|remix|gatsby)\.config\.[cm]?[jt]sx?$|(^|[/.-])((vitest|jest|playwright|cypress)([.-][^/]*)?\.config([.-][^/]*)?\.([cm]?[jt]sx?|json)|vitest\.(workspace|projects)([.-][^/]*)?\.([cm]?[jt]s|json)|karma([.-][^/]*)?\.conf([.-][^/]*)?\.(js|ts|coffee))$|(^|\/)(\.mocharc([.-][^/]*)?\.([cm]?js|ya?ml|jsonc?)|cypress\.json)$|(^|\/)(\.babelrc(\.[cm]?js(on)?)?|Makefile|CMakeLists\.txt|\.gitattributes|\.gitmodules)$|(^|\/)(\.husky|\.github\/workflows|\.github\/actions|scripts)\//i;
 
 // Manifests that decide what runs *after* this change lands, in a repository whose gates are npm's.
 // On a project's own commands they decide what runs here too, with OWN_COMMANDS_FILE beside them.

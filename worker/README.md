@@ -81,7 +81,7 @@ a killed worker left is removed at the next start. PNG, JPEG, GIF and WebP, told
 5 MB each and 20 MB together: those in the answers to what last stopped the task first, then the
 description, the criteria, and the other comments from the newest. The prompt names each file left out and why, and
 says when its text names an uploaded file by address that the agent does not have. The review gate is
-not given them, and is told so when the question or an answer it reads names one (BP-1325). A picture that
+not given them, and is told so when the task or an answer it reads names one (BP-1325). A picture that
 cannot be fetched fails no run: on a board older than this worker, or one that does not answer, the step
 works without.
 

@@ -219,6 +219,38 @@ describe("reviewGate", () => {
     expect(await asked({ previousRejectionReason: reason })).toEqual(await asked({}));
   });
 
+  describe("an uploaded file the task names, which the reviewer does not get (BP-1325)", () => {
+    const ADDRESS = "/api/uploads/6512f0a1b2c3d4e5f6a70004";
+    const NOT_GIVEN =
+      "You do not have any uploaded file that the task or an answer names by its address (/api/uploads/ and an id): do not guess what it shows, and do not reject the change only because you cannot see it.";
+    const rulesOf = async (over: Partial<ClaimedTask>, diff: Partial<DiffStats> = {}) => {
+      const args = await asked(over, diff);
+      return args[args.indexOf("--append-system-prompt") + 1];
+    };
+
+    it.each<[string, Partial<ClaimedTask>]>([
+      ["an answer", { lastQuestion: question({ answers: [answer(`Like this: ![screen](${ADDRESS})`)] }) }],
+      ["the question", { lastQuestion: question({ text: `Is ${ADDRESS} what you mean?` }) }],
+    ])("is said after the rules on answers when %s names one", async (_where, over) => {
+      expect(await rulesOf(over)).toBe(`${await rulesOf({})}\n\n${ANSWER_RULES}\n\n${NOT_GIVEN}`);
+    });
+
+    it.each<[string, Partial<ClaimedTask>]>([
+      ["the description", { description: `As in ![screen](${ADDRESS})` }],
+      ["an acceptance criterion", { acceptanceCriteria: ["handles zero", `looks like ${ADDRESS}`] }],
+    ])("is said with nobody having answered when %s names one", async (_where, over) => {
+      expect(await rulesOf(over)).toBe(`${await rulesOf({})}\n\n${NOT_GIVEN}`);
+    });
+
+    it.each<[string, Partial<ClaimedTask>, Partial<DiffStats>]>([
+      ["a picture elsewhere", { description: "See https://example.com/screen.png" }, {}],
+      ["the uploads address without a file", { description: "Uploads go through /api/uploads/" }, {}],
+      ["an address only the change holds", {}, { patch: `${patch}\n+fetch("${ADDRESS}")` }],
+    ])("is not said for %s", async (_what, over, diff) => {
+      expect(await rulesOf(over, diff)).toBe(await rulesOf({}));
+    });
+  });
+
   describe("what a person answered (BP-1303)", () => {
     it.each<[string, Partial<ClaimedTask>]>([
       ["nothing stopped the task, or the server does not say", { lastQuestion: null }],
@@ -273,27 +305,6 @@ describe("reviewGate", () => {
       const after = rulesOf(await asked({ lastQuestion: question() }, {}, focus));
 
       expect(after).toBe(`${before}\n\n${ANSWER_RULES}`);
-    });
-
-    describe("names an uploaded file, which the reviewer does not get (BP-1325)", () => {
-      const ADDRESS = "/api/uploads/6512f0a1b2c3d4e5f6a70004";
-      const NOT_GIVEN =
-        " You do not have any uploaded file the quoted words name by its address (/api/uploads/ and an id): do not guess what it shows, and do not reject the change only because you cannot see it.";
-      const rulesOf = async (over: Partial<LastQuestion>) => {
-        const args = await asked({ lastQuestion: question(over) });
-        return args[args.indexOf("--append-system-prompt") + 1];
-      };
-
-      it.each<[string, Partial<LastQuestion>]>([
-        ["an answer", { answers: [answer(`Like this: ![screen](${ADDRESS})`)] }],
-        ["the question", { text: `Is ${ADDRESS} what you mean?` }],
-      ])("is told so when %s names one", async (_where, over) => {
-        expect((await rulesOf(over)).endsWith(`${ANSWER_RULES}${NOT_GIVEN}`)).toBe(true);
-      });
-
-      it.each(["See https://example.com/screen.png", "Uploads go through /api/uploads/"])("is not told so for %s", async (body) => {
-        expect((await rulesOf({ answers: [answer(body)] })).endsWith(ANSWER_RULES)).toBe(true);
-      });
     });
 
     it("gives an answered refusal with its answer, which means nothing without it", async () => {

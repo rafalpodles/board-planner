@@ -1054,7 +1054,7 @@ describe("a run across several repositories", () => {
       await runTaskInRepositories(run.deps, { ...taskWith(IMPLEMENT, REVIEW, PUSH), lastQuestion });
 
       expect(reviewer.asked).toHaveLength(2);
-      for (const asked of reviewer.asked) expect(asked).toContain("You do not have any uploaded file the quoted words name by its address");
+      for (const asked of reviewer.asked) expect(asked).toContain("You do not have any uploaded file that the task or an answer names by its address");
     } finally {
       reviewer.remove();
     }
