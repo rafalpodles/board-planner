@@ -28,6 +28,7 @@ export const NOT_EXPORTED: Record<string, string> = {
   EnrolmentToken: "a machine enrolment code",
   DeviceEnrolment: "a machine enrolment in flight",
   PmOauthState: "a connection in flight",
+  GithubReread: "a question to GitHub in flight",
 };
 
 const CREDENTIAL_FIELD = /hash$/i;

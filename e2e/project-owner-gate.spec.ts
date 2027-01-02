@@ -225,6 +225,15 @@ const RECIPES: Record<string, Recipe> = {
     send: withBody("delete", {}),
     handled: { status: 400, body: /templateId is required/ },
   },
+  "GET /api/projects/[projectId]/github/webhook-secret": { send: get, handled: { status: 200, body: /"configured":false/ } },
+  "POST /api/projects/[projectId]/github/webhook-secret": {
+    send: withBody("post", {}),
+    handled: { status: 200, body: /"secret":"[0-9a-f]{64}"/ },
+  },
+  "DELETE /api/projects/[projectId]/github/webhook-secret": {
+    send: withBody("delete", {}),
+    handled: { status: 200, body: /"configured":false/ },
+  },
   "POST /api/projects/[projectId]/webhooks": {
     send: withBody("post", { url: "" }),
     handled: { status: 400, body: /A valid URL of at most \d+ characters is required/ },

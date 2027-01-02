@@ -85,6 +85,8 @@ export function sanitizeProjectSecrets<T extends object>(project: T, organisatio
 
   // Which identity provider groups give which role is the board's owners' to read, on their own route (BP-862)
   delete obj.groupRoleMap;
+  // The settings screen reads it from its own route, which never answers with the secret
+  delete obj.githubWebhook;
 
   if (Array.isArray(obj.notificationChannels)) {
     const projectLabel = String(obj.key || obj._id || "unknown");

@@ -82,6 +82,28 @@ const connectionSchema = new Schema(
   { _id: false }
 );
 
+const githubWebhookSchema = new Schema(
+  {
+    secret: { type: String, default: "" },
+    createdAt: { type: Date, default: null },
+    pausedUntil: { type: Date, default: null },
+    lastDelivery: {
+      type: new Schema(
+        {
+          id: { type: String, required: true },
+          at: { type: Date, required: true },
+          event: { type: String, default: "" },
+          result: { type: String, required: true },
+          detail: { type: String, default: "" },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
+  },
+  { _id: false }
+);
+
 const projectSchema = new Schema<IProject>(
   {
     name: {
@@ -303,6 +325,7 @@ const projectSchema = new Schema<IProject>(
     },
     githubConnection: { type: connectionSchema, default: () => ({}) },
     gitlabConnection: { type: connectionSchema, default: () => ({}) },
+    githubWebhook: { type: githubWebhookSchema, default: null },
     gitlabRepo: {
       type: String,
       default: "",

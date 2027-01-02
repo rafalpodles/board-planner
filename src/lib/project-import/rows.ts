@@ -128,6 +128,7 @@ function importedProject(source: Row, row: Row, ctx: RowContext): Row {
     },
     githubConnection: {},
     gitlabConnection: {},
+    githubWebhook: null,
     savedViews: list(row.savedViews).flatMap((view, index) => {
       const owner = hexOf(record(list(source.savedViews)[index]).owner);
       const mapped = owner ? ctx.person(owner) : null;

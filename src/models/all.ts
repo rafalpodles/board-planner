@@ -38,6 +38,7 @@ import "./sprint";
 import "./task";
 import "./trackerLink";
 import "./trackerSync";
+import "./githubReread";
 import "./organisation";
 import "./user";
 import "./worker";

@@ -1086,6 +1086,36 @@ export interface RepositoryConnection {
   missingAccess?: ("checks" | "statuses")[];
 }
 
+export type GithubDeliveryResult =
+  | "reading"
+  | "stored"
+  | "ci_unread"
+  | "no_task"
+  | "ping"
+  | "ignored_event"
+  | "other_repository"
+  | "no_token"
+  | "token_rejected"
+  | "paused"
+  | "capped"
+  | "failed";
+
+export interface GithubWebhook {
+  secret: string;
+  createdAt: Date | null;
+  lastDelivery?: { id: string; at: Date; event: string; result: GithubDeliveryResult; detail: string } | null;
+  /** GitHub's rate limit refused a reread, and this is when it lifts */
+  pausedUntil?: Date | null;
+}
+
+export interface ApiGithubWebhook {
+  /** Where GitHub sends deliveries; null on an instance that does not know its own address */
+  address: string | null;
+  configured: boolean;
+  createdAt: string | null;
+  lastDelivery: { at: string; event: string; result: GithubDeliveryResult; detail: string } | null;
+}
+
 export type ApiRepositoryConnection = {
   [K in keyof RepositoryConnection]: RepositoryConnection[K] extends Date | null ? string | null : RepositoryConnection[K];
 };
@@ -1123,6 +1153,7 @@ export interface IProject {
   doneWindowDays?: number;
   deploymentSync: { syncedThrough: Date | null; blockedUntil: Date | null; lastError?: string };
   githubConnection?: RepositoryConnection;
+  githubWebhook?: GithubWebhook | null;
   gitlabConnection?: RepositoryConnection;
   /** @deprecated superseded by repositoryUrl; read only as a migration fallback */
   gitlabRepo: string;
@@ -1940,6 +1971,9 @@ export const PROJECT_AUDIT_ACTIONS = [
   "worker_updated",
   "webhook_secret_revealed",
   "webhook_secret_rotated",
+  "github_webhook_secret_created",
+  "github_webhook_secret_replaced",
+  "github_webhook_secret_removed",
   "project_exported",
   "tasks_imported",
   "project_imported",

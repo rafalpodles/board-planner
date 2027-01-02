@@ -24,6 +24,7 @@ vi.mock("@/models/user", () => ({ User: model("User") }));
 vi.mock("@/models/pmTrigger", () => ({ PmTrigger: model("PmTrigger") }));
 vi.mock("@/models/trackerLink", () => ({ TrackerLink: model("TrackerLink") }));
 vi.mock("@/models/trackerSync", () => ({ TrackerSync: model("TrackerSync") }));
+vi.mock("@/models/githubReread", () => ({ GithubReread: model("GithubReread") }));
 vi.mock("@/models/pmOauthState", () => ({ PmOauthState: model("PmOauthState") }));
 vi.mock("@/models/agent", () => ({ Agent: model("Agent") }));
 
@@ -114,6 +115,14 @@ describe("dropProjectReferences", () => {
     ]);
     expect(on("PmOauthState", "deleteMany")).toEqual([
       { model: "PmOauthState", op: "deleteMany", filter: { project: PROJECT, organisation } },
+    ]);
+  });
+
+  it("deletes what GitHub's deliveries were still to have read for it", async () => {
+    await dropProjectReferences(scopedToDefaultOrganisation(), PROJECT);
+
+    expect(on("GithubReread", "deleteMany")).toEqual([
+      { model: "GithubReread", op: "deleteMany", filter: { project: PROJECT, organisation } },
     ]);
   });
 

@@ -97,7 +97,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Integration tests
-        run: npx vitest run src/lib/db.integration.test.ts
+        run: npx vitest run src/lib/db.integration.test.ts src/lib/github-webhook.integration.test.ts
         env:
           MONGODB_INTEGRATION_URI: mongodb://127.0.0.1:27017/db_integration
 

@@ -35,6 +35,7 @@ import { Sprint } from "@/models/sprint";
 import { Task } from "@/models/task";
 import { TrackerLink } from "@/models/trackerLink";
 import { TrackerSync } from "@/models/trackerSync";
+import { GithubReread } from "@/models/githubReread";
 import { User } from "@/models/user";
 import { Worker } from "@/models/worker";
 import { DEFAULT_ORGANISATION_ID } from "./organisation-field";
@@ -78,6 +79,7 @@ export const SCOPED_MODELS = {
   Task: () => Task,
   TrackerLink: () => TrackerLink,
   TrackerSync: () => TrackerSync,
+  GithubReread: () => GithubReread,
   User: () => User,
   Worker: () => Worker,
 } as const;
