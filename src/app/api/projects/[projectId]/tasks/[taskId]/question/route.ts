@@ -59,10 +59,10 @@ export const POST = withTaskPermission("move", async (request, { params, user, d
   return NextResponse.json({ question: toApiQuestion(result.question) }, { status: 201 });
 });
 
-export const GET = withProjectPermission("project.read", async (request, { params, db }) => {
+export const GET = withProjectPermission("project.read", async (request, { params, user, db }) => {
   const { projectId, taskId } = await params;
   if (!isValidObjectId(taskId)) return refused("Invalid task id");
-  const id = new URL(request.url).searchParams.get("id") ?? undefined;
-  const question = await questionOf(db, projectId, taskId, id);
-  return question ? NextResponse.json({ question: toApiQuestion(question) }) : refused(NO_QUESTION, 404);
+  const questionId = new URL(request.url).searchParams.get("id") ?? undefined;
+  const read = await questionOf(db, { projectId, taskId, questionId }, holdActorOf(user, request));
+  return read ? NextResponse.json({ question: toApiQuestion(read.question), holding: read.holding }) : refused(NO_QUESTION, 404);
 });

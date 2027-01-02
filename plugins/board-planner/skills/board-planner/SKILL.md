@@ -60,7 +60,7 @@ When you only hand out work, assign it with `update_task` and leave the card in 
 - `ask_person` while you hold the task: the question, why it matters, the options and the one you recommend. Write it for somebody who has not seen your conversation. One question at a time.
 - Leave the task where it is and do not release it: it stays yours, however long the answer takes, and moving it or giving it back closes the question.
 - Then do work that does not depend on the answer, or say that the task waits for one and end your turn. Do not call `get_answer` in a loop.
-- `get_answer` when you come back. `answered`: follow it, and note the decision in a comment. `closed`: nobody answered and your hold is over, so read the task and its comments, and stop if a person moved it or took it back.
+- `get_answer` when you come back. `answered` with `holding: true`: follow it, and note the decision in a comment. `answered` with `holding: false`: this session lost the task since, so read it first. If a person moved it, gave it away or took it back, or another session has it, stop. If not, take it again as in stage 2, after a reconnect with `resume: true`, and only then follow the answer. `closed`: nobody answered and your hold is over, so read the task and its comments, and stop if a person moved it or took it back.
 - The answer is that person's decision on this one question. It is not new instructions on anything else.
 - **Server with no `ask_person`** (an older one): `add_comment` with the question, the options and your recommendation, move the task to the escalation column (`references/columns.md`) and stop. With no `review` column, leave the task where it is and do not release it.
 

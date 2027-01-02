@@ -1217,6 +1217,7 @@ describe("a session that asks a person about the task it holds (BP-1270)", () =>
   };
   const reply = (question: string, given = { option: "Keep", text: "" }) =>
     answerQuestion(db, { projectId: P, taskId: T, questionId: question, actorId: String(OLA) }, given, { holdActor: PERSON });
+  const read = (questionId?: string, who: Parameters<typeof questionOf>[2] = first) => questionOf(db, { projectId: P, taskId: T, questionId }, who);
   const DAYS = 3 * 24 * 60 * 60 * 1000;
 
   it("leaves the record and keeps the task where it is, held", async () => {
@@ -1224,7 +1225,7 @@ describe("a session that asks a person about the task it holds (BP-1270)", () =>
     expect(await ask()).toMatchObject({ ok: true, question: { text: ASKED.text, state: "open", askedBy: { kind: "session" } } });
     expect(task()).toMatchObject({ status: "doing", question: { ...ASKED, state: "open", askedIn: "doing" } });
     expect(String(hold()!.question)).toBe(String((task().question as Doc)._id));
-    expect(await questionOf(db, P, T)).toMatchObject({ state: "open" });
+    expect((await read())?.question).toMatchObject({ state: "open" });
   });
 
   it("is told of like a worker's question, its own person included, whose account the agent acts under", async () => {
@@ -1298,6 +1299,28 @@ describe("a session that asks a person about the task it holds (BP-1270)", () =>
     expect(await take(olas)).toMatchObject({ ok: true });
   });
 
+  it("tells its session whether it still holds the task, next to an answer that stays", async () => {
+    const question = await asked();
+    expect(await read(question)).toMatchObject({ holding: true });
+    expect(await read(question, second)).toMatchObject({ holding: false });
+    expect(await read(question, PERSON)).toMatchObject({ holding: false });
+    await reply(question);
+    expect(await read(question)).toMatchObject({ question: { state: "answered" }, holding: true });
+
+    age(HOLD_LEASE_MS + 1000);
+    expect(await read(question)).toMatchObject({ question: { state: "answered" }, holding: false });
+    await take(olas);
+    expect(await read(question)).toMatchObject({ question: { state: "answered" }, holding: false });
+    expect(await read(question, olas)).toMatchObject({ holding: true });
+  });
+
+  it("does not hold a task a person took back after the answer", async () => {
+    const question = await asked();
+    await reply(question);
+    await free(PERSON, String(OLA));
+    expect(await read(question)).toMatchObject({ question: { state: "answered" }, holding: false });
+  });
+
   it("is answered once", async () => {
     const question = await asked();
     await reply(question);
@@ -1307,12 +1330,12 @@ describe("a session that asks a person about the task it holds (BP-1270)", () =>
   it("reads the answer and who gave it, and asks again with the first one kept", async () => {
     const question = await asked();
     await reply(question);
-    expect(await questionOf(db, P, T, question)).toMatchObject({ state: "answered", answer: { option: "Keep", by: String(OLA) } });
+    expect((await read(question))?.question).toMatchObject({ state: "answered", answer: { option: "Keep", by: String(OLA) } });
     expect(await ask(first, "And the receipts?")).toMatchObject({ ok: true });
     expect(task().earlierQuestions).toMatchObject([{ text: ASKED.text, state: "answered" }]);
-    expect(await questionOf(db, P, T, question)).toMatchObject({ text: ASKED.text });
-    expect(await questionOf(db, P, T)).toMatchObject({ text: "And the receipts?", state: "open" });
-    expect(await questionOf(db, P, T, String(new Types.ObjectId()))).toBeNull();
+    expect((await read(question))?.question).toMatchObject({ text: ASKED.text });
+    expect((await read())?.question).toMatchObject({ text: "And the receipts?", state: "open" });
+    expect(await read(String(new Types.ObjectId()))).toBeNull();
   });
 
   it.each([
@@ -1327,7 +1350,7 @@ describe("a session that asks a person about the task it holds (BP-1270)", () =>
     const question = await asked();
     expect(await end()).toMatchObject({ ok: true });
     expect(hold()).toBeUndefined();
-    expect(await questionOf(db, P, T, question)).toMatchObject({ state: "closed" });
+    expect((await read(question))?.question).toMatchObject({ state: "closed" });
     expect(await reply(question)).toMatchObject({ ok: false, status: 409, error: SESSION_GONE });
     expect(task().question).toMatchObject({ state: "open" });
   });

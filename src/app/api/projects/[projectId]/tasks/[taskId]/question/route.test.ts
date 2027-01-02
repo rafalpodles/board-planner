@@ -33,7 +33,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   m.user = AGENT;
   m.askPerson.mockResolvedValue({ ok: true, question: question() });
-  m.questionOf.mockResolvedValue(question());
+  m.questionOf.mockResolvedValue({ question: question(), holding: true });
 });
 
 describe("a question asked on a task", () => {
@@ -84,12 +84,12 @@ describe("a question asked on a task", () => {
 
   it("is read by its id or as the newest, with who answered", async () => {
     const by = { _id: "u2", username: "ola", fullName: "Ola Reed" };
-    m.questionOf.mockResolvedValue(question({ state: "answered", answer: { option: "A", text: "", by, at: new Date(0) } }));
+    m.questionOf.mockResolvedValue({ question: question({ state: "answered", answer: { option: "A", text: "", by, at: new Date(0) } }), holding: false });
     const res = await GET(new Request(`${url}?id=q1`), ctx());
-    expect(await res.json()).toMatchObject({ question: { state: "answered", answer: { option: "A", by } } });
-    expect(m.questionOf).toHaveBeenCalledWith({}, "p1", TASK, "q1");
+    expect(await res.json()).toMatchObject({ question: { state: "answered", answer: { option: "A", by } }, holding: false });
+    expect(m.questionOf).toHaveBeenCalledWith({}, { projectId: "p1", taskId: TASK, questionId: "q1" }, expect.objectContaining({ kind: "connection", credential: "cred", session: "sess" }));
     await GET(new Request(url), ctx());
-    expect(m.questionOf).toHaveBeenLastCalledWith({}, "p1", TASK, undefined);
+    expect(m.questionOf).toHaveBeenLastCalledWith({}, { projectId: "p1", taskId: TASK, questionId: undefined }, expect.anything());
   });
 
   it("says so when there is none, and refuses a bad task id", async () => {

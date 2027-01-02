@@ -20,7 +20,7 @@ import {
   taskPopulateFields,
   UNSET_RUN,
 } from "@/lib/task-service";
-import { MOVED_SINCE, NO_WAY_BACK, whyUnanswerable } from "@/lib/task-question-record";
+import { MOVED_SINCE, NO_WAY_BACK, shelved, whyUnanswerable } from "@/lib/task-question-record";
 import type { ApiTaskHold, IProject, ITask, ITaskQuestion, TaskQuestionKind } from "@/types";
 
 /** Answered questions kept on a task once newer ones take their place. */
@@ -92,8 +92,8 @@ export async function askQuestion(
       $set: { status: askedIn, question },
       $unset: { ...UNSET_RUN, ...(hold.ends ? { hold: "" } : {}) },
       $inc: { "execution.questions": 1, ...(free ? { "execution.attempts": -1 } : {}) },
-      ...(task.question?.state === "answered"
-        ? { $push: { earlierQuestions: { $each: [task.question], $slice: -EARLIER_QUESTIONS_KEPT } } }
+      ...(task.question && (task.question.state === "answered" || task.question.askedBy.kind === "session")
+        ? { $push: { earlierQuestions: { $each: [shelved(task.question)], $slice: -EARLIER_QUESTIONS_KEPT } } }
         : {}),
     },
     { returnDocument: "after" }

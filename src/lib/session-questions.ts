@@ -3,10 +3,10 @@ import type { ITask, ITaskQuestion } from "@/types";
 import { connectDB } from "@/lib/db";
 import type { ScopedDb } from "@/lib/db-scope";
 import { NOT_ARCHIVED } from "@/lib/task-archive";
-import { isHolder, liveHold, refuseHold, refuseTakenBack, takenBackFrom, WITH_HOLD, type Connection, type HoldRefusal } from "@/lib/task-hold";
+import { HOLD_PATHS, isHolder, liveHold, refuseHold, refuseTakenBack, takenBackFrom, WITH_HOLD, type Connection, type HoldActor, type HoldRefusal } from "@/lib/task-hold";
 import { samePin } from "@/lib/task-hold-service";
 import { taskKeyOf } from "@/lib/task-key";
-import { standingState } from "@/lib/task-question-record";
+import { shelved, standingState } from "@/lib/task-question-record";
 import { announceQuestion, EARLIER_QUESTIONS_KEPT } from "@/lib/task-questions";
 import { CHANGED_MEANWHILE, NO_RUN } from "@/lib/task-service";
 
@@ -60,7 +60,7 @@ export async function askPerson(
     { _id: taskId, project: projectId, status: task.status, ...NOT_ARCHIVED, ...NO_RUN, ...samePin(hold) },
     {
       $set: { question, "hold.question": question._id, "hold.renewedAt": question.askedAt },
-      ...(before ? { $push: { earlierQuestions: { $each: [{ ...before, state: before.answer ? "answered" : "closed" }], $slice: -EARLIER_QUESTIONS_KEPT } } } : {}),
+      ...(before ? { $push: { earlierQuestions: { $each: [shelved(before)], $slice: -EARLIER_QUESTIONS_KEPT } } } : {}),
     },
     { returnDocument: "after" }
   );
@@ -71,15 +71,24 @@ export async function askPerson(
   return { ok: true, question };
 }
 
-/** One question of a task as it stands now, the newest unless one is named. */
-export async function questionOf(db: ScopedDb, projectId: string, taskId: string, questionId?: string): Promise<ITaskQuestion | null> {
+/** One question of a task as it stands now, the newest unless one is named, and whether who reads it holds the task. */
+export async function questionOf(
+  db: ScopedDb,
+  { projectId, taskId, questionId }: { projectId: string; taskId: string; questionId?: string },
+  actor: HoldActor
+): Promise<{ question: ITaskQuestion; holding: boolean } | null> {
   await connectDB();
   const task = await db.Task.findOne({ _id: taskId, project: projectId })
-    .select("question earlierQuestions hold.question status")
+    .select(`question earlierQuestions status ${HOLD_PATHS}`)
     .populate("question.answer.by earlierQuestions.answer.by", "username fullName")
     .lean<ITask | null>();
   if (!task) return null;
+  const hold = liveHold(task);
+  const holding = !!hold && isHolder(hold, actor);
   const { question } = task;
-  if (question && (!questionId || String(question._id) === questionId)) return { ...question, state: standingState(task, question) };
-  return task.earlierQuestions?.find(({ _id }) => String(_id) === questionId) ?? null;
+  if (question && (!questionId || String(question._id) === questionId)) {
+    return { question: { ...question, state: standingState(task, question) }, holding };
+  }
+  const earlier = task.earlierQuestions?.find(({ _id }) => String(_id) === questionId);
+  return earlier ? { question: earlier, holding } : null;
 }

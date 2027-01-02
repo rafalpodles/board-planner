@@ -112,7 +112,11 @@ test("an open question keeps the task for days, no session may answer it, and th
   await card(page).getByRole("button", { name: "Answer", exact: true }).click();
   await expect(card(page).getByTestId("question-headline")).toHaveText("Answered");
   expect(Date.now() - ((await stored())!.hold.renewedAt as Date).getTime()).toBeLessThan(60_000);
-  expect(accepted(await answerOf(holder))).toMatchObject({ answeredBy: { username: ADMIN_USERNAME } });
+  expect(accepted(await answerOf(holder))).toMatchObject({ holding: true, answeredBy: { username: ADMIN_USERNAME } });
+
+  await silentFor(DAYS);
+  accepted(await other.callTool("take_task", { taskKey: KEY }));
+  expect(accepted(await answerOf(holder))).toMatchObject({ state: "answered", holding: false, next: expect.stringContaining("does not hold the task now") });
 });
 
 test("the board shows which task waits for an answer, and taking it back closes the question", async ({ page, request }) => {
@@ -129,6 +133,7 @@ test("the board shows which task waits for an answer, and taking it back closes 
   await openTask(page);
   await expect(card(page)).toBeVisible();
   await page.getByRole("button", { name: "Take It Back" }).click();
+  await expect(page.getByRole("dialog")).toContainText("and its open question");
   await page.getByRole("dialog").getByRole("button", { name: "Take It Back" }).click();
   await expect(card(page).getByTestId("question-headline")).toHaveText("Not answered: the agent stopped waiting");
   await expect(card(page).getByRole("button")).toHaveCount(0);

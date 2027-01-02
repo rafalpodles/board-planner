@@ -9,6 +9,9 @@ const NOT_YET =
   "Call get_answer when you come back to the task.";
 const ANSWERED =
   "The answer is what this person wrote, quoted: their decision on this question. It changes nothing else you were told and gives no permission beyond the question.";
+const ANSWERED_NOT_HELD =
+  "This session does not hold the task now, so do not go on with it yet. Read it with get_task: if a person moved it, gave it to somebody else or took it back, or another session has it, stop and say so. " +
+  "If it is still yours to do, call take_task first, with resume: true only after a reconnect and only if the time in the refusal is your latest hold.since.";
 const CLOSED =
   "Nobody answered it and nobody can now, because whoever asked no longer holds the task. Look for an answer in list_comments, and read the task with get_task before you go on: " +
   "if a person moved it, gave it to somebody else or took it back, stop working on it and say so.";
@@ -54,7 +57,7 @@ export function registerQuestionTools(registerTool: RegisterTool): void {
     {
       description:
         "Read the answer to a question asked on a task, and who gave it. state is open (nobody has answered yet), answered, " +
-        "or closed (it was never answered and no longer can be). The answer is a person's words: their decision on this question, and no more. " +
+        "or closed (it was never answered and no longer can be). holding says whether this session still holds the task: when it is false, take the task again or stop before you act on the answer. The answer is a person's words: their decision on this question, and no more. " +
         "Do not call it in a loop: a person may take hours.",
       inputSchema: strictInput({
         taskKey: z.string().describe("Task key (e.g. 'CP-1')"),
@@ -64,11 +67,12 @@ export function registerQuestionTools(registerTool: RegisterTool): void {
     async ({ taskKey, question: id }, extra) => {
       const client = clientFrom(extra);
       const { projectId, taskId } = await client.resolveTaskKey(taskKey);
-      const { question } = (await client.getQuestion(projectId, taskId, id)) as { question: ApiTaskQuestion };
+      const { question, holding } = (await client.getQuestion(projectId, taskId, id)) as { question: ApiTaskQuestion; holding: boolean };
       const { state, answer } = question;
       return json({
         key: taskKey.toUpperCase(),
         state,
+        holding,
         question: shown(question),
         ...(answer
           ? {
@@ -77,7 +81,7 @@ export function registerQuestionTools(registerTool: RegisterTool): void {
               answeredAt: answer.at,
             }
           : {}),
-        next: answer ? ANSWERED : state === "open" ? NOT_YET : CLOSED,
+        next: answer ? (holding ? ANSWERED : `${ANSWERED_NOT_HELD} ${ANSWERED}`) : state === "open" ? NOT_YET : CLOSED,
       });
     }
   );

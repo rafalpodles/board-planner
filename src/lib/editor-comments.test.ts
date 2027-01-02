@@ -330,6 +330,20 @@ describe("a question answered on the task itself (BP-1267)", () => {
     expect(await lastQuestionOf(db, PROJECT, TASK)).toMatchObject({ text: "as the run recorded it", comments: [{ body: "in a comment" }] });
   });
 
+  it("is a worker's only: what a person's own session asked since does not stand in for it, nor hide it", async () => {
+    const anna = person("anna", "member");
+    const bySession = { ...answered(anna, "", "for the session"), askedBy: { kind: "session", runId: "" }, askedAt: at(30) };
+    rows.Task[0].question = bySession;
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toBeNull();
+
+    rows.Task[0].earlierQuestions = [answered(anna)];
+    run("blocked", "r1", -1);
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toMatchObject({ text: expect.stringContaining("Which database?"), comments: [{ body: "Mongo\n\nthe cluster is there" }] });
+
+    run("refused", "r2", 20, "no test");
+    expect(await lastQuestionOf(db, PROJECT, TASK)).toMatchObject({ outcome: "refused", text: "no test" });
+  });
+
   it("keeps an answer whose writer's account is gone", async () => {
     rows.Task[0].question = answered(new Types.ObjectId());
     run("blocked", "r1", -1);

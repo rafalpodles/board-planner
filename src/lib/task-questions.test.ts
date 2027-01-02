@@ -312,7 +312,15 @@ describe("a run that ends with a question", () => {
     expect(kept[0]).toMatchObject({ n: 1 });
   });
 
-  it("does not keep a question nobody answered", async () => {
+  it("keeps a session's question nobody answered, as closed", async () => {
+    const { db, task } = board({ ...running(), question: { ...(waiting().question as Doc), askedBy: { kind: "session", runId: "" } } });
+
+    await ask(db);
+
+    expect(task().earlierQuestions).toMatchObject([{ text: "Which database?", state: "closed" }]);
+  });
+
+  it("does not keep a worker's question nobody answered", async () => {
     const { db, task } = board({ ...running(), question: { ...(waiting().question as Doc), state: "closed", askedBy: { kind: "worker", runId: "r0" } } });
 
     await ask(db);

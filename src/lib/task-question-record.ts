@@ -88,3 +88,6 @@ export function toApiQuestion(question: ITaskQuestion, canAnswer = false): ApiTa
       : null,
   };
 }
+
+/** A question another one takes the place of: whatever was open can no longer be answered */
+export const shelved = (question: ITaskQuestion): ITaskQuestion => ({ ...question, state: question.answer ? "answered" : "closed" });

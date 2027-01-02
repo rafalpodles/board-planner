@@ -18,7 +18,7 @@ The full list is at https://board-planner.com/docs/ai/claude-code-and-mcp/.
 ## Asking
 
 - `ask_person` puts a question on the task you hold: at most 4 `options`, and `recommended` is one of them word for word. Only a person in the app can answer it; no agent can, yours included.
-- `get_answer` reads the reply and who gave it: `open`, `answered` or `closed`. Without `question` it reads the task's newest one.
+- `get_answer` reads the reply and who gave it: `open`, `answered` or `closed`. `holding` says whether this session still holds the task; when it does not, take it again or stop before you follow the answer. Without `question` it reads the task's newest one.
 
 ## Writing
 
