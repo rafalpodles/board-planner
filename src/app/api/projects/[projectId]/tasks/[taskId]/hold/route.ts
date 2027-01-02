@@ -12,7 +12,7 @@ export const HOLD_NEEDS_AN_AGENT = "Only an agent connected over MCP or with an 
 
 async function answer(db: ScopedDb, result: HoldResult) {
   if (!result.ok) return NextResponse.json(refusalBody(result), { status: result.status });
-  return NextResponse.json({ ...(await withApiExecution(db, result.data)), hold: result.hold });
+  return NextResponse.json({ ...(await withApiExecution(db, result.data)), hold: result.hold, ...(result.alreadyHeld ? { alreadyHeld: true } : {}) });
 }
 
 export const POST = withTaskPermission("edit", async (request, { params, user, db }) => {

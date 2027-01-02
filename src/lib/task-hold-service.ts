@@ -35,7 +35,7 @@ const ATTEMPTS = 3;
 const CHANGED = "The task changed while this was being written. Read it again and retry.";
 
 type Refusal = Extract<TaskServiceResult, { ok: false }>;
-export type HoldResult = { ok: true; data: ITask; hold: ApiTaskHold | null } | Refusal;
+export type HoldResult = { ok: true; data: ITask; hold: ApiTaskHold | null; alreadyHeld?: true } | Refusal;
 
 const samePin = (hold: ITaskHold) => ({ "hold.sessionHash": hold.sessionHash ?? null, "hold.credentialHash": hold.credentialHash, "hold.takenAt": hold.takenAt });
 
@@ -84,7 +84,8 @@ export async function takeTask(
         { returnDocument: "after", timestamps: false }
       ).populate(taskPopulateFields);
       if (!renewed) continue;
-      return { ok: true, data: renewed as ITask, hold: (await shownHold(db, { ...live, renewedAt: now })) ?? null };
+      // Subagents of one session send its id too, so this may be another agent asking: it has to be told, not refused
+      return { ok: true, data: renewed as ITask, hold: (await shownHold(db, { ...live, renewedAt: now })) ?? null, alreadyHeld: true };
     }
     // Only the session seen first may be resumed: of two that ask at once, the second must not take it from the first
     const resumes =

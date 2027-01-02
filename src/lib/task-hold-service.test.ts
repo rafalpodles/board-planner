@@ -193,10 +193,10 @@ describe("taking a task", () => {
   });
 
   it("is safe to repeat: the same session keeps its hold, renewed, with one row in the history", async () => {
-    await take();
+    expect(await take()).not.toHaveProperty("alreadyHeld");
     const taken = hold()!.takenAt;
     age(60 * 60 * 1000);
-    expect(await take()).toMatchObject({ ok: true });
+    expect(await take()).toMatchObject({ ok: true, alreadyHeld: true });
     expect(hold()!.takenAt).toEqual(taken);
     expect(Date.now() - (hold()!.renewedAt as Date).getTime()).toBeLessThan(5000);
     expect(store.logs.filter((l) => l.field === "hold")).toHaveLength(1);

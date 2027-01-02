@@ -466,7 +466,9 @@ export function registerPlannerTools(server: McpServer): void {
         "Of two sessions taking it at once exactly one gets it; the other is told who has it and since when. The hold " +
         "lasts 2 hours and every call of this session renews it, reads included; after that somebody else may take the " +
         "task. Moving it out of the active column ends the hold, and release_task gives the task back. Refused for a " +
-        "task that names an agent, which a worker machine runs. Calling it again on a task you hold is safe.",
+        "task that names an agent, which a worker machine runs. Calling it again on a task this session holds is safe and " +
+        "answers alreadyHeld. Subagents of one session share its hold and cannot be told apart, so hand each of them a " +
+        "different task.",
       inputSchema: strictInput(
         {
           taskKey: z.string().describe("Task key (e.g. 'CP-1')"),
@@ -484,13 +486,17 @@ export function registerPlannerTools(server: McpServer): void {
     async ({ taskKey, resume }, extra) => {
       const client = clientFrom(extra);
       const { projectId, taskId } = await client.resolveTaskKey(taskKey);
-      const task = (await client.takeTask(projectId, taskId, resume === true)) as { taskNumber?: number; hold?: unknown };
+      const task = (await client.takeTask(projectId, taskId, resume === true)) as { taskNumber?: number; hold?: unknown; alreadyHeld?: boolean };
       return json({
         taken: true,
         ...summarised(client, task, taskKey),
         hold: task.hold,
+        ...(task.alreadyHeld ? { alreadyHeld: true } : {}),
         next:
-          "The task is yours. Any call you make here keeps it for another 2 hours. When the work is ready, move it to a " +
+          (task.alreadyHeld
+            ? "This session held the task already. If you did not take it yourself, another agent of this session is on it: leave it and take another task. Otherwise carry on. "
+            : "The task is yours. ") +
+          "Any call you make here keeps it for another 2 hours. When the work is ready, move it to a " +
           "review column with change_task_status; if you stop without finishing, call release_task.",
       });
     }

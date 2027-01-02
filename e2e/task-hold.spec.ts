@@ -89,6 +89,8 @@ test("a held task refuses every other agent, takes comments, and its session is 
   const [holder, other] = [await agent(request), await agent(request, MEMBER_API_TOKEN)];
   accepted(await holder.callTool("take_task", { taskKey: KEY }));
 
+  expect((await holder.callTool("take_task", { taskKey: KEY })).parsed).toMatchObject({ taken: true, alreadyHeld: true });
+
   for (const [tool, args] of [
     ["take_task", {}],
     ["release_task", {}],

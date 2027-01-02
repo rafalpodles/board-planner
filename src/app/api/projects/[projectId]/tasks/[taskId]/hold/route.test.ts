@@ -41,6 +41,11 @@ describe("the hold of a task", () => {
     expect(m.takeTask).toHaveBeenCalledWith({}, "p1", TASK, { kind: "connection", user: "u1", credential: "cred", session: "sess", client: "Claude Code", overMcp: true }, { resume: false });
   });
 
+  it("says when the session had the task already", async () => {
+    m.takeTask.mockResolvedValue({ ok: true, data: { _id: TASK }, hold: { client: "Claude Code" }, alreadyHeld: true });
+    expect(await (await POST(call("POST", {}), ctx())).json()).toMatchObject({ alreadyHeld: true });
+  });
+
   it("names an API token as one, with no session", async () => {
     m.user = { _id: "u1", viaMachineCredential: true, agentCredential: "cred" };
     await POST(call("POST", { resume: true }), ctx());
