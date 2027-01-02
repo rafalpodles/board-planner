@@ -72,17 +72,17 @@ export interface CommitChecks extends PullRequestChecks {
 }
 
 interface CheckRun {
+  app?: { id?: number } | null;
   name: string;
   status: "queued" | "in_progress" | "completed" | string;
   conclusion: string | null;
   completed_at?: string | null;
-  app?: { id?: number } | null;
 }
 
 interface CommitStatus {
+  total_count?: number;
   state: "success" | "pending" | "failure" | "error" | string;
   statuses: { context: string; state: string }[];
-  total_count?: number;
 }
 
 // A conclusion that means the commit did not pass. `cancelled` and `timed_out` belong here rather

@@ -1958,22 +1958,6 @@ describe("reading one pull request again (BP-1289)", () => {
     expect(written()).toMatchObject({ "linkedPRs.$[link].ci": "success", "linkedPRs.$[link].ciPassed": true });
   });
 
-  it("judges it by the checks its base branch requires", async () => {
-    answers = (url) =>
-      url.endsWith("/status")
-        ? json({ state: "pending", statuses: [] })
-        : json({ check_runs: [{ name: "macOS", status: "completed", conclusion: "cancelled" }, { name: "gate", status: "completed", conclusion: "success" }] });
-    const plain = vi.mocked(fetch).getMockImplementation()!;
-    vi.mocked(fetch).mockImplementation(async (url, init) => {
-      if (String(url).includes("/rules/branches/main")) {
-        return json([{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "gate" }] } }]);
-      }
-      return String(url).endsWith("/branches/main") ? json({ protected: false }) : plain(url, init);
-    });
-
-    expect(await rereadPullRequest(db, project(), link())).toMatchObject({ ci: "success", ciLabel: "gate", ciPassed: true });
-  });
-
   it("does not leave it when the branch has moved to another commit", async () => {
     answers = () => json({}, 500);
 
@@ -1997,6 +1981,22 @@ describe("reading one pull request again (BP-1289)", () => {
     await rereadPullRequest(db, project({ repositories: listed }), link());
 
     expect(asked.every((path) => path.startsWith("/repos/o/r/"))).toBe(true);
+  });
+
+  it("judges it by the checks its base branch requires", async () => {
+    answers = (url) =>
+      url.endsWith("/status")
+        ? json({ state: "pending", statuses: [] })
+        : json({ check_runs: [{ name: "macOS", status: "completed", conclusion: "cancelled" }, { name: "gate", status: "completed", conclusion: "success" }] });
+    const plain = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).includes("/rules/branches/main")) {
+        return json([{ type: "required_status_checks", parameters: { required_status_checks: [{ context: "gate" }] } }]);
+      }
+      return String(url).endsWith("/branches/main") ? json({ protected: false }) : plain(url, init);
+    });
+
+    expect(await rereadPullRequest(db, project(), link())).toMatchObject({ ci: "success", ciLabel: "gate", ciPassed: true });
   });
 
   it("has nothing to read for a merge request or a board with no token", async () => {
