@@ -40,7 +40,7 @@ export const GET = withProjectPermission("project.read", async (_request, { para
   const task = await db.Task.findOne({ _id: taskId, project: projectId })
     // What the panel reads and the schema withholds. Named once, in `task-decisions.ts`, because
     // this route and `recordVerdict` were the two that had to be kept in step and were not.
-    .select(`${DECISION_FIELDS_A_READER_NEEDS} +hold`)
+    .select(`${DECISION_FIELDS_A_READER_NEEDS} +hold +hold.sessionHash`)
     .populate(taskPopulateFields)
     // Without this `decidedBy` is an ObjectId, `toApiDecision` answers null for it, and the panel
     // never says who accepted the change — the one fact the audit row exists to preserve.

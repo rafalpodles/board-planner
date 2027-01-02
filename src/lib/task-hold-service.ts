@@ -1,4 +1,5 @@
-import type { ApiTaskHold, ITask, ITaskHold } from "@/types";
+import { Types } from "mongoose";
+import type { ApiTaskHold, ITask, ITaskHold, ITaskHoldTakenBack } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
 import { connectDB } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
@@ -12,7 +13,9 @@ import {
   newHold,
   notHeldAgainst,
   refuseHold,
+  refuseTakenBack,
   shownHold,
+  takenBackFrom,
   UNATTENDED,
   WITH_HOLD,
   type Connection,
@@ -38,6 +41,14 @@ type Refusal = Extract<TaskServiceResult, { ok: false }>;
 export type HoldResult = { ok: true; data: ITask; hold: ApiTaskHold | null; alreadyHeld?: true } | Refusal;
 
 const samePin = (hold: ITaskHold) => ({ "hold.sessionHash": hold.sessionHash ?? null, "hold.credentialHash": hold.credentialHash, "hold.takenAt": hold.takenAt });
+
+const takenBackNow = (hold: ITaskHold, by: string): ITaskHoldTakenBack => ({
+  by: new Types.ObjectId(by),
+  at: new Date(),
+  sessionHash: hold.sessionHash ?? null,
+  credentialHash: hold.credentialHash,
+  told: false,
+});
 
 function refuse(taskKey: string, by: string, error: string, status = 409): Refusal {
   console.warn(`${taskKey} not taken by ${by}: ${error}`);
@@ -91,6 +102,8 @@ export async function takeTask(
       firstSeen?.sessionHash === live.sessionHash &&
       firstSeen?.takenAt.getTime() === live.takenAt.getTime();
     if (live && !resumes) return refuseHold(db, live, key, actor, "taken");
+    const back = takenBackFrom(task, actor, now);
+    if (back && !back.told) return refuseTakenBack(db, taskId, back, key, "taken");
 
     // After the hold: a task that came to name an agent while this connection had it is still its to carry on or give back
     if (task.agent && !resumes) {
@@ -124,7 +137,7 @@ export async function takeTask(
       {
         $set: { hold, status: column, assignee: actor.user, assignedBy: actor.user, pmAssignedFor: null },
         $addToSet: { watchers: actor.user },
-        ...(moves ? { $unset: UNSET_RUN } : {}),
+        $unset: { ...(moves ? UNSET_RUN : {}), holdTakenBack: "" },
       },
       { returnDocument: "after" }
     ).populate(taskPopulateFields);
@@ -157,6 +170,8 @@ export async function releaseHold(
     if (!task) return { ok: false, error: "Task not found", status: 404 };
     const key = taskKeyOf(project?.key, task.taskNumber);
     const hold = task.hold;
+    const back = takenBackFrom(task, actor);
+    if (!hold && back) return refuseTakenBack(db, taskId, back, key, "given back");
     if (!hold) return { ok: false, error: `No agent session holds ${key}, so there is nothing to give back.`, status: 409 };
     const own = isHolder(hold, actor);
     if (!own && actor.kind !== "person") return refuseHold(db, hold, key, actor, "given back");
@@ -171,7 +186,7 @@ export async function releaseHold(
 
     const released = await db.Task.findOneAndUpdate(
       { _id: taskId, project: projectId, status: task.status, assignee: task.assignee ?? null, agent: task.agent ?? null, ...samePin(hold) },
-      { $set: { status: column, ...assignment }, $unset: { ...UNSET_RUN, hold: "" } },
+      { $set: { status: column, ...assignment, ...(own ? {} : { holdTakenBack: takenBackNow(hold, actorId) }) }, $unset: { ...UNSET_RUN, hold: "" } },
       { returnDocument: "after" }
     ).populate(taskPopulateFields);
     if (!released) continue;

@@ -9,7 +9,7 @@ import { createTask, taskPopulateFields } from "@/lib/task-service";
 import { recipientsWithAccess } from "@/lib/grants";
 import { noBoardAccess } from "@/lib/assignee-refusal";
 import { withApiExecutions } from "@/lib/task-execution-view";
-import { BOARD_TASK_SELECT, boardTaskPopulateFields, linkedTaskIds, toBoardTask } from "@/lib/board-task";
+import { BOARD_TASK_SELECT, boardTaskPopulateFields, holdersOf, linkedTaskIds, toBoardTask } from "@/lib/board-task";
 import { parentsOf } from "@/lib/task-parents";
 import { epicClauses, epicProgressFor } from "@/lib/epics";
 import { columnIdsWithRole, getColumnIds } from "@/lib/columns";
@@ -360,10 +360,11 @@ export const GET = withProjectPermission("project.read", async (request, { param
   // task holds itself, and not left to the browser's own reverse derivation, which only sees the
   // tasks this response carried: under ?sprint= the parent usually is not one of them.
   const taskIds = tasks.map((task) => String(task._id));
-  const [parents, progress, linked] = await Promise.all([
+  const [parents, progress, linked, holders] = await Promise.all([
     parentsOf(db, projectId, taskIds),
     epicProgressFor(db, projectId, taskIds),
     view === "board" ? linkedTaskIds(db, tasks as unknown as Record<string, unknown>[]) : new Set<string>(),
+    view === "board" ? holdersOf(db, tasks) : undefined,
   ]);
 
   // The board loads every task, so a raw document here would publish each one's whole execution
@@ -375,7 +376,7 @@ export const GET = withProjectPermission("project.read", async (request, { param
   const listed = published.map((task) => {
     const counted = progress.get(String(task._id));
     const whole = { ...task, parent: parents.get(String(task._id)) ?? null, ...(counted ? { progress: counted } : {}) };
-    return view === "board" ? toBoardTask(whole, linked) : whole;
+    return view === "board" ? toBoardTask(whole, linked, holders) : whole;
   });
   const page = paged ? { total, limit, offset } : {};
   const body = doneWindow

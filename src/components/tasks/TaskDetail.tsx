@@ -30,6 +30,7 @@ import { DecisionPanel } from "@/components/tasks/DecisionPanel";
 import { DuplicatesCheck } from "@/ee/ai/DuplicatesCheck";
 import { TriagePanel } from "@/ee/ai/TriagePanel";
 import { ExecutionPanel } from "@/components/tasks/ExecutionPanel";
+import { HoldPanel } from "@/components/tasks/HoldPanel";
 import { useToast } from "@/components/ui/Toast";
 import { GitlabActivity } from "@/components/tasks/GitlabActivity";
 import { CriteriaSection } from "@/components/tasks/detail/CriteriaSection";
@@ -673,6 +674,20 @@ function TaskDetailView({
             />
 
             <ExecutionPanel execution={task.execution} />
+
+            <HoldPanel
+              projectId={projectId}
+              taskId={task._id}
+              taskKey={`${project.key}-${task.taskNumber}`}
+              hold={task.hold}
+              canTakeBack={may.edit && may.move}
+              onTakenBack={async () => {
+                wroteHistory();
+                emitBoardRefresh(projectId);
+                await onReload();
+              }}
+              onReload={onReload}
+            />
 
             <fieldset disabled={!may.edit} className="contents">
               <DecisionPanel

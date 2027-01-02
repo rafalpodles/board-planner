@@ -1,5 +1,5 @@
 import mongoose, { Schema, Model } from "mongoose";
-import { ITask, ITaskHold, PRIORITIES, DEFAULT_PRIORITY, RECURRENCE_FREQUENCIES, TASK_DECISION_STATES, TRIAGE_MODES, TRIAGE_OUTCOMES, TRIAGE_STATES } from "@/types";
+import { ITask, ITaskHold, ITaskHoldTakenBack, PRIORITIES, DEFAULT_PRIORITY, RECURRENCE_FREQUENCIES, TASK_DECISION_STATES, TRIAGE_MODES, TRIAGE_OUTCOMES, TRIAGE_STATES } from "@/types";
 import { withOrganisation } from "@/lib/organisation-field";
 import { externalRefSchema } from "@/lib/import/external-ref";
 import { generatedBySchema } from "@/lib/ai-generated";
@@ -18,6 +18,17 @@ const holdSchema = new Schema<ITaskHold>(
       assignedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
       pmAssignedFor: { type: Schema.Types.ObjectId, ref: "User", default: null },
     },
+  },
+  { _id: false }
+);
+
+const holdTakenBackSchema = new Schema<ITaskHoldTakenBack>(
+  {
+    by: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    at: { type: Date, required: true },
+    sessionHash: { type: String, default: null, select: false },
+    credentialHash: { type: String, required: true, select: false },
+    told: { type: Boolean, default: false },
   },
   { _id: false }
 );
@@ -207,6 +218,11 @@ const taskSchema = new Schema<ITask>(
     // Hidden whole, because raw tasks are spread into many answers
     hold: {
       type: holdSchema,
+      default: undefined,
+      select: false,
+    },
+    holdTakenBack: {
+      type: holdTakenBackSchema,
       default: undefined,
       select: false,
     },

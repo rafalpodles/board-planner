@@ -58,6 +58,9 @@ function applied(doc: Doc, update: unknown): void {
 function shown(doc: Doc, projection?: string) {
   const copy = structuredClone(JSON.parse(JSON.stringify(doc))) as Doc;
   const dates = (hold: Doc) => ({ ...hold, takenAt: new Date(hold.takenAt as string), renewedAt: new Date(hold.renewedAt as string) });
+  const back = copy.holdTakenBack as Doc | undefined;
+  if (!projection?.includes("holdTakenBack")) delete copy.holdTakenBack;
+  else if (back) copy.holdTakenBack = { ...back, at: new Date(back.at as string) };
   if (!projection?.includes("hold")) delete copy.hold;
   else if (copy.hold) copy.hold = dates(copy.hold as Doc);
   return { ...copy, toObject: () => copy };
@@ -724,6 +727,64 @@ describe("a person assigning a free task while an agent takes it", () => {
     expect(await assign("ola")).toMatchObject({ ok: true });
     expect(String(task().assignee)).toBe(String(OLA));
     expect(hold()).toBeUndefined();
+  });
+});
+
+describe("a session whose task a person took back", () => {
+  const takenBack = async () => {
+    await take();
+    expect(await free(PERSON as never, String(OLA))).toMatchObject({ ok: true });
+  };
+  const told = (result: unknown) =>
+    expect(result).toMatchObject({ ok: false, status: 409, error: expect.stringMatching(/^Ola Reed \(@ola\) took BP-7 back from this session at .*Z \(UTC\), .* no longer yours/) });
+
+  it.each([["changeStatus"], ["updateTask"]])("has its next move refused, and is told who did it (%s)", async (how) => {
+    await takenBack();
+    const move = (status: string) =>
+      how === "changeStatus"
+        ? changeStatus(db, P, T, status, String(MAYA), { holdActor: first })
+        : updateTask(db, P, T, { status }, String(MAYA), false, null, { holdActor: first });
+    told(await move("review"));
+    told(await move("doing"));
+    expect(task().status).toBe("todo");
+  });
+
+  it("is told too when it reassigns the task, gives it back or takes it, and may take it once it knows", async () => {
+    await takenBack();
+    told(await take());
+    told(await updateTask(db, P, T, { assignee: "maya" }, String(MAYA), false, null, { holdActor: first }));
+    told(await free());
+    expect(await take()).toMatchObject({ ok: true });
+    expect(await changeStatus(db, P, T, "review", String(MAYA), { holdActor: first })).toMatchObject({ ok: true });
+    expect(await changeStatus(db, P, T, "done", String(MAYA), { holdActor: first })).toMatchObject({ ok: true });
+  });
+
+  it("is told when the person takes it between its read and its write", async () => {
+    await take();
+    store.beforeWrite = () => {
+      const held = hold()!;
+      Object.assign(task(), { status: "todo", holdTakenBack: { by: OLA, at: new Date(), sessionHash: held.sessionHash, credentialHash: held.credentialHash, told: false } });
+      delete task().hold;
+    };
+    told(await changeStatus(db, P, T, "review", String(MAYA), { holdActor: first }));
+  });
+
+  it("is not in anybody else's way, nor in its own a day later", async () => {
+    await takenBack();
+    const back = { ...(task().holdTakenBack as Doc) };
+    for (const actor of [second, olas, PERSON]) {
+      Object.assign(task(), { status: "todo", holdTakenBack: back });
+      delete task().hold;
+      expect(await changeStatus(db, P, T, "review", "x", { holdActor: actor })).toMatchObject({ ok: true });
+    }
+    Object.assign(task(), { status: "todo", holdTakenBack: { ...back, at: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
+    expect(await changeStatus(db, P, T, "review", String(MAYA), { holdActor: first })).toMatchObject({ ok: true });
+  });
+
+  it("is not made of a session that gave its task back itself", async () => {
+    await take();
+    await free();
+    expect(task().holdTakenBack).toBeUndefined();
   });
 });
 

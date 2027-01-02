@@ -1,18 +1,21 @@
 import { Types } from "mongoose";
-import type { ApiTaskHold, ITaskHold, IUser, RunConflict } from "@/types";
+import type { ApiTaskHold, ITaskHold, ITaskHoldTakenBack, IUser, RunConflict } from "@/types";
 import type { ScopedDb } from "@/lib/db-scope";
 import { provenanceOfRequest } from "@/lib/activity-source";
 import { roleOf } from "@/lib/columns";
 import { echo } from "@/lib/echo";
 import { stripControlCharacters } from "@/lib/identifiers";
+import { SESSION_QUIET_MS } from "@/lib/run-state";
 import { taskVerdict } from "@/lib/task-permission";
 
 export const HOLD_LEASE_MS = 2 * 60 * 60 * 1000;
 // A tool call makes several requests, and a hold this fresh needs no second write
 const RENEW_AFTER_MS = 60 * 1000;
+// Long enough for an agent that works through a day without a word, and then the task is anybody's again
+const TAKEN_BACK_MS = 24 * 60 * 60 * 1000;
 
 /** What a service reads to judge a hold. Never the projection of a task that is answered with. */
-export const WITH_HOLD = "+hold +hold.sessionHash +hold.credentialHash";
+export const WITH_HOLD = "+hold +hold.sessionHash +hold.credentialHash +holdTakenBack +holdTakenBack.sessionHash +holdTakenBack.credentialHash";
 /** The same for a read that lists its fields */
 export const HOLD_PATHS = "hold.user hold.client hold.takenAt hold.renewedAt hold.from hold.sessionHash hold.credentialHash";
 
@@ -43,7 +46,7 @@ export function holdActorOf(user: IUser, request: Request): HoldActor {
   };
 }
 
-type Held = { hold?: ITaskHold | null };
+type Held = { hold?: ITaskHold | null; holdTakenBack?: ITaskHoldTakenBack | null };
 
 const cutoff = (now: Date) => new Date(now.getTime() - HOLD_LEASE_MS);
 
@@ -79,6 +82,19 @@ export function notHeldAgainst(actor: HoldActor, now = new Date()): Record<strin
     ],
   };
 }
+
+/** The person who took this task back from the very session that now writes to it, or null */
+export function takenBackFrom(task: Held, actor: HoldActor, now = new Date()): ITaskHoldTakenBack | null {
+  const back = task.holdTakenBack;
+  if (actor.kind !== "connection" || !back || back.at < new Date(now.getTime() - TAKEN_BACK_MS)) return null;
+  return back.credentialHash === actor.credential && (back.sessionHash ?? null) === actor.session ? back : null;
+}
+
+const takenBackClause = (actor: Connection, now: Date) => ({
+  "holdTakenBack.credentialHash": actor.credential,
+  "holdTakenBack.sessionHash": actor.session,
+  "holdTakenBack.at": { $gte: new Date(now.getTime() - TAKEN_BACK_MS) },
+});
 
 interface HoldableTask extends Held {
   status: string;
@@ -136,6 +152,8 @@ export interface HoldVerdict {
   /** Whether this write is one a hold guards at all: then the filter below goes into it */
   guarded: boolean;
   conflict: ITaskHold | null;
+  /** A person took the task back from this session, and it has not taken it again since */
+  takenBack: ITaskHoldTakenBack | null;
   /**
    * Older installed skills start a task by moving it, so over MCP such a move is a take, unless the
    * task is somebody else's: a lead's agent moving a card must not lock out the person it belongs to
@@ -187,6 +205,7 @@ export function judgeHold(
   const takes = starts && !mine && own ? newHold(task, actor, now) : null;
   const ends = !takes && ((leaves && !active) || givesAway || (guarded && !!task.hold && !live));
   const holds = takes ?? (starts && mine && !ends ? live : null);
+  const free = guarded ? notHeldAgainst(takes ? UNATTENDED : actor, now) : {};
   const requeues = leaves && (role === "approved" || role === "backlog");
   // Somebody dragging a card days after the session went quiet is not giving its work back
   const restores = requeues && (!!live || actor.kind !== "person");
@@ -194,12 +213,14 @@ export function judgeHold(
   return {
     guarded,
     conflict: guarded ? (indistinct ? live : heldAgainst(task, actor, now)) : null,
+    takenBack: guarded ? takenBackFrom(task, actor, now) : null,
     takes,
     holds,
     leftTo: starts && !holds ? owner : null,
     ends,
     filter: {
-      ...(guarded ? notHeldAgainst(takes ? UNATTENDED : actor, now) : {}),
+      ...free,
+      ...(guarded && actor.kind === "connection" ? { $nor: [...(free.$nor as object[]), takenBackClause(actor, now)] } : {}),
       ...(leaves || starts ? { status: task.status } : {}),
       // Whose the task is decided the take, and that nobody held it any more decided the drop
       ...(takes ? { assignee: objectId(task.assignee) } : {}),
@@ -212,6 +233,9 @@ export function judgeHold(
 // To the millisecond, as `since` in an answer: an agent compares the two
 const utc = (at: Date) => `${new Date(at).toISOString()} (UTC)`;
 
+// Enough to tell a person's few sessions apart, and no key: the hash it is cut from is never in an answer
+const sessionLabel = (hash: string) => hash.slice(0, 4);
+
 export function toApiHold(
   hold: ITaskHold | null | undefined,
   user: { username?: string; fullName?: string } | null
@@ -220,9 +244,11 @@ export function toApiHold(
   return {
     user: user?.username ? { username: user.username, fullName: user.fullName ?? "" } : null,
     client: hold.client,
+    ...(hold.sessionHash ? { session: sessionLabel(hold.sessionHash) } : {}),
     since: new Date(hold.takenAt).toISOString(),
     renewedAt: new Date(hold.renewedAt).toISOString(),
     expiresAt: new Date(new Date(hold.renewedAt).getTime() + HOLD_LEASE_MS).toISOString(),
+    quiet: Date.now() - new Date(hold.renewedAt).getTime() > SESSION_QUIET_MS,
   };
 }
 
@@ -264,6 +290,18 @@ export interface HoldRefusal {
   error: string;
   status: 409;
   holdConflict: ApiTaskHold;
+}
+
+/** What a session reads once a person took its task back. From then on it may take it again, on purpose */
+export async function refuseTakenBack(db: ScopedDb, taskId: string, back: ITaskHoldTakenBack, taskKey: string, undone: string) {
+  const by = await db.User.findById(back.by, "username fullName").lean();
+  await db.Task.updateOne({ _id: taskId, "holdTakenBack.at": back.at }, { $set: { "holdTakenBack.told": true } }, { timestamps: false });
+  console.warn(`${taskKey} not ${undone}: @${by?.username ?? "?"} took it back from this session`);
+  return {
+    ok: false as const,
+    error: `${by ? personNamed(by) : "A person"} took ${taskKey} back from this session at ${utc(back.at)}, so it was not ${undone} and it is no longer yours. Stop working on it and say so to the person you work for. Call take_task again only if they ask you to go on.`,
+    status: 409,
+  };
 }
 
 /** An agent cannot see its session id, so the time it took the task is all it can tell itself by */

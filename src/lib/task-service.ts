@@ -70,7 +70,9 @@ import {
   liveHold,
   notHeldAgainst,
   refuseHold,
+  refuseTakenBack,
   startAnswer,
+  takenBackFrom,
   type HoldActor,
   type HoldVerdict,
 } from "@/lib/task-hold";
@@ -947,6 +949,7 @@ async function writeStatus(
     return refuseHeldRun(db, conflict, key);
   }
   if (hold.conflict) return refuseHold(db, hold.conflict, key, holdActor, "moved");
+  if (hold.takenBack) return refuseTakenBack(db, taskId, hold.takenBack, key, "moved");
 
   const assignment = await stillAssignable(db, projectId, hold.assignment);
   const holdSet = { ...(hold.takes ? { hold: { $literal: hold.takes } } : {}), ...assignment };
@@ -1085,6 +1088,8 @@ async function takenMeanwhile(
   const indistinct = verdict.takes && !verdict.takes.sessionHash ? live : null;
   const hold = heldAgainst(now, actor) ?? indistinct;
   if (hold) return refuseHold(db, hold, key, actor, undone);
+  const back = verdict.guarded ? takenBackFrom(now, actor) : null;
+  if (back) return refuseTakenBack(db, taskId, back, key, undone);
   if (actor.kind !== "connection" || !actor.overMcp) return null;
   const asAsked = write.status === undefined || now.status === write.status;
   if (asAsked && (!verdict.takes || live)) return null;
@@ -1516,6 +1521,7 @@ async function writeTask(
   const hold = judgeHold(oldTask, write, holdActor, keyAndColumns);
   const undone = leavesColumn || !(handsOver || renamesAgent) ? "moved" : "reassigned";
   if (hold.conflict) return refuseHold(db, hold.conflict, taskKey, holdActor, undone);
+  if (hold.takenBack) return refuseTakenBack(db, taskId, hold.takenBack, taskKey, undone);
   const assignment = handsOver ? null : await stillAssignable(db, projectId, hold.assignment);
 
   // A pure reorder is not an edit. Without this every card dragged inside a column

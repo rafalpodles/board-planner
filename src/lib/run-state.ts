@@ -6,6 +6,9 @@ const MINUTE = 60_000;
 // tool calls, so the board stops claiming it is alive. Shared by every view that says so.
 export const QUIET_MS = 5 * MINUTE;
 
+// An agent writing code by hand says nothing to the board for much longer than a run does
+export const SESSION_QUIET_MS = 30 * MINUTE;
+
 /**
  * Both instants come from the server, so their difference is skew-free. Only the time elapsed
  * since the page received them is measured locally, and a local delta is safe: it is a duration,

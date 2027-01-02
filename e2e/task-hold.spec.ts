@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { ADMIN_AUTH, MEMBER_AUTH, SAME_ORIGIN } from "./api";
 import { McpSession, type ToolCall } from "./mcp";
 import {
+  ADMIN_USERNAME,
   API_TOKEN,
   E2E_MONGODB_URI,
   MEMBER_API_TOKEN,
@@ -77,6 +78,7 @@ test("of two sessions of one connection that take a task at once, one gets it an
     (await one.callTool("get_task", { taskKey: KEY })).text,
     await (await request.get(`/api/projects/${PROJECT_ID}/tasks/${taskId}`, { headers: ADMIN_AUTH })).text(),
     await (await request.get(`/api/projects/${PROJECT_ID}/tasks`, { headers: ADMIN_AUTH })).text(),
+    await (await request.get(`/api/projects/${PROJECT_ID}/tasks?view=board`, { headers: ADMIN_AUTH })).text(),
   ].join("\n");
   for (const secret of [secrets.sessionHash, secrets.credentialHash]) {
     expect(secret).toMatch(/^[0-9a-f]{64}$/);
@@ -165,6 +167,63 @@ test("giving a task back restores the column and the assignee, and the history t
   await expect(history.getByText(/took this task in an agent session$/)).toHaveCount(2);
   await expect(history.getByText(/gave this task back from an agent session$/)).toBeVisible();
   await expect(history.getByText(new RegExp(`took this task back from the agent session of ${MEMBER_FULL_NAME}$`))).toBeVisible();
+});
+
+test("the card, the row and the task name the session, and the board's answer stays unchanged while it works", async ({ page, request }) => {
+  const holder = await agent(request, MEMBER_API_TOKEN);
+  accepted(await holder.callTool("take_task", { taskKey: KEY }));
+  const label = ((await stored())!.hold.sessionHash as string).slice(0, 4);
+  const first = MEMBER_FULL_NAME.split(" ")[0];
+  // The seed's worker run carries an age that moves on every read
+  await tasks((c) => c.updateMany({ "execution.runId": { $exists: true } }, { $unset: { execution: "" } }));
+  const board = `/api/projects/${PROJECT_ID}/tasks?view=board`;
+  const etag = (await request.get(board, { headers: ADMIN_AUTH })).headers().etag;
+  const poll = async () => (await request.get(board, { headers: { ...ADMIN_AUTH, "if-none-match": etag } })).status();
+  expect(await poll()).toBe(304);
+  await silentFor(20 * 60_000);
+  expect(await poll()).toBe(304);
+  accepted(await holder.callTool("get_task", { taskKey: KEY }));
+  expect(await poll()).toBe(304);
+  await silentFor(40 * 60_000);
+  expect(await poll()).toBe(200);
+  await silentFor(0);
+
+  await signIn(page);
+  await page.goto(`/projects/${PROJECT_KEY}`);
+  await expect(page.getByTestId("card-hold-live")).toContainText(new RegExp(`${first}.*an API token.*${label}`));
+
+  await page.getByRole("button", { name: "List", exact: true }).click();
+  const row = page.getByRole("row", { name: /Wanted by two agents/ });
+  await expect(row.getByTestId("row-hold-live")).toBeVisible();
+  await expect(row.getByText(label)).toBeVisible();
+
+  await silentFor(40 * 60_000);
+  await page.goto(`/projects/${PROJECT_KEY}/tasks/${NUMBER}`);
+  await expect(page.getByTestId("hold-quiet")).toBeVisible();
+  await expect(page.getByText(`session ${label}`)).toBeVisible();
+});
+
+test("a person takes the task back on its page, and the session's next move is refused and says who did it", async ({ page, request }) => {
+  const [holder, other] = [await agent(request, MEMBER_API_TOKEN), await agent(request)];
+  accepted(await holder.callTool("take_task", { taskKey: KEY }));
+  refused(await other.callTool("release_task", { taskKey: KEY }));
+  expect((await request.delete(`/api/projects/${PROJECT_ID}/tasks/${taskId}/hold`, { headers: ADMIN_AUTH })).status()).toBe(409);
+
+  await signIn(page);
+  await page.goto(`/projects/${PROJECT_KEY}/tasks/${NUMBER}`);
+  await page.getByRole("button", { name: "Take It Back" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Take It Back" }).click();
+  await expect(page.getByText("Agent Session", { exact: true })).toBeHidden();
+  expect((await stored())!.status).toBe(SPARE_COLUMN.id);
+
+  for (const status of [TARGET_COLUMN.id, SOURCE_COLUMN.id]) {
+    const late = await holder.callTool("change_task_status", { taskKey: KEY, status });
+    refused(late);
+    expect(late.text).toContain(`(@${ADMIN_USERNAME}) took ${KEY} back from this session`);
+  }
+  expect((await stored())!.status).toBe(SPARE_COLUMN.id);
+  accepted(await holder.callTool("take_task", { taskKey: KEY }));
+  accepted(await holder.callTool("change_task_status", { taskKey: KEY, status: TARGET_COLUMN.id }));
 });
 
 test("a skill that only moves the task takes the hold with the move, and a person's move in the app ends it", async ({ page, request }) => {

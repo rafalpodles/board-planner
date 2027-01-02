@@ -586,6 +586,7 @@ describe("references an earlier deletion left behind", () => {
         "Task.hold.from.assignee",
         "Task.hold.from.pmAssignedFor",
         "Task.hold.user",
+        "Task.holdTakenBack.by",
         "Task.pmAssignedFor",
         "Task.watchers",
         "Worker.owner",

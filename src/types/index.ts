@@ -981,14 +981,34 @@ export interface ITaskHold {
   };
 }
 
+/**
+ * The session a person took a task back from (BP-1281), kept so its next write is refused and told
+ * who did. Hidden from every read, as the hold is.
+ */
+export interface ITaskHoldTakenBack {
+  by: Types.ObjectId;
+  at: Date;
+  sessionHash: string | null;
+  credentialHash: string;
+  // Set by the first refusal: after it the session may take the task again on purpose
+  told: boolean;
+}
+
 /** Who holds a task, for a reader or a refusal. Absolute times: an age would change the answer on every poll. */
 export interface ApiTaskHold {
   user: { username: string; fullName: string } | null;
   client: string;
+  /** A few characters that tell two sessions of one person apart; absent for a client that sends no session id */
+  session?: string;
   since: string;
   renewedAt: string;
   expiresAt: string;
+  /** Nothing heard from the session for `SESSION_QUIET_MS` */
+  quiet: boolean;
 }
+
+/** What a card or a row shows of a hold. No `renewedAt`: every call of the session would change the board's answer. */
+export type ApiBoardHold = Pick<ApiTaskHold, "user" | "client" | "session" | "since" | "quiet">;
 
 /**
  * How far a refused change has got. `pending` waits on a person; `accepted` and `declined` wait on
@@ -1440,6 +1460,8 @@ export interface ITask {
   execution: ITaskExecution;
   // Absent unless the read asks for it, and on every task no agent session holds
   hold?: ITaskHold | null;
+  // The same, and on every task nobody took back from a session
+  holdTakenBack?: ITaskHoldTakenBack | null;
   // Absent on every task that has never had a change refused, which is nearly all of them
   decision?: ITaskDecision | null;
   // Absent on a task created while its board's triage was off
@@ -1810,6 +1832,7 @@ export interface ApiBoardTask
   linkedPRs: ApiBoardLinkedPR[];
   blockedBy: { _id: string }[];
   relations: ApiBoardRelation[];
+  hold?: ApiBoardHold;
   /** Derived in the browser from the other tasks on the board */
   relatedFrom?: ApiBoardRelation[];
 }

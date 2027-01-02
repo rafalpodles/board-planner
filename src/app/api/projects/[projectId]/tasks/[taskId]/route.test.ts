@@ -609,8 +609,8 @@ describe("GET: who holds the task (BP-1246)", () => {
     taskFindOne.mockReturnValue({ select });
     const res = await GET(new Request(`https://app.example.com/api/projects/p1/tasks/${TASK}`), ctx());
     const body = await res.json();
-    expect(select).toHaveBeenCalledWith(expect.stringMatching(/\+hold$/));
-    expect(body.hold).toMatchObject({ client: "Codex", since: "2027-01-01T10:00:00.000Z", expiresAt: "2027-01-01T12:00:00.000Z" });
+    expect(select).toHaveBeenCalledWith(expect.stringMatching(/\+hold \+hold\.sessionHash$/));
+    expect(body.hold).toMatchObject({ client: "Codex", session: "s-ke", since: "2027-01-01T10:00:00.000Z", expiresAt: "2027-01-01T12:00:00.000Z" });
     expect(JSON.stringify(body)).not.toMatch(/-key|Hash/);
   });
 });
