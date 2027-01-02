@@ -53,6 +53,8 @@ export interface RunRecord {
   repairCostUsd?: number;
   /** What the coding steps were told around the task; absent when none ran or the board sent nothing. */
   taskContext?: SentTaskContext;
+  /** How many pictures of the task its steps were given; absent for none. */
+  pictures?: number;
 }
 
 export interface DeliveredPullRequest {
@@ -109,6 +111,29 @@ export function onTheRemote(states: Reached[]): Pick<RunRecord, "pullRequests" |
   return { pullRequests, pushedCommits };
 }
 
+/** The same lists as the record's, for a comment that ends a run in several repositories. */
+export function toldOfTheRemote(
+  { pullRequests = [], pushedCommits }: ReturnType<typeof onTheRemote>,
+  branch: string,
+  labelOf: (repositoryId: string | undefined) => string,
+): string {
+  const at = (commit: string) => `at \`${commit.slice(0, 10)}\``;
+  const pushed = [
+    ...pullRequests.filter(({ commit }) => commit).map(({ url, commit }) => `${url} ${at(commit)}`),
+    ...(pushedCommits ?? []).map(({ repositoryId, commit }) => `${labelOf(repositoryId)} ${at(commit)}`),
+  ].join(", ");
+  const unknown = pullRequests.filter(({ commit }) => !commit).map(({ url }) => url).join(", ");
+  return [
+    pushedCommits ? "" : `The worker could not confirm every push of this run, so \`${branch}\` may or may not have its work.`,
+    pushed ? `An earlier step of this run pushed to \`${branch}\`: ${pushed}.` : "",
+    pushedCommits && pushed ? "Nothing was pushed after that, in any repository." : "",
+    pushedCommits && !pushed ? "Nothing was pushed, in any repository: a run that spans several delivers all of them or none." : "",
+    unknown ? `At a commit the worker does not know: ${unknown}.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /**
  * What a finished run leaves behind. Nothing did before: `execution.runId` lives on the task and
  * every exit clears it, so a run that ended was a run nobody could ask about afterwards.
@@ -124,7 +149,7 @@ export function recordFor(
    * attempt does not start cold; `detail` used to be left blank here for exactly the field it now
    * fills. */
   reason?: string,
-  facts: Pick<RunRecord, "costReported" | "pullRequests" | "pushedCommits" | "stoppedAtMerge" | "taskContext"> = {}
+  facts: Pick<RunRecord, "costReported" | "pullRequests" | "pushedCommits" | "stoppedAtMerge" | "taskContext" | "pictures"> = {}
 ): RunRecord {
   const refused = kind === "gateRejected";
   return {

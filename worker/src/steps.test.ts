@@ -62,6 +62,7 @@ function ctx(over: Partial<StepContext> = {}) {
     timeoutMs: 1000,
     onEvent: vi.fn(),
     baseSha,
+    continuedFrom: over.continuedFrom ?? null,
     runner,
     // Not the literal "git" — see commit.test.ts's gitPath comment (BP-641 review).
     gitPath: "/opt/homebrew/bin/git",
@@ -460,6 +461,14 @@ describe("runStep — a worker action", () => {
 
     expect(c.state.prUrl).toBe("https://x/pull/7");
     expect(c.state.merged).toBe(true);
+  });
+
+  it("merges the work a continued run went on from when it added no commit to it", async () => {
+    const c = ctx({ continuedFrom: "start1" });
+    c.state.prUrl = "https://x/pull/7";
+    await runStep(entry({ key: "merge", deterministic: true }), c);
+
+    expect(c.delivery.merge).toHaveBeenCalledWith("/wt", "https://x/pull/7", "start1");
   });
 
   // BP-1127: a pull request waiting on required checks is not merged, and must not be reported so

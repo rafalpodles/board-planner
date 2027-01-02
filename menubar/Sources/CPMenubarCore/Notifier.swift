@@ -39,25 +39,15 @@ public func notification(for event: TelemetryEvent) -> NotificationRequest? {
             return NotificationRequest(
                 title: "\(outcome.taskKey) needs a human",
                 body: outcome.detail ?? "The worker stopped and is waiting.")
-        // The one outcome that is about the machine rather than the task, and the only way an
-        // operator learns of it: the task went quietly back to the queue with its attempt
-        // refunded, so nothing on the board asks for them (BP-609).
-        // Past tense, and deliberately: the loop stops claiming for one pass, not until somebody
-        // fixes anything (worker/src/loop.ts), and several of the faults that reach here are
-        // transients. A present-tense claim about the machine is one this app has no channel to
-        // withdraw.
+        // About the machine or the base branch rather than the task, with the attempt refunded (BP-609).
+        // The task may be back in the queue or in review (BP-1295), and the event does not say which,
+        // so neither does this.
         case "machineFault":
             return NotificationRequest(
                 title: machineFaultHeadline,
-                // What happened first, the reason last. sandbox.ts:59 keeps the same rule and says
-                // why: a banner is cut after a couple of lines, so whatever is at the end is what
-                // nobody reads — and the reason here can be 200 characters of git's own stderr.
-                //
-                // "until the next poll", not "for this cycle": the loop ends one pass and sleeps,
-                // so the claim withdraws itself in thirty seconds and says so. A sticky sentence
-                // with no stated expiry is what BP-616 is about.
-                body: "\(outcome.taskKey) went back to the queue and this machine will take no more "
-                    + "work until the next poll. "
+                // What happened first, the reason last: a banner is cut after a couple of lines, and
+                // the reason can be 200 characters of git's own stderr.
+                body: "\(outcome.taskKey) did not finish. "
                     // A label with nothing after it reads as a truncation, so the branch with no
                     // detail gets a sentence rather than the same label and a shrug.
                     + (outcome.detail.map { "Reason: \($0)" }

@@ -6,6 +6,8 @@ import { unexpectedHistory } from "./provenance.js";
 import { AskedByStep, stoppedForAPerson } from "./question.js";
 import { RecordedDir } from "./sandbox.js";
 import { StreamEvent } from "./stream.js";
+import { PictureInChangeError } from "./picture-leak.js";
+import { GivenPicture } from "./pictures.js";
 import { describedOnPushedCommit } from "./run-record.js";
 import { SentTaskContext } from "./task-context.js";
 import { ClaimedTask, ExecutionResult, JudgedCheck, SnapshotEntry } from "./types.js";
@@ -79,13 +81,31 @@ export interface StepContext {
   onEvent?: (event: StreamEvent) => void;
   onCost?: (usd: number | undefined) => void;
   onContext?: (sent: SentTaskContext) => void;
+  onPictures?: (given: GivenPicture[]) => void;
   baseSha: string;
+  /** The commit a continued run goes on from, or null for a run from base. */
+  continuedFrom: string | null;
   runner: Runner;
   gitPath: string;
   /** Where this entry sits in the agent's sequence — two identical steps are not the same step */
   position?: number;
   /** What the change carries that no agent may push, read just before the push. */
   refusedAtPush: () => Promise<string | null>;
+}
+
+/** The earlier work a continued run delivers beside its own: none when its start is in the base already. */
+export function earlierWork(from: Pick<StepContext, "baseSha" | "continuedFrom">): string | null {
+  return from.continuedFrom === from.baseSha ? null : from.continuedFrom;
+}
+
+/** The commit a run delivers. A continued run that added none still has the work it continued. */
+export function newestCommit(commits: string[], from: Pick<StepContext, "baseSha" | "continuedFrom">): string {
+  return commits[commits.length - 1] ?? earlierWork(from) ?? "";
+}
+
+/** A run that continued, and its agent added nothing to what the remote already has. */
+export function changedNothing(continuedFrom: string, where = "the branch on the remote"): string {
+  return `the agent changed nothing: ${where} already holds \`${continuedFrom.slice(0, 10)}\`, which this run continued from, and there is no commit to add to it`;
 }
 
 // A push or a merge that throws must not reach the pipeline's outer catch: that requeues and
@@ -116,15 +136,23 @@ async function deliver(
         ctx.runner,
         ctx.gitPath,
         ctx.worktreePath,
-        ctx.baseSha,
+        ctx.continuedFrom ?? ctx.baseSha,
         ctx.state.commits,
+        ctx.continuedFrom !== null,
       );
       if (wrong)
         return { kind: "error", message: `refusing to push: ${wrong}` };
       const refused = await ctx.refusedAtPush();
       if (refused)
         return { kind: "error", message: `refusing to push: ${refused}` };
-      const commit = ctx.state.commits[ctx.state.commits.length - 1] ?? "";
+      const { continuedFrom } = ctx;
+      // Before the push, which answers a commit already on the branch with success
+      if (continuedFrom !== null && ctx.state.commits.length === 0) {
+        if (earlierWork(ctx) === null) return { kind: "error", message: changedNothing(continuedFrom, "the base branch") };
+        if (await ctx.delivery.onRemote(ctx.worktreePath, ctx.branch, continuedFrom))
+          return { kind: "error", message: changedNothing(continuedFrom) };
+      }
+      const commit = newestCommit(ctx.state.commits, ctx);
       try {
         await ctx.delivery.push(ctx.worktreePath, ctx.branch, commit, ctx.baseSha);
       } catch (error) {
@@ -155,7 +183,7 @@ async function deliver(
           message: "the merge step ran with no pull request to merge",
         };
       }
-      const pushed = ctx.state.commits[ctx.state.commits.length - 1] ?? "";
+      const pushed = newestCommit(ctx.state.commits, ctx);
       if ((await ctx.delivery.merge(ctx.worktreePath, ctx.state.prUrl, pushed)) === "queued") {
         ctx.state.mergeQueued = true;
       } else {
@@ -212,6 +240,7 @@ export async function runStep(
     onEvent: ctx.onEvent,
     onCost: ctx.onCost,
     onContext: ctx.onContext,
+    onPictures: ctx.onPictures,
     brief: {
       provider: entry.provider,
       prompt: entry.prompt ?? "",
@@ -254,7 +283,7 @@ export async function runStep(
       // Set before anything is returned, and for every failure rather than the refusal alone: what
       // the agent wrote is in the worktree and in no history, whichever call threw.
       ctx.state.uncommittedWork = true;
-      if (error instanceof TamperedCheckoutError) {
+      if (error instanceof TamperedCheckoutError || error instanceof PictureInChangeError) {
         return { kind: "tampered", finding: error.finding, message: error.message };
       }
       return { kind: "error", message: String(error) };

@@ -51,6 +51,10 @@ const nextConfig: NextConfig = {
         source: "/api/projects/:projectId/tasks/:taskId/comments/:commentId",
         destination: "/api/task-leaf/comment/:projectId/:taskId/:commentId",
       },
+      {
+        source: "/api/projects/:projectId/tasks/:taskId/pictures/:fileId",
+        destination: "/api/task-leaf/picture/:projectId/:taskId/:fileId",
+      },
     ];
   },
 

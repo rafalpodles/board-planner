@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createPushedCommits } from "./pushed-commits.js";
+import { builtOn, createPushedCommits } from "./pushed-commits.js";
 
 const on = (commit: string, base = "base") => ({ commit, base });
 
@@ -68,5 +68,44 @@ describe("the record of what this machine pushed", () => {
     const store = { read: () => "", write: () => { throw new Error("disk full"); } };
     createPushedCommits(store, log)("acme/api").pushing("bp-1/worker", on("a"));
     expect(log).toHaveBeenCalledWith(expect.stringContaining("disk full"));
+  });
+});
+
+describe("the record of what this machine made, pushed or not (BP-1293)", () => {
+  const branch = "bp-1/worker";
+
+  it("holds the commits that were never pushed beside the pushed ones, and neither list disturbs the other", () => {
+    const record = createPushedCommits(memory())("acme/api");
+    record.making(branch, on("made"));
+    record.pushed(branch, on("landed"));
+    record.making(branch, on("newer"));
+
+    expect(record.made(branch)).toEqual([on("made"), on("newer"), on("landed")]);
+    expect(record.ours(branch)).toEqual([on("landed")]);
+  });
+
+  it("keeps the last ten, and a commit made again only once", () => {
+    const record = createPushedCommits(memory())("acme/api");
+    for (let n = 1; n <= 12; n++) record.making(branch, on(`made-${n}`));
+    record.making(branch, on("made-5", "other"));
+
+    const made = record.made(branch);
+    expect(made).toHaveLength(10);
+    expect(made.filter((each) => each.commit === "made-5")).toEqual([on("made-5", "other")]);
+  });
+
+  it("reads what a worker from before it wrote", () => {
+    const text = JSON.stringify([{ repository: "acme/api", branch, commits: [on("landed")] }]);
+    expect(createPushedCommits(memory(text))("acme/api").made(branch)).toEqual([on("landed")]);
+  });
+
+  it("takes a start that is its own back to what that was built on, and any other start for somebody's", () => {
+    const record = createPushedCommits(memory())("acme/api");
+    record.making(branch, on("own", "root"));
+    record.making(branch, on("no-base", ""));
+
+    expect(builtOn(record, branch, "own")).toBe("root");
+    expect(builtOn(record, branch, "theirs")).toBe("theirs");
+    expect(builtOn(record, branch, "no-base")).toBe("no-base");
   });
 });

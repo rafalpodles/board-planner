@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { agentArgs, answerSandboxProbe, isAgentSpawn, isSandboxProbe } from "./__fixtures__/agent-spawn.js";
 import { createServer, IncomingMessage, request as httpRequest, Server, ServerResponse } from "http";
 import { AddressInfo } from "net";
@@ -91,8 +91,12 @@ async function readBody(request: IncomingMessage): Promise<Record<string, unknow
   }
 }
 
+const PICTURE = Buffer.from("\x89PNG\r\n\x1a\nwhat the person saw", "latin1");
+const PICTURE_FILE = "6512f0a1b2c3d4e5f6a70010";
+
 function startBoard(claimExtras: Record<string, unknown> = {}) {
   const calls: string[] = [];
+  const picturesAsked: string[] = [];
   const events: RecordedEvent[] = [];
   const heartbeats: Array<Record<string, unknown>> = [];
   const comments: string[] = [];
@@ -240,6 +244,13 @@ function startBoard(claimExtras: Record<string, unknown> = {}) {
         return;
       }
 
+      if (method === "GET" && path.startsWith(`/api/projects/${PROJECT_ID}/tasks/${TASK_ID}/pictures/`)) {
+        picturesAsked.push(request.url ?? "");
+        if (path.endsWith(PICTURE_FILE)) response.writeHead(200, { "Content-Type": "image/png" }).end(PICTURE);
+        else json(response, 404, { error: "File not found" });
+        return;
+      }
+
       if (path.startsWith(`/api/projects/${PROJECT_ID}/tasks/${TASK_ID}/`)) {
         if (path.endsWith("/release")) {
           execution.workerId = "";
@@ -285,6 +296,7 @@ function startBoard(claimExtras: Record<string, unknown> = {}) {
       });
     },
     calls,
+    picturesAsked,
     events,
     heartbeats,
     comments,
@@ -373,6 +385,7 @@ interface RunReport {
   sawAbort: boolean;
   agentTalked: number;
   prompts: string[];
+  pictures: { path: string; bytes: Buffer }[];
   cockpit: CockpitStatus | null;
   cockpitError: string;
   pathRepairs: string[];
@@ -390,6 +403,7 @@ async function runWorkerAgainstTheBoard(opts: { takeTheTask: boolean; claim?: Re
   let sawAbort = false;
   let agentTalked = 0;
   const prompts: string[] = [];
+  const pictures: RunReport["pictures"] = [];
   let cockpit: CockpitStatus | null = null;
   let cockpitError = "";
 
@@ -474,6 +488,7 @@ async function runWorkerAgainstTheBoard(opts: { takeTheTask: boolean; claim?: Re
       if (isAgentSpawn(command, args)) {
         const asked = agentArgs(command, args);
         prompts.push(asked[asked.lastIndexOf("-p") + 1]);
+        for (const [, path] of prompts[prompts.length - 1].matchAll(/^- \/api\/uploads\/.*: (\/.*)$/gm)) pictures.push({ path, bytes: readFileSync(path) });
         return agent(runOpts);
       }
       if (args[0] === "ls-remote") return ok(`${BASE_SHA}\t${args[args.length - 1]}\n`);
@@ -526,7 +541,7 @@ async function runWorkerAgainstTheBoard(opts: { takeTheTask: boolean; claim?: Re
     rmSync(REPO_ROOT, { recursive: true, force: true });
   }
 
-  return { board, errors, sawAbort, agentTalked, prompts, cockpit, cockpitError, pathRepairs };
+  return { board, errors, sawAbort, agentTalked, prompts, pictures, cockpit, cockpitError, pathRepairs };
 }
 
 describe("a task taken from a live run, over a real HTTP surface", () => {
@@ -625,8 +640,12 @@ describe("the same run when the board leaves the task on it", () => {
 
 describe("a task an earlier run stopped on, answered by a person (BP-1266)", () => {
   let report: RunReport;
+  // No process has this id: the pictures of a worker that was killed
+  const abandoned = join(tmpdir(), `cp-pictures-2147483646-${process.pid}`);
 
   beforeAll(async () => {
+    mkdirSync(abandoned);
+    writeFileSync(join(abandoned, "picture-1.png"), PICTURE, { mode: 0o400 });
     report = await runWorkerAgainstTheBoard({
       takeTheTask: false,
       claim: {
@@ -642,6 +661,7 @@ describe("a task an earlier run stopped on, answered by a person (BP-1266)", () 
           epic: { key: "CP-10", title: "Invoices", status: "Planned", description: "Why invoices matter.", descriptionCut: false },
           links: [{ kind: "blocked_by", key: "CP-7", title: "Choose a database", status: "Done" }],
         },
+        namedFiles: { files: [{ fileId: PICTURE_FILE, from: "description" }, { fileId: "6512f0a1b2c3d4e5f6a70011", from: "description" }], more: false },
       },
       result: { ...RESULT_PAYLOAD, status: "blocked", filesChanged: [], blockedReason: "Which version of Postgres?" },
     });
@@ -659,6 +679,18 @@ describe("a task an earlier run stopped on, answered by a person (BP-1266)", () 
     expect(report.prompts[0]).toContain('blocked by CP-7: "Choose a database"');
     expect(report.prompts[0]).toContain('"Size": "M"');
     expect(report.board.runs).toMatchObject([{ outcome: "blocked", taskContext: { epic: true, links: 1, fields: 1, cut: false, characters: expect.any(Number) } }]);
+  });
+
+  it("removes at its start the pictures that a killed worker left (BP-1287)", () => {
+    expect(existsSync(abandoned)).toBe(false);
+  });
+
+  it("gives it the picture the task names for as long as the step runs, asked for under the run the board minted (BP-1287)", () => {
+    expect(report.board.picturesAsked[0]).toBe(`/api/projects/${PROJECT_ID}/tasks/${TASK_ID}/pictures/${PICTURE_FILE}?runId=${SERVER_RUN_ID}`);
+    expect(report.pictures).toEqual([{ path: expect.stringMatching(/picture-1\.png$/), bytes: PICTURE }]);
+    expect(report.pictures[0].path.startsWith(REPO_ROOT)).toBe(false);
+    expect(existsSync(report.pictures[0].path)).toBe(false);
+    expect(report.prompts[0]).toContain("- the worker could not get it from the board: /api/uploads/6512f0a1b2c3d4e5f6a70011");
   });
 
   it("tells the board that the run ended with a question of its own", () => {

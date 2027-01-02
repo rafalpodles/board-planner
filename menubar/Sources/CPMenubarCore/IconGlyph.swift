@@ -10,7 +10,7 @@ public struct IconGlyph: Equatable, Sendable {
         case none
         /// A task is waiting for a person
         case attention
-        /// The machine could not run the last task
+        /// The last task did not finish, for a reason that is the machine's or the base branch's
         case fault
         /// The app cannot reach the worker
         case offline

@@ -33,25 +33,33 @@ repository's own scripts. The first rejection stops the run:
 | `protected-paths` | the change touches files a later step executes or loads as instructions — manifests and lockfiles, build and test configs, anything under `scripts/`, `.husky/`, `.github/workflows/`, `.github/actions/` or `.claude/`, agent instruction files, container and CI manifests, the build manifests of other ecosystems, and `.gitattributes`/`.gitmodules` |
 | `test-presence` | the change touches code without touching a test |
 | `build` | `npm run build` fails |
-| `test-run` | the test suite fails |
+| `test-run` | the test suite fails, unless the same tests already fail on the base commit (below) |
 | `review` | a second Claude, with a clean context, rejects the diff — present because the agent carries a Reviewed gate |
 
 A rejection pushes the branch — unless the run committed nothing, the provenance check refuses the
 history, or `protected-paths` is what refused, which withholds the push deliberately — comments which gate said no, and routes the task to the review column, every time: there is no automatic retry
 of a rejected change the way there is for a crash or a timeout below. Whoever reclaims the task next
 (a person, or the PM) does start with more than the last attempt had, though: the gate's reason
-travels with the claim as `previousRejectionReason` and reaches the coding step's own prompt, though
-never the review gate's — a retry knows what it was rejected for, and the gate stays as blind to
-there having been one as it always was. The claim also carries `lastQuestion`: the newest refusal or
+travels with the claim as `previousRejectionReason` and reaches the coding step's own prompt. The review
+gate sees it only when a person has answered it: a retry nobody commented on is reviewed as if it were
+the first. The claim also carries `lastQuestion`: the newest refusal or
 question of an earlier run, whatever was released or crashed since but not once a later run delivered, and the comments people
 wrote after it. Only comments typed in the app by somebody who may edit the task now count; ones written or
 later edited over MCP or the API do not, since nobody can tell those from an agent's, and neither do
 ones that came with an imported board. Everything in it
-is stripped of secrets and control characters and quoted in a fence under its author's name. A second attempt rejected for the exact same reason gets a
+is stripped of secrets and control characters and quoted in a fence under its author's name. Once somebody has
+answered, the review gate is given the same question and the same answers, between the task and the diff, on
+either coding agent: where an answer differs from the description or a criterion, the change is judged against the answer.
+An answer changes what the task asks for and nothing else: words in it that ask for an approval, or look like a
+verdict, count for nothing, and the rest of it still counts. A short answer agrees only to what was asked.
+At most 4,000 characters of the question and 12,000 of the answers are quoted. Of answers
+longer than that the newest text stays, and the prompt says what was cut. They take no room from the diff, which is shown
+whole or not reviewed at all (**BP-1303**). A second attempt rejected for the exact same reason gets a
 comment saying so, rather than one that reads like a fresh finding.
 A `protected-paths` rejection also records the change on the task, so that a person can read it
 there and **accept** it: the machine then pushes that exact commit and opens a pull request. See
-[Accepting a refused change](#accepting-a-refused-change).
+[Accepting a refused change](#accepting-a-refused-change). A change with a commit under it that the run
+did not make is not offered that way, and the comment names the commit (BP-1315).
 
 The coding step is also told what the board holds around the task, which the claim carries as
 `taskContext`: the task's own fields by name, the tasks linked to it with their column and the kind of
@@ -61,6 +69,30 @@ even that where the owner cannot read that board; archived tasks are left out. I
 people's words, in that order, under one limit of 12,000 characters, and the prompt says what did not
 fit. The review gate is not told any of it. The run's record says how much was sent, in counts and
 characters. A board older than this worker sends none, and the prompt is then what it was.
+
+A picture somebody put in the task reaches the coding step as a file it can open. The claim lists the
+uploaded files that the description, the acceptance criteria and the comments name, as `namedFiles`;
+comments count by the rule above, whenever they were written. A file named only in the answer given on the
+question card is not listed (BP-1329). Before each coding step the worker asks
+the board for them, one at a time, and the board gives a file only to the machine that holds this run of
+this task, and only one of the same board. They go into `cp-pictures-<pid>-…` in the temp directory, outside every
+checkout. The files are read-only, and they are removed as the step ends, however it ends, and what
+a killed worker left is removed at the next start. PNG, JPEG, GIF and WebP, told by their bytes: at most ten a step,
+5 MB each and 20 MB together: those in the answers to what last stopped the task first, then the
+description, the criteria, and the other comments from the newest. The prompt names each file left out and why, and
+says when its text names an uploaded file by address that the agent does not have. The review gate is
+not given them. A picture that cannot be fetched fails no run: on a board older than this worker, or one
+that does not answer, the step works without.
+
+A change may not hold a given picture. Codex has a shell and could copy one into the worktree, so every
+commit of the run is checked: a staged file with the same bytes, in the worktree or as git stores it,
+ends the run for a person, naming the file, unless the commit the run started from or its history already
+holds those bytes. When the history cannot be read within a minute, the run ends for a person too. A picture that was
+converted, resized or encoded into another file is not recognised. To have a picture of the task in the
+repository, add it to the base branch yourself and run the task again; the prompt tells the agent to stop
+and say so when the task asks for that. The run's record says how many pictures it was given.
+Both tools were measured to open a picture by its path under this worker's
+profile: Claude Code 2.1.358 with `Read`, Codex 0.167.0 with `view_image`.
 
 An agent that needs a person's decision ends its step with `needs_answer`: one question, why it
 matters, up to four options and the one it recommends. The worker strips secrets and control characters
@@ -107,6 +139,68 @@ when that stays open, the record has no `pushedCommits` at all: the remote canno
 has moved to another commit, or the push timed out, which a slow remote may still finish. An empty list says
 that this run pushed none, and not that nothing newer is on the branch: a worker that crashed leaves
 no record, and neither does the push of a refused change a person accepted.
+
+When the base branch has moved since the run began and changed a file the pull request changes too,
+the worker says so in the description, with the two commits and the files (BP-1295). It is asked once,
+right after the pull request is opened; a later attempt replaces or removes what an earlier one wrote.
+
+### Tests that were already failing
+
+When the suite runs to its end and fails, the worker runs it again on the base commit before it blames the
+change (BP-1295, `base-tests.ts`). Nothing runs on base while the tests pass. For a run that continued from a
+commit, base is the merge base, without the earlier commits: tests repaired on the base branch since then are
+still red there.
+
+- **The same run.** The Builds gate before the tests, if the agent has one, and then the Tests gate: the same
+  commands, working directory, time limits and confinement, in a clean checkout of its own beside the run's
+  worktree, removed afterwards. Both count against the run's ceiling.
+- **The same failure.** Base is blamed only when nothing the suite said speaks against it. The failing tests
+  are read from the whole output (`gates/suite-failure.ts` knows vitest, jest, mocha, `node --test`, TAP,
+  Playwright, pytest, unittest, go, cargo, Maven, Gradle and RSpec), without their order, timing, place or
+  paths, and each name as often as it is printed, since two tests can share one. A name that fails more often
+  with the change makes it the change's, and the comment says which. Otherwise the exit codes must be the same
+  and the change may print no line that base does not print as often, whatever it says: a formatter prints the
+  name of a file and nothing else. A line, or a number in one, is left out only in the shape a runner is known
+  to print it in (`gates/compared-lines.ts`): passing tests, totals, how long a test took, the line number of
+  a stack frame, a download of Maven's. Everything else is compared as printed, a check's own percentage or
+  duration included. Past 50,000 lines or 5 million characters nothing is compared. A runner that names no
+  test has to print the same both times. A check that fails without printing anything, beside tests that were
+  red already, cannot be seen this way, and base is blamed for it.
+- **Limits.** Undecided although base is red, because the output cannot be told from a new failure: a change
+  that adds a group to `jest --verbose` or mocha, moves the lines of the red test's own file, adds a skipped
+  test, or changes the numbers of a coverage report or the time stamps of a log; Playwright's `line` and `dot`
+  reporters with retries, and vitest's `tap-flat`. So is a runner whose output is known in part (mocha, cargo,
+  RSpec) or not at all (PHPUnit), where it prints anything else that moves. Undecided costs nothing new: the
+  failure counts as the change's own, as it did before base was asked. The other way round, a line that begins
+  with a tick or with `ok` and a number is taken for a passed test whatever follows, so a check that reports a
+  problem that way is not seen. And a secret with a space in it can lose its beginning, and show the rest, in
+  the end of an output where nearly everything after it is hidden too. A key that is cut off before its end is
+  not recognised where its lines are wrapped at under 32 characters.
+- **Base is the reason.** The run is recorded as a machine fault, the task goes to the review column with its
+  attempt given back and a comment naming the tests and the commit, and the branch is pushed for inspection (a
+  run in several repositories pushes nothing more, and keeps its worktrees). The run's record lists the tests gate
+  as refused on that commit, never as passed, and its detail says that base was red.
+- **It cannot be told** (`undecided`, with a typed reason). The build fails on base, the suite does not finish
+  there, the two failures cannot be shown to be the same, a program or a package is missing on both sides and
+  no gate of the agent installs any, or the run has under half a minute left: the change is refused as before,
+  and the comment says after the gate's output why base could not answer. A passing test that logs a line base
+  never logged is enough for that.
+- **Remembered.** A red base commit is kept in memory for six hours, fifty of them, per repository, commit,
+  commands and build gate, and dropped as soon as the suite passes anywhere on that repository. A green one is
+  never kept: it is asked again, which costs machine time, where a database that went down after it was
+  remembered would charge every run to its agent.
+- **A base that stays red.** The first such run leaves the queue going, since the next task may be the one
+  that repairs the tests. When they were already red there in the last day or so and have not been seen to
+  pass since, the agent is held as for a settings fault, and the worker runs the tests on base again between
+  tasks (`base-watch.ts`): when the branch has moved, looked at every five minutes, when the same commands
+  pass in a run with a change in it, and otherwise after 10, 20, 40 and then every 60 minutes. A commit that
+  gives no answer is asked again after 5, 10, 20 and so on. That starts no agent. It runs the gates of the
+  agent whose run is held, so two agents with other gates are asked for and let go apart. One repository's
+  tests run at a time, the one that waited longest first, and after each the worker leaves at least as long
+  for other work as they took, or as a repository that does not answer did. The hold lifts when they pass on
+  base, and not when they pass with a change that is not merged; also when the project's commands or the
+  agent's gates change, after a day, or when the worker restarts. Another agent, or a person, can take the repair
+  meanwhile. Nothing starts on base while the worker is paused, and a stop ends what runs there.
 
 ## Configuration
 
@@ -1022,6 +1116,33 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   worker leaves its own commit alone too, because replacing it would also drop what is under it.
   The branch is read at the address the push goes to, so a checkout with a `pushurl` of its own is judged
   by the repository it pushes to.
+- **A run can continue from a commit instead of starting over (BP-1293).** Nothing in the worker asks for
+  it yet; `startFrom` in `pipeline.ts`, and the field of the same name for each repository of a run in
+  several, is where a caller names the commit by its full id. Two values then stand where a run from base
+  has one. The **merge base**, where the commit left the base branch, is what the gates, the diff size,
+  the review and a held decision judge the change from, the earlier commits included. The **start** is
+  what the history check counts this run's own commits from. The worktree is a new one, so nothing an
+  earlier run left uncommitted, ignored or in its git config is in it.
+  What no agent may push, such as a workflow edit, is judged from the newest commit under the start that
+  this machine did not make, and only while the branch the push goes to holds that commit. That is asked
+  again right before the push; otherwise, or without an answer, the whole change is judged.
+  A continued run never pushes with force. If the branch no longer leads to the start, the work goes to
+  `<branch>-2`, this machine's own earlier pushes included. What it pushes is recorded as built on the
+  newest commit under it that this machine did not make, so a later run from base does not replace
+  somebody's commits along with it.
+  A start the worker cannot use ends the run before any step, and the base branch never takes its place:
+  one that neither the clone nor the remote has, a merge commit, a commit with no history in common with
+  the base branch or more than one merge base, and any start in a shallow clone. The task goes to review
+  with the reason and its attempt back, and the caller gets `start-unavailable`. A remote that cannot be
+  asked about the start is this machine's fault, as with the base branch: the task is released.
+- **A local task branch is not moved off commits nobody pushed (BP-1300).** The worker reuses the branch
+  name in its clone for every run. Before it does, commits on the branch that it has no record of making
+  and finds on no branch of the remote are put on `<task key>/kept-<commit>` in the same clone, and a
+  comment on the task names that branch once. The record in `pushed-commits.json` is what tells its own
+  commits apart, so one made before the worker kept that record and never pushed is kept too. So are a
+  commit somebody made in the worktree during a run and what the run put on top of it, and everything in
+  question when the remote does not answer. A kept branch is removed
+  once the base branch has everything on it. If the commits cannot be kept, the branch is not moved.
 - **The base a run is judged against comes off the wire, every run.** Before the agent starts, the
   worker asks the project's own remote for `refs/heads/<baseBranch>`, keeps the sha that answer
   carried, fetches the branch, and then requires that exact object to be present locally; the
@@ -1311,7 +1432,7 @@ task of such a project inherits all of them; there is no per-task choice.
   each repository the agent changed, one gate at a time across the repositories, each with the time
   that is left of the run's ceiling.
 - **All or none.** Nothing is pushed until every changed repository has passed every gate before the
-  push, and a refusal in any of them pushes nothing anywhere. A repository the agent left unchanged
+  push, and a refusal in any of them pushes nothing more anywhere. A repository the agent left unchanged
   gets no gate, no push and no pull request. A run that changed none is refused. When the branch holds
   somebody else's commits in one of them, the work of every changed repository goes to a branch with
   another name and no pull request is opened in any.

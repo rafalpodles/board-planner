@@ -1,13 +1,14 @@
 import { isAbsolute } from "node:path";
+import type { BaseMoved } from "./base-moved.js";
 import { isGitRefName } from "./config.js";
 import { childEnv } from "./env.js";
 import { CommandResult, Runner } from "./exec.js";
 import { GIT_SAFE_ENV, refuseOptionShapedPositionals, NO_GLOBAL_CONFIG, requireGitPath } from "./git-safety.js";
 import { nestedRepositories } from "./hidden-files.js";
-import { NOTHING_PUSHED, Pushed, PushedCommits } from "./pushed-commits.js";
+import { builtOn, NOTHING_PUSHED, Pushed, PushedCommits } from "./pushed-commits.js";
 import { plantedConfig } from "./repos.js";
 import { ClaimedTask, JudgedCheck, PassedCheck } from "./types.js";
-import { scrub } from "./scrub.js";
+import { scrub, scrubbedTail } from "./scrub.js";
 import { requireToolPath } from "./tool-path.js";
 
 const TIMEOUT_MS = 120_000;
@@ -60,6 +61,13 @@ export interface Delivery {
   takenBy(worktreePath: string, branch: string, commit: string, baseSha: string): Promise<string | null>;
   /** Pushes the commit to the first of `<branch>-2`, `<branch>-3`… that is free or this machine's own, and names it. */
   pushAside(worktreePath: string, branch: string, commit: string, baseSha: string): Promise<string>;
+  /**
+   * The delivery of a run that continued from `commit`. It replaces nothing at all, this machine's
+   * own commits included: a push is a plain fast-forward or it goes to another branch (BP-1293).
+   */
+  continuing(commit: string): Delivery;
+  /** Whether the remote's branch already holds the commit, so that pushing it would deliver nothing. */
+  onRemote(worktreePath: string, branch: string, commit: string): Promise<boolean>;
   openPr(
     worktreePath: string,
     branch: string,
@@ -84,6 +92,8 @@ export interface Delivery {
    * repositories to the end of this one's description (BP-1072).
    */
   linkRelated(worktreePath: string, prUrl: string, related: string[]): Promise<void>;
+  /** Replaces what an earlier run said of the base branch, and only removes it where `files` is empty. */
+  noteBaseMoved(worktreePath: string, prUrl: string, moved: BaseMoved): Promise<void>;
   /** What GitHub says of a pull request now; "unknown" when gh could not be asked or did not answer. */
   pullRequestState(cwd: string, prUrl: string): Promise<PullRequestState>;
 }
@@ -99,8 +109,9 @@ function outputTail(result: CommandResult): string {
     .filter((stream) => stream.trim())
     .join("\n")
     .trim();
-  if (output.length <= MAX_OUTPUT_CHARS) return output;
-  return `[output truncated to the last ${MAX_OUTPUT_CHARS} characters]\n${output.slice(-MAX_OUTPUT_CHARS)}`;
+  const tail = scrubbedTail(output, MAX_OUTPUT_CHARS);
+  if (output.length <= MAX_OUTPUT_CHARS) return tail;
+  return `[output truncated to the last ${MAX_OUTPUT_CHARS} characters]\n${tail}`;
 }
 
 class CommandFailure extends Error {
@@ -141,8 +152,8 @@ function prTitle(task: PrSubject): string {
 // Scrubbed here as well as on the board path. The PR body is the more public sink of the two —
 // on a public repository a secret the agent quoted is published verbatim, while the board copy
 // already showed [redacted] (BP-306).
-export function prBody(summary: string, checks: DescribedCheck[] = []): string {
-  const passed = checksSection(checks);
+export function prBody(summary: string, checks: DescribedCheck[] = [], continuedFrom: string | null = null): string {
+  const passed = workerSection(checks, continuedFrom);
   const room = MAX_BODY_CHARS - (passed ? passed.length + 2 : 0);
   // The agent writes the summary, so a heading of the worker's own in it is removed: only the
   // section below the rule is the worker's word
@@ -161,13 +172,15 @@ export function prBody(summary: string, checks: DescribedCheck[] = []): string {
 
 const CHECKS_HEADING = "### Checks run by the worker, not written by the agent";
 const RELATED_HEADING = "### Pull requests in the task's other repositories, listed by the worker";
+const BASE_MOVED_HEADING = "### The base branch changed the same files meanwhile, found by the worker";
+const MAX_MOVED_FILES = 20;
 // A heading, not a sentence: a Markdown heading or a whole line in bold, about checks and the
 // worker. The rule above the worker's own section and the "not written by the agent" label are
 // what a reader goes by; this keeps the obvious impostor out of the body (BP-780 review).
 // What the worker writes under its rules: the checks it ran, and the pull requests it listed from the
 // same run. "Related" alone is enough for the second; "pull request(s) ... other" catches the
 // worker's own wording being copied.
-const WORKER_HEADING_TEXT = String.raw`(?:checks?\b|related\s+pull\s+requests?\b|pull requests?\b[^\n]*\bother\b)[^\n]*`;
+const WORKER_HEADING_TEXT = String.raw`(?:checks?\b|related\s+pull\s+requests?\b|pull requests?\b[^\n]*\bother\b|(?:the\s+)?base\s+branch\s+changed\b)[^\n]*`;
 const WORKER_HEADING = new RegExp(
   String.raw`^\s*(?:#{1,6}\s*${WORKER_HEADING_TEXT}|(?:\*\*|__)\s*${WORKER_HEADING_TEXT}(?:\*\*|__))\s*$`,
   "i",
@@ -181,8 +194,11 @@ export function formatDuration(ms: number): string {
 }
 
 // Written by the worker, not by the agent: what the agent says it ran is not evidence of what ran.
-function checksSection(checks: DescribedCheck[]): string {
-  if (checks.length === 0) return "";
+function workerSection(checks: DescribedCheck[], continuedFrom: string | null): string {
+  const continued = continuedFrom
+    ? `This run continued from \`${continuedFrom.slice(0, 10)}\`. The commits up to it were there before; ${checks.length > 0 ? "the checks judged" : "this pull request has"} the whole change, those included.`
+    : "";
+  if (checks.length === 0) return continued ? ["---", "", continued].join("\n") : "";
   const lines = checks.map((check) => {
     if (check.result === "files-changed") {
       return `- **${check.name}**: no result for this commit, because the files it ran on could not be shown to be the commit's`;
@@ -192,7 +208,41 @@ function checksSection(checks: DescribedCheck[]): string {
       : "";
     return `- **${check.name}**${ran} (${formatDuration(check.durationMs)})`;
   });
-  return ["---", "", CHECKS_HEADING, "", ...lines].join("\n");
+  return ["---", "", CHECKS_HEADING, "", ...lines, ...(continued ? ["", continued] : [])].join("\n");
+}
+
+// A file name is the agent's or a colleague's word: one line, and no backtick to close the span
+const inCode = (text: string) => `\`${scrub(text).replace(/[\p{Cc}\u2028\u2029`]+/gu, " ")}\``;
+
+// The whole of what baseMovedSection writes and nothing looser: the rest of the description is somebody's own
+const BASE_MOVED_SECTION = new RegExp(
+  String.raw`(?:^|\n)---\r?\n\r?\n${BASE_MOVED_HEADING}\r?\n\r?\n` +
+    "`[^`\n]*` moved from `[0-9a-f]{1,10}` to `[0-9a-f]{1,10}` after this change was started, and changed " +
+    String.raw`(?:a file|\d+ files) this pull request changes too\. Check that merging it keeps both:\r?\n\r?\n` +
+    String.raw`- [^\n]*(?:\n- [^\n]*)*(?=\n|$)`,
+  "g",
+);
+
+// The last, since the worker writes below what was there
+function withoutBaseMoved(body: string): string {
+  const section = [...body.matchAll(BASE_MOVED_SECTION)].at(-1);
+  if (!section) return body;
+  const around = [body.slice(0, section.index).trimEnd(), body.slice(section.index + section[0].length).trimStart()];
+  return around.filter(Boolean).join("\n\n");
+}
+
+function baseMovedSection({ branch, from, to, files }: BaseMoved): string {
+  const more = files.length - MAX_MOVED_FILES;
+  return [
+    "---",
+    "",
+    BASE_MOVED_HEADING,
+    "",
+    `${inCode(branch)} moved from ${inCode(from.slice(0, 10))} to ${inCode(to.slice(0, 10))} after this change was started, and changed ${files.length === 1 ? "a file" : `${files.length} files`} this pull request changes too. Check that merging it keeps both:`,
+    "",
+    ...files.slice(0, MAX_MOVED_FILES).map((file) => `- ${inCode(file)}`),
+    ...(more > 0 ? [`- and ${more} more`] : []),
+  ].join("\n");
 }
 
 const SCP_REMOTE = /^[\w.-]+@([a-z0-9.-]+\.[a-z]{2,}):([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i;
@@ -320,6 +370,10 @@ function authorName(raw: string): string {
 /** The remote answered and would not take this ref, as against a push that never got an answer. */
 class RefusedRefError extends Error {}
 
+interface Next extends Pushed {
+  forwardOnly: boolean;
+}
+
 type Standing = { kind: "free" } | { kind: "already-there" } | { kind: "taken"; why: string };
 
 // `core.gitProxy` is the receivepack quirk a second time: git keeps the **first** proxy entry it
@@ -361,6 +415,7 @@ export function createDelivery(
   baseBranch?: string,
   githubToken?: string,
   pushedCommits: PushedCommits = NOTHING_PUSHED,
+  continuedFrom: string | null = null,
 ): Delivery {
   // The second sink baseBranch reaches, after `git diff`. applyPolicy already refuses anything
   // that is not a ref name; dropping the flag here rather than passing it on means the worst a
@@ -500,6 +555,28 @@ export function createDelivery(
     }
   }
 
+  async function editBody(worktreePath: string, prUrl: string, edit: (body: string) => string): Promise<void> {
+    const repo = repoArgs(prUrl);
+    if (repo.length === 0) {
+      throw new Error(`refusing to edit ${prUrl}: it names no repository, so gh would read the local checkout`);
+    }
+    const gh = requireToolPath("gh", ghPath);
+    const view = await run(gh, ["pr", "view", prUrl, "--json", "body", ...repo], worktreePath);
+    if (view.code !== 0) throw failure("gh pr view", view);
+    let body: unknown;
+    try {
+      const parsed: unknown = JSON.parse(view.stdout);
+      body = isRecord(parsed) ? parsed.body : undefined;
+    } catch {
+      body = undefined;
+    }
+    if (typeof body !== "string") throw new Error(`gh pr view printed no description for ${prUrl}`);
+    const edited = edit(body);
+    if (edited === body) return;
+    const result = await run(gh, ["pr", "edit", prUrl, "--body", edited, ...repo], worktreePath);
+    if (result.code !== 0) throw failure("gh pr edit", result);
+  }
+
   async function refuseUnpushable(worktreePath: string, branch: string, commit: string): Promise<void> {
     // Refused rather than falling back to the branch name: the worktree's ref store is exactly
     // what an agent running inside it can rewrite, so a push that trusts the branch name sends
@@ -562,17 +639,24 @@ export function createDelivery(
     return heads;
   }
 
+  const nextFor = (branch: string, commit: string, baseSha: string): Next =>
+    continuedFrom
+      ? { commit, base: builtOn(pushedCommits, branch, continuedFrom), forwardOnly: true }
+      : { commit, base: baseSha, forwardOnly: false };
+
   const ownPush = (branch: string, head: string) => pushedCommits.ours(branch).find((each) => each.commit === head);
 
-  async function mayReplace(worktreePath: string, branch: string, head: string | undefined, next: Pushed): Promise<boolean> {
+  async function mayReplace(worktreePath: string, branch: string, head: string | undefined, next: Next): Promise<boolean> {
     if (head === undefined || head === next.commit) return true;
+    if (next.forwardOnly) return holds(worktreePath, next.commit, head);
     const own = ownPush(branch, head);
     return own !== undefined && (await holds(worktreePath, next.base, own.base));
   }
 
-  async function pushOver(worktreePath: string, branch: string, next: Pushed, head: string | undefined): Promise<void> {
-    if (head === next.commit) return pushedCommits.pushed(branch, next);
-    pushedCommits.pushing(branch, next);
+  async function pushOver(worktreePath: string, branch: string, next: Next, head: string | undefined): Promise<void> {
+    const entry: Pushed = { commit: next.commit, base: next.base };
+    if (head === next.commit) return pushedCommits.pushed(branch, entry);
+    pushedCommits.pushing(branch, entry);
     // The expected commit is named: a bare --force-with-lease compares with the clone's tracking ref,
     // which any `git fetch` in the checkout moves onto somebody else's commit. Empty means "no such branch"
     // -- keeps the refspec in git's positional slot: without it a name beginning with a dash is
@@ -589,7 +673,8 @@ export function createDelivery(
         "push",
         "--no-verify",
         RECEIVE_PACK,
-        `--force-with-lease=refs/heads/${branch}:${head ?? ""}`,
+        // A lease is permission to force: without one the push is a fast-forward or it is refused
+        ...(next.forwardOnly ? [] : [`--force-with-lease=refs/heads/${branch}:${head ?? ""}`]),
         "origin",
         "--",
         `${next.commit}:refs/heads/${branch}`,
@@ -601,41 +686,53 @@ export function createDelivery(
       const failed = failure("git push", result);
       throw REF_REFUSED.test(`${result.stdout}\n${result.stderr}`) ? new RefusedRefError(failed.message) : failed;
     }
-    pushedCommits.pushed(branch, next);
+    pushedCommits.pushed(branch, entry);
   }
 
   const holds = async (worktreePath: string, base: string, commit: string): Promise<boolean> =>
     OBJECT_ID.test(base) && OBJECT_ID.test(commit) && (await isAncestor(worktreePath, commit, base));
 
-  // A graft in the clone can claim any parent for a commit
   async function isAncestor(worktreePath: string, ancestor: string, of: string): Promise<boolean> {
     const result = await run(
       requireGitPath(gitPath),
       ["merge-base", "--is-ancestor", ancestor, of],
       worktreePath,
-      { GIT_GRAFT_FILE: "/dev/null" },
     );
     return result.code === 0;
   }
+
+  // --refmap= leaves the checkout's own tracking refs where the person's last fetch put them
+  const fetchBranch = (worktreePath: string, address: string, branch: string): Promise<CommandResult> =>
+    run(
+      requireGitPath(gitPath),
+      ["fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", UPLOAD_PACK, "--", address, `refs/heads/${branch}`],
+      worktreePath,
+    );
 
   async function standingOf(
     worktreePath: string,
     address: string,
     branch: string,
-    next: Pushed,
+    next: Next,
     heads: Map<string, string>,
   ): Promise<Standing> {
     const head = heads.get(branch);
     if (head === undefined || (await mayReplace(worktreePath, branch, head, next))) return { kind: "free" };
 
-    // --refmap= leaves the checkout's own tracking refs where the person's last fetch put them
-    await run(
-      requireGitPath(gitPath),
-      ["fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", UPLOAD_PACK, "--", address, `refs/heads/${branch}`],
-      worktreePath,
-    );
-    if (await holds(worktreePath, next.base, head)) return { kind: "free" };
+    await fetchBranch(worktreePath, address, branch);
+    if (!next.forwardOnly && (await holds(worktreePath, next.base, head))) return { kind: "free" };
     if (await isAncestor(worktreePath, next.commit, head)) return { kind: "already-there" };
+
+    const taken = (what: string, authors: string): Standing => ({
+      kind: "taken",
+      why: `\`${branch}\` on the remote is at \`${head.slice(0, 10)}\` and ${what}${authors ? `, by ${authors}` : ""}, so it was left as it is`,
+    });
+    if (next.forwardOnly) {
+      return taken(
+        "holds commits that are not under what this run continued from, which a continued run never replaces",
+        await authorsOf(worktreePath, head, [next.commit]),
+      );
+    }
 
     const own = ownPush(branch, head);
     const under = own && (await holds(worktreePath, own.commit, own.base)) ? "are not" : "it could not find";
@@ -643,11 +740,7 @@ export function createDelivery(
       ? `holds, under a commit this worker pushed, commits that ${under} in the base this run started from`
       : "holds commits this worker has no record of pushing";
     const known = own ? [next.base] : [next.commit, ...pushedCommits.ours(branch).map((each) => each.commit)];
-    const authors = await authorsOf(worktreePath, own ? own.base : head, known);
-    return {
-      kind: "taken",
-      why: `\`${branch}\` on the remote is at \`${head.slice(0, 10)}\` and ${what}${authors ? `, by ${authors}` : ""}, so it was left as it is`,
-    };
+    return taken(what, await authorsOf(worktreePath, own ? own.base : head, known));
   }
 
   async function authorsOf(worktreePath: string, head: string, known: string[]): Promise<string> {
@@ -662,7 +755,7 @@ export function createDelivery(
     return names.length > AUTHORS_NAMED ? `${named} and others` : named;
   }
 
-  async function aside(worktreePath: string, branch: string, next: Pushed, heads: Map<string, string>): Promise<string> {
+  async function aside(worktreePath: string, branch: string, next: Next, heads: Map<string, string>): Promise<string> {
     let refusals = 0;
     for (let n = 2; n <= LAST_ASIDE; n++) {
       const name = `${branch}-${n}`;
@@ -680,7 +773,7 @@ export function createDelivery(
 
   return {
     async push(worktreePath, branch, commit, baseSha) {
-      const next = { commit, base: baseSha };
+      const next = nextFor(branch, commit, baseSha);
       await refuseUnpushable(worktreePath, branch, commit);
       const address = await pushAddress(worktreePath);
       const heads = await remoteHeads(worktreePath, address, branch);
@@ -692,7 +785,7 @@ export function createDelivery(
         } catch (error) {
           if (error instanceof RefusedRefError) throw error;
           const after = await remoteHeads(worktreePath, address, branch).catch(() => null);
-          if (after?.get(branch) === commit) return pushedCommits.pushed(branch, next);
+          if (after?.get(branch) === commit) return pushedCommits.pushed(branch, { commit: next.commit, base: next.base });
           // A remote still working on a push that timed out can take the commit after this read
           const timedOut = error instanceof CommandFailure && error.timedOut;
           if (after && !timedOut && after.get(branch) === heads.get(branch)) throw error;
@@ -714,20 +807,32 @@ export function createDelivery(
       await refuseUnpushable(worktreePath, branch, commit);
       const address = await pushAddress(worktreePath);
       const heads = await remoteHeads(worktreePath, address, branch);
-      const standing = await standingOf(worktreePath, address, branch, { commit, base: baseSha }, heads);
+      const standing = await standingOf(worktreePath, address, branch, nextFor(branch, commit, baseSha), heads);
       return standing.kind === "taken" ? standing.why : null;
     },
 
     async pushAside(worktreePath, branch, commit, baseSha) {
       await refuseUnpushable(worktreePath, branch, commit);
-      return aside(worktreePath, branch, { commit, base: baseSha }, await remoteHeads(worktreePath, await pushAddress(worktreePath), branch));
+      const next = nextFor(branch, commit, baseSha);
+      return aside(worktreePath, branch, next, await remoteHeads(worktreePath, await pushAddress(worktreePath), branch));
+    },
+
+    continuing: (from) => createDelivery(runner, gitPath, ghPath, baseBranch, githubToken, pushedCommits, from),
+
+    async onRemote(worktreePath, branch, commit) {
+      await refuseUnpushable(worktreePath, branch, commit);
+      const address = await pushAddress(worktreePath);
+      const head = (await remoteHeads(worktreePath, address, branch)).get(branch);
+      if (head === undefined || head === commit) return head === commit;
+      await fetchBranch(worktreePath, address, branch);
+      return isAncestor(worktreePath, commit, head);
     },
 
     async openPr(worktreePath, branch, task, summary, checks = []) {
       const gh = requireToolPath("gh", ghPath);
       if (!isGitRefName(branch)) throw new Error(`refusing to open a pull request: ${JSON.stringify(branch)} is not a git ref name`);
       await refuseIfNested(worktreePath, "open a pull request");
-      const create = ["pr", "create", "--title", prTitle(task), "--body", prBody(summary, checks), ...baseArgs];
+      const create = ["pr", "create", "--title", prTitle(task), "--body", prBody(summary, checks, continuedFrom), ...baseArgs];
       let result = await run(gh, create, worktreePath);
       // gh asks the checkout's tracking ref, which a fetch moves once somebody adds a commit on top
       if (result.code !== 0 && NOT_PUSHED_SAYS_GH.test(result.stderr)) {
@@ -774,27 +879,17 @@ export function createDelivery(
     async linkRelated(worktreePath, prUrl, related) {
       const urls = related.filter((url) => PR_URL_EXACT.test(url) && url !== prUrl);
       if (urls.length === 0) return;
-      const repo = repoArgs(prUrl);
-      if (repo.length === 0) {
-        throw new Error(`refusing to edit ${prUrl}: it names no repository, so gh would read the local checkout`);
-      }
-      const gh = requireToolPath("gh", ghPath);
-      const view = await run(gh, ["pr", "view", prUrl, "--json", "body", ...repo], worktreePath);
-      if (view.code !== 0) throw failure("gh pr view", view);
-      let body: unknown;
-      try {
-        const parsed: unknown = JSON.parse(view.stdout);
-        body = isRecord(parsed) ? parsed.body : undefined;
-      } catch {
-        body = undefined;
-      }
-      if (typeof body !== "string") throw new Error(`gh pr view printed no description for ${prUrl}`);
       // Named by the repository in the url gh printed, never by anything the server or the agent wrote
       const lines = urls.map((url) => `- ${url}`);
       const section = ["---", "", RELATED_HEADING, "", ...lines].join("\n");
-      const edited = `${body.replace(/\s+$/, "")}\n\n${section}`;
-      const result = await run(gh, ["pr", "edit", prUrl, "--body", edited, ...repo], worktreePath);
-      if (result.code !== 0) throw failure("gh pr edit", result);
+      await editBody(worktreePath, prUrl, (body) => `${body.replace(/\s+$/, "")}\n\n${section}`);
+    },
+
+    async noteBaseMoved(worktreePath, prUrl, moved) {
+      await editBody(worktreePath, prUrl, (body) => {
+        const without = withoutBaseMoved(body);
+        return moved.files.length === 0 ? without : `${without.replace(/\s+$/, "")}\n\n${baseMovedSection(moved)}`;
+      });
     },
 
     pullRequestState,

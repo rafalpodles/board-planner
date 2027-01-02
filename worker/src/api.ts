@@ -4,7 +4,7 @@ import { join } from "path";
 import { Bootstrap } from "./config.js";
 import { Identity, loadIdentity, PROTOCOL_VERSION, Store } from "./registration.js";
 import { RunRecord } from "./run-record.js";
-import { AgentSnapshot, ClaimedTask, LastQuestion, SnapshotEntry, TaskContext } from "./types.js";
+import { AgentSnapshot, ClaimedTask, LastQuestion, NamedFile, SnapshotEntry, TaskContext } from "./types.js";
 
 type Fetch = typeof globalThis.fetch;
 
@@ -108,6 +108,8 @@ export interface ApiClient {
   askQuestion(request: QuestionRequest): Promise<void>;
   /** What came of the verdict. Only the machine holding the record may say. */
   settleDecision(settlement: DecisionSettlement): Promise<void>;
+  /** A file the claimed task names, while this run holds it. The body is unread and of any size. */
+  picture(task: Pick<ClaimedTask, "projectId" | "taskId" | "runId">, fileId: string, signal: AbortSignal): Promise<Response>;
 }
 
 export interface CommentOptions {
@@ -176,6 +178,7 @@ interface RawTask {
   previousRejectionReason?: unknown;
   lastQuestion?: unknown;
   taskContext?: unknown;
+  namedFiles?: unknown;
 }
 
 function parseLastQuestion(value: unknown): LastQuestion | null {
@@ -224,6 +227,31 @@ function parseTaskContext(value: unknown): TaskContext | null {
         ? [{ key: textOr(link.key), kind: textOr(link.kind), title: typeof link.title === "string" ? link.title : null, status: textOr(link.status) }]
         : []
     ),
+  };
+}
+
+const FILE_ID = /^[0-9a-f]{24}$/;
+const FILE_SOURCES: NamedFile["from"][] = ["description", "criteria", "comment"];
+
+function parseNamedFiles(value: unknown): ClaimedTask["namedFiles"] {
+  if (typeof value !== "object" || value === null) return null;
+  const raw = value as Record<string, unknown>;
+  return {
+    files: entriesOf(raw.files).flatMap((file) => {
+      const from = FILE_SOURCES.find((source) => source === file.from);
+      // It becomes part of an address and of a prompt
+      if (!from || !FILE_ID.test(textOr(file.fileId))) return [];
+      const writtenAt = new Date(textOr(file.writtenAt));
+      return [
+        {
+          fileId: textOr(file.fileId),
+          from,
+          ...(typeof file.author === "string" ? { author: file.author } : {}),
+          ...(Number.isNaN(writtenAt.valueOf()) ? {} : { writtenAt: writtenAt.toISOString() }),
+        },
+      ];
+    }),
+    more: raw.more === true,
   };
 }
 
@@ -423,7 +451,7 @@ export function createApiClient(
   // project, while a minted token carries a list fixed at mint time. Enable a second project and
   // the claim would travel on the worker credential while the report 403s on the API one, leaving
   // the task in the active column until its lease expired — silently, to every project added.
-  async function request(path: string, method: string, body?: unknown): Promise<Response> {
+  async function request(path: string, method: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
     const identity = identityOrThrow();
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
@@ -437,6 +465,7 @@ export function createApiClient(
       method,
       headers,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(signal ? { signal } : {}),
     });
     if (!response.ok) {
       if (response.status === 401) warnNotRegistered();
@@ -556,6 +585,7 @@ export function createApiClient(
           typeof raw.previousRejectionReason === "string" ? raw.previousRejectionReason : "",
         lastQuestion: parseLastQuestion(raw.lastQuestion),
         taskContext: parseTaskContext(raw.taskContext),
+        namedFiles: parseNamedFiles(raw.namedFiles),
         // The run stored on the task wins over the one this call proposed: the server is what
         // every later event is checked against
         runId:
@@ -608,6 +638,10 @@ export function createApiClient(
     // project with no columns of its own, which readColumns already handles.
     async statusIds(projectId) {
       return statusIdsFrom(await readColumns(projectId));
+    },
+
+    picture({ projectId, taskId, runId }, fileId, signal) {
+      return request(`/api/projects/${projectId}/tasks/${taskId}/pictures/${fileId}?runId=${encodeURIComponent(runId)}`, "GET", undefined, signal);
     },
 
     async createDecision(record) {

@@ -80,6 +80,7 @@ describe("createApiClient", () => {
       previousRejectionReason: "",
       lastQuestion: null,
       taskContext: null,
+      namedFiles: null,
       runId: "run-on-the-task",
     });
   });
@@ -169,6 +170,51 @@ describe("createApiClient", () => {
         })
       ).toEqual({ fields: [], epic: null, links: [] });
       expect(await claimed({ fields: {}, links: "x" })).toEqual({ fields: [], epic: null, links: [] });
+    });
+  });
+
+  describe("the files the task names (BP-1287)", () => {
+    const FILE = "6a9d0f0b5d781bded2cb9901";
+    const claimed = async (namedFiles: unknown) => {
+      const json = async () => ({ _id: "t1", agent, project: "CP", taskNumber: 158, title: "t", description: "", checklist: [], namedFiles });
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json });
+      return (await createApiClient(config, fetchMock as never, identityStore).claim("CP", "run-1"))?.namedFiles;
+    };
+
+    it("are carried with where each is named", async () => {
+      const files = [{ fileId: FILE, from: "description" }, { fileId: FILE, from: "comment", author: "Anna", writtenAt: "2027-01-01T11:00:00.000Z" }];
+
+      expect(await claimed({ files, more: true })).toEqual({ files, more: true });
+    });
+
+    it.each([undefined, null, "text"])("are null for %j, as on a board from before BP-1287", async (value) => {
+      expect(await claimed(value)).toBeNull();
+    });
+
+    it("are dropped when the id is not one, which would be part of an address, or the place is unknown", async () => {
+      const files = [null, {}, { fileId: `${FILE}/../../x`, from: "description" }, { fileId: FILE.toUpperCase(), from: "description" }, { fileId: FILE, from: "epic" }];
+
+      expect(await claimed({ files })).toEqual({ files: [], more: false });
+      expect(await claimed({ files: [{ fileId: FILE, from: "comment", author: 7, writtenAt: "soon" }] })).toEqual({ files: [{ fileId: FILE, from: "comment" }], more: false });
+    });
+
+    it("are asked for under the task, naming the run, with this machine's credential and a way to stop", async () => {
+      const answer = new Response("bytes");
+      const fetchMock = vi.fn().mockResolvedValue(answer);
+      const { signal } = new AbortController();
+
+      const given = await createApiClient(config, fetchMock as never, identityStore).picture({ projectId: "P1", taskId: "t1", runId: "run 1" }, FILE, signal);
+
+      expect(given).toBe(answer);
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe(`${config.apiBaseUrl}/api/projects/P1/tasks/t1/pictures/${FILE}?runId=run%201`);
+      expect(init).toMatchObject({ method: "GET", signal, headers: { "X-Worker-Id": expect.any(String), Authorization: expect.stringMatching(/^Bearer /) } });
+    });
+
+    it("say which status refused one", async () => {
+      const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 415 }));
+
+      await expect(createApiClient(config, fetchMock as never, identityStore).picture({ projectId: "P1", taskId: "t1", runId: "r" }, FILE, new AbortController().signal)).rejects.toMatchObject({ status: 415 });
     });
   });
 

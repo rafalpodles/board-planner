@@ -62,6 +62,7 @@ const agentRunSchema = new Schema<IAgentRun>(
     repairs: { type: Number },
     repairCostUsd: { type: Number },
     taskContext: { type: taskContextSchema, default: undefined },
+    pictures: { type: Number },
   },
   { timestamps: true }
 );

@@ -565,6 +565,9 @@
     "project",
     "automation"
   ],
+  "src/app/api/task-leaf/picture/[...ids]/route.ts": [
+    "automation"
+  ],
   "src/app/api/tasks/mine/route.ts": [
     "board",
     "project",
@@ -576,10 +579,12 @@
   ],
   "src/app/api/uploads/[fileId]/route.ts": [
     "tasks",
-    "people"
+    "people",
+    "automation"
   ],
   "src/app/api/uploads/route.ts": [
-    "people"
+    "people",
+    "automation"
   ],
   "src/app/api/users/[userId]/route.ts": [
     "people"

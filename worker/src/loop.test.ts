@@ -23,6 +23,7 @@ function apiStub(claim: ApiClient["claim"]) {
     createDecision: vi.fn<ApiClient["createDecision"]>(),
     askQuestion: vi.fn<ApiClient["askQuestion"]>(),
     settleDecision: vi.fn<ApiClient["settleDecision"]>(),
+    picture: vi.fn<ApiClient["picture"]>(),
   };
 }
 
@@ -715,6 +716,16 @@ describe("a machine that must not take work", () => {
     expect(execute).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledWith(expect.stringContaining("settings fault on CP-158"));
     expect(log).not.toHaveBeenCalledWith(expect.stringContaining("machine fault"));
+  });
+
+  it("goes on claiming after a run whose start could not be used, which is about that task alone", async () => {
+    const api = apiStub(queue(task, task));
+    const { loop, log, execute } = loopOver(api, { execute: async () => "start-unavailable" as const });
+
+    await loop.start();
+
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(log).not.toHaveBeenCalledWith(expect.stringContaining("fault"));
   });
 
   it("hands each project's claim what is held on that project", async () => {

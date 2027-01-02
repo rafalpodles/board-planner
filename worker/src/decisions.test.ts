@@ -216,6 +216,7 @@ describe("opening a decision", () => {
       worktreePath: "/wt/CP-158",
       worktreeRoot: "/wt",
       baseSha: "base1",
+      continuedFrom: null,
       pin: PIN,
       dir: { path: "/wt/CP-158", dev: 1, ino: 2 },
     };
@@ -283,6 +284,15 @@ describe("opening a decision", () => {
    * `rev-parse --verify HEAD^{commit}` and judged the change against it, so this is the one value
    * for which "the commit named in the record is the change that was judged" is true.
    */
+  it("remembers what a continued run continued from, and says nothing of it for a run from base", async () => {
+    const d = deps();
+    await openDecision(d, { ...input(), continuedFrom: "c".repeat(40) });
+    expect(d.markers.read("CP-158")).toMatchObject({ baseSha: "base1", continuedFrom: "c".repeat(40) });
+
+    await openDecision(d, input());
+    expect(d.markers.read("CP-158")).not.toHaveProperty("continuedFrom");
+  });
+
   it("names the commit the diff was actually taken against", async () => {
     const d = deps();
     await openDecision(d, input());
@@ -393,7 +403,7 @@ describe("acting on a verdict", () => {
     const context: DecisionContext = {
       worktreeRoot: "/wt",
       destroyWorktree,
-      delivery: { push, openPr },
+      delivery: { push, openPr, continuing: vi.fn() },
       runner: { run } as never,
       gitPath,
       collectDiff,
@@ -453,6 +463,21 @@ describe("acting on a verdict", () => {
     expect(h.settled).toEqual([
       { taskId: "t1", state: "delivered", prUrl: "https://github.com/o/r/pull/7" },
     ]);
+  });
+
+  it("pushes what a continued run was held for the way that run would have", async () => {
+    const h = harness();
+    const continued = { push: vi.fn().mockResolvedValue(undefined), openPr: vi.fn().mockResolvedValue("https://github.com/o/r/pull/7") };
+    const { delivery } = await h.deps.contextFor();
+    vi.mocked(delivery.continuing).mockReturnValue(continued as unknown as ReturnType<typeof delivery.continuing>);
+    h.markers.write(marker({ commit: "a".repeat(40), continuedFrom: "c".repeat(40) }));
+
+    await settleDecisions(h.deps, [decision()], LATER);
+
+    expect(delivery.continuing).toHaveBeenCalledWith("c".repeat(40));
+    expect(continued.push).toHaveBeenCalledWith("/wt/CP-158", "cp-158/worker", "a".repeat(40), "base1");
+    expect(continued.openPr).toHaveBeenCalledOnce();
+    expect(h.push).not.toHaveBeenCalled();
   });
 
   /**
@@ -724,6 +749,7 @@ describe("acting on a verdict", () => {
       delivery: {
         push: vi.fn().mockResolvedValue(undefined),
         openPr: vi.fn().mockResolvedValue("https://x-access-token:ghp_0123456789abcdefghijklmnopqrstuvwxyz@github.com/o/r/pull/7"),
+        continuing: vi.fn(),
       },
     } as Partial<DecisionContext>);
     h.settleFails();
@@ -1047,7 +1073,7 @@ describe("how the retries are spaced", () => {
         contextFor: async () => ({
           worktreeRoot: "/wt",
           destroyWorktree: vi.fn().mockResolvedValue(undefined),
-          delivery: { push, openPr: vi.fn().mockResolvedValue("https://x/pull/1") },
+          delivery: { push, openPr: vi.fn().mockResolvedValue("https://x/pull/1"), continuing: vi.fn() },
           runner: {
             run: vi.fn().mockResolvedValue({
               code: 0,
@@ -1165,7 +1191,7 @@ describe("telling one verdict from a retry of it", () => {
       contextFor: async () => ({
         worktreeRoot: "/wt",
         destroyWorktree: vi.fn().mockResolvedValue(undefined),
-        delivery: { push: vi.fn().mockResolvedValue(undefined), openPr: vi.fn().mockResolvedValue("https://x/pull/1") },
+        delivery: { push: vi.fn().mockResolvedValue(undefined), openPr: vi.fn().mockResolvedValue("https://x/pull/1"), continuing: vi.fn() },
         runner: {
           run: vi.fn().mockResolvedValue({
             code: 0,

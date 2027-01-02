@@ -1,19 +1,22 @@
 import { CLAUDE_SIGNED_OUT } from "./agents/claude.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ApiClient } from "./api.js";
+import { BaseTests, createBaseTests } from "./base-tests.js";
 import { BranchTakenError, Delivery, UnansweredPushError } from "./delivery.js";
 import { collectDiff } from "./diff.js";
 import { createRunner, Runner } from "./exec.js";
 import { Executor } from "./executor.js";
+import { markOf } from "./picture-leak.js";
 import { PipelineDeps } from "./pipeline.js";
 import { RepositoryRunDeps, runTaskInRepositories, SeveralRepositoriesDeps } from "./pipeline-several.js";
 import { Reporter } from "./reporter.js";
 import { ClaimedTask, ExecutionResult, Gate, SnapshotEntry } from "./types.js";
 import { createWorkspace, PoisonedCheckoutError, Workspace } from "./workspace.js";
+import { ANSWER_AS_ASKED, ANSWERED, askedReviewer } from "./__fixtures__/asked-reviewer.js";
 import { claimedTask } from "./__fixtures__/task.js";
 import { workerConfig } from "./__fixtures__/config.js";
 import { installedToolPath } from "./__fixtures__/tool-paths.js";
@@ -32,6 +35,7 @@ const COMPLETED = { status: "completed" as const, summary: "Changed it.", filesC
 const READ: SnapshotEntry = { key: "read", kind: "step", name: "Read", prompt: "look", capability: "read-only" };
 const IMPLEMENT: SnapshotEntry = { key: "implement", kind: "step", name: "Implement", prompt: "make the change", capability: "edit" };
 const GATE: SnapshotEntry = { key: "diff-size", kind: "gate", name: "Size", gateKind: "diff-size" };
+const REVIEW: SnapshotEntry = { key: "review", kind: "gate", name: "Reviewed", gateKind: "review" };
 const TESTS: SnapshotEntry = { key: "test-run", kind: "gate", name: "Tests", gateKind: "test-run" };
 const PUSH: SnapshotEntry = { key: "push", kind: "step", name: "Push", deterministic: true };
 const PR: SnapshotEntry = { key: "pull-request", kind: "step", name: "Pull request", deterministic: true };
@@ -97,6 +101,7 @@ describe("a run across several repositories", () => {
     now?: () => number;
     ceilingMs?: number;
     commands?: { buildCommand?: string; testCommand?: string };
+    baseTests?: BaseTests;
   } = {}) {
     const reporter = {
       blocked: vi.fn<Reporter["blocked"]>(async () => {}),
@@ -108,6 +113,8 @@ describe("a run across several repositories", () => {
       delivered: vi.fn<Reporter["delivered"]>(async () => {}),
       failed: vi.fn<Reporter["failed"]>(async () => {}),
       settingsFault: vi.fn<Reporter["settingsFault"]>(async () => {}),
+      redOnBase: vi.fn<Reporter["redOnBase"]>(async () => {}),
+      startUnavailable: vi.fn<Reporter["startUnavailable"]>(async () => {}),
       noted: vi.fn<Reporter["noted"]>(async () => {}),
     };
     const api = {
@@ -142,10 +149,15 @@ describe("a run across several repositories", () => {
         push: vi.fn(async () => {}),
         takenBy: vi.fn(async () => null),
         pushAside: vi.fn(async () => "bp-1/worker-2"),
+        onRemote: vi.fn(async () => false),
+        continuing: () => {
+          throw new Error("this run started from base");
+        },
         openPr: vi.fn(async () => `https://github.com/acme/${name}/pull/${name === "api" ? 3 : 9}`),
         merge: vi.fn(async () => "merged" as const),
         isPrivate: vi.fn(async () => false),
         linkRelated: vi.fn(async () => {}),
+        noteBaseMoved: vi.fn(async () => {}),
         pullRequestState: vi.fn(async () => "open" as const),
         ...over.delivery?.[name],
       };
@@ -156,6 +168,7 @@ describe("a run across several repositories", () => {
         remote: origins[name],
         config: workerConfig({ repoPath: clones[name], worktreeRoot: join(dir, "cp-worktrees"), baseBranch: "main" }),
         workspace,
+        base: real,
         createDelivery: () => delivery,
       };
     });
@@ -193,6 +206,7 @@ describe("a run across several repositories", () => {
       ],
       createReporter: () => reporter,
       repositories,
+      baseTests: over.baseTests,
       executor,
       collectDiff: (runner, path, baseSha) => collectDiff(runner, gitPath, path, baseSha),
       gateFor,
@@ -225,6 +239,26 @@ describe("a run across several repositories", () => {
 
     expect(execute.mock.calls[0][0].task.taskContext).toEqual(task.taskContext);
     expect(vi.mocked(run.deps.recordRun).mock.calls[0][1].taskContext).toEqual(sent);
+  });
+
+  it("commits a given picture in no repository, and looks for it in each (BP-1287)", async () => {
+    const shot = Buffer.from("\x89PNG\r\n\x1a\nwhat the person saw", "latin1");
+    const picture = { fileId: "6a9d0f0b5d781bded2cb9901", from: "description" as const, path: "/tmp/p/picture-1.png", mark: markOf(shot) };
+    const run = build();
+    const execute = vi.fn<Executor["execute"]>(async ({ onPictures, repositories = [] }) => {
+      onPictures?.([picture]);
+      writeFileSync(join(repositories[0].path, "a.ts"), "export {};\n");
+      writeFileSync(join(repositories[1].path, "shot.png"), shot);
+      return { kind: "result", result: COMPLETED };
+    });
+
+    await runTaskInRepositories({ ...run.deps, executor: { execute } }, taskWith(IMPLEMENT, PUSH));
+
+    expect(run.reporter.failed.mock.calls[0][1]).toContain('web: refusing to commit a picture of the task: "shot.png"');
+    expect(pushedTo(run, "api")).toEqual([]);
+    expect(pushedTo(run, "web")).toEqual([]);
+    expect(linkedWorktrees("web")).toBe(1);
+    expect(vi.mocked(run.deps.recordRun).mock.calls[0][1].pictures).toBe(1);
   });
 
   it("commits and pushes each repository the agent changed, opens a pull request in each and lists them in one another", async () => {
@@ -361,6 +395,114 @@ describe("a run across several repositories", () => {
     expect(reason).toContain("opened from them: api `bp-1/worker-2`. Delete a branch");
     expect(reason).toMatch(/could not be pushed under another name in web \(.*remote hung up/);
     expect(names.map(linkedWorktrees)).toEqual([1, 1]);
+  });
+
+  describe("with tests that were red on base", () => {
+    const red = (...tests: string[]) => ({ ok: false, reason: "the test suite failed", suite: { code: 1, tests, lines: new Map<string, number>(), fingerprint: "", lastLines: [] } });
+    const isWeb = (path: string) => existsSync(join(path, "package.json")) && readFileSync(join(path, "package.json"), "utf8").includes('"web"');
+
+    it("ends the run for the repository they are in, pushing nothing and keeping the worktrees", async () => {
+      const run = build({
+        baseTests: createBaseTests(),
+        write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
+        gates: { "test-run": async ({ worktreePath }) => (isWeb(worktreePath) ? red("old.test.ts > adds") : { ok: true, reason: "" }) },
+      });
+
+      await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, TESTS, PUSH));
+
+      const [, answer, branch, where] = run.reporter.redOnBase.mock.calls[0];
+      expect(answer).toMatchObject({ remote: origins.web, tests: ["old.test.ts > adds"], baseSha: git(clones.web, "rev-parse", "HEAD").trim() });
+      expect(branch).toBe("main");
+      expect(where).toContain("the web repository. Nothing was pushed, in any repository");
+      expect(run.reporter.gateRejected).not.toHaveBeenCalled();
+      expect(vi.mocked(run.deps.recordRun).mock.calls[0][1]).toMatchObject({ outcome: "machineFault", detail: expect.stringContaining("in web, the tests were already failing on base") });
+      for (const name of names) expect(pushedTo(run, name)).toHaveLength(0);
+      expect(run.gateRuns).toHaveLength(3);
+      // The run's own two are kept, and base's is gone
+      expect([linkedWorktrees("api"), linkedWorktrees("web")]).toEqual([1, 1]);
+    });
+
+    it("refuses as before what fails only with the change", async () => {
+      const run = build({
+        baseTests: createBaseTests(),
+        write: (w) => write(w.api, "api.txt", "a\n"),
+        gates: { "test-run": async ({ worktreePath }) => red(...["old", ...(existsSync(join(worktreePath, "api.txt")) ? ["new"] : [])]) },
+      });
+
+      await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, TESTS, PUSH));
+
+      expect(run.reporter.redOnBase).not.toHaveBeenCalled();
+      expect(run.reporter.gateRejected).toHaveBeenCalledWith(expect.anything(), "Tests", expect.stringContaining("the test suite failed"), "", expect.any(String), expect.stringContaining("Only with this change:\n\n- `new`"));
+    });
+
+    it("is released, and blamed on nobody, when the run is stopped while base is asked", async () => {
+      const stop = new AbortController();
+      let runs = 0;
+      const run = build({
+        baseTests: createBaseTests(),
+        write: (w) => write(w.api, "api.txt", "a\n"),
+        gates: { "test-run": async () => { if (++runs === 2) stop.abort("cancelled"); return red("old"); } },
+      });
+
+      await runTaskInRepositories({ ...run.deps, signal: stop.signal }, taskWith(IMPLEMENT, TESTS, PUSH));
+
+      expect(runs).toBe(2);
+      expect(run.reporter.released).toHaveBeenCalled();
+      expect(run.reporter.gateRejected).not.toHaveBeenCalled();
+      expect(run.reporter.redOnBase).not.toHaveBeenCalled();
+    });
+
+    it.each([["ends on it", false], ["is stopped while base is asked", true]])("records the tests as refused on the commit already pushed when the run %s", async (_when, stops) => {
+      const stop = new AbortController();
+      let asked = 0;
+      const run = build({
+        baseTests: createBaseTests(),
+        write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); },
+        gates: {
+          "test-run": async ({ worktreePath }) => {
+            if (!isWeb(worktreePath)) return { ok: true, reason: "" };
+            if (++asked === 2 && stops) stop.abort("cancelled");
+            return red("old");
+          },
+        },
+      });
+
+      await runTaskInRepositories({ ...run.deps, signal: stop.signal }, taskWith(IMPLEMENT, PUSH, TESTS));
+
+      expect(run.deps.recordRun).toHaveBeenCalledTimes(1);
+      const record = vi.mocked(run.deps.recordRun).mock.calls[0][1];
+      expect(record).toMatchObject({ outcome: stops ? "released" : "machineFault", pullRequests: [] });
+      expect(record.pushedCommits).toEqual([
+        { repositoryId: "id-api", commit: pushedTo(run, "api")[0][2], checks: [{ name: "Tests", result: "passed" }] },
+        { repositoryId: "id-web", commit: pushedTo(run, "web")[0][2], checks: [{ name: "Tests", result: "refused" }] },
+      ]);
+    });
+
+    it("says which repository's tests pass, so that what was red there is asked again", async () => {
+      const baseTests = { ask: vi.fn(), runOnBase: vi.fn(), passed: vi.fn() };
+      const run = build({ baseTests, write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); }, gates: { "test-run": async () => ({ ok: true, reason: "" }) } });
+
+      await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, TESTS, PUSH));
+
+      expect(baseTests.passed.mock.calls.map(([remote]) => remote)).toEqual([origins.api, origins.web]);
+    });
+  });
+
+  it("tells each pull request what its own base changed meanwhile", async () => {
+    const run = build({
+      write: (w) => {
+        for (const name of names) write(w[name], "README.md", "mine\n");
+        write(clones.web, "README.md", "theirs\n");
+        git(clones.web, "commit", "-qam", "theirs");
+        git(clones.web, "push", "-q", "origin", "HEAD:main");
+      },
+    });
+
+    await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, PR));
+
+    const told = (name: Name) => vi.mocked(run.deliveries[name].noteBaseMoved).mock.calls.map(([, url, moved]) => [url, moved.files]);
+    expect(told("api")).toEqual([["https://github.com/acme/api/pull/3", []]]);
+    expect(told("web")).toEqual([["https://github.com/acme/web/pull/9", ["README.md"]]]);
   });
 
   it("reports the fault before any step on commands that cannot pass, and ends the pass", async () => {
@@ -539,16 +681,37 @@ describe("a run across several repositories", () => {
       expect(pushedTo(run, name)).toHaveLength(0);
       expect(vi.mocked(run.deliveries[name].openPr)).not.toHaveBeenCalled();
     }
-    const [, gate, reason, branch] = run.reporter.gateRejected.mock.calls[0];
+    const [, gate, reason, branch, , beside] = run.reporter.gateRejected.mock.calls[0];
     expect(gate).toBe("Size");
-    expect(reason).toContain("In web: too big");
-    expect(reason).toContain("Nothing was pushed, in any repository");
+    expect(reason).toBe("In web: too big");
+    expect(beside).toMatch(/^Nothing was pushed, in any repository: .* The work is in the worktrees on the worker host: api: `.*web: `/);
     // no branch was pushed, so none is promised
     expect(branch).toBe("");
   });
 
   // The gates run entry by entry across the repositories, so the second repository's refusal is known
   // before anything of the first has been pushed
+  it.each(["claude", "codex"] as const)("gives the reviewer on %s what a person answered, in each repository (BP-1303)", async (provider) => {
+    const reviewer = askedReviewer(provider);
+    try {
+      const run = build({
+        write: ({ api, web }) => {
+          write(api, "a.ts", "export const a = 1;\n");
+          write(web, "b.ts", "export const b = 1;\n");
+        },
+        gates: { review: reviewer.gate.run },
+      });
+
+      await runTaskInRepositories(run.deps, { ...taskWith(IMPLEMENT, REVIEW, PUSH), lastQuestion: ANSWERED });
+
+      expect(reviewer.asked).toHaveLength(2);
+      for (const asked of reviewer.asked) expect(asked).toMatch(ANSWER_AS_ASKED);
+      expect(pushedTo(run, "web")).toHaveLength(1);
+    } finally {
+      reviewer.remove();
+    }
+  });
+
   it("runs a gate in every changed repository before the next entry", async () => {
     const run = build({ write: (w) => { write(w.api, "api.txt", "a\n"); write(w.web, "web.txt", "w\n"); } });
 
@@ -1026,6 +1189,89 @@ describe("a run across several repositories", () => {
     await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, PR));
 
     for (const name of names) expect(linkedWorktrees(name)).toBe(0);
+  });
+
+  describe("when a gate refuses after an earlier push", () => {
+    const suite = { code: 1, tests: ["old"], lines: new Map<string, number>(), fingerprint: "", lastLines: [] };
+    const first = (w: Record<Name, string>) => write(w.api, "api.txt", "a\n");
+    const both = (w: Record<Name, string>) => { first(w); write(w.web, "web.txt", "w\n"); };
+
+    // The web repository is changed by the second step, so the first push reaches only api
+    it.each([
+      ["red on base", true, "only one repository", [PUSH], first],
+      ["red on base", true, "both", [PUSH], both],
+      ["red on base", true, "both, with pull requests open", [PUSH, PR], both],
+      ["an ordinary refusal", false, "only one repository", [PUSH], first],
+      ["an ordinary refusal", false, "both", [PUSH], both],
+      ["an ordinary refusal", false, "both, with pull requests open", [PUSH, PR], both],
+    ])("says in the comment of %s (%s) what the record says was pushed to %s", async (_what, red, _where, delivering, implement) => {
+      const run = build({
+        baseTests: red ? createBaseTests() : undefined,
+        write: (w, call) => (call === 0 ? implement(w) : write(w.web, "late.txt", "l\n")),
+        gates: { "test-run": async () => ({ ok: false, reason: "the test suite failed", suite }) },
+      });
+
+      await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, ...delivering, { ...IMPLEMENT, name: "Polish" }, TESTS));
+
+      const comment = red ? run.reporter.redOnBase.mock.calls[0][3] : run.reporter.gateRejected.mock.calls[0][5];
+      const { pullRequests = [], pushedCommits = [] } = vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1];
+      const names = [...pullRequests.map(({ url, commit }) => [url, commit]), ...pushedCommits.map(({ repositoryId = "", commit }) => [repositoryId.replace("id-", ""), commit])];
+      expect(names).toHaveLength(implement === first ? 1 : 2);
+      expect(comment).toContain(`An earlier step of this run pushed to \`bp-1/worker\`: ${names.map(([name, commit]) => `${name} at \`${commit.slice(0, 10)}\``).join(", ")}. Nothing was pushed after that, in any repository. The work is in the worktrees`);
+      expect(comment).not.toContain("Nothing was pushed, in any repository");
+    });
+
+    it.each<[string, SnapshotEntry[], (stop: { clock: number }) => Parameters<typeof build>[0], string]>([
+      ["a step leaves a worktree unclean", [{ ...IMPLEMENT, name: "Polish" }], () => {
+        let commits = 0;
+        return { onGit: (args, cwd) => { if (args.includes("commit") && ++commits === 3) write(cwd, "left.txt", "x\n"); } };
+      }, "Polish left the"],
+      ["a gate is one this worker does not have", [{ ...GATE, gateKind: "unheard-of" }], () => ({}), "this worker implements no gate of kind"],
+      ["a worktree is refused before the gate", [GATE], () => ({
+        delivery: { web: { push: vi.fn(async (path: string) => { git(path, "init", "--quiet", join(path, "sub")); }) } },
+      }), "refusing to run the Size gate over the web worktree"],
+      ["the ceiling is hit between two repositories", [GATE], (at) => ({
+        now: () => at.clock,
+        ceilingMs: 1_200_000,
+        gates: { "diff-size": async () => { at.clock += 1_190_000; return { ok: true, reason: "" }; } },
+      }), "before the Size gate reached web"],
+      ["the gate finds a checkout tampered with", [GATE], () => ({
+        gates: { "diff-size": async () => ({ ok: false, reason: "no", tampered: "core.fsmonitor" }) },
+      }), "the api checkout now has core.fsmonitor"],
+    ])("says what the record says was pushed when %s", async (_when, then, over, ending) => {
+      for (const pushes of [true, false]) {
+        const run = build({ write: (w, call) => (call === 0 ? both(w) : write(w.web, "late.txt", "l\n")), ...over({ clock: 0 }) });
+        if (then[0].gateKind === "unheard-of") run.deps.gateFor = () => null;
+        if (!pushes && ending.includes("over the web")) return;
+
+        await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, ...(pushes ? [PUSH] : []), ...then));
+
+        const comment = [...run.reporter.failed.mock.calls, ...run.reporter.requeued.mock.calls][0][1];
+        const { pushedCommits = [] } = vi.mocked(run.deps.recordRun).mock.calls.at(-1)![1];
+        expect(comment).toContain(ending);
+        expect(pushedCommits).toHaveLength(pushes ? 2 : 0);
+        if (pushes) expect(comment).toContain(`pushed to \`bp-1/worker\`: ${pushedCommits.map(({ repositoryId = "", commit }) => `${repositoryId.replace("id-", "")} at \`${commit.slice(0, 10)}\``).join(", ")}. Nothing was pushed after that, in any repository.\n\nThe worktrees are kept`);
+        else expect(comment).toContain("Nothing was pushed, in any repository: a run that spans several delivers all of them or none.\n\nThe worktrees are kept");
+      }
+    });
+
+    it("never gets there when a push had no answer, which ends the run in its own words", async () => {
+      const run = build({
+        baseTests: createBaseTests(),
+        write: both,
+        gates: { "test-run": async () => ({ ok: false, reason: "the test suite failed", suite }) },
+        delivery: { web: { push: vi.fn().mockRejectedValue(new UnansweredPushError("git push timed out after 120000ms")) } },
+      });
+
+      await runTaskInRepositories(run.deps, taskWith(IMPLEMENT, PUSH, TESTS));
+
+      expect(run.reporter.redOnBase).not.toHaveBeenCalled();
+      expect(run.reporter.gateRejected).not.toHaveBeenCalled();
+      const reason = run.reporter.failed.mock.calls[0][1];
+      expect(reason).toContain("Push failed: api `bp-1/worker` is pushed");
+      expect(reason).toContain("web: Error: git push timed out after 120000ms");
+      expect(reason).not.toMatch(/nothing was pushed/i);
+    });
   });
 
   it("says nothing of pushed commits when one push got no answer and reading that remote did not settle it", async () => {

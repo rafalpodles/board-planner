@@ -2,7 +2,8 @@ import mongoose from "mongoose";
 import type { ScopedDb } from "./db-scope";
 import { organisationUploads } from "./upload-ownership";
 
-const REFERENCE = /\/api\/uploads\/([0-9a-f]{24})/gi;
+export const UPLOAD_ADDRESS = "/api/uploads/([0-9a-f]{24})";
+const REFERENCE = new RegExp(UPLOAD_ADDRESS, "gi");
 const MOST_FILES_PER_DELETE = 200;
 
 export function uploadIdsIn(...texts: (string | null | undefined)[]): string[] {

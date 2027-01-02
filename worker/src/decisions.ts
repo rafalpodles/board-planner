@@ -41,6 +41,8 @@ export interface DecisionMarker {
   taskId: string;
   commit: string;
   baseSha: string;
+  /** Absent for a run from base: the accepted commit is pushed the way its run would have pushed it (BP-1293). */
+  continuedFrom?: string;
   createdAt: string;
   /** The git dir the run pinned; absent on a marker written before BP-794. */
   pin?: GitPin;
@@ -258,6 +260,7 @@ export interface OpenDecisionInput {
   worktreePath: string;
   worktreeRoot: string;
   baseSha: string;
+  continuedFrom: string | null;
   pin: GitPin;
   dir: RecordedDir;
   /** What the project's own gates run, so that a file one names is shown as what tripped the gate. */
@@ -292,6 +295,7 @@ export async function openDecision(
     // value for which "the commit named in the record is the change that was judged" is true.
     commit: input.diff.headSha,
     baseSha: input.baseSha,
+    ...(input.continuedFrom ? { continuedFrom: input.continuedFrom } : {}),
     createdAt: new Date().toISOString(),
     pin: input.pin,
     dir: input.dir,
@@ -354,7 +358,7 @@ export interface ServerDecision {
 export interface DecisionContext {
   worktreeRoot: string;
   destroyWorktree: (taskKey: string) => Promise<void>;
-  delivery: Pick<Delivery, "push" | "openPr">;
+  delivery: Pick<Delivery, "push" | "openPr" | "continuing">;
   runner: Runner;
   gitPath: string;
   collectDiff: (runner: Runner, worktreePath: string, baseSha: string) => Promise<DiffStats>;
@@ -697,8 +701,9 @@ export async function settleDecisions(
 
     try {
       const branch = branchFor(decision.taskKey);
-      await context.delivery.push(marker.worktreePath, branch, decision.commit, marker.baseSha);
-      const prUrl = await context.delivery.openPr(
+      const delivery = marker.continuedFrom ? context.delivery.continuing(marker.continuedFrom) : context.delivery;
+      await delivery.push(marker.worktreePath, branch, decision.commit, marker.baseSha);
+      const prUrl = await delivery.openPr(
         marker.worktreePath,
         branch,
         { taskKey: decision.taskKey, title: decision.title },

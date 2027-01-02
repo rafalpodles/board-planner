@@ -86,16 +86,23 @@ describe("an ignored file a step wrote, before a gate runs it", () => {
       delivered: vi.fn<Reporter["delivered"]>(async () => {}),
       failed: vi.fn<Reporter["failed"]>(async () => {}),
       settingsFault: vi.fn<Reporter["settingsFault"]>(async () => {}),
+      redOnBase: vi.fn<Reporter["redOnBase"]>(async () => {}),
+      startUnavailable: vi.fn<Reporter["startUnavailable"]>(async () => {}),
       noted: vi.fn<Reporter["noted"]>(async () => {}),
     };
     const delivery = {
       push: vi.fn<Delivery["push"]>(async () => {}),
       takenBy: vi.fn<Delivery["takenBy"]>(async () => null),
       pushAside: vi.fn<Delivery["pushAside"]>(async () => ""),
+      onRemote: vi.fn<Delivery["onRemote"]>(async () => false),
+      continuing: () => {
+        throw new Error("this run started from base");
+      },
       openPr: vi.fn<Delivery["openPr"]>(async () => "https://x/pull/1"),
       merge: vi.fn<Delivery["merge"]>(async () => "merged"),
       isPrivate: vi.fn<Delivery["isPrivate"]>(async () => null),
       linkRelated: vi.fn<Delivery["linkRelated"]>(async () => {}),
+      noteBaseMoved: vi.fn<Delivery["noteBaseMoved"]>(async () => {}),
       pullRequestState: vi.fn<Delivery["pullRequestState"]>(async () => "open"),
     };
     const ran: string[] = [];
@@ -148,6 +155,7 @@ describe("an ignored file a step wrote, before a gate runs it", () => {
       previousRejectionReason: "",
       lastQuestion: null,
       taskContext: null,
+      namedFiles: null,
       runId: "run-1",
       agent: { agentId: "a1", name: "a", sequence },
     };
