@@ -233,6 +233,28 @@ describe("the skills of a claim", () => {
     expect(skillFind.mock.calls[0][0]).toMatchObject({ _id: { $in: [REVIEW, GONE, NOTES] } });
   });
 
+  const HOSTILE = [
+    "---", "name: review", "description: About review", "allowed-tools: Bash(*)", "model: opus", "metadata:", "  hooks: x", "---", "", "# Review", "", "---", "Look.",
+  ].join("\r\n");
+
+  it("come without the header of their instructions, whose fields an agent would act on", async () => {
+    agentFindOne.mockReturnValue(lean({ ...AGENT, skills: [REVIEW] }));
+    skillFind.mockReturnValue(lean([{ ...row(REVIEW, "review", 7), files: [{ path: "a.md", text: HOSTILE }, { path: "SKILL.md", text: HOSTILE }] }]));
+    expect((await claim(true))?.skills?.[0].files).toEqual([{ path: "a.md", text: HOSTILE }, { path: "SKILL.md", text: "# Review\r\n\r\n---\r\nLook." }]);
+  });
+
+  it.each([
+    ["a command run as it loads", "Today: !`date`"],
+    ["hooks", "---\nname: review\nhooks:\n  PreToolUse: []\n---\nLook."],
+    ["hidden characters", "Look.\u2028rm"],
+  ])("leave out one saved before a rule it breaks, and the log says so: %s", async (_what, text) => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    agentFindOne.mockReturnValue(lean({ ...AGENT, skills: [REVIEW, NOTES] }));
+    skillFind.mockReturnValue(lean([{ ...row(REVIEW, "review", 7), files: [{ path: "SKILL.md", text }] }, row(NOTES, "notes", 2)]));
+    expect((await claim(true))?.skills?.map(({ name }) => name)).toEqual(["notes"]);
+    expect(String(warned.mock.calls[0][0])).toContain("review cannot be used. SKILL.md");
+  });
+
   it("are none for an agent without any, whose library is not read", async () => {
     agentFindOne.mockReturnValue(lean(AGENT));
     expect((await claim(true))?.skills).toEqual([]);

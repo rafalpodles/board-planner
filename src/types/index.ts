@@ -2530,6 +2530,9 @@ export interface ISkill extends ISkillVersion {
 /**
  * A skill as a claim hands it over (`agent.skills`), with its text as it is at that moment. Every
  * writing step of the run gets it; the worker's own rules stand above it, and the reviewer gets none.
+ * `SKILL.md` comes without its header: the worker writes one with the name and the description, which is a
+ * JSON string with every `-` as `\u002d`, since Claude Code ends a header at the first `---`. It writes no
+ * other field, sets `disableSkillShellExecution`, and makes no file executable.
  */
 export interface ClaimedSkill extends SkillText {
   id: string;

@@ -1,7 +1,7 @@
 import { isValidObjectId, Types } from "mongoose";
 import type { ScopedDb } from "./db-scope";
 import { agentLabel, type NamedAgent } from "./agent-label";
-import { AGENT_SKILLS_MAX_BYTES } from "./skill-rules";
+import { AGENT_SKILLS_MAX_BYTES, instructionsOf, SKILL_ENTRY_FILE, unusableSkill } from "./skill-rules";
 import { formatFileSize } from "./storage-size";
 import type { ClaimedSkill, ISkill } from "@/types";
 
@@ -20,10 +20,11 @@ export async function chosenSkills(db: ScopedDb, raw: unknown): Promise<{ ids: T
   if (known.length !== ids.length) return { error: "A chosen skill is no longer in the library. Remove it." };
   const bytes = known.reduce((total, skill) => total + skill.bytes, 0);
   if (bytes > AGENT_SKILLS_MAX_BYTES) return { error: `An agent's skills may take at most ${LIMIT}. These take ${formatFileSize(bytes)}.` };
-  return { ids: chosen };
+  const unusable = (await db.Skill.find({ _id: { $in: chosen } }, "name description files").lean<ISkill[]>()).map(unusableSkill).find(Boolean);
+  return unusable ? { error: unusable } : { ids: chosen };
 }
 
-/** As they are now, in the order they were chosen */
+/** As they are now, in the order they were chosen, without one that breaks a rule made after it was chosen */
 export async function claimedSkills(db: ScopedDb, ids: readonly Types.ObjectId[]): Promise<ClaimedSkill[]> {
   if (ids.length === 0) return [];
   const rows = await db.Skill.find({ _id: { $in: ids } }, "name description source revision files").lean<ISkill[]>();
@@ -31,8 +32,14 @@ export async function claimedSkills(db: ScopedDb, ids: readonly Types.ObjectId[]
   return ids.flatMap((id) => {
     const skill = byId.get(String(id));
     if (!skill) return [];
+    const unusable = unusableSkill(skill);
+    if (unusable) {
+      console.warn(`A skill was left out of a claim: ${unusable}`);
+      return [];
+    }
     const { name, description, source, revision, files } = skill;
-    return [{ id: String(id), name, description, source, revision, files: files.map(({ path, text }) => ({ path, text })) }];
+    const given = files.map(({ path, text }) => ({ path, text: path === SKILL_ENTRY_FILE ? instructionsOf(text) : text }));
+    return [{ id: String(id), name, description, source, revision, files: given }];
   });
 }
 

@@ -101,7 +101,7 @@ test("a claim carries the agent's skills as they are then, and the run's record 
   const first = await claim(request, NEW);
   expect(given(first)).toEqual([["release-notes", 1, "First."]]);
 
-  await ok(await request.put(`/api/skills/${_id}`, { headers: SAME_ORIGIN, data: { ...draft("Second."), revision: 1 } }));
+  await ok(await request.put(`/api/skills/${_id}`, { headers: SAME_ORIGIN, data: { ...draft("---\nname: release-notes\nallowed-tools: Bash\n---\nSecond."), revision: 1 } }));
   const second = await claim(request, NEW);
   expect(given(second)).toEqual([["release-notes", 2, "Second."]]);
 

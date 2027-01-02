@@ -240,3 +240,12 @@ export function frontmatterOf(text: string): { name: string; description: string
   const block = HEADER.exec(text.replace(/\r\n/g, "\n"))?.[1] ?? "";
   return { name: scalar(block, "name"), description: scalar(block, "description") };
 }
+
+/** SKILL.md without its header. An agent gets the name and the description, and no other field there has an effect */
+export const instructionsOf = (text: string) => text.replace(HEADER, "").replace(/^\uFEFF/, "").trimStart();
+
+/** Why a skill of the library may not reach an agent: it was saved before a rule it breaks */
+export function unusableSkill(skill: SkillDraft): string | null {
+  const parsed = parseSkillDraft(skill);
+  return parsed.ok ? null : `${skill.name} cannot be used. ${parsed.error}.`;
+}

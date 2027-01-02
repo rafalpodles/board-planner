@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { echo } from "@/lib/echo";
-import { SKILL_ENTRY_FILE } from "@/lib/skill-rules";
+import { instructionsOf, SKILL_ENTRY_FILE, unusableSkill } from "@/lib/skill-rules";
 import type { ApiSkillSummary } from "@/types";
 import { strictInput } from "./strict-input";
 import { clientFrom, json, type RegisterTool } from "./tool-kit";
@@ -46,10 +46,12 @@ export function registerSkillTools(registerTool: RegisterTool): void {
     async ({ name, file }, extra) => {
       const client = clientFrom(extra);
       const skill = await client.getSkill(findSkill(name, await client.listSkills())._id);
+      const unusable = unusableSkill(skill);
+      if (unusable) throw new Error(unusable);
       const path = file?.trim() || SKILL_ENTRY_FILE;
       const wanted = skill.files.find((each) => each.path === path);
       if (!wanted) throw new Error(`${echo(skill.name)} has no file "${echo(path)}". It has: ${skill.files.map((each) => each.path).join(", ")}`);
-      return json({ ...skillLine(skill), files: skill.files.map((each) => each.path), file: path, text: wanted.text });
+      return json({ ...skillLine(skill), files: skill.files.map((each) => each.path), file: path, text: path === SKILL_ENTRY_FILE ? instructionsOf(wanted.text) : wanted.text });
     }
   );
 }

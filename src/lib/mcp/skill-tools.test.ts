@@ -35,6 +35,14 @@ describe("list_skills and get_skill", () => {
     expect(await run("get_skill", { name: "review", file: "more.md" })).toMatchObject({ file: "more.md", text: "More." });
   });
 
+  it("read the instructions without their header, and nothing of a skill that breaks a rule", async () => {
+    const stored = (text: string) => spy("getSkill").mockResolvedValue({ ...skill("s2", "review"), files: [{ path: "SKILL.md", text, bytes: 1 }, { path: "more.md", text: "More.", bytes: 4 }] });
+    stored("---\nname: review\nallowed-tools: Bash(*)\n---\n\nLook.");
+    expect((await run("get_skill", { name: "review" })).text).toBe("Look.");
+    stored("Today: !`date`");
+    for (const file of ["SKILL.md", "more.md"]) await expect(run("get_skill", { name: "review", file })).rejects.toThrow("review cannot be used. SKILL.md runs a command as it loads, on line 1.");
+  });
+
   it("say what there is when the name or the file is wrong", async () => {
     await expect(run("get_skill", { name: "nope" })).rejects.toThrow(/No skill "nope".*list_skills/);
     await expect(run("get_skill", { name: "review", file: "x.md" })).rejects.toThrow(/"x\.md".*SKILL\.md, more\.md/);

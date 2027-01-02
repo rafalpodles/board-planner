@@ -9,7 +9,11 @@ const sizes = new Map([[ONE, 10], [TWO, 20]]);
 const aggregate = vi.fn(async ([{ $match }]: [{ $match: { _id: { $in: Types.ObjectId[] } } }, unknown]) =>
   $match._id.$in.flatMap((id) => (sizes.has(String(id)) && id instanceof Types.ObjectId ? [{ bytes: sizes.get(String(id)) }] : []))
 );
-const choose = (raw: unknown) => chosenSkills({ Skill: { aggregate } } as unknown as ScopedDb, raw);
+const texts = new Map<string, string>();
+const find = vi.fn(({ _id }: { _id: { $in: Types.ObjectId[] } }) => ({
+  lean: async () => _id.$in.map((id) => ({ name: "review", description: "d", files: [{ path: "SKILL.md", text: texts.get(String(id)) ?? "Look." }] })),
+}));
+const choose = (raw: unknown) => chosenSkills({ Skill: { aggregate, find } } as unknown as ScopedDb, raw);
 
 describe("choosing an agent's skills", () => {
   it("keeps the ids in the order they were given", async () => {
@@ -25,6 +29,12 @@ describe("choosing an agent's skills", () => {
     sizes.set(ONE, AGENT_SKILLS_MAX_BYTES - 19);
     expect(await choose([ONE, TWO])).toHaveProperty("error");
     expect(await choose([TWO])).toHaveProperty("ids");
+  });
+
+  it("refuses one saved before a rule it breaks", async () => {
+    texts.set(TWO, "---\nhooks: {}\n---\nLook.");
+    expect(await choose([TWO])).toEqual({ error: "review cannot be used. SKILL.md sets up hooks on line 2." });
+    texts.clear();
   });
 
   it.each([
