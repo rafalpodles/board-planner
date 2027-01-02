@@ -83,7 +83,7 @@ describe("the verdict", () => {
     ["none", "notProven"],
     ["unknown", "notProven"],
   ])("with CI %s is %s", async (ci, verdict) => {
-    expect(await first([link(1, { ci })])).toEqual({ url: `${REPO}/pull/1`, state: "open", commit: HEAD, verdict, ci, reports: [] });
+    expect(await first([link(1, { ci })])).toMatchObject({ url: `${REPO}/pull/1`, state: "open", commit: HEAD, verdict, ci, reports: [] });
   });
 
   it("is never proven by a report alone, whoever sent it", async () => {
@@ -122,6 +122,35 @@ describe("the verdict", () => {
   it("takes no CI from GitLab, nor for a commit it does not know", async () => {
     expect(await first([link(1, { provider: "gitlab", headSha: HEAD })])).toMatchObject({ ci: null, verdict: "notProven" });
     expect(await first([link(1, { headSha: null })])).toMatchObject({ ci: null, commit: null, verdict: "notProven" });
+  });
+});
+
+describe("where CI's result opens", () => {
+  const CHECKS = `${REPO}/pull/1/checks`;
+  const named = { ciLabel: "e2e", ciUrl: "https://ci.test/7" };
+
+  it.each([
+    ["failed", { ci: "failure", ...named }, { ciUrl: "https://ci.test/7", failedCheck: "e2e" }],
+    ["failed, its page not stored", { ci: "failure", ciLabel: "e2e" }, { ciUrl: CHECKS, failedCheck: "e2e" }],
+    ["failed, the check not named", { ci: "failure", ciLabel: null, ciUrl: null }, { ciUrl: CHECKS }],
+    ["passed", { ci: "success", ...named }, { ciUrl: CHECKS }],
+    ["is running", { ci: "running", ...named }, { ciUrl: CHECKS }],
+    ["has no result", { ci: "none", ...named }, { ciUrl: null }],
+    ["was not read", { ci: "unknown", ...named }, { ciUrl: null }],
+    ["is GitLab's", { provider: "gitlab", ci: "failure", ...named }, { ciUrl: null }],
+    ["is for a commit not known", { headSha: null, ci: "failure", ...named }, { ciUrl: null }],
+  ])("when CI %s", async (_when, over, expected) => {
+    const { ciUrl, failedCheck } = await first([link(1, over)]);
+    expect({ ciUrl, failedCheck }).toEqual(expected);
+  });
+
+  it("is nowhere for a pull request the board has not read", async () => {
+    runs = [run(1, { pullRequests: [on(40, HEAD, [passed])] })];
+    expect(await first([])).toMatchObject({ state: null, ciUrl: null });
+  });
+
+  it("keeps one slash when the stored address ends in one", async () => {
+    expect((await first([link(1, { url: `${REPO}/pull/1/` })])).ciUrl).toBe(CHECKS);
   });
 });
 

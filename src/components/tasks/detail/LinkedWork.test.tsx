@@ -195,6 +195,15 @@ describe("what is proven about a pull request (BP-1291)", () => {
     expect(shown.parentElement!.querySelector("a")!.getAttribute("href")).toBe(links[1].url);
   });
 
+  it("keeps its link to CI out of the row, which is a link itself", () => {
+    const [link] = task().linkedPRs;
+    const failed = proof({ url: link.url, verdict: "notProven", ci: "failure", failedCheck: "e2e", ciUrl: "https://ci.test/7" });
+    renderSection({ task: task({ proof: { pullRequests: [failed], lastRunWithoutPullRequest: null } } as never) });
+
+    expect(screen.getByRole("link", { name: /^e2e/ }).parentElement!.closest("a")).toBeNull();
+    expect(document.querySelectorAll("a a")).toHaveLength(0);
+  });
+
   it("shows one a run reported and the board has not read, to a reader too", () => {
     renderSection({ readOnly: true, task: task({ linkedPRs: [], proof: { pullRequests: [unread], lastRunWithoutPullRequest: null } } as never) });
 

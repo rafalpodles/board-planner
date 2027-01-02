@@ -392,6 +392,22 @@ describe("an answer this sync could not get", () => {
     expect(linkWritten()[0]).toMatchObject({ ci: "success", ciLabel: "e2e", headSha: "abc123" });
   });
 
+  it.each([
+    ["the commit it is about", "abc123", { ci: "failure", ciLabel: "e2e", ciUrl: "https://ci.test/7" }],
+    ["no other commit", "older", { ci: "unknown", ciLabel: null, ciUrl: null }],
+  ])("keeps the failed check's page with %s", async (_which, headSha, kept) => {
+    taskFindOne.mockResolvedValue({
+      _id: "t1",
+      taskNumber: 5,
+      status: "todo",
+      linkedPRs: [{ provider: "github", number: 1, url: prUrl(1), ci: "failure", ciLabel: "e2e", ciUrl: "https://ci.test/7", headSha }],
+    });
+
+    await syncGithubPullRequests(db, project(), "u1");
+
+    expect(linkWritten()[0]).toMatchObject(kept);
+  });
+
   // A different commit makes the old answer an answer about something else
   it("does not carry an answer forward onto a new commit", async () => {
     taskFindOne.mockResolvedValue({
@@ -519,12 +535,14 @@ describe("an answer this sync could not get", () => {
       _id: "t1",
       taskNumber: 5,
       status: "todo",
-      linkedPRs: [{ provider: "github", number: 1, url: prUrl(1), ci: "success", ciLabel: "e2e", headSha: "abc123" }],
+      linkedPRs: [
+        { provider: "github", number: 1, url: prUrl(1), ci: "failure", ciLabel: "e2e", ciUrl: "https://ci.test/7", headSha: "abc123" },
+      ],
     });
 
     await syncGithubPullRequests(db, project(), "u1");
 
-    expect(linkWritten()[0]).toMatchObject({ ci: "failure", ciLabel: "unit" });
+    expect(linkWritten()[0]).toMatchObject({ ci: "failure", ciLabel: "unit", ciUrl: null });
   });
 });
 
@@ -817,6 +835,7 @@ describe("a sync that learned nothing", () => {
       { state: "open", mergedAt: null },
       { ci: "failure" },
       { ciLabel: "e2e" },
+      { ciUrl: "https://ci.test/7" },
       { headSha: "abc123" },
       { ciPassed: true },
       { ciReadAt: new Date("2026-08-02T00:05:00Z") },

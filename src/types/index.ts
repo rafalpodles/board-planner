@@ -1378,6 +1378,8 @@ export interface ILinkedPR {
   // Optional across the wire and in the database: a link stored before BP-443 has none of the three
   ci?: CiState;
   ciLabel?: string | null;
+  /** The page of the check `ciLabel` names, absent on a link no sync has rewritten since BP-1291 */
+  ciUrl?: string | null;
   headSha?: string | null;
   // Since BP-1289, so absent on a link no sync has rewritten since
   /** Something ran and passed. `ci` alone is not proof: it reads `success` when every check was skipped. */
@@ -1404,6 +1406,8 @@ export interface ApiLinkedPR {
   updatedAt: string;
   ci?: CiState;
   ciLabel?: string | null;
+  /** The page of the check `ciLabel` names, absent on a link no sync has rewritten since BP-1291 */
+  ciUrl?: string | null;
   headSha?: string | null;
   // Since BP-1289, so absent on a link no sync has rewritten since
   /** Something ran and passed. `ci` alone is not proof: it reads `success` when every check was skipped. */
@@ -1854,7 +1858,7 @@ export interface ApiBoardRelation {
 
 export type ApiBoardLinkedPR = Omit<
   ApiLinkedPR,
-  "_id" | "updatedAt" | "headSha" | "ciPassed" | "ciReadAt" | "baseBranch" | "draft" | "headRepository"
+  "_id" | "updatedAt" | "headSha" | "ciUrl" | "ciPassed" | "ciReadAt" | "baseBranch" | "draft" | "headRepository"
 >;
 
 /** What `GET /tasks?view=board` answers: a task without what no card, row or filter reads */
@@ -2600,6 +2604,10 @@ export interface ApiPullRequestProof {
   verdict: "proven" | "waiting" | "notProven" | null;
   /** What CI said of `commit`. Null when the board has no way to read it. */
   ci: CiState | null;
+  /** Where to open that result: the failed check's own page, else the pull request's checks. Null when there is none. */
+  ciUrl: string | null;
+  /** The check that failed, when CI failed and GitHub named it */
+  failedCheck?: string;
   /** Those for `commit` first, a refusal before a pass, then the newest */
   reports: ApiCheckReport[];
   /** Reports left out of the list, when there are too many */

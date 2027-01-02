@@ -242,6 +242,7 @@ describe("a commit with more check runs than one page holds", () => {
     expect(await fetchChecks("o", "r", "sha1", "t")).toMatchObject({
       ci: "failure",
       ciLabel: "the-one-that-failed",
+      ciUrl: null,
     });
   });
 
@@ -261,6 +262,7 @@ describe("a commit with more check runs than one page holds", () => {
     expect(await fetchChecks("o", "r", "sha1", "t")).toMatchObject({
       ci: "failure",
       ciLabel: "the-one-that-failed",
+      ciUrl: null,
     });
   });
 
@@ -372,6 +374,7 @@ describe("when only one of the two answers", () => {
     expect(await fetchChecks("o", "r", "sha1", "t")).toMatchObject({
       ci: "failure",
       ciLabel: "the-one-that-failed",
+      ciUrl: null,
     });
   });
 
@@ -407,6 +410,7 @@ describe("when only one of the two answers", () => {
     expect(await fetchChecks("o", "r", "sha1", "t")).toMatchObject({
       ci: "failure",
       ciLabel: "the-one-that-failed",
+      ciUrl: null,
     });
   });
 

@@ -8,7 +8,7 @@ import type { ApiCheckReport, ApiPullRequestProof, ApiTaskProof, IAgentRun, ILin
 
 const MAX_REPORTS = 20;
 
-type Link = Pick<ILinkedPR, "url" | "state"> & Partial<Pick<ILinkedPR, "provider" | "ci" | "headSha">>;
+type Link = Pick<ILinkedPR, "url" | "state"> & Partial<Pick<ILinkedPR, "provider" | "ci" | "ciLabel" | "ciUrl" | "headSha">>;
 type RunRecord = Pick<
   IAgentRun,
   "task" | "worker" | "runId" | "outcome" | "refusedBy" | "detail" | "finishedAt" | "pullRequests" | "stoppedAtMerge"
@@ -52,6 +52,11 @@ function verdictOn(state: Link["state"] | null, ci: ApiPullRequestProof["ci"], r
   return ci === "running" ? "waiting" : "notProven";
 }
 
+function ciPage(link: Link | null, ci: ApiPullRequestProof["ci"]): string | null {
+  if (!link || (ci !== "failure" && ci !== "success" && ci !== "running")) return null;
+  return (ci === "failure" && link.ciUrl) || `${link.url.replace(/\/+$/, "")}/checks`;
+}
+
 function proofOf(link: Link | null, url: string, runs: RunRecord[], machines: Map<string, Machine>): ApiPullRequestProof {
   const commit = link?.headSha || null;
   const ci = commit && link?.provider !== "gitlab" ? (link?.ci ?? "none") : null;
@@ -62,6 +67,8 @@ function proofOf(link: Link | null, url: string, runs: RunRecord[], machines: Ma
     commit,
     verdict: verdictOn(link?.state ?? null, ci, reports),
     ci,
+    ciUrl: ciPage(link, ci),
+    ...(ci === "failure" && link?.ciLabel ? { failedCheck: link.ciLabel } : {}),
     reports: reports.slice(0, MAX_REPORTS),
     ...(reports.length > MAX_REPORTS ? { omitted: reports.length - MAX_REPORTS } : {}),
   };

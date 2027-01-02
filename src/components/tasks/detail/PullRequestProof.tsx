@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { timeAgo } from "@/lib/time";
 import type { ApiCheckReport, ApiLinkedPR, ApiPullRequestProof } from "@/types";
@@ -11,22 +11,40 @@ const LOOK = {
   proven: { label: "Proven", glyph: "✓", tone: "text-success" },
   waiting: { label: "Not Proven Yet", glyph: "●", tone: "text-warning" },
   refused: { label: "Not Proven", glyph: "✕", tone: "text-danger" },
-  notProven: { label: "Not Proven", glyph: "?", tone: "text-text-muted" },
+  notProven: { label: "Not Proven", glyph: null, tone: "" },
 };
 
 const refusedIn = (report: ApiCheckReport) => (report.checks ?? []).some(({ result }) => result === "refused");
 
-function whatCiSaid({ state, commit, ci }: ApiPullRequestProof, provider: ApiLinkedPR["provider"]): string {
+function CiLink({ href, children }: { href: string | null; children: ReactNode }) {
+  if (!href) return children;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="focus-ring rounded text-primary underline">
+      {children}
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+}
+
+function WhatCiSaid({ proof, provider }: { proof: ApiPullRequestProof; provider: ApiLinkedPR["provider"] }) {
+  const { state, commit, ci, ciUrl, failedCheck } = proof;
   if (state === null) return "the board has not read this pull request";
   if (provider === "gitlab") return "the board reads no CI from GitLab";
   if (!commit || !ci) return "its latest commit is not known";
-  return {
-    success: `CI passed on ${short(commit)}`,
-    failure: `CI failed on ${short(commit)}`,
-    running: `CI is running on ${short(commit)}`,
-    none: `no CI result for ${short(commit)}`,
-    unknown: `CI was not read for ${short(commit)}`,
-  }[ci];
+  if (ci === "none") return `no CI result for ${short(commit)}`;
+  if (ci === "unknown") return `CI was not read for ${short(commit)}`;
+  if (ci === "failure" && failedCheck) {
+    return (
+      <>
+        CI failed in <CiLink href={ciUrl}>{failedCheck}</CiLink> on {short(commit)}
+      </>
+    );
+  }
+  return (
+    <>
+      <CiLink href={ciUrl}>{{ success: "CI passed", failure: "CI failed", running: "CI is running" }[ci]}</CiLink> on {short(commit)}
+    </>
+  );
 }
 
 export function ReportedBy({ fromWorker, machine, owner, at }: Pick<ApiCheckReport, "fromWorker" | "machine" | "owner" | "at">) {
@@ -91,13 +109,17 @@ export function PullRequestProof({ proof, provider }: { proof: ApiPullRequestPro
   return (
     <div data-testid="pr-proof" data-verdict={verdict ?? "closed"} className="flex flex-col gap-1.5 px-3 pb-2 text-xs">
       {verdict && (
-        <p>
-          <span aria-hidden className={look.tone}>
-            {look.glyph}
-          </span>{" "}
+        <p className="break-words">
+          {look.glyph && (
+            <>
+              <span aria-hidden className={look.tone}>
+                {look.glyph}
+              </span>{" "}
+            </>
+          )}
           <span className="font-semibold">{look.label}</span>
           <span className="text-text-muted">
-            : {whatCiSaid(proof, provider)}
+            : <WhatCiSaid proof={proof} provider={provider} />
             {refusedNow && (proof.ci === "success" ? ", but a check refused it" : ", and a check refused it")}
           </span>
         </p>

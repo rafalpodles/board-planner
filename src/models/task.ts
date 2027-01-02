@@ -124,6 +124,7 @@ const taskSchema = new Schema<ITask>(
           default: "none",
         },
         ciLabel: { type: String, default: null },
+        ciUrl: { type: String, default: null },
         headSha: { type: String, default: null },
         ciPassed: { type: Boolean, default: false },
         ciNotReported: { type: Boolean, default: false },

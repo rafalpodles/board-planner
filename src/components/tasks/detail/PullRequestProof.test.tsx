@@ -25,7 +25,7 @@ const refusal = { name: "review", result: "refused" as const };
 const show = (over: Partial<ApiPullRequestProof> = {}, provider?: "gitlab") =>
   render(
     <PullRequestProof
-      proof={{ url: "https://github.com/o/r/pull/1", state: "open", commit: HEAD, verdict: "proven", ci: "success", reports: [], ...over }}
+      proof={{ url: "https://github.com/o/r/pull/1", state: "open", commit: HEAD, verdict: "proven", ci: "success", ciUrl: null, reports: [], ...over }}
       provider={provider}
     />
   );
@@ -37,10 +37,11 @@ describe("the first line", () => {
     [{}, "✓ Proven: CI passed on a1b2c3d"],
     [{ verdict: "waiting", ci: "running" }, "● Not Proven Yet: CI is running on a1b2c3d"],
     [{ verdict: "notProven", ci: "failure" }, "✕ Not Proven: CI failed on a1b2c3d"],
-    [{ verdict: "notProven", ci: "none" }, "? Not Proven: no CI result for a1b2c3d"],
-    [{ verdict: "notProven", ci: "unknown" }, "? Not Proven: CI was not read for a1b2c3d"],
-    [{ verdict: "notProven", ci: null, commit: null }, "? Not Proven: its latest commit is not known"],
-    [{ verdict: "notProven", ci: null, commit: null, state: null }, "? Not Proven: the board has not read this pull request"],
+    [{ verdict: "notProven", ci: "failure", failedCheck: "e2e" }, "✕ Not Proven: CI failed in e2e on a1b2c3d"],
+    [{ verdict: "notProven", ci: "none" }, "Not Proven: no CI result for a1b2c3d"],
+    [{ verdict: "notProven", ci: "unknown" }, "Not Proven: CI was not read for a1b2c3d"],
+    [{ verdict: "notProven", ci: null, commit: null }, "Not Proven: its latest commit is not known"],
+    [{ verdict: "notProven", ci: null, commit: null, state: null }, "Not Proven: the board has not read this pull request"],
   ] as [Partial<ApiPullRequestProof>, string][])("says %o as %s", (over, line) => {
     show(over);
     expect(firstLine()).toBe(line);
@@ -57,7 +58,37 @@ describe("the first line", () => {
 
   it("blames no one for what GitLab does not tell the board", () => {
     show({ verdict: "notProven", ci: null, commit: null }, "gitlab");
-    expect(firstLine()).toBe("? Not Proven: the board reads no CI from GitLab");
+    expect(firstLine()).toBe("Not Proven: the board reads no CI from GitLab");
+  });
+});
+
+describe("the link to CI", () => {
+  const URL = "https://ci.test/7";
+  const links = () => screen.queryAllByRole("link");
+
+  it.each([
+    [{ verdict: "notProven", ci: "failure", failedCheck: "e2e" }, "e2e"],
+    [{ verdict: "notProven", ci: "failure" }, "CI failed"],
+    [{ verdict: "proven", ci: "success" }, "CI passed"],
+    [{ verdict: "waiting", ci: "running" }, "CI is running"],
+  ] as [Partial<ApiPullRequestProof>, string][])("for %o is on %s, and says it opens a new tab", (over, words) => {
+    show({ ...over, ciUrl: URL });
+    expect(links()).toHaveLength(1);
+    const link = screen.getByRole("link", { name: `${words} (opens in a new tab)` });
+    expect(link.getAttribute("href")).toBe(URL);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link.className).toContain("focus-ring");
+  });
+
+  it.each([
+    [{ ci: "none" }, undefined],
+    [{ ci: "unknown" }, undefined],
+    [{ ci: null, commit: null }, "gitlab"],
+    [{ ci: null, commit: null, state: null }, undefined],
+  ] as [Partial<ApiPullRequestProof>, "gitlab" | undefined][])("is not there for %o", (over, provider) => {
+    show({ verdict: "notProven", ...over, ciUrl: URL }, provider);
+    expect(links()).toHaveLength(0);
   });
 });
 

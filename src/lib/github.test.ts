@@ -9,7 +9,7 @@ import {
   GitHubRefused,
   matchPRsToTasks,
   parseTokenExpiry,
-  reduceChecks,
+  MAX_CHECK_URL, reduceChecks,
 } from "./github";
 
 /**
@@ -211,10 +211,44 @@ const run = (over: Partial<{ name: string; status: string; conclusion: string | 
 
 const noStatuses = { state: "pending", statuses: [] };
 
+describe("reduceChecks: the page of the check it names", () => {
+  const page = "https://github.com/o/r/actions/runs/1/job/2";
+  const posted = (state: string, target_url: unknown) => ({ state, statuses: [{ context: "ci/x", state, target_url: target_url as string }] });
+
+  it.each([
+    ["failure", "completed", "failure"],
+    ["running", "in_progress", null],
+    ["success", "completed", "success"],
+  ])("comes from the check run that gave the name, when CI is %s", (ci, status, conclusion) => {
+    const named = { ...run({ name: "e2e", status, conclusion, completed_at: "2026-09-01T12:00:00Z" }), html_url: page };
+    const other = { ...run({ name: "lint" }), html_url: "https://github.com/o/r/actions/runs/1/job/1" };
+    expect(reduceChecks([other, named], noStatuses)).toMatchObject({ ci, ciLabel: "e2e", ciUrl: page });
+  });
+
+  it.each([
+    ["failure", "failure"],
+    ["pending", "running"],
+    ["success", "success"],
+  ])("comes from the commit status that gave the name, when it is %s", (state, ci) => {
+    const status = posted(state, "http://ci.example.com/build/7");
+    status.statuses.unshift({ context: "lint", state: "other", target_url: "https://ci.example.com/lint" });
+    expect(reduceChecks([], status)).toMatchObject({ ci, ciLabel: "ci/x", ciUrl: "http://ci.example.com/build/7" });
+  });
+
+  it("is left out when it is not a web address, or a very long one", () => {
+    const longest = `https://ci.example.com/${"a".repeat(MAX_CHECK_URL - "https://ci.example.com/".length)}`;
+    expect(reduceChecks([], posted("failure", longest)).ciUrl).toBe(longest);
+    for (const address of ["javascript:alert(1)", "data:text/html,x", "ftp://ci.example.com/7", "/build/7", "", null, undefined, 7, `${longest}a`]) {
+      expect(reduceChecks([], posted("failure", address)), String(address).slice(0, 40)).toMatchObject({ ci: "failure", ciLabel: "ci/x", ciUrl: null });
+    }
+    expect(reduceChecks([{ ...run({ conclusion: "failure" }), html_url: "javascript:alert(1)" }], noStatuses).ciUrl).toBeNull();
+  });
+});
+
 describe("reduceChecks", () => {
   it("says nothing has run when neither mechanism has anything", () => {
-    expect(reduceChecks([], noStatuses)).toEqual({ ci: "none", ciLabel: null, ciPassed: false });
-    expect(reduceChecks([], null)).toEqual({ ci: "none", ciLabel: null, ciPassed: false });
+    expect(reduceChecks([], noStatuses)).toEqual({ ci: "none", ciLabel: null, ciUrl: null, ciPassed: false });
+    expect(reduceChecks([], null)).toEqual({ ci: "none", ciLabel: null, ciUrl: null, ciPassed: false });
   });
 
   it("reads a finished, passing set as success and names the check that finished last", () => {
@@ -227,13 +261,13 @@ describe("reduceChecks", () => {
         ],
         noStatuses
       )
-    ).toEqual({ ci: "success", ciLabel: "e2e", ciPassed: true });
+    ).toEqual({ ci: "success", ciLabel: "e2e", ciUrl: null, ciPassed: true });
   });
 
   it("is running while any check has not completed, and names it", () => {
     expect(
       reduceChecks([run({ name: "lint" }), run({ name: "e2e", status: "in_progress", conclusion: null })], noStatuses)
-    ).toEqual({ ci: "running", ciLabel: "e2e", ciPassed: false });
+    ).toEqual({ ci: "running", ciLabel: "e2e", ciUrl: null, ciPassed: false });
     expect(reduceChecks([run({ name: "e2e", status: "queued", conclusion: null })], noStatuses).ci).toBe("running");
   });
 
@@ -245,7 +279,7 @@ describe("reduceChecks", () => {
         [run({ name: "unit", conclusion: "failure" }), run({ name: "e2e", status: "in_progress", conclusion: null })],
         noStatuses
       )
-    ).toEqual({ ci: "failure", ciLabel: "unit", ciPassed: false });
+    ).toEqual({ ci: "failure", ciLabel: "unit", ciUrl: null, ciPassed: false });
   });
 
   it("treats every conclusion that blocks a merge as a failure", () => {
@@ -253,6 +287,7 @@ describe("reduceChecks", () => {
       expect(reduceChecks([run({ name: conclusion, conclusion })], noStatuses), conclusion).toEqual({
         ci: "failure",
         ciLabel: conclusion,
+        ciUrl: null,
         ciPassed: false,
       });
     }
@@ -290,7 +325,7 @@ describe("reduceChecks", () => {
     it("reads a failing context as a failure and names it", () => {
       expect(
         reduceChecks([], { state: "failure", statuses: [{ context: "ci/circleci", state: "failure" }] })
-      ).toEqual({ ci: "failure", ciLabel: "ci/circleci", ciPassed: false });
+      ).toEqual({ ci: "failure", ciLabel: "ci/circleci", ciUrl: null, ciPassed: false });
     });
 
     it("reads an errored context as a failure too", () => {
@@ -302,7 +337,7 @@ describe("reduceChecks", () => {
     it("reads a pending context as running", () => {
       expect(
         reduceChecks([], { state: "pending", statuses: [{ context: "ci/circleci", state: "pending" }] })
-      ).toEqual({ ci: "running", ciLabel: "ci/circleci", ciPassed: false });
+      ).toEqual({ ci: "running", ciLabel: "ci/circleci", ciUrl: null, ciPassed: false });
     });
 
     // GitHub answers `pending` with no contexts for a commit nothing has posted about at all, so
@@ -316,7 +351,7 @@ describe("reduceChecks", () => {
     it("reads a passing context as success even with no check runs at all, and names it", () => {
       expect(
         reduceChecks([], { state: "success", statuses: [{ context: "ci/circleci", state: "success" }] })
-      ).toEqual({ ci: "success", ciLabel: "ci/circleci", ciPassed: true });
+      ).toEqual({ ci: "success", ciLabel: "ci/circleci", ciUrl: null, ciPassed: true });
     });
 
     // The check run is the richer source, so it wins the label where both have one

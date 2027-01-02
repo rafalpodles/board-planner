@@ -149,6 +149,41 @@ test("the first line answers for the commit to be merged, and a refusal stays be
   await expect(reports(page).nth(1)).toContainText(`reported by ${SECOND_WORKER_NAME}, member's machine, 5m ago`);
 });
 
+test("the proof line opens what CI said: the failed check's page, else the pull request's checks", async ({ page, context }) => {
+  const failedPage = "https://ci.example.test/build/7";
+  await context.route(/ci\.example\.test|github\.com/, (route) => route.fulfill({ contentType: "text/html", body: "the failed check" }));
+  await taskWith([
+    pull(12, { ci: "failure", ciLabel: "e2e", ciUrl: failedPage }),
+    pull(13, { ci: "failure", ciLabel: "unit" }),
+    pull(14),
+    pull(15, { ci: "running", ciLabel: "e2e", ciUrl: failedPage }),
+    pull(16, { ci: "none" }),
+  ]);
+  await signIn(page, "member");
+  await open(page);
+
+  await expect(proofs(page).nth(0)).toContainText("Not Proven: CI failed in e2e");
+  for (const [at, name, href] of [
+    [0, "e2e (opens in a new tab)", failedPage],
+    [1, "unit (opens in a new tab)", `${REPO}/pull/13/checks`],
+    [2, "CI passed (opens in a new tab)", `${REPO}/pull/14/checks`],
+    [3, "CI is running (opens in a new tab)", `${REPO}/pull/15/checks`],
+  ] as const) {
+    await expect(proofs(page).nth(at).getByRole("link")).toHaveCount(1);
+    await expect(proofs(page).nth(at).getByRole("link", { name })).toHaveAttribute("href", href);
+  }
+  await expect(proofs(page).nth(4)).toContainText("no CI result for a1b2c3d");
+  await expect(proofs(page).nth(4).getByRole("link")).toHaveCount(0);
+
+  await proofs(page).nth(0).getByRole("link").focus();
+  const opened = context.waitForEvent("page");
+  await page.keyboard.press("Enter");
+  const tab = await opened;
+  await expect(tab).toHaveURL(failedPage);
+  await expect(tab.getByText("the failed check")).toBeVisible();
+  await expect(proofs(page)).toHaveCount(5);
+});
+
 test("nothing that is missing, late or a person's own word reads as a pass", async ({ page, request }) => {
   await taskWith([pull(12, { ci: "none" }), pull(13, { ci: "none" }), pull(14, { ci: "none" }), pull(15, { ci: "none" })]);
   const at = (number: number) => `${REPO}/pull/${number}`;
@@ -245,6 +280,7 @@ test("get_task answers the facts the page shows, and none of a record's own text
         commit: HEAD,
         verdict: "notProven",
         ci: "success",
+        ciUrl: `${REPO}/pull/12/checks`,
         reports: [
           {
             commit: HEAD,
