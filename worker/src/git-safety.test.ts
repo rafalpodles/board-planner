@@ -46,6 +46,14 @@ describe("gitArgs", () => {
     ]);
   });
 
+  // git takes the last value given for a key
+  it("lets no caller's own config outrank the safe one", () => {
+    const args = gitArgs(["status"], ["core.hooksPath=/tmp/planted", "core.fileMode=true"]);
+
+    expect(args).toContain("core.fileMode=true");
+    expect(args.filter((arg) => arg.startsWith("core.hooksPath=")).at(-1)).toBe("core.hooksPath=/dev/null");
+  });
+
   // The split from deliveryGitArgs is the whole point of the module, and only one half of it was
   // asserted: removing this from SAFE_CONFIG left every test green
   it("clears the credential helper on every call that is not delivery", () => {
