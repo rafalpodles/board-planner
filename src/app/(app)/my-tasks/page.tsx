@@ -48,8 +48,8 @@ const orderOf = (task: MyTask) =>
 
 export default function MyTasksPage() {
   const [tasks, setTasks] = useState<MyTask[]>([]);
-  // Null when it could not be loaded. Every load is a new queue, with nothing of the last one's left on a row
-  const [queue, setQueue] = useState<{ load: number; waiting: ApiReviewQueue | null }>({ load: 0, waiting: null });
+  // Null when it could not be loaded
+  const [queue, setQueue] = useState<ApiReviewQueue | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [hideDone, setHideDone] = useState(true);
@@ -67,7 +67,7 @@ export default function MyTasksPage() {
     Promise.all([api.get("/api/tasks/mine"), review])
       .then(([mine, waiting]: [IncomingTask[], ApiReviewQueue | null]) => {
         if (seq !== loadSeq.current) return;
-        setQueue({ load: seq, waiting });
+        setQueue(waiting);
         setTasks(mine.filter((task): task is MyTask => !!task.project));
         setFailed(false);
       })
@@ -126,8 +126,8 @@ export default function MyTasksPage() {
           />
         ) : (
           <div className="space-y-6">
-            {queue.waiting ? (
-              <ReviewQueue key={queue.load} queue={queue.waiting} viewerId={user?._id} />
+            {queue ? (
+              <ReviewQueue queue={queue} viewerId={user?._id} />
             ) : (
               <LoadFailed variant="row" className="mb-0" testId="review-queue-error" message="Failed to load what waits for you." onRetry={load} />
             )}

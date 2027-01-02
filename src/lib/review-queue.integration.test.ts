@@ -174,6 +174,12 @@ describe.skipIf(!uri)("reviewQueue against a real mongod", () => {
     expect(await titles()).toEqual(["handed to a person"]);
   });
 
+  it("offers no action on a review to somebody who may only read its board", async () => {
+    await db.Grant.updateOne({ subject: ann._id, object: theirs }, { $set: { relation: "viewer" } });
+    await task("mine, where I only read", { project: theirs });
+    expect((await only()).may).toEqual({ edit: false, move: false, approve: false });
+  });
+
   it("puts a review the history does not date first, without a time", async () => {
     await task("dated", {}, day(1));
     await task("not dated", {}, null);
@@ -229,6 +235,12 @@ describe.skipIf(!uri)("reviewQueue against a real mongod", () => {
       await db.Grant.updateOne({ subject: ann._id, object: theirs }, { $set: { relation: "viewer" } });
       await task("refused", refused());
       expect(await titles()).toEqual([]);
+    });
+
+    it("keeps its place by its own date once the machine could not deliver it", async () => {
+      await task("failed", refused({ state: "failed" }));
+      await task("waits longer", {}, day(1));
+      expect(await titles()).toEqual(["waits longer", "failed"]);
     });
 
     it("comes back when the machine could not deliver it, and never carries the patch", async () => {
