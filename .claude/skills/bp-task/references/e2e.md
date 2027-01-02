@@ -12,6 +12,8 @@
 
 Every spec must be listed in `e2e/groups.ts`. A spec in no group runs nowhere, and `groups.test.ts` fails.
 
+CI cuts a group into jobs by the seconds in `e2e/spec-times.json`; a new spec counts as the median one. When the jobs of one group drift apart, refresh the file from a green run of `main`, as `scripts/spec-times.ts` says.
+
 Own Mongo and own ports per task. Sibling sessions run suites at the same time, and `seed()` wipes the whole database it points at:
 
 ```bash

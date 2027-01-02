@@ -4,14 +4,18 @@ on:
   push:
   workflow_dispatch:
 
-# A branch that gets several commits in a row only needs the newest one checked
+# A branch that gets several commits in a row only needs the newest one checked. On main the run in
+# progress finishes, or a busy day would leave no merge with a full result; of the runs waiting
+# behind it GitHub keeps only the newest (BP-1332). A run started by hand on main waits in no queue,
+# where the next merge would drop it.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && format('-by-hand-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   app:
     name: App — types, unit tests, build
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -74,6 +78,7 @@ jobs:
 
   db-integration:
     name: App — connection lifecycle against a real mongod
+    timeout-minutes: 15
     # `npm test` skips the `*.integration.test.ts` files, since the app job has no database. 4.4 because
     # production is, and because the test holds a query open with `$where`/`sleep()`, which
     # newer servers deprecate
@@ -103,6 +108,7 @@ jobs:
 
   worker:
     name: Worker — the package npm test never reaches
+    timeout-minutes: 20
     # macOS since BP-349, and not for convenience: the worker confines the agent it runs with
     # seatbelt, which is macOS only, so on Linux `confine()` refuses and 114 tests across eight
     # files assert a spawn that never happens. Pinning the platform in those tests instead would
@@ -157,6 +163,7 @@ jobs:
   # job's result in its place (BP-1202). `needs` reports such a job as `abandoned`, not `cancelled`.
   worker_on_intel:
     name: Worker — on Intel, because no arm64 runner came
+    timeout-minutes: 30
     needs: worker
     if: ${{ !cancelled() && !contains(fromJSON('["success", "failure", "skipped"]'), needs.worker.result) && needs.worker.outputs.acquired != 'true' }}
     runs-on: macos-15-intel
@@ -170,6 +177,7 @@ jobs:
   # about the sandbox assert a spawn that cannot happen.
   worker-linux:
     name: Worker — it still builds on the platform the escape hatch is for
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -192,6 +200,7 @@ jobs:
     # keep-alive the image sets, the pages the browser keeps, which dev never prefetches, and a
     # person's core journey through the production bundles (BP-313, BP-814, BP-1088, BP-1238).
     name: End to end — production build
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     services:
       mongo:
@@ -241,6 +250,7 @@ jobs:
     # Every other e2e job drives Chromium. This one runs WEBKIT_SPECS (e2e/groups.ts) in WebKit, against
     # the production build, which is what a person on Safari or an iPhone gets (BP-1089).
     name: End to end — WebKit
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     services:
       mongo:
@@ -441,14 +451,16 @@ jobs:
 
   plan_e2e:
     # Decides which of the seven groups below this push can possibly affect, so a change confined to
-    # one feature area doesn't pay for all seven. See e2e/affected-groups.ts for the mapping and the
-    # fail-safe rules; scripts/plan-e2e-groups.ts turns its answer into the output the matrix job
-    # reads. No `npm ci` here — the script imports nothing outside this repo's own TypeScript.
+    # one feature area doesn't pay for all seven, and cuts those groups into jobs of about even time.
+    # See e2e/affected-groups.ts for the mapping and the fail-safe rules, e2e/shards.ts for the cuts;
+    # scripts/plan-e2e-groups.ts turns the answer into the matrix of the e2e job. No `npm ci` here —
+    # the script imports nothing outside this repo's own TypeScript.
     # `worker` says whether the two macOS jobs can be affected at all (BP-1214).
     name: Plan — which e2e groups this change touches
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     outputs:
-      groups: ${{ steps.plan.outputs.groups }}
+      e2e: ${{ steps.plan.outputs.e2e }}
       worker: ${{ steps.plan.outputs.worker }}
     steps:
       - uses: actions/checkout@v7
@@ -465,49 +477,36 @@ jobs:
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/plan-e2e-groups.ts
           STATUS=$?
           set -e
-          if [ "$STATUS" -ne 0 ] || ! grep -q '^groups=' "$GITHUB_OUTPUT"; then
-            echo "::warning::could not determine affected e2e groups, running all of them and the macOS worker jobs"
-            echo 'groups=["tasks","task-fields","board","project","people","automation","a11y"]' >> "$GITHUB_OUTPUT"
+          if [ "$STATUS" -ne 0 ] || ! grep -q '^e2e=' "$GITHUB_OUTPUT"; then
+            echo "::warning::could not plan the e2e jobs, running every group whole and the macOS worker jobs"
+            echo 'e2e=' >> "$GITHUB_OUTPUT"
             echo 'worker=true' >> "$GITHUB_OUTPUT"
           fi
 
   e2e:
-    # One job per group in e2e/groups.ts, each with a runner, a Mongo and a dev server of its own,
-    # so the groups need no isolation from one another. `groups.test.ts` fails the unit job when
-    # this list and that file disagree, and when a spec belongs to no group at all. The matrix
-    # always lists all seven — plan_e2e decides which of them actually run. That gate is a step-level
-    # `if:`, not a job-level one: the `matrix` context (needed to compare against plan_e2e's answer)
-    # is only available to steps, not to a job's own `if:`. An unaffected group's job still starts,
-    # and its first step says there is nothing to run; every other step is skipped, so it costs the
-    # seconds of a runner starting rather than an install and a browser.
+    # One job per entry of plan_e2e's `e2e` output: a group in e2e/groups.ts, or a shard of one,
+    # each with a runner, a Mongo and a dev server of its own, so the jobs need no isolation from
+    # one another. The entry names its spec files, cut by measured time in e2e/shards.ts, and a
+    # group the change cannot affect has no entry and starts no job (BP-1332).
     #
-    # A group is also cut into shards, because the longest of them set the wall time of the whole
-    # run: `project` alone was 43 minutes of one runner while `task-fields` took six. `shard` is
-    # a second matrix dimension of 1 to 3 and SHARDS below says how many each group really has;
-    # a job whose number is past its group's count has nothing to run and ends after one step.
-    # Playwright's `--shard=n/m` splits a project's spec files between the jobs, each with a
-    # runner, a Mongo and a dev server of its own like the groups, so no spec shares state with
-    # another. The counts were set from the durations of run 38291632092 (project 41 min of tests,
-    # people 30, tasks 26, automation 24, board 21, task-fields 6) to bring every job under about
-    # 18 minutes; move them with the durations.
-    #
-    # `if: !cancelled()` plus the `!= 'success'` half of the "Whether plan_e2e picked this group"
-    # check below both exist for the same failure the plan_e2e job's own internal fallback can't
-    # reach: plan_e2e failing outright (checkout, setup-node, an infra hiccup) rather than its
-    # script failing. `needs:` alone would then skip every e2e job — running zero of seven groups,
-    # the opposite of "ambiguous means run everything." `!= 'success'` short-circuits before
-    # `fromJson` ever sees a possibly-empty `outputs.groups`.
+    # Everything runs when the plan is missing: plan_e2e failed outright (checkout, setup-node, an
+    # infra hiccup), its script failed, or it answered an empty list. The matrix is then the list
+    # below, every group whole in a job of its own: slow, and nothing is left out. `groups.test.ts`
+    # fails the unit job when that list and e2e/groups.ts disagree, and when a spec belongs to no
+    # group at all. `!cancelled()` is what starts this job after a failed plan_e2e, and as a plan
+    # never answers "no tests", "CI passed" takes a skipped e2e job as red.
     name: End to end — ${{ matrix.group }} (shard ${{ matrix.shard }})
+    # A shard has up to 20 minutes of tests and may run twice; without a plan `project` is one job of an hour
+    timeout-minutes: 90
     needs: plan_e2e
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # e2e-groups-start
-        group: [tasks, task-fields, board, project, people, automation, a11y]
-        # e2e-groups-end
-        shard: [1, 2, 3]
+        include: >-
+          ${{ fromJSON(needs.plan_e2e.result == 'success' && needs.plan_e2e.outputs.e2e != '[]' && needs.plan_e2e.outputs.e2e
+          || '[{"group":"tasks","shard":1},{"group":"task-fields","shard":1},{"group":"board","shard":1},{"group":"project","shard":1},{"group":"people","shard":1},{"group":"automation","shard":1},{"group":"a11y","shard":1}]') }}
     services:
       mongo:
         image: mongo:4.4
@@ -519,54 +518,35 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      # First, and before the checkout: a job with nothing to run (a group plan_e2e left out, or a
-      # shard past its group's count) should cost the seconds it takes to say so, not a `npm ci`
-      - name: Whether this job has tests to run
-        id: affected
-        env:
-          # How many shards each group is cut into, at most the three the matrix lists (BP-1042)
-          SHARDS: '{"tasks":2,"task-fields":1,"board":2,"project":3,"people":2,"automation":2,"a11y":1}'
-          PICKED: ${{ needs.plan_e2e.result != 'success' || contains(fromJson(needs.plan_e2e.outputs.groups), matrix.group) }}
-        run: |
-          shards=$(echo "$SHARDS" | jq -r --arg group "${{ matrix.group }}" '.[$group] // 1')
-          if [ "$PICKED" = "true" ] && [ "${{ matrix.shard }}" -le "$shards" ]; then run=true; else run=false; fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-          echo "shards=$shards" >> "$GITHUB_OUTPUT"
-          echo "${{ matrix.group }} shard ${{ matrix.shard }} of $shards: run=$run"
-
       - uses: actions/checkout@v7
-        if: steps.affected.outputs.run == 'true'
       - uses: actions/setup-node@v7
-        if: steps.affected.outputs.run == 'true'
         with:
           node-version: 26
           check-latest: true
           cache: npm
       - run: npm ci
-        if: steps.affected.outputs.run == 'true'
 
       # Keyed on the resolved Playwright version: a browser cache from an older one is not
       # merely stale, it fails to launch
       - name: Playwright version
         id: pw
-        if: steps.affected.outputs.run == 'true'
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v6
         id: browser-cache
-        if: steps.affected.outputs.run == 'true'
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-        if: steps.affected.outputs.run == 'true' && steps.browser-cache.outputs.cache-hit != 'true'
+        if: steps.browser-cache.outputs.cache-hit != 'true'
       - name: Install Chromium system dependencies
         run: npx playwright install-deps chromium
-        if: steps.affected.outputs.run == 'true' && steps.browser-cache.outputs.cache-hit == 'true'
+        if: steps.browser-cache.outputs.cache-hit == 'true'
 
       - name: Tests
-        if: steps.affected.outputs.run == 'true'
         env:
+          # This shard's files; empty, which is the whole group, when there was no plan
+          SPECS: ${{ matrix.specs }}
           # Only the job that owns proxied-login-throttle.spec.ts pays for the second dev server —
           # see RUN_PROXIED_SERVER in playwright.config.ts. Every other group leaves this unset and
           # gets exactly the servers it already started (BP-409).
@@ -577,20 +557,24 @@ jobs:
           E2E_ORGANISATIONS_SERVER: ${{ matrix.group == 'people' && '1' || '' }}
           # Every request the app server received and when each test ran, for route_groups below (BP-1081)
           E2E_REQUEST_LOG_DIR: ${{ github.workspace }}/e2e/.request-log
+          FIRST_PASS: ${{ runner.temp }}/first-pass.json
+          AGAIN: ${{ runner.temp }}/second-pass.txt
         # Next's dev server sometimes answers a bare 404 page for routes that exist, and keeps doing so
-        # until the process ends (BP-1042). A per-test retry runs on the same process, so the tests that
-        # failed run once more on a fresh one; a real failure fails again and the job stays red.
+        # until the process ends (BP-1042). A per-test retry runs on the same process, so every file with a
+        # test that failed or did not run is run once more on a fresh one (scripts/second-pass.ts); a real
+        # failure fails again and the job stays red.
         # e2e/flaky-reporter.ts lists in the job summary every test that passed only on retry or on
         # that second pass, which E2E_SECOND_PASS tells it it is (BP-1086).
         run: |
-          if ! npx playwright test --project=${{ matrix.group }} --shard=${{ matrix.shard }}/${{ steps.affected.outputs.shards }}; then
-            echo "::warning title=e2e second pass::the first pass of ${{ matrix.group }} shard ${{ matrix.shard }} failed; its failed tests run once more on a fresh dev server (BP-1042)"
+          if ! E2E_JSON_REPORT="$FIRST_PASS" npx playwright test --project=${{ matrix.group }} $SPECS; then
+            echo "::warning title=e2e second pass::the first pass of ${{ matrix.group }} shard ${{ matrix.shard }} failed; the files of its failed tests run once more on a fresh dev server (BP-1042)"
             rm -rf e2e/.artifacts-first-pass && cp -R e2e/.artifacts e2e/.artifacts-first-pass
-            E2E_SECOND_PASS=1 npx playwright test --project=${{ matrix.group }} --last-failed
+            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/second-pass.ts "$FIRST_PASS" "$AGAIN" $SPECS
+            E2E_SECOND_PASS=1 npx playwright test --project=${{ matrix.group }} $(cat "$AGAIN")
           fi
 
       - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() && steps.affected.outputs.run == 'true' }}
+        if: ${{ !cancelled() }}
         with:
           name: request-log-${{ matrix.group }}-${{ matrix.shard }}
           path: e2e/.request-log
@@ -651,9 +635,11 @@ jobs:
           retention-days: 30
 
   # The one check main's ruleset requires: a required per-job check would wait forever on an e2e
-  # group plan_e2e left out. `groups.test.ts` fails when a job is missing from `needs`.
+  # job plan_e2e left out. `groups.test.ts` fails when a job is missing from `needs`. Which e2e jobs
+  # there are is the plan's answer, so the gate looks up each one it chose (scripts/ci-passed.ts).
   ci-passed:
     name: CI passed
+    timeout-minutes: 10
     needs:
       - app
       - db-integration
@@ -671,19 +657,21 @@ jobs:
       - route_groups
     if: always()
     runs-on: ubuntu-latest
-    # actions: read, for whether a macOS job ever had a runner (scripts/ci-passed.ts)
+    # actions: read, for how each planned e2e job ended and whether a macOS job ever had a runner
     permissions:
       contents: read
       actions: read
     steps:
       - uses: actions/checkout@v7
         with:
-          sparse-checkout: scripts/ci-passed.ts
+          sparse-checkout: |
+            scripts/ci-passed.ts
+            e2e/groups.ts
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - name: Every needed job passed, or a twin passed for a job that never started
+      - name: Every needed job and every planned e2e job passed, or a twin passed for a job that never started
         env:
           NEEDS: ${{ toJSON(needs) }}
           JOB_NAMES: >-

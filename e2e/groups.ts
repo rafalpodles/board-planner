@@ -1,11 +1,10 @@
 /**
  * The suite, divided into groups that run as separate CI jobs.
  *
- * It is one Playwright project per group rather than `--shard`, because Playwright shards by
- * **test count**, and on this suite that is a very uneven split of minutes: on CI run 32768854540,
- * `claim-ownership` took 35s over 43 tests while `field-history` took 154s over 26. The groups
- * below are balanced on those CI durations and named for what they cover, so a new spec has an
- * obvious home.
+ * It is one Playwright project per group, named for what it covers, so a new spec has an obvious
+ * home and a change runs only the groups it can affect. e2e/shards.ts cuts a long group into jobs by
+ * the measured time of its specs, not by `--shard`, which counts tests: on CI run 32768854540,
+ * `claim-ownership` took 35s over 43 tests while `field-history` took 154s over 26.
  *
  * A spec in no group runs nowhere. `groups.test.ts` fails when one is missing, in the cheap unit
  * job rather than three minutes into an end-to-end run.

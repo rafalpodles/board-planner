@@ -273,7 +273,14 @@ export default defineConfig({
   // `stub-crash-reporter` fails a run whose stubs reported a crash; on its own, `list` would
   // leave the line in the log for whoever scrolls back (BP-581)
   // `flaky-reporter` names in the CI summary every test that passed only on retry or on the second pass (BP-1086)
-  reporter: [["list"], ["./e2e/stub-crash-reporter.ts"], ["./e2e/request-log-reporter.ts"], ["./e2e/flaky-reporter.ts"]],
+  // `json` is for scripts/second-pass.ts, which picks the files CI's second pass runs
+  reporter: [
+    ["list"],
+    ["./e2e/stub-crash-reporter.ts"],
+    ["./e2e/request-log-reporter.ts"],
+    ["./e2e/flaky-reporter.ts"],
+    ...(process.env.E2E_JSON_REPORT ? [["json", { outputFile: process.env.E2E_JSON_REPORT }] as const] : []),
+  ],
   // Kept next to the tests, where e2e/.gitignore covers it — the repo root does not ignore
   // Playwright's default test-results/
   outputDir: "./e2e/.artifacts",
