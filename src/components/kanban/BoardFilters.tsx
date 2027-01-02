@@ -142,6 +142,8 @@ export interface FilterMeta {
   searching: boolean;
   /** The activity filter in force, or "" */
   activity: string;
+  /** Whether a search or any filter but that one hides tasks */
+  narrowed: boolean;
   clearAll: () => void;
 }
 
@@ -433,7 +435,7 @@ export function BoardFilters({
 
     result = sortTasks(result, sortField, sortDir, sortContext);
 
-    onFilter(result, { activeCount, searching: !!filters.search, activity: filters.activity, clearAll });
+    onFilter(result, { activeCount, searching: !!filters.search, activity: filters.activity, narrowed: !!filters.search || countActiveFilters({ ...filters, activity: "" }) > 0, clearAll });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters, tasks, sortField, sortDir, sortContext, currentUsername, projectKey, roleByColumn, activityOf, showArchived]);
 

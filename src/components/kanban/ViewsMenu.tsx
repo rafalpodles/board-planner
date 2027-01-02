@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useId, useCallback, useEffect, useRef, useState } from "react";
 import { openLayerCount } from "@/lib/focus-trap";
 import { useApi } from "@/hooks/use-api";
 import { usePanelClamp } from "@/hooks/use-panel-clamp";
@@ -39,15 +39,29 @@ interface ViewsMenuProps {
 
 const action = "min-h-11 underline sm:min-h-6";
 
-function OpenView({ view, onOpen }: { view: ApiSavedView; onOpen: (view: ApiSavedView) => void }) {
+interface OpenViewProps {
+  view: ApiSavedView;
+  onOpen: (view: ApiSavedView) => void;
+  about?: string;
+}
+
+function OpenView({ view, onOpen, about }: OpenViewProps) {
+  const id = useId();
   return (
     <button
       type="button"
       onClick={() => onOpen(view)}
       className="focus-ring min-h-11 min-w-0 flex-1 truncate rounded px-1 py-1 text-left text-dense font-medium text-text hover:bg-bg-input sm:min-h-0"
       title={view.name}
+      aria-labelledby={`${id}-name`}
+      aria-describedby={about && `${id}-about`}
     >
-      {view.name}
+      <span id={`${id}-name`}>{view.name}</span>
+      {about && (
+        <span id={`${id}-about`} className="block truncate text-caption font-normal text-text-muted">
+          {about}
+        </span>
+      )}
     </button>
   );
 }
@@ -212,11 +226,8 @@ export function ViewsMenu({ projectId, projectRef, canShare, canSave = true, sna
           aria-label="Views"
           className="absolute right-0 top-full z-40 mt-1 w-[340px] max-w-[calc(100vw-1.5rem)] rounded-xl border border-border bg-bg-card p-3 shadow-lg sm:left-0 sm:right-auto"
         >
-          <div data-testid="now-view" className="mb-2 rounded-lg border border-border p-1.5">
-            <div className="flex">
-              <OpenView view={now} onOpen={apply} />
-            </div>
-            <p className="px-1 text-caption text-text-muted">Being worked on, waiting for a person, gone quiet</p>
+          <div data-testid="now-view" className="mb-2 flex rounded-lg border border-border p-1.5">
+            <OpenView view={now} onOpen={apply} about="Being worked on, waiting for a person, gone quiet" />
           </div>
 
           {failed && (

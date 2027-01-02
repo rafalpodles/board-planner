@@ -216,6 +216,10 @@ describe("grouping by activity (BP-1247)", () => {
     expect(groupTasks([], "activity", ctx)).toHaveLength(3);
   });
 
+  it("does not say a group is empty while another filter may be hiding its tasks", () => {
+    expect(groupTasks([], "activity", { ...ctx, narrowed: true }).map((g) => g.empty)).toEqual(Array(3).fill("Nothing here matches the filters."));
+  });
+
   it("does not call the groups a filter leaves out empty", () => {
     expect(groupTasks([waiting], "activity", { ...ctx, activity: "waiting" }).map((g) => g.label)).toEqual(["Waiting for a Person"]);
   });

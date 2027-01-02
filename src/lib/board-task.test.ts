@@ -50,6 +50,7 @@ describe("toBoardTask", () => {
     const copied = Object.keys(toBoardTask(bare, new Set())).filter((field) => !["parent", "progress", "waitingFor", "activeSince"].includes(field));
 
     for (const field of copied) expect(asked.map((path) => path.split(".")[0])).toContain(field);
+    for (const field of ["agent", "assignedBy", "pmAssignedFor", "decision.state", "decision.createdAt"]) expect(asked).toContain(field);
     for (const field of ["description", "checklist", "checklist.text", "watchers"]) expect(asked).not.toContain(field);
   });
 });

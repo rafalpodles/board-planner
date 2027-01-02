@@ -8,7 +8,7 @@ import {
 } from "@/types";
 import { AnyColumn, effectiveColumns } from "./columns";
 import { activeFields, orderedOptions } from "./custom-fields";
-import { ACTIVITIES, ACTIVITY_LABELS, ANY_ACTIVITY, NOTHING_IN_GROUP, activityReader } from "./task-activity";
+import { ACTIVITIES, ACTIVITY_LABELS, ANY_ACTIVITY, NOTHING_IN_GROUP, NOTHING_LEFT_BY_FILTERS, activityReader } from "./task-activity";
 
 export const GROUP_BY_BUILT_INS = ["assignee", "priority", "category", "status", "activity"] as const;
 
@@ -30,6 +30,8 @@ export interface TaskGroup {
 export interface GroupContext {
   /** The activity filter in force: a group it leaves out is not listed as empty */
   activity?: string;
+  /** Something besides the activity filter hides tasks, so an empty group may not be empty at all */
+  narrowed?: boolean;
   columns?: AnyColumn[] | null;
   categories?: ApiProjectCategory[];
   customFields?: ApiCustomField[];
@@ -116,7 +118,7 @@ export function groupTasks(tasks: ApiBoardTask[], groupBy: GroupBy, ctx: GroupCo
       for (const [rank, group] of ACTIVITIES.entries()) {
         if (wanted !== ANY_ACTIVITY && wanted !== group) continue;
         const key = valueKey(group);
-        buckets.set(key, { key, label: ACTIVITY_LABELS[group], rank, empty: NOTHING_IN_GROUP[group], tasks: [] });
+        buckets.set(key, { key, label: ACTIVITY_LABELS[group], rank, empty: ctx.narrowed ? NOTHING_LEFT_BY_FILTERS : NOTHING_IN_GROUP[group], tasks: [] });
       }
       const activityOf = activityReader(ctx.columns);
       for (const task of tasks) {

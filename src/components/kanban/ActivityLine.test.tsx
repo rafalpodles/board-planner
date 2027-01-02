@@ -48,8 +48,10 @@ describe("the line under a title in Now", () => {
 
   it("names a person and how long the task is in its column, without a time when none is known", () => {
     expect(line({ activeSince: ago(60 * 50) })).toBe("Maya Stone | in this column for 2d");
+    expect(screen.queryByTitle(/history does not show/)).toBeNull();
     cleanup();
     expect(line({})).toBe("Maya Stone");
+    expect(screen.getByTitle("The history does not show when this started").textContent).toBe("Maya Stone");
   });
 
   it("says what each waiting task waits for", () => {
@@ -57,8 +59,8 @@ describe("the line under a title in Now", () => {
     cleanup();
     expect(line({ status: "c2", waitingFor: { reason: "handover", since: ago(180) } })).toBe("Maya Stone has not accepted it | in this column for 3h");
     cleanup();
-    expect(line({ status: "c6", waitingFor: { reason: "blocked", since: ago(0) } })).toBe("In On Hold | for under a minute");
+    expect(line({ status: "c6", waitingFor: { reason: "blocked", since: ago(0) } })).toBe("Column: On Hold | for under a minute");
     cleanup();
-    expect(line({ status: "c6" })).toBe("In On Hold");
+    expect(line({ status: "c6" })).toBe("Column: On Hold");
   });
 });

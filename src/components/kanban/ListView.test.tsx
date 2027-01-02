@@ -377,6 +377,22 @@ describe("ListView inline assignee", () => {
     await act(async () => release());
     expect(assigneeTrigger().disabled).toBe(false);
   });
+
+  const elsewhere = () => screen.getByRole("link", { name: /elsewhere/ });
+  // jsdom leaves the focus on a button that is disabled, which no browser does
+  it.each([
+    ["gives the focus back once it is saved", () => (elsewhere().focus(), elsewhere().blur()), () => assigneeTrigger()],
+    ["leaves it with whatever the reader went on to", () => elsewhere().focus(), () => elsewhere()],
+  ])("%s", async (_name, meanwhile, expected) => {
+    let release!: () => void;
+    renderList({ assignableUsers: roster, onAssigneeChange: () => new Promise<void>((r) => (release = r)) });
+    render(<a href="#x">elsewhere</a>);
+    const option = openAssignee().find((o) => o.textContent?.includes("Claude Code"));
+    await act(async () => option?.click());
+    act(meanwhile);
+    await act(async () => release());
+    expect(document.activeElement).toBe(expected());
+  });
 });
 
 describe("ListView reordering", () => {
@@ -721,5 +737,37 @@ describe("a row an agent session holds (BP-1281)", () => {
     cleanup();
     renderList({ tasks: [{ ...held, execution: { workerId: "w1", phase: "agent" } } as unknown as ApiTask] });
     expect(screen.queryByTestId("row-hold-live")).toBeNull();
+  });
+});
+
+describe("who has a task, once a row says it under the title (BP-1247)", () => {
+  const board = [
+    { id: "doing", label: "Doing", color: "#111", role: "active", order: 0 },
+    { id: "parked", label: "Parked", color: "#111", role: "blocked", order: 1 },
+  ] as never;
+  const now = new Date().toISOString();
+  const row = (over: object) => {
+    cleanup();
+    const { container } = renderList({ columns: board, showActivity: true, tasks: [{ ...tasks[0], status: "doing", ...over }] as unknown as ApiTask[] });
+    return { text: container.querySelector("tbody")!.textContent!, dots: container.querySelectorAll("tbody .h-1\\.5.w-1\\.5").length };
+  };
+  const hold = { user: { username: "maya", fullName: "Maya Stone" }, client: "Claude Code", session: "4f2a", since: now, quiet: false };
+  const execution = { workerId: "w1", workerName: "maya-macbook", phase: "agent", startedAt: now, phaseAt: now, asOf: now };
+
+  it.each([
+    ["a session holds", { hold }, "Claude Code"],
+    ["a session holds, and it waits for a person", { hold, status: "parked" }, "Claude Code"],
+    ["a machine runs", { execution }, "maya-macbook"],
+  ])("names the holder of a row %s once, with one dot", (_what, over, holder) => {
+    const { text, dots } = row(over);
+    expect(text.split(holder)).toHaveLength(2);
+    expect(dots).toBe(1);
+  });
+
+  it("keeps the dot by the key of a run whose row says what it waits for", () => {
+    const { text, dots } = row({ execution, status: "parked" });
+    expect(text).toContain("Column: Parked");
+    expect(dots).toBe(1);
+    expect(screen.getByTestId("row-run-live")).toBeTruthy();
   });
 });

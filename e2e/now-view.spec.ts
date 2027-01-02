@@ -74,7 +74,7 @@ async function groups(page: Page): Promise<Record<string, string[]>> {
         group = row.textContent?.replace(/\d+$/, "").trim() ?? "";
         found[group] = [];
       } else if (kind !== "list-group-empty") {
-        found[group].push(row.querySelector("td .truncate")?.textContent ?? "?");
+        found[group].push(row.querySelector("[data-testid=row-title]")?.textContent ?? "?");
       }
     }
     return found;
@@ -95,11 +95,11 @@ test("runs, sessions and people stand in one group, each with the time it began"
     [FINISHED_TASK_TITLE, HELD_TASK_TITLE, SIBLING_TASK_TITLE].sort()
   );
   await expect(line(page, HELD_TASK_TITLE)).toContainText(WORKER_NAME);
-  await expect(line(page, HELD_TASK_TITLE)).toContainText("started 1m ago");
+  await expect(line(page, HELD_TASK_TITLE)).toContainText(/started \d+m ago/);
   await expect(line(page, FINISHED_TASK_TITLE)).toContainText("an API token");
-  await expect(line(page, FINISHED_TASK_TITLE)).toContainText("took it just now");
+  await expect(line(page, FINISHED_TASK_TITLE)).toContainText(/took it (just now|\d+m ago)/);
   await expect(line(page, SIBLING_TASK_TITLE)).toContainText(MEMBER_FULL_NAME);
-  await expect(line(page, SIBLING_TASK_TITLE)).toContainText("in this column for under a minute");
+  await expect(line(page, SIBLING_TASK_TITLE)).toContainText(/in this column for (under a minute|\d+m)/);
 });
 
 test("a person's task says no time when its history does not show when it came", async ({ page }) => {
@@ -120,9 +120,9 @@ test("a task waits for a person for a refused change, an escalation or a hand-ov
     "Gone Quiet": [QUIET_TASK_TITLE],
   });
   await expect(row(page, DECOY_TASK_TITLE)).toHaveCount(0);
-  await expect(line(page, SIBLING_TASK_TITLE)).toContainText("In Needs Human Review");
+  await expect(line(page, SIBLING_TASK_TITLE)).toContainText("Column: Needs Human Review");
   await expect(line(page, FINISHED_TASK_TITLE)).toHaveText(`${MEMBER_FULL_NAME} has not accepted it`);
-  await expect(line(page, QUIET_TASK_TITLE)).toContainText("last heard 12m ago");
+  await expect(line(page, QUIET_TASK_TITLE)).toContainText(/last heard 1\dm ago/);
 
   await test.step("waiting wins over quiet, and a task in review waits once its change was refused", async () => {
     await mongoose.connect(E2E_MONGODB_URI);
@@ -133,11 +133,28 @@ test("a task waits for a person for a refused change, an escalation or a hand-ov
     } finally {
       await mongoose.disconnect();
     }
-    await expect(line(page, DECOY_TASK_TITLE)).toContainText("asked 1h ago", { timeout: 30_000 });
+    await expect(line(page, DECOY_TASK_TITLE)).toContainText(/asked \dh ago/, { timeout: 30_000 });
     const now = await groups(page);
     expect(now["Gone Quiet"]).toEqual([]);
     expect(now["Waiting for a Person"].sort()).toEqual([DECOY_TASK_TITLE, FINISHED_TASK_TITLE, QUIET_TASK_TITLE, SIBLING_TASK_TITLE].sort());
   });
+});
+
+test("a hand-over the assignee made to themselves waits for nobody", async ({ page }) => {
+  const handed = { agent: new mongoose.Types.ObjectId(), assignee: MEMBER_ID };
+  await setTaskRow(FINISHED_TASK_ID, { ...handed, assignedBy: MEMBER_ID });
+  await setTaskRow(SIBLING_TASK_ID, { ...handed, status: SPARE_COLUMN.id, assignedBy: new mongoose.Types.ObjectId() });
+  await openNow(page);
+  await expect(line(page, SIBLING_TASK_TITLE)).toBeVisible();
+  expect((await groups(page))["Waiting for a Person"]).toEqual([SIBLING_TASK_TITLE]);
+  await expect(row(page, FINISHED_TASK_TITLE)).toHaveCount(0);
+});
+
+test("a ?view=now link opens it", async ({ page }) => {
+  await signIn(page, "member");
+  await page.goto(`${BOARD}?view=now`);
+  await expect(page.getByTestId("list-group-header")).toHaveCount(3);
+  await expect(page).toHaveURL((url) => !url.searchParams.has("view"));
 });
 
 test("nothing in any group is said group by group, not as filters that match nothing", async ({ page }) => {

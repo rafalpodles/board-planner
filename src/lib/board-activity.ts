@@ -50,16 +50,18 @@ export async function enteredColumnAt(db: ScopedDb, tasks: Pick<Row, "_id" | "st
     .select("task newValue createdAt")
     .lean();
 
+  // A row with no date cannot be put in order, so it stands last and leaves the time unknown
+  const writtenAt = (row: (typeof rows)[number]) => row.createdAt?.getTime() ?? Infinity;
   const last = new Map<string, (typeof rows)[number]>();
   for (const row of rows) {
     const known = last.get(String(row.task));
-    const newer = !known || row.createdAt > known.createdAt || (+row.createdAt === +known.createdAt && String(row._id) > String(known._id));
+    const newer = !known || writtenAt(row) > writtenAt(known) || (writtenAt(row) === writtenAt(known) && String(row._id) > String(known._id));
     if (newer) last.set(String(row.task), row);
   }
   return new Map(
     tasks.flatMap((task) => {
       const row = last.get(String(task._id));
-      return row && row.newValue === task.status ? [[String(task._id), row.createdAt] as const] : [];
+      return row?.createdAt && row.newValue === task.status ? [[String(task._id), row.createdAt] as const] : [];
     })
   );
 }
@@ -86,7 +88,8 @@ export async function boardActivity(db: ScopedDb, projectId: string, tasks: Row[
   for (const task of open) {
     // TODO(BP-1267): an agent's open question is asked about here, before the verdict
     if (waitsForAnAnswer(task.decision)) {
-      const since = task.decision!.state === "pending" ? new Date(task.decision!.createdAt).toISOString() : undefined;
+      const offered = task.decision!.state === "pending" && task.decision!.createdAt;
+      const since = offered ? new Date(offered).toISOString() : undefined;
       activity.set(String(task._id), { waitingFor: { reason: "verdict", ...(since && { since }) } });
       continue;
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type ApiBoardTask, DEFAULT_PROJECT_COLUMNS } from "@/types";
-import { activityReader, columnWaits, isActivityFilter, withoutOldActivity } from "./task-activity";
+import { activityNeedsReading, activityReader, columnWaits, isActivityFilter, withoutOldActivity } from "./task-activity";
 
 // Ids that say nothing of the role, and one that lies about it
 const columns = [
@@ -67,10 +67,23 @@ describe("the group a task is in", () => {
 });
 
 describe("a row changed in the browser", () => {
-  it("drops what was worked out from the old column and assignee, and keeps a refused change", () => {
-    const row = task({ activeSince: ago(5), waitingFor: { reason: "handover", since: ago(5) } });
-    expect(withoutOldActivity(row)).toMatchObject({ activeSince: undefined, waitingFor: undefined });
-    expect(withoutOldActivity(task({ waitingFor: { reason: "verdict" } })).waitingFor).toEqual({ reason: "verdict" });
+  const handed = task({ status: "c2", activeSince: ago(5), waitingFor: { reason: "handover", since: ago(5) } });
+
+  it("drops what was worked out from the column it left, and keeps a refused change", () => {
+    expect(withoutOldActivity(handed, task({ ...handed, status: "c3" }))).toMatchObject({ activeSince: undefined, waitingFor: undefined });
+    const refused = task({ waitingFor: { reason: "verdict" } });
+    expect(withoutOldActivity(refused, task({ ...refused, status: "c3" })).waitingFor).toEqual({ reason: "verdict" });
+  });
+
+  it("keeps everything while it stays in its column", () => {
+    expect(withoutOldActivity(handed, { ...handed, order: 9 })).toEqual({ ...handed, order: 9 });
+  });
+
+  it("is read again only when another read can tell more", () => {
+    expect(activityNeedsReading(handed, "reassigned")).toBe(true);
+    expect(activityNeedsReading(task({ activeSince: ago(5) }), "reassigned")).toBe(false);
+    expect(activityNeedsReading(task({ activeSince: ago(5) }), "moved")).toBe(true);
+    expect(activityNeedsReading(task({}), "moved")).toBe(false);
   });
 });
 

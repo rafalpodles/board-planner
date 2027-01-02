@@ -21,11 +21,13 @@ export const NOTHING_IN_GROUP: Record<Activity, string> = {
   quiet: "Nothing has gone quiet.",
 };
 
+export const NOTHING_LEFT_BY_FILTERS = "Nothing here matches the filters.";
+
 export const isActivityFilter = (value: string): boolean =>
   value === ANY_ACTIVITY || (ACTIVITIES as readonly string[]).includes(value);
 
 export const activityFilterLabel = (value: string): string =>
-  ACTIVITY_LABELS[value as Activity] ?? "Any Activity";
+  ACTIVITY_LABELS[value as Activity] ?? "In Any Group";
 
 /** The columns a task waits for a person in. Ordinary review is not one: only the column the board hands work to people in */
 export function columnWaits(columns: AnyColumn[] | null | undefined, status: string): WaitingReason | undefined {
@@ -56,7 +58,14 @@ export function activityReader(columns: AnyColumn[] | null | undefined) {
   };
 }
 
-/** A row after a move or a new assignee made in the browser, without what the server had worked out from the old ones */
-export function withoutOldActivity<T extends Pick<ApiBoardTask, "waitingFor" | "activeSince">>(task: T): T {
-  return { ...task, activeSince: undefined, waitingFor: task.waitingFor?.reason === "verdict" ? task.waitingFor : undefined };
+type Worked = Pick<ApiBoardTask, "status" | "waitingFor" | "activeSince">;
+
+/** A row after a change made in the browser. One that left its column loses what the server had worked out from that column */
+export function withoutOldActivity<T extends Worked>(before: Worked, after: T): T {
+  if (before.status === after.status) return after;
+  return { ...after, activeSince: undefined, waitingFor: after.waitingFor?.reason === "verdict" ? after.waitingFor : undefined };
 }
+
+/** Whether only another read can say what a changed task waits for, and since when */
+export const activityNeedsReading = (before: Worked, change: "moved" | "reassigned"): boolean =>
+  change === "moved" ? !!(before.waitingFor || before.activeSince) : before.waitingFor?.reason === "handover";

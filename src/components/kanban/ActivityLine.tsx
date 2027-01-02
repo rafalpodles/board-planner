@@ -15,6 +15,7 @@ function Since({ at, children }: { at: string; children: React.ReactNode }) {
   );
 }
 
+const NO_TIME = "The history does not show when this started";
 const inColumn = (at: string | undefined) => at && <Since at={at}>in this column for {forHowLong(at)}</Since>;
 
 function Waiting({ task, activity, columns }: ActivityLineProps) {
@@ -30,14 +31,16 @@ function Waiting({ task, activity, columns }: ActivityLineProps) {
     case "handover":
       return (
         <>
-          <span className="wrap-anywhere">{nameOf(task)} has not accepted it</span>
+          <span className="wrap-anywhere" title={since ? undefined : NO_TIME}>{nameOf(task)} has not accepted it</span>
           {inColumn(since)}
         </>
       );
     default:
       return (
         <>
-          <span className="wrap-anywhere">In {columnFor({ columns }, task.status)?.label ?? task.status}</span>
+          <span className="wrap-anywhere" title={since ? undefined : NO_TIME}>
+            Column: {columnFor({ columns }, task.status)?.label ?? task.status}
+          </span>
           {since && <Since at={since}>for {forHowLong(since)}</Since>}
         </>
       );
@@ -92,7 +95,7 @@ export function ActivityLine({ task, activity, columns }: ActivityLineProps) {
   }
   return (
     <div data-testid="activity-line" className={`${line} text-text`}>
-      <span className="wrap-anywhere">{nameOf(task)}</span>
+      <span className="wrap-anywhere" title={task.activeSince ? undefined : NO_TIME}>{nameOf(task)}</span>
       {inColumn(task.activeSince)}
     </div>
   );

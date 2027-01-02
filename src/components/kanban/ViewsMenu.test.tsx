@@ -82,9 +82,12 @@ describe("ViewsMenu", () => {
     const { onApply } = renderMenu({ canSave: false });
     await open([view({ name: "Team", shared: true, mine: false, canEdit: false })]);
     const names = within(screen.getByRole("dialog", { name: "Views" })).getAllByRole("button").map((b) => b.textContent);
-    expect(names.slice(0, 2)).toEqual(["Now", "Team"]);
+    expect(names[0]).toMatch(/^Now/);
+    expect(names[1]).toBe("Team");
 
-    fireEvent.click(screen.getByRole("button", { name: "Now" }));
+    const about = screen.getByText("Being worked on, waiting for a person, gone quiet");
+    expect(screen.getByRole("button", { name: "Now" }).getAttribute("aria-describedby")).toBe(about.id);
+    fireEvent.click(about);
     expect(onApply).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ viewMode: "list", groupBy: "activity", filters: { activity: "any" }, sprintScope: "all" })
     );

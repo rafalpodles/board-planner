@@ -369,6 +369,15 @@ describe("a change in Jira", () => {
     expect(only().title).toBe("Theirs");
   });
 
+  it("wins over a column nobody chose since the task was made, whatever touched the task later (BP-1247)", async () => {
+    history = [{ field: "status", createdAt: at(5), source: "web" }];
+    Object.assign(only(), { status: "done", updatedAt: at(59) });
+
+    await changed({ status: PROGRESS }, 50);
+
+    expect(only().status).toBe("doing");
+  });
+
   it("leaves a task where it is when its column already says as much", async () => {
     edit({ status: "check" });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { withoutOldActivity } from "@/lib/task-activity";
+import { activityNeedsReading, withoutOldActivity } from "@/lib/task-activity";
 import { boardRefusal } from "@/lib/board-load-failure";
 import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "@/hooks/use-api";
@@ -376,10 +376,10 @@ export function useProjectBoard(
 
     dropReadsInFlight();
     setTasks((prev) =>
-      prev.map((t) => (movedIds.has(t._id) ? withoutOldActivity({ ...t, status: status as ApiBoardTask["status"] }) : t))
+      prev.map((t) => (movedIds.has(t._id) ? withoutOldActivity(t, { ...t, status: status as ApiBoardTask["status"] }) : t))
     );
     setSelectedTasks(new Set());
-    if (tasks.some((t) => movedIds.has(t._id) && t.parent)) loadDataRef.current();
+    if (tasks.some((t) => movedIds.has(t._id) && (t.parent || activityNeedsReading(t, "moved")))) loadDataRef.current();
 
     if (movedIds.size === ids.length) {
       toast(`Moved ${ids.length} task${ids.length === 1 ? "" : "s"}`, "success");
@@ -490,8 +490,10 @@ export function useProjectBoard(
         api.put(`/api/projects/${projectId}/tasks/${taskId}`, { assignee: username || null })
       );
       setTasks((prev) =>
-        prev.map((t) => (t._id === taskId ? withoutOldActivity({ ...t, assignee: updated.assignee }) : t))
+        prev.map((t) => (t._id === taskId ? { ...t, assignee: updated.assignee } : t))
       );
+      const before = tasks.find((t) => t._id === taskId);
+      if (before && activityNeedsReading(before, "reassigned")) loadDataRef.current();
     } catch {
       toast("Failed to update assignee", "error");
     }
@@ -523,8 +525,9 @@ export function useProjectBoard(
       // is — a different status than the one it sent. Painting the request instead showed a value
       // nobody had written, until the next poll corrected it (BP-558)
       const updated = (await writing(patch)) as Partial<ApiTask>;
-      setTasks((prev) => prev.map((t) => (t._id === taskId ? withoutOldActivity({ ...t, ...updated }) : t)));
-      if (tasks.find((t) => t._id === taskId)?.parent) loadDataRef.current();
+      setTasks((prev) => prev.map((t) => (t._id === taskId ? withoutOldActivity(t, { ...t, ...updated }) : t)));
+      const before = tasks.find((t) => t._id === taskId);
+      if (before && (before.parent || (before.status !== status && activityNeedsReading(before, "moved")))) loadDataRef.current();
     } catch (err) {
       if (parkIfHeld(err, taskId, () => patch(true))) return;
       toast("Failed to update status", "error");
@@ -587,7 +590,7 @@ export function useProjectBoard(
     setTasks((prev) =>
       prev.map((t) =>
         t._id === taskId
-          ? withoutOldActivity({ ...t, status: status as ApiBoardTask["status"], order: newOrder, ...optimisticLane })
+          ? withoutOldActivity(t, { ...t, status: status as ApiBoardTask["status"], order: newOrder, ...optimisticLane })
           : t
       )
     );
@@ -609,9 +612,14 @@ export function useProjectBoard(
       const updated = (await writing(() =>
         api.put(`/api/projects/${projectId}/tasks/${taskId}`, body)
       )) as Partial<ApiTask>;
-      setTasks((prev) => prev.map((t) => (t._id === taskId ? withoutOldActivity({ ...t, ...updated }) : t)));
-      // The parent's progress is counted on the server, and only a read brings it back
-      if (moved?.parent && moved.status !== status) loadDataRef.current();
+      setTasks((prev) => prev.map((t) => (t._id === taskId ? withoutOldActivity(t, { ...t, ...updated }) : t)));
+      // The parent's progress is counted on the server, and only a read brings it back; what a task waits for likewise
+      const stale =
+        moved &&
+        (moved.status !== status
+          ? !!moved.parent || activityNeedsReading(moved, "moved")
+          : laneChange?.field === "assignee" && activityNeedsReading(moved, "reassigned"));
+      if (stale) loadDataRef.current();
     } catch (err) {
       // A worker is running this task. Ask rather than silently taking it off the machine —
       // the optimistic move is rolled back either way, by confirming or by loadData below.

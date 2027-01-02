@@ -112,6 +112,14 @@ describe("since when a person has a task", () => {
     expect((await read([working], history)).activity).toEqual({});
   });
 
+  it("is not said, and the board still answers, when a row of the history has no date", async () => {
+    const dateless = { ...row("t1", "c3", 1), createdAt: undefined };
+    for (const history of [[dateless], [dateless, row("t1", "c3", 4)], [row("t1", "c3", 4), dateless]]) {
+      expect((await read([working], history)).activity).toEqual({});
+    }
+    expect((await read([{ _id: "t1", status: "c4", decision: { state: "pending" } }])).activity).toEqual({ t1: { waitingFor: { reason: "verdict" } } });
+  });
+
   it("takes the later of two rows written in one instant", async () => {
     expect((await read([working], [row("t1", "c4", 4), row("t1", "c3", 4)])).activity).toHaveProperty("t1");
     expect((await read([working], [row("t1", "c3", 4), row("t1", "c4", 4)])).activity).toEqual({});

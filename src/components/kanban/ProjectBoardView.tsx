@@ -17,6 +17,7 @@ import { BoardFilters, FilterMeta } from "@/components/kanban/BoardFilters";
 import { TaskContextMenu } from "@/components/kanban/TaskContextMenu";
 import { ListView } from "@/components/kanban/ListView";
 import { Button } from "@/components/ui/Button";
+import { nowView } from "@/lib/now-view";
 import { useToast } from "@/components/ui/Toast";
 import { ShortcutHelp } from "@/components/ui/ShortcutHelp";
 import { openLayerCount } from "@/lib/focus-trap";
@@ -178,11 +179,16 @@ export function ProjectBoardView({
     if (pinViewMode || viewParamHandled.current) return;
     const url = new URL(window.location.href);
     const wanted = url.searchParams.get("view");
-    if (!wanted) return;
+    // Now hides the board's own fields by name, so it waits for them
+    if (!wanted || (wanted === "now" && !project)) return;
     viewParamHandled.current = true;
     // Native, not router.replace: this page sits under an @modal parallel route
     url.searchParams.delete("view");
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    if (wanted === "now") {
+      setPendingView(nowView(project?.customFields));
+      return;
+    }
     api
       .get(`/api/projects/${projectId}/views`)
       .then((all) => {
@@ -191,7 +197,7 @@ export function ProjectBoardView({
         else toast("That view is gone, or is not shared with you", "error");
       })
       .catch(() => toast("That view could not be opened", "error"));
-  }, [api, projectId, pinViewMode, toast]);
+  }, [api, project, projectId, pinViewMode, toast]);
 
   function viewApplied(view: ApiSavedView) {
     if (!pinViewMode) setViewMode(view.viewMode);
@@ -211,20 +217,23 @@ export function ProjectBoardView({
   // The board draws rows for the three choices it can lay out, and not on a page that pins its view
   const rowsBy = viewMode === "board" && !pinViewMode ? laneGroupBy(groupBy) : "";
   const activityFilter = filterMeta?.activity ?? "";
+  const filtered = !!filterMeta?.narrowed;
+  const narrowed = filtered || (scope ?? "all") !== "all";
   const groups = useMemo(
     () =>
       viewMode === "list" || rowsBy
         ? groupTasks(filteredTasks, viewMode === "list" ? groupBy : rowsBy, {
             activity: activityFilter,
+            narrowed,
             columns: project?.columns,
             categories: project?.categories,
             customFields: project?.customFields,
           })
         : [],
-    [viewMode, rowsBy, filteredTasks, groupBy, activityFilter, project?.columns, project?.categories, project?.customFields]
+    [viewMode, rowsBy, filteredTasks, groupBy, activityFilter, narrowed, project?.columns, project?.categories, project?.customFields]
   );
   // Nothing but the activity filter at work: its empty groups say more than "no tasks match" does
-  const onlyActivity = groupBy === "activity" && !!activityFilter && filterMeta?.activeCount === 1 && !filterMeta.searching;
+  const onlyActivity = groupBy === "activity" && !!activityFilter && !filtered;
   const listTasks = useMemo(
     () => (groups.length > 0 ? flattenGroups(groups, collapsedGroups) : filteredTasks),
     [groups, collapsedGroups, filteredTasks]
