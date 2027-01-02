@@ -91,7 +91,7 @@ describe("what a board's row says a task waits for", () => {
   });
 
   const asked = (kind: string, over: object = {}) => ({
-    _id: "q1", state: "open", askedBy: { kind, runId: "r1" }, askedIn: kind === "worker" ? "c5" : "c3", askedAt: at(4), ...over,
+    _id: "q1", kind: "question", state: "open", askedBy: { kind, runId: "r1" }, askedIn: kind === "worker" ? "c5" : "c3", askedAt: at(4), ...over,
   });
 
   it.each([
@@ -100,6 +100,11 @@ describe("what a board's row says a task waits for", () => {
   ])("is an answer to an agent's question: %s", async (_name, task) => {
     const { activity } = await read([{ _id: "t1", ...task }]);
     expect(activity).toEqual({ t1: { waitingFor: { reason: "question", since: at(4).toISOString() } } });
+  });
+
+  it("is the approval of a run's plan", async () => {
+    const { activity } = await read([{ _id: "t1", status: "c5", execution: { lastRunId: "r1" }, question: asked("worker", { kind: "plan" }) }]);
+    expect(activity).toEqual({ t1: { waitingFor: { reason: "plan", since: at(4).toISOString() } } });
   });
 
   it.each([

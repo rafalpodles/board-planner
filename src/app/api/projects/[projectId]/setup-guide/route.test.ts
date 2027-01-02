@@ -46,7 +46,7 @@ vi.mock("@/models/agent", () => ({
     find: () => ({ lean: gatedAgents }),
   },
 }));
-vi.mock("@/models/agentBlock", () => ({ AgentBlock: { find: () => ({ lean: async () => [{ key: "gate" }] }) } }));
+vi.mock("@/models/agentBlock", () => ({ AgentBlock: { find: (filter: { kind?: string }) => ({ lean: async () => (filter.kind === "step" ? [] : [{ key: "gate" }]) }) } }));
 vi.mock("@/models/grant", () => ({ Grant: { countDocuments: grantCount } }));
 vi.mock("@/models/sprint", () => ({ Sprint: { exists: sprintExists } }));
 vi.mock("@/models/oauthToken", () => ({ OAuthToken: { exists: oauthExists } }));

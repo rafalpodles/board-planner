@@ -120,6 +120,32 @@ describe("runs somebody stopped, on the heartbeat's answer", () => {
   });
 });
 
+// BP-1271
+describe("the tasks waiting for the owner, on the heartbeat's answer", () => {
+  const beat = async (opts: Parameters<typeof depsWith>[0]) => {
+    const onWaiting = vi.fn();
+    await startHeartbeat({ ...depsWith(opts), onWaiting }).tick();
+    return onWaiting.mock.calls.map(([waiting]) => waiting);
+  };
+
+  it("hands on the key and the title", async () => {
+    expect(await beat({ body: { waiting: [{ key: "BP-7", title: "Store the invoices", text: "Which database?" }] } })).toEqual([[{ key: "BP-7", title: "Store the invoices" }]]);
+  });
+
+  it.each([[{ waiting: [] }], [{ command: "" }]])("empties the list for %j: all answered, or a server too old to say", async (body) => {
+    expect(await beat({ body })).toEqual([[]]);
+  });
+
+  it.each([401, 403])("empties the list when the server refuses this machine with %i", async (status) => {
+    expect(await beat({ status })).toEqual([[]]);
+  });
+
+  it("leaves the last list standing while the server cannot be reached or fails", async () => {
+    expect(await beat({ throws: new Error("fetch failed") })).toEqual([]);
+    expect(await beat({ status: 503 })).toEqual([]);
+  });
+});
+
 // BP-327: the register response's workerId becomes a filesystem path — repos.ts derives the
 // worktree root from it — so "a non-empty string" was never a strong enough shape for it.
 describe("the workerId a registration hands back", () => {
@@ -195,7 +221,7 @@ describe("startHeartbeat", () => {
     const [, init] = calls(deps).find(([url]) => String(url).endsWith("/api/workers/register"))!;
     expect(init.headers.Authorization).toBe("Bearer cpe_one_time");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,plan-step,board-rules,skills,multi-repository");
   });
 
   it("removes the spent enrolment token once the credential is safely on disk", async () => {
@@ -353,7 +379,7 @@ describe("startHeartbeat", () => {
     expect(init.headers.Authorization).toBe("Bearer cpw_existing");
     expect(init.headers["X-Worker-Id"]).toBe("6a7c686f70ed274cf658b1b3");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,plan-step,board-rules,skills,multi-repository");
   });
 
   it("aborts the run in flight when the heartbeat is refused", async () => {

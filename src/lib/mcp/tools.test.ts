@@ -2271,6 +2271,37 @@ describe("archiving and deleting a task", () => {
       expect(said.next).not.toContain("does not hold");
     });
 
+    it("says of a plan whether it was approved or rejected, not only what was written beside it", async () => {
+      reading(question({ kind: "plan", options: [], state: "answered", answer: { option: "", text: "Too wide.", verdict: "rejected", by, at: "2027-01-02T11:00:00.000Z" } }));
+      const said = parse(await run("get_answer", { taskKey: "BP-7" }));
+      expect(said).toMatchObject({ question: { kind: "plan" }, answer: { verdict: "rejected", text: "Too wide." } });
+    });
+
+    describe("of an approved plan", () => {
+      const standing = { basis: "b", edited: false, finished: false, ranSince: true, agentPlans: true };
+      const approved = (plan: object | undefined) =>
+        question({ kind: "plan", options: [], state: "answered", plan, answer: { option: "", text: "", verdict: "approved", by, at: "2027-01-02T11:00:00.000Z" } });
+
+      it("says that it was approved, as long as that holds", async () => {
+        reading(approved(standing));
+        const said = parse(await run("get_answer", { taskKey: "BP-7" }));
+        expect(said.answer).toEqual({ verdict: "approved" });
+        expect(said).not.toHaveProperty("outOfDate");
+        expect(said.next).toMatch(/^The answer is what this person wrote/);
+      });
+
+      it.each([
+        [{ ...standing, edited: true }, "the task was edited after the approval"],
+        [{ ...standing, edited: true, finished: true }, "the task was finished after the approval"],
+        [undefined, "a newer plan took its place"],
+      ])("says why it is not one to work by any more: %j", async (plan, why) => {
+        reading(approved(plan));
+        const said = parse(await run("get_answer", { taskKey: "BP-7" }));
+        expect(said).toMatchObject({ answer: { verdict: "approved" }, outOfDate: why });
+        expect(said.next).toMatch(/^The approval no longer holds, so do not carry this plan out/);
+      });
+    });
+
     it("says first that the session no longer holds the task, before the answer is acted on", async () => {
       reading(answered, false);
       const said = parse(await run("get_answer", { taskKey: "BP-7" }));
@@ -2289,7 +2320,7 @@ describe("archiving and deleting a task", () => {
       reading(question({ state: "closed" }));
       const said = parse(await run("get_answer", { taskKey: "BP-7" }));
       expect(said.state).toBe("closed");
-      expect(said.next).toMatch(/no longer holds the task.*get_task before you go on/);
+      expect(said.next).toMatch(/the task was moved, archived or given back, or whoever asked no longer holds it\..*get_task before you go on/);
     });
   });
 

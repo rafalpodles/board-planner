@@ -410,9 +410,18 @@ function filesBeside(directories: string[]): string[] {
   });
 }
 
+// Nothing confined can make a socket in the folders macOS gives the user (temp, cache and the `0` beside
+// them) but in its own, so every other one there is another program's. After the mode rules, because loopback allows every unix socket (BP-1345).
+function userDirSocketRules(names: string[]): string[] {
+  return [
+    '(deny network-outbound (remote unix-socket (path-regex #"^/private/var/folders/[^/]+/[^/]+/[TC0]/")))',
+    ...names.map((name) => `(allow network-outbound (remote unix-socket (subpath (param "${name}"))))`),
+  ];
+}
+
 // Rules for a mode go in `modeRules`, never after the result: the tail must come last.
 export function profileWith(names: string[], modeRules: string[] = []): string {
-  return [profileFor(names), ...modeRules, ...PROFILE_TAIL].join("\n");
+  return [profileFor(names), ...modeRules, ...userDirSocketRules(names), ...PROFILE_TAIL].join("\n");
 }
 
 /**

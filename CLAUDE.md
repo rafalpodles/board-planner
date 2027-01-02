@@ -102,7 +102,7 @@ src/
   Accounts with no stored grid fall back to the old `emailNotifications` boolean, so nothing was
   migrated. The bell hides rows rather than skipping the write — `Notification.inApp` — because the
   digest is assembled from those documents. Six of the nine rows *filter* a recipient list built
-  from a task's assignee and watchers; `agent_asks` (BP-1285) is the one sent for a run's question,
+  from a task's assignee and watchers; `agent_asks` (BP-1285) is the one sent for a run's question or plan (and for a plan rejected, BP-1276),
   in place of the comment and the status change it arrives with, and on a grid saved before the row
   existed it rings the bell and follows the e-mail and chat ticks of those two (the grid's cells have no
   schema defaults, which an unrelated save would write in as a "no"); `board_access` goes to the one person whose grant was added
@@ -169,6 +169,22 @@ src/
   `repeatsQuestion`, which skips the comment's personal notification while that machine's run holds the task
   or the kept question is that machine's own, and never on a board with no column to ask in; the page shows a
   pointer where a worker's comment repeats the question (`src/lib/question-in-comment.ts`)
+- **A plan for approval** (`src/lib/task-plan.ts`, `worker/src/plan.ts`, BP-1276): a step with the
+  capability `plan` reads the code and writes nothing (the sandbox makes the worktree and `.git` read-only,
+  for both CLIs), and the run ends with its plan in `task.question`, `kind: "plan"`. It waits like a question
+  and spends no attempt (the first `FREE_QUESTIONS` of a task, questions and plans together). A person in the app approves it, with remarks or without, or rejects it, through the
+  same answer route; no machine credential can, the PM agent included. The plan keeps the SHA-256 of the
+  title, description and checklist texts it was written for (`planBasis`; a tick or a new order is not an
+  edit). An approval for another text is refused, and one followed by an edit is out of date, so the next run
+  plans again. It is used up once the task reached a done column after it (`finishedSince`, read from the
+  activity log). An approval sends the task back to an approved column and, until then, every claim carries
+  `plan`, even for an agent that has lost its Plan step: each later step reads it and the remarks, quoted as
+  data, and the reviewer gets the remarks alone, as that person's comment. An agent without the step is never handed a rejected, outdated or used-up
+  plan, only what the person wrote about it, until the task is done, as a comment beside the last question (`withRemarksOnAPlan`). The PM is not queued to review a task that waits with a plan. A rejection leaves the task
+  in review, where nothing claims it, and tells its followers. The step must be first, only once, and have an
+  editing step after it (`agent-rules.ts`). Only a worker announcing `plan-step` is given such an agent; a
+  worker newer than its board leaves the plan as a comment and moves the task to review. A plan whose
+  formatting would hide a part of it is shown as written (`src/lib/plan-markdown.ts`)
 - **AI gateway** (`src/lib/ai-gateway/`, BP-679/680/681/682): the one door to a model, kept so by `only-door.test.ts`. `openGate` resolves the key (`resolveModelKey`: own key first and never replaced by ours, `needs_plan` on Free, the operator's key only with `ai.managed`) and refuses with 429 once an organisation has spent its allowance; `gatewayChat` (one PM round-trip) and `gatewayAssist` (one AI Assist generation) call and record. Every call is an `AiUsage` row and an increment of the organisation's `AiBudget` counters (`day`, and `month` or `trial`; UTC; unique `{kind, period, organisation}`); an own key is counted apart (`ownTokens`) and never refused. The allowance is `AI_TRIAL_TOKENS` / `AI_MONTHLY_TOKENS` + `AI_MEMBER_TOKENS` per active member above ten, a day at most `AI_DAILY_PERCENT` of it (hosted defaults only with `ORGANISATION_DOMAIN`). Checked before a call and recorded after, so it is soft by at most one call per running turn. What the PM page shows for a project's day is read from the `AiUsage` rows (`src/lib/pm/day-usage.ts`); a worker's run never goes through the gateway
 - **Skills** (BP-1262): the organisation's library of written instructions, in the Skills tab of the Agents page, one `Skill` document each with its files' text inside (`src/lib/skill-rules.ts` holds the limits and the name and path rules, and is client-safe; `src/lib/skills.ts` writes). Read by whoever reads the agent blocks, changed by an instance admin from their own session and never by a machine credential, each change in the instance audit log. The library's limits are counted before the write and again after it, and the write that went over is taken back. `previous` holds one earlier version. The name `board-rules` is reserved (BP-1277). Nothing sends skills to an agent yet
 - **PM autonomy**: Opt-in per project (Settings → PM Agent → Autonomy). Board reviews run from `pm.autonomy.reviewHour` every `pm.autonomy.reviewIntervalHours` in the project's own timezone; each slot is claimed atomically via `pm.autonomy.lastReviewSlot` (`YYYY-MM-DDTHH`) so it runs at most once. A review gets a server-computed digest (missing acceptance criteria, tasks stuck in a column, duplicate titles — `src/lib/pm/board-review.ts`) and runs with `change_status`/`create_task` withheld. Tasks entering `needs_human_review` are queued in `pmtriggers` and reviewed automatically. Autonomous turns are counted in the organisation's AI allowance like any other and are attributed to the `pm` user.

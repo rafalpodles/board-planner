@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { ApiClient } from "./api.js";
@@ -12,9 +12,12 @@ import { Executor } from "./executor.js";
 import { PipelineDeps, RunDisposition, runTask } from "./pipeline.js";
 import { runTaskInRepositories } from "./pipeline-several.js";
 import { markOf } from "./picture-leak.js";
+import { STOPPED_WITH_A_PLAN } from "./plan.js";
 import { createPushedCommits } from "./pushed-commits.js";
 import { createReporter, Reporter } from "./reporter.js";
 import { StoppedByPerson } from "./run-stops.js";
+import { createKeptWorks, KeptWorks } from "./kept-work.js";
+import { handOverSkills, Skill } from "./skills.js";
 import { ClaimedTask, DiffStats, SnapshotEntry } from "./types.js";
 import { BaseAccess, createWorkspace, Workspace } from "./workspace.js";
 import { workerConfig } from "./__fixtures__/config.js";
@@ -35,8 +38,10 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 const IMPLEMENT: SnapshotEntry = { key: "implement", kind: "step", name: "Implement", prompt: "make the change", capability: "edit" };
+const PLAN: SnapshotEntry = { ...IMPLEMENT, key: "plan", name: "Plan", capability: "plan" };
 const POLISH: SnapshotEntry = { ...IMPLEMENT, key: "polish", name: "Polish" };
 const TESTS: SnapshotEntry = { key: "test-run", kind: "gate", name: "Tests", gateKind: "test-run" };
+const BUILD: SnapshotEntry = { key: "build", kind: "gate", name: "Builds", gateKind: "build" };
 const SIZE: SnapshotEntry = { key: "diff-size", kind: "gate", name: "Size", gateKind: "diff-size" };
 const PUSH: SnapshotEntry = { key: "push", kind: "step", name: "Push", deterministic: true };
 const MERGE: SnapshotEntry = { key: "merge", kind: "step", name: "Merge", deterministic: true };
@@ -123,7 +128,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     )(`acme/${name}`);
 
   async function run(
-    over: { startFrom?: string; writes?: Record<string, string>; sequence?: SnapshotEntry[]; gateSays?: string; onStep?: (path: string) => void; into?: number; openDecision?: PipelineDeps["openDecision"]; picture?: string; asksAtStep?: number; signal?: AbortSignal; onTests?: (run: number) => void } = {},
+    over: { startFrom?: string; writes?: Record<string, string>; sequence?: SnapshotEntry[]; gateSays?: string; repairable?: boolean; onStep?: (path: string, all: string[]) => void; into?: number; openDecision?: PipelineDeps["openDecision"]; picture?: string; asksAtStep?: number; signal?: AbortSignal; onTests?: (run: number) => void; plan?: ClaimedTask["plan"]; refuses?: string; keptWorks?: KeptWorks; task?: Partial<ClaimedTask>; now?: () => number; checks?: (entry: SnapshotEntry) => void; testsPass?: boolean; blocksAtStep?: number; commands?: Parameters<typeof workerConfig>[0]; chosen?: Skill[] } = {},
   ) {
     const reporter = {
       blocked: vi.fn<Reporter["blocked"]>(async () => {}),
@@ -150,25 +155,41 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     };
     const judged: DiffStats[] = [];
     const tested: string[][] = [];
+    const briefs: { prompt: string; goesOnFrom?: string[]; files: string[] }[] = [];
     const recordRun = vi.fn<NonNullable<PipelineDeps["recordRun"]>>();
+    const ran: string[] = [];
+    const skillsGiven: string[][] = [];
     let steps = 0;
     const executor: Executor = {
-      execute: async ({ worktreePath, repositories, onPictures }) => {
+      execute: async ({ worktreePath, repositories, onPictures, onSkills, brief, skills }) => {
+        briefs.push({ prompt: brief.prompt, goesOnFrom: brief.goesOnFrom, files: readdirSync(worktreePath).filter((file) => file !== ".git").sort() });
+        const handed = handOverSkills(skills ?? []);
+        handed.cleanup();
+        onSkills?.(handed.given);
+        skillsGiven.push((skills ?? []).map(({ name, files }) => `${name}: ${files[0].content}`));
         if (over.picture) onPictures?.([{ fileId: "6a9d0f0b5d781bded2cb9901", from: "description", path: "/tmp/p/picture-1.png", mark: markOf(Buffer.from(over.picture)) }]);
+        ran.push(brief.capability);
+        if (brief.capability === "plan") {
+          over.onStep?.(worktreePath, repositories?.map((each) => each.path) ?? [worktreePath]);
+          return { kind: "result", result: { status: "completed", summary: "", filesChanged: [], testsAdded: [], blockedReason: "", plan: "1. Change agent.txt" } };
+        }
         const path = repositories?.[over.into ?? 0].path ?? worktreePath;
         for (const [file, text] of Object.entries(over.writes ?? { "agent.txt": "by the agent\n" })) {
           mkdirSync(dirname(join(path, file)), { recursive: true });
           writeFileSync(join(path, file), text);
         }
-        over.onStep?.(path);
+        over.onStep?.(path, repositories?.map((each) => each.path) ?? [worktreePath]);
         steps += 1;
+        if (steps === over.blocksAtStep) {
+          return { kind: "result", result: { status: "blocked", summary: "", filesChanged: [], testsAdded: [], blockedReason: "no licence for it" } };
+        }
         if (steps === over.asksAtStep) {
           return { kind: "result", result: { status: "needs_answer", summary: "", filesChanged: [], testsAdded: [], blockedReason: "", question: { text: "Which database?" } } };
         }
         return { kind: "result", result: { status: "completed", summary: "Changed it.", filesChanged: [], testsAdded: [], blockedReason: "" } };
       },
     };
-    const config = workerConfig({ repoPath: clone(), worktreeRoot: join(dir, "worktrees"), stateDir: join(dir, "state"), baseBranch: "main" });
+    const config = workerConfig({ repoPath: clone(), worktreeRoot: join(dir, "worktrees"), stateDir: join(dir, "state"), baseBranch: "main", ...over.commands });
     const shared = {
       config,
       api: {
@@ -184,12 +205,15 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
         name: entry.name,
         run: async ({ diff, worktreePath }) => {
           judged.push(diff);
+          over.checks?.(entry);
           if (entry.gateKind === "test-run") {
             tested.push(readdirSync(worktreePath).filter((file) => file !== ".git"));
             over.onTests?.(tested.length);
+            if (over.testsPass) return { ok: true, reason: "" };
             return { ok: false, reason: "a test failed", suite: { code: 1, tests: ["a test"], lines: new Map(), fingerprint: "", lastLines: [] } };
           }
-          return { ok: over.gateSays === undefined, reason: over.gateSays ?? "" };
+          if (entry.key === over.refuses) return { ok: false, reason: "it does not build" };
+          return { ok: over.gateSays === undefined, reason: over.gateSays ?? "", repairable: over.repairable };
         },
       })) as PipelineDeps["gateFor"],
       runner,
@@ -197,16 +221,17 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       recordRun,
       baseTests: createBaseTests(),
       signal: over.signal,
+      now: over.now,
     };
-    const base = claimedTask({ projectId: "p1", taskKey: "BP-1", taskNumber: 1 });
-    const task: ClaimedTask = { ...base, agent: { ...base.agent, sequence: over.sequence ?? [IMPLEMENT, SIZE, PUSH, PR] } };
+    const base = claimedTask({ projectId: "p1", taskKey: "BP-1", taskNumber: 1, plan: over.plan ?? null });
+    const task: ClaimedTask = { ...base, ...over.task, agent: { ...base.agent, sequence: over.sequence ?? [IMPLEMENT, SIZE, PUSH, PR], skills: over.chosen } };
     const delivery = (name: string) => (used: Runner) => createDelivery(used, gitPath, gh, "main", undefined, record(name));
 
     let disposition: RunDisposition;
     if (pipeline === "one repository") {
       const workspace = workspaceOf("api");
       disposition = await runTask(
-        { ...shared, workspace, base: workspace, startFrom: over.startFrom, openDecision: over.openDecision, createDelivery: delivery("api"), quarantineProject: () => {} },
+        { ...shared, workspace, base: workspace, startFrom: over.startFrom, keptWorks: over.keptWorks, openDecision: over.openDecision, createDelivery: delivery("api"), quarantineProject: () => {} },
         task,
       );
     } else {
@@ -233,7 +258,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     }
     const refused = reporter.gateRejected.mock.calls[0];
     const failure = reporter.failed.mock.calls[0]?.[1] ?? reporter.startUnavailable.mock.calls[0]?.[1] ?? [refused?.[2], refused?.[5]].filter(Boolean).join("\n\n");
-    return { disposition, reporter, pushes, judged, tested, failure, record: recordRun.mock.calls[0]?.[1], notes: reporter.noted.mock.calls.map((call) => call[1]), pr: existsSync(join(dir, "gh.log")) ? readFileSync(join(dir, "gh.log"), "utf8") : "" };
+    return { disposition, reporter, pushes, ran, skillsGiven, judged, tested, briefs, failure, record: recordRun.mock.calls[0]?.[1], notes: reporter.noted.mock.calls.map((call) => call[1]), pr: existsSync(join(dir, "gh.log")) ? readFileSync(join(dir, "gh.log"), "utf8") : "" };
   }
   const forces = (pushes: string[][]) => pushes.flat().filter((arg) => arg.startsWith("--force") || arg === "-f" || arg.startsWith("+"));
 
@@ -249,6 +274,36 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     expect(done.pushes).toHaveLength(1);
     expect(forces(done.pushes)).toEqual([]);
     expect(done.pr).toContain(`This run continued from \`${start.slice(0, 10)}\``);
+  });
+
+  it("gives the plan, the step and its repairs the skills of the base commit, not those of the commits it continues", async () => {
+    personPushes(".claude/skills/deploy/SKILL.md", "as base has it", "main");
+    const start = personPushes(".claude/skills/deploy/SKILL.md", "as the branch has it");
+
+    const done = await run({ startFrom: start, sequence: [PLAN, IMPLEMENT, SIZE], gateSays: "too big", repairable: true, plan: { basis: "a".repeat(64), approved: null, previous: null } });
+    expect(done.ran).toEqual(["plan"]);
+    expect(done.skillsGiven).toEqual([["deploy: as base has it"]]);
+
+    const repaired = await run({ startFrom: start, sequence: [IMPLEMENT, SIZE], gateSays: "too big", repairable: true });
+    expect(repaired.record?.repairs).toBeGreaterThan(0);
+    expect(repaired.skillsGiven).toEqual(repaired.ran.map(() => ["deploy: as base has it"]));
+  });
+
+  it("gives every step the skills chosen for the agent beside the repository's, and records each with its source and version", async () => {
+    personPushes(".claude/skills/deploy/SKILL.md", "the repository's", "main");
+    const origin = { kind: "manual", address: "", commit: "" };
+    const chosen = [{ name: "deploy", description: "How", from: "skill library/deploy", chosen: true, origin, revision: 4, files: [{ path: "SKILL.md", content: Buffer.from("the library's") }] }];
+
+    const done = await run({ sequence: [IMPLEMENT, POLISH, SIZE], chosen });
+
+    expect(done.skillsGiven).toEqual(Array.from({ length: 2 }, () => ["deploy: the library's", "deploy: the repository's"]));
+    expect(done.record?.skills).toEqual([
+      { name: "deploy", source: origin, revision: 4 },
+      { name: "deploy", source: { kind: "repository", address: served.url("api.git"), path: ".claude/skills/deploy", commit: mainOf() } },
+    ]);
+    const { record: withoutAStep } = await run({ sequence: [SIZE], chosen });
+    expect(withoutAStep).toBeDefined();
+    expect(withoutAStep?.skills).toBeUndefined();
   });
 
   it("names a file of the commits it continued that the base branch changed since they left it", async () => {
@@ -372,6 +427,27 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     expect(done.failure).toContain("too big");
   });
 
+  it.runIf(pipeline === "several repositories")("does not bring it back with a repair that was taken back, and pushes what was refused beside it", async () => {
+    const start = personPushes("theirs.txt", "a secret\n");
+    const rewritten = personRewrites();
+    let steps = 0;
+
+    const done = await run({
+      startFrom: start,
+      into: 1,
+      gateSays: "too big",
+      repairable: true,
+      onStep: (_path, [api]) => { if ((steps += 1) === 2) writeFileSync(join(api, "repair.txt"), "by the repair\n"); },
+    });
+
+    expect(steps).toBe(2);
+    expect(remoteHead()).toBe(rewritten);
+    expect(remoteBranches()).toEqual([BRANCH, "main"]);
+    expect(subjects(`main..${BRANCH}`, "web")).toHaveLength(1);
+    expect(done.failure).toContain("and the same check then failed in the same way. The work is kept as it was when this was refused.");
+    expect(done.failure).toMatch(/The work is pushed to `bp-1\/worker` in web, for inspection\. api is left out: this run added nothing to `.{10}`, and .*by Jan/);
+  });
+
   it("ends a run that added nothing anywhere once the branch moved off what it continued from", async () => {
     const start = personPushes("theirs.txt", "a secret\n");
     personRewrites();
@@ -493,18 +569,19 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       if (pipeline === "several repositories") expect(remoteBranches("web")).toEqual([BRANCH, `${BRANCH}-2`, "main"]);
     });
 
-    it.runIf(pipeline === "one repository")("names the commit, wherever it is, when a gate refused the change", async () => {
+    it("names the commit, wherever it is, when a gate refused the change", async () => {
       const made = await workersOwn();
       replacedBySomebody();
       const refused = { writes: {}, gateSays: "too big" };
 
       const own = await run({ startFrom: made, ...refused });
       expect(remoteHead(`${BRANCH}-2`)).toBe(made);
-      expect(own.notes.join()).toContain(`\`${BRANCH}-2\``);
+      expect([own.failure, ...own.notes].join()).toContain(`\`${BRANCH}-2\``);
       expect(own.failure).not.toContain("nothing to push");
 
       const again = await run({ startFrom: made, ...refused });
-      expect(again.failure).toContain(`there was nothing to push: this run added nothing to \`${made.slice(0, 10)}\`, and`);
+      expect(again.failure).toMatch(/nothing to push|Nothing was pushed/);
+      expect(again.failure).toContain(`this run added nothing to \`${made.slice(0, 10)}\`, and`);
     });
   });
 
@@ -653,6 +730,359 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
     });
   });
 
+  if (pipeline === "one repository") describe("when the question of an earlier run was answered (BP-1268)", () => {
+    const DAY = 24 * 60 * 60_000;
+    const PLAN: SnapshotEntry = { ...IMPLEMENT, key: "plan", name: "Plan", prompt: "plan it", capability: "read-only" };
+    const FINISH: SnapshotEntry = { ...IMPLEMENT, key: "finish", name: "Finish", prompt: "finish it" };
+    const LINT: SnapshotEntry = { ...SIZE, key: "lint", name: "Lint" };
+    const SEQUENCE = [IMPLEMENT, LINT, FINISH, SIZE, PUSH, PR];
+    const kept = () => {
+      const file = join(dir, "kept-work.json");
+      return createKeptWorks({ read: () => (existsSync(file) ? readFileSync(file, "utf8") : ""), write: (text) => writeFileSync(file, text) }, () => {});
+    };
+    const ANSWERED = { refused: false, askedAt: "2027-01-01T10:00:00.000Z", text: "Which database?", answers: [], olderLeftOut: false, runId: "run-asked", workKept: true };
+    const asks = (over: Parameters<typeof run>[0] = {}) =>
+      run({ keptWorks: kept(), sequence: SEQUENCE, asksAtStep: 2, task: { runId: "run-asked" }, ...over });
+    const goesOn = (over: Parameters<typeof run>[0] = {}) =>
+      run({ keptWorks: kept(), sequence: SEQUENCE, writes: { "after.txt": "after the answer\n" }, task: { runId: "run-after", lastQuestion: ANSWERED }, ...over });
+    const worktrees = () => git(clone(), "worktree", "list").split("\n").length - 1;
+
+    it("keeps nothing for a plan that waits for approval, which the next run carries out from base", async () => {
+      const done = await run({ keptWorks: kept(), sequence: [IMPLEMENT, { ...PLAN, capability: "plan" }, PUSH, PR], task: { runId: "run-asked" } });
+
+      expect(done.reporter.asked).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({ kind: "plan" }), expect.anything());
+      expect(done.reporter.asked.mock.calls[0][1].workKept).toBeUndefined();
+      expect(kept().of("t1")).toBeNull();
+      expect(worktrees()).toBe(1);
+    });
+
+    it("commits what the asking step wrote, drops the worktree and says how the run goes on", async () => {
+      const writes = { "agent.txt": "half of it\n", ".gitignore": "secret.env\n" };
+      const done = await asks({ writes });
+
+      expect(worktrees()).toBe(0);
+      expect(done.pushes).toEqual([]);
+      expect(git(clone(), "show", `${BRANCH}:agent.txt`)).toBe("half of it");
+      expect(done.reporter.asked.mock.calls[0][1]).toMatchObject({ text: "Which database?", workKept: true });
+      expect(done.reporter.asked.mock.calls[0][2]).toBe("The run goes on from this step once the question is answered, with the files written so far, if the same machine takes it within 7 days.");
+    });
+
+    it("keeps the worktree and promises nothing when its commit would not hold all the step wrote", async () => {
+      let steps = 0;
+      const done = await asks({
+        onStep: (path) => {
+          writeFileSync(join(path, "agent.txt"), `${++steps}\n`);
+          if (steps === 1) return;
+          git(path, "update-index", "--skip-worktree", "a.txt");
+          writeFileSync(join(path, "a.txt"), "changed out of sight\n");
+        },
+      });
+
+      expect(kept().of("t1")).toBeNull();
+      expect(done.reporter.asked.mock.calls[0][1].workKept).toBeUndefined();
+      expect(done.reporter.asked.mock.calls[0][2]).toContain("worktree");
+      expect(worktrees()).toBe(1);
+    });
+
+    it("goes on at that step with its files, runs nothing before it again, and delivers the whole change", async () => {
+      personPushes(".gitignore", "*.env\n", "main");
+      let steps = 0;
+      await asks({ onStep: (path) => { if (++steps === 2) { writeFileSync(join(path, "asked.txt"), "half\n"); writeFileSync(join(path, "local.env"), "KEY=1\n"); } } });
+      const asked = git(clone(), "rev-parse", BRANCH);
+      personPushes("main.txt", "main moved on\n", "main");
+
+      const ran: string[] = [];
+      const done = await goesOn({ checks: (entry) => ran.push(entry.key) });
+
+      expect(done.briefs).toEqual([{ prompt: "finish it", goesOnFrom: ["agent.txt", "asked.txt"], files: [".gitignore", "a.txt", "agent.txt", "asked.txt"] }]);
+      expect(ran).toEqual(["diff-size"]);
+      expect(done.judged[0].changedFiles.sort()).toEqual(["after.txt", "agent.txt", "asked.txt"]);
+      expect(git(origin(), "rev-parse", `${BRANCH}~1`)).toBe(asked);
+      expect(done.reporter.delivered).toHaveBeenCalledOnce();
+      expect(done.notes).toEqual([]);
+      expect(done.pr).toContain("Size");
+      expect(done.pr).not.toContain("Lint");
+    });
+
+    it("still lists an earlier check when nothing was committed after it", async () => {
+      await asks({ onStep: () => {}, sequence: SEQUENCE });
+      const done = await goesOn({ writes: {} });
+
+      expect(done.reporter.delivered).toHaveBeenCalledOnce();
+      expect(done.pr).toContain("Lint");
+      expect(done.pr).toContain("Size");
+    });
+
+    it("runs no finished step again where none had committed, and starts from the base branch of today", async () => {
+      const sequence = [PLAN, IMPLEMENT, SIZE, PUSH, PR];
+      const asked = await asks({ sequence, writes: {} });
+      expect(asked.reporter.asked.mock.calls[0][2]).toBe("The run goes on from this step once the question is answered, if the same machine takes it within 7 days.");
+      personPushes("main.txt", "main moved on\n", "main");
+
+      const done = await goesOn({ sequence });
+
+      expect(done.briefs).toMatchObject([{ prompt: "make the change", goesOnFrom: [], files: ["a.txt", "main.txt"] }]);
+      expect(done.reporter.delivered).toHaveBeenCalledOnce();
+      expect(done.notes).toEqual([]);
+    });
+
+    it("keeps nothing for a first step that had written nothing", async () => {
+      const done = await asks({ asksAtStep: 1, writes: {} });
+
+      expect(done.reporter.asked.mock.calls[0][1].workKept).toBeUndefined();
+      expect(done.reporter.asked.mock.calls[0][2]).toBe("No files of this run are kept: the next run writes them anew.");
+      expect(kept().of("t1")).toBeNull();
+    });
+
+    it("can ask again, and goes on from the later question", async () => {
+      await asks();
+      const again = await goesOn({ asksAtStep: 1, writes: { "second.txt": "more\n" } });
+      expect(again.reporter.asked.mock.calls[0][1].workKept).toBe(true);
+
+      const done = await goesOn({ task: { runId: "run-3", lastQuestion: { ...ANSWERED, runId: "run-after" } } });
+
+      expect(done.briefs[0].files).toEqual(["a.txt", "agent.txt", "second.txt"]);
+      expect(done.reporter.delivered).toHaveBeenCalledOnce();
+    });
+
+    it("delivers through a pull request opened before the question, with the same push", async () => {
+      const MERGE: SnapshotEntry = { key: "merge", kind: "step", name: "Merge", deterministic: true };
+      const sequence = [IMPLEMENT, PUSH, PR, FINISH, PUSH, MERGE];
+      await asks({ sequence, onStep: () => {} });
+      const pushed = remoteHead();
+      expect(git(clone(), "rev-parse", BRANCH)).toBe(pushed);
+
+      const done = await goesOn({ sequence, writes: {} });
+
+      expect(done.failure).toBe("");
+      expect(remoteHead()).toBe(pushed);
+      expect(done.pr).toContain("https://github.com/acme/api/pull/7");
+      expect(done.pr).toMatch(/^merge$/m);
+    });
+
+    it.each([
+      ["the agent was edited", { sequence: [...SEQUENCE.slice(0, 2), { ...FINISH, prompt: "finish it well" }, ...SEQUENCE.slice(3)] }, "its agent was changed after the question was asked"],
+      ["the question is over 7 days old", { now: () => Date.now() + 7 * DAY + 60_000 }, "the question was asked more than 7 days ago"],
+      ["another machine kept the work", { keptWorks: createKeptWorks({ read: () => "", write: () => {} }) }, "this machine has no record of that work any more"],
+    ])("starts over and says why when %s", async (_what, over, why) => {
+      await asks();
+
+      const done = await goesOn(over);
+
+      expect(done.briefs[0]).toMatchObject({ prompt: "make the change", files: ["a.txt"] });
+      expect(done.briefs[0].goesOnFrom).toBeUndefined();
+      expect(done.notes).toEqual([`This run started over from the base branch instead of going on from the question: ${why}.`]);
+      expect(done.reporter.delivered).toHaveBeenCalledOnce();
+      expect(remoteBranches()).toEqual([BRANCH, "main"]);
+    });
+
+    it("says what is not pushed when a repair asks in a run that had committed nothing of its own", async () => {
+      await asks();
+      const done = await goesOn({ writes: {}, gateSays: "too big", repairable: true, asksAtStep: 2 });
+
+      expect(done.reporter.asked.mock.calls[0][2]).toContain("while it repaired what a check had refused");
+      expect(done.reporter.asked.mock.calls[0][2]).toContain("The refused commit is not pushed. It is only on the worker host");
+    });
+
+    it("starts over and says why when the commit is gone, without sending the task to review", async () => {
+      await asks();
+      const work = kept().of("t1")!;
+      kept().keep({ ...work, commit: "0123456789abcdef0123456789abcdef01234567" });
+
+      const done = await goesOn();
+
+      expect(done.reporter.startUnavailable).not.toHaveBeenCalled();
+      expect(done.briefs.map((brief) => brief.prompt)).toEqual(["make the change", "finish it"]);
+      expect(done.notes).toEqual([expect.stringMatching(/^This run started over .*`0123456789` cannot be used, because this machine does not have that commit/)]);
+      expect(done.reporter.delivered).toHaveBeenCalledOnce();
+    });
+
+    it("says nothing and starts over after a refusal, or where the board names no run", async () => {
+      await asks();
+      for (const lastQuestion of [{ ...ANSWERED, refused: true }, { ...ANSWERED, runId: undefined, workKept: undefined }]) {
+        const done = await goesOn({ task: { runId: "run-after", lastQuestion }, asksAtStep: 1, keptWorks: kept() });
+        expect(done.briefs[0].files).toEqual(["a.txt"]);
+        expect(done.notes).toEqual([]);
+      }
+    });
+
+    it("goes on from the same place again after a run that ended before it pushed, and not after one that did", async () => {
+      await asks();
+      const refused = await goesOn({ gateSays: undefined, sequence: SEQUENCE, onStep: () => { throw new Error("the disk is full"); } });
+      expect(refused.reporter.requeued).toHaveBeenCalledOnce();
+      expect(kept().of("t1")?.runId).toBe("run-asked");
+
+      await goesOn();
+      expect(kept().of("t1")).toBeNull();
+    });
+
+    it.each<[string, (path: string) => void]>([
+      ["somebody else's commit is among the run's", (path) => commit(path, "theirs.txt", "a correction\n")],
+      ["the change holds a file whose name the next run could not read", (path) => writeFileSync(join(path, 'a"b.txt'), "half\n")],
+    ])("keeps the worktree and promises nothing when %s", async (_what, write) => {
+      let steps = 0;
+      const done = await asks({ onStep: (path) => { if (++steps === 2) write(path); } });
+
+      expect(kept().of("t1")).toBeNull();
+      expect(done.reporter.asked.mock.calls[0][1].workKept).toBeUndefined();
+      expect(worktrees()).toBe(1);
+    });
+
+    it("leaves a test script the asking step removed to the gate that runs it", async () => {
+      writeFileSync(join(person(), "t.sh"), "#!/bin/sh\n");
+      chmodSync(join(person(), "t.sh"), 0o755);
+      personPushes("main.txt", "with a script\n", "main");
+      const sequence = [IMPLEMENT, FINISH, TESTS, PUSH, PR];
+      const commands = { testCommand: "./t.sh" };
+      let steps = 0;
+      await asks({ sequence, commands, onStep: (path) => { if (++steps === 2) rmSync(join(path, "t.sh")); } });
+
+      const done = await goesOn({ sequence, commands, testsPass: true });
+
+      expect(done.disposition).toBeUndefined();
+      expect(done.reporter.settingsFault).not.toHaveBeenCalled();
+      expect(done.tested).toEqual([["a.txt", "after.txt", "agent.txt", "main.txt"]]);
+    });
+
+    it("starts over after a run whose work could not be delivered", async () => {
+      let steps = 0;
+      await asks({ onStep: (path) => { if (++steps === 2) { mkdirSync(join(path, ".github/workflows"), { recursive: true }); writeFileSync(join(path, ".github/workflows/ci.yml"), "on: push\n"); }; } });
+      const failed = await goesOn({ writes: {} });
+      expect(failed.reporter.failed).toHaveBeenCalledOnce();
+
+      expect(kept().of("t1")).toBeNull();
+      const done = await goesOn();
+      expect(done.briefs[0]).toMatchObject({ prompt: "make the change", files: ["a.txt"] });
+      expect(done.notes).toEqual(["This run started over from the base branch instead of going on from the question: a run after the question could not deliver its work."]);
+      expect(done.reporter.delivered).toHaveBeenCalledOnce();
+    });
+
+    it.each<[string, boolean, (on: boolean) => void]>([
+      ["a hook of the server's declined", true, (on) => {
+        const hook = join(origin(), "hooks/pre-receive");
+        if (!on) return rmSync(hook);
+        mkdirSync(dirname(hook), { recursive: true });
+        writeFileSync(hook, "#!/bin/sh\necho 'found a secret'\nexit 1\n");
+        chmodSync(hook, 0o755);
+      }],
+      ["the server could not lock the branch for", false, (on) => {
+        const lock = join(origin(), "refs/heads", `${BRANCH}.lock`);
+        if (!on) return rmSync(lock);
+        mkdirSync(dirname(lock), { recursive: true });
+        writeFileSync(lock, "");
+      }],
+    ])("after a push %s, starts over: %s", async (_what, startsOver, refusing) => {
+      await asks();
+      refusing(true);
+      const refused = await goesOn();
+      expect(refused.failure).toContain("[remote rejected]");
+      expect(worktrees()).toBe(1);
+      refusing(false);
+
+      const done = await goesOn();
+      expect(done.briefs.map((brief) => brief.prompt)).toEqual(startsOver ? ["make the change", "finish it"] : ["finish it"]);
+      expect(done.reporter.delivered).toHaveBeenCalledOnce();
+    });
+
+    it("goes on from the same work again after a push the server did not answer", async () => {
+      await asks();
+      const work = kept().of("t1")!;
+      const down = await goesOn({ onStep: () => renameSync(origin(), `${origin()}.away`) });
+      expect(down.reporter.failed).toHaveBeenCalledOnce();
+      expect(down.failure).toMatch(/^Push failed/);
+      expect(kept().of("t1")).toEqual(work);
+
+      renameSync(`${origin()}.away`, origin());
+      const done = await goesOn();
+      expect(done.briefs.map((brief) => brief.prompt)).toEqual(["finish it"]);
+      expect(done.reporter.delivered).toHaveBeenCalledOnce();
+    });
+
+    it.each([[undefined, "passed"], ["build", "refused"]])("says once how the build ended where it judged the same commit twice (%s refuses)", async (refuses, result) => {
+      const sequence = [IMPLEMENT, BUILD, FINISH, TESTS, PUSH, PR];
+      await asks({ sequence, onStep: () => {} });
+      const done = await goesOn({ sequence, writes: {}, testsPass: true, refuses });
+
+      const [told] = [...(done.record?.pullRequests ?? []), ...(done.record?.pushedCommits ?? [])];
+      expect(told.checks.filter(({ name }) => name === "Builds").map((check) => check.result)).toEqual([result]);
+      if (!refuses) expect(done.pr.match(/Builds/g)).toHaveLength(1);
+    });
+
+    it("builds again before the first tests, and only then", async () => {
+      const sequence = [IMPLEMENT, BUILD, FINISH, TESTS, LINT, TESTS, PUSH, PR];
+      await asks({ sequence });
+      const ran: string[] = [];
+      const done = await goesOn({ sequence, testsPass: true, checks: (entry) => ran.push(entry.key) });
+
+      expect(ran).toEqual(["build", "test-run", "lint", "test-run"]);
+      expect(done.reporter.delivered).toHaveBeenCalledOnce();
+      expect(done.briefs).toHaveLength(1);
+    });
+
+    it.each([
+      ["a build of their own comes before them", [IMPLEMENT, BUILD, FINISH, BUILD, TESTS], ["build", "test-run"]],
+      ["the agent builds nowhere", [IMPLEMENT, FINISH, TESTS], ["test-run"]],
+    ])("adds no build before the tests when %s", async (_what, gates, expected) => {
+      const sequence = [...gates, PUSH, PR];
+      await asks({ sequence });
+      const ran: string[] = [];
+      await goesOn({ sequence, testsPass: true, checks: (entry) => ran.push(entry.key) });
+      expect(ran).toEqual(expected);
+    });
+
+    it("keeps the worktree and says so when the run with the answer is blocked before it commits anything", async () => {
+      await asks();
+      const work = kept().of("t1")!.commit;
+      const done = await goesOn({ writes: {}, blocksAtStep: 1 });
+
+      expect(done.reporter.blocked.mock.calls[0][1]).toMatch(/^no licence for it\n\nAn earlier step had already committed\. That work is not pushed; the worktree is kept at/);
+      expect(worktrees()).toBe(1);
+      expect(git(clone(), "rev-parse", BRANCH)).toBe(work);
+    });
+
+    it("keeps no worktree of a blocked run whose commits are all on the remote", async () => {
+      const sequence = [IMPLEMENT, PUSH, FINISH, PUSH];
+      await asks({ sequence, onStep: () => {} });
+      expect(kept().of("t1")).toMatchObject({ commit: remoteHead(), pushedCommit: remoteHead() });
+      const done = await goesOn({ sequence, writes: {}, blocksAtStep: 1 });
+
+      expect(done.reporter.blocked.mock.calls[0][1]).toBe("no licence for it");
+      expect(worktrees()).toBe(0);
+    });
+
+    it("pushes at a stop what the run with the question kept, where only an earlier commit was pushed", async () => {
+      const sequence = [IMPLEMENT, PUSH, FINISH, PUSH];
+      let steps = 0;
+      await asks({ sequence, onStep: (path) => { if (++steps === 2) writeFileSync(join(path, "asked.txt"), "half\n"); } });
+      const { commit } = kept().of("t1")!;
+      expect(remoteHead()).not.toBe(commit);
+      const controller = new AbortController();
+      const done = await goesOn({ sequence, writes: {}, signal: controller.signal, onStep: () => controller.abort(new StoppedByPerson("Ann")) });
+
+      expect(done.reporter.stopped.mock.calls[0][2]).toContain(`The commits it continued from are on the branch \`${BRANCH}\``);
+      expect(remoteHead()).toBe(commit);
+      expect(kept().of("t1")).toBeNull();
+      expect((await goesOn({ sequence })).notes).toEqual(["This run started over from the base branch instead of going on from the question: a run after the question has pushed to the branch since."]);
+    });
+
+    it("keeps the worktree, and promises nothing, when a picture of the task is in what was written", async () => {
+      const done = await asks({ picture: "a screenshot", writes: {}, onStep: (path) => writeFileSync(join(path, "shot.png"), "a screenshot"), asksAtStep: 1 });
+
+      expect(worktrees()).toBe(1);
+      expect(done.reporter.asked.mock.calls[0][1].workKept).toBeUndefined();
+      expect(done.reporter.asked.mock.calls[0][2]).toMatch(/^What the agent wrote after the last push is only on the worker host/);
+      expect(kept().of("t1")).toBeNull();
+    });
+  });
+
+  if (pipeline === "several repositories") it.each([
+    [true, ["This run started over from the base branch instead of going on from the question: it now works in several repositories."]],
+    [undefined, []],
+  ])("says that the answer's run starts over only where the run that asked had kept its work: %s (BP-1268)", async (workKept, notes) => {
+    const lastQuestion = { refused: false, askedAt: "2027-01-01T10:00:00.000Z", text: "Which database?", answers: [], olderLeftOut: false, runId: "run-asked", workKept };
+    expect((await run({ task: { lastQuestion } })).notes).toEqual(notes);
+  });
+
   // BP-1278
   describe("when a person stops it from the task", () => {
     async function stopped(over: Omit<Parameters<typeof run>[0] & object, "signal"> & { atStep?: number; atTests?: number }) {
@@ -662,7 +1092,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       const done = await run({
         ...over,
         onStep: (path) => {
-          over.onStep?.(path);
+          over.onStep?.(path, [path]);
           if (++steps === over.atStep) stop();
         },
         onTests: (each) => { if (each === over.atTests) stop(); },
@@ -760,6 +1190,27 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       );
       expect(done.pushes).toHaveLength(1);
       expect(done.record?.pullRequests).toMatchObject([{ url: "https://github.com/acme/api/pull/7", commit: made }]);
+    });
+
+    it("pushes its own earlier commit that was never pushed, without the repair that the stop takes back", async () => {
+      await run({ sequence: [IMPLEMENT] });
+      const made = git(clone(), "rev-parse", BRANCH);
+      let steps = 0;
+
+      const done = await stopped({
+        startFrom: made,
+        writes: {},
+        sequence: [IMPLEMENT, SIZE, PUSH],
+        gateSays: "too big",
+        repairable: true,
+        atStep: 2,
+        onStep: (path) => { if (++steps === 2) writeFileSync(join(path, "repair.txt"), "by the repair\n"); },
+      });
+
+      expect(remoteHead()).toBe(made);
+      expect(done.said).toContain("The commits it continued from are on the branch");
+      expect(done.said).toContain("the agent was repairing it");
+      expect(worktrees()).toEqual(names.map(() => 0));
     });
 
     it.runIf(pipeline === "several repositories")("pushes an earlier commit that was never pushed beside what it committed in another repository", async () => {
@@ -878,6 +1329,15 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       expect(done.said).toContain(`is on the branch \`${BRANCH}\``);
     });
 
+    it("leaves no plan when the stop lands in the Plan step that wrote one (BP-1276)", async () => {
+      const done = await stopped({ sequence: [PLAN, IMPLEMENT, PUSH], atStep: 1 });
+
+      expect(done.ran).toEqual(["plan"]);
+      expect(done.said).toBe("Nothing had been committed. Anything the step under way had written is gone.");
+      expect(remoteBranches()).toEqual(["main"]);
+      expect(worktrees()).toEqual(names.map(() => 0));
+    });
+
     it("says nothing of base when the stop lands while its tests run there, and pushes the change", async () => {
       const done = await stopped({ sequence: [IMPLEMENT, TESTS, PUSH], atTests: 2 });
 
@@ -885,6 +1345,77 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
       expect(subjects(`main..${BRANCH}`)).toHaveLength(1);
       expect(done.record?.pushedCommits).toEqual([{ ...repository, commit: remoteHead(), checks: [{ name: TESTS.name, result: "refused" }] }]);
       expect(worktrees()).toEqual(names.map(() => 0));
+    });
+  });
+
+  describe("when it has a Plan step (BP-1276)", () => {
+    const sequence = [PLAN, IMPLEMENT, TESTS, PUSH, PR];
+    const approved: ClaimedTask["plan"] = { basis: "b", approved: { text: "1. Change agent.txt", remarks: "", by: "Anna", username: "anna", at: "" }, previous: null };
+
+    function somebodyCommitsInTheClone(): string {
+      git(clone(), "checkout", "--quiet", "-b", BRANCH);
+      const theirs = commit(clone(), "theirs.txt", "a correction\n");
+      git(clone(), "checkout", "--quiet", "main");
+      return theirs;
+    }
+
+    it("ends with the plan, recorded with the pictures it saw: nothing pushed, no test run, and nothing asked of base", async () => {
+      const done = await run({ sequence, picture: "a screenshot" });
+
+      expect(done.ran).toEqual(["plan"]);
+      expect(done.reporter.asked).toHaveBeenCalledExactlyOnceWith(expect.anything(), expect.objectContaining({ kind: "plan", text: "1. Change agent.txt" }), expect.anything());
+      expect(done.record).toMatchObject({ outcome: "blocked", detail: STOPPED_WITH_A_PLAN, pictures: 1, pullRequests: [], pushedCommits: [] });
+      expect([done.pushes, done.judged, done.tested, done.notes]).toEqual([[], [], [], []]);
+      expect(done.reporter.redOnBase).not.toHaveBeenCalled();
+      expect(remoteBranches()).toEqual(["main"]);
+    });
+
+    it("leaves the commit it was to continue from where it was", async () => {
+      const start = personPushes("theirs.txt", "theirs\n");
+      const done = await run({ sequence, startFrom: start });
+
+      expect(done.reporter.asked).toHaveBeenCalledOnce();
+      expect(done.pushes).toEqual([]);
+      expect(remoteHead()).toBe(start);
+    });
+
+    it("keeps a commit nobody pushed before it plans, says so once, and the run that carries out the plan leaves it there", async () => {
+      const theirs = somebodyCommitsInTheClone();
+      const kept = `bp-1/kept-${theirs.slice(0, 10)}`;
+
+      const planning = await run({ sequence });
+      expect(planning.reporter.asked).toHaveBeenCalledOnce();
+      expect(planning.notes).toEqual([expect.stringContaining(`\`${kept}\``)]);
+
+      const carrying = await run({ sequence: [PLAN, IMPLEMENT, PUSH, PR], plan: approved });
+      expect(carrying.notes).toEqual([]);
+      expect(carrying.reporter.delivered).toHaveBeenCalledOnce();
+      expect(git(clone(), "rev-parse", kept)).toBe(theirs);
+      expect(subjects(`main..${BRANCH}`)).toHaveLength(1);
+    });
+
+    it("repairs what a check refused in the run that carries the plan out, without planning again", async () => {
+      let steps = 0;
+      const done = await run({
+        sequence: [PLAN, IMPLEMENT, SIZE, PUSH, PR],
+        plan: approved,
+        gateSays: "too big",
+        repairable: true,
+        onStep: (path) => writeFileSync(join(path, "turn.txt"), `${++steps}\n`),
+      });
+
+      expect(done.ran).toEqual(["edit", "edit"]);
+      expect(done.reporter.asked).not.toHaveBeenCalled();
+      expect(done.record).toMatchObject({ outcome: "refused", repairs: 1 });
+    });
+
+    it("asks base about its tests once the approved plan is carried out, without planning again", async () => {
+      const done = await run({ sequence, plan: approved });
+
+      expect(done.ran).toEqual(["edit"]);
+      expect(done.reporter.asked).not.toHaveBeenCalled();
+      expect(done.reporter.redOnBase).toHaveBeenCalledOnce();
+      expect(done.record).toMatchObject({ outcome: "machineFault" });
     });
   });
 
@@ -1006,8 +1537,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
 
     expect(done.failure).toContain("too big");
     expect(forces(done.pushes)).toEqual([]);
-    if (pipeline === "one repository") expect(git(origin(), "rev-parse", `${BRANCH}~1`)).toBe(start);
-    else expect(remoteHead()).toBe(start);
+    expect(git(origin(), "rev-parse", `${BRANCH}~1`)).toBe(start);
   });
 
   describe.runIf(pipeline === "one repository")("when a gate refused the change", () => {
@@ -1028,7 +1558,7 @@ describe.each(["one repository", "several repositories"] as const)("a run that c
 
       const mixed = await run({ ...over, onStep: (path) => void (theirs = commit(path, "theirs.txt", "a correction\n")) });
       expect(openDecision).not.toHaveBeenCalled();
-      expect(mixed.failure).toContain(`It is not offered for a decision: the branch carries 1 commit(s) this run did not make (${theirs}).`);
+      expect(mixed.failure).toContain(`It is not offered for a decision: the branch carries 1 commit(s) this run has no record of making (${theirs}).`);
 
       const own = await run(over);
       expect(openDecision).toHaveBeenCalledOnce();

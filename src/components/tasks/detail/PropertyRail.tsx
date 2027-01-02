@@ -114,6 +114,7 @@ interface BlockerContext {
   missingRepositories: string[];
   /** The coding CLIs the task's agent needs that none of the reader's machines can run */
   agentLacks: string[];
+  agentName: string | null;
   /** Each of them runs on one of the reader's machines, but no machine runs them all */
   agentLacksTogether: boolean;
   /** Why the reader's machines' checkouts refuse the build and test gates, as the machines said it */
@@ -282,6 +283,8 @@ function BlockerText({ blocker, ctx }: { blocker: Blocker; ctx: BlockerContext }
       );
     case "machine-needs-update":
       return <>Your machine&apos;s worker is too old for this board. Update it.</>;
+    case "machine-cannot-plan":
+      return <>Update the worker on your machine to use {ctx.agentName ?? "this agent"}.</>;
     case "machine-lacks-cli":
       return (
         <>
@@ -378,6 +381,7 @@ function HandoverNotice({
   viewer,
   viewerIsInstanceAdmin,
   projectKey,
+  agentName,
   onAccept,
 }: {
   handover: Handover | null;
@@ -388,6 +392,7 @@ function HandoverNotice({
   viewer: string | null;
   viewerIsInstanceAdmin: boolean;
   projectKey: string | null;
+  agentName: string | null;
   onAccept: () => Promise<void>;
 }) {
   // "No agent" is the ordinary case and the default — it is what the picker already says, and
@@ -428,6 +433,7 @@ function HandoverNotice({
     haltedBy: board?.haltedBy ?? null,
     missingRepositories: board?.machineMissing ?? [],
     agentLacks: reach.agentLacks,
+    agentName,
     agentLacksTogether: reach.agentLacksTogether,
     gatesRefusedReason: reach.gatesRefusedReason,
     agentSplit: reach.agentSplit,
@@ -784,6 +790,7 @@ export function PropertyRail({
             assignee={stored.assignee ?? null}
             viewer={currentUsername}
             viewerIsInstanceAdmin={viewerIsInstanceAdmin}
+            agentName={agents.find((a) => a._id === storedAgent)?.name ?? storedAgentName}
             projectKey={projectKey}
             onAccept={async () => {
               await onAcceptHandover();

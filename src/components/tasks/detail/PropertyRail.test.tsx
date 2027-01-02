@@ -1768,6 +1768,16 @@ describe("an agent none of the reader's machines can run", () => {
     );
   });
 
+  it("says the worker is too old for the agent's Plan step (BP-1276)", () => {
+    rail({ plansOutOfReach: ["a1"] });
+
+    const notice = screen.getByTestId("handover-notice");
+    expect(notice.dataset.reason).toBe("machine-cannot-plan");
+    expect(notice.textContent).toBe(
+      "Nothing will run this yet. Update the worker on your machine to use Codex review."
+    );
+  });
+
   it("says nothing of another agent out of reach, and waits for the machine", () => {
     rail({ agentsOutOfReach: [{ agent: "a2", lacks: ["codex"] }] });
 

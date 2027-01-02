@@ -540,7 +540,7 @@ describe("GET /api/onboarding/agent-setup", () => {
           await screen();
           counts.push(blockFind.mock.calls.length + agentFind.mock.calls.length);
         }
-        expect(counts).toEqual([10, 10]);
+        expect(counts).toEqual([12, 12]);
       });
     });
 

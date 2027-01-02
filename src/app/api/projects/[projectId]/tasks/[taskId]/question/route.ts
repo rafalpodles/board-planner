@@ -64,5 +64,5 @@ export const GET = withProjectPermission("project.read", async (request, { param
   if (!isValidObjectId(taskId)) return refused("Invalid task id");
   const questionId = new URL(request.url).searchParams.get("id") ?? undefined;
   const read = await questionOf(db, { projectId, taskId, questionId }, holdActorOf(user, request));
-  return read ? NextResponse.json({ question: toApiQuestion(read.question), holding: read.holding }) : refused(NO_QUESTION, 404);
+  return read ? NextResponse.json({ question: toApiQuestion(read.question, false, read.plan), holding: read.holding }) : refused(NO_QUESTION, 404);
 });

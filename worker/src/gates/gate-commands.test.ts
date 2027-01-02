@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { CommandResult, Runner } from "../exec.js";
 import { UNCONFINED_ESCAPE_HATCH } from "../env.js";
 import { claimedTask } from "../__fixtures__/task.js";
@@ -73,6 +74,45 @@ describeOnMac("the Builds gate on a project's own commands", () => {
     expect(options?.env?.JAVA_TOOL_OPTIONS).toBe(`"-Djava.io.tmpdir=${options?.env?.TMPDIR}"`);
     expect(options?.env).not.toHaveProperty("npm_config_cache");
     expect(profileOf(install)).toContain(context.gateHome.path);
+  });
+
+  describe("the folders macOS names for the user", () => {
+    const userTemp = realpathSync(execFileSync("/usr/bin/getconf", ["DARWIN_USER_TEMP_DIR"], { encoding: "utf8" }).trim());
+
+    async function envUnder(tmp: string, during: (env: NodeJS.ProcessEnv, args: string[]) => void = () => {}) {
+      vi.stubEnv("TMPDIR", tmp);
+      const { run, runner } = recording();
+      run.mockImplementationOnce(async (_command, args, options) => {
+        during(options!.env!, args);
+        return { code: 0, stdout: "", stderr: "", timedOut: false };
+      });
+      await buildGate(runner, NPM, TIMEOUT_MS, commands({ buildCommand: "sh b" })).run(context);
+      return run.mock.calls[0][2]!.env!;
+    }
+
+    it("are the gate's own, the cache writable while the command runs and gone afterwards", async () => {
+      let cache = "";
+      const env = await envUnder(userTemp, (given, args) => {
+        cache = join(dirname(userTemp), "C", basename(given.TMPDIR!));
+        expect(statSync(cache).mode & 0o777).toBe(0o700);
+        expect(args.some((arg) => /^W\d+=/.test(arg) && arg.endsWith(`=${cache}`))).toBe(true);
+      });
+
+      expect(env.DIRHELPER_USER_DIR_SUFFIX).toBe(basename(env.TMPDIR!));
+      expect(cache).not.toBe("");
+      expect(existsSync(cache)).toBe(false);
+    });
+
+    it("are left as they are when the operator keeps temporary files elsewhere", async () => {
+      // With a `C` beside it, so that the name of the folder is all that can tell them apart
+      const elsewhere = join(root, "T");
+      for (const folder of [elsewhere, join(root, "C")]) mkdirSync(folder);
+
+      const env = await envUnder(elsewhere, () => expect(readdirSync(join(root, "C"))).toEqual([]));
+
+      expect(env.TMPDIR).toContain(elsewhere);
+      expect(env).not.toHaveProperty("DIRHELPER_USER_DIR_SUFFIX");
+    });
   });
 
   describe("the install the tests need", () => {
@@ -185,7 +225,7 @@ describeOnMac("the Builds gate on a project's own commands", () => {
       return ok;
     });
     const spent = await buildGate({ run }, NPM, TIMEOUT_MS, steps).run(context);
-    expect(spent).toMatchObject({ ok: false, reason: `the ${TIMEOUT_MS}ms budget ran out before the build command started` });
+    expect(spent).toMatchObject({ ok: false, outOfTime: true, reason: `the ${TIMEOUT_MS}ms budget ran out before the build command started` });
     now.mockRestore();
   });
 

@@ -171,7 +171,8 @@ describe.skipIf(!onMac)("a project's own gate commands against the real sandbox"
 
     it("refuses a socket in the real home, which is where a password manager's agent listens, and not one elsewhere", async () => {
       const inHome = join(canary, "agent.sock");
-      const elsewhere = join(root, "s.sock");
+      const outOfTemp = mkdtempSync("/private/tmp/bp985-");
+      const elsewhere = join(outOfTemp, "s.sock");
       const servers = [inHome, elsewhere].map((path) => createNetServer((socket) => socket.end()).listen(path));
       await Promise.all(servers.map((server) => new Promise((done) => server.once("listening", done))));
       const connect = (path: string) => `require('net').connect('${path}').on('connect', () => { console.log('reached'); process.exit(0); }).on('error', (e) => { console.log(e.code); process.exit(0); })`;
@@ -179,6 +180,7 @@ describe.skipIf(!onMac)("a project's own gate commands against the real sandbox"
 
       await testRunGate(runner, NOT_NPM, TIMEOUT_MS, own({ testCommand: "./sockets.sh" })).run(context);
       servers.forEach((server) => server.close());
+      rmSync(outOfTemp, { recursive: true, force: true });
 
       expect(readFileSync(join(worktree, "home.txt"), "utf8")).toContain("EPERM");
       expect(readFileSync(join(worktree, "elsewhere.txt"), "utf8")).toContain("reached");

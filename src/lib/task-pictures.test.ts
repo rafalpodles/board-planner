@@ -3,9 +3,20 @@ import { Readable } from "node:stream";
 import mongoose from "mongoose";
 
 const editorCommentsSince = vi.fn();
-const lastStopOf = vi.fn();
-vi.mock("@/lib/editor-comments", () => ({ editorCommentsSince }));
-vi.mock("@/lib/last-question", () => ({ lastStopOf }));
+const answersSince = vi.fn();
+const stopsSinceDelivery = vi.fn();
+const STOPS = { stops: [], doneAt: null };
+const editorsAmong = vi.fn();
+vi.mock("@/lib/editor-comments", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./editor-comments")>()),
+  editorCommentsSince,
+  editorsAmong,
+}));
+vi.mock("@/lib/last-question", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./last-question")>()),
+  answersSince,
+  stopsSinceDelivery,
+}));
 
 const { filesNamedBy, MAX_NAMED_FILES, MAX_PICTURE_BYTES, readPicture } = await import("./task-pictures");
 
@@ -25,7 +36,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   task = { description: "", checklist: [] };
   editorCommentsSince.mockResolvedValue({ comments: [], olderLeftOut: false });
-  lastStopOf.mockResolvedValue(null);
+  answersSince.mockReturnValue(null);
+  stopsSinceDelivery.mockResolvedValue(STOPS);
 });
 
 describe("the files a task names", () => {
@@ -44,9 +56,9 @@ describe("the files a task names", () => {
     });
   });
 
-  it("come first from what people answered since a run last stopped for them", async () => {
+  it("come first from what people answered since a run first stopped for them", async () => {
     task = { description: `${link(1)} ${link(4)}`, checklist: [{ text: link(2) }] };
-    lastStopOf.mockResolvedValue({ outcome: "blocked", text: "Which one?", askedAt: new Date(Date.UTC(2027, 0, 1, 0, 2)) });
+    answersSince.mockReturnValue(new Date(Date.UTC(2027, 0, 1, 0, 2)));
     editorCommentsSince.mockResolvedValue({ comments: [comment(link(3), 1), comment(link(5), 2), comment(link(4), 3), comment(link(6), 4)], olderLeftOut: false });
 
     expect((await named()).files.map(({ fileId, from }) => [fileId, from])).toEqual([
@@ -57,7 +69,76 @@ describe("the files a task names", () => {
       [id(5), "comment"],
       [id(3), "comment"],
     ]);
-    expect(lastStopOf).toHaveBeenCalledWith(db, PROJECT, TASK);
+    expect(stopsSinceDelivery).toHaveBeenCalledWith(db, PROJECT, TASK);
+    expect(answersSince.mock.calls[0][0]).toBe(STOPS);
+  });
+
+  describe("on the card of a question (BP-1329)", () => {
+    const answer = (text: string, minute: number, by = "p1", rest = {}) => ({ answer: { option: "", text, by, at: new Date(Date.UTC(2027, 0, 1, 0, minute)), ...rest } });
+    beforeEach(() => void editorsAmong.mockResolvedValue(new Map([["p1", { username: "anna", fullName: "Anna" }]])));
+
+    it("come among the comments, in the order all of them were written", async () => {
+      task = { description: link(1), question: answer(link(5), 5), earlierQuestions: [answer(link(2), 2), {}] };
+      answersSince.mockReturnValue(new Date(Date.UTC(2027, 0, 1, 0, 3)));
+      editorCommentsSince.mockResolvedValue({ comments: [comment(link(3), 1, "Jan"), comment(link(4), 4, "Jan")], olderLeftOut: false });
+
+      const { files } = await named();
+      expect(files.map(({ fileId, author }) => [fileId, author])).toEqual([
+        [id(5), "Anna"],
+        [id(4), "Jan"],
+        [id(1), undefined],
+        [id(2), "Anna"],
+        [id(3), "Jan"],
+      ]);
+      expect(files[0]).toEqual({ fileId: id(5), from: "comment", author: "Anna", writtenAt: new Date(Date.UTC(2027, 0, 1, 0, 5)) });
+    });
+
+    it("count only from somebody who may edit the task now, also with a verdict on a plan", async () => {
+      task = { question: { kind: "plan", ...answer(link(1), 1, "p2", { verdict: "approved" }) }, earlierQuestions: [answer(link(2), 2), answer(link(3), 3, "p2")] };
+
+      expect((await named()).files.map(({ fileId }) => fileId)).toEqual([id(2)]);
+      expect(editorsAmong).toHaveBeenCalledWith(db, { projectId: PROJECT, taskId: TASK, people: ["p1", "p2"] });
+    });
+
+    describe("with a verdict on a plan", () => {
+      const judged = (n: number, verdict: string) => ({ kind: "plan", ...answer(link(n), n, "p1", { verdict }) });
+      const listed = async (earlier: ReturnType<typeof judged>[], question: object, doneAt: Date | null = null, delivered = 0) => {
+        task = { question, earlierQuestions: earlier };
+        const stops = [...earlier, question as ReturnType<typeof judged>].slice(delivered).map(({ answer: verdict }) => ({ isPlan: true, verdict }));
+        stopsSinceDelivery.mockResolvedValue({ stops, doneAt });
+        return (await named()).files.map(({ fileId }) => fileId);
+      };
+
+      it("are left out once a newer plan was approved, as the remarks are", async () => {
+        expect(await listed([judged(1, "rejected"), judged(2, "approved")], judged(3, "approved"))).toEqual([id(3)]);
+      });
+
+      it("stand beside those of a newer plan that was rejected or is not judged yet", async () => {
+        expect(await listed([judged(1, "approved"), judged(2, "rejected")], judged(3, "rejected"))).toEqual([id(3), id(2), id(1)]);
+        expect(await listed([judged(1, "rejected")], { kind: "plan" })).toEqual([id(1)]);
+      });
+
+      it("are left out once the task was done or delivered, except the newest plan's", async () => {
+        expect(await listed([judged(1, "rejected"), judged(2, "rejected")], judged(3, "rejected"), new Date(Date.UTC(2027, 0, 1, 0, 1)))).toEqual([id(3), id(2)]);
+        expect(await listed([judged(1, "rejected")], judged(2, "rejected"), null, 2)).toEqual([id(2)]);
+      });
+    });
+
+    it("are not those of an answer to an agent's session, whose words a run is not told either", async () => {
+      task = { question: { askedBy: { kind: "session" }, ...answer(link(1), 1) }, earlierQuestions: [{ askedBy: { kind: "worker" }, ...answer(link(2), 2) }] };
+      expect((await named()).files.map(({ fileId }) => fileId)).toEqual([id(2)]);
+    });
+
+    it("are not those an option names, which the agent wrote", async () => {
+      task = { question: answer("the second one", 1, "p1", { option: `as on ${link(1)}` }) };
+      expect((await named()).files).toEqual([]);
+    });
+
+    it("are not asked about where no answer names a file", async () => {
+      task = { description: link(1), question: answer("Postgres", 1), earlierQuestions: [answer("", 1)] };
+      expect((await named()).files).toEqual([{ fileId: id(1), from: "description" }]);
+      expect(editorsAmong).not.toHaveBeenCalled();
+    });
   });
 
   it("come from comments that name a file, whenever an editor wrote them", async () => {

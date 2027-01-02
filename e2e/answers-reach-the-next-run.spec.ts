@@ -189,6 +189,31 @@ test("what a person answers on the task is in the next claim, and a machine's co
   expect((await claim(request)).body).toMatchObject({ lastQuestion: null, previousRejectionReason: "" });
 });
 
+// BP-1314
+test("an answer is still there after the run that followed it was refused, and gone after a delivery", async ({ page, request }) => {
+  const review = async (runId: string, outcome: string, detail: string) => {
+    await record(request, runId, outcome, detail);
+    const moved = await request.patch(`/api/projects/${PROJECT_ID}/tasks/${taskId}/status`, { headers: asWorker, data: { status: REVIEW } });
+    expect(moved.status(), await moved.text()).toBe(200);
+    await sendBack(request);
+  };
+  await ask(request, "Which database?");
+  await signIn(page, "member");
+  await answerOnTheTask(page, "Postgres, please");
+  await sendBack(request);
+  await review((await claim(request)).runId, "refused", "a test fails");
+
+  const second = await claim(request);
+  expect(second.body).toMatchObject({
+    previousRejectionReason: "a test fails",
+    lastQuestion: { outcome: "refused", text: "a test fails", comments: [] },
+    answeredBefore: [{ outcome: "blocked", text: "Which database?", comments: [{ username: MEMBER_USERNAME, body: "Postgres, please" }] }],
+  });
+
+  await review(second.runId, "delivered", "");
+  expect((await claim(request)).body).toMatchObject({ lastQuestion: null, answeredBefore: [] });
+});
+
 test("an answer counts by what its writer may do when the task is claimed", async ({ page, request }) => {
   await ask(request, "Which database?");
   await signIn(page, "member");

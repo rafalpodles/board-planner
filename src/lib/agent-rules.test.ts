@@ -31,6 +31,8 @@ function block(over: Partial<ApiAgentBlock> & Pick<ApiAgentBlock, "key">): ApiAg
 const BLOCKS: ApiAgentBlock[] = [
   block({ key: "implement", kind: "step", capability: "edit" }),
   block({ key: "analyse", kind: "step", capability: "read-only" }),
+  block({ key: "plan", kind: "step", capability: "plan" }),
+  block({ key: "plan-again", kind: "step", capability: "plan" }),
   block({ key: "push", kind: "step", deterministic: true }),
   block({ key: "pull-request", kind: "step", deterministic: true }),
   block({ key: "merge", kind: "step", deterministic: true }),
@@ -437,5 +439,32 @@ describe("mergesWithoutAPerson", () => {
 
   it("is false for an absent composition", () => {
     expect(mergesWithoutAPerson(undefined)).toBe(false);
+  });
+});
+
+describe("a Plan step", () => {
+  const broken = (over: StoredComposition) => brokenProblems(composition(over), lookup).map((p) => p.message);
+  const delivery = ["push", "pull-request"];
+
+  it("is fine as the first thing, with a step that writes after it", () => {
+    expect(broken({ analysis: ["plan"], implementation: ["implement"], delivery })).toEqual([]);
+  });
+
+  it.each([
+    ["a step", { analysis: ["analyse", "plan"], implementation: ["implement"] }],
+    ["a gate", { analysis: ["diff-size", "plan"], implementation: ["implement"] }],
+    ["the step that writes", { implementation: ["implement", "plan", "polish"] }],
+    ["the only step that writes, which then needs no other", { implementation: ["implement", "plan"] }],
+  ])("is broken behind %s", (_, over) => {
+    expect(broken({ ...over, delivery })).toEqual([expect.stringMatching(/^Put the Plan step first\.$/)]);
+  });
+
+  it("is broken twice in one agent, whichever blocks they are", () => {
+    expect(broken({ analysis: ["plan", "plan-again"], implementation: ["implement"], delivery })).toEqual([expect.stringMatching(/^Only one Plan step is allowed\.$/)]);
+  });
+
+  it("is broken with nothing after it to carry the plan out", () => {
+    expect(broken({ analysis: ["plan", "analyse"] })).toEqual([expect.stringMatching(/^Add a step that carries out the plan/)]);
+    expect(broken({ analysis: ["analyse", "plan"] })).toHaveLength(2);
   });
 });

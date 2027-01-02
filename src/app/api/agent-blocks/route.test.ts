@@ -102,7 +102,7 @@ describe("POST /api/agent-blocks — what the worker must be able to run", () =>
   });
 
   it.each([
-    ["capability", { capability: "write" }, /^capability must be one of read-only, edit$/],
+    ["capability", { capability: "write" }, /^capability must be one of read-only, edit, plan$/],
     ["model", { model: "opus --dangerously-skip" }, /^model must be a model name/],
     ["fallbackModel", { fallbackModel: "-rf" }, /^fallbackModel must be a model name/],
   ])("refuses a step with an unknown %s rather than storing or coercing it", async (_f, extra, error) => {

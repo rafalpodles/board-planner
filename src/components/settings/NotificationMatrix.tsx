@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/Switch";
 const ROW_LABEL: Record<NotificationType, string> = {
   task_assigned: "A task is assigned to you",
   mentioned: "Somebody mentions you",
-  agent_asks: "An agent asks a question",
+  agent_asks: "An agent asks or shows a plan",
   status_changed: "A task you follow changes column",
   comment_added: "A task you follow gets a comment",
   task_linked: "A task you follow gains or loses a dependency",

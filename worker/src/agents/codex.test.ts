@@ -7,7 +7,7 @@ import { Runner } from "../exec.js";
 import { summarise } from "../telemetry.js";
 import { AgentRun, NO_RUN } from "./agent.js";
 import { RESULT_SCHEMA } from "../executor.js";
-import { CODEX_LIMIT_REACHED, CODEX_LOGIN_BEING_RENEWED, CODEX_LOGIN_NOT_RENEWED, CODEX_LOGIN_RAN_OUT, codexAgent, codexUsable, removeRunHome, strictSchema, sweepRunHomes } from "./codex.js";
+import { CODEX_LIMIT_REACHED, CODEX_LOGIN_BEING_RENEWED, CODEX_LOGIN_NOT_RENEWED, CODEX_LOGIN_RAN_OUT, codexAgent, codexLoginStamp, codexUsable, removeRunHome, strictSchema, sweepRunHomes } from "./codex.js";
 
 const scratch: string[] = [];
 function dir(): string {
@@ -39,11 +39,14 @@ describe("the codex adapter's argv", () => {
 
     expect(args.slice(0, 2)).toEqual(["exec", "--json"]);
     expect(args).toContain("--dangerously-bypass-approvals-and-sandbox");
-    expect(args).toContain("--ephemeral");
     expect(args).toContain("--ignore-user-config");
     expect(args).toContain("--ignore-rules");
     expect(args).not.toContain("--sandbox");
     expect(args).not.toContain("-s");
+  });
+
+  it("keeps no thread, so no turn can follow that loads a skill written during the run", () => {
+    for (const args of [agent.editArgs(EDIT), agent.reviewArgs(REVIEW)]) expect(args).toContain("--ephemeral");
   });
 
   it("switches off web search and every capability beyond a shell and the patch tool", () => {
@@ -92,10 +95,18 @@ describe("the codex adapter's argv", () => {
     expect(agent.editArgs(EDIT)).not.toContain("project_doc_max_bytes=0");
   });
 
-  it("keeps every skill out of the reviewer's prompt, and leaves the implementer's alone", () => {
-    for (const setting of ["skills.include_instructions=false", "skills.bundled.enabled=false"]) {
-      expect(agent.reviewArgs(REVIEW)[agent.reviewArgs(REVIEW).indexOf(setting) - 1]).toBe("-c");
-      expect(agent.editArgs(EDIT)).not.toContain(setting);
+  it("switches off Codex's own skills for the reviewer and the implementer", () => {
+    for (const args of [agent.reviewArgs(REVIEW), agent.editArgs(EDIT)]) {
+      for (const setting of ["skills.include_instructions=false", "skills.bundled.enabled=false"]) {
+        expect(args[args.indexOf(setting) - 1]).toBe("-c");
+      }
+    }
+  });
+
+  it("tells a step and the reviewer what their run alone is told", () => {
+    const told = { ...RUN, settings: ["skills.config=[]"] };
+    for (const args of [agent.editArgs({ ...EDIT, run: told }), agent.reviewArgs({ ...REVIEW, run: told })]) {
+      expect(args[args.indexOf("skills.config=[]") - 1]).toBe("-c");
     }
   });
 });
@@ -124,7 +135,7 @@ describe("the codex adapter's run home", () => {
 
   it("holds a copy of the login and the schema, and nothing else of the operator's home", async () => {
     const tmp = dir();
-    const run = (await codexAgent("/x", { sourceHome: operatorHome(), tmp }).prepare({ type: "object" })) as AgentRun;
+    const run = (await codexAgent("/x", { sourceHome: operatorHome(), tmp }).prepare({ type: "object" }, "/nowhere")) as AgentRun;
 
     expect(readdirSync(run.dir!).sort()).toEqual(["auth.json", "schema.json"]);
     expect(readFileSync(join(run.dir!, "auth.json"), "utf8")).toBe('{"tokens":"secret"}');
@@ -138,7 +149,7 @@ describe("the codex adapter's run home", () => {
   it("leaves the refresh token out of the copy, and the operator's own login as it was", async () => {
     const home = dir();
     writeFileSync(join(home, "auth.json"), login("r"));
-    const run = (await codexAgent("/x", { sourceHome: home, tmp: dir() }).prepare({})) as AgentRun;
+    const run = (await codexAgent("/x", { sourceHome: home, tmp: dir() }).prepare({}, "/nowhere")) as AgentRun;
 
     expect(readFileSync(join(run.dir!, "auth.json"), "utf8")).toBe(login(""));
     expect(readFileSync(join(home, "auth.json"), "utf8")).toBe(login("r"));
@@ -147,7 +158,7 @@ describe("the codex adapter's run home", () => {
   it("copies an API key login as it is", async () => {
     const home = dir();
     writeFileSync(join(home, "auth.json"), '{"OPENAI_API_KEY":"k","tokens":null}');
-    const run = (await codexAgent("/x", { sourceHome: home, tmp: dir() }).prepare({})) as AgentRun;
+    const run = (await codexAgent("/x", { sourceHome: home, tmp: dir() }).prepare({}, "/nowhere")) as AgentRun;
 
     expect(readFileSync(join(run.dir!, "auth.json"), "utf8")).toBe('{"OPENAI_API_KEY":"k","tokens":null}');
   });
@@ -155,7 +166,7 @@ describe("the codex adapter's run home", () => {
   it("does not quote a login it cannot read", async () => {
     const home = dir();
     writeFileSync(join(home, "auth.json"), "secret-token");
-    const made = (await codexAgent("/x", { sourceHome: home, tmp: dir() }).prepare({})) as { refusal: string };
+    const made = (await codexAgent("/x", { sourceHome: home, tmp: dir() }).prepare({}, "/nowhere")) as { refusal: string };
 
     expect(made.refusal).toMatch(/is not valid JSON/);
     expect(made.refusal).not.toContain("secret");
@@ -169,7 +180,7 @@ describe("the codex adapter's run home", () => {
       writeFileSync(join(home, "auth.json"), login("new").replace('"a"', '"renewed"'));
       return { code: 0, stdout: "", stderr: "", timedOut: false };
     });
-    const run = (await codexAgent("/x", { sourceHome: home, tmp: dir(), runner: { run: asked } }).prepare({})) as AgentRun;
+    const run = (await codexAgent("/x", { sourceHome: home, tmp: dir(), runner: { run: asked } }).prepare({}, "/nowhere")) as AgentRun;
     vi.unstubAllEnvs();
 
     expect(asked).toHaveBeenCalledTimes(1);
@@ -190,17 +201,17 @@ describe("the codex adapter's run home", () => {
       );
       const slow = codexAgent("/x", { sourceHome: operatorHome(), tmp: dir(), runner: { run: asked } });
 
-      const first = slow.prepare({});
+      const first = slow.prepare({}, "/nowhere");
       await vi.advanceTimersByTimeAsync(8_000);
       expect(await first).toEqual({ refusal: CODEX_LOGIN_BEING_RENEWED });
       expect(asked.mock.calls[0][2].signal).toBeUndefined();
 
       finish();
       await vi.advanceTimersByTimeAsync(30_000);
-      expect(await slow.prepare({})).toHaveProperty("dir");
+      expect(await slow.prepare({}, "/nowhere")).toHaveProperty("dir");
       expect(asked).toHaveBeenCalledTimes(1);
 
-      const third = slow.prepare({});
+      const third = slow.prepare({}, "/nowhere");
       finish();
       await third;
       expect(asked).toHaveBeenCalledTimes(2);
@@ -212,11 +223,11 @@ describe("the codex adapter's run home", () => {
   it("starts the run although the renewal failed: the run says what is wrong with the login", async () => {
     const runner: Runner = { run: async () => { throw new Error("no such program"); } };
 
-    expect(await codexAgent("/x", { sourceHome: operatorHome(), tmp: dir(), runner }).prepare({})).toHaveProperty("dir");
+    expect(await codexAgent("/x", { sourceHome: operatorHome(), tmp: dir(), runner }).prepare({}, "/nowhere")).toHaveProperty("dir");
   });
 
   it("writes the schema the way OpenAI's strict mode insists on, every object closed and fully required", async () => {
-    const run = (await codexAgent("/x", { sourceHome: operatorHome(), tmp: dir() }).prepare(RESULT_SCHEMA)) as AgentRun;
+    const run = (await codexAgent("/x", { sourceHome: operatorHome(), tmp: dir() }).prepare(RESULT_SCHEMA, "/nowhere")) as AgentRun;
     const written = JSON.parse(readFileSync(join(run.dir!, "schema.json"), "utf8"));
 
     expect(written.additionalProperties).toBe(false);
@@ -228,28 +239,51 @@ describe("the codex adapter's run home", () => {
   });
 
   it("keeps the copy to its owner", async () => {
-    const run = (await codexAgent("/x", { sourceHome: operatorHome(), tmp: dir() }).prepare({})) as AgentRun;
+    const run = (await codexAgent("/x", { sourceHome: operatorHome(), tmp: dir() }).prepare({}, "/nowhere")) as AgentRun;
 
     expect(statSync(run.dir!).mode & 0o777).toBe(0o700);
     expect(statSync(join(run.dir!, "auth.json")).mode & 0o777).toBe(0o600);
   });
 
   it("removes the home, the login copy included, when the run is over", async () => {
-    const run = (await codexAgent("/x", { sourceHome: operatorHome(), tmp: dir() }).prepare({})) as AgentRun;
+    const run = (await codexAgent("/x", { sourceHome: operatorHome(), tmp: dir() }).prepare({}, "/nowhere")) as AgentRun;
 
     await run.cleanup();
 
     expect(existsSync(run.dir!)).toBe(false);
   });
 
+  it("is not made where Codex cannot be kept from a skill, and only the machine's case holds Codex, for the login there is", async () => {
+    const [work, outside, above, tmp] = [dir(), dir(), dir(), dir()];
+    mkdirSync(join(work, ".agents"));
+    symlinkSync(outside, join(work, ".agents/skills"));
+    const inside = join(above, "work");
+    mkdirSync(inside);
+    for (let n = 0; n < 250; n += 1) {
+      const skill = join(above, ".agents/skills", `${"x".repeat(200)}${n}`);
+      mkdirSync(skill, { recursive: true });
+      writeFileSync(join(skill, "SKILL.md"), "");
+    }
+    const sourceHome = operatorHome();
+    const hold = vi.fn();
+    const made = (cwd: string) => codexAgent("/x", { sourceHome, tmp, hold }).prepare({}, cwd);
+
+    expect(await made(work)).toEqual({ refusal: expect.stringContaining("in this checkout"), ofTheCheckout: true });
+    expect(hold).not.toHaveBeenCalled();
+    expect(await made(inside)).toEqual({ refusal: expect.stringContaining("on this machine"), ofTheCheckout: false });
+    expect(codexLoginStamp(sourceHome)).toBeGreaterThan(0);
+    expect(hold).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("on this machine"), codexLoginStamp(sourceHome));
+    expect(readdirSync(tmp)).toEqual([]);
+  });
+
   it("says the machine is not signed in, rather than starting a run that cannot work", async () => {
-    const made = await codexAgent("/x", { sourceHome: dir(), tmp: dir() }).prepare({});
+    const made = await codexAgent("/x", { sourceHome: dir(), tmp: dir() }).prepare({}, "/nowhere");
 
     expect(made).toEqual({ refusal: expect.stringMatching(/not signed in.*codex login/) });
   });
 
   it("keeps the schema to its owner too", async () => {
-    const run = (await codexAgent("/x", { sourceHome: operatorHome(), tmp: dir() }).prepare({})) as AgentRun;
+    const run = (await codexAgent("/x", { sourceHome: operatorHome(), tmp: dir() }).prepare({}, "/nowhere")) as AgentRun;
 
     expect(statSync(join(run.dir!, "schema.json")).mode & 0o777).toBe(0o600);
   });
@@ -259,7 +293,7 @@ describe("the codex adapter's run home", () => {
     mkdirSync(join(source, "auth.json"));
     const tmp = dir();
 
-    const made = await codexAgent("/x", { sourceHome: source, tmp }).prepare({});
+    const made = await codexAgent("/x", { sourceHome: source, tmp }).prepare({}, "/nowhere");
 
     expect(made).toEqual({ refusal: expect.stringMatching(/could not make a home/) });
     expect(readdirSync(tmp)).toEqual([]);
@@ -268,8 +302,8 @@ describe("the codex adapter's run home", () => {
   it("makes a home of its own for every run", async () => {
     const tmp = dir();
     const a = codexAgent("/x", { sourceHome: operatorHome(), tmp });
-    const one = (await a.prepare({})) as AgentRun;
-    const two = (await a.prepare({})) as AgentRun;
+    const one = (await a.prepare({}, "/nowhere")) as AgentRun;
+    const two = (await a.prepare({}, "/nowhere")) as AgentRun;
 
     expect(one.dir).not.toBe(two.dir);
   });
@@ -277,7 +311,7 @@ describe("the codex adapter's run home", () => {
   it("is what claude does not need: no home of its own", async () => {
     const { claudeAgent } = await import("./claude.js");
 
-    expect(await claudeAgent("/x").prepare({})).toMatchObject({ writable: [] });
+    expect(await claudeAgent("/x").prepare({}, "/nowhere")).toMatchObject({ writable: [] });
   });
 });
 
@@ -381,7 +415,7 @@ describe("the codex adapter reading a finished step", () => {
       return { code: 0, stdout: "", stderr: "", timedOut: false };
     });
     const held = codexAgent("/x", { sourceHome: home, tmp: dir(), hold, runner: { run: renewed } });
-    await held.prepare({});
+    await held.prepare({}, "/nowhere");
     utimesSync(join(home, "auth.json"), 2000, 2000);
 
     held.interpretEdit(failed("stream disconnected"));
@@ -537,7 +571,7 @@ describe("sweeping the homes a killed worker left", () => {
   });
 
   it("names the pid of the worker that made a home", async () => {
-    const run = (await codexAgent("/x", { sourceHome: (() => { const h = dir(); writeFileSync(join(h, "auth.json"), "{}"); return h; })(), tmp: dir() }).prepare({})) as AgentRun;
+    const run = (await codexAgent("/x", { sourceHome: (() => { const h = dir(); writeFileSync(join(h, "auth.json"), "{}"); return h; })(), tmp: dir() }).prepare({}, "/nowhere")) as AgentRun;
 
     expect(run.dir).toMatch(new RegExp(`/cp-codex-${process.pid}-`));
   });

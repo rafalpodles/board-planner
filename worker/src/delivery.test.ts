@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { createDelivery, prBody, repositoryOf, UnansweredPushError } from "./delivery.js";
+import { createDelivery, isUndeliverable, prBody, RefusedRefError, repositoryOf, UnansweredPushError } from "./delivery.js";
 import { CommandResult, RunOpts } from "./exec.js";
 import { NOTHING_PUSHED } from "./pushed-commits.js";
 import { ClaimedTask } from "./types.js";
@@ -169,6 +169,24 @@ describe("push", () => {
     await expect(createDelivery(runner, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "")).rejects.toThrow(
       /non-fast-forward/
     );
+  });
+
+  it.each([
+    [" ! [remote rejected] 1a2b -> cp-158/worker (pre-receive hook declined)", true],
+    [" ! [remote rejected] 1a2b -> cp-158/worker (protected branch hook declined)", true],
+    [" ! [remote rejected] 1a2b -> cp-158/worker (push declined due to repository rule violations)", true],
+    [" ! [remote rejected] 1a2b -> cp-158/worker (refusing to allow an OAuth App to create or update workflow `.github/workflows/ci.yml` without `workflow` scope)", true],
+    [" ! [remote rejected] 1a2b -> cp-158/worker (failed to update ref)", false],
+    [" ! [remote rejected] 1a2b -> cp-158/worker (unpacker error)", false],
+    [" ! [remote rejected] 1a2b -> cp-158/worker (Internal Server Error)", false],
+    [" ! [rejected] 1a2b -> cp-158/worker (stale info)", false],
+    ["remote: ! [remote rejected] x (hook declined)\n ! [remote rejected] 1a2b -> cp-158/worker (unpacker error)", false],
+  ])("tells a rule of the server's from a fault or a race: %s", async (stderr, declined) => {
+    const { runner } = fakeCli({ "git push": { code: 1, stderr: `To github.com:acme/api.git\n${stderr}\nerror: failed to push some refs` } });
+    const error = await createDelivery(runner, gitPath, ghPath).push("/wt", "cp-158/worker", COMMIT, "").catch((thrown) => thrown);
+
+    expect(error).toBeInstanceOf(RefusedRefError);
+    expect(isUndeliverable(error)).toBe(declined);
   });
 
   it("names the timeout instead of throwing an empty error when the push hangs", async () => {

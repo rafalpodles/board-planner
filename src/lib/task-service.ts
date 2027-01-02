@@ -1296,6 +1296,8 @@ interface StatusChangeAnnouncement {
   tellFollowers?: boolean;
   // The move is what came of a person stopping the run, so it says that instead of naming a column
   runStopped?: boolean;
+  /** A move that waits for a person and nobody else, so the PM is not asked to review it */
+  forAPerson?: boolean;
 }
 
 function capitalise(value: string): string {
@@ -1368,7 +1370,7 @@ export async function announceStatusChange(db: ScopedDb, a: StatusChangeAnnounce
     );
   }
 
-  onTaskStatusChanged(db, {
+  if (!a.forAPerson) onTaskStatusChanged(db, {
     projectId: a.projectId,
     taskId: a.taskId,
     oldStatus: a.oldTask.status,
@@ -2533,6 +2535,8 @@ async function openBlockersFor(
   return open.map((t) => t._id);
 }
 
+const FIRST_CHANCE_MS = 10 * 60_000;
+
 export async function claimNextTask(
   db: ScopedDb,
   projectId: string,
@@ -2545,7 +2549,10 @@ export async function claimNextTask(
   actorId?: string | null,
   // Agents this machine cannot run (agentsBeyond), whose gates its checkout cannot run
   // (agentsWithGates) or holds (agentsStillHeld): a task naming one is not offered to it
-  excludedAgents: string[] = []
+  excludedAgents: string[] = [],
+  // The owner's other machines that would take this project's work now. One that kept what an answered
+  // run had done is offered the task before this machine is (BP-1268)
+  otherMachines: string[] = []
   // A document, not a plain ITask: the caller has to know, because spreading one silently yields
   // Mongoose internals with every real field a level down.
 ): Promise<HydratedDocument<ITask> | null> {
@@ -2643,6 +2650,18 @@ export async function claimNextTask(
       // On an array field this means "holds none of them", so a task with no blockers, one whose
       // blockers have all finished, and one written before the field existed all still qualify
       blockedBy: { $nin: openBlockers },
+      ...(otherMachines.length > 0
+        ? {
+            $nor: [
+              {
+                "question.state": "answered",
+                "question.askedBy.workKept": true,
+                "question.askedBy.workerId": { $in: otherMachines },
+                "question.answer.at": { $gt: new Date(Date.now() - FIRST_CHANCE_MS) },
+              },
+            ],
+          }
+        : {}),
       // Mongoose applies defaults at hydration, so tasks created before the
       // execution subdocument existed have no such field — and $lt never
       // matches a missing one

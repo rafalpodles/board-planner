@@ -357,6 +357,41 @@ describe.skipIf(!uri)("stopping one run, against a real mongod", () => {
     expect((await read(taskId)).status).toBe("checking");
   });
 
+  describe("a task whose question was answered, which one machine can go on from (BP-1268)", () => {
+    const MINUTE = 60_000;
+    async function answered({ minutesAgo = 1, workKept = true } = {}) {
+      const { askQuestion, answerQuestion } = await import("./task-questions");
+      const taskId = await runningTask({ agent }, { lastRunId: "run-1" });
+      const question = { kind: "question" as const, text: "Which database?", reason: "", options: [], recommended: "", step: "implement", stepName: "Implement", stepIndex: 0, workKept };
+      await askQuestion(db, { taskId, runId: "run-1", workerId, actorId: bob }, question);
+      const questionId = String((await db.Task.findOne({ _id: taskId, project: projectId }).select("+question").lean())!.question!._id);
+      expect((await answerQuestion(db, { projectId, taskId, questionId, actorId: ann }, { option: "", text: "Postgres" })).ok).toBe(true);
+      await db.Task.updateOne({ _id: taskId, project: projectId }, { $set: { "question.answer.at": new Date(Date.now() - minutesAgo * MINUTE) } });
+      return taskId;
+    }
+    const OTHER = String(new mongoose.Types.ObjectId());
+    const claimBy = async (machine: string, alive: string[]) =>
+      String((await tasks.claimNextTask(db, projectId, machine, "run-9", ann, bob, [], alive))?._id);
+
+    it("is left to that machine while it is alive, and the other one gets the next task", async () => {
+      const taskId = await answered();
+      const next = await runningTask({ agent, status: "ready" }, { runId: undefined, attempts: 0 });
+
+      expect(await claimBy(OTHER, [workerId])).toBe(next);
+      expect(await claimBy(OTHER, [workerId])).toBe("undefined");
+      expect(await claimBy(workerId, [OTHER])).toBe(taskId);
+    });
+
+    it.each([
+      ["that machine is away", {}, []],
+      ["ten minutes have passed", { minutesAgo: 11 }, ["holder"]],
+      ["that machine kept nothing", { workKept: false }, ["holder"]],
+    ])("goes to another machine when %s", async (_when, over, alive) => {
+      const taskId = await answered(over);
+      expect(await claimBy(OTHER, alive.map(() => workerId))).toBe(taskId);
+    });
+  });
+
   it("keeps a finished run's own ending, and drops the mark with it", async () => {
     const taskId = await runningTask();
     await ask(taskId);
@@ -513,7 +548,7 @@ describe.skipIf(!uri)("stopping one run, against a real mongod", () => {
     const taskId = await runningTask({}, { lastRunId: "run-1" });
     await ask(taskId);
 
-    const asked = { kind: "question" as const, text: "Which database?", reason: "", options: [], recommended: "", step: "implement", stepName: "Implement", stepIndex: 0 };
+    const asked = { kind: "question" as const, text: "Which database?", reason: "", options: [], recommended: "", step: "implement", stepName: "Implement", stepIndex: 0, workKept: false };
     expect(await askQuestion(db, { taskId, runId: "run-1", workerId, actorId: bob }, asked)).toEqual({ ok: true });
 
     const after = await read(taskId);
@@ -524,7 +559,7 @@ describe.skipIf(!uri)("stopping one run, against a real mongod", () => {
   });
 
   it("still hands the next run the answer that the stopped one was given", async () => {
-    const { lastQuestionOf } = await import("./last-question");
+    const { lastQuestionOf, stopsSinceDelivery } = await import("./last-question");
     const question = {
       _id: new mongoose.Types.ObjectId(),
       kind: "question",
@@ -539,6 +574,7 @@ describe.skipIf(!uri)("stopping one run, against a real mongod", () => {
       askedAt: new Date(Date.now() - 60_000),
       answer: { option: "", text: "Postgres", by: ann, at: new Date(Date.now() - 50_000) },
     };
+    await db.Grant.create({ subject: new mongoose.Types.ObjectId(ann), relation: "member", object: new mongoose.Types.ObjectId(projectId) });
     const taskId = await runningTask({ question });
     const record = { project: projectId, task: taskId, taskKey: "S-1", worker: workerId, agentName: "Builder", startedAt, costUsd: 0 };
     await db.AgentRun.create({ ...record, runId: "run-0", outcome: "blocked", detail: "Which database?", finishedAt: new Date(Date.now() - 60_000) });
@@ -546,7 +582,7 @@ describe.skipIf(!uri)("stopping one run, against a real mongod", () => {
     await tasks.releaseTask(db, projectId, taskId, { workerId, runId: "run-1" } as never);
     await db.AgentRun.create({ ...record, runId: "run-1", outcome: "stopped", detail: "stopped by Ann Example", finishedAt: new Date() });
 
-    const told = await lastQuestionOf(db, projectId, taskId);
+    const told = await lastQuestionOf(db, { projectId, taskId }, await stopsSinceDelivery(db, projectId, taskId));
 
     expect(told?.text).toContain("Which database?");
     expect(told?.comments.map(({ body }) => body).join()).toContain("Postgres");

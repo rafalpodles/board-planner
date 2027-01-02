@@ -57,7 +57,10 @@ function actionIcon(action: string) {
       return "↺";
     case "handover_accepted":
     case "question_answered":
+    case "plan_approved":
       return "✓";
+    case "plan_rejected":
+      return "×";
     case "hold_taken":
     case "hold_taken_over":
     case "hold_resumed":
@@ -275,6 +278,10 @@ function describeAction(log: ApiActivityLog, people: ReadonlyMap<string, Mention
       return `${userName} answered the agent's question`;
     case "stop_asked":
       return `${userName} asked the machine to stop this run`;
+    case "plan_approved":
+      return `${userName} approved the agent's plan`;
+    case "plan_rejected":
+      return `${userName} rejected the agent's plan`;
     // Whole, not clipped: an edit past the sixtieth character would read as a change to nothing
     case "criterion_added":
       return `${userName} added criterion “${log.newValue}”`;

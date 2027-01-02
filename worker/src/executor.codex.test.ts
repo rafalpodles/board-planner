@@ -58,11 +58,12 @@ function executeWith(
     sourceHome?: string;
     onCost?: (usd: number | undefined) => void;
     taskContext?: TaskContext;
+    boardRules?: string[];
   } = {}
 ) {
   const executor = createExecutor(workerConfig(), { run }, codexAgent(CODEX, { sourceHome: over.sourceHome ?? sourceHome, tmp }));
   return executor.execute({
-    task: claimedTask({ taskContext: over.taskContext ?? null }),
+    task: claimedTask({ taskContext: over.taskContext ?? null, boardRules: over.boardRules ?? [] }),
     worktreePath: worktree,
     worktreeDir: over.worktreeDir ?? recordDir(worktree),
     brief: { prompt: "do it", capability: "edit", model: "gpt-x", fallbackModel: "", timeoutMs: 1000 },
@@ -84,6 +85,14 @@ it("gives a codex step what the board holds around the task, as it does Claude C
   await executeWith(run, { taskContext: { fields: [{ name: "Size", value: "M" }], epic: null, links: [] } });
 
   expect(run.mock.calls[0][1].join("\n")).toContain('- "Size": "M"');
+});
+
+it("gives a codex step that writes the board's rules, as it does Claude Code (BP-1277)", async () => {
+  const run = vi.fn<Runner["run"]>(async () => ok());
+
+  await executeWith(run, { boardRules: ["Money is in cents."] });
+
+  expect(run.mock.calls[0][1].at(-1)).toContain('\n- "Money is in cents."\n\nThis step: do it\n\n---\n\nTask ');
 });
 
 it("tells a codex step to open a picture with the tool Codex has for it (BP-1287)", async () => {

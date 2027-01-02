@@ -15,6 +15,9 @@ export const GATE_COMMANDS = "gate-commands";
 /** Ends one run when the board asks, and goes on to the next task (BP-1278) */
 export const STOP_RUN = "stop-run";
 
+/** Stops at a Plan step for a person to approve the plan. One without it reads the step as Read Only and goes on */
+export const PLAN_STEP = "plan-step";
+
 /** Hands a run the skills its claim came with. One without it is sent none, runs all the same, and its record says so */
 export const SKILLS = "skills";
 

@@ -7,7 +7,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { LoadFailed } from "@/components/ui/LoadFailed";
 import { useToast } from "@/components/ui/Toast";
 import { timeAgo } from "@/lib/time";
-import { COST_PLUS_NOTE, costLabel, endedBadly, endState, skillsLabel } from "@/lib/run-outcome";
+import { COST_PLUS_NOTE, costLabel, endedBadly, endState, repairsLabel, skillsLabel } from "@/lib/run-outcome";
 import { ApiFleetRun } from "@/types";
 import { Loading } from "@/components/ui/Spinner";
 import { SettingsHeading } from "@/components/settings/SettingsHeading";
@@ -102,6 +102,11 @@ export default function FleetRunsPage() {
                       >
                         {timeAgo(run.finishedAt)}
                       </span>
+                      {repairsLabel(run) && (
+                        <span data-testid="run-repairs" className="block text-xs text-text-muted">
+                          {repairsLabel(run)}
+                        </span>
+                      )}
                     </td>
                     <td className={`w-full ${CELL} @min-[34rem]:w-auto`}>
                       <NamedValue label="Task">

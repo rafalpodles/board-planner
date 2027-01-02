@@ -249,6 +249,7 @@ export function registerPlannerTools(server: McpServer): void {
       description:
         "The runs workers have made on a board, newest first: the task, the agent, how each ended (and what refused it), " +
         "minutes and cost (costUsd is null when the run named no price, and the least it can have been unless costComplete). " +
+        "repairs is how often the run sent a change its own checks refused back to the agent (null: an older worker did not say), and repairCostUsd the part of the cost that took. " +
         "mergeRefused marks a failed run that opened its pull request and stopped only at the merge. " +
         "pullRequests gives each one's commit and the checks that judged exactly that commit, passed or refused; a check that is not listed has no result for this commit, " +
         "and null means not reported, never passed. A check that passed started on the commit's files; what it changed while it ran, and files git ignores, are not checked. pushedCommits gives, with the same checks, a commit the run pushed to the task's branch without opening a pull request, as a refused run does: it is no delivery, though a pull request of an earlier run may carry it. fromWorker is true when the record came with an enrolled machine's credential, which the machine's owner could use too; when false, its checks are only the claim of whoever posted it. For a board's admins, as in the app: the detail of a run can carry gate output. " +

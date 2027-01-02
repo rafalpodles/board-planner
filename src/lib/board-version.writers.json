@@ -70,6 +70,7 @@
     "src/lib/github-deployments.ts": "how far deployments were read, shown in Insights only",
     "src/lib/github-webhook.ts": "what the last delivery was, shown in Settings only",
     "src/lib/handover-verdict.ts": "imports only a reader or a constant",
+    "src/lib/last-question.ts": "imports only a reader or a constant",
     "src/lib/pm/mcp-tools.ts": "the PM's connection tokens",
     "src/lib/pm/oauth-writes.ts": "the PM's connection tokens",
     "src/lib/pm/proposal-tools.ts": "imports only a reader or a constant",

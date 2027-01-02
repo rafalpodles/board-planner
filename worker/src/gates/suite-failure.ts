@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { CommandResult } from "../exec.js";
 import { scrub, scrubbedTail, scrubOutput, withoutControl } from "../scrub.js";
-import { comparedLines, copied, hidden, shortened, steady } from "./compared-lines.js";
+import { comparedLines, copied, hidden, MAX_LINE_CHARS, shortened, steady } from "./compared-lines.js";
 
 /** A test suite that ran to its end and failed, as another run of it can be compared with. */
 export interface SuiteFailure {
@@ -22,8 +22,7 @@ export interface SuiteFailure {
 const LAST_LINES = 8;
 const LAST_CHARS = 20_000;
 const MAX_SHOWN_CHARS = 200;
-// The suite can print a line of any length and any number of them, and each is read by every pattern
-const MAX_LINE_CHARS = 500;
+// The suite can print any number of lines, and each is read by every pattern
 const MAX_LINES = 50_000;
 const MAX_CHARS = 5_000_000;
 export const COMPARED_AT_MOST = "50,000 lines or 5 million characters";

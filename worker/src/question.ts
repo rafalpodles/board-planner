@@ -1,4 +1,5 @@
 import { ApiClient, ApiError } from "./api.js";
+import { KEPT_DAYS } from "./kept-work.js";
 import { cleanUntrusted } from "./quote.js";
 import { AgentQuestion, ExecutionResult, SnapshotEntry } from "./types.js";
 
@@ -22,10 +23,14 @@ interface AskedByModel extends AgentQuestion {
 }
 
 export interface AskedByStep extends AskedByModel {
+  /** A plan to approve (plan.ts); absent, a question to answer */
+  kind?: "plan";
   step: string;
   stepName: string;
   /** Where the step stands in the agent's sequence, or null where the run did not say */
   stepIndex: number | null;
+  /** The run's work is committed and recorded, so the next run can go on from it */
+  workKept?: boolean;
 }
 
 export interface QuestionReport {
@@ -41,7 +46,7 @@ export interface QuestionReport {
 
 // Scrubbing twice can change a text (`KEY="a",` loses its comma the second time), and the record of the
 // run and the next prompt scrub again, so it is done here until nothing changes
-function cleaned(value: unknown, { oneLine = false } = {}): string {
+export function cleaned(value: unknown, { oneLine = false } = {}): string {
   let text = typeof value === "string" ? value : "";
   for (let round = 0; round < 10; round++) {
     const clean = cleanUntrusted(text);
@@ -53,7 +58,7 @@ function cleaned(value: unknown, { oneLine = false } = {}): string {
   return text;
 }
 
-function shortened(clean: string, limit: number): string {
+export function shortened(clean: string, limit: number): string {
   if (clean.length <= limit) return clean;
   for (let end = limit - 1; end > 0; end--) {
     const cut = `${clean.slice(0, end).trimEnd()}…`;
@@ -132,16 +137,25 @@ export function filesAfterAQuestion({ keptAt, unpushed }: { keptAt: string; unpu
   return `${what} only on the worker host, in ${keptAt}. The next run replaces it, so copy what you need first.`;
 }
 
+/** In place of `filesAfterAQuestion` where the next run can go on from what this one did. */
+export function goesOnAfterAnAnswer(committed: boolean): string {
+  return `The run goes on from this step once the question is answered${committed ? ", with the files written so far" : ""}, if the same machine takes it within ${KEPT_DAYS} days.`;
+}
+
 // 412: the run lost the task before its question arrived, so there is nowhere to keep it but a comment
 const NOT_KEPT = "could not be kept on the task, because the task had already left that run. If it still matters, answer in a comment.";
 export const ABOVE_NOT_KEPT = `The question above ${NOT_KEPT}`;
 export const NOT_KEPT_ON_THE_TASK = `An earlier run's question ${NOT_KEPT}`;
 
-async function commentTooLate(api: ApiClient, { projectId, taskId, question, commented }: QuestionReport): Promise<void> {
+function commentTooLate(api: ApiClient, { projectId, taskId, question, commented }: QuestionReport): Promise<void> {
+  return commentUnlessGone(api, projectId, taskId, commented ? ABOVE_NOT_KEPT : `${NOT_KEPT_ON_THE_TASK}\n\n${literally(questionText(question))}`);
+}
+
+/** For a comment after the board has just answered, so a 404 is its own: the task is gone */
+export async function commentUnlessGone(api: ApiClient, projectId: string, taskId: string, body: string): Promise<void> {
   try {
-    await api.comment(projectId, taskId, commented ? ABOVE_NOT_KEPT : `${NOT_KEPT_ON_THE_TASK}\n\n${literally(questionText(question))}`);
+    await api.comment(projectId, taskId, body);
   } catch (error) {
-    // The board has just answered 412, so this 404 is its own: the task is gone
     if (!(error instanceof ApiError) || error.status !== 404) throw error;
   }
 }
@@ -149,13 +163,13 @@ async function commentTooLate(api: ApiClient, { projectId, taskId, question, com
 // A board from before the record has no such route (404), and one that refuses the question as written
 // will refuse it again. Either way the task still has to leave the active column, as it always did. A
 // proxy's 404 while the board redeploys answers the move the same way, so the question is then kept.
-const KEEPS_NO_SUCH_QUESTION = new Set([400, 404, 405, 413, 415, 422]);
+export const KEEPS_NO_SUCH_QUESTION = new Set([400, 404, 405, 413, 415, 422]);
 
 export async function askOrMove(api: ApiClient, report: QuestionReport): Promise<void> {
   const { projectId, taskId, runId, review, question } = report;
-  const { text, reason, options, recommended, step, stepName, stepIndex } = question;
+  const { text, reason, options, recommended, step, stepName, stepIndex, workKept = false } = question;
   try {
-    await api.askQuestion({ kind: "question", taskId, runId, question: text, reason, options, recommended, step, stepName, stepIndex });
+    await api.askQuestion({ kind: "question", taskId, runId, question: text, reason, options, recommended, step, stepName, stepIndex, workKept });
   } catch (error) {
     if (error instanceof ApiError && error.status === 412) return commentTooLate(api, report);
     if (!(error instanceof ApiError) || !KEEPS_NO_SUCH_QUESTION.has(error.status)) throw error;

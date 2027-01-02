@@ -32,6 +32,7 @@ export class BranchTakenError extends Error {
     readonly why: string,
     readonly savedTo: string,
     notSaved = "",
+    readonly declined = false,
   ) {
     super(
       savedTo
@@ -356,6 +357,8 @@ const UPLOAD_PACK = "--upload-pack=git-upload-pack";
 const LAST_ASIDE = 50;
 const MAX_ASIDE_REFUSALS = 3;
 const REF_REFUSED = /\[(?:remote )?rejected\]/;
+// Git's own status line: what a hook prints reaches stderr too, behind `remote: `
+const DECLINED = /^ ! \[remote rejected\] .*\((?:[^()]*\bdeclined\b|refusing to allow\b).*\)\s*$/m;
 const NOT_PUSHED_SAYS_GH = /must first push the current branch/;
 const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const AUTHORS_READ = 50;
@@ -372,7 +375,21 @@ function authorName(raw: string): string {
 }
 
 /** The remote answered and would not take this ref, as against a push that never got an answer. */
-class RefusedRefError extends Error {}
+export class RefusedRefError extends Error {
+  constructor(
+    message: string,
+    /** By a rule of the server's, and not for a fault of its own or a branch that moved. */
+    readonly declined: boolean,
+  ) {
+    super(message);
+  }
+}
+
+/** Whether pushing the same commits again would end the same way, or has nothing left to do. */
+export function isUndeliverable(error: unknown): boolean {
+  if (error instanceof BranchTakenError) return error.savedTo !== "" || error.declined;
+  return error instanceof RefusedRefError && error.declined;
+}
 
 interface Next extends Pushed {
   forwardOnly: boolean;
@@ -688,7 +705,7 @@ export function createDelivery(
     );
     if (result.code !== 0) {
       const failed = failure("git push", result);
-      throw REF_REFUSED.test(`${result.stdout}\n${result.stderr}`) ? new RefusedRefError(failed.message) : failed;
+      throw REF_REFUSED.test(`${result.stdout}\n${result.stderr}`) ? new RefusedRefError(failed.message, DECLINED.test(result.stderr)) : failed;
     }
     pushedCommits.pushed(branch, entry);
   }
@@ -799,12 +816,14 @@ export function createDelivery(
 
       let savedTo = "";
       let notSaved = "";
+      let declined = false;
       try {
         savedTo = await aside(worktreePath, branch, next, heads);
       } catch (error) {
         notSaved = String(error);
+        declined = isUndeliverable(error);
       }
-      throw new BranchTakenError(standing.why, savedTo, notSaved);
+      throw new BranchTakenError(standing.why, savedTo, notSaved, declined);
     },
 
     async takenBy(worktreePath, branch, commit, baseSha) {

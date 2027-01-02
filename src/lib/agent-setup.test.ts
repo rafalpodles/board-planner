@@ -192,6 +192,12 @@ describe("a live machine that cannot do the work of the agent Run uses (BP-1249)
       undefined,
     ],
     [
+      "runs a worker that does not know the agent's Plan step",
+      { gap: "machine-cannot-plan" },
+      "Update the worker on your machine to use \"Default\".",
+      undefined,
+    ],
+    [
       "has one of the two tools the agent needs",
       { gap: "machine-lacks-cli", lacks: ["claude", "codex"], lacksTogether: true },
       "\"Default\" needs Claude Code and Codex on one machine. Sign in on your machine (claude auth login, codex login) and restart its worker, or choose another agent.",

@@ -84,7 +84,7 @@ private struct MenuBarLabel: View {
             }
         }
         // The icon is drawn by hand, so nothing but this says what state it is in
-        .accessibilityLabel("Board Planner, \(model.state.panelSummary(now: now, pollSeconds: nil).headline)")
+        .accessibilityLabel(model.state.spokenSummary(now: now))
         .onReceive(tick) { now = $0 }
         // Only while a run is on a stage, and never under Reduce Motion: an idle machine redraws
         // nothing but the once-a-minute clock above.

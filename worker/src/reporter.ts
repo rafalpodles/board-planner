@@ -1,12 +1,13 @@
 import { ApiClient, CommentOptions, StatusIds, StatusOptions } from "./api.js";
 import { Outbox, OutboxOp } from "./outbox.js";
 import { QueuedMerges } from "./queued-merges.js";
-import { AskedByStep, askOrMove, besideTheQuestion, literally, questionText } from "./question.js";
+import { isPlan, leaveOnTheTask } from "./plan.js";
+import { AskedByStep, besideTheQuestion, literally, questionText } from "./question.js";
 import { RedOnBase, redOnBaseComment } from "./red-on-base.js";
 import { scrub } from "./scrub.js";
 import { ClaimedTask } from "./types.js";
 
-const MAX_REASON_CHARS = 2000;
+export const MAX_REASON_CHARS = 2000;
 // A patch is not a reason and does not fit in one. This is the refused change itself, and a human
 // reading it on the board is the whole point of putting it there — cutting it to a reason's length
 // would leave the first file and none of the rest.
@@ -28,9 +29,10 @@ export interface Reporter {
   ): Promise<void>;
   released(task: ClaimedTask, reason: string): Promise<void>;
   requeued(task: ClaimedTask, reason: string): Promise<void>;
-  merged(task: ClaimedTask, prUrl: string, summary: string): Promise<void>;
-  delivered(task: ClaimedTask, prUrl: string, summary: string, mergeQueued?: boolean): Promise<void>;
-  failed(task: ClaimedTask, reason: string): Promise<void>;
+  /** `repaired` is a line for each refusal the run repaired on the way. */
+  merged(task: ClaimedTask, prUrl: string, summary: string, repaired?: string[]): Promise<void>;
+  delivered(task: ClaimedTask, prUrl: string, summary: string, mergeQueued?: boolean, repaired?: string[]): Promise<void>;
+  failed(task: ClaimedTask, reason: string, repaired?: string[]): Promise<void>;
   /** A project's own commands stopped the run before any step: not the task's doing, so no attempt is spent. */
   settingsFault(task: ClaimedTask, reason: string): Promise<void>;
   /** The repository's tests were red before the run changed anything: to a person, and no attempt is spent. */
@@ -72,6 +74,9 @@ function safePatch(patch: string): string {
   const cut = safe.lastIndexOf("\n", MAX_PATCH_COMMENT_CHARS);
   return `${safe.slice(0, cut > 0 ? cut : MAX_PATCH_COMMENT_CHARS)}\n[patch truncated]`;
 }
+
+const repairedNote = (repaired: string[]): string =>
+  repaired.length ? `\n\nRefused earlier in this run, and repaired:\n\n${repaired.map((line) => `- ${scrub(line)}`).join("\n")}` : "";
 
 export function createReporter(
   api: ApiClient,
@@ -159,19 +164,20 @@ export function createReporter(
     },
 
     // The comment stays with a board that keeps the question too: it says what becomes of the files,
-    // the PM reads it, and it is all there is on a board from before the record
+    // the PM reads it, and it is all there is on a board from before the record. A plan gets none: the
+    // board that handed out a Plan step keeps the plan, and nothing was written
     async asked(task, question, files) {
       lastRelease.delete(task.taskId);
-      const commented = await comment(
+      const commented = !isPlan(question) && await comment(
         task,
         `The execution worker stopped: the agent needs an answer before it can finish.\n\n${literally(questionText(question))}\n\n${safeText(besideTheQuestion(question, files))}`,
         { repeatsQuestion: true }
       );
       const op = { projectId: task.projectId, taskId: task.taskId, runId: task.runId, review: statusIds.review, question, commented };
       try {
-        await askOrMove(api, op);
+        await leaveOnTheTask(api, op);
       } catch (error) {
-        queue(task, { kind: "question", ...op }, "leave the question on the task", error);
+        queue(task, { kind: "question", ...op }, isPlan(question) ? "leave the plan on the task" : "leave the question on the task", error);
       }
     },
 
@@ -207,15 +213,15 @@ export function createReporter(
       await release(task, { refund: false });
     },
 
-    async merged(task, prUrl, summary) {
+    async merged(task, prUrl, summary, repaired = []) {
       // The url is built by delivery.ts from gh output and its regex admits userinfo, so a
       // credential-bearing remote would otherwise publish its token as a permanent comment
-      await report(task, statusIds.done, `Merged ${scrub(prUrl)}\n\n${safeText(summary)}`);
+      await report(task, statusIds.done, `Merged ${scrub(prUrl)}\n\n${safeText(summary)}${repairedNote(repaired)}`);
     },
 
     // No Merge step, or one that left GitHub's auto-merge armed: either way nothing has landed on
     // the base branch yet, so review, not done. A queued one is watched until GitHub settles it.
-    async delivered(task, prUrl, summary, mergeQueued = false) {
+    async delivered(task, prUrl, summary, mergeQueued = false, repaired = []) {
       const what = mergeQueued
         ? `Opened ${scrub(prUrl)} with auto-merge armed: GitHub merges what is still open once the base branch's required checks and reviews pass. This worker moves the task to done when it does.`
         : `Opened ${scrub(prUrl)} for review. The worker did not merge it.`;
@@ -233,12 +239,12 @@ export function createReporter(
           queuedAt: new Date().toISOString(),
         });
       }
-      await report(task, statusIds.review, `${what}\n\n${safeText(summary)}`);
+      await report(task, statusIds.review, `${what}\n\n${safeText(summary)}${repairedNote(repaired)}`);
     },
 
-    async failed(task, reason) {
+    async failed(task, reason, repaired = []) {
       const attempt = task.attempts > 0 ? ` on attempt ${task.attempts}` : "";
-      await report(task, statusIds.review, `The execution worker gave up${attempt}.\n\n${safeText(reason)}`);
+      await report(task, statusIds.review, `The execution worker gave up${attempt}.\n\n${safeText(reason)}${repairedNote(repaired)}`);
     },
 
     async settingsFault(task, reason) {

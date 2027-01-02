@@ -1,4 +1,4 @@
-import { scrub } from "./scrub.js";
+import { scrub, withoutControl } from "./scrub.js";
 
 const LINE_BREAKS = /\r\n?|[\u0085\u2028\u2029]/g;
 // A joiner and the emoji selector (FE0F) are judged by what they stand between, the rest never show
@@ -17,6 +17,11 @@ function withoutUnprinted(text: string): string {
     const after = printed.charCodeAt(at + joiners.length);
     return WRITTEN_JOINERS.has(joiners) && before > 0x7f && after > 0x7f ? joiners : "";
   });
+}
+
+/** What a terminal would have shown of a text, line by line. Holds what it held of secrets. */
+export function printable(text: string): string {
+  return withoutUnprinted(withoutControl(text).replace(LINE_BREAKS, "\n"));
 }
 
 /** Untrusted text without control characters or secrets, in that order, so nothing unprinted can split a secret. */
@@ -45,11 +50,20 @@ export function quoteCleaned(clean: string, { limit, keep, alreadyCut = false }:
   return `${fenced(kept)}${note}`;
 }
 
+const fenceFor = (text: string, shortest: number): string =>
+  "`".repeat(Math.max(shortest, 1 + Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length))));
+
 /** Text already cleaned, between more backticks than it holds. */
 export function fenced(text: string): string {
-  const longestRun = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
-  const fence = "`".repeat(Math.max(3, longestRun + 1));
+  const fence = fenceFor(text, 3);
   return `${fence}\n${text}\n${fence}`;
+}
+
+/** Text already cleaned, on one line of a comment as code, which nothing in it can close. */
+export function inCode(text: string): string {
+  const line = text.replace(/\s+/g, " ");
+  const fence = fenceFor(line, 1);
+  return `${fence} ${line} ${fence}`;
 }
 
 /** Untrusted text on one line, whole, in quotes it cannot close. */

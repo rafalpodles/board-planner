@@ -8,7 +8,7 @@ import { GateContext } from "../types.js";
 import { claimedTask } from "../__fixtures__/task.js";
 import { recordDir, SANDBOX_COMMAND, UNCONFINED_REASON } from "../sandbox.js";
 import { NPM_PATH } from "../__fixtures__/tool-paths.js";
-import { LOOPBACK_ONLY_NOTE } from "./confined-npm.js";
+import { LOOPBACK_ONLY_NOTE, npmCacheDir } from "./confined-npm.js";
 import { UNCONFINED_ESCAPE_HATCH } from "../env.js";
 
 const TIMEOUT_MS = 5000;
@@ -156,6 +156,8 @@ describe("testRunGate", () => {
       // This run's own scratch directory, inside the machine's temp tree and gone when the
       // command ends — not the whole of `/var/folders`, which every process of this user writes to
       expect.stringMatching(/^W1=.*cp-gate-/),
+      // The same for the cache directory macOS names for the user (BP-1345)
+      expect.stringMatching(/^W2=\/private\/var\/folders\/[^/]+\/[^/]+\/C\/cp-gate-/),
     ]);
   });
 
@@ -201,7 +203,7 @@ describe("testRunGate", () => {
     await testRunGate(runner, NPM_PATH, TIMEOUT_MS).run(context);
 
     const args = run.mock.calls[0][1];
-    expect(args.filter((_, index) => args[index - 1] === "-D")).toHaveLength(2);
+    expect(args.join(" ")).not.toContain(npmCacheDir());
     expect(run.mock.calls[0][2].env?.npm_config_cache).toBeTruthy();
   });
 

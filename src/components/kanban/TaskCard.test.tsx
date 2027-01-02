@@ -601,3 +601,13 @@ describe("TaskCard assignee colour", () => {
     );
   });
 });
+
+describe("TaskCard pull requests", () => {
+  it("names the ones it has no room for as their own site writes them", () => {
+    const link = (number: number, provider: "github" | "gitlab") => ({ _id: `${number}`, provider, number, title: `Change ${number}`, state: "open", url: `https://git.example/${number}` });
+    renderCard({ task: { ...task, linkedPRs: [link(1, "github"), link(2, "github"), link(3, "github"), link(4, "gitlab"), link(5, "github")] } as ApiTask });
+
+    expect(screen.getByText("+2").parentElement?.title).toBe("!4 Change 4, #5 Change 5");
+    expect(screen.getByText("and 2 more pull requests")).toBeTruthy();
+  });
+});

@@ -42,6 +42,18 @@ final class SurfaceSnapshots: XCTestCase {
         }
     }
 
+    func testPanelWithQuestions() {
+        for (name, state, count) in [
+            ("panel-waiting-idle", Fixtures.idle, 1), ("panel-waiting-needs-human", Fixtures.needsHuman, 2),
+            ("panel-waiting-working", Fixtures.working, 3), ("panel-waiting-many", Fixtures.idle, 7),
+            ("panel-waiting-full", Fixtures.idle, 20),
+        ] {
+            Snapshot.render(
+                PanelView(model: AppModel(previewState: state, config: Fixtures.waiting(count))),
+                name: name, width: 340)
+        }
+    }
+
     func testMenuBarIcon() {
         struct Strip: View {
             var body: some View {

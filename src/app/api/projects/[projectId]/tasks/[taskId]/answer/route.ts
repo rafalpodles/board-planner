@@ -6,7 +6,10 @@ import { taskVerdict } from "@/lib/task-permission";
 import { rendersBlank } from "@/lib/identifiers";
 import { answerQuestion } from "@/lib/task-questions";
 import { withApiExecution } from "@/lib/task-execution-view";
+import { PLAN_VERDICTS, type PlanVerdict } from "@/types";
 import { ANSWER_NEEDS_A_PERSON, answersAsAPerson, MAX_ANSWER_CHARS, toApiQuestion } from "@/lib/task-question-record";
+
+const isVerdict = (value: unknown): value is PlanVerdict => PLAN_VERDICTS.includes(value as PlanVerdict);
 
 const textOf = (value: unknown) => (typeof value === "string" && !rendersBlank(value) ? value.trim() : "");
 
@@ -29,7 +32,15 @@ export const POST = withProjectAccessOrWorker(
     }
     const option = textOf(body.value.option);
     const text = textOf(body.value.text);
-    if (!option && !text) return NextResponse.json({ error: "Choose an option or write an answer" }, { status: 400 });
+    const { verdict, basis } = body.value;
+    if (verdict !== undefined && !isVerdict(verdict)) {
+      return NextResponse.json({ error: `verdict must be one of ${PLAN_VERDICTS.join(", ")}` }, { status: 400 });
+    }
+    if (verdict === "approved" && typeof basis !== "string") {
+      return NextResponse.json({ error: "basis must be the plan.basis of the task you read" }, { status: 400 });
+    }
+    if (verdict && option) return NextResponse.json({ error: "A plan has no options" }, { status: 400 });
+    if (!verdict && !option && !text) return NextResponse.json({ error: "Choose an option or write an answer" }, { status: 400 });
     if (text.length > MAX_ANSWER_CHARS) {
       return NextResponse.json({ error: `An answer can be at most ${MAX_ANSWER_CHARS} characters` }, { status: 400 });
     }
@@ -37,7 +48,7 @@ export const POST = withProjectAccessOrWorker(
     const result = await answerQuestion(
       db,
       { projectId, taskId, questionId, actorId: String(user._id) },
-      { option, text },
+      { option, text, ...(verdict ? { verdict, basis: typeof basis === "string" ? basis : "" } : {}) },
       { whileAssignedTo: heldAsAssignee || edit.asAssignee ? String(user._id) : null, holdActor: holdActorOf(user, request) }
     );
     if (!result.ok) return NextResponse.json(refusalBody(result), { status: result.status });

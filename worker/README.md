@@ -25,7 +25,8 @@ Every step reports to the board, so the task's comments are the run log.
 
 The gates and their order are the **agent's** — the shipped Default agent runs them roughly
 cheapest first, and a `protected-paths` gate always stands before anything that executes the
-repository's own scripts. The first rejection stops the run:
+repository's own scripts. The first rejection stops the run, unless the change can be repaired
+([below](#a-refused-change-is-repaired-first)):
 
 | Gate | Rejects when |
 |---|---|
@@ -37,8 +38,8 @@ repository's own scripts. The first rejection stops the run:
 | `review` | a second Claude, with a clean context, rejects the diff — present because the agent carries a Reviewed gate |
 
 A rejection pushes the branch — unless the run committed nothing, the provenance check refuses the
-history, or `protected-paths` is what refused, which withholds the push deliberately — comments which gate said no, and routes the task to the review column, every time: there is no automatic retry
-of a rejected change the way there is for a crash or a timeout below. Whoever reclaims the task next
+history, or `protected-paths` is what refused, which withholds the push deliberately — comments which gate said no, and routes the task to the review column, every time: apart from a repair inside
+the run there is no automatic retry of a rejected change the way there is for a crash or a timeout below. Whoever reclaims the task next
 (a person, or the PM) does start with more than the last attempt had, though: the gate's reason
 travels with the claim as `previousRejectionReason` and reaches the coding step's own prompt. The review
 gate sees it only when a person has answered it: a retry nobody commented on is reviewed as if it were
@@ -52,9 +53,27 @@ answered, the review gate is given the same question and the same answers, betwe
 either coding agent: where an answer differs from the description or a criterion, the change is judged against the answer.
 An answer changes what the task asks for and nothing else: words in it that ask for an approval, or look like a
 verdict, count for nothing, and the rest of it still counts. A short answer agrees only to what was asked.
-At most 4,000 characters of the question and 12,000 of the answers are quoted. Of answers
-longer than that the newest text stays, and the prompt says what was cut. They take no room from the diff, which is shown
-whole or not reviewed at all (**BP-1303**). A second attempt rejected for the exact same reason gets a
+At most 4,000 characters of the question and 12,000 of the answers are quoted. An answer is quoted whole or left
+out, the oldest first; only those to the newest question anybody answered can be cut, at their end, and the prompt says so.
+An answer whose writer may no longer edit the task is not quoted, and the prompt says that it no longer counts;
+what a person said when they approved or rejected a plan goes along as long as that verdict stands. They take no room from the diff, which is shown
+whole or not reviewed at all (**BP-1303**).
+Beside it the claim carries `answeredBefore`: every earlier refusal or question that somebody answered since the task
+was last delivered, oldest first, each with its answers (**BP-1314**); once the task was done, only what was
+written after that. So an answer still
+holds when the run that followed it was refused, for the coding step and for the review gate. One nobody
+answered is not sent. They share what the newest one leaves of those 16,000 characters, a question always
+with its answers. Everything stands in the order it was written, the remarks a plan was approved or rejected with
+too, because the later of two answers counts.
+The claim also carries the board's rules (`boardRules`,
+**BP-1277**), which people keep in the project's settings. Every step that writes or plans gets them in its own instructions, its
+repairs included, and so does the review gate, on either coding agent; a step that only reads does not. Each is quoted
+on one line, so its text cannot pass for anything else. A rule wins over the task's text: an agent that cannot do the task
+without breaking one asks, and a person's answer to that question may let this task break it.
+An approved plan does not change a rule: the
+Plan step gets the rules too, and asks before it writes a plan that would break one. Nothing else makes an exception. The server sends them only to a worker that says `board-rules`
+in `X-CP-Capabilities`. Rules the worker cannot read whole start no run: the task goes back with the attempt counted,
+and the worker says that it needs an update. A second attempt rejected for the exact same reason gets a
 comment saying so, rather than one that reads like a fresh finding.
 A `protected-paths` rejection also records the change on the task, so that a person can read it
 there and **accept** it: the machine then pushes that exact commit and opens a pull request. See
@@ -72,13 +91,14 @@ characters. A board older than this worker sends none, and the prompt is then wh
 
 A picture somebody put in the task reaches the coding step as a file it can open. The claim lists the
 uploaded files that the description, the acceptance criteria and the comments name, as `namedFiles`;
-comments count by the rule above, whenever they were written. A file named only in the answer given on the
-question card is not listed (BP-1329). Before each coding step the worker asks
+comments count by the rule above, whenever they were written, and so does what a person wrote on the card
+of a question or a plan, but not a file named only in the option they chose, which is the agent's wording
+(BP-1329). Before each coding step the worker asks
 the board for them, one at a time, and the board gives a file only to the machine that holds this run of
 this task, and only one of the same board. They go into `cp-pictures-<pid>-…` in the temp directory, outside every
 checkout. The files are read-only, and they are removed as the step ends, however it ends, and what
 a killed worker left is removed at the next start. PNG, JPEG, GIF and WebP, told by their bytes: at most ten a step,
-5 MB each and 20 MB together: those in the answers to what last stopped the task first, then the
+5 MB each and 20 MB together: those in the answers to what stopped the task since its last delivery first, then the
 description, the criteria, and the other comments from the newest. The prompt names each file left out and why, and
 says when its text names an uploaded file by address that the agent does not have. The review gate is
 not given them, and is told so when the task or an answer it reads names one (BP-1325). A picture that
@@ -109,6 +129,44 @@ written while it still waited in the outbox is not among them. A board older tha
 so there the worker posts the comment and moves the task, and the run is recorded as `blocked` on
 either. The comment says `repeatsQuestion`, so a board that shows the question on the task's page sends
 people one notification about it rather than two; an older board ignores that.
+
+A step with the capability `plan` reads the code and changes nothing. Neither CLI may write in the
+worktree or in the clone's `.git` while it runs: the sandbox leaves it one throwaway folder, and nothing is
+committed after it. Its plan, without secrets and at most 8,000 characters long, goes to the same endpoint
+with `kind: "plan"` and the `basis` the claim came with, which names the text the task had then. The run ends
+there, recorded as `blocked`, and the task waits in the review column for somebody in the app to approve or
+reject the plan. The claim of the next run carries `plan`. Once approved, the step is passed by and the model
+steps get the plan, quoted as an agent's words, and the person's remarks apart from it; an agent without the
+step gets them too. A person who stops the run while it plans gets no plan, and the next run starts on one
+again; a plan that reached the board before this machine heard of the stop is kept, and waits for an answer. An approval counts until the task is edited or reaches a done column. After that, or once rejected,
+the plan goes to a new Plan step instead. The review gate gets the remarks as a comment of that person, while the approval counts, and never hears of the plan. A worker says it can
+do this with `plan-step`; a board hands such an agent to no machine that does not. Under
+`CP_ALLOW_UNCONFINED_AGENT=1` nothing stops the step from writing, and the run still ends with its worktree
+deleted and no commit of it carried on.
+
+**The run with the answer goes on from the step that asked (BP-1268).** When a step asks, the worker
+commits what that step wrote, as it would at the step's end, removes the worktree and records in
+`kept-work.json`, in its state directory, the commit, the step, the agent and the checks that passed. The
+next run of the task on this machine builds a new worktree from that commit and begins at that step: the
+steps before it are not run again, the agent is told which files are already changed, and every check after
+the step runs. Ignored files the step wrote are not carried over. The commit is not pushed, so only this
+machine has it. A check that passed before the question is not run again, also where a setting it reads,
+such as the size limit, was changed since. The one exception is the last `build` before the first tests: the
+new worktree has nothing installed, so it runs again just before them. A step that writes gets no
+dependencies installed, as the first step of any run does not. For ten minutes after the answer the board therefore offers the task to no other machine of
+the same owner while this one is taking work; after that any of them may take it.
+
+A run starts over from the base branch, and a comment on the task says why, when the machine that took it
+does not have the work, when the agent was edited since, when a plan it followed is no longer approved,
+when the question is more than seven days old, when the commit cannot be used or when the task now works in
+several repositories. A plan that waits for approval keeps no work. A run in several
+repositories, and one whose question came from a repair of a refused check, always starts over. The work is
+given up once a later run has pushed past it or the worker or the server has refused to push it, and not for
+a server that did not answer or had a fault of its own. Nothing is kept for the next run,
+and the comment names the worktree instead, when somebody else committed in it or when its changes could
+not be read. The branch of a question nobody answered stays in the checkout, as any commit nobody pushed
+does. So does every run when either the board or the worker is
+older than this.
 
 An agent that cannot finish for another reason stops with that reason, which goes on the task as a
 comment, and the task goes to the review column. For both, the first five questions of a task spend no attempt; from the sixth each
@@ -147,6 +205,54 @@ right after the pull request is opened; a later attempt replaces or removes what
 The same goes for the pull request of a refused change a person accepted, where the time between the two is
 the longest; if it cannot be found out there, the worker's log says so and the change stays delivered (BP-1307).
 
+### A refused change is repaired first
+
+When a check refuses what the change did, the worker sends what it printed back to the last step before it that
+writes code, with that step's tool and model, and then runs every check again from the first (BP-1273,
+`repair.ts`). At most two repairs a run.
+
+- **Only what the change can have caused.** A failed build after a good install, failed tests, missing tests,
+  a diff that is too large, and a reviewer's refusal. Never a failed install, a timeout, protected or
+  instruction files, a tampered checkout, a review that could not finish, tests that fail on base too, or a
+  program or package that is missing with and without the change. And not once the run has pushed, nor with
+  less than five minutes of it left.
+- **What the step is told** instead of its own prompt: the files the change touches, which check refused it,
+  and what that printed, standard output and errors cut apart so that warnings on one do not push the failure
+  off the other. It is scrubbed of secrets and quoted as data. A plan a person approved goes along with their
+  remarks, as what the change follows and not as work to do again. It is told to leave running the checks to the
+  worker. The review gate is never told of a repair; the comment on the delivered change lists what was refused
+  and repaired.
+- **What is taken back first.** Files the check left behind, and edits it made, so that they are in no commit.
+  Files git ignores go too when this check added them, so that no later check reads them. One that was there
+  before and the check changed stays as it is, and so may an empty folder. A repair that commits a file a check
+  wrote is refused.
+- **Tests stay.** A repair may edit tests. The usual ways to remove, rename or skip a test are refused, as
+  `test-cases.ts` reads them in the source of the common languages, file by file. Other ways are not seen: a
+  name built while the test runs, a skip moved within a file, a weaker assertion. Those are for the reviewer to
+  see, and an agent without a Reviewed gate has nobody to see them.
+- **It ends the run** when the repair fails, runs out of time, meets the usage limit or commits nothing, when
+  the same check then refuses in the same way (but for times and process ids), when no check may run over what
+  the repair left, when a check ran out of time with less of the run left than it usually gets, when the repair
+  put a picture of the task into the change, or when the agent answers that the change did not cause this, which
+  the comment quotes. The task then keeps the refusal that was being repaired, and the branch the commit it
+  judged. After two repairs, or a refusal nothing can repair, it is the latest refusal and commit. Either way the
+  comment says what was sent back, and the attempt is spent. A worktree that cannot be put back is kept, the
+  comment says where it is, and nothing of the repair is pushed.
+- **A question asked in a repair** ends the run as any question does. The refused commit is not pushed and stays
+  in the kept worktree, and the comment says what was being repaired.
+- **A person who stops the run** during a repair gets the refused commit pushed, by the rules of any other stop,
+  and nothing of the repair. Once the repair is in and its checks run again, it is the repaired commit. The
+  comment says which.
+- **A run that continues from a commit** can have that earlier work repaired too. A repair that comes to nothing
+  goes back to it.
+- **The record** has the number of repairs and what those calls cost, which is part of the run's cost. The
+  reviews that run again are in the run's cost only.
+
+- **In several repositories** (BP-1294) the step is told which one refused and what the change touches in each,
+  and may change any of them. Every check then runs again in each one that carries a change. Two repairs in all,
+  not for each. The rules on tests and on what is taken back hold in each, and a repair that is not taken is
+  taken back in every one.
+
 ### Tests that were already failing
 
 When the suite runs to its end and fails, the worker runs it again on the base commit before it blames the
@@ -180,8 +286,8 @@ still red there.
   the end of an output where nearly everything after it is hidden too. A key that is cut off before its end is
   not recognised where its lines are wrapped at under 32 characters.
 - **Base is the reason.** The run is recorded as a machine fault, the task goes to the review column with its
-  attempt given back and a comment naming the tests and the commit, and the branch is pushed for inspection (a
-  run in several repositories pushes nothing more, and keeps its worktrees). The run's record lists the tests gate
+  attempt given back and a comment naming the tests and the commit, and the branch is pushed for inspection
+  (in a run in several repositories, in each that carries a change). The run's record lists the tests gate
   as refused on that commit, never as passed, and its detail says that base was red.
 - **It cannot be told** (`undecided`, with a typed reason). The build fails on base, the suite does not finish
   there, the two failures cannot be shown to be the same, a program or a package is missing on both sides and
@@ -504,12 +610,10 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   your usage limit", "out of credits", "spend cap" or "Quota exceeded" message gives the task back with its attempt
   refunded and holds Codex in the same way, so the machine does not run into it again at once. The wording is
   Codex 0.167.0's (**BP-1095**).
-- **A review on Codex takes no skill.** Codex lists the skills in `.agents/skills` and `.codex/skills` in its prompt, and
-  loads the whole of one whose name follows a `$` anywhere in it, a diff included. So the reviewer is started
-  with the list and Codex's own skills switched off, and its clean checkout has no `.agents` or `.codex`
-  folder; the review is told which of the two was taken out. Your own in `~/.agents/skills` are behind the
-  shut home, so with `CP_ALLOW_UNCONFINED_AGENT=1`, which shuts nothing, one whose name follows a `$` in
-  the prompt is still loaded. A Codex that does not know those settings ignores them and goes on (**BP-1297**).
+- **A review on Codex takes no skill.** The reviewer is started with Codex's list of skills, its own skills and
+  every skill it would find switched off, and its clean checkout has no `.agents` or `.codex` folder; the
+  review is told which of the two was taken out. A Codex that does not know those settings ignores them and
+  goes on (**BP-1297**).
 - **A board that cannot claim says so.** A run needs four roles — `approved` to take work from,
   `active` to move it into, `review` and `done` to deliver it to. A board missing any of them is
   refused at the claim with a 409 naming the role, rather than the 204 an empty queue gets; the
@@ -634,12 +738,23 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   agent-written code — a test file is exactly what an Implement step is asked to write — so a step
   that wrote a test which writes to your home, followed by a Test gate that ran it, reached outside
   in two moves. Each command now gets the worktree and a scratch directory of its own (handed to it
-  as `TMPDIR`, so `os.tmpdir()` and `mktemp` find it), and nothing else; the install also gets a
+  as `TMPDIR`, so `os.tmpdir()` and `mktemp` find it; on macOS a cache directory beside
+  it too, below), and nothing else; the install also gets a
   **per-account npm cache** under the temp directory, or wherever `CP_NPM_CACHE` points, never your
   own `~/.npm` — named for the uid, so two workers you run share it. What that leaves: the cache is shared between runs on this machine, so a package an
   agent could get written into it is one a later run installs — npm verifies tarball integrity
   against the lockfile, which bounds it, and your own cache is out of reach either way. A machine
   that cannot confine refuses the gate rather than running it unconfined.
+
+  **Mockito works in the gates without its agent in the pom** (**BP-1345**). Its default mock maker
+  attaches to its own JVM through a file in the temp directory macOS names for the user, which no
+  setting of Java's moves, and the write was refused (`Could not initialize inline Byte Buddy mock
+  maker`). Each gate command now gets `DIRHELPER_USER_DIR_SUFFIX`, which makes macOS answer with the
+  gate's own scratch directory. It moves the user's cache directory as well, which `swiftc` and clang
+  modules use, so the gate gets one of its own there (`/var/folders/…/C/cp-gate-…`), removed with the
+  scratch directory. The variable is not documented by Apple: an integration test fails if a macOS
+  stops honouring it, and a gate there behaves as it did before. It is set only where the worker's
+  `TMPDIR` is the directory macOS gives the user; with another one, add Mockito's `-javaagent`.
 
   **A write a daemon performs on the process's behalf** was the way out that `file-write*` could not
   see (**BP-630**): `(allow default)` leaves `process-exec` and `mach-lookup` open, so a test file
@@ -672,7 +787,8 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   that forwards — an HTTP proxy, an SSH tunnel — is still a way out, and it ignores an IPv6 scope,
   so `fe80::1%en0` or `%utun0` is let through and a packet goes out on that link (narrowing it to
   IPv4 would refuse `::1`, where node binds `localhost` on macOS); unix sockets stay open apart
-  from the named local services below (BP-810) — Docker's usual sockets among them, though one under
+  from other programs' in the temp and cache directories and the named local services below (BP-1345, BP-810) —
+  Docker's usual sockets among them, though one under
   another name would still start a container with the network — and with them name resolution
   through mDNSResponder, so a lookup of a name that encodes
   a secret still reaches a DNS server.
@@ -798,14 +914,20 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   was measured to reopen them. The profile also refuses to run `/bin/launchctl`, read-only
   subcommands included.
 
-  **It is a denylist**, and what it leaves is worth naming. **launchd itself is not refused**, only
+  **Other programs' sockets in the directories macOS gives you** are refused as a whole
+  (**BP-1345**): a step reaches no socket under `/private/var/folders/…/T/` (temp),
+  `C/` (cache) or `0/` unless it is in a directory the step may write. Every confined spawn has the
+  rule: the agent's, the gates' and preflight's. A socket a test makes under its `TMPDIR` or in the
+  worktree still connects.
+
+  **The rest is a denylist**, and what it leaves is worth naming. **launchd itself is not refused**, only
   that binary: a copy re-signed ad hoc inside the worktree runs (measured, and pinned by a test named
   as a known gap), as does any program that speaks to launchd directly. A Docker context, `tmux -S`
   or `WATCHMAN_SOCK` pointing at a socket elsewhere is
   reachable, and so is every other local daemon — ssh-agent through `SSH_AUTH_SOCK`, an SSH
   ControlMaster socket (an open connection to another machine), Rancher Desktop's lima `ssh.sock`,
   and anything not listed above. A project whose tests need Docker (testcontainers, say) cannot
-  reach it from a gate. What it cost was measured: an ordinary unix socket still connects; `npm ci`,
+  reach it from a gate. What it cost was measured: an ordinary unix socket outside those directories still connects; `npm ci`,
   `npm run build` and `npm test` (with a test that serves its own socket), git and `claude
   --version` still succeed; and the executor's real `claude -p` (haiku, an edit step writing one
   file) completed and wrote it. The CLI does call `launchctl` itself, to install and start its own
@@ -889,7 +1011,41 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   `paths` still reach the step, through `--add-dir .` and `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD`.
   Rules with `paths`, the same files in a subdirectory, and an `AGENTS.md` with no `CLAUDE.md` beside it
   are not loaded; the step is told to read those itself.
-  The reviewer gets none of these. Before BP-1123 a step loaded
+
+  **Skills.** A step that runs a model is told which skills the repository has in `.claude/skills` and
+  `.agents/skills`, the same on Claude Code and on Codex (**BP-1261**): the worker reads them from the
+  base commit, also where a run continues an earlier one's work, writes them to a directory of that step's own, which the sandbox lets it read and not
+  write, and lists each one's name, description, folder and path after its own rules. So a skill changed by
+  one step is not what the next one reads. The directory is removed when the step ends, and one left by a
+  worker that was killed is usually removed when a worker next starts here. A skill is a folder directly in
+  one of the two with a `SKILL.md`. Only text files are taken, up to 256 KB a file, and 80 files and 2 MB a
+  skill; a link is followed inside the repository and nowhere else. A run takes at most 50 skills, 16 MB of
+  them and 64 KB of names and descriptions from its repositories, and looks at 200 entries a skill and 2000 a folder. A skill whose
+  header says `disable-model-invocation: true` (or `yes`, or `on`) was kept for people by its author and is
+  not handed over, nor is any skill of that repository with the same name or folder name; of these only one
+  that is not its copy is named on the task. A skill called `board-rules` is left out too, since the board's own
+  rules go by that name (**BP-1277**). One whose header the
+  worker cannot read, because it is indented as a whole, written as `{…}` or never closed, is left out too; a
+  `SKILL.md` over 1 MB is not opened at all. Whatever is left out is said once on the task, and so is a skill
+  this machine could not write: the step goes on without it. In a run over several repositories the list says
+  which one each skill is from.
+  The skills people chose for the agent in the board's library are handed over in the same way and under the
+  same limits, 4 MB for all of them together (**BP-1263**). They come with the claim, as they are at that
+  moment, and a worker gets them because it says `skills` in `X-CP-Capabilities`. They are counted first, so a
+  repository's skills never take their place. A chosen skill and a repository's with the same name are both
+  listed, each with where it is from. The run's record names every skill its steps had: the version of a
+  chosen one, the folder and commit of a repository's. The worker itself runs no script of a skill.
+  The copies are not executable, so a step runs a skill's script through its interpreter, as in
+  `sh path/to/script.sh`. With `CP_ALLOW_UNCONFINED_AGENT=1` nothing stops a step from writing to its own
+  copy; the next step still gets a new one.
+  Neither CLI's own skill system is used: Claude Code has no `Skill` tool here, and Codex is started with its
+  list off and with every skill it would find switched off by its path: in `.agents/skills` and
+  `.codex/skills` of the checkout and the folders above it, in `~/.agents/skills` and in `/etc/codex/skills`.
+  So nothing in a step's text loads one, and those that were only there for Codex are no longer listed. With
+  over 5000 folders in one of these places, or 50 KB of paths, or a link there that leads out of the checkout,
+  nothing runs on Codex and the run says why: it is the checkout's own folders that cost the task an attempt,
+  and the machine's that count as its fault and hold Codex for 15 minutes, as a usage limit does (`node_modules` counts, hidden folders do not).
+  The reviewer gets none of these, skills included. Before BP-1123 a step loaded
   `~/.claude/settings.json` — and every hook there that writes anything failed. Measured on CLI
   2.1.269: `SessionStart` hooks returning `Failed to run: EPERM … mkdir
   '~/.claude/session-env/<session>'`. They exit 1, which is non-blocking, and the run completed
@@ -1081,6 +1237,7 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   | `credential` | register response | an `Authorization` header | never argv, never a path; `fetch` itself refuses a header value carrying a newline |
   | `heartbeatMs` | register response | `setTimeout` | a positive number or the bootstrap retry |
   | `command` | heartbeat, SSE, socket | a handler name | matched against a closed list |
+  | `waiting[].key`, `.title` | heartbeat | `GET /config` on the local socket, and a link in the app | `parseWaiting` — a task key's shape, a title of one line without control characters, nothing else of the entry. The agent can read the socket, so a question's text is not on it, in an outcome either |
   | `project`, `taskId`, `runId` | assignment, claim | path segments in a URL on this worker's own server | deliberately unchecked: whatever they contain, the request still goes to the server that sent them, and a server addressing itself is not a boundary |
   | `remote` | assignment | compared for equality against `repos.json` | never a path — the checkout is found by lookup, and the server never names a directory |
   | `baseBranch` | project policy | `git ls-remote -- <url> refs/heads/<baseBranch>`, `git fetch --no-tags -- <url> <baseBranch>`, `gh pr create --base` | a git ref name, refused where an admin sets it and again in `applyPolicy`; delivery re-checks it and drops `--base` rather than pass a value that is not one, and the two remote calls keep it behind `--`. It no longer reaches `git diff` at all: since BP-382 the gates diff against the resolved base **sha**, and that sink refuses anything that is not `[0-9a-f]{7,64}` |
@@ -1135,9 +1292,9 @@ the queue with the attempt counted, so a supervisor restarting in a loop cannot 
   worker leaves its own commit alone too, because replacing it would also drop what is under it.
   The branch is read at the address the push goes to, so a checkout with a `pushurl` of its own is judged
   by the repository it pushes to.
-- **A run can continue from a commit instead of starting over (BP-1293).** Nothing in the worker asks for
-  it yet; `startFrom` in `pipeline.ts`, and the field of the same name for each repository of a run in
-  several, is where a caller names the commit by its full id. Two values then stand where a run from base
+- **A run can continue from a commit instead of starting over (BP-1293).** The run that gets the answer to
+  a question does (BP-1268), in one repository. `startFrom` in `pipeline.ts`, and the field of the same name
+  for each repository of a run in several, is where any other caller names the commit by its full id. Two values then stand where a run from base
   has one. The **merge base**, where the commit left the base branch, is what the gates, the diff size,
   the review and a held decision judge the change from, the earlier commits included. The **start** is
   what the history check counts this run's own commits from. The worktree is a new one, so nothing an
@@ -1461,8 +1618,10 @@ task of such a project inherits all of them; there is no per-task choice.
   ignored-file checks run on all of them, including one the agent was not meant to touch. Gates run in
   each repository the agent changed, one gate at a time across the repositories, each with the time
   that is left of the run's ceiling.
-- **All or none.** Nothing is pushed until every changed repository has passed every gate before the
-  push, and a refusal in any of them pushes nothing more anywhere. A repository the agent left unchanged
+- **All or none.** Nothing is delivered until every changed repository has passed every gate before the
+  push. A change that is refused in one, and not repaired, is pushed for inspection in every repository it
+  touched, with no pull request, or in none when one of them must not be pushed or the Protected files gate
+  refused it. The comment says where the work of each is. A repository the agent left unchanged
   gets no gate, no push and no pull request. A run that changed none is refused. When the branch holds
   somebody else's commits in one of them, the work of every changed repository goes to a branch with
   another name and no pull request is opened in any.
@@ -1479,7 +1638,7 @@ task of such a project inherits all of them; there is no per-task choice.
   what did not, and nothing is rolled back.
 
 What it does not do yet: a refusal in a run across several repositories offers no decision to accept
-(the worktrees are kept and the change is in the comment), the Review gate reads one repository's diff,
+(after the Protected files gate the worktrees are kept and the change is in the comment), the Review gate reads one repository's diff,
 and one base branch, one set of diff limits, one set of gate commands and one working directory apply
 to all of them.
 

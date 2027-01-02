@@ -323,6 +323,7 @@ export const GROUPS = {
     "agent-question.spec.ts",
     "question-card.spec.ts",
     "pictures-reach-the-agent.spec.ts",
+    "plan-approval.spec.ts",
     "in-app-notifications.spec.ts",
     "board-feed-notifications.spec.ts",
     "notification-grid-delivery.spec.ts",

@@ -21,8 +21,11 @@ vi.mock("@/lib/task-service", async (importOriginal) => ({
 }));
 vi.mock("@/lib/grants", async (importOriginal) => ({ ...(await importOriginal<typeof import("./grants")>()), canBeAssigned: async () => true }));
 
-const { askQuestion, answerQuestion, EARLIER_QUESTIONS_KEPT, NOT_HELD_BY_THE_RUN } = await import("./task-questions");
-const { ALREADY_ANSWERED, ARCHIVED_SINCE, MOVED_SINCE, NO_SUCH_QUESTION, RUN_SINCE } = await import("./task-question-record");
+const {
+  askQuestion, answerQuestion, EARLIER_QUESTIONS_KEPT, NOT_HELD_BY_THE_RUN, PLAN_NEEDS_A_VERDICT, QUESTION_TAKES_NO_VERDICT,
+} = await import("./task-questions");
+const { planBasis } = await import("./task-plan");
+const { AGENT_DOES_NOT_PLAN, ALREADY_ANSWERED, ARCHIVED_SINCE, EDITED_SINCE_SHOWN, MOVED_SINCE, NO_AGENT_TO_CARRY_IT_OUT, NO_SUCH_QUESTION, RUN_SINCE } = await import("./task-question-record");
 const { CHANGED_MEANWHILE, FREE_QUESTIONS, HANDED_ON } = await import("./task-service");
 const { HOLD_LEASE_MS, PERSON, UNATTENDED } = await import("./task-hold");
 
@@ -74,6 +77,8 @@ function board(task: Doc, { columns = COLUMNS, columnRules = [], beforeWrite }: 
       },
     },
     Project: { findById: () => query({ _id: PROJECT, key: "AA", columns, columnRules }) },
+    AgentBlock: { find: () => query([{ key: "plan-for-approval" }] as never) },
+    Agent: { findById: (id: string) => query({ composition: { analysis: id === "planner" ? [{ key: "plan-for-approval" }] : [], implementation: [{ key: "implement" }] } }) },
     User: { findById: (id: unknown) => query(String(id) === BEN ? { _id: BEN, username: "ben", fullName: "Ben" } : { _id: id, username: "anna", fullName: "Anna" }) },
   };
   return { db: db as never, task: () => doc as Doc, remove: () => (doc = null) };
@@ -101,6 +106,7 @@ const ASKED = {
   step: "implement",
   stepName: "Implement",
   stepIndex: 1,
+  workKept: false,
 };
 
 const ask = (db: never, runId = "r1", workerId = "w1") => askQuestion(db, { taskId: TASK, runId, workerId, actorId: MACHINE }, ASKED);
@@ -531,5 +537,180 @@ describe("an answer", () => {
 
     expect(await answer(db, ANNA, { option: "Oracle", text: "" })).toMatchObject({ ok: false, status: 400 });
     expect(task().status).toBe("review");
+  });
+});
+
+// BP-1276
+describe("a plan", () => {
+  const TEXT = { title: "Store it", description: "In a database", checklist: [] as never[] };
+  const BASIS = planBasis(TEXT);
+  const planned = (over: Doc = {}, question: Doc = {}) =>
+    waiting({ ...TEXT, agent: "planner", ...over }, { kind: "plan", text: "1. Add a table", options: [], recommended: "", reason: "", basis: BASIS, ...question });
+  const approve = (db: never, over: Doc = {}, options = {}) => answer(db, ANNA, { option: "", text: "", verdict: "approved", basis: BASIS, ...over } as never, options);
+  const reject = (db: never, text = "Too large") => answer(db, ANNA, { option: "", text, verdict: "rejected" } as never);
+
+  it("is left on the task like a question, and its attempt comes back", async () => {
+    const { db, task } = board(running());
+    await askQuestion(db, { taskId: TASK, runId: "r1", workerId: "w1", actorId: MACHINE }, { ...ASKED, kind: "plan", text: "1. Add a table", options: [], basis: BASIS });
+
+    expect(task()).toMatchObject({ status: "review", question: { kind: "plan", state: "open", basis: BASIS }, execution: { attempts: 0 } });
+    expect(createNotifications.mock.calls[0][1]).toMatchObject({ type: "agent_asks", title: "Plan to approve on AA-7", body: "1. Add a table" });
+  });
+
+  it("is announced in plain words, whatever it is formatted with", async () => {
+    const text = "## What Changes\n\n- **Invoices** keep `owner`\n  - also old ones\n\n### Tests ###\n```ts\na();\n```\n> 1. Run them";
+    const { db } = board(running());
+    await askQuestion(db, { taskId: TASK, runId: "r1", workerId: "w1", actorId: MACHINE }, { ...ASKED, kind: "plan", text, options: [], basis: BASIS });
+
+    const { body, email } = createNotifications.mock.calls[0][1];
+    expect(body).toBe("What Changes: Invoices keep owner also old ones Tests: a(); 1. Run them");
+    expect(email.quote.text).toBe(body);
+  });
+
+  it("waits for a person, so the PM is not asked to review it, as it is for a question", async () => {
+    const plan = board(running());
+    await askQuestion(plan.db, { taskId: TASK, runId: "r1", workerId: "w1", actorId: MACHINE }, { ...ASKED, kind: "plan", options: [], basis: BASIS });
+    await ask(board(running()).db);
+    expect(announceStatusChange.mock.calls.map(([, move]) => move.forAPerson)).toEqual([true, false]);
+  });
+
+  it("is written by nobody but the run that holds the task", async () => {
+    const { db, task } = board(running());
+    const given = { ...ASKED, kind: "plan" as const, options: [], basis: BASIS };
+
+    expect(await askQuestion(db, { taskId: TASK, runId: "r1", workerId: "w2", actorId: MACHINE }, given)).toMatchObject({ status: 412 });
+    expect(await askQuestion(db, { taskId: TASK, runId: "r2", workerId: "w1", actorId: MACHINE }, given)).toMatchObject({ status: 412 });
+    expect(task().question).toBeUndefined();
+  });
+
+  it("goes back to work approved, with the remarks and the text it was approved for", async () => {
+    const { db, task } = board(planned());
+
+    expect(await approve(db, { text: "Keep it small" })).toMatchObject({ ok: true });
+    expect(task()).toMatchObject({
+      status: "next",
+      execution: { attempts: 0 },
+      question: { state: "answered", answer: { verdict: "approved", text: "Keep it small", basis: BASIS, by: new Types.ObjectId(ANNA) } },
+    });
+    expect(logActivities.mock.calls[0][1].map((row: Doc) => row.action)).toEqual(["plan_approved", "status_changed"]);
+    expect(announceStatusChange).toHaveBeenCalledOnce();
+  });
+
+  it("stays in review when rejected, where no machine claims it, and the people on the task are told why", async () => {
+    const { db, task } = board(planned({ watchers: [BEN] }));
+
+    expect(await reject(db)).toMatchObject({ ok: true });
+    expect(task()).toMatchObject({ status: "review", question: { state: "answered", answer: { verdict: "rejected", text: "Too large" } } });
+    expect(logActivities.mock.calls[0][1].map((row: Doc) => row.action)).toEqual(["plan_rejected"]);
+    expect(announceStatusChange).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(createNotifications).toHaveBeenCalledOnce());
+    expect(createNotifications.mock.calls[0][1]).toMatchObject({
+      type: "agent_asks",
+      title: "Anna rejected the plan for AA-7",
+      body: "Too large",
+      actorId: ANNA,
+      recipientIds: expect.arrayContaining([BEN]),
+      email: { quote: { who: "Anna" } },
+    });
+  });
+
+  it("says nothing of a reason in the notification when none was given", async () => {
+    expect(await reject(board(planned({ watchers: [BEN] })).db, "")).toMatchObject({ ok: true });
+    await vi.waitFor(() => expect(createNotifications).toHaveBeenCalledOnce());
+    const told = createNotifications.mock.calls[0][1];
+    expect(told).toMatchObject({ title: "Anna rejected the plan for AA-7", body: "" });
+    expect(told.email).not.toHaveProperty("quote");
+  });
+
+  it("is not approved by somebody who read an older text of the task", async () => {
+    const { db, task } = board(planned({ description: "In a file" }));
+
+    expect(await approve(db)).toEqual({ ok: false, status: 409, error: EDITED_SINCE_SHOWN });
+    expect(task().status).toBe("review");
+
+    expect(await approve(db, { basis: planBasis({ ...TEXT, description: "In a file" }) })).toMatchObject({ ok: true });
+  });
+
+  it("is out of date, not approved for the new text, when an edit lands between the read and the write", async () => {
+    const { db, task } = board(planned(), { beforeWrite: (doc) => (doc.description = "In a file") });
+
+    await approve(db);
+
+    expect((task().question as { answer: Doc }).answer.basis).toBe(BASIS);
+    expect(planBasis(task() as never)).not.toBe(BASIS);
+  });
+
+  it("is not approved for an agent without a Plan step, and can still be rejected", async () => {
+    for (const [agent, error] of [["coder", AGENT_DOES_NOT_PLAN], [undefined, NO_AGENT_TO_CARRY_IT_OUT]] as const) {
+      const { db, task } = board(planned({ agent }));
+      expect(await approve(db)).toEqual({ ok: false, status: 409, error });
+      expect(await reject(db)).toMatchObject({ ok: true });
+      expect(task().status).toBe("review");
+    }
+  });
+
+  it("is not approved when the agent changes between the read and the write", async () => {
+    const { db, task } = board(planned(), { beforeWrite: (doc) => (doc.agent = "coder") });
+
+    expect(await approve(db)).toMatchObject({ ok: false, status: 409, error: CHANGED_MEANWHILE });
+    expect(task().status).toBe("review");
+  });
+
+  it("is approved for whoever the task was given to meanwhile", async () => {
+    const { db, task } = board(planned({ assignee: BEN }));
+    expect(await approve(db)).toMatchObject({ ok: true });
+    expect(task().assignee).toBe(BEN);
+  });
+
+  it.each([
+    ["moved", { status: "todo" }, {}, /moved since the plan was written/],
+    ["archived", { archivedAt: new Date() }, {}, /Restore it to approve or reject its plan/],
+    ["taken up by a run", { execution: { workerId: "w1", runId: "r2", lastRunId: "r2" } }, {}, /run has taken the task up again since the plan/],
+    ["already judged", {}, { state: "answered" }, /already approved or rejected that plan/],
+  ])("takes no verdict on a task %s, and says so of a plan", async (_, over, question, words) => {
+    for (const give of [approve, reject]) {
+      const { db } = board(planned(over, question));
+      expect(await give(db)).toMatchObject({ ok: false, status: 409, error: expect.stringMatching(words) });
+    }
+  });
+
+  describe("where a column became a done one with rules (BP-1253)", () => {
+    const columnRules = COLUMNS.flatMap(({ id }) => ["merged", "ci", "checklist"].map((rule) => ({ column: id, rule, categories: ["bug"] })));
+    const nowDone = (id: string) => ({ columns: COLUMNS.map((column) => (column.id === id ? { ...column, role: "done" } : column)), columnRules });
+    const unmet = { category: "bug", linkedPRs: [] };
+
+    it("sends an approved one to an approved column, not to the done one it came from", async () => {
+      const { db, task } = board(planned(unmet), nowDone("next"));
+      expect(await approve(db)).toMatchObject({ ok: true });
+      expect(task().status).toBe("todo");
+    });
+
+    it("moves a rejected one nowhere", async () => {
+      const { db, task } = board(planned(unmet), nowDone("next"));
+      expect(await answer(db, ANNA, { verdict: "rejected", text: "No" } as never)).toMatchObject({ ok: true });
+      expect(task()).toMatchObject({ status: "review", question: { state: "answered" } });
+      expect(logActivities.mock.calls[0][1].map((row: Doc) => row.action)).toEqual(["plan_rejected"]);
+    });
+
+    it("leaves none to wait in it", async () => {
+      const { db, task } = board({ ...running(), ...unmet }, nowDone("review"));
+      expect(await askQuestion(db, { taskId: TASK, runId: "r1", workerId: "w1", actorId: MACHINE }, { ...ASKED, kind: "plan", options: [], basis: BASIS })).toMatchObject({ ok: false, status: 422 });
+      expect(task()).toMatchObject({ status: "doing" });
+      expect(task()).not.toHaveProperty("question");
+    });
+  });
+
+  it("is not answered like a question, nor a question judged like a plan", async () => {
+    expect(await answer(board(planned()).db)).toEqual({ ok: false, status: 400, error: PLAN_NEEDS_A_VERDICT });
+    expect(await approve(board(waiting(TEXT)).db)).toEqual({ ok: false, status: 400, error: QUESTION_TAKES_NO_VERDICT });
+  });
+
+  it("is kept when a question takes its place while it is carried out", async () => {
+    const approved = { _id: QUESTION_ID, kind: "plan", state: "answered", askedBy: { workerId: "w1", runId: "r0" }, answer: { verdict: "approved", basis: BASIS } };
+    const { db, task } = board({ ...running(), question: approved });
+
+    await ask(db);
+
+    expect(task()).toMatchObject({ question: { kind: "question" }, earlierQuestions: [{ kind: "plan", answer: { verdict: "approved", basis: BASIS } }] });
   });
 });

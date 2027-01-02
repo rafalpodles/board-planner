@@ -121,7 +121,7 @@ export function ReviewQueue({ queue, viewerId }: { queue: ApiReviewQueue; viewer
                 leaveWhenReviewed(row, (done) => `Nothing left to approve: ${done.map(keyOf).join(", ")}.`);
               }}
               onApproved={() => leaveWhenReviewed(row)}
-              onAnswered={() => finish(row, [row], `${keyOf(row)} answered`)}
+              onAnswered={(verdict) => finish(row, [row], `${keyOf(row)} ${verdict ? `plan ${verdict}` : "answered"}`)}
             />
           ))}
         </ol>

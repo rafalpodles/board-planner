@@ -79,10 +79,70 @@ describe("createApiClient", () => {
       attempts: 1,
       previousRejectionReason: "",
       lastQuestion: null,
+      answeredBefore: [],
       taskContext: null,
       namedFiles: null,
+      plan: null,
+      boardRules: [],
       runId: "run-on-the-task",
     });
+  });
+
+  describe("the plan a claim carries (BP-1276)", () => {
+    const basis = "a".repeat(64);
+    const claimed = async (plan: unknown, sequence = agent.sequence) => {
+      const json = async () => ({ _id: "t1", agent: { ...agent, sequence }, project: "CP", taskNumber: 158, title: "t", description: "", checklist: [], plan });
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json });
+      return createApiClient(config, fetchMock as never, identityStore).claim("CP", "run-1");
+    };
+
+    it("is the approved one, or the one before and why it does not count", async () => {
+      const approved = { text: "1. Change a.ts", remarks: "Leave b.ts", by: "Anna" };
+      for (const [sent, at] of [["2027-01-01T00:00:00Z", "2027-01-01T00:00:00.000Z"], ["soon", ""], [undefined, ""]]) {
+        expect((await claimed({ basis, approved: { ...approved, username: "anna", at: sent }, previous: null }))?.plan).toEqual({ basis, approved: { ...approved, username: "anna", at }, previous: null });
+      }
+      for (const why of ["rejected", "outdated", "finished", "unanswered"]) {
+        expect((await claimed({ basis, approved: null, previous: { ...approved, why } }))?.plan).toEqual({ basis, approved: null, previous: { ...approved, why } });
+      }
+    });
+
+    it("says of the last question when it was a plan, and only then", async () => {
+      for (const [sent, kept] of [[true, true], [undefined, undefined], ["yes", undefined]]) {
+        const json = async () => ({ _id: "t1", agent, project: "CP", taskNumber: 158, title: "t", description: "", checklist: [], lastQuestion: { outcome: "blocked", text: "x", comments: [], isPlan: sent } });
+        const api = createApiClient(config, vi.fn().mockResolvedValue({ ok: true, status: 200, json }) as never, identityStore);
+        expect((await api.claim("CP", "run-1"))?.lastQuestion?.isPlan).toBe(kept);
+      }
+    });
+
+    it.each([undefined, null, "approved"])("is none from a server that sends %j", async (plan) => {
+      expect((await claimed(plan))?.plan).toBeNull();
+    });
+
+    it("is not approved by anything that cannot be read as one", async () => {
+      for (const approved of [true, {}, { text: " " }, { text: 7, by: "Anna" }]) {
+        expect((await claimed({ basis, approved, previous: { text: "x", why: "liked" } }))?.plan).toEqual({ basis, approved: null, previous: null });
+      }
+    });
+
+    it("keeps a step that plans apart from one that only reads", async () => {
+      const step = (capability: string) => ({ ...agent.sequence[0], capability });
+      const task = await claimed(null, [step("plan"), step("read-only"), step("anything else")] as never);
+      expect(task?.agent.sequence.map((entry) => entry.capability)).toEqual(["plan", "read-only", "read-only"]);
+    });
+  });
+
+  it("reads the stops answered before the newest one, and none from an older server or from what is no list (BP-1314)", async () => {
+    const before = async (answeredBefore: unknown) => {
+      const json = async () => ({ _id: "t1", agent, project: "CP", taskNumber: 158, title: "t", description: "", checklist: [], answeredBefore });
+      return (await createApiClient(config, vi.fn().mockResolvedValue({ ok: true, status: 200, json }) as never, identityStore).claim("CP", "run-1"))?.answeredBefore;
+    };
+    const comments = [{ author: "Anna", username: "anna", body: "Postgres", createdAt: "2027-01-01T00:00:00Z" }];
+
+    expect(await before([{ outcome: "blocked", text: "Which database?", askedAt: "2027-01-01T00:00:00Z", comments, olderLeftOut: true, answerNoLongerCounts: true }, { outcome: "refused", text: "no test", comments }, { outcome: "released" }, "x", null])).toEqual([
+      { refused: false, text: "Which database?", askedAt: "2027-01-01T00:00:00.000Z", answers: [{ author: "Anna", username: "anna", body: "Postgres", writtenAt: "2027-01-01T00:00:00.000Z" }], olderLeftOut: true, answerNoLongerCounts: true },
+      expect.objectContaining({ refused: true, text: "no test" }),
+    ]);
+    for (const sent of [undefined, null, "Postgres", {}]) expect(await before(sent)).toEqual([]);
   });
 
   // BP-1125. Dropped here, every step the board put on Codex ran on Claude Code
@@ -218,6 +278,38 @@ describe("createApiClient", () => {
     });
   });
 
+  it("hands on the board's rules, and none from an older server (BP-1277)", async () => {
+    const claimed = async (over: object) => {
+      const json = async () => ({ _id: "t1", agent, project: "CP", taskNumber: 158, title: "t", description: "", checklist: [], ...over });
+      return (await createApiClient(config, vi.fn().mockResolvedValue({ ok: true, status: 200, json }) as never, identityStore).claim("CP", "run-1"))?.boardRules;
+    };
+
+    expect(await claimed({ boardRules: ["One.", "Two."] })).toEqual(["One.", "Two."]);
+    expect(await claimed({})).toEqual([]);
+  });
+
+  it("starts no run without a rule of the board it was given, and hands the task back with the attempt charged", async () => {
+    const json = async () => ({ _id: "t1", agent, project: "CP", taskNumber: 158, title: "t", description: "", checklist: [], boardRules: ["One.", "x".repeat(301)] });
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json });
+
+    const claim = createApiClient(config, fetchMock as never, identityStore).claim("CP", "run-1");
+
+    await expect(claim).rejects.toThrow(new ClaimRefused("this worker cannot read the board's rules; update the worker"));
+    const [url, init] = fetchMock.mock.calls.at(-1)!;
+    expect([url, JSON.parse(init.body)]).toEqual([`${config.apiBaseUrl}/api/projects/CP/tasks/t1/release`, { refund: false }]);
+  });
+
+  it("hands on the skills of the agent, and none from an older server (BP-1263)", async () => {
+    const claimed = async (over: object) => {
+      const json = async () => ({ _id: "t1", agent: { ...agent, ...over }, project: "CP", taskNumber: 158, title: "t", description: "", checklist: [] });
+      return (await createApiClient(config, vi.fn().mockResolvedValue({ ok: true, status: 200, json }) as never, identityStore).claim("CP", "run-1"))?.agent.skills;
+    };
+    const skill = { id: "s1", name: "deploy", description: "How", source: { kind: "manual", address: "", commit: "" }, revision: 2, files: [{ path: "SKILL.md", text: "do it" }] };
+
+    expect(await claimed({ skills: [skill] })).toMatchObject([{ name: "deploy", revision: 2, chosen: true, files: [{ path: "SKILL.md", content: Buffer.from("do it") }] }]);
+    expect(await claimed({})).toEqual([]);
+  });
+
   describe("the last question", () => {
     const claimed = async (lastQuestion: unknown) => {
       const json = async () => ({ _id: "t1", agent, project: "CP", taskNumber: 158, title: "t", description: "", checklist: [], lastQuestion });
@@ -237,9 +329,12 @@ describe("createApiClient", () => {
       ).toEqual({
         refused: false,
         text: "Which database?",
+        askedAt: "2027-01-01T10:00:00.000Z",
         answers: [{ author: "Anna Nowak", username: "anna", body: "Postgres", writtenAt: "2027-01-01T11:00:00.000Z" }],
         olderLeftOut: true,
       });
+      expect(await claimed({ outcome: "blocked", text: "x", comments: [], runId: "run-0", workKept: true })).toMatchObject({ runId: "run-0", workKept: true });
+      expect(await claimed({ outcome: "blocked", text: "x", comments: [], runId: 7, workKept: "yes" })).toEqual({ refused: false, text: "x", askedAt: "", answers: [], olderLeftOut: false });
       expect(await claimed({ outcome: "refused", text: "no test", comments: [] })).toMatchObject({ refused: true, answers: [] });
     });
 
@@ -253,6 +348,7 @@ describe("createApiClient", () => {
       expect((await claimed({ outcome: "blocked", text: 7, comments }))).toEqual({
         refused: false,
         text: "",
+        askedAt: "",
         answers: [{ author: "anna", username: "anna", body: "yes", writtenAt: "" }],
         olderLeftOut: false,
       });
@@ -409,6 +505,23 @@ describe("createApiClient", () => {
     });
   });
 
+  it("says with each attempt when a run's record was sent, so that its age is right on a wrong clock (BP-1314)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-02T10:00:00Z") });
+    try {
+      const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => ({}) });
+      const api = createApiClient(config, fetchMock as never, identityStore);
+      const record = { finishedAt: "2027-01-02T09:00:00.000Z" } as never;
+      await api.postRun("CP", record);
+      vi.setSystemTime(new Date("2027-01-02T11:00:00Z"));
+      await api.postRun("CP", record);
+
+      expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).sentAt)).toEqual(["2027-01-02T10:00:00.000Z", "2027-01-02T11:00:00.000Z"]);
+      expect(record).toEqual({ finishedAt: "2027-01-02T09:00:00.000Z" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("claims against the project-scoped url", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
     const api = createApiClient(config, fetchMock as never, identityStore);
@@ -429,7 +542,7 @@ describe("createApiClient", () => {
     expect(init.headers.Authorization).toBe("Bearer cpw_secret");
     expect(init.headers["X-Worker-Id"]).toBe("6a7c686f70ed274cf658b1b3");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,plan-step,board-rules,skills,multi-repository");
   });
 
   it("sends the worker credential, X-Worker-Id and X-CP-Protocol on claim, not the api token", async () => {
@@ -440,7 +553,7 @@ describe("createApiClient", () => {
     expect(init.headers.Authorization).toBe("Bearer cpw_secret");
     expect(init.headers["X-Worker-Id"]).toBe("6a7c686f70ed274cf658b1b3");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,plan-step,board-rules,skills,multi-repository");
   });
 
   it("sends only runId in the claim body — the credential identifies the worker", async () => {
@@ -932,7 +1045,7 @@ describe("createApiClient", () => {
     expect(init.headers.Authorization).toBe("Bearer cpw_secret");
     expect(init.headers["X-Worker-Id"]).toBe("6a7c686f70ed274cf658b1b3");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,plan-step,board-rules,skills,multi-repository");
   });
 
   it("reads columns for boardColumns on the worker credential too", async () => {
@@ -1035,7 +1148,7 @@ describe("createApiClient", () => {
   it("posts a run's question to the worker's own endpoint, with its credential", async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201 });
     const api = createApiClient(config, fetchMock as never, identityStore);
-    const question = { kind: "question" as const, taskId: "t1", runId: "run-1", question: "Which?", reason: "", options: [], recommended: "", step: "s", stepName: "S", stepIndex: 0 };
+    const question = { kind: "question" as const, taskId: "t1", runId: "run-1", question: "Which?", reason: "", options: [], recommended: "", step: "s", stepName: "S", stepIndex: 0, workKept: true };
 
     await api.askQuestion(question);
 
@@ -1073,7 +1186,7 @@ describe("createApiClient", () => {
     expect(init.headers.Authorization).toBe("Bearer cpw_secret");
     expect(init.headers["X-Worker-Id"]).toBe("6a7c686f70ed274cf658b1b3");
     expect(init.headers["X-CP-Protocol"]).toBe("1");
-    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,multi-repository");
+    expect(init.headers["X-CP-Capabilities"]).toBe("gate-commands,stop-run,plan-step,board-rules,skills,multi-repository");
   });
 
   // The one thing the run can learn from a phase post: the server wrote nothing, because the task

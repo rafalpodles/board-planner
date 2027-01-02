@@ -1,5 +1,5 @@
 import mongoose, { Schema, Model } from "mongoose";
-import { ITask, ITaskHold, ITaskHoldTakenBack, ITaskQuestion, PRIORITIES, DEFAULT_PRIORITY, RECURRENCE_FREQUENCIES, TASK_DECISION_STATES, TASK_QUESTION_ASKERS, TASK_QUESTION_KINDS, TASK_QUESTION_STATES, TRIAGE_MODES, TRIAGE_OUTCOMES, TRIAGE_STATES } from "@/types";
+import { ITask, ITaskHold, ITaskHoldTakenBack, ITaskQuestion, PRIORITIES, DEFAULT_PRIORITY, PLAN_VERDICTS, RECURRENCE_FREQUENCIES, TASK_DECISION_STATES, TASK_QUESTION_ASKERS, TASK_QUESTION_KINDS, TASK_QUESTION_STATES, TRIAGE_MODES, TRIAGE_OUTCOMES, TRIAGE_STATES } from "@/types";
 import { withOrganisation } from "@/lib/organisation-field";
 import { externalRefSchema } from "@/lib/import/external-ref";
 import { generatedBySchema } from "@/lib/ai-generated";
@@ -45,6 +45,7 @@ const questionSchema = new Schema<ITaskQuestion>({
     step: { type: String, default: "" },
     stepName: { type: String, default: "" },
     stepIndex: { type: Number, default: null },
+    workKept: { type: Boolean, default: false },
   },
   text: { type: String, required: true },
   reason: { type: String, default: "" },
@@ -54,6 +55,7 @@ const questionSchema = new Schema<ITaskQuestion>({
   askedIn: { type: String, required: true },
   returnTo: { type: String, default: "" },
   askedAt: { type: Date, required: true },
+  basis: { type: String },
   answer: {
     type: new Schema(
       {
@@ -61,6 +63,8 @@ const questionSchema = new Schema<ITaskQuestion>({
         text: { type: String, default: "" },
         by: { type: Schema.Types.ObjectId, ref: "User", required: true },
         at: { type: Date, required: true },
+        verdict: { type: String, enum: PLAN_VERDICTS },
+        basis: { type: String },
       },
       { _id: false }
     ),
@@ -352,6 +356,7 @@ const taskSchema = new Schema<ITask>(
         error: { type: String, default: "" },
         // Bookkeeping, like the digest above: how many times the machine has tried to settle this.
         attempts: { type: Number, default: 0, select: false },
+        deliveredAt: { type: Date },
         createdAt: { type: Date, default: Date.now },
       },
       default: null,
@@ -399,6 +404,7 @@ taskSchema.index(
 // nothing — unindexed, that question is a scan of every task in every project on each poll
 taskSchema.index({ "decision.workerId": 1 });
 taskSchema.index({ organisation: 1, "question.state": 1 }, { partialFilterExpression: { "question.state": { $exists: true } } });
+taskSchema.index({ organisation: 1, "question.askedBy.workerId": 1 }, { partialFilterExpression: { "question.state": "open" } });
 // Every call of an agent session renews what it holds, and nearly every one holds nothing
 taskSchema.index({ "hold.sessionHash": 1 }, { sparse: true });
 taskSchema.index({ organisation: 1, "triage.state": 1, "triage.queuedAt": 1 }, { partialFilterExpression: { "triage.state": { $exists: true } } });

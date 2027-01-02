@@ -36,6 +36,13 @@ function Waiting({ task, activity, columns }: ActivityLineProps) {
           {since && <Since at={since}>asked {agoOrOn(since, now)}</Since>}
         </>
       );
+    case "plan":
+      return (
+        <>
+          <span>A plan waits for approval</span>
+          {since && <Since at={since}>written {agoOrOn(since)}</Since>}
+        </>
+      );
     case "handover":
       return (
         <>

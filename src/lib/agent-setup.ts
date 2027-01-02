@@ -206,6 +206,10 @@ function obstacleDetail(obstacle: NonNullable<AgentSetupFacts["obstacle"]>, fact
       return {
         detail: "Your machine's worker is too old for this board. Update it.",
       };
+    case "machine-cannot-plan":
+      return {
+        detail: `Update the worker on your machine to use "${agentName}".`,
+      };
     case "machine-lacks-cli":
       return {
         detail: `"${agentName}" needs ${runsOn}${lacksTogether ? " on one machine" : ""}. Sign in on your machine ${signIn}, or choose another agent.`,

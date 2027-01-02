@@ -11,7 +11,7 @@ import { cutReports, isRefusal, isReviewed, reportsToShow, underReview } from "@
 import { NOT_ARCHIVED } from "@/lib/task-archive";
 import { mayDecide, waitsForAnAnswer, waitsForItsMachine, WAITS_FOR_AN_ANSWER } from "@/lib/task-decisions";
 import { proofsAcrossBoards, PROOF_BOARD_PATHS, type ProofBoard } from "@/lib/task-proof";
-import { answersAsAPerson, asksPerson, toApiQuestion } from "@/lib/task-question-record";
+import { answersAsAPerson, asksPerson, planExcerpt, toApiQuestion } from "@/lib/task-question-record";
 import { taskStanding } from "@/lib/task-standing";
 
 export const MAX_REVIEW_ROWS = 200;
@@ -121,7 +121,7 @@ export async function reviewQueue(db: ScopedDb, user: IUser): Promise<ApiReviewQ
       waitsFor: reason,
       ...(since ? { since } : {}),
       may,
-      ...(reason === "question" ? { question: toApiQuestion(task.question!, true) } : {}),
+      ...(reason === "question" ? { question: inARow(toApiQuestion(task.question!, true)) } : {}),
       ...(reason === "review"
         ? {
             linkedPRs: underReview(task.linkedPRs) as unknown as ApiReviewRow["linkedPRs"],
@@ -140,6 +140,10 @@ export async function reviewQueue(db: ScopedDb, user: IUser): Promise<ApiReviewQ
     ),
   };
 }
+
+/** A row shows two lines of a plan; the whole of it is read when the row opens */
+const inARow = <T extends { kind: string; text: string }>(question: T): T =>
+  question.kind === "plan" ? { ...question, text: planExcerpt(question.text) } : question;
 
 /** One the history does not date comes first: it was there before moves were recorded, or its row was lost */
 function ageOf({ task, reason, since }: { task: Waiting; reason: ApiReviewRow["waitsFor"]; since?: string }): number {

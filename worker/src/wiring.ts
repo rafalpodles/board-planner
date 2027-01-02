@@ -2,6 +2,7 @@ import { capabilityHeaders, reportAgents } from "./capabilities.js";
 import { CLAUDE_SIGNED_OUT, claudeAgent } from "./agents/claude.js";
 import { codexAgent, codexLoginStamp, codexUsable, sweepRunHomes } from "./agents/codex.js";
 import { saysCannotStart, startConfined } from "./agents/start.js";
+import { sweepSkillCopies } from "./skills.js";
 import {
   accessSync,
   constants,
@@ -63,7 +64,9 @@ import { createExecutor } from "./executor.js";
 import { LocalServer, LocalServerDeps, startLocalServer } from "./local-server.js";
 import { createLoop } from "./loop.js";
 import { createRunStops, RunStop } from "./run-stops.js";
+import { WaitingTask } from "./waiting.js";
 import { createOutbox, Store } from "./outbox.js";
+import { createKeptWorks } from "./kept-work.js";
 import { createPushedCommits } from "./pushed-commits.js";
 import { anyMergeDue, createQueuedMerges, watchQueuedMerges } from "./queued-merges.js";
 import { pictureSource, sweepPictures } from "./pictures.js";
@@ -237,6 +240,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   // later run may replace on a remote (BP-1292).
   const pushedTo = createPushedCommits(deps.createStore(join(bootstrap.stateDir, "pushed-commits.json")), deps.logError);
   const pushedCommitsOf = (remote: string | undefined) => (remote ? pushedTo(repositoryOf(remote) ?? remote) : undefined);
+  const keptWorks = createKeptWorks(deps.createStore(join(bootstrap.stateDir, "kept-work.json")), deps.logError);
   // Beside the outbox and for the same reason: what a refused change is waiting on has to outlive
   // the process. This one is on disk rather than in memory because the reaper reads it on a pass
   // that may be the first thing a restarted worker does.
@@ -245,6 +249,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
   // since is not yet in the list, and must not be mistaken for one nothing answers to.
   let decisions: ServerDecision[] = [];
   let decisionsAsOf = 0;
+  let waiting: WaitingTask[] = [];
   // Outlives the run, unlike the reporter it is handed to — see ReleaseMemory. Same lesson as the
   // once-per-binding log below: a machine parked next to a repository it cannot resolve a base in
   // would otherwise write the same board comment, and fire the same notification, every poll.
@@ -497,6 +502,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     // A Codex run home carries the login; one a killed worker left behind goes before the next run
     sweepRunHomes(undefined, deps.logError);
     sweepPictures(undefined, deps.logError);
+    sweepSkillCopies(undefined, deps.logError);
 
     for (const check of preflight.checks) {
       if (!check.ok) deps.logError(`preflight: ${check.name}: ${check.detail}`);
@@ -1069,6 +1075,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     currentRun = { taskId: task.taskId, runId: task.runId };
     // A task claimed again is this run's to report; a merge an earlier run queued must not move it
     queuedMerges.remove(task.taskId);
+    waiting = waiting.filter(({ key }) => key !== task.taskKey);
     try {
       if (several.length > 1) {
         // One run, one worktree in each repository of the project (BP-1072). Each keeps its own
@@ -1145,6 +1152,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
           workspace,
           base: workspace,
           baseTests,
+          keptWorks,
           executor,
           collectDiff: (runner, worktreePath, baseSha) => collectDiff(runner, gitPath, worktreePath, baseSha),
           gateFor,
@@ -1484,6 +1492,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
     halt: channels.halt,
     onRegistered: () => channels.registered(),
     onStops: (asked) => asked.forEach((stop) => stops.ask(stop)),
+    onWaiting: (named) => (waiting = named),
     fetchImpl: deps.fetchImpl,
     log: deps.logError,
   };
@@ -1563,6 +1572,7 @@ export function createWorker(overrides: Partial<WorkerDeps> = {}): WorkerRuntime
       githubAccounts: preflight?.githubAccounts ?? [],
       offers,
       catalogue,
+      waiting: waiting.map(({ key, title }) => ({ key, title })),
     }),
     log: deps.logError,
   });

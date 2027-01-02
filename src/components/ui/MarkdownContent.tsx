@@ -8,6 +8,7 @@ import { useOpenTask } from "@/hooks/use-open-task";
 import { isTaskPath } from "@/lib/urls";
 import { remarkMentions, type MentionablePerson } from "@/lib/remark-mentions";
 import { tooCostlyToParse } from "@/lib/markdown-cost";
+import { remarkHeadingsFrom, remarkSpellOutLinks } from "@/lib/plan-markdown";
 import { listenForPillCopies } from "@/lib/mention-copy";
 
 // "//evil.example" is a protocol-relative URL and "/\\evil.example" is folded into one by some
@@ -127,12 +128,18 @@ export function MarkdownContent({
   // The board this content belongs to. Without it a key stays plain text rather than becoming a
   // link to whichever project happens to share the prefix.
   scope,
+  // For words nobody has vouched for: a link says where it goes instead of taking the reader there
+  spellOutLinks = false,
+  // The level of the highest heading, where the text stands under headings of the page
+  headingsFrom,
 }: {
   children: string;
   mentions?: readonly MentionablePerson[];
   reader?: string;
   inline?: boolean;
   scope?: ReferenceScope | null;
+  spellOutLinks?: boolean;
+  headingsFrom?: number;
 }) {
   // Keyed on the values, not on the object: a parent building the scope inline would otherwise
   // rebuild the plugin — and re-parse the markdown — on every render it happens to do
@@ -143,10 +150,12 @@ export function MarkdownContent({
   const plugins = useMemo(
     () => [
       remarkGfm,
+      ...(spellOutLinks ? [remarkSpellOutLinks] : []),
+      ...(headingsFrom ? [remarkHeadingsFrom(headingsFrom)] : []),
       ...(key ? [remarkTaskReferences({ key, formerKeys: former ? former.split(",") : [] })] : []),
       ...(mentions?.length ? [remarkMentions(mentions, reader)] : []),
     ],
-    [key, former, mentions, reader]
+    [key, former, mentions, reader, spellOutLinks, headingsFrom]
   );
 
   const body = typeof children === "string" ? children : "";

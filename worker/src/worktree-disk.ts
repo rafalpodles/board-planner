@@ -1,5 +1,5 @@
 import { randomBytes } from "crypto";
-import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "fs";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "fs";
 import { execFileSync } from "child_process";
 import { dirname, isAbsolute, join, resolve } from "path";
 
@@ -84,20 +84,27 @@ function namedWorkTree(admin: string): string | null {
   }
 }
 
+// Each pass reaches one locked folder deeper; what is nested deeper stays. Fixed, because the worker waits for it.
+const UNLOCK_PASSES = 4;
+const UNLOCK_DEADLINE_MS = 10_000;
+
 // Never throws: a tree a step made unwritable is left for whoever clears it next
 export function removeTree(trash: string): void {
-  try {
-    rmSync(trash, { recursive: true, force: true });
-    return;
-  } catch {
-    // made unwritable from inside; below
-  }
-  try {
+  const deadline = performance.now() + UNLOCK_DEADLINE_MS;
+  const late = () => performance.now() >= deadline;
+  if (removed(trash)) return;
+  for (let pass = 1; !late(); pass++) {
     clearFlags(trash);
-    makeWritable(trash);
+    if (removed(trash) || pass === UNLOCK_PASSES || late() || !openedFolders(trash)) return;
+  }
+}
+
+function removed(trash: string): boolean {
+  try {
     rmSync(trash, { recursive: true, force: true });
+    return true;
   } catch {
-    // left for the next clear
+    return false;
   }
 }
 
@@ -112,17 +119,39 @@ function clearFlags(path: string): void {
 
 // `chmod -h` changes a symlink rather than its target: the entry is still at a path a leftover
 // process can swap. Not fs.lchmodSync, which opens the path and fails on a directory with EISDIR.
-export function unlock(path: string): void {
+export function unlock(...paths: string[]): void {
   try {
-    execFileSync(CHMOD, ["-h", "u+rwx", path], { stdio: "ignore" });
+    execFileSync(CHMOD, ["-h", "u+rwx", ...paths], { stdio: "ignore" });
   } catch {
-    // the rename that follows reports what is still wrong by failing
+    // the rename or removal that follows reports what is still wrong by failing
   }
 }
 
-function makeWritable(path: string): void {
-  const stat = lstatSync(path);
-  if (!stat.isDirectory()) return;
-  chmodSync(path, 0o700);
-  for (const name of readdirSync(path)) makeWritable(join(path, name));
+const PATHS_PER_CHMOD = 500;
+
+/** Whether any folder that was shut is open now: if none is, another pass would find the same tree. */
+function openedFolders(root: string): boolean {
+  let opened = false;
+  for (let level = [root]; level.length > 0; level = level.flatMap(foldersIn)) {
+    const shut = level.filter(isShut);
+    for (let from = 0; from < shut.length; from += PATHS_PER_CHMOD) unlock(...shut.slice(from, from + PATHS_PER_CHMOD));
+    opened ||= shut.some((folder) => !isShut(folder));
+  }
+  return opened;
+}
+
+function isShut(folder: string): boolean {
+  try {
+    return (lstatSync(folder).mode & 0o700) !== 0o700;
+  } catch {
+    return false;
+  }
+}
+
+function foldersIn(folder: string): string[] {
+  try {
+    return readdirSync(folder, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => join(folder, entry.name));
+  } catch {
+    return [];
+  }
 }

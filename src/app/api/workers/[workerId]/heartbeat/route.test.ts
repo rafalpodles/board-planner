@@ -41,6 +41,8 @@ vi.mock("@/lib/worker-service", async (importOriginal) => {
 
 const stopsFor = vi.fn(async (): Promise<unknown[]> => []);
 vi.mock("@/lib/run-stop", () => ({ stopsFor }));
+const waitingForOwner = vi.fn(async (): Promise<unknown[]> => []);
+vi.mock("@/lib/waiting-questions", () => ({ waitingForOwner }));
 
 const { POST } = await import("./route");
 
@@ -677,6 +679,16 @@ describe("POST heartbeat — runs somebody stopped", () => {
     expect(body.stops).toEqual([stop]);
     expect(stopsFor).toHaveBeenCalledWith(expect.anything(), WORKER_ID);
   });
+});
+
+// BP-1271
+it("POST heartbeat names what this machine's runs asked its owner", async () => {
+  const waiting = [{ key: "BP-7", title: "Store the invoices" }];
+  waitingForOwner.mockResolvedValueOnce(waiting);
+  const { req, ctx } = request();
+
+  expect((await (await POST(req, ctx)).json()).waiting).toEqual(waiting);
+  expect(waitingForOwner).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ _id: WORKER_ID, owner: OWNER_ID }));
 });
 
 describe("POST heartbeat — the multi-repository capability", () => {

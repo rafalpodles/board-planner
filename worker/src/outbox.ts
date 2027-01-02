@@ -1,5 +1,6 @@
 import { ApiClient, ApiError, reasonIn } from "./api.js";
-import { askOrMove, QuestionReport } from "./question.js";
+import { leaveOnTheTask } from "./plan.js";
+import { QuestionReport } from "./question.js";
 import { RunRecord } from "./run-record.js";
 
 // A report that cannot be delivered is worse than a failed run: the merge already happened, so
@@ -140,7 +141,7 @@ async function deliver(api: ApiClient, op: OutboxOp): Promise<void> {
       ? api.setStatus(op.projectId, op.taskId, op.status, { refundAttempt: true })
       : api.setStatus(op.projectId, op.taskId, op.status);
   }
-  if (op.kind === "question") return askOrMove(api, op);
+  if (op.kind === "question") return leaveOnTheTask(api, op);
   if (op.kind === "run") return api.postRun(op.projectId, op.record);
   if (op.stoppedRun) return api.release(op.projectId, op.taskId, { stoppedRun: op.stoppedRun });
   return op.refund

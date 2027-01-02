@@ -24,13 +24,19 @@ public struct IconGlyph: Equatable, Sendable {
     public let opacities: [Double]
     /// The one card that breathes, while a run is on a stage that has not finished it
     public let breathing: Int?
-    public let badge: Badge
+    public var badge: Badge
 }
 
 extension WorkerState {
     /// Stage n lights the first n cards: seven stages over six cards, so claiming has none lit and
     /// merging has all of them, with the card for the current stage breathing in between.
     public func iconGlyph(now: Date) -> IconGlyph {
+        var glyph = healthGlyph(now: now)
+        if glyph.badge == .none, !waiting.isEmpty { glyph.badge = .attention }
+        return glyph
+    }
+
+    private func healthGlyph(now: Date) -> IconGlyph {
         let resting = IconGlyph.restingOpacities
         switch effectiveHealth(now: now) {
         case .idle:

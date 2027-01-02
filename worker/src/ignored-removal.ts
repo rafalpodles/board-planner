@@ -1,5 +1,5 @@
-import { lstatSync, rmSync, unlinkSync } from "fs";
-import { join } from "path";
+import { lstatSync, rmdirSync, rmSync, unlinkSync } from "fs";
+import { dirname, join } from "path";
 
 export interface Removal {
   removed: string[];
@@ -50,6 +50,22 @@ export function removeFromWorktree(root: string, paths: string[]): Removal {
       else removal.removed.push(path);
     } catch (error) {
       removal.refused.push(`${path} (${String(error)})`);
+    }
+  }
+  return removal;
+}
+
+/** And each directory that is left empty by it, so that a program cannot tell the files were there. */
+export function removeWithEmptyParents(root: string, paths: string[]): Removal {
+  const trees = paths.filter((path) => path.endsWith("/"));
+  const removal = removeFromWorktree(root, paths.filter((path) => !trees.some((tree) => path !== tree && path.startsWith(tree))));
+  for (const path of removal.removed) {
+    for (let parent = dirname(path); parent !== "."; parent = dirname(parent)) {
+      try {
+        rmdirSync(join(root, parent));
+      } catch {
+        break;
+      }
     }
   }
   return removal;

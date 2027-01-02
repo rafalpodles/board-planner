@@ -127,6 +127,15 @@ describe("ActivityTimeline", () => {
     await waitFor(() => expect(screen.getByText("Owner Name asked the machine to stop this run")).toBeTruthy());
   });
 
+  it.each([
+    ["plan_approved", "Owner Name approved the agent's plan"],
+    ["plan_rejected", "Owner Name rejected the agent's plan"],
+  ])("says who decided on an agent's plan (%s)", async (action, words) => {
+    api.get.mockResolvedValue([{ ...log, action, field: "", oldValue: "", newValue: "" }]);
+    render(<ActivityTimeline projectId="TP" taskId="t1" />);
+    await waitFor(() => expect(screen.getByText(words)).toBeTruthy());
+  });
+
   it("counts a rewrite of many criteria in one row", async () => {
     api.get.mockResolvedValue([{ ...log, action: "updated", field: "checklist", newValue: "37" }]);
     render(<ActivityTimeline projectId="TP" taskId="t1" />);

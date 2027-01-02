@@ -12,6 +12,15 @@ export const GATE_COMMANDS = "gate-commands";
 /** Ends one run when the board asks, and goes on to the next task (BP-1278). */
 export const STOP_RUN = "stop-run";
 
+/** Stops at a Plan step and leaves the plan for a person to approve (BP-1276). A worker without it would read the step as read-only and go on. */
+export const PLAN_STEP = "plan-step";
+
+/** Gives the board's rules to every step that writes and to the reviewer (BP-1277). */
+export const BOARD_RULES = "board-rules";
+
+/** Gives every step the skills people chose for the agent in the library (BP-1263). */
+export const SKILLS = "skills";
+
 /**
  * Whether this worker says it can run several repositories of one project: `runTaskInRepositories`
  * exists, is exercised against real git by `pipeline-several.integration.test.ts` and, in CI, by a
@@ -45,7 +54,7 @@ export function capabilities(
   says: boolean = SAYS_IT_RUNS_SEVERAL_REPOSITORIES,
   agents: readonly string[] = reportedAgents
 ): string[] {
-  return [GATE_COMMANDS, STOP_RUN, ...(says ? [MULTI_REPOSITORY] : []), ...agents.filter((agent) => stillUsable(agent)).map((agent) => `agent-${agent}`)];
+  return [GATE_COMMANDS, STOP_RUN, PLAN_STEP, BOARD_RULES, SKILLS, ...(says ? [MULTI_REPOSITORY] : []), ...agents.filter((agent) => stillUsable(agent)).map((agent) => `agent-${agent}`)];
 }
 
 /** Spread into the headers of every request to the server, next to `X-CP-Protocol` */

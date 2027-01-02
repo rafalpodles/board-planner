@@ -213,7 +213,7 @@
       "src/lib/task-hold-service.ts#takeTask": "into an active column",
       "src/lib/task-hold-service.ts#releaseHold": "back to the column the task was taken from, and to an approved one when that was a done column",
       "src/lib/task-questions.ts#askQuestion": "into a review column only, which has no rules",
-      "src/lib/task-questions.ts#answerQuestion": "a run's question back to an approved column; a session's stays in the column it is in",
+      "src/lib/task-questions.ts#answerQuestion": "a run's question and an approved plan back to an approved column; a session's question and a rejected plan stay in the column they are in",
       "src/lib/task-service.ts#claimNextTask": "into an active column",
       "src/lib/task-service.ts#releaseTask": "back to an approved column, or to review once a run has failed too often",
       "src/lib/task-service.ts#settleStop": "into a review column only, which has no rules",

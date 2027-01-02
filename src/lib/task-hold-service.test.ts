@@ -132,6 +132,8 @@ vi.mock("@/lib/activity", () => ({
 }));
 const getAuthUser = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth", () => ({ getAuthUser }));
+const planStanding = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/task-plan", async (original) => ({ ...(await original<object>()), planStanding }));
 vi.mock("@/lib/webhooks", () => ({ dispatchWebhooks: vi.fn() }));
 vi.mock("@/lib/notifications", () => ({ dispatchNotifications: vi.fn() }));
 vi.mock("@/lib/in-app-notifications", async (original) => ({
@@ -1226,6 +1228,17 @@ describe("a session that asks a person about the task it holds (BP-1270)", () =>
     expect(task()).toMatchObject({ status: "doing", question: { ...ASKED, state: "open", askedIn: "doing" } });
     expect(String(hold()!.question)).toBe(String((task().question as Doc)._id));
     expect((await read())?.question).toMatchObject({ state: "open" });
+  });
+
+  it("is read with how the newest plan stands now, and an older plan or a question without", async () => {
+    const standing = { basis: "b", edited: true, finished: false, ranSince: true, agentPlans: true };
+    planStanding.mockResolvedValue(standing);
+    const kept = (_id: string, kind: string) => ({ _id, kind, state: "answered", askedBy: { kind: "worker" }, answer: { verdict: "approved" } });
+    Object.assign(task(), { question: kept("q3", "question"), earlierQuestions: [kept("q1", "plan"), kept("q2", "plan")] });
+    expect((await read("q2"))?.plan).toEqual(standing);
+    expect((await read("q1"))?.plan).toBeUndefined();
+    expect((await read())?.plan).toBeUndefined();
+    expect(planStanding).toHaveBeenCalledTimes(1);
   });
 
   it("is told of like a worker's question, its own person included, whose account the agent acts under", async () => {

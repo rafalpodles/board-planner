@@ -1,11 +1,13 @@
+import { parseBoardRules } from "./board-rules.js";
 import { capabilityHeaders } from "./capabilities.js";
 import { existsSync, readFileSync, statSync } from "fs";
 import { join } from "path";
 import { Bootstrap } from "./config.js";
 import { Identity, loadIdentity, PROTOCOL_VERSION, Store } from "./registration.js";
+import { parseLibrarySkills } from "./library-skills.js";
 import { RunRecord } from "./run-record.js";
 import { parseStops, RunStop } from "./run-stops.js";
-import { AgentSnapshot, ClaimedTask, LastQuestion, NamedFile, SnapshotEntry, TaskContext } from "./types.js";
+import { AgentSnapshot, ClaimedTask, LastQuestion, NamedFile, SnapshotEntry, TaskContext, TaskPlan } from "./types.js";
 
 type Fetch = typeof globalThis.fetch;
 
@@ -106,7 +108,7 @@ export interface ApiClient {
    */
   createDecision(record: DecisionRequest): Promise<void>;
   /** The question a run ended with, which also moves the task to review and ends the run. */
-  askQuestion(request: QuestionRequest): Promise<void>;
+  askQuestion(request: QuestionRequest | PlanRequest): Promise<void>;
   /** What came of the verdict. Only the machine holding the record may say. */
   settleDecision(settlement: DecisionSettlement): Promise<void>;
   /** A file the claimed task names, while this run holds it. The body is unread and of any size. */
@@ -126,6 +128,19 @@ export interface QuestionRequest {
   reason: string;
   options: string[];
   recommended: string;
+  step: string;
+  stepName: string;
+  stepIndex: number | null;
+  /** This machine can go on from what the run had done; an older board ignores it */
+  workKept: boolean;
+}
+
+export interface PlanRequest {
+  kind: "plan";
+  taskId: string;
+  runId: string;
+  question: string;
+  basis: string;
   step: string;
   stepName: string;
   stepIndex: number | null;
@@ -178,8 +193,37 @@ interface RawTask {
   agent?: unknown;
   previousRejectionReason?: unknown;
   lastQuestion?: unknown;
+  answeredBefore?: unknown;
   taskContext?: unknown;
   namedFiles?: unknown;
+  plan?: unknown;
+  boardRules?: unknown;
+}
+
+function momentOf(value: unknown): string {
+  const moment = new Date(typeof value === "string" ? value : NaN);
+  return Number.isNaN(moment.valueOf()) ? "" : moment.toISOString();
+}
+
+const WHY_NOT_CARRIED_OUT = ["rejected", "outdated", "finished", "unanswered"] as const;
+
+// A plan that cannot be read is not approved: the run then writes a new one and a person reads it
+function parsePlan(value: unknown): TaskPlan | null {
+  if (typeof value !== "object" || value === null) return null;
+  const raw = value as Record<string, unknown>;
+  const written = (entry: unknown) => {
+    const plan = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+    const text = (field: unknown) => (typeof field === "string" ? field : "");
+    return text(plan.text).trim() ? { text: text(plan.text), remarks: text(plan.remarks), by: text(plan.by), username: text(plan.username), why: plan.why } : null;
+  };
+  const approved = written(raw.approved);
+  const previous = written(raw.previous);
+  const why = WHY_NOT_CARRIED_OUT.find((known) => known === previous?.why);
+  return {
+    basis: typeof raw.basis === "string" ? raw.basis : "",
+    approved: approved && { text: approved.text, remarks: approved.remarks, by: approved.by, username: approved.username, at: momentOf((raw.approved as Record<string, unknown>).at) },
+    previous: previous && why ? { text: previous.text, remarks: previous.remarks, by: previous.by, why } : null,
+  };
 }
 
 function parseLastQuestion(value: unknown): LastQuestion | null {
@@ -189,20 +233,24 @@ function parseLastQuestion(value: unknown): LastQuestion | null {
   return {
     refused: raw.outcome === "refused",
     text: typeof raw.text === "string" ? raw.text : "",
+    askedAt: momentOf(raw.askedAt),
     answers: (Array.isArray(raw.comments) ? raw.comments : []).flatMap((entry: unknown) => {
       const comment = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
       if (typeof comment.body !== "string" || typeof comment.username !== "string") return [];
-      const writtenAt = new Date(typeof comment.createdAt === "string" ? comment.createdAt : NaN);
       return [
         {
           author: typeof comment.author === "string" ? comment.author : comment.username,
           username: comment.username,
           body: comment.body,
-          writtenAt: Number.isNaN(writtenAt.valueOf()) ? "" : writtenAt.toISOString(),
+          writtenAt: momentOf(comment.createdAt),
         },
       ];
     }),
     olderLeftOut: raw.olderLeftOut === true,
+    ...(raw.isPlan === true ? { isPlan: true } : {}),
+    ...(raw.answerNoLongerCounts === true ? { answerNoLongerCounts: true } : {}),
+    ...(typeof raw.runId === "string" && raw.runId ? { runId: raw.runId } : {}),
+    ...(raw.workKept === true ? { workKept: true } : {}),
   };
 }
 
@@ -275,7 +323,7 @@ function parseEntry(value: unknown): SnapshotEntry | null {
     kind,
     name: typeof raw.name === "string" ? raw.name : key,
     prompt: typeof raw.prompt === "string" ? raw.prompt : "",
-    capability: raw.capability === "edit" ? "edit" : "read-only",
+    capability: raw.capability === "edit" || raw.capability === "plan" ? raw.capability : "read-only",
     // A server older than BP-987 names none, and every step was Claude Code
     provider: typeof raw.provider === "string" && raw.provider ? raw.provider : "claude",
     model: typeof raw.model === "string" ? raw.model : "",
@@ -300,6 +348,7 @@ function parseAgent(value: unknown): AgentSnapshot | null {
     agentId: typeof raw.agentId === "string" ? raw.agentId : "",
     name: typeof raw.name === "string" ? raw.name : "",
     sequence: sequence as SnapshotEntry[],
+    skills: parseLibrarySkills(raw.skills),
   };
 }
 
@@ -357,6 +406,8 @@ export class ClaimRefused extends Error {
     this.name = "ClaimRefused";
   }
 }
+
+const UNREADABLE_RULES = "this worker cannot read the board's rules; update the worker";
 
 // One line, bounded: the reason goes into the log and onto the menubar as the server wrote it
 const MAX_REASON_CHARS = 300;
@@ -571,6 +622,13 @@ export function createApiClient(
         return null;
       }
 
+      const boardRules = parseBoardRules(raw.boardRules);
+      if (!boardRules) {
+        // Charged, as above: the next poll would be told the same
+        await send(projectId, `/tasks/${raw._id}/release`, "POST", { refund: false }).catch(() => {});
+        throw new ClaimRefused(UNREADABLE_RULES);
+      }
+
       return {
         taskId: raw._id,
         agent,
@@ -586,8 +644,11 @@ export function createApiClient(
         previousRejectionReason:
           typeof raw.previousRejectionReason === "string" ? raw.previousRejectionReason : "",
         lastQuestion: parseLastQuestion(raw.lastQuestion),
+        answeredBefore: entriesOf(raw.answeredBefore).flatMap((entry) => parseLastQuestion(entry) ?? []),
         taskContext: parseTaskContext(raw.taskContext),
         namedFiles: parseNamedFiles(raw.namedFiles),
+        plan: parsePlan(raw.plan),
+        boardRules,
         // The run stored on the task wins over the one this call proposed: the server is what
         // every later event is checked against
         runId:
@@ -603,6 +664,7 @@ export function createApiClient(
       await send(projectId, "/runs", "POST", {
         ...record,
         workerId: identityOrThrow().workerId,
+        sentAt: new Date().toISOString(),
       });
     },
 

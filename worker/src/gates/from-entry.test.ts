@@ -26,7 +26,7 @@ function ctx(changedLines: number): GateContext {
     worktreeDir: { path: "/wt", dev: 0, ino: 0 },
     gateHome: { path: "/wt.home", dev: 0, ino: 1 },
     checkoutGitDir: "/repo/.git",
-    task: { taskKey: "CP-1", title: "t", description: "", acceptanceCriteria: [] } as never,
+    task: { taskKey: "CP-1", title: "t", description: "", acceptanceCriteria: [], answeredBefore: [], boardRules: [] } as never,
     result: {} as never,
     diff: {
       changedLines,

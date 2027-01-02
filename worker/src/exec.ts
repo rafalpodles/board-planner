@@ -90,6 +90,9 @@ function faulted(machineFault: string): CommandResult {
   return { code: -1, stdout: "", stderr: machineFault, timedOut: false, machineFault };
 }
 
+const notSpawned = (error: unknown): string =>
+  (error as NodeJS.ErrnoException | undefined)?.code === "E2BIG" ? "the command and what it is told are longer than this system allows" : String(error);
+
 let processReaper: Reaper | undefined;
 
 export function createRunner(options: RunnerOptions = {}): Runner {
@@ -191,7 +194,7 @@ export function createRunner(options: RunnerOptions = {}): Runner {
           });
 
           child.on("error", (error) => {
-            settle({ code: -1, stdout, stderr: String(error), timedOut });
+            settle({ code: -1, stdout, stderr: notSpawned(error), timedOut });
           });
 
           // "close" also waits for stdout/stderr EOF, which never comes if a grandchild inherited
@@ -208,7 +211,7 @@ export function createRunner(options: RunnerOptions = {}): Runner {
             settle({ code: code ?? -1, stdout, stderr, timedOut });
           });
         } catch (error) {
-          settle({ code: -1, stdout: "", stderr: String(error), timedOut: false });
+          settle({ code: -1, stdout: "", stderr: notSpawned(error), timedOut: false });
         }
       });
     },

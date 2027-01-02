@@ -24,7 +24,8 @@
     "src/lib/task-hold-service.ts",
     "src/lib/task-service.ts",
     "src/lib/rule-preview.ts",
-    "src/lib/setup-machine.ts"
+    "src/lib/setup-machine.ts",
+    "src/lib/waiting-questions.ts"
   ],
   "sees": {
     "src/lib/agent-skills.ts": "noting on a claimed task what its run goes without: an archived task is never claimed",
@@ -74,6 +75,8 @@
     "src/lib/task-comment-route.ts": "by id",
     "src/lib/last-question.ts": "the task a machine has just claimed, by id",
     "src/lib/session-questions.ts": "by id: the task a session asks about is held, which an archived one never is, and its answer stays readable",
+    "src/lib/run-end.ts": "by id: when a run of the task was claimed, whose record can arrive after the task was archived",
+    "src/lib/task-plan.ts": "the plan of a task a machine has just claimed, by id",
     "src/lib/task-questions.ts": "by id: an archived task is read so that its question can be refused with the reason",
     "src/lib/task-decisions.ts": "a refused change waits on a person whether or not its task was archived since",
     "src/lib/task-pictures.ts": "the files one task names, for a run that already holds it: an archived task is never claimed",

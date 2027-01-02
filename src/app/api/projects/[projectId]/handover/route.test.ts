@@ -422,8 +422,8 @@ describe("GET handover readiness for agents the reader's machines cannot run", (
   const ON_CODEX = "507f1f77bcf86cd799439041";
 
   beforeEach(() => {
-    blockLean.mockImplementation(async (filter: { $or: { provider?: unknown }[] }) =>
-      filter.$or[0].provider === "codex" ? [{ key: "review-on-codex" }] : []
+    blockLean.mockImplementation(async (filter: { $or?: { provider?: unknown }[] }) =>
+      filter.$or?.[0].provider === "codex" ? [{ key: "review-on-codex" }] : []
     );
     agentLean.mockResolvedValue([{ _id: ON_CODEX }]);
   });
@@ -440,7 +440,7 @@ describe("GET handover readiness for agents the reader's machines cannot run", (
   });
 
   it("says nothing when the machine can run Codex too, and does not look", async () => {
-    workerLean.mockResolvedValue([live(["gate-commands", "agent-claude", "agent-codex"])]);
+    workerLean.mockResolvedValue([live(["gate-commands", "plan-step", "agent-claude", "agent-codex"])]);
 
     const { body } = await read();
 
@@ -527,6 +527,53 @@ describe("GET handover readiness for agents whose gates the reader's checkouts r
 
     expect(body.machine).toBe("stale");
     expect(body).not.toHaveProperty("gatesOutOfReach");
+  });
+});
+
+// BP-1276. A worker that does not know the Plan step is never offered an agent with one
+describe("GET handover readiness for agents with a Plan step", () => {
+  const PLANS = "507f1f77bcf86cd799439071";
+  const CODES = "507f1f77bcf86cd799439072";
+  const KNOWS = ["gate-commands", "plan-step", "agent-claude"];
+  const OLD = ["gate-commands", "agent-claude", "agent-codex"];
+  const live = (capabilities: string[], over: Record<string, unknown> = {}) => ({
+    _id: "507f1f77bcf86cd799439031",
+    enabled: true,
+    lastSeenAt: new Date(),
+    capabilities,
+    repos: [{ remote: "git@github.com:acme/orbit.git", path: "/Users/ada/orbit" }],
+    ...over,
+  });
+  /** The planning agent, and with `onCodex` the same one and another that run on Codex */
+  const withBlocks = (onCodex: boolean) => {
+    blockLean.mockImplementation(async (filter: { capability?: string; kind?: string; $or?: { provider?: unknown }[] }) =>
+      filter.capability === "plan" ? [{ key: "plans" }] : onCodex && filter.$or?.[0].provider === "codex" ? [{ key: "codex" }] : []
+    );
+    agentLean.mockImplementation(async () =>
+      JSON.stringify(agentFind.mock.calls.at(-1)![0]).includes('"plans"') ? [{ _id: PLANS }] : [{ _id: PLANS }, { _id: CODES }]
+    );
+  };
+
+  it("names them while every live machine's worker is too old", async () => {
+    withBlocks(false);
+    workerLean.mockResolvedValue([live(OLD), live(KNOWS, { lastSeenAt: new Date(0) })]);
+    expect((await read()).body).toMatchObject({ machine: "live", plansOutOfReach: [PLANS] });
+  });
+
+  it("says nothing once one live machine knows the step", async () => {
+    withBlocks(false);
+    workerLean.mockResolvedValue([live(OLD), live(KNOWS)]);
+    expect((await read()).body).not.toHaveProperty("plansOutOfReach");
+  });
+
+  it("judges what else such an agent needs by the machines that know the step alone", async () => {
+    withBlocks(true);
+    workerLean.mockResolvedValue([live(OLD), live(KNOWS)]);
+
+    const { body } = await read();
+
+    expect(body.agentsOutOfReach).toEqual([{ agent: PLANS, lacks: ["codex"] }]);
+    expect(body).not.toHaveProperty("plansOutOfReach");
   });
 });
 

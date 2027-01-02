@@ -90,6 +90,19 @@ describe("confine", () => {
     expect(profileWith(["W0"], [modeRule])).toContain(modeRule);
   });
 
+  it("shuts the folders macOS gives the user to sockets but for its own, after any rules a mode adds", () => {
+    const modeRule = "(allow network-outbound (remote unix-socket))";
+    const rules = profileWith(["W0", "W1"], [modeRule]).split("\n");
+    const deny = rules.indexOf('(deny network-outbound (remote unix-socket (path-regex #"^/private/var/folders/[^/]+/[^/]+/[TC0]/")))');
+
+    expect(deny).toBeGreaterThan(rules.indexOf(modeRule));
+    expect(rules.slice(deny + 1)).toEqual([
+      '(allow network-outbound (remote unix-socket (subpath (param "W0"))))',
+      '(allow network-outbound (remote unix-socket (subpath (param "W1"))))',
+      ...PROFILE_TAIL,
+    ]);
+  });
+
   // BP-809. The kernel half, including that a later `(allow signal)` is what the tail is placed to
   // outrank, is in sandbox.integration.test.ts.
   it("confines every profile's signals to its own sandbox, as the last rules of all", () => {
@@ -286,11 +299,14 @@ describe("the network (BP-720)", () => {
   const withNetwork = (network?: "open" | "loopback") =>
     profileOf(confine(CLAUDE_PATH, ["-p"], { writable: ["/work/bp-1"], network, realpath: identity, lstat: aDirectory, platform: "darwin", env: {} }));
 
-  // Every mode refuses the named local services' sockets (BP-810); nothing else about the network.
-  it("leaves the network alone unless asked, so the agent's own spawns still reach the API", () => {
-    const withoutNamedDenies = withNetwork().split("\n").slice(0, -PROFILE_TAIL.length).join("\n");
+  // The folders macOS gives the user shut to sockets, and the one folder this run may write opened again (BP-1345)
+  const USER_DIR_SOCKET_RULES = 2;
+  const ofTheMode = (profile: string) => profile.split("\n").slice(0, -(PROFILE_TAIL.length + USER_DIR_SOCKET_RULES)).join("\n");
 
-    expect(withoutNamedDenies).not.toContain("network");
+  // Every mode refuses the named local services' sockets (BP-810) and other programs' in those folders;
+  // nothing else about the network.
+  it("leaves the network alone unless asked, so the agent's own spawns still reach the API", () => {
+    expect(ofTheMode(withNetwork())).not.toContain("network");
     expect(withNetwork()).not.toContain("(deny network-outbound)");
     expect(withNetwork("open")).toBe(withNetwork());
   });
@@ -300,8 +316,7 @@ describe("the network (BP-720)", () => {
 
     expect(profile).toContain("(deny network-outbound)");
     expect(profile).toContain('(allow network-outbound (remote ip "localhost:*") (remote unix-socket))');
-    const openRules = withNetwork().split("\n").slice(0, -PROFILE_TAIL.length).join("\n");
-    expect(profile.startsWith(openRules)).toBe(true);
+    expect(profile.startsWith(ofTheMode(withNetwork()))).toBe(true);
   });
 
   it("denies the daemons that fetch on a process's behalf in loopback mode, and only there", () => {

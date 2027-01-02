@@ -1,6 +1,7 @@
 import { Runner } from "../exec.js";
 import { Gate } from "../types.js";
 import { GIT_DEPENDENCIES_REFUSED_NOTE, LOOPBACK_ONLY_NOTE, outputTail, refused, runConfinedNpm } from "./confined-npm.js";
+import { printedBy } from "./printed.js";
 import { gateDirectory, GateCommands, NPM_GATES, runOwnBuild, usesOwnCommands } from "./gate-commands.js";
 
 // --ignore-scripts: a lifecycle script from the worktree or any dependency would run as the
@@ -30,7 +31,7 @@ export function buildGate(runner: Runner, npmPath: string, timeoutMs: number, co
       // machineFault: this machine has judged nothing — see the same call in test-run.ts
       if ("refusal" in install) return refused(install);
       if (install.timedOut) {
-        return { ok: false, reason: `dependency install timed out after ${timeoutMs}ms` };
+        return { ok: false, outOfTime: true, reason: `dependency install timed out after ${timeoutMs}ms` };
       }
       if (install.code !== 0) {
         const gitRefused = /\bEALLOWGIT\b/.test(install.stdout + install.stderr);
@@ -45,6 +46,7 @@ export function buildGate(runner: Runner, npmPath: string, timeoutMs: number, co
       if (remainingMs <= 0) {
         return {
           ok: false,
+          outOfTime: true,
           reason: `the dependency install consumed the whole ${timeoutMs}ms budget; the build never started`,
         };
       }
@@ -62,11 +64,17 @@ export function buildGate(runner: Runner, npmPath: string, timeoutMs: number, co
       if (build.timedOut) {
         return {
           ok: false,
+          outOfTime: true,
           reason: `build timed out after ${remainingMs}ms (dependency install took ${installMs}ms of the ${timeoutMs}ms budget)`,
         };
       }
       if (build.code !== 0) {
-        return { ok: false, reason: `build failed (exit ${build.code}${build.loopbackOnly ? `; ${LOOPBACK_ONLY_NOTE}` : ""}):\n${outputTail(build)}` };
+        return {
+          ok: false,
+          reason: `build failed (exit ${build.code}${build.loopbackOnly ? `; ${LOOPBACK_ONLY_NOTE}` : ""}):\n${outputTail(build)}`,
+          repairable: true,
+          printed: printedBy(build),
+        };
       }
       const ran = [`npm ${INSTALL_ARGS.join(" ")}`, "npm run build"];
       return { ok: true, reason: "", commands: commands.workingDirectory ? ran.map((command) => `${command} (in ${commands.workingDirectory})`) : ran };

@@ -31,8 +31,24 @@ public struct WorkerState: Equatable, Sendable {
     private var phaseSince: Date?
     /// When this machine last said it could not run a task. See `effectiveHealth(now:)`.
     private var faultedAt: Date?
+    /// Tasks with a question for the person at this machine, until each is answered
+    public private(set) var waiting: [WaitingTask] = []
 
     public init() {}
+
+    public mutating func adopt(waiting next: [WaitingTask]) {
+        let answered = Set(waiting.map(\.key)).subtracting(next.map(\.key))
+        if health == .needsHuman, let key = currentTaskKey, answered.contains(key) { health = .idle }
+        waiting = next
+    }
+
+    /// A run has the task again, so what it asked before is settled: left in the list, it would hide why this run stops
+    private mutating func running(_ key: String) {
+        currentTaskKey = key
+        waiting.removeAll { $0.key == key }
+    }
+
+    public var currentTaskIsWaiting: Bool { waiting.contains { $0.key == currentTaskKey } }
 
     public static let pipeline = ["claiming", "worktree", "agent", "gates", "push", "pr", "merge"]
 
@@ -48,7 +64,7 @@ public struct WorkerState: Equatable, Sendable {
             // task's would otherwise head a panel about a task that is not this one
             if currentPhase == nil { currentTaskKey = nil }
             currentPhase = progress.phase
-            if let key = progress.taskKey { currentTaskKey = key }
+            if let key = progress.taskKey { running(key) }
             if let tool = progress.tool {
                 recentTools.insert(tool, at: 0)
                 if recentTools.count > Self.recentToolLimit { recentTools.removeLast() }
@@ -93,7 +109,7 @@ public struct WorkerState: Equatable, Sendable {
         lastEventAt = now
         faultedAt = nil
         currentPhase = status.current?.phase
-        if let key = status.current?.taskKey { currentTaskKey = key }
+        if let key = status.current?.taskKey { running(key) }
         if status.current != nil, phaseSince == nil { phaseSince = now }
         health = status.paused ? .paused : (status.current == nil ? .idle : .working)
     }

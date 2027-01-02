@@ -62,6 +62,14 @@ describe("the fleet's run history", () => {
     expect(screen.queryByText("$0.00")).toBeNull();
   });
 
+  it("says how often a run repaired its change, and nothing of it for a run that did not", async () => {
+    api.get.mockResolvedValue([run({ costComplete: true, repairs: 2, repairCostUsd: 0.3 }), run({ _id: "r2", repairs: 0, repairCostUsd: null }), run({ _id: "r3" })]);
+
+    render(<FleetRunsPage />);
+
+    expect((await screen.findAllByTestId("run-repairs")).map((each) => each.textContent)).toEqual(["2 repairs, $0.30 of the cost"]);
+  });
+
   it("renders what a finished run said on the way out", async () => {
     api.get.mockResolvedValue([run()]);
 

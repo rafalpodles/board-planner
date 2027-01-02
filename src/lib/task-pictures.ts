@@ -1,15 +1,17 @@
 import { Types } from "mongoose";
 import type { ScopedDb } from "@/lib/db-scope";
-import { editorCommentsSince, type EditorComment } from "@/lib/editor-comments";
+import { editorCommentsSince, editorsAmong, namesOf, type EditorComment } from "@/lib/editor-comments";
 import { LONGEST_SIGNATURE, pictureTypeOf, type PictureType } from "@/lib/image-type";
-import { lastStopOf } from "@/lib/last-question";
+import { answersSince, remarksStillTold, stopsSinceDelivery, type Stops } from "@/lib/last-question";
+import { newestPlan } from "@/lib/task-plan";
 import { uploadIdsIn } from "@/lib/upload-cleanup";
 import { organisationUploads } from "@/lib/upload-ownership";
+import type { ITask, ITaskQuestion } from "@/types";
 
 export interface NamedFile {
   fileId: string;
   from: "description" | "criteria" | "comment";
-  /** Of a comment only */
+  /** Of a comment only, which an answer on a question's card is listed as */
   author?: string;
   writtenAt?: Date;
 }
@@ -26,25 +28,52 @@ export const MAX_PICTURE_BYTES = 5 * 1024 * 1024;
 
 const EVER = new Date(0);
 
+type Answer = ITaskQuestion["answer"];
+
+/** What people wrote on the cards of a run's questions; a session reads its own answer. Of the remarks on its plans, only those the next run is told. */
+function writtenOnCards(task: Pick<ITask, "question" | "earlierQuestions">, stops: Stops): Answer[] {
+  const questions = [task.question, ...(task.earlierQuestions ?? [])].filter((asked) => asked?.kind !== "plan" && asked?.askedBy?.kind !== "session");
+  return [...questions.map((asked) => asked?.answer), newestPlan(task)?.answer, ...remarksStillTold(stops)];
+}
+
+// Not the option they chose, which is the agent's wording. Unlike a verdict's words, its pictures count only
+// while the person may edit the task.
+async function answersNamingFiles(
+  db: ScopedDb,
+  of: { projectId: string; taskId: string },
+  answers: Answer[]
+): Promise<EditorComment[]> {
+  const given = answers.flatMap((answer) => (answer && uploadIdsIn(answer.text).length > 0 ? [answer] : []));
+  if (given.length === 0) return [];
+  const editors = await editorsAmong(db, { ...of, people: [...new Set(given.map(({ by }) => String(by)))] });
+  return given.flatMap(({ by, text, at }) => {
+    const editor = editors.get(String(by));
+    return editor ? [{ ...namesOf(editor), body: text, createdAt: at }] : [];
+  });
+}
+
 /**
- * The uploaded files this task names: in the answers to what last stopped it, its description, its
+ * The uploaded files this task names: in the answers to what stopped it since it was last delivered, its description, its
  * criteria, then its other comments, newest first. A comment counts when it was written in the app by
- * somebody who may edit the task now. What a picture shows reaches an agent as surely as
- * text does, so a comment gives one under the rule that lets its text in (editor-comments.ts). A file
- * named only in the answer on the question card is not among them (BP-1329).
+ * somebody who may edit the task now, and so does an answer on a question's card. What a picture shows reaches
+ * an agent as surely as text does, so a comment gives one under the rule that lets its text in (editor-comments.ts).
  */
 export async function filesNamedBy(
   db: ScopedDb,
-  { projectId, taskId }: { projectId: string; taskId: string }
+  { projectId, taskId }: { projectId: string; taskId: string },
+  /** Where the caller has read them already */
+  stopped: Promise<Stops> = stopsSinceDelivery(db, projectId, taskId)
 ): Promise<TaskFiles> {
-  const task = await db.Task.findOne({ _id: taskId, project: projectId }, "description checklist.text").lean();
-  if (!task) return { files: [], more: false };
-  const [stop, { comments, olderLeftOut }] = await Promise.all([
-    lastStopOf(db, projectId, taskId),
+  const [task, stops, { comments, olderLeftOut }] = await Promise.all([
+    db.Task.findOne({ _id: taskId, project: projectId }, "description checklist.text question.kind question.askedBy.kind question.answer earlierQuestions.kind earlierQuestions.askedBy.kind earlierQuestions.answer").lean(),
+    stopped,
     editorCommentsSince(db, { projectId, taskId, since: EVER, namingFiles: true }),
   ]);
-  const newestFirst = [...comments].reverse();
-  const answers = stop ? newestFirst.filter(({ createdAt }) => createdAt > stop.askedAt) : [];
+  if (!task) return { files: [], more: false };
+  const onCards = await answersNamingFiles(db, { projectId, taskId }, writtenOnCards(task, stops));
+  const newestFirst = [...onCards, ...comments].reverse().sort((a, b) => Number(b.createdAt) - Number(a.createdAt));
+  const since = answersSince(stops);
+  const answers = since ? newestFirst.filter(({ createdAt }) => createdAt > since) : [];
 
   const named = new Map<string, NamedFile>();
   const add = (text: string | undefined, source: Omit<NamedFile, "fileId">) => {

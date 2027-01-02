@@ -87,6 +87,25 @@ public struct ProjectOffer: Decodable, Sendable, Identifiable, Equatable {
     }
 }
 
+// A task with a question its owner can answer. Key and title are all the worker puts on the socket.
+public struct WaitingTask: Decodable, Sendable, Identifiable, Equatable {
+    public let key: String
+    public let title: String
+    public var id: String { key }
+
+    public init(key: String, title: String) {
+        self.key = key
+        self.title = title
+    }
+
+    /// The worker names no more than this many, so a full list may leave some out
+    public static let listLimit = 20
+
+    public static func count(_ number: Int, of list: [WaitingTask]) -> String {
+        list.count >= listLimit ? "\(number)+" : "\(number)"
+    }
+}
+
 public struct ConfigResponse: Decodable, Sendable {
     public let apiUrl: String
     public let workerName: String
@@ -99,6 +118,8 @@ public struct ConfigResponse: Decodable, Sendable {
     public let githubAccounts: [GithubAccountChoice]?
     public let offers: [ProjectOffer]?
     public let catalogue: [ProjectCatalogueRow]?
+    // Optional for a worker older than BP-1271
+    public private(set) var waiting: [WaitingTask]? = nil
 }
 
 public enum SocketError: Error, Equatable {

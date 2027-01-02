@@ -253,6 +253,7 @@ export const PRODUCTION_SPECS: readonly string[] = [
   "picker-search-announces.spec.ts",
   "picker-stays-open.spec.ts",
   "pictures-reach-the-agent.spec.ts",
+  "plan-approval.spec.ts",
   "pill-tag-source-tag.spec.ts",
   "pm-assignment-is-a-handover.spec.ts",
   "pm-autonomy.spec.ts",

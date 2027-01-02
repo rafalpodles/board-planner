@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { costLabel, endState, endedBadly, mergeWasRefused, skillsLabel } from "./run-outcome";
+import { costLabel, endState, endedBadly, mergeWasRefused, repairsLabel, skillsLabel } from "./run-outcome";
 import { AGENT_RUN_OUTCOMES, AgentRunOutcome } from "@/types";
 
 const ended = (outcome: AgentRunOutcome, refusedBy = "") => ({ outcome, refusedBy });
@@ -115,6 +115,14 @@ it("never says a cost nobody reported was zero", () => {
   expect(costLabel({ costUsd: 1.2, costComplete: false })).toBe("$1.20+");
 });
 
+it("says how often a run repaired its change, and what part of the cost that was", () => {
+  expect(repairsLabel({})).toBeNull();
+  expect(repairsLabel({ repairs: 0, repairCostUsd: null })).toBeNull();
+  expect(repairsLabel({ repairs: 1, repairCostUsd: 0.4, costComplete: true })).toBe("1 repair, $0.40 of the cost");
+  expect(repairsLabel({ repairs: 2, repairCostUsd: 0.4, costComplete: false })).toBe("2 repairs, $0.40+ of the cost");
+  expect(repairsLabel({ repairs: 2, repairCostUsd: null })).toBe("2 repairs");
+});
+
 describe("the skills of a run", () => {
   it("are named with version and source, or said to be out of the machine's reach, or not mentioned", () => {
     const from = (kind: "manual" | "github" | "repository") => ({ kind, address: "", commit: "" });
@@ -129,6 +137,15 @@ describe("the skills of a run", () => {
     ).toBe("Skills: notes v2, review v7 from GitHub, review from the repository");
     expect(skillsLabel({ skillsUnsupported: true })).toBe("Without the agent's skills: this machine is too old for them.");
     expect([skillsLabel({}), skillsLabel({ skills: [] })]).toEqual(["", ""]);
+  });
+
+  it("name the repository they are from only where a run had them from several", () => {
+    const from = (address: string) => ({ name: "deploy", source: { kind: "repository", address, commit: "c" } }) as const;
+    const [api, web] = ["git@github.com:acme/api.git", "https://github.com/acme/web"].map(from);
+
+    expect(skillsLabel({ skills: [api, web] })).toBe("Skills: deploy from acme/api, deploy from acme/web");
+    expect(skillsLabel({ skills: [api, { ...api, name: "test" }] })).toBe("Skills: deploy from the repository, test from the repository");
+    expect(skillsLabel({ skills: [api, from("")] })).toBe("Skills: deploy from acme/api, deploy from the repository");
   });
 
   it("name what was left out, also when nothing else is left", () => {

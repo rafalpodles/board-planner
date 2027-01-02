@@ -20,6 +20,8 @@ const epicProgressFor = vi.fn(async () => new Map());
 const parentsOf = vi.fn(async () => new Map());
 const taskProofs = vi.fn(async () => new Map());
 const handoverVerdict = vi.fn(async () => ({ willRun: false, why: "it waits for @bartek to accept it in the app" }));
+const planStanding = vi.fn();
+const releaseUploads = vi.fn();
 
 const runStopView = vi.fn(async (..._args: unknown[]) => ({ allowed: false, machineSilent: false, leaseOver: false }));
 
@@ -45,6 +47,10 @@ vi.mock("@/lib/epics", () => ({ epicProgressFor }));
 vi.mock("@/lib/task-proof", () => ({ taskProofs }));
 // Which task is whose parent is task-parents.test.ts's job; here the route only has to ask for this one
 vi.mock("@/lib/task-parents", () => ({ parentsOf }));
+// What is removed is upload-cleanup.test.ts's job; here the route only has to hand it what the task named
+vi.mock("@/lib/upload-cleanup", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/upload-cleanup")>()), releaseUploads }));
+// How a plan stands is task-plan.test.ts's job
+vi.mock("@/lib/task-plan", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/task-plan")>()), planStanding }));
 // What the sentence says is handover-verdict.test.ts's job; here the route only decides when to ask
 vi.mock("@/lib/handover-verdict", () => ({ handoverVerdict }));
 vi.mock("@/models/task", () => ({
@@ -485,6 +491,24 @@ describe("DELETE .../tasks/:taskId and the run hold", () => {
     );
   });
 
+  it("releases the files the task named, also those named only in an answer on a question's card (BP-1329)", async () => {
+    const file = (n: number) => `6a9d0f0b5d781bded2cb990${n}`;
+    const named: Record<string, object> = {
+      description: { description: `/api/uploads/${file(1)}` },
+      "checklist.text": { checklist: [{ text: `/api/uploads/${file(2)}` }] },
+      "question.answer.text": { question: { answer: { text: `/api/uploads/${file(3)}` } } },
+      "earlierQuestions.answer.text": { earlierQuestions: [{}, { answer: { text: `/api/uploads/${file(4)}` } }] },
+      customFieldValues: { customFieldValues: { f1: 3, f2: ["a", "b"], f3: `/api/uploads/${file(5)}` } },
+    };
+    taskFindOne.mockReturnValue({
+      select: (paths: string) => ({ lean: async () => Object.assign({ _id: TASK, taskNumber: 7, execution: {} }, ...paths.split(" ").map((path) => named[path])) }),
+    });
+
+    await DELETE(deleteRequest(), ctx());
+
+    expect(releaseUploads).toHaveBeenCalledWith(scopedToDefaultOrganisation(), "p1", [1, 2, 3, 4, 5].map(file));
+  });
+
   it("still answers 404 for a task that is not there, rather than reading it as held", async () => {
     taskFindOne.mockReturnValue({ select: () => ({ lean: () => Promise.resolve(null) }) });
 
@@ -877,6 +901,7 @@ describe("GET: an agent's question (BP-1267)", () => {
     expect((await served({ question: question() })).question).toEqual({
       id: "q2",
       askedIn: "review",
+      returnTo: "todo",
       kind: "question",
       askedBy: { kind: "worker", stepName: "Implement" },
       text: "Which database?",
@@ -930,6 +955,40 @@ describe("GET: an agent's question (BP-1267)", () => {
 
     it("is the verdict of whether anything will run, while the task waits for the run that reads the answer", async () => {
       expect((await served(back)).handover).toEqual({ willRun: false, why: "it waits for @bartek to accept it in the app" });
+    });
+
+    describe("for an approved plan, which every run carries out (BP-1276)", () => {
+      const standing = { basis: "b", edited: false, agentPlans: true, ranSince: true, finished: false };
+      const decided = (verdict: string) => question({ kind: "plan", state: "answered", answer: { option: "", text: "", verdict, by: ANNA, at: new Date() } });
+      const stopped = { status: "todo", question: decided("approved"), execution: { lastRunId: "r2" } };
+
+      it("is said again once a run stopped and the task was put back", async () => {
+        planStanding.mockResolvedValue(standing);
+        expect((await served(stopped)).handover).toMatchObject({ willRun: false });
+        expect(await served({ ...stopped, execution: { runId: "r3", lastRunId: "r3" } })).not.toHaveProperty("handover");
+      });
+
+      it.each([{ edited: true }, { finished: true }])("is not said of one that no longer counts: %j", async (over) => {
+        planStanding.mockResolvedValue({ ...standing, ...over });
+        expect(await served(stopped)).not.toHaveProperty("handover");
+      });
+
+      it.each([["answered", { option: "A", text: "", by: ANNA, at: new Date() }], ["closed", undefined]])(
+        "is said also where a session asked something since, which is %s",
+        async (state, answer) => {
+          planStanding.mockResolvedValue(standing);
+          const asked = question({ _id: "q3", state, answer, askedBy: { kind: "session", stepName: "", workerId: "", runId: "" } });
+          const since = { ...stopped, question: asked, earlierQuestions: [decided("approved")] };
+          expect((await served(since)).handover).toMatchObject({ willRun: false });
+          planStanding.mockResolvedValue({ ...standing, edited: true });
+          expect(await served(since)).not.toHaveProperty("handover");
+        }
+      );
+
+      it("is not said of a rejected one", async () => {
+        planStanding.mockResolvedValue(standing);
+        expect(await served({ ...stopped, question: decided("rejected") })).not.toHaveProperty("handover");
+      });
     });
 
     it.each([

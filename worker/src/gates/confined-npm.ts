@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { CommandResult, Runner, RunOpts } from "../exec.js";
 import { GateResult } from "../types.js";
 import { agentEnv, npmCacheOverride, tempDirOverride } from "../env.js";
@@ -28,7 +28,8 @@ import { removeTree } from "../worktree-disk.js";
  *   Its own, and not the machine's `TMPDIR`: allowing that whole tree would permit everything any
  *   process of this user has left under `/var/folders`, and the child is told about it through
  *   `TMPDIR`, which is where `os.tmpdir()`, `mktemp` and Python all look. Removed when the command
- *   ends, so nothing leaks from one run into the next;
+ *   ends, so nothing leaks from one run into the next. On macOS a cache directory beside it, on the
+ *   same terms (`macUserDirs`);
  * - the npm cache, on the install only. `npm test` and `npm run build` do not need it, and
  *   `npm test` is the one that runs the agent's code.
  *
@@ -113,6 +114,32 @@ export interface ConfinedNpmOptions extends RunOpts {
   env?: NodeJS.ProcessEnv;
 }
 
+const USER_TEMP_DIR = /^\/private\/var\/folders\/[^/]+\/[^/]+\/T$/;
+
+// Undocumented by Apple: a JVM asks macOS for the user's temp folder, whatever TMPDIR and java.io.tmpdir say, and the
+// suffix moves that answer into the gate's own. Mockito attaches to its own JVM through a file there (BP-1345).
+// It moves the user's cache folder too, which swiftc and clang write to, so the gate gets one of those as well.
+function macUserDirs(temp: string): { env: NodeJS.ProcessEnv; cache: string; clear: () => void } | null {
+  try {
+    const base = realpathSync(dirname(temp));
+    if (!USER_TEMP_DIR.test(base)) return null;
+    const cache = join(dirname(base), "C", basename(temp));
+    mkdirSync(cache, { mode: 0o700 });
+    const clear = () => {
+      removeTree(cache);
+      try {
+        // macOS makes this one itself when a program asks for it, and the gate may not write in it
+        rmdirSync(join(dirname(base), "0", basename(temp)));
+      } catch {
+        // nothing asked
+      }
+    };
+    return { env: { DIRHELPER_USER_DIR_SUFFIX: basename(temp) }, cache, clear };
+  } catch {
+    return null;
+  }
+}
+
 type GateRun = (CommandResult & { loopbackOnly: boolean }) | { refusal: string; replaced?: string };
 
 /**
@@ -142,21 +169,23 @@ async function runInGateSandbox(
     return { refusal: `could not prepare a directory for this gate to write in: ${String(error)}` };
   }
 
+  const userDirs = macUserDirs(temp);
   try {
     // `env` left to `confine`'s own default unless a test said otherwise, so the operator's risk
     // acceptance is read in the one place that owns it.
-    const allowed = [worktree, temp, ...writable];
+    const allowed = [worktree, temp, ...writable, ...(userDirs ? [userDirs.cache] : [])];
     const spawn = spawnFor(source ? { writable: allowed, network, env: source } : { writable: allowed, network });
     if ("refusal" in spawn) return spawn;
 
     // False under the escape hatch, where confine hands back a bare spawn with the network open
     const loopbackOnly = network === "loopback" && spawn.command === SANDBOX_COMMAND;
-    const result = await runner.run(spawn.command, spawn.args, { ...runOptions, env: envFor(temp) });
+    const result = await runner.run(spawn.command, spawn.args, { ...runOptions, env: { ...envFor(temp), ...userDirs?.env } });
     return result.machineFault ? { refusal: result.machineFault } : { ...result, loopbackOnly };
   } finally {
     // In a `finally`, so a removal that threw would replace the verdict: a confined command can make
     // its temp directory undeletable
     removeTree(temp);
+    userDirs?.clear();
   }
 }
 

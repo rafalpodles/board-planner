@@ -33,7 +33,7 @@ import { TaskActivityPanel } from "@/components/tasks/TaskActivityPanel";
 import { DecisionPanel } from "@/components/tasks/DecisionPanel";
 import { BoardRuleDialog } from "@/components/settings/BoardRuleDialog";
 import { EarlierQuestions } from "@/components/tasks/EarlierQuestions";
-import { QuestionPanel } from "@/components/tasks/QuestionPanel";
+import { carriesOutAPlan, QuestionPanel, waitsAfterARejection } from "@/components/tasks/QuestionPanel";
 import { DuplicatesCheck } from "@/ee/ai/DuplicatesCheck";
 import { TriagePanel } from "@/ee/ai/TriagePanel";
 import { ExecutionPanel } from "@/components/tasks/ExecutionPanel";
@@ -365,7 +365,10 @@ function TaskDetailView({
     question.state !== "closed" &&
     (!question.answer || question.answer.at > lastRun.at);
   const waitsOnTheQuestion =
-    (question?.state === "open" && columnFor({ columns }, task.status)?.role !== "done") || !!task.handover;
+    (question?.state === "open" && columnFor({ columns }, task.status)?.role !== "done") ||
+    !!task.handover ||
+    waitsAfterARejection(task) ||
+    carriesOutAPlan(task);
   // Once shown it stays for the visit: what somebody is typing must outlive whatever settles the question
   const [questionShown, setQuestionShown] = useState(waitsOnTheQuestion);
   if (waitsOnTheQuestion && !questionShown) setQuestionShown(true);
@@ -676,6 +679,7 @@ function TaskDetailView({
                 columns={columns}
                 viewerId={currentUser?._id}
                 mayMove={may.edit && may.move}
+                scope={scope}
                 onAnswered={async (reply) => {
                   onTaskChange((prev) => (prev ? { ...prev, status: reply.status, question: reply.question } : prev));
                   wroteHistory();
@@ -805,7 +809,7 @@ function TaskDetailView({
 
             <GitlabActivity projectId={projectId} taskId={task._id} />
 
-            <EarlierQuestions questions={earlierQuestions} onMakeRule={onMakeRule} />
+            <EarlierQuestions questions={earlierQuestions} scope={scope} onMakeRule={onMakeRule} />
 
             <section className="border-t border-border pt-5">
               <TaskActivityPanel

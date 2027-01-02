@@ -153,6 +153,7 @@ describe("testPresenceGate", () => {
     expect(await testPresenceGate().run(context(linked))).toEqual({
       ok: false,
       reason: "no test file was added or changed with `ci/release.yml`, which the link `.github/workflows` leads to",
+      repairable: true,
     });
     expect((await testPresenceGate().run(context({ ...linked, changedFiles: ["ci/release.yml", "src/a.ts"] }))).reason).toBe("no test file was added or changed");
     expect(await testPresenceGate().run(context({ ...linked, unchangedLinks: [] }))).toEqual({ ok: true, reason: "" });

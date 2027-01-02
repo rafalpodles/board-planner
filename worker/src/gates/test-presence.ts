@@ -74,12 +74,13 @@ export function testPresenceGate(commands: GateCommands = NPM_GATES): Gate {
       if (testFiles.length === 0) {
         const linked = counted.flatMap((file) => (NO_TEST_EXPECTED.test(file) && guarded.get(file)?.through ? [guarded.get(file)!] : []));
         const why = linked.length === counted.length ? ` with ${named(linked)}` : "";
-        return { ok: false, reason: `no test file was added or changed${why}` };
+        return { ok: false, reason: `no test file was added or changed${why}`, repairable: true };
       }
       if (!diff.truncated && !addsTestLines(diff.patch, testFile)) {
         return {
           ok: false,
           reason: `no test lines were added; ${testFiles.join(", ")} only lost lines`,
+          repairable: true,
         };
       }
       return { ok: true, reason: "" };

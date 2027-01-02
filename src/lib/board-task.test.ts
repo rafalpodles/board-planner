@@ -95,7 +95,7 @@ describe("who holds a task, in a row", () => {
 
   it("asks for what tells an open question from one nobody waits on, and not for its words", () => {
     const asked = BOARD_TASK_SELECT.split(" ").filter((path) => path.startsWith("question"));
-    expect(asked).toEqual(["question._id", "question.state", "question.askedBy", "question.askedIn", "question.askedAt"]);
+    expect(asked).toEqual(["question._id", "question.kind", "question.state", "question.askedBy", "question.askedIn", "question.askedAt"]);
   });
 
   it("calls a session quiet after half an hour, not after a run's five minutes", () => {
@@ -103,7 +103,8 @@ describe("who holds a task, in a row", () => {
   });
 
   it("says when a quiet session was last heard from, and nothing of it while the session works", () => {
-    expect(Date.now() - Date.parse(row(40).lastHeardAt)).toBeGreaterThanOrEqual(40 * 60_000);
+    const { lastHeardAt } = row(40);
+    expect(Date.now() - Date.parse(lastHeardAt)).toBeGreaterThanOrEqual(40 * 60_000);
     expect(row(20)).not.toHaveProperty("lastHeardAt");
   });
 

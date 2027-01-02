@@ -4,13 +4,14 @@ import { ITaskDecision, TASK_DECISION_STATES, TaskDecisionState } from "@/types"
 
 const findOneAndUpdate = vi.fn();
 const find = vi.fn();
+const findOne = vi.fn();
 const workerFindOne = vi.fn();
 const projectFind = vi.fn();
 
 const raiseBoardVersion = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/board-version", () => ({ raiseBoardVersion }));
 vi.mock("./db", () => ({ connectDB: vi.fn() }));
-vi.mock("@/models/task", () => ({ Task: { findOneAndUpdate, find } }));
+vi.mock("@/models/task", () => ({ Task: { findOneAndUpdate, find, findOne } }));
 vi.mock("@/models/worker", () => ({ Worker: { findOne: workerFindOne } }));
 // Honours the filter, so a query that stopped asking for the lock would match every project
 let storedProjects: { _id: string; organisation?: unknown; worker?: { lockedByInstance?: boolean } }[] = [];
@@ -105,6 +106,10 @@ function chained(value: unknown) {
   return query;
 }
 
+function holding(before: ITaskDecision | null) {
+  findOne.mockReturnValue({ select: () => ({ lean: async () => ({ decision: before }) }) });
+}
+
 function lastFilter(): unknown {
   return findOneAndUpdate.mock.calls[findOneAndUpdate.mock.calls.length - 1][0];
 }
@@ -119,6 +124,8 @@ beforeEach(() => {
   chainedCalls.populate.length = 0;
   findOneAndUpdate.mockReset();
   find.mockReset();
+  findOne.mockReset();
+  holding(null);
   workerFindOne.mockReset();
   raiseBoardVersion.mockReset();
   findOneAndUpdate.mockReturnValue(chained({ project: "p1", decision: decision() }));
@@ -185,6 +192,21 @@ describe("the machine writing a refusal", () => {
     await createDecision(db, "t1", WORKER, "run-1", record());
     await settleDecision(db, "t1", WORKER, "delivered");
     expect(raiseBoardVersion).toHaveBeenCalledTimes(2);
+  });
+
+  const DELIVERED = new Date("2026-09-02T00:00:00Z");
+  it.each<[string, ITaskDecision | null, Date | undefined]>([
+    ["was delivered", decision({ state: "delivered", decidedAt: new Date("2026-09-01T12:00:00Z"), deliveredAt: DELIVERED }), DELIVERED],
+    ["was delivered before that time was kept", decision({ state: "delivered", decidedAt: DELIVERED }), DELIVERED],
+    ["took the place of one that was", decision({ state: "discarded", decidedAt: new Date("2026-09-03T00:00:00Z"), deliveredAt: DELIVERED }), DELIVERED],
+    ["was declined", decision({ state: "discarded", decidedAt: DELIVERED }), undefined],
+    ["was accepted and superseded before it was delivered", decision({ state: "superseded", decidedAt: DELIVERED }), undefined],
+    ["does not exist", null, undefined],
+  ])("keeps when a change was delivered, where the record before it %s (BP-1314)", async (_what, before, kept) => {
+    holding(before);
+    await createDecision(db, "t1", WORKER, "run-1", record());
+
+    expect((lastUpdate().decision as ITaskDecision).deliveredAt).toEqual(kept);
   });
 
   it("says so when no live run of this worker holds the task", async () => {
@@ -346,6 +368,7 @@ describe("the machine settling what came of the verdict", () => {
     expect(filter["decision.workerId"]).toBe(WORKER);
     expect(filter["decision.state"]).toEqual({ $in: ["accepted"] });
     expect(lastUpdate()["decision.prUrl"]).toBe("https://x/pull/7");
+    expect(lastUpdate()["decision.deliveredAt"]).toBeInstanceOf(Date);
   });
 
   it("discards only what was declined", async () => {

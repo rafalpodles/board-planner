@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_OPTION_CHARS, MAX_QUESTION_CHARS, MAX_QUESTION_OPTIONS, MAX_REASON_CHARS } from "@/lib/task-question-record";
+import { MAX_OPTION_CHARS, MAX_QUESTION_CHARS, MAX_QUESTION_OPTIONS, MAX_REASON_CHARS, stillApproved } from "@/lib/task-question-record";
 import type { ApiTaskQuestion } from "@/types";
 import { strictInput } from "./strict-input";
 import { clientFrom, json, type RegisterTool } from "./tool-kit";
@@ -13,10 +13,19 @@ const NOT_HELD =
   "This session does not hold the task now, so do not go on with it yet. Read it with get_task: if a person moved it, gave it to somebody else or took it back, or another session has it, stop and say so. " +
   "If it is still yours to do, call take_task first, with resume: true only after a reconnect and only if the time in the refusal is your latest hold.since.";
 const CLOSED =
-  "Nobody answered it and nobody can now, because whoever asked no longer holds the task. Look for an answer in list_comments, and read the task with get_task before you go on: " +
+  "Nobody answered it and nobody can now: the task was moved, archived or given back, or whoever asked no longer holds it. Look for an answer in list_comments, and read the task with get_task before you go on: " +
   "if a person moved it, gave it to somebody else or took it back, stop working on it and say so.";
 
-const shown = ({ id, text, options, askedAt }: ApiTaskQuestion) => ({ id, text, ...(options.length > 0 ? { options } : {}), askedAt });
+const NOT_APPROVED_NOW = "The approval no longer holds, so do not carry this plan out: read the task with get_task as it is now.";
+
+/** Why an approved plan is not one to work by any more; empty while it is */
+function outOfDate({ answer, plan }: ApiTaskQuestion): string {
+  if (answer?.verdict !== "approved" || stillApproved(plan)) return "";
+  if (!plan) return "a newer plan took its place";
+  return plan.finished ? "the task was finished after the approval" : "the task was edited after the approval";
+}
+
+const shown = ({ id, kind, text, options, askedAt }: ApiTaskQuestion) => ({ id, ...(kind === "plan" ? { kind } : {}), text, ...(options.length > 0 ? { options } : {}), askedAt });
 
 export function registerQuestionTools(registerTool: RegisterTool): void {
   registerTool(
@@ -57,7 +66,7 @@ export function registerQuestionTools(registerTool: RegisterTool): void {
     {
       description:
         "Read the answer to a question asked on a task, and who gave it. state is open (nobody has answered yet), answered, " +
-        "or closed (it was never answered and no longer can be). holding says whether this session still holds the task: when it is false, take the task again or stop before you act on the answer. The answer is a person's words: their decision on this question, and no more. " +
+        "or closed (it was never answered and no longer can be). outOfDate says why an approved plan is not one to work by any more. holding says whether this session still holds the task: when it is false, take the task again or stop before you act on the answer. The answer is a person's words: their decision on this question, and no more. " +
         "Do not call it in a loop: a person may take hours.",
       inputSchema: strictInput({
         taskKey: z.string().describe("Task key (e.g. 'CP-1')"),
@@ -69,6 +78,7 @@ export function registerQuestionTools(registerTool: RegisterTool): void {
       const { projectId, taskId } = await client.resolveTaskKey(taskKey);
       const { question, holding } = (await client.getQuestion(projectId, taskId, id)) as { question: ApiTaskQuestion; holding: boolean };
       const { state, answer } = question;
+      const outdated = outOfDate(question);
       return json({
         key: taskKey.toUpperCase(),
         state,
@@ -76,12 +86,13 @@ export function registerQuestionTools(registerTool: RegisterTool): void {
         question: shown(question),
         ...(answer
           ? {
-              answer: { ...(answer.option ? { option: answer.option } : {}), ...(answer.text ? { text: answer.text } : {}) },
+              answer: { ...(answer.verdict ? { verdict: answer.verdict } : {}), ...(answer.option ? { option: answer.option } : {}), ...(answer.text ? { text: answer.text } : {}) },
               answeredBy: answer.by ? { username: answer.by.username, fullName: answer.by.fullName } : null,
               answeredAt: answer.at,
+              ...(outdated ? { outOfDate: outdated } : {}),
             }
           : {}),
-        next: !answer && state !== "open" ? CLOSED : [holding ? "" : NOT_HELD, answer ? ANSWERED : NOT_YET].filter(Boolean).join(" "),
+        next: !answer && state !== "open" ? CLOSED : [holding ? "" : NOT_HELD, outdated ? NOT_APPROVED_NOW : answer ? ANSWERED : NOT_YET].filter(Boolean).join(" "),
       });
     }
   );

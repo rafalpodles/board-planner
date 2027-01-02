@@ -1,3 +1,4 @@
+import { normaliseRemote } from "@/lib/repo-match";
 import { AgentRunOutcome, RunSkill, Withheld } from "@/types";
 
 // One definition for every view that reads a finished run: the project's recent runs and the
@@ -43,11 +44,25 @@ export function costLabel({ costUsd, costComplete }: { costUsd: number | null; c
   return `$${Math.max(costUsd, 0.01).toFixed(2)}${costComplete === false ? "+" : ""}`;
 }
 
+/** How often the run repaired what its own checks refused, or null when it never did. */
+export function repairsLabel(run: { repairs?: number; repairCostUsd?: number | null; costComplete?: boolean }): string | null {
+  if (!run.repairs) return null;
+  const count = `${run.repairs} ${run.repairs === 1 ? "repair" : "repairs"}`;
+  return run.repairCostUsd ? `${count}, ${costLabel({ costUsd: run.repairCostUsd, costComplete: run.costComplete })} of the cost` : count;
+}
+
 const SKILL_ORIGINS: Record<RunSkill["source"]["kind"], string> = { manual: "", github: "from GitHub", repository: "from the repository" };
+
+// A run in several repositories may have had a skill of one name from each
+function repositorySkillOrigins(skills: readonly RunSkill[]): (source: RunSkill["source"]) => string {
+  const repositories = new Set(skills.filter(({ source }) => source.kind === "repository").map(({ source }) => normaliseRemote(source.address)));
+  return ({ kind, address }) => (kind === "repository" && repositories.size > 1 && normaliseRemote(address) ? `from ${normaliseRemote(address)}` : SKILL_ORIGINS[kind]);
+}
 
 /** The skills a run was given, each with its version and where it came from, and what it went without; empty when there is nothing to say */
 export function skillsLabel({ skills = [], skillsUnsupported, skillsLeftOut = [], rulesUnsupported, rulesLeftOut = 0 }: { skills?: RunSkill[] } & Withheld): string {
-  const named = skills.map(({ name, source, revision }) => [name, revision ? `v${revision}` : "", SKILL_ORIGINS[source.kind]].filter(Boolean).join(" "));
+  const originOf = repositorySkillOrigins(skills);
+  const named = skills.map(({ name, source, revision }) => [name, revision ? `v${revision}` : "", originOf(source)].filter(Boolean).join(" "));
   const lacking = [skillsUnsupported && "the agent's skills", rulesUnsupported && "the board's rules"].filter(Boolean);
   const missing = lacking.length > 0 ? `Without ${lacking.join(" and ")}: this machine is too old for them.` : "";
   const unusable = [...skillsLeftOut, ...(rulesLeftOut > 0 ? [`${rulesLeftOut} board ${rulesLeftOut === 1 ? "rule" : "rules"}`] : [])];

@@ -52,6 +52,9 @@ test.beforeEach(async () => {
       outcome: "refused",
       refusedBy: "diff-size",
       detail: LONG_DETAIL,
+      costReported: true,
+      repairs: 2,
+      repairCostUsd: 40.5,
     },
     {
       ...run(OLD_FINISHED_AT),
@@ -132,6 +135,8 @@ for (const viewport of [
     await expectWhollyOnScreen(page, recent.getByText(RECENT_KEY, { exact: true }));
     await expectWhollyOnScreen(page, old.getByText(oldDate, { exact: true }));
     await expectWhollyOnScreen(page, recent.getByText("$123.45"));
+    await expectWhollyOnScreen(page, recent.getByText("2 repairs, $40.50 of the cost"));
+    await expect(old.getByTestId("run-repairs")).toHaveCount(0);
     await expectWhollyOnScreen(page, recent.getByText("125 min"));
     await expectWhollyOnScreen(page, page.getByText(LONG_DETAIL));
     for (const text of [LONG_PROJECT, LONG_AGENT, LONG_MACHINE]) {
