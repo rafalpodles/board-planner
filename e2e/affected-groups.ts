@@ -133,6 +133,8 @@ const OWNED: readonly { prefix: string; groups: readonly GroupName[] }[] = [
   { prefix: "src/app/api/admin/", groups: ["project"] },
   { prefix: "src/app/api/agents/", groups: ["project"] },
   { prefix: "src/app/api/agent-blocks/", groups: ["project", "automation"] },
+  // People too: organisations-route-families.spec.ts asks for another organisation's skill
+  { prefix: "src/app/api/skills/", groups: ["project", "people"] },
   { prefix: "src/app/api/settings/", groups: ["project"] },
   { prefix: "src/app/api/mcp/", groups: ["project"] },
   { prefix: "src/app/api/oauth/", groups: ["project"] },

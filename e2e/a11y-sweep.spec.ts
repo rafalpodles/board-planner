@@ -83,6 +83,35 @@ async function seedCommentWithLink(request: APIRequestContext) {
   expect(posted.status(), await posted.text()).toBe(201);
 }
 
+const SKILL_NAME = "release-notes";
+
+async function seedSkill() {
+  const now = new Date();
+  await withDb((db) =>
+    db.collection("skills").insertOne({
+      organisation: DEFAULT_ORGANISATION_ID,
+      name: SKILL_NAME,
+      description: "Writes the release notes",
+      files: [
+        { path: "SKILL.md", text: "One line for each change." },
+        { path: "references/format.md", text: "- New: ..." },
+      ],
+      source: { kind: "manual", address: "", commit: "" },
+      revision: 1,
+      editedBy: ADMIN_ID,
+      editedAt: now,
+      previous: null,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+}
+
+async function openSkills(page: Page) {
+  await page.goto("/agents");
+  await page.getByRole("tab", { name: "Skills" }).click();
+}
+
 const INSIGHTS_KEY = "AXE";
 
 async function seedInsights(request: APIRequestContext) {
@@ -389,6 +418,16 @@ const SCREENS: Screen[] = [
       await page.getByRole("link", { name: /Default/ }).first().click();
     },
     ready: (page) => page.getByRole("heading", { name: /^Default/ }).first(),
+  },
+  { name: "skills", prepare: seedSkill, open: openSkills, ready: (page) => page.getByRole("button", { name: SKILL_NAME, exact: true }) },
+  {
+    name: "skill editor",
+    prepare: seedSkill,
+    open: async (page) => {
+      await openSkills(page);
+      await page.getByRole("button", { name: SKILL_NAME, exact: true }).click();
+    },
+    ready: (page) => page.getByRole("dialog").getByLabel("File Name"),
   },
   { name: "PM chat", open: at(`${BOARD}/pm`), ready: (page) => page.getByPlaceholder(/Message the PM/) },
   {

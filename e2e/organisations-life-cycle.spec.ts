@@ -265,7 +265,7 @@ test.describe("BP-893: an organisation's life cycle", () => {
       expect((exported.get(name) ?? []).sort(), `${name}: the export against the ${collection} collection`).toEqual(stored);
     }
     // The bulk of an organisation is in it, which the comparison above would also accept if it were nowhere
-    for (const name of ["Task", "Comment", "Sprint", "ActivityLog", "ProjectAuditLog"]) expect(exported.get(name)?.length ?? 0, name).toBeGreaterThan(0);
+    for (const name of ["Task", "Comment", "Sprint", "ActivityLog", "ProjectAuditLog", "Skill"]) expect(exported.get(name)?.length ?? 0, name).toBeGreaterThan(0);
     expect(text).not.toContain(GLOBEX.organisation.toHexString());
     expect(text).not.toContain("globex ");
   });
@@ -307,7 +307,7 @@ test.describe("BP-893: an organisation's life cycle", () => {
     expect(dryRun.status()).toBe(200);
     expect((await dryRun.json()).counts).toMatchObject({ User: expect.any(Number), Project: 1, "uploads.files": 1, Task: 2, Comment: 2, Sprint: 1, ActivityLog: 3, ProjectAuditLog: 1 });
     // Its work and the history of it are there to be deleted, not only its board and its people
-    expect(Object.keys(await rowsNaming(GLOBEX))).toEqual(expect.arrayContaining(["tasks", "comments", "sprints", "activitylogs", "projectauditlogs"]));
+    expect(Object.keys(await rowsNaming(GLOBEX))).toEqual(expect.arrayContaining(["tasks", "comments", "sprints", "activitylogs", "projectauditlogs", "skills"]));
 
     expect((await remove(request, GLOBEX, `confirm=${GLOBEX.slug}`)).status()).toBe(409);
     expect((await suspend(request, GLOBEX)).status()).toBe(200);

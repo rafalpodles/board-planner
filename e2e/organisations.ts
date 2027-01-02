@@ -214,6 +214,17 @@ export async function seedOrganisationWork(): Promise<void> {
       { ...base, task: second, author: who.adminId, body: `${who.slug} comment two`, reactions: [] },
     ]);
     await handle.collection("sprints").insertOne({ ...base, project: who.projectId, name: `${who.slug} sprint`, startDate: now, endDate: new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000), goal: "", status: "planned" });
+    await handle.collection("skills").insertOne({
+      ...base,
+      name: `${who.slug}-skill`,
+      description: `${who.slug} skill`,
+      files: [{ path: "SKILL.md", text: `${who.slug} instructions` }],
+      source: { kind: "manual", address: "", commit: "" },
+      revision: 1,
+      editedBy: who.adminId,
+      editedAt: now,
+      previous: null,
+    });
     await handle.collection("activitylogs").insertMany([
       { ...base, task: first, user: who.adminId, action: "created", field: "", oldValue: "", newValue: "" },
       { ...base, task: second, user: who.adminId, action: "created", field: "", oldValue: "", newValue: "" },
